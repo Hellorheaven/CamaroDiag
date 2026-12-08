@@ -31,7 +31,21 @@ class J2534StandardObdTest {
         assertEquals(listOf("7E8"),identity().respondingEcuAddresses)
         assertEquals(listOf("18DAF110"),identity("18DAF110","18DAF110").respondingEcuAddresses)
         assertThrows(IllegalArgumentException::class.java) { identity("7E9") }
-        assertThrows(IllegalArgumentException::class.java) { identity("800","800") }
+        for(address in listOf("000","7DF","7E0","800","18DB33F1","18DA10F1",
+            "18DAF1F1","18DAF1FE","18DAF1FF","1FFFFFFF"))
+            assertThrows(IllegalArgumentException::class.java) { identity(address,address) }
+        for(address in listOf("7E8","7EF","18DAF110","18DAF1FD"))
+            assertEquals(listOf(address),identity(address,address).respondingEcuAddresses)
+        val oversized=List(256) { "CALID" }
+        assertThrows(IllegalArgumentException::class.java) {
+            J2534StandardObd.validateIdentity(vin,oversized,emptyList(),emptyList(),"7E8","7E8")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            J2534StandardObd.validateIdentity(vin,emptyList(),List(256){"1234ABCD"},emptyList(),"7E8","7E8")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            J2534StandardObd.validateIdentity(vin,emptyList(),emptyList(),listOf("ECM","TCM"),"7E8","7E8")
+        }
         assertThrows(IllegalArgumentException::class.java) { identity("20000000","20000000") }
         assertThrows(IllegalArgumentException::class.java) { identity(id = "INVALID") }
         assertThrows(IllegalArgumentException::class.java) { identity(cvn = "1234") }

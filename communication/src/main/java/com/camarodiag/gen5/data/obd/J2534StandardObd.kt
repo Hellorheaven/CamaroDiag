@@ -26,16 +26,26 @@ internal object J2534StandardObd {
         calibrationVerificationNumbers: List<String>, ecuNames: List<String>,
         responseCanId: String, expectedResponseCanId: String
     ): ObdEcuIdentification {
-        require(responseCanId == expectedResponseCanId &&
-            responseCanId.matches(Regex("[0-9A-F]{3}|[0-9A-F]{8}")) &&
-            responseCanId.toLong(16) <= if (responseCanId.length == 3) 0x7FFL else 0x1FFFFFFFL
-        ) { "Mode 09 identity responder differs from the selected physical CAN channel." }
+        // A syntactically valid CAN ID is not necessarily a J1979
+        // physical response address. Apply the same scope as supportsChannel.
+        val responder = responseCanId.takeIf { it.matches(Regex("[0-9A-F]{3}|[0-9A-F]{8}")) }
+            ?.toIntOrNull(16)
+        val physical = responder != null && if(responseCanId.length==3) {
+            supportsChannel(responder-8,responder,33)
+        } else {
+            supportsChannel(0x18DA00F1 or ((responder and 255) shl 8),responder,34)
+        }
+        require(responseCanId == expectedResponseCanId && physical) {
+            "Mode 09 identity responder differs from the selected physical CAN channel."
+        }
         require(vin == null || vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))) {
             "Malformed Mode 09 VIN."
         }
         fun printable(value: String, width: Int) =
             value.length in 1..width && value.all { it in ' '..'~' } && value.isNotBlank()
-        require(calibrationIds.all { printable(it,16) } &&
+        require(calibrationIds.size<=255 && calibrationVerificationNumbers.size<=255 &&
+            ecuNames.size<=1 &&
+            calibrationIds.all { printable(it,16) } &&
             ecuNames.all { printable(it,20) } &&
             calibrationVerificationNumbers.all { it.matches(Regex("[0-9A-F]{8}")) }
         ) { "Malformed physical Mode 09 record." }
