@@ -576,6 +576,24 @@ class SafeObdRequestPolicyTest {
     }
 
     @Test
+    fun mode09ConsoleValidatesEveryAnonymousRecordAndVinAgreement() {
+        val cvn=requireNotNull(SafeObdRequestPolicy.parse("0906"))
+        val a="49060101020304"
+        val b="49060105060708"
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(cvn,"09 06\r"+a+"\r"+b+"\r>"))
+        for(bad in listOf("490600","49060201020304","4904013132","7F0911","GARBAGE"))
+            assertFalse(bad,SafeObdRequestPolicy.hasPositiveResponse(cvn,a+"\n"+bad))
+        val vin=requireNotNull(SafeObdRequestPolicy.parse("0902"))
+        fun pdu(value:String)="490201"+value.map { "%02X".format(it.code) }.joinToString("")
+        fun numbered(pdu:String)="014\r0:"+pdu.take(12)+"\r1:"+pdu.drop(12).take(14)+"\r2:"+pdu.drop(26)
+        val v1=pdu("1G1FA1RXXR0123456");val v2=pdu("1G1FA1RXXR0123457")
+        for (pair in listOf(v1 to v2,numbered(v1) to numbered(v2),numbered(v1) to v2)){
+            assertFalse(SafeObdRequestPolicy.hasPositiveResponse(vin,pair.first+"\r"+pair.second))
+            assertTrue(SafeObdRequestPolicy.hasPositiveResponse(vin,pair.first+"\r"+pair.first))
+        }
+    }
+
+    @Test
     fun mode09ConsoleRejectsContradictoryVectorsForTheSelectedSource() {
         val cvn=requireNotNull(SafeObdRequestPolicy.parse("0906"))
         val a="7E8 07 49 06 01 01 02 03 04"

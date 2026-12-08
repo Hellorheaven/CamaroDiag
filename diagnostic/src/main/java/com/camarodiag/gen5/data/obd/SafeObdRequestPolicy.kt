@@ -189,10 +189,30 @@ object SafeObdRequestPolicy {
             val matching = records.filter { it.getOrNull(0) == request.service + 0x40 &&
                 it.getOrNull(1) == request.parameter }
             if (request.service == 0x09 && matching.size != records.size) return false
+            if (request.service == 9 && request.parameter == 2 && matching.distinct().size != 1)
+                return false
             return matching.isNotEmpty() && matching.all { assembled ->
                 hasPositiveResponse(request, assembled.joinToString("") {
                     "%02X".format(java.util.Locale.ROOT, it)
                 })
+            }
+        }
+        // Multiple anonymous application records have no physical source.
+        // Each must be valid; conflicting VINs cannot identify one vehicle.
+        if (request.service == 9 && !ObdNumberedIdentityFrames.hasPhysicalHeaders(response)) {
+            val lines = response.lineSequence().map { it.trim().removeSuffix(">").trim() }
+                .filter { it.isNotEmpty() && !it.equals("SEARCHING...",true) &&
+                    !it.filterNot(Char::isWhitespace).equals(request.elmCommand,true) }.toList()
+            if(lines.size>1){
+                if(expectedResponder!=null)return false
+                val records=ObdNumberedIdentityFrames.parseAll(lines.joinToString("\n")) ?: return false
+                if(request.parameter==2&&records.distinct().size!=1)return false
+                return records.isNotEmpty()&&records.all { record ->
+                    record.getOrNull(0)==0x49&&record.getOrNull(1)==request.parameter&&
+                        hasPositiveResponse(request,record.joinToString("") {
+                            "%02X".format(java.util.Locale.ROOT,it)
+                        })
+                }
             }
         }
         // For unsegmented addressed Mode 09 traffic, do not let an early
