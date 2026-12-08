@@ -74,6 +74,25 @@ internal static class ObdJ1979Mode09DataCli
             Convert.ToHexString(response), Array.AsReadOnly(values));
     }
 
+    // New acquisition admission; keep the offline decoder and old reports
+    // stable, including their original full count-byte limit.
+    internal static Inspection DecodeLive(string requestHex,string responseHex)
+    {
+        var record=Decode(requestHex,responseHex);
+        if(record.Values.Any(string.IsNullOrWhiteSpace))
+            throw new InvalidDataException("Blank Mode 09 identification.");
+        if(record.InfoType==0x0A){
+            var bytes=Convert.FromHexString(record.ResponseHex);
+            static bool HasText(ReadOnlySpan<byte> field){
+                foreach(var value in field)if(value!=0&&value!=0x20)return true;
+                return false;
+            }
+            if(!HasText(bytes.AsSpan(3,4))||!HasText(bytes.AsSpan(8,15)))
+                throw new InvalidDataException("Blank Mode 09 ECU name field.");
+        }
+        return record;
+    }
+
     internal static byte[] Encode(Inspection inspection)
     {
         ArgumentNullException.ThrowIfNull(inspection);

@@ -161,6 +161,23 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
                 !root.GetProperty("physical_vehicle_verified").GetBoolean(),
                 "physical evidence includes its actual per-ECU support-page transcript.");
         }
+        foreach(var pair in new (byte Type,string Label)[]{
+            (4,new string(' ',16)),(10,"    -"+new string('X',15)),
+            (10,"A-B1-"+new string(' ',15)),(13,new string(' ',17))}){
+            var raw=new byte[]{0x49,pair.Type,1}.Concat(System.Text.Encoding.ASCII.GetBytes(pair.Label)).ToArray();
+            var req=$"09{pair.Type:X2}";
+            Check(ObdJ1979Mode09DataCli.Decode(req,Convert.ToHexString(raw)).Values.Count==1,
+                "Historical blank identification remains readable.");
+            var blank=new FakeLink();
+            var bitmap=new byte[]{0x49,0,0,0,0,0};
+            var bit=pair.Type-1;
+            bitmap[2+bit/8]=(byte)(0x80>>(bit%8));
+            blank.Reply(bitmap);blank.ReplySegmented(raw);
+            Reject<InvalidDataException>(()=>ObdJ1979Mode09PhysicalData.ReadAsync(blank,settings,pair.Type,
+                TimeSpan.FromSeconds(2),CancellationToken.None).GetAwaiter().GetResult(),
+                "Blank identification is not a successful live read.");
+            Check(blank.Requests.SequenceEqual(["0900",req]),"No additional request after invalid identification.");
+        }
         var extendedCli=ObdJ1979Mode09PhysicalData.Parse(
             cli.Select(value=>value=="06"?"08":value).ToArray());
         Check(extendedCli.InfoType==8, "Mode 09 InfoType 08 is selectable only as read-only data.");

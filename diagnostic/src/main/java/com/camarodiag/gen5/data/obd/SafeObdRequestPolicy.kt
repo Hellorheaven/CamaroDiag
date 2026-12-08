@@ -328,10 +328,7 @@ object SafeObdRequestPolicy {
                     // Reuse the same strict full-count decoder as the
                     // native evidence and campaign paths; no duplicate
                     // interpretation of record counts or ASCII padding.
-                    val record = ObdJ1979Mode09Data.decode(request.elmCommand, bytes) ?: continue
-                    if (record.values.any { it.isBlank() }) continue
-                    if (pid == 0x0A && (record.values.single().substringBefore('-').isBlank() ||
-                            record.values.single().substringAfter('-').isBlank())) continue
+                    if (ObdJ1979Mode09Data.decodeLive(request.elmCommand, bytes)==null) continue
                     return true
                 }
                 if (request.service in setOf(0x03, 0x07, 0x0A)) {

@@ -1,3 +1,7 @@
+## 08/12/2026 — identification Mode 09 non vide en acquisition courante
+
+Les nouveaux parcours dédiés Windows/Linux, la console Android et l'admission CAN sélectionnée firmware rejettent les champs CALID/nom ECU/identification étendue qui ne contiennent que des espaces et du bourrage. Le nom ECU est vérifié à ses offsets fixes, pas au premier tiret rencontré. Les décodeurs hors ligne et le classificateur CJ/1 historique restent inchangés, ainsi que les limites de compteurs existantes. Tests ajoutés ; les quatre workflows du précédent SHA 55dbc38 étaient verts. Nouveau lot non validé, pas de qualification matérielle. Aucun changement de commande Mode 08.
+
 ## 08/12/2026 — réassemblage ISO-TP de la console Android
 
 La console Mode 01/09 exploite les réponses adressées regroupées sur une ligne, sépare les ECU et accepte les PDU complets dont l'adaptateur a retiré le PCI au sein d'une réponse mixte. Les trames ISO-TP courtes ne peuvent masquer des octets non nuls derrière la longueur annoncée ; une trame CAN complète conserve son bourrage autorisé. Le mode strict est limité à la console ; les archives et autres consommateurs gardent le comportement précédent. Régressions sur PID 94 long, trames courtes, NRC, mélange de sources et séquences incomplètes. Les quatre workflows de 7dfe78d sont verts ; nouveaux tests non exécutés. Pas de modification des commandes Mode 08 ni de clôture normative.

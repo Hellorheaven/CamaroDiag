@@ -267,7 +267,19 @@ class J1979ReadEvidence {
     if(len>4095)return Result::Invalid;
     const auto shape=classify(Variant::ClassicCan,req,n,reply,len);
     // New selected CAN records only. Do not change archived CJ/1 classification.
+    const auto hasText=[](const uint8_t* p,size_t width){
+      for(size_t i=0;i<width;++i)if(p[i]!=0&&p[i]!=0x20)return true;
+      return false;
+    };
+    if(shape==Result::Positive&&n==2&&req[0]==9){
+      if(req[1]==4){
+        for(size_t i=0;i<reply[2];++i)
+          if(!hasText(reply+3+16*i,16))return Result::Invalid;
+      }
+      if(req[1]==10&&(!hasText(reply+3,4)||!hasText(reply+8,15)))return Result::Invalid;
+    }
     if(shape==Result::Raw&&n==2&&req[0]==9){
+      if((req[1]==0x0d||req[1]==0x0f)&&!hasText(reply+3,len-3))return Result::Invalid;
       if(req[1]==0x10)return len==4&&reply[2]==1?Result::Raw:Result::Invalid;
       if(req[1]==0x12)return len==5&&reply[2]==1?Result::Raw:Result::Invalid;
       if(req[1]==0x11){

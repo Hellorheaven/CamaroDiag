@@ -78,6 +78,24 @@ class ObdJ1979Mode09DataTest {
         assertNull(ObdJ1979Mode09Data.decode("0906", "490600"))
     }
 
+    @Test fun liveIdentityRequiresNonblankFixedFieldsButHistoryRemainsReadable() {
+        val calid=response(4,(" ".repeat(5)+"\u0000".repeat(11)).encodeToByteArray())
+        val blankAcronym=response(10,("    -"+"Powertrain".padEnd(15,'\u0000')).encodeToByteArray())
+        val blankDescription=response(10,("A-B1-"+" ".repeat(15)).encodeToByteArray())
+        val blankSerial=response(13,(" ".repeat(17)).encodeToByteArray())
+        for((request,raw) in listOf("0904" to calid,"090A" to blankAcronym,
+            "090A" to blankDescription,"090D" to blankSerial)) {
+            assertNotNull(ObdJ1979Mode09Data.decode(request,raw))
+            assertNull(ObdJ1979Mode09Data.decodeLive(request,raw))
+            assertFalse(SafeObdRequestPolicy.hasPositiveResponse(
+                requireNotNull(SafeObdRequestPolicy.parse(request)),raw))
+        }
+        val name=response(10,("A-B1-"+"Powertrain".padEnd(15,'\u0000')).encodeToByteArray())
+        assertEquals(listOf("A-B1-Powertrain"),ObdJ1979Mode09Data.decodeLive("090A",name)?.values)
+        val spaced=response(4," CAL ID ".padEnd(16,'\u0000').encodeToByteArray())
+        assertEquals(listOf(" CAL ID "),ObdJ1979Mode09Data.decodeLive("0904",spaced)?.values)
+    }
+
     @Test fun recordsAreIndependentImmutableSnapshots() {
         val record = requireNotNull(ObdJ1979Mode09Data.decode(
             "0906", response(6, byteArrayOf(1,2,3,4))))

@@ -66,7 +66,7 @@ DataCampaign acquire(Exchange exchange,std::function<bool()> current,
         if(response.size()<3||response.size()>4095)
             throw std::runtime_error("Mode 09 application response exceeds bound");
         DataRecord record{};
-        if(!decode_data(hex(request),hex(response),record)||record.info_type!=type)
+        if(!decode_live_data(hex(request),hex(response),record)||record.info_type!=type)
             throw std::runtime_error("Mode 09 response differs from selected InfoType");
         result.observations.push_back(std::move(record));
     }

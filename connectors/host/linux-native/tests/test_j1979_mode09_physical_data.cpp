@@ -50,6 +50,31 @@ int main(){
     try{(void)socket_data_report(wrong,0x7e0,0x7e8,500000,"can0");}
     catch(const std::invalid_argument&){failed=true;}
     assert(failed);
+    // Historical records remain decodable, but blank live identities fail.
+    for(const auto type:{4u,10u,13u}){
+        sends=0;tick=100;failed=false;
+        auto blank=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned)->int{
+            ++sends;tick+=10;
+            if(req[1]==0){
+                response={0x49,0,0,0,0,0};
+                response[2+(type-1)/8]=static_cast<std::uint8_t>(0x80u>>((type-1)%8));
+            }else{
+                assert(req[1]==type);
+                response={0x49,static_cast<std::uint8_t>(type),1};
+                const std::string label=type==4?std::string(16,' '):
+                    type==10?"A-B1-"+std::string(15,' '):std::string(17,' ');
+                response.insert(response.end(),label.begin(),label.end());
+            }
+            return 0;
+        };
+        try{(void)discover_and_read_data(blank,current,clock,1000,static_cast<std::uint8_t>(type));}
+        catch(const std::runtime_error&){failed=true;}
+        assert(failed&&sends==2);
+    }
+    DataRecord blank_record{};
+    assert(decode_data("0904","490401"+std::string("20202020202020202020202020202020"),blank_record));
+    assert(!decode_live_data("0904","49040120202020202020202020202020202020",blank_record));
+    assert(blank_record.values.empty());
     // New types are available individually; complete new campaigns use v2 when needed.
     for(const std::uint8_t type:{0x10,0x11,0x12}){
         sends=0;tick=100;

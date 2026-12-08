@@ -97,6 +97,22 @@ bool decode_data(std::string_view request,std::string_view reply,DataRecord& out
     out=std::move(candidate);
     return true;
 }
+bool decode_live_data(std::string_view request,std::string_view reply,DataRecord& out){
+    out={};
+    DataRecord candidate{};
+    if(!decode_data(request,reply,candidate))return false;
+    for(const auto& value:candidate.values)
+        if(value.find_first_not_of(' ')==std::string::npos)return false;
+    if(candidate.info_type==10){
+        std::vector<std::uint8_t> bytes;
+        if(!octets(candidate.response_hex,bytes))return false;
+        const auto text=[](std::span<const std::uint8_t> field){
+            return std::any_of(field.begin(),field.end(),[](auto b){return b!=0&&b!=32;});
+        };
+        if(!text(std::span(bytes).subspan(3,4))||!text(std::span(bytes).subspan(8,15)))return false;
+    }
+    out=std::move(candidate);return true;
+}
 std::string data_report(const DataRecord& record){
     DataRecord expected{};
     if(!decode_data(record.request_hex,record.response_hex,expected)||

@@ -13,6 +13,9 @@ struct DataRecord {
 // Decode one complete reassembled ISO-TP Mode 09 application response.
 // No CAN address or physical provenance is inferred from a raw record.
 bool decode_data(std::string_view request, std::string_view reply, DataRecord& out);
+// New physical acquisitions reject blank identity fields; offline replay
+// retains its original decoding contract and full count-byte support.
+bool decode_live_data(std::string_view request,std::string_view reply,DataRecord& out);
 std::string data_report(const DataRecord& record);
 int inspect_data_cli(int argc, char** argv) noexcept;
 }

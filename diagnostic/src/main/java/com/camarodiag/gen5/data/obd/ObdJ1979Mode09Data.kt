@@ -37,6 +37,21 @@ object ObdJ1979Mode09Data {
     private fun vinCharacter(c: Int): Boolean =
         c in 48..57 || (c in 65..90 && c !in listOf(73, 79, 81))
 
+    /** Live admission is stricter than historical replay: a space-only
+     * label conveys no identity. Keep full record counts and exact bytes. */
+    fun decodeLive(requestHex:String,responseHex:String):Record? {
+        val record=decode(requestHex,responseHex) ?: return null
+        if(record.values.any { it.isBlank() }) return null
+        if(record.infoType==10) {
+            val raw=octets(record.responseHex,4095) ?: return null
+            // The separator is at its defined offset; a hyphen inside an
+            // acronym is not a second field boundary.
+            if(raw.subList(3,7).none { it!=0 && it!=32 } ||
+                raw.subList(8,23).none { it!=0 && it!=32 }) return null
+        }
+        return record
+    }
+
     fun decode(requestHex: String, responseHex: String): Record? {
         val request = octets(requestHex, 2) ?: return null
         val response = octets(responseHex, 4095) ?: return null

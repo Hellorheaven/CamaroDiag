@@ -236,6 +236,19 @@ int main(){
     assert(E::classify(V::ClassicCan,frictionReq,2,frictionReply,3)==R::Raw);
   }
   const uint8_t calReq[]={9,4},cvnReq[]={9,6},nameReq[]={9,10};
+  uint8_t blankCal[19]={0x49,4,1};
+  std::memset(blankCal+3,' ',16);
+  assert(E::classify(V::ClassicCan,calReq,2,blankCal,sizeof(blankCal))==R::Positive);
+  assert(E::classifySelectedCan(calReq,2,blankCal,sizeof(blankCal))==R::Invalid);
+  blankCal[8]='A';
+  assert(E::classifySelectedCan(calReq,2,blankCal,sizeof(blankCal))==R::Positive);
+  uint8_t blankName[23]={0x49,10,1};
+  std::memcpy(blankName+3,"A-B1-",5);
+  std::memset(blankName+8,' ',15);
+  assert(E::classify(V::ClassicCan,nameReq,2,blankName,sizeof(blankName))==R::Positive);
+  assert(E::classifySelectedCan(nameReq,2,blankName,sizeof(blankName))==R::Invalid);
+  blankName[8]='X';
+  assert(E::classifySelectedCan(nameReq,2,blankName,sizeof(blankName))==R::Positive);
   uint8_t calReply[35]={0x49,4,2};
   std::memcpy(calReply+3,"CAL_A",5);
   std::memcpy(calReply+19,"CAL_B",5);
