@@ -328,8 +328,9 @@ fun ObdScanScreen(
                                         Text(bytes.joinToString(" ") { "%02X".format(it) },
                                             fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                                     }
-                                    com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfo
-                                        .canFromSource(read.infoType, records)?.let { J1979ExtendedVehicleInfoContent(it) }
+                                    if (source !in read.unresolvedResponders)
+                                        com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfo
+                                            .canFromSource(read.infoType, records)?.let { J1979ExtendedVehicleInfoContent(it) }
                                 }
                             }
                         }

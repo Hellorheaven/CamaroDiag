@@ -1932,9 +1932,27 @@ class Obd2FeatureEngine(
                 currentCoroutineContext().ensureActive()
                 val retry = classify(ask(command,2500L))
                 val attempts = observation.rawAttempts + retry.rawResponse
-                if (retry.responseComplete == true &&
+                // InfoTypes 08/0B contain running counters and may change
+                // between independent reads. 0D/0F are identifiers, not
+                // counters: a different complete value is contradictory.
+                val conflicts = if(type in setOf(13,15))
+                    observation.recordsByResponder.keys.intersect(retry.recordsByResponder.keys).filterTo(linkedSetOf()) { source ->
+                        val before = ObdJ1979ExtendedVehicleInfo.canFromSource(type,observation.recordsByResponder.getValue(source))
+                        val after = ObdJ1979ExtendedVehicleInfo.canFromSource(type,retry.recordsByResponder.getValue(source))
+                        before != null && after != null && before != after
+                    }
+                else emptySet()
+                if (conflicts.isEmpty() && retry.responseComplete == true &&
                     retry.recordsByResponder.keys.containsAll(observation.recordsByResponder.keys))
                     observation = retry
+                if(conflicts.isNotEmpty()){
+                    val unresolved = observation.unresolvedResponders + conflicts
+                    observation = observation.copy(
+                        unresolvedResponders = unresolved,
+                        extendedRecords = observation.recordsByResponder.filterKeys { it !in unresolved }.values
+                            .mapNotNull { ObdJ1979ExtendedVehicleInfo.canFromSource(type,it) },
+                        responseComplete = false)
+                }
                 observation = observation.copy(rawAttempts = attempts)
             }
             reads += observation

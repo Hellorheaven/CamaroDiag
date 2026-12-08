@@ -109,6 +109,18 @@ class ObdScanOperatingContextExportTest {
         assertNull(decoded.monitors.last().ratio)
     }
 
+    @Test fun exportDoesNotProjectAnIdentifierMarkedUnresolvedAcrossRetries() {
+        val pdu=listOf(0x49,13,1)+"SERIAL-0000000001".map(Char::code)
+        val scan=report(emptyList(),mapOf("7E8" to emptySet())).copy(
+            vehicleInfoReads=listOf(ObdVehicleInfoRead(13,"synthetic",listOf(pdu),
+                recordsByResponder=mapOf("7E8" to listOf(pdu)),
+                expectedResponders=setOf("7E8"),unresolvedResponders=setOf("7E8"),responseComplete=false)))
+        val row=JSONObject(ObdScanJsonExport.encode(scan,42)).getJSONArray("vehicleInfoReads").getJSONObject(0)
+        assertEquals(1,row.getJSONObject("recordsByResponder").getJSONArray("7E8").length())
+        assertEquals(0,row.getJSONObject("extendedRecordsByResponder").getJSONArray("7E8").length())
+        assertFalse(row.getBoolean("responseComplete"))
+    }
+
     @Test fun exportDoesNotProjectConflictingCountersForOneAddress() {
         fun pdu(offset:Int) = listOf(0x49,8,16)+List(16){it+offset}.flatMap { listOf(it shr 8,it and 255) }
         val a=pdu(0);val b=pdu(1);val peer=pdu(2)

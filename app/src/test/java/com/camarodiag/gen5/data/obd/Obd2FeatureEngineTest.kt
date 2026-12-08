@@ -409,6 +409,44 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanRejectsChangedExtendedIdentifiersAcrossIndependentRetries() = runBlocking {
+        fun frames(source:String,type:Int,value:String): List<String> {
+            val pdu = listOf(0x49,type,1)+value.map(Char::code)
+            require(pdu.size==20)
+            val rows = listOf(listOf(0x10,pdu.size)+pdu.take(6))+
+                pdu.drop(6).chunked(7).mapIndexed { i, part -> listOf(0x21+i)+part }
+            return rows.map { frame -> source+" "+frame.joinToString(" ") { "%02X".format(it) } }
+        }
+        for(type in listOf(13,15))for(changed in listOf(false,true)){
+            val first = frames("7E8",type,"SERIAL-0000000001")
+            val other = frames("7EB",type,"SERIAL-0000000002")
+            val second = if(changed)frames("7E8",type,"SERIAL-0000000003") else first
+            val partial=(first+other.dropLast(1)).joinToString("\n")
+            val retry=(second+other).joinToString("\n")
+            val bitmap=if(type==13)"00080000" else "00020000"
+            val command="09%02X".format(type)
+            var reads=0
+            val engine=Obd2FeatureEngine(ObdCommandChannel { q,_ ->
+                when(q){
+                    "0100" -> "7E806410000000000\n7EB06410000000000"
+                    "0900" -> "7E8064900$bitmap\n7EB064900$bitmap"
+                    command -> if(++reads==1) partial else retry
+                    "ATDPN" -> "6"
+                    "ATH0","ATH1","ATS0","ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            },physicalElmHeaders=true)
+            val result=engine.fullReadOnlyScan().vehicleInfoReads.single { it.infoType==type }
+            assertEquals(2,reads)
+            assertEquals(listOf(partial,retry),result.rawAttempts)
+            assertEquals(!changed,result.responseComplete)
+            assertEquals(if(changed)setOf("7E8","7EB") else emptySet<String>(),result.unresolvedResponders)
+            assertEquals(if(changed)0 else 2,result.extendedRecords.size)
+            assertEquals(if(changed)partial else retry,result.rawResponse)
+        }
+    }
+
+    @Test
     fun fullScanPreservesConflictingExtendedRecordsWithoutRetryingThemAway() = runBlocking {
         fun frames(source:String, words:List<Int>): List<String> {
             val pdu = listOf(0x49,8,words.size)+words.flatMap { listOf(it shr 8,it and 255) }
