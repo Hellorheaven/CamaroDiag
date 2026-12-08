@@ -472,7 +472,8 @@ fun ObdScanScreen(
                     simulation = isSimulated
                 )
                 items(allCodes.distinctBy { it.code to it.status }, key = { "${it.code}-${it.status}" }) { dtc ->
-                    DtcResultCard(dtc, vehicle, matchesVehicle)
+                    DtcResultCard(dtc, vehicle, matchesVehicle &&
+                        ObdDtcGuidancePolicy.hasEcmDtcEvidence(dtc,report.dtcModeReads))
                 }
             }
 
