@@ -505,6 +505,25 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun successfulPidInventoryRecoversRespondersMissingFromInitialProbe() = runBlocking {
+        var probes = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when(command) {
+                "0100" -> if (++probes == 1) "NO DATA" else
+                    "7E806410080000000\n7EB06410080000000"
+                "0101" -> "7E80641010027E524\n7EB06410100040000"
+                "ATDPN" -> "6"
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                else -> "NO DATA"
+            }
+        }, physicalElmHeaders = true)
+        val report = engine.fullReadOnlyScan()
+        assertEquals(listOf("7E8", "7EB"),report.respondingEcuAddresses)
+        assertEquals(mapOf("7E8" to setOf(1),"7EB" to setOf(1)),report.supportedPidsByResponder)
+        assertTrue(report.ecuNames.isEmpty()) // address alone is not OEM identity
+    }
+
+    @Test
     fun scanReusesValidatedReadinessFromTheSameAcquisition() = runBlocking {
         var reads = 0
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->

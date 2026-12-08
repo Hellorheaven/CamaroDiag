@@ -1784,7 +1784,11 @@ class Obd2FeatureEngine(
             else emptyMap<Int, List<Int>>() to emptyList<ObdFreezeFrameRead>()
         val protocolNumber = negotiatedProtocol
         val legacy = protocolNumber != null && protocolNumber in 1..5
-        val canEvidence = physicalCanResponder != null || respondingEcus.isNotEmpty() ||
+        // The preliminary probe and the actual PID inventory are separate
+        // exchanges. A source admitted by either must not disappear merely
+        // because the other exchange timed out; neither proves OEM identity.
+        val observedResponders = (respondingEcus + discovery.byResponder.keys).distinct().sorted()
+        val canEvidence = physicalCanResponder != null || observedResponders.isNotEmpty() ||
             protocolNumber != null && protocolNumber in 6..9
         val vehicleInfo = discoverVehicleInfo(legacy, physicalCanResponder)
         // A legacy anonymous segmented response must never be decoded by
@@ -1864,7 +1868,7 @@ class Obd2FeatureEngine(
             canMode06 = canMode06,
             legacyMode06 = legacyMode06,
             adapterInfo = adapter,
-            respondingEcuAddresses = respondingEcus,
+            respondingEcuAddresses = observedResponders,
             rawLog = log.toList(),
             freezeFrameDtc = freezeFrameDtc,
             physicalCanResponder = physicalCanResponder,
