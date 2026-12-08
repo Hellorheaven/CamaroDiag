@@ -62,6 +62,34 @@ class ObdJ1979MultiSignalTest {
         assertEquals(4294967295L,ObdJ1979MultiSignal.decodeData(0xDC,fixtures.last().second)!!.last().rawEncoded)
     }
 
+    @Test fun downstreamOxygenAndExhaustPressureHaveIndependentSupport() {
+        // A=FF; four 16-bit concentration words then four lambda words.
+        val raw=listOf(255)+listOf(65535,0,32768,65535,8192,16384,0,65535)
+            .flatMap { listOf(it shr 8,it and 255) }
+        val expected=listOf(100.0,0.0,32768.0*100/65535,100.0,1.0,2.0,0.0,65535.0/8192)
+        val all=ObdJ1979MultiSignal.decodeData(0xC9,raw)!!
+        assertEquals(8,all.size)
+        all.forEachIndexed { i,s -> assertEquals(expected[i],s.number,1e-10) }
+        for(mask in 0..255){
+            val payload=listOf(mask)+raw.drop(1)
+            assertEquals(all.filterIndexed { i,_->mask and (1 shl i)!=0 },
+                ObdJ1979MultiSignal.decodeData(0xC9,payload))
+            assertTrue(SafeObdRequestPolicy.acceptsMode01Data(0xC9,payload))
+        }
+        val pressure=ObdJ1979MultiSignal.decodeData(0xCB,listOf(3,255,255,0,100))!!
+        assertEquals(listOf(655.35,1.0),pressure.map { it.number })
+        for(mask in 0..255){
+            val payload=listOf(mask,255,255,0,100)
+            val actual=ObdJ1979MultiSignal.decodeData(0xCB,payload)
+            if(mask>3)assertNull(actual)
+            else assertEquals(pressure.filterIndexed { i,_->mask and (1 shl i)!=0 },actual)
+        }
+        for((pid,payload) in listOf(0xC9 to raw,0xCB to listOf(3,255,255,0,100))){
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,payload.dropLast(1)))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,payload+0))
+        }
+    }
+
     @Test fun eightElectricMotorChannelsRespectSupportAndSignedValues() {
         val words=listOf(0x8000,0xffff,0,1,0x7fff,0xfffe,100,0x8001)
         val raw=words.flatMap { listOf(it shr 8,it and 255) }

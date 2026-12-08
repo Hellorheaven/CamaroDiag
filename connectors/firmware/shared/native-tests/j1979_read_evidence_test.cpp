@@ -193,6 +193,8 @@ int main(){
     {0xc6,8,15},
     {0xc7,2,0},
     {0xc8,1,0},
+    {0xc9,17,0xff},
+    {0xcb,5,0x03},
     {0xcc,17,0xff},
     {0xd3,4,0x00},
     {0xd5,11,0x0f},
@@ -334,13 +336,19 @@ int main(){
       FrozenWidth{0x5f,1},FrozenWidth{0x65,2},FrozenWidth{0x66,5},FrozenWidth{0x86,5},
       FrozenWidth{0x88,13},FrozenWidth{0x95,9},FrozenWidth{0x96,6},
       FrozenWidth{0x97,5},FrozenWidth{0xa3,9},FrozenWidth{0xc6,8},
-      FrozenWidth{0xc7,2},FrozenWidth{0xc8,1}}){
+      FrozenWidth{0xc7,2},FrozenWidth{0xc8,1},FrozenWidth{0xc9,17},
+      FrozenWidth{0xcb,5},FrozenWidth{0xcc,17},FrozenWidth{0xcd,17},
+      FrozenWidth{0xce,9},FrozenWidth{0xcf,9},FrozenWidth{0xd0,7},
+      FrozenWidth{0xd1,4},FrozenWidth{0xd2,3},FrozenWidth{0xd3,4},
+      FrozenWidth{0xd4,4},FrozenWidth{0xd5,11},FrozenWidth{0xd6,2},
+      FrozenWidth{0xd7,5},FrozenWidth{0xd8,1},FrozenWidth{0xd9,4},
+      FrozenWidth{0xda,4},FrozenWidth{0xdc,41}}){
     const uint8_t q[]={2,item.pid,0};
-    uint8_t response[18]={0x42,item.pid,0};
+    uint8_t response[48]={0x42,item.pid,0};
     // Nonzero reserved positions are retained as frozen raw evidence;
     // this is a width check, not a decoded current operating state.
     response[3]=0xff;
-    for(size_t width=1;width<=14;++width){
+    for(size_t width=1;width<=42;++width){
       assert(E::classify(V::ClassicCan,q,3,response,3+width)==R::Raw);
       assert(E::classifySelectedCan(q,3,response,3+width)==
         (width==item.width?R::Raw:R::Invalid));

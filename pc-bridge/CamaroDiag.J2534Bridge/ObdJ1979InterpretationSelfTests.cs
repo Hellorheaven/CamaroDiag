@@ -79,6 +79,26 @@ internal static class ObdJ1979InterpretationSelfTests
                 Check(capacity.RawEncoded==raw&&capacity.State==(raw==0?"NOT_READY":raw==1?"READY":"UNKNOWN"),"Capacity calculation state");
             }
         }
+        {
+            byte[] oxygen=[255,255,255,0,0,128,0,255,255,32,0,64,0,0,0,255,255];
+            double[] expected=[100,0,32768.0*100/65535,100,1,2,0,65535.0/8192];
+            var all=ObdJ1979MultiSignal.DecodeData(0xC9,oxygen)!;
+            Check(all.Count==8&&all.Select((s,i)=>Math.Abs(s.Number-expected[i])<1e-10).All(x=>x),"Downstream oxygen scales");
+            for(int mask=0;mask<256;mask++){
+                oxygen[0]=(byte)mask;
+                Check(ObdJ1979MultiSignal.DecodeData(0xC9,oxygen)!.SequenceEqual(all.Where((_,i)=>(mask&(1<<i))!=0)),"Independent oxygen support");
+            }
+            byte[] pressure=[3,255,255,0,100];
+            var both=ObdJ1979MultiSignal.DecodeData(0xCB,pressure)!;
+            Check(both.Count==2&&Math.Abs(both[0].Number-655.35)<1e-10&&both[1].Number==1,"Downstream pressure");
+            for(int mask=0;mask<256;mask++){
+                pressure[0]=(byte)mask;
+                var decoded=ObdJ1979MultiSignal.DecodeData(0xCB,pressure);
+                Check(mask>3?decoded is null:decoded is not null&&decoded.SequenceEqual(both.Where((_,i)=>(mask&(1<<i))!=0)),"Pressure support");
+            }
+            Check(ObdJ1979MultiSignal.DecodeData(0xC9,oxygen[..^1]) is null&&
+                ObdJ1979MultiSignal.DecodeData(0xCB,[..pressure,0]) is null,"Downstream width");
+        }
         foreach(int pid in new[]{0xCC,0xCD}){
             int[] words=[0x8000,0xffff,0,1,0x7fff,0xfffe,100,0x8001];
             double[] expected=[-32768,-1,0,1,32767,-2,100,-32767];

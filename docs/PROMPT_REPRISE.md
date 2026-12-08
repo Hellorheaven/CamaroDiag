@@ -1,3 +1,7 @@
+## 08/12/2026 — C9/CB et longueurs figées étendues
+
+C9 (huit signaux O2/lambda bancs 1/2 capteurs 5/6) et CB (deux pressions échappement capteur 2) intégrés aux moteurs natifs et à l'admission firmware sélectionnée. Tables secondaires Pelican, révision exacte à confirmer. Les tests de largeur Mode 02 couvrent les extensions C9..DC jusqu'à 41 octets sans transposer les masques Mode 01. Les quatre workflows du précédent SHA 0af4f68 étaient verts ; nouveaux tests non exécutés. Aucun gate intermédiaire ni commande Mode 08.
+
 ## 08/12/2026 — six PID D3/D5/D6/D7/D8/DC
 
 Raccordés aux trois décodeurs natifs et à l'admission firmware sélectionnée : distance moteur distincte de l'odomètre A6, pile à combustible, cycles propulsion, doseur DEF B et états, état du calcul de capacité, AECD 21..25 (dix compteurs). Tests écrits des largeurs, échelles et masques, y compris les trames de 41 octets. Source secondaire Pelican, catalogue 2024 déclaré OBDAI. Pas de nouvelle capacité mutatrice, DB non documenté dans Pelican, annexe normative officielle nécessaire. Nouveau lot non validé, aucun gate intermédiaire.

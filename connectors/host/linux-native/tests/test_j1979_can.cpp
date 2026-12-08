@@ -333,6 +333,35 @@ int main(void) {
                 capacity->states[0].state==(raw==0?"NOT_READY":raw==1?"READY":"UNKNOWN"));
         }
     }
+    {
+        const uint8_t q[]{1,0xc9};
+        uint8_t p[]{0x41,0xc9,255,255,255,0,0,128,0,255,255,32,0,64,0,0,0,255,255};
+        const double expected[]{100,0,32768.0*100/65535,100,1,2,0,65535.0/8192};
+        for(unsigned mask=0;mask<256;++mask){
+            p[2]=static_cast<uint8_t>(mask);
+            const auto decoded=cd::j1979::multi_signal({q,p,true});
+            assert(decoded&&j1979_can_classify_read(q,2,p,sizeof p,&check));
+            unsigned j=0;
+            for(unsigned i=0;i<8;++i)if(mask&(1u<<i)){
+                assert(j<decoded->signals.size()&&decoded->signals[j].number&&
+                    std::abs(*decoded->signals[j++].number-expected[i])<1e-10);
+            }
+            assert(j==decoded->signals.size());
+        }
+        assert(!j1979_can_classify_read(q,2,p,sizeof p-1,&check));
+        const uint8_t pq[]{1,0xcb};uint8_t pp[]{0x41,0xcb,3,255,255,0,100};
+        for(unsigned mask=0;mask<256;++mask){
+            pp[2]=static_cast<uint8_t>(mask);
+            const auto decoded=cd::j1979::multi_signal({pq,pp,true});
+            if(mask>3){assert(!decoded);continue;}
+            assert(decoded&&j1979_can_classify_read(pq,2,pp,sizeof pp,&check));
+            unsigned j=0;
+            if(mask&1){assert(decoded->signals.size()>j&&decoded->signals[j].number&&
+                std::abs(*decoded->signals[j++].number-655.35)<1e-10);}
+            if(mask&2){assert(decoded->signals.size()>j&&decoded->signals[j++].number==1);}
+            assert(j==decoded->signals.size());
+        }
+    }
     // Eight independently advertised electric motors; sign extension is
     // essential for reverse rotation and regenerative torque.
     for(const uint8_t pid:{0xcc,0xcd}){

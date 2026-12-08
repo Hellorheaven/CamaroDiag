@@ -699,6 +699,20 @@ internal static class ObdJ1979MultiSignal
             new Field("aecd-25-timer-1", "s", 33, 4, 1, 1, 0, 4, false, null),
             new Field("aecd-25-timer-2", "s", 37, 4, 1, 1, 0, 4, false, null),
         ]),
+        [0xC9] = new(17,0xFF,[
+            new Field("oxygen-concentration-bank-1-sensor-5", "%", 1, 2, 100, 65535, 0, 0, false, null),
+            new Field("oxygen-concentration-bank-1-sensor-6", "%", 3, 2, 100, 65535, 0, 1, false, null),
+            new Field("oxygen-concentration-bank-2-sensor-5", "%", 5, 2, 100, 65535, 0, 2, false, null),
+            new Field("oxygen-concentration-bank-2-sensor-6", "%", 7, 2, 100, 65535, 0, 3, false, null),
+            new Field("oxygen-lambda-bank-1-sensor-5", "ratio", 9, 2, 1, 8192, 0, 4, false, null),
+            new Field("oxygen-lambda-bank-1-sensor-6", "ratio", 11, 2, 1, 8192, 0, 5, false, null),
+            new Field("oxygen-lambda-bank-2-sensor-5", "ratio", 13, 2, 1, 8192, 0, 6, false, null),
+            new Field("oxygen-lambda-bank-2-sensor-6", "ratio", 15, 2, 1, 8192, 0, 7, false, null),
+        ]),
+        [0xCB] = new(5,0x03,[
+            new Field("exhaust-pressure-bank-1-sensor-2", "kPa", 1, 2, 1, 100, 0, 0, false, null),
+            new Field("exhaust-pressure-bank-2-sensor-2", "kPa", 3, 2, 1, 100, 0, 1, false, null),
+        ]),
         [0xCC] = new(17,0xFF,[
             new Field("electric-motor-a-speed", "rpm", 1, 2, 1, 1, 0, 0, true, null),
             new Field("electric-motor-b-speed", "rpm", 3, 2, 1, 1, 0, 1, true, null),

@@ -1,5 +1,9 @@
 # Recettes fonctionnelles par protocole / Protocol acceptance
 
+### Complément Mode 01 C9/CB — 08/12/2026
+
+C9 : 17 octets, concentrations O2 et lambda des capteurs 5/6 des bancs 1/2, huit bits de support indépendants. Conversions selon la table secondaire [Pelican](https://pelican.clutch.engineering/cars/saej1979/parameters) : concentration ×100/65535 %, lambda /8192. CB : 5 octets, pression d'échappement du capteur 2 de chaque banc /100 kPa, support A0/A1. Les anciens PID 8C/9C et 73 restent inchangés. Trois moteurs hôtes et admission firmware ; tests des masques, des limites et des largeurs, y compris les données figées jusqu'à 41 octets pour DC. Révision normative exacte à confirmer ; tests écrits, non exécutés.
+
 ### Complément Mode 01 D3/D5/D6/D7/D8/DC — 08/12/2026
 
 Six définitions supplémentaires : D3 (distance moteur, mot non signé de 32 bits /10 km, distinct du kilométrage total A6), D5 (11 octets, tension /20 V, débit carburant /2000 g/s, courant moyen ×72/1000 A et puissance moyenne ×36/100000 kW de la pile à combustible), D6 (nombre de cycles propulsion depuis effacement des DTC, 16 bits), D7 (5 octets : dosage demandé /2 %, mode brut et débit maximal ×3/10000 kg/h du doseur DEF B), D8 (octet de disponibilité du calcul de capacité, 0 non prêt, 1 prêt, autres codes inconnus), DC (41 octets, deux compteurs non signés de 32 bits en secondes pour chacun des cinq dispositifs AECD 21..25). Les masques de support filtrent les canaux, y compris les paires AECD ; conserver les valeurs encodées, pas de déduction de commande admissible ni de kilométrage véhicule depuis D3. Sources secondaires [Pelican](https://pelican.clutch.engineering/cars/saej1979/parameters), [OBDAI](https://obdai.app/support/does-obdai-work-with-hybrid-and-electric-vehicles/). Le catalogue secondaire Pelican n'identifie pas DB ; aucune définition inventée. Tests écrits, non exécutés. Annexe officielle à confirmer.

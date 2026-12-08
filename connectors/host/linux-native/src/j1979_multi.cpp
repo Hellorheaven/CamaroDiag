@@ -726,6 +726,20 @@ constexpr Field fields_DC[]{
     {"aecd-25-timer-1", "s", 33, 4, 1, 1, 0, 4, false, -1},
     {"aecd-25-timer-2", "s", 37, 4, 1, 1, 0, 4, false, -1},
 };
+constexpr Field fields_C9[]{
+    {"oxygen-concentration-bank-1-sensor-5", "%", 1, 2, 100, 65535, 0, 0, false, -1},
+    {"oxygen-concentration-bank-1-sensor-6", "%", 3, 2, 100, 65535, 0, 1, false, -1},
+    {"oxygen-concentration-bank-2-sensor-5", "%", 5, 2, 100, 65535, 0, 2, false, -1},
+    {"oxygen-concentration-bank-2-sensor-6", "%", 7, 2, 100, 65535, 0, 3, false, -1},
+    {"oxygen-lambda-bank-1-sensor-5", "ratio", 9, 2, 1, 8192, 0, 4, false, -1},
+    {"oxygen-lambda-bank-1-sensor-6", "ratio", 11, 2, 1, 8192, 0, 5, false, -1},
+    {"oxygen-lambda-bank-2-sensor-5", "ratio", 13, 2, 1, 8192, 0, 6, false, -1},
+    {"oxygen-lambda-bank-2-sensor-6", "ratio", 15, 2, 1, 8192, 0, 7, false, -1},
+};
+constexpr Field fields_CB[]{
+    {"exhaust-pressure-bank-1-sensor-2", "kPa", 1, 2, 1, 100, 0, 0, false, -1},
+    {"exhaust-pressure-bank-2-sensor-2", "kPa", 3, 2, 1, 100, 0, 1, false, -1},
+};
 constexpr Field fields_CC[]{
     {"electric-motor-a-speed", "rpm", 1, 2, 1, 1, 0, 0, true, -1},
     {"electric-motor-b-speed", "rpm", 3, 2, 1, 1, 0, 1, true, -1},
@@ -871,6 +885,8 @@ constexpr Definition definitions[]{
     {0xD6, 2, 0x00, fields_D6},
     {0xD7, 5, 0x07, fields_D7},
     {0xDC, 41, 0x1F, fields_DC},
+    {0xC9, 17, 0xFF, fields_C9},
+    {0xCB, 5, 0x03, fields_CB},
     {0xCC, 17, 0xFF, fields_CC},
     {0xCD, 17, 0xFF, fields_CD},
     {0xC7, 2, 0x00, fields_C7},
