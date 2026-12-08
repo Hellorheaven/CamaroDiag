@@ -76,6 +76,23 @@ internal static class ObdJ1979FunctionalScanSelfTests
             Assert(calls==1&&!deadline.Completed&&deadline.StopReason=="BUDGET_EXHAUSTED",
                 "global budget wins over local deadline");
             Assert(deadline.Steps.Single().Status=="NOT_TESTED","expired campaign observation excluded");
+            Assert(deadline.Steps.Single().Detail==(timeoutReply?"TIMEOUT_AT_BUDGET":"LATE_RESPONSE"),
+                "attempted exchange distinguished from pre-dispatch budget refusal");
+        }
+        foreach(bool duringExchange in new[]{true,false}){
+            int ticks=0,calls=0;
+            TimeSpan Clock()=>TimeSpan.FromMilliseconds(++ticks switch{
+                1=>100,2=>duringExchange?99:105,_=>99
+            });
+            var scan=ObdJ1979FunctionalScan.Run((q,timeout)=>{++calls;return Exchange(q,timeout);},
+                ()=>{},TimeSpan.FromMinutes(1),elapsedClock:Clock);
+            Assert(calls==1&&!scan.Completed&&scan.StopReason=="TRANSPORT_ERROR",
+                "invalid clock prevents subsequent physical dispatch");
+            Assert(scan.Steps.Last().Detail==(duringExchange?"CLOCK_INVALID":"CLOCK_INVALID_BEFORE_REQUEST"),
+                "clock failure stage distinguished");
+            Assert(scan.Steps.Last().Status==(duringExchange?"FAILED":"NOT_TESTED"),
+                "clock failure preserves admission state");
+            Assert(scan.DurationMs>=(duringExchange?100:105),"last attested campaign time retained");
         }
         foreach(bool valid in new[]{true,false}){
             byte[] FrozenExchange(byte[] q,int timeout)=>Convert.ToHexString(q) switch {
