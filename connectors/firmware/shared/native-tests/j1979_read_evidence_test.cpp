@@ -282,6 +282,26 @@ int main(){
   assert(E::classify(V::ClassicCan,secondaryReq,2,secondary,sizeof(secondary))==R::Raw);
   const uint8_t freezeTrimReq[]={2,6,0},freezeTrim[]={0x42,6,0,128,144};
   assert(E::classify(V::ClassicCan,freezeTrimReq,3,freezeTrim,sizeof(freezeTrim))==R::Raw);
+  // Current selected CAN acquisition validates frozen widths, without
+  // rewriting the historical classifier or applying current-cycle masks.
+  struct FrozenWidth{uint8_t pid;size_t width;};
+  for(const auto item: {FrozenWidth{3,2},FrozenWidth{0x18,2},FrozenWidth{0x26,4},
+      FrozenWidth{0x41,4},FrozenWidth{0x4f,4},FrozenWidth{0x50,4},FrozenWidth{0x51,1},
+      FrozenWidth{0x5f,1},FrozenWidth{0x65,2},FrozenWidth{0x66,5},FrozenWidth{0x86,5},
+      FrozenWidth{0x88,13},FrozenWidth{0xa3,9},FrozenWidth{0xc6,8}}){
+    const uint8_t q[]={2,item.pid,0};
+    uint8_t response[18]={0x42,item.pid,0};
+    // Nonzero reserved positions are retained as frozen raw evidence;
+    // this is a width check, not a decoded current operating state.
+    response[3]=0xff;
+    for(size_t width=1;width<=14;++width){
+      assert(E::classify(V::ClassicCan,q,3,response,3+width)==R::Raw);
+      assert(E::classifySelectedCan(q,3,response,3+width)==
+        (width==item.width?R::Raw:R::Invalid));
+    }
+    const uint8_t nrc[]={0x7f,2,0x11};
+    assert(E::classifySelectedCan(q,3,nrc,sizeof(nrc))==R::Negative);
+  }
   const uint8_t readinessReq[]={1,1};
   auto readiness=[&](uint8_t a,uint8_t b,uint8_t c,uint8_t d,bool valid){
     const uint8_t row[]={0x41,1,a,b,c,d};

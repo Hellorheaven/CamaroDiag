@@ -266,6 +266,26 @@ class J1979ReadEvidence {
       const uint8_t reserved=(reply[3]&8u)?0x14u:0x10u;
       if((reply[3]&0x80u)||((reply[4]|reply[5])&reserved))return Result::Invalid;
     }
+    // Frozen records have the same documented data width, but the
+    // current-cycle semantic masks and live scaling context do not
+    // establish the meaning of an archived measurement.
+    if(shape==Result::Raw&&n==3&&req[0]==2){
+      const uint8_t pid=req[1];
+      size_t width=multiLayout(pid).width;
+      if(!width)width=statusWidth(pid);
+      if(!width)width=selectedExtendedLayout(pid).width;
+      if(!width){
+        switch(pid){
+          case 0x41:case 0x4f:case 0x50:width=4;break;
+          case 0x5f:width=1;break;
+          case 0x65:width=2;break;
+          case 0x86:width=5;break;
+          case 0x88:width=13;break;
+          default:break;
+        }
+      }
+      if(width&&len!=3+width)return Result::Invalid;
+    }
     if(shape==Result::Raw&&n==2&&req[0]==1){
       const auto extended=selectedExtendedLayout(req[1]);
       if(extended.width&&!validMulti(extended,reply+2,len-2))return Result::Invalid;
