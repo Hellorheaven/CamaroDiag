@@ -38,6 +38,45 @@ internal static class ObdJ1979FunctionalScanSelfTests
                 _ => throw new InvalidOperationException("Unexpected request: " + hex)
             };
         }
+        // Inject monotonic elapsed time: no wall-clock sleeps or physical
+        // adapter needed to exercise the strict exchange deadline.
+        foreach(bool timeoutReply in new[]{false,true})
+        foreach(int durationMs in new[]{2499,2500,2501}){
+            var elapsed=TimeSpan.Zero;
+            int calls=0;
+            byte[] DeadlineExchange(byte[] q,int timeout){
+                if(++calls==1){
+                    Assert(timeout==2500,"initial request deadline");
+                    elapsed+=TimeSpan.FromMilliseconds(durationMs);
+                    if(timeoutReply)throw new TimeoutException("synthetic timeout");
+                }
+                return Exchange(q,timeout);
+            }
+            var deadline=ObdJ1979FunctionalScan.Run(DeadlineExchange,()=>{},TimeSpan.FromMinutes(1),
+                elapsedClock:()=>elapsed);
+            var first=deadline.Steps[0];
+            bool admitted=timeoutReply?durationMs<=2500:durationMs<2500;
+            Assert(first.DurationMs==durationMs,"observed duration retained");
+            Assert(deadline.Completed==admitted,"strict per-request deadline");
+            Assert(first.Status==(admitted?(timeoutReply?"NOT_TESTED":"PASSED"):"FAILED"),"deadline status");
+            if(!admitted){
+                Assert(calls==1&&deadline.StopReason=="TRANSPORT_ERROR","late response stops further requests");
+                Assert(first.Detail=="EXCHANGE_DEADLINE_EXCEEDED","explicit local deadline fault");
+                Assert(timeoutReply?first.ResponseHex is null:first.ResponseHex is not null,"raw late reply retained");
+            }
+        }
+        foreach(bool timeoutReply in new[]{false,true}){
+            var elapsed=TimeSpan.Zero;int calls=0;
+            var deadline=ObdJ1979FunctionalScan.Run((q,timeout)=>{
+                ++calls;Assert(timeout==2000,"remaining campaign budget bounds timeout");
+                elapsed+=TimeSpan.FromMilliseconds(2000);
+                if(timeoutReply)throw new TimeoutException("synthetic timeout");
+                return Exchange(q,timeout);
+            },()=>{},TimeSpan.FromMilliseconds(2000),elapsedClock:()=>elapsed);
+            Assert(calls==1&&!deadline.Completed&&deadline.StopReason=="BUDGET_EXHAUSTED",
+                "global budget wins over local deadline");
+            Assert(deadline.Steps.Single().Status=="NOT_TESTED","expired campaign observation excluded");
+        }
         foreach(bool valid in new[]{true,false}){
             byte[] FrozenExchange(byte[] q,int timeout)=>Convert.ToHexString(q) switch {
                 "020200"=>[0x42,2,0,1,1],

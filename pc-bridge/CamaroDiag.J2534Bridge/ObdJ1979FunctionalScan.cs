@@ -153,7 +153,7 @@ internal static class ObdJ1979FunctionalScan
 
     internal static Result Run(Func<byte[], int, byte[]> exchange,
         Action requireActive, TimeSpan budget, bool retainCancelledEvidence=false, string? expectedVin=null,
-        bool requireFinalIdentity=false)
+        bool requireFinalIdentity=false, Func<TimeSpan>? elapsedClock=null)
     {
         ArgumentNullException.ThrowIfNull(exchange);
         ArgumentNullException.ThrowIfNull(requireActive);
@@ -161,6 +161,7 @@ internal static class ObdJ1979FunctionalScan
         if(expectedVin is not null && !System.Text.RegularExpressions.Regex.IsMatch(expectedVin,@"\A[A-HJ-NPR-Z0-9]{17}\z"))
             throw new ArgumentException("Invalid expected VIN.",nameof(expectedVin));
         var watch = Stopwatch.StartNew();
+        TimeSpan Elapsed()=>elapsedClock?.Invoke()??watch.Elapsed;
         var steps = new List<Step>();
         string? vin = null, finalVin=null;
         bool finalVinChecked=false;
@@ -172,7 +173,8 @@ internal static class ObdJ1979FunctionalScan
             requireActive();
             if (!StandardObdPhysicalPolicy.AllowsRead(request))
                 throw new InvalidOperationException("Non-read request in physical recipe.");
-            var remaining = budget - watch.Elapsed;
+            var begin=Elapsed();
+            var remaining = budget - begin;
             if (remaining.TotalMilliseconds < 100)
             {
                 expired = true;
@@ -181,19 +183,33 @@ internal static class ObdJ1979FunctionalScan
                     stopReason, 0));
                 return null;
             }
-            var timer = Stopwatch.StartNew();
+            var timeout=(int)Math.Min(2500,remaining.TotalMilliseconds);
             byte[]? response = null;
+            long duration=0;
+            bool ExpiredExchange(bool received){
+                var end=Elapsed();
+                duration=Math.Max(0,(long)(end-begin).TotalMilliseconds);
+                string? detail=null;
+                if(begin<TimeSpan.Zero||end<begin){
+                    stopReason="TRANSPORT_ERROR";detail="CLOCK_INVALID";
+                }else if(end>=budget){
+                    stopReason="BUDGET_EXHAUSTED";detail=received?"LATE_RESPONSE":"BUDGET_EXHAUSTED";
+                }else if(end-begin>TimeSpan.FromMilliseconds(timeout)||
+                    received&&end-begin==TimeSpan.FromMilliseconds(timeout)){
+                    stopReason="TRANSPORT_ERROR";detail="EXCHANGE_DEADLINE_EXCEEDED";
+                }
+                if(detail is null)return false;
+                expired=true;
+                steps.Add(new(Convert.ToHexString(request),
+                    response is null?null:Convert.ToHexString(response),
+                    stopReason=="BUDGET_EXHAUSTED"?"NOT_TESTED":"FAILED",detail,duration));
+                return true;
+            }
             try
             {
-                response = exchange(request, (int)Math.Min(2500, remaining.TotalMilliseconds));
+                response = exchange(request, timeout);
                 requireActive();
-                if(watch.Elapsed >= budget){
-                    expired=true;
-                    stopReason="BUDGET_EXHAUSTED";
-                    steps.Add(new(Convert.ToHexString(request),Convert.ToHexString(response),
-                        "NOT_TESTED","LATE_RESPONSE",timer.ElapsedMilliseconds));
-                    return null;
-                }
+                if(ExpiredExchange(true))return null;
                 var reply = ObdJ1979Transaction.Decode(request, response,
                     expectIdentifierEcho: request.Length >= 2);
                 var application=J1979CampaignSemantics.DecodeObservation(request,response);
@@ -201,7 +217,7 @@ internal static class ObdJ1979FunctionalScan
                 if (reply.Kind == ObdJ1979Transaction.ReplyKind.Negative)
                 {
                     steps.Add(new(Convert.ToHexString(request), Convert.ToHexString(response),
-                        "NOT_TESTED", $"NRC_{reply.NegativeResponseCode:X2}", timer.ElapsedMilliseconds,application));
+                        "NOT_TESTED", $"NRC_{reply.NegativeResponseCode:X2}", duration,application));
                     return null;
                 }
                 if(request.Length==2&&request[0]==6&&request[1]%32!=0){
@@ -209,7 +225,7 @@ internal static class ObdJ1979FunctionalScan
                     catch(InvalidDataException){
                         expired=true;stopReason="INVALID_MODE06_SELECTED_DATA";
                         steps.Add(new(Convert.ToHexString(request),Convert.ToHexString(response),
-                            "FAILED",stopReason,timer.ElapsedMilliseconds));
+                            "FAILED",stopReason,duration));
                         return null;
                     }
                 }
@@ -247,41 +263,44 @@ internal static class ObdJ1979FunctionalScan
                         rawDetail="EXTENDED_INFOTYPE_DECODED";
                     }
                     steps.Add(new(Convert.ToHexString(request),Convert.ToHexString(response),
-                        "RAW",rawDetail,timer.ElapsedMilliseconds,application));
+                        "RAW",rawDetail,duration,application));
                     return null;
                 }
                 var detail = decode is null
                     ? ObdJ1979Interpretation.Interpret(request, response).Description
                     : decode(response);
                 steps.Add(new(Convert.ToHexString(request), Convert.ToHexString(response),
-                    "PASSED", detail, timer.ElapsedMilliseconds,application));
+                    "PASSED", detail, duration,application));
                 return response;
             }
             catch (OperationCanceledException) { throw; }
             catch (TimeoutException)
             {
                 requireActive();
+                if(ExpiredExchange(false))return null;
                 steps.Add(new(Convert.ToHexString(request), null, "NOT_TESTED",
-                    "TIMEOUT", timer.ElapsedMilliseconds));
+                    "TIMEOUT", duration));
                 return null;
             }
             catch (InvalidDataException)
             {
                 requireActive();
+                if(ExpiredExchange(response is not null))return null;
                 steps.Add(new(Convert.ToHexString(request),
                     response is null ? null : Convert.ToHexString(response),
-                    "FAILED", "INVALID_RESPONSE", timer.ElapsedMilliseconds));
+                    "FAILED", "INVALID_RESPONSE", duration));
                 return null;
             }
             catch (IOException error)
             {
                 requireActive();
+                if(ExpiredExchange(response is not null))return null;
                 expired = true; // Stop after a terminal transport fault; no retry.
                 stopReason = "TRANSPORT_ERROR";
                 steps.Add(new(Convert.ToHexString(request),
                     response is null ? null : Convert.ToHexString(response),
                     "FAILED", stopReason + ":" + error.GetType().Name,
-                    timer.ElapsedMilliseconds));
+                    duration));
                 return null;
             }
         }
@@ -400,7 +419,7 @@ internal static class ObdJ1979FunctionalScan
         }
         return new(vin, steps.ToArray(), !expired,
             ["MODE_04_CLEAR", "MODE_05_LEGACY", "MODE_08_CONTROL"], stopReason,expectedVin){
-                DurationMs=watch.ElapsedMilliseconds,FinalVin=finalVin,FinalVinChecked=finalVinChecked,
+                DurationMs=Math.Max(0,(long)Elapsed().TotalMilliseconds),FinalVin=finalVin,FinalVinChecked=finalVinChecked,
                 NativeFinalIdentityRequired=requireFinalIdentity};
     }
 
