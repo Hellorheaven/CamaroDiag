@@ -4,6 +4,37 @@ namespace CamaroDiag.J2534Bridge;
 internal static class ObdJ1979Mode08Definition
 {
     internal const string Reference = "SAE-J1979DA-2011-F1";
+    internal enum TidStatus { UNKNOWN, UNSUPPORTED, SUPPORTED_VERIFIED, PROVISIONAL_UNVERIFIED, SPEC_INCOMPLETE }
+    internal sealed record TidEvent(byte Tid,TidStatus Status,byte? Nrc,string Reason,string RawResponse)
+    {
+        public bool RetryAllowed=>false;
+        public bool ExecutionAuthorized=>false;
+    }
+    internal static TidStatus Status(byte tid,bool? advertised)=>tid==0||tid%32==0||advertised is null
+        ?TidStatus.UNKNOWN:advertised==false?TidStatus.UNSUPPORTED:
+        tid==1?TidStatus.SUPPORTED_VERIFIED:TidStatus.PROVISIONAL_UNVERIFIED;
+
+    // Caller must correlate the original request and the sole responder.
+    // The negative response carries no TID. Never infer a missing parameter
+    // or launch SecurityAccess from the NRC alone.
+    internal static TidEvent ObserveTid(byte tid,bool? advertised,string raw,ReadOnlySpan<byte> pdu,
+        bool correlated=false)
+    {
+        byte? nrc=correlated&&tid!=0&&tid%32!=0&&pdu.Length==3&&pdu[0]==0x7f&&pdu[1]==8&&pdu[2]!=0
+            ?pdu[2]:null;
+        var status=nrc switch {
+            0x11 or 0x12=>TidStatus.UNSUPPORTED,
+            0x13 or 0x31=>TidStatus.SPEC_INCOMPLETE,
+            _=>Status(tid,advertised)
+        };
+        var reason=nrc switch {
+            0x11=>"SERVICE_NOT_SUPPORTED",0x12=>"SUBFUNCTION_NOT_SUPPORTED",
+            0x13=>"INVALID_LENGTH_OR_FORMAT",0x31=>"REQUEST_OUT_OF_RANGE",
+            0x22=>"CONDITIONS_NOT_CORRECT",0x33=>"SECURITY_ACCESS_DENIED",
+            0x78=>"RESPONSE_PENDING",null=>"UNVERIFIED_RESPONSE",_=>"ECU_REFUSAL"
+        };
+        return new(tid,status,nrc,reason,raw);
+    }
     internal static string? Key(byte tid) => tid switch
     {
         1 => "evap-leak-test-preparation",

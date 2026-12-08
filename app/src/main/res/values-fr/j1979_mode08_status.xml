@@ -1,0 +1,6 @@
+<resources>
+    <string name="obd_mode08_status_verified">Définition vérifiée — autorisation distincte requise</string>
+    <string name="obd_mode08_status_provisional">Détecté sur l’ECU — spécification constructeur requise</string>
+    <string name="obd_mode08_status_unsupported">Non annoncé par l’ECU</string>
+    <string name="obd_mode08_status_unknown">Disponibilité non vérifiée</string>
+</resources>

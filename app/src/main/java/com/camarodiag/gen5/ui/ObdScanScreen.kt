@@ -636,6 +636,17 @@ fun ObdScanScreen(
                             Text("$source: " + tests.sorted().joinToString(", ") { "TID %02X".format(it) }
                                 .ifBlank { "—" }, color = TextMuted, fontSize = 11.sp)
                         }
+                        ObdMode08Definition.inventoryEvents(mode).forEach { event ->
+                            val detail=when(event.status){
+                                ObdMode08Definition.TidStatus.SUPPORTED_VERIFIED -> R.string.obd_mode08_status_verified
+                                ObdMode08Definition.TidStatus.PROVISIONAL_UNVERIFIED,
+                                ObdMode08Definition.TidStatus.SPEC_INCOMPLETE -> R.string.obd_mode08_status_provisional
+                                ObdMode08Definition.TidStatus.UNSUPPORTED -> R.string.obd_mode08_status_unsupported
+                                else -> R.string.obd_mode08_status_unknown
+                            }
+                            Text(listOfNotNull(event.responder,"TID %02X".format(event.tid),
+                                stringResource(detail)).joinToString(" — "),color=TextMuted,fontSize=11.sp)
+                        }
                         report.dpfAssessmentByResponder.forEach { (source, dpf) ->
                             Text("DPF — $source",color = TextPrimary,fontSize = 11.sp)
                             InfoLine("TID 02",dpf.support)

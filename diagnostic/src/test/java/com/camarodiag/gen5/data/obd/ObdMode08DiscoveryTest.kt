@@ -5,6 +5,49 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdMode08DiscoveryTest {
+    @Test fun provisionalStatusAndCorrelatedNrcNeverAuthorizeOrRetry() {
+        val def=ObdMode08Definition
+        for(tid in 1..3){
+            assertEquals(ObdMode08Definition.TidStatus.UNKNOWN,def.status(tid,null))
+            assertEquals(ObdMode08Definition.TidStatus.UNSUPPORTED,def.status(tid,false))
+        }
+        assertEquals(ObdMode08Definition.TidStatus.SUPPORTED_VERIFIED,def.status(1,true))
+        for(tid in 2..3){
+            val initial=ObdMode08Definition.TidStatus.PROVISIONAL_UNVERIFIED
+            assertEquals(initial,def.status(tid,true))
+            for(nrc in listOf(0x11,0x12,0x13,0x31,0x22,0x33,0x78)){
+                val raw="7E8 03 7F 08 %02X".format(nrc)
+                val event=def.observeTid(tid,true,raw,listOf(0x7f,8,nrc),"7E8",true)
+                assertEquals(raw,event.rawResponse)
+                assertEquals(nrc,event.nrc)
+                assertFalse(event.retryAllowed)
+                assertFalse(event.executionAuthorized)
+                assertEquals(when(nrc){
+                    0x11,0x12->ObdMode08Definition.TidStatus.UNSUPPORTED
+                    0x13,0x31->ObdMode08Definition.TidStatus.SPEC_INCOMPLETE
+                    else->initial
+                },event.status)
+                assertNull(def.observeTid(tid,true,raw,listOf(0x7f,8,nrc)).nrc)
+            }
+        }
+    }
+
+    @Test fun inventoryStatusSeparatesRespondersAndNeverInfersAbsenceFromMissingPage() = runBlocking {
+        val inventory=ObdMode08Discovery.discover(false){_,_->
+            "7E8 480060000000\n7E9 480080000000"
+        }
+        val rows=ObdMode08Definition.inventoryEvents(inventory)
+        assertEquals(ObdMode08Definition.TidStatus.PROVISIONAL_UNVERIFIED,
+            rows.single { it.tid==2&&it.responder=="7E8" }.status)
+        assertEquals(ObdMode08Definition.TidStatus.UNSUPPORTED,
+            rows.single { it.tid==2&&it.responder=="7E9" }.status)
+        assertTrue(rows.none { it.executionAuthorized||it.retryAllowed })
+        val missing=ObdMode08Discovery.discover(false){_,_->"NO DATA"}
+        assertTrue(ObdMode08Definition.inventoryEvents(missing).all {
+            it.status==ObdMode08Definition.TidStatus.UNKNOWN
+        })
+    }
+
     @Test fun historicalControlDefinitionsAndRepliesDoNotAuthorizeExecution() {
         val d = ObdMode08Definition
         fun reply(tid: Int, legacy: Boolean, vararg bytes: Int) =

@@ -223,6 +223,12 @@ internal object ObdScanJsonExport {
                     .put("physicalResponder", mode.physicalResponder ?: JSONObject.NULL)
                     .put("supportedTestsByResponder", intSets(mode.supportedTestsByResponder))
                     .put("actuationPerformed", false)
+                    .put("tidEvents", JSONArray(com.camarodiag.gen5.data.obd.ObdMode08Definition.inventoryEvents(mode).map { event ->
+                        JSONObject().put("tid",event.tid).put("status",event.status.name)
+                            .put("reason",event.reason).put("nrc",event.nrc ?: JSONObject.NULL)
+                            .put("responder",event.responder ?: JSONObject.NULL)
+                            .put("rawResponse",event.rawResponse).put("executionAuthorized",false)
+                    }))
                     .put("dpfAssessmentByResponder", JSONObject().apply {
                         report.dpfAssessmentByResponder.forEach { (source,dpf) ->
                             put(source, JSONObject().put("support",dpf.support)

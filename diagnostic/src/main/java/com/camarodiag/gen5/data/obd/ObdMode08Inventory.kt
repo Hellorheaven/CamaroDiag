@@ -15,6 +15,65 @@ data class ObdMode08Inventory(val supportedTests: Set<Int>, val complete: Boolea
 /** SAE J1979-DA OCT2011 Annex F, table F1. Documentary names, not TX permissions. */
 object ObdMode08Definition {
     const val REFERENCE = "SAE-J1979DA-2011-F1"
+
+    // Availability is not permission. UNKNOWN is required when the bitmap
+    // is missing or not attributable; silence is not an unsupported TID.
+    enum class TidStatus { UNKNOWN, UNSUPPORTED, SUPPORTED_VERIFIED, PROVISIONAL_UNVERIFIED, SPEC_INCOMPLETE }
+    data class TidEvent(val tid:Int,val status:TidStatus,val nrc:Int?,val reason:String,
+        val rawResponse:String,val responder:String? = null) {
+        val retryAllowed:Boolean get() = false
+        // This is a read-only evidence model; TID 01 has a separate guarded recipe.
+        val executionAuthorized:Boolean get() = false
+    }
+    fun status(tid:Int,advertised:Boolean?):TidStatus = when {
+        tid !in 1..255 || tid%32==0 || advertised==null -> TidStatus.UNKNOWN
+        !advertised -> TidStatus.UNSUPPORTED
+        tid==1 -> TidStatus.SUPPORTED_VERIFIED
+        else -> TidStatus.PROVISIONAL_UNVERIFIED
+    }
+
+    /** Only for a request-correlated, single-source application PDU from
+     * an already retained exchange. NRCs echo service, not TID: never
+     * assign an unsolicited or inventory NRC to TID 02/03. No TX here. */
+    fun observeTid(tid:Int,advertised:Boolean?,raw:String,pdu:List<Int>?,
+        responder:String?=null,correlated:Boolean=false):TidEvent {
+        val initial=status(tid,advertised)
+        val nrc=pdu?.takeIf { correlated && tid in 1..255 && tid%32!=0 &&
+            it.size==3 && it[0]==0x7F && it[1]==8 && it[2] in 1..255 }?.get(2)
+        val next=when(nrc){
+            0x11,0x12 -> TidStatus.UNSUPPORTED
+            0x13,0x31 -> TidStatus.SPEC_INCOMPLETE
+            else -> initial
+        }
+        val reason=when(nrc){
+            0x11 -> "SERVICE_NOT_SUPPORTED"
+            0x12 -> "SUBFUNCTION_NOT_SUPPORTED"
+            0x13 -> "INVALID_LENGTH_OR_FORMAT"
+            0x31 -> "REQUEST_OUT_OF_RANGE"
+            0x22 -> "CONDITIONS_NOT_CORRECT"
+            0x33 -> "SECURITY_ACCESS_DENIED"
+            0x78 -> "RESPONSE_PENDING"
+            null -> "UNVERIFIED_RESPONSE"
+            else -> "ECU_REFUSAL"
+        }
+        return TidEvent(tid,next,nrc,reason,raw,responder)
+    }
+
+    /** First-page inventory evidence, not an attempted control event. */
+    fun inventoryEvents(inventory:ObdMode08Inventory):List<TidEvent> {
+        val page=inventory.pages.singleOrNull { it.base==0 }
+        fun event(tid:Int,source:String?,advertised:Boolean?)=TidEvent(tid,status(tid,advertised),
+            null,"INVENTORY_ONLY",page?.rawResponse.orEmpty(),source)
+        val sources=page?.recordsByResponder.orEmpty()
+        if(sources.isNotEmpty())return sources.toSortedMap().flatMap { (source,pdu) ->
+            (1..3).map { tid -> event(tid,source,
+                pdu.takeIf { it.size==6&&it.take(2)==listOf(0x48,0) }
+                    ?.let { it[2] and (0x80 shr (tid-1))!=0 }) }
+        }
+        return (1..3).map { tid -> event(tid,null,
+            if(tid in inventory.supportedTests)true else if(inventory.complete)false else null) }
+    }
+
     fun key(tid: Int): String? = when(tid) {
         1 -> "evap-leak-test-preparation"
         2 -> "diesel-particulate-filter-regeneration-request"

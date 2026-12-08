@@ -13,6 +13,45 @@
 namespace cd::j1979::mode08 {
 // J1979-DA OCT2011 Annex F table F1. Documentary definitions only.
 inline constexpr std::string_view reference="SAE-J1979DA-2011-F1";
+enum class TidStatus { UNKNOWN, UNSUPPORTED, SUPPORTED_VERIFIED, PROVISIONAL_UNVERIFIED, SPEC_INCOMPLETE };
+inline TidStatus status(unsigned tid,std::optional<bool> advertised){
+    if(!tid||tid>255||tid%32==0||!advertised)return TidStatus::UNKNOWN;
+    if(!*advertised)return TidStatus::UNSUPPORTED;
+    return tid==1?TidStatus::SUPPORTED_VERIFIED:TidStatus::PROVISIONAL_UNVERIFIED;
+}
+inline std::string_view status_name(TidStatus value){
+    switch(value){
+        case TidStatus::UNSUPPORTED:return "UNSUPPORTED";
+        case TidStatus::SUPPORTED_VERIFIED:return "SUPPORTED_VERIFIED";
+        case TidStatus::PROVISIONAL_UNVERIFIED:return "PROVISIONAL_UNVERIFIED";
+        case TidStatus::SPEC_INCOMPLETE:return "SPEC_INCOMPLETE";
+        default:return "UNKNOWN";
+    }
+}
+struct TidEvent{
+    unsigned tid{};TidStatus status=TidStatus::UNKNOWN;std::optional<unsigned> nrc;
+    std::string_view reason;std::string raw_response;
+    constexpr bool retry_allowed()const{return false;}
+    constexpr bool execution_authorized()const{return false;}
+};
+// Request and source correlation are external prerequisites. No I/O.
+inline TidEvent observe_tid(unsigned tid,std::optional<bool> advertised,std::string_view raw,
+    std::span<const std::uint8_t> pdu,bool correlated=false){
+    TidEvent e{tid,status(tid,advertised),std::nullopt,"UNVERIFIED_RESPONSE",std::string(raw)};
+    if(!correlated||!tid||tid>255||tid%32==0||pdu.size()!=3||pdu[0]!=0x7f||pdu[1]!=8||!pdu[2])return e;
+    e.nrc=pdu[2];
+    switch(*e.nrc){
+        case 0x11:e.status=TidStatus::UNSUPPORTED;e.reason="SERVICE_NOT_SUPPORTED";break;
+        case 0x12:e.status=TidStatus::UNSUPPORTED;e.reason="SUBFUNCTION_NOT_SUPPORTED";break;
+        case 0x13:e.status=TidStatus::SPEC_INCOMPLETE;e.reason="INVALID_LENGTH_OR_FORMAT";break;
+        case 0x31:e.status=TidStatus::SPEC_INCOMPLETE;e.reason="REQUEST_OUT_OF_RANGE";break;
+        case 0x22:e.reason="CONDITIONS_NOT_CORRECT";break;
+        case 0x33:e.reason="SECURITY_ACCESS_DENIED";break;
+        case 0x78:e.reason="RESPONSE_PENDING";break;
+        default:e.reason="ECU_REFUSAL";
+    }
+    return e;
+}
 inline std::optional<std::string_view> key(unsigned tid){
     switch(tid){
         case 1:return "evap-leak-test-preparation";
