@@ -9,6 +9,19 @@ import java.io.StringReader
 
 class J2534BridgeProtocolTest {
     @Test
+    fun physicalReadScopeCannotSurviveReconnectEvenWithTheSameAddress() {
+        val session=Any()
+        val scope=J2534PhysicalReadScope(session,"7E8")
+        scope.requireCurrent(session,"7E8",true)
+        for ((connection,address,enabled) in listOf(
+            Triple(Any(),"7E8",true),Triple(session,"7EB",true),
+            Triple(session,"7E8",false),Triple(null,null,false)
+        )) assertThrows(IllegalStateException::class.java) {
+            scope.requireCurrent(connection,address,enabled)
+        }
+    }
+
+    @Test
     fun onlyLiteralBooleanTrueRevokesAnAuthenticatedJ2534Session() {
         org.junit.Assert.assertTrue(J2534BridgeProtocol.isTerminalFailureFlag(true))
         for (other in listOf<Any?>(false, null, "true", 1)) {

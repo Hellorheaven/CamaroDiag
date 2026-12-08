@@ -271,26 +271,39 @@ class J2534BridgeTransport(
         }
     }
 
-    suspend fun discoverStandardObdPids(requireCurrent: () -> Unit = {}): Set<Int> =
-        J2534StandardObd.discoverSupportedPids(
-            requireCurrent = {
-                requireCurrent()
-                check(isStandardObdPhysicalReadEnabled)
-            },
-            exchange = { base -> exchange(byteArrayOf(1, base.toByte()), 2500) }
+    // A physical acquisition belongs to one TLS session, even if a
+    // reconnect selects exactly the same numerical CAN address.
+    private suspend fun standardScope(): J2534PhysicalReadScope = mutex.withLock {
+        check(isStandardObdPhysicalReadEnabled)
+        J2534PhysicalReadScope(checkNotNull(socket),checkNotNull(connectedResponseCanId))
+    }
+
+    private fun requireStandardScope(scope:J2534PhysicalReadScope) {
+        scope.requireCurrent(socket,connectedResponseCanId,isStandardObdPhysicalReadEnabled)
+    }
+
+    suspend fun discoverStandardObdPids(requireCurrent: () -> Unit = {}): Set<Int> {
+        requireCurrent()
+        val scope=standardScope()
+        val current={requireCurrent();requireStandardScope(scope)}
+        return J2534StandardObd.discoverSupportedPids(
+            requireCurrent = current,
+            exchange = { base -> exchangeScoped(byteArrayOf(1, base.toByte()), 2500,current) }
         )
+    }
 
     suspend fun readStandardObdVin(): String? {
-        check(isStandardObdPhysicalReadEnabled)
-        val reply = exchange(byteArrayOf(9, 2), 3500)
-        check(isStandardObdPhysicalReadEnabled)
+        val scope=standardScope()
+        val reply = exchangeScoped(byteArrayOf(9, 2), 3500){requireStandardScope(scope)}
+        requireStandardScope(scope)
         return J2534StandardObd.vinData(reply)
     }
 
     suspend fun readStandardObdPid(pid: Int): String {
-        check(isStandardObdPhysicalReadEnabled)
         require(pid in 1..255)
-        val reply = exchange(byteArrayOf(1, pid.toByte()), 1800)
+        val scope=standardScope()
+        val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800){requireStandardScope(scope)}
+        requireStandardScope(scope)
         // Validate service and PID before delivering the complete payload to
         // the existing telemetry decoder. No fabricated adapter text.
         J2534StandardObd.pidData(pid, reply)
@@ -303,22 +316,18 @@ class J2534BridgeTransport(
      * fallback to demonstration data are accepted on this path.
      */
     suspend fun readOnlyConsoleRequest(command: SafeObdRequest): String {
-        check(isStandardObdPhysicalReadEnabled) {
-            "J2534 physical standard OBD reading is not enabled."
-        }
         val payload = readOnlyConsolePayload(command)
-        val reply = exchange(payload, 4_000L)
+        val scope=standardScope()
+        val reply = exchangeScoped(payload,4_000L){requireStandardScope(scope)}
         // An exact negative ECU acknowledgement belongs in RX history as a
         // failed request. All unrelated, corrupted, and truncated replies fail.
         if (!isMatchingNegativeConsoleReply(command, reply)) {
             validateReadOnlyConsoleReply(command, reply)
         }
-        check(isStandardObdPhysicalReadEnabled) {
-            "J2534 disconnected before the physical console response was accepted."
-        }
-        // exchange() already verified the configured physical response ID;
-        // retain it alongside the assembled payload for console provenance.
-        return checkNotNull(connectedResponseCanId) + " " + reply.toHex()
+        requireStandardScope(scope)
+        // Label the reply with the address captured before dispatch, never
+        // a new session's current address.
+        return scope.responder + " " + reply.toHex()
     }
 
     internal companion object {
@@ -379,18 +388,23 @@ class J2534BridgeTransport(
     }
 
     suspend fun readStandardObdDtcs(): PhysicalObdDtcSnapshot {
-        check(isStandardObdPhysicalReadEnabled)
+        val scope=standardScope()
         // An absent/refused read is not equivalent to a confirmed empty list.
         suspend fun read(mode: Int): List<ObdDtc>? =
-            J2534StandardObd.evidenceDtcs(mode, exchange(byteArrayOf(mode.toByte()), 2500))
-        return PhysicalObdDtcSnapshot(read(3), read(7), read(10))
+            J2534StandardObd.evidenceDtcs(mode, exchangeScoped(byteArrayOf(mode.toByte()),2500){
+                requireStandardScope(scope)
+            })
+        return PhysicalObdDtcSnapshot(read(3), read(7), read(10)).also {requireStandardScope(scope)}
     }
 
     /** Physical scan uses only exact read payloads, never AT commands. */
     suspend fun fullStandardObdScan(requireCurrent:()->Unit={}): ObdScanReport {
         requireCurrent()
-        check(isStandardObdPhysicalReadEnabled)
-        val responder = checkNotNull(connectedResponseCanId)
+        val scope=standardScope()
+        val responder=scope.responder
+        val current={requireCurrent();requireStandardScope(scope)}
+        val adapterInfo=standardObdAdapterInfo.toMap()
+        current()
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, timeout ->
             require(command.matches(Regex("[0-9A-F]{2,6}")) && command.length % 2 == 0)
             val payload = command.hexToBytes()
@@ -404,7 +418,7 @@ class J2534BridgeTransport(
                 9 -> payload.size == 2
                 else -> false
             }) { "Unsupported physical OBD scan command." }
-            val reply = exchangeScoped(payload,timeout,requireCurrent)
+            val reply = exchangeScoped(payload,timeout,current)
             if (J2534StandardObd.isExplicitlyUnsupported(mode, reply) &&
                 !(mode == 1 && payload[1] == 0.toByte())) {
                 // Keep the actual negative response in the scan log; the
@@ -422,9 +436,9 @@ class J2534BridgeTransport(
                 reply.toHex()
             }
         })
-        return engine.fullPhysicalCanScan(responder, standardObdAdapterInfo) { mode, raw ->
+        return engine.fullPhysicalCanScan(responder, adapterInfo) { mode, raw ->
             J2534StandardObd.evidenceDtcs(mode, raw.hexToBytes())
-        }.also { requireCurrent() }
+        }.also { current() }
     }
 
     suspend fun clearStandardObdDtcs(
@@ -681,6 +695,16 @@ class J2534BridgeTransport(
 
     private fun String.hexToBytes(): ByteArray =
         chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+}
+
+/** Snapshot of one negotiated physical read session. A matching address
+ * on another connection never authenticates the old connection's data. */
+internal class J2534PhysicalReadScope(private val connection:Any,val responder:String) {
+    fun requireCurrent(activeConnection:Any?,activeResponder:String?,readEnabled:Boolean) {
+        check(readEnabled&&connection===activeConnection&&responder==activeResponder) {
+            "J2534 physical read session changed."
+        }
+    }
 }
 
 /** Pure fail-closed admission used after blocking TLS I/O and before publication. */
