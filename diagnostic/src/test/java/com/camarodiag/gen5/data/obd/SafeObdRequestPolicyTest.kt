@@ -461,6 +461,34 @@ class SafeObdRequestPolicyTest {
             requireNotNull(SafeObdRequestPolicy.parse("03")),"43 01 71 00 00"))
     }
 
+    @Test fun addressedMode01ShortRecordsCannotHideMalformedSameSourceEvidence() {
+        val request=requireNotNull(SafeObdRequestPolicy.parse("010C"))
+        for(source in listOf("7E8","18DAF110")){
+            val good="$source 04 41 0C 0C 80"
+            val next="$source 04 41 0C 0C 84"
+            val direct="$source 41 0C 0C 80"
+            for(raw in listOf(good,direct,"$good>","010C\r$good\r>",
+                "$good\n$next","$direct\n$good")){
+                assertTrue(raw,SafeObdRequestPolicy.hasPositiveResponse(request,raw,source))
+            }
+            for(bad in listOf("$source 03 41 0C 0C",
+                "$source 04 41 0D 00 00","$source 03 7F 01 11",
+                "$source 03 7F 01 78","$source 04 41 0C 0C 80 FF")){
+                for(raw in listOf("$good\n$bad","$bad\n$good")){
+                    assertFalse(raw,SafeObdRequestPolicy.hasPositiveResponse(request,raw,source))
+                    assertFalse(raw,SafeObdRequestPolicy.hasPositiveResponse(request,raw))
+                    assertTrue(raw,SafeObdRequestPolicy.hasPositiveResponse(request,
+                        "$raw\n7E9 04 41 0C 0C 80"))
+                    assertFalse(raw,SafeObdRequestPolicy.hasPositiveResponse(request,
+                        "$raw\n7E9 04 41 0C 0C 80",source))
+                }
+            }
+        }
+        assertFalse(SafeObdRequestPolicy.hasPositiveResponse(request,
+            "7E8 04 41 0C 0C 80\n410C0C80","7E8"))
+        assertTrue(SafeObdRequestPolicy.hasNegativeResponse(request,"7E8 03 7F 01 11>","7E8"))
+    }
+
     @Test fun mode01ReadinessAdmissionPreservesMilAndDtcCount() {
         val request = requireNotNull(SafeObdRequestPolicy.parse("0101"))
         fun check(data: List<Int>, expected: Boolean) {

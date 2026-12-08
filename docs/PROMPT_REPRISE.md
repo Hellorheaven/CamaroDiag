@@ -1,3 +1,7 @@
+## 08/12/2026 — corrélation des réponses courtes Mode 01
+
+La console Android conserve les réponses dynamiques valides d'un même ECU, mais ne laisse plus une réponse courte positive masquer un autre PDU malformé, un PID différent ou un NRC de ce même répondant. Les autres ECU sont indépendants ; aucune attribution d'un PDU anonyme à une adresse. Le prompt ELM final est retiré avant admission positive/négative. Régressions sur CAN 11/29 bits, ordre des réponses, sources partielles et prompt. Les quatre workflows du précédent SHA 2645780 sont verts ; nouveaux tests non exécutés. Les sources publiques divergent encore sur A9 et ne suffisent pas à établir le contrat AD des éditions récentes ; pas de nouvelle définition inventée ni de clôture prématurée.
+
 ## 08/12/2026 — rattachement inventaire TID 03 et CLI Windows
 
 La projection Windows TID 03 vérifie la chaîne des bitmaps Mode 01 à partir des octets corrélés, écarte les PID non annoncés et arrête la validation au premier bitmap ambigu. Le CLI scan-can courant expose le résultat dérivé facultatif uniquement quand TID 03 est annoncé ; PortableReport et archives desktop inchangés. Linux utilise la locale numérique classique pour le JSON d'inspection. Fixture d'acquisition sélectionnée PID 94 et test de bitmap dupliqué ajoutés ; nouveaux tests hôtes non exécutés. Les quatre workflows ciblés précédents (da486a5) étaient verts. Aucune commande TID 02/03 activée ni qualification OEM.

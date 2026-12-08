@@ -222,6 +222,26 @@ object SafeObdRequestPolicy {
                 }
             }
         }
+        // A dynamic Mode 01 signal can legitimately have different values
+        // in successive complete records. But a valid record must not hide
+        // a malformed or negative record from the same ECU.
+        if (request.service == 1 && ObdNumberedIdentityFrames.hasPhysicalHeaders(response)) {
+            val lines = response.lineSequence().map {
+                it.trim().removeSuffix(">").trim().uppercase(java.util.Locale.ROOT)
+            }.filter { it.isNotEmpty() && it != "SEARCHING..." &&
+                it.filterNot(Char::isWhitespace) != request.elmCommand }.toList()
+            if (lines.size > 1) {
+                val groups = linkedMapOf<String,MutableList<Boolean>>()
+                for (line in lines) {
+                    val frame = parseResponseLine(line,null) ?: return false
+                    val source = frame.responder ?: return false
+                    if (expectedResponder != null && !source.equals(expectedResponder,true)) continue
+                    groups.getOrPut(source){mutableListOf()}.add(
+                        hasPositiveResponse(request,line,source))
+                }
+                return groups.values.any { records -> records.isNotEmpty() && records.all { it } }
+            }
+        }
         // For unsegmented addressed Mode 09 traffic, do not let an early
         // valid line hide a later contradictory record from the same ECU.
         // Keep the existing single-line decoder (including adapter-stripped
@@ -269,7 +289,7 @@ object SafeObdRequestPolicy {
             else -> return false
         }
         for (line in response.lineSequence()) {
-            val trimmed = line.trim().uppercase(java.util.Locale.ROOT)
+            val trimmed = line.trim().removeSuffix(">").trim().uppercase(java.util.Locale.ROOT)
             if (trimmed.isEmpty() || trimmed.any {
                     it !in '0'..'9' && it !in 'A'..'F' && !it.isWhitespace()
                 }) continue
@@ -359,7 +379,7 @@ object SafeObdRequestPolicy {
         val serviceHex = "%02X".format(java.util.Locale.ROOT, request.service)
         val expectedPrefix = "7F" + serviceHex
         for (line in response.lineSequence()) {
-            val trimmed = line.trim().uppercase(java.util.Locale.ROOT)
+            val trimmed = line.trim().removeSuffix(">").trim().uppercase(java.util.Locale.ROOT)
             if (trimmed.isEmpty() || trimmed.any {
                     it !in '0'..'9' && it !in 'A'..'F' && !it.isWhitespace()
                 }) continue
