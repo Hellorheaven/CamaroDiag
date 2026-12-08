@@ -344,4 +344,8 @@
   <data name="Mode09DataType10" xml:space="preserve"><value>10 Code protocole OBD</value></data>
   <data name="Mode09DataType11" xml:space="preserve"><value>11 Révision GTR</value></data>
   <data name="Mode09DataType12" xml:space="preserve"><value>12 Cycles moteur alimenté</value></data>
+  <data name="Mode08Verified" xml:space="preserve"><value>Définition vérifiée — autorisation distincte requise</value></data>
+  <data name="Mode08Provisional" xml:space="preserve"><value>Détecté sur l’ECU — spécification constructeur requise</value></data>
+  <data name="Mode08Unsupported" xml:space="preserve"><value>Non annoncé par l’ECU</value></data>
+  <data name="Mode08Unknown" xml:space="preserve"><value>Disponibilité non vérifiée</value></data>
 </root>

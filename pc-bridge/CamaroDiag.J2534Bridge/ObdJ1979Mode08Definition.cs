@@ -10,6 +10,17 @@ internal static class ObdJ1979Mode08Definition
         public bool RetryAllowed=>false;
         public bool ExecutionAuthorized=>false;
     }
+    internal static TidEvent[] InventoryEvents(string? raw,bool accepted)
+    {
+        byte[]? pdu=null;
+        if(accepted&&raw is {Length:12}){
+            try{pdu=Convert.FromHexString(raw);}catch(FormatException){}
+        }
+        bool verified=pdu is {Length:6}&&pdu[0]==0x48&&pdu[1]==0;
+        return Enumerable.Range(1,3).Select(id=>new TidEvent((byte)id,
+            Status((byte)id,verified?(pdu![2]&(0x80>>(id-1)))!=0:null),
+            null,"INVENTORY_ONLY",raw??"")).ToArray();
+    }
     internal static TidStatus Status(byte tid,bool? advertised)=>tid==0||tid%32==0||advertised is null
         ?TidStatus.UNKNOWN:advertised==false?TidStatus.UNSUPPORTED:
         tid==1?TidStatus.SUPPORTED_VERIFIED:TidStatus.PROVISIONAL_UNVERIFIED;

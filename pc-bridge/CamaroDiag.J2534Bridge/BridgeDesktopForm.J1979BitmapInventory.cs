@@ -115,9 +115,18 @@ internal sealed partial class BridgeDesktopForm
                 var evidence=ObdJ1979PidEvidenceReport.Encode(result,settings,baud,selected.Adapter.DisplayName);
                 _=ObdJ1979PidEvidenceReview.Review(evidence);
                 var ids=mode==8?result.SupportedPids.Where(id=>id%32!=0):result.SupportedPids;
-                var descriptions=mode==8
-                    ?ids.Select(id=>$"TID {id:X2}: {ObdJ1979Mode08Definition.DocumentaryKey(id)??"unknown"} (inventory only)").ToArray()
-                    :new[]{string.Join(" ",ids.Select(id=>id.ToString("X2")))};
+                string[] descriptions;
+                if(mode==8){
+                    var first=result.Exchanges.SingleOrDefault(x=>x.PageBase==0);
+                    var events=ObdJ1979Mode08Definition.InventoryEvents(first?.ResponseHex,first is not null);
+                    descriptions=events.Select(ev=>$"TID {ev.Tid:X2}: {ev.Status} — "+
+                        J1979RecipeText(ev.Status switch {
+                            ObdJ1979Mode08Definition.TidStatus.SUPPORTED_VERIFIED=>"Mode08Verified",
+                            ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED=>"Mode08Provisional",
+                            ObdJ1979Mode08Definition.TidStatus.UNSUPPORTED=>"Mode08Unsupported",
+                            _=>"Mode08Unknown"
+                        })).Concat(ids.Where(id=>id>3).Select(id=>$"TID {id:X2}: PROVISIONAL_UNVERIFIED")).ToArray();
+                }else descriptions=new[]{string.Join(" ",ids.Select(id=>id.ToString("X2")))};
                 return (Descriptions:descriptions,Bytes:evidence);
             },cancellation.Token);
             if (IsDisposed || Disposing || cancellation.IsCancellationRequested ||

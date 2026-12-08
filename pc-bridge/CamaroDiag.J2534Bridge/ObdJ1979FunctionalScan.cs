@@ -57,6 +57,14 @@ internal static class ObdJ1979FunctionalScan
         public IReadOnlyList<int> AdvertisedControlTests => Inventory.Single(i=>i.Mode==8).AdvertisedIds;
         // Derived presentation only: do not modify CJ/1 or historical JSON
         // contracts. Admission must be independently re-established for TX.
+        internal ObdJ1979Mode08Definition.TidEvent[] Mode08TidEvents {
+            get {
+                var rows=Steps.Where(s=>s.RequestHex=="0800").ToArray();
+                var row=rows.Length==1?rows[0]:null;
+                return ObdJ1979Mode08Definition.InventoryEvents(row?.ResponseHex,
+                    row is not null&&(row.Status is "PASSED" or "RAW")&&CorrelatedApplication(row) is not null);
+            }
+        }
         internal ObdJ1979Mode08Definition.DpfAssessment DpfAssessment =>
             ObdJ1979Mode08Definition.AssessDpf(Mode08Evidence(ObdJ1979Mode08Definition.IsDpfEvidencePid,22));
         internal ObdJ1979Mode08Definition.InducementAssessment InducementAssessment =>
@@ -709,6 +717,10 @@ internal static class ObdJ1979FunctionalScan
         fields["schema"]="camarodiag-functional-j1979-can-v1";
         // Optional derived view for new native CLI acquisitions only.
         // PortableReport and historical desktop archives stay unchanged.
+        fields["mode08_tid_events"]=result.Mode08TidEvents.Select(ev=>new{
+            tid=ev.Tid,status=ev.Status.ToString(),nrc=ev.Nrc,reason=ev.Reason,
+            raw_response=ev.RawResponse,execution_authorized=false
+        }).ToArray();
         var inducement=result.InducementAssessment;
         if(inducement.Support=="ADVERTISED")fields["inducement_assessment"]=new{
             support=inducement.Support,reason=inducement.Reason,

@@ -16,6 +16,24 @@ internal static class ObdJ1979FunctionalScanSelfTests
             checks++;
             if (!condition) throw new InvalidOperationException("J1979 recipe self-test: " + name);
         }
+        foreach(byte tid in new byte[]{2,3}){
+            Assert(ObdJ1979Mode08Definition.Status(tid,true)==ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED,"Provisional control");
+            foreach(byte nrc in new byte[]{0x11,0x12,0x13,0x31,0x22,0x33,0x78}){
+                string raw=$"7E8 03 7F 08 {nrc:X2}";
+                var ev=ObdJ1979Mode08Definition.ObserveTid(tid,true,raw,[0x7f,8,nrc],true);
+                var expected=nrc switch {
+                    0x11 or 0x12=>ObdJ1979Mode08Definition.TidStatus.UNSUPPORTED,
+                    0x13 or 0x31=>ObdJ1979Mode08Definition.TidStatus.SPEC_INCOMPLETE,
+                    _=>ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED
+                };
+                Assert(ev.Status==expected&&ev.Nrc==nrc&&ev.RawResponse==raw&&!ev.ExecutionAuthorized&&!ev.RetryAllowed,"Correlated NRC");
+                Assert(ObdJ1979Mode08Definition.ObserveTid(tid,true,raw,[0x7f,8,nrc]).Nrc is null,"Uncorrelated NRC");
+            }
+        }
+        Assert(ObdJ1979Mode08Definition.InventoryEvents("480060000000",true).Count(ev=>
+            ev.Status==ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED)==2,"Provisional inventory");
+        Assert(ObdJ1979Mode08Definition.InventoryEvents("7F0811",false).All(ev=>
+            ev.Status==ObdJ1979Mode08Definition.TidStatus.UNKNOWN),"Inventory NRC is not a TID refusal");
         var sent = new List<string>();
         byte[] Exchange(byte[] request, int timeout)
         {

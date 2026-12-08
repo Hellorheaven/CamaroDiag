@@ -191,6 +191,24 @@ int main(void) {
         assert(bool(cd::j1979::mode08::documentary_key(tid))==(tid>=1&&tid<=3));
         assert(bool(cd::j1979::mode08::key(tid))==(tid==1||tid==2));
     }
+    {
+        using namespace cd::j1979::mode08;
+        for(unsigned tid:{2u,3u}){
+            assert(status(tid,std::nullopt)==TidStatus::UNKNOWN);
+            assert(status(tid,false)==TidStatus::UNSUPPORTED);
+            assert(status(tid,true)==TidStatus::PROVISIONAL_UNVERIFIED);
+            for(unsigned nrc:{0x11u,0x12u,0x13u,0x31u,0x22u,0x33u,0x78u}){
+                const uint8_t bytes[]={0x7f,8,static_cast<uint8_t>(nrc)};
+                const std::string raw="7E8 03 7F 08 "+hex_byte(bytes[2]);
+                const auto ev=observe_tid(tid,true,raw,bytes,true);
+                const auto expected=nrc==0x11||nrc==0x12?TidStatus::UNSUPPORTED:
+                    nrc==0x13||nrc==0x31?TidStatus::SPEC_INCOMPLETE:TidStatus::PROVISIONAL_UNVERIFIED;
+                assert(ev.status==expected&&ev.nrc==nrc&&ev.raw_response==raw);
+                assert(!ev.execution_authorized()&&!ev.retry_allowed());
+                assert(!observe_tid(tid,true,raw,bytes).nrc);
+            }
+        }
+    }
     assert(cd::j1979::mode08::documentary_key(3)=="inducement-system-reinitialization");
     for(bool legacy:{false,true})assert(!cd::j1979::mode08::request_payload(3,legacy));
     const uint8_t tid03[]={8,3};
@@ -1052,7 +1070,9 @@ int main(void) {
            strstr(text,"\"response_hex\":\"490101\""));
     assert(strstr(text,"\"completed\":true")&&
            strstr(text,"\"MODE_08_CONTROL\"")&&
-           strstr(text,"\"advertised_control_tests\":[1]"));
+           strstr(text,"\"advertised_control_tests\":[1]")&&
+           strstr(text,"\"mode08_tid_events\"")&&strstr(text,"\"tid\":1,\"status\":\"SUPPORTED_VERIFIED\"")&&
+           strstr(text,"\"tid\":2,\"status\":\"UNSUPPORTED\""));
     fclose(output);j1979_can_result_free(&r);
 
     // The pure read-only scanner may discover the first VIN on an already
