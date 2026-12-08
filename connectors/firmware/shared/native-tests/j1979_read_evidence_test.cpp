@@ -36,6 +36,15 @@ int main(){
   assert(E::classify(V::ClassicCan,mid,2,canMonitor,10)==R::Positive);
   assert(E::classify(V::Legacy,mid,2,legacyMonitor,7)==R::Positive);
   assert(E::classify(V::Legacy,mid,2,canMonitor,10)==R::Invalid);
+  const uint8_t protocolReq[]={9,0x10},protocolInfo[]={0x49,0x10,1,2};
+  const uint8_t cycleReq[]={9,0x12},cycleInfo[]={0x49,0x12,1,9,0x56};
+  const uint8_t gtrReq[]={9,0x11},gtrInfo[]={0x49,0x11,1,'G','T','R','_','0','0','1','.','0','0','2'};
+  assert(E::classifySelectedCan(protocolReq,2,protocolInfo,sizeof protocolInfo)==R::Raw);
+  assert(E::classifySelectedCan(cycleReq,2,cycleInfo,sizeof cycleInfo)==R::Raw);
+  assert(E::classifySelectedCan(gtrReq,2,gtrInfo,sizeof gtrInfo)==R::Raw);
+  assert(E::classifySelectedCan(protocolReq,2,protocolInfo,sizeof protocolInfo-1)==R::Invalid);
+  assert(E::classifySelectedCan(cycleReq,2,cycleInfo,sizeof cycleInfo-1)==R::Invalid);
+  assert(E::classifySelectedCan(gtrReq,2,gtrInfo,sizeof gtrInfo-1)==R::Invalid);
   const uint8_t info[]={9,0},legacyInfo[]={0x49,0,1,0xc0,0,0,0};
   assert(E::classify(V::Legacy,info,2,legacyInfo,7)==R::Positive);
   assert(E::classify(V::ClassicCan,info,2,legacyInfo,7)==R::Invalid);

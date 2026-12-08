@@ -25,4 +25,7 @@
     <string name="j1979_info_egs">Capteur de gaz d’échappement</string>
     <string name="j1979_info_boost">Pression de suralimentation</string>
     <string name="j1979_info_fuel">Circuit de carburant</string>
+    <string name="j1979_info_protocol_identifier">Identifiant de protocole OBD déclaré (code brut)</string>
+    <string name="j1979_info_gtr_revision">Révision GTR déclarée</string>
+    <string name="j1979_info_fueled_cycles">Cycles de fonctionnement moteur alimenté</string>
 </resources>

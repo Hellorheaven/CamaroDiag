@@ -265,6 +265,19 @@ class J1979ReadEvidence {
       const uint8_t* reply,size_t len){
     if(len>4095)return Result::Invalid;
     const auto shape=classify(Variant::ClassicCan,req,n,reply,len);
+    // New selected CAN records only. Do not change archived CJ/1 classification.
+    if(shape==Result::Raw&&n==2&&req[0]==9){
+      if(req[1]==0x10)return len==4&&reply[2]==1?Result::Raw:Result::Invalid;
+      if(req[1]==0x12)return len==5&&reply[2]==1?Result::Raw:Result::Invalid;
+      if(req[1]==0x11){
+        if(len!=14||reply[2]!=1||reply[3]!='G'||reply[4]!='T'||
+           reply[5]!='R'||reply[6]!='_'||reply[10]!='.')return Result::Invalid;
+        for(size_t i=7;i<14;++i){
+          if(i==10)continue;
+          if(reply[i]<'0'||reply[i]>'9')return Result::Invalid;
+        }
+      }
+    }
     // PID 01 is the baseline for current-cycle readiness. Its first
     // byte (MIL + DTC count) is fully defined, unlike PID 41 byte A.
     if(shape==Result::Positive&&n==2&&req[0]==1&&req[1]==1){

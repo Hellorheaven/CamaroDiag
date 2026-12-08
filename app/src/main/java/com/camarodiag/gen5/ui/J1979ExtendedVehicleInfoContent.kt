@@ -17,6 +17,9 @@ internal fun J1979ExtendedVehicleInfoContent(record: ObdJ1979ExtendedVehicleInfo
         10 -> R.string.j1979_info_ecu_name
         13 -> R.string.j1979_info_serial
         15 -> R.string.j1979_info_approval
+        0x10 -> R.string.j1979_info_protocol_identifier
+        0x11 -> R.string.j1979_info_gtr_revision
+        0x12 -> R.string.j1979_info_fueled_cycles
         else -> R.string.j1979_info_other
     })
     Text(heading,fontSize=12.sp)

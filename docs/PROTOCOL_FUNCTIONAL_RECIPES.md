@@ -1,5 +1,12 @@
 # Recettes fonctionnelles par protocole / Protocol acceptance
 
+### Complément de rapprochement — 08/12/2026
+
+- Mode 01 : 114 définitions multicanaux et 32 définitions catégorielles rapprochées entre les trois moteurs hôtes ; les longueurs multicanaux sont couvertes côté ESP32/STM32. Les cinq nouvelles admissions sélectionnées sont 95/96/97/C7/C8. Les archives conservent leurs règles historiques.
+- Mode 09 : décodage CAN des InfoTypes 10 (identifiant protocole brut), 11 (révision GTR, uniquement si applicable et annoncée), 12 (compteur non signé de cycles moteur alimenté). Sources historiques G16/G17 J1979DA OCT2011 et manuel de simulateur 2023, table 4-13 : https://device.report/m/3439fa282db6521c708d30e310a89fafd95c0be00635c2932907dd8fe7f0e47b . Aucun changement automatique de transport, aucune déduction de conformité. Les recettes legacy et historiques gardent leurs sélections d'origine. Validation d'intégration et campagne multi-hôtes restantes.
+- Mode 08 : le même manuel, table 4-12, atteste aussi TID 03 (inducement system re-initialization) avant l'édition exclue de juillet 2026. Cette mention documentaire ne suffit pas à définir son PDU exact, ses conditions OEM ou son acquittement ; aucune transmission 0803 ajoutée. TID 02 : préconditions et arrêt dépendants du constructeur ; le cas Silverado 2020 documente une procédure de service, mais ne démontre pas son équivalence avec 0802. Aucune activation déduite des seules télémétries.
+
+
 ## Tableau de rapprochement J1979 classique — Release 2.1.0 (06/12/2026)
 
 Référentiel de travail : ISO 15031-5:2006 (services classiques, annexes C/E/F), définitions J1979DA d'octobre 2011 G8–G15 déjà intégrées et autres définitions historiques explicitement sourcées dans le moteur. Ceci est une **matrice des fonctions identifiées**, pas une certification exhaustive de toutes les tables normatives. Edition juillet 2026 hors périmètre sur décision propriétaire. Les réponses et fonctions GM/Chevrolet non documentées restent à identifier, sans extrapolation. Chaque ligne conserve l'applicabilité au véhicule et au transport.

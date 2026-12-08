@@ -25,4 +25,7 @@
     <string name="j1979_info_egs">Exhaust gas sensor</string>
     <string name="j1979_info_boost">Boost pressure</string>
     <string name="j1979_info_fuel">Fuel system</string>
+    <string name="j1979_info_protocol_identifier">Reported OBD protocol identifier (raw code)</string>
+    <string name="j1979_info_gtr_revision">Reported GTR revision</string>
+    <string name="j1979_info_fueled_cycles">Fueled engine ignition cycles</string>
 </resources>
