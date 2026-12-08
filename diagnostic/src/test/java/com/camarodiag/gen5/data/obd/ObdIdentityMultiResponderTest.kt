@@ -127,6 +127,39 @@ class ObdIdentityMultiResponderTest {
         assertTrue(headers)
     }
 
+    @Test fun countedPhysicalIdentityVectorsDoNotConcatenateRepeatedSourceRecords() = runBlocking {
+        val fields = listOf(
+            Triple(4,"490401"+hex("CAL-ONE".padEnd(16,'\u0000')),
+                "490401"+hex("CAL-TWO".padEnd(16,'\u0000'))),
+            Triple(6,"4906020102030405060708","490601AABBCCDD"),
+            Triple(10,"490A01"+hex("ECM1-"+"Engine".padEnd(15,'\u0000')),
+                "490A01"+hex("ECM1-"+"Other".padEnd(15,'\u0000')))
+        )
+        for ((type,first,other) in fields) {
+            val a=frames("7E8",first)
+            val b=frames("7EB",other)
+            suspend fun read(raw:String): ObdMode09IdentityEvidence {
+                val reader=engine(raw)
+                when(type) {
+                    4 -> reader.readCalibrationIds()
+                    6 -> reader.readCalibrationVerificationNumbers()
+                    else -> reader.readEcuName()
+                }
+                return reader.mode09IdentityEvidenceSnapshot().getValue(type)
+            }
+            val duplicate=read((a+a+b).joinToString("\r"))
+            val expected=ObdJ1979Mode09Data.decode("09%02X".format(type),first)?.values
+            assertEquals(expected,duplicate.recordsByResponder["7E8"])
+            assertTrue(duplicate.unresolvedResponders.isEmpty())
+            val conflicting=read((a+frames("7E8",other)+b).joinToString("\r"))
+            assertEquals(setOf("7E8"),conflicting.unresolvedResponders)
+            assertFalse(conflicting.recordsByResponder.containsKey("7E8"))
+            assertEquals(ObdJ1979Mode09Data.decode("09%02X".format(type),other)?.values,
+                conflicting.recordsByResponder["7EB"])
+            assertTrue(conflicting.physicalAttributionIncomplete)
+        }
+    }
+
     @Test fun consoleRejectsIncompleteSecondNumberedIdentityRecord() {
         val request = requireNotNull(SafeObdRequestPolicy.parse("0902"))
         val first = block("490201" + hex(vin))

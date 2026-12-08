@@ -1195,10 +1195,13 @@ class Obd2FeatureEngine(
         identityEvidence.remove(type)
         if (physicalResponder != null) {
             val raw = ask(command, 3500L)
-            val records = scopedMode09Records(raw, type, physicalResponder)
-            val normalized=records.joinToString("\n") { bytes ->
+            // A counted CALID/CVN vector or ECU name is one complete
+            // application record per source. Repeated identical responses
+            // are duplicates, not additional calibration identifiers.
+            val records = scopedMode09Records(raw, type, physicalResponder).distinct()
+            val normalized=records.singleOrNull()?.let { bytes ->
                 bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
-            }
+            }.orEmpty()
             val values = decode(normalized, true)
             val candidates=if(type==10&&values.isEmpty())nonstandardEcuNames(normalized) else emptyList()
             // A headerless PDU delivered by the pinned physical channel
@@ -1229,7 +1232,8 @@ class Obd2FeatureEngine(
         // Keep completed observations even if a subsequent request throws.
         identityEvidence[type] = identityEvidence.getValue(type).copy(rawAttempts = attempts.toList())
         data class Attempt(val addressed: Map<String,List<String>>,val unresolved: Set<String>,
-            val candidates: Map<String,List<String>>, val observed: Set<String>,val parsed: Boolean)
+            val candidates: Map<String,List<String>>, val observed: Set<String>,val parsed: Boolean,
+            val conflictingSources: Set<String>)
         fun inspect(raw: String?): Attempt {
             val groups = raw?.takeUnless(SafeObdRequestPolicy::hasDiagnosticAdapterFailure)
                 ?.takeIf(ObdNumberedIdentityFrames::hasPhysicalHeaders)
@@ -1237,6 +1241,7 @@ class Obd2FeatureEngine(
             val addressed = linkedMapOf<String,List<String>>()
             val unresolved = linkedSetOf<String>()
             val candidates = linkedMapOf<String,List<String>>()
+            val conflictingSources = linkedSetOf<String>()
             for ((address, records) in groups.orEmpty()) {
                 if (records == null || records.any {
                         it.bytes.getOrNull(0) != 0x49 || it.bytes.getOrNull(1) != type
@@ -1244,7 +1249,17 @@ class Obd2FeatureEngine(
                     unresolved += address
                     continue
                 }
-                val normalized = groupsResponse(records)
+                val unique = records.distinctBy { it.bytes }
+                if (unique.size != 1) {
+                    unresolved += address
+                    // An independently valid but different counted record
+                    // is a contradiction, not a second part of the vector.
+                    val valid = unique.count { decode(groupsResponse(listOf(it)),true).isNotEmpty() ||
+                        type==10 && nonstandardEcuNames(groupsResponse(listOf(it))).isNotEmpty() }
+                    if (valid > 1) conflictingSources += address
+                    continue
+                }
+                val normalized = groupsResponse(unique)
                 val values = decode(normalized,true)
                 if (values.isEmpty()) {
                     unresolved += address
@@ -1254,20 +1269,21 @@ class Obd2FeatureEngine(
                     }
                 } else addressed[address]=values
             }
-            return Attempt(addressed,unresolved,candidates,groups.orEmpty().keys,groups!=null)
+            return Attempt(addressed,unresolved,candidates,groups.orEmpty().keys,groups!=null,conflictingSources)
         }
         var attempt = inspect(physical)
         val knownSources = (expectedResponders + attempt.observed).toMutableSet()
-        val conflicts = linkedSetOf<String>()
+        val conflicts = attempt.conflictingSources.toMutableSet()
         // Retry only once during a complete scan. Do not retry merely to
         // turn a documented nonstandard name into a standard one.
         if (retryIncomplete && physicalElmHeaders &&
-            (knownSources - attempt.addressed.keys - attempt.candidates.keys).isNotEmpty()) {
+            (knownSources - attempt.addressed.keys - attempt.candidates.keys - conflicts).isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             val retry = ask(command,3500L)
             attempts += retry
             val next = inspect(retry)
             knownSources += next.observed
+            conflicts += next.conflictingSources
             conflicts += attempt.addressed.keys.intersect(next.addressed.keys).filter {
                 attempt.addressed[it] != next.addressed[it]
             }
