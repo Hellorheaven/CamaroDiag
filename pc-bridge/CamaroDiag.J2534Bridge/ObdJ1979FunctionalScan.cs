@@ -61,8 +61,18 @@ internal static class ObdJ1979FunctionalScan
             get {
                 var rows=Steps.Where(s=>s.RequestHex=="0800").ToArray();
                 var row=rows.Length==1?rows[0]:null;
-                return ObdJ1979Mode08Definition.InventoryEvents(row?.ResponseHex,
-                    row is not null&&(row.Status is "PASSED" or "RAW")&&CorrelatedApplication(row) is not null);
+                var result=ObdJ1979Mode08Definition.InventoryEvents(row?.ResponseHex,
+                    row is not null&&(row.Status is "PASSED" or "RAW")&&CorrelatedApplication(row) is not null).ToList();
+                var verified=VerifiedAdvertisedIds(8);
+                for(int basis=32;basis<=0xe0;basis+=32){
+                    var page=Steps.Where(s=>s.RequestHex==$"08{basis:X2}").ToArray();
+                    if(page.Length!=1)break;
+                    var current=page[0];
+                    result.AddRange(ObdJ1979Mode08Definition.InventoryEvents(current.ResponseHex,
+                        (current.Status is "PASSED" or "RAW")&&CorrelatedApplication(current) is not null,(byte)basis)
+                        .Where(ev=>verified.Contains(ev.Tid)));
+                }
+                return result.ToArray();
             }
         }
         internal ObdJ1979Mode08Definition.DpfAssessment DpfAssessment =>

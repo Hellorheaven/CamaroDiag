@@ -118,14 +118,16 @@ internal sealed partial class BridgeDesktopForm
                 string[] descriptions;
                 if(mode==8){
                     var first=result.Exchanges.SingleOrDefault(x=>x.PageBase==0);
-                    var events=ObdJ1979Mode08Definition.InventoryEvents(first?.ResponseHex,first is not null);
+                    var events=ObdJ1979Mode08Definition.InventoryEvents(first?.ResponseHex,first is not null)
+                        .Concat(result.Exchanges.Where(x=>x.PageBase!=0).SelectMany(x=>
+                            ObdJ1979Mode08Definition.InventoryEvents(x.ResponseHex,true,x.PageBase))).ToArray();
                     descriptions=events.Select(ev=>$"TID {ev.Tid:X2}: {ev.Status} — "+
                         J1979RecipeText(ev.Status switch {
                             ObdJ1979Mode08Definition.TidStatus.SUPPORTED_VERIFIED=>"Mode08Verified",
                             ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED=>"Mode08Provisional",
                             ObdJ1979Mode08Definition.TidStatus.UNSUPPORTED=>"Mode08Unsupported",
                             _=>"Mode08Unknown"
-                        })).Concat(ids.Where(id=>id>3).Select(id=>$"TID {id:X2}: PROVISIONAL_UNVERIFIED")).ToArray();
+                        })).ToArray();
                 }else descriptions=new[]{string.Join(" ",ids.Select(id=>id.ToString("X2")))};
                 return (Descriptions:descriptions,Bytes:evidence);
             },cancellation.Token);

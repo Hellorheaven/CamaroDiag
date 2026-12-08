@@ -59,19 +59,48 @@ object ObdMode08Definition {
         return TidEvent(tid,next,nrc,reason,raw,responder)
     }
 
-    /** First-page inventory evidence, not an attempted control event. */
+    /** Project only admitted inventory pages. Unknown first-page sources
+     * remain UNKNOWN; later advertised controls retain their own raw page.
+     * Anonymous bitmaps are observations, not physical attribution. */
     fun inventoryEvents(inventory:ObdMode08Inventory):List<TidEvent> {
-        val page=inventory.pages.singleOrNull { it.base==0 }
-        fun event(tid:Int,source:String?,advertised:Boolean?)=TidEvent(tid,status(tid,advertised),
-            null,"INVENTORY_ONLY",page?.rawResponse.orEmpty(),source)
-        val sources=page?.recordsByResponder.orEmpty()
-        if(sources.isNotEmpty())return sources.toSortedMap().flatMap { (source,pdu) ->
-            (1..3).map { tid -> event(tid,source,
-                pdu.takeIf { it.size==6&&it.take(2)==listOf(0x48,0) }
-                    ?.let { it[2] and (0x80 shr (tid-1))!=0 }) }
+        val first=inventory.pages.singleOrNull { it.base==0 }
+        fun event(tid:Int,source:String?,advertised:Boolean?,page:ObdMode08Page?)=
+            TidEvent(tid,status(tid,advertised),null,"INVENTORY_ONLY",page?.rawResponse.orEmpty(),source)
+        val rows=mutableListOf<TidEvent>()
+        val firstSources=first?.recordsByResponder.orEmpty()
+        if(firstSources.isNotEmpty()||inventory.physicalResponder!=null){
+            val observed=first?.let {
+                val clean=withoutEcho(it.rawResponse,it.command)
+                ObdNumberedIdentityFrames.parsePhysicalByResponder(clean,strictConsole=true)?.keys
+            }.orEmpty()
+            val sources=(firstSources.keys+observed+listOfNotNull(inventory.physicalResponder)).toSortedSet()
+            for(source in sources){
+                val pdu=firstSources[source]?.takeIf { it.size==6&&it.take(2)==listOf(0x48,0) }
+                for(tid in 1..3)rows+=event(tid,source,pdu?.let { it[2] and (0x80 shr (tid-1))!=0 },first)
+            }
+            for((source,tids) in inventory.supportedTestsByResponder.toSortedMap()){
+                for(tid in tids.sorted().filter { it>3&&it%32!=0 }){
+                    val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
+                    val pdu=page?.recordsByResponder?.get(source)
+                    val bit=tid%32-1
+                    if(pdu!=null&&pdu.size==6&&pdu.take(2)==listOf(0x48,page.base)&&
+                        pdu[2+bit/8] and (0x80 shr (bit%8))!=0)
+                        rows+=event(tid,source,true,page)
+                }
+            }
+        }else{
+            for(tid in (setOf(1,2,3)+inventory.supportedTests).sorted().filter { it in 1..255&&it%32!=0 }){
+                val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
+                val bit=tid%32-1
+                val advertised=page?.positiveRecords.orEmpty().any { pdu ->
+                    val offset=if(pdu.size==7&&pdu.getOrNull(2)==0)3 else 2
+                    pdu.size==offset+4&&pdu.take(2)==listOf(0x48,page?.base)&&
+                        pdu[offset+bit/8] and (0x80 shr (bit%8))!=0
+                }
+                rows+=event(tid,null,if(advertised)true else if(inventory.complete&&tid<=3)false else null,page)
+            }
         }
-        return (1..3).map { tid -> event(tid,null,
-            if(tid in inventory.supportedTests)true else if(inventory.complete)false else null) }
+        return rows
     }
 
     fun key(tid: Int): String? = when(tid) {

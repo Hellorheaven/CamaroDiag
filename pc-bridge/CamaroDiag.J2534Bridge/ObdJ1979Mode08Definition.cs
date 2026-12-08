@@ -10,16 +10,19 @@ internal static class ObdJ1979Mode08Definition
         public bool RetryAllowed=>false;
         public bool ExecutionAuthorized=>false;
     }
-    internal static TidEvent[] InventoryEvents(string? raw,bool accepted)
+    internal static TidEvent[] InventoryEvents(string? raw,bool accepted,byte basis=0)
     {
         byte[]? pdu=null;
         if(accepted&&raw is {Length:12}){
             try{pdu=Convert.FromHexString(raw);}catch(FormatException){}
         }
-        bool verified=pdu is {Length:6}&&pdu[0]==0x48&&pdu[1]==0;
-        return Enumerable.Range(1,3).Select(id=>new TidEvent((byte)id,
-            Status((byte)id,verified?(pdu![2]&(0x80>>(id-1)))!=0:null),
-            null,"INVENTORY_ONLY",raw??"")).ToArray();
+        bool verified=basis%32==0&&pdu is {Length:6}&&pdu[0]==0x48&&pdu[1]==basis&&
+            (basis!=0xe0||(pdu[5]&1)==0);
+        bool Advertised(int bit)=>verified&&(pdu![2+bit/8]&(0x80>>(bit%8)))!=0;
+        return Enumerable.Range(0,31).Where(bit=>(basis==0&&bit<3)||Advertised(bit))
+            .Select(bit=>new TidEvent((byte)(basis+bit+1),
+                Status((byte)(basis+bit+1),verified?Advertised(bit):null),
+                null,"INVENTORY_ONLY",raw??"")).ToArray();
     }
     internal static TidStatus Status(byte tid,bool? advertised)=>tid==0||tid%32==0||advertised is null
         ?TidStatus.UNKNOWN:advertised==false?TidStatus.UNSUPPORTED:

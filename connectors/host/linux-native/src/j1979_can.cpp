@@ -744,30 +744,37 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
                 return false;
             first_control=false;
         }
-    // Derived generic Mode 08 inventory events. Keep raw steps unchanged.
-    const j1979_can_step* control_page=nullptr;
-    unsigned control_pages=0;
-    for(size_t i=0;i<r->step_count;++i){
-        const auto& row=r->steps[i];
-        if(row.request_size==2&&row.request[0]==8&&row.request[1]==0){
-            ++control_pages;control_page=&row;
-        }
-    }
-    const bool verified_control=control_pages==1&&control_page->response&&
-        control_page->response_size==6&&control_page->response[0]==0x48&&control_page->response[1]==0&&
-        (!strcmp(control_page->status,"PASSED")||!strcmp(control_page->status,"RAW"));
+    // Derived inventory status. Preserve each advertised TID's actual
+    // admitted page; never follow a missing or ambiguous continuation.
     if(fputs("],\"mode08_tid_events\":[",f)==EOF)return false;
-    for(unsigned tid=1;tid<=3;++tid){
-        std::optional<bool> advertised;
-        if(verified_control)advertised=(control_page->response[2]&(0x80u>>(tid-1)))!=0;
-        const auto state=cd::j1979::mode08::status_name(cd::j1979::mode08::status(tid,advertised));
-        if((tid>1&&fputc(',',f)==EOF)||fprintf(f,"{\"tid\":%u,\"status\":\"%.*s\","
-            "\"reason\":\"INVENTORY_ONLY\",\"nrc\":null,\"execution_authorized\":false,\"raw_response\":",
-            tid,static_cast<int>(state.size()),state.data())<0)return false;
-        if(control_pages==1&&control_page->response){
-            if(!hex(f,control_page->response,control_page->response_size))return false;
-        }else if(fputs("null",f)==EOF)return false;
-        if(fputc('}',f)==EOF)return false;
+    bool first_event=true;
+    for(unsigned basis=0;basis<=0xe0;basis+=32){
+        const j1979_can_step* page=nullptr;
+        unsigned count=0;
+        for(size_t i=0;i<r->step_count;++i){
+            const auto& row=r->steps[i];
+            if(row.request_size==2&&row.request[0]==8&&row.request[1]==basis){++count;page=&row;}
+        }
+        const bool verified=count==1&&page->response&&page->response_size==6&&
+            page->response[0]==0x48&&page->response[1]==basis&&
+            (basis!=0xe0||!(page->response[5]&1))&&
+            (!strcmp(page->status,"PASSED")||!strcmp(page->status,"RAW"));
+        for(unsigned bit=0;bit<31;++bit){
+            const unsigned tid=basis+bit+1;
+            const bool advertised=verified&&(page->response[2+bit/8]&(0x80u>>(bit%8)));
+            if(tid>3&&!advertised)continue;
+            const auto state=cd::j1979::mode08::status_name(cd::j1979::mode08::status(tid,
+                verified?std::optional<bool>(advertised):std::nullopt));
+            if((!first_event&&fputc(',',f)==EOF)||fprintf(f,"{\"tid\":%u,\"status\":\"%.*s\","
+                "\"reason\":\"INVENTORY_ONLY\",\"nrc\":null,\"execution_authorized\":false,\"raw_response\":",
+                tid,static_cast<int>(state.size()),state.data())<0)return false;
+            first_event=false;
+            if(count==1&&page->response){
+                if(!hex(f,page->response,page->response_size))return false;
+            }else if(fputs("null",f)==EOF)return false;
+            if(fputc('}',f)==EOF)return false;
+        }
+        if(!verified||!(page->response[5]&1))break;
     }
     if (fputs("],\"steps\":[",f)==EOF) return false;
     for (size_t i=0;i<r->step_count;++i) {

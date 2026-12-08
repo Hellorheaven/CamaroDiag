@@ -48,6 +48,29 @@ class ObdMode08DiscoveryTest {
         })
     }
 
+    @Test fun inventoryEventsPreserveLaterPagesAndUnresolvedPeer() = runBlocking {
+        val inventory=ObdMode08Discovery.discover(false){command,_->
+            when(command){
+                "0800"->"7E8 480050000001\n7E9 7F0811"
+                "0820"->"7E8 482080000000"
+                else->error("unexpected $command")
+            }
+        }
+        val events=ObdMode08Definition.inventoryEvents(inventory)
+        assertEquals(ObdMode08Definition.TidStatus.UNKNOWN,
+            events.single { it.tid==2&&it.responder=="7E9" }.status)
+        assertEquals(ObdMode08Definition.TidStatus.PROVISIONAL_UNVERIFIED,
+            events.single { it.tid==4&&it.responder=="7E8" }.status)
+        val later=events.single { it.tid==33&&it.responder=="7E8" }
+        assertEquals("7E8 482080000000",later.rawResponse)
+        assertEquals(ObdMode08Definition.TidStatus.PROVISIONAL_UNVERIFIED,later.status)
+        assertFalse(later.executionAuthorized)
+        val failed=ObdMode08Discovery.discover(false,"7E8"){_,_->"NO DATA"}
+        assertTrue(ObdMode08Definition.inventoryEvents(failed).all {
+            it.responder=="7E8"&&it.status==ObdMode08Definition.TidStatus.UNKNOWN
+        })
+    }
+
     @Test fun historicalControlDefinitionsAndRepliesDoNotAuthorizeExecution() {
         val d = ObdMode08Definition
         fun reply(tid: Int, legacy: Boolean, vararg bytes: Int) =

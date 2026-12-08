@@ -32,6 +32,10 @@ internal static class ObdJ1979FunctionalScanSelfTests
         }
         Assert(ObdJ1979Mode08Definition.InventoryEvents("480060000000",true).Count(ev=>
             ev.Status==ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED)==2,"Provisional inventory");
+        Assert(ObdJ1979Mode08Definition.InventoryEvents("480050000001",true).Any(ev=>
+            ev.Tid==4&&ev.Status==ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED),"Additional first-page control");
+        Assert(ObdJ1979Mode08Definition.InventoryEvents("482080000000",true,0x20).Single().Tid==33,"Continuation control");
+        Assert(ObdJ1979Mode08Definition.InventoryEvents("48E080000001",true,0xe0).Length==0,"Invalid terminal continuation");
         Assert(ObdJ1979Mode08Definition.InventoryEvents("7F0811",false).All(ev=>
             ev.Status==ObdJ1979Mode08Definition.TidStatus.UNKNOWN),"Inventory NRC is not a TID refusal");
         var sent = new List<string>();
