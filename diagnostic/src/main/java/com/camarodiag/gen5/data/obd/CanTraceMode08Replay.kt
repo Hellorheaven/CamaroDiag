@@ -49,6 +49,17 @@ internal object CanTraceMode08Replay {
         }
         for(message in messages){
             if(message.direction==CanTraceDirection.TX){
+                // A broadcast may provoke an indistinguishable NRC from
+                // the selected ECU. Do not assign it to an outstanding TID.
+                val broadcast=(message.extendedId==false&&message.canId==0x7df)||
+                    (message.extendedId==true&&message.canId==0x18db33f1)
+                if(broadcast){
+                    val affected=pending.keys.filter { it.extended==message.extendedId }
+                    for(key in affected)pending.remove(key)?.let {
+                        emit(it,null,false,"SUPERSEDED_BY_BROADCAST")
+                    }
+                    continue
+                }
                 val key=channel(message)?:continue
                 val old=pending.remove(key)
                 old?.let { emit(it,null,false,"SUPERSEDED_BY_REQUEST") }

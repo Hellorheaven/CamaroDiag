@@ -2759,7 +2759,7 @@ fun CanSnifferScreen(
                                     response.payload.joinToString(" ") { "%02X".format(Locale.ROOT,it) }),
                                     color=TextMuted,fontFamily=FontFamily.Monospace,fontSize=10.sp)
                             }
-                            Text(stringResource(R.string.obd_mode08_status_provisional),color=TextMuted,fontSize=11.sp)
+                            Text(stringResource(R.string.obd_mode08_trace_no_execution),color=TextMuted,fontSize=11.sp)
                         }
                     }
                 }
