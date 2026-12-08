@@ -26,7 +26,7 @@ typedef struct {
     bool coolant_pair, bad_coolant_mask;
     bool odometer_pages, advertise_odometer, truncate_odometer;
     bool truncate_vin,truncate_dtc,pending_nrc,wrong_rpm_pid,cancel_after_vin;
-    bool info_count_available,mode08_control_available,conflicting_monitor;
+    bool info_count_available,mode08_control_available,conflicting_monitor,mode08_continuation;
 } stub;
 static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
 static bool current_fake(void *ctx) {
@@ -99,11 +99,15 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
         if (s->odometer_pages && req[0]==1) bitmap[5]=1;
         if (s->info_count_available && req[0]==9) bitmap[2]=0x80;
         if (s->mode08_control_available && req[0]==8) bitmap[2]=0x80;
+        if (s->mode08_continuation && req[0]==8){bitmap[2]=0x50;bitmap[5]=1;}
         if (s->force_info && req[0]==9) {
             bitmap[2]=0x01; /* InfoType 08 */
             bitmap[3]=0x08; /* InfoType 0D */
         }
         bytes=bitmap;size=6;
+    } else if(n==2&&req[0]==8&&req[1]==0x20&&s->mode08_continuation){
+        static const uint8_t page[]={0x48,0x20,0x80,0,0,0};
+        bytes=page;size=sizeof(page);
     } else if(n==2&&req[0]==1&&s->odometer_pages&&req[1]%0x20==0&&req[1]<=0xa0){
         static uint8_t page[6]={0x41,0,0,0,0,0};
         page[1]=req[1];
@@ -1073,6 +1077,22 @@ int main(void) {
            strstr(text,"\"advertised_control_tests\":[1]")&&
            strstr(text,"\"mode08_tid_events\"")&&strstr(text,"\"tid\":1,\"status\":\"SUPPORTED_VERIFIED\"")&&
            strstr(text,"\"tid\":2,\"status\":\"UNSUPPORTED\""));
+    fclose(output);j1979_can_result_free(&r);
+
+    // Generic events must retain the actual support page, never a
+    // synthetic TID activation. The unknown future controls stay provisional.
+    s=stub{};s.current=true;s.mode08_continuation=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed&&r.advertised[8][2]&&r.advertised[8][4]&&r.advertised[8][33]);
+    for(size_t i=0;i<r.step_count;++i)if(r.steps[i].request[0]==8)
+        assert(r.steps[i].request_size==2&&(r.steps[i].request[1]==0||r.steps[i].request[1]==0x20));
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"tid\":4,\"status\":\"PROVISIONAL_UNVERIFIED\"")&&
+           strstr(text,"\"tid\":33,\"status\":\"PROVISIONAL_UNVERIFIED\"")&&
+           strstr(text,"\"raw_response\":\"482080000000\""));
     fclose(output);j1979_can_result_free(&r);
 
     // The pure read-only scanner may discover the first VIN on an already

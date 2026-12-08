@@ -68,12 +68,13 @@ object ObdMode08Definition {
             TidEvent(tid,status(tid,advertised),null,"INVENTORY_ONLY",page?.rawResponse.orEmpty(),source)
         val rows=mutableListOf<TidEvent>()
         val firstSources=first?.recordsByResponder.orEmpty()
-        if(firstSources.isNotEmpty()||inventory.physicalResponder!=null){
-            val observed=first?.let {
-                val clean=withoutEcho(it.rawResponse,it.command)
-                ObdNumberedIdentityFrames.parsePhysicalByResponder(clean,strictConsole=true)?.keys
-            }.orEmpty()
-            val sources=(firstSources.keys+observed+listOfNotNull(inventory.physicalResponder)).toSortedSet()
+        val observed=first?.let {
+            val clean=withoutEcho(it.rawResponse,it.command)
+            ObdNumberedIdentityFrames.parsePhysicalByResponder(clean,strictConsole=true)?.keys
+        }.orEmpty()
+        if(firstSources.isNotEmpty()||observed.isNotEmpty()||inventory.physicalResponder!=null){
+            val sources=(inventory.physicalResponder?.let { setOf(it) }
+                ?: (firstSources.keys+observed)).toSortedSet()
             for(source in sources){
                 val pdu=firstSources[source]?.takeIf { it.size==6&&it.take(2)==listOf(0x48,0) }
                 for(tid in 1..3)rows+=event(tid,source,pdu?.let { it[2] and (0x80 shr (tid-1))!=0 },first)
@@ -83,7 +84,7 @@ object ObdMode08Definition {
                     val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
                     val pdu=page?.recordsByResponder?.get(source)
                     val bit=tid%32-1
-                    if(pdu!=null&&pdu.size==6&&pdu.take(2)==listOf(0x48,page.base)&&
+                    if(page!=null&&pdu!=null&&pdu.size==6&&pdu.take(2)==listOf(0x48,page.base)&&
                         pdu[2+bit/8] and (0x80 shr (bit%8))!=0)
                         rows+=event(tid,source,true,page)
                 }

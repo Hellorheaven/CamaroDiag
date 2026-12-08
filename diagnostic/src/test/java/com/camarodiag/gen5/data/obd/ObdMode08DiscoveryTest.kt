@@ -65,6 +65,10 @@ class ObdMode08DiscoveryTest {
         assertEquals("7E8 482080000000",later.rawResponse)
         assertEquals(ObdMode08Definition.TidStatus.PROVISIONAL_UNVERIFIED,later.status)
         assertFalse(later.executionAuthorized)
+        val refused=ObdMode08Discovery.discover(false){_,_->"7E8 7F0811\n7E9 7F0822"}
+        val refusedEvents=ObdMode08Definition.inventoryEvents(refused)
+        assertEquals(setOf("7E8","7E9"),refusedEvents.map { it.responder }.toSet())
+        assertTrue(refusedEvents.all { it.status==ObdMode08Definition.TidStatus.UNKNOWN&&it.nrc==null })
         val failed=ObdMode08Discovery.discover(false,"7E8"){_,_->"NO DATA"}
         assertTrue(ObdMode08Definition.inventoryEvents(failed).all {
             it.responder=="7E8"&&it.status==ObdMode08Definition.TidStatus.UNKNOWN
