@@ -348,6 +348,32 @@ void correlation(){
 }
 }
 int main(){
+    numbers(0x95,"0F27104E207530FFFF",{1,2,3,6.5535});
+    numbers(0x96,"0704B0FF0064",{1,100,10});
+    numbers(0x97,"032710FFFF",{1,6.5535});
+    for(const auto& [pid,raw]:std::array<std::pair<unsigned,std::string_view>,3>{{
+        {0x95,"0F27104E207530FFFF"},{0x96,"0704B0FF0064"},{0x97,"032710FFFF"}}}){
+        auto data=unhex(raw);
+        const auto all=multi_signal(sample(pid,data).view());
+        assert(all);
+        const auto max_mask=data[0];
+        for(unsigned mask=0;mask<256;++mask){
+            data[0]=static_cast<std::uint8_t>(mask);
+            const auto row=sample(pid,data);
+            const auto decoded=multi_signal(row.view());
+            if(mask>max_mask){assert(!decoded&&!known_shape(row.view()));continue;}
+            assert(decoded&&known_shape(row.view()));
+            unsigned index=0;
+            for(unsigned bit=0;bit<all->signals.size();++bit)if(mask&(1u<<bit)){
+                assert(decoded->signals.at(index).name==all->signals[bit].name);
+                assert(decoded->signals.at(index++).number==all->signals[bit].number);
+            }
+            assert(index==decoded->signals.size());
+        }
+        data[0]=max_mask;data.push_back(0);
+        assert(!known_shape(sample(pid,data).view()));
+        data.pop_back();data.pop_back();assert(!known_shape(sample(pid,data).view()));
+    }
     assert(multi_width(0xc7)==2&&status_width(0xc8)==1);
     numbers(0xc7,"0000",{0});numbers(0xc7,"8000",{32768});numbers(0xc7,"FFFF",{65535});
     constexpr std::array<std::string_view,4> warning{"OFF","ON","BLINK","NOT_USED"};

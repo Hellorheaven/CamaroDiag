@@ -6,6 +6,27 @@ import org.junit.Test
 class ObdJ1979MultiSignalTest {
     private fun data(hex:String)=hex.chunked(2).map { it.toInt(16) }
 
+    @Test fun laterAftertreatmentPidsDecodeOnlySupportedChannels() {
+        val fixtures=listOf(
+            Triple(0x95,data("0F27104E207530FFFF"),listOf(1.0,2.0,3.0,6.5535)),
+            Triple(0x96,data("0704B0FF0064"),listOf(1.0,100.0,10.0)),
+            Triple(0x97,data("032710FFFF"),listOf(1.0,6.5535)))
+        for((pid,raw,expected) in fixtures){
+            val all=ObdJ1979MultiSignal.decodeData(pid,raw)!!
+            assertEquals(expected.size,all.size)
+            all.forEachIndexed { i,signal -> assertEquals(expected[i],signal.number,1e-9) }
+            for(mask in 0..255){
+                val payload=listOf(mask)+raw.drop(1)
+                val decoded=ObdJ1979MultiSignal.decodeData(pid,payload)
+                if(mask>raw[0])assertNull(decoded)
+                else assertEquals(all.filterIndexed { i,_->mask and (1 shl i)!=0 },decoded)
+            }
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,raw.dropLast(1)))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,raw+0))
+            assertTrue(SafeObdRequestPolicy.acceptsMode01Data(pid,raw))
+        }
+    }
+
     @Test fun reflashDistanceAndWarningLampsUseTheirOwnDefinitions() {
         for(value in listOf(0,1,32768,65535)){
             val signal=ObdJ1979MultiSignal.decodeData(0xC7,listOf(value shr 8,value and 255))!!.single()

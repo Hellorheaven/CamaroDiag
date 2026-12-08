@@ -393,6 +393,21 @@ constexpr Field fields_94[]{
     {"egr-valve-counter", "h", 8, 2, 1, 1, 0, 4, false, 65535},
     {"nox-monitoring-counter", "h", 10, 2, 1, 1, 0, 5, false, 65535}
 };
+constexpr Field fields_95[]{
+    {"scr-catalyst-a-target-nh3-storage", "g/L", 1, 2, 1, 10000, 0, 0, false, -1},
+    {"scr-catalyst-a-actual-nh3-storage", "g/L", 3, 2, 1, 10000, 0, 1, false, -1},
+    {"scr-catalyst-b-target-nh3-storage", "g/L", 5, 2, 1, 10000, 0, 2, false, -1},
+    {"scr-catalyst-b-actual-nh3-storage", "g/L", 7, 2, 1, 10000, 0, 3, false, -1},
+};
+constexpr Field fields_96[]{
+    {"hydrocarbon-doser-flow-rate", "g/s", 1, 2, 1, 1200, 0, 0, false, -1},
+    {"hydrocarbon-doser-injector-duty-cycle", "%", 3, 1, 100, 255, 0, 1, false, -1},
+    {"aftertreatment-fuel-pressure", "kPa", 4, 2, 1, 10, 0, 2, false, -1},
+};
+constexpr Field fields_97[]{
+    {"engine-out-nox-mass-emission-rate", "g/s", 1, 2, 1, 10000, 0, 0, false, -1},
+    {"tailpipe-nox-mass-emission-rate", "g/s", 3, 2, 1, 10000, 0, 1, false, -1},
+};
 constexpr Field fields_9C[]{
     {"oxygen-concentration-bank-1-sensor-3", "%", 1, 2, 1526, 1000000, 0, 0, false, -1},
     {"oxygen-concentration-bank-1-sensor-4", "%", 3, 2, 1526, 1000000, 0, 1, false, -1},
@@ -728,6 +743,9 @@ constexpr Definition definitions[]{
     {0x91, 5, 0x00, fields_91},
     {0x93, 3, 0x01, fields_93},
     {0x94, 12, 0x3F, fields_94},
+    {0x95, 9, 0xF, fields_95},
+    {0x96, 6, 0x7, fields_96},
+    {0x97, 5, 0x3, fields_97},
     {0x9C, 17, 0xFF, fields_9C},
     {0x9D, 4, 0x00, fields_9D},
     {0x9E, 2, 0x00, fields_9E},

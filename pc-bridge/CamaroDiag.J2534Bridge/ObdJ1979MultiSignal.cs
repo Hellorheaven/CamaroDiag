@@ -389,6 +389,21 @@ internal static class ObdJ1979MultiSignal
             new Field("egr-valve-counter", "h", 8, 2, 1, 1, 0, 4, false, 65535),
             new Field("nox-monitoring-counter", "h", 10, 2, 1, 1, 0, 5, false, 65535),
         ]),
+        [0x95] = new(9,0xF,[
+            new Field("scr-catalyst-a-target-nh3-storage", "g/L", 1, 2, 1, 10000, 0, 0, false, null),
+            new Field("scr-catalyst-a-actual-nh3-storage", "g/L", 3, 2, 1, 10000, 0, 1, false, null),
+            new Field("scr-catalyst-b-target-nh3-storage", "g/L", 5, 2, 1, 10000, 0, 2, false, null),
+            new Field("scr-catalyst-b-actual-nh3-storage", "g/L", 7, 2, 1, 10000, 0, 3, false, null),
+        ]),
+        [0x96] = new(6,0x7,[
+            new Field("hydrocarbon-doser-flow-rate", "g/s", 1, 2, 1, 1200, 0, 0, false, null),
+            new Field("hydrocarbon-doser-injector-duty-cycle", "%", 3, 1, 100, 255, 0, 1, false, null),
+            new Field("aftertreatment-fuel-pressure", "kPa", 4, 2, 1, 10, 0, 2, false, null),
+        ]),
+        [0x97] = new(5,0x3,[
+            new Field("engine-out-nox-mass-emission-rate", "g/s", 1, 2, 1, 10000, 0, 0, false, null),
+            new Field("tailpipe-nox-mass-emission-rate", "g/s", 3, 2, 1, 10000, 0, 1, false, null),
+        ]),
         [0x9C] = new(17,0xFF,[
             new Field("oxygen-concentration-bank-1-sensor-3", "%", 1, 2, 1526, 1000000, 0, 0, false, null),
             new Field("oxygen-concentration-bank-1-sensor-4", "%", 3, 2, 1526, 1000000, 0, 1, false, null),

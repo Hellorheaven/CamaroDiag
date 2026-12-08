@@ -48,6 +48,21 @@ internal static class ObdJ1979InterpretationSelfTests
                 "duplicate scale configuration rejected");
             Check(ObdJ1979ScalingContext.LegacyProject([..samples,config],null).Records.Count==0,"anonymous scaling omitted");
         }
+        foreach(var fixture in new[]{
+            (Pid:0x95,Raw:Convert.FromHexString("0F27104E207530FFFF"),Expected:new[]{1.0,2.0,3.0,6.5535}),
+            (Pid:0x96,Raw:Convert.FromHexString("0704B0FF0064"),Expected:new[]{1.0,100.0,10.0}),
+            (Pid:0x97,Raw:Convert.FromHexString("032710FFFF"),Expected:new[]{1.0,6.5535})}){
+            var all=ObdJ1979MultiSignal.DecodeData(fixture.Pid,fixture.Raw);
+            Check(all is not null&&all.Count==fixture.Expected.Length&&all.Select((x,i)=>Math.Abs(x.Number-fixture.Expected[i])<1e-9).All(x=>x),"95-97 physical scales");
+            for(int mask=0;mask<256;mask++){
+                byte[] raw=[..fixture.Raw];raw[0]=(byte)mask;
+                var decoded=ObdJ1979MultiSignal.DecodeData(fixture.Pid,raw);
+                Check(mask>fixture.Raw[0]?decoded is null:decoded is not null&&
+                    decoded.SequenceEqual(all!.Where((_,i)=>(mask&(1<<i))!=0)),"95-97 independent support mask");
+            }
+            Check(ObdJ1979MultiSignal.DecodeData(fixture.Pid,fixture.Raw[..^1]) is null&&
+                ObdJ1979MultiSignal.DecodeData(fixture.Pid,[..fixture.Raw,0]) is null,"95-97 lengths");
+        }
         foreach(int value in new[]{0,1,32768,65535}){
             var distance=ObdJ1979MultiSignal.DecodeData(0xC7,[(byte)(value>>8),(byte)value])?.Single();
             Check(distance?.Number==value,"C7 unsigned reflash distance");
@@ -55,7 +70,7 @@ internal static class ObdJ1979InterpretationSelfTests
         string[] warningCodes=["OFF","ON","BLINK","NOT_USED"];
         for(int raw=0;raw<256;raw++){
             var states=ObdJ1979Status.DecodeData(0xC8,[(byte)raw]);
-            Check(states is not null&&states.Select(x=>x.Code).SequenceEqual(
+            Check(states is not null&&states.Select(x=>x.State).SequenceEqual(
                 new[]{4,2,0}.Select(shift=>warningCodes[(raw>>shift)&3])),"C8 independent lamp fields");
         }
         Check(ObdJ1979MultiSignal.DecodeData(0xC7,[0]) is null&&
