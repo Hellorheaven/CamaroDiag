@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <span>
 #include <utility>
+#include <charconv>
 
 static constexpr std::array<const char *,9> spark={
     "catalyst-bank-1","catalyst-bank-2","oxygen-sensor-bank-1",
@@ -47,6 +48,20 @@ bool j1979_vehicle_info_decode(uint8_t kind,const uint8_t *reply,
             if (m->ratio_valid) m->ratio=(double)m->numerator/m->denominator;
         }
         return true;
+    }
+    if(count==1&&((kind==0x10&&n==4)||(kind==0x12&&n==5))){
+        const unsigned value=kind==0x10?reply[3]:be16(reply+3);
+        const auto conversion=std::to_chars(out->text,out->text+sizeof(out->text)-1,value);
+        if(conversion.ec!=std::errc{})return false;
+        *conversion.ptr=0;out->info_type=kind;out->printable_text=true;
+        return true;
+    }
+    if(kind==0x11&&count==1&&n==14){
+        const auto raw=response.subspan(3);
+        if(raw[0]!='G'||raw[1]!='T'||raw[2]!='R'||raw[3]!='_'||raw[7]!='.')return false;
+        for(size_t i:{4u,5u,6u,8u,9u,10u})if(raw[i]<'0'||raw[i]>'9')return false;
+        std::copy(raw.begin(),raw.end(),out->text);
+        out->info_type=kind;out->printable_text=true;return true;
     }
     if ((kind==13 || kind==15) && count==1 && n==20) {
         const std::span<const uint8_t> raw=response.subspan(3);

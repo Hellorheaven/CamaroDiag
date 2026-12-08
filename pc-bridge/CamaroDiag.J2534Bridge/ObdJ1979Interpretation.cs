@@ -91,7 +91,7 @@ internal static class ObdJ1979Interpretation
         }
 
         if (request.Length == 2 && request[0] == 9 &&
-            ObdJ1979ExtendedVehicleInfo.IsExtended(request[1]))
+            ObdJ1979ExtendedVehicleInfo.IsCanExtended(request[1]))
         {
             var extended = ObdJ1979ExtendedVehicleInfo.Can(request[1],response);
             return new Result(ObdJ1979ExtendedVehicleInfo.Format(extended),true,reply.Service);

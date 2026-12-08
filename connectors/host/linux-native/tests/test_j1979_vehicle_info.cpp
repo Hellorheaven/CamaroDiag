@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <vector>
+#include <tuple>
 
 namespace {
 using cd::j1979::basic_vehicle_info;
@@ -52,6 +53,20 @@ void basic_identification(){
 }
 int main(void) {
     basic_identification();
+    for(const auto &[kind,body,value]:std::array<std::tuple<unsigned,std::string,std::string>,4>{
+        std::tuple{0x10u,std::string(1,'\x02'),std::string("2")},
+        std::tuple{0x11u,std::string("GTR_001.002"),std::string("GTR_001.002")},
+        std::tuple{0x12u,std::string("\x09\x56",2),std::string("2390")},
+        std::tuple{0x12u,std::string("\xff\xff",2),std::string("65535")}}){
+        auto pdu=response(kind,1,body);j1979_vehicle_info decoded{};
+        assert(j1979_vehicle_info_decode(kind,pdu.data(),pdu.size(),&decoded));
+        assert(decoded.printable_text&&value==decoded.text);
+        assert(!j1979_vehicle_info_decode(kind,pdu.data(),pdu.size()-1,&decoded));
+        pdu.push_back(0);
+        assert(!j1979_vehicle_info_decode(kind,pdu.data(),pdu.size(),&decoded));
+        pdu.pop_back();pdu[2]=2;
+        assert(!j1979_vehicle_info_decode(kind,pdu.data(),pdu.size(),&decoded));
+    }
     /* Explicit 16-counter spark IPT vector, correlated to physical CAN.
      * Numeric ratios do not imply regulatory monitor completion.
      */

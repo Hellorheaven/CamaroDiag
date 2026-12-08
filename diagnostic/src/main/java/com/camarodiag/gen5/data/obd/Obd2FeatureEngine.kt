@@ -1893,7 +1893,7 @@ class Obd2FeatureEngine(
                     ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) -> emptyList()
                     else -> mode09Records(response, type).filter { it.size > 2 && it[0] == 0x49 && it[1] == type }
                 }
-                val extended = if (!legacy && type in ObdJ1979ExtendedVehicleInfo.extendedTypes) {
+                val extended = if (!legacy && type in ObdJ1979ExtendedVehicleInfo.canExtendedTypes) {
                     if (physicalResponder != null || addressedInventory == true)
                         addressedRecords.values.mapNotNull { ObdJ1979ExtendedVehicleInfo.canFromSource(type,it) }
                     else records.mapNotNull { ObdJ1979ExtendedVehicleInfo.can(type,it) }
@@ -1904,14 +1904,14 @@ class Obd2FeatureEngine(
                 // A known extended type with an invalid body does not establish a
                 // complete response even if its service/type envelope is valid.
                 val invalidKnownSources = addressedRecords.filterValues { pdus ->
-                    type in ObdJ1979ExtendedVehicleInfo.extendedTypes &&
+                    type in ObdJ1979ExtendedVehicleInfo.canExtendedTypes &&
                         ObdJ1979ExtendedVehicleInfo.canFromSource(type,pdus) == null
                 }.keys
                 val addressedRead = physicalResponder != null || addressedInventory == true
                 val responseComplete = if (addressedRead)
                     records.isNotEmpty() && missing.isEmpty() && unexpected.isEmpty() && invalidKnownSources.isEmpty()
                     else if (legacy) null
-                    else records.isNotEmpty() && (type !in ObdJ1979ExtendedVehicleInfo.extendedTypes ||
+                    else records.isNotEmpty() && (type !in ObdJ1979ExtendedVehicleInfo.canExtendedTypes ||
                         records.size == extended.size)
                 return ObdVehicleInfoRead(type, response, records, extended, addressedRecords,
                     expectedSources, missing + invalidKnownSources, unexpected, responseComplete)
@@ -1921,7 +1921,7 @@ class Obd2FeatureEngine(
             // ELM adapter. Repeat a read once only; each attempt is decoded
             // independently and both remain in the raw exchange log.
             if (!legacy && physicalElmHeaders && physicalResponder == null &&
-                type in ObdJ1979ExtendedVehicleInfo.extendedTypes &&
+                type in ObdJ1979ExtendedVehicleInfo.canExtendedTypes &&
                 observation.expectedResponders.isNotEmpty() && observation.responseComplete != true &&
                 observation.unexpectedResponders.isEmpty() &&
                 observation.recordsByResponder.values.none { pdus ->
@@ -1935,7 +1935,7 @@ class Obd2FeatureEngine(
                 // InfoTypes 08/0B contain running counters and may change
                 // between independent reads. 0D/0F are identifiers, not
                 // counters: a different complete value is contradictory.
-                val conflicts = if(type in setOf(13,15))
+                val conflicts = if(type in setOf(13,15,0x10,0x11))
                     observation.recordsByResponder.keys.intersect(retry.recordsByResponder.keys).filterTo(linkedSetOf()) { source ->
                         val before = ObdJ1979ExtendedVehicleInfo.canFromSource(type,observation.recordsByResponder.getValue(source))
                         val after = ObdJ1979ExtendedVehicleInfo.canFromSource(type,retry.recordsByResponder.getValue(source))

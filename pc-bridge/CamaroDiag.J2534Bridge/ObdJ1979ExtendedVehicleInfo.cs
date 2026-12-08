@@ -18,6 +18,7 @@ internal static class ObdJ1979ExtendedVehicleInfo
     private static readonly string[] Spark = ["catalyst-bank-1", "catalyst-bank-2", "oxygen-sensor-bank-1", "oxygen-sensor-bank-2", "egr-vvt", "secondary-air", "evap", "secondary-oxygen-bank-1", "secondary-oxygen-bank-2"];
     private static readonly string[] Diesel = ["nmhc-catalyst", "nox-scr", "nox-adsorber", "particulate-filter", "exhaust-gas-sensor", "egr-vvt", "boost-pressure", "fuel-system"];
     internal static bool IsExtended(int type)=>type is 8 or 11 or 13 or 15;
+    internal static bool IsCanExtended(int type)=>IsExtended(type)||type is 0x10 or 0x11 or 0x12;
     internal static bool IsLegacyCount(int type)=>type is 1 or 3 or 5 or 7 or 9 or 12 or 14;
     internal static byte CountType(byte type)=>(byte)(type==11?7:type-1);
 
@@ -66,6 +67,15 @@ internal static class ObdJ1979ExtendedVehicleInfo
             return Counters(type,bytes[3..]);
         }
         if(type is 13 or 15 && bytes[2]==1)return Text(type,bytes[3..]);
+        if(bytes[2]==1){
+            if(type==0x10&&bytes.Length==4)return new(type,[bytes[3].ToString(CultureInfo.InvariantCulture)]);
+            if(type==0x12&&bytes.Length==5)return new(type,[((bytes[3]<<8)|bytes[4]).ToString(CultureInfo.InvariantCulture)]);
+            if(type==0x11&&bytes.Length==14){
+                var value=Ascii(bytes[3..]);
+                if(System.Text.RegularExpressions.Regex.IsMatch(value,@"\AGTR_[0-9]{3}\.[0-9]{3}\z"))
+                    return new(type,[value]);
+            }
+        }
         throw new InvalidDataException("Invalid extended InfoType.");
     }
 

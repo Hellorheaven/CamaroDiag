@@ -18,6 +18,8 @@ object ObdJ1979ExtendedVehicleInfo {
     private val spark = listOf("catalyst-bank-1", "catalyst-bank-2", "oxygen-sensor-bank-1", "oxygen-sensor-bank-2", "egr-vvt", "secondary-air", "evap", "secondary-oxygen-bank-1", "secondary-oxygen-bank-2")
     private val diesel = listOf("nmhc-catalyst", "nox-scr", "nox-adsorber", "particulate-filter", "exhaust-gas-sensor", "egr-vvt", "boost-pressure", "fuel-system")
     val extendedTypes = setOf(8, 11, 13, 15)
+    // Additional CAN information records. Legacy replay retains its existing schema.
+    val canExtendedTypes = extendedTypes + setOf(0x10,0x11,0x12)
     val legacyCountTypes = setOf(1, 3, 5, 7, 9, 12, 14)
     fun countType(type: Int): Int = if (type == 11) 7 else type-1
     private fun words(type: Int, bytes: List<Int>): Result? {
@@ -57,6 +59,12 @@ object ObdJ1979ExtendedVehicleInfo {
         return when (type) {
             8,11 -> if (bytes.size == 3+2*bytes[2]) words(type,bytes.drop(3)) else null
             13,15 -> if (bytes[2] == 1) text(type,bytes.drop(3)) else null
+            0x10 -> if (bytes[2] == 1 && bytes.size == 4) Result(type,listOf(bytes[3].toString())) else null
+            0x11 -> if (bytes[2] == 1 && bytes.size == 14) {
+                val value = ascii(bytes.drop(3)) ?: return null
+                if (value.matches(Regex("GTR_[0-9]{3}\\.[0-9]{3}"))) Result(type,listOf(value)) else null
+            } else null
+            0x12 -> if (bytes[2] == 1 && bytes.size == 5) Result(type,listOf((bytes[3]*256+bytes[4]).toString())) else null
             else -> null
         }
     }

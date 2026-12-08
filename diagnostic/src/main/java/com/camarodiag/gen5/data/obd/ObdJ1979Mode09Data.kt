@@ -68,7 +68,7 @@ object ObdJ1979Mode09Data {
                     canonical(response.subList(3 + index * 4, 7 + index * 4))
                 }
             }
-            8, 11, 13, 15 -> {
+            8, 11, 13, 15, 0x10, 0x11, 0x12 -> {
                 val record = ObdJ1979ExtendedVehicleInfo.can(type, response)
                     ?: return null
                 if (record.counterCount == null) record.values

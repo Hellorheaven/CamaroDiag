@@ -9,6 +9,25 @@ class ObdJ1979ExtendedVehicleInfoTest {
     private fun fragments(type:Int,data:List<Int>) = data.chunked(4).mapIndexed { i,chunk ->
         listOf(0x49,type,i+1)+chunk
     }
+    @Test fun additionalCanInformationHasExactRecordCountAndWidth() {
+        val records = listOf(
+            Triple(0x10,listOf(2),"2"),
+            Triple(0x11,"GTR_001.002".map(Char::code),"GTR_001.002"),
+            Triple(0x12,listOf(0x09,0x56),"2390"),
+            Triple(0x12,listOf(255,255),"65535")
+        )
+        for ((type,body,value) in records) {
+            val pdu = listOf(0x49,type,1)+body
+            assertEquals(listOf(value),ObdJ1979ExtendedVehicleInfo.can(type,pdu)?.values)
+            assertNull(ObdJ1979ExtendedVehicleInfo.can(type,pdu.dropLast(1)))
+            assertNull(ObdJ1979ExtendedVehicleInfo.can(type,pdu+0))
+            assertNull(ObdJ1979ExtendedVehicleInfo.can(type,listOf(0x49,type,2)+body))
+            assertNull(ObdJ1979ExtendedVehicleInfo.legacy(type,1,fragments(type,List(4){0})))
+            val request = "09%02X".format(type)
+            assertEquals(listOf(value),ObdJ1979Mode09Data.decode(request,pdu.joinToString(""){"%02X".format(it)})?.values)
+        }
+        assertNull(ObdJ1979ExtendedVehicleInfo.can(0x11,listOf(0x49,0x11,1)+"GTR_ABC.002".map(Char::code)))
+    }
     @Test fun unsignedCountersAreDistinctFromCompliance() {
         val words=listOf(65535,40000,12,6,1,0)+List(10){0}
         val report=requireNotNull(ObdJ1979ExtendedVehicleInfo.can(8,can(8,words)))

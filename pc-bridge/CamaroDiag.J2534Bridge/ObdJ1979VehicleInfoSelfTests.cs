@@ -21,6 +21,15 @@ internal static class ObdJ1979VehicleInfoSelfTests
             catch (T) { thrown = true; }
             Check(thrown, name);
         }
+        foreach(var (type,body,value) in new (byte,byte[],string)[]{
+            (0x10,[2],"2"),(0x11,Encoding.ASCII.GetBytes("GTR_001.002"),"GTR_001.002"),
+            (0x12,[9,0x56],"2390"),(0x12,[255,255],"65535")}){
+            byte[] pdu=[0x49,type,1,..body];
+            Check(ObdJ1979ExtendedVehicleInfo.Can(type,pdu).Values.Single()==value,"Additional CAN record");
+            Reject<InvalidDataException>(()=>ObdJ1979ExtendedVehicleInfo.Can(type,pdu[..^1]),"Truncated additional record");
+            Reject<InvalidDataException>(()=>ObdJ1979ExtendedVehicleInfo.Can(type,[..pdu,0]),"Extra bytes");
+            Reject<InvalidDataException>(()=>ObdJ1979ExtendedVehicleInfo.Can(type,[0x49,type,2,..body]),"Incorrect count");
+        }
         var folder = Directory.CreateTempSubdirectory("j1979-mode09-offline-");
         try
         {
