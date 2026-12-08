@@ -103,7 +103,11 @@ class Replay {
             stop("MEMORY_EXHAUSTED");
         }else{
             require(source.response.has_value(),"Missing native response or transport outcome");
-            const bool classified=j1979_can_classify_read(s.request,s.request_size,s.response,s.response_size,&s);
+            // Recompute the new blank-identity rejection from the exact
+            // bytes; retain structural admission for historical v1 rows.
+            const auto classify_read=detail=="INVALID_MODE09_EMPTY_IDENTITY"||
+                cross_host_positive_only_?j1979_can_classify_live_read:j1979_can_classify_read;
+            const bool classified=classify_read(s.request,s.request_size,s.response,s.response_size,&s);
             // The acquisition engine terminates on contradictory selected
             // Mode 06 records, but retains the complete offending payload.
             // Other malformed records keep their historical nonterminal path.

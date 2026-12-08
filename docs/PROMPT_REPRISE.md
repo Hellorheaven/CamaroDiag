@@ -1,3 +1,7 @@
+## 08/12/2026 — admission du scan CAN Linux et extensions Mode 09
+
+Le scan CAN courant Linux rejette les CALID, champs de nom ECU et identifiants 0D/0F uniquement composés de blancs/bourrage, après validation structurelle. Le nouveau motif d'échec est recalculé au rejeu ; les anciennes lignes v1 conservent leur contrat historique. Le rejeu inter-hôtes positif exige l'admission live. Tests synthétiques des trois extensions 10/11/12 de l'acquisition au rapport et à son rejeu, cas tronqués et identifiant vide. Les quatre workflows du précédent SHA 852574d étaient verts ; nouveaux tests Linux non exécutés. Aucun changement de commande Mode 08 ni de version d'archive.
+
 ## 08/12/2026 — projection Windows des InfoTypes CAN 10/11/12
 
 Le scan CAN sélectionné Windows utilise désormais la validation live Mode 09 pour les types implémentés. Les trois extensions 10/11/12 sont projetées dans l'interface et dans une section facultative du CLI courant, après vérification des bitmaps du même ECU et de la cohérence des répétitions. PortableReport historique inchangé. Tests de scan et de projection ajoutés. Les quatre workflows du précédent SHA 7c7fce9 étaient verts ; nouveaux tests Windows non exécutés. Pas de nouvelle définition normative non vérifiée.

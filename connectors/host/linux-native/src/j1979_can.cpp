@@ -188,6 +188,30 @@ bool j1979_can_classify_read(const uint8_t *request, size_t count,
     snprintf(step->status, sizeof(step->status), "RAW");
     return true;
 }
+bool j1979_can_classify_live_read(const uint8_t *request,size_t count,
+        const uint8_t *response,size_t n,j1979_can_step *step){
+    if(!j1979_can_classify_read(request,count,response,n,step))return false;
+    if(count!=2||request[0]!=9||strcmp(step->status,"RAW"))return true;
+    const auto text=[](std::span<const uint8_t> field){
+        return std::any_of(field.begin(),field.end(),[](auto b){return b!=0&&b!=32;});
+    };
+    // Structural admission above guarantees each field's size and padding.
+    const std::span<const uint8_t> raw(response,n);
+    bool valid=true;
+    switch(request[1]){
+    case 4:
+        for(unsigned i=0;i<raw[2];++i)valid=valid&&text(raw.subspan(3+16*i,16));
+        break;
+    case 10:valid=text(raw.subspan(3,4))&&text(raw.subspan(8,15));break;
+    case 13:case 15:valid=text(raw.subspan(3));break;
+    default:break;
+    }
+    if(!valid){
+        snprintf(step->status,sizeof(step->status),"FAILED");
+        snprintf(step->detail,sizeof(step->detail),"INVALID_MODE09_EMPTY_IDENTITY");
+    }
+    return valid;
+}
 static j1979_can_step *read_one(const j1979_can_plan *p, j1979_can_result *r,
         uint64_t start, const uint8_t *request, size_t count) {
     if (r->stop_reason[0]) return NULL;
@@ -263,7 +287,7 @@ static j1979_can_step *read_one(const j1979_can_plan *p, j1979_can_result *r,
         snprintf(step->detail, sizeof(step->detail), "TRANSPORT_ERROR");
         stop(r, "TRANSPORT_ERROR"); return step;
     }
-    if (!j1979_can_classify_read(request, count, answer.data(), capacity, step)) {
+    if (!j1979_can_classify_live_read(request, count, answer.data(), capacity, step)) {
         snprintf(step->status, sizeof(step->status), "FAILED");
         if(!strcmp(step->detail,"INVALID_MODE06_SELECTED_DATA"))
             stop(r,step->detail);

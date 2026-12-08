@@ -19,6 +19,8 @@ struct Fake {
     bool close_fault{},classic_info{},dpf{},dpf_active{},inducement{};
     std::uint8_t fuel_type{4};
     unsigned mode06_case{}; // 1: repeated identical, 2: contradictory, 3: truncated
+    bool additional_info{},blank_calid{};
+    unsigned bad_info_type{};
 };
 bool current(void* p){return !static_cast<Fake*>(p)->inactive;}
 std::uint64_t clock(void*){return 0;}
@@ -59,6 +61,7 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
         if(q[0]==6&&f.partial)return 1;
         out={static_cast<std::uint8_t>(q[0]+0x40),0,static_cast<std::uint8_t>(q[0]==1?8:q[0]==9&&f.classic_info?0x14:q[0]==6&&f.mode06_case?0x80:0),
             static_cast<std::uint8_t>(q[0]==9&&f.classic_info?0x40:0),0,0};
+        if(q[0]==9&&f.additional_info){out[3]|=1;out[4]=0xc0;}
     }else if(q[0]==6&&q[1]==1&&f.mode06_case){
         out={0x46,1,1,7,0,1,0,0,0,2,1,1,7,0,
              static_cast<std::uint8_t>(f.mode06_case==2?2:1),0,0,0,2};
@@ -66,10 +69,17 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
     }else if(q[0]==9&&f.classic_info&&q[1]==4){
         out={0x49,4,1};const std::string_view id="CAL-A";
         out.insert(out.end(),id.begin(),id.end());out.resize(19,0);
+        if(f.blank_calid)std::fill(out.begin()+3,out.end(),' ');
     }else if(q[0]==9&&f.classic_info&&q[1]==6)out={0x49,6,1,0x12,0x34,0x56,0x78};
     else if(q[0]==9&&f.classic_info&&q[1]==10){
         out={0x49,10,1};const std::string_view name="ECM1-Powertrain";
         out.insert(out.end(),name.begin(),name.end());out.resize(23,0);
+    }else if(q[0]==9&&f.additional_info&&(q[1]==0x10||q[1]==0x11||q[1]==0x12)){
+        out={0x49,q[1],1};
+        if(q[1]==0x10)out.push_back(2);
+        else if(q[1]==0x12)out.insert(out.end(),{9,0x56});
+        else {const std::string_view revision="GTR_001.002";out.insert(out.end(),revision.begin(),revision.end());}
+        if(f.bad_info_type==q[1])out.pop_back();
     }else if(q[0]==1&&q[1]==5)out={0x41,5,100};
     else assert(false);
     assert(out.size()<=*size);std::copy(out.begin(),out.end(),r);*size=out.size();return 0;
@@ -300,6 +310,39 @@ int main(){
     assert(old_verified.canonical==classic_verified.canonical);
     rejects(replace(classic_report,"CAL-A","CAL-Z"));
     rejects(replace(classic_report,"12345678","12345679"));
+    for(unsigned bad:{0u,0x10u,0x11u,0x12u}){
+        Fake extra{};extra.classic_info=true;extra.additional_info=true;extra.bad_info_type=bad;
+        const auto verified=history::inspect_native_plan(cd::json::parse_report(fixture(extra)),pair,vin);
+        assert(verified.completed==(bad==0));
+        const auto report=cd::json::parse_report(verified.canonical);
+        unsigned seen=0;
+        for(const auto& row:report.at("steps").array()){
+            const auto& q=row.at("request_hex").string();
+            const unsigned type=q=="0910"?0x10:q=="0911"?0x11:q=="0912"?0x12:0;
+            if(!type)continue;
+            ++seen;
+            if(type==bad){
+                assert(row.at("status").string()=="FAILED"&&row.at("vehicle_info").null());
+            }else{
+                const auto& info=row.at("vehicle_info");
+                assert(info.at("info_type").unsigned_integer()==type);
+                assert(info.at("values").array().front().string()==
+                    (type==0x10?"2":type==0x11?"GTR_001.002":"2390"));
+            }
+        }
+        assert(seen==3);
+    }
+    Fake blank{};blank.classic_info=true;blank.blank_calid=true;
+    const auto blank_report=fixture(blank);
+    const auto blank_verified=history::inspect_native_plan(cd::json::parse_report(blank_report),pair,vin);
+    assert(!blank_verified.completed&&blank_verified.stop_reason=="OBSERVATION_INCOMPLETE");
+    const auto blank_json=cd::json::parse_report(blank_verified.canonical);
+    const auto& blank_rows=blank_json.at("steps").array();
+    const auto blank_row=std::find_if(blank_rows.begin(),blank_rows.end(),[](const auto& row){
+        return row.at("request_hex").string()=="0904";
+    });
+    assert(blank_row!=blank_rows.end()&&blank_row->at("status").string()=="FAILED"&&
+        blank_row->at("detail").string()=="INVALID_MODE09_EMPTY_IDENTITY"&&blank_row->at("vehicle_info").null());
     for(unsigned variant=1;variant<=3;++variant){
         Fake monitor{};monitor.mode06_case=variant;
         const auto evidence=fixture(monitor);

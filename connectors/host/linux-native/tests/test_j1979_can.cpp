@@ -232,6 +232,20 @@ int main(void) {
     // The application classifier never opens a transport or upgrades a
     // malformed Mode 06/41/50 record to a successful raw observation.
     j1979_can_step check{};
+    // New acquisition rejects space-only CALID, ECU name and extended
+    // identification without changing the historical structural classifier.
+    for(const unsigned type:{4u,10u,13u,15u}){
+        const uint8_t request[]{9,static_cast<uint8_t>(type)};
+        std::vector<uint8_t> response(type==4?19:type==10?23:20,' ');
+        response[0]=0x49;response[1]=request[1];response[2]=1;
+        if(type==10){response[3]='A';response[7]='-';}
+        assert(j1979_can_classify_read(request,2,response.data(),response.size(),&check));
+        assert(!j1979_can_classify_live_read(request,2,response.data(),response.size(),&check));
+        assert(!strcmp(check.detail,"INVALID_MODE09_EMPTY_IDENTITY"));
+        response[type==10?8:3]='X';
+        assert(j1979_can_classify_live_read(request,2,response.data(),response.size(),&check));
+        assert(!strcmp(check.status,"RAW"));
+    }
     // Later Mode 01 definitions use the same raw-shape admission as 2011 PIDs.
     for(const auto& item:std::initializer_list<std::pair<unsigned,unsigned>>{
             {0x9a,6},{0x9d,4},{0x9e,2},{0x9f,9},{0xa1,9},{0xa2,2},{0xa4,4},{0xa5,4},{0xa7,9},{0xa8,9}}){
