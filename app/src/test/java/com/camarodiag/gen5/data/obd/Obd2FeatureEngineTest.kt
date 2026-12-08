@@ -2851,7 +2851,7 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
-    fun negotiatedCanFullScanKeepsDtcHeadersAndRejectsAnonymousMode() = runBlocking {
+    fun negotiatedCanFullScanKeepsDtcHeadersWithoutCertifyingAnonymousMode() = runBlocking {
         val headersAtReads = mutableListOf<Boolean>()
         var headers = true
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
@@ -2873,6 +2873,40 @@ class Obd2FeatureEngineTest {
         assertEquals(setOf(3,7), report.verifiedDtcModes)
         assertTrue(10 in report.unavailableDtcModes)
         assertTrue(report.rawLog.any { it.contains("0A -> 4A00") })
+        assertEquals(emptyList<ObdDtc>(),report.dtcModeReads.last().anonymousRecords)
+        assertEquals(setOf("7E8"),report.dtcModeReads.last().unresolvedResponders)
+        assertFalse(report.dtcModeReads.last().complete)
+    }
+
+    @Test
+    fun fullScanRetainsAnonymousPermanentCodesWithoutAssigningThemToKnownEcus() = runBlocking {
+        val raw = "00A\n0:4A0400970113\n4A00\n1:11C22228"
+        for (complete in listOf(false,true)) {
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when(command) {
+                    "0100" -> "7E806410000000000\n7EB06410000000000"
+                    "0A" -> if(complete) raw else raw.substringBeforeLast("\n")
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            },physicalElmHeaders=true)
+            val report = engine.fullReadOnlyScan()
+            val evidence = report.dtcModeReads.single { it.mode == 10 }
+            assertFalse(evidence.complete)
+            assertTrue(evidence.recordsByResponder.isEmpty())
+            assertEquals(setOf("7E8","7EB"),evidence.unresolvedResponders)
+            assertTrue(10 in report.unavailableDtcModes)
+            assertFalse(10 in report.verifiedDtcModes)
+            if(complete) {
+                assertEquals(setOf("P0097","P0113","P11C2","P2228"),
+                    report.permanentDtcs.map { it.code }.toSet())
+                assertEquals(report.permanentDtcs,evidence.anonymousRecords)
+            } else {
+                assertTrue(report.permanentDtcs.isEmpty())
+                assertNull(evidence.anonymousRecords)
+            }
+        }
     }
 
     @Test

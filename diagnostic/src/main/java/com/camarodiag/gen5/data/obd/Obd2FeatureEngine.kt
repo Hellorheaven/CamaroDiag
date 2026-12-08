@@ -44,7 +44,8 @@ data class ObdDtcModeRead(
     val recordsByResponder: Map<String, List<ObdDtc>>,
     val unresolvedResponders: Set<String>,
     val complete: Boolean,
-    /** Null means no verified anonymous response, empty means verified zero. */
+    /** Null means no verified anonymous response, empty means verified zero in
+     * the observed anonymous record(s), not complete vehicle/ECU coverage. */
     val anonymousRecords: List<ObdDtc>? = null
 )
 
@@ -810,7 +811,9 @@ class Obd2FeatureEngine(
                 source to codes
             }.toMap()
             val unresolved = (groups.orEmpty().keys + expectedResponders) - valid.keys
-            val anonymousCan = if (!addressed && negotiatedCan && !requireAddressed &&
+            // Some ELM clones return assembled anonymous PDUs despite ATH1.
+            // Preserve strictly counted CAN codes without granting source coverage.
+            val anonymousCan = if (!addressed && negotiatedCan &&
                 !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw)) {
                 if (':' in raw) ObdNumberedDtcRecords.parse(raw)
                 else {
@@ -826,11 +829,11 @@ class Obd2FeatureEngine(
                 }
             } else null
             val result = when {
-                requireAddressed && !addressed -> null
                 negotiatedCan && !addressed -> anonymousCan?.takeIf { rows ->
                     rows.isNotEmpty() && rows.all { ObdNumberedDtcRecords.validPositive(it,service) }
                 }?.flatMap { decodeSingleDtcPayload(it.drop(1),status).orEmpty() }
                     ?.distinctBy(ObdDtc::code)
+                requireAddressed && !addressed -> null
                 else -> decodeDtcResponseOrNull(raw, service, status)
             }
             val complete = result != null && if (addressed || requireAddressed) groups != null && unresolved.isEmpty()
@@ -839,7 +842,7 @@ class Obd2FeatureEngine(
                     ObdNumberedDtcRecords.validPositive(it, service)
                 } == true else true
             reads += ObdDtcModeRead(mode, raw, valid, unresolved, complete,
-                result.takeIf { !addressed && complete })
+                result.takeIf { !addressed && (complete || negotiatedCan) })
             return result
         }
         return linkedMapOf(
