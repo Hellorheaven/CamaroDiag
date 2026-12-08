@@ -315,16 +315,20 @@ internal static class ObdJ1979FreezeCampaign
                 if(maximum is <100 or >20000)
                     return Observation("CONTEXT_CHANGED"); // rejected locally, no bus TX
                 requireCurrent();
-                left = plan.BudgetMs - Elapsed();
+                long sentAt = Elapsed();
+                left = plan.BudgetMs - sentAt;
                 if (left < 100) return Observation("BUDGET");
+                int timeout = (int)Math.Min(maximum,left);
                 attempted = true;
-                var response = exchange(request,(int)Math.Min(maximum,left));
+                var response = exchange(request,timeout);
                 // Validate the exact same connector, ECU and session AFTER
                 // a blocking request, even if it yielded malformed bytes.
                 requireCurrent();
                 if (response is null || response.Length is 0 or > MaximumResponse)
                     return Observation("TRANSPORT_ERROR");
-                return Elapsed() >= plan.BudgetMs ? Observation("LATE_RESPONSE",response) : Observation("RECEIVED",response);
+                long receivedAt = Elapsed();
+                return receivedAt >= plan.BudgetMs || receivedAt - sentAt >= timeout
+                    ? Observation("LATE_RESPONSE",response) : Observation("RECEIVED",response);
             }
             catch (OperationCanceledException) { return Observation("CANCELLED"); }
             catch (TimeoutException) {
