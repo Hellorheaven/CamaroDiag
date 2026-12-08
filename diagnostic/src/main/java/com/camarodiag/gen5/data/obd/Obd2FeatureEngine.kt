@@ -1752,7 +1752,7 @@ class Obd2FeatureEngine(
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return emptyList()
         val clean = mode09WithoutEcho(response, type)
         val records = if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
-            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return emptyList()
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean, strictConsole = true) ?: return emptyList()
             if (groups.keys != setOf(responder)) return emptyList()
             groups[responder]?.map { it.bytes } ?: return emptyList()
         } else ObdNumberedIdentityFrames.parseAll(clean) ?: return emptyList()
@@ -1807,7 +1807,7 @@ class Obd2FeatureEngine(
         if (!ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) && physicalResponder == null)
             return null
         val groups = if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))
-            ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)?.mapValues { (_, rows) ->
+            ObdNumberedIdentityFrames.parsePhysicalByResponder(clean, strictConsole = true)?.mapValues { (_, rows) ->
                 rows?.map { it.bytes }
             } else mapOf(requireNotNull(physicalResponder) to
                 ObdNumberedIdentityFrames.parseAll(clean))
@@ -1912,7 +1912,7 @@ class Obd2FeatureEngine(
                 val expectedSources = supportedBySource.filterValues { type in it }.keys.toSet()
                 val groups = if (!legacy && !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) &&
                     ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))
-                    ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) else null
+                    ObdNumberedIdentityFrames.parsePhysicalByResponder(clean, strictConsole = true) else null
                 val addressedRecords: Map<String, List<List<Int>>> = when {
                     legacy || SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) -> emptyMap()
                     physicalResponder != null -> scopedMode09Records(response, type, physicalResponder)
