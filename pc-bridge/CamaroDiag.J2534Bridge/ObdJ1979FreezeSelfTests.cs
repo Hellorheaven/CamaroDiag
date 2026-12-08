@@ -99,6 +99,29 @@ internal static class ObdJ1979FreezeSelfTests
         Assert(!clockReset.Completed && clockReset.StopReason=="CLOCK_REGRESSED" &&
             clockSends==1 && clockReset.Steps.Single().ResponseHex is null,
             "monotonic clock regression discards the received VIN and stops the ECU");
+        foreach (long delay in new long[]{2500,2501})
+        {
+            long tick=100;
+            int sends=0;
+            var late=ObdJ1979FreezeCampaign.Run(plan,(_,timeout)=>{
+                Assert(timeout==2500,"individual timeout passed to adapter");
+                sends++;
+                tick+=delay;
+                return VinReply();
+            },()=>{},monotonicMs:()=>tick);
+            Assert(sends==1 && !late.Completed && late.InitialVin is null &&
+                late.Steps.Single().TransportOutcome=="LATE_RESPONSE" &&
+                late.Steps.Single().Status=="NOT_TESTED" &&
+                late.Steps.Single().ResponseHex==Convert.ToHexString(VinReply()),
+                "VIN received at or after individual deadline retained as evidence only");
+        }
+        long timelyTick=100;
+        var timely=ObdJ1979FreezeCampaign.Run(plan,(request,timeout)=>{
+            timelyTick+=timeout-1;
+            return Reply(request);
+        },()=>{},monotonicMs:()=>timelyTick);
+        Assert(timely.Completed && timely.AllFramesStable && timely.InitialVin==Vin,
+            "reply before individual deadline remains valid");
         var budget=ObdJ1979FreezeCampaign.Execute(plan,_=>new("BUDGET",null,0,false));
         Assert(budget.StopReason=="BUDGET_EXHAUSTED" && !budget.Steps[0].TransmissionAttempted,"pre-TX budget exhaustion");
         var cancelled=ObdJ1979FreezeCampaign.Run(plan,(_,_)=>throw new OperationCanceledException(),()=>{});
