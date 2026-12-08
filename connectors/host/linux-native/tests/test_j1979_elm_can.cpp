@@ -15,6 +15,14 @@ void decoding(){
         const std::string other=scope.extended()?"18DAF120 ":"7E9 ";
         auto read=decode(header+"04 41 0C 1F 40 CC CC CC\r>",scope,Data{1,12});
         assert(read.payload==Data({0x41,12,0x1f,0x40})&&read.selected_frames==1);
+        assert(decode(header+"04 41 0C 1F 40 00",scope,Data{1,12}).payload==read.payload);
+        rejects([&]{decode(header+"04 41 0C 1F 40 FF",scope,Data{1,12});});
+        const auto dtc_first=header+"10 08 43 03 03 00 01 00\r"+header;
+        const Data dtcs{0x43,3,3,0,1,0,0xc1,0x23};
+        for(const auto* tail:{"21 C1 23","21 C1 23 00","21 C1 23 CC CC CC CC CC"})
+            assert(decode(dtc_first+tail,scope,Data{3}).payload==dtcs);
+        rejects([&]{decode(dtc_first+"21 C1 23 FF",scope,Data{3});});
+        rejects([&]{decode(header+"03 7F 01 78 FF\r"+header+"04 41 0C 1F 40",scope,Data{1,12});});
         auto pending=decode(header+"03 7F 01 78\r"+other+"04 41 0C 00 00\r"+
             header+"04 41 0C 1F 40\r",scope,Data{1,12});
         assert(pending.payload==read.payload&&pending.pending_frames==1&&pending.other_frames==1);

@@ -99,7 +99,12 @@ Decoded decode(std::string_view raw,const Scope& scope,Bytes request){
         switch(b[0]>>4){
         case 0:
             require(!expected&&(b[0]&15)>=1&&(b[0]&15)<=7&&b.size()>=size_t(1+(b[0]&15)),"Malformed selected single frame");
-            expected=b[0]&15;payload.assign(b.begin()+1,b.begin()+1+expected);
+            expected=b[0]&15;
+            // Keep the live selected-frame padding contract consistent with
+            // Android: short records cannot conceal extra application bytes.
+            require(b.size()==8||std::all_of(b.begin()+1+expected,b.end(),
+                [](uint8_t v){return v==0;}),"Nonzero short single-frame tail");
+            payload.assign(b.begin()+1,b.begin()+1+expected);
             break;
         case 1:
             require(!expected&&b.size()==8,"Malformed selected first frame");
@@ -110,6 +115,8 @@ Decoded decode(std::string_view raw,const Scope& scope,Bytes request){
             require(expected>7&&payload.size()<expected&&(b[0]&15)==sequence,"Unexpected selected ISO-TP sequence");
             const auto count=std::min<size_t>(7,expected-payload.size());
             require(b.size()>=1+count,"Truncated selected consecutive frame");
+            require(b.size()==8||std::all_of(b.begin()+1+count,b.end(),
+                [](uint8_t v){return v==0;}),"Nonzero short consecutive-frame tail");
             payload.insert(payload.end(),b.begin()+1,b.begin()+1+count);sequence=(sequence+1)&15;break;
         }
         default:throw std::invalid_argument("Unexpected selected ISO-TP PCI");
