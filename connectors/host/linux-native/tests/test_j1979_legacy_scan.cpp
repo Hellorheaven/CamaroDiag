@@ -2,6 +2,7 @@
 #include "j1979_legacy_shape.hpp"
 #include "j1979_legacy_discovery_binding.hpp"
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <deque>
 #include <iostream>
@@ -103,6 +104,20 @@ void current_readiness_admission(){
     }
     assert(current_pid_shape(q,Data{0x7f,1,0x11})==S::negative);
     assert(current_pid_shape(q,Data{0x41,1,0,0,0})==S::invalid);
+}
+void current_frozen_width_admission(){
+    using S=ApplicationShape;
+    for(const auto& item:std::array<std::array<unsigned,2>,8>{{{3,2},{0x18,2},{0x26,4},{0x51,1},{0x65,2},{1,4},{0x41,4},{0x50,4}}}){
+        const Data q{2,static_cast<uint8_t>(item[0]),0};
+        for(unsigned n=1;n<=4;++n){
+            Data r{0x42,q[1],0};r.resize(3+n);
+            assert(pid_shape(q,r)==S::raw);
+            assert(current_pid_shape(q,r)==(n==item[1]?S::raw:S::invalid));
+        }
+    }
+    const Data unknown{2,0xff,0};
+    assert(current_pid_shape(unknown,Data{0x42,0xff,0,1})==S::raw);
+    assert(current_pid_shape(Data{2,0x51,0},Data{0x7f,2,0x11})==S::negative);
 }
 void selected_protocol_parity(){
     // Python legacy-source regression: only an explicitly selected response
@@ -578,6 +593,7 @@ int main(int argc,char** argv){
     }
     legacy_boundary_parity();
     current_readiness_admission();
+    current_frozen_width_admission();
     selected_protocol_parity();
     Fake ok;beginning(ok);end(ok);
     const auto s=run(ok);

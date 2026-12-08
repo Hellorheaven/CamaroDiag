@@ -36,6 +36,16 @@ ApplicationShape current_pid_shape(Bytes q,Bytes r){
     const auto shape=pid_shape(q,r);
     if(shape==ApplicationShape::positive&&q.size()==2&&q[0]==1&&q[1]==1&&
         !cd::j1979::readiness(r.subspan(2)))return ApplicationShape::invalid;
+    // The historic classifier retains its structural archive contract.
+    // New frozen measurements enforce the known width but remain RAW
+    // where their interpretation depends on unavailable frozen context.
+    if(shape==ApplicationShape::raw&&q.size()==3&&q[0]==2){
+        const auto pid=q[1];
+        auto width=cd::j1979::multi_width(pid);
+        if(!width)width=cd::j1979::status_width(pid);
+        if(!width&&(pid==1||pid==0x41||pid==0x4f||pid==0x50))width=4;
+        if(width&&r.size()!=q.size()+*width)return ApplicationShape::invalid;
+    }
     return shape;
 }
 }

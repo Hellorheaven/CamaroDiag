@@ -60,7 +60,14 @@ static int pid_width(unsigned service, uint8_t pid) {
         case 0x55: case 0x56: case 0x57: case 0x58: return -2; /* one or two trims */
         default: {
             const auto width=j1979_measurement_width(pid);
-            return width?static_cast<int>(width):-1;
+            if(width)return static_cast<int>(width);
+            // Mode 02 still has a known application width even when a
+            // live-context decoder cannot interpret the frozen measurement.
+            if(service==2){
+                if(const auto multi=cd::j1979::multi_width(pid))return static_cast<int>(*multi);
+                if(const auto status=cd::j1979::status_width(pid))return static_cast<int>(*status);
+            }
+            return -1;
         } /* Unknown RAW records do not acquire an invented width. */
     }
 }

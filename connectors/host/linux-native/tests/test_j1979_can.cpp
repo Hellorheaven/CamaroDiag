@@ -558,6 +558,16 @@ int main(void) {
         const uint8_t wrong_frame[5]={0x42,pid,1,128,144};
         assert(!j1979_can_classify_read(fq,3,wrong_frame,sizeof(wrong_frame),&check));
     }
+    // Known status and compound widths apply to frozen data, without
+    // deriving live sensor state or scaling from the frozen response.
+    for(const auto& item:std::array<std::array<unsigned,2>,6>{{{0x03,2},{0x18,2},{0x51,1},{0x65,2},{0x64,5},{0x66,5}}}){
+        const uint8_t q[]{2,static_cast<uint8_t>(item[0]),0};
+        std::array<uint8_t,16> response{};
+        response[0]=0x42;response[1]=q[1];
+        for(unsigned n=1;n<=12;++n){
+            assert(j1979_can_classify_read(q,3,response.data(),3+n,&check)==(n==item[1]));
+        }
+    }
     const uint8_t qfreeze[]{2,0x21,0},rfreeze[]{0x42,0x21,0,0x01,0x02};
     assert(j1979_can_classify_read(qfreeze,3,rfreeze,sizeof(rfreeze),&check));
     assert(!j1979_can_classify_read(qfreeze,3,rfreeze,4,&check));
