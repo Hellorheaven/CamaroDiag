@@ -382,6 +382,14 @@ object FunctionalTestPlanner {
                 "Selected legacy protocol not verified.", "Protocole legacy sélectionné non vérifié.")
             return state.copy(checks = rows, obdScan = report, rawObdExchanges = report.rawLog)
         }
+        // The preliminary probe in Run All may have missed a responder
+        // later corroborated by the full functional PID inventory.
+        if (actual != null && actual in 6..9 && report.physicalCanResponder == null) {
+            val previous = rows.filter { it.group == "obd_responder" &&
+                it.outcome == FunctionalTestOutcome.PASSED && it.key.startsWith("obd_responder:") }
+                .map { it.key.substringAfter(':') }
+            rows = withStandardResponders(rows,previous + report.respondingEcuAddresses)
+        }
         mark("transport", report.pidInventoryComplete != null && report.firstUnresolvedPid != 1 &&
             (actual?.let { it in 1..9 } == true || report.physicalCanResponder != null))
         mark("vin", VehicleVinMatcher.normalize(report.vin) != null)
@@ -486,19 +494,28 @@ object FunctionalTestPlanner {
             val hex = "%02X".format(java.util.Locale.ROOT, pid)
             val observations = reads[pid].orEmpty().flatMap { it.observations }
             val valid = observations.filter { it.eligibleForDecode }
-            val responded = valid.isNotEmpty()
+            val expected = report.supportedPidsByResponder.filterValues { pid in it }.keys
+            val observed = valid.mapNotNull { it.responder }.toSet()
+            val missing = expected - observed
+            val responded = valid.isNotEmpty() && missing.isEmpty()
             val fullyDecoded = responded && valid.all { it.decodedValueCount > 0 }
+            val missingText = missing.sorted().joinToString(", ")
+            val coverageEn = if(missing.isEmpty()) "" else " Missing advertised responders: $missingText."
+            val coverageFr = if(missing.isEmpty()) "" else " Répondants annoncés manquants : $missingText."
+            val attempts = reads[pid].orEmpty().sumOf { it.rawAttempts.size }
+            val attemptsEn = if(attempts > 1) " Attempts: $attempts." else ""
+            val attemptsFr = if(attempts > 1) " Tentatives : $attempts." else ""
             listOf(
                 FunctionalTestCheck("j1979_pid:$hex:response", "j1979_pid",
                     "Mode 01 PID $hex — response", "Mode 01 PID $hex — réponse",
                     if (responded) FunctionalTestOutcome.PASSED else FunctionalTestOutcome.NOT_TESTED,
-                    if (responded) "Positive payloads: ${valid.size}." else "No verified positive payload in this campaign.",
-                    if (responded) "Réponses positives : ${valid.size}." else "Aucune réponse positive vérifiée dans cette campagne."),
+                    (if (valid.isNotEmpty()) "Positive payloads: ${valid.size}." else "No verified positive payload in this campaign.") + coverageEn + attemptsEn,
+                    (if (valid.isNotEmpty()) "Réponses positives : ${valid.size}." else "Aucune réponse positive vérifiée dans cette campagne.") + coverageFr + attemptsFr),
                 FunctionalTestCheck("j1979_pid:$hex:decode", "j1979_pid",
                     "Mode 01 PID $hex — decoding", "Mode 01 PID $hex — décodage",
                     if (fullyDecoded) FunctionalTestOutcome.PASSED else FunctionalTestOutcome.NOT_TESTED,
-                    "Payloads with decoded values: ${valid.count { it.decodedValueCount > 0 }}/${valid.size}. Value validity not certified.",
-                    "Réponses avec valeurs décodées : ${valid.count { it.decodedValueCount > 0 }}/${valid.size}. Validité physique non certifiée.")
+                    "Payloads with decoded values: ${valid.count { it.decodedValueCount > 0 }}/${valid.size}. Value validity not certified." + coverageEn,
+                    "Réponses avec valeurs décodées : ${valid.count { it.decodedValueCount > 0 }}/${valid.size}. Validité physique non certifiée." + coverageFr)
             )
         }
     }

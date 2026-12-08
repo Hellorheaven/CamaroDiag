@@ -159,6 +159,33 @@ class FunctionalTestSuiteTest {
         }
     }
 
+    @Test fun pidChecksRequireEachAdvertisedResponderAndRecoverInventoryAddresses() {
+        val state = FunctionalTestState(protocol=FunctionalProtocol.J1979,
+            checks=FunctionalTestPlanner.j1979Checks())
+        val engine = com.camarodiag.gen5.data.obd.ObdMode01Observation("7E8",listOf(0x80),true,1)
+        val pump = engine.copy(responder="7EB")
+        val report = com.camarodiag.gen5.data.obd.ObdScanReport(
+            supportedPids=setOf(0x0A),liveData=emptyList(),confirmedDtcs=emptyList(),
+            pendingDtcs=emptyList(),permanentDtcs=emptyList(),vin=null,
+            calibrationIds=emptyList(),calibrationVerificationNumbers=emptyList(),
+            ecuNames=emptyList(),readiness=null,freezeFrame=emptyMap(),monitorTestRaw=null,
+            adapterInfo=emptyMap(),respondingEcuAddresses=listOf("7E8","7EB"),rawLog=emptyList(),
+            negotiatedElmProtocol=6,supportedPidsByResponder=mapOf("7E8" to setOf(0x0A),"7EB" to setOf(0x0A)),
+            mode01Reads=listOf(com.camarodiag.gen5.data.obd.ObdMode01Read(
+                0x0A,"7E803410A80",listOf(engine),listOf("NO DATA","7E803410A80"))))
+        val partial=FunctionalTestPlanner.j1979Results(state,report)
+        fun check(result: FunctionalTestState,key: String)=result.checks.single { it.key==key }
+        assertEquals(FunctionalTestOutcome.NOT_TESTED,check(partial,"j1979_pid:0A:response").outcome)
+        assertEquals(FunctionalTestOutcome.NOT_TESTED,check(partial,"j1979_pid:0A:decode").outcome)
+        assertTrue(check(partial,"j1979_pid:0A:response").detailEn.contains("7EB"))
+        assertTrue(check(partial,"j1979_pid:0A:response").detailEn.contains("Attempts: 2"))
+        assertEquals(FunctionalTestOutcome.PASSED,check(partial,"obd_responder:7EB").outcome)
+        val full=FunctionalTestPlanner.j1979Results(state,report.copy(
+            mode01Reads=listOf(com.camarodiag.gen5.data.obd.ObdMode01Read(0x0A,"both",listOf(engine,pump)))))
+        assertEquals(FunctionalTestOutcome.PASSED,check(full,"j1979_pid:0A:response").outcome)
+        assertEquals(FunctionalTestOutcome.PASSED,check(full,"j1979_pid:0A:decode").outcome)
+    }
+
     @Test fun structuredMonitorInventoryDoesNotDependOnAllValuesBeingAvailable() {
         val state = FunctionalTestState(protocol = FunctionalProtocol.J1979,
             checks = FunctionalTestPlanner.j1979Checks())
