@@ -1742,54 +1742,71 @@ class Obd2FeatureEngine(
         // VIN/CAL ID/CVN/ECU-name readers, including their fallback formatting.
         for (type in supported.filterNot { !legacy && it in setOf(2,4,6,10) }.sorted()) {
             currentCoroutineContext().ensureActive()
-            val response = ask("09%02X".format(Locale.ROOT, type), 2500L)
-            val clean = mode09WithoutEcho(response, type)
-            val expectedSources = supportedBySource.filterValues { type in it }.keys.toSet()
-            val groups = if (!legacy && !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) &&
-                ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))
-                ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) else null
-            val addressedRecords: Map<String, List<List<Int>>> = when {
-                legacy || SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) -> emptyMap()
-                physicalResponder != null -> scopedMode09Records(response, type, physicalResponder)
-                    .takeIf { it.isNotEmpty() }?.let { mapOf(physicalResponder to it) }.orEmpty()
-                addressedInventory == true -> {
-                    groups.orEmpty().mapNotNull { (source, rows) ->
-                        if (type !in supportedBySource[source].orEmpty()) return@mapNotNull null
-                        val pdus = rows?.map { it.bytes }?.distinct() ?: return@mapNotNull null
-                        if (pdus.isEmpty() || pdus.any { it.size <= 2 || it[0] != 0x49 || it[1] != type })
-                            return@mapNotNull null
-                        source to pdus
-                    }.toMap()
+            val command = "09%02X".format(Locale.ROOT, type)
+            fun classify(response: String): ObdVehicleInfoRead {
+                val clean = mode09WithoutEcho(response, type)
+                val expectedSources = supportedBySource.filterValues { type in it }.keys.toSet()
+                val groups = if (!legacy && !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) &&
+                    ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))
+                    ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) else null
+                val addressedRecords: Map<String, List<List<Int>>> = when {
+                    legacy || SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) -> emptyMap()
+                    physicalResponder != null -> scopedMode09Records(response, type, physicalResponder)
+                        .takeIf { it.isNotEmpty() }?.let { mapOf(physicalResponder to it) }.orEmpty()
+                    addressedInventory == true -> {
+                        groups.orEmpty().mapNotNull { (source, rows) ->
+                            if (type !in supportedBySource[source].orEmpty()) return@mapNotNull null
+                            val pdus = rows?.map { it.bytes }?.distinct() ?: return@mapNotNull null
+                            if (pdus.isEmpty() || pdus.any { it.size <= 2 || it[0] != 0x49 || it[1] != type })
+                                return@mapNotNull null
+                            source to pdus
+                        }.toMap()
+                    }
+                    else -> emptyMap()
                 }
-                else -> emptyMap()
+                val records = when {
+                    SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) -> emptyList()
+                    legacy -> ObdLegacyRecords.infoRecords(type, response).orEmpty()
+                    physicalResponder != null || addressedInventory == true -> addressedRecords.values.flatten()
+                    ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) -> emptyList()
+                    else -> mode09Records(response, type).filter { it.size > 2 && it[0] == 0x49 && it[1] == type }
+                }
+                val extended = if (!legacy && type in ObdJ1979ExtendedVehicleInfo.extendedTypes)
+                    records.mapNotNull { ObdJ1979ExtendedVehicleInfo.can(type,it) }
+                else emptyList() // Anonymous legacy fragments must never be merged.
+                val missing = expectedSources - addressedRecords.keys
+                val unexpected = groups.orEmpty().keys - expectedSources
+                // A correctly shaped but unknown InfoType is retained as RAW.
+                // A known extended type with an invalid body does not establish a
+                // complete response even if its service/type envelope is valid.
+                val invalidKnownSources = addressedRecords.filterValues { pdus ->
+                    type in ObdJ1979ExtendedVehicleInfo.extendedTypes &&
+                        pdus.any { ObdJ1979ExtendedVehicleInfo.can(type,it) == null }
+                }.keys
+                val addressedRead = physicalResponder != null || addressedInventory == true
+                val responseComplete = if (addressedRead)
+                    records.isNotEmpty() && missing.isEmpty() && unexpected.isEmpty() && invalidKnownSources.isEmpty()
+                    else if (legacy) null
+                    else records.isNotEmpty() && (type !in ObdJ1979ExtendedVehicleInfo.extendedTypes ||
+                        records.size == extended.size)
+                return ObdVehicleInfoRead(type, response, records, extended, addressedRecords,
+                    expectedSources, missing + invalidKnownSources, unexpected, responseComplete)
             }
-            val records = when {
-                SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) -> emptyList()
-                legacy -> ObdLegacyRecords.infoRecords(type, response).orEmpty()
-                physicalResponder != null || addressedInventory == true -> addressedRecords.values.flatten()
-                ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) -> emptyList()
-                else -> mode09Records(response, type).filter { it.size > 2 && it[0] == 0x49 && it[1] == type }
-            }
-            val extended = if (!legacy && type in ObdJ1979ExtendedVehicleInfo.extendedTypes)
-                records.mapNotNull { ObdJ1979ExtendedVehicleInfo.can(type,it) }
-            else emptyList() // Anonymous legacy fragments must never be merged.
-            val missing = expectedSources - addressedRecords.keys
-            val unexpected = groups.orEmpty().keys - expectedSources
-            // A correctly shaped but unknown InfoType is retained as RAW.
-            // A known extended type with an invalid body does not establish a
-            // complete response even if its service/type envelope is valid.
-            val invalidKnownSources = addressedRecords.filterValues { pdus ->
+            var observation = classify(ask(command,2500L))
+            // Long, standardized InfoType records may be truncated by an
+            // ELM adapter. Repeat a read once only; each attempt is decoded
+            // independently and both remain in the raw exchange log.
+            if (!legacy && physicalElmHeaders && physicalResponder == null &&
                 type in ObdJ1979ExtendedVehicleInfo.extendedTypes &&
-                    pdus.any { ObdJ1979ExtendedVehicleInfo.can(type,it) == null }
-            }.keys
-            val addressedRead = physicalResponder != null || addressedInventory == true
-            val responseComplete = if (addressedRead)
-                records.isNotEmpty() && missing.isEmpty() && unexpected.isEmpty() && invalidKnownSources.isEmpty()
-                else if (legacy) null
-                else records.isNotEmpty() && (type !in ObdJ1979ExtendedVehicleInfo.extendedTypes ||
-                    records.size == extended.size)
-            reads += ObdVehicleInfoRead(type, response, records, extended, addressedRecords,
-                expectedSources, missing + invalidKnownSources, unexpected, responseComplete)
+                observation.expectedResponders.isNotEmpty() && observation.responseComplete != true &&
+                observation.unexpectedResponders.isEmpty()) {
+                currentCoroutineContext().ensureActive()
+                val retry = classify(ask(command,2500L))
+                if (retry.responseComplete == true &&
+                    retry.recordsByResponder.keys.containsAll(observation.recordsByResponder.keys))
+                    observation = retry
+            }
+            reads += observation
         }
         val candidate = if (legacy) ObdLegacyRecords.anonymousVin(
             reads.firstOrNull { it.infoType == 1 }?.positiveRecords.orEmpty(),

@@ -379,6 +379,34 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanRetriesTruncatedExtendedInfoWithoutSplicingAttempts() = runBlocking {
+        // Synthetic Mode 09 type 08, 16 two-byte counters, 35-byte PDU.
+        val frames = listOf("7E810234908100001","7E82100010001000100",
+            "7E82201000100010001","7E82300010001000100","7E82401000100010001",
+            "7E8250001")
+        for (complete in listOf(false,true)) {
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command) {
+                    "0100" -> "7E806410000000000"
+                    "0900" -> "7E806490001000000"
+                    "0908" -> if (++reads == 1) frames.dropLast(1).joinToString("\n")
+                        else if(complete) frames.joinToString("\n") else frames.last()
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            },physicalElmHeaders=true)
+            val report = engine.fullReadOnlyScan()
+            val info = report.vehicleInfoReads.single { it.infoType==8 }
+            assertEquals(2,reads)
+            assertEquals(complete,info.responseComplete)
+            assertEquals(if(complete) 1 else 0,info.extendedRecords.size)
+            assertEquals(if(complete) emptySet<String>() else setOf("7E8"),info.unresolvedResponders)
+        }
+    }
+
+    @Test
     fun fullScanRetriesTruncatedIdentityWithoutCombiningFragmentsAcrossAttempts() = runBlocking {
         val partial = "7E8100B490602112233\n7EB0749060101020304"
         val recovered = partial + "\n7E8214455667788"
