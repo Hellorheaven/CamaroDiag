@@ -16,7 +16,7 @@ internal static class ObdJ1979LegacyMutationSelfTests
         int sends=0;
         bool saved=false,reset=false,failSave=false,moving=false,extra=false,missingAck=false,failAfter=false,wrongVin=false;
         bool secondEvapSource=false, missingPending=false, residualPending=false;
-        bool changedVin=false, finalVinLost=false, changedEvap=false;
+        bool changedVin=false, finalVinLost=false, changedEvap=false, contextLost=false, duplicateStationary=false;
         byte[] evapReply=[0x48,1,0,0,0,0,0];
         var seen=new List<string>();
         ObdLegacyJ2534Transport.Exchange Response(string request,params (byte Source,byte[] Data)[] rows) =>
@@ -42,6 +42,8 @@ internal static class ObdJ1979LegacyMutationSelfTests
                             residualPending && reset ? (byte)0x23 : (byte)0,0,0,0,0])),
                 "0A" => Response(hex,(0x10,[0x4A,1,0x23,0,0,0,0])),
                 "0101" => Response(hex,(0x10,[0x41,1,0,0,0,0])),
+                "010D" when duplicateStationary => Response(hex,(0x10,[0x41,0x0D,0]),
+                    (0x11,[0x41,0x0D,0]),(0x11,[0x41,0x0D,0])),
                 "010D" => Response(hex,(0x10,[0x41,0x0D,moving?(byte)1:(byte)0])),
                 "010C" => Response(hex,(0x10,[0x41,0x0C,0,0])),
                 "08000000000000" => secondEvapSource || changedEvap && saved ? Response(hex,(0x10,[0x48,0,0,0x80,0,0,0]),
@@ -61,7 +63,7 @@ internal static class ObdJ1979LegacyMutationSelfTests
         {
             sends=0;saved=false;reset=false;seen.Clear();
             return ObdJ1979LegacyMutation.Run(operation,vin,0x10,new byte[]{0x10,0x11},true,true,
-                ()=>{},Read,Send,baseline=>
+                ()=>{if(contextLost&&reset)throw new UnauthorizedAccessException("Context invalidated.");},Read,Send,baseline=>
                 {
                     Check(!baseline.Attempted && baseline.Outcome=="BASELINE_SAVED","before write snapshot");
                     if(failSave)throw new IOException("Disk unavailable");
@@ -123,6 +125,19 @@ internal static class ObdJ1979LegacyMutationSelfTests
         Check(malformedEvap.Outcome=="UNCERTAIN"&&malformedEvap.Acknowledgments["10"]=="UNCERTAIN"&&sends==1,
             "invalid reserved data not a refusal");
         evapReply=[0x48,1,0,0,0,0,0];
+        foreach(var operation in new[]{ObdJ1979LegacyMutation.Operation.Clear,ObdJ1979LegacyMutation.Operation.EvapPreparation})
+        {
+            contextLost=true;
+            var invalid=Run(operation);
+            Check(invalid.Outcome=="UNCERTAIN" && invalid.Attempted && sends==1 &&
+                invalid.Acknowledgments.Values.All(x=>x=="NOT_TESTED") &&
+                invalid.Observations.Last().Stage=="MUTATION" &&
+                invalid.Observations.Last().Replies.Count>0,"invalidated context retains raw responses only");
+            contextLost=false;
+            duplicateStationary=true;
+            Check(Run(operation).Outcome=="NOT_TESTED"&&sends==0,"duplicate stationary responder blocks mutation");
+            duplicateStationary=false;
+        }
         foreach(var approval in new[]{(true,false),(false,true)})
         {
             try

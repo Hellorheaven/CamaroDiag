@@ -101,6 +101,7 @@ internal static class ObdJ1979LegacyMutation
             var x = Query("STATIONARY",[1,pid]);
             var engine = For(x,engineSource);
             return engine.Length == 1 && engine[0].SequenceEqual(positive) &&
+                x.Replies.Select(p => p.Source).Distinct().Count() == x.Replies.Count &&
                 x.Replies.All(p => p.Payload.SequenceEqual(positive) ||
                     p.Source != engineSource && p.Payload.Length == 3 && p.Payload[0] == 0x7F &&
                     p.Payload[1] == 1 && p.Payload[2] is 0x11 or 0x12 or 0x31);
@@ -179,6 +180,8 @@ internal static class ObdJ1979LegacyMutation
             var reply = transmit(operation);
             observations.RemoveAt(observations.Count-1);
             Record("MUTATION",request,reply);
+            // Record the wire evidence first; a revoked session cannot admit the ACK.
+            requireActive();
             byte[] ack = operation == Operation.Clear ? [0x44] : [0x48,1,0,0,0,0,0];
             foreach (var group in reply.Replies.GroupBy(p => p.Source))
             {

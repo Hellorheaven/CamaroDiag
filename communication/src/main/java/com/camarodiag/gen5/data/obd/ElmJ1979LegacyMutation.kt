@@ -72,6 +72,7 @@ internal object ElmJ1979LegacyMutation {
         suspend fun zero(command: String, positive: List<Int>): Boolean {
             val frames = query("STATIONARY",command)
             return rows(frames,target.engineSource) == listOf(positive) &&
+                frames.map { it.source }.distinct().size == frames.size &&
                 frames.all { it.payload == positive || it.source != target.engineSource &&
                     it.payload.size == 3 && it.payload.take(2) == listOf(0x7F,1) &&
                     it.payload[2] in setOf(0x11,0x12,0x31) }
@@ -147,6 +148,8 @@ internal object ElmJ1979LegacyMutation {
             log[index] = log[index].copy(response = raw)
             val frames = ElmLegacyResponseFrames.decode(target.protocol,command,raw)
             log[index] = log[index].copy(sources = frames.map { ElmLegacyResponseFrames.hex(it.source) }.distinct())
+            // The context must still be current before interpreting any response.
+            active()
             val ack = if (target.clear) listOf(0x44) else listOf(0x48,1,0,0,0,0,0)
             val mode = if (target.clear) 4 else 8
             for ((source,records) in frames.groupBy { it.source }) {

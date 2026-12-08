@@ -62,7 +62,8 @@ class ElmJ1979LegacyMutationTest {
         moving: Boolean=false,extra: Boolean=false,failSave: Boolean=false,
         missingAck: Boolean=false,failAfter: Boolean=false,missingPending: Boolean=false,
         secondEvap: Boolean=false, changedVin: Boolean=false, finalVinLost: Boolean=false,
-        changedEvap: Boolean=false,evapReply: List<Int> = listOf(0x48,1,0,0,0,0,0)): Pair<LegacyMutationResult,List<String>> {
+        changedEvap: Boolean=false, contextLost: Boolean=false, duplicateStationary: Boolean=false,
+        evapReply: List<Int> = listOf(0x48,1,0,0,0,0,0)): Pair<LegacyMutationResult,List<String>> {
         val sent = mutableListOf<String>()
         var saved = false
         var attempted = false
@@ -72,7 +73,8 @@ class ElmJ1979LegacyMutationTest {
             frame(protocol,it.first,it.second)
         }.ifEmpty { "NO DATA" }
         val result = ElmJ1979LegacyMutation.run(
-            LegacyMutationTarget(protocol,0x10,listOf(0x10,0x11),clear),vin,{},
+            LegacyMutationTarget(protocol,0x10,listOf(0x10,0x11),clear),vin,
+            { check(!contextLost || !attempted) },
             read = { command ->
                 sent += command
                 if (attempted && failAfter) error("Transport lost")
@@ -91,7 +93,8 @@ class ElmJ1979LegacyMutationTest {
                         encode(0x10 to listOf(0x47,0,0,0,0,0,0),0x11 to listOf(0x47,0,0,0,0,0,0))
                     "0A" -> encode(0x10 to listOf(0x4A,1,0x23,0,0,0,0))
                     "0101" -> encode(0x10 to listOf(0x41,1,0,0,0,0))
-                    "010D" -> encode(0x10 to listOf(0x41,0x0D,if (moving) 1 else 0))
+                    "010D" -> encode(0x10 to listOf(0x41,0x0D,if (moving) 1 else 0)) +
+                        if (duplicateStationary) "\r"+encode(0x11 to listOf(0x41,0x0D,0),0x11 to listOf(0x41,0x0D,0)) else ""
                     "010C" -> encode(0x10 to listOf(0x41,0x0C,0,0))
                     "08000000000000" -> encode(0x10 to listOf(0x48,0,0,0x80,0,0,0)) +
                         if (secondEvap || changedEvap && saved) "\r"+encode(0x11 to listOf(0x48,0,0,0x80,0,0,0)) else ""
@@ -160,6 +163,22 @@ class ElmJ1979LegacyMutationTest {
         val (pending,_)=recipe(missingPending=true)
         assertEquals("ACKNOWLEDGED_PARTIAL",pending.outcome)
         assertNull(pending.after["10"]?.get("07"))
+    }
+
+    @Test fun legacyContextInvalidationAndDuplicateStationaryEvidence() = runBlocking {
+        for (p in 1..5) for (clear in listOf(true,false)) {
+            val (invalid,sent)=recipe(protocol=p,clear=clear,contextLost=true)
+            assertEquals("UNCERTAIN",invalid.outcome)
+            assertTrue(invalid.attempted)
+            assertTrue(invalid.acknowledgments.values.all { it=="NOT_TESTED" })
+            assertEquals(if(clear) "04" else "08010000000000",sent.last())
+            assertEquals("MUTATION",invalid.observations.last().stage)
+            assertNotNull(invalid.observations.last().response)
+            val (duplicate,requests)=recipe(protocol=p,clear=clear,duplicateStationary=true)
+            assertEquals("NOT_TESTED",duplicate.outcome)
+            assertFalse(duplicate.attempted)
+            assertFalse(requests.any { it=="04" || it=="08010000000000" })
+        }
     }
 
     @Test fun evapAcknowledgesPreparationOnly() = runBlocking {

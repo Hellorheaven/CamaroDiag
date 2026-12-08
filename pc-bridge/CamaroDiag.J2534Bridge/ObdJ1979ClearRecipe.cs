@@ -102,6 +102,8 @@ internal static class ObdJ1979ClearRecipe
             observations.Add(new("RESET", "04", null, null, null));
             byte[] ack = transmitApprovedReset();
             observations[^1] = new("RESET", "04", Convert.ToHexString(ack), null, null);
+            // Keep the received bytes, but a stale session cannot establish a correlated ACK.
+            requireCurrent();
             if (!StandardObdPhysicalPolicy.IsClearAcknowledged(ack))
             {
                 if (ack.Length == 3 && ack[0] == 0x7F && ack[1] == 4 && ack[2] is not (0 or 0x78))
@@ -120,7 +122,8 @@ internal static class ObdJ1979ClearRecipe
         }
         catch (OperationCanceledException) when (!attempted) { throw; }
         catch (Exception error) when (error is IOException or TimeoutException or InvalidDataException
-            or OperationCanceledException or InvalidOperationException)
+            or OperationCanceledException or InvalidOperationException ||
+            (attempted && error is UnauthorizedAccessException))
         {
             return Finish(acknowledged ? "ACKNOWLEDGED_PARTIAL" :
                 attempted ? "UNCERTAIN" : "NOT_TESTED", error.GetType().Name);

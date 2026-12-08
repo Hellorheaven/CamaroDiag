@@ -111,6 +111,29 @@ class ElmJ1979ClearRecipeTest {
         }
     }
 
+    @Test fun invalidatedContextAfterResetDoesNotAdmitAckOrReadback() = runBlocking {
+        for (reply in listOf(bytes("44"),bytes("7F0422"))) {
+            var current = true
+            val sent = mutableListOf<String>()
+            val records = replies()
+            val result = ElmJ1979ClearRecipe.run(6,vin,{ check(current) },{}) {
+                val cmd = ElmJ1979EvapTest.hex(it)
+                sent += cmd
+                if (cmd == "04") {
+                    current = false
+                    reply
+                } else records.getValue(cmd)
+            }
+            assertTrue(result.attempted)
+            assertFalse(result.acknowledged)
+            assertEquals("UNCERTAIN",result.outcome)
+            assertEquals(1,sent.count { it=="04" })
+            assertEquals("04",sent.last())
+            assertEquals(ElmJ1979EvapTest.hex(reply),result.observations.last().responseHex)
+            assertTrue(result.afterDtcs.values.all { it==null })
+        }
+    }
+
     @Test fun persistentDtcAndLostAckNeverCauseAnotherReset() = runBlocking {
         for ((reply, outcome) in listOf(bytes("44") to "ACKNOWLEDGED_READBACK",
             bytes("7F0422") to "REFUSED", null to "UNCERTAIN")) {

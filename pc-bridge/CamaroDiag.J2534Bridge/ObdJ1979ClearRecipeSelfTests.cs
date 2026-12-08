@@ -32,11 +32,11 @@ internal static class ObdJ1979ClearRecipeSelfTests
                 _ => throw new InvalidOperationException("Unexpected request")
             };
         }
-        ObdJ1979ClearRecipe.Result Run(string expected = vin, Func<byte[]>? send = null)
+        ObdJ1979ClearRecipe.Result Run(string expected = vin, Func<byte[]>? send = null, Action? current = null)
         {
             reset = false;saved=false;
             sent = 0;
-            return ObdJ1979ClearRecipe.Run(expected, true, true, true, () => {}, Read, () =>
+            return ObdJ1979ClearRecipe.Run(expected, true, true, true, current ?? (() => {}), Read, () =>
             {
                 Check(saved,"baseline before transmit");
                 sent++;
@@ -85,6 +85,17 @@ internal static class ObdJ1979ClearRecipeSelfTests
         Check(Run().Reason=="IDENTITY_CHANGED_AFTER_BASELINE"&&sent==0,"fresh VIN mismatch blocks reset");
         changeVin=false;changeMotion=true;
         Check(Run().Reason=="STATIONARY_EVIDENCE_CHANGED"&&sent==0,"motion after baseline blocks reset");
+        changeMotion=false;
+        foreach (var reply in new byte[][] { [0x44], [0x7F,4,0x22] })
+        {
+            bool current=true;
+            var invalid=Run(send:()=>{current=false;return reply;},
+                current:()=>{if(!current)throw new UnauthorizedAccessException("Context invalidated.");});
+            Check(invalid.Outcome=="UNCERTAIN" && invalid.CommandAttempted && !invalid.Acknowledged &&
+                sent==1 && invalid.Observations.Last().RequestHex=="04" &&
+                invalid.Observations.Last().ResponseHex==Convert.ToHexString(reply) &&
+                invalid.AfterDtcs.Values.All(x=>x is null),"stale ACK retained raw but not admitted");
+        }
         return checks;
     }
 }

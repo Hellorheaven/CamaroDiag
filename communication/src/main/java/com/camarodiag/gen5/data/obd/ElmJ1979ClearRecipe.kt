@@ -117,6 +117,8 @@ internal object ElmJ1979ClearRecipe {
             observations += ObdClearObservation("RESET", "04", null)
             val reply = exchange(byteArrayOf(4))
             observations[observations.lastIndex] = observations.last().copy(responseHex = ElmJ1979EvapTest.hex(reply))
+            // Preserve the wire reply, but do not attribute an ACK to a stale session.
+            active()
             if (!reply.contentEquals(byteArrayOf(0x44))) {
                 if (reply.size == 3 && reply[0] == 0x7F.toByte() && reply[1] == 4.toByte() &&
                     (reply[2].toInt() and 255) !in setOf(0, 0x78))
