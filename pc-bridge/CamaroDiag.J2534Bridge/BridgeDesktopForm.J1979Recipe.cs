@@ -146,6 +146,8 @@ internal sealed partial class BridgeDesktopForm
                 output.AppendLine(record.RequestHex+": "+ObdJ1979MultiSignal.Format(record.Signals));
             foreach(var record in result.ExtendedVehicleInfo)
                 output.AppendLine(ObdJ1979ExtendedVehicleInfo.Format(record));
+            foreach(var record in result.AdditionalMode09Records)
+                output.AppendLine($"InfoType {record.InfoType:X2}: {string.Join(", ",record.Values)}");
             var dpf=result.DpfAssessment;
             output.AppendLine($"DPF / TID 02: {dpf.Support}; PID 8B: {dpf.Regeneration} / {dpf.RegenerationType}");
             output.AppendLine($"PID 51: {dpf.FuelType?.ToString("X2")??"—"}; "+

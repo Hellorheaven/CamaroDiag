@@ -66,14 +66,15 @@ internal static class ObdJ1979FunctionalScan
         // Re-establish the continuous advertised PID chain from retained
         // bytes. A duplicate page is ambiguous, not an invitation to select
         // one of the two bitmaps. Retain only the verified prefix.
-        private IReadOnlySet<int> VerifiedMode01Ids()
+        private IReadOnlySet<int> VerifiedMode01Ids()=>VerifiedAdvertisedIds(1);
+        private IReadOnlySet<int> VerifiedAdvertisedIds(int mode)
         {
             var ids=new HashSet<int>();
             for(int page=0;page<=0xE0;page+=32){
-                var rows=Steps.Where(s=>s.RequestHex==$"01{page:X2}").ToArray();
+                var rows=Steps.Where(s=>s.RequestHex==$"{mode:X2}{page:X2}").ToArray();
                 if(rows.Length!=1||rows[0].Status!="PASSED")break;
                 var evidence=CorrelatedApplication(rows[0])?.SupportedPage;
-                if(evidence is null||evidence.Mode!=1||evidence.Base!=page)break;
+                if(evidence is null||evidence.Mode!=mode||evidence.Base!=page)break;
                 ids.UnionWith(evidence.SupportedIds);
                 if(!evidence.HasNextPage)break;
             }
@@ -131,6 +132,24 @@ internal static class ObdJ1979FunctionalScan
         public IReadOnlyList<ObdJ1979ExtendedVehicleInfo.Record> ExtendedVehicleInfo => Steps
             .Select(s=>ObdJ1979ExtendedVehicleInfo.TryRaw(s.RequestHex,s.ResponseHex,s.Status))
             .OfType<ObdJ1979ExtendedVehicleInfo.Record>().ToArray();
+        // Current UI/CLI projection, separate from the frozen PortableReport.
+        // Never promote unadvertised, failed, or contradictory records.
+        internal IReadOnlyList<ObdJ1979Mode09DataCli.Inspection> AdditionalMode09Records {
+            get {
+                var ids=VerifiedAdvertisedIds(9);
+                var records=new List<ObdJ1979Mode09DataCli.Inspection>();
+                foreach(int type in new[]{0x10,0x11,0x12}){
+                    if(!ids.Contains(type))continue;
+                    var rows=Steps.Where(s=>s.RequestHex==$"09{type:X2}").ToArray();
+                    if(rows.Length==0||rows.Any(s=>s.Status!="RAW"||s.ResponseHex is null)||
+                        rows.Select(s=>s.ResponseHex).Distinct().Count()!=1)continue;
+                    try{
+                        records.Add(ObdJ1979Mode09DataCli.DecodeLive(rows[0].RequestHex,rows[0].ResponseHex!));
+                    }catch(InvalidDataException){}
+                }
+                return records.AsReadOnly();
+            }
+        }
         public IReadOnlyList<object> ScaledMonitorRecords => Steps.SelectMany(s=>
             ObdJ1979Mode06.ProjectSelected(s.RequestHex,s.ResponseHex,s.Status)).Select(ObdJ1979Mode06.Evidence).ToArray();
         public IReadOnlyList<ObdJ1979Mode06.Test> MonitorTests => Steps
@@ -281,6 +300,8 @@ internal static class ObdJ1979FunctionalScan
                 if(request.AsSpan().SequenceEqual(new byte[]{1,0x41}) &&
                     ObdJ1979OperatingContext.DecodeCycle(response[2..],null) is null)
                     throw new InvalidDataException("Invalid current-cycle monitor response.");
+                if(request.Length==2&&request[0]==9&&ObdJ1979Mode09PhysicalData.ImplementedRead(request[1]))
+                    _=ObdJ1979Mode09DataCli.DecodeLive(Convert.ToHexString(request),Convert.ToHexString(response));
                 if(application.Shape=="RAW"){
                     string? rawDetail = null;
                     if(request[0]==1 && ObdJ1979MultiSignal.Width(request[1]) is not null){
@@ -694,6 +715,11 @@ internal static class ObdJ1979FunctionalScan
             activation_authorized=false,reinitialization_verified=false,
             states=inducement.States,measurements=inducement.Measurements
         };
+        var additionalInfo=result.AdditionalMode09Records;
+        if(additionalInfo.Count!=0)fields["additional_mode09_records"]=additionalInfo.Select(record=>new{
+            info_type=(int)record.InfoType,request_hex=record.RequestHex,
+            response_hex=record.ResponseHex,values=record.Values,ecu_identity_verified=false
+        }).ToArray();
         fields["native_final_identity_required"]=true;
         fields["historical_recipe_executed"]=false;
         fields["protocol"]="SAE-J1979";

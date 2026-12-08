@@ -1,3 +1,7 @@
+## 08/12/2026 — projection Windows des InfoTypes CAN 10/11/12
+
+Le scan CAN sélectionné Windows utilise désormais la validation live Mode 09 pour les types implémentés. Les trois extensions 10/11/12 sont projetées dans l'interface et dans une section facultative du CLI courant, après vérification des bitmaps du même ECU et de la cohérence des répétitions. PortableReport historique inchangé. Tests de scan et de projection ajoutés. Les quatre workflows du précédent SHA 7c7fce9 étaient verts ; nouveaux tests Windows non exécutés. Pas de nouvelle définition normative non vérifiée.
+
 ## 08/12/2026 — acquisition Android des InfoTypes CAN 10/11/12
 
 Les deux campagnes Android (scan physique et multi-ECU) utilisent désormais le même catalogue de types décodés que le décodeur Mode 09, et la validation live des identifiants. Les InfoTypes 10/11/12 annoncés ne restent plus de simples réponses RAW sans projection : données exactes, états étendus et export existant sont raccordés. Régression sur les trois types valides et malformés dans les deux parcours ; les anciennes règles de rejeu CJ/1 restent inchangées. Les quatre workflows du précédent SHA e0d0b6d étaient verts ; nouveaux tests non exécutés. La documentation publique confirme que des extensions postérieures existent aussi pour l'EVAP (InfoType 14, EPA Tier 3 2014) et les véhicules électrifiés (InfoTypes 16/1A/1B/1C, Elektor), mais leurs formats complets restent à obtenir. Ne pas inventer les longueurs/formules. Aucun changement de commande Mode 08.

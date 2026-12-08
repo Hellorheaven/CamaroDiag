@@ -582,6 +582,40 @@ internal static class ObdJ1979FunctionalScanSelfTests
         Assert(invalid.ExtendedVehicleInfo.Count==0 &&
             invalid.Steps.Single(x=>x.RequestHex=="0908").Status=="FAILED",
             "Malformed extended counter vector rejected");
+        byte[] NewInfo(string q)=>q switch{
+            "0910"=>[0x49,0x10,1,2],
+            "0911"=>[0x49,0x11,1,..System.Text.Encoding.ASCII.GetBytes("GTR_001.002")],
+            "0912"=>[0x49,0x12,1,9,0x56],
+            _=>throw new InvalidOperationException()
+        };
+        var newInfo=ObdJ1979FunctionalScan.Run((request,timeout)=>
+            Convert.ToHexString(request) switch{
+                "0900"=>[0x49,0,0x40,0x01,0xC0,0],
+                "0910" or "0911" or "0912"=>NewInfo(Convert.ToHexString(request)),
+                _=>Exchange(request,timeout)
+            },()=>{},TimeSpan.FromMinutes(1));
+        Assert(newInfo.Completed&&newInfo.AdditionalMode09Records.Select(r=>r.Values.Single())
+            .SequenceEqual(new[]{"2","GTR_001.002","2390"}),"Additional Mode 09 records reach current scan");
+        Assert(!ObdJ1979FunctionalScan.PortableReport(newInfo).ContainsKey("additional_mode09_records"),
+            "Historical portable report retains its contract");
+        var newRow=newInfo.Steps.Single(s=>s.RequestHex=="0910");
+        var contradicted=newInfo with{Steps=newInfo.Steps.Append(newRow with{ResponseHex="49100103"}).ToArray()};
+        Assert(contradicted.AdditionalMode09Records.All(r=>r.InfoType!=0x10),"Contradictory InfoType is not projected");
+        var unsupported=newInfo with{Steps=newInfo.Steps.Select(s=>s.RequestHex=="0900"?
+            s with{ResponseHex="490040000000"}:s).ToArray()};
+        Assert(unsupported.AdditionalMode09Records.Count==0,"Unadvertised InfoTypes are not projected");
+        foreach(string bad in new[]{"0910","0911","0912"}){
+            var invalidInfo=ObdJ1979FunctionalScan.Run((request,timeout)=>
+                Convert.ToHexString(request) switch{
+                    "0900"=>[0x49,0,0x40,0x01,0xC0,0],
+                    "0910" or "0911" or "0912"=>Convert.ToHexString(request)==bad?
+                        NewInfo(bad)[..^1]:NewInfo(Convert.ToHexString(request)),
+                    _=>Exchange(request,timeout)
+                },()=>{},TimeSpan.FromMinutes(1));
+            Assert(invalidInfo.Steps.Single(s=>s.RequestHex==bad).Status=="FAILED"&&
+                invalidInfo.AdditionalMode09Records.All(r=>r.RequestHex!=bad),
+                "Malformed additional InfoType is not projected");
+        }
         foreach(int value in Enumerable.Range(0,256)){
             byte v=(byte)value;
             Assert(ObdJ1979OperatingContext.ValidReadiness([v,0,0,0]),"MIL/DTC octet fully defined");
