@@ -271,6 +271,17 @@ void strict_frozen_width_revision(){
             assert(step.status==(width==4?"RAW":"FAILED")&&step.response==reply);
             assert(freeze_report(checked).find("legacy-freeze-linux-v2")!=std::string::npos);
             assert(freeze_report(legacy).find("legacy-freeze-linux-v1")!=std::string::npos);
+            const cd::network::history::FreezeHostMetadata host{"/dev/ttyTEST","native-test",
+                "2026-12-08T12:00:00Z","2026-12-08T12:00:01Z",""};
+            const auto v2=cd::legacy::history::historical_legacy_freeze(current,p,0x10,VIN,38400,host);
+            assert(v2.at("schema").string()=="camarodiag-functional-j1979-legacy-freeze-v2");
+            assert(v2.at("result").at("plan").at("strict_frozen_widths").boolean());
+            const auto projected=cd::legacy::history::inspect_historical_freeze(v2,std::string(VIN));
+            assert(projected.execution_completed&&projected.all_frames_stable==(width==4));
+            const auto v1=cd::legacy::history::historical_legacy_freeze(old,p,0x10,VIN,38400,host);
+            assert(v1.at("schema").string()=="camarodiag-functional-j1979-legacy-freeze-v1");
+            auto downgrade=v2.object();downgrade["schema"]=v1.at("schema");
+            rejects([&]{(void)cd::legacy::history::inspect_historical_freeze(cd::json::Value{downgrade},std::string(VIN));});
             for(std::size_t count=0;count<=t.size();++count){
                 const auto prefix=replay_freeze_prefix(p,0x10,strict,std::span<const FreezeExchange>(t).first(count));
                 assert(prefix.consumed==count&&prefix.recipe_ended==(count==t.size()));

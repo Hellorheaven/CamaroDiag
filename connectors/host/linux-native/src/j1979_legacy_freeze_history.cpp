@@ -158,13 +158,16 @@ Exchange parse_exchange(const Value& v,const HistoricalFreezeInspection& report,
 }
 }
 HistoricalFreezeInspection inspect_historical_freeze(const Value& root,std::optional<std::string> expected){
-    require(root.at("schema").string()=="camarodiag-functional-j1979-legacy-freeze-v1"&&
+    const auto& schema=root.at("schema").string();
+    const bool strict=schema=="camarodiag-functional-j1979-legacy-freeze-v2";
+    require((strict||schema=="camarodiag-functional-j1979-legacy-freeze-v1")&&
         root.at("protocol").string()=="SAE-J1979","Invalid legacy freeze schema");
     HistoricalFreezeInspection out{};
     out.transport=root.at("transport").string();
     const bool linux_serial=out.transport=="ELM_SERIAL_LEGACY_HEADERED",android=out.transport=="ANDROID_ELM_LEGACY_HEADERED";
     out.driver=out.transport=="WINDOWS_J2534_LEGACY";
     require(linux_serial||android||out.driver,"Unsupported historical legacy freeze transport");
+    require(!strict||linux_serial,"Strict freeze revision requires Linux native legacy evidence");
     std::set<std::string_view> keys{"schema","protocol","transport","version","scope","physically_addressed",
         "functional_scope_confirmed_by_operator","expected_protocol","selected_response_source","response_attribution",
         "response_hex_representation","started_at_utc","finished_at_utc","transport_problem","execution_completed",
@@ -207,7 +210,7 @@ HistoricalFreezeInspection inspect_historical_freeze(const Value& root,std::opti
             else throw std::invalid_argument("Unexpected driver initialization");
         }else if(static_cast<unsigned>(out.protocol)>=3)require(!problem.null(),"Missing required driver initialization");
     }
-    out.result=cd::network::history::replay_historical_freeze(root.at("result"),expected);
+    out.result=cd::network::history::replay_historical_freeze(root.at("result"),expected,strict);
     const auto& steps=out.result.replayed.at("steps").array();
     const auto& trace=root.at("transport_exchanges").array();
     require(trace.size()<=8*(8+2+247)+12,"Legacy freeze exchange count");
@@ -270,7 +273,8 @@ Value envelope(const cd::network::history::HistoricalFreeze& result,Protocol pro
     const std::set<unsigned>& others,bool probe){
     Array sources;for(auto n:others)sources.push_back(str(address(n)));
     const auto doc=Value{Object{
-        {"schema",str("camarodiag-functional-j1979-legacy-freeze-v1")},{"protocol",str("SAE-J1979")},
+        {"schema",str(result.plan.strict_frozen_widths?"camarodiag-functional-j1979-legacy-freeze-v2":
+            "camarodiag-functional-j1979-legacy-freeze-v1")},{"protocol",str("SAE-J1979")},
         {"transport",str("ELM_SERIAL_LEGACY_HEADERED")},{"version",str(host.version)},
         {"port",str(host.label)},{"baud",num(baud)},
         {"scope",str("FUNCTIONAL_SELECTED_RESPONSE_FREEZE")},{"physically_addressed",flag(false)},
@@ -416,7 +420,7 @@ json::Value historical_legacy_freeze(Bytes original,Protocol protocol,unsigned s
     }
     require(consumed==replay.trace.size()&&others==replay.other_sources,"Freeze transport coverage differs from LFR replay");
     const auto result=cd::network::history::rebuild_historical_freeze(
-        cd::network::history::historical_freeze_plan(replay.plan),observations,duration);
+        cd::network::history::historical_freeze_plan(replay.plan),observations,duration,replay.plan.strict_frozen_widths);
     require(result.completed==replay.completed&&result.all_frames_stable==replay.all_frames_stable&&
         result.replayed.at("frames").array().size()==replay.frames.size(),
         "Legacy freeze result not representable in historical application schema");

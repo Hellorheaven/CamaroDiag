@@ -1,6 +1,7 @@
 #include "j1979_historical_freeze.hpp"
 #include "j1979_native_report_detail.hpp"
 #include "j1979_measurement.h"
+#include "j1979_legacy_shape.hpp"
 #include "j1979_policy.h"
 #include <algorithm>
 #include <array>
@@ -37,9 +38,13 @@ Bytes hex_bytes(const Value& v,std::size_t maximum){
     require(legacy::hex(result)==v.string(),"Noncanonical freeze hex");
     return result;
 }
-legacy::FreezePlan plan(const Value& v){
-    json::fields(v,{"expected_vin","frames","selected_pids","budget_ms"});
+legacy::FreezePlan plan(const Value& v,bool strict_legacy){
+    if(strict_legacy){
+        json::fields(v,{"expected_vin","frames","selected_pids","budget_ms","strict_frozen_widths"});
+        require(v.at("strict_frozen_widths").boolean(),"Missing strict legacy freeze semantics");
+    }else json::fields(v,{"expected_vin","frames","selected_pids","budget_ms"});
     legacy::FreezePlan out{};
+    out.strict_frozen_widths=strict_legacy;
     out.vin=v.at("expected_vin").string();
     out.budget_ms=bounded(v.at("budget_ms"),1000,600000);
     for(const auto& row:v.at("frames").array()){
@@ -83,7 +88,7 @@ struct Row{
             {"detail",text_or_null(reason)},{"evidence",evidence}});
     }
 };
-Row classify(const Value& v,const Bytes& request,bool claimed=true){
+Row classify(const Value& v,const Bytes& request,bool claimed,bool strict_legacy){
     if(claimed)json::fields(v,{"request_hex","response_hex","transport_outcome","duration_ms",
         "transmission_attempted","status","detail","evidence"});
     else json::fields(v,{"request_hex","response_hex","transport_outcome","duration_ms","transmission_attempted"});
@@ -135,9 +140,12 @@ Row classify(const Value& v,const Bytes& request,bool claimed=true){
         evidence.emplace("trigger_present",flag(!code.empty()));evidence.emplace("trigger_dtc",text_or_null(code));
         r.status="PASSED";
     }else{
-        if(frame==0&&!historical_width(pid,data.size())){r.reason="INVALID_PID_DATA_WIDTH";return r;}
+        if(strict_legacy?legacy::current_pid_shape(request,b)==legacy::ApplicationShape::invalid:
+            frame==0&&!historical_width(pid,data.size())){r.reason="INVALID_PID_DATA_WIDTH";return r;}
         j1979_measurement m{};
-        if(frame==0&&context_free(pid)&&j1979_measurement_decode(request.data(),request.size(),b.data(),b.size(),&m)&&m.interpreted){
+        const bool eligible=strict_legacy||(frame==0&&context_free(pid));
+        if(eligible&&j1979_measurement_decode(request.data(),request.size(),b.data(),b.size(),&m)&&m.interpreted&&
+            (!strict_legacy||!m.context_required)){
             evidence.emplace("measurement",obj({{"mode",integer(2)},{"pid",integer(pid)},{"frame",integer(frame)},
                 {"name",str(m.name)},{"unit",str(m.unit)},{"number",real(m.number)}}));r.status="PASSED";
         }else{r.status="RAW";r.reason="STORED_RAW_VALUE";}
@@ -172,7 +180,7 @@ class Replay{
         if(!stop_.empty())return {};
         require(steps_.size()<saved_.size(),"Missing historical freeze exchange");
         const auto& original=saved_[steps_.size()];
-        auto r=classify(original,q,claimed_);
+        auto r=classify(original,q,claimed_,plan_.strict_frozen_widths);
         auto rebuilt=r.value();
         require(!claimed_||historical_value_equal(original,rebuilt),"Historical freeze step claim differs from raw evidence");
         elapsed_+=r.duration;steps_.push_back(std::move(rebuilt));
@@ -263,8 +271,8 @@ public:
 };
 
 }
-HistoricalFreeze replay_historical_freeze(const Value& root,std::optional<std::string> expected){
-    auto p=plan(root.at("plan"));
+HistoricalFreeze replay_historical_freeze(const Value& root,std::optional<std::string> expected,bool strict_legacy){
+    auto p=plan(root.at("plan"),strict_legacy);
     require(!expected||p.vin==*expected,"Freeze VIN differs from independently selected vehicle");
     const auto& rows=root.at("steps").array();
     require(!rows.empty()&&rows.size()<=8*(8+2+247)+2,"Historical freeze step count");
@@ -273,8 +281,8 @@ HistoricalFreeze replay_historical_freeze(const Value& root,std::optional<std::s
     const bool completed=replayed.at("completed").boolean(),stable=replayed.at("all_frames_stable").boolean();
     return {std::move(p),std::move(replayed),completed,stable};
 }
-HistoricalFreeze rebuild_historical_freeze(const Value& plan_value,const Value::Array& observations,unsigned duration){
-    auto p=plan(plan_value);
+HistoricalFreeze rebuild_historical_freeze(const Value& plan_value,const Value::Array& observations,unsigned duration,bool strict_legacy){
+    auto p=plan(plan_value,strict_legacy);
     require(!observations.empty()&&observations.size()<=8*(8+2+247)+2&&duration<=3600000,"Historical freeze reconstruction limits");
     auto replayed=Replay(p,observations,false).run(duration,plan_value);
     const bool complete=replayed.at("completed").boolean(),stable=replayed.at("all_frames_stable").boolean();
@@ -282,8 +290,10 @@ HistoricalFreeze rebuild_historical_freeze(const Value& plan_value,const Value::
 }
 json::Value historical_freeze_plan(const legacy::FreezePlan& p){
     require(p.valid(),"Invalid historical freeze plan");
-    return obj({{"expected_vin",str(p.vin)},{"frames",numbers(p.frames)},
-        {"selected_pids",numbers(p.pids)},{"budget_ms",integer(p.budget_ms)}});
+    Object fields{{"expected_vin",str(p.vin)},{"frames",numbers(p.frames)},
+        {"selected_pids",numbers(p.pids)},{"budget_ms",integer(p.budget_ms)}};
+    if(p.strict_frozen_widths)fields.emplace("strict_frozen_widths",flag(true));
+    return obj(std::move(fields));
 }
 HistoricalFreeze historical_freeze_startup_failure(const legacy::FreezePlan& p,bool cancelled){
     // No exchange was attempted; this is a local startup report, never a
@@ -291,7 +301,7 @@ HistoricalFreeze historical_freeze_startup_failure(const legacy::FreezePlan& p,b
     return rebuild_historical_freeze(historical_freeze_plan(p),
         {obj({{"request_hex",str("0902")},{"response_hex",Value{}},
             {"transport_outcome",str(cancelled?"CANCELLED":"CONTEXT_CHANGED")},
-            {"duration_ms",integer(0)},{"transmission_attempted",flag(false)}})},0);
+            {"duration_ms",integer(0)},{"transmission_attempted",flag(false)}})},0,p.strict_frozen_widths);
 }
 std::string encode_historical_json(const Value& v){
     return json::serialize(v);

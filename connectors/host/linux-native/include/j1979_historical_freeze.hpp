@@ -8,9 +8,9 @@ struct HistoricalFreeze {
     bool completed{},all_frames_stable{};
 };
 // Only application-level consistency. Link evidence is validated separately.
-HistoricalFreeze replay_historical_freeze(const json::Value&,std::optional<std::string> expected={});
+HistoricalFreeze replay_historical_freeze(const json::Value&,std::optional<std::string> expected={},bool strict_legacy=false);
 void validate_historical_timestamp(const json::Value&);
-HistoricalFreeze rebuild_historical_freeze(const json::Value& plan,const json::Value::Array& observations,unsigned duration);
+HistoricalFreeze rebuild_historical_freeze(const json::Value& plan,const json::Value::Array& observations,unsigned duration,bool strict_legacy=false);
 std::string encode_historical_json(const json::Value&);
 // Metadata supplied by the actual local operator session; binary captures
 // do not carry a wall-clock timestamp or adapter label.
