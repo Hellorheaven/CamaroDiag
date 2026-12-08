@@ -285,6 +285,54 @@ int main(void) {
             }
         }
     }
+    {
+        struct Fixture{uint8_t pid;std::vector<uint8_t> response;std::vector<double> expected;unsigned mask;};
+        const Fixture fixtures[]={
+            {0xD3,{0x41,0xD3,0xFF,0xFF,0xFF,0xFF},{429496729.5},0x00},
+            {0xD5,{0x41,0xD5,0x0F,0x00,0x64,0x07,0xD0,0x00,0x64,0x00,0x00,0x27,0x10},{5.0,1.0,7.2,3.6},0x0F},
+            {0xD6,{0x41,0xD6,0xFF,0xFF},{65535.0},0x00},
+            {0xD7,{0x41,0xD7,0x07,0xC8,0xFE,0x27,0x10},{100.0,3.0},0x07},
+            {0xDC,{0x41,0xDC,0x1F,0x00,0x00,0x00,0x01,0x00,0x00,0x00,0x02,0x00,0x00,0x00,0x03,0x00,0x00,0x00,0x04,0x00,0x00,0x00,0x05,0x00,0x00,0x00,0x06,0x00,0x00,0x00,0x07,0x00,0x00,0x00,0x08,0x00,0x00,0x00,0x09,0xFF,0xFF,0xFF,0xFF},{1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0,9.0,4294967295.0},0x1F}
+        };
+        for(const auto& fixture:fixtures){
+            const uint8_t q[]{1,fixture.pid};
+            auto p=fixture.response;
+            const auto all=cd::j1979::multi_signal({q,p,true});
+            assert(all&&all->signals.size()==fixture.expected.size());
+            for(unsigned i=0;i<all->signals.size();++i)
+                assert(all->signals[i].number&&std::abs(*all->signals[i].number-fixture.expected[i])<1e-8);
+            assert(j1979_can_classify_read(q,2,p.data(),p.size(),&check));
+            assert(!j1979_can_classify_read(q,2,p.data(),p.size()-1,&check));
+            p.push_back(0);
+            assert(!j1979_can_classify_read(q,2,p.data(),p.size(),&check));
+            p.pop_back();
+            if(!fixture.mask)continue;
+            for(unsigned mask=0;mask<256;++mask){
+                p[2]=static_cast<uint8_t>(mask);
+                const auto decoded=cd::j1979::multi_signal({q,p,true});
+                if(mask&~fixture.mask){assert(!decoded);continue;}
+                assert(decoded);
+                unsigned j=0;
+                for(unsigned i=0;i<all->signals.size();++i){
+                    unsigned bit=fixture.pid==0xd7?2*i:fixture.pid==0xdc?i/2:i;
+                    if(!(mask&(1u<<bit)))continue;
+                    assert(j<decoded->signals.size()&&decoded->signals[j].raw==all->signals[i].raw&&
+                        decoded->signals[j++].number==all->signals[i].number);
+                }
+                assert(j==decoded->signals.size());
+            }
+        }
+        for(unsigned raw=0;raw<256;++raw){
+            const uint8_t q[]{1,0xd7},p[]{0x41,0xd7,2,0,static_cast<uint8_t>(raw),0,0};
+            const auto state=cd::j1979::status_record({q,p,true});
+            assert(state&&state->states.size()==1&&state->states[0].raw==raw&&
+                state->states[0].state==(raw==0?"OFF":raw==254?"ERROR_NOT_DOSING":raw==255?"UNAVAILABLE":"MANUFACTURER_SPECIFIC"));
+            const uint8_t cq[]{1,0xd8},cp[]{0x41,0xd8,static_cast<uint8_t>(raw)};
+            const auto capacity=cd::j1979::status_record({cq,cp,true});
+            assert(capacity&&capacity->states.size()==1&&capacity->states[0].raw==raw&&
+                capacity->states[0].state==(raw==0?"NOT_READY":raw==1?"READY":"UNKNOWN"));
+        }
+    }
     // Eight independently advertised electric motors; sign extension is
     // essential for reverse rotation and regenerative torque.
     for(const uint8_t pid:{0xcc,0xcd}){

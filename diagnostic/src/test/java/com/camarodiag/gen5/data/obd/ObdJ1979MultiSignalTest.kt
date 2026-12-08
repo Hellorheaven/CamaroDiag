@@ -36,6 +36,32 @@ class ObdJ1979MultiSignalTest {
         assertEquals(4294967295L,ObdJ1979MultiSignal.decodeData(0xD9,data("FFFFFFFF"))!!.single().rawEncoded)
     }
 
+    @Test fun laterEngineFuelCellDoserAndAecdRecords() {
+        val fixtures=listOf(
+            Triple(0xD3,data("FFFFFFFF"),listOf(429496729.5)),
+            Triple(0xD5,data("0F006407D0006400002710"),listOf(5.0,1.0,7.2,3.6)),
+            Triple(0xD6,data("FFFF"),listOf(65535.0)),
+            Triple(0xD7,data("07C8FE2710"),listOf(100.0,3.0)),
+            Triple(0xDC,data("1F000000010000000200000003000000040000000500000006000000070000000800000009FFFFFFFF"),listOf(1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0,9.0,4294967295.0))
+        )
+        for((pid,raw,expected) in fixtures){
+            val all=ObdJ1979MultiSignal.decodeData(pid,raw)!!
+            assertEquals(expected.size,all.size)
+            all.forEachIndexed { i,s -> assertEquals(expected[i],s.number,1e-8) }
+            assertTrue(SafeObdRequestPolicy.acceptsMode01Data(pid,raw))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,raw.dropLast(1)))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,raw+0))
+            val allowed=when(pid){0xD5->15;0xD7->7;0xDC->31;else->0}
+            if(allowed!=0)for(mask in 0..255){
+                val decoded=ObdJ1979MultiSignal.decodeData(pid,listOf(mask)+raw.drop(1))
+                if(mask and allowed.inv()!=0)assertNull(decoded)
+                else assertEquals(all.filterIndexed { i,_ ->
+                    mask and (1 shl when(pid){0xD7->2*i;0xDC->i/2;else->i})!=0 },decoded)
+            }
+        }
+        assertEquals(4294967295L,ObdJ1979MultiSignal.decodeData(0xDC,fixtures.last().second)!!.last().rawEncoded)
+    }
+
     @Test fun eightElectricMotorChannelsRespectSupportAndSignedValues() {
         val words=listOf(0x8000,0xffff,0,1,0x7fff,0xfffe,100,0x8001)
         val raw=words.flatMap { listOf(it shr 8,it and 255) }

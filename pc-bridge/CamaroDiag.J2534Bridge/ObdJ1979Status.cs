@@ -118,6 +118,11 @@ internal static class ObdJ1979Status
         ]),
         // A9: historical four-byte layout; only A0/B0 are documented here.
         [0xA9]=new(4,[],[new("abs-disable-switch",1,0,1,Enumerate("NO","YES"),0)]),
+        [0xD7]=new(5,[(0,0xF8)],[
+            new("def-doser-b-mode",2,0,255,Enumerable.Range(0,256).ToDictionary(
+                value=>value,value=>value switch {0=>"OFF",254=>"ERROR_NOT_DOSING",255=>"UNAVAILABLE",_=>"MANUFACTURER_SPECIFIC"}),1)
+        ]),
+        [0xD8]=new(1,[],[new("battery-capacity-calculation",0,0,255,Enumerate("NOT_READY","READY"))]),
         [0xAC]=new(4,[(0,0xFC)],[
             new("def-doser-a-mode",1,0,255,Enumerable.Range(0,256).ToDictionary(
                 value=>value,value=>value switch {0=>"OFF",254=>"ERROR_NOT_DOSING",255=>"UNAVAILABLE",_=>"MANUFACTURER_SPECIFIC"}),0)

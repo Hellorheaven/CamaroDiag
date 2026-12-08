@@ -120,6 +120,13 @@ object ObdJ1979Status {
         0xA9 to Definition(4,emptyList(),listOf(
             Field("abs-disable-switch",1,0,1,codes("NO","YES"),0)
         )),
+        0xD7 to Definition(5,listOf(0 to 0xF8),listOf(
+            Field("def-doser-b-mode",2,0,255,(1..253).associateWith { "MANUFACTURER_SPECIFIC" } +
+                mapOf(0 to "OFF",254 to "ERROR_NOT_DOSING",255 to "UNAVAILABLE"),1)
+        )),
+        0xD8 to Definition(1,emptyList(),listOf(
+            Field("battery-capacity-calculation",0,0,255,codes("NOT_READY","READY"))
+        )),
         0xAC to Definition(4,listOf(0 to 0xFC),listOf(
             Field("def-doser-a-mode",1,0,255,(1..253).associateWith { "MANUFACTURER_SPECIFIC" } +
                 mapOf(0 to "OFF",254 to "ERROR_NOT_DOSING",255 to "UNAVAILABLE"),0)

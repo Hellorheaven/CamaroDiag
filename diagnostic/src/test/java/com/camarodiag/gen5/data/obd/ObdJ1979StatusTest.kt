@@ -4,6 +4,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdJ1979StatusTest {
+    @Test fun laterDoserAndBatteryCalculationStatesPreserveRawCodes() {
+        for(raw in 0..255){
+            val expected=when(raw){0->"OFF";254->"ERROR_NOT_DOSING";255->"UNAVAILABLE";else->"MANUFACTURER_SPECIFIC"}
+            for(mask in 0..255){
+                val state=ObdJ1979Status.decodeData(0xD7,listOf(mask,0,raw,0,0))
+                if(mask>7)assertNull(state)
+                else if(mask and 2==0)assertTrue(state!!.isEmpty())
+                else {
+                    assertEquals(expected,state!!.single().code)
+                    assertEquals(raw,state.single().rawEncoded)
+                }
+            }
+            val battery=ObdJ1979Status.decodeData(0xD8,listOf(raw))!!.single()
+            assertEquals(when(raw){0->"NOT_READY";1->"READY";else->"UNKNOWN"},battery.code)
+            assertEquals(raw,battery.rawEncoded)
+        }
+        assertNull(ObdJ1979Status.decodeData(0xD7,listOf(2,0,0,0)))
+        assertNull(ObdJ1979Status.decodeData(0xD8,listOf(0,0)))
+    }
+
     @Test fun absDisableSwitchReportsOnlySupportedState() {
         assertEquals(4,ObdJ1979Status.width(0xA9))
         for (a in 0..255) for (b in 0..255) {

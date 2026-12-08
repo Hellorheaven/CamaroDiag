@@ -44,6 +44,41 @@ internal static class ObdJ1979InterpretationSelfTests
             Check(ObdJ1979MultiSignal.DecodeData(0xD9,[255,255,255,255])!.Single().RawEncoded==4294967295L,
                 "32-bit capacity remains unsigned");
         }
+        {
+            (int Pid,string Hex,double[] Expected)[] fixtures=[
+                (0xD3,"FFFFFFFF",new double[]{429496729.5}),
+                (0xD5,"0F006407D0006400002710",new double[]{5,1,7.2,3.6}),
+                (0xD6,"FFFF",new double[]{65535}),
+                (0xD7,"07C8FE2710",new double[]{100,3}),
+                (0xDC,"1F000000010000000200000003000000040000000500000006000000070000000800000009FFFFFFFF",new double[]{1,2,3,4,5,6,7,8,9,4294967295})
+            ];
+            foreach(var fixture in fixtures){
+                var data=Convert.FromHexString(fixture.Hex);
+                var all=ObdJ1979MultiSignal.DecodeData(fixture.Pid,data)!;
+                Check(all.Count==fixture.Expected.Length&&all.Select((s,i)=>Math.Abs(s.Number-fixture.Expected[i])<1e-8).All(x=>x),
+                    "Later engine/AECD/fuel-cell/doser scaling");
+                Check(ObdJ1979MultiSignal.DecodeData(fixture.Pid,data[..^1]) is null&&
+                    ObdJ1979MultiSignal.DecodeData(fixture.Pid,[..data,0]) is null,"Later PID exact length");
+                int allowed=fixture.Pid switch{0xD5=>15,0xD7=>7,0xDC=>31,_=>0};
+                if(allowed==0)continue;
+                for(int mask=0;mask<256;mask++){
+                    data[0]=(byte)mask;
+                    var decoded=ObdJ1979MultiSignal.DecodeData(fixture.Pid,data);
+                    Check((mask&~allowed)!=0?decoded is null:
+                        decoded is not null&&decoded.SequenceEqual(all.Where((_,i)=>
+                            (mask&(1<<(fixture.Pid==0xD7?2*i:fixture.Pid==0xDC?i/2:i)))!=0)),
+                        "Later PID support mask");
+                }
+            }
+            for(int raw=0;raw<256;raw++){
+                string mode=raw switch{0=>"OFF",254=>"ERROR_NOT_DOSING",255=>"UNAVAILABLE",_=>"MANUFACTURER_SPECIFIC"};
+                var state=ObdJ1979Status.DecodeData(0xD7,[2,0,(byte)raw,0,0])!.Single();
+                Check(state.State==mode&&state.RawEncoded==raw,"Doser B state");
+                Check(ObdJ1979Status.DecodeData(0xD7,[0,0,(byte)raw,0,0])!.Count==0,"Unsupported doser state");
+                var capacity=ObdJ1979Status.DecodeData(0xD8,[(byte)raw])!.Single();
+                Check(capacity.RawEncoded==raw&&capacity.State==(raw==0?"NOT_READY":raw==1?"READY":"UNKNOWN"),"Capacity calculation state");
+            }
+        }
         foreach(int pid in new[]{0xCC,0xCD}){
             int[] words=[0x8000,0xffff,0,1,0x7fff,0xfffe,100,0x8001];
             double[] expected=[-32768,-1,0,1,32767,-2,100,-32767];

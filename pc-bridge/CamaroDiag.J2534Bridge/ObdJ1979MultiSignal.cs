@@ -671,6 +671,34 @@ internal static class ObdJ1979MultiSignal
         [0xDA] = new(4,0x00,[
             new Field("battery-average-current-last-second", "A", 0, 4, 36, 10000, 0, -1, true, null),
         ]),
+        [0xD3] = new(4,0x00,[
+            new Field("engine-distance", "km", 0, 4, 1, 10, 0, -1, false, null),
+        ]),
+        [0xD5] = new(11,0x0F,[
+            new Field("fuel-cell-system-voltage", "V", 1, 2, 1, 20, 0, 0, false, null),
+            new Field("fuel-cell-fuel-rate", "g/s", 3, 2, 1, 2000, 0, 1, false, null),
+            new Field("fuel-cell-average-current-last-second", "A", 5, 2, 72, 1000, 0, 2, false, null),
+            new Field("fuel-cell-average-power-last-second", "kW", 7, 4, 36, 100000, 0, 3, false, null),
+        ]),
+        [0xD6] = new(2,0x00,[
+            new Field("propulsion-active-trips-since-dtc-clear", "count", 0, 2, 1, 1, 0, -1, false, null),
+        ]),
+        [0xD7] = new(5,0x07,[
+            new Field("def-doser-b-commanded-dosing", "%", 1, 1, 1, 2, 0, 0, false, null),
+            new Field("def-doser-b-maximum-dosing-rate", "kg/h", 3, 2, 3, 10000, 0, 2, false, null),
+        ]),
+        [0xDC] = new(41,0x1F,[
+            new Field("aecd-21-timer-1", "s", 1, 4, 1, 1, 0, 0, false, null),
+            new Field("aecd-21-timer-2", "s", 5, 4, 1, 1, 0, 0, false, null),
+            new Field("aecd-22-timer-1", "s", 9, 4, 1, 1, 0, 1, false, null),
+            new Field("aecd-22-timer-2", "s", 13, 4, 1, 1, 0, 1, false, null),
+            new Field("aecd-23-timer-1", "s", 17, 4, 1, 1, 0, 2, false, null),
+            new Field("aecd-23-timer-2", "s", 21, 4, 1, 1, 0, 2, false, null),
+            new Field("aecd-24-timer-1", "s", 25, 4, 1, 1, 0, 3, false, null),
+            new Field("aecd-24-timer-2", "s", 29, 4, 1, 1, 0, 3, false, null),
+            new Field("aecd-25-timer-1", "s", 33, 4, 1, 1, 0, 4, false, null),
+            new Field("aecd-25-timer-2", "s", 37, 4, 1, 1, 0, 4, false, null),
+        ]),
         [0xCC] = new(17,0xFF,[
             new Field("electric-motor-a-speed", "rpm", 1, 2, 1, 1, 0, 0, true, null),
             new Field("electric-motor-b-speed", "rpm", 3, 2, 1, 1, 0, 1, true, null),

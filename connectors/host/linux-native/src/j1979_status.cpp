@@ -42,7 +42,7 @@ constexpr auto fuel_codes=[]{
 }();
 struct Width {unsigned pid,width;};
 constexpr Width widths[]={{0x03,2},{0x12,1},{0x13,1},{0x1c,1},{0x1d,1},{0x1e,1},{0x51,1},
-    {0x5f,1},{0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x88,13},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12},{0x83,9},{0x9a,6},{0x9b,4},{0xb1,6},{0xb7,7},{0xc6,8},{0xc8,1},{0xac,4},{0xa3,9},{0xa1,9},{0xa7,9},{0xa8,9},{0xa9,4}};
+    {0x5f,1},{0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x88,13},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12},{0x83,9},{0x9a,6},{0x9b,4},{0xb1,6},{0xb7,7},{0xc6,8},{0xc8,1},{0xac,4},{0xa3,9},{0xa1,9},{0xa7,9},{0xa8,9},{0xa9,4},{0xd7,5},{0xd8,1}};
 std::string_view name_for(std::span<const Code> codes,unsigned raw) {
     for(const auto& [value,label]:codes)if(value==raw)return label;
     return "UNKNOWN";
@@ -182,6 +182,18 @@ std::optional<StatusRecord> status_record(const Observation& row) {
         r.field("particulate-control-warning-lamp",0,4,3,warning);
         r.field("nox-control-warning-lamp",0,2,3,warning);
         r.field("shared-nox-particulate-warning-lamp",0,0,3,warning);
+        break;}
+    case 0xd7:{
+        if(r.reserved({{0,0xf8}}))return {};
+        if((*data)[0]&2u){
+            const unsigned raw=(*data)[2];
+            r.result.states.push_back({"def-doser-b-mode",raw,
+                raw==0?"OFF":raw==254?"ERROR_NOT_DOSING":raw==255?"UNAVAILABLE":"MANUFACTURER_SPECIFIC"});
+        }
+        break;}
+    case 0xd8:{
+        constexpr Code capacity[]={{0,"NOT_READY"},{1,"READY"}};
+        r.field("battery-capacity-calculation",0,0,255,capacity);
         break;}
     case 0xac:{
         if(r.reserved({{0,0xfc}}))return {};

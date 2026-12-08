@@ -1,3 +1,7 @@
+## 08/12/2026 — six PID D3/D5/D6/D7/D8/DC
+
+Raccordés aux trois décodeurs natifs et à l'admission firmware sélectionnée : distance moteur distincte de l'odomètre A6, pile à combustible, cycles propulsion, doseur DEF B et états, état du calcul de capacité, AECD 21..25 (dix compteurs). Tests écrits des largeurs, échelles et masques, y compris les trames de 41 octets. Source secondaire Pelican, catalogue 2024 déclaré OBDAI. Pas de nouvelle capacité mutatrice, DB non documenté dans Pelican, annexe normative officielle nécessaire. Nouveau lot non validé, aucun gate intermédiaire.
+
 ## 08/12/2026 — huit PID EVAP, catalyseur et batterie supplémentaires
 
 CE/CF/D0/D1/D2/D4/D9/DA intégrés aux tables Kotlin/C#/C++ et à l'admission CAN sélectionnée firmware. Sources secondaires Pelican et OBDAI catalogue avril 2024 ; détail et limites dans les recettes. Tests de décodage, masques et longueurs écrits. Les quatre workflows du précédent SHA e248a23 étaient verts ; nouveaux tests non exécutés. Ne pas assimiler cette extension à une certification normative exhaustive. Mode 08 non clos, aucun gate intermédiaire.

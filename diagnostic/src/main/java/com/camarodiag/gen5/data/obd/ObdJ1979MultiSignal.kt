@@ -668,6 +668,34 @@ object ObdJ1979MultiSignal {
         0xDA to Definition(4,0x00,listOf(
             Field("battery-average-current-last-second", "A", 0, 4, 36, 10000, 0, -1, true, null),
         )),
+        0xD3 to Definition(4,0x00,listOf(
+            Field("engine-distance", "km", 0, 4, 1, 10, 0, -1, false, null),
+        )),
+        0xD5 to Definition(11,0x0F,listOf(
+            Field("fuel-cell-system-voltage", "V", 1, 2, 1, 20, 0, 0, false, null),
+            Field("fuel-cell-fuel-rate", "g/s", 3, 2, 1, 2000, 0, 1, false, null),
+            Field("fuel-cell-average-current-last-second", "A", 5, 2, 72, 1000, 0, 2, false, null),
+            Field("fuel-cell-average-power-last-second", "kW", 7, 4, 36, 100000, 0, 3, false, null),
+        )),
+        0xD6 to Definition(2,0x00,listOf(
+            Field("propulsion-active-trips-since-dtc-clear", "count", 0, 2, 1, 1, 0, -1, false, null),
+        )),
+        0xD7 to Definition(5,0x07,listOf(
+            Field("def-doser-b-commanded-dosing", "%", 1, 1, 1, 2, 0, 0, false, null),
+            Field("def-doser-b-maximum-dosing-rate", "kg/h", 3, 2, 3, 10000, 0, 2, false, null),
+        )),
+        0xDC to Definition(41,0x1F,listOf(
+            Field("aecd-21-timer-1", "s", 1, 4, 1, 1, 0, 0, false, null),
+            Field("aecd-21-timer-2", "s", 5, 4, 1, 1, 0, 0, false, null),
+            Field("aecd-22-timer-1", "s", 9, 4, 1, 1, 0, 1, false, null),
+            Field("aecd-22-timer-2", "s", 13, 4, 1, 1, 0, 1, false, null),
+            Field("aecd-23-timer-1", "s", 17, 4, 1, 1, 0, 2, false, null),
+            Field("aecd-23-timer-2", "s", 21, 4, 1, 1, 0, 2, false, null),
+            Field("aecd-24-timer-1", "s", 25, 4, 1, 1, 0, 3, false, null),
+            Field("aecd-24-timer-2", "s", 29, 4, 1, 1, 0, 3, false, null),
+            Field("aecd-25-timer-1", "s", 33, 4, 1, 1, 0, 4, false, null),
+            Field("aecd-25-timer-2", "s", 37, 4, 1, 1, 0, 4, false, null),
+        )),
         0xCC to Definition(17,0xFF,listOf(
             Field("electric-motor-a-speed", "rpm", 1, 2, 1, 1, 0, 0, true, null),
             Field("electric-motor-b-speed", "rpm", 3, 2, 1, 1, 0, 1, true, null),

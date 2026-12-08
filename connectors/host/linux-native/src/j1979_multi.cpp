@@ -698,6 +698,34 @@ constexpr Field fields_D9[]{
 constexpr Field fields_DA[]{
     {"battery-average-current-last-second", "A", 0, 4, 36, 10000, 0, -1, true, -1},
 };
+constexpr Field fields_D3[]{
+    {"engine-distance", "km", 0, 4, 1, 10, 0, -1, false, -1},
+};
+constexpr Field fields_D5[]{
+    {"fuel-cell-system-voltage", "V", 1, 2, 1, 20, 0, 0, false, -1},
+    {"fuel-cell-fuel-rate", "g/s", 3, 2, 1, 2000, 0, 1, false, -1},
+    {"fuel-cell-average-current-last-second", "A", 5, 2, 72, 1000, 0, 2, false, -1},
+    {"fuel-cell-average-power-last-second", "kW", 7, 4, 36, 100000, 0, 3, false, -1},
+};
+constexpr Field fields_D6[]{
+    {"propulsion-active-trips-since-dtc-clear", "count", 0, 2, 1, 1, 0, -1, false, -1},
+};
+constexpr Field fields_D7[]{
+    {"def-doser-b-commanded-dosing", "%", 1, 1, 1, 2, 0, 0, false, -1},
+    {"def-doser-b-maximum-dosing-rate", "kg/h", 3, 2, 3, 10000, 0, 2, false, -1},
+};
+constexpr Field fields_DC[]{
+    {"aecd-21-timer-1", "s", 1, 4, 1, 1, 0, 0, false, -1},
+    {"aecd-21-timer-2", "s", 5, 4, 1, 1, 0, 0, false, -1},
+    {"aecd-22-timer-1", "s", 9, 4, 1, 1, 0, 1, false, -1},
+    {"aecd-22-timer-2", "s", 13, 4, 1, 1, 0, 1, false, -1},
+    {"aecd-23-timer-1", "s", 17, 4, 1, 1, 0, 2, false, -1},
+    {"aecd-23-timer-2", "s", 21, 4, 1, 1, 0, 2, false, -1},
+    {"aecd-24-timer-1", "s", 25, 4, 1, 1, 0, 3, false, -1},
+    {"aecd-24-timer-2", "s", 29, 4, 1, 1, 0, 3, false, -1},
+    {"aecd-25-timer-1", "s", 33, 4, 1, 1, 0, 4, false, -1},
+    {"aecd-25-timer-2", "s", 37, 4, 1, 1, 0, 4, false, -1},
+};
 constexpr Field fields_CC[]{
     {"electric-motor-a-speed", "rpm", 1, 2, 1, 1, 0, 0, true, -1},
     {"electric-motor-b-speed", "rpm", 3, 2, 1, 1, 0, 1, true, -1},
@@ -838,6 +866,11 @@ constexpr Definition definitions[]{
     {0xD4, 4, 0x00, fields_D4},
     {0xD9, 4, 0x00, fields_D9},
     {0xDA, 4, 0x00, fields_DA},
+    {0xD3, 4, 0x00, fields_D3},
+    {0xD5, 11, 0x0F, fields_D5},
+    {0xD6, 2, 0x00, fields_D6},
+    {0xD7, 5, 0x07, fields_D7},
+    {0xDC, 41, 0x1F, fields_DC},
     {0xCC, 17, 0xFF, fields_CC},
     {0xCD, 17, 0xFF, fields_CD},
     {0xC7, 2, 0x00, fields_C7},
