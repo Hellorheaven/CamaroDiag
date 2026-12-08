@@ -98,7 +98,9 @@ internal object ObdDpfArchiveJson {
             ObdMode08Page(page.integer("base"),requireNotNull(page.text("command")),
                 requireNotNull(page.text("rawResponse")),
                 (0 until positives.length()).map { positives.getJSONArray(it).bytes() },
-                rows.mapping { rows.getJSONArray(it).bytes() })
+                rows.mapping { rows.getJSONArray(it).bytes() },
+                if(page.has("rawAttempts"))page.getJSONArray("rawAttempts").strings(2)
+                else listOf(requireNotNull(page.text("rawResponse"))))
         }
         val mode08=ObdMode08Inventory(mode.getJSONArray("supportedTests").bytes(255).toSet(),
             mode.flag("complete"),pages,mode.text("physicalResponder"),
@@ -115,7 +117,8 @@ internal object ObdDpfArchiveJson {
                     ObdMode01Observation(observation.text("responder"),observation.getJSONArray("raw").bytes(),
                         observation.flag("eligibleForDecode"),observation.integer("decodedValueCount"),
                         observation.integer("wireRecordCount"))
-                })
+                },if(row.has("rawAttempts"))row.getJSONArray("rawAttempts").strings(2)
+                else listOf(requireNotNull(row.text("rawResponse"))))
         }
         val rawLog=root.getJSONArray("rawLog").strings()
         val snapshot=ObdDpfArchiveReplay.replay(expectedVin,physical,protocol,

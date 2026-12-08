@@ -19,7 +19,7 @@ object ObdDpfArchiveReplay {
             it.trim().removeSuffix(">").filterNot(Char::isWhitespace).equals(cmd,ignoreCase=true)
         }.joinToString("\n")
         if(ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)){
-            val decoded=ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)?:return null
+            val decoded=ObdNumberedIdentityFrames.parsePhysicalByResponder(clean, strictConsole = true)?:return null
             if(physical!=null&&decoded.keys!=setOf(physical))return null
             val rows=decoded.mapNotNull { (source,pdus) ->
                 pdus?.singleOrNull()?.bytes?.let { source to it }
@@ -29,6 +29,20 @@ object ObdDpfArchiveReplay {
         val source=physical?:return null
         val bytes=ObdNumberedIdentityFrames.parseAll(clean)?.singleOrNull()?:return null
         return mapOf(source to bytes)
+    }
+
+    // Live functional scans permit one additional read after explicit NO DATA.
+    // No retry may erase a negative, conflicting or malformed diagnostic reply.
+    private fun explicitNoData(cmd:String,raw:String):Boolean =
+        raw.lineSequence().map { it.trim().removeSuffix(">").trim().uppercase(Locale.ROOT) }
+            .filter { it.isNotEmpty()&&it!=cmd&&it!="SEARCHING..." }.toList()==listOf("NO DATA")
+
+    private fun selectedAttempts(rows:List<Exchange>,cmd:String,attempts:List<String>,
+        selected:String,allowRetry:Boolean):Exchange {
+        require(attempts.size in 1..2&&attempts.last()==selected)
+        require(rows.map { it.raw }==attempts&&rows.all { it.command==cmd })
+        if(attempts.size==2)require(allowRetry&&explicitNoData(cmd,attempts.first()))
+        return rows.last()
     }
 
     private fun inventory(log:List<Exchange>,mode:Int,physical:String?):Map<String,Set<Int>> {
@@ -98,14 +112,25 @@ object ObdDpfArchiveReplay {
             scope="PHYSICAL:$physical"
         }
         val pids=inventory(log,1,physical)
-        val tests=inventory(log,8,physical)
+        val rawControlPages=log.filter { it.command.startsWith("08") }
+        val selectedControlPages=mode08.pages.map { page ->
+            selectedAttempts(rawControlPages.filter { it.command==page.command },
+                page.command,page.rawAttempts,page.rawResponse,physical==null)
+        }
+        // Check the ordering as well as each page's attempts, so a forged
+        // archive cannot reorder support continuation exchanges.
+        require(rawControlPages==mode08.pages.flatMap { page ->
+            page.rawAttempts.map { Exchange(page.command,it) }
+        })
+        require(mode08.pages.count { it.rawAttempts.size==2 }<=2)
+        val tests=inventory(selectedControlPages,8,physical)
         require(pids==pidSupport&&tests==mode08.supportedTestsByResponder)
         val allSources=pids.keys+tests.keys
         if(physical==null){
             val width=if(protocol in setOf(6,8))3 else 8
             require(allSources.all { it.length==width })
         }
-        val pages=log.filter { it.command.startsWith("08") }
+        val pages=selectedControlPages
         require(pages.size==mode08.pages.size)
         pages.zip(mode08.pages).forEach { (entry,page) ->
             val replayed=requireNotNull(groups(entry.raw,entry.command,physical))
@@ -156,8 +181,9 @@ object ObdDpfArchiveReplay {
         require(relevant.map { it.pid }.toSet()==pids.values.flatten().toSet().intersect(evidencePids))
         for(read in relevant){
             val matching=log.filter { it.command==command(1,read.pid) }
-            require(matching.singleOrNull()?.raw==read.rawResponse)
+            selectedAttempts(matching,command(1,read.pid),read.rawAttempts,read.rawResponse,physical==null)
         }
+        require(relevant.count { it.rawAttempts.size==2 }<=6)
         val assessments=ObdMode08Definition.projectDpfByResponder(mode08,relevant,pids,physical)
             .filter { (source,dpf) -> source in vinRows&&dpf.support=="ADVERTISED" }
         require(assessments.isNotEmpty())
