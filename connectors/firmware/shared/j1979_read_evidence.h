@@ -225,6 +225,7 @@ class J1979ReadEvidence {
       case 0xa5:return {4,0x3,0};
       case 0xa7:return {9,0xff,0};
       case 0xa8:return {9,0xff,0};
+      case 0xa9:return {4,0,0}; // A9 switch state; keep undocumented bits raw
       case 0xaa:return {1,0x0,0};
       case 0xab:return {9,0x1f,0};
       case 0xac:return {4,0x3,0};

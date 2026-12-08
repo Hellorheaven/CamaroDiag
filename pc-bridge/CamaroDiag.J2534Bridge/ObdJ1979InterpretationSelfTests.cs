@@ -67,6 +67,11 @@ internal static class ObdJ1979InterpretationSelfTests
             var distance=ObdJ1979MultiSignal.DecodeData(0xC7,[(byte)(value>>8),(byte)value])?.Single();
             Check(distance?.Number==value,"C7 unsigned reflash distance");
         }
+        for(int a=0;a<256;a++)for(int b=0;b<256;b++){
+            var abs=ObdJ1979Status.DecodeData(0xA9,[(byte)a,(byte)b,0xFF,0xA5]);
+            Check(abs is not null&&((a&1)==0?abs.Count==0:abs.Count==1&&abs[0].State==((b&1)==0?"NO":"YES")),"A9 support and switch state");
+        }
+        foreach(int n in new[]{0,1,2,3,5})Check(ObdJ1979Status.DecodeData(0xA9,new byte[n]) is null,"A9 length");
         string[] warningCodes=["OFF","ON","BLINK","NOT_USED"];
         for(int raw=0;raw<256;raw++){
             var states=ObdJ1979Status.DecodeData(0xC8,[(byte)raw]);

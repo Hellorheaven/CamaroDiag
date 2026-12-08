@@ -1,5 +1,9 @@
 # Recettes fonctionnelles par protocole / Protocol acceptance
 
+### Complément Mode 01 A9 — 08/12/2026
+
+A9 (ABS disable switch state) : projection en lecture seule du bit B0 uniquement si A0 indique son support, disposition historique de quatre octets selon [archive janvier 2024](https://offline.goud.so/content/wikipedia_en_all_maxi_2024-01/A/OBD-II_PIDs), fonction également citée dans [Elektor, 2016](https://www.elektormagazine.com/labs/obd2-for-raspberry-pi). Les autres bits restent non interprétés ; aucune inférence de désactivation effective du freinage, aucune commande ABS. Les tableaux secondaires divergent sur la longueur ; la révision normative autorisée reste à confirmer. Kotlin/C#/C++ et admission firmware CAN sélectionnée ; tests écrits, non exécutés. Les archives historiques restent inchangées.
+
 ### Complément de rapprochement — 08/12/2026
 
 Mode 09 : lecture individuelle, inspection hors ligne, vérification, interface Windows et campagnes dédiées Android/Windows/Linux raccordées aux InfoTypes CAN 10/11/12. Une nouvelle campagne qui annonce ces types utilise le schéma v2 et doit les observer ; v1 reste vérifiable selon son ensemble initial. Les nouvelles lectures ne changent pas le protocole de transport. Les annexes G16/G17 (OCT2011, p.142) établissent 10/11 ; le manuel simulateur Au OBD2 CAN (mars 2023, tableau 4-13) corrobore 10/12. TID 03 nommé dans l'inventaire documentaire, sans constructeur de PDU ni accès écriture : tableau 4-12 du même manuel. La qualification de TID 02/03 reste ouverte.

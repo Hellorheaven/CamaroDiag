@@ -176,6 +176,17 @@ static j1979_can_plan plan(stub *s) {
     return p;
 }
 int main(void) {
+    {
+        const uint8_t q[]{1,0xa9};
+        assert(cd::j1979::status_width(0xa9)==4);
+        for(unsigned a=0;a<256;++a)for(unsigned b=0;b<256;++b){
+            const uint8_t p[]{0x41,0xa9,static_cast<uint8_t>(a),static_cast<uint8_t>(b),0xff,0xa5};
+            const auto abs=cd::j1979::status_record({q,p,true});
+            assert(abs&&((a&1)?abs->states.size()==1&&abs->states[0].state==((b&1)?"YES":"NO"):abs->states.empty()));
+        }
+        const uint8_t p[]{0x41,0xa9,1,1,0,0,0};
+        for(unsigned n:{2u,3u,4u,5u,7u})assert(!cd::j1979::status_record({q,std::span<const uint8_t>(p,n),true}));
+    }
     for(unsigned tid=0;tid<256;++tid){
         assert(bool(cd::j1979::mode08::documentary_key(tid))==(tid>=1&&tid<=3));
         assert(bool(cd::j1979::mode08::key(tid))==(tid==1||tid==2));

@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdJ1979StatusTest {
+    @Test fun absDisableSwitchReportsOnlySupportedState() {
+        assertEquals(4,ObdJ1979Status.width(0xA9))
+        for (a in 0..255) for (b in 0..255) {
+            val states=ObdJ1979Status.decodeData(0xA9,listOf(a,b,0xFF,0xA5))!!
+            assertEquals(if(a and 1==0) emptyList() else listOf(if(b and 1==0) "NO" else "YES"),states.map{it.code})
+        }
+        for(n in listOf(0,1,2,3,5))assertNull(ObdJ1979Status.decodeData(0xA9,List(n){0}))
+    }
+
     @Test fun auxiliaryInputsRespectIndividualSupportBits() {
         assertEquals(2,ObdJ1979Status.width(0x65))
         val names = listOf("aux-power-take-off","automatic-transmission-gear-state",

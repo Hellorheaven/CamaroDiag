@@ -42,7 +42,7 @@ constexpr auto fuel_codes=[]{
 }();
 struct Width {unsigned pid,width;};
 constexpr Width widths[]={{0x03,2},{0x12,1},{0x13,1},{0x1c,1},{0x1d,1},{0x1e,1},{0x51,1},
-    {0x5f,1},{0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x88,13},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12},{0x83,9},{0x9a,6},{0x9b,4},{0xb1,6},{0xb7,7},{0xc6,8},{0xc8,1},{0xac,4},{0xa3,9},{0xa1,9},{0xa7,9},{0xa8,9}};
+    {0x5f,1},{0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x88,13},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12},{0x83,9},{0x9a,6},{0x9b,4},{0xb1,6},{0xb7,7},{0xc6,8},{0xc8,1},{0xac,4},{0xa3,9},{0xa1,9},{0xa7,9},{0xa8,9},{0xa9,4}};
 std::string_view name_for(std::span<const Code> codes,unsigned raw) {
     for(const auto& [value,label]:codes)if(value==raw)return label;
     return "UNKNOWN";
@@ -173,6 +173,10 @@ std::optional<StatusRecord> status_record(const Observation& row) {
         r.field("particulate-warning",1,0,1,on,0);
         for(unsigned i=1;i<=3;++i)r.field("particulate-inducement-level-"+std::to_string(i),1,2*i-1,3,induce);
         break;
+    case 0xa9:{
+        constexpr Code yes_no[]={{0,"NO"},{1,"YES"}};
+        r.field("abs-disable-switch",1,0,1,yes_no,0);
+        break;}
     case 0xc8:{
         constexpr Code warning[]={{0,"OFF"},{1,"ON"},{2,"BLINK"},{3,"NOT_USED"}};
         r.field("particulate-control-warning-lamp",0,4,3,warning);

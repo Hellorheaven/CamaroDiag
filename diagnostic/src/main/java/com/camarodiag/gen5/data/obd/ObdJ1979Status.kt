@@ -116,6 +116,10 @@ object ObdJ1979Status {
             Field("nox-control-warning-lamp",0,2,3,codes("OFF","ON","BLINK","NOT_USED")),
             Field("shared-nox-particulate-warning-lamp",0,0,3,codes("OFF","ON","BLINK","NOT_USED"))
         )),
+        // A9: historical four-byte layout; only A0/B0 are documented here.
+        0xA9 to Definition(4,emptyList(),listOf(
+            Field("abs-disable-switch",1,0,1,codes("NO","YES"),0)
+        )),
         0xAC to Definition(4,listOf(0 to 0xFC),listOf(
             Field("def-doser-a-mode",1,0,255,(1..253).associateWith { "MANUFACTURER_SPECIFIC" } +
                 mapOf(0 to "OFF",254 to "ERROR_NOT_DOSING",255 to "UNAVAILABLE"),0)

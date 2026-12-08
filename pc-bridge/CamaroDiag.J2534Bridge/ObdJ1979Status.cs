@@ -116,6 +116,8 @@ internal static class ObdJ1979Status
             new("nox-control-warning-lamp",0,2,3,Enumerate("OFF","ON","BLINK","NOT_USED")),
             new("shared-nox-particulate-warning-lamp",0,0,3,Enumerate("OFF","ON","BLINK","NOT_USED"))
         ]),
+        // A9: historical four-byte layout; only A0/B0 are documented here.
+        [0xA9]=new(4,[],[new("abs-disable-switch",1,0,1,Enumerate("NO","YES"),0)]),
         [0xAC]=new(4,[(0,0xFC)],[
             new("def-doser-a-mode",1,0,255,Enumerable.Range(0,256).ToDictionary(
                 value=>value,value=>value switch {0=>"OFF",254=>"ERROR_NOT_DOSING",255=>"UNAVAILABLE",_=>"MANUFACTURER_SPECIFIC"}),0)
