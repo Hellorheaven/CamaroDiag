@@ -168,7 +168,9 @@ object SafeObdRequestPolicy {
             val scoped = if (expectedResponder == null) groups else
                 groups.filterKeys { it.equals(expectedResponder,ignoreCase = true) }
             return scoped.values.any { rows ->
-                !rows.isNullOrEmpty() && rows.all { row ->
+                !rows.isNullOrEmpty() &&
+                    (request.service != 9 || rows.map { it.bytes }.distinct().size == 1) &&
+                    rows.all { row ->
                     row.bytes.firstOrNull() == request.service + 0x40 &&
                         row.bytes.getOrNull(1) == request.parameter &&
                         hasPositiveResponse(request,row.bytes.joinToString("") {
@@ -191,6 +193,39 @@ object SafeObdRequestPolicy {
                 hasPositiveResponse(request, assembled.joinToString("") {
                     "%02X".format(java.util.Locale.ROOT, it)
                 })
+            }
+        }
+        // For unsegmented addressed Mode 09 traffic, do not let an early
+        // valid line hide a later contradictory record from the same ECU.
+        // Keep the existing single-line decoder (including adapter-stripped
+        // PCI) and leave independent anonymous records unattributed.
+        if (request.service == 9 && ObdNumberedIdentityFrames.hasPhysicalHeaders(response)) {
+            val lines = response.lineSequence().map { it.trim().removeSuffix(">").trim()
+                .uppercase(java.util.Locale.ROOT) }
+                .filter { it.isNotEmpty() && it != "SEARCHING..." &&
+                    it.filterNot(Char::isWhitespace) != request.elmCommand }.toList()
+            if (lines.size > 1) {
+                val groups = linkedMapOf<String, MutableList<String?>>()
+                val prefix = "49%02X".format(java.util.Locale.ROOT,requireNotNull(request.parameter))
+                for (line in lines) {
+                    val frame = parseResponseLine(line,null) ?: return false
+                    val address = frame.responder ?: return false
+                    if(expectedResponder != null && !address.equals(expectedResponder,true)) continue
+                    var bytes = frame.payload
+                    val length = bytes.take(2).toIntOrNull(16)
+                    if(length != null && length in 1..7 && bytes.length >= 2+length*2 &&
+                        bytes.drop(2).startsWith(prefix)) {
+                        if(!validPadding(frame,bytes,bytes.drop(2+length*2))) {
+                            groups.getOrPut(address){mutableListOf()}.add(null)
+                            continue
+                        }
+                        bytes=bytes.substring(2,2+length*2)
+                    }
+                    val valid = hasPositiveResponse(request,line,expectedResponder=address)
+                    groups.getOrPut(address){mutableListOf()}.add(bytes.takeIf { valid })
+                }
+                return groups.values.any { records -> records.none { it==null } &&
+                    records.distinct().size==1 }
             }
         }
         val expected = when (request.service) {

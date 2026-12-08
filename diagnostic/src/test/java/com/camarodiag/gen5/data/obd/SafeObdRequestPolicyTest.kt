@@ -576,6 +576,26 @@ class SafeObdRequestPolicyTest {
     }
 
     @Test
+    fun mode09ConsoleRejectsContradictoryVectorsForTheSelectedSource() {
+        val cvn=requireNotNull(SafeObdRequestPolicy.parse("0906"))
+        val a="7E8 07 49 06 01 01 02 03 04"
+        val b="7E8 07 49 06 01 05 06 07 08"
+        val peer=b.replace("7E8","7EB")
+        for (invalid in listOf(b,"7E8 03 49 06 00","7E8 03 7F 09 11")) {
+            val mixed=listOf(a,invalid,peer).joinToString("\n")
+            assertFalse(SafeObdRequestPolicy.hasPositiveResponse(cvn,mixed,"7E8"))
+            assertTrue(SafeObdRequestPolicy.hasPositiveResponse(cvn,mixed,"7EB"))
+            assertFalse(SafeObdRequestPolicy.hasPositiveResponse(cvn,listOf(a,invalid).joinToString("\n")))
+        }
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(cvn,a+"\n"+a,"7E8"))
+        val first="7E8 10 0B 49 06 02 01 02 03\n7E8 21 04 05 06 07 08"
+        val second=first.replace("04 05 06 07 08","04 05 06 07 09")
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(cvn,first+"\n"+first,"7E8"))
+        assertFalse(SafeObdRequestPolicy.hasPositiveResponse(cvn,first+"\n"+second,"7E8"))
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(cvn,first+"\n"+second+"\n"+peer,"7EB"))
+    }
+
+    @Test
     fun mode09CalibrationAndCvnRequireFullDeclaredRecords() {
         val calibration = requireNotNull(SafeObdRequestPolicy.parse("0904"))
         val cvn = requireNotNull(SafeObdRequestPolicy.parse("0906"))
