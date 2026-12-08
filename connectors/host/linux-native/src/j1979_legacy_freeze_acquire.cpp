@@ -34,7 +34,7 @@ FreezeResult acquire_freeze(Elm& elm,unsigned source,const FreezePlan& plan,Cloc
             x.duration_ms=static_cast<unsigned>(std::min<std::uint64_t>(3600000,end-begin));
             if(!current()){
                 x.raw.clear();x.outcome=FreezeOutcome::cancelled;
-            }else if(end>=plan.budget_ms||end-begin>timeout)x.outcome=FreezeOutcome::late;
+            }else if(end>=plan.budget_ms||end-begin>=timeout)x.outcome=FreezeOutcome::late;
             else x.outcome=FreezeOutcome::received;
         }catch(const LateResponse& late){
             // The serial adapter has already retired the link. Retain the
