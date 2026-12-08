@@ -294,6 +294,10 @@ NativeInspection inspect_plan(const Value& root,Pair pair,std::string_view expec
     // the identification in the returned canonical report. A non-null
     // supplied value must still match the wire evidence field for field.
     auto comparable=expected;
+    // The generic Mode 08 status projection is additive. A v1 capture
+    // without it is still replayable; a supplied projection must match.
+    if(!root.object().contains("mode08_tid_events"))
+        std::get<Value::Object>(comparable.data).erase("mode08_tid_events");
     auto& expected_rows=std::get<Value::Array>(
         std::get<Value::Object>(comparable.data).at("steps").data);
     for(std::size_t i=0;i<recorded.size();++i){

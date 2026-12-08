@@ -110,6 +110,17 @@ int main(){
     const auto raw=fixture({});
     const auto ok=history::inspect_native_plan(cd::json::parse_report(raw),pair,vin);
     assert(ok.completed&&ok.steps==11&&ok.stop_reason.empty());
+    {
+        const auto first=raw.find(",\"mode08_tid_events\":[");
+        const auto next=raw.find(",\"steps\":[",first);
+        assert(first!=std::string::npos&&next!=std::string::npos);
+        auto historic=raw;historic.erase(first,next-first);
+        const auto replay=history::inspect_native_plan(cd::json::parse_report(historic),pair,vin);
+        assert(replay.completed&&replay.steps==ok.steps);
+        assert(cd::json::parse_report(replay.canonical).at("mode08_tid_events").array().size()==3);
+        rejects(replace(raw,"\"tid\":2,\"status\":\"UNSUPPORTED\"",
+            "\"tid\":2,\"status\":\"SUPPORTED_VERIFIED\""));
+    }
     const auto no_dpf=cd::json::parse_report(history::native_dpf_report(ok));
     assert(no_dpf.at("support").string()=="NOT_ADVERTISED");
     assert(no_dpf.at("fuel_type_encoded").null()&&!no_dpf.at("activation_authorized").boolean());

@@ -15,6 +15,12 @@
 - La clôture logicielle doit couvrir les services 01 à 0A applicables, y compris les opérations mutatrices prises en charge avec les protections convenues, les API natives, les transports applicables, la recette indépendante et le gate final. Le matériel réel reste une recette séparée. Ne pas annoncer une conformité universelle aux éditions exclues ou une qualification physique.
 - Autorisation propriétaire maintenue : publier l'APK Android Release v2.1.0 signé, versionCode 67, après cette clôture logicielle et les validations exactes requises. Aucune fusion ni modification Firebase de production autorisée par cette décision. J1979-2 reste un chantier distinct.
 
+## Décision propriétaire du 08/12/2026 — repli Mode 08 TID 02/03
+
+- Le manque de prérequis constructeur pour TID 02 et de contrat complet pour TID 03 ne doit plus bloquer la PR #117 si ces opérations restent explicitement non exécutables. Pour la 2.1.0, les inventorier et les qualifier comme provisoires, sans prétendre que leurs recettes d'actionnement sont terminées. Maintenir les critères de validation du reste de J1979 ; cette décision n'autorise pas de merge ni de publication anticipée.
+- Statuts génériques SUPPORTED_VERIFIED, PROVISIONAL_UNVERIFIED, UNSUPPORTED, SPEC_INCOMPLETE ; UNKNOWN si le bitmap n'est pas vérifié. Disponibilité et droits d'exécution distincts. Aucune commande expérimentale 0802/0803 ni SecurityAccess 27. Garder la recette TID 01 séparée.
+- Les NRC sont associés seulement à la demande et au répondant de la session ; une réponse 7F 08 n'encode pas le TID. 11/12 : non supporté dans cette session ; 22 : conditions non satisfaites ; 13/31 : spécification à vérifier, sans inventer des paramètres ; 33 : sécurité refusée, hors périmètre. Aucun retry d'actionnement, inventaire en lecture relançable uniquement sur NO DATA dans ses bornes. Garder le brut et la qualification générique dans les rapports dérivés ; aucune clé TID spécifique dans Firebase.
+
 ## Priorité propriétaire du 06/12/2026 — droits et tests fonctionnels
 
 - Suspendre la finalisation J1979 le temps de terminer les droits propriétaire/administrateur, les licences, la simulation des profils par les propriétaires et les tests fonctionnels. Reprendre ensuite le protocole et les évolutions restantes ; ne pas fermer les issues sans validation.

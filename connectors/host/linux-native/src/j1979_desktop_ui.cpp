@@ -77,6 +77,17 @@ class ReportView final:public QWidget{
         if(value.isObject()){
             const auto o=value.toObject();
             auto summary=QString("%1 champs").arg(o.size());
+            if(parent&&parent->text(0)=="mode08_tid_events"){
+                const auto tid=o.value("tid").toInt(-1);
+                const auto status=o.value("status").toString();
+                if(tid>0&&tid<=255){
+                    const bool fr=QLocale().language()==QLocale::French;
+                    summary=QString("TID %1 — ").arg(tid,2,16,QChar('0')).toUpper()+status;
+                    if(status=="PROVISIONAL_UNVERIFIED"||status=="SPEC_INCOMPLETE")
+                        summary+=fr?" — Détecté sur l’ECU — spécification constructeur requise":
+                            " — Detected on ECU — manufacturer specification required";
+                }
+            }
             if(mode06_){
                 const auto mid=o.value("monitor_id").toInt(-1);
                 const auto tid=o.value("test_id").toInt(-1);
@@ -196,7 +207,7 @@ public:
             scope_->setText("Schéma : "+schema+" — aperçu local non authentifié, sans preuve de véhicule réel.");
             // Put key outcome fields at the top without interpreting their meaning.
             for(const auto& key:{"completed","verified","consistent","stop_reason","declared_vin","observed_vin",
-                                  "vin","identity_rechecked","physical_vehicle_verified","source_sha256"})
+                                  "vin","identity_rechecked","physical_vehicle_verified","source_sha256","mode08_tid_events"})
                 if(o.contains(key))add(nullptr,key,o.value(key),0);
             add(nullptr,"Rapport complet",QJsonValue(o),0);
         }else add(nullptr,"Rapport",QJsonValue(doc.array()),0);

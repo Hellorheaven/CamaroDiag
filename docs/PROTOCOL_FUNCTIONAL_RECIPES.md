@@ -106,6 +106,14 @@ Ces preuves ne remplacent pas le gate final sur le futur SHA de livraison ni les
 
 La révision J1979DA_202607 est exclue du gate de cette version. Tester les services et définitions documentés applicables aux générations de véhicules déjà en circulation et au parc cible, sans extrapoler les nouvelles éditions. Les références historiques à l'annexe de juillet 2026 comme préalable sont caduques. Les catalogues extensibles restent disponibles ; l'absence de cette édition ne doit pas bloquer la recette. Les contrôles de couverture logicielle, intégration et recettes restent exigés ; qualification physique distincte.
 
+### Repli Mode 08 — décision du 08/12/2026
+
+Le périmètre logiciel de la 2.1.0 autorise une disponibilité provisoire de TID 02/03 : lecture du masque, états et mesures déjà documentés, identification par ECU, libellé explicite et aucun dispatch. Les commandes de régénération et de réinitialisation sont différées jusqu'à obtention des spécifications applicables. Elles ne constituent plus à elles seules un blocage de la PR #117 ; cela ne dispense pas de la validation des garde-fous, du reste de J1979 ou du gate final.
+
+Les modèles Kotlin/C#/C++ distinguent UNKNOWN (preuve manquante), UNSUPPORTED (bitmap négatif vérifié), SUPPORTED_VERIFIED (définition TID 01), PROVISIONAL_UNVERIFIED et SPEC_INCOMPLETE. NRC 11/12, 13/31, 22, 33 et 78 classés sur échange déjà corrélé uniquement, avec brut retenu ; aucune émission supplémentaire. Un NRC du bitmap ne peut être attribué à TID 02/03. La définition exacte du NRC 13/31 ne démontre pas à elle seule l'absence de paramètres OEM ; 33 ne prouve pas une séquence de déverrouillage particulière. Référence terminologique : [ISO 14229 — NRC](https://uds.readthedocs.io/en/v0.2.0/pages/knowledge_base/diagnostic_message.html).
+
+Nouveaux rapports dérivés : tableau générique de statuts TID (brut, source lorsque disponible, NRC éventuel), sans modifier les PDU historiques ni les données Firebase. Les anciens rapports Linux sans ce tableau restent rejouables ; un tableau présent doit correspondre aux octets. Interface Android/Windows et aperçu Linux. Tests de classification et de compatibilité écrits ; pas de gate exécuté, pas de qualification physique ou de fusion revendiquée.
+
 ## SAE J1979 — nouvelle voie Linux C (27/11/2026)
 
 La voie `connectors/host/linux-native` peut recevoir un plan Mode 02
