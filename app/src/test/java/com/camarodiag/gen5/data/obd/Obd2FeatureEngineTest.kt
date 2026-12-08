@@ -3142,6 +3142,51 @@ class Obd2FeatureEngineTest {
 
 
     @Test
+    fun physicalMode02LongAecdFrameUsesStrictAddressedReassembly() = runBlocking {
+        val payload = listOf(0x42, 0xDC, 0, 0x1F) +
+            (1..10).flatMap { listOf(0, 0, 0, it) }
+        fun hex(bytes: List<Int>) = bytes.joinToString(" ") { "%02X".format(it) }
+        val direct = "7E9 " + hex(payload)
+        val frames = listOf("7E9 " + hex(listOf(0x10, payload.size) + payload.take(6))) +
+            payload.drop(6).chunked(7).mapIndexed { i, part ->
+                "7E9 " + hex(listOf(0x20 + ((i + 1) and 15)) + part)
+            }
+        suspend fun scan(raw: String): ObdScanReport =
+            Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0100" -> "410000000000"
+                    "020200" -> "7E9 42 02 00 01 71"
+                    "020000", "022000", "024000", "026000", "028000", "02A000" ->
+                        "7E9 42 " + command.substring(2, 4) + " 00 00 00 00 01"
+                    "02C000" -> "7E9 42 C0 00 00 00 00 10"
+                    "02DC00" -> raw
+                    else -> "NO DATA"
+                }
+            }).fullPhysicalCanScan("7E9", emptyMap()) { _, _ -> null }
+        for (raw in listOf(direct, frames.joinToString("\n"), frames.joinToString(" "))) {
+            val report = scan(raw)
+            assertEquals("P0171", report.freezeFrameDtc?.code)
+            assertEquals(setOf(0xDC), report.freezeFrameSupportedPids)
+            assertEquals(payload.drop(3), report.freezeFrame[0xDC])
+        }
+        // 44-byte PDU: final CF contains three data bytes, so an extra
+        // nonzero byte in a short frame is not permitted padding.
+        for (raw in listOf(
+            frames.dropLast(1).joinToString("\n"),
+            (frames.dropLast(1) + (frames.last() + " FF")).joinToString("\n"),
+            (frames.dropLast(1) + frames.last().replace("7E9", "7E8")).joinToString("\n"),
+            (frames + "7E9 03 7F 02 11").joinToString("\n"),
+            (frames.take(1) + direct + frames.drop(1)).joinToString("\n"),
+            direct.replace("42 DC 00", "42 DC 01")
+        )) {
+            val report = scan(raw)
+            assertEquals(raw, report.freezeFrameReads.single { it.pid == 0xDC }.rawResponse)
+            assertNull(raw, report.freezeFrame[0xDC])
+        }
+        Unit
+    }
+
+    @Test
     fun longMode01AecdScanKeepsCompleteAddressedRecordsAndRejectsBadTail() = runBlocking {
         val payload=listOf(0x41,0xDC,0x1F)+
             (1..10).flatMap { listOf(0,0,0,it) }
