@@ -38,6 +38,18 @@ internal static class ObdJ1979FunctionalScanSelfTests
                 _ => throw new InvalidOperationException("Unexpected request: " + hex)
             };
         }
+        foreach(bool valid in new[]{true,false}){
+            byte[] FrozenExchange(byte[] q,int timeout)=>Convert.ToHexString(q) switch {
+                "020200"=>[0x42,2,0,1,1],
+                "020000"=>[0x42,0,0,0x40,0,1,0],
+                "021800"=>valid?[0x42,0x18,0,0xff,0xff]:[0x42,0x18,0,0xff],
+                _=>Exchange(q,timeout)
+            };
+            var frozen=ObdJ1979FunctionalScan.Run(FrozenExchange,()=>{},TimeSpan.FromMinutes(1));
+            Assert(frozen.Steps.Single(s=>s.RequestHex=="021800").Status==(valid?"RAW":"FAILED"),
+                "Current frozen compound record width");
+        }
+        sent.Clear();
         var report = ObdJ1979FunctionalScan.Run(Exchange, () => {}, TimeSpan.FromMinutes(1));
         Assert(report.Completed, "completed bounded campaign");
         Assert(!report.PhysicalVehicleVerified && report.AdvertisedControlTests.SequenceEqual(new[]{1}),

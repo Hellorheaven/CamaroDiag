@@ -369,6 +369,7 @@ internal static class ObdJ1979LegacyScan
             int offset = mode == 2 ? 3 : 2;
             if (r.Length <= offset || r[0] != mode + 0x40 || r[1] != pid ||
                 mode == 2 && r[2] != 0) return false;
+            if(mode==2)return ObdJ1979PidValues.ValidFrozenWidth(pid,r.Length-offset);
             int? width = pid switch
             {
                 1 => 4,
@@ -631,6 +632,7 @@ internal static class ObdJ1979LegacyScan
             var rows=Read(command,row=>{
                 var evidence=J1979CampaignSemantics.DecodeObservation(request,row);
                 return (evidence?.Shape is "PASSED" or "RAW") &&
+                    (mode!=2||ObdJ1979PidValues.ValidFrozenWidth(pid,row.Length-3))&&
                     (mode!=1||ObdJ1979MultiSignal.Width(pid) is null||ObdJ1979MultiSignal.DecodeResponse(request,row) is not null)&&
                     (mode!=1||pid==0x65||ObdJ1979Status.Width(pid) is null||ObdJ1979Status.DecodeResponse(request,row) is not null)&&
                     (mode!=1||!ObdJ1979ScalingContext.IsConfiguration(pid)||ObdJ1979ScalingContext.ValidConfiguration(pid,row.AsSpan(2)))&&

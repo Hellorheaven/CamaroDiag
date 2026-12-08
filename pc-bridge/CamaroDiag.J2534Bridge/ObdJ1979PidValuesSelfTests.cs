@@ -22,6 +22,18 @@ internal static class ObdJ1979PidValuesSelfTests
             ObdJ1979PidValues.Decode([0x01, pid],
                 new byte[] { 0x41, pid }.Concat(values).ToArray())!;
 
+        foreach(var item in new (byte Pid,int Width)[]{
+            (0x03,2),(0x18,2),(0x26,4),(0x41,4),(0x4F,4),(0x50,4),
+            (0x51,1),(0x65,2),(0x64,5),(0x66,5),(0x88,13),(0xA3,9),(0xC6,8)})
+            for(int width=0;width<=14;width++)
+                Check(ObdJ1979PidValues.ValidFrozenWidth(item.Pid,width)==(width==item.Width),
+                    $"Frozen PID {item.Pid:X2} width {width}");
+        foreach(byte pid in new byte[]{6,7,8,9,0x55,0x56,0x57,0x58})
+            for(int width=0;width<=4;width++)
+                Check(ObdJ1979PidValues.ValidFrozenWidth(pid,width)==(width is 1 or 2),
+                    "Frozen trim width");
+        Check(ObdJ1979PidValues.ValidFrozenWidth(0xFF,1)&&
+            !ObdJ1979PidValues.ValidFrozenWidth(0xFF,0),"Unknown frozen record remains raw");
         Check(Read(0x0C, 0x2E, 0xE0).Number == 3000 &&
             Read(0x0C, 0x2E, 0xE0).Unit == "rpm", "Engine RPM scaling.");
         Check(Read(0x0D, 100).Number == 100 &&

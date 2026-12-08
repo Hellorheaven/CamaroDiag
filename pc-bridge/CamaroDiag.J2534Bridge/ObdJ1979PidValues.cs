@@ -27,6 +27,20 @@ internal static class ObdJ1979PidValues
         _ => null
     };
 
+    // Width only: never borrow the current scaling or sensor layout for
+    // stored Mode 02 data. An unknown definition can remain RAW.
+    internal static bool ValidFrozenWidth(byte pid,int count)
+    {
+        if(count<1||count>4092)return false;
+        if(ObdJ1979OperatingContext.IsTrim(pid))
+            return ObdJ1979OperatingContext.ValidTrim(pid,count);
+        int? width=pid%32==0?4:pid switch {
+            2=>2,1 or 0x41 or 0x4F or 0x50=>4,
+            _=>DataLength(pid)??ObdJ1979MultiSignal.Width(pid)??ObdJ1979Status.Width(pid)
+        };
+        return width is null||count==width.Value;
+    }
+
     internal static Value? Decode(ReadOnlySpan<byte> request,
         ReadOnlySpan<byte> response)
     {

@@ -218,6 +218,9 @@ internal static class ObdJ1979FunctionalScan
                 if (request[0] is 1 or 2 or 9 &&
                     response.Length <= (request[0] == 2 ? 3 : 2))
                     throw new InvalidDataException("Missing diagnostic record data.");
+                if(request.Length==3 && request[0]==2 &&
+                    !ObdJ1979PidValues.ValidFrozenWidth(request[1],response.Length-3))
+                    throw new InvalidDataException("Invalid frozen PID data width.");
                 if(request[0]==1 && request.Length==2 && ObdJ1979Status.Width(request[1]) is not null &&
                     ObdJ1979Status.DecodeResponse(request,response) is null)
                     throw new InvalidDataException("Invalid categorical PID record.");
