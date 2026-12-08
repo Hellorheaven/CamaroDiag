@@ -404,13 +404,34 @@ class ObdScanOperatingContextExportTest {
         assertTrue(root.isNull("canMode06"))
     }
 
+    @Test fun exportPreservesRetryAttemptsWithoutPromotingAnonymousDtcCoverage() {
+        val raw = "7E803410680"
+        val pid = ObdMode01Read(6,raw,listOf(ObdMode01Observation("7E8",listOf(128),true,1)),
+            listOf("NO DATA",raw))
+        val code = com.camarodiag.gen5.data.obd.ObdDtc("P0097","permanent")
+        val scan = report(listOf(pid),mapOf("7E8" to setOf(6),"7EB" to emptySet())).copy(
+            permanentDtcs=listOf(code),unavailableDtcModes=setOf(10),
+            dtcModeReads=listOf(com.camarodiag.gen5.data.obd.ObdDtcModeRead(
+                10,"4A010097",emptyMap(),setOf("7E8","7EB"),false,listOf(code))))
+        val root = JSONObject(ObdScanJsonExport.encode(scan,42))
+        val read = root.getJSONArray("mode01Reads").getJSONObject(0)
+        assertEquals(raw,read.getString("rawResponse"))
+        assertEquals("NO DATA",read.getJSONArray("rawAttempts").getString(0))
+        assertEquals(raw,read.getJSONArray("rawAttempts").getString(1))
+        val dtc = root.getJSONArray("dtcModeReads").getJSONObject(0)
+        assertFalse(dtc.getBoolean("complete"))
+        assertEquals("P0097",dtc.getJSONArray("anonymousRecords").getJSONObject(0).getString("code"))
+        assertEquals(2,dtc.getJSONArray("unresolvedResponders").length())
+        assertEquals(0,dtc.getJSONObject("recordsByResponder").length())
+    }
+
     @Test fun exportPreservesStructuredCanMode06AndUnverifiedGmCandidates() {
         val result = com.camarodiag.gen5.data.obd.ObdCanMonitorRecords.Result(0x21,0x84,0x05,100,0,200)
         val evidence = com.camarodiag.gen5.data.obd.ObdCanMode06Report(
             setOf(0x21,0x22),mapOf("7E8" to setOf(0x21,0x22),"7E9" to setOf(0x21)),true,
             emptyList(),listOf(
                 com.camarodiag.gen5.data.obd.ObdCanMode06Read(0x21,"raw",setOf("7E8","7E9"),
-                    mapOf("7E8" to listOf(result)),emptyList(),setOf("7EA"),false),
+                    mapOf("7E8" to listOf(result)),emptyList(),setOf("7EA"),false,listOf("NO DATA","raw")),
                 com.camarodiag.gen5.data.obd.ObdCanMode06Read(0x22,null,setOf("7E8"),
                     emptyMap(),emptyList(),emptySet(),false)), "PARTIAL")
         val scan = report(emptyList(),emptyMap()).copy(canMode06=evidence,monitorTestRaw="PARTIAL")
@@ -420,6 +441,9 @@ class ObdScanOperatingContextExportTest {
         assertFalse(mode.getBoolean("complete"))
         assertEquals(0x22,mode.getJSONArray("unqueriedMids").getInt(0))
         val read = mode.getJSONArray("reads").getJSONObject(0)
+        assertEquals("NO DATA",read.getJSONArray("rawAttempts").getString(0))
+        assertEquals("raw",read.getJSONArray("rawAttempts").getString(1))
+        assertEquals(0,mode.getJSONArray("reads").getJSONObject(1).getJSONArray("rawAttempts").length())
         assertEquals("7E9",read.getJSONArray("unresolvedResponders").getString(0))
         assertEquals("7EA",read.getJSONArray("unexpectedResponders").getString(0))
         val record = read.getJSONObject("recordsByResponder").getJSONArray("7E8").getJSONObject(0)
