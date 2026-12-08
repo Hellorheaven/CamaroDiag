@@ -164,7 +164,7 @@ object SafeObdRequestPolicy {
                 it.trim().removeSuffix(">").filterNot(Char::isWhitespace)
                     .equals(request.elmCommand,ignoreCase = true)
             }.joinToString("\n")
-            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return false
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean,strictConsole=true) ?: return false
             val scoped = if (expectedResponder == null) groups else
                 groups.filterKeys { it.equals(expectedResponder,ignoreCase = true) }
             val valid = scoped.values.map { rows ->
@@ -226,9 +226,8 @@ object SafeObdRequestPolicy {
         // in successive complete records. But a valid record must not hide
         // a malformed or negative record from the same ECU.
         if (request.service == 1 && ObdNumberedIdentityFrames.hasPhysicalHeaders(response)) {
-            val lines = response.lineSequence().map {
-                it.trim().removeSuffix(">").trim().uppercase(java.util.Locale.ROOT)
-            }.filter { it.isNotEmpty() && it != "SEARCHING..." &&
+            val lines = ObdNumberedIdentityFrames.physicalLines(response).filter {
+                it != "SEARCHING..." &&
                 it.filterNot(Char::isWhitespace) != request.elmCommand }.toList()
             if (lines.size > 1) {
                 val groups = linkedMapOf<String,MutableList<Boolean>>()
@@ -247,9 +246,8 @@ object SafeObdRequestPolicy {
         // Keep the existing single-line decoder (including adapter-stripped
         // PCI) and leave independent anonymous records unattributed.
         if (request.service == 9 && ObdNumberedIdentityFrames.hasPhysicalHeaders(response)) {
-            val lines = response.lineSequence().map { it.trim().removeSuffix(">").trim()
-                .uppercase(java.util.Locale.ROOT) }
-                .filter { it.isNotEmpty() && it != "SEARCHING..." &&
+            val lines = ObdNumberedIdentityFrames.physicalLines(response)
+                .filter { it != "SEARCHING..." &&
                     it.filterNot(Char::isWhitespace) != request.elmCommand }.toList()
             if (lines.size > 1) {
                 val groups = linkedMapOf<String, MutableList<String?>>()

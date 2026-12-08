@@ -17,7 +17,7 @@ internal object ObdNumberedIdentityFrames {
     private const val MAX_PDU_BYTES = 4095
     private val canHeader = Regex("^(7E[8-F]|18DAF1[0-9A-F]{2})(?=\\s|[0-9A-F]{4,})")
 
-    private fun physicalLines(response: String): List<String> =
+    internal fun physicalLines(response: String): List<String> =
         response.uppercase(Locale.ROOT).lineSequence().flatMap { line ->
             line.split(Regex("\\s+(?=(?:7E[8-F]|18DAF1[0-9A-F]{2})(?:\\s|[0-9A-F]{4,}))")).asSequence()
         }.map { it.trim().removeSuffix(">").trim() }.filter { it.isNotEmpty() }.toList()
@@ -31,7 +31,7 @@ internal object ObdNumberedIdentityFrames {
     /** Keep independent physical responders separate when a functional
      * calibration read is incomplete. Null means that responder is invalid;
      * unaddressed or unrecognized lines still invalidate the entire recovery. */
-    fun parsePhysicalByResponder(response: String): Map<String, List<AddressedRecord>?>? {
+    fun parsePhysicalByResponder(response: String, strictConsole: Boolean = false): Map<String, List<AddressedRecord>?>? {
         val groups = linkedMapOf<String, MutableList<String>>()
         for (line in physicalLines(response)) {
             if (line in setOf("SEARCHING...", "0902", "0904", "0906", "090A")) continue
@@ -39,13 +39,13 @@ internal object ObdNumberedIdentityFrames {
             groups.getOrPut(match.groupValues[1]) { mutableListOf() }.add(line)
         }
         if (groups.isEmpty()) return null
-        return groups.mapValues { (_, lines) -> parseAddressedPhysical(lines.joinToString("\n")) }
+        return groups.mapValues { (_, lines) -> parseAddressedPhysical(lines.joinToString("\n"),strictConsole) }
     }
 
     fun parsePhysical(response: String): List<List<Int>>? =
         parseAddressedPhysical(response)?.map { it.bytes }
 
-    fun parseAddressedPhysical(response: String): List<AddressedRecord>? {
+    fun parseAddressedPhysical(response: String, strictConsole: Boolean = false): List<AddressedRecord>? {
         data class Pending(val total: Int, val bytes: MutableList<Int>, var sequence: Int = 1)
         val pending = mutableMapOf<String, Pending>()
         val completed = mutableListOf<AddressedRecord>()
@@ -56,6 +56,19 @@ internal object ObdNumberedIdentityFrames {
             seen = true
             val address = match.groupValues[1]
             val body = line.drop(match.value.length).trim().split(Regex("\\s+"))
+            // An adapter may remove PCI/DLC on one ECU's complete application
+            // PDU while retaining them on another. Only the live console
+            // opts in; historical replay keeps its original contract.
+            if (strictConsole) {
+                val compact = body.joinToString("")
+                if (compact.length in 4..(MAX_PDU_BYTES*2) && compact.length%2==0 &&
+                    compact.all { it in "0123456789ABCDEF" } &&
+                    compact.take(2).toInt(16) in setOf(0x41,0x49,0x7F)) {
+                    if (address in pending) return null
+                    completed += AddressedRecord(address,compact.chunked(2).map { it.toInt(16) })
+                    continue
+                }
+            }
             val frame = physicalFrame(body) ?: return null
             if (frame.size !in 2..8) return null
             when (frame[0] ushr 4) {
@@ -63,6 +76,7 @@ internal object ObdNumberedIdentityFrames {
                     if (address in pending) return null
                     val length = frame[0] and 15
                     if (length !in 1..7 || frame.size < length + 1) return null
+                    if (strictConsole && frame.size != 8 && frame.drop(length+1).any { it!=0 }) return null
                     completed += AddressedRecord(address, frame.drop(1).take(length))
                 }
                 1 -> {
@@ -77,6 +91,7 @@ internal object ObdNumberedIdentityFrames {
                     val remaining = record.total - record.bytes.size
                     val take = minOf(7, remaining)
                     if (frame.size - 1 < take) return null
+                    if (strictConsole && frame.size != 8 && frame.drop(take+1).any { it!=0 }) return null
                     record.bytes += frame.drop(1).take(take)
                     record.sequence = (record.sequence + 1) and 15
                     if (record.bytes.size == record.total) {

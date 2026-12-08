@@ -1,3 +1,7 @@
+## 08/12/2026 — réassemblage ISO-TP de la console Android
+
+La console Mode 01/09 exploite les réponses adressées regroupées sur une ligne, sépare les ECU et accepte les PDU complets dont l'adaptateur a retiré le PCI au sein d'une réponse mixte. Les trames ISO-TP courtes ne peuvent masquer des octets non nuls derrière la longueur annoncée ; une trame CAN complète conserve son bourrage autorisé. Le mode strict est limité à la console ; les archives et autres consommateurs gardent le comportement précédent. Régressions sur PID 94 long, trames courtes, NRC, mélange de sources et séquences incomplètes. Les quatre workflows de 7dfe78d sont verts ; nouveaux tests non exécutés. Pas de modification des commandes Mode 08 ni de clôture normative.
+
 ## 08/12/2026 — corrélation des réponses courtes Mode 01
 
 La console Android conserve les réponses dynamiques valides d'un même ECU, mais ne laisse plus une réponse courte positive masquer un autre PDU malformé, un PID différent ou un NRC de ce même répondant. Les autres ECU sont indépendants ; aucune attribution d'un PDU anonyme à une adresse. Le prompt ELM final est retiré avant admission positive/négative. Régressions sur CAN 11/29 bits, ordre des réponses, sources partielles et prompt. Les quatre workflows du précédent SHA 2645780 sont verts ; nouveaux tests non exécutés. Les sources publiques divergent encore sur A9 et ne suffisent pas à établir le contrat AD des éditions récentes ; pas de nouvelle définition inventée ni de clôture prématurée.

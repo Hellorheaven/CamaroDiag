@@ -489,6 +489,36 @@ class SafeObdRequestPolicyTest {
         assertTrue(SafeObdRequestPolicy.hasNegativeResponse(request,"7E8 03 7F 01 11>","7E8"))
     }
 
+    @Test fun mixedPhysicalConsoleFramesRespectLengthPaddingAndSource() {
+        val request=requireNotNull(SafeObdRequestPolicy.parse("0194"))
+        val direct="4194"+"00".repeat(12)
+        val first="7E8 10 0E 41 94 00 00 00 00"
+        val middle="7E8 21 00 00 00 00 00 00 00"
+        val last="7E8 22 00"
+        val good="$first\n$middle\n$last"
+        for (tail in listOf(last,"$last 00","$last FF FF FF FF FF FF")) {
+            assertTrue(tail,SafeObdRequestPolicy.hasPositiveResponse(request,"$first\n$middle\n$tail","7E8"))
+        }
+        for (tail in listOf("$last FF","$last 00 FF","7E8 23 00")) {
+            assertFalse(tail,SafeObdRequestPolicy.hasPositiveResponse(request,"$first\n$middle\n$tail","7E8"))
+        }
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request,"$good\n7E9 $direct","7E9"))
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request,"$good\n7E8 $direct","7E8"))
+        assertFalse(SafeObdRequestPolicy.hasPositiveResponse(request,"$first\n7E8 $direct\n$middle\n$last","7E8"))
+        assertFalse(SafeObdRequestPolicy.hasPositiveResponse(request,"$good\n7E8 7F 01 11","7E8"))
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request,"$first $middle $last","7E8"))
+        val short=requireNotNull(SafeObdRequestPolicy.parse("010C"))
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(short,
+            "7E8 04 41 0C 0C 80 7E9 04 41 0C 0C 84","7E8"))
+        assertFalse(SafeObdRequestPolicy.hasPositiveResponse(short,
+            "7E8 04 41 0C 0C 80 7E8 03 7F 01 11","7E8"))
+        val info=requireNotNull(SafeObdRequestPolicy.parse("0910"))
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(info,
+            "7E8 49 10 01 01 7E9 49 10 01 02","7E8"))
+        assertFalse(SafeObdRequestPolicy.hasPositiveResponse(info,
+            "7E8 49 10 01 01 7E8 49 10 01 02","7E8"))
+    }
+
     @Test fun mode01ReadinessAdmissionPreservesMilAndDtcCount() {
         val request = requireNotNull(SafeObdRequestPolicy.parse("0101"))
         fun check(data: List<Int>, expected: Boolean) {
