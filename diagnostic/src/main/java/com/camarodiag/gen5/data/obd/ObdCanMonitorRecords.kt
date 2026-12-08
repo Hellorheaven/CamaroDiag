@@ -1076,7 +1076,7 @@ object ObdCanMonitorRecords {
         val clean = response.lineSequence().map { it.trim().uppercase(Locale.ROOT) }
             .filter { it.removeSuffix(">").filterNot(Char::isWhitespace) != command }.joinToString("\n")
         val records = if (physicalResponder != null && ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
-            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return null
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean, strictConsole = true) ?: return null
             if (groups.keys != setOf(physicalResponder)) return null
             groups[physicalResponder]?.map { it.bytes } ?: return null
         } else ObdNumberedIdentityFrames.parseAll(clean) ?: return null
@@ -1155,7 +1155,7 @@ object ObdCanMonitorRecords {
         val command = "06%02X".format(Locale.ROOT, mid)
         val clean = response.lineSequence().map { it.trim().uppercase(Locale.ROOT) }
             .filter { it.removeSuffix(">").filterNot(Char::isWhitespace) != command }.joinToString("\n")
-        return ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)?.mapValues { (_, rows) ->
+        return ObdNumberedIdentityFrames.parsePhysicalByResponder(clean, strictConsole = true)?.mapValues { (_, rows) ->
             rows?.map { it.bytes }
         }
     }

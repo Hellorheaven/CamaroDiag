@@ -1049,6 +1049,33 @@ class ObdCanMonitorRecordsTest {
         assertEquals(2,ObdCanMonitorRecords.project("0621","46"+a+b,"PASSED").size)
     }
 
+    @Test fun currentMode06AcceptsAddressedApplicationPdusWithoutPci() = runBlocking {
+        val bitmap = "460080000000"
+        val data = "460101240064000000C8"
+        val selected = ObdCanMonitorRecords.support("7E8 $bitmap",0,"7E8")
+        assertEquals(setOf(1),selected?.mids)
+        assertEquals(100,ObdCanMonitorRecords.results("7E8 $data",1,"7E8")?.single()?.value)
+        val responses = ObdCanMonitorRecords.addressedResults(
+            "7E8 $data\n7E9 10 0A 46 01 01 24 00 32\n7E9 21 00 00 00 C8",1)
+        assertEquals(100,responses?.get("7E8")?.single()?.value)
+        assertEquals(50,responses?.get("7E9")?.single()?.value)
+        assertNull(ObdCanMonitorRecords.results("7E8 $data\n7E8 7F0622",1,"7E8"))
+        assertNull(ObdCanMonitorRecords.results("7E8 $data\n7E9 $data",1,"7E8"))
+        assertNull(ObdCanMonitorRecords.results("7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8 FF",1,"7E8"))
+        assertNull(ObdCanMonitorRecords.support("7E8 06 46 00 80 00 00 00\n7E8 $bitmap",0,"7E8"))
+        val engine = Obd2FeatureEngine(ObdCommandChannel { cmd,_ ->
+            when(cmd) {
+                "0600" -> "7E8 $bitmap 7E9 06 46 00 80 00 00 00"
+                "0601" -> "7E8 $data\n7E9 10 0A 46 01 01 24 00 32\n7E9 21 00 00 00 C8"
+                else -> error("Unexpected $cmd")
+            }
+        },physicalElmHeaders=true)
+        val report = requireNotNull(engine.readCanMonitorEvidence())
+        assertTrue(report.complete)
+        assertEquals(mapOf("7E8" to 100,"7E9" to 50),
+            report.reads.single().recordsByResponder.mapValues { it.value.single().value })
+    }
+
     @Test fun selectedMonitorMeasurementsShareSingleSourceConflictPolicy() {
         val first = "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
         val conflict = first.replace("00 64", "00 32")

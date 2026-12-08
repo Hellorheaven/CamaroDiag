@@ -57,13 +57,13 @@ internal object ObdNumberedIdentityFrames {
             val address = match.groupValues[1]
             val body = line.drop(match.value.length).trim().split(Regex("\\s+"))
             // An adapter may remove PCI/DLC on one ECU's complete application
-            // PDU while retaining them on another. Current Mode 01/02/08 scans
+            // PDU while retaining them on another. Current Mode 01/02/06/08/09 scans
             // and the live console opt in; historical replay stays unchanged.
             if (strictConsole) {
                 val compact = body.joinToString("")
                 if (compact.length in 4..(MAX_PDU_BYTES*2) && compact.length%2==0 &&
                     compact.all { it in "0123456789ABCDEF" } &&
-                    compact.take(2).toInt(16) in setOf(0x41,0x42,0x48,0x49,0x7F)) {
+                    compact.take(2).toInt(16) in setOf(0x41,0x42,0x46,0x48,0x49,0x7F)) {
                     if (address in pending) return null
                     completed += AddressedRecord(address,compact.chunked(2).map { it.toInt(16) })
                     continue
