@@ -1049,7 +1049,9 @@ class Obd2FeatureEngine(
         val physical = ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
             return VinRead(physical = physical)
-        val messages = ObdNumberedIdentityFrames.parseAll(raw)
+        val messages = (if (physical)
+            ObdNumberedIdentityFrames.parseAddressedPhysical(raw, strictConsole = true)?.map { it.bytes }
+        else ObdNumberedIdentityFrames.parseAll(raw))
             ?: return VinRead(physical = physical)
         // Never ignore an unexpected positive service, a negative response
         // from another responder, or a malformed VIN beside a valid VIN.
@@ -1080,7 +1082,7 @@ class Obd2FeatureEngine(
         val classified = classifyVinRead(raw)
         val previous = identityEvidence[2] ?: ObdMode09IdentityEvidence()
         if (classified.physical) {
-            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(raw)
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(raw, strictConsole = true)
             val addressed = groups.orEmpty().mapNotNull { (source, rows) ->
                 if (rows.isNullOrEmpty() || SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
                     return@mapNotNull null
@@ -1167,7 +1169,7 @@ class Obd2FeatureEngine(
         val vin = classified.value
         if (!classified.physical || classified.rejected || vin == null)
             return MileageVin(null, emptySet())
-        val records = ObdNumberedIdentityFrames.parseAddressedPhysical(raw).orEmpty()
+        val records = ObdNumberedIdentityFrames.parseAddressedPhysical(raw, strictConsole = true).orEmpty()
         val responders = records.filter { row ->
             row.bytes.size == 20 && row.bytes.take(3) == listOf(0x49, 2, 1) &&
                 row.bytes.drop(3).map(Int::toChar).joinToString("") == vin
@@ -1279,7 +1281,7 @@ class Obd2FeatureEngine(
         fun inspect(raw: String?): Attempt {
             val groups = raw?.takeUnless(SafeObdRequestPolicy::hasDiagnosticAdapterFailure)
                 ?.takeIf(ObdNumberedIdentityFrames::hasPhysicalHeaders)
-                ?.let(ObdNumberedIdentityFrames::parsePhysicalByResponder)
+                ?.let { ObdNumberedIdentityFrames.parsePhysicalByResponder(it, strictConsole = true) }
             val addressed = linkedMapOf<String,List<String>>()
             val unresolved = linkedSetOf<String>()
             val candidates = linkedMapOf<String,List<String>>()

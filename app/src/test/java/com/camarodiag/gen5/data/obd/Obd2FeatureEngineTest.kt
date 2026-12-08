@@ -2274,6 +2274,13 @@ class Obd2FeatureEngineTest {
         assertEquals(mapOf("7E8" to listOf(vin),"7E9" to listOf(vin)),valid.recordsByResponder)
         assertTrue(valid.headerlessValues.isEmpty())
         assertFalse(valid.physicalAttributionIncomplete)
+        response = "7E8 $anonymous\n"+physicalVinFrames(vin,"7E9").joinToString("\n")
+        assertEquals(vin,engine.readVin())
+        assertEquals(mapOf("7E8" to listOf(vin),"7E9" to listOf(vin)),
+            engine.mode09IdentityEvidenceSnapshot().getValue(2).recordsByResponder)
+        response = "7E8 $anonymous\n7E8 7F0922"
+        assertNull(engine.readVin())
+        assertTrue(engine.mode09IdentityEvidenceSnapshot().getValue(2).recordsByResponder.isEmpty())
         response = (physicalVinFrames(vin,"7E8") + physicalVinFrames(other,"7E9")).joinToString("\n")
         assertNull(engine.readVin())
         val conflict = engine.mode09IdentityEvidenceSnapshot().getValue(2)
