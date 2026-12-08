@@ -1,3 +1,7 @@
+## 08/12/2026 — refus ECU des modes DTC CAN Android
+
+Les modes 03/07/0A conservent désormais la preuve RX d'un NRC terminal correctement encadré par répondant, même lorsqu'un résultat positif contradictoire empêche de valider l'inventaire. Formats PDU, PCI, DLC et prompt ELM couverts ; NRC 00/78, service incorrect, réponse tronquée et bourrage invalide ne sont pas assimilés à un refus final. Régressions écrites ; aucune modification TX, aucun gate final. Les quatre workflows du précédent SHA 6297df7 étaient verts. La réglementation UE confirme la réinitialisation de l'inducement après réparation (règlement 2018/1832, https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A02018R1832-20181127), sans fournir le contrat exact TID 03 ; aucune activation ajoutée.
+
 ## 08/12/2026 — validation des DTC CAN adressés courts Android
 
 Les modes 03/07/0A de la console utilisent le parseur par répondant pour toutes les réponses CAN adressées, y compris les PDU sans PCI. Le compteur CAN est obligatoire, une contradiction ou une réponse invalide ne peut pas être masquée par un autre PDU du même ECU. La compatibilité legacy anonyme et les archives restent inchangées. Tests ajoutés pour 11/29 bits, format PCI ou PDU, contradictions, NRC et résultats partiels. Aucun changement de TX ni de qualification matérielle. Les quatre workflows du précédent SHA 8456b81 étaient verts, pas le gate final.

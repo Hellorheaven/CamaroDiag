@@ -402,6 +402,36 @@ class SafeObdRequestPolicyTest {
         }
     }
 
+    @Test fun addressedDtcNegativeResponsesRetainIndependentTerminalEvidence() {
+        for(service in listOf(3,7,10)) {
+            val request=requireNotNull(SafeObdRequestPolicy.parse("%02X".format(service)))
+            val hex="%02X".format(service)
+            val positive="%02X".format(service+0x40)
+            for(source in listOf("7E8","18DAF110")) {
+                val nrc="$source 7F $hex 11"
+                for(raw in listOf(nrc,"$nrc>","$source 03 7F $hex 11",
+                    "$source 04 03 7F $hex 11",
+                    "$source 4 03 7F $hex 11",
+                    "$source 3 7F $hex 11",
+                    "$source 03 7F $hex 11 00 00 00 00",
+                    "$source ${positive}00 $nrc",
+                    "$source ${positive}00\r$nrc")) {
+                    assertTrue(raw,SafeObdRequestPolicy.hasNegativeResponse(request,raw,source))
+                    assertEquals(SafeObdRequestPolicy.ReadResponseKind.NEGATIVE_ECU,
+                        SafeObdRequestPolicy.classifyResponse(request,raw))
+                    assertFalse(SafeObdRequestPolicy.hasUnambiguousPositiveResponse(request,raw))
+                    assertFalse(SafeObdRequestPolicy.hasNegativeResponse(request,raw,"7E9"))
+                }
+                for(raw in listOf("$source 7F $hex 00","$source 7F $hex 78",
+                    "$source 7F 09 11","$source 7F $hex",
+                    "$source 03 7F $hex 11 FF",
+                    "$source 7F $hex 11 00")) {
+                    assertFalse(raw,SafeObdRequestPolicy.hasNegativeResponse(request,raw,source))
+                }
+            }
+        }
+    }
+
     @Test fun addressedDtcConsoleNeverUsesLegacyFallbackOrHidesConflicts() {
         for(service in listOf(3,7,10)) {
             val request=requireNotNull(SafeObdRequestPolicy.parse("%02X".format(service)))

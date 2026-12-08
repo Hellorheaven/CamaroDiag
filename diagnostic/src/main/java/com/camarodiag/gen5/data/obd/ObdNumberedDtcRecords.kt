@@ -102,6 +102,25 @@ internal object ObdNumberedDtcRecords {
     fun hasPhysicalHeaders(response: String): Boolean =
         physicalLines(response).any { physicalHeader.containsMatchIn(it) }
 
+    /** Retain independently valid terminal NRCs even when a contradictory
+     * positive record makes the complete source inventory unusable. */
+    fun hasPhysicalNegative(response: String, service: Int, expectedResponder: String?): Boolean =
+        physicalLines(response).any { line ->
+            val record = frame(line, service+0x40) ?: return@any false
+            if (expectedResponder != null &&
+                !record.responder.equals(expectedResponder,ignoreCase=true)) return@any false
+            val bytes = record.bytes
+            val pdu = when {
+                bytes.firstOrNull() == 0x7F -> bytes
+                bytes.firstOrNull() == 3 && bytes.size >= 4 &&
+                    (bytes.size == 8 || bytes.drop(4).all { it == 0 }) ->
+                    bytes.subList(1,4)
+                else -> return@any false
+            }
+            pdu.size == 3 && pdu[0] == 0x7F && pdu[1] == service &&
+                pdu[2] !in setOf(0,0x78)
+        }
+
     /** Reassemble each source independently. A malformed source cannot lend
      * its frames to another ECU or make its missing result look like zero DTCs.
      * Unclassified lines invalidate attribution for the entire response. */

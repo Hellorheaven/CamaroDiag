@@ -344,6 +344,11 @@ object SafeObdRequestPolicy {
     fun hasNegativeResponse(request: SafeObdRequest, response: String,
         expectedResponder: String? = null): Boolean {
         if (parse(request.elmCommand) != request || hasDiagnosticAdapterFailure(response)) return false
+        if (request.service in setOf(0x03,0x07,0x0A) &&
+            ObdNumberedDtcRecords.hasPhysicalHeaders(response)) {
+            return ObdNumberedDtcRecords.hasPhysicalNegative(
+                response,request.service,expectedResponder)
+        }
         if (request.service in setOf(0x03, 0x07, 0x0A) && ':' in response) {
             if (expectedResponder != null) return false
             return ObdNumberedDtcRecords.parse(response)?.any {
