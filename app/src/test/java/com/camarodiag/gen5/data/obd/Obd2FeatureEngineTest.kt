@@ -505,6 +505,33 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun functionalDtcReadDoesNotCertifyZeroWhenKnownResponderIsMissing() = runBlocking {
+        for (complete in listOf(false,true)) {
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when(command) {
+                    "0100" -> "7E806410080000000\n7EB06410080000000"
+                    "0101" -> "7E80641010027E524\n7EB06410100040000"
+                    "03" -> "7E8024300\n7EB024300"
+                    "07" -> "7E8024700\n7EB024700"
+                    "0A" -> if (complete) "7EB024A00\n7E8100A4A0400970113\n7E82111C22228" else "7EB024A00"
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            }, physicalElmHeaders = true)
+            val report = engine.fullReadOnlyScan()
+            val row = report.dtcModeReads.single { it.mode == 10 }
+            assertEquals(complete,row.complete)
+            assertEquals(if(complete) emptySet<String>() else setOf("7E8"),row.unresolvedResponders)
+            assertEquals(complete,10 in report.verifiedDtcModes)
+            assertEquals(!complete,10 in report.unavailableDtcModes)
+            assertEquals(emptyList<ObdDtc>(),row.recordsByResponder["7EB"])
+            if(complete) assertEquals(setOf("P0097","P0113","P11C2","P2228"),
+                report.permanentDtcs.map { it.code }.toSet())
+        }
+    }
+
+    @Test
     fun successfulPidInventoryRecoversRespondersMissingFromInitialProbe() = runBlocking {
         var probes = 0
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->

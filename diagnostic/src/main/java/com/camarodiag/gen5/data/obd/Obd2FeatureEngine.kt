@@ -771,7 +771,8 @@ class Obd2FeatureEngine(
     suspend fun readDtcModeEvidence(): Map<Int, List<ObdDtc>?> =
         withHeaderlessRecords { readDtcModes(false).first }
 
-    private suspend fun readDtcModes(requireAddressed: Boolean, negotiatedCan: Boolean = false):
+    private suspend fun readDtcModes(requireAddressed: Boolean, negotiatedCan: Boolean = false,
+        expectedResponders: Set<String> = emptySet()):
         Pair<Map<Int, List<ObdDtc>?>, List<ObdDtcModeRead>> {
         val reads = mutableListOf<ObdDtcModeRead>()
         suspend fun read(command: String, service: Int, status: String): List<ObdDtc>? {
@@ -785,7 +786,7 @@ class Obd2FeatureEngine(
                 val codes = decodeSingleDtcPayload(pdu.drop(1), status) ?: return@mapNotNull null
                 source to codes
             }.toMap()
-            val unresolved = groups.orEmpty().keys - valid.keys
+            val unresolved = (groups.orEmpty().keys + expectedResponders) - valid.keys
             val anonymousCan = if (!addressed && negotiatedCan && !requireAddressed &&
                 !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw)) {
                 if (':' in raw) ObdNumberedDtcRecords.parse(raw)
@@ -809,7 +810,7 @@ class Obd2FeatureEngine(
                     ?.distinctBy(ObdDtc::code)
                 else -> decodeDtcResponseOrNull(raw, service, status)
             }
-            val complete = result != null && if (addressed) groups != null && unresolved.isEmpty()
+            val complete = result != null && if (addressed || requireAddressed) groups != null && unresolved.isEmpty()
                 else if (negotiatedCan) anonymousCan != null
                 else if (':' in raw) ObdNumberedDtcRecords.parse(raw)?.all {
                     ObdNumberedDtcRecords.validPositive(it, service)
@@ -1489,9 +1490,9 @@ class Obd2FeatureEngine(
             // Include successful restoration commands, not only the scan prefix.
             return report.copy(rawLog = log.toList())
         }
-        return collectReadOnlyScan(adapter, respondingEcus, negotiatedProtocol = negotiated, readDtcRecords = {
+        return collectReadOnlyScan(adapter, respondingEcus, negotiatedProtocol = negotiated, readDtcRecords = { observed ->
             val (modes, reads) = if (physicalElmHeaders && negotiated != null && negotiated in 6..9)
-                readDtcModes(true,negotiatedCan = true) else withHeaderlessRecords {
+                readDtcModes(true,negotiatedCan = true,expectedResponders = observed) else withHeaderlessRecords {
                     readDtcModes(false,negotiatedCan = negotiated != null && negotiated in 6..9)
                 }
             PhysicalObdDtcSnapshot(modes[3], modes[7], modes[10], reads)
@@ -1768,14 +1769,18 @@ class Obd2FeatureEngine(
         respondingEcus: List<String>,
         physicalCanResponder: String? = null,
         negotiatedProtocol: Int? = null,
-        readDtcRecords: suspend () -> PhysicalObdDtcSnapshot
+        readDtcRecords: suspend (Set<String>) -> PhysicalObdDtcSnapshot
     ): ObdScanReport {
         identityEvidence.clear()
         val discovery = discoverPidAvailabilityScoped(physicalResponder = physicalCanResponder)
         val supported = discovery.supported
         val (live, mode01Reads) = collectMode01Reads(supported, discovery.byResponder, physicalCanResponder,
             discovery.firstUnresolvedPid==null && !discovery.attributionIncomplete)
-        val dtcSnapshot = readDtcRecords()
+        // The preliminary probe and the actual PID inventory are separate
+        // exchanges. A source admitted by either must not disappear merely
+        // because the other exchange timed out; neither proves OEM identity.
+        val observedResponders = (respondingEcus + discovery.byResponder.keys).distinct().sorted()
+        val dtcSnapshot = readDtcRecords(observedResponders.toSet())
         val freezeFrameDtc = readFreezeFrameDtc(physicalCanResponder)
         val freezeFrameSupported = if (freezeFrameDtc != null)
             discoverFreezeFrameSupportedPids(physicalCanResponder) else emptySet()
@@ -1784,10 +1789,6 @@ class Obd2FeatureEngine(
             else emptyMap<Int, List<Int>>() to emptyList<ObdFreezeFrameRead>()
         val protocolNumber = negotiatedProtocol
         val legacy = protocolNumber != null && protocolNumber in 1..5
-        // The preliminary probe and the actual PID inventory are separate
-        // exchanges. A source admitted by either must not disappear merely
-        // because the other exchange timed out; neither proves OEM identity.
-        val observedResponders = (respondingEcus + discovery.byResponder.keys).distinct().sorted()
         val canEvidence = physicalCanResponder != null || observedResponders.isNotEmpty() ||
             protocolNumber != null && protocolNumber in 6..9
         val vehicleInfo = discoverVehicleInfo(legacy, physicalCanResponder)
