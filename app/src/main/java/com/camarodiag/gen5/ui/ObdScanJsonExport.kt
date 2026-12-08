@@ -96,6 +96,7 @@ internal object ObdScanJsonExport {
             }))
             put("mode01Reads", JSONArray(report.mode01Reads.map { read ->
                 JSONObject().put("pid", read.pid).put("rawResponse", read.rawResponse)
+                    .put("rawAttempts", JSONArray(read.rawAttempts))
                     .put("observations", JSONArray(read.observations.map { observation ->
                         JSONObject().put("responder", observation.responder ?: JSONObject.NULL)
                             .put("raw", JSONArray(observation.bytes))

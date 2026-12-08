@@ -108,7 +108,9 @@ data class ObdMode01Observation(
 data class ObdMode01Read(
     val pid: Int,
     val rawResponse: String,
-    val observations: List<ObdMode01Observation>
+    val observations: List<ObdMode01Observation>,
+    /** Independent responses in acquisition order; rawResponse is the selected attempt. */
+    val rawAttempts: List<String> = listOf(rawResponse)
 )
 
 data class ObdFreezeFrameRead(val pid: Int, val rawResponse: String, val verifiedBytes: List<Int>?)
@@ -622,14 +624,15 @@ class Obd2FeatureEngine(
         byResponder: Map<String, Set<Int>> = emptyMap()): List<ObdValue> =
         collectMode01Reads(supportedPids, byResponder).first
 
-    /** Read every advertised data PID once, including those without a local
+    /** Read every advertised data PID, including those without a local
      * definition. Bitmap page markers are discovery commands, not sensor data.
      * Keep conflicting and anonymous replies as raw evidence, never measurements. */
     private suspend fun collectMode01Reads(
         supportedPids: Set<Int>,
         byResponder: Map<String, Set<Int>>,
         physicalCanResponder: String? = null,
-        inventoryVerified: Boolean = false
+        inventoryVerified: Boolean = false,
+        retryNoData: Boolean = false
     ): Pair<List<ObdValue>, List<ObdMode01Read>> {
         val values = mutableListOf<ObdValue>()
         val reads = mutableListOf<ObdMode01Read>()
@@ -640,9 +643,24 @@ class Obd2FeatureEngine(
         // an unadvertised identifier and never share scales between ECUs.
         val ordered = supportedPids.filter { it in 1..255 && it % 32 != 0 }
             .sortedWith(compareBy<Int>({ if(ObdJ1979ScalingContext.isConfiguration(it)||it in setOf(1,0x1D))0 else 1 },{it}))
+        // Bound additional traffic even if the adapter loses every response.
+        // Never repeat negative responses, conflicting PDUs or bus errors.
+        var retriesRemaining = 6
         for (pid in ordered) {
             currentCoroutineContext().ensureActive()
-            val response = ask("01%02X".format(Locale.US, pid), 1200L)
+            val command = "01%02X".format(Locale.US, pid)
+            var response = ask(command, 1200L)
+            val attempts = mutableListOf(response)
+            val noData = response.lineSequence().map { it.trim().removeSuffix(">").trim().uppercase(Locale.ROOT) }
+                .filter { it.isNotEmpty() && it != command && it != "SEARCHING..." }
+                .toList() == listOf("NO DATA")
+            if (retryNoData && physicalElmHeaders && physicalCanResponder == null &&
+                inventoryVerified && byResponder.values.any { pid in it } && noData && retriesRemaining > 0) {
+                currentCoroutineContext().ensureActive()
+                retriesRemaining--
+                response = ask(command, 1800L)
+                attempts += response
+            }
             val envelope = mode01Envelope(response, pid, physicalCanResponder)
             val observations = envelope.observations
             val groups = observations.groupBy { it.responder }
@@ -724,7 +742,7 @@ class Obd2FeatureEngine(
                         rows.count { it.bytes == data })
                 }
             }
-            reads += ObdMode01Read(pid, response, evidence)
+            reads += ObdMode01Read(pid, response, evidence, attempts.toList())
         }
         return values to reads
     }
@@ -1826,7 +1844,8 @@ class Obd2FeatureEngine(
         val discovery = discoverPidAvailabilityScoped(physicalResponder = physicalCanResponder)
         val supported = discovery.supported
         val (live, mode01Reads) = collectMode01Reads(supported, discovery.byResponder, physicalCanResponder,
-            discovery.firstUnresolvedPid==null && !discovery.attributionIncomplete)
+            discovery.firstUnresolvedPid==null && !discovery.attributionIncomplete,
+            retryNoData = negotiatedProtocol in 6..9)
         // The preliminary probe and the actual PID inventory are separate
         // exchanges. A source admitted by either must not disappear merely
         // because the other exchange timed out; neither proves OEM identity.

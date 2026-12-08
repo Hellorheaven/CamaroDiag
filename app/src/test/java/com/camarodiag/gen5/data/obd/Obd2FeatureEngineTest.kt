@@ -615,6 +615,37 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanRetriesOnlyExplicitNoDataForAdvertisedCanPids() = runBlocking {
+        val calls = mutableMapOf<String,Int>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            val count = calls.getOrDefault(command,0)+1
+            calls[command]=count
+            when(command) {
+                "0100" -> "7E806410086600000"
+                "0101" -> "7E80641010027E524"
+                "0106" -> if(count==1) "NO DATA" else "7E803410680"
+                "0107" -> "CAN ERROR"
+                "010A" -> "7F0111"
+                "010B" -> if(count==1) "NO DATA" else "7E803410B18"
+                "ATDPN" -> "6"
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                else -> "NO DATA"
+            }
+        },physicalElmHeaders=true)
+        val report = engine.fullReadOnlyScan()
+        for (pid in listOf(6,11)) {
+            val read = report.mode01Reads.single { it.pid==pid }
+            assertEquals(2,read.rawAttempts.size)
+            assertEquals("NO DATA",read.rawAttempts.first())
+            assertEquals(read.rawResponse,read.rawAttempts.last())
+            assertTrue(read.observations.single().eligibleForDecode)
+        }
+        assertEquals(1,calls["0107"])
+        assertEquals(1,calls["010A"])
+        assertFalse("0108" in calls)
+    }
+
+    @Test
     fun scanReusesValidatedReadinessFromTheSameAcquisition() = runBlocking {
         var reads = 0
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
@@ -2940,7 +2971,7 @@ class Obd2FeatureEngineTest {
             when (command) {
                 "0100" -> "7E8 06 41 00 00 00 00 01"
                 "0120" -> "7E8 06 41 20 00 00 00 01"
-                // 0x41, 0x42 and 0x51 advertised; only 0x42 decoded.
+                // 0x41, 0x42 and 0x51 advertised; PID 41 has an invalid reserved byte.
                 "0140" -> "7E8 06 41 40 C0 00 80 00"
                 "0141" -> "7E8 06 41 41 01 02 03 04"
                 "0142" -> "7E8 04 41 42 36 B0"
@@ -2953,7 +2984,7 @@ class Obd2FeatureEngineTest {
         val unknown = report.mode01Reads.single { it.pid == 0x41 }.observations.single()
         assertEquals("7E8", unknown.responder)
         assertEquals(listOf(1, 2, 3, 4), unknown.bytes)
-        assertTrue(unknown.eligibleForDecode)
+        assertFalse(unknown.eligibleForDecode)
         assertEquals(0, unknown.decodedValueCount)
         assertTrue(report.liveData.none { it.pid == 0x41 })
         assertEquals(1, report.mode01Reads.single { it.pid == 0x42 }.observations.single().decodedValueCount)
