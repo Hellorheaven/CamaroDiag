@@ -215,20 +215,12 @@ class J2534BridgeTransport(
     suspend fun readCalibrationIdentification(): ObdEcuIdentification = withContext(Dispatchers.IO) {
         mutex.withLock {
             ensureOpen()
+            check(isStandardObdPhysicalReadEnabled)
+            val scope=J2534PhysicalReadScope(checkNotNull(socket),checkNotNull(connectedResponseCanId))
             val data = request(JSONObject().put("op", "identify").put("token", tlsPairing.token), 15_000)
                 .getJSONObject("identity")
-            fun records(name: String): List<String> {
-                val values = data.getJSONArray(name)
-                return List(values.length()) { index -> values.getString(index) }
-            }
-            J2534StandardObd.validateIdentity(
-                vin = if (data.isNull("vin")) null else data.getString("vin"),
-                calibrationIds = records("calibrationIds"),
-                calibrationVerificationNumbers = records("cvns"),
-                ecuNames = records("ecuNames"),
-                responseCanId = data.getString("responseCanId"),
-                expectedResponseCanId = checkNotNull(connectedResponseCanId)
-            )
+            requireStandardScope(scope)
+            J2534BridgeProtocol.decodeIdentity(data,scope.responder).also { requireStandardScope(scope) }
         }
     }
 
@@ -738,6 +730,27 @@ internal object J2534BridgeProtocol {
     private const val MAX_RESPONSE_LINE_CHARS = 32 * 1024
 
     fun boundedTimeoutMs(timeoutMs: Long): Int = timeoutMs.coerceIn(100L, 10_000L).toInt()
+
+    /** JSON values must retain their exact wire types. In particular,
+     * JSONObject.getString on Android can coerce numeric calibration IDs. */
+    fun decodeIdentity(data:JSONObject,expectedResponder:String):ObdEcuIdentification {
+        fun records(name:String,maximum:Int):List<String>{
+            val values=data.optJSONArray(name) ?: throw IllegalArgumentException("Invalid Mode 09 array: $name")
+            require(values.length()<=maximum){"Too many Mode 09 records: $name"}
+            return List(values.length()){i->
+                values.opt(i) as? String ?: throw IllegalArgumentException("Invalid Mode 09 record: $name")
+            }
+        }
+        require(data.has("vin")){"Missing Mode 09 VIN field"}
+        val vin=data.opt("vin").let { value->
+            if(value===JSONObject.NULL)null
+            else value as? String ?: throw IllegalArgumentException("Invalid Mode 09 VIN type")
+        }
+        val responder=data.opt("responseCanId") as? String
+            ?: throw IllegalArgumentException("Invalid Mode 09 responder type")
+        return J2534StandardObd.validateIdentity(vin,records("calibrationIds",255),
+            records("cvns",255),records("ecuNames",1),responder,expectedResponder)
+    }
 
     /** Preserve only the application field, never the authenticated JSON
      * envelope, token, or arbitrary non-hex text from the bridge. */

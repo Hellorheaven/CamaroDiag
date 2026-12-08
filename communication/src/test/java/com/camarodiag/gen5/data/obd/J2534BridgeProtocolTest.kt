@@ -9,6 +9,33 @@ import java.io.StringReader
 
 class J2534BridgeProtocolTest {
     @Test
+    fun bridgeIdentityRequiresExactJsonTypesAndExplicitNullVin() {
+        fun data()=org.json.JSONObject()
+            .put("vin",org.json.JSONObject.NULL)
+            .put("responseCanId","7EB")
+            .put("calibrationIds",org.json.JSONArray(listOf("0812686","92239738")))
+            .put("cvns",org.json.JSONArray(listOf("00008E74","0000B766","0000900E")))
+            .put("ecuNames",org.json.JSONArray(listOf("PCM-FuelPumpCtrl")))
+        val valid=J2534BridgeProtocol.decodeIdentity(data(),"7EB")
+        assertNull(valid.vin)
+        assertEquals(listOf("0812686","92239738"),valid.calibrationIds)
+        assertEquals(listOf("7EB"),valid.respondingEcuAddresses)
+        val missing=data().also { it.remove("vin") }
+        val bad=listOf(missing,data().put("vin",123),data().put("responseCanId",2027),
+            data().put("calibrationIds",org.json.JSONArray(listOf(812686))),
+            data().put("calibrationIds",org.json.JSONArray(listOf(org.json.JSONObject.NULL))),
+            data().put("cvns","00008E74"),
+            data().put("ecuNames",org.json.JSONArray(listOf("ECM","TCM"))),
+            data().put("cvns",org.json.JSONArray(List(256){"00008E74"})))
+        for (invalid in bad) assertThrows(IllegalArgumentException::class.java){
+            J2534BridgeProtocol.decodeIdentity(invalid,"7EB")
+        }
+        assertThrows(IllegalArgumentException::class.java){
+            J2534BridgeProtocol.decodeIdentity(data(),"7E8")
+        }
+    }
+
+    @Test
     fun physicalReadScopeCannotSurviveReconnectEvenWithTheSameAddress() {
         val session=Any()
         val scope=J2534PhysicalReadScope(session,"7E8")
