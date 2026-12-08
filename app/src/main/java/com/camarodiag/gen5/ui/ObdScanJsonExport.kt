@@ -242,6 +242,26 @@ internal object ObdScanJsonExport {
                                 .put("reason",dpf.reason))
                         }
                     })
+                    .apply {
+                        val assessments=report.inducementAssessmentByResponder
+                        if(assessments.isNotEmpty())put("inducementAssessmentByResponder",JSONObject().apply {
+                            assessments.forEach { (source,assessment) ->
+                                put(source,JSONObject().put("support",assessment.support)
+                                    .put("activationAuthorized",false)
+                                    .put("reinitializationVerified",false)
+                                    .put("reason",assessment.reason)
+                                    .put("states",JSONArray(assessment.states.map { state ->
+                                        JSONObject().put("pid",state.pid).put("name",state.name)
+                                            .put("rawEncoded",state.rawEncoded).put("state",state.code)
+                                    }))
+                                    .put("measurements",JSONArray(assessment.measurements.map { signal ->
+                                        JSONObject().put("pid",signal.pid).put("name",signal.name)
+                                            .put("unit",signal.unit).put("number",signal.number)
+                                            .put("rawEncoded",signal.rawEncoded)
+                                    })))
+                            }
+                        })
+                    }
                     .put("pages", JSONArray(mode.pages.map { page ->
                         JSONObject().put("base", page.base).put("command", page.command)
                             .put("rawResponse", page.rawResponse)

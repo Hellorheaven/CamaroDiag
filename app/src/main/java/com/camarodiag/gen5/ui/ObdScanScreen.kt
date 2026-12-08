@@ -648,6 +648,18 @@ fun ObdScanScreen(
                             }
                             Text(dpf.reason,color = CamaroAmber,fontSize = 11.sp)
                         }
+                        report.inducementAssessmentByResponder.forEach { (source,assessment) ->
+                            HorizontalDivider()
+                            Text("TID 03 — $source",color=TextPrimary,fontSize=11.sp)
+                            InfoLine("TID 03",assessment.support)
+                            assessment.states.forEach { state ->
+                                InfoLine(state.name,state.code)
+                            }
+                            assessment.measurements.forEach { signal ->
+                                InfoLine(signal.name,"%.3f %s".format(signal.number,signal.unit))
+                            }
+                            Text(assessment.reason,color=CamaroAmber,fontSize=11.sp)
+                        }
                         if (dpfSnapshot != null || dpfReferenceReport != null) {
                             HorizontalDivider()
                             Text(stringResource(R.string.obd_dpf_compare_title),fontWeight=FontWeight.Bold,color=TextPrimary)

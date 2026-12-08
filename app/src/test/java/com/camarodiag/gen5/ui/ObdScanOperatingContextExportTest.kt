@@ -315,6 +315,24 @@ class ObdScanOperatingContextExportTest {
         rejects { codec.readBounded(java.io.ByteArrayInputStream(ByteArray(codec.MAX_BYTES+1))) }
     }
 
+    @Test fun inducementExportKeepsStatesButNeverGrantsReinitialization() {
+        val source="7E8"
+        val bitmap=listOf(0x48,0,0x20,0,0,0)
+        val scan=report(listOf(read(0xC8,"41C824",source,listOf(0x24))),
+            mapOf(source to setOf(0xC8))).copy(
+            physicalCanResponder=source,pidInventoryComplete=true,
+            mode08=ObdMode08Inventory(setOf(3),true,listOf(
+                ObdMode08Page(0,"0800","480020000000",listOf(bitmap),mapOf(source to bitmap))),
+                source,mapOf(source to setOf(3))))
+        val mode=JSONObject(ObdScanJsonExport.encode(scan,42)).getJSONObject("mode08")
+        val evidence=mode.getJSONObject("inducementAssessmentByResponder").getJSONObject(source)
+        assertEquals("ADVERTISED",evidence.getString("support"))
+        assertEquals(3,evidence.getJSONArray("states").length())
+        assertFalse(evidence.getBoolean("activationAuthorized"))
+        assertFalse(evidence.getBoolean("reinitializationVerified"))
+        assertFalse(mode.getBoolean("actuationPerformed"))
+    }
+
     @Test fun dpfAssessmentKeepsRawInventoryAndOperatingEvidenceOnSameResponder() {
         val bitmap = listOf(0x48,0,0x40,0,0,0)
         val other = listOf(0x48,0,0x80,0,0,0)

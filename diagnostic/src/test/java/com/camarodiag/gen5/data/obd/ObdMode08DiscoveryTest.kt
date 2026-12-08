@@ -147,6 +147,42 @@ class ObdMode08DiscoveryTest {
         assertTrue(d.assessDpf(listOf(row(0x7A,0x80,0,0,0,0,0,0))).measurements.isEmpty())
     }
 
+    @Test fun inducementAssessmentRetainsOnlyCorrelatedSupportedPidEvidence() {
+        val d=ObdMode08Definition
+        fun row(mode:Int,pid:Int,data:List<Int>)=
+            ObdMode08Definition.DpfObservation(listOf(mode,pid),listOf(mode+0x40,pid)+data,true)
+        val bitmap=row(8,0,listOf(0x20,0,0,0))
+        val nox=row(1,0x94,listOf(1,1)+List(10){0})
+        val particulate=row(1,0xC6,listOf(1,1)+List(6){0})
+        val lamps=row(1,0xC8,listOf(0x24))
+        val result=d.assessInducement(listOf(bitmap,nox,particulate,lamps))
+        assertEquals("ADVERTISED",result.support)
+        assertFalse(result.activationAuthorized)
+        assertEquals("WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED",result.reason)
+        assertEquals("ACTIVE",result.states.single { it.name=="nox-warning" }.code)
+        assertEquals("ACTIVE",result.states.single { it.name=="particulate-warning" }.code)
+        assertEquals("BLINK",result.states.single { it.name=="particulate-control-warning-lamp" }.code)
+        assertEquals("ON",result.states.single { it.name=="nox-control-warning-lamp" }.code)
+        assertEquals("UNVERIFIED",d.assessInducement(listOf(bitmap,bitmap)).support)
+        assertEquals("NOT_ADVERTISED",d.assessInducement(listOf(row(8,0,listOf(0x40,0,0,0)))).support)
+        for(bad in listOf(nox.copy(accepted=false),nox.copy(response=nox.response!!.dropLast(1)),
+            nox.copy(response=listOf(0x41,0x94,0xC1,1)+List(10){0}))) {
+            assertTrue(d.assessInducement(listOf(bitmap,bad)).states.isEmpty())
+        }
+        assertTrue(d.assessInducement(listOf(bitmap,nox,nox)).states.isEmpty())
+        val bytes=bitmap.response!!
+        val inventory=ObdMode08Inventory(setOf(3),true,listOf(
+            ObdMode08Page(0,"0800","480020000000",listOf(bytes),mapOf("7E8" to bytes))),
+            "7E8",mapOf("7E8" to setOf(3)))
+        val read=ObdMode01Read(0xC8,"41C824",listOf(ObdMode01Observation("7E8",listOf(0x24),true,1)))
+        fun project(scoped:Map<String,Set<Int>>,reads:List<ObdMode01Read> = listOf(read))=
+            d.projectInducementByResponder(inventory,reads,scoped,"7E8",setOf(0xC8)).getValue("7E8")
+        assertEquals(3,project(mapOf("7E8" to setOf(0xC8))).states.size)
+        assertTrue(project(mapOf("7E9" to setOf(0xC8))).states.isEmpty())
+        assertTrue(project(mapOf("7E8" to setOf(0xC8)),listOf(read,read)).states.isEmpty())
+        assertTrue(d.projectInducementByResponder(inventory,listOf(read),emptyMap(),"7E9").isEmpty())
+    }
+
     @Test fun physicalFallbackCannotOverrideExplicitSourceInventory() {
         val bytes=listOf(0x48,0,0x40,0,0,0)
         val inventory=ObdMode08Inventory(setOf(2),true,

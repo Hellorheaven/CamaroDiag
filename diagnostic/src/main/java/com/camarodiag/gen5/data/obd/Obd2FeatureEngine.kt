@@ -234,6 +234,12 @@ data class ObdScanReport(
             supportedPidsByResponder,physicalCanResponder,
             if(physicalCanResponder!=null && pidInventoryComplete==true) supportedPids else emptySet())
 
+    /** TID 03 inventory and correlated NOx/particulate evidence only. */
+    val inducementAssessmentByResponder:Map<String,ObdMode08Definition.InducementAssessment>
+        get() = ObdMode08Definition.projectInducementByResponder(mode08,mode01Reads,
+            supportedPidsByResponder,physicalCanResponder,
+            if(physicalCanResponder!=null && pidInventoryComplete==true) supportedPids else emptySet())
+
     /** Decode selected Mode 02 frame-00 fuel trims without trusting another ECU's
      * layout or interpreting an anonymous functional response as a physical ECU.
      * The Mode 02 PID bitmap is independent of the Mode 01 support inventory.

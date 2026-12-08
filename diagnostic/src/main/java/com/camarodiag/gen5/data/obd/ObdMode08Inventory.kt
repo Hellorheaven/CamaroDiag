@@ -180,7 +180,62 @@ object ObdMode08Definition {
      */
     fun projectDpfByResponder(inventory: ObdMode08Inventory?, reads: List<ObdMode01Read>,
         supportedByResponder: Map<String,Set<Int>>, physicalResponder: String?,
-        physicallyAdvertised: Set<Int> = emptySet()): Map<String,DpfAssessment> {
+        physicallyAdvertised: Set<Int> = emptySet()): Map<String,DpfAssessment> =
+        projectMode08Evidence(inventory,reads,supportedByResponder,physicalResponder,
+            physicallyAdvertised,dpfEvidencePids).mapValues { assessDpf(it.value) }
+
+    /** Evidence for the documented TID 03 name, not a standardized wire
+     * contract or a verification that a repair/reinitialization succeeded. */
+    data class InducementAssessment(val support:String,
+        val states:List<ObdJ1979Status.State>,
+        val measurements:List<ObdJ1979MultiSignal.Signal>) {
+        val activationAuthorized:Boolean get() = false
+        val reason:String get() = when(support) {
+            "ADVERTISED" -> "WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED"
+            "NOT_ADVERTISED" -> "TID_03_NOT_ADVERTISED"
+            else -> "TID_03_UNVERIFIED"
+        }
+    }
+
+    private val inducementEvidencePids = setOf(0x94,0xC6,0xC8)
+
+    fun assessInducement(observations:List<DpfObservation>):InducementAssessment {
+        fun read(mode:Int,pid:Int,width:Int):List<Int>? {
+            val row=observations.filter { it.request==listOf(mode,pid) }.singleOrNull() ?: return null
+            return row.response?.takeIf { row.accepted && it.size==width+2 &&
+                it.all { byte -> byte in 0..255 } && it.take(2)==listOf(mode+0x40,pid) }?.drop(2)
+        }
+        val bitmap=read(8,0,4)
+        val support=when {
+            bitmap==null -> "UNVERIFIED"
+            bitmap[0] and 0x20 != 0 -> "ADVERTISED"
+            else -> "NOT_ADVERTISED"
+        }
+        val states=inducementEvidencePids.flatMap { pid ->
+            val width=ObdJ1979Status.width(pid) ?: return@flatMap emptyList()
+            val data=read(1,pid,width) ?: return@flatMap emptyList()
+            ObdJ1979Status.decodeData(pid,data).orEmpty()
+        }
+        val measurements=inducementEvidencePids.flatMap { pid ->
+            val width=ObdJ1979MultiSignal.width(pid) ?: return@flatMap emptyList()
+            val data=read(1,pid,width) ?: return@flatMap emptyList()
+            ObdJ1979MultiSignal.decodeData(pid,data).orEmpty()
+        }
+        return InducementAssessment(support,states,measurements)
+    }
+
+    fun projectInducementByResponder(inventory:ObdMode08Inventory?,reads:List<ObdMode01Read>,
+        supportedByResponder:Map<String,Set<Int>>,physicalResponder:String?,
+        physicallyAdvertised:Set<Int> = emptySet()):Map<String,InducementAssessment> =
+        projectMode08Evidence(inventory,reads,supportedByResponder,physicalResponder,
+            physicallyAdvertised,inducementEvidencePids).mapValues { assessInducement(it.value) }
+            .filter { (source,assessment) -> assessment.support=="ADVERTISED" ||
+                3 in inventory?.supportedTestsByResponder?.get(source).orEmpty() ||
+                (source==physicalResponder && 3 in inventory?.supportedTests.orEmpty()) }
+
+    private fun projectMode08Evidence(inventory:ObdMode08Inventory?, reads:List<ObdMode01Read>,
+        supportedByResponder:Map<String,Set<Int>>, physicalResponder:String?,
+        physicallyAdvertised:Set<Int>, evidencePids:Set<Int>):Map<String,List<DpfObservation>> {
         val mode = inventory ?: return emptyMap()
         if (mode.physicalResponder != null && mode.physicalResponder != physicalResponder)
             return emptyMap()
@@ -199,7 +254,7 @@ object ObdMode08Definition {
             }
             for (read in reads) {
                 val pid = read.pid
-                if(pid !in dpfEvidencePids)continue
+                if(pid !in evidencePids)continue
                 val advertised = if(supportedByResponder.isNotEmpty())
                     pid in supportedByResponder[source].orEmpty()
                 else source == physicalResponder && pid in physicallyAdvertised
@@ -216,7 +271,7 @@ object ObdMode08Definition {
                     scan != null && scan.bytes == raw.drop(2) && scan.eligibleForDecode && scan.wireRecordCount == 1
                 evidence += DpfObservation(listOf(1,pid),raw,accepted)
             }
-            assessDpf(evidence)
+            evidence.toList()
         }
     }
 
