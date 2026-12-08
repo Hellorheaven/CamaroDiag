@@ -134,7 +134,9 @@ CampaignReview parse_campaign(std::string_view input){
     CampaignReview result{};
     result.root=cd::json::parse(input,64u*1024u);
     const auto& root=result.root;
-    require(root.at("schema").string()=="camarodiag-j1979-mode09-campaign-can-v1"&&
+    const auto& schema=root.at("schema").string();
+    const bool v2=schema=="camarodiag-j1979-mode09-campaign-can-v2";
+    require((v2||schema=="camarodiag-j1979-mode09-campaign-can-v1")&&
         root.at("result").string()=="OBSERVED_IMPLEMENTED_INFO_TYPES","Mode 09 campaign schema");
     auto support=root.object();
     for(auto key:{"observed_count","observations","unimplemented_info_types"})support.erase(key);
@@ -146,12 +148,14 @@ CampaignReview parse_campaign(std::string_view input){
         "Invalid Mode 09 campaign availability");
     const auto& rows=root.at("observations").array();
     const auto& unimplemented=root.at("unimplemented_info_types").array();
-    require(rows.size()<=8&&root.at("observed_count").unsigned_integer()==rows.size(),
+    require(!v2||std::any_of(inventory.supported.begin(),inventory.supported.end(),
+        [](auto type){return implemented_read_type(type)&&!implemented_data_type(type);}),"v2 campaign requires additional advertised types");
+    require(rows.size()<=(v2?11u:8u)&&root.at("observed_count").unsigned_integer()==rows.size(),
         "Mode 09 campaign count invalid");
     std::size_t index=0,unknown=0;
     for(auto type:inventory.supported){
         if(type%32==0)continue;
-        if(!implemented_data_type(type)){
+        if(!(v2?implemented_read_type(type):implemented_data_type(type))){
             require(unknown<unimplemented.size()&&unimplemented[unknown++].unsigned_integer()==type,
                 "Missing or reordered unimplemented Mode 09 type");
             continue;
@@ -233,7 +237,7 @@ int extract_data_campaign_cli(int argc,char** argv) noexcept{
     try{
         std::string_view raw(argv[3]);unsigned type{};
         const auto [end,error]=std::from_chars(raw.data(),raw.data()+raw.size(),type,16);
-        require(raw.size()==2&&end==raw.data()+raw.size()&&error==std::errc{}&&implemented_data_type(type),
+        require(raw.size()==2&&end==raw.data()+raw.size()&&error==std::errc{}&&implemented_read_type(type),
             "Expected implemented Mode 09 InfoType");
         cd::evidenceio::Snapshot original{},again{};
         require(cd::evidenceio::read_snapshot(argv[2],64u*1024u,original),"Invalid source");

@@ -150,7 +150,9 @@ internal static class ObdJ1979Mode09PhysicalDataReview
             using var document=JsonDocument.Parse(bytes.ToArray(),new JsonDocumentOptions{MaxDepth=16});
             var root=document.RootElement;
             ObdJ1979Mode09EvidenceReview.ValidateIntegerEvidence(root);
-            if(root.GetProperty("schema").GetString()!=ObdJ1979Mode09PhysicalData.CampaignSchema||
+            var schema=root.GetProperty("schema").GetString();
+            bool v2=schema==ObdJ1979Mode09PhysicalData.CampaignSchemaV2;
+            if((!v2&&schema!=ObdJ1979Mode09PhysicalData.CampaignSchema)||
                 root.GetProperty("result").GetString()!="OBSERVED_IMPLEMENTED_INFO_TYPES")throw Invalid("campaign schema");
             var inventory=JsonNode.Parse(bytes)!.AsObject();
             foreach(var key in new[]{"observed_count","observations","unimplemented_info_types"})inventory.Remove(key);
@@ -160,8 +162,11 @@ internal static class ObdJ1979Mode09PhysicalDataReview
             _=ObdJ1979Mode09EvidenceReview.Review(supportBytes);
             using var support=JsonDocument.Parse(supportBytes);
             var all=support.RootElement.GetProperty("supported_info_types").EnumerateArray().Select(x=>x.GetInt32()).Where(x=>x%32!=0).ToArray();
-            var targets=all.Where(ObdJ1979Mode09PhysicalData.Implemented).ToArray();
-            var unknown=all.Where(x=>!ObdJ1979Mode09PhysicalData.Implemented(x)).ToArray();
+            bool Included(int type)=>v2?ObdJ1979Mode09PhysicalData.ImplementedRead(type):ObdJ1979Mode09PhysicalData.Implemented(type);
+            if(v2&&!all.Any(x=>ObdJ1979Mode09PhysicalData.ImplementedRead(x)&&!ObdJ1979Mode09PhysicalData.Implemented(x)))
+                throw Invalid("v2 campaign requires additional advertised types");
+            var targets=all.Where(Included).ToArray();
+            var unknown=all.Where(x=>!Included(x)).ToArray();
             var rows=root.GetProperty("observations");
             if(rows.GetArrayLength()!=targets.Length||root.GetProperty("observed_count").GetInt32()!=targets.Length||
                 !root.GetProperty("unimplemented_info_types").EnumerateArray().Select(x=>x.GetInt32()).SequenceEqual(unknown))
@@ -202,7 +207,7 @@ internal static class ObdJ1979Mode09PhysicalDataReview
     }
     internal static byte[] ExtractCampaignType(ReadOnlySpan<byte> bytes,byte type)
     {
-        if(!ObdJ1979Mode09PhysicalData.Implemented(type))throw Invalid("unsupported InfoType");
+        if(!ObdJ1979Mode09PhysicalData.ImplementedRead(type))throw Invalid("unsupported InfoType");
         var replay=ReplayCampaign(bytes);
         if(!replay.Types.Contains(type))throw Invalid("InfoType absent from complete campaign");
         var row=replay.Root.GetProperty("observations").EnumerateArray().Single(x=>x.GetProperty("info_type").GetByte()==type);
@@ -215,7 +220,7 @@ internal static class ObdJ1979Mode09PhysicalDataReview
         if(bytes.Length is <2 or >64*1024)throw Invalid("source size");
         try{
             using var doc=JsonDocument.Parse(bytes,new JsonDocumentOptions{MaxDepth=16});
-            return doc.RootElement.GetProperty("schema").GetString()==ObdJ1979Mode09PhysicalData.CampaignSchema
+            return doc.RootElement.GetProperty("schema").GetString() is ObdJ1979Mode09PhysicalData.CampaignSchema or ObdJ1979Mode09PhysicalData.CampaignSchemaV2
                 ?ReviewCampaign(bytes):Review(bytes);
         }catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException)
         {throw new InvalidDataException("Invalid Mode 09 source schema",e);}

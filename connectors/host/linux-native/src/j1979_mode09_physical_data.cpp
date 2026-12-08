@@ -49,7 +49,7 @@ DataCampaign acquire(Exchange exchange,std::function<bool()> current,
             !=result.availability.supported.end(),"Selected InfoType not advertised");
         targets.push_back(selected);
     }else for(auto type:result.availability.supported)
-        if(implemented_data_type(type))targets.push_back(type);
+        if(implemented_read_type(type))targets.push_back(type);
     for(auto type:targets){
         require(current(),"Mode 09 context revoked");
         const auto before=anchored();
@@ -132,7 +132,7 @@ std::string encode_campaign(const DataCampaign& campaign,std::string availabilit
     std::size_t index=0;
     for(auto type:campaign.availability.supported){
         if(type%32==0)continue;
-        if(!implemented_data_type(type)){unimplemented.push_back(integer(type));continue;}
+        if(!implemented_read_type(type)){unimplemented.push_back(integer(type));continue;}
         require(index<campaign.observations.size()&&campaign.observations[index].info_type==type,
             "Missing or reordered implemented Mode 09 InfoType");
         const auto decoded=cd::json::parse(data_report(campaign.observations[index++]),64u*1024u);
@@ -140,7 +140,9 @@ std::string encode_campaign(const DataCampaign& campaign,std::string availabilit
             {"response_hex",decoded.at("response_hex")},{"values",decoded.at("values")}}});
     }
     require(index==campaign.observations.size(),"Extra Mode 09 InfoType");
-    root["schema"]=text("camarodiag-j1979-mode09-campaign-can-v1");
+    const bool v2=std::any_of(campaign.availability.supported.begin(),campaign.availability.supported.end(),
+        [](auto type){return implemented_read_type(type)&&!implemented_data_type(type);});
+    root["schema"]=text(v2?"camarodiag-j1979-mode09-campaign-can-v2":"camarodiag-j1979-mode09-campaign-can-v1");
     root["result"]=text("OBSERVED_IMPLEMENTED_INFO_TYPES");
     root["observed_count"]=integer(rows.size());
     root["observations"]=V{std::move(rows)};

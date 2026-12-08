@@ -24,8 +24,11 @@ internal object J1979Mode09DataEvidenceExport {
         return try {
             val replay = J1979Mode09PortableReview.review(support.toString().toByteArray(Charsets.UTF_8))
             val types = replay.supportedInfoTypes.filter { it % 32 != 0 }
-            val implemented = types.filter { it in J1979Mode09CampaignPortableReview.IMPLEMENTED }
-            val unknown = types.filterNot { it in J1979Mode09CampaignPortableReview.IMPLEMENTED }
+            val legacy = J1979Mode09CampaignPortableReview.IMPLEMENTED
+            val catalogue = J1979Mode09CampaignPortableReview.IMPLEMENTED_V2
+            val v2 = types.any { it in catalogue && it !in legacy }
+            val implemented = types.filter { it in catalogue }
+            val unknown = types.filterNot { it in catalogue }
             val observations = JSONArray()
             for (type in implemented) {
                 val selected = encode(report, ecu, adapter, type) ?: return null
@@ -36,7 +39,8 @@ internal object J1979Mode09DataEvidenceExport {
                     .put("values", selected.get("values")))
             }
             val candidate = JSONObject(support.toString())
-                .put("schema", J1979Mode09CampaignPortableReview.SOURCE_SCHEMA)
+                .put("schema", if(v2) J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V2
+                    else J1979Mode09CampaignPortableReview.SOURCE_SCHEMA)
                 .put("result", "OBSERVED_IMPLEMENTED_INFO_TYPES")
                 .put("observed_count", implemented.size)
                 .put("observations", observations)
@@ -58,7 +62,7 @@ internal object J1979Mode09DataEvidenceExport {
         adapter: String,
         infoType: Int
     ): JSONObject? {
-        if (infoType !in (J1979Mode09CampaignPortableReview.IMPLEMENTED + setOf(0x10,0x11,0x12))) return null
+        if (infoType !in J1979Mode09CampaignPortableReview.IMPLEMENTED_V2) return null
         val support = J1979Mode09CanEvidenceExport.encode(report, ecu, adapter)
             ?: return null
         val supportReplay = try {

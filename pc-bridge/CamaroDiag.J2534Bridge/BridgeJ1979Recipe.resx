@@ -341,4 +341,7 @@
   <data name="DpfCompareSecond" xml:space="preserve"><value>Select second Windows, Linux or pinned Android CAN scan report</value></data>
   <data name="DpfCompareSave" xml:space="preserve"><value>Save the comparison with both source SHA-256 hashes?</value></data>
   <data name="DpfCompareFileFailed" xml:space="preserve"><value>Saved DPF scan comparison failed. Complete compatible CAN reports with matching VIN are required.</value></data>
+  <data name="Mode09DataType10" xml:space="preserve"><value>10 OBD protocol code</value></data>
+  <data name="Mode09DataType11" xml:space="preserve"><value>11 GTR revision</value></data>
+  <data name="Mode09DataType12" xml:space="preserve"><value>12 Fueled engine ignition cycles</value></data>
 </root>

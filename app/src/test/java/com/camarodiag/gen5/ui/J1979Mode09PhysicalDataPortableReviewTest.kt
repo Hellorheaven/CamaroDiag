@@ -198,6 +198,28 @@ class J1979Mode09PhysicalDataPortableReviewTest {
         } catch (_: IllegalArgumentException) {}
     }
 
+    @Test fun extendedCampaignReplaysOnlyWithItsDeclaredCatalogueRevision() {
+        val old=campaign().put("supported_info_types",JSONArray(listOf(1,2,6,16,17,18)))
+        old.getJSONArray("exchanges").getJSONObject(0).put("response_hex","4900C401C000")
+        old.put("unimplemented_info_types",JSONArray(listOf(1,16,17,18)))
+        assertEquals(listOf(2,6),J1979Mode09CampaignPortableReview.review(old.toString().toByteArray()).observedInfoTypes)
+        val newer=JSONObject(old.toString()).put("schema",J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V2)
+            .put("observed_count",5).put("unimplemented_info_types",JSONArray(listOf(1)))
+        for((type,reply,value) in listOf(
+            Triple(16,"49100102","2"),Triple(17,"4911014754525F3030312E303032","GTR_001.002"),
+            Triple(18,"4912010956","2390"))){
+            newer.getJSONArray("observations").put(JSONObject().put("info_type",type)
+                .put("request_hex","09%02X".format(type)).put("response_hex",reply)
+                .put("values",JSONArray(listOf(value))))
+        }
+        val bytes=newer.toString().toByteArray()
+        assertEquals(listOf(2,6,16,17,18),J1979Mode09CampaignPortableReview.review(bytes).observedInfoTypes)
+        assertEquals(listOf("2390"),J1979Mode09PhysicalDataPortableReview.review(
+            J1979Mode09CampaignPortableReview.extract(bytes,18).toByteArray()).values)
+        rejectCampaign(JSONObject(newer.toString()).put("schema",J1979Mode09CampaignPortableReview.SOURCE_SCHEMA))
+        rejectCampaign(JSONObject(old.toString()).put("schema",J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V2))
+    }
+
     @Test fun completeCampaignReplayAndExtraction() {
         val source=campaign()
         val bytes=source.toString().toByteArray()

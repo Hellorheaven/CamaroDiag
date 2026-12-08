@@ -16,6 +16,7 @@ internal static class ObdJ1979Mode09PhysicalData
     internal const string Command = "--j1979-mode09-read";
     internal const string CampaignCommand="--j1979-mode09-campaign";
     internal const string CampaignSchema="camarodiag-j1979-mode09-campaign-can-v1";
+    internal const string CampaignSchemaV2="camarodiag-j1979-mode09-campaign-can-v2";
     // The v1 campaign catalogue is frozen for independent replay.
     internal static bool Implemented(int type)=>type is 2 or 4 or 6 or 8 or 10 or 11 or 13 or 15;
     internal static bool ImplementedRead(int type)=>Implemented(type)||type is 0x10 or 0x11 or 0x12;
@@ -105,7 +106,7 @@ internal static class ObdJ1979Mode09PhysicalData
         if(selected.HasValue&&!available.SupportedInfoTypes.Contains(selected.Value))
             throw new InvalidDataException("Selected ECU did not advertise this Mode 09 InfoType.");
         var targets=selected.HasValue?new[]{selected.Value}:
-            available.SupportedInfoTypes.Where(x=>Implemented(x)).ToArray();
+            available.SupportedInfoTypes.Where(x=>ImplementedRead(x)).ToArray();
         var observations=new List<ObdJ1979Mode09DataCli.Inspection>(targets.Length);
         foreach(var type in targets)
         {
@@ -143,7 +144,7 @@ internal static class ObdJ1979Mode09PhysicalData
         foreach(var type in capture.Availability.SupportedInfoTypes)
         {
             if(type%32==0)continue;
-            if(!Implemented(type)){unknown.Add((int)type);continue;}
+            if(!ImplementedRead(type)){unknown.Add((int)type);continue;}
             if(index>=capture.Observations.Count)throw new InvalidDataException("Missing Mode 09 type.");
             var row=capture.Observations[index++];
             var decoded=ObdJ1979Mode09DataCli.Decode(row.RequestHex,row.ResponseHex);
@@ -154,7 +155,8 @@ internal static class ObdJ1979Mode09PhysicalData
                 ["response_hex"]=row.ResponseHex,["values"]=JsonSerializer.SerializeToNode(decoded.Values)});
         }
         if(index!=capture.Observations.Count)throw new InvalidDataException("Extra Mode 09 observation.");
-        root["schema"]=CampaignSchema;root["result"]="OBSERVED_IMPLEMENTED_INFO_TYPES";
+        root["schema"]=capture.Availability.SupportedInfoTypes.Any(x=>ImplementedRead(x)&&!Implemented(x))?CampaignSchemaV2:CampaignSchema;
+        root["result"]="OBSERVED_IMPLEMENTED_INFO_TYPES";
         root["observed_count"]=rows.Count;root["observations"]=rows;root["unimplemented_info_types"]=unknown;
         var bytes=JsonSerializer.SerializeToUtf8Bytes(root);
         if(bytes.Length>64*1024)throw new InvalidDataException("Mode 09 campaign size limit.");

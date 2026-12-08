@@ -102,6 +102,20 @@ int main(){
     assert(replay_data_campaign(campaignJson,campaignProof));
     assert(campaignProof.find("\"observed_info_types\":[2,6]")!=std::string::npos);
     assert(campaignProof.find("\"unimplemented_info_types\":[1]")!=std::string::npos);
+    // Identical support bytes can be interpreted under either historical
+    // v1 coverage or v2 coverage, but not with the wrong observation partition.
+    Page extraPage{};assert(decode("0900","49000001C000",extraPage));
+    Capture extraInventory{{extraPage},{0x10,0x11,0x12}};
+    DataRecord protocol{},gtr{},cycles{};
+    assert(decode_data("0910","49100102",protocol));
+    assert(decode_data("0911","4911014754525F3030312E303032",gtr));
+    assert(decode_data("0912","4912010956",cycles));
+    const auto extended=socket_data_campaign_report({extraInventory,{protocol,gtr,cycles}},0x7e0,0x7e8,500000,"can0");
+    assert(extended.find("campaign-can-v2")!=std::string::npos);
+    assert(replay_data_campaign(extended,campaignProof));
+    assert(campaignProof.find("\"observed_info_types\":[16,17,18]")!=std::string::npos);
+    assert(replay_physical_data(extract_data_campaign(extended,0x12),review)&&review.info_type==0x12);
+    assert(!replay_data_campaign(mutate(extended,"campaign-can-v2","campaign-can-v1"),campaignProof));
     const auto selected=extract_data_campaign(campaignJson,6);
     assert(replay_physical_data(selected,review)&&review.info_type==6);
     const auto altered=mutate(campaignJson,"\"observed_count\":2","\"observed_count\":1");

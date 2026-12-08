@@ -50,7 +50,7 @@ int main(){
     try{(void)socket_data_report(wrong,0x7e0,0x7e8,500000,"can0");}
     catch(const std::invalid_argument&){failed=true;}
     assert(failed);
-    // New types are available individually, without changing the historical v1 campaign set.
+    // New types are available individually; complete new campaigns use v2 when needed.
     for(const std::uint8_t type:{0x10,0x11,0x12}){
         sends=0;tick=100;
         auto read_new=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned)->int{

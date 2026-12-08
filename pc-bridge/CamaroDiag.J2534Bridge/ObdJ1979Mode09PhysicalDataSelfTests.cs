@@ -83,12 +83,12 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             try{action();}catch(T){rejected=true;}
             Check(rejected,reason);
         }
-        var expectedTypes=new byte[]{0x02,0x04,0x06,0x08,0x0A,0x0B,0x0D,0x0F};
+        var expectedTypes=new byte[]{0x02,0x04,0x06,0x08,0x0A,0x0B,0x0D,0x0F,0x10,0x11,0x12};
         for(var index=0;index<expectedTypes.Length;index++)
             Check(BridgeDesktopForm.Mode09InfoTypeFromIndex(index)==expectedTypes[index],
-                "all eight displayed Mode 09 data types are operable in the GUI.");
+                "all eleven displayed Mode 09 data types are operable in the GUI.");
         Check(BridgeDesktopForm.Mode09InfoTypeFromIndex(-1) is null &&
-            BridgeDesktopForm.Mode09InfoTypeFromIndex(8) is null,
+            BridgeDesktopForm.Mode09InfoTypeFromIndex(expectedTypes.Length) is null,
             "invalid Mode 09 GUI selections never trigger an ECU request.");
         var resources = new System.Resources.ResourceManager(
             "CamaroDiag.J2534Bridge.BridgeJ1979Recipe",
@@ -98,7 +98,7 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             "Mode09DataSaved", "Mode09DataType02", "Mode09DataType04",
             "Mode09DataType06", "Mode09DataType08",
             "Mode09DataType0A", "Mode09DataType0B",
-            "Mode09DataType0D", "Mode09DataType0F"})
+            "Mode09DataType0D", "Mode09DataType0F", "Mode09DataType10", "Mode09DataType11", "Mode09DataType12"})
         {
             Check(!string.IsNullOrWhiteSpace(resources.GetString(key,
                 System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))) &&
@@ -113,7 +113,7 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             "--info-type","06","--output-json","new.json"
         };
         foreach (var advertisedType in new[]
-            {"02","04","06","08","0A","0B","0D","0F"})
+            {"02","04","06","08","0A","0B","0D","0F","10","11","12"})
         {
             var candidate=ObdJ1979Mode09PhysicalData.Parse(
                 cli.Select(value=>value=="06"?advertisedType:value).ToArray());
