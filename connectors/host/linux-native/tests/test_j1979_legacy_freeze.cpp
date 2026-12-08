@@ -278,7 +278,10 @@ void strict_frozen_width_revision(){
             Sim sim(p,t);Elm elm(sim,p,true,[]{return true;});elm.configure();
             std::uint64_t clock=100;
             const auto actual=acquire_freeze(elm,0x10,strict,[&]{return clock++;},[]{return true;});
-            assert(freeze_report(actual)==freeze_report(checked));
+            assert(actual.completed&&actual.identity_rechecked&&sim.index==t.size());
+            assert(actual.all_frames_stable==checked.all_frames_stable);
+            const auto sealed=encode_freeze_capture({p,0x10,strict,actual.trace});
+            assert(freeze_report(actual)==freeze_report(inspect_freeze_capture(sealed,p,0x10,VIN)));
         }
     }
 }

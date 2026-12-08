@@ -94,12 +94,20 @@ void scan(){
     check_complete(load(path),encode_scan_capture(scope),JournalKind::scan,1,44);
 }
 void freeze(){
-    Temporary t;const auto path=t.file("freeze.lj");
-    FreezeCapture scope{protocol,source,{vin,{0},{12},60000},{}};
-    const FreezeExchange row{"0100","",FreezeOutcome::cancelled,0,false};
-    {CaptureJournal writer(path.c_str(),scope);writer.append(row);writer.finish();}
-    scope.trace.push_back(row);
-    check_complete(load(path),encode_freeze_capture(scope),JournalKind::freeze,1,116);
+    Temporary t;
+    for(bool strict:{false,true}){
+        const auto path=t.file(strict?"freeze-v2.lj":"freeze-v1.lj");
+        FreezeCapture scope{protocol,source,{vin,{0},{12},60000,strict},{}};
+        const FreezeExchange row{"0100","",FreezeOutcome::cancelled,0,false};
+        {CaptureJournal writer(path.c_str(),scope);writer.append(row);writer.finish();}
+        scope.trace.push_back(row);
+        const auto capture=encode_freeze_capture(scope);
+        check_complete(load(path),capture,JournalKind::freeze,1,116);
+        assert(decode_freeze_capture(capture).plan.strict_frozen_widths==strict);
+        auto alternate=scope;alternate.plan.strict_frozen_widths=!strict;
+        assert(!verify_journal_capture(load(path),encode_freeze_capture(alternate),
+            protocol,source,vin).at("consistent").boolean());
+    }
 }
 void live(){
     Temporary t;const auto path=t.file("live.lj");
