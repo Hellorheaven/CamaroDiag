@@ -28,6 +28,16 @@ class ObdJ1979ExtendedVehicleInfoTest {
         assertNull(ObdJ1979ExtendedVehicleInfo.can(8,can(8,words).dropLast(1)))
         assertNull(ObdJ1979ExtendedVehicleInfo.can(8,can(11,words)))
     }
+    @Test fun sourceCannotDecodeContradictoryOrMalformedCounterVectors() {
+        val first = can(8,List(16){it})
+        val other = can(8,List(16){it+1})
+        assertEquals(ObdJ1979ExtendedVehicleInfo.can(8,first),
+            ObdJ1979ExtendedVehicleInfo.canFromSource(8,listOf(first,first)))
+        assertNull(ObdJ1979ExtendedVehicleInfo.canFromSource(8,listOf(first,other)))
+        assertNull(ObdJ1979ExtendedVehicleInfo.canFromSource(8,listOf(first,first.dropLast(1))))
+        assertNull(ObdJ1979ExtendedVehicleInfo.canFromSource(8,emptyList()))
+    }
+
     @Test fun nativeRawDoesNotPromoteStatusOrAcceptMismatchedPayload() {
         val hex=can(11,List(18){it}).joinToString("") { "%02X".format(it) }
         val decoded=ObdJ1979ExtendedVehicleInfo.tryRaw("090B",hex,"RAW")

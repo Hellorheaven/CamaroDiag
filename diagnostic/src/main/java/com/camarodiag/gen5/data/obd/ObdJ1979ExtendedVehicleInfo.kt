@@ -60,6 +60,12 @@ object ObdJ1979ExtendedVehicleInfo {
             else -> null
         }
     }
+    /** One extended record per physical source and InfoType. Identical
+     * repeated PDUs add no data; contradictory or malformed PDUs must not
+     * supply a decoded counter vector or identifier for that source. */
+    fun canFromSource(type: Int, records: List<List<Int>>): Result? =
+        records.distinct().singleOrNull()?.let { can(type, it) }
+
     /** Historical CJ/1 RAW status remains unchanged. Derive only from a
      * correlated, bounded response, not from a producer's interpreted fields. */
     fun tryRaw(requestHex:String,responseHex:String?,status:String):Result? {

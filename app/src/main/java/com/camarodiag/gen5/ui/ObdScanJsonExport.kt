@@ -173,9 +173,9 @@ internal object ObdScanJsonExport {
                     })
                     .put("extendedRecordsByResponder", JSONObject().apply {
                         read.recordsByResponder.toSortedMap().forEach { (address, pdus) ->
-                            put(address, JSONArray(pdus.mapNotNull {
-                                ObdJ1979ExtendedVehicleInfo.can(read.infoType, it)
-                            }.map(J1979ExtendedVehicleInfoJson::encode)))
+                            put(address, JSONArray(listOfNotNull(
+                                ObdJ1979ExtendedVehicleInfo.canFromSource(read.infoType, pdus)
+                            ).map(J1979ExtendedVehicleInfoJson::encode)))
                         }
                     })
             }))

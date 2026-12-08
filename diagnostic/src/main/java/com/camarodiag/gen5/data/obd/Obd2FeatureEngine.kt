@@ -1877,9 +1877,11 @@ class Obd2FeatureEngine(
                     ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) -> emptyList()
                     else -> mode09Records(response, type).filter { it.size > 2 && it[0] == 0x49 && it[1] == type }
                 }
-                val extended = if (!legacy && type in ObdJ1979ExtendedVehicleInfo.extendedTypes)
-                    records.mapNotNull { ObdJ1979ExtendedVehicleInfo.can(type,it) }
-                else emptyList() // Anonymous legacy fragments must never be merged.
+                val extended = if (!legacy && type in ObdJ1979ExtendedVehicleInfo.extendedTypes) {
+                    if (physicalResponder != null || addressedInventory == true)
+                        addressedRecords.values.mapNotNull { ObdJ1979ExtendedVehicleInfo.canFromSource(type,it) }
+                    else records.mapNotNull { ObdJ1979ExtendedVehicleInfo.can(type,it) }
+                } else emptyList() // Anonymous legacy fragments must never be merged.
                 val missing = expectedSources - addressedRecords.keys
                 val unexpected = groups.orEmpty().keys - expectedSources
                 // A correctly shaped but unknown InfoType is retained as RAW.
@@ -1887,7 +1889,7 @@ class Obd2FeatureEngine(
                 // complete response even if its service/type envelope is valid.
                 val invalidKnownSources = addressedRecords.filterValues { pdus ->
                     type in ObdJ1979ExtendedVehicleInfo.extendedTypes &&
-                        pdus.any { ObdJ1979ExtendedVehicleInfo.can(type,it) == null }
+                        ObdJ1979ExtendedVehicleInfo.canFromSource(type,pdus) == null
                 }.keys
                 val addressedRead = physicalResponder != null || addressedInventory == true
                 val responseComplete = if (addressedRead)
