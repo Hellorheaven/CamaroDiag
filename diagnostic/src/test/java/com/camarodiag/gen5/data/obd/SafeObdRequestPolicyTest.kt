@@ -576,6 +576,36 @@ class SafeObdRequestPolicyTest {
     }
 
     @Test
+    fun mode09ConsoleRequiresAgreementOfAllUnscopedPhysicalVins() {
+        val request=requireNotNull(SafeObdRequestPolicy.parse("0902"))
+        val vin="1G1FA1RXXR0123456"
+        val different="1G1FA1RXXR0123457"
+        fun bytes(value:String)=listOf(0x49,2,1)+value.map(Char::code)
+        fun hex(data:List<Int>)=data.joinToString(" ") { "%02X".format(it) }
+        fun direct(address:String,value:String)=listOf(address+" "+hex(bytes(value)))
+        fun segmented(address:String,value:String):List<String>{
+            val data=bytes(value)
+            return (listOf(listOf(0x10,data.size)+data.take(6))+
+                data.drop(6).chunked(7).mapIndexed { i,part -> listOf(0x21+i)+part })
+                .map { address+" "+hex(it) }
+        }
+        for (make in listOf(::direct,::segmented)) {
+            for ((a,b) in listOf("7E8" to "7EB","18DAF110" to "18DAF111")) {
+                val first=make(a,vin)
+                val same=make(b,vin)
+                val other=make(b,different)
+                val broken=if(same.size>1)same.dropLast(1) else listOf(same.single().dropLast(3))
+                assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request,(first+same).joinToString("\n")))
+                for (peer in listOf(other,broken)) {
+                    val raw=(first+peer).joinToString("\n")
+                    assertFalse(SafeObdRequestPolicy.hasPositiveResponse(request,raw))
+                    assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request,raw,a))
+                }
+            }
+        }
+    }
+
+    @Test
     fun mode09ConsoleValidatesEveryAnonymousRecordAndVinAgreement() {
         val cvn=requireNotNull(SafeObdRequestPolicy.parse("0906"))
         val a="49060101020304"

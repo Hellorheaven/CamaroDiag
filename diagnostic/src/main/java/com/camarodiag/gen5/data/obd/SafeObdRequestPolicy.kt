@@ -167,17 +167,24 @@ object SafeObdRequestPolicy {
             val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return false
             val scoped = if (expectedResponder == null) groups else
                 groups.filterKeys { it.equals(expectedResponder,ignoreCase = true) }
-            return scoped.values.any { rows ->
-                !rows.isNullOrEmpty() &&
-                    (request.service != 9 || rows.map { it.bytes }.distinct().size == 1) &&
-                    rows.all { row ->
-                    row.bytes.firstOrNull() == request.service + 0x40 &&
-                        row.bytes.getOrNull(1) == request.parameter &&
-                        hasPositiveResponse(request,row.bytes.joinToString("") {
-                            "%02X".format(java.util.Locale.ROOT,it)
-                        })
+            val valid = scoped.values.map { rows ->
+                rows?.takeIf { it.isNotEmpty() &&
+                    (request.service != 9 || it.map { row -> row.bytes }.distinct().size == 1) &&
+                    it.all { row ->
+                        row.bytes.firstOrNull() == request.service + 0x40 &&
+                            row.bytes.getOrNull(1) == request.parameter &&
+                            hasPositiveResponse(request,row.bytes.joinToString("") {
+                                "%02X".format(java.util.Locale.ROOT,it)
+                            })
+                    }
                 }
             }
+            // An unscoped VIN identifies one vehicle only if every
+            // responding ECU supplies the same independently complete VIN.
+            if (request.service == 9 && request.parameter == 2)
+                return valid.isNotEmpty() && valid.none { it == null } &&
+                    valid.filterNotNull().flatten().map { it.bytes }.distinct().size == 1
+            return valid.any { it != null }
         }
         if (request.service in setOf(0x01,0x09) && ':' in response) {
             if (expectedResponder != null) return false
@@ -244,8 +251,13 @@ object SafeObdRequestPolicy {
                     val valid = hasPositiveResponse(request,line,expectedResponder=address)
                     groups.getOrPut(address){mutableListOf()}.add(bytes.takeIf { valid })
                 }
-                return groups.values.any { records -> records.none { it==null } &&
-                    records.distinct().size==1 }
+                val valid = groups.values.map { records ->
+                    records.distinct().singleOrNull()?.takeIf { records.none { row -> row == null } }
+                }
+                if(request.parameter==2)
+                    return valid.isNotEmpty() && valid.none { it==null } &&
+                        valid.distinct().size==1
+                return valid.any { it!=null }
             }
         }
         val expected = when (request.service) {
