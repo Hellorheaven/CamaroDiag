@@ -347,10 +347,12 @@ internal object J1979FreezeCampaign {
                     require(maximum in 1..20000)
                     currentCoroutineContext().ensureActive()
                     guard()
-                    val remaining = plan.budgetMs - elapsed()
+                    val sentAt = elapsed()
+                    val remaining = plan.budgetMs - sentAt
                     if (remaining <= 0) observed("BUDGET") else {
+                        val timeout = minOf(maximum,remaining)
                         attempted = true
-                        val reply = exchange(request,minOf(maximum,remaining))
+                        val reply = exchange(request,timeout)
                         // An adapter can complete after the selected ECU or
                         // owner generation changed. Never accept those bytes.
                         guard()
@@ -369,10 +371,12 @@ internal object J1979FreezeCampaign {
                             totalRaw+=chars
                             raw=reply.raw
                             val response=reply.payload
+                            val receivedAt=elapsed()
                             when {
                                 response?.isEmpty()==true -> observed("TRANSPORT_ERROR")
                                 response==null -> observed("TIMEOUT")
-                                elapsed() >= plan.budgetMs -> observed("LATE_RESPONSE",response)
+                                receivedAt >= plan.budgetMs || receivedAt-sentAt >= timeout ->
+                                    observed("LATE_RESPONSE",response)
                                 else -> observed("RECEIVED",response)
                             }
                         }
@@ -380,7 +384,13 @@ internal object J1979FreezeCampaign {
                 }
             } catch (error: AdapterReplyError) {
                 val active=stillCurrent()
-                raw=if(active)error.raw.take(MAX_RAW) else null
+                // A truncated transcript is not evidence of a complete adapter reply.
+                // Apply the same retention bounds to malformed and successful replies.
+                raw=if(attempted&&active&&error.raw.length<=MAX_RAW&&
+                    error.raw.length<=MAX_TOTAL_RAW-totalRaw){
+                    totalRaw+=error.raw.length
+                    error.raw
+                }else null
                 observed(if(attempted&&active) "TRANSPORT_ERROR" else "CONTEXT_CHANGED")
             } catch (_: CancellationException) { observed("CANCELLED") }
             catch (_: java.util.concurrent.TimeoutException) {
