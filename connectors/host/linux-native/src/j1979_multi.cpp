@@ -649,6 +649,9 @@ constexpr Field fields_C4[]{
     {"exhaust-particulate-control-diagnostic-time", "s", 0, 4, 1, 1, 0, -1, false, -1},
     {"exhaust-particulate-control-diagnostic-count", "count", 4, 4, 1, 1, 0, -1, false, -1}
 };
+constexpr Field fields_C7[]{
+    {"distance-since-module-reflash-or-replacement", "km", 0, 2, 1, 1, 0, -1, false, -1}
+};
 constexpr Field fields_C6[]{
     {"dpf-removal-blocked-engine-hours", "h", 2, 2, 1, 1, 0, 1, false, -1},
     {"liquid-reagent-injection-failure-engine-hours", "h", 4, 2, 1, 1, 0, 2, false, -1},
@@ -755,6 +758,7 @@ constexpr Definition definitions[]{
     {0xC3, 3, 0x3, fields_C3},
     {0xC4, 8, 0x0, fields_C4},
     {0xC6, 8, 0xF, fields_C6},
+    {0xC7, 2, 0x00, fields_C7},
     {0xC5, 5, 0x3, fields_C5},
     {0xB4, 10, 0xFF, fields_B4},
     {0xB5, 19, 0xFF, fields_B5},

@@ -109,6 +109,13 @@ object ObdJ1979Status {
             Field("particulate-inducement-level-2",1,3,3,induce),
             Field("particulate-inducement-level-3",1,5,3,induce)
         )),
+        // C8: only the three documented two-bit warning lamp fields.
+        // Preserve the complete byte as raw evidence, without interpreting the upper two bits.
+        0xC8 to Definition(1,emptyList(),listOf(
+            Field("particulate-control-warning-lamp",0,4,3,codes("OFF","ON","BLINK","NOT_USED")),
+            Field("nox-control-warning-lamp",0,2,3,codes("OFF","ON","BLINK","NOT_USED")),
+            Field("shared-nox-particulate-warning-lamp",0,0,3,codes("OFF","ON","BLINK","NOT_USED"))
+        )),
         0xAC to Definition(4,listOf(0 to 0xFC),listOf(
             Field("def-doser-a-mode",1,0,255,(1..253).associateWith { "MANUFACTURER_SPECIFIC" } +
                 mapOf(0 to "OFF",254 to "ERROR_NOT_DOSING",255 to "UNAVAILABLE"),0)

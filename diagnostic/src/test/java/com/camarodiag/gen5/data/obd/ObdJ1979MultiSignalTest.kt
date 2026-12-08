@@ -6,6 +6,24 @@ import org.junit.Test
 class ObdJ1979MultiSignalTest {
     private fun data(hex:String)=hex.chunked(2).map { it.toInt(16) }
 
+    @Test fun reflashDistanceAndWarningLampsUseTheirOwnDefinitions() {
+        for(value in listOf(0,1,32768,65535)){
+            val signal=ObdJ1979MultiSignal.decodeData(0xC7,listOf(value shr 8,value and 255))!!.single()
+            assertEquals("distance-since-module-reflash-or-replacement",signal.name)
+            assertEquals("km",signal.unit)
+            assertEquals(value.toDouble(),signal.number,0.0)
+        }
+        val codes=listOf("OFF","ON","BLINK","NOT_USED")
+        for(raw in 0..255){
+            val states=ObdJ1979Status.decodeData(0xC8,listOf(raw))!!
+            assertEquals(listOf(4,2,0).map { codes[(raw shr it) and 3] },states.map{it.code})
+            assertTrue(SafeObdRequestPolicy.acceptsMode01Data(0xC8,listOf(raw)))
+        }
+        for(n in listOf(0,1,3))assertNull(ObdJ1979MultiSignal.decodeData(0xC7,List(n){0}))
+        for(n in listOf(0,2))assertNull(ObdJ1979Status.decodeData(0xC8,List(n){0}))
+        assertTrue(SafeObdRequestPolicy.acceptsMode01Data(0xC7,listOf(255,255)))
+    }
+
     @Test fun laterHybridAndNoxDefinitionsDistinguishUnavailableFromZero() {
         val hybrid=ObdJ1979MultiSignal.decodeData(0x9A,data("0F056400FFF6"))!!
         assertEquals(listOf(400.0,-1.0),hybrid.map { it.number })

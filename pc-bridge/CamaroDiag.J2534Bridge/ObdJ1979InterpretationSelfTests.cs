@@ -48,6 +48,20 @@ internal static class ObdJ1979InterpretationSelfTests
                 "duplicate scale configuration rejected");
             Check(ObdJ1979ScalingContext.LegacyProject([..samples,config],null).Records.Count==0,"anonymous scaling omitted");
         }
+        foreach(int value in new[]{0,1,32768,65535}){
+            var distance=ObdJ1979MultiSignal.DecodeData(0xC7,[(byte)(value>>8),(byte)value])?.Single();
+            Check(distance?.Number==value,"C7 unsigned reflash distance");
+        }
+        string[] warningCodes=["OFF","ON","BLINK","NOT_USED"];
+        for(int raw=0;raw<256;raw++){
+            var states=ObdJ1979Status.DecodeData(0xC8,[(byte)raw]);
+            Check(states is not null&&states.Select(x=>x.Code).SequenceEqual(
+                new[]{4,2,0}.Select(shift=>warningCodes[(raw>>shift)&3])),"C8 independent lamp fields");
+        }
+        Check(ObdJ1979MultiSignal.DecodeData(0xC7,[0]) is null&&
+            ObdJ1979MultiSignal.DecodeData(0xC7,[0,0,0]) is null&&
+            ObdJ1979Status.DecodeData(0xC8,[]) is null&&
+            ObdJ1979Status.DecodeData(0xC8,[0,0]) is null,"C7/C8 lengths");
         // Empty counted identity replies remain structurally readable by the low-level
         // decoder but cannot be reported as a successful diagnostic observation.
         foreach (byte kind in new byte[] { 0x04, 0x06 })

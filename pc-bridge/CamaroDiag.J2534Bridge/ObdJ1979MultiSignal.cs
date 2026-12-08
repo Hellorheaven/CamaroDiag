@@ -622,6 +622,9 @@ internal static class ObdJ1979MultiSignal
             new Field("liquid-reagent-injection-failure-engine-hours", "h", 4, 2, 1, 1, 0, 2, false, null),
             new Field("particulate-control-monitoring-fault-engine-hours", "h", 6, 2, 1, 1, 0, 3, false, null),
         ]),
+        [0xC7] = new(2,0x00,[
+            new Field("distance-since-module-reflash-or-replacement", "km", 0, 2, 1, 1, 0, -1, false, null),
+        ]),
         [0xAF] = new(2,0x00,[
             new Field("commanded-fresh-air-flow", "kg/h", 0, 2, 1, 20, 0, -1, false, null),
         ]),

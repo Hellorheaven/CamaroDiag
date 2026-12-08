@@ -348,6 +348,20 @@ void correlation(){
 }
 }
 int main(){
+    assert(multi_width(0xc7)==2&&status_width(0xc8)==1);
+    numbers(0xc7,"0000",{0});numbers(0xc7,"8000",{32768});numbers(0xc7,"FFFF",{65535});
+    constexpr std::array<std::string_view,4> warning{"OFF","ON","BLINK","NOT_USED"};
+    for(unsigned raw=0;raw<256;++raw){
+        const auto row=sample(0xc8,Data{static_cast<std::uint8_t>(raw)});
+        const auto result=status_record(row.view());
+        assert(result&&result->states.size()==3&&known_shape(row.view()));
+        for(unsigned i=0;i<3;++i){
+            const auto code=(raw>>(4-2*i))&3;
+            assert(result->states[i].raw==code&&result->states[i].state==warning[code]);
+        }
+    }
+    for(auto raw:{"00","000000"})assert(!known_shape(sample(0xc7,raw).view()));
+    assert(!known_shape(sample(0xc8,"0000").view()));
     assert(status_width(0x65)==2);
     constexpr std::array<std::string_view,4> names{"aux-power-take-off",
         "automatic-transmission-gear-state","manual-transmission-gear-state","glow-plug-lamp"};

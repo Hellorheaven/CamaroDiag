@@ -110,6 +110,12 @@ internal static class ObdJ1979Status
             new("particulate-inducement-level-2",1,3,3,Induce),
             new("particulate-inducement-level-3",1,5,3,Induce)
         ]),
+        // Decode only the documented C8 warning lamp fields.
+        [0xC8]=new(1,[],[
+            new("particulate-control-warning-lamp",0,4,3,Enumerate("OFF","ON","BLINK","NOT_USED")),
+            new("nox-control-warning-lamp",0,2,3,Enumerate("OFF","ON","BLINK","NOT_USED")),
+            new("shared-nox-particulate-warning-lamp",0,0,3,Enumerate("OFF","ON","BLINK","NOT_USED"))
+        ]),
         [0xAC]=new(4,[(0,0xFC)],[
             new("def-doser-a-mode",1,0,255,Enumerable.Range(0,256).ToDictionary(
                 value=>value,value=>value switch {0=>"OFF",254=>"ERROR_NOT_DOSING",255=>"UNAVAILABLE",_=>"MANUFACTURER_SPECIFIC"}),0)

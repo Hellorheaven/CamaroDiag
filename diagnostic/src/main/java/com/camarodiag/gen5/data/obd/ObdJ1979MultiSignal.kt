@@ -619,6 +619,9 @@ object ObdJ1979MultiSignal {
             Field("liquid-reagent-injection-failure-engine-hours", "h", 4, 2, 1, 1, 0, 2, false, null),
             Field("particulate-control-monitoring-fault-engine-hours", "h", 6, 2, 1, 1, 0, 3, false, null),
         )),
+        0xC7 to Definition(2,0x00,listOf(
+            Field("distance-since-module-reflash-or-replacement", "km", 0, 2, 1, 1, 0, -1, false, null),
+        )),
         0xAF to Definition(2,0x00,listOf(
             Field("commanded-fresh-air-flow", "kg/h", 0, 2, 1, 20, 0, -1, false, null),
         )),
