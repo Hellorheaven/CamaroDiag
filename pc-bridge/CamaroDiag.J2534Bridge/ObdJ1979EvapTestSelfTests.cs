@@ -182,6 +182,17 @@ internal static class ObdJ1979EvapTestSelfTests
             lost.Exchanges.Last().ResponseHex is null, "no retry on missing acknowledgement");
         var invalid = Run(transmit: () => { commands++; return [0x48, 0x02]; });
         Assert(invalid.Outcome == "UNCERTAIN" && commands == 4, "wrong TID not accepted");
+        foreach (var reply in new byte[][] { [0x48,1], [0x7F,8,0x22] })
+        {
+            bool current = true;
+            int attempts = 0;
+            var changed = ObdJ1979EvapTest.Run(vin,true,true,true,
+                () => { if (!current) throw new InvalidOperationException("Context changed."); },
+                Read, () => { attempts++; current = false; return reply; });
+            Assert(changed.Outcome=="UNCERTAIN" && changed.CommandAttempted && attempts==1 &&
+                changed.Exchanges.Last().ResponseHex==Convert.ToHexString(reply),
+                "context invalidated after TX retains raw reply without correlated ACK");
+        }
         return checks;
     }
 }

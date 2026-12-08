@@ -46,6 +46,26 @@ class ElmJ1979EvapTestTest {
         }
     }
 
+    @Test fun changedContextAfterTransmissionKeepsRawEvidenceButNotAcknowledgment() = runBlocking {
+        for (reply in listOf(bytes("4801"),bytes("7F0822"))) {
+            var current = true
+            var commands = 0
+            val responses = replies()
+            val result = ElmJ1979EvapTest.run(6,vin,{ check(current) }) { request ->
+                val key = ElmJ1979EvapTest.hex(request)
+                if (key == "0801") {
+                    commands++
+                    current = false
+                    reply
+                } else responses.getValue(key)
+            }
+            assertEquals("UNCERTAIN",result.outcome)
+            assertTrue(result.attempted)
+            assertEquals(1,commands)
+            assertEquals(ElmJ1979EvapTest.hex(reply),result.exchanges.last().responseHex)
+        }
+    }
+
     @Test fun noRetryOnRefusalOrLostAcknowledgment() = runBlocking {
         for ((reply, outcome) in listOf(bytes("7F0822") to "REFUSED", bytes("4802") to "UNCERTAIN",
             null to "UNCERTAIN")) {

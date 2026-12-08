@@ -63,6 +63,10 @@ internal object ElmJ1979EvapTest {
             exchanges += ObdEvapExchange(hex(request), null)
             val reply = exchange(request)
             exchanges[exchanges.lastIndex] = ObdEvapExchange(hex(request), hex(reply))
+            // A captured ACK must not be assigned to a context that was
+            // invalidated while the command was in flight. Preserve the raw
+            // reply, never retry, and report an uncertain outcome.
+            active()
             val classified = ObdMode08Definition.classifyExchange(request,false,reply)
             return result(classified.outcome,classified.reason)
         } catch (cancelled: CancellationException) {

@@ -63,12 +63,16 @@ internal static class ObdJ1979EvapTest
             exchanges.Add(new(requestHex, null));
             var response = transmitApprovedTest();
             exchanges[^1] = new(requestHex, Convert.ToHexString(response));
+            // Retain the raw response but do not claim a correlated ACK
+            // if the selected session was invalidated while TX was in flight.
+            requireCurrent();
             var classified = ObdJ1979Mode08Definition.ClassifyExchange(request,false,response);
             return new(classified.Outcome,true,vin,classified.Reason,exchanges.ToArray());
         }
         catch (OperationCanceledException) when (!attempted) { throw; }
         catch (Exception error) when (error is IOException or TimeoutException or
-            InvalidDataException or OperationCanceledException or InvalidOperationException)
+            InvalidDataException or OperationCanceledException or InvalidOperationException ||
+            (attempted && error is UnauthorizedAccessException))
         {
             return new(attempted ? "UNCERTAIN" : "NOT_TESTED", attempted, vin,
                 error.GetType().Name, exchanges.ToArray());
