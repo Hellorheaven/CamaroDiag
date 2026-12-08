@@ -231,6 +231,24 @@ class ObdMode08DiscoveryTest {
         assertFalse(mixed.complete)
     }
 
+    @Test fun partialFunctionalInventoryContinuesOnlyVerifiedAdvertisers() = runBlocking {
+        val commands = mutableListOf<String>()
+        val result = ObdMode08Discovery.discover(false,requireAddressed=true) { cmd,_ ->
+            commands += cmd
+            when(cmd) {
+                "0800" -> "7E8 06 48 00 80 00 00 01\n7EB 05 48 00 40 00 00"
+                "0820" -> "7E8 06 48 20 80 00 00 01\n7EB 06 48 20 40 00 00 01"
+                "0840" -> "7E8 06 48 40 40 00 00 00"
+                else -> error("Unexpected request $cmd")
+            }
+        }
+        assertEquals(listOf("0800","0820","0840"),commands)
+        assertFalse(result.complete)
+        assertEquals(setOf(1,33,66),result.supportedTests)
+        assertEquals(mapOf("7E8" to setOf(1,33,66)),result.supportedTestsByResponder)
+        assertTrue(result.pages.all { it.recordsByResponder.keys == setOf("7E8") })
+    }
+
     @Test fun repeatedAddressedControlPagesAreNotUniqueEvidence() = runBlocking {
         val repeated = "7E8 06 48 00 40 00 00 00"
         val result = ObdMode08Discovery.discover(false, "7E8") { _,_ ->

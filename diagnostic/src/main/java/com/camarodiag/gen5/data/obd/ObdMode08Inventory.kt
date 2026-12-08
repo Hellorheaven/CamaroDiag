@@ -251,6 +251,7 @@ internal object ObdMode08Discovery {
         val supportedBySource = linkedMapOf<String, MutableSet<Int>>()
         val pages = mutableListOf<ObdMode08Page>()
         var complete = false
+        var allPagesComplete = true
         var addressedInventory: Boolean? = null
         var expectedResponders: Set<String>? = null
         var retriesRemaining = 2
@@ -353,9 +354,13 @@ internal object ObdMode08Discovery {
                 if (record[offset + bit / 8] and (1 shl (7 - bit % 8)) != 0)
                     supported += base + bit + 1
             }
-            if (!pageComplete) break
+            allPagesComplete = allPagesComplete && pageComplete
+            // Continue only the independently verified addressed responders.
+            // A missing or malformed source can never make the aggregate
+            // complete again; anonymous/selected acquisitions still stop.
+            if (!pageComplete && (!addressed || physicalResponder != null)) break
             if (records.none { it.last() and 1 != 0 }) {
-                complete = true
+                complete = allPagesComplete
                 break
             }
         }
