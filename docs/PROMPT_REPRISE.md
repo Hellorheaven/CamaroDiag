@@ -1,3 +1,7 @@
+## 08/12/2026 — huit PID EVAP, catalyseur et batterie supplémentaires
+
+CE/CF/D0/D1/D2/D4/D9/DA intégrés aux tables Kotlin/C#/C++ et à l'admission CAN sélectionnée firmware. Sources secondaires Pelican et OBDAI catalogue avril 2024 ; détail et limites dans les recettes. Tests de décodage, masques et longueurs écrits. Les quatre workflows du précédent SHA e248a23 étaient verts ; nouveaux tests non exécutés. Ne pas assimiler cette extension à une certification normative exhaustive. Mode 08 non clos, aucun gate intermédiaire.
+
 ## 08/12/2026 — régime et couple des huit moteurs électriques (CC/CD)
 
 Décodage des deux PID CAN Mode 01, 17 octets de données chacun, huit mots signés indépendants du masque de support. Sources secondaires Pelican et OBDAI (catalogue avril 2024 déclaré), voir recettes. Trois moteurs hôtes et admission firmware sélectionnée ; tests des 256 masques, des signes et des longueurs écrits. Les quatre workflows du précédent SHA ea4e640 étaient verts ; nouveaux tests non exécutés. Catalogue complet des extensions et commandes Mode 08 non clos ; pas de gate intermédiaire.

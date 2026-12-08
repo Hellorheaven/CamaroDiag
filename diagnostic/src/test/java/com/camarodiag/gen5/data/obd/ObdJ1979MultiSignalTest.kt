@@ -6,6 +6,36 @@ import org.junit.Test
 class ObdJ1979MultiSignalTest {
     private fun data(hex:String)=hex.chunked(2).map { it.toInt(16) }
 
+    @Test fun laterEvapCatalystAndBatteryRecordsPreserveIndependentSignals() {
+        val fixtures=listOf(
+            Triple(0xCE,data("0F80007FFF0000FFFF"),listOf(-8.192,65.534,0.0,-0.002)),
+            Triple(0xCF,data("0F00000190FFFF03E8"),listOf(-40.0,0.0,6513.5,60.0)),
+            Triple(0xD0,data("07FFFF00640001"),listOf(65535.0,10.0,0.1)),
+            Triple(0xD1,data("0064FFFF"),listOf(5.0,3276.75)),
+            Triple(0xD2,data("03FF00"),listOf(100.0,0.0)),
+            Triple(0xD4,data("FFF0BDC0"),listOf(-3.6)),
+            Triple(0xD9,data("FFFFFFFF"),listOf(4294967.295)),
+            Triple(0xDA,data("FFF0BDC0"),listOf(-3600.0))
+        )
+        val masks=mapOf(0xCE to 15,0xCF to 15,0xD0 to 7,0xD2 to 3)
+        for((pid,raw,expected) in fixtures){
+            val all=ObdJ1979MultiSignal.decodeData(pid,raw)!!
+            assertEquals(expected.size,all.size)
+            all.forEachIndexed { i,s -> assertEquals(expected[i],s.number,1e-8) }
+            assertTrue(SafeObdRequestPolicy.acceptsMode01Data(pid,raw))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,raw.dropLast(1)))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,raw+0))
+            masks[pid]?.let { allowed ->
+                for(mask in 0..255){
+                    val candidate=ObdJ1979MultiSignal.decodeData(pid,listOf(mask)+raw.drop(1))
+                    if(mask and allowed.inv()!=0)assertNull(candidate)
+                    else assertEquals(all.filterIndexed { i,_->mask and (1 shl i)!=0 },candidate)
+                }
+            }
+        }
+        assertEquals(4294967295L,ObdJ1979MultiSignal.decodeData(0xD9,data("FFFFFFFF"))!!.single().rawEncoded)
+    }
+
     @Test fun eightElectricMotorChannelsRespectSupportAndSignedValues() {
         val words=listOf(0x8000,0xffff,0,1,0x7fff,0xfffe,100,0x8001)
         val raw=words.flatMap { listOf(it shr 8,it and 255) }

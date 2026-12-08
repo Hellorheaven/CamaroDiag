@@ -13,6 +13,37 @@ internal static class ObdJ1979InterpretationSelfTests
             checks++;
             if (!ok) throw new InvalidOperationException("J1979 live interpretation: " + name);
         }
+        {
+            (int Pid,string Hex,double[] Expected)[] fixtures=[
+                (0xCE,"0F80007FFF0000FFFF",new double[]{-8.192,65.534,0,-0.002}),
+                (0xCF,"0F00000190FFFF03E8",new double[]{-40,0,6513.5,60}),
+                (0xD0,"07FFFF00640001",new double[]{65535,10,0.1}),
+                (0xD1,"0064FFFF",new double[]{5,3276.75}),
+                (0xD2,"03FF00",new double[]{100,0}),
+                (0xD4,"FFF0BDC0",new double[]{-3.6}),
+                (0xD9,"FFFFFFFF",new double[]{4294967.295}),
+                (0xDA,"FFF0BDC0",new double[]{-3600})
+            ];
+            foreach(var fixture in fixtures){
+                var data=Convert.FromHexString(fixture.Hex);
+                var all=ObdJ1979MultiSignal.DecodeData(fixture.Pid,data)!;
+                Check(all.Count==fixture.Expected.Length&&all.Select((s,i)=>Math.Abs(s.Number-fixture.Expected[i])<1e-8).All(x=>x),
+                    "Later EVAP/catalyst/ESS scaling");
+                Check(ObdJ1979MultiSignal.DecodeData(fixture.Pid,data[..^1]) is null&&
+                    ObdJ1979MultiSignal.DecodeData(fixture.Pid,[..data,0]) is null,"Later PID exact length");
+                int allowed=fixture.Pid switch{0xCE or 0xCF=>15,0xD0=>7,0xD2=>3,_=>0};
+                if(allowed==0)continue;
+                for(int mask=0;mask<256;mask++){
+                    data[0]=(byte)mask;
+                    var decoded=ObdJ1979MultiSignal.DecodeData(fixture.Pid,data);
+                    Check((mask&~allowed)!=0?decoded is null:
+                        decoded is not null&&decoded.SequenceEqual(all.Where((_,i)=>(mask&(1<<i))!=0)),
+                        "Later PID support mask");
+                }
+            }
+            Check(ObdJ1979MultiSignal.DecodeData(0xD9,[255,255,255,255])!.Single().RawEncoded==4294967295L,
+                "32-bit capacity remains unsigned");
+        }
         foreach(int pid in new[]{0xCC,0xCD}){
             int[] words=[0x8000,0xffff,0,1,0x7fff,0xfffe,100,0x8001];
             double[] expected=[-32768,-1,0,1,32767,-2,100,-32767];

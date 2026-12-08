@@ -664,6 +664,40 @@ constexpr Field fields_C4[]{
     {"exhaust-particulate-control-diagnostic-time", "s", 0, 4, 1, 1, 0, -1, false, -1},
     {"exhaust-particulate-control-diagnostic-count", "count", 4, 4, 1, 1, 0, -1, false, -1}
 };
+constexpr Field fields_CE[]{
+    {"evap-c-vapor-pressure", "kPa", 1, 2, 1, 4000, 0, 0, true, -1},
+    {"evap-c-vapor-pressure-wide", "kPa", 3, 2, 1, 500, 0, 1, true, -1},
+    {"evap-d-vapor-pressure", "kPa", 5, 2, 1, 4000, 0, 2, true, -1},
+    {"evap-d-vapor-pressure-wide", "kPa", 7, 2, 1, 500, 0, 3, true, -1},
+};
+constexpr Field fields_CF[]{
+    {"catalyst-temperature-a", "°C", 1, 2, 1, 10, -40, 0, false, -1},
+    {"catalyst-temperature-b", "°C", 3, 2, 1, 10, -40, 1, false, -1},
+    {"catalyst-temperature-c", "°C", 5, 2, 1, 10, -40, 2, false, -1},
+    {"catalyst-temperature-d", "°C", 7, 2, 1, 10, -40, 3, false, -1},
+};
+constexpr Field fields_D0[]{
+    {"distance-since-battery-health-update", "km", 1, 2, 1, 1, 0, 0, false, -1},
+    {"battery-remaining-reserve-energy", "kWh", 3, 2, 1, 10, 0, 1, false, -1},
+    {"battery-initial-reserve-energy", "kWh", 5, 2, 1, 10, 0, 2, false, -1},
+};
+constexpr Field fields_D1[]{
+    {"battery-charging-power-limit", "kW", 0, 2, 1, 20, 0, -1, false, -1},
+    {"battery-actual-charging-power", "kW", 2, 2, 1, 20, 0, -1, false, -1},
+};
+constexpr Field fields_D2[]{
+    {"state-of-certified-energy", "%", 1, 1, 100, 255, 0, 0, false, -1},
+    {"state-of-certified-range", "%", 2, 1, 100, 255, 0, 1, false, -1},
+};
+constexpr Field fields_D4[]{
+    {"battery-average-power-last-second", "kW", 0, 4, 36, 10000000, 0, -1, true, -1},
+};
+constexpr Field fields_D9[]{
+    {"battery-calculated-usable-energy", "kWh", 0, 4, 1, 1000, 0, -1, false, -1},
+};
+constexpr Field fields_DA[]{
+    {"battery-average-current-last-second", "A", 0, 4, 36, 10000, 0, -1, true, -1},
+};
 constexpr Field fields_CC[]{
     {"electric-motor-a-speed", "rpm", 1, 2, 1, 1, 0, 0, true, -1},
     {"electric-motor-b-speed", "rpm", 3, 2, 1, 1, 0, 1, true, -1},
@@ -796,6 +830,14 @@ constexpr Definition definitions[]{
     {0xC3, 3, 0x3, fields_C3},
     {0xC4, 8, 0x0, fields_C4},
     {0xC6, 8, 0xF, fields_C6},
+    {0xCE, 9, 0x0F, fields_CE},
+    {0xCF, 9, 0x0F, fields_CF},
+    {0xD0, 7, 0x07, fields_D0},
+    {0xD1, 4, 0x00, fields_D1},
+    {0xD2, 3, 0x03, fields_D2},
+    {0xD4, 4, 0x00, fields_D4},
+    {0xD9, 4, 0x00, fields_D9},
+    {0xDA, 4, 0x00, fields_DA},
     {0xCC, 17, 0xFF, fields_CC},
     {0xCD, 17, 0xFF, fields_CD},
     {0xC7, 2, 0x00, fields_C7},

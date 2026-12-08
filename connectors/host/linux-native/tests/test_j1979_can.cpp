@@ -246,6 +246,45 @@ int main(void) {
         assert(j1979_can_classify_live_read(request,2,response.data(),response.size(),&check));
         assert(!strcmp(check.status,"RAW"));
     }
+    {
+        struct Fixture{uint8_t pid;std::vector<uint8_t> response;std::vector<double> expected;unsigned mask;};
+        const Fixture fixtures[]={
+            {0xCE,{0x41,0xCE,0x0F,0x80,0x00,0x7F,0xFF,0x00,0x00,0xFF,0xFF},{-8.192,65.534,0,-0.002},0x0F},
+            {0xCF,{0x41,0xCF,0x0F,0x00,0x00,0x01,0x90,0xFF,0xFF,0x03,0xE8},{-40,0,6513.5,60},0x0F},
+            {0xD0,{0x41,0xD0,0x07,0xFF,0xFF,0x00,0x64,0x00,0x01},{65535,10,0.1},0x07},
+            {0xD1,{0x41,0xD1,0x00,0x64,0xFF,0xFF},{5,3276.75},0x00},
+            {0xD2,{0x41,0xD2,0x03,0xFF,0x00},{100,0},0x03},
+            {0xD4,{0x41,0xD4,0xFF,0xF0,0xBD,0xC0},{-3.6},0x00},
+            {0xD9,{0x41,0xD9,0xFF,0xFF,0xFF,0xFF},{4294967.295},0x00},
+            {0xDA,{0x41,0xDA,0xFF,0xF0,0xBD,0xC0},{-3600},0x00}
+        };
+        for(const auto& fixture:fixtures){
+            const uint8_t q[]{1,fixture.pid};
+            auto p=fixture.response;
+            const auto all=cd::j1979::multi_signal({q,p,true});
+            assert(all&&all->signals.size()==fixture.expected.size());
+            for(unsigned i=0;i<all->signals.size();++i)
+                assert(all->signals[i].number&&std::abs(*all->signals[i].number-fixture.expected[i])<1e-8);
+            assert(j1979_can_classify_read(q,2,p.data(),p.size(),&check));
+            assert(!j1979_can_classify_read(q,2,p.data(),p.size()-1,&check));
+            p.push_back(0);
+            assert(!j1979_can_classify_read(q,2,p.data(),p.size(),&check));
+            p.pop_back();
+            if(!fixture.mask)continue;
+            for(unsigned mask=0;mask<256;++mask){
+                p[2]=static_cast<uint8_t>(mask);
+                const auto decoded=cd::j1979::multi_signal({q,p,true});
+                if(mask&~fixture.mask){assert(!decoded);continue;}
+                assert(decoded);
+                unsigned j=0;
+                for(unsigned i=0;i<all->signals.size();++i)if(mask&(1u<<i)){
+                    assert(j<decoded->signals.size()&&decoded->signals[j].raw==all->signals[i].raw&&
+                        decoded->signals[j++].number==all->signals[i].number);
+                }
+                assert(j==decoded->signals.size());
+            }
+        }
+    }
     // Eight independently advertised electric motors; sign extension is
     // essential for reverse rotation and regenerative torque.
     for(const uint8_t pid:{0xcc,0xcd}){

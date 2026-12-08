@@ -637,6 +637,40 @@ internal static class ObdJ1979MultiSignal
             new Field("liquid-reagent-injection-failure-engine-hours", "h", 4, 2, 1, 1, 0, 2, false, null),
             new Field("particulate-control-monitoring-fault-engine-hours", "h", 6, 2, 1, 1, 0, 3, false, null),
         ]),
+        [0xCE] = new(9,0x0F,[
+            new Field("evap-c-vapor-pressure", "kPa", 1, 2, 1, 4000, 0, 0, true, null),
+            new Field("evap-c-vapor-pressure-wide", "kPa", 3, 2, 1, 500, 0, 1, true, null),
+            new Field("evap-d-vapor-pressure", "kPa", 5, 2, 1, 4000, 0, 2, true, null),
+            new Field("evap-d-vapor-pressure-wide", "kPa", 7, 2, 1, 500, 0, 3, true, null),
+        ]),
+        [0xCF] = new(9,0x0F,[
+            new Field("catalyst-temperature-a", "°C", 1, 2, 1, 10, -40, 0, false, null),
+            new Field("catalyst-temperature-b", "°C", 3, 2, 1, 10, -40, 1, false, null),
+            new Field("catalyst-temperature-c", "°C", 5, 2, 1, 10, -40, 2, false, null),
+            new Field("catalyst-temperature-d", "°C", 7, 2, 1, 10, -40, 3, false, null),
+        ]),
+        [0xD0] = new(7,0x07,[
+            new Field("distance-since-battery-health-update", "km", 1, 2, 1, 1, 0, 0, false, null),
+            new Field("battery-remaining-reserve-energy", "kWh", 3, 2, 1, 10, 0, 1, false, null),
+            new Field("battery-initial-reserve-energy", "kWh", 5, 2, 1, 10, 0, 2, false, null),
+        ]),
+        [0xD1] = new(4,0x00,[
+            new Field("battery-charging-power-limit", "kW", 0, 2, 1, 20, 0, -1, false, null),
+            new Field("battery-actual-charging-power", "kW", 2, 2, 1, 20, 0, -1, false, null),
+        ]),
+        [0xD2] = new(3,0x03,[
+            new Field("state-of-certified-energy", "%", 1, 1, 100, 255, 0, 0, false, null),
+            new Field("state-of-certified-range", "%", 2, 1, 100, 255, 0, 1, false, null),
+        ]),
+        [0xD4] = new(4,0x00,[
+            new Field("battery-average-power-last-second", "kW", 0, 4, 36, 10000000, 0, -1, true, null),
+        ]),
+        [0xD9] = new(4,0x00,[
+            new Field("battery-calculated-usable-energy", "kWh", 0, 4, 1, 1000, 0, -1, false, null),
+        ]),
+        [0xDA] = new(4,0x00,[
+            new Field("battery-average-current-last-second", "A", 0, 4, 36, 10000, 0, -1, true, null),
+        ]),
         [0xCC] = new(17,0xFF,[
             new Field("electric-motor-a-speed", "rpm", 1, 2, 1, 1, 0, 0, true, null),
             new Field("electric-motor-b-speed", "rpm", 3, 2, 1, 1, 0, 1, true, null),
