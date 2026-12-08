@@ -140,6 +140,9 @@ int main(){
   // The status remains RAW; no firmware-side engineering values are invented.
   struct ExtendedFixture { uint8_t pid; size_t width; uint8_t mask; };
   const ExtendedFixture extendedFixtures[]={
+    {0x95,9,0xf},
+    {0x96,6,0x7},
+    {0x97,5,0x3},
     {0x9a,6,0xf},
     {0x9b,4,0xff},
     {0x9d,4,0x0},
@@ -179,6 +182,8 @@ int main(){
     {0xc3,3,3},
     {0xc4,8,0},
     {0xc6,8,15},
+    {0xc7,2,0},
+    {0xc8,1,0},
   };
   for(const auto& item:extendedFixtures){
     const uint8_t req[]={1,item.pid};
@@ -288,7 +293,9 @@ int main(){
   for(const auto item: {FrozenWidth{3,2},FrozenWidth{0x18,2},FrozenWidth{0x26,4},
       FrozenWidth{0x41,4},FrozenWidth{0x4f,4},FrozenWidth{0x50,4},FrozenWidth{0x51,1},
       FrozenWidth{0x5f,1},FrozenWidth{0x65,2},FrozenWidth{0x66,5},FrozenWidth{0x86,5},
-      FrozenWidth{0x88,13},FrozenWidth{0xa3,9},FrozenWidth{0xc6,8}}){
+      FrozenWidth{0x88,13},FrozenWidth{0x95,9},FrozenWidth{0x96,6},
+      FrozenWidth{0x97,5},FrozenWidth{0xa3,9},FrozenWidth{0xc6,8},
+      FrozenWidth{0xc7,2},FrozenWidth{0xc8,1}}){
     const uint8_t q[]={2,item.pid,0};
     uint8_t response[18]={0x42,item.pid,0};
     // Nonzero reserved positions are retained as frozen raw evidence;

@@ -210,6 +210,9 @@ class J1979ReadEvidence {
   // remain replayable and host decoders independently validate measurements.
   static MultiLayout selectedExtendedLayout(uint8_t pid){
     switch(pid){
+      case 0x95:return {9,0xf,0}; // SCR ammonia storage
+      case 0x96:return {6,0x7,0}; // Hydrocarbon doser
+      case 0x97:return {5,0x3,0}; // NOx mass rates
       case 0x9a:return {6,0xf,0};
       case 0x9b:return {4,0xff,0};
       case 0x9d:return {4,0x0,0};
@@ -249,6 +252,8 @@ class J1979ReadEvidence {
       case 0xc3:return {3,3,0};
       case 0xc4:return {8,0,0};
       case 0xc6:return {8,15,0};
+      case 0xc7:return {2,0,0}; // Distance since reflash or replacement
+      case 0xc8:return {1,0,0}; // Warning lamp states; retain all raw bits
       default:return {0,0,0};
     }
   }
