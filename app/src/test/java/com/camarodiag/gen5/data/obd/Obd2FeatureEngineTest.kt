@@ -379,6 +379,44 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanRetriesTruncatedIdentityWithoutCombiningFragmentsAcrossAttempts() = runBlocking {
+        val partial = "7E8100B490602112233\n7EB0749060101020304"
+        val recovered = partial + "\n7E8214455667788"
+        for (retry in listOf(recovered, "7E8214455667788", recovered.replace("01020304","05060708"))) {
+            var cvnReads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command) {
+                    "0100" -> "7E806410080000000\n7EB06410080000000"
+                    "0101" -> "7E80641010027E524\n7EB06410100040000"
+                    "0900" -> "7E806490004000000\n7EB06490004000000"
+                    "0906" -> when(++cvnReads){1 -> "NO DATA"; 2 -> partial; else -> retry}
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            },physicalElmHeaders=true)
+            val report = engine.fullReadOnlyScan()
+            val field = report.mode09IdentityEvidence.getValue(6)
+            assertEquals(3,cvnReads)
+            when(retry){
+                recovered -> {
+                    assertEquals(mapOf("7E8" to listOf("11223344","55667788"),
+                        "7EB" to listOf("01020304")),field.recordsByResponder)
+                    assertFalse(field.physicalAttributionIncomplete)
+                }
+                "7E8214455667788" -> {
+                    assertEquals(mapOf("7EB" to listOf("01020304")),field.recordsByResponder)
+                    assertEquals(setOf("7E8"),field.unresolvedResponders)
+                }
+                else -> {
+                    assertTrue(field.recordsByResponder.isEmpty())
+                    assertEquals(setOf("7E8","7EB"),field.unresolvedResponders)
+                }
+            }
+        }
+    }
+
+    @Test
     fun successfulHeaderlessIdentityDoesNotBecomeAResponderGuess() = runBlocking {
         var reads = 0
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->

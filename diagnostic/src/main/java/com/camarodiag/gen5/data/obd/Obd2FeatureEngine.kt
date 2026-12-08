@@ -1121,6 +1121,7 @@ class Obd2FeatureEngine(
     }
 
     private suspend fun readIdentityField(command: String, physicalResponder: String? = null,
+        expectedResponders: Set<String> = emptySet(), retryIncomplete: Boolean = false,
         decode: (String, Boolean) -> List<String>): List<String> {
         val type = command.substring(2).toInt(16)
         // A failed fresh read must never leave a previous field in the snapshot.
@@ -1152,17 +1153,20 @@ class Obd2FeatureEngine(
             physicalResponse = firstRaw.takeIf { firstPhysical },
             physicalAttributionIncomplete = firstPhysical || physicalElmHeaders,
             nonstandardHeaderlessEcuNames=anonymousCandidates)
-        val physical = when {
+        var physical = when {
             firstPhysical -> firstRaw
             physicalElmHeaders -> ask(command, 3500L)
             else -> null
         }
-        val addressed = linkedMapOf<String, List<String>>()
-        val unresolved = linkedSetOf<String>()
-        val candidatesByResponder=linkedMapOf<String,List<String>>()
-        var attributionIncomplete = physical != null
-        if (physical != null && ObdNumberedIdentityFrames.hasPhysicalHeaders(physical)) {
-            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(physical)
+        data class Attempt(val addressed: Map<String,List<String>>,val unresolved: Set<String>,
+            val candidates: Map<String,List<String>>, val observed: Set<String>,val parsed: Boolean)
+        fun inspect(raw: String?): Attempt {
+            val groups = raw?.takeUnless(SafeObdRequestPolicy::hasDiagnosticAdapterFailure)
+                ?.takeIf(ObdNumberedIdentityFrames::hasPhysicalHeaders)
+                ?.let(ObdNumberedIdentityFrames::parsePhysicalByResponder)
+            val addressed = linkedMapOf<String,List<String>>()
+            val unresolved = linkedSetOf<String>()
+            val candidates = linkedMapOf<String,List<String>>()
             for ((address, records) in groups.orEmpty()) {
                 if (records == null || records.any {
                         it.bytes.getOrNull(0) != 0x49 || it.bytes.getOrNull(1) != type
@@ -1170,27 +1174,54 @@ class Obd2FeatureEngine(
                     unresolved += address
                     continue
                 }
-                val normalized=groupsResponse(records)
-                val values = decode(normalized, true)
+                val normalized = groupsResponse(records)
+                val values = decode(normalized,true)
                 if (values.isEmpty()) {
                     unresolved += address
-                    if(type==10){
-                        val candidates=nonstandardEcuNames(normalized)
-                        if(candidates.isNotEmpty())candidatesByResponder[address]=candidates
+                    if(type==10) {
+                        val names = nonstandardEcuNames(normalized)
+                        if(names.isNotEmpty()) candidates[address]=names
                     }
-                } else addressed[address] = values
+                } else addressed[address]=values
             }
-            attributionIncomplete = groups == null || unresolved.isNotEmpty()
-            if (groups == null) log += "Mode 09 $command: physical response could not be separated safely"
-            if (unresolved.isNotEmpty()) {
-                val label = if (type == 4) "partial physical calibration response"
-                    else "partial physical identity response"
-                log += "Mode 09 $command: $label; unresolved ECU(s): " + unresolved.joinToString(", ")
+            return Attempt(addressed,unresolved,candidates,groups.orEmpty().keys,groups!=null)
+        }
+        var attempt = inspect(physical)
+        val knownSources = (expectedResponders + attempt.observed).toMutableSet()
+        val conflicts = linkedSetOf<String>()
+        // Retry only once during a complete scan. Do not retry merely to
+        // turn a documented nonstandard name into a standard one.
+        if (retryIncomplete && physicalElmHeaders &&
+            (knownSources - attempt.addressed.keys - attempt.candidates.keys).isNotEmpty()) {
+            currentCoroutineContext().ensureActive()
+            val retry = ask(command,3500L)
+            val next = inspect(retry)
+            knownSources += next.observed
+            conflicts += attempt.addressed.keys.intersect(next.addressed.keys).filter {
+                attempt.addressed[it] != next.addressed[it]
+            }
+            // Adopt only a strict improvement from one complete exchange.
+            // Never concatenate frames or silently replace disagreeing values.
+            if (conflicts.isEmpty() && next.addressed.keys.containsAll(attempt.addressed.keys) &&
+                next.candidates.keys.containsAll(attempt.candidates.keys - next.addressed.keys) &&
+                next.addressed.size > attempt.addressed.size) {
+                physical = retry
+                attempt = next
             }
         }
-        identityEvidence[type] = ObdMode09IdentityEvidence(addressed.toMap(), unresolved.toSet(),
+        val addressed = attempt.addressed.filterKeys { it !in conflicts }
+        val unresolved = knownSources - addressed.keys
+        val attributionIncomplete = (physical != null || expectedResponders.isNotEmpty()) &&
+            (!attempt.parsed || unresolved.isNotEmpty())
+        if (physical != null && !attempt.parsed)
+            log += "Mode 09 $command: physical response could not be separated safely"
+        if (unresolved.isNotEmpty()) {
+            val label = if (type == 4) "partial physical calibration response" else "partial physical identity response"
+            log += "Mode 09 $command: $label; unresolved ECU(s): " + unresolved.joinToString(", ")
+        }
+        identityEvidence[type] = ObdMode09IdentityEvidence(addressed, unresolved,
             anonymous, physical, firstRaw.takeUnless { firstPhysical }, attributionIncomplete,
-            candidatesByResponder.toMap(),anonymousCandidates)
+            attempt.candidates,anonymousCandidates)
         // A successful addressed read must not discard other anonymous values.
         return addressed.values.flatten() + identityEvidence.getValue(type).unattributedValues
     }
@@ -1204,18 +1235,21 @@ class Obd2FeatureEngine(
 
     suspend fun readCalibrationIds(): List<String> = readCalibrationIdsScoped(null)
 
-    private suspend fun readCalibrationIdsScoped(responder: String?): List<String> =
-        readIdentityField("0904", responder) { raw, counted -> decodeAsciiRecords(raw, 0x49, 0x04, 16, counted) }
+    private suspend fun readCalibrationIdsScoped(responder: String?, expected: Set<String> = emptySet(),
+        retry: Boolean = false): List<String> =
+        readIdentityField("0904", responder, expected, retry) { raw, counted -> decodeAsciiRecords(raw, 0x49, 0x04, 16, counted) }
 
     suspend fun readCalibrationVerificationNumbers(): List<String> = readCalibrationVerificationNumbersScoped(null)
 
-    private suspend fun readCalibrationVerificationNumbersScoped(responder: String?): List<String> =
-        readIdentityField("0906", responder) { raw, counted -> decodeHexRecords(raw, 0x49, 0x06, 4, counted) }
+    private suspend fun readCalibrationVerificationNumbersScoped(responder: String?, expected: Set<String> = emptySet(),
+        retry: Boolean = false): List<String> =
+        readIdentityField("0906", responder, expected, retry) { raw, counted -> decodeHexRecords(raw, 0x49, 0x06, 4, counted) }
 
     suspend fun readEcuName(): List<String> = readEcuNameScoped(null)
 
-    private suspend fun readEcuNameScoped(responder: String?): List<String> =
-        readIdentityField("090A", responder) { raw, counted -> decodeAsciiRecords(raw, 0x49, 0x0A, 20, counted) }
+    private suspend fun readEcuNameScoped(responder: String?, expected: Set<String> = emptySet(),
+        retry: Boolean = false): List<String> =
+        readIdentityField("090A", responder, expected, retry) { raw, counted -> decodeAsciiRecords(raw, 0x49, 0x0A, 20, counted) }
     /** Reads standardized OBD identity fields independently; unsupported optional records do not abort the read. */
     suspend fun readEcuIdentification(): ObdEcuIdentification {
         identityEvidence.clear()
@@ -1795,9 +1829,10 @@ class Obd2FeatureEngine(
         // A legacy anonymous segmented response must never be decoded by
         // the CAN identity parser or used as a verified physical VIN.
         val vin = if (legacy) null else readVinScoped(physicalCanResponder)
-        val calIds = if (legacy) emptyList() else readCalibrationIdsScoped(physicalCanResponder)
-        val cvns = if (legacy) emptyList() else readCalibrationVerificationNumbersScoped(physicalCanResponder)
-        val ecuNames = if (legacy) emptyList() else readEcuNameScoped(physicalCanResponder)
+        fun expectedInfo(type: Int) = vehicleInfo.supportedByResponder.filterValues { type in it }.keys
+        val calIds = if (legacy) emptyList() else readCalibrationIdsScoped(physicalCanResponder, expectedInfo(4), true)
+        val cvns = if (legacy) emptyList() else readCalibrationVerificationNumbersScoped(physicalCanResponder, expectedInfo(6), true)
+        val ecuNames = if (legacy) emptyList() else readEcuNameScoped(physicalCanResponder, expectedInfo(10), true)
         // Reuse the eligible PID 01 observations in this scan rather than
         // losing a valid baseline when a redundant later request times out.
         // Never borrow observations from another scan or an ineligible ECU.
