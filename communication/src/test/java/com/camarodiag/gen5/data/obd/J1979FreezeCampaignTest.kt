@@ -182,6 +182,52 @@ class J1979FreezeCampaignTest {
         assertNull(result.initialVin)
     }
 
+    @Test fun replyAtOrAfterIndividualDeadlineNeverQualifiesVin()=runBlocking {
+        for (delay in listOf(2500L,2501L)) {
+            var now=100L
+            var sends=0
+            val result=J1979FreezeCampaign.run(plan,exchange={ _,timeout ->
+                assertEquals(2500L,timeout)
+                sends++
+                now+=delay
+                J1979LiveRecorder.Reply(vinReply(),"complete late VIN")
+            },guard={},clock={now})
+            assertEquals(1,sends)
+            assertFalse(result.completed)
+            assertNull(result.initialVin)
+            assertEquals("LATE_RESPONSE",result.steps.single().transportOutcome)
+            assertEquals("NOT_TESTED",result.steps.single().status)
+            assertEquals(hex(vinReply()),result.steps.single().responseHex)
+            assertEquals("complete late VIN",result.steps.single().rawAdapterResponse)
+        }
+    }
+
+    @Test fun timelyReplyJustBeforeIndividualDeadlineStillCompletes()=runBlocking {
+        var now=100L
+        val result=J1979FreezeCampaign.run(plan,exchange={ request,timeout ->
+            now+=timeout-1
+            J1979LiveRecorder.Reply(reply(request),null)
+        },guard={},clock={now})
+        assertTrue(result.completed)
+        assertTrue(result.allFramesStable)
+        assertEquals(vin,result.initialVin)
+    }
+
+    @Test fun malformedAdapterEvidenceIsNeverSilentlyTruncated()=runBlocking {
+        for (length in listOf(J1979FreezeCampaign.MAX_RAW,J1979FreezeCampaign.MAX_RAW+1)) {
+            val raw="X".repeat(length)
+            val result=J1979FreezeCampaign.run(plan,exchange={ _,_ ->
+                throw J1979FreezeCampaign.AdapterReplyError(raw,IllegalArgumentException("malformed"))
+            },guard={})
+            assertFalse(result.completed)
+            assertEquals("TRANSPORT_ERROR",result.stopReason)
+            val step=result.steps.single()
+            assertTrue(step.transmissionAttempted)
+            assertNull(step.responseHex)
+            assertEquals(if(length==J1979FreezeCampaign.MAX_RAW)raw else null,step.rawAdapterResponse)
+        }
+    }
+
     @Test fun explicitPlanRejectsWrongScope() {
         assertTrue(plan.valid)
         assertFalse(plan.copy(frames=listOf(0,0)).valid)
