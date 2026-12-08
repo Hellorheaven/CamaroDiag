@@ -104,6 +104,8 @@ void freeze(){
         const auto capture=encode_freeze_capture(scope);
         check_complete(load(path),capture,JournalKind::freeze,1,116);
         assert(decode_freeze_capture(capture).plan.strict_frozen_widths==strict);
+        const auto proof=verify_journal_capture(load(path),capture,protocol,source,vin);
+        assert(proof.at("capture_kind").string()==(strict?"LFR/2":"LFR/1"));
         auto alternate=scope;alternate.plan.strict_frozen_widths=!strict;
         assert(!verify_journal_capture(load(path),encode_freeze_capture(alternate),
             protocol,source,vin).at("consistent").boolean());

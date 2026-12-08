@@ -49,8 +49,8 @@ json::Value verify_journal_capture(Bytes journal,Bytes candidate,Protocol protoc
         break;
     }
     case JournalKind::freeze:{
-        kind="LFR/1";
         const auto r=inspect_freeze_capture(evidence.capture,protocol,source,vin);
+        kind=r.plan.strict_frozen_widths?"LFR/2":"LFR/1";
         execution_completed=r.completed;identity_rechecked=r.identity_rechecked;
         break;
     }
@@ -88,7 +88,7 @@ json::Value verify_journal_report(Bytes journal,Bytes candidate,std::string_view
     if(capture_matches){
         const auto kind=proof.at("capture_kind").string();
         if(kind=="LSR/1")expected=scan_report(inspect_scan_capture(candidate,protocol,source,vin));
-        else if(kind=="LFR/1"){
+        else if(kind=="LFR/1"||kind=="LFR/2"){
             const auto result=inspect_freeze_capture(candidate,protocol,source,vin);
             stable_frames=result.all_frames_stable;
             expected=freeze_report(result);
