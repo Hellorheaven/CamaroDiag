@@ -16,7 +16,7 @@ struct Fake {
     unsigned count{};
     bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{},alternate_vin{};
     unsigned dtc{};
-    bool close_fault{},classic_info{},dpf{},dpf_active{};
+    bool close_fault{},classic_info{},dpf{},dpf_active{},inducement{};
     std::uint8_t fuel_type{4};
     unsigned mode06_case{}; // 1: repeated identical, 2: contradictory, 3: truncated
 };
@@ -44,7 +44,8 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
             case 0x20:out={0x41,0x20,0,0,0,1};break;
             case 0x40:out={0x41,0x40,0,0,0x80,1};break;
             case 0x60:out={0x41,0x60,0,0,0x00,0x51};break;
-            case 0x80:out={0x41,0x80,0,0x20,0,0};break;
+            case 0x80:out={0x41,0x80,0,0x20,static_cast<std::uint8_t>(f.inducement?0x10:0),0};break;
+            case 0x94:out={0x41,0x94,1,1,0,0,0,0,0,0,0,0,0,0};break;
             case 0x0c:out={0x41,0x0c,0x0c,0x80};break;
             case 0x0d:out={0x41,0x0d,0};break;
             case 0x51:out={0x41,0x51,f.fuel_type};break;
@@ -53,7 +54,7 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
             case 0x8b:out={0x41,0x8b,0x73,static_cast<std::uint8_t>(f.dpf_active?3:2),255,1,44,0,100};break;
             default:assert(false);
         }
-    }else if(f.dpf&&q[0]==8&&q[1]==0)out={0x48,0,0x40,0,0,0};
+    }else if(f.dpf&&q[0]==8&&q[1]==0)out={0x48,0,static_cast<std::uint8_t>(f.inducement?0x60:0x40),0,0,0};
     else if(q[1]==0){
         if(q[0]==6&&f.partial)return 1;
         out={static_cast<std::uint8_t>(q[0]+0x40),0,static_cast<std::uint8_t>(q[0]==1?8:q[0]==9&&f.classic_info?0x14:q[0]==6&&f.mode06_case?0x80:0),
@@ -102,6 +103,24 @@ int main(){
     const auto no_dpf=cd::json::parse_report(history::native_dpf_report(ok));
     assert(no_dpf.at("support").string()=="NOT_ADVERTISED");
     assert(no_dpf.at("fuel_type_encoded").null()&&!no_dpf.at("activation_authorized").boolean());
+    Fake inducement{};inducement.dpf=true;inducement.inducement=true;
+    const auto i=history::inspect_native_plan(cd::json::parse_report(fixture(inducement)),pair,vin);
+    assert(i.completed&&i.inducement.support=="ADVERTISED"&&!i.inducement.activation_authorized());
+    const auto ir=cd::json::parse_report(history::native_plan_report(i));
+    const auto& ie=ir.at("inducement_assessment");
+    assert(!ie.at("activation_authorized").boolean()&&!ie.at("reinitialization_verified").boolean());
+    assert(ie.at("states").array().front().at("name").string()=="nox-warning");
+    assert(ie.at("states").array().front().at("state").string()=="ACTIVE");
+    {
+        const std::uint8_t q[]{8,0},p[]{0x48,0,0x20,0,0,0},lq[]{1,0xc8},lp[]{0x41,0xc8,0x24};
+        using cd::j1979::mode08::DpfObservation;
+        const DpfObservation valid[]={{q,p,true},{lq,lp,true}};
+        const auto evidence=cd::j1979::mode08::assess_inducement(valid);
+        assert(evidence.support=="ADVERTISED"&&evidence.states.size()==1&&evidence.states[0].states.size()==3);
+        const DpfObservation dup[]={{q,p,true},{q,p,true},{lq,lp,true},{lq,lp,true}};
+        const auto rejected=cd::j1979::mode08::assess_inducement(dup);
+        assert(rejected.support=="UNVERIFIED"&&rejected.states.empty());
+    }
     Fake diesel{};diesel.dpf=true;
     const auto diesel_raw=fixture(diesel);
     const auto diesel_result=history::inspect_native_plan(cd::json::parse_report(diesel_raw),pair,vin);

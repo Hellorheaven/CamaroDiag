@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <vector>
 #include "j1979_multi.hpp"
+#include "j1979_status.hpp"
 
 namespace cd::j1979::mode08 {
 // J1979-DA OCT2011 Annex F table F1. Documentary definitions only.
@@ -107,6 +108,47 @@ inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,boo
         const std::uint8_t request[]={1,pid};
         if(const auto decoded=multi_signal({request,raw,true}))
             for(const auto& signal:decoded->signals)result.measurements.push_back({pid,signal});
+    }
+    return result;
+}
+struct InducementAssessment{
+    std::string_view support="UNVERIFIED";
+    std::vector<StatusRecord> states;
+    std::vector<DpfMeasurement> measurements;
+    constexpr bool activation_authorized()const{return false;}
+    std::string_view reason()const{
+        if(support=="ADVERTISED")return "WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED";
+        return support=="NOT_ADVERTISED"?"TID_03_NOT_ADVERTISED":"TID_03_UNVERIFIED";
+    }
+};
+inline InducementAssessment assess_inducement(std::span<const DpfObservation> observations){
+    using Bytes=std::span<const std::uint8_t>;
+    const auto read=[&](unsigned mode,unsigned pid,unsigned width)->Bytes{
+        const DpfObservation* selected=nullptr;
+        for(const auto& row:observations){
+            if(row.request.size()!=2||row.request[0]!=mode||row.request[1]!=pid)continue;
+            if(selected)return {};
+            selected=&row;
+        }
+        if(!selected||!selected->accepted||selected->response.size()!=width+2||
+            selected->response[0]!=mode+0x40||selected->response[1]!=pid)return {};
+        return selected->response;
+    };
+    InducementAssessment result;
+    const auto bitmap=read(8,0,4);
+    if(!bitmap.empty())result.support=(bitmap[2]&0x20)?"ADVERTISED":"NOT_ADVERTISED";
+    for(const std::uint8_t pid:{0x94,0xc6,0xc8}){
+        const std::uint8_t request[]={1,pid};
+        if(const auto width=status_width(pid)){
+            const auto raw=read(1,pid,*width);
+            if(!raw.empty())if(auto decoded=status_record({request,raw,true}))
+                result.states.push_back(std::move(*decoded));
+        }
+        if(const auto width=multi_width(pid)){
+            const auto raw=read(1,pid,*width);
+            if(!raw.empty())if(const auto decoded=multi_signal({request,raw,true}))
+                for(const auto& signal:decoded->signals)result.measurements.push_back({pid,signal});
+        }
     }
     return result;
 }

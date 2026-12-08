@@ -307,8 +307,10 @@ NativeInspection inspect_plan(const Value& root,Pair pair,std::string_view expec
         dpf.push_back({row.request,row.response?std::span<const std::uint8_t>(*row.response):
             std::span<const std::uint8_t>{},status=="PASSED"||status=="RAW"});
     }
-    return {pair,vin,transport,stop,result.completed,static_cast<unsigned>(result.step_count),
+    NativeInspection inspection{pair,vin,transport,stop,result.completed,static_cast<unsigned>(result.step_count),
         std::move(canonical),cd::j1979::mode08::assess_dpf(dpf)};
+    inspection.inducement=cd::j1979::mode08::assess_inducement(dpf);
+    return inspection;
 }
 }
 NativeInspection inspect_native_plan(const Value& root,Pair pair,std::string_view expected_vin){
@@ -608,7 +610,34 @@ std::string native_plan_report(const NativeInspection& r){
         <<",\"shared_application_decoder\":"<<(r.steps?"true":"false")<<","
         "\"physical_vehicle_verified\":false,\"authenticated\":false,"
         "\"transport_provenance_verified\":false,\"timing_provenance_verified\":false,"
-        "\"permits_programming\":false,\"replayed_report\":"<<r.canonical<<"}";
+        "\"permits_programming\":false,\"replayed_report\":"<<r.canonical;
+    // Derived optional inspection view, never part of the captured report.
+    const auto& evidence=r.inducement;
+    if(evidence.support=="ADVERTISED"){
+        out<<",\"inducement_assessment\":{\"support\":"<<json::quote(evidence.support)
+            <<",\"reason\":"<<json::quote(evidence.reason())
+            <<",\"activation_authorized\":false,\"reinitialization_verified\":false,\"states\":[";
+        bool first=true;
+        for(const auto& record:evidence.states)for(const auto& state:record.states){
+            if(!first)out<<',';
+            first=false;
+            out<<"{\"pid\":"<<record.pid<<",\"name\":"<<json::quote(state.name)
+                <<",\"raw_encoded\":"<<state.raw<<",\"state\":"<<json::quote(state.state)<<'}';
+        }
+        out<<"],\"measurements\":[";
+        first=true;
+        for(const auto& row:evidence.measurements){
+            if(!first)out<<',';
+            first=false;
+            out<<"{\"pid\":"<<row.pid<<",\"name\":"<<json::quote(row.signal.name)
+                <<",\"unit\":"<<json::quote(row.signal.unit)<<",\"raw_encoded\":"<<row.signal.raw
+                <<",\"number\":";
+            if(row.signal.number)out<<*row.signal.number;else out<<"null";
+            out<<'}';
+        }
+        out<<"]}";
+    }
+    out<<'}';
     return out.str();
 }
 }

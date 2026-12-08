@@ -153,6 +153,15 @@ internal sealed partial class BridgeDesktopForm
             foreach(var signal in dpf.Measurements)
                 output.AppendLine($"PID {signal.Pid:X2}: {signal.Name}={signal.Number.ToString("0.######",CultureInfo.InvariantCulture)} {signal.Unit}");
             output.AppendLine($"DPF: {dpf.Reason}; activation authorized: false");
+            var inducement=result.InducementAssessment;
+            if(inducement.Support=="ADVERTISED"){
+                output.AppendLine($"TID 03: {inducement.Support}; {inducement.Reason}");
+                foreach(var state in inducement.States)
+                    output.AppendLine($"PID {state.Pid:X2}: {state.Name}={state.State}");
+                foreach(var signal in inducement.Measurements)
+                    output.AppendLine($"PID {signal.Pid:X2}: {signal.Name}={signal.Number.ToString("0.######",CultureInfo.InvariantCulture)} {signal.Unit}");
+                output.AppendLine("TID 03: activation authorized: false");
+            }
             if(previousDpf is not null){
                 output.AppendLine(J1979RecipeText("DpfCompareTitle"));
                 var compatible=previousDpf.ProtocolNumber==report.ProtocolNumber&&

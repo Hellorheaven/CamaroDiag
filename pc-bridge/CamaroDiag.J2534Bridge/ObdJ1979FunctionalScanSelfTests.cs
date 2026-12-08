@@ -119,6 +119,11 @@ internal static class ObdJ1979FunctionalScanSelfTests
         Assert(dpfReport.DpfAssessment.Support=="ADVERTISED"&&
             dpfReport.DpfAssessment.Reason=="OPERATING_EVIDENCE_INCOMPLETE",
             "Control evidence reconstructed from retained bytes");
+        var inducementReport=report with {Steps=report.Steps.Select(x=>x==mode08Row?
+            x with{ResponseHex="480020000000"}:x).Append(new("01C8","41C824","RAW",null,0)).ToArray()};
+        Assert(inducementReport.InducementAssessment.Support=="ADVERTISED"&&
+            inducementReport.InducementAssessment.States.Count==3&&
+            !inducementReport.InducementAssessment.ActivationAuthorized,"TID 03 derived from selected scan");
         var duplicateControl=dpfReport with {Steps=dpfReport.Steps.Append(mode08Row).ToArray()};
         Assert(duplicateControl.DpfAssessment.Support=="UNVERIFIED","Repeated inventory cannot authorize DPF");
         var invalidControl=dpfReport with {Steps=dpfReport.Steps.Select(x=>x.RequestHex=="0800"?

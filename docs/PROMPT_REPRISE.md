@@ -1,3 +1,7 @@
+## 08/12/2026 — projection de surveillance TID 03 Windows et Linux
+
+Le pont Windows réutilise les observations corrélées des campagnes sélectionnées pour présenter l'annonce TID 03 et les états/mesures 94/C6/C8. Linux ajoute cette projection au rapport d'inspection native rejoué, sans changer les captures historiques ni les rapports de comparaison FAP. Tests ajoutés, pas de qualification matérielle ni d'autorisation d'exécution. Les quatre workflows du précédent SHA 13a702a étaient verts ; les nouveaux tests hôtes restent à valider dans le gate groupé.
+
 ## 08/12/2026 — projection de surveillance TID 03 Android
 
 Le scan Android relie désormais les observations Mode 01 94/C6/C8 à l'annonce TID 03 dans le bitmap Mode 08 du même répondant. Les états et mesures déjà définis sont décodés sans inférer une réparation, une réinitialisation ou une autorisation ; la projection réutilise la corrélation brute existante de l'évaluation FAP. Interface et export JSON facultatif, sans modification de l'acquisition ni du format de commande. Annexe SAE J1979DA_201110 F1 (p.130) confirme le contrat TID 02 mais laisse les critères OEM au constructeur ; TID 03 reste documentaire d'après le manuel Au 2023. Tests ajoutés, pas de gate final. Les quatre workflows du précédent SHA 6eba785 étaient verts. Raccordement équivalent Windows/Linux et qualification du contrat d'exécution TID 02/03 encore ouverts.

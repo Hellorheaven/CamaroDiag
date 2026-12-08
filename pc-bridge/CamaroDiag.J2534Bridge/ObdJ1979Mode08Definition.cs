@@ -94,6 +94,39 @@ internal static class ObdJ1979Mode08Definition
         return new(support,fuel,regeneration,type,speed,rpm is null?null:(rpm[2]*256+rpm[3])/4.0,
             measurements.AsReadOnly());
     }
+    internal static bool IsInducementEvidencePid(byte pid)=>pid is 0x94 or 0xC6 or 0xC8;
+    internal sealed record InducementAssessment(string Support,
+        IReadOnlyList<ObdJ1979Status.StatusValue> States,
+        IReadOnlyList<ObdJ1979MultiSignal.Signal> Measurements)
+    {
+        public bool ActivationAuthorized=>false;
+        public string Reason=>Support=="ADVERTISED"?"WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED":
+            Support=="NOT_ADVERTISED"?"TID_03_NOT_ADVERTISED":"TID_03_UNVERIFIED";
+    }
+    // Correlated CAN observations only; no reinitialization command or proof.
+    internal static InducementAssessment AssessInducement(IReadOnlyList<DpfObservation> observations)
+    {
+        byte[]? Read(byte mode,byte pid,int width)
+        {
+            var rows=observations.Where(row=>row.Request.Length==2&&row.Request[0]==mode&&row.Request[1]==pid).ToArray();
+            if(rows.Length!=1||!rows[0].Accepted||rows[0].Response is not { } data||
+                data.Length!=width+2||data[0]!=mode+0x40||data[1]!=pid)return null;
+            return data;
+        }
+        var bitmap=Read(8,0,4);
+        string support=bitmap is null?"UNVERIFIED":(bitmap[2]&0x20)!=0?"ADVERTISED":"NOT_ADVERTISED";
+        var states=new List<ObdJ1979Status.StatusValue>();
+        var measurements=new List<ObdJ1979MultiSignal.Signal>();
+        foreach(byte pid in new byte[]{0x94,0xC6,0xC8}){
+            if(ObdJ1979Status.Width(pid) is int sw&&Read(1,pid,sw) is { } sr&&
+                ObdJ1979Status.DecodeResponse([1,pid],sr) is { } decodedStates)
+                states.AddRange(decodedStates);
+            if(ObdJ1979MultiSignal.Width(pid) is int mw&&Read(1,pid,mw) is { } mr&&
+                ObdJ1979MultiSignal.DecodeResponse([1,pid],mr) is { } decodedSignals)
+                measurements.AddRange(decodedSignals);
+        }
+        return new(support,states.AsReadOnly(),measurements.AsReadOnly());
+    }
     // Input must be a correlated single-ECU payload. ACK never proves completion.
     internal static Reply Classify(byte tid,bool legacy,ReadOnlySpan<byte> payload)
     {

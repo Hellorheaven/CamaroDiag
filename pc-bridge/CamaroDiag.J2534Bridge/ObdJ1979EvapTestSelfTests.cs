@@ -65,6 +65,19 @@ internal static class ObdJ1979EvapTestSelfTests
         Assert(ObdJ1979Mode08Definition.Classify(3,false,[0x48,3]).Outcome=="UNCERTAIN","unknown TID");
         ObdJ1979Mode08Definition.DpfObservation Row(byte mode,byte id,params byte[] bytes)=>
             new([mode,id],[(byte)(mode+0x40),id,..bytes],true);
+        var iBitmap=Row(8,0,0x20,0,0,0);
+        var iLamps=Row(1,0xC8,0x24);
+        var iNox=Row(1,0x94,1,1,0,0,0,0,0,0,0,0,0,0);
+        var iPart=Row(1,0xC6,1,1,0,0,0,0,0,0);
+        var inducement=ObdJ1979Mode08Definition.AssessInducement([iBitmap,iLamps,iNox,iPart]);
+        Assert(inducement.Support=="ADVERTISED"&&!inducement.ActivationAuthorized&&
+            inducement.Reason=="WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED","TID 03 documentary support only");
+        Assert(inducement.States.Single(s=>s.Name=="nox-warning").State=="ACTIVE"&&
+            inducement.States.Single(s=>s.Name=="particulate-warning").State=="ACTIVE"&&
+            inducement.States.Single(s=>s.Name=="particulate-control-warning-lamp").State=="BLINK","Inducement states");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([iBitmap,iBitmap]).Support=="UNVERIFIED","Duplicate bitmap");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([iBitmap,iLamps,iLamps]).States.Count==0,"Duplicate state");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([iBitmap,iLamps with {Accepted=false}]).States.Count==0,"Failed state");
         var bitmap=Row(8,0,0x40,0,0,0);
         var fuel=Row(1,0x51,4);
         var state=Row(1,0x8B,3,2,0,0,0,0,0);

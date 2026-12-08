@@ -58,22 +58,26 @@ internal static class ObdJ1979FunctionalScan
         // Derived presentation only: do not modify CJ/1 or historical JSON
         // contracts. Admission must be independently re-established for TX.
         internal ObdJ1979Mode08Definition.DpfAssessment DpfAssessment =>
-            ObdJ1979Mode08Definition.AssessDpf(Steps.SelectMany(step=>{
+            ObdJ1979Mode08Definition.AssessDpf(Mode08Evidence(ObdJ1979Mode08Definition.IsDpfEvidencePid,22));
+        internal ObdJ1979Mode08Definition.InducementAssessment InducementAssessment =>
+            ObdJ1979Mode08Definition.AssessInducement(Mode08Evidence(ObdJ1979Mode08Definition.IsInducementEvidencePid,28));
+        private IReadOnlyList<ObdJ1979Mode08Definition.DpfObservation> Mode08Evidence(
+            Func<byte,bool> isEvidencePid,int maxHexLength) => Steps.SelectMany(step=>{
                 if(step.RequestHex.Length!=4)return Array.Empty<ObdJ1979Mode08Definition.DpfObservation>();
                 byte[] request;
                 try{request=Convert.FromHexString(step.RequestHex);}
                 catch(FormatException){return Array.Empty<ObdJ1979Mode08Definition.DpfObservation>();}
                 if(!(request[0]==8&&request[1]==0)&&
-                   !(request[0]==1&&ObdJ1979Mode08Definition.IsDpfEvidencePid(request[1])))
+                   !(request[0]==1&&isEvidencePid(request[1])))
                     return Array.Empty<ObdJ1979Mode08Definition.DpfObservation>();
                 byte[]? response=null;
-                if(step.ResponseHex is {Length:<=22} text){
+                if(step.ResponseHex is { } text&&text.Length<=maxHexLength){
                     try{response=Convert.FromHexString(text);}catch(FormatException){}
                 }
                 bool accepted=response is not null&&(step.Status is "PASSED" or "RAW")&&
                     CorrelatedApplication(step) is not null;
                 return new[]{new ObdJ1979Mode08Definition.DpfObservation(request,response,accepted)};
-            }).ToArray());
+            }).ToArray();
         public IReadOnlyList<InventorySummary> Inventory => SummarizeInventory(Steps);
         // Report only advertised data members, not support-page selectors.
         // Mode 09 VIN is sampled separately before (and optionally after) discovery.

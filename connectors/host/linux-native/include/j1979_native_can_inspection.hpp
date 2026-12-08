@@ -18,6 +18,7 @@ struct NativeInspection {
     cd::j1979::mode08::DpfAssessment dpf{};
     std::string source_schema{"camarodiag-functional-j1979-can-linux-c-v1"};
     std::optional<unsigned> declared_protocol{};
+    cd::j1979::mode08::InducementAssessment inducement{};
 };
 NativeInspection inspect_native_plan(const json::Value&,Pair,std::string_view expected_vin);
 // Explicit replay of standalone SocketCAN VIN discovery. No declared VIN
