@@ -629,7 +629,7 @@ fun ObdScanScreen(
                         if (!mode.complete)
                             Text(stringResource(R.string.obd_mode08_partial), color = CamaroAmber, fontSize = 11.sp)
                         Text(mode.supportedTests.sorted().joinToString(", ") { tid ->
-                            val key = com.camarodiag.gen5.data.obd.ObdMode08Definition.key(tid)
+                            val key = ObdMode08Definition.documentaryKey(tid)
                             "TID %02X".format(tid) + (key?.let { " — $it" } ?: "")
                         }.ifBlank { stringResource(R.string.obd_not_available) }, color = TextPrimary)
                         mode.supportedTestsByResponder.toSortedMap().forEach { (source, tests) ->

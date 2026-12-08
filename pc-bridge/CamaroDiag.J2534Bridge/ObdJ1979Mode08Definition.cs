@@ -10,6 +10,9 @@ internal static class ObdJ1979Mode08Definition
         2 => "diesel-particulate-filter-regeneration-request",
         _ => null
     };
+    // Documentary recognition is not an implemented control wire contract.
+    internal static string? DocumentaryKey(byte tid)=>tid==3
+        ?"inducement-system-reinitialization":Key(tid);
     // F1 application PDU only; no permission or transport is implied.
     internal static byte[]? RequestPayload(byte tid,bool legacy)
     {

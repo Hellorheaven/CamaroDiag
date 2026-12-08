@@ -9,7 +9,17 @@ class ObdMode08DiscoveryTest {
         val d = ObdMode08Definition
         fun reply(tid: Int, legacy: Boolean, vararg bytes: Int) =
             d.classify(tid,legacy,bytes.map { it.toByte() }.toByteArray())
-        for (tid in 0..255) assertEquals(tid in 1..2,d.key(tid)!=null)
+        for (tid in 0..255) {
+            assertEquals(tid in 1..2,d.key(tid)!=null)
+            assertEquals(tid in 1..3,d.documentaryKey(tid)!=null)
+        }
+        assertEquals("inducement-system-reinitialization",d.documentaryKey(3))
+        for(legacy in listOf(false,true)){
+            assertNull(d.requestPayload(3,legacy))
+            assertEquals("INVALID_OR_INCOMPLETE_REQUEST",
+                d.classifyExchange(byteArrayOf(8,3),legacy,byteArrayOf(0x48,3)).reason)
+        }
+        assertNull(SafeObdRequestPolicy.parse("0803"))
         for (tid in -1..256) for (legacy in listOf(false,true)) {
             val request=d.requestPayload(tid,legacy)
             if(tid !in 1..2) {

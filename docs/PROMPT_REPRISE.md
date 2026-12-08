@@ -1,3 +1,7 @@
+## 08/12/2026 — intégration des InfoTypes CAN 10/11/12
+
+55d09ef : lectures sélectionnées Linux/Windows, inspection hors ligne, validation de scan et export Android. c292dbb : campagnes v2 si les nouveaux types sont annoncés, anciens rapports v1 rejoués avec leur catalogue figé, sélecteur Windows bilingue. Le lot suivant identifie TID03 dans l'inventaire documentaire sans autoriser sa transmission. TID02/03 nécessitent des spécifications OEM vérifiables. Régressions écrites ; ne pas assimiler les quatre workflows ciblés au gate global.
+
 ## 08/12/2026 — export et rejeu applicatif des acquisitions legacy strictes
 
 PR #117 : becfc7e relie les captures natives LFR/2 à un rapport applicatif legacy v2 et à son rejeu indépendant. La version v2 exige le marqueur strict dans le plan, une provenance Linux ELM legacy, et contrôle les largeurs de données figées de chaque frame sans contexte live. La version historique v1 et les autres transports gardent leur contrat ; la commande de compatibilité record-legacy-freeze reste en v1. La commande native accepte maintenant l'export historique v2. Le test LFR couvre cinq profils, deux numéros de frame, quatre largeurs, refus de rétrogradation du schéma et démarrage échoué ; le cas ancien PID 01 frame 00 malformé reste non représentable en v1 historique, sans réécriture rétroactive. Tests ajoutés, non exécutés.

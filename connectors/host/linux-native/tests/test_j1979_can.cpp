@@ -176,6 +176,14 @@ static j1979_can_plan plan(stub *s) {
     return p;
 }
 int main(void) {
+    for(unsigned tid=0;tid<256;++tid){
+        assert(bool(cd::j1979::mode08::documentary_key(tid))==(tid>=1&&tid<=3));
+        assert(bool(cd::j1979::mode08::key(tid))==(tid==1||tid==2));
+    }
+    assert(cd::j1979::mode08::documentary_key(3)=="inducement-system-reinitialization");
+    for(bool legacy:{false,true})assert(!cd::j1979::mode08::request_payload(3,legacy));
+    const uint8_t tid03[]={8,3};
+    assert(!j1979_can_allowed_read(tid03,sizeof tid03));
     // All negative response codes, both documented TIDs and transports.
     // This is a pure offline codec test, not a control command.
     for(unsigned tid:{1u,2u})for(bool legacy:{false,true}){

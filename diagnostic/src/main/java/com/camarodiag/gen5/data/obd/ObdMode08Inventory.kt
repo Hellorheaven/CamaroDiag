@@ -20,6 +20,12 @@ object ObdMode08Definition {
         2 -> "diesel-particulate-filter-regeneration-request"
         else -> null
     }
+    // TID 03 is listed in the 2023 Au OBD2 CAN simulator manual, table 4-12.
+    // Its exact wire contract and OEM enable conditions are not established.
+    // Keep documentary recognition separate from F1 request construction.
+    fun documentaryKey(tid:Int):String? =
+        if(tid==3) "inducement-system-reinitialization" else key(tid)
+
     /** F1 application PDU only. Building bytes never grants TX permission. */
     fun requestPayload(tid: Int, legacy: Boolean): ByteArray? {
         if (key(tid) == null) return null

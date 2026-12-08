@@ -19,6 +19,11 @@ inline std::optional<std::string_view> key(unsigned tid){
         default:return std::nullopt;
     }
 }
+// Documentary inventory recognition does not add a control wire contract.
+inline std::optional<std::string_view> documentary_key(unsigned tid){
+    if(tid==3)return "inducement-system-reinitialization";
+    return key(tid);
+}
 // F1 application PDU only; not a transport authorization.
 inline std::optional<std::vector<std::uint8_t>> request_payload(unsigned tid,bool legacy){
     if(!key(tid))return std::nullopt;

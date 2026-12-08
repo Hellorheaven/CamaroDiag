@@ -10,8 +10,13 @@ internal static class ObdJ1979EvapTestSelfTests
             checks++;
             if (!condition) throw new InvalidOperationException("EVAP recipe test: " + name);
         }
-        for (var tid = 0; tid <= 255; tid++)
+        for (var tid = 0; tid <= 255; tid++){
             Assert((ObdJ1979Mode08Definition.Key((byte)tid) is not null) == (tid is 1 or 2), "historical catalogue");
+            Assert((ObdJ1979Mode08Definition.DocumentaryKey((byte)tid) is not null)==(tid is 1 or 2 or 3),
+                "documentary inventory catalogue");
+        }
+        Assert(ObdJ1979Mode08Definition.DocumentaryKey(3)=="inducement-system-reinitialization","documentary TID 03");
+        Assert(!StandardObdPhysicalPolicy.AllowsRead([8,3]),"TID 03 is not a read command");
         for(var tid=0;tid<=255;tid++)foreach(var legacy in new[]{false,true}){
             var request=ObdJ1979Mode08Definition.RequestPayload((byte)tid,legacy);
             if(tid is not (1 or 2)){
