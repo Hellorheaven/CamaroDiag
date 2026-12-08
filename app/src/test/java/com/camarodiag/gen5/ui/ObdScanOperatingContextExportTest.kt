@@ -55,7 +55,8 @@ class ObdScanOperatingContextExportTest {
                     headerlessValues = listOf("ANONYMOUS"),
                     physicalResponse = "7EA1013490401",
                     headerlessResponse = "013\n0:490401414E4F",
-                    physicalAttributionIncomplete = true
+                    physicalAttributionIncomplete = true,
+                    rawAttempts = listOf("013\n0:490401414E4F","7EA1013490401","NO DATA")
                 )
             ),
             liveData = listOf(
@@ -73,11 +74,39 @@ class ObdScanOperatingContextExportTest {
         assertEquals("ANONYMOUS", field.getJSONArray("unattributedValues").getString(0))
         assertEquals("013\n0:490401414E4F", field.getString("headerlessResponse"))
         assertEquals("7EA1013490401", field.getString("physicalResponse"))
+        val attempts = field.getJSONArray("rawAttempts")
+        assertEquals(3, attempts.length())
+        assertEquals("013\n0:490401414E4F", attempts.getString(0))
+        assertEquals("7EA1013490401", attempts.getString(1))
+        assertEquals("NO DATA", attempts.getString(2))
         assertTrue(field.getBoolean("physicalAttributionIncomplete"))
         assertFalse(field.getBoolean("oemIdentityVerified"))
         assertFalse(root.getBoolean("combustionParameterApplicabilityVerified"))
         assertTrue(root.getJSONArray("liveData").getJSONObject(0).getBoolean("temperatureAtEncodingLimit"))
         assertTrue(root.getJSONArray("liveData").getJSONObject(1).getBoolean("fuelTrimAtEncodingLimit"))
+    }
+
+    @Test fun exportKeepsExtendedMode09RejectedAttemptsInWireOrder() {
+        val words = listOf(14,163,0,14,0,14,7,14,7,14,33,14,0,0,0,0)
+        // Synthetic fixture: final denominator is deliberately zero here,
+        // not a reconstruction of any missing field from a vehicle export.
+        val bytes = listOf(0x49,8,16)+words.flatMap { listOf(it shr 8,it and 255) }
+        val complete = bytes.joinToString("") { "%02X".format(it) }
+        val incomplete = complete.dropLast(4)
+        val decoded = requireNotNull(ObdJ1979ExtendedVehicleInfo.can(8,bytes))
+        val scan = report(emptyList(),mapOf("7E8" to emptySet())).copy(
+            vehicleInfoReads = listOf(ObdVehicleInfoRead(8,complete,listOf(bytes),
+                extendedRecords=listOf(decoded),recordsByResponder=mapOf("7E8" to listOf(bytes)),
+                expectedResponders=setOf("7E8"),responseComplete=true,
+                rawAttempts=listOf(incomplete,complete))))
+        val row = JSONObject(ObdScanJsonExport.encode(scan,42))
+            .getJSONArray("vehicleInfoReads").getJSONObject(0)
+        assertEquals(complete,row.getString("rawResponse"))
+        assertEquals(incomplete,row.getJSONArray("rawAttempts").getString(0))
+        assertEquals(complete,row.getJSONArray("rawAttempts").getString(1))
+        assertTrue(row.getBoolean("responseComplete"))
+        assertNull(ObdJ1979ExtendedVehicleInfo.can(8,bytes.dropLast(2)))
+        assertNull(decoded.monitors.last().ratio)
     }
 
     @Test fun exportKeepsNonstandardEcuNamesSeparateFromStandardIdentification() {
