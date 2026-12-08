@@ -139,7 +139,8 @@ data class ObdCanMode06Page(
     val baseMid: Int, val rawResponse: String?,
     val supportByResponder: Map<String, ObdCanMonitorRecords.Support>,
     val anonymousSupport: ObdCanMonitorRecords.Support?,
-    val complete: Boolean
+    val complete: Boolean,
+    val rawAttempts: List<String> = listOfNotNull(rawResponse)
 )
 data class ObdCanMode06Read(
     val mid: Int, val rawResponse: String?,
@@ -147,7 +148,8 @@ data class ObdCanMode06Read(
     val recordsByResponder: Map<String, List<ObdCanMonitorRecords.Result>>,
     val anonymousRecords: List<ObdCanMonitorRecords.Result>,
     val unexpectedResponders: Set<String>,
-    val complete: Boolean
+    val complete: Boolean,
+    val rawAttempts: List<String> = listOfNotNull(rawResponse)
 ) {
     val queried: Boolean get() = rawResponse != null
     val unresolvedResponders: Set<String> get() = expectedResponders - recordsByResponder.keys
@@ -373,6 +375,11 @@ class Obd2FeatureEngine(
         log += "> $command -> $response"
         return response
     }
+
+    private fun isExplicitNoData(command: String, response: String): Boolean =
+        response.lineSequence().map { it.trim().removeSuffix(">").trim().uppercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() && it != command && it != "SEARCHING..." }
+            .toList() == listOf("NO DATA")
 
     private suspend fun formattingCommand(command: String) {
         val lines = ask(command).lineSequence().map { it.trim().removeSuffix(">").trim() }
@@ -651,9 +658,7 @@ class Obd2FeatureEngine(
             val command = "01%02X".format(Locale.US, pid)
             var response = ask(command, 1200L)
             val attempts = mutableListOf(response)
-            val noData = response.lineSequence().map { it.trim().removeSuffix(">").trim().uppercase(Locale.ROOT) }
-                .filter { it.isNotEmpty() && it != command && it != "SEARCHING..." }
-                .toList() == listOf("NO DATA")
+            val noData = isExplicitNoData(command,response)
             if (retryNoData && physicalElmHeaders && physicalCanResponder == null &&
                 inventoryVerified && byResponder.values.any { pid in it } && noData && retriesRemaining > 0) {
                 currentCoroutineContext().ensureActive()
@@ -1337,15 +1342,34 @@ class Obd2FeatureEngine(
         budgetMs: Long,
         physicalResponder: String?,
         monotonicMs: () -> Long
+    ): ObdCanMode06Report? = readCanMonitorEvidenceWithRetry(budgetMs,physicalResponder,false,monotonicMs)
+
+    private suspend fun readCanMonitorEvidenceWithRetry(
+        budgetMs: Long,
+        physicalResponder: String?,
+        retryNoData: Boolean,
+        monotonicMs: () -> Long
     ): ObdCanMode06Report? = run {
         require(budgetMs > 0)
         val deadline = J1979ScanDeadline(budgetMs,monotonicMs)
+        var retriesRemaining = 4
         suspend fun request(mid: Int): TimedMonitorReply? {
-            currentCoroutineContext().ensureActive()
-            val ticket = deadline.begin(2500L) ?: return null
-            val response = ask("06%02X".format(Locale.ROOT, mid),ticket.timeoutMs)
-            currentCoroutineContext().ensureActive()
-            return TimedMonitorReply(response,deadline.finish(ticket))
+            val command = "06%02X".format(Locale.ROOT, mid)
+            suspend fun exchange(): TimedMonitorReply? {
+                currentCoroutineContext().ensureActive()
+                val ticket = deadline.begin(2500L) ?: return null
+                val response = ask(command,ticket.timeoutMs)
+                currentCoroutineContext().ensureActive()
+                return TimedMonitorReply(response,deadline.finish(ticket))
+            }
+            val first = exchange() ?: return null
+            if (retryNoData && physicalElmHeaders && physicalResponder == null &&
+                first.admitted && retriesRemaining > 0 && isExplicitNoData(command,first.raw)) {
+                retriesRemaining--
+                val retry = exchange()
+                if (retry != null) return retry.copy(rawAttempts=listOf(first.raw,retry.raw))
+            }
+            return first
         }
 
         val first = request(0) ?: return@run null
@@ -1372,7 +1396,7 @@ class Obd2FeatureEngine(
             val pageComplete = evidence?.second == true
             pages += ObdCanMode06Page(baseMid,response,
                 if (physicalResponder != null && page != null) mapOf(physicalResponder to page) else emptyMap(),
-                page.takeIf { physicalResponder == null },pageComplete)
+                page.takeIf { physicalResponder == null },pageComplete,reply?.rawAttempts.orEmpty())
             if (page == null) break
             discovered = true
             supported += page.mids
@@ -1409,7 +1433,7 @@ class Obd2FeatureEngine(
             reads += ObdCanMode06Read(mid,response,scope,
                 if (physicalResponder != null && admitted.isNotEmpty()) mapOf(physicalResponder to admitted)
                 else emptyMap(),if (physicalResponder == null) admitted else emptyList(),
-                emptySet(),admitted.isNotEmpty())
+                emptySet(),admitted.isNotEmpty(),reply?.rawAttempts.orEmpty())
             if (records.isNullOrEmpty()) result += "MID=%02X: N/A".format(Locale.ROOT, mid)
             else result += records.map { it.rawText() }
         }
@@ -1420,7 +1444,8 @@ class Obd2FeatureEngine(
             reads.toList(),result.joinToString("\n"))
     }
 
-    private data class TimedMonitorReply(val raw: String,val admitted: Boolean)
+    private data class TimedMonitorReply(val raw: String,val admitted: Boolean,
+        val rawAttempts: List<String> = listOf(raw))
 
     /** Follow each admitted ECU's continuation bits independently. */
     private suspend fun readAddressedMonitorEvidence(
@@ -1444,7 +1469,7 @@ class Obd2FeatureEngine(
             }.toMap()
             val pageComplete = decoded != null && admitted.isNotEmpty() &&
                 admitted.keys == decoded.keys && (expected == null || admitted.keys == expected)
-            pages += ObdCanMode06Page(base,response,admitted,null,pageComplete)
+            pages += ObdCanMode06Page(base,response,admitted,null,pageComplete,reply?.rawAttempts.orEmpty())
             if (!pageComplete) supportComplete = false
             if (admitted.isEmpty()) break
             discovered = true
@@ -1479,7 +1504,7 @@ class Obd2FeatureEngine(
             }.toMap()
             val unexpected = records.keys - expectedSources
             reads += ObdCanMode06Read(mid,response,expectedSources,admitted,emptyList(),unexpected,
-                admitted.keys == expectedSources && unexpected.isEmpty())
+                admitted.keys == expectedSources && unexpected.isEmpty(),reply?.rawAttempts.orEmpty())
             for (source in expectedSources.sorted()) {
                 val rows = admitted[source]
                 if (rows.isNullOrEmpty()) result += "MID=%02X: N/A ECU=%s".format(Locale.ROOT, mid, source)
@@ -1845,7 +1870,7 @@ class Obd2FeatureEngine(
         val supported = discovery.supported
         val (live, mode01Reads) = collectMode01Reads(supported, discovery.byResponder, physicalCanResponder,
             discovery.firstUnresolvedPid==null && !discovery.attributionIncomplete,
-            retryNoData = negotiatedProtocol in 6..9)
+            retryNoData = negotiatedProtocol != null && negotiatedProtocol in 6..9)
         // The preliminary probe and the actual PID inventory are separate
         // exchanges. A source admitted by either must not disappear merely
         // because the other exchange timed out; neither proves OEM identity.
@@ -1881,7 +1906,8 @@ class Obd2FeatureEngine(
             ObdLegacyOxygenTests.scan(protocolNumber, { command, timeout -> ask(command, timeout) })
         } else null
         // Distinct legacy TID/CID records and CAN MID/TID/UASID records.
-        val canMode06 = if (!legacy && canEvidence) readCanMonitorEvidence(20_000L, physicalCanResponder) {
+        val canMode06 = if (!legacy && canEvidence) readCanMonitorEvidenceWithRetry(20_000L, physicalCanResponder,
+            protocolNumber != null && protocolNumber in 6..9) {
             System.nanoTime() / 1_000_000L
         } else null
         val legacyMode06 = if (legacy) withHeaderlessRecords {

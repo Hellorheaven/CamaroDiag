@@ -280,6 +280,7 @@ internal object ObdScanJsonExport {
                     .put("pages",JSONArray(mode.pages.map { page ->
                         JSONObject().put("baseMid",page.baseMid)
                             .put("rawResponse",page.rawResponse ?: JSONObject.NULL)
+                            .put("rawAttempts",JSONArray(page.rawAttempts))
                             .put("complete",page.complete)
                             .put("supportByResponder",JSONObject().apply {
                                 page.supportByResponder.toSortedMap().forEach { (source,bitmap) ->
@@ -290,6 +291,7 @@ internal object ObdScanJsonExport {
                     .put("reads",JSONArray(mode.reads.map { read ->
                         JSONObject().put("mid",read.mid).put("queried",read.queried)
                             .put("rawResponse",read.rawResponse ?: JSONObject.NULL).put("complete",read.complete)
+                            .put("rawAttempts",JSONArray(read.rawAttempts))
                             .put("expectedResponders",JSONArray(read.expectedResponders.sorted()))
                             .put("unresolvedResponders",JSONArray(read.unresolvedResponders.sorted()))
                             .put("unexpectedResponders",JSONArray(read.unexpectedResponders.sorted()))

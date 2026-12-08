@@ -615,6 +615,35 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanRetriesMode06NoDataWithinSameInventoryAndPreservesBothAttempts() = runBlocking {
+        val calls = mutableMapOf<String,Int>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            val count = calls.getOrDefault(command,0)+1
+            calls[command]=count
+            when(command) {
+                "0100" -> "7E806410000000000"
+                "0600" -> if(count==1) "NO DATA" else "7E8064600E0000000"
+                "0601" -> if(count==1) "NO DATA" else "7E8100A460101240064\n7E821000000C8"
+                "0602" -> "CAN ERROR"
+                "0603" -> "7E8037F0611"
+                "ATDPN" -> "6"
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                else -> "NO DATA"
+            }
+        },physicalElmHeaders=true)
+        val mode = requireNotNull(engine.fullReadOnlyScan().canMode06)
+        assertTrue(mode.supportComplete)
+        assertFalse(mode.complete)
+        assertEquals(setOf(1,2,3),mode.supportedMids)
+        assertEquals(listOf("NO DATA","7E8064600E0000000"),mode.pages.single().rawAttempts)
+        assertEquals(2,mode.reads.single { it.mid==1 }.rawAttempts.size)
+        assertTrue(mode.reads.single { it.mid==1 }.complete)
+        assertEquals(1,calls["0602"])
+        assertEquals(1,calls["0603"])
+        assertFalse("0604" in calls)
+    }
+
+    @Test
     fun fullScanRetriesOnlyExplicitNoDataForAdvertisedCanPids() = runBlocking {
         val calls = mutableMapOf<String,Int>()
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
