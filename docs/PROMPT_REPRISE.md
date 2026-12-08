@@ -1,3 +1,7 @@
+## 08/12/2026 — export et rejeu applicatif des acquisitions legacy strictes
+
+PR #117 : becfc7e relie les captures natives LFR/2 à un rapport applicatif legacy v2 et à son rejeu indépendant. La version v2 exige le marqueur strict dans le plan, une provenance Linux ELM legacy, et contrôle les largeurs de données figées de chaque frame sans contexte live. La version historique v1 et les autres transports gardent leur contrat ; la commande de compatibilité record-legacy-freeze reste en v1. La commande native accepte maintenant l'export historique v2. Le test LFR couvre cinq profils, deux numéros de frame, quatre largeurs, refus de rétrogradation du schéma et démarrage échoué ; le cas ancien PID 01 frame 00 malformé reste non représentable en v1 historique, sans réécriture rétroactive. Tests ajoutés, non exécutés.
+
 ## 08/12/2026 — contrôle natif des données figées legacy
 
 PR #117 : LFR/2 lie au format de capture le contrôle des largeurs Mode 02 actuelles (7eee324), sans reclasser les archives LFR/1. La commande native sans export historique utilise LFR/2 ; le parcours explicite de compatibilité historique conserve LFR/1, car son contrat de rejeu est indépendant. Réponse malformée conservée en brut, état FAILED et frame PARTIAL ; aucun contexte moteur actuel appliqué au freeze. Rejeu du préfixe et vérification du journal reconnaissent les deux révisions. Régressions sur cinq profils et quatre longueurs, non exécutées. Le parcours historique reste à auditer pour une future projection stricte versionnée.
