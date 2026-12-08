@@ -246,6 +246,34 @@ int main(void) {
         assert(j1979_can_classify_live_read(request,2,response.data(),response.size(),&check));
         assert(!strcmp(check.status,"RAW"));
     }
+    // Eight independently advertised electric motors; sign extension is
+    // essential for reverse rotation and regenerative torque.
+    for(const uint8_t pid:{0xcc,0xcd}){
+        const uint8_t request[]{1,pid};
+        const unsigned words[]{0x8000,0xffff,0,1,0x7fff,0xfffe,100,0x8001};
+        const double expected[]{-32768,-1,0,1,32767,-2,100,-32767};
+        uint8_t response[20]={0x41,pid,0};
+        for(unsigned i=0;i<8;++i){
+            response[3+2*i]=static_cast<uint8_t>(words[i]>>8);
+            response[4+2*i]=static_cast<uint8_t>(words[i]);
+        }
+        for(unsigned mask=0;mask<256;++mask){
+            response[2]=static_cast<uint8_t>(mask);
+            const auto decoded=cd::j1979::multi_signal({request,std::span<const uint8_t>(response,19),true});
+            assert(decoded&&j1979_can_classify_read(request,2,response,19,&check));
+            unsigned j=0;
+            for(unsigned i=0;i<8;++i)if(mask&(1u<<i)){
+                assert(j<decoded->signals.size());
+                const auto& signal=decoded->signals[j++];
+                assert(signal.number==expected[i]&&signal.raw==words[i]);
+                assert(signal.name==std::string("electric-motor-")+char('a'+i)+(pid==0xcc?"-speed":"-torque"));
+                assert(signal.unit==(pid==0xcc?"rpm":"N·m"));
+            }
+            assert(j==decoded->signals.size());
+        }
+        assert(!j1979_can_classify_read(request,2,response,18,&check));
+        assert(!j1979_can_classify_read(request,2,response,20,&check));
+    }
     // Later Mode 01 definitions use the same raw-shape admission as 2011 PIDs.
     for(const auto& item:std::initializer_list<std::pair<unsigned,unsigned>>{
             {0x9a,6},{0x9d,4},{0x9e,2},{0x9f,9},{0xa1,9},{0xa2,2},{0xa4,4},{0xa5,4},{0xa7,9},{0xa8,9}}){

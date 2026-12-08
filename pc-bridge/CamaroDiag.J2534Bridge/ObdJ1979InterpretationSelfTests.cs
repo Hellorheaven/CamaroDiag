@@ -13,6 +13,24 @@ internal static class ObdJ1979InterpretationSelfTests
             checks++;
             if (!ok) throw new InvalidOperationException("J1979 live interpretation: " + name);
         }
+        foreach(int pid in new[]{0xCC,0xCD}){
+            int[] words=[0x8000,0xffff,0,1,0x7fff,0xfffe,100,0x8001];
+            double[] expected=[-32768,-1,0,1,32767,-2,100,-32767];
+            byte[] data=new byte[17];
+            for(int i=0;i<8;i++){data[1+2*i]=(byte)(words[i]>>8);data[2+2*i]=(byte)words[i];}
+            for(int mask=0;mask<256;mask++){
+                data[0]=(byte)mask;
+                var signals=ObdJ1979MultiSignal.DecodeData(pid,data)!;
+                var selected=Enumerable.Range(0,8).Where(i=>(mask&(1<<i))!=0).ToArray();
+                string kind=pid==0xCC?"speed":"torque",unit=pid==0xCC?"rpm":"N·m";
+                Check(signals.Select(s=>s.Name).SequenceEqual(selected.Select(i=>$"electric-motor-{(char)('a'+i)}-{kind}"))&&
+                    signals.Select(s=>s.Number).SequenceEqual(selected.Select(i=>expected[i]))&&
+                    signals.Select(s=>s.RawEncoded).SequenceEqual(selected.Select(i=>(long)words[i]))&&
+                    signals.All(s=>s.Unit==unit),"Electric motor signed channels and support bitmap");
+            }
+            Check(ObdJ1979MultiSignal.DecodeData(pid,data[..^1]) is null&&
+                ObdJ1979MultiSignal.DecodeData(pid,[..data,0]) is null,"Electric motor width");
+        }
         void Reject<T>(Action action, string name) where T : Exception
         {
             bool caught = false;

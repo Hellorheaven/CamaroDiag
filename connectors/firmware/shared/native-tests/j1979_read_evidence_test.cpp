@@ -193,6 +193,8 @@ int main(){
     {0xc6,8,15},
     {0xc7,2,0},
     {0xc8,1,0},
+    {0xcc,17,0xff},
+    {0xcd,17,0xff},
     {0xa9,4,0},
   };
   for(const auto& item:extendedFixtures){

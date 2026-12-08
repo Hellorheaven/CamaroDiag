@@ -664,6 +664,26 @@ constexpr Field fields_C4[]{
     {"exhaust-particulate-control-diagnostic-time", "s", 0, 4, 1, 1, 0, -1, false, -1},
     {"exhaust-particulate-control-diagnostic-count", "count", 4, 4, 1, 1, 0, -1, false, -1}
 };
+constexpr Field fields_CC[]{
+    {"electric-motor-a-speed", "rpm", 1, 2, 1, 1, 0, 0, true, -1},
+    {"electric-motor-b-speed", "rpm", 3, 2, 1, 1, 0, 1, true, -1},
+    {"electric-motor-c-speed", "rpm", 5, 2, 1, 1, 0, 2, true, -1},
+    {"electric-motor-d-speed", "rpm", 7, 2, 1, 1, 0, 3, true, -1},
+    {"electric-motor-e-speed", "rpm", 9, 2, 1, 1, 0, 4, true, -1},
+    {"electric-motor-f-speed", "rpm", 11, 2, 1, 1, 0, 5, true, -1},
+    {"electric-motor-g-speed", "rpm", 13, 2, 1, 1, 0, 6, true, -1},
+    {"electric-motor-h-speed", "rpm", 15, 2, 1, 1, 0, 7, true, -1},
+};
+constexpr Field fields_CD[]{
+    {"electric-motor-a-torque", "N·m", 1, 2, 1, 1, 0, 0, true, -1},
+    {"electric-motor-b-torque", "N·m", 3, 2, 1, 1, 0, 1, true, -1},
+    {"electric-motor-c-torque", "N·m", 5, 2, 1, 1, 0, 2, true, -1},
+    {"electric-motor-d-torque", "N·m", 7, 2, 1, 1, 0, 3, true, -1},
+    {"electric-motor-e-torque", "N·m", 9, 2, 1, 1, 0, 4, true, -1},
+    {"electric-motor-f-torque", "N·m", 11, 2, 1, 1, 0, 5, true, -1},
+    {"electric-motor-g-torque", "N·m", 13, 2, 1, 1, 0, 6, true, -1},
+    {"electric-motor-h-torque", "N·m", 15, 2, 1, 1, 0, 7, true, -1},
+};
 constexpr Field fields_C7[]{
     {"distance-since-module-reflash-or-replacement", "km", 0, 2, 1, 1, 0, -1, false, -1}
 };
@@ -776,6 +796,8 @@ constexpr Definition definitions[]{
     {0xC3, 3, 0x3, fields_C3},
     {0xC4, 8, 0x0, fields_C4},
     {0xC6, 8, 0xF, fields_C6},
+    {0xCC, 17, 0xFF, fields_CC},
+    {0xCD, 17, 0xFF, fields_CD},
     {0xC7, 2, 0x00, fields_C7},
     {0xC5, 5, 0x3, fields_C5},
     {0xB4, 10, 0xFF, fields_B4},

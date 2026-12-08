@@ -255,6 +255,7 @@ class J1979ReadEvidence {
       case 0xc6:return {8,15,0};
       case 0xc7:return {2,0,0}; // Distance since reflash or replacement
       case 0xc8:return {1,0,0}; // Warning lamp states; retain all raw bits
+      case 0xcc:case 0xcd:return {17,0xff,0}; // Eight signed 16-bit electric motor channels
       default:return {0,0,0};
     }
   }

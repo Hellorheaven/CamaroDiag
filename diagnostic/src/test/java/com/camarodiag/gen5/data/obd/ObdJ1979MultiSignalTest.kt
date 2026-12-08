@@ -6,6 +6,29 @@ import org.junit.Test
 class ObdJ1979MultiSignalTest {
     private fun data(hex:String)=hex.chunked(2).map { it.toInt(16) }
 
+    @Test fun eightElectricMotorChannelsRespectSupportAndSignedValues() {
+        val words=listOf(0x8000,0xffff,0,1,0x7fff,0xfffe,100,0x8001)
+        val raw=words.flatMap { listOf(it shr 8,it and 255) }
+        val expected=listOf(-32768.0,-1.0,0.0,1.0,32767.0,-2.0,100.0,-32767.0)
+        for(pid in listOf(0xCC,0xCD)){
+            assertEquals(17,ObdJ1979MultiSignal.width(pid))
+            val unit=if(pid==0xCC)"rpm" else "N·m"
+            val kind=if(pid==0xCC)"speed" else "torque"
+            for(mask in 0..255){
+                val payload=listOf(mask)+raw
+                val signals=ObdJ1979MultiSignal.decodeData(pid,payload)!!
+                val selected=(0..7).filter { mask and (1 shl it)!=0 }
+                assertEquals(selected.map { "electric-motor-"+('a'+it)+"-"+kind },signals.map { it.name })
+                assertEquals(selected.map { expected[it] },signals.map { it.number })
+                assertEquals(selected.map { words[it].toLong() },signals.map { it.rawEncoded })
+                assertTrue(signals.all { it.unit==unit })
+                assertTrue(SafeObdRequestPolicy.acceptsMode01Data(pid,payload))
+            }
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,listOf(255)+raw.dropLast(1)))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,listOf(255)+raw+0))
+        }
+    }
+
     @Test fun laterAftertreatmentPidsDecodeOnlySupportedChannels() {
         val fixtures=listOf(
             Triple(0x95,data("0F27104E207530FFFF"),listOf(1.0,2.0,3.0,6.5535)),

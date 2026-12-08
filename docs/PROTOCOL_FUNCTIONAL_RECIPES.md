@@ -1,5 +1,9 @@
 # Recettes fonctionnelles par protocole / Protocol acceptance
 
+### Complément Mode 01 CC/CD — 08/12/2026
+
+Deux définitions supplémentaires pré-juillet 2026 pour les véhicules électrifiés : PID CC régime et CD couple des moteurs A à H. Les huit bits de support de l'octet A correspondent respectivement aux huit mots signés big-endian de 16 bits (17 octets de données), sans échelle additionnelle, rpm ou N·m. Canaux non annoncés omis ; zéro et valeurs négatives sont des mesures, non des commandes. Sources secondaires : [Pelican, champs EMA_RPM à EMH_TQ et bits de support](https://pelican.clutch.engineering/cars/saej1979/parameters), [OBDAI, catalogue déclaré avril 2024](https://obdai.app/support/does-obdai-work-with-hybrid-and-electric-vehicles/). L'annexe officielle complète reste à vérifier. Kotlin/C#/C++ et admission firmware sélectionnée, sans nouvelle commande ni changement de classificateur CJ/1 historique. Tests écrits des 256 masques et des limites signées, longueurs exactes ; non exécutés.
+
 ### Complément Mode 01 A9 — 08/12/2026
 
 A9 (ABS disable switch state) : projection en lecture seule du bit B0 uniquement si A0 indique son support, disposition historique de quatre octets selon [archive janvier 2024](https://offline.goud.so/content/wikipedia_en_all_maxi_2024-01/A/OBD-II_PIDs), fonction également citée dans [Elektor, 2016](https://www.elektormagazine.com/labs/obd2-for-raspberry-pi). Les autres bits restent non interprétés ; aucune inférence de désactivation effective du freinage, aucune commande ABS. Les tableaux secondaires divergent sur la longueur ; la révision normative autorisée reste à confirmer. Kotlin/C#/C++ et admission firmware CAN sélectionnée ; tests écrits, non exécutés. Les archives historiques restent inchangées.

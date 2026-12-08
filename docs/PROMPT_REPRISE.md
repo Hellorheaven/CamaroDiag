@@ -1,3 +1,7 @@
+## 08/12/2026 — régime et couple des huit moteurs électriques (CC/CD)
+
+Décodage des deux PID CAN Mode 01, 17 octets de données chacun, huit mots signés indépendants du masque de support. Sources secondaires Pelican et OBDAI (catalogue avril 2024 déclaré), voir recettes. Trois moteurs hôtes et admission firmware sélectionnée ; tests des 256 masques, des signes et des longueurs écrits. Les quatre workflows du précédent SHA ea4e640 étaient verts ; nouveaux tests non exécutés. Catalogue complet des extensions et commandes Mode 08 non clos ; pas de gate intermédiaire.
+
 ## 08/12/2026 — admission du scan CAN Linux et extensions Mode 09
 
 Le scan CAN courant Linux rejette les CALID, champs de nom ECU et identifiants 0D/0F uniquement composés de blancs/bourrage, après validation structurelle. Le nouveau motif d'échec est recalculé au rejeu ; les anciennes lignes v1 conservent leur contrat historique. Le rejeu inter-hôtes positif exige l'admission live. Tests synthétiques des trois extensions 10/11/12 de l'acquisition au rapport et à son rejeu, cas tronqués et identifiant vide. Les quatre workflows du précédent SHA 852574d étaient verts ; nouveaux tests Linux non exécutés. Aucun changement de commande Mode 08 ni de version d'archive.
