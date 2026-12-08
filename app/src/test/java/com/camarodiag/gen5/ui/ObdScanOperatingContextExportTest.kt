@@ -404,6 +404,24 @@ class ObdScanOperatingContextExportTest {
         assertTrue(root.isNull("canMode06"))
     }
 
+    @Test fun exportRetainsMode08RetryHistoryWithoutActuationEvidence() {
+        val raw = "7E8 06 48 00 C0 00 00 00"
+        val bytes = listOf(0x48,0,0xC0,0,0,0)
+        val mode = com.camarodiag.gen5.data.obd.ObdMode08Inventory(setOf(1,2),true,
+            listOf(com.camarodiag.gen5.data.obd.ObdMode08Page(0,"0800",raw,
+                listOf(bytes),mapOf("7E8" to bytes),listOf("NO DATA",raw))),
+            supportedTestsByResponder=mapOf("7E8" to setOf(1,2)))
+        val root = JSONObject(ObdScanJsonExport.encode(report(emptyList(),emptyMap()).copy(mode08=mode),42))
+        val exported = root.getJSONObject("mode08")
+        assertTrue(exported.getBoolean("complete"))
+        assertFalse(exported.getBoolean("actuationPerformed"))
+        val page = exported.getJSONArray("pages").getJSONObject(0)
+        assertEquals("NO DATA",page.getJSONArray("rawAttempts").getString(0))
+        assertEquals(raw,page.getJSONArray("rawAttempts").getString(1))
+        assertEquals(raw,page.getString("rawResponse"))
+        assertEquals("0800",page.getString("command"))
+    }
+
     @Test fun exportPreservesRetryAttemptsWithoutPromotingAnonymousDtcCoverage() {
         val raw = "7E803410680"
         val pid = ObdMode01Read(6,raw,listOf(ObdMode01Observation("7E8",listOf(128),true,1)),

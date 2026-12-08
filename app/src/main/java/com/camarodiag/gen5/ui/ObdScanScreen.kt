@@ -392,8 +392,14 @@ fun ObdScanScreen(
                 }
             }
 
+            // A successful reply from one ECU must not hide another ECU
+            // that advertised the same PID but supplied no eligible record.
+            fun missingResponders(read: com.camarodiag.gen5.data.obd.ObdMode01Read): Set<String> =
+                report.supportedPidsByResponder.filterValues { read.pid in it }.keys -
+                    read.observations.filter { it.eligibleForDecode }.mapNotNull { it.responder }.toSet()
             val unresolvedReads = report.mode01Reads.filter { read ->
-                read.observations.isEmpty() || read.observations.any { it.decodedValueCount == 0 }
+                read.observations.isEmpty() || read.observations.any { it.decodedValueCount == 0 } ||
+                    missingResponders(read).isNotEmpty()
             }
             if (unresolvedReads.isNotEmpty()) {
                 item {
@@ -402,6 +408,10 @@ fun ObdScanScreen(
                 }
                 items(unresolvedReads, key = { "mode01-raw-${it.pid}" }) { read ->
                     InfoCard(title = stringResource(R.string.obd_pid_generic, read.pid)) {
+                        val missing = missingResponders(read)
+                        if (missing.isNotEmpty())
+                            Text(stringResource(R.string.obd_data_unavailable) + ": " +
+                                missing.sorted().joinToString(", "), color = CamaroAmber, fontSize = 11.sp)
                         if (read.observations.isEmpty()) {
                             Text(stringResource(R.string.obd_raw_pid_no_value), color = CamaroAmber)
                             Text(read.rawResponse.take(1024), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
@@ -428,13 +438,21 @@ fun ObdScanScreen(
                         color = CamaroAmber, fontSize = 11.sp)
                 }
             }
-            report.dtcModeReads.filter { it.recordsByResponder.isNotEmpty() || it.unresolvedResponders.isNotEmpty() }
+            report.dtcModeReads.filter { it.recordsByResponder.isNotEmpty() ||
+                it.unresolvedResponders.isNotEmpty() || it.anonymousRecords != null }
                 .forEach { read ->
                     item {
                         val mode = "%02X".format(java.util.Locale.ROOT, read.mode)
                         read.recordsByResponder.toSortedMap().forEach { (source, codes) ->
                             InfoLine("OBD $mode — $source", codes.joinToString(", ") { it.code }
                                 .ifBlank { stringResource(R.string.obd_no_dtcs) })
+                        }
+                        read.anonymousRecords?.let { codes ->
+                            Text("OBD $mode — " + stringResource(R.string.obd_mode06_anonymous),
+                                color = TextMuted, fontSize = 11.sp)
+                            Text(codes.joinToString(", ") { it.code }
+                                .ifBlank { stringResource(R.string.obd_no_dtcs) },
+                                color = TextPrimary, fontSize = 11.sp)
                         }
                         if (read.unresolvedResponders.isNotEmpty())
                             Text("OBD $mode — " + stringResource(R.string.obd_data_unavailable) +
