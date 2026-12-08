@@ -116,7 +116,7 @@ internal sealed partial class BridgeDesktopForm
                 _=ObdJ1979PidEvidenceReview.Review(evidence);
                 var ids=mode==8?result.SupportedPids.Where(id=>id%32!=0):result.SupportedPids;
                 var descriptions=mode==8
-                    ?ids.Select(id=>$"TID {id:X2}: {ObdJ1979Mode08Definition.Key(id)??"unknown-in-2011"} (inventory only)").ToArray()
+                    ?ids.Select(id=>$"TID {id:X2}: {ObdJ1979Mode08Definition.DocumentaryKey(id)??"unknown"} (inventory only)").ToArray()
                     :new[]{string.Join(" ",ids.Select(id=>id.ToString("X2")))};
                 return (Descriptions:descriptions,Bytes:evidence);
             },cancellation.Token);
