@@ -301,6 +301,38 @@ class Obd2FeatureEngine(
     private val freezeFrameSupportReads=mutableListOf<ObdFreezeFrameRead>()
     private val verifiedFreezeFramePids=linkedSetOf<Int>()
 
+    // Keep the historical unaddressed display/replay parser unchanged. The
+    // live physical Mode 02 path must derive its observations from the same
+    // reassembled application PDUs as its envelope validation.
+    private fun freezeAddressedGroups(response: String, pid: Int, physicalResponder: String?):
+        Map<String, List<ObdNumberedIdentityFrames.AddressedRecord>?>? {
+        if (physicalResponder == null && !physicalElmHeaders) return null
+        val command = "02%02X00".format(Locale.ROOT, pid)
+        val clean = response.lineSequence().filterNot {
+            it.trim().removeSuffix(">").filterNot(Char::isWhitespace).equals(command, ignoreCase = true)
+        }.joinToString("\n")
+        if (!ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) return null
+        return ObdNumberedIdentityFrames.parsePhysicalByResponder(clean, strictConsole = true)
+    }
+
+    private fun freezeObservations(response: String, pid: Int, physicalResponder: String?):
+        List<CamaroUdsProtocol.PidObservation> {
+        val groups = freezeAddressedGroups(response, pid, physicalResponder)
+        if (groups == null) return CamaroUdsProtocol.parseFreezeFrameObservations(response, pid)
+        return groups.flatMap { (source, rows) ->
+            rows.orEmpty().mapNotNull { row ->
+                val bytes = row.bytes
+                if (bytes.size <= 3 || bytes[0] != 0x42 || bytes[1] != pid || bytes[2] != 0)
+                    return@mapNotNull null
+                val width = bytes.size - 3
+                if (pid in setOf(0x02, 0x03)) {
+                    if (width != 2) return@mapNotNull null
+                } else if (!SafeObdRequestPolicy.validMode01DataWidth(pid, width)) return@mapNotNull null
+                CamaroUdsProtocol.PidObservation(source, bytes.drop(3))
+            }
+        }
+    }
+
     /** Validate the physical response before the tolerant PID decoder discards
      * unrelated records. A selected transport may return an assembled PDU.
      * A functional ELM channel with headers enabled must prove attribution. */
@@ -323,7 +355,8 @@ class Obd2FeatureEngine(
                 else SafeObdRequestPolicy.validMode01DataWidth(pid, dataSize)
         }
         if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
-            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return false
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean,
+                strictConsole = physicalResponder != null || physicalElmHeaders) ?: return false
             if (physicalResponder != null) {
                 if (groups.keys != setOf(physicalResponder)) return false
                 val rows = groups[physicalResponder] ?: return false
@@ -353,7 +386,7 @@ class Obd2FeatureEngine(
         physicalResponder: String? = null): List<Int>? {
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) ||
             !freezeFrameEnvelopeValid(response, pid, physicalResponder)) return null
-        val observations = CamaroUdsProtocol.parseFreezeFrameObservations(response, pid)
+        val observations = freezeObservations(response, pid, physicalResponder)
         // A physical channel already identifies its ECU. Explicit foreign headers
         // contradict that context; anonymous PDUs are attributed only to that channel.
         if (physicalResponder != null && observations.any {
@@ -904,7 +937,7 @@ class Obd2FeatureEngine(
         freezeFrameSupportReads.clear()
         verifiedFreezeFramePids.clear()
         val response=ask("020200")
-        val observations=CamaroUdsProtocol.parseFreezeFrameObservations(response,0x02)
+        val observations=freezeObservations(response,0x02,physicalResponder)
         val groups=observations.groupBy { it.responder ?: physicalResponder }
         val foreignResponder = physicalResponder != null && observations.any {
             it.responder != null && it.responder != physicalResponder
@@ -924,7 +957,7 @@ class Obd2FeatureEngine(
                 (!physicalElmHeaders || physicalResponder != null ||
                     ObdNumberedIdentityFrames.parsePhysicalByResponder(response.lineSequence().filterNot {
                         it.trim().removeSuffix(">").filterNot(Char::isWhitespace).equals("020200", ignoreCase = true)
-                    }.joinToString("\n"))?.keys == scoped.keys) &&
+                    }.joinToString("\n"),strictConsole = true)?.keys == scoped.keys) &&
                 scoped.values.all { rows -> rows.all { row -> row.bytes == listOf(0,0) } } ->
                 ObdFreezeTriggerStatus.ABSENT
             else->ObdFreezeTriggerStatus.UNVERIFIED
