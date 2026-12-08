@@ -71,7 +71,8 @@ bool decode_data(std::string_view request,std::string_view reply,DataRecord& out
         case 8:
         case 11:
         case 13:
-        case 15: {
+        case 15:
+        case 0x10:case 0x11:case 0x12: {
             j1979_vehicle_info decoded{};
             if(!j1979_vehicle_info_decode(tx[1],rx.data(),rx.size(),&decoded))
                 return false;

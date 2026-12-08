@@ -30,7 +30,7 @@ std::string hex(std::span<const std::uint8_t> bytes){
 DataCampaign acquire(Exchange exchange,std::function<bool()> current,
     std::function<std::uint64_t()> clock,unsigned budget,std::uint8_t selected){
     require(exchange&&current&&clock&&budget>=100&&budget<=30000&&
-        (!selected||implemented_data_type(selected)),"Mode 09 data campaign scope");
+        (!selected||implemented_read_type(selected)),"Mode 09 data campaign scope");
     const auto start=clock();
     require(start!=0,"Physical ECU clock unavailable");
     auto previous=start;
@@ -79,7 +79,7 @@ DataCampaign acquire(Exchange exchange,std::function<bool()> current,
 }
 DataCapture discover_and_read_data(Exchange exchange,std::function<bool()> current,
     std::function<std::uint64_t()> clock,unsigned budget,std::uint8_t type){
-    require(implemented_data_type(type),"Unsupported selected Mode 09 InfoType");
+    require(implemented_read_type(type),"Unsupported selected Mode 09 InfoType");
     auto campaign=acquire(std::move(exchange),std::move(current),std::move(clock),budget,type);
     return {std::move(campaign.availability),std::move(campaign.observations.front())};
 }

@@ -122,7 +122,7 @@ bool parse(int argc,char** argv,Options& o){
         }else if(option=="--freeze-frame"&&pid&&!has_frame&&number(value,v,10)&&v<=255){
             o.freezeFrame=v;has_frame=true;
         }else if(option=="--info-type"&&!has_info&&value.size()==2&&
-                 number(value,v,16)&&(v==2||v==4||v==6||v==8||v==10||v==11||v==13||v==15)){
+                 number(value,v,16)&&cd::j1979::mode09::implemented_read_type(v)){
             o.infoType=static_cast<std::uint8_t>(v);has_info=true;
         }else if(option=="--mid"&&!has_mid&&o.readMonitor&&value.size()==2&&
                  number(value,v,16)&&v>=1&&v<=255&&v%32!=0){
@@ -244,7 +244,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                 "Usage: --j1979-mode09-socketcan OR --j1979-mode09-read OR --j1979-mode09-campaign OR --j1979-mode06-read OR --j1979-mode06-discover OR --j1979-mode06-campaign "
                 "--interface can0 --tx 7E0 --rx 7E8 --baud 500000 "
                 "--timeout-ms 10000 --output-json NEW.json "
-                "[--info-type 02|04|06|08|0A|0B|0D|0F | --mid 21] --confirm-physical-channel\n"
+                "[--info-type 02|04|06|08|0A|0B|0D|0F|10|11|12 | --mid 21] --confirm-physical-channel\n"
                 "ELM: --j1979-mode06-elm-read OR --j1979-mode06-elm-discover OR --j1979-mode06-elm-campaign OR --j1979-mode09-elm-discover OR --j1979-mode09-elm-read OR --j1979-mode09-elm-campaign "
                 "--port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 "
                 "--timeout-ms 10000 --output-json NEW.json --trace-output TRACE.json [--mid 21 | --info-type 02] --confirm-physical-channel\n";return 2;

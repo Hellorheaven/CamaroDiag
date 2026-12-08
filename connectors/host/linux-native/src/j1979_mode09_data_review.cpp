@@ -57,8 +57,7 @@ void validate(const Value& root,DataReview& output){
             "Mode 09 data scope differs from selected ECU availability");
     }
     const auto requested=root.at("info_type").unsigned_integer();
-    require(requested==2||requested==4||requested==6||requested==8||
-        requested==10||requested==11||requested==13||requested==15,
+    require(requested<=255&&implemented_read_type(static_cast<unsigned>(requested)),
         "Unsupported physical InfoType");
     const auto type=static_cast<std::uint8_t>(requested);
     require(std::find(support_replay.supported.begin(),support_replay.supported.end(),
@@ -103,9 +102,7 @@ bool replay_physical_data(std::string_view input,DataReview& out) noexcept{
 }
 std::string physical_data_review_report(const DataReview& data){
     require(data.availability_pages>=1&&data.availability_pages<=8&&
-        (data.info_type==2||data.info_type==4||data.info_type==6||
-         data.info_type==8||data.info_type==10||data.info_type==11||
-         data.info_type==13||data.info_type==15)&&
+        implemented_read_type(data.info_type)&&
         !data.values.empty()&&data.values.size()<=255&&
         data.source_sha256.size()==64&&uppercase_hex(data.source_sha256),
         "Invalid Mode 09 replay certificate");

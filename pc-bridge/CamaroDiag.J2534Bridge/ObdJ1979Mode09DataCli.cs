@@ -54,7 +54,7 @@ internal static class ObdJ1979Mode09DataCli
             throw new InvalidDataException("Mode 09 raw evidence must be hexadecimal.", ex);
         }
         if (request[0] != 0x09 ||
-            request[1] is not (0x02 or 0x04 or 0x06 or 0x08 or 0x0A or 0x0B or 0x0D or 0x0F) ||
+            !ObdJ1979Mode09PhysicalData.ImplementedRead(request[1]) ||
             response[0] != 0x49 || response[1] != request[1])
             throw new InvalidDataException("Unrelated Mode 09 service or InfoType.");
 
@@ -64,7 +64,7 @@ internal static class ObdJ1979Mode09DataCli
             0x04 => ObdJ1979VehicleInfo.DecodeCalibrationIds(response).Identifiers.ToArray(),
             0x06 => ObdJ1979VehicleInfo.DecodeCvns(response).HexValues.ToArray(),
             0x0A => [ObdJ1979VehicleInfo.DecodeEcuName(response)],
-            0x08 or 0x0B or 0x0D or 0x0F => ExtendedValues(request[1], response),
+            0x08 or 0x0B or 0x0D or 0x0F or 0x10 or 0x11 or 0x12 => ExtendedValues(request[1], response),
             _ => throw new InvalidDataException("Unsupported Mode 09 InfoType.")
         };
         if (values.Length is < 1 or > 255)

@@ -266,7 +266,7 @@ internal static class ObdJ1979FunctionalScan
                     }
                     if(request[0]==1 && ObdJ1979Status.DecodeResponse(request,response) is { } states)
                         rawDetail=(rawDetail is null?"":rawDetail+"; ")+ObdJ1979Status.Format(states);
-                    if(request[0]==9 && ObdJ1979ExtendedVehicleInfo.IsExtended(request[1])){
+                    if(request[0]==9 && ObdJ1979ExtendedVehicleInfo.IsCanExtended(request[1])){
                         _=ObdJ1979ExtendedVehicleInfo.Can(request[1],response);
                         rawDetail="EXTENDED_INFOTYPE_DECODED";
                     }

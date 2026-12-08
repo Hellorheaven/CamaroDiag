@@ -156,7 +156,8 @@ bool j1979_can_classify_read(const uint8_t *request, size_t count,
     }
     if (request[0]==9 &&
         (request[1]==8 || request[1]==11 ||
-         request[1]==13 || request[1]==15)) {
+         request[1]==13 || request[1]==15 ||
+         request[1]==0x10 || request[1]==0x11 || request[1]==0x12)) {
         j1979_vehicle_info info{};
         if (!j1979_vehicle_info_decode(request[1],response,n,&info)) {
             snprintf(step->detail,sizeof(step->detail),"INVALID_MODE09_INFO");

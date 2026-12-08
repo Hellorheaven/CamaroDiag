@@ -22,6 +22,10 @@ std::string elm_report(const Capture&,std::uint32_t tx,std::uint32_t rx,unsigned
 inline constexpr bool implemented_data_type(unsigned type) noexcept {
     return type==2||type==4||type==6||type==8||type==10||type==11||type==13||type==15;
 }
+// Single-record readers can support additional types without changing v1 campaign membership.
+inline constexpr bool implemented_read_type(unsigned type) noexcept {
+    return implemented_data_type(type)||type==0x10||type==0x11||type==0x12;
+}
 struct DataCampaign {
     Capture availability;
     std::vector<DataRecord> observations;

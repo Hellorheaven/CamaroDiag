@@ -32,6 +32,12 @@ int main(){
     using namespace cd::j1979::mode09;
     const auto vin=reply(2,"1G1FA1RXXR0123456");
     DataRecord item;
+    assert(decode_data("0910","49100102",item)&&item.values==std::vector<std::string>{"2"});
+    assert(decode_data("0911","4911014754525F3030312E303032",item)&&item.values==std::vector<std::string>{"GTR_001.002"});
+    assert(decode_data("0912","4912010956",item)&&item.values==std::vector<std::string>{"2390"});
+    assert(!decode_data("0912","4912020956",item));
+    assert(!decode_data("0910","4910010200",item));
+    assert(!decode_data("0911","4911014754525F3030312E3030",item));
     assert(decode_data("0902",vin,item));
     assert(item.info_type==2&&item.values.size()==1&&
         item.values[0]=="1G1FA1RXXR0123456");

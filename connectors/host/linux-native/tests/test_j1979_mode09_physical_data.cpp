@@ -50,6 +50,25 @@ int main(){
     try{(void)socket_data_report(wrong,0x7e0,0x7e8,500000,"can0");}
     catch(const std::invalid_argument&){failed=true;}
     assert(failed);
+    // New types are available individually, without changing the historical v1 campaign set.
+    for(const std::uint8_t type:{0x10,0x11,0x12}){
+        sends=0;tick=100;
+        auto read_new=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned)->int{
+            if(sends++==0){
+                assert(req[1]==0);response={0x49,0,0,0x01,0xc0,0};
+            }else{
+                assert(req[1]==type);response={0x49,type,1};
+                if(type==0x10)response.push_back(2);
+                else if(type==0x12)response.insert(response.end(),{9,0x56});
+                else {const std::string text="GTR_001.002";response.insert(response.end(),text.begin(),text.end());}
+            }
+            tick+=10;return 0;
+        };
+        auto capture=discover_and_read_data(read_new,current,clock,1000,type);
+        assert(sends==2&&capture.data.info_type==type&&implemented_read_type(type)&&!implemented_data_type(type));
+        assert(!socket_data_report(capture,0x7e0,0x7e8,500000,"can0").empty());
+        assert(!elm_data_report(capture,0x7e0,0x7e8,6).empty());
+    }
     // A 35-byte spark IPT record is accepted only after its own
     // selected ECU has advertised InfoType 08, without a second ECU scan.
     sends=0;tick=100;active=true;

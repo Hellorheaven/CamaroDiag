@@ -16,7 +16,9 @@ internal static class ObdJ1979Mode09PhysicalData
     internal const string Command = "--j1979-mode09-read";
     internal const string CampaignCommand="--j1979-mode09-campaign";
     internal const string CampaignSchema="camarodiag-j1979-mode09-campaign-can-v1";
+    // The v1 campaign catalogue is frozen for independent replay.
     internal static bool Implemented(int type)=>type is 2 or 4 or 6 or 8 or 10 or 11 or 13 or 15;
+    internal static bool ImplementedRead(int type)=>Implemented(type)||type is 0x10 or 0x11 or 0x12;
     internal const string Schema = "camarodiag-j1979-mode09-read-can-v1";
     internal sealed record Options(
         StandardProtocolCli.J1979Mode09DiscoveryOptions Discovery,
@@ -54,8 +56,8 @@ internal static class ObdJ1979Mode09PhysicalData
                 if (all||args[index + 1].Length != 2 ||
                     !byte.TryParse(args[index + 1], NumberStyles.HexNumber,
                         CultureInfo.InvariantCulture, out var value) ||
-                    value is not (0x02 or 0x04 or 0x06 or 0x08 or 0x0A or 0x0B or 0x0D or 0x0F))
-                    throw new ArgumentException("Implemented InfoTypes: 02, 04, 06, 08, 0A, 0B, 0D, 0F.");
+                    !ImplementedRead(value))
+                    throw new ArgumentException("Implemented InfoTypes: 02, 04, 06, 08, 0A, 0B, 0D, 0F, 10, 11, 12.");
                 infoType = value;
             }
             else
@@ -74,7 +76,7 @@ internal static class ObdJ1979Mode09PhysicalData
     internal static async Task<Capture> ReadAsync(IsoTpCanFdSession.ICanLink link,
         IsoTpCanFdSession.Settings settings,byte infoType,TimeSpan budget,CancellationToken token)
     {
-        if(!Implemented(infoType))throw new ArgumentException("Unsupported Mode 09 data read.",nameof(infoType));
+        if(!ImplementedRead(infoType))throw new ArgumentException("Unsupported Mode 09 data read.",nameof(infoType));
         var capture=await AcquireAsync(link,settings,infoType,budget,token);
         return new(capture.Availability,capture.Observations.Single());
     }

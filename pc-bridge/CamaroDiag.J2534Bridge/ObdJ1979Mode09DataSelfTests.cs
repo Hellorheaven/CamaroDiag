@@ -25,6 +25,17 @@ internal static class ObdJ1979Mode09DataSelfTests
         static string Info(byte type, params byte[] bytes) =>
             Hex(new byte[] {0x49, type, 1}.Concat(bytes).ToArray());
 
+        foreach(var (req,res,value) in new[]{
+            ("0910","49100102","2"),("0911","4911014754525F3030312E303032","GTR_001.002"),
+            ("0912","4912010956","2390")}){
+            var record=ObdJ1979Mode09DataCli.Decode(req,res);
+            Check(record.Values.Single()==value&&ObdJ1979Mode09DataCli.Encode(record).Length>0,"Additional offline record");
+            Reject(()=>ObdJ1979Mode09DataCli.Decode(req,res[..^2]),"Truncated additional record");
+            Reject(()=>ObdJ1979Mode09DataCli.Decode(req,res+"00"),"Overlong additional record");
+            Reject(()=>ObdJ1979Mode09DataCli.Decode(req,res[..4]+"02"+res[6..]),"Incorrect additional count");
+            Check(ObdJ1979Mode09PhysicalData.ImplementedRead(record.InfoType)&&
+                !ObdJ1979Mode09PhysicalData.Implemented(record.InfoType),"Frozen v1 campaign membership");
+        }
         var vin = "1G1FA1RXXR0123456";
         var vinRx = Info(2, Encoding.ASCII.GetBytes(vin));
         var vinRecord = ObdJ1979Mode09DataCli.Decode("0902", vinRx);
