@@ -1925,7 +1925,8 @@ class Obd2FeatureEngine(
                 ObdMode08Discovery.discover(true) { command, timeout -> ask(command, timeout) }
             }
             canEvidence -> ObdMode08Discovery.discover(false, physicalCanResponder,
-                requireAddressed = physicalElmHeaders && physicalCanResponder == null
+                requireAddressed = physicalElmHeaders && physicalCanResponder == null,
+                retryNoData = physicalElmHeaders && protocolNumber != null && protocolNumber in 6..9
             ) { command, timeout -> ask(command, timeout) }
             else -> null
         }

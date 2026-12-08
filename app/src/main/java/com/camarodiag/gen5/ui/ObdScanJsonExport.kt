@@ -243,6 +243,7 @@ internal object ObdScanJsonExport {
                     .put("pages", JSONArray(mode.pages.map { page ->
                         JSONObject().put("base", page.base).put("command", page.command)
                             .put("rawResponse", page.rawResponse)
+                            .put("rawAttempts", JSONArray(page.rawAttempts))
                             .put("positiveRecords", JSONArray(page.positiveRecords.map { JSONArray(it) }))
                             .put("recordsByResponder", JSONObject().apply {
                                 page.recordsByResponder.toSortedMap().forEach { (address, pdu) ->

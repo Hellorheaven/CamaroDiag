@@ -304,6 +304,47 @@ class ObdMode08DiscoveryTest {
         assertTrue(result.pages.last().positiveRecords.isEmpty())
     }
 
+    @Test fun functionalCanRetriesOnlyBitmapNoDataWithinOriginalDeadline() = runBlocking {
+        val commands = mutableListOf<String>()
+        val counts = mutableMapOf<String,Int>()
+        val result = ObdMode08Discovery.discover(false,requireAddressed=true,retryNoData=true) { cmd,_ ->
+            commands += cmd
+            val attempt=counts.getOrDefault(cmd,0)+1
+            counts[cmd]=attempt
+            if (attempt==1) "NO DATA" else "7E8 06 48 "+cmd.substring(2)+" 80 00 00 01"
+        }
+        assertEquals(listOf("0800","0800","0820","0820","0840"),commands)
+        assertFalse(result.complete)
+        assertEquals(setOf(1,33),result.supportedTests)
+        assertEquals(listOf("NO DATA","7E8 06 48 00 80 00 00 01"),result.pages.first().rawAttempts)
+        for (raw in listOf("7F0878","7F0811","CAN ERROR","NO DATA\nCAN ERROR","?")) {
+            var calls=0
+            val rejected=ObdMode08Discovery.discover(false,requireAddressed=true,retryNoData=true) { _,_ ->
+                calls++
+                raw
+            }
+            assertEquals(1,calls)
+            assertFalse(rejected.complete)
+        }
+        var now=0L
+        var calls=0
+        val late=ObdMode08Discovery.discover(false,budgetMs=100,clockMs={now},
+            requireAddressed=true,retryNoData=true) { _,timeout ->
+            if (++calls==1) {
+                now+=20
+                "NO DATA"
+            } else {
+                assertEquals(80L,timeout)
+                now+=timeout
+                "7E8 06 48 00 40 00 00 00"
+            }
+        }
+        assertEquals(2,calls)
+        assertFalse(late.complete)
+        assertTrue(late.supportedTests.isEmpty())
+        assertEquals(2,late.pages.single().rawAttempts.size)
+    }
+
     @Test fun deadlineDoesNotTransmitAnotherInventoryPage() = runBlocking {
         var now = 0L
         val commands = mutableListOf<String>()

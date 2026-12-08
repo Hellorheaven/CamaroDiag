@@ -6,7 +6,8 @@ import kotlinx.coroutines.ensureActive
 
 /** Supported control tests only, not evidence of a successful actuation. */
 data class ObdMode08Page(val base: Int, val command: String, val rawResponse: String,
-    val positiveRecords: List<List<Int>>, val recordsByResponder: Map<String, List<Int>> = emptyMap())
+    val positiveRecords: List<List<Int>>, val recordsByResponder: Map<String, List<Int>> = emptyMap(),
+    val rawAttempts: List<String> = listOf(rawResponse))
 data class ObdMode08Inventory(val supportedTests: Set<Int>, val complete: Boolean,
     val pages: List<ObdMode08Page>, val physicalResponder: String? = null,
     val supportedTestsByResponder: Map<String, Set<Int>> = emptyMap())
@@ -242,6 +243,7 @@ internal object ObdMode08Discovery {
         budgetMs: Long = 20_000L,
         clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
         requireAddressed: Boolean = false,
+        retryNoData: Boolean = false,
         request: suspend (String, Long) -> String): ObdMode08Inventory {
         require(budgetMs > 0)
         val deadline = J1979ScanDeadline(budgetMs,clockMs)
@@ -251,15 +253,35 @@ internal object ObdMode08Discovery {
         var complete = false
         var addressedInventory: Boolean? = null
         var expectedResponders: Set<String>? = null
+        var retriesRemaining = 2
         for (base in 0..0xE0 step 32) {
             currentCoroutineContext().ensureActive()
             val command = "08%02X".format(Locale.ROOT, base) + if (legacy) "0000000000" else ""
             val ticket = deadline.begin(2500L) ?: break
-            val raw = request(command,ticket.timeoutMs)
+            var raw = request(command,ticket.timeoutMs)
             currentCoroutineContext().ensureActive()
+            var timely = deadline.finish(ticket)
+            val attempts = mutableListOf(raw)
+            // This loop generates bitmap requests only. No actuation is
+            // authorized by a successful inventory or by this retry policy.
+            if (timely && retryNoData && !legacy && requireAddressed &&
+                physicalResponder == null && retriesRemaining > 0 &&
+                raw.lineSequence().map { it.trim().removeSuffix(">").trim().uppercase(Locale.ROOT) }
+                    .filter { it.isNotEmpty() && it != command && it != "SEARCHING..." }
+                    .toList() == listOf("NO DATA")) {
+                currentCoroutineContext().ensureActive()
+                val retry = deadline.begin(2500L)
+                if (retry != null) {
+                    retriesRemaining--
+                    raw = request(command,retry.timeoutMs)
+                    attempts += raw
+                    currentCoroutineContext().ensureActive()
+                    timely = deadline.finish(retry)
+                }
+            }
             // Keep late replies in the raw log without admitting their bitmap.
-            if (!deadline.finish(ticket)) {
-                pages += ObdMode08Page(base, command, raw, emptyList())
+            if (!timely) {
+                pages += ObdMode08Page(base, command, raw, emptyList(),rawAttempts=attempts.toList())
                 break
             }
             val clean = raw.lineSequence().filterNot {
@@ -317,7 +339,7 @@ internal object ObdMode08Discovery {
                     if (base != 0 && ambiguousContinuation) emptyList() else admitted
                 }
             }
-            pages += ObdMode08Page(base, command, raw, records, admittedBySource)
+            pages += ObdMode08Page(base, command, raw, records, admittedBySource,attempts.toList())
             if (records.isEmpty()) break
             for ((source, record) in admittedBySource) {
                 val tests = supportedBySource.getOrPut(source) { linkedSetOf() }
