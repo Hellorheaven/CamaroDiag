@@ -158,9 +158,10 @@ void exact_request_deadline(){
             assert(sim.index==t.size());
             if(delay<4000){
                 assert(result.completed&&result.all_frames_stable&&result.identity_rechecked);
+                assert(elm.ready());
                 assert(result.trace.front().outcome==FreezeOutcome::received);
             }else{
-                assert(!result.completed&&!result.identity_rechecked);
+                assert(!result.completed&&!result.identity_rechecked&&!elm.ready());
                 assert(result.error=="BUDGET_EXHAUSTED"&&result.initial_vin.empty());
                 assert(result.trace.size()==1&&result.trace.front().outcome==FreezeOutcome::late);
                 assert(result.trace.front().raw==t.front().raw);
@@ -168,6 +169,51 @@ void exact_request_deadline(){
                 const auto checked=inspect_freeze_capture(raw,p,0x10,VIN);
                 assert(!checked.completed&&checked.error==result.error);
             }
+        }
+    }
+}
+void outer_acquisition_failures(){
+    for(unsigned n=1;n<=5;++n){
+        const auto p=static_cast<Protocol>(n);
+        // ATDPN has a shorter deadline than a diagnostic request.
+        for(unsigned delay:{1999u,2000u,2001u}){
+            auto t=fixture(p);
+            if(delay>=2000)t.resize(2);
+            Sim sim(p,t);
+            Elm elm(sim,p,true,[]{return true;});elm.configure();
+            const auto result=acquire_freeze(elm,0x10,plan(),[&]()->std::uint64_t{
+                return 100u+(sim.index>=2?delay:0u);
+            },[]{return true;});
+            assert(sim.index==t.size());
+            if(delay<2000){
+                assert(elm.ready()&&result.completed&&result.identity_rechecked);
+            }else{
+                assert(!elm.ready()&&!result.completed&&!result.identity_rechecked);
+                assert(result.error=="BUDGET_EXHAUSTED"&&result.trace.size()==2);
+                assert(result.trace.back().outcome==FreezeOutcome::late);
+                assert(result.trace.back().raw==t.back().raw&&result.trace.back().attempted);
+                const auto raw=encode_freeze_capture({p,0x10,plan(),result.trace});
+                assert(inspect_freeze_capture(raw,p,0x10,VIN).error==result.error);
+                rejects([&]{(void)elm.exchange(Data{1,0},100);});
+            }
+        }
+        // Context cancellation and a regressed campaign clock can occur
+        // after a valid prompt. Neither must leave a usable Elm session.
+        for(bool regress:{false,true}){
+            auto t=fixture(p);t.resize(1);
+            Sim sim(p,t);
+            Elm elm(sim,p,true,[]{return true;});elm.configure();
+            const auto result=acquire_freeze(elm,0x10,plan(),[&]()->std::uint64_t{
+                return regress&&sim.index?99u:100u;
+            },[&]{return regress||sim.index==0;});
+            assert(sim.index==1&&!elm.ready()&&!result.completed);
+            assert(result.error=="CONTEXT_CHANGED"&&result.initial_vin.empty());
+            assert(result.trace.size()==1&&result.trace.front().attempted);
+            assert(result.trace.front().outcome==FreezeOutcome::cancelled);
+            assert(result.trace.front().raw.empty());
+            const auto raw=encode_freeze_capture({p,0x10,plan(),result.trace});
+            assert(inspect_freeze_capture(raw,p,0x10,VIN).error==result.error);
+            rejects([&]{(void)elm.exchange(Data{1,0},100);});
         }
     }
 }
@@ -525,5 +571,5 @@ int main(int argc,char** argv){
         return ok&&closed?0:2;
     }
     if(argc!=1)return 2;
-    plan_admission();all_variants();exact_request_deadline();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();late_historical_transcript();negative_identity_evidence();legacy_identity_and_absence_regressions();
+    plan_admission();all_variants();exact_request_deadline();outer_acquisition_failures();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();late_historical_transcript();negative_identity_evidence();legacy_identity_and_absence_regressions();
 }

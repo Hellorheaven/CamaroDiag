@@ -44,6 +44,9 @@ public:
     bool headered()const{return headered_;}
     Protocol protocol()const{return protocol_;}
     bool ready()const{return ready_;}
+    // Retire the logical session when an enclosing acquisition rejects an
+    // in-flight exchange. The owning Link still controls descriptor closure.
+    void invalidate() noexcept {ready_=false;}
 };
 std::unique_ptr<Link> serial_link(std::string_view port,unsigned baud,Current current);
 std::uint64_t monotonic_ms();

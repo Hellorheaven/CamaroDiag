@@ -58,6 +58,10 @@ FreezeResult acquire_freeze(Elm& elm,unsigned source,const FreezePlan& plan,Cloc
             try{x.duration_ms=static_cast<unsigned>(std::min<std::uint64_t>(3600000,elapsed()-begin));}
             catch(const TransportError&){x.outcome=FreezeOutcome::cancelled;}
         }
+        // A prompt can be timely for Link but late for the enclosing
+        // campaign (or the context/clock can change after Link returns).
+        // Match Elm::command's failure semantics: do not reuse that session.
+        if(x.attempted&&x.outcome!=FreezeOutcome::received)elm.invalidate();
         return x;
     };
     return freeze_recipe(elm.protocol(),source,plan,[&](std::string_view command){
