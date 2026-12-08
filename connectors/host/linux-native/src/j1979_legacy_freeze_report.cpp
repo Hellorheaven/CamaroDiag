@@ -55,7 +55,8 @@ void measurement(std::ostream& o,const FreezeStep& s,bool verified){
 }
 std::string freeze_report(const FreezeResult& r){
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(15);
-    o<<"{\"schema\":\"camarodiag-j1979-legacy-freeze-linux-v1\",\"protocol\":\"SAE-J1979\","
+    o<<"{\"schema\":\"camarodiag-j1979-legacy-freeze-linux-v"
+        <<(r.plan.strict_frozen_widths?2:1)<<"\",\"protocol\":\"SAE-J1979\","
         "\"transport\":\"ELM_SERIAL_LEGACY_HEADERED\",\"scope\":\"FUNCTIONAL_SELECTED_RESPONSE_FREEZE\","
         "\"physically_addressed\":false,\"expected_protocol\":"<<static_cast<unsigned>(r.protocol)
         <<",\"selected_response_source\":";

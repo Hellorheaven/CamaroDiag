@@ -6,7 +6,7 @@
 namespace cd::legacy {
 namespace {
 constexpr std::size_t header_size=112,record_head=16,record_crc=4;
-constexpr std::array<std::uint8_t,4> magic{'L','F','R',1};
+constexpr std::array<std::uint8_t,3> magic{'L','F','R'};
 void require(bool condition,const char* message){if(!condition)throw std::invalid_argument(message);}
 void put32(Data& b,std::size_t at,std::uint32_t n){
     for(unsigned i=0;i<4;++i)b.at(at+i)=std::uint8_t(n>>(i*8));
@@ -49,6 +49,7 @@ Data encode_freeze_capture(const FreezeCapture& capture){
         !capture.trace.empty()&&capture.trace.size()<=freeze_max_trace,"Invalid LFR/1 capture scope");
     Data out(header_size,0);
     std::copy(magic.begin(),magic.end(),out.begin());
+    out[3]=capture.plan.strict_frozen_widths?2:1;
     out[4]=static_cast<std::uint8_t>(capture.protocol);out[5]=static_cast<std::uint8_t>(capture.source);
     out[6]=static_cast<std::uint8_t>(capture.plan.frames.size());out[7]=static_cast<std::uint8_t>(capture.plan.pids.size());
     put32(out,8,capture.plan.budget_ms);put32(out,12,static_cast<std::uint32_t>(capture.trace.size()));
@@ -77,12 +78,13 @@ Data encode_freeze_capture(const FreezeCapture& capture){
     return out;
 }
 FreezeCapture decode_freeze_capture(Bytes raw){
-    require(raw.size()>=112&&raw.size()<=freeze_max_capture&&std::equal(magic.begin(),magic.end(),raw.begin()),
-        "Invalid LFR/1 input");
+    require(raw.size()>=112&&raw.size()<=freeze_max_capture&&std::equal(magic.begin(),magic.end(),raw.begin())&&
+        (raw[3]==1||raw[3]==2),"Invalid LFR input");
     require(zero(raw.subspan(105,3))&&crc(raw.first(108))==get32(raw,108),"LFR/1 header CRC or reserved bytes");
     FreezeCapture capture{};capture.protocol=static_cast<Protocol>(raw[4]);capture.source=raw[5];
     require(valid_protocol(capture.protocol)&&valid_source(capture.source)&&raw[6]>=1&&raw[6]<=8&&raw[7]<=64,
         "Invalid LFR/1 plan counts");
+    capture.plan.strict_frozen_widths=raw[3]==2;
     capture.plan.budget_ms=get32(raw,8);
     const auto count=get32(raw,12);require(count>=1&&count<=freeze_max_trace,"LFR/1 record count");
     capture.plan.vin.assign(raw.begin()+16,raw.begin()+33);

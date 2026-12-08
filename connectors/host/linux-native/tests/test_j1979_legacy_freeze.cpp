@@ -242,6 +242,46 @@ void invalid_freeze_clock_evidence(){
         }
     }
 }
+void strict_frozen_width_revision(){
+    for(unsigned n=1;n<=5;++n){
+        const auto p=static_cast<Protocol>(n);
+        for(unsigned width:{1u,2u,3u,4u}){
+            Trace t;identity(t,p,VIN);
+            add(t,"020000",wire(p,0x10,{0x42,0,0,0xc0,0,0,0}));
+            add(t,"020200",wire(p,0x10,{0x42,2,0,1,0x33}));
+            Data reply{0x42,1,0};reply.resize(3+width,0);
+            add(t,"020100",wire(p,0x10,reply));
+            add(t,"020200",wire(p,0x10,{0x42,2,0,1,0x33}));
+            identity(t,p,VIN);
+            const FreezePlan historic{std::string(VIN),{0},{1},60000};
+            auto strict=historic;strict.strict_frozen_widths=true;
+            const auto old=encode_freeze_capture({p,0x10,historic,t});
+            const auto current=encode_freeze_capture({p,0x10,strict,t});
+            assert(old[3]==1&&current[3]==2);
+            assert(decode_freeze_capture(old).plan==historic);
+            assert(decode_freeze_capture(current).plan==strict);
+            auto invalid=current;invalid[3]=3;
+            rejects([&]{(void)decode_freeze_capture(invalid);});
+            const auto legacy=inspect_freeze_capture(old,p,0x10,VIN);
+            const auto checked=inspect_freeze_capture(current,p,0x10,VIN);
+            assert(legacy.completed&&legacy.all_frames_stable);
+            assert(checked.completed&&checked.identity_rechecked);
+            assert(checked.all_frames_stable==(width==4));
+            const auto& step=checked.steps[checked.frames[0].measurement_steps.front()];
+            assert(step.status==(width==4?"RAW":"FAILED")&&step.response==reply);
+            assert(freeze_report(checked).find("legacy-freeze-linux-v2")!=std::string::npos);
+            assert(freeze_report(legacy).find("legacy-freeze-linux-v1")!=std::string::npos);
+            for(std::size_t count=0;count<=t.size();++count){
+                const auto prefix=replay_freeze_prefix(p,0x10,strict,std::span<const FreezeExchange>(t).first(count));
+                assert(prefix.consumed==count&&prefix.recipe_ended==(count==t.size()));
+            }
+            Sim sim(p,t);Elm elm(sim,p,true,[]{return true;});elm.configure();
+            std::uint64_t clock=100;
+            const auto actual=acquire_freeze(elm,0x10,strict,[&]{return clock++;},[]{return true;});
+            assert(freeze_report(actual)==freeze_report(checked));
+        }
+    }
+}
 void numbered_frame(){
     for(unsigned n=1;n<=5;++n){
         const auto p=static_cast<Protocol>(n);
@@ -596,5 +636,5 @@ int main(int argc,char** argv){
         return ok&&closed?0:2;
     }
     if(argc!=1)return 2;
-    plan_admission();all_variants();exact_request_deadline();outer_acquisition_failures();invalid_freeze_clock_evidence();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();late_historical_transcript();negative_identity_evidence();legacy_identity_and_absence_regressions();
+    plan_admission();all_variants();exact_request_deadline();outer_acquisition_failures();invalid_freeze_clock_evidence();strict_frozen_width_revision();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();late_historical_transcript();negative_identity_evidence();legacy_identity_and_absence_regressions();
 }

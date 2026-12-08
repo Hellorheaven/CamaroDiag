@@ -134,7 +134,8 @@ class Recipe{
             if(r.size()==5)step.status="PASSED";
             else {step.status="FAILED";step.detail="INVALID_TRIGGER_DTC";}
         }else{
-            if(pid_shape(q,r)==ApplicationShape::invalid){step.status="FAILED";step.detail="INVALID_PID_DATA_WIDTH";return;}
+            const auto shape=r_.plan.strict_frozen_widths?current_pid_shape(q,r):pid_shape(q,r);
+            if(shape==ApplicationShape::invalid){step.status="FAILED";step.detail="INVALID_PID_DATA_WIDTH";return;}
             j1979_measurement m{};
             // Frozen measurements use only definitions independent of current ECU context.
             if(j1979_measurement_decode(q.data(),q.size(),r.data(),r.size(),&m)&&m.interpreted&&!m.context_required){

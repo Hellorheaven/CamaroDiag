@@ -2176,6 +2176,9 @@ static bool parse_legacy_freeze(int argc,char** argv,LegacyFreezeOptions& o){
             *slot=value;
         }
     }
+    // The historical application report has an independently verified
+    // LFR/1-compatible recipe. Native captures use the stricter LFR/2.
+    o.plan.strict_frozen_widths=!o.compatibility&&!o.historical;
     return (o.compatibility?(o.dedicated&&o.functional):o.approved)&&o.protocol_set&&o.source_set&&o.port&&
         strlen(o.port)<=1024&&std::string_view(o.port).find_first_not_of(" \t\r\n")!=std::string_view::npos&&
         (o.capture||o.compatibility)&&o.output&&(!o.capture||strcmp(o.capture,o.output))&&
@@ -2335,7 +2338,7 @@ static int legacy_freeze_replay(const char* protocol,const char* source,const ch
     input original{},again{},stored{},stored_again{};
     try{
         if(!load_regular(capture_path,cd::legacy::freeze_max_capture,&original))
-            return error("Invalid bounded LFR/1 capture");
+            return error("Invalid bounded LFR/1 or LFR/2 capture");
         const auto replay=cd::legacy::inspect_freeze_capture({original.bytes.get(),original.length},
             static_cast<cd::legacy::Protocol>(p),n,vin);
         const auto canonical=cd::legacy::freeze_report(replay);
