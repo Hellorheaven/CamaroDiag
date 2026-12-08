@@ -109,6 +109,23 @@ class ObdScanOperatingContextExportTest {
         assertNull(decoded.monitors.last().ratio)
     }
 
+    @Test fun exportDoesNotProjectConflictingCountersForOneAddress() {
+        fun pdu(offset:Int) = listOf(0x49,8,16)+List(16){it+offset}.flatMap { listOf(it shr 8,it and 255) }
+        val a=pdu(0);val b=pdu(1);val peer=pdu(2)
+        val decoded=requireNotNull(ObdJ1979ExtendedVehicleInfo.can(8,peer))
+        val scan=report(emptyList(),mapOf("7E8" to emptySet(),"7EB" to emptySet())).copy(
+            vehicleInfoReads=listOf(ObdVehicleInfoRead(8,"synthetic",listOf(a,b,peer),
+                extendedRecords=listOf(decoded),recordsByResponder=mapOf("7E8" to listOf(a,b),"7EB" to listOf(peer)),
+                expectedResponders=setOf("7E8","7EB"),unresolvedResponders=setOf("7E8"),responseComplete=false)))
+        val row=JSONObject(ObdScanJsonExport.encode(scan,42)).getJSONArray("vehicleInfoReads").getJSONObject(0)
+        val raw=row.getJSONObject("recordsByResponder")
+        val extended=row.getJSONObject("extendedRecordsByResponder")
+        assertEquals(2,raw.getJSONArray("7E8").length())
+        assertEquals(0,extended.getJSONArray("7E8").length())
+        assertEquals(1,extended.getJSONArray("7EB").length())
+        assertFalse(row.getBoolean("responseComplete"))
+    }
+
     @Test fun exportKeepsNonstandardEcuNamesSeparateFromStandardIdentification() {
         val scan=report(emptyList(),mapOf("7EF" to emptySet())).copy(
             mode09IdentityEvidence=mapOf(10 to com.camarodiag.gen5.data.obd.ObdMode09IdentityEvidence(

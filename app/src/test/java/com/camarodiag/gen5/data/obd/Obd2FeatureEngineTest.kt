@@ -409,6 +409,44 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanPreservesConflictingExtendedRecordsWithoutRetryingThemAway() = runBlocking {
+        fun frames(source:String, words:List<Int>): List<String> {
+            val pdu = listOf(0x49,8,words.size)+words.flatMap { listOf(it shr 8,it and 255) }
+            val rows = listOf(listOf(0x10,pdu.size)+pdu.take(6))+
+                pdu.drop(6).chunked(7).mapIndexed { i, part -> listOf(0x21+i)+part }
+            return rows.map { frame -> source+" "+frame.joinToString(" ") { "%02X".format(it) } }
+        }
+        val a = List(16){it}
+        val b = List(16){it+1}
+        val peer = List(16){it+2}
+        val first = frames("7E8",a)
+        val second = frames("7E8",b)
+        val good = frames("7EB",peer)
+        for (conflicting in listOf(false,true)) {
+            val raw = (first+(if(conflicting) second else first)+good).joinToString("\n")
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command) {
+                    "0100" -> "7E806410000000000\n7EB06410000000000"
+                    "0900" -> "7E806490001000000\n7EB06490001000000"
+                    "0908" -> { ++reads; raw }
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            },physicalElmHeaders=true)
+            val read = engine.fullReadOnlyScan().vehicleInfoReads.single { it.infoType==8 }
+            assertEquals(1,reads)
+            assertEquals(listOf(raw),read.rawAttempts)
+            assertEquals(!conflicting,read.responseComplete)
+            assertEquals(if(conflicting) setOf("7E8") else emptySet<String>(),read.unresolvedResponders)
+            assertEquals(if(conflicting) 1 else 2,read.extendedRecords.size)
+            assertEquals(if(conflicting) 2 else 1,read.recordsByResponder.getValue("7E8").size)
+            assertEquals(peer[0],read.extendedRecords.last().generalDenominator)
+        }
+    }
+
+    @Test
     fun fullScanVinRequiresCoverageOfEveryAdvertisedAddressedResponder() = runBlocking {
         val vin = "1G1FA1RXXR0123456"
         val anonymous = "490201" + vin.map { "%02X".format(it.code) }.joinToString("")

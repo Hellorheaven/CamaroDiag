@@ -1907,7 +1907,12 @@ class Obd2FeatureEngine(
             if (!legacy && physicalElmHeaders && physicalResponder == null &&
                 type in ObdJ1979ExtendedVehicleInfo.extendedTypes &&
                 observation.expectedResponders.isNotEmpty() && observation.responseComplete != true &&
-                observation.unexpectedResponders.isEmpty()) {
+                observation.unexpectedResponders.isEmpty() &&
+                observation.recordsByResponder.values.none { pdus ->
+                    // A second acquisition can repair a truncated exchange,
+                    // but must not erase a complete contradictory observation.
+                    pdus.mapNotNull { ObdJ1979ExtendedVehicleInfo.can(type,it) }.distinct().size > 1
+                }) {
                 currentCoroutineContext().ensureActive()
                 val retry = classify(ask(command,2500L))
                 val attempts = observation.rawAttempts + retry.rawResponse
