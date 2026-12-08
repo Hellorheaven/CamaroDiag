@@ -409,6 +409,44 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanVinRequiresCoverageOfEveryAdvertisedAddressedResponder() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        val anonymous = "490201" + vin.map { "%02X".format(it.code) }.joinToString("")
+        val engineFrames = physicalVinFrames(vin,"7E8")
+        val pumpFrames = physicalVinFrames(vin,"7EB")
+        for (physical in listOf(
+            (engineFrames + pumpFrames).joinToString("\n"),
+            (engineFrames.dropLast(1) + pumpFrames).joinToString("\n"),
+            pumpFrames.joinToString("\n"),
+            "NO DATA"
+        )) {
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command) {
+                    "0100" -> "7E806410000000000\n7EB06410000000000"
+                    "0900" -> "7E806490040000000\n7EB06490040000000"
+                    "0902" -> if(++reads==1) anonymous else physical
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            },physicalElmHeaders=true)
+            val report = engine.fullReadOnlyScan()
+            val evidence = report.mode09IdentityEvidence.getValue(2)
+            assertEquals(2,reads)
+            assertEquals(listOf(anonymous,physical),evidence.rawAttempts)
+            assertEquals(listOf(vin),evidence.headerlessValues)
+            val complete = physical == (engineFrames + pumpFrames).joinToString("\n")
+            assertEquals(if(complete) vin else null,report.vin)
+            assertEquals(if(complete) emptySet<String>() else if(physical=="NO DATA")
+                setOf("7E8","7EB") else setOf("7E8"),evidence.unresolvedResponders)
+            assertEquals(!complete,evidence.physicalAttributionIncomplete)
+            if(physical!="NO DATA")assertEquals(listOf(vin),evidence.recordsByResponder["7EB"])
+            if(!complete)assertFalse(evidence.recordsByResponder.containsKey("7E8"))
+        }
+    }
+
+    @Test
     fun fullScanRetriesTruncatedIdentityWithoutCombiningFragmentsAcrossAttempts() = runBlocking {
         val partial = "7E8100B490602112233\n7EB0749060101020304"
         val recovered = partial + "\n7E8214455667788"

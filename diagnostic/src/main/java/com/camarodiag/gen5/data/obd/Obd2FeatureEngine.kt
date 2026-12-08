@@ -1699,8 +1699,23 @@ class Obd2FeatureEngine(
         return records
     }
 
-    private suspend fun readVinScoped(responder: String?): String? {
-        if (responder == null) return readVin()
+    private suspend fun readVinScoped(responder: String?, expectedResponders: Set<String> = emptySet()): String? {
+        if (responder == null) {
+            // In a scan with addressed Mode 09 support, an anonymous VIN
+            // cannot establish coverage of all ECUs advertising InfoType 02.
+            val vin = readVinInternal(requirePhysicalConfirmation =
+                physicalElmHeaders && expectedResponders.isNotEmpty())
+            if (expectedResponders.isEmpty()) return vin
+            val evidence = identityEvidence[2] ?: ObdMode09IdentityEvidence()
+            val missing = expectedResponders - evidence.recordsByResponder.keys
+            val unresolved = evidence.unresolvedResponders + missing
+            identityEvidence[2] = evidence.copy(
+                unresolvedResponders = unresolved,
+                physicalAttributionIncomplete = evidence.physicalAttributionIncomplete || unresolved.isNotEmpty())
+            // Independently complete source records remain in the report;
+            // do not treat them as a complete vehicle-wide VIN observation.
+            return vin.takeIf { unresolved.isEmpty() }
+        }
         identityEvidence.remove(2)
         val raw = ask("0902", 3500L)
         val records = scopedMode09Records(raw, 2, responder)
@@ -1934,8 +1949,8 @@ class Obd2FeatureEngine(
         val vehicleInfo = discoverVehicleInfo(legacy, physicalCanResponder)
         // A legacy anonymous segmented response must never be decoded by
         // the CAN identity parser or used as a verified physical VIN.
-        val vin = if (legacy) null else readVinScoped(physicalCanResponder)
         fun expectedInfo(type: Int) = vehicleInfo.supportedByResponder.filterValues { type in it }.keys
+        val vin = if (legacy) null else readVinScoped(physicalCanResponder, expectedInfo(2))
         val calIds = if (legacy) emptyList() else readCalibrationIdsScoped(physicalCanResponder, expectedInfo(4), true)
         val cvns = if (legacy) emptyList() else readCalibrationVerificationNumbersScoped(physicalCanResponder, expectedInfo(6), true)
         val ecuNames = if (legacy) emptyList() else readEcuNameScoped(physicalCanResponder, expectedInfo(10), true)
