@@ -133,6 +133,49 @@ void acquisition_deadlines(){
         }
     }
 }
+void scheduler_failure_evidence(){
+    for(unsigned n=1;n<=5;++n){
+        const auto p=static_cast<Protocol>(n);
+        for(unsigned failure:{0u,1u,2u}){
+            auto t=fixture(p);
+            // After the first sample, the next WAIT must terminate without
+            // sending the second PID or the final identity requests.
+            Sim sim(p,t);Elm elm(sim,p,true,[]{return true;});elm.configure();
+            std::uint64_t clock=100;
+            unsigned waits=0;
+            Trace journal;
+            const auto result=acquire_live(elm,0x10,plan(),[&]{return clock;},
+                []{return true;},[&](unsigned){
+                    ++waits;
+                    if(failure==0)clock=99;
+                    else if(failure==1)clock=3600101;
+                    else throw std::runtime_error("Scheduler interrupted");
+                },[&](const LiveExchange& row){journal.push_back(row);});
+            assert(waits==1&&sim.index==8&&!elm.ready());
+            assert(!result.completed&&result.completed_cycles==1&&result.samples.size()==1);
+            assert(result.error=="CONTEXT_CHANGED"&&result.trace==journal);
+            const auto& terminal=journal.back();
+            assert(terminal.exchange.command=="WAIT"&&!terminal.exchange.attempted);
+            assert(terminal.exchange.outcome==FreezeOutcome::cancelled&&terminal.exchange.raw.empty());
+            assert(terminal.ended_ms==terminal.started_ms&&terminal.exchange.duration_ms==0);
+            const auto capture=encode_live_capture({p,0x10,plan(),journal});
+            assert(inspect_live_capture(capture,p,0x10,VIN).error==result.error);
+        }
+        // Clock failure between two requests is an unattempted terminal
+        // observation, not an exception escaping the evidence collector.
+        auto t=fixture(p);Sim sim(p,t);
+        Elm elm(sim,p,true,[]{return true;});elm.configure();
+        unsigned reads=0;
+        const auto result=acquire_live(elm,0x10,plan(),[&]()->std::uint64_t{
+            return ++reads<=3?100u:99u;
+        },[]{return true;},[](unsigned){});
+        assert(!result.completed&&!elm.ready()&&sim.index==1);
+        assert(result.error=="CONTEXT_CHANGED"&&result.trace.size()==2);
+        assert(result.trace.back().exchange.command=="ATDPN");
+        assert(!result.trace.back().exchange.attempted);
+        assert(replay_live(p,0x10,plan(),result.trace).error==result.error);
+    }
+}
 struct TemporaryJournal {
     std::filesystem::path path;
     TemporaryJournal(){
@@ -561,5 +604,5 @@ int main(int argc,char** argv){
         assert(unverified.at("stop_reason").string()=="FINAL_VIN_MISMATCH");
         assert(unverified.at("summary").array().front().at("mean").null());
     }
-    variants();failures();acquisition_deadlines();
+    variants();failures();acquisition_deadlines();scheduler_failure_evidence();
 }

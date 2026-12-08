@@ -217,6 +217,31 @@ void outer_acquisition_failures(){
         }
     }
 }
+void invalid_freeze_clock_evidence(){
+    for(unsigned n=1;n<=5;++n){
+        const auto p=static_cast<Protocol>(n);
+        for(bool before:{false,true}){
+            auto t=fixture(p);
+            Sim sim(p,t);Elm elm(sim,p,true,[]{return true;});elm.configure();
+            unsigned reads=0;
+            Trace journal;
+            const auto result=acquire_freeze(elm,0x10,plan(),[&]()->std::uint64_t{
+                ++reads;
+                // Reject a clock jump beyond the capture duration bound
+                // before transmission or after the second prompt.
+                return (before?reads>=4:sim.index>=2)?3600101u:100u;
+            },[]{return true;},[&](const FreezeExchange& row){journal.push_back(row);});
+            assert(!result.completed&&!elm.ready()&&result.error=="CONTEXT_CHANGED");
+            assert(result.trace==journal&&journal.size()==2);
+            assert(sim.index==(before?1u:2u));
+            assert(journal.back().command=="ATDPN");
+            assert(journal.back().outcome==FreezeOutcome::cancelled);
+            assert(journal.back().attempted!=before&&journal.back().raw.empty());
+            const auto capture=encode_freeze_capture({p,0x10,plan(),journal});
+            assert(inspect_freeze_capture(capture,p,0x10,VIN).error==result.error);
+        }
+    }
+}
 void numbered_frame(){
     for(unsigned n=1;n<=5;++n){
         const auto p=static_cast<Protocol>(n);
@@ -571,5 +596,5 @@ int main(int argc,char** argv){
         return ok&&closed?0:2;
     }
     if(argc!=1)return 2;
-    plan_admission();all_variants();exact_request_deadline();outer_acquisition_failures();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();late_historical_transcript();negative_identity_evidence();legacy_identity_and_absence_regressions();
+    plan_admission();all_variants();exact_request_deadline();outer_acquisition_failures();invalid_freeze_clock_evidence();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();late_historical_transcript();negative_identity_evidence();legacy_identity_and_absence_regressions();
 }

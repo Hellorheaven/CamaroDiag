@@ -279,9 +279,10 @@ static Scan scan_live(Elm& elm,unsigned source,std::string_view vin,unsigned bud
         try{row.started_ms=row.ended_ms=elapsed();}
         catch(const std::logic_error&){
             row.started_ms=row.ended_ms=static_cast<unsigned>(previous-start);
-            row.outcome=ScanOutcome::cancelled;return row;
+            elm.invalidate();row.outcome=ScanOutcome::cancelled;return row;
         }
-        if(!current()||max_raw-retained<32768){row.outcome=ScanOutcome::cancelled;return row;}
+        if(!current()){elm.invalidate();row.outcome=ScanOutcome::cancelled;return row;}
+        if(max_raw-retained<32768){row.outcome=ScanOutcome::cancelled;return row;}
         if(row.started_ms>=budget){row.outcome=ScanOutcome::budget;return row;}
         const auto timeout=std::min(budget-row.started_ms,command=="ATDPN"?2000u:4000u);
         row.attempted=true;

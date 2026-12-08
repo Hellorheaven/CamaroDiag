@@ -10,16 +10,17 @@ FreezeResult acquire_freeze(Elm& elm,unsigned source,const FreezePlan& plan,Cloc
     std::size_t retained=0;
     const auto elapsed=[&](){
         const auto now=clock();
-        if(now<previous||now<started)throw TransportError("Monotonic clock regressed");
+        if(now<previous||now<started||now-started>3600000)
+            throw TransportError("Freeze monotonic clock invalid");
         previous=now;return now-started;
     };
     auto observe=[&](std::string_view command){
         FreezeExchange x{};x.command=command;
-        if(!current()){x.outcome=FreezeOutcome::cancelled;return x;}
+        if(!current()){elm.invalidate();x.outcome=FreezeOutcome::cancelled;return x;}
         std::uint64_t begin=0;
         try{
             begin=elapsed();
-        }catch(const TransportError&){x.outcome=FreezeOutcome::cancelled;return x;}
+        }catch(const TransportError&){elm.invalidate();x.outcome=FreezeOutcome::cancelled;return x;}
         if(begin>=plan.budget_ms){x.outcome=FreezeOutcome::budget;return x;}
         // Do not send a request if its maximum response cannot be retained.
         if(freeze_max_raw-retained<32768){x.outcome=FreezeOutcome::cancelled;return x;}
