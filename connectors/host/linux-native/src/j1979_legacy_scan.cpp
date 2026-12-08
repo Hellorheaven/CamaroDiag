@@ -275,19 +275,36 @@ static Scan scan_live(Elm& elm,unsigned source,std::string_view vin,unsigned bud
         previous=now;return static_cast<unsigned>(now-start);
     };
     auto observe=[&](std::string_view command){
-        ScanExchange row{};row.command=command;row.started_ms=row.ended_ms=elapsed();
+        ScanExchange row{};row.command=command;
+        try{row.started_ms=row.ended_ms=elapsed();}
+        catch(const std::logic_error&){
+            row.started_ms=row.ended_ms=static_cast<unsigned>(previous-start);
+            row.outcome=ScanOutcome::cancelled;return row;
+        }
         if(!current()||max_raw-retained<32768){row.outcome=ScanOutcome::cancelled;return row;}
         if(row.started_ms>=budget){row.outcome=ScanOutcome::budget;return row;}
         const auto timeout=std::min(budget-row.started_ms,command=="ATDPN"?2000u:4000u);
         row.attempted=true;
         try{
             row.raw=command=="ATDPN"?elm.probe(timeout):elm.exchange(unhex(command),timeout);
+        }catch(const Cancelled&){row.outcome=ScanOutcome::cancelled;}
+        catch(const LateResponse& late){
+            row.outcome=ScanOutcome::transport;
+            if(late.raw.size()<=32768&&late.raw.size()<=max_raw-retained)row.raw=late.raw;
+        }catch(const TransportError&){row.outcome=ScanOutcome::transport;}
+        try{
             row.ended_ms=elapsed();
             if(!current())row.outcome=ScanOutcome::cancelled;
-            else if(row.ended_ms>=budget)row.outcome=ScanOutcome::budget;
-            else if(row.ended_ms-row.started_ms>timeout)row.outcome=ScanOutcome::transport;
-        }catch(const Cancelled&){row.outcome=ScanOutcome::cancelled;row.ended_ms=elapsed();}
-        catch(const TransportError&){row.outcome=ScanOutcome::transport;row.ended_ms=elapsed();}
+            else if(row.ended_ms>=budget&&(row.outcome==ScanOutcome::received||
+                (row.outcome==ScanOutcome::transport&&!row.raw.empty())))
+                row.outcome=ScanOutcome::budget;
+            else if(row.outcome==ScanOutcome::received&&row.ended_ms-row.started_ms>=timeout)
+                row.outcome=ScanOutcome::transport;
+        }catch(const std::logic_error&){
+            row.ended_ms=static_cast<unsigned>(previous-start);
+            row.outcome=ScanOutcome::cancelled;
+        }
+        if(row.outcome!=ScanOutcome::received)elm.invalidate();
         // Keep bytes that actually arrived after the campaign deadline in
         // the immutable trace. They are never decoded as observations.
         if(row.outcome!=ScanOutcome::received&&

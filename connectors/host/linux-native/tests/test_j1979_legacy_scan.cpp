@@ -20,6 +20,7 @@ struct Fake:Link{
         auto r=std::move(script.front().second);script.pop_front();
         if(r=="THROW_CANCELLED")throw Cancelled();
         if(r=="THROW_TRANSPORT")throw TransportError("ELM prompt timeout");
+        if(r.starts_with("THROW_LATE:"))throw LateResponse(r.substr(11));
         return r;
     }
     void add(std::string q,std::string r){script.emplace_back(std::move(q),std::move(r));}
@@ -84,6 +85,62 @@ Scan anonymous(Fake& f,unsigned budget=180000,Protocol protocol=Protocol::vpw){
     elm.configure();
     std::uint64_t tick=100;
     return scan_anonymous(elm,budget,[&]{return tick++;},[]{return true;});
+}
+void current_scan_deadlines(){
+    for(unsigned n=1;n<=5;++n)for(bool headered:{false,true}){
+        const auto protocol=static_cast<Protocol>(n);
+        const auto response=headered?wire(protocol,{0x41,0,0,0,0,0}):"410000000000";
+        for(unsigned delay:{4000u,4001u}){
+            Fake f;f.config(headered,protocol);f.add("0100",response);
+            Elm elm(f,protocol,headered,[]{return true;});elm.configure();
+            const auto sent=f.sent.size();
+            Clock clock=[&]()->std::uint64_t{return 100u+(f.sent.size()>sent?delay:0u);};
+            const auto scan=headered?scan_selected(elm,0x10,vin,60000,clock,[]{return true;}):
+                scan_anonymous(elm,60000,clock,[]{return true;});
+            assert(!elm.ready()&&!scan.completed&&!scan.budget_expired);
+            assert(scan.error=="TRANSPORT_ERROR"&&scan.trace.size()==1&&f.script.empty());
+            assert(scan.trace.front().outcome==ScanOutcome::transport&&scan.trace.front().raw.empty());
+            assert(scan.steps.front().selected.empty());
+            if(headered)assert(replay_scan(protocol,0x10,vin,60000,scan.trace).error==scan.error);
+        }
+        // A late prompt returned as an exception is preservable by LSR/1
+        // only if it actually crossed the overall campaign budget.
+        for(unsigned delay:{2999u,3000u,3001u}){
+            Fake f;f.config(headered,protocol);f.add("0100","THROW_LATE:"+response);
+            Elm elm(f,protocol,headered,[]{return true;});elm.configure();
+            const auto sent=f.sent.size();
+            Clock clock=[&]()->std::uint64_t{return 100u+(f.sent.size()>sent?delay:0u);};
+            const auto scan=headered?scan_selected(elm,0x10,vin,3000,clock,[]{return true;}):
+                scan_anonymous(elm,3000,clock,[]{return true;});
+            assert(!elm.ready()&&!scan.completed&&scan.trace.size()==1);
+            const auto& row=scan.trace.front();
+            assert(row.attempted&&scan.steps.front().selected.empty());
+            if(delay>=3000){
+                assert(scan.budget_expired&&scan.error=="BUDGET_EXHAUSTED");
+                assert(row.outcome==ScanOutcome::budget&&row.raw==response);
+            }else{
+                assert(!scan.budget_expired&&scan.error=="TRANSPORT_ERROR");
+                assert(row.outcome==ScanOutcome::transport&&row.raw.empty());
+            }
+            if(headered){
+                const auto bytes=encode_scan_capture({protocol,0x10,3000,std::string(vin),scan.trace});
+                assert(inspect_scan_capture(bytes,protocol,0x10,vin).error==scan.error);
+            }
+        }
+        for(bool regress:{false,true}){
+            Fake f;f.config(headered,protocol);f.add("0100",response);
+            Elm elm(f,protocol,headered,[]{return true;});elm.configure();
+            const auto sent=f.sent.size();
+            Clock clock=[&]()->std::uint64_t{return regress&&f.sent.size()>sent?99u:100u;};
+            Current current=[&]{return regress||f.sent.size()==sent;};
+            const auto scan=headered?scan_selected(elm,0x10,vin,60000,clock,current):
+                scan_anonymous(elm,60000,clock,current);
+            assert(!elm.ready()&&!scan.completed&&scan.error=="CANCELLED");
+            assert(scan.trace.size()==1&&scan.trace.front().attempted);
+            assert(scan.trace.front().outcome==ScanOutcome::cancelled&&scan.trace.front().raw.empty());
+            if(headered)assert(replay_scan(protocol,0x10,vin,60000,scan.trace).error==scan.error);
+        }
+    }
 }
 void current_readiness_admission(){
     const Data q{1,1};
@@ -592,6 +649,7 @@ int main(int argc,char** argv){
         anonymous_campaign(false,static_cast<Protocol>(id),true);
     }
     legacy_boundary_parity();
+    current_scan_deadlines();
     current_readiness_admission();
     current_frozen_width_admission();
     selected_protocol_parity();
