@@ -1053,9 +1053,14 @@ class Obd2FeatureEngine(
                 physicalAttributionIncomplete = classified.value == null ||
                     previous.headerlessValues.any { it != classified.value })
         } else {
+            // A failed anonymous confirmation must not erase a complete
+            // anonymous observation already captured in this same scan.
+            // The failed exchange still remains in rawAttempts and cannot
+            // confirm any physical ECU or change the verification result.
+            val keepPrevious = classified.value == null && previous.headerlessValues.isNotEmpty()
             identityEvidence[2] = previous.copy(
-                headerlessValues = listOfNotNull(classified.value),
-                headerlessResponse = raw,
+                headerlessValues = if (keepPrevious) previous.headerlessValues else listOfNotNull(classified.value),
+                headerlessResponse = if (keepPrevious) previous.headerlessResponse else raw,
                 rawAttempts = previous.rawAttempts + raw,
                 physicalAttributionIncomplete = physicalElmHeaders || classified.value == null)
         }
