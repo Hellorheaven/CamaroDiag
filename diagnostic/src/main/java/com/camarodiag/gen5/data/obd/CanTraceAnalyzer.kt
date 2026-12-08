@@ -156,7 +156,8 @@ data class CanTraceAnalysisReport(
     val incompleteIsoTpMessages: Int,
     val flowControlObservations: List<CanTraceFlowControl> = emptyList(),
     val exchanges: List<UdsTraceExchange> = emptyList(),
-    val dtcObservations: List<CanTraceDtcObservation> = emptyList()
+    val dtcObservations: List<CanTraceDtcObservation> = emptyList(),
+    val mode08Observations: List<CanTraceMode08Observation> = emptyList()
 ) {
     val observedCanIds: List<Int> = frames.map { it.canId }.distinct().sorted()
     val udsServices: List<Int> = messages.mapNotNull { it.service }.distinct().sorted()
@@ -227,7 +228,8 @@ object CanTraceAnalyzer {
             incompleteIsoTpMessages = incomplete,
             flowControlObservations = parsed.frames.mapNotNull(::decodeFlowControl),
             exchanges = correlateExchanges(messages),
-            dtcObservations = dtcObservations
+            dtcObservations = dtcObservations,
+            mode08Observations = CanTraceMode08Replay.inspect(messages)
         )
     }
 

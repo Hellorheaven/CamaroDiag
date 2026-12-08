@@ -3,4 +3,6 @@
     <string name="obd_mode08_status_provisional">Detected on ECU — manufacturer specification required</string>
     <string name="obd_mode08_status_unsupported">Not advertised by ECU</string>
     <string name="obd_mode08_status_unknown">Availability not verified</string>
+    <string name="obd_mode08_trace_heading">Observed Mode 08 exchanges — offline</string>
+    <string name="obd_mode08_trace_scope">Historical trace only. Correlation is not ECU authentication or proof of routine completion. No command is sent.</string>
 </resources>

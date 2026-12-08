@@ -2740,6 +2740,30 @@ fun CanSnifferScreen(
                     }
                 }
             }
+            if (report.mode08Observations.isNotEmpty()) {
+                item {
+                    Text(stringResource(R.string.obd_mode08_trace_heading), color=CamaroAmber,fontWeight=FontWeight.Bold)
+                    Text(stringResource(R.string.obd_mode08_trace_scope),color=TextMuted,fontSize=11.sp)
+                }
+                items(report.mode08Observations.takeLast(30).asReversed()) { row ->
+                    Card(colors=CardDefaults.cardColors(containerColor=UpdateCardSurface)) {
+                        Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Text("TID %02X — %s".format(Locale.ROOT,row.event.tid,row.definitionStatus.name),
+                                color=CamaroAmber,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                            Text(row.event.reason+" — "+row.event.status.name,color=TextPrimary,fontSize=11.sp)
+                            Text(stringResource(R.string.can_trace_exchange_request,
+                                row.request.payload.joinToString(" ") { "%02X".format(Locale.ROOT,it) }),
+                                color=TextMuted,fontFamily=FontFamily.Monospace,fontSize=10.sp)
+                            row.response?.let { response ->
+                                Text(stringResource(R.string.can_trace_exchange_response,response.canId,
+                                    response.payload.joinToString(" ") { "%02X".format(Locale.ROOT,it) }),
+                                    color=TextMuted,fontFamily=FontFamily.Monospace,fontSize=10.sp)
+                            }
+                            Text(stringResource(R.string.obd_mode08_status_provisional),color=TextMuted,fontSize=11.sp)
+                        }
+                    }
+                }
+            }
             if (report.exchanges.isNotEmpty()) {
                 item {
                     Text(stringResource(R.string.can_trace_exchange_heading), color = CamaroAmber, fontWeight = FontWeight.Bold)

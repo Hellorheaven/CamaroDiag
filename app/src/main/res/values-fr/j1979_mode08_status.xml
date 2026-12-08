@@ -3,4 +3,6 @@
     <string name="obd_mode08_status_provisional">Détecté sur l’ECU — spécification constructeur requise</string>
     <string name="obd_mode08_status_unsupported">Non annoncé par l’ECU</string>
     <string name="obd_mode08_status_unknown">Disponibilité non vérifiée</string>
+    <string name="obd_mode08_trace_heading">Échanges Mode 08 observés — hors ligne</string>
+    <string name="obd_mode08_trace_scope">Trace historique uniquement. La corrélation ne prouve ni l’identité du calculateur ni la fin de la routine. Aucune commande envoyée.</string>
 </resources>
