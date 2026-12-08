@@ -74,9 +74,65 @@ struct Sim:Link{
         while(index<trace.size()&&trace[index].exchange.command=="WAIT")++index;
         assert(index<trace.size()&&trace[index].exchange.command==request);
         if(advance_clock)*advance_clock+=timeout;
-        return trace[index++].exchange.raw;
+        const auto& row=trace[index++].exchange;
+        if(row.outcome==FreezeOutcome::late)throw LateResponse(row.raw);
+        return row.raw;
     }
 };
+void acquisition_deadlines(){
+    for(unsigned n=1;n<=5;++n){
+        const auto p=static_cast<Protocol>(n);
+        for(unsigned delay:{3999u,4000u,4001u}){
+            auto t=fixture(p);
+            if(delay>=4000)t.resize(1);
+            Sim sim(p,t);Elm elm(sim,p,true,[]{return true;});elm.configure();
+            unsigned waited=0;
+            const auto result=acquire_live(elm,0x10,plan(),[&]()->std::uint64_t{
+                return 100u+(sim.index?delay:0u)+waited;
+            },[]{return true;},[&](unsigned ms){waited+=ms;});
+            assert(sim.index==t.size());
+            if(delay<4000){
+                assert(elm.ready()&&result.completed&&result.identity_rechecked);
+                assert(result.samples.size()==2);
+            }else{
+                assert(!elm.ready()&&!result.completed&&result.samples.empty());
+                assert(result.error=="BUDGET_EXHAUSTED"&&result.trace.size()==1);
+                assert(result.trace.front().exchange.outcome==FreezeOutcome::late);
+                assert(result.trace.front().exchange.raw==t.front().exchange.raw);
+                assert(replay_live(p,0x10,plan(),result.trace).error==result.error);
+                rejects([&]{(void)elm.exchange(Data{1,0},100);});
+            }
+        }
+        // The Link can retire the connection and return the late prompt
+        // with the exception. Retain its bytes, not its decoded RPM.
+        auto t=fixture(p);t.resize(8);
+        t.back().exchange.outcome=FreezeOutcome::late;
+        Sim sim(p,t);Elm elm(sim,p,true,[]{return true;});elm.configure();
+        std::uint64_t now=100;
+        const auto result=acquire_live(elm,0x10,plan(),[&]{return now++;},
+            []{return true;},[&](unsigned ms){now+=ms;});
+        assert(!elm.ready()&&!result.completed&&result.error=="BUDGET_EXHAUSTED");
+        assert(sim.index==t.size()&&result.samples.size()==1);
+        assert(result.samples.front().status=="FAILED"&&result.samples.front().response.empty());
+        assert(result.trace.back().exchange.outcome==FreezeOutcome::late);
+        assert(result.trace.back().exchange.raw==t.back().exchange.raw);
+        const auto capture=encode_live_capture({p,0x10,plan(),result.trace});
+        assert(inspect_live_capture(capture,p,0x10,VIN).error==result.error);
+        for(bool regress:{false,true}){
+            auto first=fixture(p);first.resize(1);
+            Sim interrupted(p,first);
+            Elm link(interrupted,p,true,[]{return true;});link.configure();
+            const auto cancelled=acquire_live(link,0x10,plan(),[&]()->std::uint64_t{
+                return regress&&interrupted.index?99u:100u;
+            },[&]{return regress||interrupted.index==0;},[](unsigned){});
+            assert(!link.ready()&&!cancelled.completed&&cancelled.error=="CONTEXT_CHANGED");
+            assert(interrupted.index==1&&cancelled.trace.size()==1&&cancelled.samples.empty());
+            assert(cancelled.trace.front().exchange.raw.empty());
+            assert(cancelled.trace.front().exchange.attempted);
+            assert(replay_live(p,0x10,plan(),cancelled.trace).error==cancelled.error);
+        }
+    }
+}
 struct TemporaryJournal {
     std::filesystem::path path;
     TemporaryJournal(){
@@ -505,5 +561,5 @@ int main(int argc,char** argv){
         assert(unverified.at("stop_reason").string()=="FINAL_VIN_MISMATCH");
         assert(unverified.at("summary").array().front().at("mean").null());
     }
-    variants();failures();
+    variants();failures();acquisition_deadlines();
 }

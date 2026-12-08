@@ -256,14 +256,27 @@ LiveResult acquire_live(Elm& elm,unsigned source,const LivePlan& plan,Clock cloc
             try{
                 row.raw=command=="ATDPN"?elm.probe(timeout):elm.exchange(unhex(command),timeout);
                 retained+=row.raw.size();
-                x.ended_ms=time();
-                if(!current()){row.raw.clear();row.outcome=FreezeOutcome::cancelled;}
-                else row.outcome=x.ended_ms>=plan.budget_ms||x.ended_ms-x.started_ms>timeout?
-                    FreezeOutcome::late:FreezeOutcome::received;
+                row.outcome=FreezeOutcome::received;
+            }catch(const LateResponse& late){
+                if(late.raw.size()<=32768&&late.raw.size()<=live_max_raw-retained){
+                    row.raw=late.raw;retained+=row.raw.size();
+                    row.outcome=FreezeOutcome::late;
+                }else row.outcome=FreezeOutcome::transport;
             }catch(const Cancelled&){row.raw.clear();row.outcome=FreezeOutcome::cancelled;}
             catch(const std::exception&){row.raw.clear();row.outcome=FreezeOutcome::transport;}
-            x.ended_ms=time();
-            if(row.outcome==FreezeOutcome::received&&(x.ended_ms>=plan.budget_ms||x.ended_ms-x.started_ms>timeout))row.outcome=FreezeOutcome::late;
+            try{
+                x.ended_ms=time();
+                if(!current()){row.raw.clear();row.outcome=FreezeOutcome::cancelled;}
+                else if(row.outcome==FreezeOutcome::received&&
+                    (x.ended_ms>=plan.budget_ms||x.ended_ms-x.started_ms>=timeout))
+                    row.outcome=FreezeOutcome::late;
+            }catch(const TransportError&){
+                // Preserve the last attested instant and attempted request,
+                // not a value from a regressed or unavailable campaign clock.
+                row.raw.clear();row.outcome=FreezeOutcome::cancelled;
+                x.ended_ms=static_cast<unsigned>(previous-started);
+            }
+            if(row.outcome!=FreezeOutcome::received)elm.invalidate();
         }
         row.duration_ms=x.ended_ms-x.started_ms;return x;
     };
