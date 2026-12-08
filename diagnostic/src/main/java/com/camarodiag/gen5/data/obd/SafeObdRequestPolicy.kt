@@ -137,7 +137,7 @@ object SafeObdRequestPolicy {
         expectedResponder: String? = null): Boolean {
         if (parse(request.elmCommand) != request || hasDiagnosticAdapterFailure(response)) return false
         if (request.service in setOf(0x03,0x07,0x0A) &&
-            (ObdNumberedDtcRecords.hasMultiFrame(response,request.service + 0x40) ||
+            (ObdNumberedDtcRecords.hasPhysicalHeaders(response) ||
                 ObdNumberedIdentityFrames.hasSegmentedPhysical(response))) {
             val service = request.service + 0x40
             val groups = ObdNumberedDtcRecords.parsePhysicalByResponder(response,service) ?: return false

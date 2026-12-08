@@ -70,6 +70,15 @@ internal object ObdNumberedDtcRecords {
     private fun frame(line: String, positiveService: Int): PhysicalFrame? {
         val match = physicalHeader.find(line) ?: return null
         val tokens = line.drop(match.value.length).trim().split(Regex("\\s+"))
+        // Some ELM configurations strip PCI/DLC but keep the responder.
+        // A complete application PDU is still counted CAN, never legacy.
+        val direct = tokens.joinToString("")
+        if (direct.length in 4..1024 && direct.length % 2 == 0 &&
+            direct.all { it in '0'..'9' || it in 'A'..'F' }) {
+            val service = direct.take(2).toInt(16)
+            if (service == positiveService || service == 0x7F)
+                return PhysicalFrame(match.groupValues[1],direct.chunked(2).map { it.toInt(16) })
+        }
         val explicitNibbleDlc = tokens.size > 1 && tokens.first().matches(Regex("[0-8]"))
         val compact = (if (explicitNibbleDlc) "0" else "") + tokens.joinToString("")
         if (!compact.matches(Regex("(?:[0-9A-F]{2}){2,9}"))) return null
@@ -125,11 +134,20 @@ internal object ObdNumberedDtcRecords {
         for (line in physicalLines(response)) {
             val (address, bytes) = frame(line, positiveService) ?: return null
             val pci = bytes.first()
+            if (pci == positiveService || pci == 0x7F) {
+                if (address in pending || complete[address]?.let { it != bytes } == true)
+                    return null
+                complete[address] = bytes
+                continue
+            }
             when (pci ushr 4) {
                 0 -> {
                     if (address in pending) return null
                     val size = pci and 15
                     if (size !in 1..7 || bytes.size < size + 1) return null
+                    // Only a full eight-byte CAN frame can carry arbitrary
+                    // padding; short frames may have zero fill only.
+                    if (bytes.size != 8 && bytes.drop(size+1).any { it != 0 }) return null
                     val payload = bytes.drop(1).take(size)
                     if (complete[address]?.let { it != payload } == true) return null
                     complete[address] = payload

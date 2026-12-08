@@ -1,3 +1,7 @@
+## 08/12/2026 — validation des DTC CAN adressés courts Android
+
+Les modes 03/07/0A de la console utilisent le parseur par répondant pour toutes les réponses CAN adressées, y compris les PDU sans PCI. Le compteur CAN est obligatoire, une contradiction ou une réponse invalide ne peut pas être masquée par un autre PDU du même ECU. La compatibilité legacy anonyme et les archives restent inchangées. Tests ajoutés pour 11/29 bits, format PCI ou PDU, contradictions, NRC et résultats partiels. Aucun changement de TX ni de qualification matérielle. Les quatre workflows du précédent SHA 8456b81 étaient verts, pas le gate final.
+
 ## 08/12/2026 — validation commune des InfoTypes CAN étendus Linux
 
 Le classificateur natif C++ et le décodeur typé partagent maintenant les mêmes contrôles de longueur, compte et format pour 08/0B/0D/0F/10/11/12. Les InfoTypes inconnus restent bruts ; le contrat historique CJ/1 embarqué reste inchangé. Tests de régression ajoutés, pas de gate global ni d’action véhicule. Les quatre workflows ciblés du SHA précédent 0f4c0fc étaient verts ; ce n’est pas une preuve de compilation du nouveau SHA.

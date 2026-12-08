@@ -402,6 +402,35 @@ class SafeObdRequestPolicyTest {
         }
     }
 
+    @Test fun addressedDtcConsoleNeverUsesLegacyFallbackOrHidesConflicts() {
+        for(service in listOf(3,7,10)) {
+            val request=requireNotNull(SafeObdRequestPolicy.parse("%02X".format(service)))
+            val positive="%02X".format(service+0x40)
+            for(source in listOf("7E8","18DAF110")) {
+                val zero="$source ${positive}00"
+                val one="$source ${positive}010171"
+                val pci="$source 04 $positive 01 01 71"
+                val nrc="$source 03 7F %02X 11".format(service)
+                for(valid in listOf(zero,one,pci,"$one\n$pci", "$one\r>"))
+                    assertTrue(valid,SafeObdRequestPolicy.hasPositiveResponse(request,valid,source))
+                for(invalid in listOf("$source ${positive}01710000",
+                    "$source ${positive}020171", "$source ${positive}010000",
+                    "$zero\n$one", "$one\n$nrc", "$one\n$source ${positive}01",
+                    "$source 04 $positive 01 01 71 FF"))
+                    assertFalse(invalid,SafeObdRequestPolicy.hasPositiveResponse(request,invalid,source))
+            }
+            val mixed="7E8 ${positive}010171\n7E9 ${positive}00"
+            assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request,mixed))
+            val partial=mixed.replace("7E9 ${positive}00","7E9 ${positive}01")
+            assertFalse(SafeObdRequestPolicy.hasPositiveResponse(request,partial))
+            assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request,partial,"7E8"))
+            assertFalse(SafeObdRequestPolicy.hasPositiveResponse(request,partial,"7E9"))
+        }
+        // Anonymous historical ELM legacy compatibility is unchanged.
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(
+            requireNotNull(SafeObdRequestPolicy.parse("03")),"43 01 71 00 00"))
+    }
+
     @Test fun mode01ReadinessAdmissionPreservesMilAndDtcCount() {
         val request = requireNotNull(SafeObdRequestPolicy.parse("0101"))
         fun check(data: List<Int>, expected: Boolean) {
