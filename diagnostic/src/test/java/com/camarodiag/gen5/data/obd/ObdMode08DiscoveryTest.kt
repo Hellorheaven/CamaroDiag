@@ -198,6 +198,47 @@ class ObdMode08DiscoveryTest {
         assertEquals(0,project(emptyMap()).speedKmh)
     }
 
+    @Test fun mode08AcceptsAddressedPduWithoutPciAndKeepsRespondersSeparate() = runBlocking {
+        for (first in listOf(
+            "7E8 48 00 80 00 00 01\n7E9 06 48 00 40 00 00 00",
+            "7E8 480080000001 7E9 06 48 00 40 00 00 00")) {
+            val result = ObdMode08Discovery.discover(false, requireAddressed = true) { cmd, _ ->
+                when (cmd) {
+                    "0800" -> first
+                    "0820" -> "7E8 48 20 80 00 00 00"
+                    else -> error("Unexpected request $cmd")
+                }
+            }
+            assertTrue(result.complete)
+            assertEquals(mapOf("7E8" to setOf(1,33), "7E9" to setOf(2)), result.supportedTestsByResponder)
+        }
+        val invalid = ObdMode08Discovery.discover(false, requireAddressed = true) { _, _ ->
+            "7E8 48 00 80 00 00 00\n7E8 7F 08 22\n7E9 48 00 40 00 00 00"
+        }
+        assertFalse(invalid.complete)
+        assertEquals(mapOf("7E9" to setOf(2)), invalid.supportedTestsByResponder)
+    }
+
+    @Test fun mode08DpfProjectionReusesStrictAddressedLongMode01Pdu() = runBlocking {
+        val inventory = ObdMode08Discovery.discover(false, "7E8") { _, _ ->
+            "7E8 48 00 40 00 00 00"
+        }
+        assertTrue(inventory.complete)
+        val data = listOf(1,1,0xF4,0,0,0,0,0,0)
+        val read = ObdMode01Read(0x98, "7E8 41 98 01 01 F4 00 00 00 00 00 00",
+            listOf(ObdMode01Observation("7E8",data,true,1)))
+        fun assess(rows: List<ObdMode01Read>) =
+            ObdMode08Definition.projectDpfByResponder(inventory,rows,
+                mapOf("7E8" to setOf(0x98)), "7E8").getValue("7E8")
+        val good = assess(listOf(read))
+        assertEquals("ADVERTISED",good.support)
+        assertEquals(10.0,good.measurements.single { it.name=="egt-bank-1-sensor-5" }.number,0.0)
+        assertFalse(good.activationAuthorized)
+        assertTrue(assess(listOf(read.copy(rawResponse=read.rawResponse+"\n7E8 7F 01 22"))).measurements.isEmpty())
+        assertTrue(assess(listOf(read.copy(rawResponse=read.rawResponse.replace("7E8","7E9")))).measurements.isEmpty())
+        assertTrue(assess(listOf(read.copy(rawResponse=read.rawResponse.dropLast(3)))).measurements.isEmpty())
+    }
+
     @Test fun regenerationAdvertisementStaysReadOnly() = runBlocking {
         val commands = mutableListOf<String>()
         val inventory = ObdMode08Discovery.discover(false,"7E8") { command,_ ->

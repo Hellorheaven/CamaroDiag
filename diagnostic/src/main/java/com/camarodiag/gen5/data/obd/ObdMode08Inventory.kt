@@ -164,7 +164,7 @@ object ObdMode08Definition {
 
     private fun singleSourcePdu(clean: String, source: String, physicalResponder: String?): List<Int>? {
         if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
-            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return null
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean, strictConsole = true) ?: return null
             if (physicalResponder != null && groups.keys != setOf(physicalResponder)) return null
             return groups[source]?.singleOrNull()?.bytes
         }
@@ -364,7 +364,7 @@ internal object ObdMode08Discovery {
                     addressedInventory?.let { it != addressed } == true -> emptyList()
                 addressed -> {
                     val groups = if (headers)
-                        ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)?.mapValues { (_, rows) ->
+                        ObdNumberedIdentityFrames.parsePhysicalByResponder(clean, strictConsole = true)?.mapValues { (_, rows) ->
                             rows?.map { it.bytes }
                         }
                     else mapOf(requireNotNull(physicalResponder) to ObdNumberedIdentityFrames.parseAll(clean))
