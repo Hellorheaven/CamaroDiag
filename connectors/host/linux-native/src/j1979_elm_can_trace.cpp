@@ -57,7 +57,9 @@ bool allowed(const Trace& t,Bytes request){
 void check_row(const Observation& row){
     require(row.command.size()>=2&&row.command.size()<=32&&row.raw.size()<=32768&&
         row.error.size()<=512&&row.response.size()<=4095&&row.request.size()<=7&&
-        row.duration_ms<=4000&&row.timeout_ms>=1&&row.timeout_ms<=4000&&
+        // A failed exchange can outlast the requested timeout. Keep the
+        // actual bounded duration; the successful-row rule remains strict.
+        row.duration_ms<=3600000&&row.timeout_ms>=1&&row.timeout_ms<=4000&&
         row.status>=-1&&row.status<=1&&ascii(row.raw)&&ascii(row.error),"Invalid ELM trace row");
     require(row.status==-1?!row.error.empty()&&row.response.empty():
         row.error.empty()&&row.duration_ms<row.timeout_ms,"Contradictory ELM transport outcome");

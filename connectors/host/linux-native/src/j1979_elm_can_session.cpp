@@ -31,6 +31,14 @@ unsigned elapsed(std::uint64_t start,const legacy::Clock& clock){
     if(!start||end<start||end-start>3600000)throw legacy::TransportError("ELM CAN clock invalid");
     return static_cast<unsigned>(end-start);
 }
+void retain_late(Observation& row,const legacy::LateResponse& late,
+                 std::uint64_t start,const legacy::Clock& clock){
+    // A complete late prompt is diagnostic evidence, not an accepted
+    // application response. Do not decode it or expose it to the caller.
+    if(late.raw.size()<=32768)row.raw=late.raw;
+    try{row.duration_ms=elapsed(start,clock);}catch(const std::exception&){}
+    row.error=late.what();
+}
 }
 Session::Session(legacy::Link& link,Scope scope,legacy::Current current,EvidenceSink sink,legacy::Clock clock)
     :link_(link),scope_(scope),current_(std::move(current)),sink_(std::move(sink)),clock_(std::move(clock)){
@@ -49,11 +57,15 @@ std::string Session::setup(std::string_view command,unsigned timeout){
     if(retired_||!current_()||evidence_.size()>=max_rows||max_raw-total_raw_<32768)
         throw legacy::TransportError("ELM CAN setup revoked or evidence limit");
     Observation row{};row.command=command;row.timeout_ms=timeout;
-    const auto start=clock_();
+    std::uint64_t start=0;
     try{
+        start=clock_();
+        if(!start)throw legacy::TransportError("ELM CAN clock unavailable before setup");
         row.raw=link_.command(command,timeout);row.duration_ms=elapsed(start,clock_);
         if(row.duration_ms>=timeout||!current_())throw legacy::TransportError("ELM CAN setup context or deadline changed");
         row.status=0;
+    }catch(const legacy::LateResponse& late){
+        retain_late(row,late,start,clock_);retired_=true;record(std::move(row));throw;
     }catch(const std::exception& e){
         row.error=e.what();retired_=true;record(std::move(row));throw;
     }
@@ -94,9 +106,11 @@ int Session::exchange_admitted(Bytes request,std::span<uint8_t> response,std::si
     Observation row{};row.timeout_ms=timeout;row.request.assign(request.begin(),request.end());
     Data frame{static_cast<uint8_t>(request.size())};frame.insert(frame.end(),request.begin(),request.end());
     row.command=legacy::hex(frame);
-    const auto start=clock_();
+    std::uint64_t start=0;
     int status=-1;
     try{
+        start=clock_();
+        if(!start)throw legacy::TransportError("ELM CAN clock unavailable before request");
         row.raw=link_.command(row.command,timeout);row.duration_ms=elapsed(start,clock_);
         if(row.duration_ms>=timeout||!current())throw legacy::TransportError("ELM CAN exchange context or deadline changed");
         const auto decoded=decode(row.raw,scope_,request);
@@ -108,6 +122,8 @@ int Session::exchange_admitted(Bytes request,std::span<uint8_t> response,std::si
             std::copy(row.response.begin(),row.response.end(),response.begin());
             size=row.response.size();status=0;
         }
+    }catch(const legacy::LateResponse& late){
+        retain_late(row,late,start,clock_);retired_=true;size=0;
     }catch(const std::exception& e){row.error=e.what();retired_=true;size=0;}
     row.status=status;
     try{record(std::move(row));}catch(const std::exception&){retired_=true;size=0;return -1;}

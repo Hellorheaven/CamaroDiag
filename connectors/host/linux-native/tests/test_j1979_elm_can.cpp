@@ -1,4 +1,5 @@
 #include "j1979_elm_can.hpp"
+#include "j1979_elm_can_trace.hpp"
 #include <algorithm>
 #include <cassert>
 #include <deque>
@@ -58,9 +59,56 @@ struct Fake:cd::legacy::Link{
     }
     std::string command(std::string_view q,unsigned timeout)override{
         assert(timeout>0&&timeout<=4000&&rows.size()&&rows.front().first==q);
-        ++writes;auto result=std::move(rows.front().second);rows.pop_front();return result;
+        ++writes;auto result=std::move(rows.front().second);rows.pop_front();
+        if(result.starts_with("THROW_LATE:"))throw cd::legacy::LateResponse(result.substr(11));
+        return result;
     }
 };
+void late_can_evidence(){
+    constexpr std::string_view vin="1G1FA1RXXR0123456";
+    for(unsigned profile=6;profile<=9;++profile){
+        const bool ext=profile==7||profile==9;
+        const Scope scope{profile,ext?0x18da10f1u:0x7e0u,ext?0x18daf110u:0x7e8u};
+        const std::string raw=ext?"18DAF110 04 41 0C 1F 40":"7E8 04 41 0C 1F 40";
+        for(bool exception:{false,true}){
+            Fake fake;fake.setup(profile);
+            fake.add("02010C",exception?"THROW_LATE:"+raw:raw);
+            unsigned origin=0;
+            Session session(fake,scope,[]{return true;},{},[&]()->std::uint64_t{
+                return 100u+(origin&&fake.writes>origin?4500u:0u);
+            });
+            session.configure();origin=fake.writes;
+            std::array<std::uint8_t,16> response{};size_t size=response.size();
+            assert(session.exchange(Data{1,12},response,size,2500)==-1&&size==0&&!session.current());
+            assert(fake.rows.empty()&&fake.writes==origin+1);
+            const auto& row=session.evidence().back();
+            assert(row.status==-1&&row.raw==raw&&row.response.empty());
+            assert(row.duration_ms==4500&&row.timeout_ms==2500&&!row.error.empty());
+            const Trace captured{scope,std::string(vin),TraceOperation::scan,session.evidence()};
+            const auto encoded=encode_trace(captured);
+            const auto parsed=decode_trace(encoded);
+            const auto replay=replay_trace(parsed);
+            assert(replay.configured&&replay.terminal_fault&&replay.faults==1&&replay.positive==0);
+            assert(parsed.rows.back().raw==raw&&parsed.rows.back().duration_ms==4500);
+            auto forged=parsed;forged.rows.back().status=0;forged.rows.back().error.clear();
+            forged.rows.back().response={0x41,12,0x1f,0x40};
+            rejects([&]{(void)encode_trace(forged);});
+        }
+        // Unavailable clocks must never result in a new physical request.
+        Fake fake;fake.setup(profile);
+        bool clock_ok=true;
+        Session session(fake,scope,[]{return true;},{},[&]()->std::uint64_t{return clock_ok?100u:0u;});
+        session.configure();const auto before=fake.writes;clock_ok=false;
+        std::array<std::uint8_t,16> response{};size_t size=response.size();
+        assert(session.exchange(Data{1,12},response,size,1000)==-1&&size==0&&!session.current());
+        assert(fake.writes==before&&session.evidence().back().raw.empty());
+        assert(session.evidence().back().status==-1&&session.evidence().back().response.empty());
+        Fake startup;startup.setup(profile);
+        Session refused(startup,scope,[]{return true;},{},[]{return std::uint64_t{0};});
+        rejects([&]{refused.configure();});
+        assert(!refused.current()&&startup.writes==0);
+    }
+}
 void freeze_scope(){
     const Scope scope{6,0x7e0,0x7e8};
     cd::J1979FreezeScope plan{};
@@ -111,4 +159,4 @@ void sessions(){
     }
 }
 }
-int main(){decoding();sessions();freeze_scope();}
+int main(){decoding();sessions();freeze_scope();late_can_evidence();}
