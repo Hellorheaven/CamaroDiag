@@ -57,9 +57,18 @@ private fun J1979NetworkStep.verifiedMultiSignal():ObdJ1979MultiSignal.Record? =
     ObdJ1979MultiSignal.tryRecord(requestHex,responseHex,status)
         ?.takeIf { it==multiSignalRecord }
 
-private fun J1979NetworkStep.verifiedExtendedInfo():ObdJ1979ExtendedVehicleInfo.Result? =
-    ObdJ1979ExtendedVehicleInfo.tryRaw(requestHex,responseHex,status)
-        ?.takeIf { it==extendedVehicleInfo }
+private fun J1979NetworkStep.verifiedExtendedInfo():ObdJ1979ExtendedVehicleInfo.Result? {
+    val historical=ObdJ1979ExtendedVehicleInfo.tryRaw(requestHex,responseHex,status)
+    if(historical!=null)return historical.takeIf { it==extendedVehicleInfo }
+    // New CAN extensions require the complete retained data record; do not
+    // change the historical CJ/1 RAW projection contract.
+    if(status!="RAW")return null
+    val record=verifiedMode09Data() ?: return null
+    if(record.infoType !in (ObdJ1979ExtendedVehicleInfo.canExtendedTypes-
+            ObdJ1979ExtendedVehicleInfo.extendedTypes))return null
+    return ObdJ1979ExtendedVehicleInfo.can(record.infoType,
+        record.responseHex.chunked(2).map { it.toInt(16) })?.takeIf { it==extendedVehicleInfo }
+}
 
 data class J1979NetworkInventory(
     val mode: Int,val status: String,val advertised: List<Int>,val pages: Int
@@ -403,9 +412,9 @@ internal object J1979NetworkCampaign {
                                 stop="INVALID_MODE09_AVAILABILITY_PAGE"
                             }
                             if(status in setOf("RAW", "PASSED") && request.size==2 &&
-                                u(request[0])==9 && u(request[1]) in setOf(2, 4, 6, 8, 10, 11, 13, 15)) {
+                                u(request[0])==9 && u(request[1]) in ObdJ1979Mode09Data.canDataTypes) {
                                 mode09Data = response?.let {
-                                    ObdJ1979Mode09Data.decode(command, it)
+                                    ObdJ1979Mode09Data.decodeLive(command, it)
                                 }
                                 if (mode09Data == null) {
                                     status="FAILED"
@@ -415,7 +424,7 @@ internal object J1979NetworkCampaign {
                                 } else detail="MODE09_DATA_DECODED"
                             }
                             if(status=="RAW" && request.size==2 && u(request[0])==9 &&
-                                u(request[1]) in ObdJ1979ExtendedVehicleInfo.extendedTypes) {
+                                u(request[1]) in ObdJ1979ExtendedVehicleInfo.canExtendedTypes) {
                                 extended=reply.payload?.let { bytes ->
                                     ObdJ1979ExtendedVehicleInfo.can(u(request[1]),bytes.map(::u))
                                 }
@@ -680,14 +689,14 @@ internal object J1979NetworkCampaign {
                             stop="INVALID_MODE09_AVAILABILITY_PAGE"
                             throw IllegalArgumentException(stop)
                         }
-                        if(mode==9&&pid!=null&&pid in setOf(2,4,6,8,10,11,13,15)){
-                            mode09Data=ObdJ1979Mode09Data.decode(q,requireNotNull(response))
+                        if(mode==9&&pid!=null&&pid in ObdJ1979Mode09Data.canDataTypes){
+                            mode09Data=ObdJ1979Mode09Data.decodeLive(q,requireNotNull(response))
                             if(mode09Data==null){
                                 stop="INVALID_MODE09_DATA"
                                 throw IllegalArgumentException(stop)
                             }
                         }
-                        if(mode==9&&pid!=null&&evidence.status=="RAW"&&pid in ObdJ1979ExtendedVehicleInfo.extendedTypes){
+                        if(mode==9&&pid!=null&&evidence.status=="RAW"&&pid in ObdJ1979ExtendedVehicleInfo.canExtendedTypes){
                             extended=ObdJ1979ExtendedVehicleInfo.can(pid,reply.map(::u))
                             require(extended!=null){"Invalid extended InfoType"}
                         }

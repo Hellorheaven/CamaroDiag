@@ -251,6 +251,54 @@ class J1979NetworkCampaignTest {
         assertNull(late.observedVin)
     }
 
+    @Test fun newCanInfoTypesReachBothAcquisitionPathsAndRejectMalformedRecords()=runBlocking {
+        val expected=mapOf(0x10 to "2",0x11 to "GTR_001.002",0x12 to "2390")
+        fun answer(q:String,bad:String?):ByteArray=when(q){
+            "0100"->bytes("410008000000")
+            "0902"->bytes("490201")+vin.toByteArray()
+            "03"->bytes("4300")
+            "07"->bytes("4700")
+            "0A"->bytes("4A00")
+            "0105"->bytes("410564")
+            "020200"->bytes("4202000000")
+            "0600"->bytes("460000000000")
+            "0800"->bytes("480000000000")
+            "0900"->bytes("49004001C000")
+            "0910"->bytes(if(bad==q)"49100202" else "49100102")
+            "0911"->bytes("491101")+(if(bad==q)"GTR_00X.002" else "GTR_001.002").toByteArray()
+            "0912"->bytes(if(bad==q)"49120109" else "4912010956")
+            else->error("Unexpected request $q")
+        }
+        for(bad in listOf(null,"0910","0911","0912")){
+            val direct=J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,
+                {req,_->answer(ElmJ1979EvapTest.hex(req),bad)}, {},requireFinalIdentity=true)
+            val scoped=plan.copy(selectedResponseIds=listOf(0x7E8))
+            val network=J1979NetworkCampaign.run(scoped,{reply(two)},{_,_->},{_,req,_->
+                val payload=answer(ElmJ1979EvapTest.hex(req),bad)
+                J1979LiveRecorder.Reply(payload,ElmJ1979EvapTest.hex(payload))
+            },{})
+            val ecu=network.ecus.single()
+            if(bad==null){
+                assertTrue(direct.completed&&direct.identityVerified&&network.completed)
+                for(records in listOf(direct.mode09DataRecords,ecu.mode09DataRecords)){
+                    assertEquals(expected,records.filter { it.infoType in expected }
+                        .associate { it.infoType to it.values.single() })
+                }
+                assertEquals(expected,direct.extendedVehicleInfo.filter { it.infoType in expected }
+                    .associate { it.infoType to it.values.single() })
+            }else{
+                assertFalse(direct.completed||network.completed)
+                assertEquals("INVALID_MODE09_DATA",direct.stopReason)
+                assertEquals("INVALID_MODE09_DATA",network.stopReason)
+                for(steps in listOf(direct.steps,ecu.steps)){
+                    assertEquals(bad,steps.last().requestHex)
+                    assertEquals("FAILED",steps.last().status)
+                    assertNull(steps.last().mode09Data)
+                }
+            }
+        }
+    }
+
     @Test fun directPhysicalMode09UsesSameRecordBoundsAsNetworkCampaign()=runBlocking {
         suspend fun scan(cal:ByteArray):J1979PhysicalScanResult =
             J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,{req,_->

@@ -9,6 +9,7 @@ import java.util.Locale
  * qualification or write access is inferred from untrusted application bytes.
  */
 object ObdJ1979Mode09Data {
+    val canDataTypes: Set<Int> = setOf(2,4,6,10) + ObdJ1979ExtendedVehicleInfo.canExtendedTypes
     data class Record(
         val infoType: Int,
         val requestHex: String,
