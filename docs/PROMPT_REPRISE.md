@@ -1,3 +1,7 @@
+## 08/12/2026 — CALID legacy Windows
+
+Le parcours sélectionné Windows Mode 09 InfoType 04 impose maintenant un nombre de fragments multiple de quatre, comme Android et Linux. Un compteur et une séquence cohérents ne suffisent pas lorsqu'un identifiant de calibration de 16 octets reste tronqué. Tests de 1 à 8 fragments (cas incomplets et deux identifiants complets). Les quatre workflows du précédent SHA 0779aac étaient verts ; nouveaux tests Windows à intégrer au gate groupé. Pas de modification des commandes Mode 08. La recherche sur PID 83 a confirmé que les flags modernes de non-résultat sont déjà implémentés ; référence historique 2011 et catalogue secondaire Pelican divergent quant aux bits hauts, aucune nouvelle modification de ce PID.
+
 ## 08/12/2026 — identification Mode 09 non vide en acquisition courante
 
 Les nouveaux parcours dédiés Windows/Linux, la console Android et l'admission CAN sélectionnée firmware rejettent les champs CALID/nom ECU/identification étendue qui ne contiennent que des espaces et du bourrage. Le nom ECU est vérifié à ses offsets fixes, pas au premier tiret rencontré. Les décodeurs hors ligne et le classificateur CJ/1 historique restent inchangés, ainsi que les limites de compteurs existantes. Tests ajoutés ; les quatre workflows du précédent SHA 55dbc38 étaient verts. Nouveau lot non validé, pas de qualification matérielle. Aucun changement de commande Mode 08.

@@ -435,6 +435,23 @@ internal static class ObdJ1979LegacyScanSelfTests
                 invalidDiesel.Steps.Single(x=>x.RequestHex=="090B").Status=="FAILED",
                 "Unordered legacy counter fragments rejected");
             replies.Remove("0907");replies.Remove("090B");
+            // Legacy CALID must contain complete 16-byte fields, not just
+            // an internally consistent count of 4-byte fragments.
+            replies["0900"]=[[0x49,0,1,0xF0,0,0,0]];
+            foreach(int count in new[]{1,2,3,4,5,7,8}){
+                replies["0903"]=[[0x49,3,(byte)count]];
+                replies["0904"]=Enumerable.Range(1,count).Select(n=>
+                    new byte[]{0x49,4,(byte)n,(byte)'A',(byte)'B',(byte)'C',(byte)'D'}).ToArray();
+                sent.Clear();
+                var cal=Run();
+                Check(cal.Steps.Single(x=>x.RequestHex=="0904").Status==
+                    (count%4==0?"PASSED":"FAILED"),"Legacy CALID requires full four-fragment groups");
+                var ids=cal.IdentificationRecords.Where(x=>x.InfoType==4).ToArray();
+                Check(count%4==0?ids.Length==1&&ids[0].Values.Count==count/4&&
+                    ids[0].Values.All(x=>x=="ABCDABCDABCDABCD"):ids.Length==0,
+                    "No partial CALID or truncated last field published");
+            }
+            replies.Remove("0903");replies.Remove("0904");
             // The Linux legacy decoder and ELM admission bound a message batch
             // to 128 fragments. A J2534 provider must not bypass that bound.
             replies["0900"]=[[0x49,0,1,0xCC,0,0,0]];

@@ -323,7 +323,10 @@ internal static class ObdJ1979LegacyScan
             {
                 var bytes = fragments.SelectMany(x => x.Skip(3)).ToArray();
                 var calibrationIds = bytes.Chunk(16).Select(x => Encoding.ASCII.GetString(x).TrimEnd(' ', '\0')).ToArray();
-                if (bytes.All(x => x == 0 || x is >= 0x20 and <= 0x7E) &&
+                // Four ordered legacy fragments of four data bytes are
+                // required per 16-byte CALID. Never publish a partial final ID.
+                if (count % 4 == 0 &&
+                    bytes.All(x => x == 0 || x is >= 0x20 and <= 0x7E) &&
                     calibrationIds.All(x => x.Length > 0 && x.All(c => c is >= ' ' and <= '~')))
                 {
                     steps[^1] = steps[^1] with { Detail = string.Join(",", calibrationIds) };
