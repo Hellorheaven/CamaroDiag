@@ -147,7 +147,8 @@ public:
     }
     bool wait(unsigned ms)override{
         require(!revoked_&&ms>=1&&ms<=100,"SCJ wait invalid");
-        const bool ok=link_.wait(link_.context,ms);
+        bool ok=false;
+        try{ok=link_.wait(link_.context,ms);}catch(const std::exception&){}
         if(!ok)revoked_=true;
         buffer({Kind::wait,ms,ok?1u:0u,{}});
         return ok;

@@ -42,7 +42,7 @@ struct Fake{
     unsigned context_calls{},context_stall_at{},context_stall_ms{},context_throw_at{};
     bool revoked{},timeout_speed{},bad_final{},oversize{},fail_persistence{},continuation{};
     int fd{-1};
-    unsigned channel_fixture{},sample_count{};
+    unsigned channel_fixture{},sample_count{},wait_calls{},wait_behavior{};
 };
 std::uint64_t clock(void* p){auto& f=*static_cast<Fake*>(p);if(++f.clock_calls==f.stall_at)f.time+=f.stall_ms;return f.time;}
 bool current(void* p){
@@ -52,7 +52,12 @@ bool current(void* p){
     if(f.context_calls==f.context_throw_at)throw std::runtime_error("context unavailable");
     return !f.revoked;
 }
-bool wait(void* p,unsigned n){static_cast<Fake*>(p)->time+=n;return true;}
+bool wait(void* p,unsigned n){
+    auto& f=*static_cast<Fake*>(p);++f.wait_calls;
+    if(f.wait_behavior==2)throw std::runtime_error("scheduler interrupted");
+    if(f.wait_behavior!=1)f.time+=n;
+    return true;
+}
 int exchange(void* context,const uint8_t* q,std::size_t n,uint8_t* r,std::size_t* size,unsigned timeout){
     auto& f=*static_cast<Fake*>(context);
     assert(j1979_can_allowed_read(q,n)&&timeout&&timeout<=2500);
@@ -553,6 +558,23 @@ int main(int argc,char** argv){
             return e.kind==Kind::response;
         });
         assert(response!=j.events.end()&&response->value==2&&response->aux==0);
+    }
+    // Scheduler failure remains a sealed partial journal, with no second
+    // cycle requests and a reproducible terminal cancellation.
+    for(unsigned behavior:{1u,2u}){
+        File file;auto scope=plan(true);Writer w(file.fd,scope);Fake transport{};
+        transport.wait_behavior=behavior;
+        const auto r=record(scope,link(transport),w);
+        assert(!r.completed&&r.stop=="CANCELLED");
+        assert(transport.calls==4&&transport.vin_calls==1);
+        assert(transport.wait_calls==(behavior==1?32u:1u));
+        finish(w,r);
+        const auto j=decode(file.read(),false);const auto checked=replay(j);
+        assert(j.terminal&&!checked.completed&&checked.report==r.report);
+        assert(checked.stop==r.stop&&checked.dispatch_calls==transport.calls);
+        const auto terminal_wait=std::find_if(j.events.rbegin(),j.events.rend(),
+            [](const Event& e){return e.kind==Kind::wait;});
+        assert(terminal_wait!=j.events.rend()&&terminal_wait->aux==(behavior==1?1u:0u));
     }
     // A writer for a different plan is rejected before any ECU exchange.
     {

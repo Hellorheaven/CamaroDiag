@@ -95,7 +95,9 @@ public:
     bool wait(unsigned ms)override{
         require(ms>=1&&ms<=100,"Invalid campaign wait");
         if(events_.size()>=campaign_max_events)throw legacy::TransportError("CAMPAIGN_TIMELINE_LIMIT");
-        const bool ok=wait_(ms);add(EventKind::wait,ms,ok?1:0);return ok;
+        bool ok=false;
+        try{ok=wait_(ms);}catch(const std::exception&){}
+        add(EventKind::wait,ms,ok?1:0);return ok;
     }
 };
 class Replaying final:public Channel{
@@ -137,8 +139,12 @@ public:
     bool wait(unsigned ms)override{
         const auto e=next(EventKind::wait);
         require(!revoked_&&!transport_fault_&&ms>=1&&ms<=100&&e.value==ms&&e.aux<=1,"Invalid campaign wait transcript");
-        if(e.aux){require(time_&&ms<=3600000-time_,"Invalid campaign wait deadline");minimum_=time_+ms;}
-        else revoked_=true;
+        if(e.aux){
+            // A successful wait callback need not sleep for the full slice.
+            // The engine rechecks the recorded clock before every sample,
+            // including its bounded stalled-clock and campaign-budget rules.
+            require(time_&&ms<=3600000-time_,"Invalid campaign wait deadline");
+        }else revoked_=true;
         return e.aux!=0;
     }
     void complete()const{

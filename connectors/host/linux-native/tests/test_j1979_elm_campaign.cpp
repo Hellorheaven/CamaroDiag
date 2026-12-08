@@ -175,6 +175,39 @@ void raw_only(){
     }
     auto scan=plan(6,false);scan.raw_recording_only=true;assert(!scan.valid());
 }
+void scheduler_interruptions(){
+    for(unsigned profile=6;profile<=9;++profile){
+        for(unsigned mode:{0u,1u,2u}){
+            Fake fake(profile);fake.live();
+            std::uint64_t clock=100;fake.clock=&clock;
+            auto p=plan(profile,true);
+            Session session(fake,p.target,[]{return true;},{},[&]{return clock;});
+            session.configure();
+            CampaignCapture captured;
+            unsigned waits=0;
+            const auto result=record_campaign(session,p,[&]{return clock;},[&](unsigned){
+                ++waits;
+                if(mode==0)++clock; // early wake, still making progress
+                else if(mode==2)throw std::runtime_error("scheduler interrupted");
+                return true; // mode 1 deliberately never advances
+            },captured);
+            const auto encoded=encode_campaign(captured);
+            const auto checked=replay_campaign(decode_campaign(encoded));
+            assert(checked.native_report==result.native_report&&checked.stop==result.stop);
+            if(mode==0){
+                assert(result.completed&&waits>1&&fake.rows.empty());
+            }else{
+                assert(!result.completed&&result.stop=="CANCELLED"&&fake.calls==18);
+                assert(captured.trace.rows.size()==18&&fake.rows.size()==2);
+                if(mode==1)assert(waits==32);
+                else assert(waits==1);
+                const auto terminal_wait=std::find_if(captured.events.rbegin(),captured.events.rend(),
+                    [](const Event& e){return e.kind==EventKind::wait;});
+                assert(terminal_wait!=captured.events.rend()&&terminal_wait->aux==(mode==1?1u:0u));
+            }
+        }
+    }
+}
 void incomplete(){
     Fake wrong(6);wrong.live(true,false);
     auto changed=acquire(wrong,plan(6,true),false);
@@ -192,4 +225,4 @@ void incomplete(){
     invalid=plan(6,false);invalid.cycles=1;assert(!invalid.valid());
 }
 }
-int main(){variants();raw_only();incomplete();}
+int main(){variants();raw_only();incomplete();scheduler_interruptions();}
