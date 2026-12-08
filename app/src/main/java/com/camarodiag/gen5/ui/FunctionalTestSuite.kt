@@ -410,7 +410,22 @@ object FunctionalTestPlanner {
         mark("readiness", !report.readiness.isNullOrBlank())
         mark("freeze", report.freezeFrameDtc != null && report.freezeFrameSupportComplete == true &&
             report.freezeFrameReads.isNotEmpty() && report.freezeFrameReads.all { it.verifiedBytes != null })
-        val (inventoryProved, resultsProved) = monitorEvidence(report.monitorTestRaw)
+        // A complete MID/TID inventory is independent of whether every
+        // subsequent test result was acquired. Prefer structured evidence;
+        // the text summary is only a compatibility fallback for older reports.
+        val canMonitor = report.canMode06
+        val legacyMonitor = report.legacyMode06
+        val (inventoryProved, resultsProved) = when {
+            canMonitor != null -> canMonitor.supportComplete to (canMonitor.complete &&
+                canMonitor.supportedMids.isNotEmpty() &&
+                canMonitor.reads.map { it.mid }.toSet() == canMonitor.supportedMids &&
+                canMonitor.reads.all { it.anonymousRecords.isNotEmpty() || it.recordsByResponder.values.any { records -> records.isNotEmpty() } })
+            legacyMonitor != null -> legacyMonitor.supportComplete to (legacyMonitor.complete &&
+                legacyMonitor.supportedTids.isNotEmpty() &&
+                legacyMonitor.reads.map { it.tid }.toSet() == legacyMonitor.supportedTids &&
+                legacyMonitor.reads.all { it.positiveRecords.isNotEmpty() })
+            else -> monitorEvidence(report.monitorTestRaw)
+        }
         mark("monitor-inventory", inventoryProved)
         mark("monitor", resultsProved)
         mark("05", report.mode05?.let { it.complete && it.hasTestResults } == true)
@@ -427,7 +442,19 @@ object FunctionalTestPlanner {
         if (report.freezeFrameDtc == null)
             explainUntested("freeze", "No nonzero freeze-frame DTC verified; freeze-frame data not acquired.",
                 "Aucun DTC de trame figée non nul vérifié ; données de trame figée non acquises.")
-        if (inventoryProved && !resultsProved)
+        val advertisedMonitors = canMonitor?.supportedMids?.size ?: legacyMonitor?.supportedTids?.size
+        val availableMonitors = canMonitor?.reads?.count {
+            it.anonymousRecords.isNotEmpty() || it.recordsByResponder.values.any { records -> records.isNotEmpty() }
+        } ?: legacyMonitor?.reads?.count { it.positiveRecords.isNotEmpty() }
+        if (!inventoryProved && advertisedMonitors != null && advertisedMonitors > 0)
+            explainUntested("monitor-inventory",
+                "Partial monitor inventory: $advertisedMonitors advertised identifiers verified; remaining coverage unconfirmed.",
+                "Inventaire partiel : $advertisedMonitors identifiants annoncés vérifiés ; couverture restante non confirmée.")
+        if (!resultsProved && advertisedMonitors != null && advertisedMonitors > 0)
+            explainUntested("monitor",
+                "Partial monitor acquisition: $availableMonitors/$advertisedMonitors advertised identifiers returned records; full coverage unconfirmed.",
+                "Acquisition partielle : $availableMonitors/$advertisedMonitors identifiants annoncés ont fourni des résultats ; couverture complète non confirmée.")
+        else if (inventoryProved && !resultsProved)
             explainUntested("monitor", "Verified empty monitor inventory; no advertised result to read.",
                 "Inventaire des moniteurs vide et vérifié ; aucun résultat annoncé à lire.")
         if (actual?.let { it in 6..9 } == true || report.physicalCanResponder != null)

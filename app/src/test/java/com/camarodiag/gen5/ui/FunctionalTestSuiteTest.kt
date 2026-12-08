@@ -159,6 +159,28 @@ class FunctionalTestSuiteTest {
         }
     }
 
+    @Test fun structuredMonitorInventoryDoesNotDependOnAllValuesBeingAvailable() {
+        val state = FunctionalTestState(protocol = FunctionalProtocol.J1979,
+            checks = FunctionalTestPlanner.j1979Checks())
+        val report = com.camarodiag.gen5.data.obd.ObdScanReport(
+            supportedPids = emptySet(), liveData = emptyList(), confirmedDtcs = emptyList(),
+            pendingDtcs = emptyList(), permanentDtcs = emptyList(), vin = null,
+            calibrationIds = emptyList(), calibrationVerificationNumbers = emptyList(),
+            ecuNames = emptyList(), readiness = null, freezeFrame = emptyMap(),
+            monitorTestRaw = "MID=01: N/A\nPARTIAL", adapterInfo = emptyMap(),
+            respondingEcuAddresses = listOf("7E8"), rawLog = emptyList(), negotiatedElmProtocol = 6,
+            canMode06 = com.camarodiag.gen5.data.obd.ObdCanMode06Report(
+                setOf(1),mapOf("7E8" to setOf(1)),true,emptyList(),
+                listOf(com.camarodiag.gen5.data.obd.ObdCanMode06Read(
+                    1,"NO DATA",setOf("7E8"),emptyMap(),emptyList(),emptySet(),false)), "PARTIAL"))
+        val result = FunctionalTestPlanner.j1979Results(state, report)
+        fun check(key: String) = result.checks.single { it.key == "protocol:$key" }
+        assertEquals(FunctionalTestOutcome.PASSED,check("monitor-inventory").outcome)
+        assertEquals(FunctionalTestOutcome.NOT_TESTED,check("monitor").outcome)
+        assertTrue(check("monitor").detailEn.contains("0/1"))
+        assertFalse(check("monitor").detailEn.contains("empty monitor inventory"))
+    }
+
     @Test fun emptyMonitorInventoryIsNotAMonitorResult() {
         val evidence = FunctionalTestPlanner::monitorEvidence
         assertEquals(true to false, evidence("DISCOVERED_MIDS=0"))
