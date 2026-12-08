@@ -140,7 +140,7 @@ class ReportView final:public QWidget{
             if(mode08_&&parent&&parent->text(0)=="supported_tests"){
                 const auto tid=value.toInt(-1);
                 if(tid>=0&&tid<=255&&value.toDouble()==tid)
-                    if(const auto key=cd::j1979::mode08::key(static_cast<unsigned>(tid)))
+                    if(const auto key=cd::j1979::mode08::documentary_key(static_cast<unsigned>(tid)))
                         display+=" — "+q(std::string(*key));
             }
             if(mode06_&&name=="monitor_id"){
