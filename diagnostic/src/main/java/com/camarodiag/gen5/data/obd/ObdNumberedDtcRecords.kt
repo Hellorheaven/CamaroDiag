@@ -14,12 +14,12 @@ internal object ObdNumberedDtcRecords {
             .filter { it.isNotEmpty() && it != "SEARCHING..." && it !in setOf("03", "07", "0A") }
             .toList()
         val records = mutableListOf<List<Int>>()
-        // A short, complete CAN response may arrive between numbered rows
+        // A complete CAN application PDU may arrive between numbered rows
         // of a different anonymous ECU (e.g. 4A00 between 0: and 1:).
         // It must never contribute bytes to the segmented message.
         fun single(line: String): List<Int>? {
             val hex = line.filterNot(Char::isWhitespace)
-            if (!hex.matches(Regex("(?:[0-9A-F]{2}){2,7}"))) return null
+            if (!hex.matches(Regex("(?:[0-9A-F]{2}){2,512}"))) return null
             val bytes = hex.chunked(2).map { it.toInt(16) }
             return bytes.takeIf {
                 it[0] in setOf(0x43, 0x47, 0x4A) && validPositive(it, it[0]) ||
@@ -182,6 +182,7 @@ internal object ObdNumberedDtcRecords {
                     if ((pci and 15) != record.sequence) return null
                     val count = minOf(7, record.total - record.bytes.size)
                     if (bytes.size - 1 < count) return null
+                    if (bytes.size != 8 && bytes.drop(count + 1).any { it != 0 }) return null
                     record.bytes += bytes.drop(1).take(count)
                     record.sequence = (record.sequence + 1) and 15
                     if (record.bytes.size == record.total) {

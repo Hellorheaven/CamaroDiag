@@ -52,6 +52,39 @@ class ObdNumberedDtcRecordsTest {
         assertFalse(SafeObdRequestPolicy.hasUnambiguousPositiveResponse(request, mixed))
     }
 
+    @Test fun completeLongApplicationPduCanCoexistWithNumberedDtcBlock() = runBlocking {
+        val direct = "430401230456078909AB"
+        val combined = "008\n0:430303000100\n$direct\n1:C123"
+        val records = requireNotNull(ObdNumberedDtcRecords.parse(combined))
+        assertEquals(2,records.size)
+        assertTrue(records.all { ObdNumberedDtcRecords.validPositive(it,0x43) })
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request,combined))
+        val engine = Obd2FeatureEngine(ObdCommandChannel { cmd,_ ->
+            if(cmd=="03") combined else "NO DATA"
+        })
+        assertEquals(setOf("P0300","P0100","U0123","P0123","P0456","P0789","P09AB"),
+            engine.readDtcModeEvidence()[3]?.map { it.code }?.toSet())
+    }
+
+    @Test fun shortFinalConsecutiveFrameMustNotHideNonzeroTail() {
+        for (service in listOf(0x43,0x47,0x4A)) {
+            val prefix = "%02X".format(service)
+            val first = "7E8 10 08 $prefix 03 03 00 01 00"
+            val valid = "$first\n7E8 21 C1 23"
+            val zero = "$first\n7E8 21 C1 23 00"
+            val bad = "$first\n7E8 21 C1 23 FF"
+            val full = "$first\n7E8 21 C1 23 FF FF FF FF FF"
+            val expected = listOf(service,3,3,0,1,0,0xC1,0x23)
+            for(raw in listOf(valid,zero,full))
+                assertEquals(expected,ObdNumberedDtcRecords.parsePhysicalByResponder(raw,service)?.get("7E8"))
+            assertNull(ObdNumberedDtcRecords.parsePhysicalByResponder(bad,service)?.get("7E8"))
+            val mixed = requireNotNull(ObdNumberedDtcRecords.parsePhysicalByResponder(
+                "$bad\n7E9 ${prefix}00",service))
+            assertNull(mixed["7E8"])
+            assertEquals(listOf(service,0),mixed["7E9"])
+        }
+    }
+
     @Test fun finalNegativeResponseInAnotherNumberedRecordIsNotIgnored() {
         val mixed = response + "\r003\r0: 7F0311"
         assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request, mixed))

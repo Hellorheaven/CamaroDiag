@@ -1709,9 +1709,7 @@ class Obd2FeatureEngine(
                             val groups = ObdNumberedDtcRecords.parsePhysicalByResponder(raw,service)
                             groups?.takeIf { it.keys == setOf(responderCanId) }?.get(responderCanId)
                         }
-                        else -> raw.trim().filterNot(Char::isWhitespace)
-                            .takeIf { it.matches(Regex("(?:[0-9A-Fa-f]{2}){2,512}")) }
-                            ?.chunked(2)?.map { it.toInt(16) }
+                        else -> ObdNumberedDtcRecords.parse(raw)?.distinct()?.singleOrNull()
                     }
                     val result = pdu?.takeIf { ObdNumberedDtcRecords.validPositive(it,service) }
                         ?.let { bytes ->

@@ -2924,7 +2924,7 @@ class Obd2FeatureEngineTest {
             }
             return report to decoded
         }
-        for (raw in listOf("43010300","7E9 04 43 01 03 00")) {
+        for (raw in listOf("43010300","7E9 04 43 01 03 00","03\n004\n0:43010300\n>", "7E9 43010300")) {
             val (report,decoded) = scan(raw)
             assertEquals(listOf(3 to "43010300",7 to "4700",10 to "4A00"),decoded)
             assertEquals(setOf(3,7,10),report.verifiedDtcModes)
@@ -2934,7 +2934,8 @@ class Obd2FeatureEngineTest {
         }
         for (raw in listOf("43020300","43010000","430000","7F0311","NO DATA",
             "7E8 04 43 01 03 00","7E9 04 43 01 03 00\n7E8 02 43 00",
-            "7E9 04 43 01 03 00\n43010000")) {
+            "7E9 04 43 01 03 00\n43010000", "004\n0:43010300\n4300",
+            "004\n0:43010300\n7F0322")) {
             val (report,decoded) = scan(raw)
             assertEquals(listOf(7,10),decoded.map { it.first })
             assertTrue(report.confirmedDtcs.isEmpty())
