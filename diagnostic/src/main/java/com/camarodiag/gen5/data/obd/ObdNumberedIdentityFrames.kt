@@ -57,8 +57,8 @@ internal object ObdNumberedIdentityFrames {
             val address = match.groupValues[1]
             val body = line.drop(match.value.length).trim().split(Regex("\\s+"))
             // An adapter may remove PCI/DLC on one ECU's complete application
-            // PDU while retaining them on another. Only the live console
-            // opts in; historical replay keeps its original contract.
+            // PDU while retaining them on another. Current Mode 01 scans
+            // and the live console opt in; historical replay stays unchanged.
             if (strictConsole) {
                 val compact = body.joinToString("")
                 if (compact.length in 4..(MAX_PDU_BYTES*2) && compact.length%2==0 &&

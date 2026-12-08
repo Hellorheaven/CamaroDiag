@@ -3142,6 +3142,51 @@ class Obd2FeatureEngineTest {
 
 
     @Test
+    fun longMode01AecdScanKeepsCompleteAddressedRecordsAndRejectsBadTail() = runBlocking {
+        val payload=listOf(0x41,0xDC,0x1F)+
+            (1..10).flatMap { listOf(0,0,0,it) }
+        fun hex(bytes:List<Int>)=bytes.joinToString(" ") { "%02X".format(it) }
+        fun frames(source:String):List<String> =
+            listOf("$source "+hex(listOf(0x10,payload.size)+payload.take(6)))+
+                payload.drop(6).chunked(7).mapIndexed { i,part ->
+                    "$source "+hex(listOf(0x20+((i+1) and 15))+part)
+                }
+        suspend fun scan(raw:String):ObdScanReport =
+            Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command){
+                    "0100","0120","0140","0160","0180","01A0" ->
+                        "7E8 41 "+command.takeLast(2)+" 00 00 00 01"
+                    "01C0" -> "7E8 41 C0 00 00 00 10"
+                    "01DC" -> raw
+                    else -> "NO DATA"
+                }
+            }).fullReadOnlyScan()
+        val sequence=frames("7E8")
+        val direct="7E8 "+hex(payload)
+        for(raw in listOf(direct,sequence.joinToString("\n"),sequence.joinToString(" "),
+            (sequence.dropLast(1)+ (sequence.last()+" 00")).joinToString("\n"))){
+            val report=scan(raw)
+            val read=report.mode01Reads.single { it.pid==0xDC }
+            val observation=read.observations.single()
+            assertEquals("7E8",observation.responder)
+            assertEquals(payload.drop(2),observation.bytes)
+            assertTrue(observation.eligibleForDecode)
+            assertEquals(10,observation.decodedValueCount)
+            assertEquals(10,report.liveData.count { it.pid==0xDC })
+        }
+        for(raw in listOf(sequence.dropLast(1).joinToString("\n"),
+            (sequence.dropLast(1)+(sequence.last()+" FF")).joinToString("\n"),
+            (sequence.dropLast(1)+sequence.last().replace("7E8","7E9")).joinToString("\n"),
+            (sequence+ "7E8 03 7F 01 11").joinToString("\n"),
+            (sequence.take(1)+direct+sequence.drop(1)).joinToString("\n"))){
+            val report=scan(raw)
+            assertTrue(raw,report.mode01Reads.single { it.pid==0xDC }.observations.none { it.eligibleForDecode })
+            assertTrue(raw,report.liveData.none { it.pid==0xDC })
+        }
+        Unit
+    }
+
+    @Test
     fun malformedStatusIsRetainedButNotEligibleForDecoding() = runBlocking {
         suspend fun scan(data:String):ObdScanReport =
             Obd2FeatureEngine(ObdCommandChannel { command,_ ->

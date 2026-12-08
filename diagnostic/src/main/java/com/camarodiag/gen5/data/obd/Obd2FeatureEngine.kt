@@ -510,7 +510,10 @@ class Obd2FeatureEngine(
             pdu.size > 2 && pdu[0] == 0x41 && pdu[1] == pid &&
                 SafeObdRequestPolicy.acceptsMode01DataWidth(pid, pdu.size - 2)
         if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
-            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)
+            // The live scan must accept the same complete addressed PDU
+            // formats and enforce the same short-frame padding as the console.
+            // Keep historical identity parsing unchanged.
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean,strictConsole=true)
                 ?: return Mode01Envelope(emptyList(), true)
             if (physicalResponder != null && groups.keys != setOf(physicalResponder))
                 return Mode01Envelope(emptyList(), true)

@@ -1,3 +1,7 @@
+## 08/12/2026 — acquisition Android des PID longs
+
+Le scan Mode 01 Android utilise maintenant le même réassemblage adressé strict que la console (PDU complet sans PCI, séquences ISO-TP et contrôle du bourrage des trames courtes). Tests de bout en bout sur DC : 41 octets de données, dix compteurs, trames groupées ou séparées, dernier fragment incomplet, autre ECU, NRC et PDU intercalé. Les réponses malformées restent dans le journal brut ; aucune association à un autre ECU. Le parseur historique d'identité ne change pas. Les quatre workflows du précédent SHA 680d9fe sont verts ; nouveaux tests non exécutés. La présentation SAE du 14/01/2025, UN GTR 22, identifie DB comme distance totale du stockage énergétique et le distingue de A6 ; l'encodage exact ne figure pas dans cette présentation. Pas de conversion spéculative DB/AD ni d'intégration au kilométrage. Source : https://wiki.unece.org/download/attachments/265977864/EVE-80-06e%20-%20UN%20GTR%2022%20SAE%20J1979DA%20swappable%20battery.pdf . Pas de clôture prématurée.
+
 ## 08/12/2026 — C9/CB et longueurs figées étendues
 
 C9 (huit signaux O2/lambda bancs 1/2 capteurs 5/6) et CB (deux pressions échappement capteur 2) intégrés aux moteurs natifs et à l'admission firmware sélectionnée. Tables secondaires Pelican, révision exacte à confirmer. Les tests de largeur Mode 02 couvrent les extensions C9..DC jusqu'à 41 octets sans transposer les masques Mode 01. Les quatre workflows du précédent SHA 0af4f68 étaient verts ; nouveaux tests non exécutés. Aucun gate intermédiaire ni commande Mode 08.
