@@ -381,9 +381,7 @@ class Obd2FeatureEngineTest {
     @Test
     fun fullScanRetriesTruncatedExtendedInfoWithoutSplicingAttempts() = runBlocking {
         // Synthetic Mode 09 type 08, 16 two-byte counters, 35-byte PDU.
-        val frames = listOf("7E810234908100001","7E82100010001000100",
-            "7E82201000100010001","7E82300010001000100","7E82401000100010001",
-            "7E8250001")
+        val frames = listOf("7E81023490810000100","7E82101000100010001","7E82200010001000100","7E82301000100010001","7E82400010001000100","7E82501")
         for (complete in listOf(false,true)) {
             var reads = 0
             val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
