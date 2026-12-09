@@ -168,6 +168,8 @@ internal static class ObdJ1979Mode08Definition
         int increment=Word(after,5)-Word(before,5);
         if(increment<0||increment>distance)return "ACTIVE_COUNTER_MISMATCH";
         if((before[3]&0x0F&~after[3])!=0)return "CURRENT_HISTORY_BITS_LOST";
+        if(distance==0&&(before[3]&0x0F)!=(after[3]&0x0F))
+            return "STATIONARY_HISTORY_CHANGE_UNVERIFIED";
         if((before[3]&0xF0)!=(after[3]&0xF0)||before[4]!=after[4]||
             !before.AsSpan(9,6).SequenceEqual(after.AsSpan(9,6)))return "OLDER_HISTORY_CHANGED";
         return "CONSISTENT_WITHIN_BLOCK";
