@@ -48,7 +48,7 @@ inline std::string evaluate_gm_worksheet(std::string_view input,std::string_view
             ",\"source\":"+cd::json::quote(C::source)+",\"input_sha256\":"+cd::json::quote(input_sha256)+
             ",\"verification_scope\":\"DECLARED_DOCUMENTARY_EVIDENCE_ONLY\",\"activation_authorized\":false,"
             "\"mode08_binding_verified\":false,\"physical_completion_verified\":false,\"preflight\":{\"all_checks_satisfied\":"+
-            boolean(result.all_checks_satisfied())+",\"checks\":"+checks(result.checks)+"},\"completion\":null}";
+            boolean(result.all_checks_satisfied())+",\"diagnostic_checks_satisfied\":"+boolean(result.diagnostic_checks_satisfied())+",\"checks\":"+checks(result.checks)+"},\"completion\":null}";
     }
     if(profile!=G::profile)throw std::invalid_argument("Unsupported GM worksheet profile");
     cd::json::fields(p,{},{"applicability_confirmed","active_dtcs","battery_volts","rpm","egt1_c","egt2_c","ect1_c",

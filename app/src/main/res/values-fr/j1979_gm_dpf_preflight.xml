@@ -55,8 +55,10 @@
     <string name="obd_captiva_mechanical_condition_clear">Aucun défaut mécanique moteur identifié</string>
     <string name="obd_captiva_dpf_no_soot_leak">Aucune fuite de suie constatée au FAP</string>
     <string name="obd_captiva_workshop_safety">Sécurité atelier constructeur vérifiée</string>
-    <string name="obd_captiva_soot_mass_grams">Masse de suie FAP constructeur (g)</string>
+    <string name="obd_captiva_soot_mass_grams">Masse de suie FAP constructeur (g ; référence diagnostique uniquement)</string>
     <string name="obd_captiva_switch_to_gh">Sélectionner la fiche utilitaire G/H diesel 2010</string>
     <string name="obd_captiva_switch_to_captiva">Sélectionner la fiche Chevrolet Captiva diesel 2009</string>
     <string name="obd_captiva_scope">Contrôles documentaires réservés au Chevrolet Captiva diesel 2009. Aucune routine autorisée. La vérification après intervention reste à implémenter pour ce profil.</string>
+    <string name="obd_captiva_diagnostic_normal">Contrôles documentaires de référence normaux. Cela ne démontre ni le besoin de régénérer ni son admission par le calculateur.</string>
+    <string name="obd_captiva_diagnostic_incomplete">Contrôles documentaires de référence anormaux ou incomplets. Cela ne détermine pas l’admission par le calculateur.</string>
 </resources>

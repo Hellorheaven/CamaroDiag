@@ -127,7 +127,8 @@ int main(){
                 {"4.99",true},{"5",false},{"-1",false},{"null",false}}){
             auto input=captiva;input.replace(input.find("4.99"),4,replacement);
             const auto checked=cd::json::parse_report(evaluate_gm_worksheet(input,std::string(64,'a')));
-            assert(checked.at("preflight").at("all_checks_satisfied").boolean()==expected);
+            assert(checked.at("preflight").at("diagnostic_checks_satisfied").boolean()==expected);
+            assert(!checked.at("preflight").at("all_checks_satisfied").boolean());
             assert(!checked.at("activation_authorized").boolean()&&!checked.at("mode08_binding_verified").boolean());
         }
         for(const std::string replacement:{"true","4.99,\"battery_volts\":12.5"}){

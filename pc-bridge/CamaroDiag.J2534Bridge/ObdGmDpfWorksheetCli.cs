@@ -60,7 +60,8 @@ internal static class ObdGmDpfWorksheetCli
                 source=ObdChevroletCaptivaDpfPreflight.Source,input_sha256=Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
                 verification_scope="DECLARED_DOCUMENTARY_EVIDENCE_ONLY",
                 activation_authorized=false,mode08_binding_verified=false,physical_completion_verified=false,
-                preflight=new{all_checks_satisfied=result.AllChecksSatisfied,checks=result.Checks.ToDictionary(x=>x.Key,x=>x.Value.ToString())},
+                preflight=new{all_checks_satisfied=result.AllChecksSatisfied,diagnostic_checks_satisfied=result.DiagnosticChecksSatisfied,
+                    checks=result.Checks.ToDictionary(x=>x.Key,x=>x.Value.ToString())},
                 completion=(object?)null
             });
         }

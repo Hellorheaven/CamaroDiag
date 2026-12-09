@@ -20,8 +20,9 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             (captivaWorksheet.Replace("\"applicability_confirmed\":true","\"applicability_confirmed\":false"),false)}){
             using var evaluated=System.Text.Json.JsonDocument.Parse(ObdGmDpfWorksheetCli.Evaluate(System.Text.Encoding.UTF8.GetBytes(input)));
             var root=evaluated.RootElement;
-            Check(root.GetProperty("preflight").GetProperty("all_checks_satisfied").GetBoolean()==expected,
-                "Captiva profile boundary and evidence");
+            Check(root.GetProperty("preflight").GetProperty("diagnostic_checks_satisfied").GetBoolean()==expected,
+                "Captiva diagnostic reference boundary and evidence");
+            Check(!root.GetProperty("preflight").GetProperty("all_checks_satisfied").GetBoolean(),"Captiva admission contract incomplete even with normal reference checks");
             Check(!root.GetProperty("activation_authorized").GetBoolean()&&!root.GetProperty("mode08_binding_verified").GetBoolean(),
                 "Captiva worksheet never authorizes");
         }

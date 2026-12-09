@@ -14,7 +14,9 @@ struct ChevroletCaptivaDpfPreflight {
     };
     struct Assessment {
         std::map<std::string_view,State> checks;
-        bool all_checks_satisfied()const {
+        // Reference checks are not a complete OEM admission contract.
+        constexpr bool all_checks_satisfied()const{return false;}
+        bool diagnostic_checks_satisfied()const {
             if(checks.size()!=8)return false;
             for(const auto& [key,value]:checks)if(value!=State::SATISFIED)return false;
             return true;

@@ -16,7 +16,9 @@ internal static class ObdChevroletCaptivaDpfPreflight
         double? SootMassGrams=null);
     internal sealed record Assessment(IReadOnlyDictionary<string,ObdGmDpfServicePreflight.State> Checks)
     {
-        internal bool AllChecksSatisfied=>Checks.Count==8&&Checks.Values.All(x=>x==ObdGmDpfServicePreflight.State.SATISFIED);
+        // Normal documentary observations do not establish routine admission.
+        internal bool AllChecksSatisfied=>false;
+        internal bool DiagnosticChecksSatisfied=>Checks.Count==8&&Checks.Values.All(x=>x==ObdGmDpfServicePreflight.State.SATISFIED);
         internal bool Mode08BindingVerified=>false;
         internal bool ActivationAuthorized=>false;
     }

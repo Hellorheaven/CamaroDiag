@@ -79,7 +79,7 @@ internal fun ObdGmDpfPreflightDialog(onClose:()->Unit) {
         sootMassGrams=number("soot_mass_grams")
     ))
     val resultChecks=if(captiva)captivaResult.checks else ghResult.checks
-    val allSatisfied=if(captiva)captivaResult.allChecksSatisfied else ghResult.allChecksSatisfied
+    val allSatisfied=ghResult.allChecksSatisfied
     val flagKeys=if(captiva)captivaLabels.keys-"soot_mass_grams" else setOf("profile_applicability","pedals_released","park_and_parking_brake",
         "service_procedure_indicated","workshop_safety","fluid_levels")
     AlertDialog(
@@ -116,7 +116,10 @@ internal fun ObdGmDpfPreflightDialog(onClose:()->Unit) {
                         ObdGmDpfServicePreflight.State.UNVERIFIED->R.string.obd_gm_dpf_unknown
                     }),color=if(checked==ObdGmDpfServicePreflight.State.NOT_SATISFIED)CamaroAmber else TextMuted)
                 }
-                Text(stringResource(if(allSatisfied)R.string.obd_gm_dpf_documentary_ready
+                if(captiva){
+                    Text(stringResource(if(captivaResult.diagnosticChecksSatisfied)R.string.obd_captiva_diagnostic_normal
+                        else R.string.obd_captiva_diagnostic_incomplete),color=CamaroAmber)
+                }else Text(stringResource(if(allSatisfied)R.string.obd_gm_dpf_documentary_ready
                     else R.string.obd_gm_dpf_documentary_incomplete),color=CamaroAmber)
                 if(!captiva)TextButton(onClick={showCompletion=!showCompletion},modifier=Modifier.fillMaxWidth()){
                     Text(stringResource(if(showCompletion)R.string.obd_gm_dpf_completion_close

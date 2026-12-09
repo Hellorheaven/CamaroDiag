@@ -55,8 +55,10 @@
     <string name="obd_captiva_mechanical_condition_clear">No engine mechanical fault identified</string>
     <string name="obd_captiva_dpf_no_soot_leak">No soot leak identified at DPF</string>
     <string name="obd_captiva_workshop_safety">Manufacturer workshop safety verified</string>
-    <string name="obd_captiva_soot_mass_grams">OEM DPF soot mass (g)</string>
+    <string name="obd_captiva_soot_mass_grams">OEM DPF soot mass (g; diagnostic reference only)</string>
     <string name="obd_captiva_switch_to_gh">Select 2010 G/H diesel van worksheet</string>
     <string name="obd_captiva_switch_to_captiva">Select Chevrolet Captiva 2009 diesel worksheet</string>
     <string name="obd_captiva_scope">Documentary checks for the 2009 Chevrolet Captiva diesel only. No routine is authorized. Post-service verification is not implemented for this profile.</string>
+    <string name="obd_captiva_diagnostic_normal">Documentary reference checks normal. This does not establish a need for regeneration or ECU admission.</string>
+    <string name="obd_captiva_diagnostic_incomplete">Documentary reference checks abnormal or incomplete. This does not determine ECU admission.</string>
 </resources>

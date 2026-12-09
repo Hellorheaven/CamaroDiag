@@ -17,7 +17,9 @@ object ObdChevroletCaptivaDpfPreflight {
         val sootMassGrams:Double? = null
     )
     data class Assessment(val checks:Map<String,ObdGmDpfServicePreflight.State>) {
-        val allChecksSatisfied get() = checks.size==8 &&
+        // A normal diagnostic reference is not an ECU admission criterion.
+        val allChecksSatisfied get() = false
+        val diagnosticChecksSatisfied get() = checks.size==8 &&
             checks.values.all { it==ObdGmDpfServicePreflight.State.SATISFIED }
         val mode08BindingVerified get() = false
         val activationAuthorized get() = false
