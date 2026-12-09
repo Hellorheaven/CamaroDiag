@@ -16,8 +16,21 @@ concurrency:
   cancel-in-progress: true
 jobs:
   native-parser:
-    runs-on: ubuntu-latest
+    # Use the Debian target environment for the Linux reference suite.
+    runs-on: ubuntu-24.04
+    container: debian:13
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Install Debian native test toolchain
+        run: |
+          set -euo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev
+          cat /etc/os-release
+          g++ --version
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -25,8 +38,6 @@ jobs:
       - name: Build and run native Linux C++20 SAE J1979 bridge tests (final gate only)
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y libcurl4-openssl-dev libsqlite3-dev zlib1g-dev
           make -C connectors/host/linux-native clean all test
       - name: Build and run native USB parser tests
         run: |
@@ -114,10 +125,6 @@ jobs:
             runner: ubuntu-latest
             architecture: armhf
             image: debian:13
-          - platform: linux/amd64
-            runner: ubuntu-latest
-            architecture: amd64
-            image: ubuntu:24.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -216,14 +223,14 @@ jobs:
       - name: Retain Linux CLI Debug package
         uses: actions/upload-artifact@v7
         with:
-          name: CamaroDiag-Linux-cli-debug-${{ matrix.architecture }}-${{ matrix.image == 'ubuntu:24.04' && 'ubuntu24' || 'debian13' }}-pr-${{ github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
+          name: CamaroDiag-Linux-cli-debug-${{ matrix.architecture }}-debian13-pr-${{ github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/cd-linux-debug/camarodiag-native-j1979_*.deb
           if-no-files-found: error
           retention-days: 30
       - name: Retain Linux desktop Debug package
         uses: actions/upload-artifact@v7
         with:
-          name: CamaroDiag-Linux-desktop-debug-${{ matrix.architecture }}-${{ matrix.image == 'ubuntu:24.04' && 'ubuntu24' || 'debian13' }}-pr-${{ github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
+          name: CamaroDiag-Linux-desktop-debug-${{ matrix.architecture }}-debian13-pr-${{ github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/cd-linux-debug/camarodiag-native-j1979-desktop_*.deb
           if-no-files-found: error
           retention-days: 30
