@@ -552,6 +552,31 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanDoesNotRetryAnonymousIdentityRefusal() = runBlocking {
+        for (negative in listOf("7F0922", "0906\n7F 09 31", "7F0933>")) {
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command) {
+                    "0100" -> "7E806410080000000"
+                    "0101" -> "7E80641010027E524"
+                    "0900" -> "7E806490004000000"
+                    "0906" -> { reads++; negative }
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            },physicalElmHeaders=true)
+            val field = engine.fullReadOnlyScan().mode09IdentityEvidence.getValue(6)
+            assertEquals(1,reads)
+            assertEquals(listOf(negative),field.rawAttempts)
+            assertEquals(negative,field.headerlessResponse)
+            assertTrue(field.headerlessValues.isEmpty())
+            assertEquals(setOf("7E8"),field.unresolvedResponders)
+            assertTrue(field.physicalAttributionIncomplete)
+        }
+    }
+
+    @Test
     fun fullScanPreservesTerminalIdentityRefusalWithoutRetry() = runBlocking {
         for (negative in listOf("7E8 7F 09 22", "7E8 03 7F 09 31", "7E8 4 03 7F 09 33")) {
             val physical = "$negative\n7EB0749060101020304"
@@ -1783,12 +1808,14 @@ class Obd2FeatureEngineTest {
         val valid = scan()
         assertEquals(vin, valid.vin)
         assertEquals(mapOf("7E9" to listOf(vin)),valid.mode09IdentityEvidence.getValue(2).recordsByResponder)
+        assertEquals(listOf(replies.getValue("0902")),valid.mode09IdentityEvidence.getValue(2).rawAttempts)
         assertEquals(listOf("CALIBRATION12345"), valid.calibrationIds)
         assertEquals(listOf("01020304"), valid.calibrationVerificationNumbers)
         assertEquals(listOf("ECU-TEST"), valid.ecuNames)
         for (type in listOf(4,6,10)) {
             val evidence = valid.mode09IdentityEvidence.getValue(type)
             assertEquals(setOf("7E9"), evidence.recordsByResponder.keys)
+            assertEquals(listOf(replies.getValue("09%02X".format(type))),evidence.rawAttempts)
             assertFalse(evidence.physicalAttributionIncomplete)
             assertTrue(evidence.headerlessValues.isEmpty())
         }
