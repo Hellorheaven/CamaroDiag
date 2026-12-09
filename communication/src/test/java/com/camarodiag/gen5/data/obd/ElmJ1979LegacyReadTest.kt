@@ -310,6 +310,35 @@ class ElmJ1979LegacyReadTest {
         }
     }
 
+    @Test fun anonymousMode08CannotMergeAmbiguousContinuationPages()=runBlocking {
+        for(protocol in 1..5)for(kind in 0..3){
+            val sent=mutableListOf<String>()
+            val report=ElmJ1979LegacyRead.runAnonymous(protocol,{request,_->
+                sent+=request
+                when(request){
+                    "0100"->"410000000000"
+                    "08000000000000"->when(kind){
+                        0->"48000080000001\n48000040000000"
+                        3->"48000080000000\n48000040000000"
+                        else->"48000080000001"
+                    }
+                    "08200000000000"->if(kind==1)"48200080000000\n48200040000000" else "48200080000000"
+                    else->"NO DATA"
+                }
+            },{protocol.toString()},{})
+            val inventory=report.inventory.single{it.mode==8}
+            assertEquals(if(kind in 0..1)"PARTIAL" else "COMPLETE",inventory.state)
+            assertEquals(kind in 1..2,"08200000000000" in sent)
+            assertEquals(when(kind){0,3->listOf(1,2);1->listOf(1);else->listOf(1,33)},
+                report.advertisedControlTests)
+            if(kind==1){
+                val page=report.steps.single{it.requestHex=="08200000000000"}
+                assertEquals("FAILED",page.status)
+                assertTrue(page.acceptedRecords.isEmpty())
+            }
+        }
+    }
+
     @Test fun anonymousMixedResponseCannotSupplyPartialMeasurements()=runBlocking {
         val report=ElmJ1979LegacyRead.runAnonymous(2,{req,_->when(req){
             "0100"->"410008000000"
