@@ -234,17 +234,19 @@ void monitor_summary(std::ostream& o,const Scan& scan){
     o<<']';
 }
 }
-ControlAvailability control_availability(const Scan& scan){
+namespace {
+const ScanStep* verified_selected_step(const Scan& scan,const Data& request,bool inventory=false){
     // Availability is tied to a selected responder and an observed protocol,
     // never to an anonymous aggregate or a cached inventory union.
     if(!scan.source||fixed_protocol(scan.initial_probe)!=scan.protocol)return {};
     const ScanStep* selected=nullptr;
     for(const auto& step:scan.steps){
-        if(step.request!=Data{8,0,0,0,0,0,0})continue;
+        if(step.request!=request)continue;
         if(selected)return {};
         selected=&step;
     }
-    if(!selected||selected->status!="PASSED"||selected->selected.size()!=1)return {};
+    if(!selected||(selected->status!="PASSED"&&(inventory||selected->status!="RAW"))||
+        selected->selected.size()!=1)return {};
     const auto& pdu=selected->selected.front();
     // Independently confirm that the selected bytes belong to one retained
     // response from the chosen header. An additional ECU remains separate.
@@ -266,6 +268,38 @@ ControlAvailability control_availability(const Scan& scan){
         }
         if(count!=1)return {};
     }catch(const std::invalid_argument&){return {};}
+    return selected;
+}
+std::vector<cd::j1979::mode08::DpfObservation> selected_control_evidence(const Scan& scan){
+    std::vector<cd::j1979::mode08::DpfObservation> result;
+    const auto* control=verified_selected_step(scan,Data{8,0,0,0,0,0,0},true);
+    if(control)result.push_back({control->request,control->selected.front(),true});
+    std::set<unsigned> ids;
+    for(unsigned base=0;base<=0xe0;base+=32){
+        const auto* page=verified_selected_step(scan,Data{1,static_cast<std::uint8_t>(base)},true);
+        if(!page)break;
+        const auto& p=page->selected.front();
+        if(p.size()!=6||p[0]!=0x41||p[1]!=base||(base==0xe0&&(p[5]&1)))break;
+        for(unsigned bit=0;bit<31;++bit)
+            if(p[2+bit/8]&(0x80u>>(bit%8)))ids.insert(base+bit+1);
+        if(!(p[5]&1))break;
+    }
+    for(unsigned pid:ids){
+        const bool relevant=pid==0x51||pid==0x0c||pid==0x0d||(pid>=0x78&&pid<=0x7c)||
+            pid==0x85||pid==0x86||pid==0x88||pid==0x8b||pid==0x94||pid==0x98||
+            pid==0x99||pid==0xc6||pid==0xc8;
+        if(!relevant)continue;
+        const auto* row=verified_selected_step(scan,Data{1,static_cast<std::uint8_t>(pid)});
+        if(row&&row->selected.front().size()<=7)
+            result.push_back({row->request,row->selected.front(),true});
+    }
+    return result;
+}
+}
+ControlAvailability control_availability(const Scan& scan){
+    const auto* selected=verified_selected_step(scan,Data{8,0,0,0,0,0,0},true);
+    if(!selected)return {};
+    const auto& pdu=selected->selected.front();
     using cd::j1979::mode08::bitmap_support;
     const auto label=[](std::optional<bool> support)->std::string_view {
         if(!support)return "UNVERIFIED";
