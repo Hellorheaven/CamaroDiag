@@ -42,6 +42,18 @@ internal object ObdNumberedIdentityFrames {
         return groups.mapValues { (_, lines) -> parseAddressedPhysical(lines.joinToString("\n"),strictConsole) }
     }
 
+    /** Inspect individual addressed negative PDUs even if other rows from
+     * that responder are incomplete. A terminal refusal is not a retryable
+     * missing fragment. The caller has already removed the command echo. */
+    fun hasPhysicalTerminalNegative(response:String,service:Int):Boolean =
+        physicalLines(response).any { line ->
+            val rows=parseAddressedPhysical(line,strictConsole=true)?:return@any false
+            rows.any { row ->
+                val pdu=row.bytes
+                pdu.size==3&&pdu[0]==0x7f&&pdu[1]==service&&pdu[2] !in setOf(0,0x78)
+            }
+        }
+
     fun parsePhysical(response: String): List<List<Int>>? =
         parseAddressedPhysical(response)?.map { it.bytes }
 

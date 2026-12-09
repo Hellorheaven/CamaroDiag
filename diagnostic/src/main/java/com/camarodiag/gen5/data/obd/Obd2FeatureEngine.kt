@@ -1966,6 +1966,8 @@ class Obd2FeatureEngine(
                 type in ObdJ1979ExtendedVehicleInfo.canExtendedTypes &&
                 observation.expectedResponders.isNotEmpty() && observation.responseComplete != true &&
                 observation.unexpectedResponders.isEmpty() &&
+                !ObdNumberedIdentityFrames.hasPhysicalTerminalNegative(
+                    mode09WithoutEcho(observation.rawResponse,type),9) &&
                 observation.recordsByResponder.values.none { pdus ->
                     // A second acquisition can repair a truncated exchange,
                     // but must not erase a complete contradictory observation.

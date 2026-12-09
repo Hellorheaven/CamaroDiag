@@ -409,6 +409,35 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanDoesNotRetryTerminalExtendedInfoRefusalEvenWithIncompletePeer() = runBlocking {
+        for(nrc in listOf(0x11,0x12,0x13,0x22,0x31,0x33)){
+            for(addressed in listOf(true,false)){
+                val negative=if(addressed)"7E8 7F09%02X".format(nrc)
+                    else "7E8 03 7F 09 %02X".format(nrc)
+                val partial="$negative\n7EB1023490810000100"
+                var reads=0
+                val engine=Obd2FeatureEngine(ObdCommandChannel { q,_ ->
+                    when(q){
+                        "0100" -> "7E806410000000000\n7EB06410000000000"
+                        "0900" -> "7E806490001000000\n7EB06490001000000"
+                        "0908" -> { reads++;partial }
+                        "ATDPN" -> "6"
+                        "ATH0","ATH1","ATS0","ATS1" -> "OK"
+                        else -> "NO DATA"
+                    }
+                },physicalElmHeaders=true)
+                val result=engine.fullReadOnlyScan().vehicleInfoReads.single { it.infoType==8 }
+                assertEquals(1,reads)
+                assertEquals(listOf(partial),result.rawAttempts)
+                assertEquals(partial,result.rawResponse)
+                assertEquals(false,result.responseComplete)
+                assertEquals(setOf("7E8","7EB"),result.unresolvedResponders)
+                assertTrue(result.extendedRecords.isEmpty())
+            }
+        }
+    }
+
+    @Test
     fun fullScanRejectsChangedExtendedIdentifiersAcrossIndependentRetries() = runBlocking {
         fun frames(source:String,type:Int,value:String): List<String> {
             val pdu = listOf(0x49,type,1)+value.map(Char::code)
