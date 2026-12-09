@@ -135,6 +135,34 @@ class CanTraceJ1979ReplayTest {
         assertEquals(UdsExchangeStatus.UNANSWERED,invalid.exchanges.single().status)
     }
 
+    @Test fun extendedFunctionalCanAggregatesOnlyCorrectTesterAndBus(){
+        val report=analyze(
+            "0.100 1 18DB33F1x Tx d 8 02 09 06 00 00 00 00 00",
+            "0.200 1 18DAF110x Rx d 8 03 7F 09 78 00 00 00 00",
+            "0.300 1 18DAF118x Rx d 8 03 7F 09 22 00 00 00 00",
+            "0.400 2 18DAF110x Rx d 8 03 7F 09 31 00 00 00 00",
+            "0.500 1 18DAF210x Rx d 8 03 7F 09 31 00 00 00 00",
+            "0.600 1 18DAF1FFx Rx d 8 03 7F 09 31 00 00 00 00",
+            "0.700 1 18DAF110x Rx d 8 07 49 06 01 12 34 56 78"
+        )
+        val exchange=report.exchanges.single()
+        assertEquals(UdsExchangeStatus.COMPLETED,exchange.status)
+        assertEquals(listOf(0x18DAF110,0x18DAF118,0x18DAF110),exchange.responses.map { it.canId })
+    }
+
+    @Test fun reversedDirectionsAndBackwardPendingTimestampRemainUnpaired(){
+        val reversed=analyze(
+            "0.100 1 7E0 Rx d 8 02 09 06 00 00 00 00 00",
+            "0.200 1 7E8 Tx d 8 03 7F 09 22 00 00 00 00")
+        assertTrue(reversed.exchanges.isEmpty())
+        val pending=analyze(
+            "0.100 1 7E0 Tx d 8 02 09 06 00 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 03 7F 09 78 00 00 00 00",
+            "0.200 1 7E8 Rx d 8 03 7F 09 22 00 00 00 00")
+        assertEquals(UdsExchangeStatus.RESPONSE_PENDING,pending.exchanges.single().status)
+        assertEquals(1,pending.exchanges.single().responses.size)
+    }
+
     @Test fun scalarTraceMatchesLiveScalingAndRequiresExactWidth(){
         val report=analyze(
             "0.100 1 7E8 Rx d 8 04 41 43 01 FE 00 00 00",

@@ -276,13 +276,14 @@ object CanTraceAnalyzer {
             if (isNegativeResponse && (message.payload.size != 3 ||
                     (message.negativeResponseCode ?: 0) !in 1..255)) return@forEach
             if (isPositiveResponse || isNegativeResponse) {
+                if (message.direction != CanTraceDirection.RX) return@forEach
                 if (isPositiveResponse && !validJ1979TraceResponse(message)) return@forEach
                 // A negative response has no DID. When multiple same-service requests are
                 // outstanding, choosing the first one would fabricate a request/response pair.
                 // Keep the response unpaired unless exactly one candidate is compatible.
                 val matchingIndexes = pending.indices.filter { index ->
                     val request = pending[index].request
-                    request.direction != message.direction &&
+                    request.direction == CanTraceDirection.TX &&
                         request.busChannel == message.busChannel &&
                         // Respect the CAN format: 11-bit SAE OBD IDs and
                         // 29-bit physical 18DA[target]F1 channels never overlap.
@@ -302,6 +303,10 @@ object CanTraceAnalyzer {
                         // its request. Missing timestamps retain capture-order behavior.
                         (request.timestampSeconds == null || message.timestampSeconds == null ||
                             message.timestampSeconds >= request.timestampSeconds) &&
+                        pending[index].responses.none {
+                            it.canId==message.canId&&it.timestampSeconds!=null&&
+                                message.timestampSeconds!=null&&it.timestampSeconds>message.timestampSeconds
+                        } &&
                         when {
                             // Read, write and I/O-control DID responses must echo the DID.
                             // A negative response has no DID, so it is safe only when the
@@ -333,15 +338,15 @@ object CanTraceAnalyzer {
                     // A functional 7DF request can receive one response from
                     // several ECUs. Keep it pending for distinct responder IDs and
                     // aggregate those replies into one exchange until capture end.
-                    val functionalRequest =
-                        candidate.request.extendedId == false && candidate.request.canId == 0x7DF
+                    val functionalRequest = isFunctionalObdRequest(candidate.request)
                     if (!functionalRequest && message.negativeResponseCode != 0x78) {
                         pending.removeAt(matchIndex)
                         exchanges += candidate.toExchange(UdsExchangeStatus.COMPLETED)
                     }
                     return@forEach
                 }
-            } else if (service in 0x01..0x0A || service in 0x10..0x3E) {
+            } else if (message.direction == CanTraceDirection.TX &&
+                (service in 0x01..0x0A || service in 0x10..0x3E)) {
                 // Include standard OBD-II modes as well as UDS services in the exchange history.
                 pending += PendingUdsRequest(message)
             }
@@ -406,6 +411,10 @@ object CanTraceAnalyzer {
         }
     }
 
+    private fun isFunctionalObdRequest(message:UdsTraceMessage):Boolean =
+        (message.extendedId==false&&message.canId==0x7DF)||
+            (message.extendedId==true&&message.canId==0x18DB33F1)
+
     /**
      * Correlate only the conventional 11-bit OBD-II response ranges.
      * For physical requests 7E0..7E7 the matching response is +8;
@@ -416,10 +425,14 @@ object CanTraceAnalyzer {
         requestId: Int, responseId: Int, extended: Boolean
     ): Boolean {
         if (extended) {
-            // 29-bit normal fixed physical addressing: request 18DA[target]F1,
-            // responder 18DAF1[target]. No generalized functional mapping.
+            // ISO 15765-4 conventional normal-fixed functional request.
+            // A physical response must address tester F1, from a real ECU.
+            if(requestId==0x18DB33F1)
+                return responseId and 0x1FFFFF00==0x18DAF100&&
+                    (responseId and 0xFF) !in setOf(0xF1,0xFE,0xFF)
             if ((requestId.toLong() and 0xFFFF00FFL) != 0x18DA00F1L) return false
-            return responseId == (0x18DAF100L or ((requestId.toLong() shr 8) and 0xFFL)).toInt()
+            val target=(requestId shr 8) and 0xFF
+            return target !in setOf(0xF1,0xFE,0xFF)&&responseId==(0x18DAF100 or target)
         }
         if (requestId == 0x7DF) return responseId in 0x7E8..0x7EF
         if (requestId in 0x7E0..0x7E7) return responseId == requestId + 0x08
