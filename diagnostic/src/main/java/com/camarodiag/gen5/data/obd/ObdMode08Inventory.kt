@@ -380,7 +380,8 @@ object ObdMode08Definition {
         val mode = inventory ?: return emptyMap()
         if (mode.physicalResponder != null && mode.physicalResponder != physicalResponder)
             return emptyMap()
-        val firstPages = mode.pages.filter { it.base == 0 && it.command == "0800" }
+        val allFirstPages = mode.pages.filter { it.base == 0 }
+        val firstPages = allFirstPages.filter { it.command == "0800" }
         val sources = firstPages.flatMap { it.recordsByResponder.keys }.toSortedSet()
         return sources.filter { physicalResponder == null || it == physicalResponder }.associateWith { source ->
             val evidence = mutableListOf<DpfObservation>()
@@ -388,7 +389,10 @@ object ObdMode08Definition {
                 val clean = withoutEcho(page.rawResponse,page.command)
                 val raw = singleSourcePdu(clean,source,
                     physicalResponder)
-                val accepted = !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(page.rawResponse) &&
+                // Match inventoryEvents: even a second page with a different
+                // command invalidates the retained first-page evidence.
+                val accepted = allFirstPages.size == 1 &&
+                    !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(page.rawResponse) &&
                     (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) || mode.physicalResponder == source) &&
                     raw != null && raw == page.recordsByResponder[source]
                 evidence += DpfObservation(listOf(8,0),raw,accepted)
