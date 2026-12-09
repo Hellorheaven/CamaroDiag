@@ -18,9 +18,11 @@ class Link final:public Campaign::Link {
   explicit Link(const J1979FreezeScope& s):scope_(s){}
   bool active()override{return online;}
   bool matches(uint32_t tx,uint32_t rx,bool ext)const override{
-    return tx==0x7e0&&rx==0x7e8&&!ext;
+    return tx==0x7e0&&rx==0x7e8&&!ext&&(!addressLostAt||requests.size()<addressLostAt);
   }
-  bool matchesFreeze(const J1979FreezeScope& s)const override{return scope_.same(s);}
+  bool matchesFreeze(const J1979FreezeScope& s)const override{
+    return scope_.same(s)&&(!scopeLostAt||requests.size()<scopeLostAt);
+  }
   uint32_t monotonicMs()override{return now;}
   void exchange(const uint8_t* req,size_t n,uint32_t timeout,Campaign::Exchange::Result& out)override{
     assert(scope_.allows(req,n)&&timeout>0);
@@ -58,7 +60,7 @@ class Link final:public Campaign::Link {
   }
   std::vector<std::vector<uint8_t>> requests;
   bool online=true,wrongVin=false,absent=false,changed=false;
-  unsigned faultAt=0,triggers[256]{};
+  unsigned faultAt=0,addressLostAt=0,scopeLostAt=0,triggers[256]{};
   uint32_t now=0;
  private:
   J1979FreezeScope scope_;
@@ -136,6 +138,15 @@ int main(){
   Link failure(s);failure.faultAt=4;Writer faultWriter;
   const auto fault=run(failure,s,faultWriter);
   assert(fault.stop==Campaign::Stop::TransportError&&!fault.completed);
+
+  for(bool changeAddress:{false,true}){
+    Link changedScope(s);Writer changedScopeWriter;
+    if(changeAddress)changedScope.addressLostAt=2;
+    else changedScope.scopeLostAt=2;
+    const auto stopped=run(changedScope,s,changedScopeWriter);
+    assert(stopped.stop==Campaign::Stop::TransportError&&!stopped.completed&&
+      !stopped.identityRechecked&&changedScope.requests.size()==2);
+  }
 
   J1979FreezeScope other=s;other.frames[1]=2;
   Link pinned(s);Writer denied;J1979FreezeEvidence evidence(denied);
