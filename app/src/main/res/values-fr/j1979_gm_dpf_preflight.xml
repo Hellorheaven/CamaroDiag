@@ -1,0 +1,26 @@
+<resources>
+    <string name="obd_gm_dpf_title">Diesel GM — fiche de régénération en atelier</string>
+    <string name="obd_gm_dpf_scope">Fiche documentaire réservée aux utilitaires diesel GM G/H de 2010. Saisir les observations constructeur vérifiées indépendamment. Une information inconnue ou absente ne valide pas un contrôle. Aucune connexion au véhicule nécessaire.</string>
+    <string name="obd_gm_dpf_applicability">Applicabilité exacte au véhicule et au calculateur confirmée</string>
+    <string name="obd_gm_dpf_dtcs">DTC actifs (séparés par virgules ou espaces ; AUCUN si aucun)</string>
+    <string name="obd_gm_dpf_battery">Tension batterie (V)</string>
+    <string name="obd_gm_dpf_rpm">Régime moteur (tr/min)</string>
+    <string name="obd_gm_dpf_egt1">Température échappement capteur constructeur 1 (°C)</string>
+    <string name="obd_gm_dpf_egt2">Température échappement capteur constructeur 2 (°C)</string>
+    <string name="obd_gm_dpf_ect1">Température liquide de refroidissement capteur constructeur 1 (°C)</string>
+    <string name="obd_gm_dpf_pedals">Pédales relâchées</string>
+    <string name="obd_gm_dpf_park">Véhicule stationné, frein de stationnement serré</string>
+    <string name="obd_gm_dpf_fuel">Niveau de carburant (%)</string>
+    <string name="obd_gm_dpf_indicated">Procédure constructeur indiquée par le technicien</string>
+    <string name="obd_gm_dpf_safety">Conditions de sécurité atelier vérifiées</string>
+    <string name="obd_gm_dpf_fluids">Niveaux de fluides vérifiés</string>
+    <string name="obd_gm_dpf_yes">Oui</string>
+    <string name="obd_gm_dpf_no">Non</string>
+    <string name="obd_gm_dpf_unknown">Non vérifié</string>
+    <string name="obd_gm_dpf_satisfied">Condition documentaire satisfaite</string>
+    <string name="obd_gm_dpf_unsatisfied">Condition documentaire non satisfaite</string>
+    <string name="obd_gm_dpf_documentary_ready">Tous les contrôles de la fiche sont satisfaits. Ceci ne constitue pas une autorisation de lancer une régénération.</string>
+    <string name="obd_gm_dpf_documentary_incomplete">Fiche incomplète ou au moins une condition non satisfaite.</string>
+    <string name="obd_gm_dpf_no_execution">Aucune commande Mode 08 transmise. La procédure constructeur et sa correspondance avec le calculateur restent à vérifier.</string>
+    <string name="obd_gm_dpf_reset">Réinitialiser la fiche</string>
+</resources>
