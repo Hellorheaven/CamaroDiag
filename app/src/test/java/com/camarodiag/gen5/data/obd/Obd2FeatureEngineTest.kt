@@ -2098,6 +2098,33 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun terminalVinRefusalIsNotRetriedAcrossHeaderModes() = runBlocking {
+        for (physical in listOf(false, true)) {
+            for (refusal in listOf("7F0922", "7F 09 31", "7E8 03 7F 09 33",
+                "0902\n7E8 7F0922", "7E8 03 7F 09 22\n7EB10244902013147")) {
+                var reads = 0
+                val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                    if (command == "0902") { reads++; refusal } else "OK"
+                },physicalElmHeaders=physical)
+                assertNull(engine.readVinForVerification())
+                assertEquals(1,reads)
+            }
+        }
+    }
+
+    @Test
+    fun echoedVinReplyRetainsPhysicalVerification() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        val response = "0902\n" + physicalVinFrames(vin,"7E8").joinToString("\n")
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            if(command=="0902"){reads++;response}else "OK"
+        },physicalElmHeaders=true)
+        assertEquals(vin,engine.readVinForVerification())
+        assertEquals(1,reads)
+    }
+
+    @Test
     fun verifiesFreshVinWithBoundedRetryAndNoSavedFallback() = runBlocking {
         val commands = mutableListOf<String>()
         val vin = "3FMTK3SU0PMA00001"
