@@ -646,7 +646,10 @@ std::string native_plan_report(const NativeInspection& r){
     if(evidence.support=="ADVERTISED"){
         out<<",\"inducement_assessment\":{\"support\":"<<json::quote(evidence.support)
             <<",\"reason\":"<<json::quote(evidence.reason())
-            <<",\"activation_authorized\":false,\"reinitialization_verified\":false,\"states\":[";
+            <<",\"activation_authorized\":false,\"reinitialization_verified\":false"
+            <<",\"scr_history_chronology_verified\":false,\"scr_history_pdu_hex\":"
+            <<(evidence.scr_history_pdu_hex?json::quote(*evidence.scr_history_pdu_hex):"null")
+            <<",\"states\":[";
         bool first=true;
         for(const auto& record:evidence.states)for(const auto& state:record.states){
             if(!first)out<<',';
