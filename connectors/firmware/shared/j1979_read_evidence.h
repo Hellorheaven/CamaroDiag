@@ -282,6 +282,26 @@ class J1979ReadEvidence {
   static Result classifySelectedCan(const uint8_t* req,size_t n,
       const uint8_t* reply,size_t len){
     if(len>4095)return Result::Invalid;
+    // A selected CAN read accepts the complete unsigned count byte for
+    // CALID/CVN, as on the hosts. The legacy archive classifier retains
+    // its original 16/64 bounds; do not reinterpret historical evidence.
+    if(req&&n==2&&req[0]==9&&(req[1]==4||req[1]==6)&&
+        reply&&len>=3&&reply[0]==0x49&&reply[1]==req[1]){
+      const size_t count=reply[2];
+      const size_t width=req[1]==4?16u:4u;
+      if(!count||len!=3+count*width)return Result::Invalid;
+      if(req[1]==4){
+        for(size_t i=0;i<count;++i){
+          const uint8_t* field=reply+3+i*width;
+          if(!paddedAscii(field,width))return Result::Invalid;
+          bool nonblank=false;
+          for(size_t j=0;j<width;++j)
+            if(field[j]!=0&&field[j]!=0x20){nonblank=true;break;}
+          if(!nonblank)return Result::Invalid;
+        }
+      }
+      return Result::Positive;
+    }
     const auto shape=classify(Variant::ClassicCan,req,n,reply,len);
     // New selected CAN records only. Do not change archived CJ/1 classification.
     const auto hasText=[](const uint8_t* p,size_t width){
@@ -289,10 +309,6 @@ class J1979ReadEvidence {
       return false;
     };
     if(shape==Result::Positive&&n==2&&req[0]==9){
-      if(req[1]==4){
-        for(size_t i=0;i<reply[2];++i)
-          if(!hasText(reply+3+16*i,16))return Result::Invalid;
-      }
       if(req[1]==10&&(!hasText(reply+3,4)||!hasText(reply+8,15)))return Result::Invalid;
     }
     if(shape==Result::Raw&&n==2&&req[0]==9){
