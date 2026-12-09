@@ -360,12 +360,24 @@ object ObdMode08Definition {
             listOf(9,11,13).all { word(p,it)<=10000 }
         if(!valid(before)||!valid(after))return "INVALID_HISTORY_RECORD"
         val expected=word(before,7).toLong()+distanceKm
-        if(expected>=10000)return "ROTATION_UNVERIFIED"
+        if(expected>=20000)return "ROTATION_UNVERIFIED"
+        if(expected>=10000){
+            if(word(after,7).toLong()!=expected-10000)return "DISTANCE_COUNTER_MISMATCH"
+            val completed=word(after,9)-word(before,5)
+            if(completed !in 0..(10000-word(before,7)))return "ACTIVE_COUNTER_MISMATCH"
+            if((before[3] and 0x0F) and (after[3] shr 4).inv()!=0)
+                return "CURRENT_HISTORY_BITS_LOST"
+            if((before[3] shr 4)!=(after[4] and 0x0F) ||
+                (before[4] and 0x0F)!=(after[4] shr 4) ||
+                word(before,9)!=word(after,11)||word(before,11)!=word(after,13))
+                return "OLDER_HISTORY_CHANGED"
+            return "CONSISTENT_SINGLE_ROTATION"
+        }
         if(word(after,7).toLong()!=expected)return "DISTANCE_COUNTER_MISMATCH"
         val increment=word(after,5)-word(before,5)
         if(increment<0||increment>distanceKm)return "ACTIVE_COUNTER_MISMATCH"
         if(before[3] and 0x0F and after[3].inv()!=0)return "CURRENT_HISTORY_BITS_LOST"
-        // A stationary capture cannot accumulate distance-based SCR history.
+        // Zero whole kilometers does not establish when a cause changed.
         if(distanceKm==0 && before[3] and 0x0F != after[3] and 0x0F)
             return "STATIONARY_HISTORY_CHANGE_UNVERIFIED"
         if(before[3] and 0xF0 != after[3] and 0xF0 ||
