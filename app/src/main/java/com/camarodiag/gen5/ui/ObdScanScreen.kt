@@ -87,6 +87,10 @@ fun ObdScanScreen(
         if (dpfReference == null || dpfSnapshot == null) emptyMap()
         else ObdMode08Definition.compareSnapshots(dpfReference,dpfSnapshot)
     }
+    var showGmDpfPreflight by remember(accountUid,savedVehicleId) { mutableStateOf(false) }
+    if(showGmDpfPreflight) androidx.compose.runtime.key(accountUid,savedVehicleId) {
+        ObdGmDpfPreflightDialog(onClose={showGmDpfPreflight=false})
+    }
     var showDpfArchive by remember(accountUid,savedVehicleId) { mutableStateOf(false) }
     if(showDpfArchive) androidx.compose.runtime.key(accountUid,savedVehicleId) {
         ObdDpfArchiveComparisonDialog(onClose={showDpfArchive=false})
@@ -212,6 +216,10 @@ fun ObdScanScreen(
                 Button(onClick={showDpfArchive=true},enabled=!isScanning,
                     modifier=Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.obd_dpf_archive_title))
+                }
+                Button(onClick={showGmDpfPreflight=true},enabled=!isScanning,
+                    modifier=Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.obd_gm_dpf_title))
                 }
                 if (report != null && onExport != null) {
                     Button(onClick = { onExport(report) }, enabled = !isScanning,
