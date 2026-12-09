@@ -1,0 +1,51 @@
+package com.camarodiag.gen5.data.obd
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class CanTraceJ1979ReplayTest {
+    private fun analyze(vararg rows:String)=CanTraceAnalyzer.analyze(rows.joinToString("\n"),"j1979.asc")
+
+    @Test fun countedDtcRecordsDoNotTreatCountAsCodeByte(){
+        val report=analyze(
+            "0.100 1 7E8 Rx d 8 06 43 02 03 00 C1 23 00",
+            "0.200 1 7E8 Rx d 8 04 47 01 04 56 00 00 00",
+            "0.300 1 7E8 Rx d 8 02 4A 00 00 00 00 00 00"
+        )
+        assertEquals(listOf("P0300","U0123","P0456"),report.dtcObservations.map { it.code })
+        assertEquals(listOf(3,3,7),report.dtcObservations.map { it.service })
+        assertEquals(listOf(0xc1,0x23),report.dtcObservations[1].rawBytes)
+    }
+
+    @Test fun invalidCountsAndZeroSlotsRemainRaw(){
+        val report=analyze(
+            "0.100 1 7E8 Rx d 8 04 43 02 03 00 00 00 00",
+            "0.200 1 7E8 Rx d 8 06 47 01 04 56 00 00 00",
+            "0.300 1 7E8 Rx d 8 04 4A 01 00 00 00 00 00"
+        )
+        assertTrue(report.dtcObservations.isEmpty())
+        assertEquals(3,report.messages.size)
+        assertEquals(3,report.frames.size)
+    }
+
+    @Test fun segmentedDtcRecordPreservesEveryPair(){
+        val report=analyze(
+            "0.100 1 7E8 Rx d 8 10 08 43 03 03 00 01 00",
+            "0.200 1 7E8 Rx d 3 21 C1 23"
+        )
+        assertEquals(listOf("P0300","P0100","U0123"),report.dtcObservations.map { it.code })
+    }
+
+    @Test fun scalarTraceMatchesLiveScalingAndRequiresExactWidth(){
+        val report=analyze(
+            "0.100 1 7E8 Rx d 8 04 41 43 01 FE 00 00 00",
+            "0.200 1 7E8 Rx d 8 04 41 44 80 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 05 41 0C 1A F8 FF 00 00",
+            "0.400 1 7E8 Rx d 8 03 41 0C 1A 00 00 00 00"
+        )
+        assertEquals(listOf(0x43,0x44),report.pidObservations.map { it.pid })
+        assertEquals(200.0,report.pidObservations[0].value,0.0)
+        assertEquals(1.0,report.pidObservations[1].value,0.0)
+        assertEquals(4,report.messages.size)
+    }
+}

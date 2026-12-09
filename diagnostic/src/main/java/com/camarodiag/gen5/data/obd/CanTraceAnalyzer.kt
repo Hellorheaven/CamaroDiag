@@ -422,8 +422,8 @@ object CanTraceAnalyzer {
             0x3E -> Triple("Catalyst temperature Bank 1 Sensor 2", ((a * 256 + b) / 10.0) - 40.0, "°C")
             0x3F -> Triple("Catalyst temperature Bank 2 Sensor 2", ((a * 256 + b) / 10.0) - 40.0, "°C")
             0x42 -> Triple("Control module voltage", (a * 256 + b) / 1000.0, "V")
-            0x43 -> Triple("Absolute engine load", ((a * 256 + b) * 100.0) / 65535.0, "%")
-            0x44 -> Triple("Commanded equivalence ratio", ((a * 256 + b) * 2.0) / 65535.0, "ratio")
+            0x43 -> Triple("Absolute engine load", ((a * 256 + b) * 100.0) / 255.0, "%")
+            0x44 -> Triple("Commanded equivalence ratio", (a * 256 + b) / 32768.0, "ratio")
             0x45 -> Triple("Relative throttle position", a * 100.0 / 255.0, "%")
             0x46 -> Triple("Ambient air temperature", (a - 40).toDouble(), "°C")
             0x47 -> Triple("Absolute throttle position B", a * 100.0 / 255.0, "%")
@@ -449,7 +449,7 @@ object CanTraceAnalyzer {
             in 0x24..0x2B, in 0x34..0x3B -> 4
             else -> 1
         }
-        if (bytes.size < requiredDataBytes) return null
+        if (bytes.size != requiredDataBytes) return null
         return CanTracePidObservation(
             timestampSeconds = message.timestampSeconds,
             canId = message.canId,
@@ -463,7 +463,8 @@ object CanTraceAnalyzer {
     }
     /**
      * Decodes the standardized five-character DTC encoding in OBD-II Mode 03/07/0A
-     * positive responses. Zero pairs are padding, not reported trouble codes.
+     * positive ISO-TP CAN responses. The first data byte is the DTC count,
+     * not part of a code; padding has already been removed by ISO-TP.
      */
     private fun decodeStandardDtc(message: UdsTraceMessage): List<CanTraceDtcObservation> {
         val mode = when (message.responseService) {
@@ -472,10 +473,9 @@ object CanTraceAnalyzer {
             0x4A -> 0x0A
             else -> return emptyList()
         }
-        if (message.payload.size < 3) return emptyList()
+        if (!ObdNumberedDtcRecords.validPositive(message.payload, mode + 0x40)) return emptyList()
 
-        return message.payload.drop(1).chunked(2).mapNotNull { pair ->
-            if (pair.size != 2 || (pair[0] == 0 && pair[1] == 0)) return@mapNotNull null
+        return message.payload.drop(2).chunked(2).map { pair ->
             val first = pair[0]
             val second = pair[1]
             val system = when (first ushr 6) {
