@@ -37,6 +37,8 @@ internal static class Program
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
         // Archive comparison must never fall through to adapter or TX dispatch.
+        if(args.Contains(ObdGmDpfWorksheetCli.Command,StringComparer.OrdinalIgnoreCase))
+            return ObdGmDpfWorksheetCli.Run(args);
         if(args.Contains(ObdJ1979DpfReportComparison.Command,StringComparer.OrdinalIgnoreCase))
             return ObdJ1979DpfReportComparison.Run(args);
         // Parse the dedicated command before token-based dispatch of other operations.
