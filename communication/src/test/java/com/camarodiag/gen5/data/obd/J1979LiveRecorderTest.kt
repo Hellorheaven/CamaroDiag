@@ -120,6 +120,35 @@ class J1979LiveRecorderTest {
         assertEquals(2,stopped.observations.size)
         assertEquals(0,stopped.completedCycles)
     }
+    @Test fun individualReadDeadlineCannotQualifyMeasurementWithinCampaignBudget()=runBlocking {
+        var now=100L
+        val sent=mutableListOf<String>()
+        val report=J1979LiveRecorder.run(plan,{req,timeout->
+            sent+=ElmJ1979EvapTest.hex(req)
+            if(req.contentEquals(byteArrayOf(1,5)))now+=timeout
+            normal(req)
+        },{"6"},{},clock={now},requestTimeout={200})
+        assertEquals("EXCHANGE_DEADLINE_EXCEEDED",report.stopReason)
+        assertEquals(listOf("0902","0100","0105"),sent)
+        assertNull(report.observations.single().value)
+        assertEquals("LATE_RESPONSE",report.observations.single().detail)
+        assertEquals("41055A",report.observations.single().responseHex)
+    }
+
+    @Test fun preDispatchGuardAndStalledClockStopFurtherReads()=runBlocking {
+        var current=true
+        var sent=0
+        val revoked=J1979LiveRecorder.run(plan,{req,_->
+            sent++;normal(req)
+        },{"6"},{check(current)},clock={100L},requestTimeout={current=false;2500L})
+        assertEquals(0,sent)
+        assertEquals("TRANSPORT_OR_CONTEXT_ERROR",revoked.stopReason)
+        val stalled=J1979LiveRecorder.run(plan,{req,_->normal(req)},{"6"},{},clock={100L},sleep={})
+        assertEquals("CLOCK_STALLED",stalled.stopReason)
+        assertEquals(1,stalled.completedCycles)
+        assertFalse(stalled.completed)
+    }
+
     @Test fun trimLayoutAdmissionAndIndependentBankStatistics()=runBlocking {
         var now=0L
         var reads=0
