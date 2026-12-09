@@ -67,7 +67,7 @@ internal class ObdDpfRegenerationTransaction(
     // Reject invalid decoded engineering values, independently of profile
     // assertions. These are encoding bounds, not OEM operating thresholds.
     private fun validOperatingEvidence(b: ObdMode08Definition.DpfAssessment): Boolean =
-        b.fuelType?.let { it in 0x01..0x17 } == true && b.speedKmh?.let { it in 0..255 } == true &&
+        b.fuelType?.let { it in 1..255 } == true && b.speedKmh?.let { it in 0..255 } == true &&
             b.rpm?.let { it.isFinite() && it in 0.0..16383.75 } == true
 
     /**

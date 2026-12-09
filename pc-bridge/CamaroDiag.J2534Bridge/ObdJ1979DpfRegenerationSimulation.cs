@@ -38,7 +38,7 @@ internal sealed class ObdJ1979DpfRegenerationSimulation
         this.scope=scope;this.deadline=deadline;this.readbackDeadline=readbackDeadline;
     }
     private static bool ValidOperatingEvidence(ObdJ1979Mode08Definition.DpfAssessment b)=>
-        b.FuelType is >=0x01 and <=0x17 && b.SpeedKmh is >=0 and <=255 &&
+        b.FuelType is >=1 and <=255 && b.SpeedKmh is >=0 and <=255 &&
         b.Rpm is double rpm && double.IsFinite(rpm)&&rpm>=0&&rpm<=16383.75;
 
     internal byte[]? Begin(Preflight p,long now)

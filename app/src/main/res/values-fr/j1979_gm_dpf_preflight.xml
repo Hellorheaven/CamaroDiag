@@ -61,4 +61,7 @@
     <string name="obd_captiva_scope">Contrôles documentaires réservés au Chevrolet Captiva diesel 2009. Aucune routine autorisée. La vérification après intervention reste à implémenter pour ce profil.</string>
     <string name="obd_captiva_diagnostic_normal">Contrôles documentaires de référence normaux. Cela ne démontre ni le besoin de régénérer ni son admission par le calculateur.</string>
     <string name="obd_captiva_diagnostic_incomplete">Contrôles documentaires de référence anormaux ou incomplets. Cela ne détermine pas l’admission par le calculateur.</string>
+    <string name="obd_gm_dpf_ignition_off_at">Coupure du contact (ISO 8601)</string>
+    <string name="obd_gm_dpf_ignition_on_at">Remise du contact (ISO 8601)</string>
+    <string name="obd_gm_dpf_ignition_cycle">Cycle déclaré de coupure du contact de 90 secondes</string>
 </resources>

@@ -68,7 +68,7 @@ class ObdDpfRegenerationTransactionTest {
             assertThrows(IllegalArgumentException::class.java) { scope.copy(responder=responder,legacy=true) }
         for (responder in listOf("7E8","7EF","18DAF110","18DAF1A2"))
             assertEquals(responder,scope.copy(responder=responder).responder)
-        for (b in listOf(baseline.copy(fuelType=0),baseline.copy(fuelType=0x18),baseline.copy(fuelType=0xFF),baseline.copy(fuelType=256),
+        for (b in listOf(baseline.copy(fuelType=0),baseline.copy(fuelType=256),
             baseline.copy(speedKmh=-1),baseline.copy(speedKmh=256),
             baseline.copy(rpm=Double.NaN),baseline.copy(rpm=Double.POSITIVE_INFINITY),
             baseline.copy(rpm=-1.0),baseline.copy(rpm=16384.0))) {

@@ -74,11 +74,13 @@ object ObdGmDpfServicePreflight {
         val p2002VerificationPassed:Boolean?=null,
         val postServiceFluidLevelsVerified:Boolean?=null,
         val regenerationCompletedAtMs:Long?=null,
-        val p2002CheckStartedAtMs:Long?=null
+        val p2002CheckStartedAtMs:Long?=null,
+        val ignitionOffAtMs:Long?=null,
+        val ignitionOnAtMs:Long?=null
     )
     data class CompletionAssessment(val counterState:String,val checks:Map<String,State>) {
         val documentaryChecksSatisfied:Boolean get() =
-            counterState=="INCREASED_BY_ONE" && checks.size==4 && checks.values.all { it==State.SATISFIED }
+            counterState=="INCREASED_BY_ONE" && checks.size==5 && checks.values.all { it==State.SATISFIED }
         val physicalCompletionVerified:Boolean get()=false
         val mode08BindingVerified:Boolean get()=false
     }
@@ -104,7 +106,15 @@ object ObdGmDpfServicePreflight {
             started-finished>600_000L -> State.NOT_SATISFIED
             else -> State.SATISFIED
         }
+        val off=e.ignitionOffAtMs; val on=e.ignitionOnAtMs
+        val ignition=when {
+            finished==null || started==null || off==null || on==null ||
+                finished<0 || started<0 || off<0 || on<0 -> State.UNVERIFIED
+            off<finished || on<off || on>started || on-off<90_000L -> State.NOT_SATISFIED
+            else -> State.SATISFIED
+        }
         return CompletionAssessment(counter,linkedMapOf(
+            "ignition_off_cycle" to ignition,
             "p2002_timing" to timing,
             "procedure_completed" to flag(e.procedureCompleted),
             "p2002_verification" to flag(e.p2002VerificationPassed),

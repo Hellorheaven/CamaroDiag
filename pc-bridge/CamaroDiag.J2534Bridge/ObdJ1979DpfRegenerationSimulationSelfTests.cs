@@ -45,7 +45,7 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             Check(pre.GetProperty("checks").GetProperty("battery_voltage").GetString()=="SATISFIED"&&
                 pre.GetProperty("checks").GetProperty("engine_speed").GetString()=="UNVERIFIED","explicit missing worksheet values");
         }
-        const string timedWorksheet="""{"schema":"camaradiag-gm-dpf-worksheet-v1","profile":"GM-GH-2010-DIESEL-SERVICE-REGENERATION","preflight":{"applicability_confirmed":true},"completion":{"before":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":100,"completed_regenerations":5},"after":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":700000,"completed_regenerations":6},"procedure_completed":true,"p2002_verification_passed":true,"post_service_fluid_levels_verified":true,"regeneration_completed_at_ms":150,"p2002_check_started_at_ms":600150}}""";
+        const string timedWorksheet="""{"schema":"camaradiag-gm-dpf-worksheet-v1","profile":"GM-GH-2010-DIESEL-SERVICE-REGENERATION","preflight":{"applicability_confirmed":true},"completion":{"before":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":100,"completed_regenerations":5},"after":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":700000,"completed_regenerations":6},"procedure_completed":true,"p2002_verification_passed":true,"post_service_fluid_levels_verified":true,"regeneration_completed_at_ms":150,"p2002_check_started_at_ms":600150,"ignition_off_at_ms":200,"ignition_on_at_ms":90200}}""";
         foreach(var (input,expected) in new[]{
             (timedWorksheet,"SATISFIED"),
             (timedWorksheet.Replace("600150","600151"),"NOT_SATISFIED"),
@@ -107,8 +107,8 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
         Check(ObdGmDpfServicePreflight.Assess(gm with {Egt1C=-20,Egt2C=-20}).AllChecksSatisfied,
             "plausible subzero temperatures retain documentary semantics");
         var beforeGm=new ObdGmDpfServicePreflight.CompletionSample("1G1FA1RXXR0123456","ECU-A","CAL-A",100,5);
-        var afterGm=beforeGm with {CapturedAtMs=200,CompletedRegenerations=6};
-        var gmCompletion=new ObdGmDpfServicePreflight.CompletionEvidence(beforeGm,afterGm,true,true,true,150,180);
+        var afterGm=beforeGm with {CapturedAtMs=200000,CompletedRegenerations=6};
+        var gmCompletion=new ObdGmDpfServicePreflight.CompletionEvidence(beforeGm,afterGm,true,true,true,150,100000,200,90200);
         var gmResult=ObdGmDpfServicePreflight.AssessCompletion(gmCompletion);
         Check(gmResult.DocumentaryChecksSatisfied&&!gmResult.PhysicalCompletionVerified&&!gmResult.Mode08BindingVerified,
             "documentary counter increment does not prove physical completion");
@@ -126,8 +126,12 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
         }
         foreach(var invalidTiming in new[]{gmCompletion with {RegenerationCompletedAtMs=null},
             gmCompletion with {P2002CheckStartedAtMs=null},gmCompletion with {RegenerationCompletedAtMs=100},
-            gmCompletion with {P2002CheckStartedAtMs=149},gmCompletion with {P2002CheckStartedAtMs=201}})
+            gmCompletion with {P2002CheckStartedAtMs=149},gmCompletion with {P2002CheckStartedAtMs=200001}})
             Check(!ObdGmDpfServicePreflight.AssessCompletion(invalidTiming).DocumentaryChecksSatisfied,"P2002 timing incomplete");
+        foreach(var invalidIgnition in new[]{gmCompletion with {IgnitionOffAtMs=null},gmCompletion with {IgnitionOnAtMs=null},
+            gmCompletion with {IgnitionOffAtMs=149},gmCompletion with {IgnitionOnAtMs=90199},
+            gmCompletion with {IgnitionOnAtMs=100001},gmCompletion with {IgnitionOnAtMs=199}})
+            Check(!ObdGmDpfServicePreflight.AssessCompletion(invalidIgnition).DocumentaryChecksSatisfied,"Ignition cycle incomplete");
         var timingBoundary=gmCompletion with {After=afterGm with {CapturedAtMs=700000},P2002CheckStartedAtMs=600150};
         Check(ObdGmDpfServicePreflight.AssessCompletion(timingBoundary).DocumentaryChecksSatisfied,"P2002 timing boundary");
         Check(!ObdGmDpfServicePreflight.AssessCompletion(timingBoundary with {P2002CheckStartedAtMs=600151}).DocumentaryChecksSatisfied,"P2002 timing late");

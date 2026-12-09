@@ -18,7 +18,9 @@ class ObdGmDpfWorksheetTest {
                 gmDpfCompletionSample(input,"before"),
                 gmDpfCompletionSample(input,"after"),true,true,true,
                 java.time.Instant.parse("2026-12-09T10:50:00Z").toEpochMilli(),
-                java.time.Instant.parse("2026-12-09T10:55:00Z").toEpochMilli()
+                java.time.Instant.parse("2026-12-09T10:55:00Z").toEpochMilli(),
+                java.time.Instant.parse("2026-12-09T10:51:00Z").toEpochMilli(),
+                java.time.Instant.parse("2026-12-09T10:52:30Z").toEpochMilli()
             )
         )
     @Test fun explicitSamplesCompareWithoutPhysicalAuthorization(){

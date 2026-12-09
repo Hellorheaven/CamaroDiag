@@ -81,12 +81,12 @@ inline std::string evaluate_gm_worksheet(std::string_view input,std::string_view
     };
     std::optional<G::CompletionAssessment> post;
     if(const auto* c=get(root,"completion")){
-        cd::json::fields(*c,{},{"before","after","procedure_completed","p2002_verification_passed","post_service_fluid_levels_verified","regeneration_completed_at_ms","p2002_check_started_at_ms"});
+        cd::json::fields(*c,{},{"before","after","procedure_completed","p2002_verification_passed","post_service_fluid_levels_verified","regeneration_completed_at_ms","p2002_check_started_at_ms","ignition_off_at_ms","ignition_on_at_ms"});
         const auto timestamp=[&](std::string_view key)->std::optional<std::int64_t>{
             const auto* v=get(*c,key);return v?std::optional<std::int64_t>(v->signed_integer()):std::nullopt;
         };
         const G::CompletionEvidence evidence{sample(get(*c,"before")),sample(get(*c,"after")),
-            flag(*c,"procedure_completed"),flag(*c,"p2002_verification_passed"),flag(*c,"post_service_fluid_levels_verified"),timestamp("regeneration_completed_at_ms"),timestamp("p2002_check_started_at_ms")};
+            flag(*c,"procedure_completed"),flag(*c,"p2002_verification_passed"),flag(*c,"post_service_fluid_levels_verified"),timestamp("regeneration_completed_at_ms"),timestamp("p2002_check_started_at_ms"),timestamp("ignition_off_at_ms"),timestamp("ignition_on_at_ms")};
         if(e.applicability_confirmed)post=G::assess_completion(evidence);
     }
     std::string out="{";

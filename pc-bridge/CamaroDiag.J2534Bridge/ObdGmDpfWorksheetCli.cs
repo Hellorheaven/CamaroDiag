@@ -84,10 +84,11 @@ internal static class ObdGmDpfWorksheetCli
         ObdGmDpfServicePreflight.CompletionAssessment? post=null;
         if(Get(root,"completion") is {} completion){
             Fields(completion,"before","after","procedure_completed","p2002_verification_passed","post_service_fluid_levels_verified",
-                "regeneration_completed_at_ms","p2002_check_started_at_ms");
+                "regeneration_completed_at_ms","p2002_check_started_at_ms","ignition_off_at_ms","ignition_on_at_ms");
             var evidence=new ObdGmDpfServicePreflight.CompletionEvidence(Sample(Get(completion,"before")),Sample(Get(completion,"after")),
                 Flag(completion,"procedure_completed"),Flag(completion,"p2002_verification_passed"),Flag(completion,"post_service_fluid_levels_verified"),
-                Get(completion,"regeneration_completed_at_ms")?.GetInt64(),Get(completion,"p2002_check_started_at_ms")?.GetInt64());
+                Get(completion,"regeneration_completed_at_ms")?.GetInt64(),Get(completion,"p2002_check_started_at_ms")?.GetInt64(),
+                Get(completion,"ignition_off_at_ms")?.GetInt64(),Get(completion,"ignition_on_at_ms")?.GetInt64());
             if(applicable)post=ObdGmDpfServicePreflight.AssessCompletion(evidence);
         }
         return JsonSerializer.Serialize(new{

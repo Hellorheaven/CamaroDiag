@@ -145,7 +145,7 @@ int main(){
         assert(!evaluated.at("activation_authorized").boolean()&&!pre.at("all_checks_satisfied").boolean());
         assert(pre.at("checks").at("battery_voltage").string()=="SATISFIED");
         assert(pre.at("checks").at("engine_speed").string()=="UNVERIFIED");
-        const std::string timedWorksheet=R"json({"schema":"camaradiag-gm-dpf-worksheet-v1","profile":"GM-GH-2010-DIESEL-SERVICE-REGENERATION","preflight":{"applicability_confirmed":true},"completion":{"before":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":100,"completed_regenerations":5},"after":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":700000,"completed_regenerations":6},"procedure_completed":true,"p2002_verification_passed":true,"post_service_fluid_levels_verified":true,"regeneration_completed_at_ms":150,"p2002_check_started_at_ms":600150}})json";
+        const std::string timedWorksheet=R"json({"schema":"camaradiag-gm-dpf-worksheet-v1","profile":"GM-GH-2010-DIESEL-SERVICE-REGENERATION","preflight":{"applicability_confirmed":true},"completion":{"before":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":100,"completed_regenerations":5},"after":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":700000,"completed_regenerations":6},"procedure_completed":true,"p2002_verification_passed":true,"post_service_fluid_levels_verified":true,"regeneration_completed_at_ms":150,"p2002_check_started_at_ms":600150,"ignition_off_at_ms":200,"ignition_on_at_ms":90200}})json";
         for(const auto& [replacement,expected]:std::initializer_list<std::pair<std::string,std::string>>{
                 {"600150","SATISFIED"},{"600151","NOT_SATISFIED"},{"null","UNVERIFIED"}}){
             auto input=timedWorksheet;input.replace(input.find("600150"),6,replacement);
@@ -193,8 +193,8 @@ int main(){
         e.service_procedure_indicated=true;e.workshop_safety_verified=true;e.fluid_levels_verified=true;
 
         G::CompletionSample before{"1G1FA1RXXR0123456","ECU-A","CAL-A",100,5};
-        auto after=before;after.captured_at_ms=200;after.completed_regenerations=6;
-        G::CompletionEvidence completion{before,after,true,true,true,150,180};
+        auto after=before;after.captured_at_ms=200000;after.completed_regenerations=6;
+        G::CompletionEvidence completion{before,after,true,true,true,150,100000,200,90200};
         const auto completed=G::assess_completion(completion);
         assert(completed.documentary_checks_satisfied()&&!completed.physical_completion_verified()&&
                !completed.mode08_binding_verified());
@@ -220,7 +220,13 @@ int main(){
         assert(!G::assess_completion(timing).documentary_checks_satisfied());
         timing=completion;timing.p2002_check_started_at_ms=149;
         assert(!G::assess_completion(timing).documentary_checks_satisfied());
-        timing=completion;timing.p2002_check_started_at_ms=201;
+        timing=completion;timing.p2002_check_started_at_ms=200001;
+        assert(!G::assess_completion(timing).documentary_checks_satisfied());
+        for(const auto invalid:std::initializer_list<std::int64_t>{199,90199,100001}){
+            timing=completion;timing.ignition_on_at_ms=invalid;
+            assert(!G::assess_completion(timing).documentary_checks_satisfied());
+        }
+        timing=completion;timing.ignition_off_at_ms.reset();
         assert(!G::assess_completion(timing).documentary_checks_satisfied());
         timing=completion;timing.after->captured_at_ms=700000;timing.p2002_check_started_at_ms=600150;
         assert(G::assess_completion(timing).documentary_checks_satisfied());

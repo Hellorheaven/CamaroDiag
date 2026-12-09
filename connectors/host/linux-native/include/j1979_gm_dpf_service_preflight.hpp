@@ -83,12 +83,13 @@ struct GmDpfServicePreflight {
         std::optional<CompletionSample> before,after;
         std::optional<bool> procedure_completed,p2002_verification_passed,post_service_fluid_levels_verified;
         std::optional<std::int64_t> regeneration_completed_at_ms,p2002_check_started_at_ms;
+        std::optional<std::int64_t> ignition_off_at_ms,ignition_on_at_ms;
     };
     struct CompletionAssessment {
         std::string_view counter_state;
         std::map<std::string_view,State> checks;
         bool documentary_checks_satisfied()const {
-            if(counter_state!="INCREASED_BY_ONE"||checks.size()!=4)return false;
+            if(counter_state!="INCREASED_BY_ONE"||checks.size()!=5)return false;
             for(const auto& [key,value]:checks)if(value!=State::SATISFIED)return false;
             return true;
         }
@@ -118,7 +119,13 @@ struct GmDpfServicePreflight {
             timing=(*finished<=e.before->captured_at_ms||*started<*finished||
                 *started>e.after->captured_at_ms||*started-*finished>600000)?S::NOT_SATISFIED:S::SATISFIED;
         }
+        auto ignition=S::UNVERIFIED;
+        const auto off=e.ignition_off_at_ms,on=e.ignition_on_at_ms;
+        if(finished&&started&&off&&on&&*finished>=0&&*started>=0&&*off>=0&&*on>=0){
+            ignition=(*off<*finished||*on<*off||*on>*started||*on-*off<90000)?S::NOT_SATISFIED:S::SATISFIED;
+        }
         return {counter,{
+            {"ignition_off_cycle",ignition},
             {"p2002_timing",timing},
             {"procedure_completed",flag(e.procedure_completed)},
             {"p2002_verification",flag(e.p2002_verification_passed)},

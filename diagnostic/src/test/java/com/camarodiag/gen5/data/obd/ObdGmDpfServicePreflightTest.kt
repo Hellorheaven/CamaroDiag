@@ -49,8 +49,8 @@ class ObdGmDpfServicePreflightTest {
     @Test fun completionRequiresOneIncrementAndMatchingOrderedScope(){
         val d=ObdGmDpfServicePreflight
         val before=ObdGmDpfServicePreflight.CompletionSample("1G1FA1RXXR0123456","ECU-A","CAL-A",100,5)
-        val after=before.copy(capturedAtMs=200,completedRegenerations=6)
-        val complete=ObdGmDpfServicePreflight.CompletionEvidence(before,after,true,true,true,150,180)
+        val after=before.copy(capturedAtMs=200_000,completedRegenerations=6)
+        val complete=ObdGmDpfServicePreflight.CompletionEvidence(before,after,true,true,true,150,100_000,200,90_200)
         val result=d.assessCompletion(complete)
         assertEquals("INCREASED_BY_ONE",result.counterState)
         assertTrue(result.documentaryChecksSatisfied)
@@ -73,7 +73,12 @@ class ObdGmDpfServicePreflightTest {
         assertFalse(d.assessCompletion(complete.copy(p2002VerificationPassed=null)).documentaryChecksSatisfied)
         for(e in listOf(complete.copy(regenerationCompletedAtMs=null),complete.copy(p2002CheckStartedAtMs=null),
             complete.copy(regenerationCompletedAtMs=100),complete.copy(p2002CheckStartedAtMs=149),
-            complete.copy(p2002CheckStartedAtMs=201)))assertFalse(d.assessCompletion(e).documentaryChecksSatisfied)
+            complete.copy(p2002CheckStartedAtMs=200_001)))assertFalse(d.assessCompletion(e).documentaryChecksSatisfied)
+        for(e in listOf(complete.copy(ignitionOffAtMs=null),complete.copy(ignitionOnAtMs=null),
+            complete.copy(ignitionOffAtMs=149),complete.copy(ignitionOnAtMs=90_199),
+            complete.copy(ignitionOnAtMs=100_001),complete.copy(ignitionOnAtMs=199)))
+            assertFalse(d.assessCompletion(e).documentaryChecksSatisfied)
+        assertEquals(ObdGmDpfServicePreflight.State.SATISFIED,result.checks["ignition_off_cycle"])
         val boundary=complete.copy(after=after.copy(capturedAtMs=700_000),p2002CheckStartedAtMs=600_150)
         assertTrue(d.assessCompletion(boundary).documentaryChecksSatisfied)
         assertFalse(d.assessCompletion(boundary.copy(p2002CheckStartedAtMs=600_151)).documentaryChecksSatisfied)

@@ -58,7 +58,9 @@ internal fun ObdGmDpfCompletionContent(
         }
     }
     val timeLabels=mapOf("regeneration_completed_at" to R.string.obd_gm_dpf_regeneration_completed_at,
-        "p2002_check_started_at" to R.string.obd_gm_dpf_p2002_check_started_at)
+        "p2002_check_started_at" to R.string.obd_gm_dpf_p2002_check_started_at,
+        "ignition_off_at" to R.string.obd_gm_dpf_ignition_off_at,
+        "ignition_on_at" to R.string.obd_gm_dpf_ignition_on_at)
     for((key,label) in timeLabels){
         OutlinedTextField(fields[key].orEmpty(),{fields[key]=it.take(256)},
             label={Text(stringResource(label))},singleLine=true,modifier=Modifier.fillMaxWidth())
@@ -88,7 +90,8 @@ internal fun ObdGmDpfCompletionContent(
             p2002VerificationPassed=flags["p2002_verification"],
             postServiceFluidLevelsVerified=flags["post_service_fluid_levels"],
             regenerationCompletedAtMs=timestamp("regeneration_completed_at"),
-            p2002CheckStartedAtMs=timestamp("p2002_check_started_at")
+            p2002CheckStartedAtMs=timestamp("p2002_check_started_at"),
+            ignitionOffAtMs=timestamp("ignition_off_at"),ignitionOnAtMs=timestamp("ignition_on_at")
         )
     )
     Text(stringResource(when(result.counterState){
@@ -101,6 +104,11 @@ internal fun ObdGmDpfCompletionContent(
         else->R.string.obd_gm_dpf_counter_unknown
     }),color=TextMuted)
     Text(stringResource(R.string.obd_gm_dpf_p2002_timing)+" — "+stringResource(when(result.checks["p2002_timing"]){
+        ObdGmDpfServicePreflight.State.SATISFIED->R.string.obd_gm_dpf_satisfied
+        ObdGmDpfServicePreflight.State.NOT_SATISFIED->R.string.obd_gm_dpf_unsatisfied
+        else->R.string.obd_gm_dpf_unknown
+    }),color=TextMuted)
+    Text(stringResource(R.string.obd_gm_dpf_ignition_cycle)+" — "+stringResource(when(result.checks["ignition_off_cycle"]){
         ObdGmDpfServicePreflight.State.SATISFIED->R.string.obd_gm_dpf_satisfied
         ObdGmDpfServicePreflight.State.NOT_SATISFIED->R.string.obd_gm_dpf_unsatisfied
         else->R.string.obd_gm_dpf_unknown

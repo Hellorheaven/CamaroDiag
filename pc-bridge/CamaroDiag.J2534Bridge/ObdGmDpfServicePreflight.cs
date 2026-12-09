@@ -58,11 +58,12 @@ internal static class ObdGmDpfServicePreflight
     }
     internal sealed record CompletionEvidence(CompletionSample? Before,CompletionSample? After,
         bool? ProcedureCompleted=null,bool? P2002VerificationPassed=null,bool? PostServiceFluidLevelsVerified=null,
-        long? RegenerationCompletedAtMs=null,long? P2002CheckStartedAtMs=null);
+        long? RegenerationCompletedAtMs=null,long? P2002CheckStartedAtMs=null,
+        long? IgnitionOffAtMs=null,long? IgnitionOnAtMs=null);
     internal sealed record CompletionAssessment(string CounterState,IReadOnlyDictionary<string,State> Checks)
     {
         internal bool DocumentaryChecksSatisfied=>CounterState=="INCREASED_BY_ONE"&&
-            Checks.Count==4&&Checks.Values.All(x=>x==State.SATISFIED);
+            Checks.Count==5&&Checks.Values.All(x=>x==State.SATISFIED);
         internal bool PhysicalCompletionVerified=>false;
         internal bool Mode08BindingVerified=>false;
     }
@@ -80,7 +81,12 @@ internal static class ObdGmDpfServicePreflight
         State timing=counter!="INCREASED_BY_ONE"||finished is null||started is null||finished<0||started<0
             ?State.UNVERIFIED:finished<=a!.CapturedAtMs||started<finished||started>b!.CapturedAtMs||
                 started-finished>600_000L?State.NOT_SATISFIED:State.SATISFIED;
+        var off=e.IgnitionOffAtMs;var on=e.IgnitionOnAtMs;
+        State ignition=finished is null||started is null||off is null||on is null||
+            finished<0||started<0||off<0||on<0?State.UNVERIFIED:
+            off<finished||on<off||on>started||on-off<90_000L?State.NOT_SATISFIED:State.SATISFIED;
         return new(counter,new Dictionary<string,State>{
+            ["ignition_off_cycle"]=ignition,
             ["p2002_timing"]=timing,
             ["procedure_completed"]=Flag(e.ProcedureCompleted),
             ["p2002_verification"]=Flag(e.P2002VerificationPassed),

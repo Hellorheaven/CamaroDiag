@@ -61,4 +61,7 @@
     <string name="obd_captiva_scope">Documentary checks for the 2009 Chevrolet Captiva diesel only. No routine is authorized. Post-service verification is not implemented for this profile.</string>
     <string name="obd_captiva_diagnostic_normal">Documentary reference checks normal. This does not establish a need for regeneration or ECU admission.</string>
     <string name="obd_captiva_diagnostic_incomplete">Documentary reference checks abnormal or incomplete. This does not determine ECU admission.</string>
+    <string name="obd_gm_dpf_ignition_off_at">Ignition switched off (ISO 8601)</string>
+    <string name="obd_gm_dpf_ignition_on_at">Ignition switched back on (ISO 8601)</string>
+    <string name="obd_gm_dpf_ignition_cycle">Declared 90-second ignition-off cycle</string>
 </resources>
