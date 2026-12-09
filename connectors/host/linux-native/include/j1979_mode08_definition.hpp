@@ -205,6 +205,7 @@ struct InducementAssessment{
     std::string_view support="UNVERIFIED";
     std::vector<StatusRecord> states;
     std::vector<DpfMeasurement> measurements;
+    std::optional<std::string> scr_history_pdu_hex;
     constexpr bool activation_authorized()const{return false;}
     std::string_view reason()const{
         if(support=="ADVERTISED")return "WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED";
@@ -253,6 +254,13 @@ inline InducementAssessment assess_inducement(std::span<const DpfObservation> ob
             if(!raw.empty())if(const auto decoded=multi_signal({request,raw,true}))
                 for(const auto& signal:decoded->signals)result.measurements.push_back({pid,signal});
         }
+    }
+    const auto scr=read(1,0x88,13);
+    if(!scr.empty()&&audit_scr_history(scr,scr,true,0)=="CONSISTENT_WITHIN_BLOCK"){
+        constexpr char digits[]="0123456789ABCDEF";
+        std::string hex;
+        for(const auto b:scr){hex+=digits[b>>4];hex+=digits[b&15];}
+        result.scr_history_pdu_hex=std::move(hex);
     }
     return result;
 }
