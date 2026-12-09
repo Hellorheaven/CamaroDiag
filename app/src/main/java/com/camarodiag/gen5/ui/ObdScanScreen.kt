@@ -95,6 +95,10 @@ fun ObdScanScreen(
     if(showDpfArchive) androidx.compose.runtime.key(accountUid,savedVehicleId) {
         ObdDpfArchiveComparisonDialog(onClose={showDpfArchive=false})
     }
+    var showScrHistoryReview by remember(accountUid,savedVehicleId) { mutableStateOf(false) }
+    if(showScrHistoryReview) androidx.compose.runtime.key(accountUid,savedVehicleId) {
+        ObdScrHistoryReviewDialog(onClose={showScrHistoryReview=false})
+    }
     val sensorSelectionAvailable=isConnected||nativeSnapshot
 
     val context = LocalContext.current
@@ -220,6 +224,10 @@ fun ObdScanScreen(
                 Button(onClick={showGmDpfPreflight=true},enabled=!isScanning,
                     modifier=Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.obd_gm_dpf_title))
+                }
+                Button(onClick={showScrHistoryReview=true},enabled=!isScanning,
+                    modifier=Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.obd_scr_history_title))
                 }
                 if (report != null && onExport != null) {
                     Button(onClick = { onExport(report) }, enabled = !isScanning,
@@ -676,6 +684,12 @@ fun ObdScanScreen(
                             }
                             assessment.measurements.forEach { signal ->
                                 InfoLine(signal.name,"%.3f %s".format(signal.number,signal.unit))
+                            }
+                            assessment.scrHistoryPduHex?.let { hex ->
+                                Text(stringResource(R.string.obd_scr_history_pdu),color=TextMuted,fontSize=11.sp)
+                                androidx.compose.foundation.text.selection.SelectionContainer {
+                                    Text(hex,color=TextPrimary,fontSize=12.sp)
+                                }
                             }
                             Text(assessment.reason,color=CamaroAmber,fontSize=11.sp)
                         }
