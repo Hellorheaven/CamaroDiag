@@ -407,7 +407,8 @@ object ObdMode08Definition {
      * function does not authenticate any of those assertions. */
     data class ScrHistoryReview(val outcome:String,val declaredDistanceKm:Int,
         val conditionalOnly:Boolean=true,val contextVerified:Boolean=false,
-        val reinitializationVerified:Boolean=false)
+        val reinitializationVerified:Boolean=false,
+        val inducementTransition:String="UNVERIFIED")
 
     fun reviewScrHistoryHex(before:String,after:String,distanceKm:Int):ScrHistoryReview {
         require(distanceKm>=0)
@@ -415,7 +416,22 @@ object ObdMode08Definition {
             require(hex.length==30&&hex.all { it in "0123456789ABCDEF" })
             return hex.chunked(2).map { it.toInt(16) }
         }
-        return ScrHistoryReview(auditScrHistory(bytes(before),bytes(after),true,distanceKm),distanceKm)
+        val first=bytes(before)
+        val second=bytes(after)
+        val outcome=auditScrHistory(first,second,true,distanceKm)
+        // The current-state flag is independent of historical continuity.
+        // Do not infer reset success or causality from a change of state.
+        val transition=if(outcome=="INVALID_HISTORY_RECORD")"UNVERIFIED" else {
+            val a=first[2] and 0x80 != 0
+            val b=second[2] and 0x80 != 0
+            when {
+                a && !b -> "OBSERVED_ACTIVE_TO_INACTIVE"
+                !a && b -> "OBSERVED_INACTIVE_TO_ACTIVE"
+                a -> "OBSERVED_STILL_ACTIVE"
+                else -> "OBSERVED_STILL_INACTIVE"
+            }
+        }
+        return ScrHistoryReview(outcome,distanceKm,inducementTransition=transition)
     }
 
     private val inducementEvidencePids = setOf(0x85,0x88,0x94,0xC6,0xC8)
