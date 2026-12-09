@@ -152,8 +152,9 @@ jobs:
           - Première installation : paquet réservé au propriétaire, pour un connecteur vierge. Les composants et leurs empreintes sont inclus.
           - Contrôles de compilation : conservés dans GitHub Actions. Aucune validation physique revendiquée.
           NOTES
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CamaroDiag Connecteur 0.1.0 — prototype de banc" --notes-file /tmp/cd-prototype-notes.md --prerelease public/CamaroDiag-Connecteur-firmware.bin public/CamaroDiag-Connecteur-firmware.bin.sha256 public/CamaroDiag-Connecteur-premiere-installation.zip
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CamaroDiag Connecteur 0.1.0 — prototype de banc" --notes-file /tmp/cd-prototype-notes.md --draft --prerelease public/CamaroDiag-Connecteur-firmware.bin public/CamaroDiag-Connecteur-firmware.bin.sha256 public/CamaroDiag-Connecteur-premiere-installation.zip
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | LC_ALL=C sort > /tmp/actual-assets
           printf '%s\n' CamaroDiag-Connecteur-firmware.bin CamaroDiag-Connecteur-firmware.bin.sha256 CamaroDiag-Connecteur-premiere-installation.zip | LC_ALL=C sort > /tmp/expected-assets
           diff -u /tmp/expected-assets /tmp/actual-assets
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,assets
