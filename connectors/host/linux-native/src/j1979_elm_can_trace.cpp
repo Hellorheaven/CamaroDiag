@@ -109,7 +109,7 @@ Replay replay_trace(const Trace& t){
     }
     return result;
 }
-Replay replay_monitor_rows(const Scope& scope,std::span<const Observation> rows){
+Replay replay_monitor_rows(const Scope& scope,std::span<const Observation> rows,bool allow_mode09_refusal){
     require(scope.valid(),"Invalid monitor transcript scope");
     const auto commands=setup(scope);
     require(rows.size()>commands.size()&&rows.size()<=commands.size()+8+248,
@@ -121,7 +121,7 @@ Replay replay_monitor_rows(const Scope& scope,std::span<const Observation> rows)
         check_row(row);
         require(row.raw.size()<=16u*1024u*1024u-raw_total,"Monitor transcript raw size limit");
         raw_total+=row.raw.size();
-        require(row.status==0,"Only completed positive monitor observations are admitted");
+        require(row.status==0,"Only completed monitor observations are admitted");
         if(i<commands.size()){
             require(row.command==commands[i]&&row.request.empty()&&row.response.empty()&&
                 setup_valid(row.command,row.raw,scope.profile),"Monitor adapter setup mismatch");
@@ -136,10 +136,14 @@ Replay replay_monitor_rows(const Scope& scope,std::span<const Observation> rows)
         wire.insert(wire.end(),q.begin(),q.end());
         require(row.command==legacy::hex(wire),"Monitor wire command mismatch");
         const auto decoded=decode(row.raw,scope,row.request);
+        const bool refused=allow_mode09_refusal&&q.size()==2&&q[0]==9&&q[1]%32!=0&&
+            decoded.payload.size()==3&&decoded.payload[0]==0x7f&&decoded.payload[1]==9&&
+            decoded.payload[2]!=0&&decoded.payload[2]!=0x78;
         require(decoded.status==DecodeStatus::received&&!decoded.payload.empty()&&
-            decoded.payload[0]==row.request[0]+0x40&&decoded.payload==row.response,
+            (refused||decoded.payload[0]==q[0]+0x40)&&decoded.payload==row.response,
             "Monitor response differs from selected raw CAN frames");
-        ++result.positive;++result.diagnostic_rows;
+        if(refused)++result.negative;else ++result.positive;
+        ++result.diagnostic_rows;
     }
     result.configured=true;
     return result;

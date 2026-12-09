@@ -7,6 +7,7 @@
 #include "j1979_mode09_data_review.hpp"
 #include "native_evidence_io.hpp"
 #include "native_json.hpp"
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <utility>
@@ -76,7 +77,8 @@ std::vector<Pair> expected(const Scope& scope,std::string_view report){
         need(cd::j1979::mode09::replay_can_report(report,r),"Invalid Mode 09 inventory report");
         pages=&root.at("exchanges").array();
     }else if(schema=="camarodiag-j1979-mode09-campaign-can-v1"||
-             schema=="camarodiag-j1979-mode09-campaign-can-v2"){
+             schema=="camarodiag-j1979-mode09-campaign-can-v2"||
+             schema=="camarodiag-j1979-mode09-campaign-can-v3"){
         std::string proof;
         need(cd::j1979::mode09::replay_data_campaign(report,proof),"Invalid Mode 09 campaign report");
         pages=&root.at("exchanges").array();campaign=true;
@@ -96,8 +98,11 @@ std::vector<Pair> expected(const Scope& scope,std::string_view report){
     return pairs;
 }
 Replay correlate(const Scope& scope,std::span<const Observation> rows,std::string_view report){
-    const auto result=replay_monitor_rows(scope,rows);
     const auto pairs=expected(scope,report);
+    const bool allow_refusal=std::any_of(pairs.begin(),pairs.end(),[](const auto& pair){
+        return pair.request.size()==2&&pair.request[0]==9&&pair.response.size()==3&&pair.response[0]==0x7f;
+    });
+    const auto result=replay_monitor_rows(scope,rows,allow_refusal);
     need(result.diagnostic_rows==pairs.size(),"Missing or extra diagnostic exchange");
     for(std::size_t i=0;i<pairs.size();++i){
         const auto& row=rows[result.setup_rows+i];

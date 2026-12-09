@@ -66,7 +66,9 @@ DataCampaign acquire(Exchange exchange,std::function<bool()> current,
         if(response.size()<3||response.size()>4095)
             throw std::runtime_error("Mode 09 application response exceeds bound");
         DataRecord record{};
-        if(!decode_live_data(hex(request),hex(response),record)||record.info_type!=type)
+        const auto tx=hex(request),rx=hex(response);
+        const bool refused=!selected&&decode_refusal(tx,rx,record);
+        if((!refused&&!decode_live_data(tx,rx,record))||record.info_type!=type)
             throw std::runtime_error("Mode 09 response differs from selected InfoType");
         result.observations.push_back(std::move(record));
     }
@@ -129,22 +131,32 @@ std::string encode_campaign(const DataCampaign& campaign,std::string availabilit
     using V=cd::json::Value;
     auto root=cd::json::parse(availability,64u*1024u).object();
     V::Array rows,unimplemented;
-    std::size_t index=0;
+    std::size_t index=0,refused_count=0;
     for(auto type:campaign.availability.supported){
         if(type%32==0)continue;
         if(!implemented_read_type(type)){unimplemented.push_back(integer(type));continue;}
         require(index<campaign.observations.size()&&campaign.observations[index].info_type==type,
             "Missing or reordered implemented Mode 09 InfoType");
-        const auto decoded=cd::json::parse(data_report(campaign.observations[index++]),64u*1024u);
-        rows.emplace_back(V{V::Object{{"info_type",integer(type)},{"request_hex",decoded.at("request_hex")},
-            {"response_hex",decoded.at("response_hex")},{"values",decoded.at("values")}}});
+        const auto& row=campaign.observations[index++];
+        DataRecord decoded{};
+        const bool refused=decode_refusal(row.request_hex,row.response_hex,decoded);
+        require((refused||decode_live_data(row.request_hex,row.response_hex,decoded))&&
+            decoded.info_type==type&&decoded.request_hex==row.request_hex&&
+            decoded.response_hex==row.response_hex&&decoded.values==row.values,
+            "Mode 09 campaign response differs from raw bytes");
+        if(refused)++refused_count;
+        V::Array values;
+        for(const auto& item:decoded.values)values.push_back(text(item));
+        rows.emplace_back(V{V::Object{{"info_type",integer(type)},{"request_hex",text(decoded.request_hex)},
+            {"response_hex",text(decoded.response_hex)},{"values",V{std::move(values)}}}});
     }
     require(index==campaign.observations.size(),"Extra Mode 09 InfoType");
     const bool v2=std::any_of(campaign.availability.supported.begin(),campaign.availability.supported.end(),
         [](auto type){return implemented_read_type(type)&&!implemented_data_type(type);});
-    root["schema"]=text(v2?"camarodiag-j1979-mode09-campaign-can-v2":"camarodiag-j1979-mode09-campaign-can-v1");
-    root["result"]=text("OBSERVED_IMPLEMENTED_INFO_TYPES");
-    root["observed_count"]=integer(rows.size());
+    root["schema"]=text(refused_count?"camarodiag-j1979-mode09-campaign-can-v3":
+        v2?"camarodiag-j1979-mode09-campaign-can-v2":"camarodiag-j1979-mode09-campaign-can-v1");
+    root["result"]=text(refused_count?"PARTIAL_INFO_TYPES":"OBSERVED_IMPLEMENTED_INFO_TYPES");
+    root["observed_count"]=integer(rows.size()-refused_count);
     root["observations"]=V{std::move(rows)};
     root["unimplemented_info_types"]=V{std::move(unimplemented)};
     return cd::json::serialize(V{std::move(root)},64u*1024u-1)+"\n";

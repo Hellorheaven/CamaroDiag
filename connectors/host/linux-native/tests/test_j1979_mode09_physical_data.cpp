@@ -226,6 +226,17 @@ int main(){
     assert(sends==3&&campaign.observations.size()==2&&campaign.observations[0].info_type==2&&campaign.observations[1].info_type==6);
     const auto campaignReport=socket_data_campaign_report(campaign,0x7e0,0x7e8,500000,"can0");
     assert(campaignReport.find("\"unimplemented_info_types\":[1]")!=std::string::npos);
+    for(const std::uint8_t nrc:{0x11,0x22,0x31,0x33}){
+        sends=0;tick=100;
+        auto refusedExchange=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned timeout)->int{
+            if(req[1]!=6)return campaignExchange(req,response,timeout);
+            ++sends;tick+=10;response={0x7f,9,nrc};return 0;
+        };
+        const auto refused=discover_and_read_all_data(refusedExchange,current,clock,1000);
+        assert(sends==3&&refused.observations.size()==2&&refused.observations[0].info_type==2&&
+            refused.observations[1].info_type==6&&refused.observations[1].values.empty());
+        assert(socket_data_campaign_report(refused,0x7e0,0x7e8,500000,"can0").find("campaign-can-v3")!=std::string::npos);
+    }
     auto partial=campaign;partial.observations.pop_back();failed=false;
     try{(void)socket_data_campaign_report(partial,0x7e0,0x7e8,500000,"can0");}
     catch(const std::invalid_argument&){failed=true;}

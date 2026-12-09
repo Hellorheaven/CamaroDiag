@@ -116,6 +116,24 @@ int main(){
     assert(campaignProof.find("\"observed_info_types\":[16,17,18]")!=std::string::npos);
     assert(replay_physical_data(extract_data_campaign(extended,0x12),review)&&review.info_type==0x12);
     assert(!replay_data_campaign(mutate(extended,"campaign-can-v2","campaign-can-v1"),campaignProof));
+    // A v3 campaign records each attempted type, but only positive data is extractable.
+    for(const std::string nrc:{"7F0911","7F0922","7F0933"}){
+        DataRecord refusal{};
+        assert(decode_refusal("0906",nrc,refusal)&&refusal.values.empty());
+        const auto partial=socket_data_campaign_report({campaignInventory,{vin,refusal}},0x7e0,0x7e8,500000,"can0");
+        assert(partial.find("campaign-can-v3")!=std::string::npos);
+        assert(replay_data_campaign(partial,campaignProof));
+        assert(campaignProof.find("\"observed_info_types\":[2]")!=std::string::npos);
+        assert(campaignProof.find("\"refused_info_types\":[6]")!=std::string::npos);
+        assert(replay_physical_data(extract_data_campaign(partial,2),review));
+        bool rejected=false;
+        try{(void)extract_data_campaign(partial,6);}catch(const std::invalid_argument&){rejected=true;}
+        assert(rejected);
+        assert(!replay_data_campaign(mutate(partial,"campaign-can-v3","campaign-can-v1"),campaignProof));
+        assert(!replay_data_campaign(mutate(partial,nrc,"7F0978"),campaignProof));
+        assert(!replay_data_campaign(mutate(partial,nrc,"7F0822"),campaignProof));
+        assert(!replay_data_campaign(mutate(partial,"\"observed_count\":1","\"observed_count\":2"),campaignProof));
+    }
     const auto selected=extract_data_campaign(campaignJson,6);
     assert(replay_physical_data(selected,review)&&review.info_type==6);
     const auto altered=mutate(campaignJson,"\"observed_count\":2","\"observed_count\":1");

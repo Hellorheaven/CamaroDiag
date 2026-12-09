@@ -1,4 +1,5 @@
 #include "j1979_mode09_data.hpp"
+#include "j1979_mode09_physical.hpp"
 #include "j1979_vehicle_info.h"
 #include "native_evidence_io.hpp"
 #include <algorithm>
@@ -112,6 +113,15 @@ bool decode_live_data(std::string_view request,std::string_view reply,DataRecord
         if(!text(std::span(bytes).subspan(3,4))||!text(std::span(bytes).subspan(8,15)))return false;
     }
     out=std::move(candidate);return true;
+}
+bool decode_refusal(std::string_view request,std::string_view reply,DataRecord& out){
+    out={};
+    std::vector<std::uint8_t> tx,rx;
+    if(request.size()!=4||reply.size()!=6||!octets(request,tx)||!octets(reply,rx)||
+        tx[0]!=9||!implemented_read_type(tx[1])||rx[0]!=0x7f||rx[1]!=9||
+        rx[2]==0||rx[2]==0x78)return false;
+    out={tx[1],as_hex(tx),as_hex(rx),{}};
+    return true;
 }
 std::string data_report(const DataRecord& record){
     DataRecord expected{};

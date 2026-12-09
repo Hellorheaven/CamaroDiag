@@ -12,6 +12,7 @@
 #include "j1979_isotp.h"
 #include "j1979_socketcan_bitrate.hpp"
 #include "native_evidence_io.hpp"
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <chrono>
@@ -352,7 +353,10 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             j1979_isotp_close(&link.value);
             validate_report(o,report);
             if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled)return 2;
-            std::cout<<"Implemented Mode 09 InfoTypes observed: "<<data.observations.size()<<". Unknown types remain explicitly listed.\n";
+            const auto observed=std::count_if(data.observations.begin(),data.observations.end(),
+                [](const auto& row){return !row.values.empty();});
+            std::cout<<"Implemented Mode 09 InfoTypes observed: "<<observed
+                <<"; refused: "<<data.observations.size()-observed<<". Unknown types remain explicitly listed.\n";
             return 0;
         }
         if(o.readData){

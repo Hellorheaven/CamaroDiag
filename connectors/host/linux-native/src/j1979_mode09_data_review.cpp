@@ -128,6 +128,7 @@ namespace {
 struct CampaignReview {
     Value root,availability;
     std::vector<DataRecord> data;
+    Value::Array refused;
 };
 CampaignReview parse_campaign(std::string_view input){
     require(input.size()>=2&&input.size()<=64u*1024u,"Mode 09 campaign size");
@@ -136,8 +137,9 @@ CampaignReview parse_campaign(std::string_view input){
     const auto& root=result.root;
     const auto& schema=root.at("schema").string();
     const bool v2=schema=="camarodiag-j1979-mode09-campaign-can-v2";
-    require((v2||schema=="camarodiag-j1979-mode09-campaign-can-v1")&&
-        root.at("result").string()=="OBSERVED_IMPLEMENTED_INFO_TYPES","Mode 09 campaign schema");
+    const bool v3=schema=="camarodiag-j1979-mode09-campaign-can-v3";
+    require((v2||v3||schema=="camarodiag-j1979-mode09-campaign-can-v1")&&
+        root.at("result").string()==(v3?"PARTIAL_INFO_TYPES":"OBSERVED_IMPLEMENTED_INFO_TYPES"),"Mode 09 campaign schema");
     auto support=root.object();
     for(auto key:{"observed_count","observations","unimplemented_info_types"})support.erase(key);
     support["schema"]=text("camarodiag-j1979-mode09-availability-can-v1");
@@ -150,12 +152,11 @@ CampaignReview parse_campaign(std::string_view input){
     const auto& unimplemented=root.at("unimplemented_info_types").array();
     require(!v2||std::any_of(inventory.supported.begin(),inventory.supported.end(),
         [](auto type){return implemented_read_type(type)&&!implemented_data_type(type);}),"v2 campaign requires additional advertised types");
-    require(rows.size()<=(v2?11u:8u)&&root.at("observed_count").unsigned_integer()==rows.size(),
-        "Mode 09 campaign count invalid");
+    require(rows.size()<=((v2||v3)?11u:8u),"Mode 09 campaign count invalid");
     std::size_t index=0,unknown=0;
     for(auto type:inventory.supported){
         if(type%32==0)continue;
-        if(!(v2?implemented_read_type(type):implemented_data_type(type))){
+        if(!((v2||v3)?implemented_read_type(type):implemented_data_type(type))){
             require(unknown<unimplemented.size()&&unimplemented[unknown++].unsigned_integer()==type,
                 "Missing or reordered unimplemented Mode 09 type");
             continue;
@@ -166,16 +167,21 @@ CampaignReview parse_campaign(std::string_view input){
         const auto& tx=row.at("request_hex").string();
         const auto& rx=row.at("response_hex").string();
         DataRecord record{};
-        require(row.at("info_type").unsigned_integer()==type&&decode_data(tx,rx,record)&&
+        const bool refused=v3&&decode_refusal(tx,rx,record);
+        require(row.at("info_type").unsigned_integer()==type&&
+            (refused||(v3?decode_live_data(tx,rx,record):decode_data(tx,rx,record)))&&
             record.info_type==type&&record.request_hex==tx&&record.response_hex==rx,
             "Mode 09 campaign raw response or order invalid");
         const auto& values=row.at("values").array();
         require(values.size()==record.values.size(),"Mode 09 campaign values count");
         for(std::size_t i=0;i<values.size();++i)
             require(values[i].string()==record.values[i],"Mode 09 campaign value differs");
-        result.data.push_back(std::move(record));
+        if(refused)result.refused.push_back(number(type));
+        else result.data.push_back(std::move(record));
     }
     require(index==rows.size()&&unknown==unimplemented.size(),"Extra Mode 09 campaign type");
+    require(v3==!result.refused.empty()&&root.at("observed_count").unsigned_integer()==result.data.size(),
+        "Mode 09 campaign observation count or refusal schema");
     return result;
 }
 std::string_view view(const cd::evidenceio::Snapshot& source){
@@ -192,13 +198,15 @@ bool replay_data_campaign(std::string_view input,std::string& proof) noexcept{
         Value::Array observed;
         for(const auto& row:review.data)observed.push_back(number(row.info_type));
         const auto& root=review.root;
-        proof=cd::json::serialize(Value{Value::Object{
+        Value::Object result{
             {"schema",text("camarodiag-j1979-mode09-campaign-review-v1")},{"result",text("CONSISTENT_OFFLINE")},
             {"source_sha256",text(digest)},{"ecu_tx_can_id",root.at("ecu_tx_can_id")},{"ecu_rx_can_id",root.at("ecu_rx_can_id")},
             {"page_count",root.at("page_count")},{"observed_info_types",Value{std::move(observed)}},
             {"unimplemented_info_types",root.at("unimplemented_info_types")},{"physical_vehicle_verified",Value{false}},
             {"ecu_identity_verified",Value{false}},{"authenticity_verified",Value{false}},{"permits_programming",Value{false}}
-        }},64u*1024u-1)+"\n";
+        };
+        if(!review.refused.empty())result.emplace("refused_info_types",Value{review.refused});
+        proof=cd::json::serialize(Value{std::move(result)},64u*1024u-1)+"\n";
         return true;
     }catch(...){proof.clear();return false;}
 }
