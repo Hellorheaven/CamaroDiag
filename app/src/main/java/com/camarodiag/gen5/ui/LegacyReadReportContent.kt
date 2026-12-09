@@ -33,6 +33,16 @@ internal fun LegacyReadReportContent(report: LegacyReadReport) {
         Text(stringResource(R.string.legacy_read_inventory,hex(it.mode)+(it.sensorMask?.let { mask -> "/"+hex(mask) }?:""),
             it.advertisedIds.size,state),fontSize=12.sp)
     }
+    if(report.inventory.any { it.mode==8 }) {
+        report.mode08Availability.forEach { (tid,support) ->
+            val label=stringResource(when(support) {
+                "ADVERTISED" -> R.string.obd_mode08_status_provisional
+                "NOT_ADVERTISED" -> R.string.obd_mode08_status_unsupported
+                else -> R.string.obd_mode08_status_unknown
+            })
+            Text("TID "+hex(tid)+": "+label,fontSize=11.sp)
+        }
+    }
     report.dtcModes.forEach {
         val codes = it.codes
         Text(stringResource(R.string.legacy_read_dtc,hex(it.mode),when {
