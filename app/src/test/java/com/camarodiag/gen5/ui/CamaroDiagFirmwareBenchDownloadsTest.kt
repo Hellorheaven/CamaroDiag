@@ -61,6 +61,16 @@ class CamaroDiagFirmwareBenchDownloadsTest {
         ))
     }
 
+    @Test fun historicalBinaryRemainsVerifiableButCannotUseNewAssetUrl() {
+        val old = CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE
+        val oldUrl = "https://github.com/Hellorheaven/CamaroDiag/releases/download/$tag/$old"
+        assertNotNull(CamaroDiagFirmwareBenchPolicy.select(
+            tag, sourceSha, true, false, old, oldUrl, bytes.size.toLong(), "sha256:$digest"))
+        assertNull(CamaroDiagFirmwareBenchPolicy.select(
+            tag, sourceSha, true, false, CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE,
+            oldUrl, bytes.size.toLong(), "sha256:$digest"))
+    }
+
     @Test fun copyAcceptsOnlyExactContentSizeAndDigest() {
         val out = ByteArrayOutputStream()
         assertEquals(bytes.size.toLong(),
