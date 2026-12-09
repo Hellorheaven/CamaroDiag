@@ -207,11 +207,12 @@ inline std::string_view audit_scr_history(std::span<const std::uint8_t> before,
     const auto increment=word(after,5)-word(before,5);
     if(increment<0||increment>*distance_km)return "ACTIVE_COUNTER_MISMATCH";
     if((before[3]&0x0f&~after[3])!=0)return "CURRENT_HISTORY_BITS_LOST";
-    if(*distance_km==0&&(before[3]&0x0f)!=(after[3]&0x0f))
-        return "STATIONARY_HISTORY_CHANGE_UNVERIFIED";
+    // A definite historical contradiction must not be masked by an inconclusive change.
     if((before[3]&0xf0)!=(after[3]&0xf0)||before[4]!=after[4]||
         !std::equal(before.begin()+9,before.end(),after.begin()+9))
         return "OLDER_HISTORY_CHANGED";
+    if(*distance_km==0&&(before[3]&0x0f)!=(after[3]&0x0f))
+        return "STATIONARY_HISTORY_CHANGE_UNVERIFIED";
     return "CONSISTENT_WITHIN_BLOCK";
 }
 // Conditional offline review: no authenticated identity, chronology or distance.
