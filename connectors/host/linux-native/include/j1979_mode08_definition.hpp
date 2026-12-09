@@ -161,7 +161,7 @@ inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,boo
     }
     return result;
 }
-// J1979-DA OCT2011 B115. Audit the same history block or a single rotation only when
+// J1979-DA OCT2011 B115. Audit the same history block or retained history rotations only when
 // chronology, ECU identity and traveled whole kilometers are independently
 // established. This is a read-only consistency check, not TID 03 admission.
 inline std::string_view audit_scr_history(std::span<const std::uint8_t> before,
@@ -213,6 +213,37 @@ inline std::string_view audit_scr_history(std::span<const std::uint8_t> before,
         !std::equal(before.begin()+9,before.end(),after.begin()+9))
         return "OLDER_HISTORY_CHANGED";
     return "CONSISTENT_WITHIN_BLOCK";
+}
+// Conditional offline review: no authenticated identity, chronology or distance.
+struct ScrHistoryReview {
+    std::string_view outcome;
+    int declared_distance_km;
+    constexpr bool conditional_only()const{return true;}
+    constexpr bool context_verified()const{return false;}
+    constexpr bool reinitialization_verified()const{return false;}
+};
+inline std::optional<ScrHistoryReview> review_scr_history_hex(std::string_view before,
+    std::string_view after,int distance_km){
+    if(distance_km<0)return std::nullopt;
+    const auto parse=[](std::string_view text)->std::optional<std::vector<std::uint8_t>>{
+        if(text.size()!=30)return std::nullopt;
+        const auto digit=[](char c)->int{
+            if(c>='0'&&c<='9')return c-'0';
+            if(c>='A'&&c<='F')return c-'A'+10;
+            return -1;
+        };
+        std::vector<std::uint8_t> result;
+        result.reserve(15);
+        for(std::size_t i=0;i<text.size();i+=2){
+            const int a=digit(text[i]),b=digit(text[i+1]);
+            if(a<0||b<0)return std::nullopt;
+            result.push_back(static_cast<std::uint8_t>((a<<4)|b));
+        }
+        return result;
+    };
+    const auto a=parse(before),b=parse(after);
+    if(!a||!b)return std::nullopt;
+    return ScrHistoryReview{audit_scr_history(*a,*b,true,distance_km),distance_km};
 }
 struct InducementAssessment{
     std::string_view support="UNVERIFIED";
