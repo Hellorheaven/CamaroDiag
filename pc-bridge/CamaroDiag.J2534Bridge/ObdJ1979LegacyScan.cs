@@ -46,9 +46,9 @@ internal static class ObdJ1979LegacyScan
         public IReadOnlyList<byte> AdvertisedControlTests=>Inventory.FirstOrDefault(x=>x.Mode==8)?.AdvertisedIds??[];
         // One selected response header only. Never infer physical addressing
         // or permission to send a control from a functional legacy scan.
-        private string? VerifiedControlPage(Step? row)
+        private string? VerifiedSelectedPdu(Step? row)
         {
-            if(row is null||row.Status!="PASSED"||!TransportObserved)return null;
+            if(row is null||row.Status is not ("PASSED" or "RAW")||!TransportObserved)return null;
             var selected=row.SingleSelected(SelectedResponseSource);
             if(selected is null)return null;
             // Direct J2534 and ELM have different evidence formats.
@@ -67,7 +67,7 @@ internal static class ObdJ1979LegacyScan
             get {
                 var rows=Steps.Where(s=>s.RequestHex=="08000000000000").ToArray();
                 var row=rows.Length==1?rows[0]:null;
-                var verified=VerifiedControlPage(row);
+                var verified=row?.Status=="PASSED"?VerifiedSelectedPdu(row):null;
                 var events=ObdJ1979Mode08Definition.InventoryEvents(verified,verified is not null,legacy:true);
                 return events.Where(ev=>ev.Tid is 2 or 3).ToDictionary(ev=>(int)ev.Tid,ev=>ev.Status switch {
                     ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED=>"ADVERTISED",
@@ -76,6 +76,45 @@ internal static class ObdJ1979LegacyScan
                 });
             }
         }
+        // Reconstruct the verified Mode 01 chain from the selected wire
+        // records, not the cached aggregate inventory. Legacy application
+        // PDUs are limited to seven bytes; long CAN-only records stay absent.
+        private IReadOnlyList<ObdJ1979Mode08Definition.DpfObservation> Mode08Evidence()
+        {
+            var evidence=new List<ObdJ1979Mode08Definition.DpfObservation>();
+            Step? Unique(string command){
+                var rows=Steps.Where(s=>s.RequestHex==command).Take(2).ToArray();
+                return rows.Length==1?rows[0]:null;
+            }
+            byte[]? Read(string command,bool inventory=false){
+                var row=Unique(command);
+                if(inventory&&row?.Status!="PASSED")return null;
+                var raw=VerifiedSelectedPdu(row);
+                if(raw is null||raw.Length is <2 or >14)return null;
+                try{return Convert.FromHexString(raw);}catch(FormatException){return null;}
+            }
+            var control=Read("08000000000000",true);
+            evidence.Add(new([8,0,0,0,0,0,0],control,control is not null));
+            var advertised=new HashSet<byte>();
+            for(int basis=0;basis<=0xe0;basis+=32){
+                var page=Read($"01{basis:X2}",true);
+                if(page is not {Length:6}||page[0]!=0x41||page[1]!=basis||
+                    (basis==0xe0&&(page[5]&1)!=0))break;
+                for(int bit=0;bit<31;bit++)
+                    if((page[2+bit/8]&(0x80>>(bit%8)))!=0)advertised.Add((byte)(basis+bit+1));
+                if((page[5]&1)==0)break;
+            }
+            foreach(byte pid in advertised.Where(p=>ObdJ1979Mode08Definition.IsDpfEvidencePid(p)||
+                ObdJ1979Mode08Definition.IsInducementEvidencePid(p))){
+                var pdu=Read($"01{pid:X2}");
+                evidence.Add(new([1,pid],pdu,pdu is not null));
+            }
+            return evidence;
+        }
+        internal ObdJ1979Mode08Definition.DpfAssessment DpfAssessment =>
+            ObdJ1979Mode08Definition.AssessDpf(Mode08Evidence(),legacy:true);
+        internal ObdJ1979Mode08Definition.InducementAssessment InducementAssessment =>
+            ObdJ1979Mode08Definition.AssessInducement(Mode08Evidence(),legacy:true);
         public bool Cancelled=>StopReason=="CANCELLED";
         public string VinMatch => DeclaredVin is null ? "NOT_REQUESTED" :
             ObservedVin is null ? "UNVERIFIED" : ObservedVin==DeclaredVin ? "MATCH" : "MISMATCH";
