@@ -161,6 +161,28 @@ internal static class ObdJ1979EvapTestSelfTests
             ObdJ1979Mode08Definition.AssessDpf([legacyBitmap]).Support=="UNVERIFIED"&&
             ObdJ1979Mode08Definition.AssessDpf([legacyBitmap with {Response=[0x48,0,1,0x40,0,0,0]}],true).Support=="UNVERIFIED",
             "legacy support layout");
+        foreach(var legacy in new[]{false,true}){
+            string Page(byte basis,string bitmap)=>$"48{basis:X2}"+(legacy?"00":"")+bitmap;
+            var events=ObdJ1979Mode08Definition.InventoryEvents(Page(0,"E0000000"),true,legacy:legacy);
+            Assert(events.Length==3&&events[0].Status==ObdJ1979Mode08Definition.TidStatus.SUPPORTED_VERIFIED&&
+                events.Skip(1).All(e=>e.Status==ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED&&!e.ExecutionAuthorized),
+                "Inventory support remains distinct from permission");
+            var absent=ObdJ1979Mode08Definition.InventoryEvents(Page(0,"00000000"),true,legacy:legacy);
+            Assert(absent.All(e=>e.Status==ObdJ1979Mode08Definition.TidStatus.UNSUPPORTED),"Valid empty bitmap");
+            foreach(var bad in new[]{Page(0,"E0000000")+"00",Page(0x20,"E0000000"),"GG"+Page(0,"E0000000")[2..]})
+                Assert(ObdJ1979Mode08Definition.InventoryEvents(bad,true,legacy:legacy).All(e=>e.Status==
+                    ObdJ1979Mode08Definition.TidStatus.UNKNOWN),"Malformed inventory remains unknown");
+            Assert(ObdJ1979Mode08Definition.InventoryEvents(Page(0,"E0000000"),false,legacy:legacy).All(e=>e.Status==
+                ObdJ1979Mode08Definition.TidStatus.UNKNOWN),"Rejected inventory remains unknown");
+            Assert(ObdJ1979Mode08Definition.InventoryEvents(Page(0xE0,"00000002"),true,0xE0,legacy).Single().Tid==255,
+                "Final page preserves TID FF");
+            Assert(ObdJ1979Mode08Definition.InventoryEvents(Page(0xE0,"80000001"),true,0xE0,legacy).Length==0,
+                "Final page cannot wrap");
+            Assert(ObdJ1979Mode08Definition.InventoryEvents(Page(0xFF,"80000000"),true,0xFF,legacy).Length==0,
+                "Unaligned page rejected");
+        }
+        Assert(ObdJ1979Mode08Definition.InventoryEvents("480001E0000000",true,legacy:true).All(e=>e.Status==
+            ObdJ1979Mode08Definition.TidStatus.UNKNOWN),"Legacy reserved byte rejected");
         const string vin = "1G1FA1RXXR0123456";
         var sent = new List<string>();
         var replies = new Dictionary<string, byte[]>
