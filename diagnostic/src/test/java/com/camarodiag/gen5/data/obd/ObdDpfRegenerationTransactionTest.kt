@@ -147,6 +147,24 @@ class ObdDpfRegenerationTransactionTest {
         assertEquals("CLOCK_REGRESSION",t.reason)
     }
 
+    @Test fun clockTickDoesNotConsumeEvidenceTimestamp() {
+        val t=ObdDpfRegenerationTransaction(scope,300,500)
+        val q=t.begin(preflight(),150)!!
+        t.observeReply(scope,q,byteArrayOf(0x48,2),160)
+        t.advanceTime(310)
+        t.observeReadback(scope,baseline.copy(regeneration="IN_PROGRESS"),310)
+        assertEquals(ObdDpfRegenerationTransaction.Phase.REGENERATION_OBSERVED,t.phase)
+        t.advanceTime(500)
+        assertEquals(ObdDpfRegenerationTransaction.Phase.ACKNOWLEDGED_READBACK_UNCERTAIN,t.phase)
+        assertEquals("READBACK_DEADLINE_EXPIRED",t.reason)
+        val duplicate=ObdDpfRegenerationTransaction(scope,300,500)
+        val dq=duplicate.begin(preflight(),150)!!
+        duplicate.observeReply(scope,dq,byteArrayOf(0x48,2),160)
+        duplicate.observeReadback(scope,baseline,170)
+        duplicate.observeReadback(scope,baseline.copy(regeneration="IN_PROGRESS"),170)
+        assertEquals(ObdDpfRegenerationTransaction.Phase.ACKNOWLEDGED_READBACK_UNCERTAIN,duplicate.phase)
+    }
+
     @Test fun changedFuelOrSourceCannotEstablishReadback() {
         val t=ObdDpfRegenerationTransaction(scope,300,500)
         val q=t.begin(preflight(),150)!!
