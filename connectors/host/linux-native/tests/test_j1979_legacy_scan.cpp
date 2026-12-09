@@ -254,6 +254,14 @@ void selected_protocol_parity(){
         page->observations=frames(protocol,hex(page->request),page->raw);
         assert(control_availability(support).dpf=="ADVERTISED");
         assert(control_availability(support).inducement=="ADVERTISED");
+        auto changed_vin=support;changed_vin.identity_rechecked=false;
+        assert(control_availability(changed_vin).dpf=="UNVERIFIED");
+        const auto unverified=cd::json::parse_report(scan_report(changed_vin));
+        assert(unverified.at("mode08_availability").at("3").string()=="UNVERIFIED");
+        assert(unverified.at("dpf_assessment").at("fuel_type").null()&&
+            unverified.at("dpf_assessment").at("rpm").null());
+        assert(unverified.at("inducement_assessment").at("states").array().empty());
+
         {
             auto assessed=support;
             auto set_row=[&](Data request,Data payload){
