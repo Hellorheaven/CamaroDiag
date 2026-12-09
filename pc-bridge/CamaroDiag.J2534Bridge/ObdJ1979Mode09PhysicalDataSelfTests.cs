@@ -257,6 +257,23 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
         var allReport=ObdJ1979Mode09PhysicalData.EncodeCampaign(all,settings,500000,"SIMULATED");
         using(var review=JsonDocument.Parse(ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(allReport)))
             Check(review.RootElement.GetProperty("unimplemented_info_types")[0].GetInt32()==1,"unknown advertised type retained without transmission");
+        foreach(var nrc in new byte[]{0x11,0x12,0x22,0x31,0x33}){
+            var refusal=new FakeLink();refusal.Reply(0x49,0,0xC4,0,0,0);
+            refusal.ReplySegmented(new byte[]{0x49,2,1}.Concat(System.Text.Encoding.ASCII.GetBytes("1G1FA1RXXR0123456")).ToArray());
+            refusal.Reply(0x7F,9,nrc);
+            var partial=ObdJ1979Mode09PhysicalData.CampaignAsync(refusal,settings,TimeSpan.FromSeconds(2),CancellationToken.None).GetAwaiter().GetResult();
+            Check(refusal.Requests.SequenceEqual(["0900","0902","0906"])&&partial.Observations.Count==2&&
+                partial.Observations[1].Values.Count==0,"terminal refusal retained without retry");
+            var bytes=ObdJ1979Mode09PhysicalData.EncodeCampaign(partial,settings,500000,"SIMULATED");
+            using var doc=JsonDocument.Parse(bytes);
+            Check(doc.RootElement.GetProperty("schema").GetString()==ObdJ1979Mode09PhysicalData.CampaignSchemaV3&&
+                doc.RootElement.GetProperty("observed_count").GetInt32()==1,"partial schema distinguishes successful data");
+            using var proof=JsonDocument.Parse(ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(bytes));
+            Check(proof.RootElement.GetProperty("refused_info_types")[0].GetInt32()==6&&
+                proof.RootElement.GetProperty("observed_info_types")[0].GetInt32()==2,"replay distinguishes refused type");
+            _=ObdJ1979Mode09PhysicalDataReview.ExtractCampaignType(bytes,2);
+            Reject<InvalidDataException>(()=>ObdJ1979Mode09PhysicalDataReview.ExtractCampaignType(bytes,6),"refusal cannot be extracted as positive data");
+        }
         return checks;
     }
 }

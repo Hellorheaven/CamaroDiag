@@ -17,6 +17,7 @@ internal static class ObdJ1979Mode09PhysicalData
     internal const string CampaignCommand="--j1979-mode09-campaign";
     internal const string CampaignSchema="camarodiag-j1979-mode09-campaign-can-v1";
     internal const string CampaignSchemaV2="camarodiag-j1979-mode09-campaign-can-v2";
+    internal const string CampaignSchemaV3="camarodiag-j1979-mode09-campaign-can-v3";
     // The v1 campaign catalogue is frozen for independent replay.
     internal static bool Implemented(int type)=>type is 2 or 4 or 6 or 8 or 10 or 11 or 13 or 15;
     internal static bool ImplementedRead(int type)=>Implemented(type)||type is 0x10 or 0x11 or 0x12;
@@ -128,7 +129,12 @@ internal static class ObdJ1979Mode09PhysicalData
             token.ThrowIfCancellationRequested();
             if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 09 data RX.");
             if(response.Length is <3 or >4095)throw new InvalidDataException("Unbounded Mode 09 reply.");
-            var parsed=ObdJ1979Mode09DataCli.DecodeLive(Convert.ToHexString(request),Convert.ToHexString(response));
+            var tx=Convert.ToHexString(request);
+            var rx=Convert.ToHexString(response);
+            // Campaigns retain correlated terminal refusals, without repeating
+            // the request. Individual positive-only reports remain unchanged.
+            var parsed=!selected.HasValue&&ObdJ1979Mode09DataCli.TryDecodeRefusal(tx,rx,out var refused)
+                ?refused:ObdJ1979Mode09DataCli.DecodeLive(tx,rx);
             if(parsed.InfoType!=type)throw new InvalidDataException("Mode 09 reply type mismatch.");
             observations.Add(parsed);
         }
@@ -140,14 +146,16 @@ internal static class ObdJ1979Mode09PhysicalData
     internal static byte[] EncodeCampaign(Campaign capture,IsoTpCanFdSession.Settings settings,uint baud,string adapter)
     {
         var root=JsonNode.Parse(ObdJ1979VehicleInfoDiscoveryReport.Encode(capture.Availability,settings,baud,adapter))!.AsObject();
-        var rows=new JsonArray();var unknown=new JsonArray();var index=0;
+        var rows=new JsonArray();var unknown=new JsonArray();var index=0;var refusedCount=0;
         foreach(var type in capture.Availability.SupportedInfoTypes)
         {
             if(type%32==0)continue;
             if(!ImplementedRead(type)){unknown.Add((int)type);continue;}
             if(index>=capture.Observations.Count)throw new InvalidDataException("Missing Mode 09 type.");
             var row=capture.Observations[index++];
-            var decoded=ObdJ1979Mode09DataCli.Decode(row.RequestHex,row.ResponseHex);
+            var refused=ObdJ1979Mode09DataCli.TryDecodeRefusal(row.RequestHex,row.ResponseHex,out var negative);
+            var decoded=refused?negative:ObdJ1979Mode09DataCli.DecodeLive(row.RequestHex,row.ResponseHex);
+            if(refused)refusedCount++;
             if(row.InfoType!=type||decoded.InfoType!=type||row.RequestHex!=decoded.RequestHex||
                 row.ResponseHex!=decoded.ResponseHex||!row.Values.SequenceEqual(decoded.Values))
                 throw new InvalidDataException("Mode 09 campaign observation differs from raw bytes or order.");
@@ -155,9 +163,10 @@ internal static class ObdJ1979Mode09PhysicalData
                 ["response_hex"]=row.ResponseHex,["values"]=JsonSerializer.SerializeToNode(decoded.Values)});
         }
         if(index!=capture.Observations.Count)throw new InvalidDataException("Extra Mode 09 observation.");
-        root["schema"]=capture.Availability.SupportedInfoTypes.Any(x=>ImplementedRead(x)&&!Implemented(x))?CampaignSchemaV2:CampaignSchema;
-        root["result"]="OBSERVED_IMPLEMENTED_INFO_TYPES";
-        root["observed_count"]=rows.Count;root["observations"]=rows;root["unimplemented_info_types"]=unknown;
+        root["schema"]=refusedCount>0?CampaignSchemaV3:
+            capture.Availability.SupportedInfoTypes.Any(x=>ImplementedRead(x)&&!Implemented(x))?CampaignSchemaV2:CampaignSchema;
+        root["result"]=refusedCount>0?"PARTIAL_INFO_TYPES":"OBSERVED_IMPLEMENTED_INFO_TYPES";
+        root["observed_count"]=rows.Count-refusedCount;root["observations"]=rows;root["unimplemented_info_types"]=unknown;
         var bytes=JsonSerializer.SerializeToUtf8Bytes(root);
         if(bytes.Length>64*1024)throw new InvalidDataException("Mode 09 campaign size limit.");
         return bytes;
@@ -243,7 +252,8 @@ internal static class ObdJ1979Mode09PhysicalData
                     _=ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(evidence);
                     cancellation.Token.ThrowIfCancellationRequested();
                     ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,evidence);
-                    Console.WriteLine("Implemented Mode 09 InfoTypes observed: "+all.Observations.Count);
+                    Console.WriteLine("Implemented Mode 09 InfoTypes observed: "+all.Observations.Count(x=>x.Values.Count>0)+
+                        "; refused: "+all.Observations.Count(x=>x.Values.Count==0));
                     return 0;
                 }
                 var capture = await ReadAsync(link, linkOptions.Settings,

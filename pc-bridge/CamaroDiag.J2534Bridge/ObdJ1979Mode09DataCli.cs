@@ -74,6 +74,21 @@ internal static class ObdJ1979Mode09DataCli
             Convert.ToHexString(response), Array.AsReadOnly(values));
     }
 
+    // A terminal negative response has no decoded value. Its InfoType comes
+    // from the request on the selected channel, not from the NRC itself.
+    internal static bool TryDecodeRefusal(string requestHex,string responseHex,out Inspection record)
+    {
+        record=null!;
+        if(requestHex.Length!=4||responseHex.Length!=6)return false;
+        byte[] request,response;
+        try{request=Convert.FromHexString(requestHex);response=Convert.FromHexString(responseHex);}
+        catch(FormatException){return false;}
+        if(request[0]!=9||!ObdJ1979Mode09PhysicalData.ImplementedRead(request[1])||
+            response[0]!=0x7F||response[1]!=9||response[2] is 0 or 0x78)return false;
+        record=new(request[1],Convert.ToHexString(request),Convert.ToHexString(response),Array.Empty<string>());
+        return true;
+    }
+
     // New acquisition admission; keep the offline decoder and old reports
     // stable, including their original full count-byte limit.
     internal static Inspection DecodeLive(string requestHex,string responseHex)
