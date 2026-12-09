@@ -92,6 +92,29 @@ class CanTraceJ1979ReplayTest {
         assertEquals(UdsExchangeStatus.COMPLETED,finished.exchanges.single().status)
     }
 
+    @Test fun malformedKnownPositiveCannotCompleteAnExchange(){
+        for((request,bad,good) in listOf(
+            Triple("02 01 0C","03 41 0C 1A","04 41 0C 1A F8"),
+            Triple("02 09 06","04 49 06 01 12","07 49 06 01 12 34 56 78"),
+            Triple("01 03","04 43 02 03 00","04 43 01 03 00"),
+            Triple("01 04","02 44 AA","01 44")
+        )){
+            fun row(time:String,id:String,direction:String,data:String):String {
+                val padded=data.split(" ").let { it+List(8-it.size){"00"} }.joinToString(" ")
+                return "$time 1 $id $direction d 8 $padded"
+            }
+            val tx=row("0.100","7E0","Tx",request)
+            val invalid=row("0.200","7E8","Rx",bad)
+            val valid=row("0.300","7E8","Rx",good)
+            val incomplete=analyze(tx,invalid)
+            assertEquals(UdsExchangeStatus.UNANSWERED,incomplete.exchanges.single().status)
+            assertEquals(2,incomplete.messages.size)
+            val completed=analyze(tx,invalid,valid)
+            assertEquals(UdsExchangeStatus.COMPLETED,completed.exchanges.single().status)
+            assertEquals(0.3,completed.exchanges.single().responses.single().timestampSeconds!!,0.0)
+        }
+    }
+
     @Test fun scalarTraceMatchesLiveScalingAndRequiresExactWidth(){
         val report=analyze(
             "0.100 1 7E8 Rx d 8 04 41 43 01 FE 00 00 00",

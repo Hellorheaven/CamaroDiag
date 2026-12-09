@@ -276,6 +276,7 @@ object CanTraceAnalyzer {
             if (isNegativeResponse && (message.payload.size != 3 ||
                     (message.negativeResponseCode ?: 0) !in 1..255)) return@forEach
             if (isPositiveResponse || isNegativeResponse) {
+                if (isPositiveResponse && !validJ1979TraceResponse(message)) return@forEach
                 // A negative response has no DID. When multiple same-service requests are
                 // outstanding, choosing the first one would fabricate a request/response pair.
                 // Keep the response unpaired unless exactly one candidate is compatible.
@@ -362,6 +363,28 @@ object CanTraceAnalyzer {
         return exchanges.sortedBy { it.request.timestampSeconds ?: Double.POSITIVE_INFINITY }
     }
 
+
+    /** A known malformed SAE response remains in the raw capture, but
+     * cannot complete an exchange. Unknown InfoTypes remain uninterpreted. */
+    private fun validJ1979TraceResponse(message:UdsTraceMessage):Boolean {
+        val bytes=message.payload
+        val pid=bytes.getOrNull(1)
+        return when(message.responseService) {
+            0x41 -> pid!=null&&SafeObdRequestPolicy.acceptsMode01DataWidth(pid,bytes.size-2)
+            0x43,0x47,0x4A -> ObdNumberedDtcRecords.validPositive(bytes,bytes[0])
+            0x44 -> bytes.size==1
+            0x49 -> when {
+                pid==null -> false
+                pid%32==0 -> bytes.size==6&&pid<=0xE0&&(pid!=0xE0||bytes.last() and 1==0)
+                pid in ObdJ1979Mode09Data.canDataTypes -> {
+                    val raw=bytes.joinToString("") { "%02X".format(Locale.ROOT,it) }
+                    ObdJ1979Mode09Data.decodeLive("09%02X".format(Locale.ROOT,pid),raw)!=null
+                }
+                else -> bytes.size>2
+            }
+            else -> true
+        }
+    }
 
     /**
      * Correlate only the conventional 11-bit OBD-II response ranges.
