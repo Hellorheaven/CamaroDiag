@@ -111,10 +111,8 @@ object ObdMode08Definition {
                 }
             }
         }else{
-            for(tid in (setOf(1,2,3)+inventory.supportedTests).sorted().filter { it in 1..255&&it%32!=0 }){
-                val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
-                val bit=tid%32-1
-                val valid=page?.let { row ->
+            fun anonymousPage(page:ObdMode08Page?):List<List<Int>> =
+                page?.let { row ->
                     val legacy=row.command.length==14
                     val offset=if(legacy)3 else 2
                     val command="08%02X".format(Locale.ROOT,row.base)+if(legacy)"0000000000" else ""
@@ -130,6 +128,24 @@ object ObdMode08Definition {
                         if(raw==row.positiveRecords)raw else emptyList()
                     }
                 }.orEmpty()
+            fun anonymousChain(base:Int):List<List<Int>> {
+                val firstPage=inventory.pages.singleOrNull { it.base==0 } ?: return emptyList()
+                for(previous in 0 until base step 32) {
+                    val page=inventory.pages.singleOrNull { it.base==previous } ?: return emptyList()
+                    // Anonymous continuation requires exactly one preceding
+                    // response; never invent continuity across mixed ECUs.
+                    val raw=anonymousPage(page).singleOrNull() ?: return emptyList()
+                    if(raw.last() and 1==0||page.command.length!=firstPage.command.length)return emptyList()
+                }
+                val page=inventory.pages.singleOrNull { it.base==base } ?: return emptyList()
+                if(page.command.length!=firstPage.command.length)return emptyList()
+                val records=anonymousPage(page)
+                return if(base==0)records else records.singleOrNull()?.let { listOf(it) }.orEmpty()
+            }
+            for(tid in (setOf(1,2,3)+inventory.supportedTests).sorted().filter { it in 1..255&&it%32!=0 }){
+                val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
+                val bit=tid%32-1
+                val valid=anonymousChain((tid/32)*32)
                 val advertised=valid.any { pdu ->
                     val offset=if(pdu.size==7)3 else 2
                     pdu[offset+bit/8] and (0x80 shr (bit%8))!=0

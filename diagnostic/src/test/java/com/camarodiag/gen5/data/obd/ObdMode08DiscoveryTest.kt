@@ -101,6 +101,31 @@ class ObdMode08DiscoveryTest {
         }
     }
 
+    @Test fun anonymousInventoryCannotInventContinuationAcrossUnrelatedPages() = runBlocking {
+        val def=ObdMode08Definition
+        for(legacy in listOf(false,true)){
+            fun page(base:String,bitmap:String)="48"+base+(if(legacy)"00" else "")+bitmap
+            val inventory=ObdMode08Discovery.discover(legacy){command,_->
+                if(command.startsWith("0800"))page("00","80000001") else page("20","80000000")
+            }
+            assertEquals(def.status(33,true),def.inventoryEvents(inventory).single { it.tid==33 }.status)
+            val badFirst=inventory.pages.first().copy(
+                rawResponse=page("00","80000000"),
+                positiveRecords=listOf((page("00","80000000")).chunked(2).map { it.toInt(16) }))
+            val invalid=inventory.copy(pages=listOf(badFirst,inventory.pages.last()))
+            assertEquals(def.status(33,null),def.inventoryEvents(invalid).single { it.tid==33 }.status)
+            val omitted=inventory.copy(pages=listOf(inventory.pages.last()))
+            assertEquals(def.status(33,null),def.inventoryEvents(omitted).single { it.tid==33 }.status)
+            val mixed=inventory.pages.first().let { first ->
+                val extra=page("00","40000000")
+                first.copy(rawResponse=first.rawResponse+"\n"+extra,
+                    positiveRecords=first.positiveRecords+listOf(extra.chunked(2).map { it.toInt(16) }))
+            }
+            assertEquals(def.status(33,null),def.inventoryEvents(inventory.copy(
+                pages=listOf(mixed,inventory.pages.last()))).single { it.tid==33 }.status)
+        }
+    }
+
     @Test fun historicalControlDefinitionsAndRepliesDoNotAuthorizeExecution() {
         val d = ObdMode08Definition
         fun reply(tid: Int, legacy: Boolean, vararg bytes: Int) =
