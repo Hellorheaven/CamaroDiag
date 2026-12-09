@@ -442,7 +442,7 @@ NativeInspection inspect_android_dpf(const Value& root,Pair pair,std::string_vie
             positives.size()==1&&array_bytes(positives.front())==p,"Android control projection differs");
     }
     const auto relevant=[](unsigned pid){
-        return pid==0x51||pid==0x0c||pid==0x0d||(pid>=0x78&&pid<=0x7c)||pid==0x8b||pid==0x98||pid==0x99;
+        return pid==0x51||pid==0x0c||pid==0x0d||(pid>=0x78&&pid<=0x7c)||pid==0x86||pid==0x8b||pid==0x98||pid==0x99||pid==0xc6;
     };
     std::vector<std::pair<Bytes,Bytes>> selected;
     selected.emplace_back(Bytes{8,0},pdu(unique("0800").response));
