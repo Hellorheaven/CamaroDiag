@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="j1979_network_title">Réseau CAN J1979</string>
+    <string name="j1979_network_scope">Découverte fonctionnelle PID00, puis lectures physiques séparées des calculateurs sélectionnés. Ne constitue pas un inventaire complet du véhicule.</string>
+    <string name="j1979_network_confirm">Confirmer le réseau et le VIN %1$s</string>
+    <string name="j1979_network_discover">Découvrir les calculateurs répondants</string>
+    <string name="j1979_network_scan">Lire les calculateurs sélectionnés</string>
+    <string name="j1979_network_completed">Campagne réseau terminée</string>
+    <string name="j1979_network_incomplete">Campagne réseau incomplète</string>
+    <string name="j1979_network_steps">Requêtes enregistrées : %1$d</string>
+    <string name="j1979_mode06_inventory_export">Exporter inventaire Mode 06 — ECU %1$s</string>
+    <string name="j1979_mode06_inventory_consistent">Inventaire Mode 06 rejoué : %1$d pages, %2$d MID.</string>
+    <string name="j1979_mode09_campaign_consistent">Campagne mode 09 : %1$d pages de disponibilité, %2$d InfoTypes observés. Rejeu hors ligne cohérent.</string>
+    <string name="j1979_mode09_campaign_unknown">InfoTypes annoncés sans décodeur : %1$s</string>
+    <string name="j1979_mode09_campaign_type">InfoType observé (hex)</string>
+    <string name="j1979_mode09_campaign_extract">Extraire la preuve mode 09 sélectionnée</string>
+    <string name="j1979_mode09_campaign_export">Exporter la campagne complète mode 09 — ECU %1$s</string>
+</resources>

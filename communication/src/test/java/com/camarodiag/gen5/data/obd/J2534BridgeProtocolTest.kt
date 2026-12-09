@@ -9,6 +9,46 @@ import java.io.StringReader
 
 class J2534BridgeProtocolTest {
     @Test
+    fun bridgeIdentityRequiresExactJsonTypesAndExplicitNullVin() {
+        fun data()=org.json.JSONObject()
+            .put("vin",org.json.JSONObject.NULL)
+            .put("responseCanId","7EB")
+            .put("calibrationIds",org.json.JSONArray(listOf("0812686","92239738")))
+            .put("cvns",org.json.JSONArray(listOf("00008E74","0000B766","0000900E")))
+            .put("ecuNames",org.json.JSONArray(listOf("PCM-FuelPumpCtrl")))
+        val valid=J2534BridgeProtocol.decodeIdentity(data(),"7EB")
+        assertNull(valid.vin)
+        assertEquals(listOf("0812686","92239738"),valid.calibrationIds)
+        assertEquals(listOf("7EB"),valid.respondingEcuAddresses)
+        val missing=data().also { it.remove("vin") }
+        val bad=listOf(missing,data().put("vin",123),data().put("responseCanId",2027),
+            data().put("calibrationIds",org.json.JSONArray(listOf(812686))),
+            data().put("calibrationIds",org.json.JSONArray(listOf(org.json.JSONObject.NULL))),
+            data().put("cvns","00008E74"),
+            data().put("ecuNames",org.json.JSONArray(listOf("ECM","TCM"))),
+            data().put("cvns",org.json.JSONArray(List(256){"00008E74"})))
+        for (invalid in bad) assertThrows(IllegalArgumentException::class.java){
+            J2534BridgeProtocol.decodeIdentity(invalid,"7EB")
+        }
+        assertThrows(IllegalArgumentException::class.java){
+            J2534BridgeProtocol.decodeIdentity(data(),"7E8")
+        }
+    }
+
+    @Test
+    fun physicalReadScopeCannotSurviveReconnectEvenWithTheSameAddress() {
+        val session=Any()
+        val scope=J2534PhysicalReadScope(session,"7E8")
+        scope.requireCurrent(session,"7E8",true)
+        for ((connection,address,enabled) in listOf(
+            Triple(Any(),"7E8",true),Triple(session,"7EB",true),
+            Triple(session,"7E8",false),Triple(null,null,false)
+        )) assertThrows(IllegalStateException::class.java) {
+            scope.requireCurrent(connection,address,enabled)
+        }
+    }
+
+    @Test
     fun onlyLiteralBooleanTrueRevokesAnAuthenticatedJ2534Session() {
         org.junit.Assert.assertTrue(J2534BridgeProtocol.isTerminalFailureFlag(true))
         for (other in listOf<Any?>(false, null, "true", 1)) {
@@ -54,6 +94,52 @@ class J2534BridgeProtocolTest {
         assertNull(J2534BridgeProtocol.readBoundedLine(input))
     }
 
+
+    @Test
+    fun observationPreservesShortApplicationBytesAndRejectsMalformedBridgeField() {
+        val protocol=J2534BridgeProtocol
+        org.junit.Assert.assertArrayEquals(byteArrayOf(0x62,0x12),protocol.decodeObservedPayload("6212"))
+        org.junit.Assert.assertArrayEquals(byteArrayOf(0x7F,0x22,0x78),protocol.decodeObservedPayload("7f2278"))
+        for (invalid in listOf<Any?>(null,123,"","621","AA".repeat(4092),"token=private")) {
+            val error=assertThrows(com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException::class.java) {
+                protocol.decodeObservedPayload(invalid)
+            }
+            assertEquals("J2534_PAYLOAD",error.evidence.transport)
+            org.junit.Assert.assertFalse(error.evidence.text.contains("private"))
+        }
+        val odd=assertThrows(com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException::class.java) {
+            protocol.decodeObservedPayload("621")
+        }
+        assertEquals("621",odd.evidence.text)
+    }
+
+    @Test
+    fun responseLineChecksAbsoluteDeadlineBeforeEachByteAndCrLf() {
+        val input=BufferedReader(StringReader("abc\r\n"))
+        var now=0L
+        val deadline=DiagnosticReadDeadline(4){now}
+        assertThrows(java.util.concurrent.TimeoutException::class.java) {
+            J2534BridgeProtocol.readBoundedLine(input) {
+                deadline.remainingMs()
+                now+=1_000_000L
+            }
+        }
+        // CR has been consumed, but the LF cannot extend the read deadline.
+        assertEquals('\n'.code,input.read())
+    }
+
+    @Test
+    fun onlyExplicitNonTerminalObservationTimeoutIsClassifiedAsTimeout() {
+        org.junit.Assert.assertTrue(J2534BridgeProtocol.isObservationTimeout(true,false))
+        for (pair in listOf(true to true,true to null,"true" to false,false to false,true to "false"))
+            org.junit.Assert.assertFalse(J2534BridgeProtocol.isObservationTimeout(pair.first,pair.second))
+    }
+
+    @Test
+    fun observationOperationRequiresNegotiatedBridgeCapability() {
+        assertEquals("exchange",J2534BridgeProtocol.mileageObservationOperation(false))
+        assertEquals("observeMileageRead",J2534BridgeProtocol.mileageObservationOperation(true))
+    }
 
     @Test
     fun clampsBridgeOperationTimeoutToSafeBounds() {

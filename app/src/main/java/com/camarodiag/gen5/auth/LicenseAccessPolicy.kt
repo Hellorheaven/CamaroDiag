@@ -11,6 +11,20 @@ import java.text.Normalizer
  */
 enum class LicenseLevel { FREE, PREMIUM, OWNER }
 
+/** Presentation only: an unavailable license check is not a negative entitlement.
+ * Authorization continues to use the account's resolved LicenseLevel. */
+internal enum class LicensePresentation { CHECKING, UNAVAILABLE, UNLICENSED, LICENSED, OWNER }
+
+internal object LicensePresentationPolicy {
+    fun resolve(level: LicenseLevel, confirmed: Boolean?): LicensePresentation = when {
+        level == LicenseLevel.OWNER -> LicensePresentation.OWNER
+        confirmed == null -> LicensePresentation.CHECKING
+        !confirmed -> LicensePresentation.UNAVAILABLE
+        level == LicenseLevel.PREMIUM -> LicensePresentation.LICENSED
+        else -> LicensePresentation.UNLICENSED
+    }
+}
+
 data class ServerLicenseRecord(
     val uid: String,
     val emailLower: String,
@@ -27,6 +41,7 @@ object LicenseAccessPolicy {
         email?.trim()?.let { Normalizer.normalize(it, Normalizer.Form.NFKC) }
             ?.lowercase(Locale.ROOT)?.takeIf { it.contains("@") }
 
+    @Suppress("UNUSED_PARAMETER") // Keep compatibility with existing callers; role is not provider-specific.
     fun resolve(
         uid: String?,
         email: String?,
@@ -38,7 +53,7 @@ object LicenseAccessPolicy {
     ): LicenseLevel {
         if (uid.isNullOrBlank() || !emailVerified || normalizeEmail(email) == null)
             return LicenseLevel.FREE
-        if (OwnerFunctionalTestPolicy.isAllowed(providerIds, signedClaims))
+        if (OwnerFunctionalTestPolicy.hasRole(signedClaims))
             return LicenseLevel.OWNER
         val verifiedEmail = normalizeEmail(email) ?: return LicenseLevel.FREE
         val validUntil = license?.expiresAtEpochMillis

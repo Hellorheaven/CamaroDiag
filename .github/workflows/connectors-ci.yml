@@ -1,6 +1,6 @@
 name: Connectors CI
 # Heavy tests are never triggered by pull_request synchronize.
-# Run manually at ~50-commit checkpoints and before merging; ready_for_review is a final gate.
+# Execute only at completed workstream/protocol acceptance; never at commit-count intervals.
 # One cross-component gate for the common firmware/host contract. A hardware
 # documentation-only change does not trigger compilation; run manually for bench work.
 on:
@@ -9,19 +9,40 @@ on:
   # No automatic runs per commit or Ready transition.
   workflow_dispatch:
   workflow_call:
+    inputs:
+      retry_linux_only:
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: connectors-ci-${{ github.event.pull_request.number || github.ref }}
+  group: connectors-ci-${{ github.event.pull_request.number || github.ref }}-${{ inputs.retry_linux_only && 'linux-retry' || 'full' }}
   cancel-in-progress: true
 jobs:
   native-parser:
-    runs-on: ubuntu-latest
+    # Use the Debian target environment for the Linux reference suite.
+    runs-on: ubuntu-24.04
+    container: debian:13
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Install Debian native test toolchain
+        run: |
+          set -euo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev
+          cat /etc/os-release
+          g++ --version
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Build and run native Linux C++20 SAE J1979 bridge tests (final gate only)
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native clean all test
       - name: Build and run native USB parser tests
         run: |
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/discovery_parser_test.cpp -o /tmp/discovery_parser_test
@@ -38,17 +59,175 @@ jobs:
           /tmp/frame_receiver_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/discovery_session_test.cpp -o /tmp/discovery_session_test
           /tmp/discovery_session_test
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_session_test.cpp -o /tmp/cd_firmware_update_session_test
+          /tmp/cd_firmware_update_session_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_integrity_test.cpp -lcrypto -o /tmp/cd_firmware_integrity_test
+          /tmp/cd_firmware_integrity_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/journal_record_test.cpp -o /tmp/journal_record_test
           /tmp/journal_record_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/journal_writer_gate_test.cpp -o /tmp/journal_writer_gate_test
           /tmp/journal_writer_gate_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/interprocessor_link_test.cpp -o /tmp/interprocessor_link_test
           /tmp/interprocessor_link_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_interprocessor_read_test.cpp -o /tmp/j1979_interprocessor_read_test
+          /tmp/j1979_interprocessor_read_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_spi_transport_test.cpp -o /tmp/j1979_spi_transport_test
+          /tmp/j1979_spi_transport_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/stm32g4/native-tests/j1979_read_session_test.cpp -o /tmp/stm_j1979_read_session_test
+          /tmp/stm_j1979_read_session_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/isotp_observer_test.cpp -o /tmp/isotp_observer_test
           /tmp/isotp_observer_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_read_evidence_test.cpp -o /tmp/j1979_read_evidence_test
+          /tmp/j1979_read_evidence_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_can_read_session_test.cpp -o /tmp/j1979_can_read_session_test
+          /tmp/j1979_can_read_session_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_can_read_exchange_test.cpp -o /tmp/j1979_can_read_exchange_test
+          /tmp/j1979_can_read_exchange_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_can_campaign_test.cpp -o /tmp/j1979_can_campaign_test
+          /tmp/j1979_can_campaign_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_freeze_campaign_test.cpp -o /tmp/j1979_freeze_campaign_test
+          /tmp/j1979_freeze_campaign_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_live_campaign_test.cpp -o /tmp/j1979_live_campaign_test
+          /tmp/j1979_live_campaign_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_maintenance_test.cpp -o /tmp/j1979_maintenance_test
+          /tmp/j1979_maintenance_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_maintenance_interprocessor_test.cpp -o /tmp/j1979_maintenance_interprocessor_test
+          /tmp/j1979_maintenance_interprocessor_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_maintenance_storage_test.cpp -o /tmp/j1979_maintenance_storage_test
+          /tmp/j1979_maintenance_storage_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_maintenance_archive_test.cpp -o /tmp/j1979_maintenance_archive_test
+          /tmp/j1979_maintenance_archive_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_campaign_evidence_test.cpp -o /tmp/j1979_campaign_evidence_test
+          /tmp/j1979_campaign_evidence_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/j1979_usb_campaign_test.cpp -o /tmp/j1979_usb_campaign_test
+          /tmp/j1979_usb_campaign_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/j1979_usb_auth_test.cpp -o /tmp/j1979_usb_auth_test
+          /tmp/j1979_usb_auth_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/j1979_local_usb_owner_test.cpp -o /tmp/j1979_local_usb_owner_test
+          /tmp/j1979_local_usb_owner_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/j1979_read_guard_test.cpp -o /tmp/j1979_read_guard_test
+          /tmp/j1979_read_guard_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/kline_observer_test.cpp -o /tmp/kline_observer_test
           /tmp/kline_observer_test
+  linux-native-packages:
+    # Reused only by the explicit protocol/workstream final gate.
+    # ARM is exercised in a matching userspace; not a hardware ECU test.
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.retry_linux_only && '[{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","architecture":"arm64","image":"debian:13"},{"platform":"linux/arm/v7","runner":"ubuntu-latest","architecture":"armhf","image":"debian:13"}]' || '[{"platform":"linux/amd64","runner":"ubuntu-latest","architecture":"amd64","image":"debian:13"},{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","architecture":"arm64","image":"debian:13"},{"platform":"linux/arm/v7","runner":"ubuntu-latest","architecture":"armhf","image":"debian:13"}]') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Enable ARM userspace emulation
+        if: matrix.architecture == 'armhf'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - name: Prepare Linux compiler cache and dependency image context
+        run: |
+          mkdir -p "$RUNNER_TEMP/cd-ccache" "$RUNNER_TEMP/cd-linux-image"
+          cat > "$RUNNER_TEMP/cd-linux-image/Dockerfile" <<'EOF'
+          ARG BASE_IMAGE
+          FROM ${BASE_IMAGE}
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev qt6-base-dev \
+              dpkg-dev binutils ca-certificates ccache && rm -rf /var/lib/apt/lists/*
+          EOF
+      - name: Restore Linux compiler cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/cd-ccache
+          key: cd-linux-ccache-v1-${{ matrix.architecture }}-${{ matrix.image }}-${{ github.sha }}
+          restore-keys: |
+            cd-linux-ccache-v1-${{ matrix.architecture }}-${{ matrix.image }}-
+      - uses: docker/setup-buildx-action@v3
+      - name: Build or restore Linux dependencies image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ runner.temp }}/cd-linux-image
+          platforms: ${{ matrix.platform }}
+          build-args: BASE_IMAGE=${{ matrix.image }}
+          tags: camarodiag-ci-deps:local
+          load: true
+          cache-from: type=gha,scope=cd-linux-deps-v1-${{ matrix.architecture }}-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=cd-linux-deps-v1-${{ matrix.architecture }}-${{ matrix.image }},ignore-error=true
+      - name: Compile native C++20 CLI and Qt desktop; validate Debian packaging
+        env:
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          TARGET_ARCH: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cd-linux-debug"
+          trap 'sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/cd-ccache"' EXIT
+          docker run --rm --platform "$TARGET_PLATFORM" \
+            -e TARGET_ARCH -e DEBIAN_FRONTEND=noninteractive \
+            -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=512M \
+            -v "$RUNNER_TEMP/cd-ccache:/ccache" \
+            -v "$GITHUB_WORKSPACE:/source:ro" \
+            -v "$RUNNER_TEMP/cd-linux-debug:/artifacts" camarodiag-ci-deps:local sh -ec '
+              test "$(dpkg --print-architecture)" = "$TARGET_ARCH"
+              mkdir -p /tmp/work
+              cp -a /source/connectors /tmp/work/
+              cd /tmp/work/connectors/host/linux-native
+              jobs=$(nproc)
+              if [ "$jobs" -gt 4 ]; then jobs=4; fi
+              ccache --zero-stats
+              make -j"$jobs" CC="ccache gcc" CXX="ccache g++" all gui
+              ./camarodiag-native --help
+              QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --self-test-ui
+              # Full functional regression runs once in native-parser.
+              # Additional architecture checks cover ABI, byte representation and OS integration.
+              if [ "$TARGET_ARCH" != amd64 ]; then
+                set -- test-j1979-native-c test-j1979-isotp test-j1979-socketcan-bitrate \
+                  test-j1979-legacy-decoding test-j1979-desktop-process
+                if [ "$TARGET_ARCH" = armhf ]; then
+                  # 32-bit ABI: numeric widths, physical conversions and persistent data.
+                  set -- "$@" test-j1979-measurement test-j1979-mode06-physical \
+                    test-j1979-mode09-physical-data test-j1979-mode09-data test-native-evidence-io
+                fi
+                make -j"$jobs" CC="ccache gcc" CXX="ccache g++" "$@"
+                for check in "$@"; do "./$check"; done
+              fi
+              make CC="ccache gcc" CXX="ccache g++" deb deb-gui
+              ccache --show-stats
+              for package in out/*.deb; do
+                test "$(dpkg-deb -f "$package" Architecture)" = "$TARGET_ARCH"
+                dpkg-deb -I "$package"
+                dpkg-deb -c "$package"
+                case "$(dpkg-deb -f "$package" Depends)" in
+                  *python*|*pyserial*) echo "Unexpected Python runtime dependency"; exit 1 ;;
+                esac
+              done
+              desktop=$(find out -name "*desktop*.deb")
+              test -n "$desktop"
+              dpkg-deb -x "$desktop" /tmp/installed
+              test -x /tmp/installed/usr/bin/camarodiag-native
+              test -x /tmp/installed/usr/bin/camarodiag-j1979-desktop
+              test -f /tmp/installed/usr/share/applications/camarodiag-j1979.desktop
+              /tmp/installed/usr/bin/camarodiag-native --help
+              QT_QPA_PLATFORM=offscreen /tmp/installed/usr/bin/camarodiag-j1979-desktop --self-test-ui
+              cp out/*.deb /artifacts/
+            '
+      - name: Retain Linux CLI Debug package
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-Linux-cli-debug-${{ matrix.architecture }}-debian13-pr-${{ github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/cd-linux-debug/camarodiag-native-j1979_*.deb
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain Linux desktop Debug package
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-Linux-desktop-debug-${{ matrix.architecture }}-debian13-pr-${{ github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/cd-linux-debug/camarodiag-native-j1979-desktop_*.deb
+          if-no-files-found: error
+          retention-days: 30
   esp32-build:
+    if: ${{ !inputs.retry_linux_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -62,6 +241,7 @@ jobs:
       - run: pio run -d connectors/firmware/esp32s3
 
   stm32-build:
+    if: ${{ !inputs.retry_linux_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -74,6 +254,7 @@ jobs:
       - run: python -m pip install platformio==6.1.18
       - run: pio run -d connectors/firmware/stm32g4
   native-usb-client:
+    if: ${{ !inputs.retry_linux_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -84,11 +265,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Test portable Java protocol
+      - name: Compile Kotlin CU authentication and test portable protocol
         run: |
           mkdir -p /tmp/android-protocol
-          javac -Xlint:all -Werror -d /tmp/android-protocol connectors/host/android/src/main/java/com/camarodiag/connectors/BinaryDiscovery.java connectors/host/android/src/test/java/com/camarodiag/connectors/BinaryDiscoveryTest.java
-          java -ea -cp /tmp/android-protocol com.camarodiag.connectors.BinaryDiscoveryTest
+          command -v kotlinc
+          # Android framework adapters are compiled separately against android.jar.
+          # Compile portable tests with sources in the same Kotlin module so
+          # internal protocol helpers remain accessible without friend hacks.
+          kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/android-cu-auth.jar $(find connectors/host/android/src/main/java/com/camarodiag/connectors -name '*.kt' ! -name 'UsbJ1979.kt' ! -name 'UsbDiscovery.kt' ! -name 'FirmwareUsbCdc.kt' | sort) connectors/host/android/src/test/java/com/camarodiag/connectors/*.kt
+          java -ea -cp /tmp/android-cu-auth.jar com.camarodiag.connectors.Esp32FirstInstallTest
+          java -ea -cp /tmp/android-cu-auth.jar com.camarodiag.connectors.Esp32FirmwareIntegrityTest
+          java -ea -cp /tmp/android-protocol:/tmp/android-cu-auth.jar com.camarodiag.connectors.BinaryDiscoveryTest
+          java -ea -cp /tmp/android-protocol:/tmp/android-cu-auth.jar com.camarodiag.connectors.J1979UsbTest
+          java -ea -cp /tmp/android-protocol:/tmp/android-cu-auth.jar com.camarodiag.connectors.J1979FreezeUsbTest
+          java -ea -cp /tmp/android-protocol:/tmp/android-cu-auth.jar com.camarodiag.connectors.J1979LiveUsbTest
+          java -ea -cp /tmp/android-protocol:/tmp/android-cu-auth.jar com.camarodiag.connectors.J1979MaintenanceUsbTest
       - name: Use runner Android SDK
         run: |
           test -n "$ANDROID_HOME"
@@ -98,27 +289,9 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
       - name: Compile native USB Host adapter
         run: |
-          javac -Xlint:all -Werror -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d /tmp/android-protocol connectors/host/android/src/main/java/com/camarodiag/connectors/*.java
-  python-host-tests:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.11', '3.12', '3.13']
-    defaults:
-      run:
-        working-directory: connectors/host/python
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: ${{ matrix.python-version }}
-      - run: python -m unittest discover -s tests -v
-      - run: python -m compileall -q camarodiagconnectors tests
+          kotlinc -Werror -jvm-target 17 -cp "$ANDROID_HOME/platforms/android-35/android.jar:/tmp/android-protocol:/tmp/android-cu-auth.jar" -d /tmp/android-protocol connectors/host/android/src/main/java/com/camarodiag/connectors/UsbJ1979.kt connectors/host/android/src/main/java/com/camarodiag/connectors/UsbDiscovery.kt connectors/host/android/src/main/java/com/camarodiag/connectors/FirmwareUsbCdc.kt
   windows-discovery:
+    if: ${{ !inputs.retry_linux_only }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7

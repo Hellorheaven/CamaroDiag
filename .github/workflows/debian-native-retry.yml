@@ -1,0 +1,19 @@
+name: Debian targeted native validation
+# Explicit isolated Linux retry; not a substitute for the exact-SHA full PR gate.
+on:
+  push:
+    branches: [chore/unified-ci]
+    paths:
+      - '.github/workflows/debian-native-retry.yml'
+      - '.github/debian-native-retry-request.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: debian-native-retry-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  retry-linux:
+    uses: ./.github/workflows/connectors-ci.yml
+    with:
+      retry_linux_only: true

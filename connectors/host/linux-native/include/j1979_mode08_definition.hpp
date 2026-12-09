@@ -1,0 +1,231 @@
+#pragma once
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <algorithm>
+#include <initializer_list>
+#include <vector>
+#include "j1979_multi.hpp"
+#include "j1979_status.hpp"
+
+namespace cd::j1979::mode08 {
+// J1979-DA OCT2011 Annex F table F1. Documentary definitions only.
+inline constexpr std::string_view reference="SAE-J1979DA-2011-F1";
+enum class TidStatus { UNKNOWN, UNSUPPORTED, SUPPORTED_VERIFIED, PROVISIONAL_UNVERIFIED, SPEC_INCOMPLETE };
+inline TidStatus status(unsigned tid,std::optional<bool> advertised){
+    if(!tid||tid>255||tid%32==0||!advertised)return TidStatus::UNKNOWN;
+    if(!*advertised)return TidStatus::UNSUPPORTED;
+    return tid==1?TidStatus::SUPPORTED_VERIFIED:TidStatus::PROVISIONAL_UNVERIFIED;
+}
+inline std::string_view status_name(TidStatus value){
+    switch(value){
+        case TidStatus::UNSUPPORTED:return "UNSUPPORTED";
+        case TidStatus::SUPPORTED_VERIFIED:return "SUPPORTED_VERIFIED";
+        case TidStatus::PROVISIONAL_UNVERIFIED:return "PROVISIONAL_UNVERIFIED";
+        case TidStatus::SPEC_INCOMPLETE:return "SPEC_INCOMPLETE";
+        default:return "UNKNOWN";
+    }
+}
+struct TidEvent{
+    unsigned tid{};TidStatus status=TidStatus::UNKNOWN;std::optional<unsigned> nrc;
+    std::string_view reason;std::string raw_response;
+    constexpr bool retry_allowed()const{return false;}
+    constexpr bool execution_authorized()const{return false;}
+};
+// Request and source correlation are external prerequisites. No I/O.
+inline TidEvent observe_tid(unsigned tid,std::optional<bool> advertised,std::string_view raw,
+    std::span<const std::uint8_t> pdu,bool correlated=false){
+    TidEvent e{tid,status(tid,advertised),std::nullopt,"UNVERIFIED_RESPONSE",std::string(raw)};
+    if(!correlated||!tid||tid>255||tid%32==0||pdu.size()!=3||pdu[0]!=0x7f||pdu[1]!=8||!pdu[2])return e;
+    e.nrc=pdu[2];
+    switch(*e.nrc){
+        case 0x11:e.status=TidStatus::UNSUPPORTED;e.reason="SERVICE_NOT_SUPPORTED";break;
+        case 0x12:e.status=TidStatus::UNSUPPORTED;e.reason="SUBFUNCTION_NOT_SUPPORTED";break;
+        case 0x13:e.status=TidStatus::SPEC_INCOMPLETE;e.reason="INVALID_LENGTH_OR_FORMAT";break;
+        case 0x31:e.status=TidStatus::SPEC_INCOMPLETE;e.reason="REQUEST_OUT_OF_RANGE";break;
+        case 0x22:e.reason="CONDITIONS_NOT_CORRECT";break;
+        case 0x33:e.reason="SECURITY_ACCESS_DENIED";break;
+        case 0x78:e.reason="RESPONSE_PENDING";break;
+        default:e.reason="ECU_REFUSAL";
+    }
+    return e;
+}
+inline std::optional<std::string_view> key(unsigned tid){
+    switch(tid){
+        case 1:return "evap-leak-test-preparation";
+        case 2:return "diesel-particulate-filter-regeneration-request";
+        default:return std::nullopt;
+    }
+}
+// Documentary inventory recognition does not add a control wire contract.
+inline std::optional<std::string_view> documentary_key(unsigned tid){
+    if(tid==3)return "inducement-system-reinitialization";
+    return key(tid);
+}
+// F1 application PDU only; not a transport authorization.
+inline std::optional<std::vector<std::uint8_t>> request_payload(unsigned tid,bool legacy){
+    if(!key(tid))return std::nullopt;
+    std::vector<std::uint8_t> result(legacy?7u:2u,0);
+    result[0]=8;result[1]=static_cast<std::uint8_t>(tid);
+    return result;
+}
+struct Reply{std::string outcome;std::string reason;};
+
+// One already correlated ECU/capture. These are not transport permissions.
+struct DpfObservation{
+    std::span<const std::uint8_t> request,response;
+    bool accepted{};
+};
+struct DpfMeasurement{
+    unsigned pid{};
+    MultiSignal signal;
+};
+struct DpfAssessment{
+    std::string_view support="UNVERIFIED";
+    std::optional<unsigned> fuel_type;
+    std::string_view regeneration="UNVERIFIED",regeneration_type="UNVERIFIED";
+    std::optional<unsigned> speed_kmh;
+    std::optional<double> rpm;
+    std::vector<DpfMeasurement> measurements;
+    constexpr bool activation_authorized()const{return false;}
+    std::string_view reason()const{
+        if(support=="NOT_ADVERTISED")return "TID_02_NOT_ADVERTISED";
+        if(support!="ADVERTISED")return "TID_02_UNVERIFIED";
+        if(regeneration=="IN_PROGRESS")return "REGENERATION_ALREADY_IN_PROGRESS";
+        if(!fuel_type||regeneration=="UNVERIFIED"||!speed_kmh||!rpm)return "OPERATING_EVIDENCE_INCOMPLETE";
+        return "OEM_CONDITIONS_REQUIRED";
+    }
+};
+// Compare caller-correlated observations; the order is supplied, not verified.
+inline std::string_view compare_dpf_state(const DpfAssessment& first,const DpfAssessment& second){
+    if(first.support!="ADVERTISED"||second.support!="ADVERTISED"||!first.fuel_type||!second.fuel_type)
+        return "INSUFFICIENT_EVIDENCE";
+    if(first.fuel_type!=second.fuel_type)return "FUEL_TYPE_CHANGED";
+    const auto known=[](std::string_view state){return state=="IN_PROGRESS"||state=="NOT_IN_PROGRESS";};
+    if(!known(first.regeneration)||!known(second.regeneration))return "INSUFFICIENT_EVIDENCE";
+    if(first.regeneration==second.regeneration)return "NO_OBSERVED_STATE_CHANGE";
+    return second.regeneration=="IN_PROGRESS"?"OBSERVED_INACTIVE_TO_ACTIVE":"OBSERVED_ACTIVE_TO_INACTIVE";
+}
+inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,bool legacy=false){
+    using Bytes=std::span<const std::uint8_t>;
+    const auto read=[&](std::initializer_list<std::uint8_t> request,
+                         std::initializer_list<std::uint8_t> prefix,std::size_t length)->Bytes{
+        const DpfObservation* selected=nullptr;
+        for(const auto& row:observations){
+            if(!std::equal(row.request.begin(),row.request.end(),request.begin(),request.end()))continue;
+            if(selected)return {};
+            selected=&row;
+        }
+        if(!selected||!selected->accepted||selected->response.size()!=length||
+            !std::equal(prefix.begin(),prefix.end(),selected->response.begin()))return {};
+        return selected->response;
+    };
+    DpfAssessment result{};
+    const auto bitmap=legacy?read({8,0,0,0,0,0,0},{0x48,0,0},7):read({8,0},{0x48,0},6);
+    if(!bitmap.empty())result.support=(bitmap[legacy?3:2]&0x40)?"ADVERTISED":"NOT_ADVERTISED";
+    const auto fuel=read({1,0x51},{0x41,0x51},3);
+    if(!fuel.empty())result.fuel_type=fuel[2];
+    const auto aftertreatment=read({1,0x8b},{0x41,0x8b},9);
+    // SAE J1979DA_201110 B118; no support bit, no interpreted field.
+    if(!aftertreatment.empty()&&!(aftertreatment[2]&0x80)&&!(aftertreatment[3]&0xf0)){
+        if(aftertreatment[2]&1)result.regeneration=(aftertreatment[3]&1)?"IN_PROGRESS":"NOT_IN_PROGRESS";
+        if(aftertreatment[2]&2)result.regeneration_type=(aftertreatment[3]&2)?"ACTIVE":"PASSIVE";
+    }
+    const auto speed=read({1,0x0d},{0x41,0x0d},3);
+    if(!speed.empty())result.speed_kmh=speed[2];
+    const auto rpm=read({1,0x0c},{0x41,0x0c},4);
+    if(!rpm.empty())result.rpm=(rpm[2]*256u+rpm[3])/4.0;
+    // Reuse the standard decoder, retaining EGT sensor numbering rather
+    // than guessing an inlet/outlet mapping or a safe regeneration limit.
+    for(const std::uint8_t pid:{0x78,0x79,0x7a,0x7b,0x7c,0x8b,0x98,0x99}){
+        const auto width=multi_width(pid);
+        if(!width)continue;
+        const auto raw=read({1,pid},{0x41,pid},*width+2u);
+        if(raw.empty())continue;
+        const std::uint8_t request[]={1,pid};
+        if(const auto decoded=multi_signal({request,raw,true}))
+            for(const auto& signal:decoded->signals)result.measurements.push_back({pid,signal});
+    }
+    return result;
+}
+struct InducementAssessment{
+    std::string_view support="UNVERIFIED";
+    std::vector<StatusRecord> states;
+    std::vector<DpfMeasurement> measurements;
+    constexpr bool activation_authorized()const{return false;}
+    std::string_view reason()const{
+        if(support=="ADVERTISED")return "WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED";
+        return support=="NOT_ADVERTISED"?"TID_03_NOT_ADVERTISED":"TID_03_UNVERIFIED";
+    }
+};
+inline InducementAssessment assess_inducement(std::span<const DpfObservation> observations){
+    using Bytes=std::span<const std::uint8_t>;
+    const auto read=[&](unsigned mode,unsigned pid,unsigned width)->Bytes{
+        const DpfObservation* selected=nullptr;
+        for(const auto& row:observations){
+            if(row.request.size()!=2||row.request[0]!=mode||row.request[1]!=pid)continue;
+            if(selected)return {};
+            selected=&row;
+        }
+        if(!selected||!selected->accepted||selected->response.size()!=width+2||
+            selected->response[0]!=mode+0x40||selected->response[1]!=pid)return {};
+        return selected->response;
+    };
+    InducementAssessment result{};
+    const auto bitmap=read(8,0,4);
+    if(!bitmap.empty())result.support=(bitmap[2]&0x20)?"ADVERTISED":"NOT_ADVERTISED";
+    for(const std::uint8_t pid:{0x94,0xc6,0xc8}){
+        const std::uint8_t request[]={1,pid};
+        if(const auto width=status_width(pid)){
+            const auto raw=read(1,pid,*width);
+            if(!raw.empty())if(auto decoded=status_record({request,raw,true}))
+                result.states.push_back(std::move(*decoded));
+        }
+        if(const auto width=multi_width(pid)){
+            const auto raw=read(1,pid,*width);
+            if(!raw.empty())if(const auto decoded=multi_signal({request,raw,true}))
+                for(const auto& signal:decoded->signals)result.measurements.push_back({pid,signal});
+        }
+    }
+    return result;
+}
+inline std::string hex_byte(std::uint8_t b){
+    constexpr char digits[]="0123456789ABCDEF";
+    return {digits[b>>4],digits[b&15]};
+}
+// Accept only a correlated single-ECU payload. No TX, no retry, no completion claim.
+inline Reply classify(unsigned tid,bool legacy,std::span<const std::uint8_t> payload){
+    const Reply uncertain{"UNCERTAIN","INVALID_OR_INCOMPLETE_RESPONSE"};
+    if(!key(tid))return uncertain;
+    if(payload.size()==3&&payload[0]==0x7F&&payload[1]==8&&payload[2]!=0){
+        // The outcome remains compatible with historic captures; no automatic retry.
+        if(payload[2]==0x78)return {"UNCERTAIN","NRC_78_PENDING"};
+        return {"REFUSED","NRC_"+hex_byte(payload[2])};
+    }
+    if(payload.size()!=(legacy?7u:2u)||payload[0]!=0x48||payload[1]!=tid)return uncertain;
+    if(!legacy)return {"ACKNOWLEDGED",{}};
+    for(unsigned i=3;i<7;++i)if(payload[i]!=0)return uncertain;
+    return payload[2]==0?Reply{"ACKNOWLEDGED",{}}:Reply{"REFUSED","LEGACY_DATA_A_"+hex_byte(payload[2])};
+}
+inline Reply classify_exchange(std::span<const std::uint8_t> request,bool legacy,
+                               std::span<const std::uint8_t> response){
+    if(request.size()<2)return {"UNCERTAIN","INVALID_OR_INCOMPLETE_REQUEST"};
+    const auto expected=request_payload(request[1],legacy);
+    if(!expected||!std::equal(request.begin(),request.end(),expected->begin(),expected->end()))
+        return {"UNCERTAIN","INVALID_OR_INCOMPLETE_REQUEST"};
+    return classify(request[1],legacy,response);
+}
+// Preserve existing per-source NRC labels and distinguish manufacturer Data A.
+inline std::string legacy_ack(std::span<const std::uint8_t> payload){
+    const auto reply=classify(1,true,payload);
+    if(reply.outcome!="REFUSED")return reply.outcome;
+    return "REFUSED_"+(reply.reason.starts_with("NRC_")?reply.reason.substr(4):reply.reason);
+}
+// Earlier reports conservatively called an exact Data A refusal uncertain.
+// Accept that historical underclaim, never a fabricated ACK or refusal byte.
+inline bool compatible_legacy_ack(std::string_view recorded,std::string_view expected){
+    return recorded==expected||(recorded=="UNCERTAIN"&&expected.starts_with("REFUSED_LEGACY_DATA_A_"));
+}
+}

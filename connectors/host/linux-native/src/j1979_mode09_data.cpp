@@ -1,0 +1,178 @@
+#include "j1979_mode09_data.hpp"
+#include "j1979_mode09_physical.hpp"
+#include "j1979_vehicle_info.h"
+#include "native_evidence_io.hpp"
+#include <algorithm>
+#include <cstdint>
+#include <iostream>
+#include <optional>
+#include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace cd::j1979::mode09 {
+namespace {
+constexpr std::size_t max_reply = 4095;
+int nibble(char c) noexcept {
+    if(c>='0'&&c<='9')return c-'0';
+    if(c>='A'&&c<='F')return c-'A'+10;
+    if(c>='a'&&c<='f')return c-'a'+10;
+    return -1;
+}
+bool octets(std::string_view hex,std::vector<std::uint8_t>& bytes) {
+    if(hex.empty()||hex.size()%2||hex.size()>2*max_reply)return false;
+    std::vector<std::uint8_t> decoded;
+    decoded.reserve(hex.size()/2);
+    for(std::size_t i=0;i<hex.size();i+=2){
+        const auto high=nibble(hex[i]),low=nibble(hex[i+1]);
+        if(high<0||low<0)return false;
+        decoded.push_back(static_cast<std::uint8_t>(high*16+low));
+    }
+    bytes=std::move(decoded);
+    return true;
+}
+std::string as_hex(std::span<const std::uint8_t> bytes) {
+    constexpr char alphabet[]="0123456789ABCDEF";
+    std::string text;
+    text.reserve(bytes.size()*2);
+    for(auto b:bytes){text+=alphabet[b>>4];text+=alphabet[b&15];}
+    return text;
+}
+std::string json_string(std::string_view value){
+    std::string result="\"";
+    for(char c:value){
+        if(c=='\"'||c=='\\')result+='\\';
+        result+=c;
+    }
+    result+='\"';
+    return result;
+}
+}
+bool decode_data(std::string_view request,std::string_view reply,DataRecord& out){
+    out={};
+    std::vector<std::uint8_t> tx,rx;
+    if(request.size()!=4||reply.size()<6||!octets(request,tx)||
+        !octets(reply,rx)||tx.size()!=2||rx.size()<3||tx[0]!=9||
+        rx[0]!=0x49||rx[1]!=tx[1])return false;
+    DataRecord candidate{};
+    candidate.info_type=tx[1];
+    candidate.request_hex=as_hex(tx);
+    candidate.response_hex=as_hex(rx);
+    switch(tx[1]){
+        case 2:case 4:case 6:case 10:{
+            auto decoded=basic_vehicle_info(tx[1],rx,IdentificationScope::historical);
+            if(!decoded)return false;
+            candidate.values=std::move(*decoded);
+            break;
+        }
+        case 8:
+        case 11:
+        case 13:
+        case 15:
+        case 0x10:case 0x11:case 0x12: {
+            j1979_vehicle_info decoded{};
+            if(!j1979_vehicle_info_decode(tx[1],rx.data(),rx.size(),&decoded))
+                return false;
+            if(decoded.counter_vector){
+                candidate.values.push_back("general_denominator="+
+                    std::to_string(decoded.general_denominator));
+                candidate.values.push_back("ignition_cycles="+
+                    std::to_string(decoded.ignition_cycles));
+                for(unsigned i=0;i<decoded.monitor_count;++i){
+                    const auto& monitor=decoded.monitors[i];
+                    candidate.values.emplace_back(std::string(monitor.name)+"="+
+                        std::to_string(monitor.numerator)+"/"+
+                        std::to_string(monitor.denominator));
+                }
+            }else if(decoded.printable_text){
+                candidate.values.emplace_back(decoded.text);
+            }else return false;
+            break;
+        }
+        default:return false;
+    }
+    out=std::move(candidate);
+    return true;
+}
+bool decode_live_data(std::string_view request,std::string_view reply,DataRecord& out){
+    out={};
+    DataRecord candidate{};
+    if(!decode_data(request,reply,candidate))return false;
+    for(const auto& value:candidate.values)
+        if(value.find_first_not_of(' ')==std::string::npos)return false;
+    if(candidate.info_type==10){
+        std::vector<std::uint8_t> bytes;
+        if(!octets(candidate.response_hex,bytes))return false;
+        const auto text=[](std::span<const std::uint8_t> field){
+            return std::any_of(field.begin(),field.end(),[](auto b){return b!=0&&b!=32;});
+        };
+        if(!text(std::span(bytes).subspan(3,4))||!text(std::span(bytes).subspan(8,15)))return false;
+    }
+    out=std::move(candidate);return true;
+}
+bool decode_refusal(std::string_view request,std::string_view reply,DataRecord& out){
+    out={};
+    std::vector<std::uint8_t> tx,rx;
+    if(request.size()!=4||reply.size()!=6||!octets(request,tx)||!octets(reply,rx)||
+        tx[0]!=9||!implemented_read_type(tx[1])||rx[0]!=0x7f||rx[1]!=9||
+        rx[2]==0||rx[2]==0x78)return false;
+    out={tx[1],as_hex(tx),as_hex(rx),{}};
+    return true;
+}
+std::string data_report(const DataRecord& record){
+    DataRecord expected{};
+    if(!decode_data(record.request_hex,record.response_hex,expected)||
+       expected.info_type!=record.info_type||expected.values!=record.values)
+        throw std::invalid_argument("Mode 09 decoded data disagrees with exact raw frames");
+    std::ostringstream result;
+    result<<"{\"schema\":\"camarodiag-j1979-mode09-data-offline-v1\","
+          <<"\"protocol\":\"SAE-J1979\","
+          <<"\"source\":\"OFFLINE_RAW_APPLICATION_PAYLOADS\","
+          <<"\"request_hex\":"<<json_string(expected.request_hex)<<","
+          <<"\"response_hex\":"<<json_string(expected.response_hex)<<","
+          <<"\"info_type\":"<<static_cast<unsigned>(expected.info_type)
+          <<",\"values\":[";
+    for(std::size_t i=0;i<expected.values.size();++i){
+        if(i)result<<',';
+        result<<json_string(expected.values[i]);
+    }
+    result<<"],\"ecu_tx_can_id\":null,\"ecu_rx_can_id\":null,"
+          <<"\"vin_observed\":null,"
+          <<"\"physical_vehicle_verified\":false,"
+          <<"\"ecu_identity_verified\":false,"
+          <<"\"permits_programming\":false,"
+          <<"\"writes_executed\":false}\n";
+    const auto json=result.str();
+    if(json.size()>64u*1024u)throw std::invalid_argument("Mode 09 report size bound");
+    return json;
+}
+int inspect_data_cli(int argc,char** argv) noexcept{
+    if(argc!=5||!argv||!argv[1]||
+       std::string_view(argv[1])!="--inspect-j1979-mode09-data"||
+       !argv[2]||!argv[3]||!argv[4]||!*argv[4]){
+        std::cerr<<"Usage: --inspect-j1979-mode09-data REQUEST_HEX RESPONSE_HEX NEW.json\n";
+        return 2;
+    }
+    try{
+        DataRecord record;
+        if(!decode_data(argv[2],argv[3],record)){
+            std::cerr<<"Malformed or unrelated SAE J1979 Mode 09 data\n";
+            return 2;
+        }
+        const auto report=data_report(record);
+        const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
+        if(!cd::evidenceio::create_new(argv[4],{bytes,report.size()})){
+            std::cerr<<"Mode 09 evidence needs a new, private destination\n";
+            return 2;
+        }
+        return 0;
+    }catch(...){
+        std::cerr<<"Mode 09 data inspection failed\n";
+        return 2;
+    }
+}
+}

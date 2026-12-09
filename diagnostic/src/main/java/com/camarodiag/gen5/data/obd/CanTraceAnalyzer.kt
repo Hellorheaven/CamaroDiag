@@ -11,7 +11,9 @@ data class CanTraceFrame(
     val direction: CanTraceDirection,
     val data: List<Int>,
     /** Null only when the source did not preserve CAN-ID width. */
-    val extendedId: Boolean? = null
+    val extendedId: Boolean? = null,
+    /** Explicit capture bus; null for historical single-bus/unknown sources. */
+    val busChannel: String? = null
 )
 
 data class UdsTraceMessage(
@@ -19,7 +21,9 @@ data class UdsTraceMessage(
     val canId: Int,
     val direction: CanTraceDirection,
     val payload: List<Int>,
-    val extendedId: Boolean? = null
+    val extendedId: Boolean? = null,
+    /** Explicit capture bus; null for historical single-bus/unknown sources. */
+    val busChannel: String? = null
 ) {
     val responseService: Int? get() = payload.firstOrNull()
     val service: Int?
@@ -92,7 +96,8 @@ data class CanTraceDidObservation(
     val direction: CanTraceDirection,
     val did: Int,
     val responseService: Int,
-    val positiveResponse: Boolean
+    val positiveResponse: Boolean,
+    val busChannel: String? = null
 )
 
 data class CanTraceDtcObservation(
@@ -102,7 +107,8 @@ data class CanTraceDtcObservation(
     /** Original OBD-II request mode: 03 stored, 07 pending, 0A permanent. */
     val service: Int,
     val code: String,
-    val rawBytes: List<Int>
+    val rawBytes: List<Int>,
+    val busChannel: String? = null
 )
 
 data class CanTracePidObservation(
@@ -113,7 +119,8 @@ data class CanTracePidObservation(
     val name: String,
     val value: Double,
     val unit: String,
-    val rawBytes: List<Int>
+    val rawBytes: List<Int>,
+    val busChannel: String? = null
 )
 
 enum class IsoTpFlowStatus { CONTINUE_TO_SEND, WAIT, OVERFLOW, RESERVED }
@@ -124,7 +131,8 @@ data class CanTraceFlowControl(
     val direction: CanTraceDirection,
     val status: IsoTpFlowStatus,
     val blockSize: Int,
-    val separationTimeRaw: Int
+    val separationTimeRaw: Int,
+    val busChannel: String? = null
 ) {
     /** ISO-TP STmin in microseconds; null means the raw value is reserved. */
     val separationTimeMicros: Int?
@@ -156,7 +164,8 @@ data class CanTraceAnalysisReport(
     val incompleteIsoTpMessages: Int,
     val flowControlObservations: List<CanTraceFlowControl> = emptyList(),
     val exchanges: List<UdsTraceExchange> = emptyList(),
-    val dtcObservations: List<CanTraceDtcObservation> = emptyList()
+    val dtcObservations: List<CanTraceDtcObservation> = emptyList(),
+    val mode08Observations: List<CanTraceMode08Observation> = emptyList()
 ) {
     val observedCanIds: List<Int> = frames.map { it.canId }.distinct().sorted()
     val udsServices: List<Int> = messages.mapNotNull { it.service }.distinct().sorted()
@@ -180,7 +189,7 @@ object CanTraceAnalyzer {
     private const val MAX_ISOTP_CONSECUTIVE_FRAME_GAP_SECONDS = 1.0
 
     private val ascFrameRegex = Regex(
-        """^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|NaN|Infinity)\s+\d+\s+([0-9A-Fa-f]{3,8})(x)?\s+(Tx|Rx)\s+[dD]\s+(\d+)\s*(.*)$""",
+        """^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|NaN|Infinity)\s+(\d+)\s+([0-9A-Fa-f]{3,8})(x)?\s+(Tx|Rx)\s+[dD]\s+(\d+)\s*(.*)$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -212,7 +221,8 @@ object CanTraceAnalyzer {
                 direction = message.direction,
                 did = did,
                 responseService = response,
-                positiveResponse = response == service + 0x40
+                positiveResponse = response == service + 0x40,
+                busChannel = message.busChannel
             )
         }
         val pidObservations = messages.mapNotNull(::decodeStandardPid)
@@ -227,7 +237,8 @@ object CanTraceAnalyzer {
             incompleteIsoTpMessages = incomplete,
             flowControlObservations = parsed.frames.mapNotNull(::decodeFlowControl),
             exchanges = correlateExchanges(messages),
-            dtcObservations = dtcObservations
+            dtcObservations = dtcObservations,
+            mode08Observations = CanTraceMode08Replay.inspect(messages)
         )
     }
 
@@ -260,16 +271,20 @@ object CanTraceAnalyzer {
             val service = message.service ?: return@forEach
             val isPositiveResponse = rawService == service + 0x40
             val isNegativeResponse = rawService == 0x7F
-            // A negative UDS response must contain both the original service and an NRC.
-            // Ignore a truncated 0x7F record instead of misclassifying it as a request.
-            if (isNegativeResponse && message.negativeResponseCode == null) return@forEach
+            // A negative application response is exactly three bytes.
+            // Malformed NRCs remain raw, and cannot close a pending exchange.
+            if (isNegativeResponse && (message.payload.size != 3 ||
+                    (message.negativeResponseCode ?: 0) !in 1..255)) return@forEach
             if (isPositiveResponse || isNegativeResponse) {
+                if (message.direction != CanTraceDirection.RX) return@forEach
+                if (isPositiveResponse && !validJ1979TraceResponse(message)) return@forEach
                 // A negative response has no DID. When multiple same-service requests are
                 // outstanding, choosing the first one would fabricate a request/response pair.
                 // Keep the response unpaired unless exactly one candidate is compatible.
                 val matchingIndexes = pending.indices.filter { index ->
                     val request = pending[index].request
-                    request.direction != message.direction &&
+                    request.direction == CanTraceDirection.TX &&
+                        request.busChannel == message.busChannel &&
                         // Respect the CAN format: 11-bit SAE OBD IDs and
                         // 29-bit physical 18DA[target]F1 channels never overlap.
                         request.extendedId != null && request.extendedId == message.extendedId &&
@@ -288,6 +303,10 @@ object CanTraceAnalyzer {
                         // its request. Missing timestamps retain capture-order behavior.
                         (request.timestampSeconds == null || message.timestampSeconds == null ||
                             message.timestampSeconds >= request.timestampSeconds) &&
+                        pending[index].responses.none {
+                            it.canId==message.canId&&it.timestampSeconds!=null&&
+                                message.timestampSeconds!=null&&it.timestampSeconds>message.timestampSeconds
+                        } &&
                         when {
                             // Read, write and I/O-control DID responses must echo the DID.
                             // A negative response has no DID, so it is safe only when the
@@ -296,6 +315,10 @@ object CanTraceAnalyzer {
                                 request.did != null && (isNegativeResponse || message.did == request.did)
                             // OBD modes with a PID/test identifier must be paired by that
                             // identifier when several requests of the same mode are in flight.
+                            service == 0x02 ->
+                                request.payload.size == 3 && (isNegativeResponse ||
+                                    (message.parameterId == request.parameterId &&
+                                        message.payload.getOrNull(2) == request.payload[2]))
                             request.parameterId != null ->
                                 isNegativeResponse || message.parameterId == request.parameterId
                             request.routineIdentifier != null ->
@@ -315,22 +338,26 @@ object CanTraceAnalyzer {
                     // A functional 7DF request can receive one response from
                     // several ECUs. Keep it pending for distinct responder IDs and
                     // aggregate those replies into one exchange until capture end.
-                    val functionalRequest =
-                        candidate.request.extendedId == false && candidate.request.canId == 0x7DF
+                    val functionalRequest = isFunctionalObdRequest(candidate.request)
                     if (!functionalRequest && message.negativeResponseCode != 0x78) {
                         pending.removeAt(matchIndex)
                         exchanges += candidate.toExchange(UdsExchangeStatus.COMPLETED)
                     }
                     return@forEach
                 }
-            } else if (service in 0x01..0x0A || service in 0x10..0x3E) {
+            } else if (message.direction == CanTraceDirection.TX &&
+                (service in 0x01..0x0A || service in 0x10..0x3E)) {
                 // Include standard OBD-II modes as well as UDS services in the exchange history.
                 pending += PendingUdsRequest(message)
             }
         }
         pending.forEach { candidate ->
             val status = when {
-                candidate.responses.lastOrNull()?.negativeResponseCode == 0x78 ->
+                // A terminal reply from another functional responder cannot
+                // finish the ECU which is still reporting response-pending.
+                candidate.responses.groupBy { it.canId }.values.any {
+                    it.last().negativeResponseCode == 0x78
+                } ->
                     UdsExchangeStatus.RESPONSE_PENDING
                 candidate.responses.isNotEmpty() ->
                     UdsExchangeStatus.COMPLETED
@@ -342,6 +369,52 @@ object CanTraceAnalyzer {
     }
 
 
+    /** A known malformed SAE response remains in the raw capture, but
+     * cannot complete an exchange. Unknown InfoTypes remain uninterpreted. */
+    private fun validJ1979TraceResponse(message:UdsTraceMessage):Boolean {
+        val bytes=message.payload
+        val pid=bytes.getOrNull(1)
+        return when(message.responseService) {
+            0x41 -> pid!=null&&SafeObdRequestPolicy.acceptsMode01Data(pid,bytes.drop(2))
+            // A freeze frame echoes its own selector; its PID data starts
+            // after that selector. Do not apply live-only status semantics.
+            0x42 -> pid!=null&&bytes.size>=4&&
+                SafeObdRequestPolicy.acceptsMode01DataWidth(pid,bytes.size-3)&&
+                (pid!=0xE0||bytes.last() and 1==0)
+            0x43,0x47,0x4A -> ObdNumberedDtcRecords.validPositive(bytes,bytes[0])
+            0x44 -> bytes.size==1
+            // Classic CAN does not use Mode 05 oxygen monitor records.
+            0x45 -> false
+            0x46 -> when {
+                pid==null -> false
+                pid%32==0 -> bytes.size==6&&pid<=0xE0&&(pid!=0xE0||bytes.last() and 1==0)
+                else -> ObdCanMonitorRecords.projectSelected("06%02X".format(Locale.ROOT,pid),
+                    bytes.joinToString("") { "%02X".format(Locale.ROOT,it) },"PASSED").isNotEmpty()
+            }
+            0x48 -> when {
+                pid==null -> false
+                pid%32==0 -> bytes.size==6&&pid<=0xE0&&(pid!=0xE0||bytes.last() and 1==0)
+                pid in 1..2 -> bytes.size==2
+                // Unknown controls are retained as envelopes, not qualified ACKs.
+                else -> true
+            }
+            0x49 -> when {
+                pid==null -> false
+                pid%32==0 -> bytes.size==6&&pid<=0xE0&&(pid!=0xE0||bytes.last() and 1==0)
+                pid in ObdJ1979Mode09Data.canDataTypes -> {
+                    val raw=bytes.joinToString("") { "%02X".format(Locale.ROOT,it) }
+                    ObdJ1979Mode09Data.decodeLive("09%02X".format(Locale.ROOT,pid),raw)!=null
+                }
+                else -> bytes.size>2
+            }
+            else -> true
+        }
+    }
+
+    private fun isFunctionalObdRequest(message:UdsTraceMessage):Boolean =
+        (message.extendedId==false&&message.canId==0x7DF)||
+            (message.extendedId==true&&message.canId==0x18DB33F1)
+
     /**
      * Correlate only the conventional 11-bit OBD-II response ranges.
      * For physical requests 7E0..7E7 the matching response is +8;
@@ -352,10 +425,14 @@ object CanTraceAnalyzer {
         requestId: Int, responseId: Int, extended: Boolean
     ): Boolean {
         if (extended) {
-            // 29-bit normal fixed physical addressing: request 18DA[target]F1,
-            // responder 18DAF1[target]. No generalized functional mapping.
+            // ISO 15765-4 conventional normal-fixed functional request.
+            // A physical response must address tester F1, from a real ECU.
+            if(requestId==0x18DB33F1)
+                return responseId and 0x1FFFFF00==0x18DAF100&&
+                    (responseId and 0xFF) !in setOf(0xF1,0xFE,0xFF)
             if ((requestId.toLong() and 0xFFFF00FFL) != 0x18DA00F1L) return false
-            return responseId == (0x18DAF100L or ((requestId.toLong() shr 8) and 0xFFL)).toInt()
+            val target=(requestId shr 8) and 0xFF
+            return target !in setOf(0xF1,0xFE,0xFF)&&responseId==(0x18DAF100 or target)
         }
         if (requestId == 0x7DF) return responseId in 0x7E8..0x7EF
         if (requestId in 0x7E0..0x7E7) return responseId == requestId + 0x08
@@ -378,7 +455,8 @@ object CanTraceAnalyzer {
             direction = frame.direction,
             status = status,
             blockSize = frame.data[1],
-            separationTimeRaw = frame.data[2]
+            separationTimeRaw = frame.data[2],
+            busChannel = frame.busChannel
         )
     }
 
@@ -420,8 +498,8 @@ object CanTraceAnalyzer {
             0x3E -> Triple("Catalyst temperature Bank 1 Sensor 2", ((a * 256 + b) / 10.0) - 40.0, "°C")
             0x3F -> Triple("Catalyst temperature Bank 2 Sensor 2", ((a * 256 + b) / 10.0) - 40.0, "°C")
             0x42 -> Triple("Control module voltage", (a * 256 + b) / 1000.0, "V")
-            0x43 -> Triple("Absolute engine load", ((a * 256 + b) * 100.0) / 65535.0, "%")
-            0x44 -> Triple("Commanded equivalence ratio", ((a * 256 + b) * 2.0) / 65535.0, "ratio")
+            0x43 -> Triple("Absolute engine load", ((a * 256 + b) * 100.0) / 255.0, "%")
+            0x44 -> Triple("Commanded equivalence ratio", (a * 256 + b) / 32768.0, "ratio")
             0x45 -> Triple("Relative throttle position", a * 100.0 / 255.0, "%")
             0x46 -> Triple("Ambient air temperature", (a - 40).toDouble(), "°C")
             0x47 -> Triple("Absolute throttle position B", a * 100.0 / 255.0, "%")
@@ -447,7 +525,7 @@ object CanTraceAnalyzer {
             in 0x24..0x2B, in 0x34..0x3B -> 4
             else -> 1
         }
-        if (bytes.size < requiredDataBytes) return null
+        if (bytes.size != requiredDataBytes) return null
         return CanTracePidObservation(
             timestampSeconds = message.timestampSeconds,
             canId = message.canId,
@@ -456,12 +534,14 @@ object CanTraceAnalyzer {
             name = decoded.first,
             value = decoded.second,
             unit = decoded.third,
-            rawBytes = bytes.take(requiredDataBytes)
+            rawBytes = bytes.take(requiredDataBytes),
+            busChannel = message.busChannel
         )
     }
     /**
      * Decodes the standardized five-character DTC encoding in OBD-II Mode 03/07/0A
-     * positive responses. Zero pairs are padding, not reported trouble codes.
+     * positive ISO-TP CAN responses. The first data byte is the DTC count,
+     * not part of a code; padding has already been removed by ISO-TP.
      */
     private fun decodeStandardDtc(message: UdsTraceMessage): List<CanTraceDtcObservation> {
         val mode = when (message.responseService) {
@@ -470,10 +550,9 @@ object CanTraceAnalyzer {
             0x4A -> 0x0A
             else -> return emptyList()
         }
-        if (message.payload.size < 3) return emptyList()
+        if (!ObdNumberedDtcRecords.validPositive(message.payload, mode + 0x40)) return emptyList()
 
-        return message.payload.drop(1).chunked(2).mapNotNull { pair ->
-            if (pair.size != 2 || (pair[0] == 0 && pair[1] == 0)) return@mapNotNull null
+        return message.payload.drop(2).chunked(2).map { pair ->
             val first = pair[0]
             val second = pair[1]
             val system = when (first ushr 6) {
@@ -495,7 +574,8 @@ object CanTraceAnalyzer {
                 direction = message.direction,
                 service = mode,
                 code = code,
-                rawBytes = pair
+                rawBytes = pair,
+                busChannel = message.busChannel
             )
         }
     }
@@ -509,11 +589,12 @@ object CanTraceAnalyzer {
             if (line.isBlank() || line.trimStart().startsWith("//")) return@forEachIndexed
             val match = ascFrameRegex.matchEntire(line) ?: return@forEachIndexed
             val timestamp = match.groupValues[1].toDoubleOrNull()
-            val canId = parseCanId(match.groupValues[2])
-            val direction = parseDirection(match.groupValues[4])
-            val dlc = match.groupValues[5].toIntOrNull()
-            val bytes = parseHexBytes(match.groupValues[6])
-            if (timestamp == null || !timestamp.isFinite() || canId == null || dlc == null || bytes == null) {
+            val bus = match.groupValues[2].toIntOrNull()?.toString()
+            val canId = parseCanId(match.groupValues[3])
+            val direction = parseDirection(match.groupValues[5])
+            val dlc = match.groupValues[6].toIntOrNull()
+            val bytes = parseHexBytes(match.groupValues[7])
+            if (timestamp == null || !timestamp.isFinite() || bus == null || canId == null || dlc == null || bytes == null) {
                 errors += "Line ${index + 1}: invalid ASC frame header or hexadecimal data."
                 return@forEachIndexed
             }
@@ -522,7 +603,8 @@ object CanTraceAnalyzer {
                 return@forEachIndexed
             }
             frames += CanTraceFrame(index + 1, timestamp, canId, direction, bytes.take(dlc),
-                extendedId = match.groupValues[2].length > 3 || match.groupValues[3].isNotEmpty())
+                extendedId = match.groupValues[3].length > 3 || match.groupValues[4].isNotEmpty(),
+                busChannel = bus)
         }
         return ParsedFrames(frames, errors)
     }
@@ -566,6 +648,7 @@ object CanTraceAnalyzer {
         val timestampIndex = headers.indexOfFirst { it in setOf("timestamp", "time", "seconds", "time_s") }
         val canIdIndex = headers.indexOfFirst { it in setOf("can_id", "canid", "arbitration_id", "id") }
         val directionIndex = headers.indexOfFirst { it in setOf("direction", "dir", "tx_rx") }
+        val busIndex = headers.indexOfFirst { it in setOf("channel","bus","can_channel","bus_channel") }
         val dataIndex = headers.indexOfFirst { it in setOf("data", "payload", "bytes", "frame_data") }
         val dlcIndex = headers.indexOfFirst { it == "dlc" }
         val byteHeader = Regex("(?:data|byte)_?([0-9]|[1-5][0-9]|6[0-3])")
@@ -631,8 +714,17 @@ object CanTraceAnalyzer {
                 errors += "Line ${lineIndex + 1}: invalid CSV CAN frame."
                 continue
             }
+            val bus = if(busIndex<0) null else field(busIndex).let {
+                it.takeIf { value -> value.length in 1..64 && value.none(Char::isISOControl) }
+                    ?.let { value -> value.toIntOrNull()?.toString() ?: value }
+            }
+            if(busIndex>=0&&bus==null){
+                errors += "Line ${lineIndex + 1}: invalid CSV CAN bus."
+                continue
+            }
             frames += CanTraceFrame(lineIndex + 1, timestamp, canId, direction, bytes.take(dlc),
-                extendedId = field(canIdIndex).trim().removePrefix("0x").removePrefix("0X").length > 3)
+                extendedId = field(canIdIndex).trim().removePrefix("0x").removePrefix("0X").length > 3,
+                busChannel = bus)
         }
         return ParsedFrames(frames, errors)
     }
@@ -729,7 +821,8 @@ object CanTraceAnalyzer {
     private fun reassemble(frames: List<CanTraceFrame>): ReassemblyResult {
         val messages = mutableListOf<UdsTraceMessage>()
         val errors = mutableListOf<String>()
-        val pending = mutableMapOf<Triple<Int, Boolean?, CanTraceDirection>, PendingIsoTp>()
+        data class IsoTpKey(val id:Int,val extended:Boolean?,val direction:CanTraceDirection,val bus:String?)
+        val pending = mutableMapOf<IsoTpKey, PendingIsoTp>()
         var discardedIncompleteMessages = 0
 
         frames.forEach { frame ->
@@ -737,7 +830,7 @@ object CanTraceAnalyzer {
             val pci = frame.data[0]
             when (pci and 0xF0) {
                 0x00 -> {
-                    val key = Triple(frame.canId, frame.extendedId, frame.direction)
+                    val key = IsoTpKey(frame.canId, frame.extendedId, frame.direction,frame.busChannel)
                     if (pending.remove(key) != null) {
                         errors += "Line ${frame.lineNumber}: single frame interrupted an unfinished ISO-TP message."
                         discardedIncompleteMessages++
@@ -754,12 +847,12 @@ object CanTraceAnalyzer {
                     } else {
                         messages += UdsTraceMessage(
                             frame.timestampSeconds, frame.canId, frame.direction,
-                            frame.data.drop(headerLength).take(length), frame.extendedId
+                            frame.data.drop(headerLength).take(length), frame.extendedId, frame.busChannel
                         )
                     }
                 }
                 0x10 -> {
-                    val key = Triple(frame.canId, frame.extendedId, frame.direction)
+                    val key = IsoTpKey(frame.canId, frame.extendedId, frame.direction,frame.busChannel)
                     if (pending.remove(key) != null) {
                         errors += "Line ${frame.lineNumber}: replaced an unfinished ISO-TP message."
                         discardedIncompleteMessages++
@@ -795,7 +888,7 @@ object CanTraceAnalyzer {
                                 if (bytes.size >= length) {
                                     messages += UdsTraceMessage(
                                         frame.timestampSeconds, frame.canId, frame.direction, bytes.take(length),
-                                        frame.extendedId
+                                        frame.extendedId, frame.busChannel
                                     )
                                     pending.remove(key)
                                 } else {
@@ -809,7 +902,7 @@ object CanTraceAnalyzer {
                     }
                 }
                 0x20 -> {
-                    val key = Triple(frame.canId, frame.extendedId, frame.direction)
+                    val key = IsoTpKey(frame.canId, frame.extendedId, frame.direction,frame.busChannel)
                     val state = pending[key]
                     if (state == null) {
                         errors += "Line ${frame.lineNumber}: ISO-TP consecutive frame has no matching first frame."
@@ -849,7 +942,7 @@ object CanTraceAnalyzer {
                             if (state.payload.size >= state.expectedLength) {
                                 messages += UdsTraceMessage(
                                     state.timestampSeconds, state.canId, state.direction,
-                                    state.payload.take(state.expectedLength), state.extendedId
+                                    state.payload.take(state.expectedLength), state.extendedId, frame.busChannel
                                 )
                                 pending.remove(key)
                             }

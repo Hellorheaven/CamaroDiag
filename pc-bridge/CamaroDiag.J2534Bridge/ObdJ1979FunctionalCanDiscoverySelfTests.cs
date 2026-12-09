@@ -5,6 +5,7 @@ internal static class ObdJ1979FunctionalCanDiscoverySelfTests
     private sealed class FakeCan : IsoTpCanFdSession.ICanLink
     {
         internal readonly Queue<IsoTpCanFdSession.CanFrame> Incoming = new();
+        internal Action? AfterReceive;
         internal readonly List<IsoTpCanFdSession.CanFrame> Outgoing = [];
         public Task SendAsync(IsoTpCanFdSession.CanFrame frame,
             CancellationToken token)
@@ -18,7 +19,9 @@ internal static class ObdJ1979FunctionalCanDiscoverySelfTests
         {
             token.ThrowIfCancellationRequested();
             if (Incoming.Count == 0) throw new TimeoutException("No mock ECU.");
-            return Task.FromResult(Incoming.Dequeue());
+            var frame = Incoming.Dequeue();
+            AfterReceive?.Invoke();
+            return Task.FromResult(frame);
         }
         public Task WaitMinimumSeparationAsync(
             TimeSpan minimum, CancellationToken token) => Task.CompletedTask;
@@ -68,11 +71,56 @@ internal static class ObdJ1979FunctionalCanDiscoverySelfTests
             responders.Count == 2 && responders[0].ResponseId == 0x7E8 &&
             responders[1].ResponseId == 0x7E9,
             "Single request finds multiple ECUs and deduplicates traffic.");
+        var contradictory = new FakeCan();
+        contradictory.Incoming.Enqueue(sample);
+        contradictory.Incoming.Enqueue(Rx(0x7E8, 6, 0x41, 0, 0x40, 0, 0, 0, 0));
+        var rejectedConflict = false;
+        try
+        {
+            _ = ObdJ1979FunctionalCanDiscovery.DiscoverAsync(
+                contradictory, TimeSpan.FromSeconds(1), CancellationToken.None)
+                .GetAwaiter().GetResult();
+        }
+        catch (InvalidDataException) { rejectedConflict = true; }
+        Check(rejectedConflict && contradictory.Outgoing.Count == 1,
+            "Conflicting support advertisements from one ECU are not silently overwritten.");
+        var immutable = false;
+        try { ((IList<ObdJ1979FunctionalCanDiscovery.DiscoveredEcu>)responders).Clear(); }
+        catch (NotSupportedException) { immutable = true; }
+        Check(immutable && responders.Count == 2,
+            "Discovered ECU list is immutable after scan.");
         var silent = new FakeCan();
         Check(ObdJ1979FunctionalCanDiscovery.DiscoverAsync(
             silent, TimeSpan.FromSeconds(1), CancellationToken.None)
             .GetAwaiter().GetResult().Count == 0,
             "Silent bus produces no invented ECU.");
+        var delayed = new FakeCan();
+        delayed.Incoming.Enqueue(sample);
+        delayed.AfterReceive = () => System.Threading.Thread.Sleep(40);
+        var timedOut = false;
+        try
+        {
+            _ = ObdJ1979FunctionalCanDiscovery.DiscoverAsync(
+                delayed, TimeSpan.FromMilliseconds(5), CancellationToken.None)
+                .GetAwaiter().GetResult();
+        }
+        catch (TimeoutException) { timedOut = true; }
+        Check(timedOut && delayed.Outgoing.Count == 1,
+            "Reply arriving beyond functional discovery deadline is not accepted.");
+        using var cancelledOnRx = new CancellationTokenSource();
+        var interrupted = new FakeCan();
+        interrupted.Incoming.Enqueue(sample);
+        interrupted.AfterReceive = cancelledOnRx.Cancel;
+        var stoppedDuringRx = false;
+        try
+        {
+            _ = ObdJ1979FunctionalCanDiscovery.DiscoverAsync(
+                interrupted, TimeSpan.FromSeconds(1), cancelledOnRx.Token)
+                .GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) { stoppedDuringRx = true; }
+        Check(stoppedDuringRx && interrupted.Outgoing.Count == 1,
+            "Cancellation during RX suppresses the discovered ECU result.");
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var stopped = new FakeCan();

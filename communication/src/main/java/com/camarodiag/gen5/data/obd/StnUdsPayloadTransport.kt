@@ -1,5 +1,8 @@
 package com.camarodiag.gen5.data.obd
 
+import com.camarodiag.gen5.domain.model.DiagnosticWireEvidence
+import com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException
+
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.Locale
@@ -31,11 +34,34 @@ class StnUdsPayloadTransport(
         }
     }
 
-    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray = mutex.withLock {
+    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
+        exchangeInternal(payload, timeoutMs, observation = false)
+
+    override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
+        return exchangeInternal(payload, timeoutMs, observation = true)
+    }
+
+    private suspend fun exchangeInternal(payload: ByteArray, timeoutMs: Long, observation: Boolean): ByteArray = mutex.withLock {
         require(payload.isNotEmpty() && payload.size <= 4095)
-        ensureConfigured(timeoutMs)
-        val command = "STPX h:${formatId(requestCanId)}, d:${payload.toHex()}, t:${timeoutMs.coerceIn(1L, 65535L)}, r:1"
-        var response = parseResponse(sendCommand(command, timeoutMs), responseCanId)
+        val deadline = if (observation) DiagnosticReadDeadline(timeoutMs) else null
+        suspend fun commandWithinBudget(command: String, timeout: Long): String =
+            sendCommand(command, deadline?.remainingMs() ?: timeout)
+        ensureConfigured(timeoutMs, ::commandWithinBudget)
+        val remaining = deadline?.remainingMs() ?: timeoutMs
+        val command = "STPX h:${formatId(requestCanId)}, d:${payload.toHex()}, t:${remaining.coerceIn(1L, 65535L)}, r:1"
+        val output = sendCommand(command, remaining)
+        var response = try {
+            parseResponse(output, responseCanId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!observation) throw e
+            throw DiagnosticWireRejectedException(DiagnosticWireEvidence.capture("STN", output), e)
+        }
+        // The bounded mileage pass must stop on unresolved pending rather
+        // than start an additional unbounded STMA exchange. Preserve the PDU.
+        if (observation) return@withLock response
         check(isMatchingUdsService(response, payload[0])) {
             "STN received a response to a different UDS service."
         }
@@ -61,17 +87,16 @@ class StnUdsPayloadTransport(
         }
     }
 
-    private suspend fun ensureConfigured(timeoutMs: Long) {
+    private suspend fun ensureConfigured(timeoutMs: Long, command: suspend (String, Long) -> String = sendCommand) {
         if (configured) return
-        val firmware = sendCommand("STI", timeoutMs)
-        val hardware = sendCommand("STDI", timeoutMs)
+        val firmware = command("STI", timeoutMs)
+        val hardware = command("STDI", timeoutMs)
         // STPX/ISO-TP is a family feature, not an MX+-only feature.
         // Detect documented OBDLink models by complete token so e.g. an
         // "OBDLink MX+ clone" cannot be mistaken for an unrelated model.
         // These identifiers are sufficient for the diagnostic transport only;
         // an adapter string can NEVER authorize ECU erasure/programming.
-        val model = Regex("""(?i)\bOBDLink\s+(MX\+|MX|EX|CX|LX|SX)(?=\s|$)""")
-            .find(hardware)?.groupValues?.get(1)?.uppercase(Locale.ROOT)
+        val model = hardwareModel(hardware)
         require(firmware.contains("STN", true) && model != null) {
             "An identified OBDLink STN adapter is required for STPX diagnostics. Detected: $hardware / $firmware"
         }
@@ -83,19 +108,28 @@ class StnUdsPayloadTransport(
                 "GM SW-CAN cannot be selected on OBDLink $model; use supported hardware."
             }
         }
-        requireOk(sendCommand("STP $protocolNumber", timeoutMs), "select CAN protocol")
-        requireOk(sendCommand("ATH1", timeoutMs), "enable CAN headers")
-        requireOk(sendCommand("ATS1", timeoutMs), "enable separated output")
-        requireOk(sendCommand("ATD0", timeoutMs), "disable DLC output")
-        requireOk(sendCommand("STCAF 0", timeoutMs), "select normal CAN addressing")
-        requireOk(sendCommand("STCSEGR 1", timeoutMs), "enable ISO-TP receive reassembly")
-        requireOk(sendCommand("STCSEGT 1", timeoutMs), "enable ISO-TP transmit segmentation")
+        requireOk(command("STP $protocolNumber", timeoutMs), "select CAN protocol")
+        requireOk(command("ATH1", timeoutMs), "enable CAN headers")
+        requireOk(command("ATS1", timeoutMs), "enable separated output")
+        requireOk(command("ATD0", timeoutMs), "disable DLC output")
+        requireOk(command("STCAF 0", timeoutMs), "select normal CAN addressing")
+        requireOk(command("STCSEGR 1", timeoutMs), "enable ISO-TP receive reassembly")
+        requireOk(command("STCSEGT 1", timeoutMs), "enable ISO-TP transmit segmentation")
         requireOk(
-            sendCommand("STCFCPA ${formatId(requestCanId)}, ${formatId(responseCanId)}", timeoutMs),
+            command("STCFCPA ${formatId(requestCanId)}, ${formatId(responseCanId)}", timeoutMs),
             "configure ISO-TP flow-control address pair"
         )
-        requireOk(sendCommand("ATCRA ${formatId(responseCanId)}", timeoutMs), "filter ECU response CAN ID")
+        requireOk(command("ATCRA ${formatId(responseCanId)}", timeoutMs), "filter ECU response CAN ID")
         configured = true
+    }
+
+    companion object {
+        /** Only a complete STDI model/revision is accepted, never a Bluetooth name. */
+        internal fun hardwareModel(hardware: String): String? {
+            val pattern = Regex("""(?i)^OBDLink\s+(MX\+|MX|EX|CX|LX|SX)(?:\s+r[0-9]+(?:\.[0-9]+)*)?$""")
+            return hardware.lineSequence().mapNotNull { pattern.matchEntire(it.trim()) }
+                .firstOrNull()?.groupValues?.get(1)?.uppercase(Locale.ROOT)
+        }
     }
 
     private fun requireOk(response: String, operation: String) {
@@ -125,22 +159,36 @@ class StnUdsPayloadTransport(
      * fragments from command echoes, other ECUs, or adapter status lines.
      */
     private fun parseResponse(output: String, expectedCanId: Int): ByteArray {
-        require(!output.contains("NO DATA", true)) { "No UDS response from CAN ID " + formatId(expectedCanId) }
-        require(!output.contains("CAN ERROR", true) && !output.contains("BUS ERROR", true)) {
-            "STN adapter reported a CAN bus error: " + output
-        }
+        // A terminal adapter failure invalidates the entire exchange, even
+        // if earlier bytes look like a complete positive response.
+        val errors = listOf("NO DATA", "CAN ERROR", "BUS ERROR", "BUFFER FULL",
+            "STOPPED", "UNABLE TO CONNECT", "RX ERROR", "DATA ERROR", "LV RESET")
+        require(output.lineSequence().none { line ->
+            val clean = line.trim()
+            clean == "?" || errors.any { clean.contains(it, ignoreCase = true) }
+        }) { "STN adapter reported a failed diagnostic exchange." }
         val buffer = ArrayList<Byte>()
         var accepting = false
         var matched = false
-        for (line in output.replace('\r', '\n').lines()) {
+        var terminal = false
+        val headerWidth = if (protocolNumber in setOf(34, 36, 64)) 8 else 3
+        for (line in output.replace('\r', '\n').replace(">", "\n>\n").lines()) {
             val tokens = line.trim().split(Regex("\\s+")).filter(String::isNotBlank)
             if (tokens.isEmpty()) continue
+            if (tokens.size == 1 && (tokens[0] == ">" || tokens[0].equals("OK", true))) {
+                terminal = terminal || matched || tokens[0] == ">"
+                accepting = false
+                continue
+            }
+            check(!terminal) { "Unexpected STN data after terminal response." }
             val normalizedFirst = tokens.first().removePrefix("0x").removePrefix("0X")
-            val hasHeader = (normalizedFirst.length == 3 || normalizedFirst.length == 8) &&
+            val hasHeader = normalizedFirst.length == headerWidth &&
                 normalizedFirst.all { it.digitToIntOrNull(16) != null }
             if (hasHeader) {
-                val id = normalizedFirst.toLongOrNull(16)?.toInt()
-                accepting = id == expectedCanId
+                val id = normalizedFirst.toLong(16)
+                val maxId = if (headerWidth == 8) 0x1FFFFFFFL else 0x7FFL
+                check(id in 0L..maxId) { "Invalid CAN identifier in STN diagnostic response." }
+                accepting = id == expectedCanId.toLong()
                 if (!accepting) continue
                 matched = true
             } else if (!accepting) {
@@ -154,6 +202,7 @@ class StnUdsPayloadTransport(
                 token.length % 2 != 0 || token.isEmpty() ||
                     token.any { it.digitToIntOrNull(16) == null }
             }) {
+                check(!matched) { "Malformed continuation in STN diagnostic response." }
                 accepting = false
                 continue
             }

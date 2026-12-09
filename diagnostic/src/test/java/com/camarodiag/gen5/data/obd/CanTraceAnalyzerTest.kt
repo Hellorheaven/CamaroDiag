@@ -160,7 +160,7 @@ class CanTraceAnalyzerTest {
             "0.000000 1 7E0 Tx d 8 02 01 0C 00 00 00 00 00",
             "0.001000 1 7E0 Tx d 8 02 01 0D 00 00 00 00 00",
             "0.025000 1 7E8 Rx d 8 03 41 0D 54 00 00 00 00",
-            "0.030000 1 7E8 Rx d 8 03 41 0C 1A F8 00 00 00"
+            "0.030000 1 7E8 Rx d 8 04 41 0C 1A F8 00 00 00"
         ).joinToString("\n")
         val report = CanTraceAnalyzer.analyze(trace, "multiple-pids.asc")
 
@@ -226,9 +226,9 @@ class CanTraceAnalyzerTest {
     @Test
     fun decodesStoredPendingAndPermanentObdTroubleCodesAndIgnoresPadding() {
         val trace = listOf(
-            "0.000000 1 7E8 Rx d 8 05 43 01 33 40 23 00 00",
-            "0.010000 1 7E8 Rx d 8 03 47 C0 23 00 00 00 00",
-            "0.020000 1 7E8 Rx d 8 03 4A 80 45 00 00 00 00"
+            "0.000000 1 7E8 Rx d 8 06 43 02 01 33 40 23 00",
+            "0.010000 1 7E8 Rx d 8 04 47 01 C0 23 00 00 00",
+            "0.020000 1 7E8 Rx d 8 04 4A 01 80 45 00 00 00"
         ).joinToString("\n")
         val report = CanTraceAnalyzer.analyze(trace, "obd-dtc-modes.asc")
 

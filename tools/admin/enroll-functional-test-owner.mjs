@@ -6,8 +6,8 @@
  *
  * fingerprint: print indexed, secret-keyed HMAC-SHA256 fingerprints (no emails).
  * grant: require matching fingerprints, validate both real Google
- * identities BEFORE changing claims, revoke this claim from every other UID,
- * and grant the signed Firebase owner_functional_tests claim to both.
+ * identities BEFORE changing claims, and grant the unified administrator
+ * role to both. Never revoke unrelated existing administrators.
  *
  * Environment (outside source control):
  * CAMARODIAG_OWNER_GOOGLE_EMAILS  two Gmail addresses, comma-separated
@@ -24,7 +24,8 @@ import { createRequire } from 'node:module';
 const requireFromFunctions = createRequire(new URL('../../functions/package.json', import.meta.url));
 
 const REQUIRED_OWNER_COUNT = 2;
-const OWNER_CLAIM = 'owner_functional_tests';
+const ADMIN_CLAIM = 'admin_accounts';
+const LEGACY_OWNER_CLAIM = 'owner_functional_tests';
 const mode = process.argv[2];
 
 function fail(message, code = 2) {
@@ -97,28 +98,12 @@ try {
         fail('Both Google-backed Firebase accounts must exist and be verified first.', 4);
     }
 
-    const allowedUids = new Set(targetAccounts.map((user) => user.uid));
-    let nextPageToken;
-    do {
-        const page = await auth.listUsers(1000, nextPageToken);
-        for (const user of page.users) {
-            if (!allowedUids.has(user.uid) &&
-                user.customClaims?.[OWNER_CLAIM] === true) {
-                const claims = { ...user.customClaims };
-                delete claims[OWNER_CLAIM];
-                await auth.setCustomUserClaims(user.uid, claims);
-            }
-        }
-        nextPageToken = page.pageToken;
-    } while (nextPageToken);
-
     for (const account of targetAccounts) {
-        await auth.setCustomUserClaims(account.uid, {
-            ...account.customClaims,
-            [OWNER_CLAIM]: true
-        });
+        const claims = { ...(account.customClaims || {}), [ADMIN_CLAIM]: true };
+        delete claims[LEGACY_OWNER_CLAIM];
+        await auth.setCustomUserClaims(account.uid, claims);
     }
-    console.log('Owner access provisioned for exactly two verified Google accounts.');
+    console.log('Administrator access granted to the two requested verified Google accounts; other accounts unchanged.');
 } catch {
     fail('Firebase provisioning failed: verify project, admin privileges and accounts.', 5);
 }

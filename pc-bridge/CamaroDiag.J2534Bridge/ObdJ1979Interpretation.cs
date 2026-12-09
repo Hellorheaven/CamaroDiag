@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace CamaroDiag.J2534Bridge;
 
 /// <summary>
@@ -42,10 +44,8 @@ internal static class ObdJ1979Interpretation
             return new Result(
                 $"SAE J1979 Mode 06 MID=0x{request[1]:X2} " +
                 $"tests={tests.Count} " +
-                string.Join("; ", tests.Select(t =>
-                    $"TID=0x{t.TestId:X2} UASID=0x{t.UnitScalingId:X2} " +
-                    $"raw={t.Value} min={t.Minimum} max={t.Maximum}")) +
-                " (raw values; no UASID conversion or pass verdict)",
+                string.Join("; ", tests.Select(FormatMonitorTest)) +
+                " (no monitor pass verdict)",
                 true, reply.Service);
         }
 
@@ -77,17 +77,41 @@ internal static class ObdJ1979Interpretation
                 true, reply.Service);
         }
 
-        if (request.Length == 2 && request[0] == 0x09 && request[1] == 0x00)
+        // Only frame 00 has the standard diagnostic data definitions in
+        // the supported classic freeze-frame campaign. Additional frames
+        // retain their ECU-specific bytes until an applicable definition exists.
+        if (request.Length == 3 && request[0] == 2)
         {
-            var types = ObdJ1979VehicleInfo.DecodeSupported(response);
+            if (reply.Data.Length <= 2 || reply.Data[1] != request[2])
+                throw new InvalidDataException("Incorrect freeze-frame number or missing data.");
+            if(request[2]!=0)
+                return new Result($"SAE J1979 freeze-frame={request[2]} PID={request[1]:X2} "+
+                    $"RAW={Convert.ToHexString(reply.Data.AsSpan(2))} (manufacturer definition unverified)",
+                    true,reply.Service);
+        }
+
+        if (request.Length == 2 && request[0] == 9 &&
+            ObdJ1979ExtendedVehicleInfo.IsCanExtended(request[1]))
+        {
+            var extended = ObdJ1979ExtendedVehicleInfo.Can(request[1],response);
+            return new Result(ObdJ1979ExtendedVehicleInfo.Format(extended),true,reply.Service);
+        }
+
+        if (request.Length == 2 && request[0] == 0x09 &&
+            request[1] <= 0xE0 && request[1] % 0x20 == 0)
+        {
+            var page = ObdJ1979VehicleInfo.DecodeSupportedPage(request, response);
             return new Result(
-                $"SAE J1979 Mode 09 available InfoTypes=" +
-                string.Join(",", types.InfoTypes.Select(x => x.ToString("X2"))) +
-                $" next={types.HasNextPage}", true, reply.Service);
+                $"SAE J1979 Mode 09 page=0x{page.BaseInfoType:X2} available InfoTypes=" +
+                string.Join(",", page.InfoTypes.Select(x => x.ToString("X2"))) +
+                $" next={page.HasNextPage}", true, reply.Service);
         }
         if (request.Length == 2 && request[0] == 0x09 && request[1] == 0x04)
         {
             var identifiers = ObdJ1979VehicleInfo.DecodeCalibrationIds(response);
+            // A positive service echo with no identification records is not a successful identity read.
+            if (identifiers.Identifiers.Count == 0)
+                throw new InvalidDataException("Mode 09 CALID response contains no identification records.");
             return new Result(
                 $"SAE J1979 CALID count={identifiers.Identifiers.Count} values=" +
                 string.Join(",", identifiers.Identifiers), true, reply.Service);
@@ -95,6 +119,8 @@ internal static class ObdJ1979Interpretation
         if (request.Length == 2 && request[0] == 0x09 && request[1] == 0x06)
         {
             var values = ObdJ1979VehicleInfo.DecodeCvns(response);
+            if (values.HexValues.Count == 0)
+                throw new InvalidDataException("Mode 09 CVN response contains no identification records.");
             return new Result(
                 $"SAE J1979 CVN count={values.HexValues.Count} raw=" +
                 string.Join(",", values.HexValues) +
@@ -125,6 +151,43 @@ internal static class ObdJ1979Interpretation
         if (request[0] is 0x01 or 0x02 &&
             request.Length == (request[0] == 0x02 ? 3 : 2))
         {
+            if (request[0] == 1 && ObdJ1979Status.Width(request[1]) is not null)
+            {
+                var states=ObdJ1979Status.DecodeResponse(request,response)
+                    ?? throw new InvalidDataException("Invalid categorical PID record.");
+                if(ObdJ1979MultiSignal.Width(request[1]) is not null){
+                    var values=ObdJ1979MultiSignal.DecodeResponse(request,response)
+                        ?? throw new InvalidDataException("Invalid multi-signal PID record.");
+                    return new Result(ObdJ1979Status.Format(states)+"; "+ObdJ1979MultiSignal.Format(values),true,reply.Service);
+                }
+                return new Result(ObdJ1979Status.Format(states),true,reply.Service);
+            }
+            if (request[0] == 1 && ObdJ1979MultiSignal.Width(request[1]) is not null)
+            {
+                var signals=ObdJ1979MultiSignal.DecodeResponse(request,response)
+                    ?? throw new InvalidDataException("Invalid multi-signal PID record.");
+                return new Result(ObdJ1979MultiSignal.Format(signals),true,reply.Service);
+            }
+            if(ObdJ1979OperatingContext.IsTrim(request[1])){
+                var trim=ObdJ1979OperatingContext.DecodeTrim(request.ToArray(),response[(request[0]==2?3:2)..].ToArray(),null)
+                    ?? throw new InvalidDataException("Invalid fuel trim width.");
+                return new Result(string.Join("; ",trim.Signals.Select(signal=>signal.Name+"="+
+                    (signal.Number is double number?number.ToString("0.###",CultureInfo.InvariantCulture)+" %":
+                        "RAW="+signal.RawEncoded.ToString("X2",CultureInfo.InvariantCulture)))),true,reply.Service);
+            }
+            if(request[0]==1&&ObdJ1979ScalingContext.IsConfiguration(request[1])){
+                var data=response[2..];
+                if(!ObdJ1979ScalingContext.ValidConfiguration(request[1],data))
+                    throw new InvalidDataException("Invalid equipment scaling configuration.");
+                // Configurations are not live sensor measurements; retain the
+                // exact bytes for the ECU-local contextual range decoder.
+                return new Result($"PID {request[1]:X2} CONFIGURATION RAW={Convert.ToHexString(data)}",true,reply.Service);
+            }
+            if(request[0]==1&&request[1]==0x41){
+                var cycle=ObdJ1979OperatingContext.DecodeCycle(response[2..].ToArray(),null)
+                    ?? throw new InvalidDataException("Invalid monitoring-cycle record.");
+                return new Result("PID 41 RAW="+cycle.RawHex,true,reply.Service);
+            }
             var value = ObdJ1979PidValues.Decode(request, response);
             if (value is not null)
                 return new Result(ObdJ1979PidValues.Format(value),
@@ -139,6 +202,50 @@ internal static class ObdJ1979Interpretation
             $"data={Convert.ToHexString(reply.Data)} (raw, no scaling or ECU effect verified)",
             true, reply.Service);
     }
+    private static string FormatMonitorTest(ObdJ1979Mode06.Test test)
+    {
+        string encoded = $"TID=0x{test.TestId:X2} UASID=0x{test.UnitScalingId:X2} " +
+            $"raw={test.Value} min={test.Minimum} max={test.Maximum}";
+        var monitor=ObdJ1979Mode06.MonitorKey(test.MonitorId);
+        var key=ObdJ1979Mode06.TestKey2011(test.MonitorId,test.TestId,test.UnitScalingId);
+        if(monitor is not null)encoded+=$" monitor={monitor}";
+        if(ObdJ1979Mode06.MonitorKey2011(test.MonitorId) is { } modernMonitor)
+            encoded+=$" monitor_2011={modernMonitor} monitor_definition={ObdJ1979Mode06.Monitor2011Definition}";
+        var identity=ObdJ1979Mode06.TestIdentity2011(test.MonitorId,test.TestId,test.UnitScalingId);
+        if(key is not null)encoded+=$" test={key}";
+        else if(identity=="STANDARD_UNMATCHED")
+            encoded+=" test_2011=UNMATCHED";
+        encoded+=$" TEST_IDENTITY_2011={identity}";
+        var value=test.Scaled??ObdJ1979Mode06.DecodeAdditional2011(test.UnitScalingId,
+            test.Value,test.Minimum,test.Maximum);
+        if(value is not null){
+            encoded+=FormattableString.Invariant(
+                $" value={value.Value:G} min_scaled={value.Minimum:G} max_scaled={value.Maximum:G} unit={value.Unit}");
+            if(test.Scaled is null)encoded+=$" definition={value.Definition}";
+        }
+        var gm=ObdJ1979Mode06.FindGmCandidate(test.MonitorId,test.TestId,test.UnitScalingId);
+        if(gm is null){
+            if(ObdJ1979Mode06.FindGmPairWarning(test.MonitorId,test.TestId) is { } warning &&
+                ObdJ1979Mode06.FindGmNote(warning.Footnote) is { } pairNote)
+                encoded+=$" GM_PAIR_WARNING={warning.Issue} GM_REFERENCE={ObdJ1979Mode06.GmMode06Reference}"+
+                    $" GM_FOOTNOTE={warning.Footnote} GM_NOTE_SCOPE={pairNote.Scope}"+
+                    $" GM_NOTE_EFFECT={pairNote.Effect} GM_APPLICABILITY=UNVERIFIED";
+            return encoded;
+        }
+        encoded+=$" GM_CANDIDATE={gm.Key} GM_REFERENCE={ObdJ1979Mode06.GmMode06Reference}";
+        if(gm.Footnote is int footnote){
+            encoded+=$" GM_FOOTNOTE={footnote}";
+            if(ObdJ1979Mode06.FindGmNote(footnote) is { } note)
+                encoded+=$" GM_NOTE_SCOPE={note.Scope} GM_NOTE_EFFECT={note.Effect}";
+        }
+        encoded+=" GM_APPLICABILITY=UNVERIFIED";
+        if(ObdJ1979Mode06.DecodeGmReferenceScale(test.MonitorId,test.TestId,test.UnitScalingId,
+            test.Value,test.Minimum,test.Maximum) is { } scale)
+            encoded+=FormattableString.Invariant(
+                $" GM_VALUE={scale.Value:G} GM_MIN={scale.Minimum:G} GM_MAX={scale.Maximum:G} GM_UNIT={scale.Unit}");
+        return encoded;
+    }
+
     private static Result InterpretMultiplePids(ReadOnlySpan<byte> request, ObdJ1979Transaction.Reply reply)
     {
         var freeze = reply.Service == 0x02;
@@ -165,12 +272,14 @@ internal static class ObdJ1979Interpretation
             var frame = freeze ? field[1] : (byte)0;
             if (!pending.Remove((pid, frame)))
                 throw new InvalidDataException("Unexpected PID, frame number or excess duplicate.");
-            int? length = pid % 32 == 0 || (!freeze && pid == 0x01) ? 4 :
-                freeze && pid == 0x02 ? 2 : ObdJ1979PidValues.DataLength(pid);
+            int? length = pid % 32 == 0 || (!freeze && (pid is 0x01 or 0x41 or 0x4F or 0x50)) ? 4 :
+                freeze && pid == 0x02 ? 2 : freeze && frame!=0 ? null : ObdJ1979OperatingContext.IsTrim(pid)?null:ObdJ1979PidValues.DataLength(pid) ??
+                    (freeze?null:ObdJ1979MultiSignal.Width(pid) ?? ObdJ1979Status.Width(pid));
             if (length is null)
             {
                 // Without the data width there is no unambiguous next identifier.
-                records.Add($"unparsed-from-PID={pid:X2} raw={Convert.ToHexString(field)}");
+                records.Add($"unparsed-from-PID={pid:X2}"+(freeze?$" freeze-frame={frame}":"")+
+                    $" raw={Convert.ToHexString(field)}");
                 return new Result(string.Join("; ", records), true, reply.Service);
             }
             var recordLength = keySize + length.Value;

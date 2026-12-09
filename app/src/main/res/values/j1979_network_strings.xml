@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="j1979_network_title">J1979 CAN network</string>
+    <string name="j1979_network_scope">Functional PID00 discovery, then separate read-only campaigns on explicitly selected responding ECUs. Not a full vehicle topology scan.</string>
+    <string name="j1979_network_confirm">Confirm network and VIN %1$s</string>
+    <string name="j1979_network_discover">Discover responding ECUs</string>
+    <string name="j1979_network_scan">Read selected ECUs</string>
+    <string name="j1979_network_completed">Network campaign complete</string>
+    <string name="j1979_network_incomplete">Network campaign incomplete</string>
+    <string name="j1979_network_steps">Requests recorded: %1$d</string>
+    <string name="j1979_mode06_inventory_export">Export Mode 06 inventory — ECU %1$s</string>
+    <string name="j1979_mode06_inventory_consistent">Mode 06 inventory replayed: %1$d pages, %2$d MIDs.</string>
+    <string name="j1979_mode09_campaign_consistent">Mode 09 campaign: %1$d support pages, %2$d observed InfoTypes. Offline replay consistent.</string>
+    <string name="j1979_mode09_campaign_unknown">Advertised InfoTypes without a decoder: %1$s</string>
+    <string name="j1979_mode09_campaign_type">Observed InfoType (hex)</string>
+    <string name="j1979_mode09_campaign_extract">Extract selected Mode 09 evidence</string>
+    <string name="j1979_mode09_campaign_export">Export complete Mode 09 campaign — ECU %1$s</string>
+</resources>

@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import androidx.core.content.edit
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,14 +11,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.Button
@@ -38,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdScanReport
+import com.camarodiag.gen5.data.obd.ObdMode08Definition
 import com.camarodiag.gen5.data.obd.ObdValue
 import com.camarodiag.gen5.domain.model.CamaroDtcCatalog
 import com.camarodiag.gen5.domain.model.DtcCatalogRegistry
@@ -62,34 +66,64 @@ fun ObdScanScreen(
     vehicle: VehicleProfile,
     accountUid: String?,
     savedVehicleId: String?,
-    onRunScan: () -> Unit
+    onRunScan: () -> Unit,
+    onExport: ((ObdScanReport) -> Unit)? = null,
+    nativeUsbPanel: (@Composable () -> Unit)? = null,
+    onStopNativeScan: (() -> Unit)? = null
 ) {
     val unavailable = stringResource(R.string.obd_not_available)
+    val nativeSnapshot=report?.nativeUsbEvidence!=null
+    val nativeValues=remember(report?.nativeUsbEvidence) {
+        report?.nativeUsbEvidence?.let { runCatching { NativeUsbFunctionalEvidence.scanValues(org.json.JSONObject(it)) }.getOrNull() }
+    }
+    // A reference lives only in this screen/account/garage scope; no disk
+    // persistence or OBD connection required to compare retained readings.
+    var dpfReferenceReport by remember(accountUid,savedVehicleId) { mutableStateOf<ObdScanReport?>(null,referentialEqualityPolicy()) }
+    val dpfSnapshot = remember(report) { report?.let(ObdMode08Definition::comparisonSnapshot) }
+    val dpfReference = remember(dpfReferenceReport) {
+        dpfReferenceReport?.let(ObdMode08Definition::comparisonSnapshot)
+    }
+    val dpfChanges = remember(dpfReference,dpfSnapshot) {
+        if (dpfReference == null || dpfSnapshot == null) emptyMap()
+        else ObdMode08Definition.compareSnapshots(dpfReference,dpfSnapshot)
+    }
+    var showDpfArchive by remember(accountUid,savedVehicleId) { mutableStateOf(false) }
+    if(showDpfArchive) androidx.compose.runtime.key(accountUid,savedVehicleId) {
+        ObdDpfArchiveComparisonDialog(onClose={showDpfArchive=false})
+    }
+    val sensorSelectionAvailable=isConnected||nativeSnapshot
 
     val context = LocalContext.current
     val preferences = remember(context) {
         context.getSharedPreferences("obd_sensor_selection", android.content.Context.MODE_PRIVATE)
     }
-    val vehicleKey = report?.vin?.trim()?.uppercase()?.takeIf { it.length == 17 }
-    // An unknown VIN must never share a persistent selection with another vehicle.
-    // A saved garage profile provides a stable identity before the ECU VIN is read.
-    val vehicleIdentity = savedVehicleId?.takeIf(String::isNotBlank)?.let { "garage_$it" }
-        ?: vehicleKey?.let { "vin_$it" }
+    val simulatedReport = report?.adapterInfo?.get("IDENTIFICATION").orEmpty()
+        .contains("SIMULATED", ignoreCase = true)
+    val vehicleKey = report?.vin?.trim()?.uppercase(java.util.Locale.ROOT)
+        ?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) && !simulatedReport }
+    // Only the physically observed VIN identifies a persistent selection.
+    // The selected garage vehicle may differ from the connected vehicle.
+    val vehicleIdentity = vehicleKey?.takeUnless { nativeSnapshot }?.let { "vin_$it" }
     val preferenceKey = SensorSelectionScope.key(accountUid, vehicleIdentity)
     val storedPids = remember(preferenceKey, preferences) {
         preferenceKey?.let { preferences.getString(it, null)?.split(",")?.mapNotNull(String::toIntOrNull) }
     }
-    val knownPids = listOf(0x03, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0x42, 0x52)
-    val catalogPids = (knownPids + report?.supportedPids.orEmpty() + report?.liveData.orEmpty().map { it.pid }).distinct().sorted()
+    val catalogPids = report?.liveData.orEmpty().map { it.pid }.distinct().sorted()
     val sensorNames = catalogPids.associateWith { localizedObdPidName(it) }
     val measuredPids = report?.liveData.orEmpty().map { it.pid }.toSet()
-    var choosingSensors by rememberSaveable(preferenceKey) { mutableStateOf(false) }
-    var sensorQuery by rememberSaveable(preferenceKey) { mutableStateOf("") }
-    var chosenPids by rememberSaveable(preferenceKey) { mutableStateOf(storedPids.orEmpty()) }
-    var selectionApplied by rememberSaveable(preferenceKey) { mutableStateOf(storedPids != null) }
-    if (choosingSensors && report != null) {
-        var pendingPids by remember(preferenceKey, choosingSensors) {
-            mutableStateOf(if (selectionApplied) chosenPids else report.liveData.map { it.pid })
+    // When no physical VIN is known, keep the selection in this report only.
+    val transientReport = report.takeIf { preferenceKey == null }
+    var choosingSensors by remember(preferenceKey, transientReport) { mutableStateOf(false) }
+    var sensorQuery by remember(preferenceKey, transientReport) { mutableStateOf("") }
+    var chosenPids by remember(preferenceKey, transientReport) { mutableStateOf(storedPids.orEmpty()) }
+    var selectionApplied by remember(preferenceKey, transientReport) { mutableStateOf(storedPids != null) }
+    LaunchedEffect(sensorSelectionAvailable, isScanning, measuredPids) {
+        if (!sensorSelectionAvailable || isScanning || measuredPids.isEmpty()) choosingSensors = false
+    }
+    if (choosingSensors && report != null && sensorSelectionAvailable && !isScanning && measuredPids.isNotEmpty()) {
+        var pendingPids by remember(preferenceKey, choosingSensors, measuredPids) {
+            mutableStateOf((if (selectionApplied) chosenPids else report.liveData.map { it.pid })
+                .filter { it in measuredPids }.distinct())
         }
         AlertDialog(
             onDismissRequest = { choosingSensors = false },
@@ -108,19 +142,23 @@ fun ObdScanScreen(
                                 sensorNames[pid].orEmpty().contains(sensorQuery, ignoreCase = true)
                         }, key = { it }) { pid ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().clickable(enabled = pid in measuredPids) {
-                                    pendingPids = if (pid in pendingPids)
-                                        pendingPids - pid else pendingPids + pid
-                                },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = pid in measuredPids && pid in pendingPids,
+                                modifier = Modifier.fillMaxWidth().toggleable(
+                                    value = pid in pendingPids,
                                     enabled = pid in measuredPids,
-                                    onCheckedChange = { checked ->
-                                        pendingPids = if (checked) pendingPids + pid
+                                    role = Role.Checkbox,
+                                    onValueChange = { checked ->
+                                        pendingPids = if (checked) (pendingPids + pid).distinct()
                                             else pendingPids - pid
                                     }
+                                ),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // One toggle target for the entire row, including
+                                // the checkbox; no competing nested click handlers.
+                                Checkbox(
+                                    checked = pid in pendingPids,
+                                    enabled = pid in measuredPids,
+                                    onCheckedChange = null
                                 )
                                 Column {
                                     Text(sensorNames[pid] ?: stringResource(R.string.obd_pid_generic, pid))
@@ -135,7 +173,7 @@ fun ObdScanScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    chosenPids = pendingPids.distinct()
+                    chosenPids = pendingPids.filter { it in measuredPids }.distinct()
                     selectionApplied = true
                     preferenceKey?.let { key ->
                         preferences.edit { putString(key, chosenPids.joinToString(",")) }
@@ -159,10 +197,10 @@ fun ObdScanScreen(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.obd_scan_title),
                     color = CamaroAmber, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                Text(
-                    stringResource(R.string.obd_scan_description),
-                    color = TextMuted, fontSize = 12.sp
-                )
+                // Text(
+                    // stringResource(R.string.obd_scan_description),
+                    // color = TextMuted, fontSize = 12.sp
+                // )
                 Button(
                     onClick = onRunScan,
                     enabled = isConnected && !isScanning,
@@ -171,7 +209,22 @@ fun ObdScanScreen(
                     if (isScanning) CircularProgressIndicator()
                     else Text(stringResource(R.string.obd_run_full_scan))
                 }
-                if (!isConnected) Text(
+                Button(onClick={showDpfArchive=true},enabled=!isScanning,
+                    modifier=Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.obd_dpf_archive_title))
+                }
+                if (report != null && onExport != null) {
+                    Button(onClick = { onExport(report) }, enabled = !isScanning,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.obd_export_full_scan))
+                    }
+                }
+                if (isScanning && onStopNativeScan!=null) {
+                    Button(onClick=onStopNativeScan,modifier=Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.functional_native_usb_scan_stop))
+                    }
+                }
+                if (!isConnected && nativeUsbPanel==null && !nativeSnapshot) Text(
                     stringResource(R.string.obd_connect_adapter_notice),
                     color = CamaroAmber, fontSize = 12.sp
                 )
@@ -181,7 +234,11 @@ fun ObdScanScreen(
             }
         }
 
+        nativeUsbPanel?.let { panel -> item { panel() } }
         if (report != null) {
+            if(nativeSnapshot) item {
+                Text(stringResource(R.string.functional_native_usb_scan_scope),color=CamaroAmber,fontWeight=FontWeight.Bold)
+            }
             val isSimulated = report.adapterInfo["IDENTIFICATION"].orEmpty()
                 .contains("SIMULATED", ignoreCase = true)
             if (isSimulated) {
@@ -197,10 +254,98 @@ fun ObdScanScreen(
             item {
                 InfoCard(title = stringResource(R.string.obd_vehicle_ecu_identification)) {
                     InfoLine(stringResource(R.string.obd_vin), report.vin ?: unavailable)
-                    InfoLine(stringResource(R.string.obd_cal_id), report.calibrationIds.joinToString(" | ").ifBlank { unavailable })
-                    InfoLine(stringResource(R.string.obd_cvn), report.calibrationVerificationNumbers.joinToString(" | ").ifBlank { unavailable })
-                    InfoLine(stringResource(R.string.obd_ecu_name), report.ecuNames.joinToString(" | ").ifBlank { unavailable })
-                    InfoLine(stringResource(R.string.obd_supported_pids), report.supportedPids.size.toString())
+                    val identityFields = report.mode09IdentityEvidence
+                    val fieldLabels = listOf(0x02 to stringResource(R.string.obd_vin),
+                        0x0A to stringResource(R.string.obd_ecu_name),
+                        0x04 to stringResource(R.string.obd_cal_id), 0x06 to stringResource(R.string.obd_cvn))
+                    if (identityFields.isEmpty()) {
+                        InfoLine(stringResource(R.string.obd_cal_id), report.calibrationIds.joinToString(" | ").ifBlank { unavailable })
+                        InfoLine(stringResource(R.string.obd_cvn), report.calibrationVerificationNumbers.joinToString(" | ").ifBlank { unavailable })
+                        InfoLine(stringResource(R.string.obd_ecu_name), report.ecuNames.joinToString(" | ").ifBlank { unavailable })
+                    } else {
+                        Text(stringResource(R.string.obd_mode09_addressed_notice), color = TextMuted, fontSize = 11.sp)
+                        val addresses = identityFields.values.flatMap {
+                            it.recordsByResponder.keys + it.unresolvedResponders
+                        }.distinct().sorted()
+                        addresses.forEach { address ->
+                            fieldLabels.forEach { (type, label) ->
+                                identityFields[type]?.let { field ->
+                                    field.recordsByResponder[address]?.let { records ->
+                                        InfoLine("$address · $label", records.joinToString(" | "))
+                                    }
+                                    field.nonstandardEcuNamesByResponder[address]?.let { records ->
+                                        InfoLine("$address · $label · RAW", records.joinToString(" | "))
+                                    }
+                                    if (address in field.unresolvedResponders) {
+                                        Text("$label: " + stringResource(R.string.obd_mode09_addressed_partial, address),
+                                            color = CamaroAmber, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                        if (identityFields.values.any { it.headerlessValues.isNotEmpty() || it.nonstandardHeaderlessEcuNames.isNotEmpty() }) {
+                            Text(stringResource(R.string.obd_mode09_headerless_notice), color = TextMuted, fontSize = 11.sp)
+                            fieldLabels.forEach { (type, label) ->
+                                val values = identityFields[type]?.headerlessValues.orEmpty()
+                                if (values.isNotEmpty()) InfoLine(label, values.joinToString(" | "))
+                                val candidates=identityFields[type]?.nonstandardHeaderlessEcuNames.orEmpty()
+                                if(candidates.isNotEmpty()) InfoLine("$label · RAW", candidates.joinToString(" | "))
+                            }
+                        }
+                    }
+                    if (report.liveData.any { it.pid == 0x5B }) {
+                        Text(stringResource(R.string.obd_combustion_applicability_notice),
+                            color = CamaroAmber, fontSize = 11.sp)
+                    }
+                    if (report.vehicleInfoSupportComplete != null) {
+                        InfoLine(stringResource(R.string.obd_mode09_types),
+                            report.vehicleInfoSupportedTypes.sorted().joinToString(" ") { "%02X".format(it) }.ifBlank { unavailable })
+                        if (report.vehicleInfoSupportComplete == false)
+                            Text(stringResource(R.string.obd_mode09_partial), color = CamaroAmber, fontSize = 11.sp)
+                        report.vehicleInfoSupportedTypesByResponder.toSortedMap().forEach { (source, types) ->
+                            InfoLine(source, types.sorted().joinToString(" ") { "%02X".format(it) }.ifBlank { "—" })
+                        }
+                        report.vehicleInfoReads.filter { it.infoType % 32 != 0 }.forEach { read ->
+                            Text(stringResource(R.string.obd_mode09_raw, read.infoType), fontSize = 11.sp)
+                            if (read.responseComplete == false) {
+                                Text(stringResource(R.string.obd_mode09_partial), color = CamaroAmber, fontSize = 11.sp)
+                            }
+                            if (read.unresolvedResponders.isNotEmpty())
+                                Text(stringResource(R.string.obd_data_unavailable) + ": " +
+                                    read.unresolvedResponders.sorted().joinToString(", "),
+                                    color = CamaroAmber, fontSize = 11.sp)
+                            if (read.unexpectedResponders.isNotEmpty())
+                                Text(stringResource(R.string.obd_pid_attribution_incomplete) + ": " +
+                                    read.unexpectedResponders.sorted().joinToString(", "),
+                                    color = CamaroAmber, fontSize = 11.sp)
+                            Text(read.rawResponse.take(1024), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            if (read.recordsByResponder.isEmpty()) {
+                                read.extendedRecords.forEach { J1979ExtendedVehicleInfoContent(it) }
+                            } else {
+                                read.recordsByResponder.toSortedMap().forEach { (source, records) ->
+                                    Text(source, color = TextMuted, fontSize = 11.sp)
+                                    records.forEach { bytes ->
+                                        Text(bytes.joinToString(" ") { "%02X".format(it) },
+                                            fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                                    }
+                                    if (source !in read.unresolvedResponders)
+                                        com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfo
+                                            .canFromSource(read.infoType, records)?.let { J1979ExtendedVehicleInfoContent(it) }
+                                }
+                            }
+                        }
+                    }
+                    InfoLine(stringResource(R.string.obd_supported_pids),
+                        if (report.pidInventoryComplete == null || report.firstUnresolvedPid == 1)
+                            unavailable else report.supportedPids.size.toString())
+                    report.supportedPidsByResponder.toSortedMap().forEach { (address, pids) ->
+                        InfoLine(stringResource(R.string.obd_pid_count_by_ecu, address), pids.size.toString())
+                    }
+                    if (report.pidAttributionIncomplete)
+                        Text(stringResource(R.string.obd_pid_attribution_incomplete), color = CamaroAmber, fontSize = 11.sp)
+                    report.firstUnresolvedPid?.let { pid ->
+                        Text(stringResource(R.string.obd_pid_discovery_partial, pid), color = CamaroAmber, fontSize = 11.sp)
+                    }
                     InfoLine(
                         stringResource(R.string.obd_responding_can_ids),
                         report.respondingEcuAddresses.joinToString(", ").ifBlank { stringResource(R.string.obd_none_identified) }
@@ -223,7 +368,9 @@ fun ObdScanScreen(
 
             item {
                 InfoCard(title = stringResource(R.string.obd_readiness)) {
-                    Text(report.readiness ?: stringResource(R.string.obd_data_unavailable),
+                    val readiness=nativeValues?.readiness
+                    if(readiness!=null) NativeUsbReadinessContent(readiness)
+                    else Text(report.readiness ?: stringResource(R.string.obd_data_unavailable),
                         color = TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 }
             }
@@ -232,15 +379,51 @@ fun ObdScanScreen(
                 SectionTitle(stringResource(R.string.obd_returned_live_data))
             }
             item {
-                Button(onClick = { choosingSensors = true }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { choosingSensors = true }, enabled = measuredPids.isNotEmpty() && sensorSelectionAvailable && !isScanning, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.obd_choose_sensors))
                 }
             }
             if (report.liveData.isEmpty()) {
                 item { Text(stringResource(R.string.obd_no_live_data), color = TextMuted) }
             } else {
-                items(report.liveData.filter { !selectionApplied || it.pid in chosenPids }, key = { it.pid }) { value ->
+                items(report.liveData.filter { !selectionApplied || it.pid in chosenPids }, key = {
+                    "${it.responder.orEmpty()}:${it.pid}:${it.name}:${it.unit}"
+                }) { value ->
                     ObdValueCard(value)
+                }
+            }
+
+            // A successful reply from one ECU must not hide another ECU
+            // that advertised the same PID but supplied no eligible record.
+            fun missingResponders(read: com.camarodiag.gen5.data.obd.ObdMode01Read): Set<String> =
+                report.supportedPidsByResponder.filterValues { read.pid in it }.keys -
+                    read.observations.filter { it.eligibleForDecode }.mapNotNull { it.responder }.toSet()
+            val unresolvedReads = report.mode01Reads.filter { read ->
+                read.observations.isEmpty() || read.observations.any { it.decodedValueCount == 0 } ||
+                    missingResponders(read).isNotEmpty()
+            }
+            if (unresolvedReads.isNotEmpty()) {
+                item {
+                    SectionTitle(stringResource(R.string.obd_raw_pid_title))
+                    Text(stringResource(R.string.obd_raw_pid_notice), color = TextMuted, fontSize = 12.sp)
+                }
+                items(unresolvedReads, key = { "mode01-raw-${it.pid}" }) { read ->
+                    InfoCard(title = stringResource(R.string.obd_pid_generic, read.pid)) {
+                        val missing = missingResponders(read)
+                        if (missing.isNotEmpty())
+                            Text(stringResource(R.string.obd_data_unavailable) + ": " +
+                                missing.sorted().joinToString(", "), color = CamaroAmber, fontSize = 11.sp)
+                        if (read.observations.isEmpty()) {
+                            Text(stringResource(R.string.obd_raw_pid_no_value), color = CamaroAmber)
+                            Text(read.rawResponse.take(1024), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                        } else read.observations.filter { it.decodedValueCount == 0 }.forEach { observation ->
+                            observation.responder?.let { Text(stringResource(R.string.obd_value_source, it), color = TextMuted) }
+                            Text(stringResource(if (observation.eligibleForDecode) R.string.obd_raw_pid_undecoded
+                                else R.string.obd_raw_pid_unattributed), color = CamaroAmber)
+                            Text(observation.bytes.joinToString(" ") { "%02X".format(it) },
+                                fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                        }
+                    }
                 }
             }
 
@@ -248,26 +431,50 @@ fun ObdScanScreen(
                 SectionTitle(stringResource(R.string.obd_dtc_title))
             }
             val allCodes = report.confirmedDtcs + report.pendingDtcs + report.permanentDtcs
-            if (report.unavailableDtcModes.isNotEmpty()) {
+            val unknownDtcModes = report.unverifiedDtcModes
+            if (unknownDtcModes.isNotEmpty()) {
                 item {
                     Text(stringResource(R.string.obd_data_unavailable) + ": OBD " +
-                        report.unavailableDtcModes.sorted().joinToString(" / ") { mode -> "%02X".format(java.util.Locale.ROOT, mode) },
+                        unknownDtcModes.sorted().joinToString(" / ") { mode -> "%02X".format(java.util.Locale.ROOT, mode) },
                         color = CamaroAmber, fontSize = 11.sp)
                 }
             }
+            report.dtcModeReads.filter { it.recordsByResponder.isNotEmpty() ||
+                it.unresolvedResponders.isNotEmpty() || it.anonymousRecords != null }
+                .forEach { read ->
+                    item {
+                        val mode = "%02X".format(java.util.Locale.ROOT, read.mode)
+                        read.recordsByResponder.toSortedMap().forEach { (source, codes) ->
+                            InfoLine("OBD $mode — $source", codes.joinToString(", ") { it.code }
+                                .ifBlank { stringResource(R.string.obd_no_dtcs) })
+                        }
+                        read.anonymousRecords?.let { codes ->
+                            Text("OBD $mode — " + stringResource(R.string.obd_mode06_anonymous),
+                                color = TextMuted, fontSize = 11.sp)
+                            Text(codes.joinToString(", ") { it.code }
+                                .ifBlank { stringResource(R.string.obd_no_dtcs) },
+                                color = TextPrimary, fontSize = 11.sp)
+                        }
+                        if (read.unresolvedResponders.isNotEmpty())
+                            Text("OBD $mode — " + stringResource(R.string.obd_data_unavailable) +
+                                ": " + read.unresolvedResponders.sorted().joinToString(", "),
+                                color = CamaroAmber, fontSize = 11.sp)
+                    }
+                }
             if (allCodes.isEmpty()) {
-                if (report.unavailableDtcModes.isEmpty()) {
+                if (unknownDtcModes.isEmpty()) {
                     item { Text(stringResource(R.string.obd_no_dtcs), color = OkGreen) }
                 }
             } else {
-                val matchesVehicle = ObdDtcGuidancePolicy.hasMatchedEcm(
+                val matchesVehicle = !nativeSnapshot && ObdDtcGuidancePolicy.hasMatchedEcm(
                     selectedVin = vehicle.vin,
                     reportedVin = report.vin,
                     responderAddresses = report.respondingEcuAddresses,
                     simulation = isSimulated
                 )
                 items(allCodes.distinctBy { it.code to it.status }, key = { "${it.code}-${it.status}" }) { dtc ->
-                    DtcResultCard(dtc, vehicle, matchesVehicle)
+                    DtcResultCard(dtc, vehicle, matchesVehicle &&
+                        ObdDtcGuidancePolicy.hasEcmDtcEvidence(dtc,report.dtcModeReads))
                 }
             }
 
@@ -275,13 +482,83 @@ fun ObdScanScreen(
                 InfoCard(title = stringResource(R.string.obd_freeze_frame)) {
                     InfoLine(
                         stringResource(R.string.obd_trigger_dtc),
-                        report.freezeFrameDtc?.code ?: unavailable
+                        report.freezeFrameDtc?.code ?: if(nativeSnapshot&&nativeValues?.freeze?.present==false)
+                            stringResource(R.string.functional_native_usb_freeze_absent) else unavailable
                     )
+                    report.freezeFrameTriggerEvidence?.let { trigger ->
+                        val status=when(trigger.status){
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.PRESENT->R.string.obd_freeze_trigger_present
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.ABSENT->R.string.obd_freeze_trigger_absent
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.UNVERIFIED->R.string.obd_freeze_trigger_unknown
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.CONFLICTING->R.string.obd_freeze_trigger_conflict
+                        }
+                        Text(stringResource(status),fontSize=12.sp,color=TextMuted)
+                        Text(trigger.rawResponse.take(1024),fontFamily=FontFamily.Monospace,fontSize=11.sp)
+                    }
+                    report.freezeFrameResponder?.let { InfoLine(stringResource(R.string.obd_value_source, it), it) }
+                    if (report.freezeFrameSupportComplete == false)
+                        Text(stringResource(R.string.obd_freeze_partial), color = CamaroAmber, fontSize = 11.sp)
                     if (report.freezeFrame.isEmpty()) {
-                        Text(stringResource(R.string.obd_no_freeze_frame), color = TextMuted, fontSize = 12.sp)
+                        Text(stringResource(if(nativeSnapshot) when(nativeValues?.freeze?.present) {
+                            null->R.string.functional_native_usb_freeze_missing
+                            true->R.string.functional_native_usb_freeze_values_missing
+                            false->R.string.functional_native_usb_freeze_absent
+                        } else when(report.freezeFrameTriggerEvidence?.status){
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.ABSENT->R.string.obd_freeze_trigger_absent
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.PRESENT->R.string.functional_native_usb_freeze_values_missing
+                            else->R.string.obd_freeze_trigger_unknown
+                        }), color = TextMuted, fontSize = 12.sp)
                     } else {
                         report.freezeFrame.forEach { (pid, bytes) ->
                             InfoLine("PID %02X".format(pid), bytes.joinToString(" ") { "%02X".format(it) })
+                        }
+                    }
+                    if(report.freezeFrameSupportReads.isNotEmpty()){
+                        Text(stringResource(R.string.obd_freeze_support_pages),fontSize=12.sp,fontWeight=FontWeight.Bold)
+                        report.freezeFrameSupportReads.forEach { read ->
+                            InfoLine("02%02X00".format(read.pid),read.verifiedBytes?.joinToString(" ") { "%02X".format(it) }
+                                ?: unavailable)
+                            if(read.verifiedBytes==null)Text(read.rawResponse.take(1024),
+                                fontFamily=FontFamily.Monospace,fontSize=11.sp)
+                        }
+                    }
+                    report.freezeFrameReads.filter { it.verifiedBytes == null }.forEach { read ->
+                        Text(stringResource(R.string.obd_freeze_unresolved, read.pid), color = CamaroAmber, fontSize = 11.sp)
+                        Text(read.rawResponse.take(1024), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                    }
+                }
+            }
+
+            report.mode05?.let { mode ->
+                item {
+                    InfoCard(title = stringResource(R.string.obd_mode05_results)) {
+                        if (!mode.complete)
+                            Text(stringResource(R.string.obd_mode05_partial), color = CamaroAmber, fontSize = 11.sp)
+                        Text(stringResource(R.string.obd_mode05_raw_notice), color = TextMuted, fontSize = 11.sp)
+                        fun hexList(values: Set<Int>) = values.sorted()
+                            .joinToString(", ") { "%02X".format(it) }.ifBlank { "—" }
+                        mode.presenceByPid.toSortedMap().forEach { (pid, masks) ->
+                            Text(stringResource(R.string.obd_mode05_presence_layout, pid, hexList(masks)),
+                                color = TextMuted, fontSize = 11.sp)
+                        }
+                        mode.sensorInventories.forEach { sensor ->
+                            Text(stringResource(R.string.obd_mode05_sensor_inventory, sensor.sensorMask,
+                                hexList(sensor.advertisedTids), hexList(sensor.queriedTids)), fontSize = 11.sp)
+                            if (!sensor.complete)
+                                Text(stringResource(R.string.obd_mode05_sensor_missing,
+                                    hexList(sensor.unqueriedTids), hexList(sensor.unresolvedTids),
+                                    hexList(sensor.incompleteResponseTids)), color = CamaroAmber, fontSize = 11.sp)
+                            sensor.results.forEach { result ->
+                                result.decoded?.let { decoded ->
+                                    InfoLine("TID %02X".format(result.tid),
+                                        com.camarodiag.gen5.data.obd.ObdLegacyMonitorValues.format(decoded))
+                                }
+                            }
+                        }
+                        mode.reads.forEach { read ->
+                            InfoLine(read.command, read.positiveRecords.takeIf { it.isNotEmpty() }
+                                ?.joinToString("\n") { record -> record.joinToString(" ") { "%02X".format(it) } }
+                                ?: stringResource(R.string.obd_not_available))
                         }
                     }
                 }
@@ -289,8 +566,141 @@ fun ObdScanScreen(
 
             item {
                 InfoCard(title = stringResource(R.string.obd_mode06_results)) {
-                    Text(report.monitorTestRaw ?: stringResource(R.string.obd_not_available),
+                    if(nativeValues?.monitors?.isNotEmpty()==true) {
+                        Text(stringResource(R.string.functional_native_usb_monitor_encoded_scope),color=TextMuted,fontSize=11.sp)
+                        nativeValues.monitors.forEach { monitor -> NativeUsbMonitorContent(monitor) }
+                    }
+                    report.canMode06?.let { mode ->
+                        Text(stringResource(R.string.obd_mode06_inventory,mode.supportedMids.size),
+                            color = TextPrimary, fontSize = 11.sp)
+                        if (!mode.complete)
+                            Text(stringResource(R.string.obd_mode06_partial),color = CamaroAmber,fontSize = 11.sp)
+                        Text(stringResource(R.string.obd_mode06_no_verdict),color = TextMuted,fontSize = 11.sp)
+                        mode.supportedMidsByResponder.toSortedMap().forEach { (source,mids) ->
+                            InfoLine(source,mids.sorted().joinToString(" ") { "%02X".format(it) }.ifBlank { "—" })
+                        }
+                        mode.reads.forEach { read ->
+                            Text("MID %02X".format(read.mid),color = TextPrimary,fontSize = 11.sp)
+                            if (!read.queried)
+                                Text(stringResource(R.string.obd_mode06_unqueried),color = CamaroAmber,fontSize = 11.sp)
+                            else if (!read.complete)
+                                Text(stringResource(R.string.obd_mode06_partial),color = CamaroAmber,fontSize = 11.sp)
+                            if (read.unresolvedResponders.isNotEmpty())
+                                InfoLine(stringResource(R.string.obd_mode06_missing_sources),
+                                    read.unresolvedResponders.sorted().joinToString(", "))
+                            if (read.unexpectedResponders.isNotEmpty())
+                                InfoLine(stringResource(R.string.obd_mode06_unexpected_sources),
+                                    read.unexpectedResponders.sorted().joinToString(", "))
+                            read.recordsByResponder.toSortedMap().forEach { (source,records) ->
+                                Text(source,color = TextMuted,fontSize = 11.sp)
+                                records.forEach { Mode06ScanRecord(it) }
+                            }
+                            if (read.anonymousRecords.isNotEmpty()) {
+                                Text(stringResource(R.string.obd_mode06_anonymous),color = TextMuted,fontSize = 11.sp)
+                                read.anonymousRecords.forEach { Mode06ScanRecord(it) }
+                            }
+                        }
+                    } ?: report.legacyMode06?.let { mode ->
+                        Text(stringResource(R.string.obd_mode06_anonymous),color = TextMuted,fontSize = 11.sp)
+                        Text(stringResource(R.string.obd_mode06_no_verdict),color = TextMuted,fontSize = 11.sp)
+                        if (!mode.complete)
+                            Text(stringResource(R.string.obd_mode06_partial),color = CamaroAmber,fontSize = 11.sp)
+                        InfoLine("TID",mode.supportedTids.sorted().joinToString(" ") { "%02X".format(it) }
+                            .ifBlank { "—" })
+                        mode.reads.forEach { read ->
+                            Text("TID %02X".format(read.tid),color = TextPrimary,fontSize = 11.sp)
+                            if (!read.queried)
+                                Text(stringResource(R.string.obd_mode06_unqueried),color = CamaroAmber,fontSize = 11.sp)
+                            else if (!read.complete)
+                                Text(stringResource(R.string.obd_mode06_partial),color = CamaroAmber,fontSize = 11.sp)
+                            read.decoded.forEach { record ->
+                                Text(com.camarodiag.gen5.data.obd.ObdLegacyMonitorValues.format(record),
+                                    color = TextPrimary,fontFamily = FontFamily.Monospace,fontSize = 11.sp)
+                            }
+                        }
+                    } ?: Text(report.monitorTestRaw ?: stringResource(R.string.obd_not_available),
                         color = TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                }
+            }
+
+            report.mode08?.let { mode ->
+                item {
+                    InfoCard(title = stringResource(R.string.obd_mode08_inventory)) {
+                        if (!mode.complete)
+                            Text(stringResource(R.string.obd_mode08_partial), color = CamaroAmber, fontSize = 11.sp)
+                        Text(mode.supportedTests.sorted().joinToString(", ") { tid ->
+                            val key = ObdMode08Definition.documentaryKey(tid)
+                            "TID %02X".format(tid) + (key?.let { " — $it" } ?: "")
+                        }.ifBlank { stringResource(R.string.obd_not_available) }, color = TextPrimary)
+                        mode.supportedTestsByResponder.toSortedMap().forEach { (source, tests) ->
+                            Text("$source: " + tests.sorted().joinToString(", ") { "TID %02X".format(it) }
+                                .ifBlank { "—" }, color = TextMuted, fontSize = 11.sp)
+                        }
+                        ObdMode08Definition.inventoryEvents(mode).forEach { event ->
+                            val detail=when(event.status){
+                                ObdMode08Definition.TidStatus.SUPPORTED_VERIFIED -> R.string.obd_mode08_status_verified
+                                ObdMode08Definition.TidStatus.PROVISIONAL_UNVERIFIED,
+                                ObdMode08Definition.TidStatus.SPEC_INCOMPLETE -> R.string.obd_mode08_status_provisional
+                                ObdMode08Definition.TidStatus.UNSUPPORTED -> R.string.obd_mode08_status_unsupported
+                                else -> R.string.obd_mode08_status_unknown
+                            }
+                            Text(listOfNotNull(event.responder,"TID %02X".format(event.tid),
+                                stringResource(detail)).joinToString(" — "),color=TextMuted,fontSize=11.sp)
+                        }
+                        report.dpfAssessmentByResponder.forEach { (source, dpf) ->
+                            Text("DPF — $source",color = TextPrimary,fontSize = 11.sp)
+                            InfoLine("TID 02",dpf.support)
+                            InfoLine("PID 51",dpf.fuelType?.let { "%02X".format(it) } ?: "—")
+                            InfoLine("PID 8B",dpf.regeneration + " / " + dpf.regenerationType)
+                            InfoLine("PID 0D",dpf.speedKmh?.let { "$it km/h" } ?: "—")
+                            InfoLine("PID 0C",dpf.rpm?.let { "$it rpm" } ?: "—")
+                            dpf.measurements.forEach { signal ->
+                                InfoLine(signal.name, "%.3f %s".format(signal.number,signal.unit))
+                            }
+                            Text(dpf.reason,color = CamaroAmber,fontSize = 11.sp)
+                        }
+                        report.inducementAssessmentByResponder.forEach { (source,assessment) ->
+                            HorizontalDivider()
+                            Text("TID 03 — $source",color=TextPrimary,fontSize=11.sp)
+                            InfoLine("TID 03",assessment.support)
+                            assessment.states.forEach { state ->
+                                InfoLine(state.name,state.code)
+                            }
+                            assessment.measurements.forEach { signal ->
+                                InfoLine(signal.name,"%.3f %s".format(signal.number,signal.unit))
+                            }
+                            Text(assessment.reason,color=CamaroAmber,fontSize=11.sp)
+                        }
+                        if (dpfSnapshot != null || dpfReferenceReport != null) {
+                            HorizontalDivider()
+                            Text(stringResource(R.string.obd_dpf_compare_title),fontWeight=FontWeight.Bold,color=TextPrimary)
+                            Text(stringResource(R.string.obd_dpf_compare_scope),color=TextMuted,fontSize=11.sp)
+                            if (dpfReferenceReport != null) {
+                                if (report === dpfReferenceReport)
+                                    Text(stringResource(R.string.obd_dpf_compare_wait),color=TextMuted)
+                                else if (dpfChanges.isEmpty())
+                                    Text(stringResource(R.string.obd_dpf_compare_unavailable),color=CamaroAmber)
+                                else dpfChanges.forEach { (source,change) ->
+                                    Text("$source — " + stringResource(when(change) {
+                                        "OBSERVED_INACTIVE_TO_ACTIVE" -> R.string.obd_dpf_compare_started
+                                        "OBSERVED_ACTIVE_TO_INACTIVE" -> R.string.obd_dpf_compare_stopped
+                                        "NO_OBSERVED_STATE_CHANGE" -> R.string.obd_dpf_compare_same
+                                        "FUEL_TYPE_CHANGED" -> R.string.obd_dpf_compare_fuel_changed
+                                        else -> R.string.obd_dpf_compare_insufficient
+                                    }),color=TextPrimary)
+                                }
+                            }
+                            Button(onClick={ dpfReferenceReport=report }, enabled=!isScanning && dpfSnapshot!=null &&
+                                report !== dpfReferenceReport,modifier=Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.obd_dpf_compare_reference))
+                            }
+                            if (dpfReferenceReport!=null) TextButton(onClick={dpfReferenceReport=null},
+                                modifier=Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.obd_dpf_compare_clear))
+                            }
+                        }
+                        Text(stringResource(R.string.obd_mode08_no_execution), color = TextMuted, fontSize = 11.sp)
+                    }
                 }
             }
 
@@ -351,7 +761,19 @@ private fun localizedObdPidName(pid: Int): String = when (pid) {
     0x0F -> stringResource(R.string.live_pid_iat)
     0x10 -> stringResource(R.string.live_pid_maf)
     0x11 -> stringResource(R.string.live_pid_throttle)
+    0x1C -> stringResource(R.string.obd_pid_standard)
+    0x1F -> stringResource(R.string.obd_pid_runtime)
+    0x21 -> stringResource(R.string.obd_pid_mil_distance)
+    0x30 -> stringResource(R.string.obd_pid_warmups)
+    0x31 -> stringResource(R.string.obd_pid_clear_distance)
     0x42 -> stringResource(R.string.live_pid_bat)
+    0x43 -> stringResource(R.string.live_pid_abs_load)
+    0x44 -> stringResource(R.string.live_pid_eq_ratio)
+    0x46 -> stringResource(R.string.live_pid_ambient)
+    0x49 -> stringResource(R.string.live_pid_app_d)
+    0x4A -> stringResource(R.string.live_pid_app_e)
+    0xA6 -> stringResource(R.string.obd_pid_odometer)
+    0x5B -> stringResource(R.string.live_pid_hybrid_bat_life)
     0x52 -> stringResource(R.string.live_pid_ethanol)
     else -> stringResource(R.string.obd_pid_generic, pid)
 }
@@ -363,8 +785,22 @@ private fun ObdValueCard(value: ObdValue) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(stringResource(R.string.obd_pid_generic, value.pid), color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Text(localizedObdPidName(value), color = TextMuted, fontSize = 12.sp)
+                value.responder?.let { Text(stringResource(R.string.obd_value_source, it),
+                    color = TextMuted, fontSize = 11.sp) }
+                if (value.temperatureAtEncodingLimit) {
+                    Text(stringResource(R.string.obd_temperature_encoding_limit,
+                        value.raw.joinToString(" ") { "%02X".format(it) }),
+                        color = CamaroAmber, fontSize = 11.sp)
+                }
+                if (value.fuelTrimAtEncodingLimit) {
+                    Text(stringResource(R.string.obd_fuel_trim_encoding_limit,
+                        value.raw.joinToString(" ") { "%02X".format(it) }),
+                        color = CamaroAmber, fontSize = 11.sp)
+                }
             }
-            Text("${value.value} ${value.unit}", color = TextPrimary, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+            Text("${value.value} ${value.unit}",
+                color = if (value.temperatureAtEncodingLimit || value.fuelTrimAtEncodingLimit) CamaroAmber else TextPrimary,
+                fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
         }
     }
 }
@@ -451,10 +887,33 @@ private fun DtcResultCard(
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(dtc.code, color = statusColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(stringResource(R.string.obd_powertrain_ecm),
-                    color = TextMuted, fontSize = 10.sp)
+                // A generic OBD DTC has no physical module attribution here.
+                // Text(stringResource(R.string.obd_powertrain_ecm),
+                //     color = TextMuted, fontSize = 10.sp)
             }
             Text(status, color = statusColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         }
+    }
+}
+
+
+// Structured standard CAN Mode 06 evidence; a numerical comparison is not
+// a verified on-board monitor outcome. GM-specific reference matches remain candidates.
+@Composable
+private fun Mode06ScanRecord(record: com.camarodiag.gen5.data.obd.ObdCanMonitorRecords.Result) {
+    val scaled = record.scaled() ?: record.additionalScaled2011()
+    Text("TID %02X / UASID %02X".format(record.tid,record.uasid),fontSize = 11.sp)
+    Text("%04X / %04X / %04X".format(record.value,record.minimum,record.maximum),
+        fontFamily = FontFamily.Monospace,color = TextMuted,fontSize = 11.sp)
+    if (scaled != null) {
+        Text(stringResource(R.string.obd_mode06_scaled,
+            scaled.value.toString(),scaled.minimum.toString(),scaled.maximum.toString(),scaled.unit),
+            fontSize = 11.sp)
+        if (record.scaled() == null)
+            Text(com.camarodiag.gen5.data.obd.ObdCanMonitorRecords.SCALE_2011_DEFINITION,
+                color = TextMuted,fontSize = 10.sp)
+    }
+    com.camarodiag.gen5.data.obd.ObdCanMonitorRecords.gmCandidate(record.mid,record.tid,record.uasid)?.let { candidate ->
+        Text(stringResource(R.string.obd_mode06_gm_candidate,candidate.key),color = CamaroAmber,fontSize = 11.sp)
     }
 }

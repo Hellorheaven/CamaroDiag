@@ -181,13 +181,7 @@ internal sealed class BridgeServer
                         var can29 = root.TryGetProperty("can29Bit", out var canElement) && canElement.GetBoolean();
                         var protocolNumber = root.TryGetProperty("protocolNumber", out var protocolElement)
                             ? protocolElement.GetInt32() : 33;
-                        var baudRate = protocolNumber switch
-                        {
-                            33 or 34 => 500000,
-                            35 or 36 => 250000,
-                            63 or 64 => 62500,
-                            _ => throw new ArgumentOutOfRangeException(nameof(protocolNumber), "Unsupported CAN protocol preset.")
-                        };
+                        var baudRate = J2534Device.ProfileBaudRate(protocolNumber);
                         device.Open(requestId, responseId, can29, protocolNumber);
                         await writer.WriteLineAsync(JsonSerializer.Serialize(new
                         {
@@ -202,6 +196,7 @@ internal sealed class BridgeServer
                             batteryMillivolts = device.ReadBatteryMillivolts(),
                             readOnly = true, // Legacy exchange remains diagnostic only.
                             rawUdsConsoleAvailable = true, // Paired, explicit operator raw route.
+                            mileageObservationAvailable = true, // Exact read-only request shapes.
                             scopedPhysicalMemoryRead = device.IsMemoryReadEnabled,
                             // The actual Windows read allowlist is the sole authority for
                             // region identity, session and memory boundaries. Android
@@ -213,7 +208,7 @@ internal sealed class BridgeServer
                             memoryReadMaxReadBytes = device.IsMemoryReadEnabled ? _memoryReadScope?.MaxReadBytes : null,
                             memoryReadSession = device.IsMemoryReadEnabled ? _memoryReadScope?.Session : null,
                             standardObdPhysicalRead = device.IsStandardObdReadEnabled,
-                            standardObdClear = _allowStandardObdClear && device.IsStandardObdReadEnabled
+                            standardObdClear = _allowStandardObdClear && device.IsPrimaryStandardObdChannel
                         }));
                         break;
                     }
@@ -265,7 +260,7 @@ internal sealed class BridgeServer
                     }
                     case "clearStandardObdDtcs":
                     {
-                        if (!_allowStandardObdClear || !device.IsStandardObdReadEnabled ||
+                        if (!_allowStandardObdClear || !device.IsPrimaryStandardObdChannel ||
                             !HasExplicitEcuWriteConsent(root) ||
                             !root.TryGetProperty("confirmed", out var confirmation) ||
                             confirmation.ValueKind != JsonValueKind.True)
@@ -284,6 +279,27 @@ internal sealed class BridgeServer
                         var timeout = root.TryGetProperty("timeoutMs", out var timeoutElement) ? timeoutElement.GetInt32() : 3000;
                         var response = await Task.Run(() => device.Exchange(payload, timeout), cancellationToken);
                         await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, payloadHex = Convert.ToHexString(response) }));
+                        break;
+                    }
+                    case "observeMileageRead":
+                    {
+                        var payload = ParseHexPayload(root);
+                        var timeout = root.GetProperty("timeoutMs").GetInt32();
+                        try
+                        {
+                            var response = await Task.Run(() => device.ObserveMileageRead(payload, timeout), cancellationToken);
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, payloadHex = Convert.ToHexString(response) }));
+                        }
+                        catch (TimeoutException)
+                        {
+                            // A bounded observation without an ECU reply is not
+                            // a valid zero value or proof of a revoked channel.
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new
+                            {
+                                ok = false, error = "Mileage observation deadline exceeded.",
+                                sessionTerminated = false, observationTimeout = true
+                            }));
+                        }
                         break;
                     }
                     case "sendOnly":
@@ -474,6 +490,7 @@ internal sealed class BridgeServer
             "clearStandardObdDtcs" => ["token", "op", "confirmed",
                 "warningAcknowledged", "writeConfirmed"],
             "exchange" or "sendOnly" => ["token", "op", "payloadHex"],
+            "observeMileageRead" => ["token", "op", "payloadHex", "timeoutMs"],
             "exchangeRaw" or "sendRaw" => ["token", "op", "payloadHex",
                 "warningAcknowledged", "writeConfirmed"],
             _ => []

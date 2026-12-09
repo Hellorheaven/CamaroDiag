@@ -1,0 +1,173 @@
+using System.Text;
+using System.Text.Json;
+
+namespace CamaroDiag.J2534Bridge;
+
+/// <summary>Offline fixtures only. No adapter enumeration, ECU I/O or validation gate.</summary>
+internal static class ObdJ1979Mode09DataSelfTests
+{
+    internal static int Run()
+    {
+        var checks = 0;
+        void Check(bool condition, string reason)
+        {
+            checks++;
+            if (!condition) throw new InvalidOperationException("Mode 09 data: " + reason);
+        }
+        void Reject(Action action, string reason)
+        {
+            var rejected = false;
+            try { action(); }
+            catch (InvalidDataException) { rejected = true; }
+            Check(rejected, reason);
+        }
+        static string Hex(params byte[] data) => Convert.ToHexString(data);
+        static string Info(byte type, params byte[] bytes) =>
+            Hex(new byte[] {0x49, type, 1}.Concat(bytes).ToArray());
+
+        foreach(var (req,res,value) in new[]{
+            ("0910","49100102","2"),("0911","4911014754525F3030312E303032","GTR_001.002"),
+            ("0912","4912010956","2390")}){
+            var record=ObdJ1979Mode09DataCli.Decode(req,res);
+            Check(record.Values.Single()==value&&ObdJ1979Mode09DataCli.Encode(record).Length>0,"Additional offline record");
+            Reject(()=>ObdJ1979Mode09DataCli.Decode(req,res[..^2]),"Truncated additional record");
+            Reject(()=>ObdJ1979Mode09DataCli.Decode(req,res+"00"),"Overlong additional record");
+            Reject(()=>ObdJ1979Mode09DataCli.Decode(req,res[..4]+"02"+res[6..]),"Incorrect additional count");
+            Check(ObdJ1979Mode09PhysicalData.ImplementedRead(record.InfoType)&&
+                !ObdJ1979Mode09PhysicalData.Implemented(record.InfoType),"Frozen v1 campaign membership");
+        }
+        var vin = "1G1FA1RXXR0123456";
+        var vinRx = Info(2, Encoding.ASCII.GetBytes(vin));
+        var vinRecord = ObdJ1979Mode09DataCli.Decode("0902", vinRx);
+        Check(vinRecord.InfoType == 2 && vinRecord.Values.SequenceEqual([vin]) &&
+            vinRecord.ResponseHex == vinRx, "full VIN is decoded and correlated.");
+        var calid = Encoding.ASCII.GetBytes("CALID-123".PadRight(16, '\0'));
+        var calRx = Info(4, calid);
+        Check(ObdJ1979Mode09DataCli.Decode("0904", calRx).Values.Single() ==
+            "CALID-123", "calibration ID padding is trimmed safely.");
+        var cvnRx = Info(6, 0x01, 0x23, 0x45, 0x67);
+        Check(ObdJ1979Mode09DataCli.Decode("0906", cvnRx).Values.Single() ==
+            "01234567", "CVN is preserved as four raw bytes, not a signature.");
+        var ecuName = Encoding.ASCII.GetBytes("ECM1-" +
+            "Powertrain".PadRight(15, '\0'));
+        var nameRx = Info(0x0A, ecuName);
+        Check(ObdJ1979Mode09DataCli.Decode("090a", nameRx).Values.Single() ==
+            "ECM1-Powertrain", "ECU acronym and description remain distinct.");
+
+        var ids=Enumerable.Range(1,255).Select(i=>"CAL"+i.ToString("D13",
+            System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var fullCalid=Hex(new byte[]{0x49,4,255}
+            .Concat(Encoding.ASCII.GetBytes(string.Concat(ids))).ToArray());
+        var fullRecord=ObdJ1979Mode09DataCli.Decode("0904",fullCalid);
+        Check(fullCalid.Length==8166&&fullRecord.Values.SequenceEqual(ids),
+            "Full count byte and 4083-byte CALID response.");
+        Check(ObdJ1979Mode09DataCli.Encode(fullRecord).Length<64*1024,
+            "Full CALID evidence remains bounded.");
+        Reject(()=>ObdJ1979Mode09DataCli.Decode("0904",fullCalid[..^2]),
+            "Truncated full-count CALID rejected.");
+        Reject(()=>ObdJ1979Mode09DataCli.Decode("0904",fullCalid+new string('0',26)),
+            "Oversize PDU rejected.");
+        var fullCvn=Hex(new byte[]{0x49,6,255}.Concat(new byte[255*4]).ToArray());
+        Check(ObdJ1979Mode09DataCli.Decode("0906",fullCvn).Values
+            .SequenceEqual(Enumerable.Repeat("00000000",255)),
+            "255 complete zero-valued CVNs are not absent records.");
+        Reject(()=>ObdJ1979Mode09DataCli.Decode("0906","490600"),"Empty CVN rejected.");
+
+        var spark = new byte[35];
+        spark[0] = 0x49; spark[1] = 0x08; spark[2] = 16;
+        spark[4] = 10; spark[6] = 20; spark[8] = 3; spark[10] = 6;
+        var extended = ObdJ1979Mode09DataCli.Decode("0908", Hex(spark));
+        Check(extended.Values.Count == 9 &&
+            extended.Values[0] == "general_denominator=10" &&
+            extended.Values[1] == "ignition_cycles=20" &&
+            extended.Values[2] == "catalyst-bank-1=3/6" &&
+            extended.Values[3] == "catalyst-bank-2=0/0",
+            "Spark IPT counters are preserved without inferring monitor completion.");
+        var diesel = new byte[39];
+        diesel[0] = 0x49; diesel[1] = 0x0B; diesel[2] = 18;
+        var dieselReport = ObdJ1979Mode09DataCli.Decode("090B", Hex(diesel));
+        Check(dieselReport.Values.Count == 10 &&
+            dieselReport.Values[^1] == "fuel-system=0/0",
+            "Diesel IPT records preserve all eight monitor numerator/denominator pairs.");
+        var identification = new byte[] {0x49, 0x0D, 1}
+            .Concat(Enumerable.Repeat((byte)0, 2))
+            .Concat(Encoding.ASCII.GetBytes("MODULE-BUILD-01"))
+            .ToArray();
+        // 2 leading padding bytes + 15 printable bytes = 17 data bytes.
+        Check(identification.Length == 20 &&
+            ObdJ1979Mode09DataCli.Decode("090D", Hex(identification))
+                .Values.Single() == "MODULE-BUILD-01",
+            "InfoType 0D preserves padded ECU tracking identity.");
+        var vinExtended = new byte[] {0x49, 0x0F, 1}
+            .Concat(Encoding.ASCII.GetBytes("ABCDEFGHIJKLMNOPQ")).ToArray();
+        Check(ObdJ1979Mode09DataCli.Decode("090F", Hex(vinExtended))
+                .Values.Single() == "ABCDEFGHIJKLMNOPQ",
+            "InfoType 0F fixed-length tracking identification is not mistaken for VIN.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("0908", Hex(spark[..^2])),
+            "Truncated IPT pairs are invalid.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("090D", Hex(vinExtended)),
+            "An InfoType 0F record cannot satisfy a 0D request.");
+        var encoded = ObdJ1979Mode09DataCli.Encode(vinRecord);
+        using (var json = JsonDocument.Parse(encoded))
+        {
+            var root = json.RootElement;
+            Check(root.GetProperty("schema").GetString() ==
+                ObdJ1979Mode09DataCli.Schema &&
+                root.GetProperty("source").GetString() ==
+                    "OFFLINE_RAW_APPLICATION_PAYLOADS" &&
+                root.GetProperty("request_hex").GetString() == "0902" &&
+                root.GetProperty("values")[0].GetString() == vin &&
+                root.GetProperty("vin_observed").ValueKind == JsonValueKind.Null &&
+                !root.GetProperty("physical_vehicle_verified").GetBoolean() &&
+                !root.GetProperty("ecu_identity_verified").GetBoolean() &&
+                !root.GetProperty("permits_programming").GetBoolean(),
+                "portable report never fabricates ECU context or hardware provenance.");
+        }
+        Reject(() => ObdJ1979Mode09DataCli.Decode("0902", Info(4, calid)),
+            "cross-InfoType replies cannot be accepted.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("0902", vinRx[..^2]),
+            "truncated VIN is rejected.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("0902",
+            Info(2, Encoding.ASCII.GetBytes("1G1FA1RXXR01234I6"))),
+            "forbidden VIN characters are rejected.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("0904",
+            Info(4, Encoding.ASCII.GetBytes("ABC\0DEF".PadRight(16, '\0')))),
+            "embedded CALID NUL cannot be decoded as a valid label.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("0906", "49060201234567"),
+            "CVN count must equal complete record width.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("090A",
+            Info(0x0A, Encoding.ASCII.GetBytes("ECM1/" +
+                "Powertrain".PadRight(15, '\0')))),
+            "ECU acronym separator must be a hyphen.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("0900", "490080000001"),
+            "availability bitmaps cannot become Mode 09 data.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("0902", "7F0912"),
+            "negative responses never become vehicle identifiers.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("0902", "4902GG"),
+            "nonhexadecimal evidence is rejected.");
+        Reject(() => ObdJ1979Mode09DataCli.Encode(
+            vinRecord with {Values = Array.AsReadOnly(new[] {"FAKE"})}),
+            "the serialized output is rederived from original raw bytes.");
+
+        var folder = Directory.CreateTempSubdirectory("j1979-mode09-data-");
+        try
+        {
+            var output = Path.Combine(folder.FullName, "data.json");
+            Check(ObdJ1979Mode09DataCli.Run(
+                [ObdJ1979Mode09DataCli.Command, "0902", vinRx, output]) == 0 &&
+                File.ReadAllBytes(output).AsSpan(0, encoded.Length).SequenceEqual(encoded),
+                "CLI writes the verified offline report to a new file.");
+            Check(ObdJ1979Mode09DataCli.Run(
+                [ObdJ1979Mode09DataCli.Command, "0902", vinRx, output]) == 2,
+                "existing evidence files cannot be overwritten.");
+            Check(ObdJ1979Mode09DataCli.Run(
+                [ObdJ1979Mode09DataCli.Command, "0902", vinRx, output, "--tx-id"]) == 2,
+                "mixed driver flags cannot launch a hardware path.");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+        return checks;
+    }
+}

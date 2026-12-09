@@ -33,6 +33,11 @@ internal static class ObdJ1979DtcSelfTests
         Check(codes.Count == 2 &&
             codes[0].Display == "P0133" && codes[1].Display == "U0100",
             "Zero padding skipped; code order preserved.");
+        Reject<NotSupportedException>(() =>
+            ((IList<ObdJ1979Dtc.Code>)codes)[0] = ObdJ1979Dtc.Decode(0x1234),
+            "DTC observations must not be mutable through the returned interface.");
+        Check(codes[0].Display == "P0133",
+            "Rejected DTC mutation leaves the original ECU observation intact.");
         Check(ObdJ1979Dtc.DecodePairs([]).Count == 0,
             "No-DTC payload is valid.");
         Reject<InvalidDataException>(() => ObdJ1979Dtc.DecodePairs([0x01]),
@@ -45,6 +50,10 @@ internal static class ObdJ1979DtcSelfTests
             counted[0].Display == "P0133" &&
             counted[1].Display == "U0100",
             "Counted CAN DTC reply decodes exactly two faults.");
+        Reject<NotSupportedException>(() =>
+            ((IList<ObdJ1979Dtc.Code>)counted).Clear(),
+            "Counted CAN DTC observations cannot be cleared by callers.");
+        Check(counted.Count == 2, "Counted DTC snapshot remains intact.");
         Check(ObdJ1979Dtc.DecodeCanCounted([0x00]).Count == 0,
             "CAN count zero is an empty result, not an invented DTC.");
         Check(ObdJ1979Dtc.DecodeCanCounted(

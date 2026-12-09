@@ -1,0 +1,8 @@
+release: v2.0.49
+versionCode: 66
+scope: android-apk-only
+protocol-closure: pending
+python-migration: complete
+validated-sha: e081375bdd1e0d5719419f1dd3c349b66235fe05
+native-migration-run: 47392141271
+android-preflight-run: 47392141267

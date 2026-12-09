@@ -55,3 +55,56 @@ test("administration freshness rejects invalid, future and stale authentication 
   assert.equal(isRecentAuthTime(now + 1, now, 300), false);
   assert.equal(isRecentAuthTime(String(now), now, 300), false);
 });
+
+const { mayDeleteAccount } = require("./account-policy");
+test("account deletion protects caller, owner and administrators", () => {
+  assert.equal(mayDeleteAccount("actor", {uid: "other"}), true);
+  for (const target of [null, {}, {uid: "actor"}, {uid:"other",customClaims:{owner_functional_tests:true}}, {uid:"other",customClaims:{admin_accounts:true}}])
+    assert.equal(mayDeleteAccount("actor", target), false);
+  assert.equal(mayDeleteAccount("", {uid:"other"}), false);
+});
+
+test("verified current account role is independent of OBD and sign-in provider", () => {
+  const { isAccountAdministrator } = require("./account-policy");
+  for (const role of ["admin_accounts", "owner_functional_tests"]) {
+    const user = { disabled: false, emailVerified: true, customClaims: { [role]: true } };
+    assert.equal(isAccountAdministrator(user), true);
+    assert.equal(isAccountAdministrator({ ...user, disabled: true }), false);
+    assert.equal(isAccountAdministrator({ ...user, emailVerified: false }), false);
+    assert.equal(isAccountAdministrator({ ...user, customClaims: { [role]: "true" } }), false);
+  }
+  assert.equal(isAccountAdministrator({ emailVerified: true }), false);
+  assert.equal(isAccountAdministrator(null), false);
+});
+
+test("owner license and local diagnostics are independent of sign-in provider, unlike remote first install", () => {
+  const { isAccountOwner } = require("./account-policy");
+  for (const providerId of ["password", "google.com"]) {
+    const owner = { emailVerified: true, disabled: false,
+      providerData: [{ providerId }], customClaims: { owner_functional_tests: true } };
+    assert.equal(isAccountOwner(owner), true);
+    assert.equal(isAccountOwner({ ...owner, disabled: true }), false);
+    assert.equal(isAccountOwner({ ...owner, emailVerified: false }), false);
+  }
+  assert.equal(isAccountOwner({ emailVerified: true, customClaims: { admin_accounts: true } }), true);
+  assert.equal(isAccountOwner({ emailVerified: true, customClaims: { owner_functional_tests: "true" } }), false);
+});
+
+test("peer role management treats both historical role claims identically", () => {
+  const { mayEditAccount, hasAdministratorRole, updatedAdministratorClaims } = require("./account-policy");
+  assert.equal(mayEditAccount("admin", {uid:"ordinary"}), true);
+  for (const role of ["admin_accounts", "owner_functional_tests"]) {
+    const target = {uid:"peer", customClaims:{[role]:true}};
+    assert.equal(mayEditAccount("admin", target), true);
+    assert.equal(mayDeleteAccount("admin", target), false);
+    assert.equal(hasAdministratorRole(target.customClaims), true);
+    const removed = updatedAdministratorClaims({...target.customClaims, unrelated:true}, false);
+    assert.deepEqual(removed, {unrelated:true});
+    assert.equal(hasAdministratorRole(removed), false);
+  }
+  for (const target of [null, {}, {uid:"admin"}])
+    assert.equal(mayEditAccount("admin", target), false);
+  assert.deepEqual(updatedAdministratorClaims({owner_functional_tests:true,admin_accounts:true,other:7}, false), {other:7});
+  assert.deepEqual(updatedAdministratorClaims({owner_functional_tests:true,other:7}, true), {admin_accounts:true,other:7});
+  assert.equal(hasAdministratorRole({license_active:true}), false);
+});

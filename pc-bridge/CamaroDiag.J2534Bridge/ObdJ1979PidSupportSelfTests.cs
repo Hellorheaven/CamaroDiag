@@ -22,12 +22,20 @@ internal static class ObdJ1979PidSupportSelfTests
 
         var request = ObdJ1979PidSupport.BuildRequest(0x01, 0x00);
         Check(request.SequenceEqual(new byte[] {0x01, 0x00}), "Mode 01 supported page query.");
+        Reject<ArgumentException>(() =>
+            ObdJ1979PidSupport.BuildRequest(0x01, 0x00, 0x01),
+            "Core builder must reject Mode 01 freeze-frame arguments.");
         var page = ObdJ1979PidSupport.Decode(request,
             [0x41, 0x00, 0x80, 0x10, 0x00, 0x01]);
         Check(page.Mode == 1 && page.RequestedBase == 0 &&
             page.SupportedPids.SequenceEqual(new byte[] {0x01, 0x0C, 0x20}) &&
             page.HasNextPage,
             "MSB-first bit numbering and next page indicated only by PID 20.");
+        Reject<NotSupportedException>(() =>
+            ((IList<byte>)page.SupportedPids)[0] = 0x7F,
+            "Observed supported PIDs cannot be replaced by a caller.");
+        Check(page.SupportedPids.SequenceEqual(new byte[] {0x01, 0x0C, 0x20}) &&
+            page.HasNextPage, "Attempted mutation does not change support selection.");
         var noNext = ObdJ1979PidSupport.Decode(
             [0x01, 0x20], [0x41, 0x20, 0x80, 0, 0, 0]);
         Check(noNext.SupportedPids.SequenceEqual(new byte[] {0x21}) &&
@@ -85,6 +93,33 @@ internal static class ObdJ1979PidSupportSelfTests
             ObdJ1979PidSupport.Decode([0x01, 0x00],
                 [0x7F, 0x01, 0x12]),
             "Negative response cannot be mistaken for an empty page.");
+        // Every CAN inventory service obeys identical page boundaries,
+        // independent of the namespace of the advertised identifiers.
+        foreach(byte mode in new byte[]{1,2,6,8,9}){
+            for(int pageBase=0;pageBase<=0xe0;pageBase+=32){
+                byte frame=mode==2?(byte)17:(byte)0;
+                var q=ObdJ1979PidSupport.BuildRequest(mode,(byte)pageBase,frame);
+                var row=new byte[q.Length+4];
+                row[0]=(byte)(mode+0x40);row[1]=(byte)pageBase;
+                if(mode==2)row[2]=frame;
+                for(int tail=0;tail<256;tail++){
+                    row[^1]=(byte)tail;
+                    if(pageBase==0xe0&&(tail&1)!=0){
+                        Reject<InvalidDataException>(()=>ObdJ1979PidSupport.Decode(q,row),"Terminal page overflow");
+                        continue;
+                    }
+                    var decoded=ObdJ1979PidSupport.Decode(q,row);
+                    var expected=Enumerable.Range(0,8).Where(bit=>(tail&(0x80>>bit))!=0)
+                        .Select(bit=>(byte)(pageBase+25+bit));
+                    Check(decoded.Mode==mode&&decoded.RequestedBase==pageBase&&
+                        decoded.FreezeFrameNumber==(mode==2?(byte?)frame:null)&&
+                        decoded.SupportedPids.SequenceEqual(expected)&&decoded.HasNextPage==((tail&1)!=0),
+                        "Shared inventory namespace and bit numbering");
+                }
+                Reject<InvalidDataException>(()=>ObdJ1979PidSupport.Decode(q,row[..^1]),"Truncated inventory");
+                Reject<InvalidDataException>(()=>ObdJ1979PidSupport.Decode(q,[..row,0]),"Oversized inventory");
+            }
+        }
         return count;
     }
 }

@@ -22,6 +22,18 @@ internal static class ObdJ1979PidValuesSelfTests
             ObdJ1979PidValues.Decode([0x01, pid],
                 new byte[] { 0x41, pid }.Concat(values).ToArray())!;
 
+        foreach(var item in new (byte Pid,int Width)[]{
+            (0x03,2),(0x18,2),(0x26,4),(0x41,4),(0x4F,4),(0x50,4),
+            (0x51,1),(0x65,2),(0x64,5),(0x66,5),(0x88,13),(0xA3,9),(0xC6,8)})
+            for(int width=0;width<=14;width++)
+                Check(ObdJ1979PidValues.ValidFrozenWidth(item.Pid,width)==(width==item.Width),
+                    $"Frozen PID {item.Pid:X2} width {width}");
+        foreach(byte pid in new byte[]{6,7,8,9,0x55,0x56,0x57,0x58})
+            for(int width=0;width<=4;width++)
+                Check(ObdJ1979PidValues.ValidFrozenWidth(pid,width)==(width is 1 or 2),
+                    "Frozen trim width");
+        Check(ObdJ1979PidValues.ValidFrozenWidth(0xFF,1)&&
+            !ObdJ1979PidValues.ValidFrozenWidth(0xFF,0),"Unknown frozen record remains raw");
         Check(Read(0x0C, 0x2E, 0xE0).Number == 3000 &&
             Read(0x0C, 0x2E, 0xE0).Unit == "rpm", "Engine RPM scaling.");
         Check(Read(0x0D, 100).Number == 100 &&
@@ -73,6 +85,8 @@ internal static class ObdJ1979PidValuesSelfTests
             .Contains("vehicle-speed=100 km/h"),
             "Invariant unit label for calibrated signal.");
 
+        Check(ObdJ1979PidValues.Decode([2,0x0C,1],[0x42,0x0C,1,0x12,0x34,0x56]) is null,
+            "Manufacturer frame cannot reuse the standard scalar catalogue.");
         var freeze = ObdJ1979PidValues.Decode([0x02, 0x0C, 0x00],
             [0x42, 0x0C, 0x00, 0x0F, 0xA0]);
         Check(freeze is { Number: 1000, Mode: 0x02 },
@@ -168,6 +182,10 @@ internal static class ObdJ1979PidValuesSelfTests
         Check(ObdJ1979PidValues.Decode([0x01, 0x34],
             [0x41, 0x34, 0x00, 0x01, 0x00, 0x02]) is null,
             "Four-byte oxygen sensor ratio remains raw, not guessed.");
+        Check(Read(0xA6,0,0x12,0xD6,0x87).Number==123456.7 &&
+            Read(0xA6,0,0x12,0xD6,0x87).Unit=="km","Unsigned 32-bit odometer in tenths of km.");
+        Check(Read(0xA6,0xFF,0xFF,0xFF,0xFF).Number==429496729.5,"No signed overflow.");
+        Reject<InvalidDataException>(()=>Read(0xA6,0,1,2),"Odometer truncated.");
         return count;
     }
 }

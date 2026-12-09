@@ -11,7 +11,7 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getAuth } = require("firebase-admin/auth");
 const { readEntitlement, shouldAutoGrant } = require("./entitlement-policy");
-const { isSessionRevoked, isValidAuthTime, isVerifiedGoogleSession } = require("./account-policy");
+const { isSessionRevoked, isValidAuthTime, isAccountOwner } = require("./account-policy");
 
 const REGION = "europe-west1";
 // Start in monitoring mode: enable enforcement only after debug and release
@@ -30,8 +30,7 @@ async function licenseStatus(uid, { autoGrant = false, authTime = null, allowOwn
     throw new HttpsError("failed-precondition", "Adresse e-mail non vérifiée.");
 
   // Owner privileges live in Auth, never replicated in Firestore.
-  if (allowOwnerEntitlement && user.customClaims?.owner_functional_tests === true &&
-      user.providerData.some(provider => provider.providerId === "google.com"))
+  if (allowOwnerEntitlement && isAccountOwner(user))
     return { licensed: true, source: "owner", verified: true };
 
   const licenseRef = getFirestore().collection("licenses").doc(uid);
@@ -67,12 +66,13 @@ exports.getMyLicenseStatus = onCall(
   async request => {
     if (!request.auth?.uid)
       throw new HttpsError("unauthenticated", "Connexion requise.");
-    if (!isValidAuthTime(request.auth.token?.auth_time))
+    if (!isValidAuthTime(request.auth.token?.auth_time) ||
+        request.auth.token.auth_time > Math.floor(Date.now() / 1000))
       throw new HttpsError("unauthenticated", "Session invalide.");
     return licenseStatus(request.auth.uid, {
       autoGrant: true,
       authTime: request.auth.token.auth_time,
-      allowOwnerEntitlement: isVerifiedGoogleSession(request.auth.token)
+      allowOwnerEntitlement: true
     });
   }
 );
