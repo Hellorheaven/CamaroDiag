@@ -160,7 +160,7 @@ struct InducementAssessment{
         return support=="NOT_ADVERTISED"?"TID_03_NOT_ADVERTISED":"TID_03_UNVERIFIED";
     }
 };
-inline InducementAssessment assess_inducement(std::span<const DpfObservation> observations){
+inline InducementAssessment assess_inducement(std::span<const DpfObservation> observations,bool legacy=false){
     using Bytes=std::span<const std::uint8_t>;
     const auto read=[&](unsigned mode,unsigned pid,unsigned width)->Bytes{
         const DpfObservation* selected=nullptr;
@@ -174,8 +174,21 @@ inline InducementAssessment assess_inducement(std::span<const DpfObservation> ob
         return selected->response;
     };
     InducementAssessment result{};
-    const auto bitmap=read(8,0,4);
-    if(!bitmap.empty())result.support=(bitmap[2]&0x20)?"ADVERTISED":"NOT_ADVERTISED";
+    Bytes bitmap;
+    if(legacy){
+        constexpr std::uint8_t request[]{8,0,0,0,0,0,0};
+        const DpfObservation* selected=nullptr;
+        bool duplicate=false;
+        for(const auto& row:observations){
+            if(!std::equal(row.request.begin(),row.request.end(),std::begin(request),std::end(request)))continue;
+            if(selected){duplicate=true;break;}
+            selected=&row;
+        }
+        if(!duplicate&&selected&&selected->accepted&&selected->response.size()==7&&
+            selected->response[0]==0x48&&selected->response[1]==0&&selected->response[2]==0)
+            bitmap=selected->response;
+    }else bitmap=read(8,0,4);
+    if(!bitmap.empty())result.support=(bitmap[legacy?3:2]&0x20)?"ADVERTISED":"NOT_ADVERTISED";
     for(const std::uint8_t pid:{0x85,0x88,0x94,0xc6,0xc8}){
         const std::uint8_t request[]={1,pid};
         if(const auto width=status_width(pid)){
