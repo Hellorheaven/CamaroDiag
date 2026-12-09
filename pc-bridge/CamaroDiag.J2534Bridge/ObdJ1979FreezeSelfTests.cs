@@ -115,6 +115,25 @@ internal static class ObdJ1979FreezeSelfTests
                 late.Steps.Single().ResponseHex==Convert.ToHexString(VinReply()),
                 "VIN received at or after individual deadline retained as evidence only");
         }
+        long impossibleTick=100;
+        var impossible=ObdJ1979FreezeCampaign.Run(plan,(_,_)=>{
+            impossibleTick+=3600001L;
+            return VinReply();
+        },()=>{},monotonicMs:()=>impossibleTick);
+        Assert(!impossible.Completed&&impossible.StopReason=="CLOCK_REGRESSED"&&
+            impossible.Steps.Single().ResponseHex is null&&impossible.DurationMs is >=0 and <=3600000&&
+            impossible.Steps.Single().DurationMs<=impossible.DurationMs,
+            "impossible clock jump cannot create unbounded freeze evidence");
+        long beforeDispatch=100;
+        int forbiddenSends=0;
+        var rollback=ObdJ1979FreezeCampaign.Run(plan,(_,_)=>{
+            forbiddenSends++;return VinReply();
+        },()=>{},monotonicMs:()=>beforeDispatch,requestTimeout:_=>{
+            beforeDispatch=99;return 2500;
+        });
+        Assert(forbiddenSends==0&&rollback.StopReason=="CLOCK_REGRESSED"&&
+            !rollback.Steps.Single().TransmissionAttempted,
+            "clock rollback before dispatch never transmits");
         long timelyTick=100;
         var timely=ObdJ1979FreezeCampaign.Run(plan,(request,timeout)=>{
             timelyTick+=timeout-1;
