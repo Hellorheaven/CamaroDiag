@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Ordre canonique et publication par chantier — décision propriétaire du 09/12/2026
+
+- #108 est la feuille de route prioritaire : SAE J1979 classique → v2.1.1 ; FlexFuel → v2.1.2 ; GMLAN → v2.1.3 ; ensuite reliquats protocolaires PR95/117 avant les évolutions secondaires. Seules les dépendances indispensables et anomalies de sécurité bloquantes peuvent interrompre cet ordre. Les travaux Android #120/#121 non bloquants sont reportés.
+- À chaque clôture logicielle validée, fusionner dans main et publier la release complète suivante, contrôler les neuf assets et commencer le lot suivant. Autorisation propriétaire donnée pour ces jalons uniquement ; aucune release intermédiaire. Les validations physiques restent distinctes.
+- Travailler en lots de plusieurs modifications utiles, avec tests écrits pendant le développement et une campagne groupée à la fin du chantier. Aucun workflow sur commit ordinaire, aucune campagne de suivi artificielle. Les demandes de purge Actions sont une maintenance distincte.
+- Cette section prévaut sur les anciennes séquences et autorisations de publication incompatibles conservées plus bas.
+
 ## Décisions propriétaire du 09/12/2026 — après 2.1.0
 
 - La PR #117 est fusionnée sur main au SHA 0916c922aa193a7f848eb0fa06de4b37946c749f ; la release v2.1.0 (versionCode 67) est publiée, workflow 48336289991 réussi. La seule PR active est #122 sur chore/unified-ci. Les anciennes mentions #117, V48/V49 et les autorisations de publication correspondantes sont historiques. Vérifier l'état réel du dépôt avant toute reprise.
