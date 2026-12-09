@@ -40,6 +40,11 @@ internal object CanTraceMode08Replay {
      */
     fun inspect(messages:List<UdsTraceMessage>):List<CanTraceMode08Observation>{
         val pending=linkedMapOf<Channel,Pending>()
+        // An abandoned Mode 08 exchange can still produce a late NRC with
+        // no TID. Without a trusted session boundary, do not restore unique
+        // attribution merely because a later reply was seen.
+        val ambiguousChannels=mutableSetOf<Channel>()
+        val ambiguousBroadcasts=mutableSetOf<Pair<Boolean,String?>>()
         val rows=mutableListOf<CanTraceMode08Observation>()
         fun emit(p:Pending,response:UdsTraceMessage?,correlated:Boolean,reason:String?=null){
             if (!p.target) return // Other Mode 08 requests affect correlation only.
@@ -59,17 +64,24 @@ internal object CanTraceMode08Replay {
                 if(broadcast){
                     val affected=pending.keys.filter { it.extended==message.extendedId&&it.bus==message.busChannel }
                     for(key in affected)pending.remove(key)?.let {
+                        ambiguousChannels.add(key)
                         emit(it,null,false,"SUPERSEDED_BY_BROADCAST")
                     }
+                    if(message.payload.firstOrNull()==8)
+                        ambiguousBroadcasts.add(requireNotNull(message.extendedId) to message.busChannel)
                     continue
                 }
                 val key=channel(message)?:continue
                 val old=pending.remove(key)
-                old?.let { emit(it,null,false,"SUPERSEDED_BY_REQUEST") }
+                old?.let {
+                    ambiguousChannels.add(key)
+                    emit(it,null,false,"SUPERSEDED_BY_REQUEST")
+                }
                 val bytes=message.payload
                 if(bytes.size in 2..4095&&bytes.all { it in 0..255 }&&
                     bytes[0]==8)
-                    pending[key]=Pending(message,message.timestampSeconds,old!=null)
+                    pending[key]=Pending(message,message.timestampSeconds,
+                        key in ambiguousChannels || (key.extended to key.bus) in ambiguousBroadcasts)
             }else if(message.direction==CanTraceDirection.RX){
                 val extended=message.extendedId?:continue
                 val key=Channel(message.canId,extended,message.busChannel)
@@ -87,6 +99,7 @@ internal object CanTraceMode08Replay {
                 // that request without creating a TID 02/03 observation.
                 if(p.ambiguous||!ordered||(!negative&&!positive)){
                     emit(p,message,false,"UNCORRELATED_RESPONSE")
+                    ambiguousChannels.add(key)
                     pending.remove(key)
                     continue
                 }
