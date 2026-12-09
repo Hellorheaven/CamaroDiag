@@ -346,9 +346,9 @@ object ObdMode08Definition {
     }
 
     /** J1979-DA OCT2011 B115: audit an independently correlated pair of
-     * complete 01 88 replies within one block or across a single rotation. Distance
+     * complete 01 88 replies with retained historical overlap. Distance
      * must be independently verified at the PID's whole-km resolution.
-     * Multiple rotations, reprogramming and unknown chronology are not assessed.
+     * Four or more rotations, reprogramming and unknown chronology are not assessed.
      * A consistent history never proves a TID 03 command or repair succeeded.
      */
     fun auditScrHistory(before:List<Int>,after:List<Int>,
@@ -400,6 +400,22 @@ object ObdMode08Definition {
             before[4]!=after[4]||before.subList(9,15)!=after.subList(9,15))
             return "OLDER_HISTORY_CHANGED"
         return "CONSISTENT_WITHIN_BLOCK"
+    }
+
+    /** Conditional offline review of two supplied application PDUs.
+     * The caller declares the same ECU, chronology and distance; this
+     * function does not authenticate any of those assertions. */
+    data class ScrHistoryReview(val outcome:String,val declaredDistanceKm:Int,
+        val conditionalOnly:Boolean=true,val contextVerified:Boolean=false,
+        val reinitializationVerified:Boolean=false)
+
+    fun reviewScrHistoryHex(before:String,after:String,distanceKm:Int):ScrHistoryReview {
+        require(distanceKm>=0)
+        fun bytes(hex:String):List<Int> {
+            require(hex.length==30&&hex.all { it in "0123456789ABCDEF" })
+            return hex.chunked(2).map { it.toInt(16) }
+        }
+        return ScrHistoryReview(auditScrHistory(bytes(before),bytes(after),true,distanceKm),distanceKm)
     }
 
     private val inducementEvidencePids = setOf(0x85,0x88,0x94,0xC6,0xC8)
