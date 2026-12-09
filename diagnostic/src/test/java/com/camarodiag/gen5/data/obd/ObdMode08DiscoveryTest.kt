@@ -252,6 +252,17 @@ class ObdMode08DiscoveryTest {
         val thermal=row(0x7C,1,0x01,0xF4,0,0,0,0,0,0)
         val egt=row(0x98,1,0x01,0xF4,0,0,0,0,0,0)
         val stats=row(0x8B,0x70,0,255,1,44,0,100)
+        val particles=row(0x86,3,0,80,0,160)
+        val counters=row(0xC6,0x0E,0,0,5,0,6,0,7)
+        val extra=d.assessDpf(listOf(particles,counters))
+        val extraValues=extra.measurements.associateBy { it.name }
+        assertEquals(5,extraValues.size)
+        assertEquals(1.0,extraValues.getValue("pm-mass-concentration-bank-1-sensor-1").number,0.0)
+        assertEquals(2.0,extraValues.getValue("pm-mass-concentration-bank-2-sensor-1").number,0.0)
+        assertEquals(5.0,extraValues.getValue("dpf-removal-blocked-engine-hours").number,0.0)
+        assertEquals(7.0,extraValues.getValue("particulate-control-monitoring-fault-engine-hours").number,0.0)
+        assertTrue(d.assessDpf(listOf(particles,particles,counters.copy(accepted=false))).measurements.isEmpty())
+        assertFalse(extra.activationAuthorized)
         val assessment=d.assessDpf(listOf(pressure,thermal,egt,stats))
         val values=assessment.measurements.associateBy { it.name }
         assertEquals(6,values.size)
