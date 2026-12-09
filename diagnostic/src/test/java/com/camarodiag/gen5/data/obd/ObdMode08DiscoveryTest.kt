@@ -306,6 +306,24 @@ class ObdMode08DiscoveryTest {
         assertTrue(d.assessDpf(listOf(row(0x7A,0x80,0,0,0,0,0,0))).measurements.isEmpty())
     }
 
+    @Test fun scrHistoryOfflineReviewDoesNotCertifyDeclaredContext() {
+        val d=ObdMode08Definition
+        val before="4188812143000A270E0014001E0028"
+        val after="418800303200000000000C0014001E"
+        val review=d.reviewScrHistoryHex(before,after,2)
+        assertEquals("CONSISTENT_SINGLE_ROTATION",review.outcome)
+        assertEquals(2,review.declaredDistanceKm)
+        assertTrue(review.conditionalOnly)
+        assertFalse(review.contextVerified)
+        assertFalse(review.reinitializationVerified)
+        assertEquals("DISTANCE_COUNTER_MISMATCH",d.reviewScrHistoryHex(before,after,3).outcome)
+        assertEquals("INVALID_HISTORY_RECORD",d.reviewScrHistoryHex("42"+before.drop(2),after,2).outcome)
+        for(bad in listOf(before.dropLast(1),before.lowercase(),before.replaceFirst("A","G")+"00")){
+            assertTrue(runCatching { d.reviewScrHistoryHex(bad,after,2) }.isFailure)
+        }
+        assertTrue(runCatching { d.reviewScrHistoryHex(before,after,-1) }.isFailure)
+    }
+
     @Test fun scrHistoryAuditDistinguishesCounterLossFromUnverifiedRotation() {
         val before=listOf(0x41,0x88,0x81,0x21,0x43,0,10,0,100,0,20,0,30,0,40)
         val after=before.toMutableList().also { it[2]=0;it[6]=11;it[8]=102 }
