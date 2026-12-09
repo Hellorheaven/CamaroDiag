@@ -120,6 +120,31 @@ int main(){
         e.battery_volts=12.5;e.rpm=800;e.egt1_c=120;e.egt2_c=130;e.ect1_c=90;
         e.pedals_released=true;e.parked_with_brake=true;e.fuel_percent=50;
         e.service_procedure_indicated=true;e.workshop_safety_verified=true;e.fluid_levels_verified=true;
+
+        G::CompletionSample before{"1G1FA1RXXR0123456","ECU-A","CAL-A",100,5};
+        auto after=before;after.captured_at_ms=200;after.completed_regenerations=6;
+        G::CompletionEvidence completion{before,after,true,true,true};
+        const auto completed=G::assess_completion(completion);
+        assert(completed.documentary_checks_satisfied()&&!completed.physical_completion_verified()&&
+               !completed.mode08_binding_verified());
+        for(unsigned variant=0;variant<8;++variant){
+            auto bad=completion;
+            std::string_view expected;
+            switch(variant){
+                case 0:bad.after->completed_regenerations=5;expected="UNCHANGED";break;
+                case 1:bad.after->completed_regenerations=4;expected="COUNTER_DECREASED";break;
+                case 2:bad.after->completed_regenerations=7;expected="UNEXPECTED_INCREMENT";break;
+                case 3:bad.after->completed_regenerations.reset();expected="UNVERIFIED";break;
+                case 4:bad.after->calibration_id="CAL-B";expected="SCOPE_MISMATCH";break;
+                case 5:bad.after->ecu_identity="ECU-B";expected="SCOPE_MISMATCH";break;
+                case 6:bad.after->vin="2G1FA1RXXR0123456";expected="SCOPE_MISMATCH";break;
+                case 7:bad.after->captured_at_ms=100;expected="ORDER_UNVERIFIED";break;
+            }
+            const auto checked=G::assess_completion(bad);
+            assert(checked.counter_state==expected&&!checked.documentary_checks_satisfied());
+        }
+        completion.p2002_verification_passed.reset();
+        assert(!G::assess_completion(completion).documentary_checks_satisfied());
         const auto ready=G::assess(e);
         assert(ready.all_checks_satisfied()&&!ready.mode08_binding_verified()&&!ready.activation_authorized());
         for(unsigned variant=0;variant<9;++variant){
