@@ -1,5 +1,11 @@
 # Règles durables de développement — CamaroDiag
 
+## Décisions propriétaire du 09/12/2026 — après 2.1.0
+
+- La PR #117 est fusionnée sur main au SHA 0916c922aa193a7f848eb0fa06de4b37946c749f ; la release v2.1.0 (versionCode 67) est publiée, workflow 48336289991 réussi. La seule PR active est #122 sur chore/unified-ci. Les anciennes mentions #117, V48/V49 et les autorisations de publication correspondantes sont historiques. Vérifier l'état réel du dépôt avant toute reprise.
+- Reprendre la clôture fonctionnelle J1979, y compris les TID Mode 08 02/03 : la dérogation provisoire du 08/12 valait pour la 2.1.0, pas pour la suite. Rendre les opérations fonctionnelles sur véhicules compatibles après établissement du contrat normatif, des préconditions et de la recette ; ne pas expérimenter sur véhicule ni inventer d'adressage, de paramètres ou de profil. TID 03 est une procédure après réparation, jamais une suppression durable de la protection antipollution. Garder les confirmations, l'absence de retry après TX et les preuves brutes. Édition juillet 2026 exclue. Voir docs/J1979_CLOSURE_2_1.md.
+- Corriger les reliquats Android prioritaires (#120/#121 et le bandeau de simulation sous la barre d'état), puis GMLAN avant finalisation J2534. Préserver les engagements hérités et l'appellation utilisateur CamaroDiag Connecteur. Une seule PR, deux branches maximum, tests regroupés à la clôture. Aucune nouvelle fusion, release ou modification Firebase implicite.
+
 ## Décision propriétaire du 06/12/2026 — mise à jour ESP32 et ergonomie commune
 
 - La mise à jour ordinaire du connecteur doit présenter un seul bouton : téléchargement automatique du binaire officiel GitHub, récupération et contrôle SHA-256, déploiement USB-C puis contrôle de la mémoire écrite. Aucun choix manuel de fichiers ni variante ASCII dans ce parcours graphique sur Android, Windows ou Linux. Garder les confirmations d'isolation, la compatibilité matérielle, l'exclusion des opérations de diagnostic concurrentes et le premier flash propriétaire distinct. Les commandes de maintenance explicites restent compatibles ; proposer également `--official` sur les deux ponts.
