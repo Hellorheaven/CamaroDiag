@@ -637,4 +637,25 @@ class ObdMode08DiscoveryTest {
         assertFalse(wrong.complete)
         assertTrue(wrong.supportedTests.isEmpty())
     }
+
+    @Test fun ambiguousFirstPageCannotEstablishDpfOrInducementSupport() {
+        val d = ObdMode08Definition
+        val bytes = listOf(0x48,0,0x60,0,0,0)
+        val page = ObdMode08Page(0,"0800","480060000000",listOf(bytes),
+            mapOf("7E8" to bytes))
+        val inventory = ObdMode08Inventory(setOf(2,3),true,listOf(page),
+            "7E8",mapOf("7E8" to setOf(2,3)))
+        fun check(candidate:ObdMode08Inventory, expected:String) {
+            val dpf = d.projectDpfByResponder(candidate,emptyList(),emptyMap(),"7E8").getValue("7E8")
+            val inducement = d.projectInducementByResponder(candidate,emptyList(),emptyMap(),"7E8").getValue("7E8")
+            assertEquals(expected,dpf.support)
+            assertEquals(expected,inducement.support)
+            assertFalse(dpf.activationAuthorized)
+            assertFalse(inducement.activationAuthorized)
+        }
+        check(inventory,"ADVERTISED")
+        check(inventory.copy(pages=listOf(page,page)),"UNVERIFIED")
+        check(inventory.copy(pages=listOf(page,page.copy(command="0820"))),"UNVERIFIED")
+        check(inventory.copy(pages=listOf(page,page.copy(command="08000000000000"))),"UNVERIFIED")
+    }
 }
