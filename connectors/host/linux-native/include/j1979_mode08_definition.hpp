@@ -122,7 +122,7 @@ inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,boo
             !std::equal(prefix.begin(),prefix.end(),selected->response.begin()))return {};
         return selected->response;
     };
-    DpfAssessment result;
+    DpfAssessment result{};
     const auto bitmap=legacy?read({8,0,0,0,0,0,0},{0x48,0,0},7):read({8,0},{0x48,0},6);
     if(!bitmap.empty())result.support=(bitmap[legacy?3:2]&0x40)?"ADVERTISED":"NOT_ADVERTISED";
     const auto fuel=read({1,0x51},{0x41,0x51},3);
@@ -173,7 +173,7 @@ inline InducementAssessment assess_inducement(std::span<const DpfObservation> ob
             selected->response[0]!=mode+0x40||selected->response[1]!=pid)return {};
         return selected->response;
     };
-    InducementAssessment result;
+    InducementAssessment result{};
     const auto bitmap=read(8,0,4);
     if(!bitmap.empty())result.support=(bitmap[2]&0x20)?"ADVERTISED":"NOT_ADVERTISED";
     for(const std::uint8_t pid:{0x94,0xc6,0xc8}){
