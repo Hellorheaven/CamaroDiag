@@ -151,6 +151,10 @@ internal static class ObdJ1979AndroidDpfArchive
         var wanted=pids.Ids.Where(x=>ObdJ1979Mode08Definition.IsDpfEvidencePid((byte)x)).ToArray();
         Require(relevant.Select(x=>x.GetProperty("pid").GetInt32()).Order().SequenceEqual(wanted),
             "Missing, duplicate or unadvertised Android DPF read.");
+        var rawDpfPids=log.Where(x=>x.Request.Length==4&&x.Request.StartsWith("01")&&
+            ObdJ1979Mode08Definition.IsDpfEvidencePid(Convert.ToByte(x.Request[2..],16)))
+            .Select(x=>Convert.ToInt32(x.Request[2..],16)).Order().ToArray();
+        Require(rawDpfPids.SequenceEqual(wanted),"Raw Android DPF log contains missing or additional evidence.");
         foreach(var row in relevant){
             byte pid=row.GetProperty("pid").GetByte();string q=$"01{pid:X2}";
             byte[] p=Unique(q);
