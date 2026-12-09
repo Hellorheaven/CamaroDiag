@@ -139,7 +139,7 @@ internal static class ObdJ1979Mode08Definition
         return new(support,fuel,regeneration,type,speed,rpm is null?null:(rpm[2]*256+rpm[3])/4.0,
             measurements.AsReadOnly());
     }
-    internal static bool IsInducementEvidencePid(byte pid)=>pid is 0x88 or 0x94 or 0xC6 or 0xC8;
+    internal static bool IsInducementEvidencePid(byte pid)=>pid is 0x85 or 0x88 or 0x94 or 0xC6 or 0xC8;
     internal sealed record InducementAssessment(string Support,
         IReadOnlyList<ObdJ1979Status.StatusValue> States,
         IReadOnlyList<ObdJ1979MultiSignal.Signal> Measurements)
@@ -162,7 +162,7 @@ internal static class ObdJ1979Mode08Definition
         string support=bitmap is null?"UNVERIFIED":(bitmap[2]&0x20)!=0?"ADVERTISED":"NOT_ADVERTISED";
         var states=new List<ObdJ1979Status.StatusValue>();
         var measurements=new List<ObdJ1979MultiSignal.Signal>();
-        foreach(byte pid in new byte[]{0x88,0x94,0xC6,0xC8}){
+        foreach(byte pid in new byte[]{0x85,0x88,0x94,0xC6,0xC8}){
             if(ObdJ1979Status.Width(pid) is int sw&&Read(1,pid,sw) is { } sr&&
                 ObdJ1979Status.DecodeResponse([1,pid],sr) is { } decodedStates)
                 states.AddRange(decodedStates);
