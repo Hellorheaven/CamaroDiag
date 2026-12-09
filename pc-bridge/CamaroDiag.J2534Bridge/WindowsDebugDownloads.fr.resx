@@ -18,18 +18,18 @@ Création : {1}
 Expiration : {2}</value></data>
   <data name="Error" xml:space="preserve"><value>Impossible de récupérer ou ouvrir l’archive Windows Debug.</value></data>
   <data name="Unavailable" xml:space="preserve"><value>Reconnectez-vous ou actualisez les versions.</value></data>
-  <data name="RomTitle" xml:space="preserve"><value>ESP32-S3 première installation — inspection ROM</value></data>
+  <data name="RomTitle" xml:space="preserve"><value>CamaroDiag Connecteur — première installation — inspection ROM</value></data>
   <data name="RomRefresh" xml:space="preserve"><value>Actualiser les ports USB natifs</value></data>
   <data name="RomIsolated" xml:space="preserve"><value>Je confirme que la carte est débranchée de tout câblage et de toute alimentation du véhicule.</value></data>
   <data name="RomProbe" xml:space="preserve"><value>Lire l’identité ROM (aucun flash)</value></data>
   <data name="RomBusy" xml:space="preserve"><value>Arrêtez le pont, déconnectez l’interface véhicule et terminez les tests actifs.</value></data>
   <data name="RomInstructions" xml:space="preserve"><value>Placez la carte manuellement en mode de téléchargement ROM. Ce test n’authentifie pas la carte et ne prouve pas que la mémoire est vierge.</value></data>
   <data name="RomError" xml:space="preserve"><value>Connexion propriétaire, sélection USB native ou inspection ROM échouée.</value></data>
-  <data name="RomResult" xml:space="preserve"><value>ROM ESP32-S3 : puce {0}, révision ECO {1}, indicateurs 0x{2:X}, compteur de chiffrement flash {3}. Aucun flash autorisé.</value></data>
+  <data name="RomResult" xml:space="preserve"><value>ROM du CamaroDiag Connecteur : puce {0}, révision ECO {1}, indicateurs 0x{2:X}, compteur de chiffrement flash {3}. Aucun flash autorisé.</value></data>
   <data name="PackageInspect" xml:space="preserve"><value>Inspecter un paquet firmware local</value></data>
   <data name="PackageReviewed" xml:space="preserve"><value>Structure contrôlée ; signature non vérifiée, aucun flash autorisé.</value></data>
   <data name="PackageInvalid" xml:space="preserve"><value>Paquet firmware invalide ou illisible.</value></data>
-  <data name="UsbUpdateStart" xml:space="preserve"><value>Mettre à jour ESP32-S3 par USB-C</value></data>
+  <data name="UsbUpdateStart" xml:space="preserve"><value>Mettre à jour le CamaroDiag Connecteur par USB-C</value></data>
   <data name="UsbUpdateCancel" xml:space="preserve"><value>Annuler l’opération firmware</value></data>
   <data name="UsbUpdateNoTrust" xml:space="preserve"><value>Aucun identifiant de carte ni confiance éditeur provisionnés indépendamment.</value></data>
   <data name="UsbUpdateBoard" xml:space="preserve"><value>Sélectionner l’identité de carte provisionnée</value></data>
@@ -42,7 +42,7 @@ Expiration : {2}</value></data>
   <data name="UsbUpdateSuccess" xml:space="preserve"><value>Version du firmware {0} authentifiée après redémarrage.</value></data>
   <data name="UsbUpdateFailed" xml:space="preserve"><value>Mise à jour échouée ou annulée. Inspectez le connecteur avant toute nouvelle tentative ; ne réutilisez pas un ancien paquet.</value></data>
   <data name="IntegrityTitle" xml:space="preserve"><value>Mise à jour du firmware USB-C</value></data>
-  <data name="IntegrityIntro" xml:space="preserve"><value>Connectez l’ESP32-S3 isolé du véhicule par USB-C. Le bouton télécharge le binaire officiel, vérifie le SHA-256 et installe le firmware.</value></data>
+  <data name="IntegrityIntro" xml:space="preserve"><value>Connectez le CamaroDiag Connecteur isolé du véhicule par USB-C. Le bouton télécharge le binaire officiel, vérifie le SHA-256 et installe le firmware.</value></data>
   <data name="IntegrityDownloading" xml:space="preserve"><value>Téléchargement et vérification SHA-256…</value></data>
   <data name="IntegrityImage" xml:space="preserve"><value>Choisir le firmware (.bin)</value></data>
   <data name="IntegrityChecksum" xml:space="preserve"><value>Choisir le fichier SHA-256</value></data>
