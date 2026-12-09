@@ -12,6 +12,24 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             checks++;
             if(!condition)throw new InvalidOperationException("DPF simulation: "+name);
         }
+        const string worksheet="""
+            {"schema":"camarodiag-gm-dpf-worksheet-v1","profile":"GM-GH-2010-DIESEL-SERVICE-REGENERATION",
+             "preflight":{"applicability_confirmed":true,"active_dtcs":["P2463"],"battery_volts":12.5}}
+            """;
+        using(var evaluated=System.Text.Json.JsonDocument.Parse(ObdGmDpfWorksheetCli.Evaluate(System.Text.Encoding.UTF8.GetBytes(worksheet)))){
+            var root=evaluated.RootElement;var pre=root.GetProperty("preflight");
+            Check(!root.GetProperty("activation_authorized").GetBoolean()&&!pre.GetProperty("all_checks_satisfied").GetBoolean(),
+                "partial documentary worksheet cannot authorize");
+            Check(pre.GetProperty("checks").GetProperty("battery_voltage").GetString()=="SATISFIED"&&
+                pre.GetProperty("checks").GetProperty("engine_speed").GetString()=="UNVERIFIED","explicit missing worksheet values");
+        }
+        foreach(var invalid in new[]{worksheet.Replace("12.5","true"),worksheet.Replace("12.5","12.5,\"battery_volts\":12.5"),
+            worksheet.Replace("12.5","12.5,\"execute\":true")}){
+            bool rejected=false;
+            try{ObdGmDpfWorksheetCli.Evaluate(System.Text.Encoding.UTF8.GetBytes(invalid));}
+            catch(Exception e) when(e is InvalidDataException or InvalidOperationException or System.Text.Json.JsonException){rejected=true;}
+            Check(rejected,"invalid worksheet rejected");
+        }
         byte[] historyBefore=[0x41,0x88,0x81,0x21,0x43,0,10,0,100,0,20,0,30,0,40];
         byte[] historyAfter=[..historyBefore];
         historyAfter[2]=0;historyAfter[6]=11;historyAfter[8]=102;
