@@ -17,7 +17,9 @@ data class CanTraceMode08Observation(
 
 internal object CanTraceMode08Replay {
     private data class Channel(val rx:Int,val extended:Boolean,val bus:String?)
-    private data class Pending(val request:UdsTraceMessage,var lastTime:Double?,val ambiguous:Boolean)
+    private data class Pending(val request:UdsTraceMessage,var lastTime:Double?,val ambiguous:Boolean) {
+        val target get() = request.payload[1] in 2..3
+    }
     private fun hex(bytes:List<Int>)=bytes.joinToString("") { "%02X".format(Locale.ROOT,it) }
     private fun source(id:Int,extended:Boolean)="%0${if(extended)8 else 3}X".format(Locale.ROOT,id)
 
@@ -40,6 +42,7 @@ internal object CanTraceMode08Replay {
         val pending=linkedMapOf<Channel,Pending>()
         val rows=mutableListOf<CanTraceMode08Observation>()
         fun emit(p:Pending,response:UdsTraceMessage?,correlated:Boolean,reason:String?=null){
+            if (!p.target) return // Other Mode 08 requests affect correlation only.
             val tid=p.request.payload[1]
             val raw=response?.payload?.let(::hex).orEmpty()
             val id=response?.extendedId?.let { source(response.canId,it) }
@@ -65,7 +68,7 @@ internal object CanTraceMode08Replay {
                 old?.let { emit(it,null,false,"SUPERSEDED_BY_REQUEST") }
                 val bytes=message.payload
                 if(bytes.size in 2..4095&&bytes.all { it in 0..255 }&&
-                    bytes[0]==8&&bytes[1] in 2..3)
+                    bytes[0]==8)
                     pending[key]=Pending(message,message.timestampSeconds,old!=null)
             }else if(message.direction==CanTraceDirection.RX){
                 val extended=message.extendedId?:continue
@@ -78,6 +81,10 @@ internal object CanTraceMode08Replay {
                 val negative=bytes.size==3&&bytes[0]==0x7f&&bytes[1]==8&&bytes[2] in 1..255
                 val positive=bytes.size in 2..4095&&bytes.all { it in 0..255 }&&
                     bytes[0]==0x48&&bytes[1]==p.request.payload[1]
+                // A service-level NRC does not echo the TID. In particular,
+                // an unanswered inventory or EVAP request may be its source.
+                // A terminal response to an unrelated Mode 08 request clears
+                // that request without creating a TID 02/03 observation.
                 if(p.ambiguous||!ordered||(!negative&&!positive)){
                     emit(p,message,false,"UNCORRELATED_RESPONSE")
                     pending.remove(key)
@@ -87,7 +94,7 @@ internal object CanTraceMode08Replay {
                 // exact exchange can be acknowledged without claiming the
                 // filter actually regenerated. TID 03 still has no verified
                 // parameter layout, so preserve only its positive envelope.
-                val reason = if (!positive) null else if (p.request.payload[1] == 2) {
+                val reason = if (!positive || !p.target) null else if (p.request.payload[1] == 2) {
                     val result = ObdMode08Definition.classifyExchange(
                         p.request.payload.map(Int::toByte).toByteArray(), false,
                         bytes.map(Int::toByte).toByteArray())
