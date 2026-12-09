@@ -128,6 +128,16 @@ int main(){
         assert(!evaluated.at("activation_authorized").boolean()&&!pre.at("all_checks_satisfied").boolean());
         assert(pre.at("checks").at("battery_voltage").string()=="SATISFIED");
         assert(pre.at("checks").at("engine_speed").string()=="UNVERIFIED");
+        const std::string timedWorksheet=R"json({"schema":"camaradiag-gm-dpf-worksheet-v1","profile":"GM-GH-2010-DIESEL-SERVICE-REGENERATION","preflight":{"applicability_confirmed":true},"completion":{"before":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":100,"completed_regenerations":5},"after":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":700000,"completed_regenerations":6},"procedure_completed":true,"p2002_verification_passed":true,"post_service_fluid_levels_verified":true,"regeneration_completed_at_ms":150,"p2002_check_started_at_ms":600150}})json";
+        for(const auto& [replacement,expected]:std::initializer_list<std::pair<std::string,std::string>>{
+                {"600150","SATISFIED"},{"600151","NOT_SATISFIED"},{"null","UNVERIFIED"}}){
+            auto input=timedWorksheet;input.replace(input.find("600150"),6,replacement);
+            const auto checked=cd::json::parse_report(evaluate_gm_worksheet(input,std::string(64,'a')));
+            const auto& post=checked.at("completion");
+            assert(post.at("checks").at("p2002_timing").string()==expected);
+            assert(post.at("documentary_checks_satisfied").boolean()==(expected=="SATISFIED"));
+            assert(!checked.at("physical_completion_verified").boolean());
+        }
         for(const std::string replacement:{"true","12.5,\"battery_volts\":12.5","12.5,\"execute\":true"}){
             auto invalid=worksheet;invalid.replace(invalid.find("12.5"),4,replacement);
             bool rejected=false;

@@ -23,6 +23,19 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             Check(pre.GetProperty("checks").GetProperty("battery_voltage").GetString()=="SATISFIED"&&
                 pre.GetProperty("checks").GetProperty("engine_speed").GetString()=="UNVERIFIED","explicit missing worksheet values");
         }
+        const string timedWorksheet="""{"schema":"camaradiag-gm-dpf-worksheet-v1","profile":"GM-GH-2010-DIESEL-SERVICE-REGENERATION","preflight":{"applicability_confirmed":true},"completion":{"before":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":100,"completed_regenerations":5},"after":{"vin":"1G1FA1RXXR0123456","ecu_identity":"ECU-A","calibration_id":"CAL-A","captured_at_ms":700000,"completed_regenerations":6},"procedure_completed":true,"p2002_verification_passed":true,"post_service_fluid_levels_verified":true,"regeneration_completed_at_ms":150,"p2002_check_started_at_ms":600150}}""";
+        foreach(var (input,expected) in new[]{
+            (timedWorksheet,"SATISFIED"),
+            (timedWorksheet.Replace("600150","600151"),"NOT_SATISFIED"),
+            (timedWorksheet.Replace("600150","null"),"UNVERIFIED")}){
+            using var evaluated=System.Text.Json.JsonDocument.Parse(ObdGmDpfWorksheetCli.Evaluate(System.Text.Encoding.UTF8.GetBytes(input)));
+            var post=evaluated.RootElement.GetProperty("completion");
+            Check(post.GetProperty("checks").GetProperty("p2002_timing").GetString()==expected,
+                "worksheet P2002 timing "+expected);
+            Check(post.GetProperty("documentary_checks_satisfied").GetBoolean()==(expected=="SATISFIED"),
+                "worksheet complete only with valid P2002 timing");
+            Check(!evaluated.RootElement.GetProperty("physical_completion_verified").GetBoolean(),"documentary timing does not prove physical completion");
+        }
         foreach(var invalid in new[]{worksheet.Replace("12.5","true"),worksheet.Replace("12.5","12.5,\"battery_volts\":12.5"),
             worksheet.Replace("12.5","12.5,\"execute\":true")}){
             bool rejected=false;
