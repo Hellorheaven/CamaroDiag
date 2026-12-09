@@ -880,6 +880,31 @@ int main(void) {
     assert(j1979_can_classify_read(qcvn,2,number,sizeof(number),&check));
     number[2]=0;
     assert(!j1979_can_classify_read(qcvn,2,number,sizeof(number),&check));
+    // The current Linux acquisition accepts the entire count byte;
+    // historical admission retains its original 16/64 bounds.
+    for(const unsigned type:{4u,6u}){
+        const unsigned width=type==4?16u:4u,limit=type==4?16u:64u;
+        const uint8_t req[]{9,static_cast<uint8_t>(type)};
+        for(unsigned count=1;count<=255;++count){
+            std::vector<uint8_t> payload(3+width*count,type==4?'A':0);
+            payload[0]=0x49;payload[1]=req[1];payload[2]=static_cast<uint8_t>(count);
+            assert(j1979_can_classify_live_read(req,2,payload.data(),payload.size(),&check));
+            assert(!strcmp(check.status,"RAW"));
+            assert(j1979_can_classify_read(req,2,payload.data(),payload.size(),&check)==(count<=limit));
+            assert(!j1979_can_classify_live_read(req,2,payload.data(),payload.size()-1,&check));
+            payload.push_back(0);
+            assert(!j1979_can_classify_live_read(req,2,payload.data(),payload.size(),&check));
+        }
+    }
+    std::vector<uint8_t> long_cal(4083,'A');
+    long_cal[0]=0x49;long_cal[1]=4;long_cal[2]=255;
+    std::fill(long_cal.end()-16,long_cal.end(),' ');
+    assert(!j1979_can_classify_live_read(qcal,2,long_cal.data(),long_cal.size(),&check));
+    assert(!strcmp(check.detail,"INVALID_MODE09_EMPTY_IDENTITY"));
+    std::fill(long_cal.end()-16,long_cal.end(),'A');long_cal[4081]=0;
+    assert(!j1979_can_classify_live_read(qcal,2,long_cal.data(),long_cal.size(),&check));
+    long_cal[4081]='A';long_cal[4082]=0;
+    assert(j1979_can_classify_live_read(qcal,2,long_cal.data(),long_cal.size(),&check));
     uint8_t label[23]={0x49,10,1};
     memcpy(label+3,"ECM1-",5);
     memcpy(label+8,"Powertrain",10);
