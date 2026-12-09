@@ -218,6 +218,7 @@ inline std::string_view audit_scr_history(std::span<const std::uint8_t> before,
 struct ScrHistoryReview {
     std::string_view outcome;
     int declared_distance_km;
+    std::string_view inducement_transition;
     constexpr bool conditional_only()const{return true;}
     constexpr bool context_verified()const{return false;}
     constexpr bool reinitialization_verified()const{return false;}
@@ -243,7 +244,12 @@ inline std::optional<ScrHistoryReview> review_scr_history_hex(std::string_view b
     };
     const auto a=parse(before),b=parse(after);
     if(!a||!b)return std::nullopt;
-    return ScrHistoryReview{audit_scr_history(*a,*b,true,distance_km),distance_km};
+    const auto outcome=audit_scr_history(*a,*b,true,distance_km);
+    const bool active_before=((*a)[2]&0x80)!=0,active_after=((*b)[2]&0x80)!=0;
+    const auto transition=outcome=="INVALID_HISTORY_RECORD"?"UNVERIFIED":
+        active_before?(active_after?"OBSERVED_STILL_ACTIVE":"OBSERVED_ACTIVE_TO_INACTIVE"):
+            (active_after?"OBSERVED_INACTIVE_TO_ACTIVE":"OBSERVED_STILL_INACTIVE");
+    return ScrHistoryReview{outcome,distance_km,transition};
 }
 struct InducementAssessment{
     std::string_view support="UNVERIFIED";
