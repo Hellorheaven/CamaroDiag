@@ -2750,7 +2750,28 @@ fun CanSnifferScreen(
                         Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                             Text("TID %02X — %s".format(Locale.ROOT,row.event.tid,row.definitionStatus.name),
                                 color=CamaroAmber,fontWeight=FontWeight.Bold,fontSize=11.sp)
-                            Text(row.event.reason+" — "+row.event.status.name,color=TextPrimary,fontSize=11.sp)
+                            val reasonLabel = when (row.event.reason) {
+                                "TID_02_ACKNOWLEDGED" -> stringResource(R.string.obd_mode08_reason_tid02_ack)
+                                "TID_02_INVALID_WIRE_FORMAT" -> stringResource(R.string.obd_mode08_reason_tid02_bad_format)
+                                "POSITIVE_ENVELOPE_OBSERVED" -> stringResource(R.string.obd_mode08_reason_positive_envelope)
+                                "UNCORRELATED_RESPONSE" -> stringResource(R.string.obd_mode08_reason_uncorrelated)
+                                "SUPERSEDED_BY_REQUEST" -> stringResource(R.string.obd_mode08_reason_superseded_request)
+                                "SUPERSEDED_BY_BROADCAST" -> stringResource(R.string.obd_mode08_reason_superseded_broadcast)
+                                "NO_FINAL_RESPONSE" -> stringResource(R.string.obd_mode08_reason_no_final)
+                                "RESPONSE_PENDING" -> stringResource(R.string.obd_mode08_reason_pending)
+                                "CONDITIONS_NOT_CORRECT" -> stringResource(R.string.obd_mode08_reason_conditions)
+                                "SERVICE_NOT_SUPPORTED" -> stringResource(R.string.obd_mode08_reason_unsupported_service)
+                                "SUBFUNCTION_NOT_SUPPORTED" -> stringResource(R.string.obd_mode08_reason_unsupported_subfunction)
+                                "INVALID_LENGTH_OR_FORMAT" -> stringResource(R.string.obd_mode08_reason_invalid_format)
+                                "REQUEST_OUT_OF_RANGE" -> stringResource(R.string.obd_mode08_reason_out_of_range)
+                                "SECURITY_ACCESS_DENIED" -> stringResource(R.string.obd_mode08_reason_security)
+                                "ECU_REFUSAL" -> stringResource(R.string.obd_mode08_reason_refusal)
+                                "UNVERIFIED_RESPONSE" -> stringResource(R.string.obd_mode08_reason_unverified)
+                                else -> row.event.reason
+                            }
+                            Text(reasonLabel,color=TextPrimary,fontSize=11.sp)
+                            Text(row.event.status.name + (row.event.nrc?.let { " — NRC %02X".format(Locale.ROOT,it) } ?: ""),
+                                color=TextMuted,fontSize=10.sp)
                             Text(stringResource(R.string.can_trace_exchange_request,
                                 row.request.payload.joinToString(" ") { "%02X".format(Locale.ROOT,it) }),
                                 color=TextMuted,fontFamily=FontFamily.Monospace,fontSize=10.sp)
