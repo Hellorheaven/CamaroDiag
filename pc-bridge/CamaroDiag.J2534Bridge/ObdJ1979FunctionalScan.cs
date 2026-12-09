@@ -739,6 +739,7 @@ internal static class ObdJ1979FunctionalScan
         if(inducement.Support=="ADVERTISED")fields["inducement_assessment"]=new{
             support=inducement.Support,reason=inducement.Reason,
             activation_authorized=false,reinitialization_verified=false,
+            scr_history_pdu_hex=inducement.ScrHistoryPduHex,scr_history_chronology_verified=false,
             states=inducement.States,measurements=inducement.Measurements
         };
         var additionalInfo=result.AdditionalMode09Records;
