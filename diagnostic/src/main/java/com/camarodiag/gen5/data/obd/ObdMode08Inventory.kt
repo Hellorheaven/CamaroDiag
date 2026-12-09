@@ -32,6 +32,17 @@ object ObdMode08Definition {
         else -> TidStatus.PROVISIONAL_UNVERIFIED
     }
 
+    /** One admitted inventory page. Invalid layouts yield unknown, not absent. */
+    internal fun bitmapSupport(tid:Int,basis:Int,legacy:Boolean,payload:List<Int>):Boolean? {
+        val offset=if(legacy)3 else 2
+        if(basis !in 0..0xE0 || basis%32!=0 || tid !in (basis+1)..(basis+31) ||
+            payload.size!=offset+4 || payload.any { it !in 0..255 } ||
+            payload[0]!=0x48 || payload[1]!=basis ||
+            (legacy&&payload[2]!=0) || (basis==0xE0&&payload.last() and 1!=0))return null
+        val bit=tid-basis-1
+        return payload[offset+bit/8] and (0x80 shr (bit%8))!=0
+    }
+
     /** Only for a request-correlated, single-source application PDU from
      * an already retained exchange. NRCs echo service, not TID: never
      * assign an unsolicited or inventory NRC to TID 02/03. No TX here. */
@@ -80,8 +91,7 @@ object ObdMode08Definition {
             if(!ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)&&
                 inventory.physicalResponder!=source)return null
             val raw=singleSourcePdu(clean,source,inventory.physicalResponder) ?: return null
-            return raw.takeIf { it==admitted&&it.size==6&&it.take(2)==listOf(0x48,page.base)&&
-                (page.base!=0xE0||it.last() and 1==0) }
+            return raw.takeIf { it==admitted&&bitmapSupport(page.base+1,page.base,false,it)!=null }
         }
         fun verifiedChain(base:Int,source:String):List<Int>? {
             for(previous in 0 until base step 32) {
@@ -100,14 +110,13 @@ object ObdMode08Definition {
                 ?: (firstSources.keys+observed)).toSortedSet()
             for(source in sources){
                 val pdu=verifiedPage(first,source)
-                for(tid in 1..3)rows+=event(tid,source,pdu?.let { it[2] and (0x80 shr (tid-1))!=0 },first)
+                for(tid in 1..3)rows+=event(tid,source,pdu?.let { bitmapSupport(tid,0,false,it) },first)
             }
             for((source,tids) in inventory.supportedTestsByResponder.toSortedMap()){
                 for(tid in tids.sorted().filter { it in 4..255&&it%32!=0 }){
                     val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
                     val pdu=verifiedChain((tid/32)*32,source)
-                    val bit=tid%32-1
-                    if(page!=null&&pdu!=null&&pdu[2+bit/8] and (0x80 shr (bit%8))!=0)
+                    if(page!=null&&pdu!=null&&bitmapSupport(tid,page.base,false,pdu)==true)
                         rows+=event(tid,source,true,page)
                 }
             }
@@ -115,15 +124,13 @@ object ObdMode08Definition {
             fun anonymousPage(page:ObdMode08Page?):List<List<Int>> =
                 page?.let { row ->
                     val legacy=row.command.length==14
-                    val offset=if(legacy)3 else 2
                     val command="08%02X".format(Locale.ROOT,row.base)+if(legacy)"0000000000" else ""
                     val clean=withoutEcho(row.rawResponse,row.command)
                     if(row.command!=command||SafeObdRequestPolicy.hasDiagnosticAdapterFailure(row.rawResponse)||
                         ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))emptyList()
                     else {
                         val raw=ObdNumberedIdentityFrames.parseAll(clean).orEmpty().filter {
-                            it.size==offset+4&&it.take(2)==listOf(0x48,row.base)&&
-                                (!legacy||it[2]==0)&&(row.base!=0xE0||it.last() and 1==0)
+                            bitmapSupport(row.base+1,row.base,legacy,it)!=null
                         }
                         // A changed retained projection is not a valid bitmap.
                         if(raw==row.positiveRecords)raw else emptyList()
@@ -145,11 +152,9 @@ object ObdMode08Definition {
             }
             for(tid in (setOf(1,2,3)+inventory.supportedTests).sorted().filter { it in 1..255&&it%32!=0 }){
                 val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
-                val bit=tid%32-1
                 val valid=anonymousChain((tid/32)*32)
                 val advertised=valid.any { pdu ->
-                    val offset=if(pdu.size==7)3 else 2
-                    pdu[offset+bit/8] and (0x80 shr (bit%8))!=0
+                    bitmapSupport(tid,(tid/32)*32,pdu.size==7,pdu)==true
                 }
                 rows+=event(tid,null,if(advertised)true else if(valid.isNotEmpty()&&inventory.complete&&tid<=3)false else null,page)
             }
@@ -504,8 +509,7 @@ internal object ObdMode08Discovery {
             }.joinToString("\n")
             val offset = if (legacy) 3 else 2
             fun valid(record: List<Int>): Boolean =
-                record.size == offset + 4 && record[0] == 0x48 && record[1] == base &&
-                    (!legacy || record[2] == 0) && (base != 0xE0 || record.last() and 1 == 0)
+                ObdMode08Definition.bitmapSupport(base+1,base,legacy,record)!=null
             val headers = !legacy && ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)
             val addressed = !legacy && (headers || physicalResponder != null)
             var pageComplete = false
