@@ -354,10 +354,19 @@ class J1979ReadEvidence {
         case 0x86: // independently available PM mass sensors
           if(len!=7||(reply[2]&0xfcu))return Result::Invalid;
           break;
-        case 0x88: // SCR current state and rolling history
+        case 0x88: { // SCR current state and rolling history
           if(len!=15||(reply[2]&0x70u)||
              (!(reply[2]&0x80u)&&(reply[2]&0x0fu)))return Result::Invalid;
+          const auto word=[reply](size_t i)->unsigned{
+            return (unsigned(reply[i])<<8)|unsigned(reply[i+1]);
+          };
+          // Match the host TID 03 evidence admission. The current block
+          // has not yet rolled over; archived blocks may equal 10000 km.
+          if(word(7)>=10000u||word(5)>word(7)||
+             word(9)>10000u||word(11)>10000u||word(13)>10000u)
+            return Result::Invalid;
           break;
+        }
         default:break;
       }
     }
