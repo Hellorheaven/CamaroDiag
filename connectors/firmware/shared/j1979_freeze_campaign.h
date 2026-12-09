@@ -65,6 +65,7 @@ class J1979FreezeCampaign {
     const uint32_t started=link.monotonicMs();
     summary.stop=Stop::None;
     auto elapsed=[&](){return uint32_t(link.monotonicMs()-started);};
+    auto current=[&](){return link.active()&&link.matches(tx,rx,ext)&&link.matchesFreeze(scope);};
 
     // Returns true if an observation was emitted. The scratch reply belongs
     // to this request only. Negative or raw are distinct from positive.
@@ -77,7 +78,7 @@ class J1979FreezeCampaign {
       bool attempted=false;
       Outcome outcome=Outcome::ContextChanged;
       scratch.state=State::Fault;scratch.responseSize=0;scratch.elapsedMs=0;
-      if(!link.active()){
+      if(!current()){
         summary.stop=Stop::ContextChanged;
       }else if(begin>=budget||budget-begin<2u){
         outcome=Outcome::Budget;summary.stop=Stop::Budget;
@@ -96,7 +97,7 @@ class J1979FreezeCampaign {
             (scratch.state==State::Raw&&shape==R::Raw)||
             (scratch.state==State::Negative&&shape==R::Negative);
         }
-        if(!link.active()){
+        if(!current()){
           outcome=Outcome::TransportError;summary.stop=Stop::TransportError;
         }else if(valid){
           if(elapsed()>=budget){outcome=Outcome::LateResponse;summary.stop=Stop::Budget;}
