@@ -1050,8 +1050,8 @@ class Obd2FeatureEngine(
         val physical = ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
             return VinRead(physical = physical)
-        val terminalNegative = hasMode09TerminalNegative(raw, 2)
-        if (terminalNegative) return VinRead(rejected = true, physical = physical)
+        val nonRetryableNegative = hasMode09NonRetryableNegative(raw, 2)
+        if (nonRetryableNegative) return VinRead(rejected = true, physical = physical)
         val messages = (if (physical)
             ObdNumberedIdentityFrames.parseAddressedPhysical(raw, strictConsole = true)?.map { it.bytes }
         else ObdNumberedIdentityFrames.parseAll(raw))
@@ -1194,7 +1194,10 @@ class Obd2FeatureEngine(
         }
         val common = before.responders.intersect(after.responders)
         val vin = before.value?.takeIf { it == after.value && common.isNotEmpty() }
-        val observations = a6?.let { CamaroUdsProtocol.parsePidObservations(it, "A6") }.orEmpty()
+        // Reuse strict addressed envelope admission. A valid-looking A6
+        // cannot hide a contradictory NRC, another PID or malformed
+        // transport frame from the same VIN-corroborated ECU.
+        val observations = a6?.let { mode01Envelope(it,0xA6,null).observations }.orEmpty()
         val expected = common.filterTo(linkedSetOf()) {
             0xA6 in support.byResponder[it].orEmpty()
         }
@@ -1264,7 +1267,7 @@ class Obd2FeatureEngine(
         val firstRaw = withHeaderlessRecords { ask(command, 3500L) }
         val firstPhysical = ObdNumberedIdentityFrames.hasPhysicalHeaders(firstRaw)
         val firstClean = mode09WithoutEcho(firstRaw, type)
-        val firstRefused = hasMode09TerminalNegative(firstRaw, type)
+        val firstRefused = hasMode09NonRetryableNegative(firstRaw, type)
         val anonymous = if (firstPhysical || firstRefused) emptyList() else decode(firstClean, ':' in firstClean)
         val anonymousCandidates=if(type==10&&!firstPhysical&&!firstRefused&&anonymous.isEmpty())nonstandardEcuNames(firstClean) else emptyList()
         // Preserve the first observation even if the physical retry throws.
@@ -1327,7 +1330,7 @@ class Obd2FeatureEngine(
         // Retry only once during a complete scan. Do not retry merely to
         // turn a documented nonstandard name into a standard one.
         if (retryIncomplete && physicalElmHeaders && !firstRefused &&
-            physical?.let { hasMode09TerminalNegative(it,type) } != true &&
+            physical?.let { hasMode09NonRetryableNegative(it,type) } != true &&
             (knownSources - attempt.addressed.keys - attempt.candidates.keys - conflicts).isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             val retry = ask(command,3500L)
@@ -1749,15 +1752,15 @@ class Obd2FeatureEngine(
             .joinToString("\n")
     }
 
-    private fun hasMode09TerminalNegative(response: String, type: Int): Boolean {
+    private fun hasMode09NonRetryableNegative(response: String, type: Int): Boolean {
         val clean = mode09WithoutEcho(response, type)
         if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) &&
-            ObdNumberedIdentityFrames.hasPhysicalTerminalNegative(clean, 9)) return true
+            ObdNumberedIdentityFrames.hasPhysicalNegative(clean, 9, includePending=true)) return true
         // Mixed anonymous/addressed envelopes cannot attribute the refusal,
         // but must not retry the exchange as though no refusal was received.
         return clean.lineSequence().any { line ->
             val pdu = line.trim().removeSuffix(">").filterNot(Char::isWhitespace).uppercase(Locale.ROOT)
-            pdu.matches(Regex("7F09[0-9A-F]{2}")) && pdu.takeLast(2) !in setOf("00", "78")
+            pdu.matches(Regex("7F09[0-9A-F]{2}")) && pdu.takeLast(2) != "00"
         }
     }
 
@@ -1977,7 +1980,7 @@ class Obd2FeatureEngine(
                     records.isNotEmpty() && missing.isEmpty() && unexpected.isEmpty() && invalidKnownSources.isEmpty()
                     else if (legacy) null
                     else records.isNotEmpty() && anonymousMessages.size == records.size &&
-                        !hasMode09TerminalNegative(response,type) &&
+                        !hasMode09NonRetryableNegative(response,type) &&
                         (type !in ObdJ1979ExtendedVehicleInfo.canExtendedTypes ||
                         records.size == extended.size)
                 return ObdVehicleInfoRead(type, response, records, extended, addressedRecords,
@@ -1991,7 +1994,7 @@ class Obd2FeatureEngine(
                 type in ObdJ1979ExtendedVehicleInfo.canExtendedTypes &&
                 observation.expectedResponders.isNotEmpty() && observation.responseComplete != true &&
                 observation.unexpectedResponders.isEmpty() &&
-                !hasMode09TerminalNegative(observation.rawResponse,type) &&
+                !hasMode09NonRetryableNegative(observation.rawResponse,type) &&
                 observation.recordsByResponder.values.none { pdus ->
                     // A second acquisition can repair a truncated exchange,
                     // but must not erase a complete contradictory observation.

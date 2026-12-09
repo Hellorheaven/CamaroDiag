@@ -145,6 +145,9 @@ class Obd2FeatureEngineTest {
             acquire(ecmVin,tcmVin,"7E8",ecmData),
             acquire(ecmVin,ecmVin,"7E8","41 A6 00 12 D6 87"),
             acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E8 06 41 A6 00 01 00 00"),
+            acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E8 03 7F 01 22"),
+            acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E8 03 41 0D 00"),
+            acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E8 10 0A 41 A6 00 12 D6 87"),
             acquire(ecmVin,ecmVin,"7E8",ecmData + "\rCAN ERROR"),
             acquire(ecmVin,ecmVin,"7E8",ecmData + "\rBUFFER FULL")
         )) {
@@ -409,8 +412,8 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
-    fun fullScanDoesNotRetryTerminalExtendedInfoRefusalEvenWithIncompletePeer() = runBlocking {
-        for(nrc in listOf(0x11,0x12,0x13,0x22,0x31,0x33)){
+    fun fullScanDoesNotRetryExtendedInfoRefusalOrPendingEvenWithIncompletePeer() = runBlocking {
+        for(nrc in listOf(0x11,0x12,0x13,0x22,0x31,0x33,0x78)){
             for(addressed in listOf(true,false)){
                 val negative=if(addressed)"7E8 7F09%02X".format(nrc)
                     else "7E8 03 7F 09 %02X".format(nrc)
@@ -552,8 +555,8 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
-    fun fullScanDoesNotRetryAnonymousIdentityRefusal() = runBlocking {
-        for (negative in listOf("7F0922", "0906\n7F 09 31", "7F0933>")) {
+    fun fullScanDoesNotRetryAnonymousIdentityRefusalOrPending() = runBlocking {
+        for (negative in listOf("7F0922", "0906\n7F 09 31", "7F0933>", "7F0978", "0906\n7F 09 78>")) {
             var reads = 0
             val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
                 when(command) {
@@ -577,8 +580,8 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
-    fun fullScanPreservesTerminalIdentityRefusalWithoutRetry() = runBlocking {
-        for (negative in listOf("7E8 7F 09 22", "7E8 03 7F 09 31", "7E8 4 03 7F 09 33")) {
+    fun fullScanPreservesIdentityRefusalOrPendingWithoutRetry() = runBlocking {
+        for (negative in listOf("7E8 7F 09 22", "7E8 03 7F 09 31", "7E8 4 03 7F 09 33", "7E8 03 7F 09 78")) {
             val physical = "$negative\n7EB0749060101020304"
             var reads = 0
             val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->

@@ -46,11 +46,17 @@ internal object ObdNumberedIdentityFrames {
      * that responder are incomplete. A terminal refusal is not a retryable
      * missing fragment. The caller has already removed the command echo. */
     fun hasPhysicalTerminalNegative(response:String,service:Int):Boolean =
+        hasPhysicalNegative(response,service,includePending=false)
+
+    /** Pending is not a terminal refusal, but retransmission is not safe
+     * while a final response may still arrive on the current transaction. */
+    fun hasPhysicalNegative(response:String,service:Int,includePending:Boolean):Boolean =
         physicalLines(response).any { line ->
             val rows=parseAddressedPhysical(line,strictConsole=true)?:return@any false
             rows.any { row ->
                 val pdu=row.bytes
-                pdu.size==3&&pdu[0]==0x7f&&pdu[1]==service&&pdu[2] !in setOf(0,0x78)
+                pdu.size==3&&pdu[0]==0x7f&&pdu[1]==service&&pdu[2]!=0&&
+                    (includePending||pdu[2]!=0x78)
             }
         }
 
