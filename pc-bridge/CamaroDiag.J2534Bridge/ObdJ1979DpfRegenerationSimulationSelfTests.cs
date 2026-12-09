@@ -12,6 +12,20 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             checks++;
             if(!condition)throw new InvalidOperationException("DPF simulation: "+name);
         }
+        var gm=new ObdGmDpfServicePreflight.Evidence(true,["P2463"],12.5,800,120,130,90,
+            true,true,50,true,true,true);
+        var ready=ObdGmDpfServicePreflight.Assess(gm);
+        Check(ready.AllChecksSatisfied&&!ready.Mode08BindingVerified&&!ready.ActivationAuthorized,
+            "documentary GM readiness is not dispatch authorization");
+        foreach(var invalid in new[]{gm with {ApplicabilityConfirmed=false},gm with {ActiveDtcs=[]},
+            gm with {ActiveDtcs=["P0300"]},gm with {BatteryVolts=10},gm with {Rpm=1250.25},
+            gm with {Egt1C=400},gm with {Egt2C=double.NaN},gm with {Ect1C=69},
+            gm with {PedalsReleased=false},gm with {ParkedWithBrake=null},
+            gm with {FuelPercent=15},gm with {WorkshopSafetyVerified=false},
+            gm with {ServiceProcedureIndicated=null},gm with {FluidLevelsVerified=false}}){
+            var assessed=ObdGmDpfServicePreflight.Assess(invalid);
+            Check(!assessed.AllChecksSatisfied&&!assessed.ActivationAuthorized,"GM readiness evidence rejected");
+        }
         foreach(var legacy in new[]{false,true}){
             var scope=new S.Scope("1G1FA1RXXR0123456",legacy?"10":"7E8",legacy);
             var baseline=new D.DpfAssessment("ADVERTISED",4,"NOT_IN_PROGRESS","ACTIVE",0,1000,[]);
