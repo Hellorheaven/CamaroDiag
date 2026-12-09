@@ -29,6 +29,8 @@ Utilisation :
   CamaroDiag.J2534Bridge.exe scan-can --adapter-index 0 --protocol 33 --tx 7E0 --rx 7E8 --confirm-physical-channel --output can-scan.json
   CamaroDiag.J2534Bridge.exe --compare-j1979-dpf-reports 7E0 7E8 DOCUMENTED_VIN first.json second.json comparison.json
   CamaroDiag.J2534Bridge.exe --assess-j1979-gm-dpf WORKSHEET.json (évaluation JSON hors ligne sur la sortie standard)
+  CamaroDiag.J2534Bridge.exe --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM
+  Contrôle SCR conditionnel sur deux PDU PID 88 de 15 octets en hexadécimal majuscule, supposés issus du même ECU et ordonnés. Aucun accès adaptateur ; contexte non authentifié.
   Rejeu hors ligne de scans CAN JSON Windows/Linux ou Android physique sélectionné, PDU assemblés. VIN et identifiants CAN indépendants requis. Adresse TX Android déduite ; débit CAN non attesté. Aucun accès adaptateur.
   CamaroDiag.J2534Bridge.exe --j1979-network --adapter-index 0 --protocol 33 --discover-only --confirm-functional-pid00 --output can-sources.json
   CamaroDiag.J2534Bridge.exe --j1979-legacy-freeze --adapter-index 0 --variant 2 --source 10 --vin DOCUMENTED_VIN --frame 00 --pid 0C --confirm-legacy-profile --confirm-functional-scope --output legacy-freeze.json
