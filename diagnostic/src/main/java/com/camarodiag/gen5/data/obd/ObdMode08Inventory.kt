@@ -340,13 +340,19 @@ object ObdMode08Definition {
 
     private val inducementEvidencePids = setOf(0x85,0x88,0x94,0xC6,0xC8)
 
-    fun assessInducement(observations:List<DpfObservation>):InducementAssessment {
+    fun assessInducement(observations:List<DpfObservation>, legacy:Boolean = false):InducementAssessment {
         fun read(mode:Int,pid:Int,width:Int):List<Int>? {
             val row=observations.filter { it.request==listOf(mode,pid) }.singleOrNull() ?: return null
             return row.response?.takeIf { row.accepted && it.size==width+2 &&
                 it.all { byte -> byte in 0..255 } && it.take(2)==listOf(mode+0x40,pid) }?.drop(2)
         }
-        val bitmap=read(8,0,4)
+        // The legacy availability page has an additional fixed zero byte.
+        // Its presence proves only advertised support, not a TID 03 TX contract.
+        val bitmap=if (legacy) {
+            val row=observations.filter { it.request==listOf(8,0,0,0,0,0,0) }.singleOrNull()
+            row?.response?.takeIf { row.accepted && it.size==7 &&
+                it.all { byte -> byte in 0..255 } && it.take(3)==listOf(0x48,0,0) }?.drop(3)
+        } else read(8,0,4)
         val support=when {
             bitmap==null -> "UNVERIFIED"
             bitmap[0] and 0x20 != 0 -> "ADVERTISED"
