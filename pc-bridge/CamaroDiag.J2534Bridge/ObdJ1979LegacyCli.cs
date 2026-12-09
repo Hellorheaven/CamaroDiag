@@ -78,7 +78,7 @@ internal static class ObdJ1979LegacyCli
             using var session = ObdLegacyJ2534Transport.Open(adapter, variant, source, requireActive);
             initialization = session.InitEvidence;
             if (source.HasValue)
-                result = ObdJ1979LegacyScan.Run(source.Value, session.Read, requireActive, budget,expectedVin);
+                result = ObdJ1979LegacyScan.Run(source.Value, session.Read, requireActive, budget,expectedVin,variant);
             else discovery = ObdJ1979LegacyDiscovery.Run(session.Read, requireActive,
                 (int)Math.Min(1800, budget.TotalMilliseconds));
         }
