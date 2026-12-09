@@ -151,7 +151,7 @@ internal static class ObdJ1979Mode08Definition
             measurements.AsReadOnly());
     }
     // J1979-DA OCT2011 B115. Only independently correlated observations
-    // within one block or across a single 10,000 km rotation. No reset or repair authorization.
+    // within one block or across retained 10,000 km rotations. No reset or repair authorization.
     internal static string AuditScrHistory(byte[] before,byte[] after,
         bool sameScopeAndChronologyVerified,int? distanceKm)
     {
@@ -196,6 +196,23 @@ internal static class ObdJ1979Mode08Definition
         if((before[3]&0xF0)!=(after[3]&0xF0)||before[4]!=after[4]||
             !before.AsSpan(9,6).SequenceEqual(after.AsSpan(9,6)))return "OLDER_HISTORY_CHANGED";
         return "CONSISTENT_WITHIN_BLOCK";
+    }
+    // Conditional review only: context and distance are declared, not authenticated.
+    internal sealed record ScrHistoryReview(string Outcome,int DeclaredDistanceKm)
+    {
+        public bool ConditionalOnly=>true;
+        public bool ContextVerified=>false;
+        public bool ReinitializationVerified=>false;
+    }
+    internal static ScrHistoryReview ReviewScrHistoryHex(string before,string after,int distanceKm)
+    {
+        if(distanceKm<0)throw new ArgumentOutOfRangeException(nameof(distanceKm));
+        static byte[] Bytes(string hex){
+            if(hex.Length!=30||hex.Any(c=>!(c is >= '0' and <= '9' or >= 'A' and <= 'F')))
+                throw new FormatException("Expected 15-byte uppercase application PDU");
+            return Convert.FromHexString(hex);
+        }
+        return new(AuditScrHistory(Bytes(before),Bytes(after),true,distanceKm),distanceKm);
     }
     internal static bool IsInducementEvidencePid(byte pid)=>pid is 0x85 or 0x88 or 0x94 or 0xC6 or 0xC8;
     internal sealed record InducementAssessment(string Support,
