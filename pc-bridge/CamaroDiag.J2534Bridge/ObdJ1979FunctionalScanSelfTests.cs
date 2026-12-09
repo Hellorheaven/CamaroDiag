@@ -437,6 +437,16 @@ internal static class ObdJ1979FunctionalScanSelfTests
             x with{ResponseHex="412080100000"}:x).ToArray()};
         Assert(invalidPage.Inventory.Single(x=>x.Mode==1).State=="UNAVAILABLE",
             "Wrong page echo cannot retain cached inventory");
+        var repeatedDtc=report with {Steps=report.Steps.Append(dtc).ToArray()};
+        Assert(repeatedDtc.DtcModes.Single(x=>x.Mode==3) is {Codes:null,Status:"FAILED"},
+            "Duplicate DTC records cannot claim an empty or complete result");
+        var repeatedPage=report with {Steps=report.Steps.Append(pageRow).ToArray()};
+        Assert(repeatedPage.Inventory.Single(x=>x.Mode==1) is {State:"UNAVAILABLE",VerifiedPages:0},
+            "Duplicate support bitmap is unavailable, not an exception");
+        var freezeTrigger=report.Steps.Single(x=>x.RequestHex=="020200");
+        var repeatedTrigger=report with {Steps=report.Steps.Append(freezeTrigger).ToArray()};
+        Assert(repeatedTrigger.Inventory.Single(x=>x.Mode==2).State=="UNAVAILABLE",
+            "Duplicate freeze trigger cannot establish not applicable");
         var portable=ObdJ1979FunctionalScan.PortableReport(malformedRpm);
         using(var json=System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(portable))){
             var row=json.RootElement.GetProperty("steps").EnumerateArray()
