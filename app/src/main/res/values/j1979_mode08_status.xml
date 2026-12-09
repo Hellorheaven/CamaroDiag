@@ -6,4 +6,20 @@
     <string name="obd_mode08_trace_heading">Observed Mode 08 exchanges — offline</string>
     <string name="obd_mode08_trace_scope">Historical trace only. Correlation is not ECU authentication or proof of routine completion. No command is sent.</string>
     <string name="obd_mode08_trace_no_execution">Manufacturer specification required — execution disabled</string>
+    <string name="obd_mode08_reason_tid02_ack">TID 02 request accepted — regeneration not verified</string>
+    <string name="obd_mode08_reason_tid02_bad_format">TID 02 request or response does not match the documented format</string>
+    <string name="obd_mode08_reason_positive_envelope">Positive response envelope observed — result unverified</string>
+    <string name="obd_mode08_reason_uncorrelated">Response cannot be attributed to this request</string>
+    <string name="obd_mode08_reason_superseded_request">Another request interrupted correlation</string>
+    <string name="obd_mode08_reason_superseded_broadcast">A broadcast interrupted correlation</string>
+    <string name="obd_mode08_reason_no_final">No final response observed</string>
+    <string name="obd_mode08_reason_pending">ECU response pending</string>
+    <string name="obd_mode08_reason_conditions">ECU reports conditions not satisfied</string>
+    <string name="obd_mode08_reason_unsupported_service">ECU reports service not supported</string>
+    <string name="obd_mode08_reason_unsupported_subfunction">ECU reports subfunction not supported</string>
+    <string name="obd_mode08_reason_invalid_format">ECU reports invalid request length or format</string>
+    <string name="obd_mode08_reason_out_of_range">ECU reports request out of range</string>
+    <string name="obd_mode08_reason_security">ECU refused security access</string>
+    <string name="obd_mode08_reason_refusal">ECU refused the request</string>
+    <string name="obd_mode08_reason_unverified">Response not verified</string>
 </resources>
