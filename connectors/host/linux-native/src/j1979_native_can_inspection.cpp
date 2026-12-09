@@ -541,6 +541,9 @@ NativeInspection inspect_dpf_archive(const Value& root,Pair pair,std::string_vie
         dpf.push_back({row.request,std::span<const std::uint8_t>(*row.response),true});
     NativeInspection inspection{pair,vin,"WINDOWS_J2534_ARCHIVE",{},true,
         static_cast<unsigned>(result.step_count),std::move(canonical),cd::j1979::mode08::assess_dpf(dpf)};
+    // Reconstruct TID 03 from the same independently replayed Windows rows.
+    // Never trust a serialized derived assessment or imply successful reset.
+    inspection.inducement=cd::j1979::mode08::assess_inducement(dpf);
     inspection.source_schema="camarodiag-functional-j1979-can-v1";
     inspection.declared_protocol=static_cast<unsigned>(profile);
     return inspection;
