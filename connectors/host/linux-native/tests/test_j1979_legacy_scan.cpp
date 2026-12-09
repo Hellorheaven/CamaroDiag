@@ -254,6 +254,36 @@ void selected_protocol_parity(){
         page->observations=frames(protocol,hex(page->request),page->raw);
         assert(control_availability(support).dpf=="ADVERTISED");
         assert(control_availability(support).inducement=="ADVERTISED");
+        {
+            auto assessed=support;
+            auto set_row=[&](Data request,Data payload){
+                auto row=std::find_if(assessed.steps.begin(),assessed.steps.end(),
+                    [&](const ScanStep& item){return item.request==request;});
+                if(row==assessed.steps.end()){
+                    assessed.steps.emplace_back();row=std::prev(assessed.steps.end());
+                }
+                row->request=request;row->status="PASSED";
+                row->raw=wire(protocol,payload);row->selected={payload};
+                row->observations=frames(protocol,hex(request),row->raw);
+            };
+            set_row({1,0},{0x41,0,0x88,0x18,0,1});
+            set_row({1,0x20},{0x41,0x20,0,0,0,1});
+            set_row({1,0x40},{0x41,0x40,0,0,0x80,0});
+            set_row({1,0x0d},{0x41,0x0d,0});
+            set_row({1,0x51},{0x41,0x51,4});
+            const auto view=cd::json::parse_report(scan_report(assessed));
+            const auto& dpf=view.at("dpf_assessment");
+            assert(dpf.at("support").string()=="ADVERTISED"&&
+                dpf.at("fuel_type").unsigned_integer()==4&&dpf.at("speed_kmh").unsigned_integer()==0&&
+                dpf.at("rpm").unsigned_integer()==1000&&dpf.at("regeneration").string()=="UNVERIFIED"&&
+                !dpf.at("activation_authorized").boolean());
+            assert(view.at("inducement_assessment").at("support").string()=="ADVERTISED");
+            assessed.steps.erase(std::remove_if(assessed.steps.begin(),assessed.steps.end(),
+                [](const ScanStep& item){return item.request==Data{1,0x20};}),assessed.steps.end());
+            const auto missing=cd::json::parse_report(scan_report(assessed));
+            assert(missing.at("dpf_assessment").at("fuel_type").null()&&
+                missing.at("dpf_assessment").at("rpm").unsigned_integer()==1000);
+        }
         auto duplicate=support;
         duplicate.steps.push_back(*page);
         assert(control_availability(duplicate).dpf=="UNVERIFIED");
