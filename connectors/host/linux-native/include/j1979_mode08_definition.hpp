@@ -180,7 +180,7 @@ inline InducementAssessment assess_inducement(std::span<const DpfObservation> ob
         const DpfObservation* selected=nullptr;
         bool duplicate=false;
         for(const auto& row:observations){
-            if(!std::equal(row.request.begin(),row.request.end(),std::begin(request),std::end(request)))continue;
+            if(!std::equal(row.request.begin(),row.request.end(),request,request+sizeof(request)))continue;
             if(selected){duplicate=true;break;}
             selected=&row;
         }
