@@ -549,11 +549,16 @@ jobs:
             const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
               owner, repo, release_id: matches[0].id, per_page: 100
             });
-            for (const name of [
+            const allowedAssets = [
               'CamaroDiag-release.apk',
               'CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe',
               'CamaroDiag-J2534-Bridge-Setup-release-win-x86.exe'
-            ]) {
+            ];
+            const unexpected = assets.filter(a => !allowedAssets.includes(a.name));
+            if (unexpected.length) {
+              throw Error('Unexpected public release assets: ' + unexpected.map(a => a.name).join(', '));
+            }
+            for (const name of allowedAssets) {
               const found = assets.filter(a => a.name === name);
               if (found.length !== 1 || found[0].state !== 'uploaded' || found[0].size <= 0) {
                 throw Error('Missing or incomplete release asset: ' + name);
