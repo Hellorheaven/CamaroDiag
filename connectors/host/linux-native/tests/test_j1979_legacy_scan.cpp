@@ -167,7 +167,10 @@ void current_frozen_width_admission(){
     for(const auto& item:std::array<std::array<unsigned,2>,8>{{{3,2},{0x18,2},{0x26,4},{0x51,1},{0x65,2},{1,4},{0x41,4},{0x50,4}}}){
         const Data q{2,static_cast<uint8_t>(item[0]),0};
         for(unsigned n=1;n<=4;++n){
-            Data r{0x42,q[1],0};r.resize(3+n);
+            // Allocate the complete response directly (GCC 15 bounds analysis).
+            Data r(3+n,0);
+            r[0]=0x42;
+            r[1]=q[1];
             assert(pid_shape(q,r)==S::raw);
             assert(current_pid_shape(q,r)==(n==item[1]?S::raw:S::invalid));
         }
