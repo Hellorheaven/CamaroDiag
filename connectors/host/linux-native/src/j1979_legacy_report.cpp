@@ -238,7 +238,7 @@ namespace {
 const ScanStep* verified_selected_step(const Scan& scan,const Data& request,bool inventory=false){
     // Availability is tied to a selected responder and an observed protocol,
     // never to an anonymous aggregate or a cached inventory union.
-    if(!scan.source||fixed_protocol(scan.initial_probe)!=scan.protocol)return {};
+    if(!scan.source||!scan.identity_rechecked||fixed_protocol(scan.initial_probe)!=scan.protocol)return {};
     const ScanStep* selected=nullptr;
     for(const auto& step:scan.steps){
         if(step.request!=request)continue;
