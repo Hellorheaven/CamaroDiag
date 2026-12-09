@@ -37,3 +37,24 @@ Sources complémentaires : SAE J1979DA_201702 https://saemobilus.sae.org/standar
 - Manuel GM 2010 G/H Full Size Van, pages A-42 à A-44 : https://www.gmupfitter.com/wp-content/uploads/2021/05/2010_GH_Van_Elec_1_7_D1_100813.pdf#page=52 . Conditions de fonctionnement et de sécurité, arrêt et observation de la régénération documentés pour cette application uniquement. Évaluateurs documentaires Android, Windows et Linux : profil GM-GH-2010-DIESEL-SERVICE-REGENERATION. Ils distinguent vérifié/satisfait, non satisfait et inconnu ; exigent notamment une indication de procédure d'atelier, des conditions et capteurs attribués, une vérification humaine et un DTC actif pertinent sans autre DTC actif. Cette dernière exigence est volontairement conservatrice. Ils ne sont pas raccordés à une commande physique ni à une interface utilisateur, et leur résultat ne vaut ni qualification d'un véhicule ni autorisation TX.
 - GM TechLink, décembre 2017, p.3 : https://techlink.mynetworkcontent.com/wp-content/uploads/2018/01/GM_TechLink_24_Mid-December_2017.pdf#page=3 . Distingue la régénération de service d'une régénération différée et documente des différences entre applications LWN, L5P et LH7. Ne pas transposer les seuils du profil 2010 à ces véhicules.
 - Lacunes persistantes : lien exact entre commande SAE TID 02 et procédure GM, correspondance PID/paramètres OEM par ECU et CALID, contrat F du TID 03, procédure de réinitialisation après réparation, intégration UI/transport, recette groupée et qualification physique. Les tests ajoutés n'ont pas encore été exécutés. Ne pas déclarer la clôture du lot.
+
+### Fiche documentaire GM — interface et CLI hors ligne
+
+Android : fiche accessible depuis le diagnostic OBD, sans connexion, avec préconditions et contrôles après intervention. Windows et Linux : même commande, sortie JSON sur stdout, code 0 si le document est analysable (même si les conditions ne sont pas satisfaites), code 2 en cas de rejet sur Windows ; aucun adaptateur ouvert.
+
+Exemples :
+```sh
+CamaroDiag.J2534Bridge.exe --assess-j1979-gm-dpf worksheet.json
+camarodiag-native --assess-j1979-gm-dpf worksheet.json
+```
+
+Entrée minimale pour une analyse incomplète :
+```json
+{
+  "schema": "camarodiag-gm-dpf-worksheet-v1",
+  "profile": "GM-GH-2010-DIESEL-SERVICE-REGENERATION",
+  "preflight": {}
+}
+```
+
+Les champs non fournis ou null restent inconnus. Le document peut contenir un objet completion avec before/after (vin, ecu_identity, calibration_id, captured_at_ms, completed_regenerations) et procedure_completed, p2002_verification_passed, post_service_fluid_levels_verified. Les deux CLI rejettent les champs inconnus et dupliqués ; elles ne produisent aucune commande ECU. La sortie inclut SHA-256 de l'entrée, résultats par contrôle et indicateurs explicites de non-autorisation. Le profil reste limité à la documentation GM G/H diesel 2010 ; la correspondance SAE TID 02 et le contrat exact TID 03 restent à qualifier. Les tests de parsing ont été ajoutés aux suites existantes, sans exécution CI intermédiaire.
