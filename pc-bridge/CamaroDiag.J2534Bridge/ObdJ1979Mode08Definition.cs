@@ -149,7 +149,7 @@ internal static class ObdJ1979Mode08Definition
             Support=="NOT_ADVERTISED"?"TID_03_NOT_ADVERTISED":"TID_03_UNVERIFIED";
     }
     // Correlated CAN observations only; no reinitialization command or proof.
-    internal static InducementAssessment AssessInducement(IReadOnlyList<DpfObservation> observations)
+    internal static InducementAssessment AssessInducement(IReadOnlyList<DpfObservation> observations,bool legacy=false)
     {
         byte[]? Read(byte mode,byte pid,int width)
         {
@@ -158,8 +158,14 @@ internal static class ObdJ1979Mode08Definition
                 data.Length!=width+2||data[0]!=mode+0x40||data[1]!=pid)return null;
             return data;
         }
-        var bitmap=Read(8,0,4);
-        string support=bitmap is null?"UNVERIFIED":(bitmap[2]&0x20)!=0?"ADVERTISED":"NOT_ADVERTISED";
+        // Legacy availability is not a verified TID 03 command contract.
+        byte[]? bitmap;
+        if(legacy){
+            var rows=observations.Where(row=>row.Request.AsSpan().SequenceEqual(new byte[]{8,0,0,0,0,0,0})).ToArray();
+            bitmap=rows.Length==1&&rows[0].Accepted&&rows[0].Response is {Length:7} data&&
+                data[0]==0x48&&data[1]==0&&data[2]==0?data:null;
+        }else bitmap=Read(8,0,4);
+        string support=bitmap is null?"UNVERIFIED":(bitmap[legacy?3:2]&0x20)!=0?"ADVERTISED":"NOT_ADVERTISED";
         var states=new List<ObdJ1979Status.StatusValue>();
         var measurements=new List<ObdJ1979MultiSignal.Signal>();
         foreach(byte pid in new byte[]{0x85,0x88,0x94,0xC6,0xC8}){
