@@ -191,6 +191,17 @@ int main(){
         assert(!G::assess_completion(completion).documentary_checks_satisfied());
         const auto ready=G::assess(e);
         assert(ready.all_checks_satisfied()&&!ready.mode08_binding_verified()&&!ready.activation_authorized());
+        for(double value:{-273.15,-1000.0}){
+            for(bool first:{true,false}){
+                auto bad=e;
+                if(first)bad.egt1_c=value;else bad.egt2_c=value;
+                const auto checked=G::assess(bad);
+                assert(checked.checks.at(first?"egt_sensor_1":"egt_sensor_2")==G::State::UNVERIFIED);
+                assert(!checked.all_checks_satisfied()&&!checked.activation_authorized());
+            }
+        }
+        auto cold=e;cold.egt1_c=-20;cold.egt2_c=-20;
+        assert(G::assess(cold).all_checks_satisfied());
         for(unsigned variant=0;variant<9;++variant){
             auto bad=e;
             switch(variant){
