@@ -315,7 +315,23 @@ class ObdMode08DiscoveryTest {
         check("CONSISTENT_WITHIN_BLOCK")
         check("CONTEXT_UNVERIFIED",scope=false)
         check("CONTEXT_UNVERIFIED",distance=null)
-        check("ROTATION_UNVERIFIED",distance=9900)
+        check("DISTANCE_COUNTER_MISMATCH",distance=9900)
+        check("ROTATION_UNVERIFIED",distance=19900)
+        val boundary=before.toMutableList().also { it[7]=0x27;it[8]=0x0E }
+        val rotated=listOf(0x41,0x88,0,0x30,0x32,0,0,0,0,0,12,0,20,0,30)
+        fun rotation(expected:String,record:List<Int> = rotated,km:Int=2) =
+            assertEquals(expected,ObdMode08Definition.auditScrHistory(boundary,record,true,km))
+        fun changedRotation(index:Int,value:Int)=rotated.toMutableList().also { it[index]=value }
+        rotation("CONSISTENT_SINGLE_ROTATION")
+        rotation("DISTANCE_COUNTER_MISMATCH",km=3)
+        rotation("ACTIVE_COUNTER_MISMATCH",changedRotation(10,13))
+        rotation("ACTIVE_COUNTER_MISMATCH",changedRotation(10,9))
+        rotation("CURRENT_HISTORY_BITS_LOST",changedRotation(3,0x20))
+        rotation("OLDER_HISTORY_CHANGED",changedRotation(4,0x42))
+        rotation("OLDER_HISTORY_CHANGED",changedRotation(12,21))
+        rotation("ROTATION_UNVERIFIED",km=10002)
+        val next=rotated.toMutableList().also { it[6]=1;it[8]=1 }
+        rotation("CONSISTENT_SINGLE_ROTATION",next,3)
         check("INVALID_HISTORY_RECORD",after.dropLast(1))
         check("DISTANCE_COUNTER_MISMATCH",changed(8,101))
         check("ACTIVE_COUNTER_MISMATCH",changed(6,9))
