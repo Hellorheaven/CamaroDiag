@@ -381,8 +381,6 @@ jobs:
             - GitHub may also show automatic source-code archives (zip/tar.gz); these are not Windows installers. Download the .exe Setup or Android .apk assets only.
           files: |
             app/build/outputs/apk/release/CamaroDiag-release.apk
-            app/build/outputs/apk/release/CamaroDiag-release.apk.sha256
-            app/build/outputs/apk/release/CamaroDiag-release.apk.signature.txt
           draft: true
           fail_on_unmatched_files: true
           prerelease: false
@@ -403,8 +401,6 @@ jobs:
             First-party Python removed; native host migration and Android preflight verified. J1979 software closure required for this publication. Mileage audit remains read-only. No claim of physical qualification or closure of other protocols.
           files: |
             app/build/outputs/apk/release/CamaroDiag-release.apk
-            app/build/outputs/apk/release/CamaroDiag-release.apk.sha256
-            app/build/outputs/apk/release/CamaroDiag-release.apk.signature.txt
           draft: true
           fail_on_unmatched_files: true
           prerelease: false
@@ -433,7 +429,7 @@ jobs:
             const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
               owner, repo, release_id: matches[0].id, per_page: 100
             });
-            for (const name of ['CamaroDiag-release.apk', 'CamaroDiag-release.apk.sha256', 'CamaroDiag-release.apk.signature.txt']) {
+            for (const name of ['CamaroDiag-release.apk']) {
               const found = assets.filter(a => a.name === name);
               if (found.length !== 1 || found[0].state !== 'uploaded' || found[0].size <= 0) {
                 throw Error('Missing or incomplete APK release asset: ' + name);
@@ -555,8 +551,6 @@ jobs:
             });
             for (const name of [
               'CamaroDiag-release.apk',
-              'CamaroDiag-release.apk.sha256',
-              'CamaroDiag-release.apk.signature.txt',
               'CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe',
               'CamaroDiag-J2534-Bridge-Setup-release-win-x86.exe'
             ]) {
