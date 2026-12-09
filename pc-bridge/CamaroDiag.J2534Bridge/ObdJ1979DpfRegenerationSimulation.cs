@@ -21,8 +21,8 @@ internal sealed class ObdJ1979DpfRegenerationSimulation
     internal enum Phase { NotTested,AwaitingReply,ResponsePending,Refused,Uncertain,
         Acknowledged,RegenerationObserved,ReturnToInactiveObserved,AcknowledgedReadbackUncertain }
     private readonly Scope scope;
-    private readonly long deadline;
-    private long lastTime=-1;
+    private readonly long deadline,readbackDeadline;
+    private long lastTime=-1,lastEvidenceTime=-1;
     private byte[]? request;
     private ObdJ1979Mode08Definition.DpfAssessment? baseline,active;
     internal Phase State {get;private set;}
@@ -32,10 +32,10 @@ internal sealed class ObdJ1979DpfRegenerationSimulation
     internal bool PhysicalExecutionAuthorized=>false;
     internal bool CompletionVerified=>false;
 
-    internal ObdJ1979DpfRegenerationSimulation(Scope scope,long deadline)
+    internal ObdJ1979DpfRegenerationSimulation(Scope scope,long deadline,long readbackDeadline)
     {
-        if(!scope.Valid||deadline<=0)throw new ArgumentException("Valid simulation scope and deadline required.");
-        this.scope=scope;this.deadline=deadline;
+        if(!scope.Valid||deadline<=0||readbackDeadline<=deadline)throw new ArgumentException("Valid simulation scope and separate deadlines required.");
+        this.scope=scope;this.deadline=deadline;this.readbackDeadline=readbackDeadline;
     }
     private static bool ValidOperatingEvidence(ObdJ1979Mode08Definition.DpfAssessment b)=>
         b.FuelType is >=1 and <=255 && b.SpeedKmh is >=0 and <=255 &&
@@ -53,7 +53,7 @@ internal sealed class ObdJ1979DpfRegenerationSimulation
             Reason="PREFLIGHT_NOT_ESTABLISHED";return null;
         }
         var payload=ObdJ1979Mode08Definition.RequestPayload(2,scope.Legacy)!;
-        request=payload.ToArray();baseline=b;lastTime=now;Attempted=true;
+        request=payload.ToArray();baseline=b;lastTime=lastEvidenceTime=now;Attempted=true;
         State=Phase.AwaitingReply;Reason=null;return payload;
     }
     internal void ObserveReply(Scope observed,ReadOnlySpan<byte> original,ReadOnlySpan<byte> response,long now)
@@ -62,7 +62,7 @@ internal sealed class ObdJ1979DpfRegenerationSimulation
         if(observed!=scope||now<lastTime||now>=deadline||request is null||!original.SequenceEqual(request)){
             Interrupt("RESPONSE_CONTEXT_UNVERIFIED");return;
         }
-        lastTime=now;
+        lastTime=lastEvidenceTime=now;
         var reply=ObdJ1979Mode08Definition.ClassifyExchange(original,scope.Legacy,response);
         Reason=reply.Reason;
         State=reply.Outcome switch {
@@ -73,17 +73,27 @@ internal sealed class ObdJ1979DpfRegenerationSimulation
     internal void ObserveReadback(Scope observed,ObdJ1979Mode08Definition.DpfAssessment observation,long now)
     {
         if(State is not (Phase.Acknowledged or Phase.RegenerationObserved))return;
-        if(observed!=scope||now<=lastTime||!ValidOperatingEvidence(observation)){
+        if(observed!=scope||now<lastTime||now<=lastEvidenceTime||now>=readbackDeadline||!ValidOperatingEvidence(observation)){
             Interrupt("READBACK_CONTEXT_UNVERIFIED");return;
         }
         var first=active??baseline!;
-        lastTime=now;
+        lastTime=lastEvidenceTime=now;
         switch(ObdJ1979Mode08Definition.CompareDpfState(first,observation)){
             case "OBSERVED_INACTIVE_TO_ACTIVE":active=observation;State=Phase.RegenerationObserved;break;
             case "OBSERVED_ACTIVE_TO_INACTIVE":State=Phase.ReturnToInactiveObserved;break;
             case "NO_OBSERVED_STATE_CHANGE":break;
             default:Interrupt("READBACK_EVIDENCE_INCOMPLETE");break;
         }
+    }
+    internal void AdvanceTime(long now)
+    {
+        bool waiting=State is Phase.AwaitingReply or Phase.ResponsePending;
+        bool reading=State is Phase.Acknowledged or Phase.RegenerationObserved;
+        if(!waiting&&!reading)return;
+        if(now<lastTime)Interrupt("CLOCK_REGRESSION");
+        else if(waiting&&now>=deadline)Interrupt("RESPONSE_DEADLINE_EXPIRED");
+        else if(reading&&now>=readbackDeadline)Interrupt("READBACK_DEADLINE_EXPIRED");
+        else lastTime=now;
     }
     internal void Interrupt(string detail)
     {
