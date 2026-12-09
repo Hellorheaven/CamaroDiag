@@ -220,7 +220,8 @@ internal static class BridgeUpdateManager
         }
     }
 
-    internal const string ConnectorBinaryName="CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin";
+    internal const string ConnectorBinaryName="CamaroDiag-Connecteur-firmware.bin";
+    internal const string LegacyConnectorBinaryName="CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin";
     internal sealed record ConnectorImage(string Url,int Size,string Sha256);
     internal static ConnectorImage? SelectConnectorImage(JsonElement releases)
     {
@@ -230,9 +231,10 @@ internal static class BridgeUpdateManager
             var commit=release.GetProperty("target_commitish").GetString()??"";
             if(!Regex.IsMatch(tag,@"\Aconnector-prototype-v0\.1\.0-[a-f0-9]{10}\z")||
                 !Regex.IsMatch(commit,@"\A[a-f0-9]{40}\z")||!tag.EndsWith(commit[..10],StringComparison.Ordinal))continue;
+            foreach(var name in new[]{ConnectorBinaryName,LegacyConnectorBinaryName})
             foreach(var asset in release.GetProperty("assets").EnumerateArray()){
-                if(asset.GetProperty("name").GetString()!=ConnectorBinaryName)continue;
-                var url=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{tag}/{ConnectorBinaryName}";
+                if(asset.GetProperty("name").GetString()!=name)continue;
+                var url=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{tag}/{name}";
                 if(asset.GetProperty("browser_download_url").GetString()!=url||
                     !asset.GetProperty("size").TryGetInt32(out int size)||size<24||
                     size>CamaroDiagConnectors.Windows.Esp32FirmwareIntegrity.MaxImageBytes||
