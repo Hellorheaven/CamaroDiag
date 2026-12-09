@@ -71,3 +71,6 @@ camarodiag-native --audit-j1979-scr-history 4188812143000A270E0014001E0028 41880
 ```
 
 La sortie JSON `camarodiag-j1979-scr-history-review-v1` indique `CONSISTENT_SINGLE_ROTATION` pour cet exemple, `conditional_only: true`, `context_verified: false` et `reinitialization_verified: false`. Les hypothèses de même ECU, ordre chronologique et distance ne sont pas prouvées par ces entrées ; aucun adaptateur n'est ouvert. Le résultat ne constitue ni une recette de réparation ni une autorisation du TID 03. Tests de parité et de rejet des arguments ajoutés, non exécutés.
+
+### Accès Android à la revue SCR
+Le diagnostic OBD propose un bouton « Contrôle de l’historique SCR (PID 88) », y compris sans adaptateur connecté. Les réponses validées dans le rapport TID 03 sont sélectionnables pour copie. La boîte de dialogue compare deux PDU complets et la distance déclarée, accepte les octets séparés par des espaces et normalise la casse sans altérer les octets. Les résultats sont localisés FR/EN ; aucune communication ECU ni conclusion de réparation. Les tests de parsing, de dépassement des bornes et de comparaison conditionnelle sont ajoutés, non exécutés.
