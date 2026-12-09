@@ -720,6 +720,19 @@ internal static class ObdJ1979FunctionalScanSelfTests
                 "0908"=>extendedResponse,
                 _=>Exchange(request,timeout)
             },()=>{},TimeSpan.FromMinutes(1));
+        var iptStep=extendedReport.Steps.Single(s=>s.RequestHex=="0908");
+        var repeatedIpt=extendedReport with {Steps=extendedReport.Steps.Append(iptStep).ToArray()};
+        Assert(repeatedIpt.ExtendedVehicleInfo.Count==1,"Identical IPT records projected once");
+        var changedIptBytes=extendedResponse.ToArray();changedIptBytes[6]^=1;
+        foreach(var contradiction in new[]{
+            iptStep with {ResponseHex=Convert.ToHexString(changedIptBytes)},
+            iptStep with {Status="FAILED"},
+            iptStep with {ResponseHex=null}
+        }){
+            var conflict=extendedReport with {Steps=extendedReport.Steps.Append(contradiction).ToArray()};
+            Assert(conflict.ExtendedVehicleInfo.Count==0&&conflict.Steps.Count==extendedReport.Steps.Count+1,
+                "Conflicting IPT observations retained but not projected");
+        }
         var ipt=extendedReport.ExtendedVehicleInfo.Single();
         Assert(ipt is {GeneralDenominator:65535,IgnitionCycles:40000,CounterCount:16} &&
             ipt.Monitors is {Count:>1} monitors && monitors[0] is {Ratio:2d} && monitors[1].Ratio is null,
