@@ -23,4 +23,27 @@
     <string name="obd_gm_dpf_documentary_incomplete">Worksheet incomplete or at least one condition not satisfied.</string>
     <string name="obd_gm_dpf_no_execution">No Mode 08 command is transmitted. The manufacturer procedure and its ECU binding must still be verified.</string>
     <string name="obd_gm_dpf_reset">Reset worksheet</string>
+    <string name="obd_gm_dpf_completion_open">Post-service documentary checks</string>
+    <string name="obd_gm_dpf_completion_close">Hide post-service checks</string>
+    <string name="obd_gm_dpf_completion_scope">Compare two independently recorded manufacturer counter readings. This does not verify physical completion or command causality.</string>
+    <string name="obd_gm_dpf_completion_applicability">Confirm exact profile applicability in the worksheet first.</string>
+    <string name="obd_gm_dpf_before">Before intervention</string>
+    <string name="obd_gm_dpf_after">After intervention</string>
+    <string name="obd_gm_dpf_sample_vin">VIN</string>
+    <string name="obd_gm_dpf_sample_ecu">ECU identity</string>
+    <string name="obd_gm_dpf_sample_calibration">Calibration ID</string>
+    <string name="obd_gm_dpf_sample_time">Recorded UTC time (ISO 8601)</string>
+    <string name="obd_gm_dpf_sample_count">OEM completed regeneration counter</string>
+    <string name="obd_gm_dpf_procedure_completed">Procedure completion independently checked</string>
+    <string name="obd_gm_dpf_p2002_verification">P2002 verification passed</string>
+    <string name="obd_gm_dpf_post_fluids">Post-service fluid levels verified</string>
+    <string name="obd_gm_dpf_counter_one">Counter increased by one</string>
+    <string name="obd_gm_dpf_counter_unchanged">Counter unchanged</string>
+    <string name="obd_gm_dpf_counter_decreased">Counter decreased — unexplained</string>
+    <string name="obd_gm_dpf_counter_unexpected">Unexpected counter increment</string>
+    <string name="obd_gm_dpf_counter_scope">VIN, ECU or calibration mismatch</string>
+    <string name="obd_gm_dpf_counter_order">Chronological order not verified</string>
+    <string name="obd_gm_dpf_counter_unknown">Counter evidence incomplete or invalid</string>
+    <string name="obd_gm_dpf_completion_consistent">Documentary checks consistent — physical completion not established.</string>
+    <string name="obd_gm_dpf_completion_incomplete">Documentary checks incomplete or inconsistent.</string>
 </resources>
