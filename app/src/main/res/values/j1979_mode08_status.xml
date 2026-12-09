@@ -42,4 +42,9 @@
     <string name="obd_scr_history_unverified">History comparison not verified.</string>
     <string name="obd_scr_history_declared_distance">Declared distance: %1$d km</string>
     <string name="obd_scr_history_pdu">Validated PID 88 record (select to copy)</string>
+    <string name="obd_scr_transition_deactivated">Observed inducement: active → inactive</string>
+    <string name="obd_scr_transition_activated">Observed inducement: inactive → active</string>
+    <string name="obd_scr_transition_active">Observed inducement: active in both records</string>
+    <string name="obd_scr_transition_inactive">Observed inducement: inactive in both records</string>
+    <string name="obd_scr_transition_unknown">Observed inducement transition not verified</string>
 </resources>
