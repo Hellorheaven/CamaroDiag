@@ -260,7 +260,20 @@ internal static class ObdJ1979FunctionalScanSelfTests
             new([8,0],[0x48,0,0x20,0,0,0],true),
             new([1,0x88],[0x41,0x88,0x81,0,0,0,1,0,0,0,0,0,0,0,0],true)
         });
-        Assert(invalidCounter.ScrHistoryPduHex is null,"Invalid SCR counter not exported");
+        Assert(invalidCounter.ScrHistoryPduHex is null&&invalidCounter.States.Count==0&&
+            invalidCounter.Measurements.Count==0&&invalidCounter.Support=="ADVERTISED",
+            "Invalid SCR counter excluded from TID 03 projections");
+        foreach(int index in new[]{7,9,11,13}){
+            byte[] excessive=[0x41,0x88,0x81,0,0,0,0,0,0,0,0,0,0,0,0];
+            excessive[index]=0x27;excessive[index+1]=0x11;
+            var checkedHistory=ObdJ1979Mode08Definition.AssessInducement(new ObdJ1979Mode08Definition.DpfObservation[]{
+                new([8,0],[0x48,0,0x20,0,0,0],true),new([1,0x88],excessive,true),
+                new([1,0x85],[0x41,0x85,4,0,0,0,0,255,0,0,0,0],true)
+            });
+            Assert(checkedHistory.ScrHistoryPduHex is null&&checkedHistory.States.All(s=>s.Pid!=0x88)&&
+                checkedHistory.Measurements.Count==1&&checkedHistory.Measurements[0].Name=="reagent-level",
+                "Invalid SCR history excluded without hiding independent reagent evidence");
+        }
         Assert(iScan.InducementAssessment.Measurements.Any(s=>s.Name=="reagent-level"&&s.Number==100),
             "Advertised PID 85 reagent level retained");
         var iDuplicate=iScan with {Steps=iScan.Steps.Append(iScan.Steps.Single(s=>s.RequestHex=="0180")).ToArray()};
