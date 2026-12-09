@@ -42,6 +42,7 @@ object ObdJ1979Mode09Data {
      * label conveys no identity. Keep full record counts and exact bytes. */
     fun decodeLive(requestHex:String,responseHex:String):Record? {
         val record=decode(requestHex,responseHex) ?: return null
+        if(record.infoType !in canDataTypes)return null // Provisional offline layouts are not live-qualified.
         if(record.values.any { it.isBlank() }) return null
         if(record.infoType==10) {
             val raw=octets(record.responseHex,4095) ?: return null
@@ -106,6 +107,15 @@ object ObdJ1979Mode09Data {
                         record.monitors.map { monitor ->
                             "${monitor.monitor}=${monitor.numerator}/${monitor.denominator}"
                         }
+                }
+            }
+            // 2025 Au simulator table 4-13: 16 data bytes; a published
+            // Ford capture shows count 01 and four 32-bit groups. Preserve
+            // raw groups only: the universal field layout is not qualified.
+            0x17 -> {
+                if(count!=1||response.size!=19)return null
+                listOf("layout_status=UNVERIFIED")+(0 until 4).map { index ->
+                    "raw_word_${index+1}=${canonical(response.subList(3+4*index,7+4*index))}"
                 }
             }
             10 -> {
