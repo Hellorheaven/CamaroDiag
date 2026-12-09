@@ -675,7 +675,7 @@ class ObdMode08DiscoveryTest {
 
     @Test fun legacyInducementSupportRequiresExactInventoryEnvelope() {
         val d=ObdMode08Definition
-        val row=d.DpfObservation(listOf(8,0,0,0,0,0,0),listOf(0x48,0,0,0x20,0,0,0),true)
+        val row=ObdMode08Definition.DpfObservation(listOf(8,0,0,0,0,0,0),listOf(0x48,0,0,0x20,0,0,0),true)
         fun support(vararg rows:ObdMode08Definition.DpfObservation)=
             d.assessInducement(rows.toList(),legacy=true).support
         assertEquals("ADVERTISED",support(row))
