@@ -240,6 +240,13 @@ int main(){
     const auto inspect_cross=[](const std::string& archive){
         return history::inspect_dpf_archive(cd::json::parse_report(archive),pair,vin);
     };
+    const auto windows_inducement=inspect_cross(windows_archive(fixture(inducement)));
+    assert(windows_inducement.inducement.support=="ADVERTISED");
+    assert(!windows_inducement.inducement.activation_authorized());
+    assert(windows_inducement.inducement.states.size()==1);
+    assert(windows_inducement.inducement.states.front().pid==0x94);
+    assert(windows_inducement.inducement.states.front().states.front().name=="nox-warning");
+    assert(windows_inducement.inducement.states.front().states.front().state=="ACTIVE");
     const auto windows_active=inspect_cross(windows_active_json);
     const auto windows_inactive=inspect_cross(windows_archive(diesel_raw));
     assert(windows_active.completed&&windows_active.declared_protocol==33);
