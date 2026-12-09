@@ -308,6 +308,38 @@ int main(){
   assert(E::classify(V::ClassicCan,cvnReq,2,cvn,sizeof(cvn)-1)==R::Invalid);
   uint8_t excessiveCvn[3+65*4]={0x49,6,65};
   assert(E::classify(V::ClassicCan,cvnReq,2,excessiveCvn,sizeof(excessiveCvn))==R::Invalid);
+  // Selected CAN must accept every nonzero count byte and keep historical
+  // admission unchanged, including the previous 16/64 bounds.
+  static uint8_t fullCal[4096]={0x49,4,255};
+  static uint8_t fullCvn[1023]={0x49,6,255};
+  std::memset(fullCal+3,'A',255*16);
+  for(unsigned count=1;count<=255;++count){
+    fullCal[2]=static_cast<uint8_t>(count);
+    fullCvn[2]=static_cast<uint8_t>(count);
+    const size_t calLen=3+16*count,cvnLen=3+4*count;
+    assert(E::classifySelectedCan(calReq,2,fullCal,calLen)==R::Positive);
+    assert(E::classifySelectedCan(cvnReq,2,fullCvn,cvnLen)==R::Positive);
+    assert(E::classifySelectedCan(calReq,2,fullCal,calLen-1)==R::Invalid);
+    assert(E::classifySelectedCan(cvnReq,2,fullCvn,cvnLen-1)==R::Invalid);
+    assert(E::classify(V::ClassicCan,calReq,2,fullCal,calLen)==(count<=16?R::Positive:R::Invalid));
+    assert(E::classify(V::ClassicCan,cvnReq,2,fullCvn,cvnLen)==(count<=64?R::Positive:R::Invalid));
+  }
+  assert(E::classifySelectedCan(calReq,2,fullCal,4084)==R::Invalid);
+  assert(E::classifySelectedCan(calReq,2,fullCal,sizeof fullCal)==R::Invalid);
+  assert(E::classifySelectedCan(cvnReq,2,fullCal,4083)==R::Invalid);
+  std::memset(fullCal+3+254*16,' ',16);
+  assert(E::classifySelectedCan(calReq,2,fullCal,4083)==R::Invalid);
+  std::memset(fullCal+3+254*16,'A',16);
+  fullCal[4081]=0;
+  assert(E::classifySelectedCan(calReq,2,fullCal,4083)==R::Invalid);
+  fullCal[4081]='A';fullCal[4082]=0;
+  assert(E::classifySelectedCan(calReq,2,fullCal,4083)==R::Positive);
+  fullCal[2]=0;fullCvn[2]=0;
+  assert(E::classifySelectedCan(calReq,2,fullCal,3)==R::Invalid);
+  assert(E::classifySelectedCan(cvnReq,2,fullCvn,3)==R::Invalid);
+  const uint8_t infoPending[]={0x7f,9,0x78},infoRefused[]={0x7f,9,0x31};
+  assert(E::classifySelectedCan(calReq,2,infoPending,3)==R::Pending);
+  assert(E::classifySelectedCan(cvnReq,2,infoRefused,3)==R::Negative);
   uint8_t name[23]={0x49,10,1,'E','C','M',0,'-','E','N','G','I','N','E'};
   assert(E::classify(V::ClassicCan,nameReq,2,name,sizeof(name))==R::Positive);
   name[7]=':';
