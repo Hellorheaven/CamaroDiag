@@ -284,6 +284,8 @@ internal static class ObdJ1979LegacyCli
         fields["freeze_triggers"]=r.FreezeFrameTrigger is {} f?new[]{Attributed(f,source,0)}:null;
         fields["advertised_control_tests"]=r.AdvertisedControlTests.Select(p=>(int)p);
         fields["mode08_availability"]=r.Mode08Availability;
+        fields["dpf_assessment"]=r.DpfAssessment;
+        fields["inducement_assessment"]=r.InducementAssessment;
         fields["operating_context"]=r.OperatingContext;
         fields["contextual_measurements"]=ObdJ1979ScalingContext.Evidence(r.ContextualMeasurements);
         fields["steps"]=r.Steps.Select(s=>new{
