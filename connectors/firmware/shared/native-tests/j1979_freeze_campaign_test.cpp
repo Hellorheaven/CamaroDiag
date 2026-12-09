@@ -101,6 +101,22 @@ int main(){
   assert(J1979ReadEvidence::classifyFreeze(s,request,sizeof(request),wrong,sizeof(wrong))==
     J1979ReadEvidence::Result::Invalid);
 
+  // Explicit frame-zero reads and the ordinary selected campaign share
+  // the width contract, but other frame numbers do not inherit that layout.
+  J1979FreezeScope extended=s;
+  extended.pids[extended.pidCount++]=0x88;
+  const uint8_t zeroScr[]={2,0x88,0},otherScr[]={2,0x88,1};
+  uint8_t validScr[16]={0x42,0x88,0};
+  using EvidenceResult=J1979ReadEvidence::Result;
+  assert(J1979ReadEvidence::classifyFreeze(extended,zeroScr,3,validScr,16)==EvidenceResult::Raw);
+  assert(J1979ReadEvidence::classifyFreeze(extended,zeroScr,3,validScr,15)==EvidenceResult::Invalid);
+  validScr[2]=1;
+  assert(J1979ReadEvidence::classifyFreeze(extended,otherScr,3,validScr,15)==EvidenceResult::Raw);
+  assert(J1979ReadEvidence::classifyFreeze(extended,zeroScr,3,validScr,16)==EvidenceResult::Invalid);
+  const uint8_t pendingScr[]={0x7f,2,0x78},refusedScr[]={0x7f,2,0x31};
+  assert(J1979ReadEvidence::classifyFreeze(extended,zeroScr,3,pendingScr,3)==EvidenceResult::Pending);
+  assert(J1979ReadEvidence::classifyFreeze(extended,zeroScr,3,refusedScr,3)==EvidenceResult::Negative);
+
   Link link(s);Writer writer;const auto good=run(link,s,writer);
   assert(good.completed&&good.identityRechecked&&good.allFramesStable&&good.visited==2);
   assert(good.frames[0]==Campaign::FrameState::Complete&&good.frames[1]==Campaign::FrameState::Complete);
