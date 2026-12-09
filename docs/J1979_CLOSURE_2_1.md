@@ -4,16 +4,24 @@ Base immuable : `0916c922aa193a7f848eb0fa06de4b37946c749f`. Campagne Debug compl
 
 ## État vérifié dans les sources
 - Mode 05 historique : les trois moteurs `ElmJ1979LegacyRead.kt`, `ObdJ1979LegacyScan.cs`, `j1979_legacy_scan.cpp` vérifient les réponses 45/TID/masque capteur, longueurs 4 ou 6 selon TID. Ce mode n'est donc pas absent. Vérifier exhaustivité des définitions et unités historiques et chemins de bout en bout ; ne pas réimplémenter le parseur.
-- Mode 08 : `ObdJ1979Mode08Definition.cs` distingue disponibilité et qualification ; TID 01 qualifié au niveau définition, autres TID provisoires ; TID 02/03 restent non exécutables conformément à la décision du 08/12. Pas de recette physique déduite.
+- Mode 08 : `ObdJ1979Mode08Definition.cs` distingue disponibilité et qualification ; TID 01 qualifié au niveau définition, autres TID provisoires ; TID 02/03 restent non exécutables dans la base 2.1.0 ; la décision propriétaire du 09/12 rouvre leur implémentation complète. Pas de recette physique déduite.
 - Mode 01 : `ObdJ1979DocumentedCatalogue.cs` offre un catalogue déclaratif avec édition et empreintes ; présence du moteur ne prouve pas exhaustivité des données.
 
 ## Critères restants à prouver (ne pas confondre absence de preuve et absence de code)
 - [ ] Inventaire exhaustif par édition applicable des services 01–0A, sélecteurs, longueurs, unités, valeurs réservées et références SAE/GM ; juillet 2026 exclu. Établir la différence exacte entre catalogue documenté et référence, y compris 9–12 cylindres.
 - [ ] Matrice fonction × transport × plateforme (Android, Windows, Linux, CamaroDiag Connecteur) : identifier les chemins réellement raccordés, distinguer non applicable et non implémenté ; CAN 11/29, ISO 9141-2, ISO 14230 et J1850 selon profils et matériel.
 - [ ] Vérifier Mode 05 historique, Mode 06 UASID/MID/TID et variantes non-CAN, Mode 09 InfoTypes, Mode 02 et PID complexes ; corriger uniquement les écarts documentés.
-- [ ] Vérifier séparation inventaire/exécution des Modes 04/08, consentements, corrélation ECU, refus et annulation ; préserver l'exclusion TID 02/03 de l'exécution.
+- [ ] Vérifier séparation inventaire/exécution des Modes 04/08, consentements, corrélation ECU, refus et annulation ; qualifier TID 02/03 selon le nouveau contrat ci-dessous avant activation.
 - [ ] Recette logicielle positive/négative des écarts corrigés puis un checkpoint groupé ; tests matériels séparés, sans prétendre à une certification universelle.
 - [ ] Vérifier reliquats Android #120/#121 selon priorité propriétaire ; conserver C1/C2/C4/C6/C8 et #110 ouverts selon leurs critères.
 
 ## Suite
 GMLAN prioritaire avant finalisation J2534, selon #113 ; réutiliser les transports existants. Une PR active, deux branches maximum. Appellation utilisateur : CamaroDiag Connecteur. Ne pas déclarer J1979 complet sans preuve ; aucune publication ou fusion suivante implicite.
+
+## Mode 08 — nouvelle décision propriétaire du 09/12/2026
+Objectif : rendre TID 02 et 03 fonctionnels, et non simplement inventoriés. La dérogation provisoire de la 2.1.0 n'est plus un objectif de clôture de la PR #122.
+
+- TID 02 : régénération FAP. SAE J1979DA OCT2011, annexe F, p.130 : https://www.academia.edu/27708026/2011_List_of_Universal_parameters_pdf . Contrat CAN sans record A–E ; transports historiques record fixe nul ; conditions d'activation et d'arrêt propres au constructeur. Ne pas inventer de seuils, exiger un profil OEM applicable et une recette sûre en atelier.
+- TID 03 : réinitialisation de l'incitation antipollution après réparation. Identification et correspondance E003 confirmées par Au Group Electronics, manuel Rev A, tableau 4-12 p.29 : https://auelectronics.com/downloads/usermanual_simobd2can_reva.pdf#page=29 . Ce simulateur ne prouve pas le format normatif exact ni les conditions OEM. Recherche annexe F postérieure à 2011 indispensable. Contexte réglementaire : https://eur-lex.europa.eu/legal-content/en/TXT/?uri=CELEX%3A32008R0692 (annexe XVI, §8.4) ; réinitialisation après réparation uniquement, jamais suppression permanente des restrictions.
+- [ ] Définir profils applicables et preuves de préconditions, intégrer aux quatre plateformes, réutiliser inventaire/consentement/corrélation existants. Vérifier état avant/après, distinguer demande acceptée et opération achevée ; aucune répétition automatique après réponse incertaine.
+- [ ] Tests hors ligne des refus, mauvais ECU, absence de support, conditions non satisfaites, interruption ; qualification physique séparée. Ne pas activer un contrat incomplet. J1979-2 reste distinct.
