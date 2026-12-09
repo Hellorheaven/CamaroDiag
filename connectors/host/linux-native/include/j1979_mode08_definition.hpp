@@ -161,7 +161,7 @@ inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,boo
     }
     return result;
 }
-// J1979-DA OCT2011 B115. Audit the same history block only when
+// J1979-DA OCT2011 B115. Audit the same history block or a single rotation only when
 // chronology, ECU identity and traveled whole kilometers are independently
 // established. This is a read-only consistency check, not TID 03 admission.
 inline std::string_view audit_scr_history(std::span<const std::uint8_t> before,
@@ -179,7 +179,17 @@ inline std::string_view audit_scr_history(std::span<const std::uint8_t> before,
     };
     if(!valid(before)||!valid(after))return "INVALID_HISTORY_RECORD";
     const auto expected=std::int64_t(word(before,7))+*distance_km;
-    if(expected>=10000)return "ROTATION_UNVERIFIED";
+    if(expected>=20000)return "ROTATION_UNVERIFIED";
+    if(expected>=10000){
+        if(word(after,7)!=expected-10000)return "DISTANCE_COUNTER_MISMATCH";
+        const auto completed=word(after,9)-word(before,5);
+        if(completed<0||completed>10000-word(before,7))return "ACTIVE_COUNTER_MISMATCH";
+        if(((before[3]&0x0f)&~(after[3]>>4))!=0)return "CURRENT_HISTORY_BITS_LOST";
+        if((before[3]>>4)!=(after[4]&0x0f)||(before[4]&0x0f)!=(after[4]>>4)||
+            word(before,9)!=word(after,11)||word(before,11)!=word(after,13))
+            return "OLDER_HISTORY_CHANGED";
+        return "CONSISTENT_SINGLE_ROTATION";
+    }
     if(word(after,7)!=expected)return "DISTANCE_COUNTER_MISMATCH";
     const auto increment=word(after,5)-word(before,5);
     if(increment<0||increment>*distance_km)return "ACTIVE_COUNTER_MISMATCH";
