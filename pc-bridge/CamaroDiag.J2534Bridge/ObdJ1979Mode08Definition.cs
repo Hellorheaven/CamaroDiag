@@ -98,7 +98,7 @@ internal static class ObdJ1979Mode08Definition
         return second.Regeneration=="IN_PROGRESS"?"OBSERVED_INACTIVE_TO_ACTIVE":"OBSERVED_ACTIVE_TO_INACTIVE";
     }
 
-    private static readonly byte[] DpfMeasurementPids=[0x78,0x79,0x7A,0x7B,0x7C,0x8B,0x98,0x99];
+    private static readonly byte[] DpfMeasurementPids=[0x78,0x79,0x7A,0x7B,0x7C,0x86,0x8B,0x98,0x99,0xC6];
     internal static bool IsDpfEvidencePid(byte pid)=>pid is 0x51 or 0x0D or 0x0C||DpfMeasurementPids.Contains(pid);
 
     // Documentary assessment only. A matching bitmap and live PID values
