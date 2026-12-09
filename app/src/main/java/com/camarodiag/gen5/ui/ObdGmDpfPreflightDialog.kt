@@ -41,6 +41,7 @@ internal fun ObdGmDpfPreflightDialog(onClose:()->Unit) {
     )
     val flags=remember { mutableStateMapOf<String,Boolean?>() }
     val fields=remember { mutableStateMapOf<String,String>() }
+    var showCompletion by remember { mutableStateOf(false) }
     fun number(key:String)=fields[key]?.trim()?.replace(',','.')?.toDoubleOrNull()
     val dtcs=fields["active_dtcs"]?.trim()?.takeIf { it.isNotEmpty() }?.let {
         if(it.equals("NONE",true)||it.equals("AUCUN",true))emptySet()
@@ -89,11 +90,16 @@ internal fun ObdGmDpfPreflightDialog(onClose:()->Unit) {
                 }
                 Text(stringResource(if(result.allChecksSatisfied)R.string.obd_gm_dpf_documentary_ready
                     else R.string.obd_gm_dpf_documentary_incomplete),color=CamaroAmber)
+                TextButton(onClick={showCompletion=!showCompletion},modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(if(showCompletion)R.string.obd_gm_dpf_completion_close
+                        else R.string.obd_gm_dpf_completion_open))
+                }
+                if(showCompletion)ObdGmDpfCompletionContent(fields,flags)
                 Text(stringResource(R.string.obd_gm_dpf_no_execution),color=CamaroAmber)
             }
         },
         confirmButton={TextButton(onClick=onClose){Text(stringResource(R.string.obd_dtc_help_close))}},
-        dismissButton={TextButton(onClick={flags.clear();fields.clear()}){
+        dismissButton={TextButton(onClick={flags.clear();fields.clear();showCompletion=false}){
             Text(stringResource(R.string.obd_gm_dpf_reset))
         }}
     )
