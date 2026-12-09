@@ -43,5 +43,10 @@ Scan scan_selected(Elm&,unsigned source,std::string_view expected_vin,unsigned b
 Scan scan_anonymous(Elm&,unsigned budget_ms,Clock,Current);
 Scan replay_scan(Protocol,unsigned source,std::string_view expected_vin,unsigned budget_ms,std::span<const ScanExchange>);
 PrefixProgress replay_scan_prefix(Protocol,unsigned source,std::string_view expected_vin,unsigned budget_ms,std::span<const ScanExchange>);
+// Read-only derived status for one selected ECU; anonymous results are unknown.
+struct ControlAvailability {
+    std::string_view dpf="UNVERIFIED",inducement="UNVERIFIED";
+};
+ControlAvailability control_availability(const Scan&);
 std::string scan_report(const Scan&);
 }
