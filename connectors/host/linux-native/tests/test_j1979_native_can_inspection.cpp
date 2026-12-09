@@ -364,6 +364,10 @@ int main(){
     rejects_archive(replace(android_running_json,R"("pidInventoryComplete":true)",R"("pidInventoryComplete":false)"));
     rejects_archive(replace(android_running_json,"> 0140 ->","> 0141 ->"));
     rejects_archive(replace(android_running_json,"> 0800 ->","> 0802 ->"));
+    for(const auto* extra:{"> 010C -> 410C0000","> 018B -> 418B03020000000000","> 010D -> 410D00"}){
+        rejects_archive(replace(android_running_json,R"("rawLog":[)",
+            std::string(R"("rawLog":[)")+cd::json::quote(extra)+","));
+    }
     const auto with_attempts=replace(replace(android_running_json,
         R"("rawResponse":"480040000000")",R"("rawResponse":"480040000000","rawAttempts":["480040000000"])"),
         R"("rawResponse":"415104")",R"("rawResponse":"415104","rawAttempts":["415104"])");
