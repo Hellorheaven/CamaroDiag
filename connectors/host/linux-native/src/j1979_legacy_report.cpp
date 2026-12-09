@@ -248,13 +248,24 @@ ControlAvailability control_availability(const Scan& scan){
     const auto& pdu=selected->selected.front();
     // Independently confirm that the selected bytes belong to one retained
     // response from the chosen header. An additional ECU remains separate.
-    unsigned count=0;
-    for(const auto& frame:selected->observations){
-        if(frame.source!=scan.source)continue;
-        ++count;
-        if(frame.payload!=pdu)return {};
-    }
-    if(count!=1)return {};
+    try{
+        const auto decoded=frames(scan.protocol,hex(selected->request),selected->raw);
+        unsigned count=0;
+        for(const auto& frame:decoded){
+            if(frame.source!=scan.source)continue;
+            ++count;
+            if(frame.payload!=pdu)return {};
+        }
+        if(count!=1)return {};
+        // A retained projection must also agree with the wire transcript.
+        count=0;
+        for(const auto& frame:selected->observations){
+            if(frame.source!=scan.source)continue;
+            ++count;
+            if(frame.payload!=pdu)return {};
+        }
+        if(count!=1)return {};
+    }catch(const std::invalid_argument&){return {};}
     using cd::j1979::mode08::bitmap_support;
     const auto label=[](std::optional<bool> support)->std::string_view {
         if(!support)return "UNVERIFIED";
