@@ -200,7 +200,7 @@ internal object NativeUsbFunctionalEvidence {
             ObdJ1979Status.tryRecord(requestHex,responseHex,status)?.let(statusRecords::add)
             ObdJ1979MultiSignal.tryRecord(step.optString("request_hex"),step.optString("response_hex"),
                 step.optString("status"))?.let(multiSignals::add)
-            ObdJ1979ExtendedVehicleInfo.tryRaw(step.optString("request_hex"),
+            ObdJ1979ExtendedVehicleInfo.trySelectedRaw(step.optString("request_hex"),
                 step.optString("response_hex"),step.optString("status"))?.let(extendedVehicleInfo::add)
             if (step.optString("status") != "PASSED") continue
             val request = step.optString("request_hex")
