@@ -10,11 +10,14 @@ namespace {
 constexpr std::string_view vin="1G1FA1RXXR0123456";
 struct Reply {unsigned source;Data payload;};
 Data wire(Protocol p,const Reply& r,bool driver){
-    Data out=p==Protocol::kwp_slow||p==Protocol::kwp_fast?
-        Data{static_cast<std::uint8_t>(0x80u|r.payload.size()),0xf1,static_cast<std::uint8_t>(r.source)}:
-        Data{static_cast<std::uint8_t>(p==Protocol::pwm?0x41:0x48),0x6b,static_cast<std::uint8_t>(r.source)};
-    out.insert(out.end(),r.payload.begin(),r.payload.end());
-    if(!driver)out.push_back(checksum(p,out));
+    assert(r.payload.size()<=7);
+    const bool kwp=p==Protocol::kwp_slow||p==Protocol::kwp_fast;
+    Data out(3+r.payload.size()+(!driver?1u:0u));
+    out[0]=static_cast<std::uint8_t>(kwp?(0x80u|r.payload.size()):(p==Protocol::pwm?0x41:0x48));
+    out[1]=kwp?0xf1:0x6b;
+    out[2]=static_cast<std::uint8_t>(r.source);
+    std::copy(r.payload.begin(),r.payload.end(),out.begin()+3);
+    if(!driver)out.back()=checksum(p,Bytes(out).first(out.size()-1));
     return out;
 }
 std::string address(unsigned n){return hex(Data{static_cast<std::uint8_t>(n)});}
@@ -22,10 +25,13 @@ std::string row(Protocol p,std::string_view command,std::vector<Reply> replies,b
     std::ostringstream o;const auto q=unhex(command);
     o<<"{\"request_hex\":"<<cd::json::quote(command)<<",\"duration_ms\":1,\"status\":"<<cd::json::quote(status);
     if(driver){
-        Data tx=p==Protocol::kwp_slow||p==Protocol::kwp_fast?
-            Data{static_cast<std::uint8_t>(0xc0u|q.size()),0x33,0xf1}:
-            Data{static_cast<std::uint8_t>(p==Protocol::pwm?0x61:0x68),0x6a,0xf1};
-        tx.insert(tx.end(),q.begin(),q.end());
+        assert(q.size()<=7);
+        const bool kwp=p==Protocol::kwp_slow||p==Protocol::kwp_fast;
+        Data tx(3+q.size());
+        tx[0]=static_cast<std::uint8_t>(kwp?(0xc0u|q.size()):(p==Protocol::pwm?0x61:0x68));
+        tx[1]=kwp?0x33:0x6a;
+        tx[2]=0xf1;
+        std::copy(q.begin(),q.end(),tx.begin()+3);
         o<<",\"tx_hex\":"<<cd::json::quote(hex(tx))<<",\"responses\":[";
         bool first=true;
         for(const auto& r:replies){

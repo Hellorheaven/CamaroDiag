@@ -23,3 +23,6 @@ correction-scope: A1 nine-byte multi-frame regression fixture and fixed-size LJ/
 
 retry-after-run: 48274467976
 correction-scope: link Mode 09 physical data object and OpenSSL into ELM monitor evidence test target
+
+retry-after-run: 48276371703
+correction-scope: fixed-size independent legacy scan fixture frame construction for GCC 15
