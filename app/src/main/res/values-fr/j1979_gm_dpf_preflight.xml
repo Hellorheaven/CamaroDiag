@@ -23,4 +23,27 @@
     <string name="obd_gm_dpf_documentary_incomplete">Fiche incomplète ou au moins une condition non satisfaite.</string>
     <string name="obd_gm_dpf_no_execution">Aucune commande Mode 08 transmise. La procédure constructeur et sa correspondance avec le calculateur restent à vérifier.</string>
     <string name="obd_gm_dpf_reset">Réinitialiser la fiche</string>
+    <string name="obd_gm_dpf_completion_open">Contrôles documentaires après intervention</string>
+    <string name="obd_gm_dpf_completion_close">Masquer les contrôles après intervention</string>
+    <string name="obd_gm_dpf_completion_scope">Comparer deux relevés indépendants du compteur constructeur. Cela ne prouve ni la fin physique de la régénération ni un lien de causalité avec une commande.</string>
+    <string name="obd_gm_dpf_completion_applicability">Confirmer d’abord l’applicabilité exacte du profil dans la fiche.</string>
+    <string name="obd_gm_dpf_before">Avant intervention</string>
+    <string name="obd_gm_dpf_after">Après intervention</string>
+    <string name="obd_gm_dpf_sample_vin">VIN</string>
+    <string name="obd_gm_dpf_sample_ecu">Identité du calculateur</string>
+    <string name="obd_gm_dpf_sample_calibration">Identifiant de calibration</string>
+    <string name="obd_gm_dpf_sample_time">Date et heure UTC du relevé (ISO 8601)</string>
+    <string name="obd_gm_dpf_sample_count">Compteur constructeur de régénérations terminées</string>
+    <string name="obd_gm_dpf_procedure_completed">Fin de procédure vérifiée indépendamment</string>
+    <string name="obd_gm_dpf_p2002_verification">Contrôle P2002 satisfaisant</string>
+    <string name="obd_gm_dpf_post_fluids">Niveaux de fluides vérifiés après intervention</string>
+    <string name="obd_gm_dpf_counter_one">Compteur augmenté d’une unité</string>
+    <string name="obd_gm_dpf_counter_unchanged">Compteur inchangé</string>
+    <string name="obd_gm_dpf_counter_decreased">Compteur diminué — cause non établie</string>
+    <string name="obd_gm_dpf_counter_unexpected">Augmentation inattendue du compteur</string>
+    <string name="obd_gm_dpf_counter_scope">VIN, calculateur ou calibration différents</string>
+    <string name="obd_gm_dpf_counter_order">Ordre chronologique non vérifié</string>
+    <string name="obd_gm_dpf_counter_unknown">Données du compteur incomplètes ou invalides</string>
+    <string name="obd_gm_dpf_completion_consistent">Contrôles documentaires cohérents — fin physique non établie.</string>
+    <string name="obd_gm_dpf_completion_incomplete">Contrôles documentaires incomplets ou incohérents.</string>
 </resources>
