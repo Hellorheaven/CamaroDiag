@@ -83,7 +83,18 @@ internal object CanTraceMode08Replay {
                     pending.remove(key)
                     continue
                 }
-                emit(p,message,true,if(positive)"POSITIVE_ENVELOPE_OBSERVED" else null)
+                // The historical TID 02 CAN contract is documented. An
+                // exact exchange can be acknowledged without claiming the
+                // filter actually regenerated. TID 03 still has no verified
+                // parameter layout, so preserve only its positive envelope.
+                val reason = if (!positive) null else if (p.request.payload[1] == 2) {
+                    val result = ObdMode08Definition.classifyExchange(
+                        p.request.payload.map(Int::toByte).toByteArray(), false,
+                        bytes.map(Int::toByte).toByteArray())
+                    if (result.outcome == "ACKNOWLEDGED") "TID_02_ACKNOWLEDGED"
+                    else "TID_02_INVALID_WIRE_FORMAT"
+                } else "POSITIVE_ENVELOPE_OBSERVED"
+                emit(p,message,true,reason)
                 if(negative&&bytes[2]==0x78)p.lastTime=time else pending.remove(key)
             }
         }
