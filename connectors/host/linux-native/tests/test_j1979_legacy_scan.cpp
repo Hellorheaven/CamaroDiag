@@ -528,6 +528,36 @@ void legacy_boundary_parity(){
            identity.steps.back().detail=="INCOMPLETE_OR_AMBIGUOUS_SEQUENCE");
     assert(cd::json::parse_report(scan_report(identity)).at("anonymous_vin_candidate").null());
 }
+void anonymous_control_continuation(){
+    for(unsigned n=1;n<=5;++n)for(unsigned kind=0;kind<4;++kind){
+        const auto protocol=static_cast<Protocol>(n);
+        Fake f;f.config(false,protocol);
+        f.add("0100","410000000000");
+        f.add("ATDPN",std::to_string(n));
+        f.add("03","NO DATA");f.add("07","NO DATA");f.add("0A","NO DATA");
+        f.add("020200","NO DATA");f.add("0600","NO DATA");
+        f.add("08000000000000",kind==0?"48000080000001\r48000040000000":
+            kind==3?"48000080000000\r48000040000000":"48000080000001");
+        if(kind==1||kind==2)f.add("08200000000000",
+            kind==1?"48200080000000\r48200040000000":"48200080000000");
+        f.add("0900","NO DATA");
+        const auto got=anonymous(f,180000,protocol);
+        assert(got.completed&&f.script.empty());
+        const auto i=std::find_if(got.inventories.begin(),got.inventories.end(),
+            [](const Inventory& x){return x.mode==8;});
+        assert(i!=got.inventories.end());
+        assert(i->complete==(kind==2||kind==3));
+        const auto expected=kind==0||kind==3?std::set<unsigned>{1,2}:
+            kind==1?std::set<unsigned>{1}:std::set<unsigned>{1,33};
+        assert(i->advertised==expected);
+        if(kind==1){
+            const auto page=std::find_if(got.steps.begin(),got.steps.end(),[](const ScanStep& step){
+                return step.request==Data{8,0x20,0,0,0,0,0};
+            });
+            assert(page!=got.steps.end()&&page->status=="FAILED"&&page->selected.empty());
+        }
+    }
+}
 void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw,bool control_available=false){
     Fake f;f.config(false,protocol);
     f.add("0100","41 00 00 10 00 00\r41 00 00 00 20 00\r");
@@ -664,6 +694,7 @@ void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw,b
 }
 }
 int main(int argc,char** argv){
+    anonymous_control_continuation();
     if(argc==2&&std::string_view(argv[1])=="--anonymous-fixture"){anonymous_campaign(true);return 0;}
     assert(argc==1);
     // Exercise the same anonymous Mode 01/02/03/05/06/07/09 recipe on all
