@@ -39,6 +39,8 @@ internal static class ObdJ1979LegacyScan
     {
         public string? DeclaredVin { get; init; }
         public int? ExpectedProtocol {get;init;}
+        [System.Text.Json.Serialization.JsonIgnore]
+        internal ObdLegacyJ2534Transport.Variant? DriverVariant {get;init;}
         public int? ObservedProtocol {get;init;}
         public IReadOnlyList<string> OtherSources {get;init;}=[];
         public bool PhysicalVehicleVerified=>false;
@@ -52,8 +54,21 @@ internal static class ObdJ1979LegacyScan
             var selected=row.SingleSelected(SelectedResponseSource);
             if(selected is null)return null;
             // Direct J2534 and ELM have different evidence formats.
-            if(ExpectedProtocol is null)
-                return row.ElmFrames is null&&row.RawElmResponse is null?selected:null;
+            if(ExpectedProtocol is null){
+                if(DriverVariant is not {} variant||row.ElmFrames is not null||row.RawElmResponse is not null||
+                    row.Responses.Count!=1||row.TxHex is null||
+                    !byte.TryParse(SelectedResponseSource,System.Globalization.NumberStyles.AllowHexSpecifier,
+                        System.Globalization.CultureInfo.InvariantCulture,out byte source))return null;
+                try{
+                    var request=Convert.FromHexString(row.RequestHex);
+                    if(Convert.ToHexString(ObdLegacyJ2534Transport.FrameRead(variant,request))!=row.TxHex)return null;
+                    var record=row.Responses[0];
+                    var packet=ObdLegacyJ2534Transport.Decode(variant,source,
+                        new J2534StandardChannel.Frame(ObdLegacyJ2534Transport.Profile(variant).Id,0,
+                            record.Timestamp,Convert.FromHexString(record.RawHex)));
+                    return packet is not null&&Convert.ToHexString(packet.Payload)==selected?selected:null;
+                }catch(Exception e) when(e is ArgumentException or FormatException or InvalidDataException){return null;}
+            }
             if(ExpectedProtocol!=ObservedProtocol||row.ElmFrames is null||
                 row.RawElmResponse is not {Length:>0 and <=32768} raw)return null;
             try{
@@ -148,10 +163,12 @@ internal static class ObdJ1979LegacyScan
 
     private sealed record ElmTransport(int Protocol,Func<string,int,string> Exchange,Func<int,int?> Confirm);
     internal static Result Run(byte source, Func<byte[], int, ObdLegacyJ2534Transport.Exchange> exchange,
-        Action requireActive, TimeSpan budget, string? expectedVin=null)
+        Action requireActive, TimeSpan budget, string? expectedVin=null,
+        ObdLegacyJ2534Transport.Variant? driverVariant=null)
     {
         ArgumentNullException.ThrowIfNull(exchange);
-        return RunCore(source,exchange,null,requireActive,budget,expectedVin);
+        if(driverVariant.HasValue)_=ObdLegacyJ2534Transport.Profile(driverVariant.Value);
+        return RunCore(source,exchange,null,requireActive,budget,expectedVin) with {DriverVariant=driverVariant};
     }
 
     // Native port of the Python selected-source ELM campaign, using the
