@@ -107,6 +107,19 @@ internal static class ObdJ1979ExtendedVehicleInfo
         catch(Exception error) when(error is InvalidDataException or FormatException){return null;}
     }
 
+    // Current diagnostic projection only; historical CJ/1 export stays stable.
+    internal static Record? TrySelectedRaw(string requestHex,string? responseHex,string status)
+    {
+        if(TryRaw(requestHex,responseHex,status) is { } historical)return historical;
+        if(status!="RAW"||requestHex is not ("0910" or "0911" or "0912")||
+            responseHex is null||responseHex.Length is <6 or >28||
+            responseHex.Any(c=>!(c is >= '0' and <= '9' or >= 'A' and <= 'F')))return null;
+        try{
+            var record=ObdJ1979Mode09DataCli.DecodeLive(requestHex,responseHex);
+            return Can(record.InfoType,Convert.FromHexString(record.ResponseHex));
+        }catch(Exception error) when(error is InvalidDataException or FormatException){return null;}
+    }
+
     internal static object Evidence(Record record)
     {
         if(record.CounterCount is null)return new {info_type=record.InfoType,values=record.Values};
