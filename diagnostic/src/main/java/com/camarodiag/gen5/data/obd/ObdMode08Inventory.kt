@@ -344,6 +344,33 @@ object ObdMode08Definition {
         }
     }
 
+    /** J1979-DA OCT2011 B115: audit an independently correlated pair of
+     * complete 01 88 replies within one 10,000 km history block. Distance
+     * must be independently verified at the PID's whole-km resolution.
+     * Rotation, reprogramming and unknown chronology are not assessed.
+     * A consistent history never proves a TID 03 command or repair succeeded.
+     */
+    fun auditScrHistory(before:List<Int>,after:List<Int>,
+        sameScopeAndChronologyVerified:Boolean,distanceKm:Int?):String {
+        if(!sameScopeAndChronologyVerified||distanceKm==null||distanceKm<0)
+            return "CONTEXT_UNVERIFIED"
+        fun word(p:List<Int>,i:Int)=(p[i] shl 8) or p[i+1]
+        fun valid(p:List<Int>)=ObdJ1979Status.decodeResponse(listOf(1,0x88),p)!=null&&
+            word(p,7)<10000&&word(p,5)<=word(p,7)&&
+            listOf(9,11,13).all { word(p,it)<=10000 }
+        if(!valid(before)||!valid(after))return "INVALID_HISTORY_RECORD"
+        val expected=word(before,7).toLong()+distanceKm
+        if(expected>=10000)return "ROTATION_UNVERIFIED"
+        if(word(after,7).toLong()!=expected)return "DISTANCE_COUNTER_MISMATCH"
+        val increment=word(after,5)-word(before,5)
+        if(increment<0||increment>distanceKm)return "ACTIVE_COUNTER_MISMATCH"
+        if(before[3] and 0x0F and after[3].inv()!=0)return "CURRENT_HISTORY_BITS_LOST"
+        if(before[3] and 0xF0 != after[3] and 0xF0 ||
+            before[4]!=after[4]||before.subList(9,15)!=after.subList(9,15))
+            return "OLDER_HISTORY_CHANGED"
+        return "CONSISTENT_WITHIN_BLOCK"
+    }
+
     private val inducementEvidencePids = setOf(0x85,0x88,0x94,0xC6,0xC8)
 
     fun assessInducement(observations:List<DpfObservation>, legacy:Boolean = false):InducementAssessment {
