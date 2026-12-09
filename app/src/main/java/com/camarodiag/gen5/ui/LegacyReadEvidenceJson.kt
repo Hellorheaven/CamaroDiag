@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.data.obd.LegacyReadReport
+import com.camarodiag.gen5.data.obd.LegacyMode08EvidenceJson
 import com.camarodiag.gen5.data.obd.J1979ScalingJson
 import com.camarodiag.gen5.data.obd.J1979DerivedEvidenceJson
 import com.camarodiag.gen5.data.obd.ObdLegacyMonitorValues
@@ -86,4 +87,5 @@ internal object LegacyReadEvidenceJson {
                     JSONObject().put("source",frame.source).put("rawHex",frame.rawHex).put("payloadHex",frame.payloadHex)
                 }))
         }))
+        .also { LegacyMode08EvidenceJson.append(it,report) }
 }
