@@ -60,7 +60,7 @@ class CamaroLfxObdSimulatorTest {
         assertEquals("1G1TEST0000000001", report.vin)
         assertEquals(listOf("LFX12SIM00000001"), report.calibrationIds)
         assertEquals(listOf("12345678"), report.calibrationVerificationNumbers)
-        assertEquals(listOf("CAMARODIAG LFX SIM"), report.ecuNames)
+        assertEquals(listOf("CMDO-CAMARO LFX SIM"), report.ecuNames)
         assertTrue(report.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED"))
         assertTrue(report.adapterInfo["DESCRIPTION"].orEmpty().contains("Offline Simulator"))
         assertTrue(report.readiness.orEmpty().contains("MIL=OFF"))

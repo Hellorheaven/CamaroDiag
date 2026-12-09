@@ -19,7 +19,7 @@ object CamaroLfxObdSimulator {
     private const val SIMULATED_VIN = "1G1TEST0000000001"
     private const val SIMULATED_CAL_ID = "LFX12SIM00000001"
     private const val SIMULATED_CVN = "12345678"
-    private val simulatedEcuName = "CAMARODIAG LFX SIM".padEnd(20, ' ')
+    private val simulatedEcuName = "CMDO-CAMARO LFX SIM".padEnd(20, ' ')
 
     fun createEngine(): Obd2FeatureEngine = Obd2FeatureEngine(
         ObdCommandChannel { command, _ ->
@@ -46,6 +46,7 @@ object CamaroLfxObdSimulator {
             "ATI" -> "ELM327 v1.5 SIMULATED"
             "AT@1" -> "CamaroDiag LFX Offline Simulator"
             "ATDP" -> "ISO 15765-4 CAN (11 bit ID, 500 kbaud)"
+            "ATDPN" -> "6"
             "ATRV" -> "12.4V"
             "ATE0", "ATL0", "ATS0", "ATS1", "ATH0", "ATH1", "ATSP6" -> "OK"
             "0100" -> bitmapResponse(0x00)
@@ -91,9 +92,9 @@ object CamaroLfxObdSimulator {
             "020F00" -> "420F003C"
             "021100" -> "42110014"
             "024200" -> "42420036B0"
-            "03" -> "4301330171"
-            "07" -> "470000"
-            "0A" -> "4A0000"
+            "03" -> "430201330171"
+            "07" -> "4700"
+            "0A" -> "4A00"
             "0902" -> asciiRecord(0x02, SIMULATED_VIN)
             "0904" -> asciiRecord(0x04, SIMULATED_CAL_ID)
             "0906" -> "490601" + SIMULATED_CVN

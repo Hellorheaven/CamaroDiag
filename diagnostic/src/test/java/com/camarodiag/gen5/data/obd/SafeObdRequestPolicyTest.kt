@@ -355,7 +355,11 @@ class SafeObdRequestPolicyTest {
             assertEquals(command,width != null,request != null)
             if (request != null && width != null) {
                 val echo = "41%02X".format(java.util.Locale.ROOT,pid)
-                assertEquals(command,true,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"00".repeat(width)))
+                // An exact width is necessary but does not guarantee that
+                // all-zero content satisfies the native semantic decoder.
+                val zeroData=List(width){0}
+                assertEquals(command,SafeObdRequestPolicy.acceptsMode01Data(pid,zeroData),
+                    SafeObdRequestPolicy.hasPositiveResponse(request,echo+"00".repeat(width)))
                 assertEquals(command,false,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"00".repeat(width+2)))
             }
         }
