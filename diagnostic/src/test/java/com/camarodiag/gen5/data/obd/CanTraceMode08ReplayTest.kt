@@ -34,6 +34,27 @@ class CanTraceMode08ReplayTest {
         assertEquals(ObdMode08Definition.TidStatus.UNKNOWN,row.event.status)
         assertFalse(row.executionAuthorized)
     }
+    @Test fun documentedTid02AckRequiresExactRequestAndReply(){
+        fun replay(request:String,response:String)=analyze(
+            "0.100 1 7E0 Tx d 8 $request",
+            "0.200 1 7E8 Rx d 8 $response"
+        ).mode08Observations.single()
+        val accepted=replay("02 08 02 00 00 00 00 00","02 48 02 00 00 00 00 00")
+        assertTrue(accepted.correlated)
+        assertEquals("TID_02_ACKNOWLEDGED",accepted.event.reason)
+        assertEquals(ObdMode08Definition.TidStatus.UNKNOWN,accepted.event.status)
+        assertFalse(accepted.executionAuthorized)
+        assertFalse(accepted.event.retryAllowed)
+        for(invalid in listOf(
+            replay("03 08 02 00 00 00 00 00","02 48 02 00 00 00 00 00"),
+            replay("02 08 02 00 00 00 00 00","03 48 02 00 00 00 00 00")
+        )){
+            assertTrue(invalid.correlated)
+            assertEquals("TID_02_INVALID_WIRE_FORMAT",invalid.event.reason)
+            assertFalse(invalid.executionAuthorized)
+        }
+    }
+
     @Test fun ambiguousAndForeignRepliesCannotAssignNrcToTid(){
         val report=analyze(
             "0.100 1 7E0 Tx d 8 02 08 02 00 00 00 00 00",
