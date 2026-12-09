@@ -30,6 +30,12 @@ internal static class ObdJ1979Mode09DataSelfTests
             ("0912","4912010956","2390")}){
             var record=ObdJ1979Mode09DataCli.Decode(req,res);
             Check(record.Values.Single()==value&&ObdJ1979Mode09DataCli.Encode(record).Length>0,"Additional offline record");
+            Check(ObdJ1979ExtendedVehicleInfo.TrySelectedRaw(req,res,"RAW")?.Values.Single()==value,"Current native USB projection");
+            Check(ObdJ1979ExtendedVehicleInfo.TryRaw(req,res,"RAW") is null,"Historical USB export unchanged");
+            Check(ObdJ1979ExtendedVehicleInfo.TrySelectedRaw(req,res,"PASSED") is null,"Incorrect evidence status");
+            Check(ObdJ1979ExtendedVehicleInfo.TrySelectedRaw(req,res[..^2],"RAW") is null,"Truncated USB record");
+            Check(ObdJ1979ExtendedVehicleInfo.TrySelectedRaw(req,res+"00","RAW") is null,"Overlong USB record");
+            Check(ObdJ1979ExtendedVehicleInfo.TrySelectedRaw("0913",res,"RAW") is null,"Unrelated USB record");
             Reject(()=>ObdJ1979Mode09DataCli.Decode(req,res[..^2]),"Truncated additional record");
             Reject(()=>ObdJ1979Mode09DataCli.Decode(req,res+"00"),"Overlong additional record");
             Reject(()=>ObdJ1979Mode09DataCli.Decode(req,res[..4]+"02"+res[6..]),"Incorrect additional count");
