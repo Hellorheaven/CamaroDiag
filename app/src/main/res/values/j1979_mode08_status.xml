@@ -22,4 +22,24 @@
     <string name="obd_mode08_reason_security">ECU refused security access</string>
     <string name="obd_mode08_reason_refusal">ECU refused the request</string>
     <string name="obd_mode08_reason_unverified">Response not verified</string>
+    <string name="obd_scr_history_title">SCR history review (PID 88)</string>
+    <string name="obd_scr_history_scope">Offline conditional comparison. Both complete responses must come from the same ECU in chronological order; the distance is declared, not verified. No ECU command is sent and no repair or reset is certified.</string>
+    <string name="obd_scr_history_before">Earlier response — 15 bytes, hex</string>
+    <string name="obd_scr_history_after">Later response — 15 bytes, hex</string>
+    <string name="obd_scr_history_distance">Declared distance (whole km)</string>
+    <string name="obd_scr_history_review">Compare SCR history</string>
+    <string name="obd_scr_history_invalid">Enter two complete 15-byte hexadecimal responses and a non-negative whole distance.</string>
+    <string name="obd_scr_history_same">History consistent within the same block.</string>
+    <string name="obd_scr_history_one">History consistent across one rotation.</string>
+    <string name="obd_scr_history_retained">Retained overlapping history is consistent.</string>
+    <string name="obd_scr_history_no_overlap">No retained overlap to verify.</string>
+    <string name="obd_scr_history_distance_mismatch">Distance counter differs from the declared distance.</string>
+    <string name="obd_scr_history_counter_mismatch">Active-distance counter is inconsistent.</string>
+    <string name="obd_scr_history_lost">Previously retained reason bits are missing.</string>
+    <string name="obd_scr_history_older_changed">Older retained history differs.</string>
+    <string name="obd_scr_history_stationary">Change at zero whole kilometers cannot be verified.</string>
+    <string name="obd_scr_history_invalid_record">Invalid SCR history record.</string>
+    <string name="obd_scr_history_unverified">History comparison not verified.</string>
+    <string name="obd_scr_history_declared_distance">Declared distance: %1$d km</string>
+    <string name="obd_scr_history_pdu">Validated PID 88 record (select to copy)</string>
 </resources>
