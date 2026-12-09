@@ -400,7 +400,20 @@ class ObdMode08DiscoveryTest {
         assertNull(d.assessInducement(listOf(bitmap,scr,scr)).scrHistoryPduHex)
         assertNull(d.assessInducement(listOf(bitmap,scr.copy(accepted=false))).scrHistoryPduHex)
         val invalidCounter=scr.copy(response=scr.response!!.toMutableList().also { it[6]=1 })
-        assertNull(d.assessInducement(listOf(bitmap,invalidCounter)).scrHistoryPduHex)
+        val invalidHistory=d.assessInducement(listOf(bitmap,invalidCounter,reagent))
+        assertNull(invalidHistory.scrHistoryPduHex)
+        assertTrue(invalidHistory.states.none { it.pid==0x88 })
+        assertTrue(invalidHistory.measurements.none { it.pid==0x88 })
+        assertEquals(100.0,invalidHistory.measurements.single { it.name=="reagent-level" }.number,0.0)
+        assertEquals("ADVERTISED",invalidHistory.support)
+        for(index in listOf(7,9,11,13)){
+            val excessive=scr.copy(response=scr.response!!.toMutableList().also {
+                it[index]=0x27;it[index+1]=0x11
+            })
+            val result=d.assessInducement(listOf(bitmap,excessive))
+            assertNull(result.scrHistoryPduHex)
+            assertTrue(result.states.isEmpty()&&result.measurements.isEmpty())
+        }
         assertTrue(d.assessInducement(listOf(bitmap,scr,scr)).states.isEmpty())
         val invalidScr=row(1,0x88,listOf(1)+List(12){0})
         assertTrue(d.assessInducement(listOf(bitmap,invalidScr)).states.isEmpty())
