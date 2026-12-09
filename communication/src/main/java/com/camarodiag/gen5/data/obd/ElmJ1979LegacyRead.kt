@@ -104,6 +104,33 @@ data class LegacyReadReport(
     val notExecuted: List<String> get() = listOf("MODE_04_CLEAR", "MODE_08_CONTROL")
 }
 
+/** Shared portable read-only projection for Android UI and CLI exports. */
+object LegacyMode08EvidenceJson {
+    private fun nullable(v:Any?):Any=v?:org.json.JSONObject.NULL
+    private fun measurements(rows:List<ObdJ1979MultiSignal.Signal>)=org.json.JSONArray(rows.map { row ->
+        org.json.JSONObject().put("pid",row.pid).put("name",row.name).put("unit",row.unit)
+            .put("raw_encoded",row.rawEncoded).put("number",row.number)
+    })
+    fun append(out:org.json.JSONObject,report:LegacyReadReport):org.json.JSONObject {
+        val dpf=report.dpfAssessment
+        val induce=report.inducementAssessment
+        return out.put("mode08_availability",org.json.JSONObject()
+            .put("2",dpf.support).put("3",induce.support))
+            .put("dpf_assessment",org.json.JSONObject()
+                .put("support",dpf.support).put("fuel_type",nullable(dpf.fuelType))
+                .put("regeneration",dpf.regeneration).put("regeneration_type",dpf.regenerationType)
+                .put("speed_kmh",nullable(dpf.speedKmh)).put("rpm",nullable(dpf.rpm))
+                .put("measurements",measurements(dpf.measurements))
+                .put("activation_authorized",false).put("reason",dpf.reason))
+            .put("inducement_assessment",org.json.JSONObject()
+                .put("support",induce.support).put("states",org.json.JSONArray(induce.states.map { row ->
+                    org.json.JSONObject().put("pid",row.pid).put("name",row.name)
+                        .put("raw_encoded",row.rawEncoded).put("state",row.code)
+                })).put("measurements",measurements(induce.measurements))
+                .put("activation_authorized",false).put("reason",induce.reason))
+    }
+}
+
 internal object ElmJ1979LegacyRead {
     private fun hex(values: List<Int>) = values.joinToString("", transform = ElmLegacyResponseFrames::hex)
     private fun cmd(vararg values: Int) = hex(values.toList())
@@ -717,6 +744,7 @@ internal object ElmJ1979LegacyRead {
             .put("advertised_control_tests",array(r.inventory.firstOrNull { it.mode==8 }?.advertisedIds.orEmpty()))
             .put("contextual_measurements",J1979ScalingJson.encode(r.contextualMeasurements))
             .put("operating_context",J1979OperatingContextJson.encode(r.operatingContext))
+            .also { LegacyMode08EvidenceJson.append(it,r) }
     }
 
     fun portableAnonymous(r:AnonymousReport)=commonReport(r.expectedProtocol,r.observedProtocol,r.scope,
