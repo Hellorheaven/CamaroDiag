@@ -52,13 +52,13 @@ internal fun ObdScrHistoryReviewDialog(onClose:()->Unit) {
             Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(stringResource(R.string.obd_scr_history_scope),color=TextMuted)
-                OutlinedTextField(before,{before=it.take(128);reset()},
+                OutlinedTextField(before,{before=it.take(129);reset()},
                     label={Text(stringResource(R.string.obd_scr_history_before))},
                     modifier=Modifier.fillMaxWidth())
-                OutlinedTextField(after,{after=it.take(128);reset()},
+                OutlinedTextField(after,{after=it.take(129);reset()},
                     label={Text(stringResource(R.string.obd_scr_history_after))},
                     modifier=Modifier.fillMaxWidth())
-                OutlinedTextField(distance,{distance=it.take(10);reset()},
+                OutlinedTextField(distance,{distance=it.take(11);reset()},
                     singleLine=true,label={Text(stringResource(R.string.obd_scr_history_distance))},
                     modifier=Modifier.fillMaxWidth())
                 Button(onClick={
