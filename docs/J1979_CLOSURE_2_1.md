@@ -62,3 +62,12 @@ Les champs non fournis ou null restent inconnus. Le document peut contenir un ob
 ### Audit de conservation SCR (PID 88) — rotation de bloc
 
 SAE J1979-DA OCT2011, tableau B115, p.84 : https://zpost.com/forums/attachment.php?attachmentid=1460101&d=1468796937#page=84 . Les moteurs Android, Windows et Linux contrôlent désormais la cohérence de deux observations du même ECU, dont le contexte et la distance entière parcourue ont été vérifiés indépendamment, y compris au passage d'un bloc de 10 000 km au suivant. Le compteur terminé reste borné par la distance parcourue avant la frontière ; les motifs historiques et les deux blocs antérieurs encore conservés doivent être déplacés sans perte. Deux ou trois rotations permettent désormais de contrôler uniquement les blocs historiques encore communs aux deux observations ; le résultat CONSISTENT_RETAINED_HISTORY ne certifie pas les blocs disparus ni les événements intervenus entre les captures. À partir de quatre rotations, aucun bloc initial n'est encore conservé et le résultat reste ROTATION_UNVERIFIED. Une nouvelle raison enregistrée à zéro kilomètre entier est signalée comme non vérifiée, et non comme anomalie démontrée. Les tests de parité couvrent les limites, la perte de données, la distance et le contexte. Aucun effacement de l'historique, aucun lien causal avec un TID 03 et aucune qualification de réparation ne sont déduits de ce contrôle. Campagne groupée non exécutée.
+
+### Revue SCR conditionnelle hors ligne
+Windows et Linux partagent la commande `--audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM`. Android expose `ObdMode08Definition.reviewScrHistoryHex`. Les deux réponses sont des PDU applicatifs complets de 15 octets, en hexadécimal majuscule sans séparateurs. La distance entière positive ou nulle est déclarée par l'opérateur. Exemple sur données synthétiques :
+
+```sh
+camarodiag-native --audit-j1979-scr-history 4188812143000A270E0014001E0028 418800303200000000000C0014001E 2
+```
+
+La sortie JSON `camarodiag-j1979-scr-history-review-v1` indique `CONSISTENT_SINGLE_ROTATION` pour cet exemple, `conditional_only: true`, `context_verified: false` et `reinitialization_verified: false`. Les hypothèses de même ECU, ordre chronologique et distance ne sont pas prouvées par ces entrées ; aucun adaptateur n'est ouvert. Le résultat ne constitue ni une recette de réparation ni une autorisation du TID 03. Tests de parité et de rejet des arguments ajoutés, non exécutés.
