@@ -46,15 +46,29 @@ internal static class ObdJ1979LegacyScan
         public IReadOnlyList<byte> AdvertisedControlTests=>Inventory.FirstOrDefault(x=>x.Mode==8)?.AdvertisedIds??[];
         // One selected response header only. Never infer physical addressing
         // or permission to send a control from a functional legacy scan.
+        private string? VerifiedControlPage(Step? row)
+        {
+            if(row is null||row.Status!="PASSED"||!TransportObserved)return null;
+            var selected=row.SingleSelected(SelectedResponseSource);
+            if(selected is null)return null;
+            // Direct J2534 and ELM have different evidence formats.
+            if(ExpectedProtocol is null)
+                return row.ElmFrames is null&&row.RawElmResponse is null?selected:null;
+            if(ExpectedProtocol!=ObservedProtocol||row.ElmFrames is null||
+                row.RawElmResponse is not {Length:>0 and <=32768} raw)return null;
+            try{
+                var decoded=ObdJ1979LegacyDiscovery.DecodeElmFrames(ExpectedProtocol.Value,row.RequestHex,raw)
+                    .Where(frame=>frame.Source.ToString("X2")==SelectedResponseSource).ToArray();
+                return decoded.Length==1&&Convert.ToHexString(decoded[0].Payload)==selected?selected:null;
+            }catch(Exception e) when(e is ArgumentException or FormatException or InvalidDataException){return null;}
+        }
         internal IReadOnlyDictionary<int,string> Mode08Availability
         {
             get {
                 var rows=Steps.Where(s=>s.RequestHex=="08000000000000").ToArray();
                 var row=rows.Length==1?rows[0]:null;
-                var events=ObdJ1979Mode08Definition.InventoryEvents(
-                    row?.SingleSelected(SelectedResponseSource),
-                    TransportObserved&&(ExpectedProtocol is null||ExpectedProtocol==ObservedProtocol)&&
-                    row is not null&&row.Status=="PASSED",legacy:true);
+                var verified=VerifiedControlPage(row);
+                var events=ObdJ1979Mode08Definition.InventoryEvents(verified,verified is not null,legacy:true);
                 return events.Where(ev=>ev.Tid is 2 or 3).ToDictionary(ev=>(int)ev.Tid,ev=>ev.Status switch {
                     ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED=>"ADVERTISED",
                     ObdJ1979Mode08Definition.TidStatus.UNSUPPORTED=>"NOT_ADVERTISED",
