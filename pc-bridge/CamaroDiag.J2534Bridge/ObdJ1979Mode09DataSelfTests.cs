@@ -36,6 +36,19 @@ internal static class ObdJ1979Mode09DataSelfTests
             Check(ObdJ1979Mode09PhysicalData.ImplementedRead(record.InfoType)&&
                 !ObdJ1979Mode09PhysicalData.Implemented(record.InfoType),"Frozen v1 campaign membership");
         }
+        const string type17="491701000030E0000030EB0000724A0000727E";
+        var observed=ObdJ1979Mode09DataCli.Decode("0917",type17);
+        Check(observed.Values.SequenceEqual(["layout_status=UNVERIFIED","raw_word_1=000030E0",
+            "raw_word_2=000030EB","raw_word_3=0000724A","raw_word_4=0000727E"]),
+            "Type 17 provisional raw groups");
+        Check(ObdJ1979Mode09DataCli.Encode(observed).Length>0,"Type 17 offline export");
+        Check(ObdJ1979Mode09DataCli.Decode("0917",type17[..^8]+"FFFFFFFF").Values.Last()=="raw_word_4=FFFFFFFF",
+            "Type 17 sentinel preserved without interpretation");
+        foreach(var bad in new[]{type17[..^2],type17+"00",type17[..4]+"02"+type17[6..]})
+            Reject(()=>ObdJ1979Mode09DataCli.Decode("0917",bad),"Invalid provisional envelope");
+        Reject(()=>ObdJ1979Mode09DataCli.Decode("0918",type17),"Unrelated Type 17 response");
+        Reject(()=>ObdJ1979Mode09DataCli.DecodeLive("0917",type17),"Provisional Type 17 not live-qualified");
+        Check(!ObdJ1979Mode09PhysicalData.ImplementedRead(0x17),"Live whitelist unchanged");
         var vin = "1G1FA1RXXR0123456";
         var vinRx = Info(2, Encoding.ASCII.GetBytes(vin));
         var vinRecord = ObdJ1979Mode09DataCli.Decode("0902", vinRx);
