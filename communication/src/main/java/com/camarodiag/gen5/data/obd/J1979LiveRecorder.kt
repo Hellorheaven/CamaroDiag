@@ -141,18 +141,16 @@ internal object J1979LiveRecorder {
         val start=clock()
         var previousTick=start
         var clockRegressed=false
+        var lastElapsed=0L
         fun elapsed():Long {
             val tick=clock()
-            if(tick<previousTick){
+            val duration=tick-start
+            if(clockRegressed||tick<previousTick||duration<0L||duration>3600000L){
                 clockRegressed=true
-                return plan.budgetMs
+                return lastElapsed
             }
             previousTick=tick
-            val duration=tick-start
-            if(duration<0L){
-                clockRegressed=true
-                return plan.budgetMs
-            }
+            lastElapsed=duration
             return duration
         }
         fun remaining():Long {
@@ -208,9 +206,13 @@ internal object J1979LiveRecorder {
             try {
                 val limit=requestTimeout(request)
                 require(limit in 1..30000)
-                val allowance=remaining()
-                if(allowance<=0)throw DeadlineExpired()
-                val incoming=exchange(request,minOf(limit,allowance))
+                currentCoroutineContext().ensureActive()
+                requireCurrent()
+                val sentAt=elapsed()
+                val allowance=plan.budgetMs-sentAt
+                if(clockRegressed||allowance<=0)throw DeadlineExpired()
+                val timeout=minOf(limit,allowance)
+                val incoming=exchange(request,timeout)
                 val size=incoming.payload?.size?:0
                 val chars=incoming.raw?.length?:0
                 if(size>MAX_APPLICATION_BYTES ||
@@ -226,7 +228,12 @@ internal object J1979LiveRecorder {
                 response=reply.payload?.takeIf { it.isNotEmpty() }?.let(::hex)
                 currentCoroutineContext().ensureActive()
                 requireCurrent()
-                if(remaining()<=0){stop=budgetReason();detail="LATE_RESPONSE"}
+                val receivedAt=elapsed()
+                if(clockRegressed){stop=budgetReason();detail=stop}
+                else if(receivedAt>=plan.budgetMs||receivedAt-sentAt>=timeout){
+                    stop=if(receivedAt>=plan.budgetMs)"BUDGET_EXHAUSTED"else "EXCHANGE_DEADLINE_EXCEEDED"
+                    detail="LATE_RESPONSE"
+                }
                 else if(reply.payload?.isEmpty()==true){
                     status="FAILED";stop="INVALID_APPLICATION_RESPONSE";detail=stop
                 }
@@ -318,6 +325,8 @@ internal object J1979LiveRecorder {
                 evidence=null
                 value=null
                 multi=null
+                reply=null
+                response=null
                 status="FAILED"
             }
             val row=J1979LiveObservation(phase,cycle,pid,command,response,reply?.raw,begun,end,
@@ -380,7 +389,11 @@ internal object J1979LiveRecorder {
             while(active()){
                 val left=target-elapsed()
                 if(left<=0)return true
-                sleep(minOf(200,left,remaining()))
+                val before=elapsed()
+                val allowance=remaining()
+                if(allowance<=0){stop=budgetReason();return false}
+                sleep(minOf(200,left,allowance))
+                if(elapsed()<=before){stop=if(clockRegressed)"CLOCK_REGRESSED"else "CLOCK_STALLED";return false}
             }
             return false
         }
