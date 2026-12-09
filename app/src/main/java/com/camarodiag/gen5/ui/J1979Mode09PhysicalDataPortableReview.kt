@@ -108,7 +108,7 @@ internal object J1979Mode09PhysicalDataPortableReview {
                 "permits_programming","writes_executed"))
                 falseFlag(root, name)
             val info = numeric(root, "info_type")
-            require(info in listOf(2L,4L,6L,8L,10L,11L,13L,15L) &&
+            require(info in 1L..255L && info.toInt() in ObdJ1979Mode09Data.canDataTypes &&
                 info.toInt() in supportReview.supportedInfoTypes) {
                 "Mode 09 InfoType was not independently advertised by selected ECU"
             }

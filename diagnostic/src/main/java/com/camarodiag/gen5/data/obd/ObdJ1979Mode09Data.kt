@@ -53,6 +53,17 @@ object ObdJ1979Mode09Data {
         return record
     }
 
+    /** A terminal refusal is evidence of this request, not an identity value.
+     * Historical positive-only decoding remains unchanged. */
+    fun decodeRefusal(requestHex: String, responseHex: String): Record? {
+        val request = octets(requestHex, 2) ?: return null
+        val response = octets(responseHex, 3) ?: return null
+        if (request.size != 2 || request[0] != 9 || request[1] !in canDataTypes ||
+            response.size != 3 || response[0] != 0x7F || response[1] != 9 ||
+            response[2] in setOf(0, 0x78)) return null
+        return Record(request[1], canonical(request), canonical(response), emptyList())
+    }
+
     fun decode(requestHex: String, responseHex: String): Record? {
         val request = octets(requestHex, 2) ?: return null
         val response = octets(responseHex, 4095) ?: return null

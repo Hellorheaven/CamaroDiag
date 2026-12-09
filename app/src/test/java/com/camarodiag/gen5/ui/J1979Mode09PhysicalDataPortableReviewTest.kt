@@ -220,6 +220,36 @@ class J1979Mode09PhysicalDataPortableReviewTest {
         rejectCampaign(JSONObject(old.toString()).put("schema",J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V2))
     }
 
+    @Test fun partialCampaignV3PreservesRefusalAndExtractsOnlyPositiveRecords() {
+        for (nrc in listOf("11", "22", "31", "33")) {
+            val partial = campaign()
+                .put("schema", J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V3)
+                .put("result", "PARTIAL_INFO_TYPES").put("observed_count", 1)
+            // Refusal precedes the positive row: extraction must not use a raw row index.
+            partial.getJSONArray("observations").getJSONObject(0)
+                .put("response_hex", "7F09$nrc").put("values", JSONArray())
+            val bytes = partial.toString().toByteArray()
+            val proof = J1979Mode09CampaignPortableReview.review(bytes)
+            assertEquals(listOf(6), proof.observedInfoTypes)
+            assertEquals(listOf(2), proof.refusedInfoTypes)
+            assertEquals(2, JSONObject(proof.json).getJSONArray("refused_info_types").getInt(0))
+            assertEquals(listOf("12345678"), J1979Mode09PhysicalDataPortableReview.review(
+                J1979Mode09CampaignPortableReview.extract(bytes, 6).toByteArray()).values)
+            assertTrue(runCatching { J1979Mode09CampaignPortableReview.extract(bytes, 2) }.isFailure)
+            rejectCampaign(JSONObject(partial.toString()).put("observed_count", 2))
+            rejectCampaign(JSONObject(partial.toString()).put("result", "OBSERVED_IMPLEMENTED_INFO_TYPES"))
+            rejectCampaign(JSONObject(partial.toString()).put("schema", J1979Mode09CampaignPortableReview.SOURCE_SCHEMA))
+            for (bad in listOf("7F0978", "7F0900", "7F0822", "7f0922", "7F092200")) {
+                val changed = JSONObject(partial.toString())
+                changed.getJSONArray("observations").getJSONObject(0).put("response_hex", bad)
+                rejectCampaign(changed)
+            }
+            val forged = JSONObject(partial.toString())
+            forged.getJSONArray("observations").getJSONObject(0).put("values", JSONArray(listOf(vin)))
+            rejectCampaign(forged)
+        }
+    }
+
     @Test fun completeCampaignReplayAndExtraction() {
         val source=campaign()
         val bytes=source.toString().toByteArray()
