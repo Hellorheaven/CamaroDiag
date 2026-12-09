@@ -209,6 +209,27 @@ internal static class ObdJ1979LegacyScanSelfTests
             Check(!anonymous.WholeVehicleCoverageVerified&&!sent.Contains("04")&&!sent.Contains("08010000000000"),
                 "anonymous no mutation or identity claim");
         }
+        for(int variant=1;variant<=5;variant++)foreach(int kind in new[]{0,1,2,3}){
+            var requests=new List<string>();
+            var controls=ObdJ1979LegacyScan.RunAnonymous(variant,(req,_)=>{
+                requests.Add(req);
+                return req switch{
+                    "0100"=>"410000000000",
+                    "08000000000000"=>kind==0?"48000080000001\n48000040000000":
+                        kind==3?"48000080000000\n48000040000000":"48000080000001",
+                    "08200000000000"=>kind==1?"48200080000000\n48200040000000":"48200080000000",
+                    _=>"NO DATA"
+                };
+            },_=>variant,()=>{});
+            var inventory=controls.Inventory.Single(i=>i.Mode==8);
+            Check(inventory.State==(kind is 0 or 1?"PARTIAL":"COMPLETE"),"anonymous control chain state");
+            Check(requests.Contains("08200000000000")== (kind is 1 or 2),"only follow unique anonymous page");
+            Check(controls.AdvertisedControlTests.SequenceEqual(kind switch{
+                0 or 3=>new byte[]{1,2},1=>new byte[]{1},_=>new byte[]{1,33}
+            }),"no unidentified control continuation union");
+            if(kind==1)Check(controls.Steps.Single(s=>s.RequestHex=="08200000000000") is
+                {Status:"FAILED",RecordsHex.Count:0},"ambiguous control page rejected");
+        }
         var mixedAnonymous=ObdJ1979LegacyScan.RunAnonymous(2,(req,_)=>req switch{
             "0100"=>"410008000000","0105"=>"41055A\n410D20",_=>"NO DATA"
         },_=>2,()=>{});
