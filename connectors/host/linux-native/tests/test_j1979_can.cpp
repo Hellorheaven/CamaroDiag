@@ -181,6 +181,31 @@ static j1979_can_plan plan(stub *s) {
 }
 int main(void) {
     {
+        using cd::j1979::mode08::audit_scr_history;
+        const std::array<uint8_t,15> before{0x41,0x88,0x81,0x21,0x43,0,10,0x27,0x0e,0,20,0,30,0,40};
+        const std::array<uint8_t,15> rotated{0x41,0x88,0,0x30,0x32,0,0,0,0,0,12,0,20,0,30};
+        const auto audit=[&](const auto& after,int distance=2,bool scope=true){
+            return audit_scr_history(before,after,scope,distance);
+        };
+        const auto change=[&](std::size_t index,uint8_t value){
+            auto copy=rotated;copy[index]=value;return copy;
+        };
+        assert(audit(rotated)=="CONSISTENT_SINGLE_ROTATION");
+        assert(audit(rotated,3)=="DISTANCE_COUNTER_MISMATCH");
+        assert(audit(change(10,13))=="ACTIVE_COUNTER_MISMATCH");
+        assert(audit(change(10,9))=="ACTIVE_COUNTER_MISMATCH");
+        assert(audit(change(3,0x20))=="CURRENT_HISTORY_BITS_LOST");
+        assert(audit(change(4,0x42))=="OLDER_HISTORY_CHANGED");
+        assert(audit(change(12,21))=="OLDER_HISTORY_CHANGED");
+        assert(audit(rotated,10002)=="ROTATION_UNVERIFIED");
+        assert(audit(rotated,2,false)=="CONTEXT_UNVERIFIED");
+        auto next=change(6,1);next[8]=1;
+        assert(audit(next,3)=="CONSISTENT_SINGLE_ROTATION");
+        auto stationary=before;stationary[3]=0x23;
+        assert(audit(stationary,0)=="STATIONARY_HISTORY_CHANGE_UNVERIFIED");
+        assert(audit(before,0)=="CONSISTENT_WITHIN_BLOCK");
+    }
+    {
         const uint8_t q[]{1,0xa9};
         assert(cd::j1979::status_width(0xa9)==4);
         for(unsigned a=0;a<256;++a)for(unsigned b=0;b<256;++b){
