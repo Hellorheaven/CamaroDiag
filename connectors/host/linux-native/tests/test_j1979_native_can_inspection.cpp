@@ -590,6 +590,28 @@ int main(){
     assert(old_verified.canonical==classic_verified.canonical);
     rejects(replace(classic_report,"CAL-A","CAL-Z"));
     rejects(replace(classic_report,"12345678","12345679"));
+    // The strict native replay already rejects duplicate member requests.
+    // Exercise both equal and contradictory repetitions without altering
+    // the two deliberate VIN observations at the campaign boundaries.
+    for(bool conflicting:{false,true}){
+        auto repeated=cd::json::parse_report(classic_report);
+        auto& exchanges=std::get<cd::json::Value::Array>(
+            std::get<cd::json::Value::Object>(repeated.data).at("steps").data);
+        auto cal=std::find_if(exchanges.begin(),exchanges.end(),[](const auto& row){
+            return row.at("request_hex").string()=="0904";
+        });
+        assert(cal!=exchanges.end());
+        auto copy=*cal;
+        if(conflicting){
+            auto& field=std::get<cd::json::Value::Object>(copy.data).at("response_hex");
+            auto response=field.string();
+            response[7]='2';
+            field=cd::json::Value{response};
+        }
+        exchanges.insert(cal+1,std::move(copy));
+        rejects(cd::json::serialize(repeated));
+    }
+
     for(unsigned bad:{0u,0x10u,0x11u,0x12u}){
         Fake extra{};extra.classic_info=true;extra.additional_info=true;extra.bad_info_type=bad;
         const auto verified=history::inspect_native_plan(cd::json::parse_report(fixture(extra)),pair,vin);
