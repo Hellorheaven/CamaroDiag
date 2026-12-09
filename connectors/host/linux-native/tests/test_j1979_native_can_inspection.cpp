@@ -111,6 +111,24 @@ void rejects(const std::string& s,Pair scope=pair){
 }
 }
 int main(){
+    {
+        using cd::j1979::mode08::bitmap_support;
+        constexpr std::uint8_t can[]{0x48,0,0xe0,0,0,0},legacy[]{0x48,0,0,0xe0,0,0,0};
+        for(unsigned tid=1;tid<=31;++tid){
+            assert(bitmap_support(tid,0,false,can)==std::optional<bool>(tid<=3));
+            assert(bitmap_support(tid,0,true,legacy)==std::optional<bool>(tid<=3));
+        }
+        assert(!bitmap_support(1,0,false,legacy).has_value());
+        assert(!bitmap_support(1,0,true,can).has_value());
+        constexpr std::uint8_t invalid[]{0x48,0,1,0xe0,0,0,0};
+        assert(!bitmap_support(2,0,true,invalid).has_value());
+        constexpr std::uint8_t final_page[]{0x48,0xe0,0,0,0,2};
+        assert(bitmap_support(255,0xe0,false,final_page)==true);
+        assert(!bitmap_support(256,0xe0,false,final_page).has_value());
+        assert(!bitmap_support(255,0xff,false,final_page).has_value());
+        constexpr std::uint8_t wrap[]{0x48,0xe0,0x80,0,0,1};
+        assert(!bitmap_support(225,0xe0,false,wrap).has_value());
+    }
     const auto raw=fixture({});
     const auto ok=history::inspect_native_plan(cd::json::parse_report(raw),pair,vin);
     assert(ok.completed&&ok.steps==11&&ok.stop_reason.empty());
