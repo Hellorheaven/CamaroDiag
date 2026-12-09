@@ -1050,12 +1050,7 @@ class Obd2FeatureEngine(
         val physical = ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
             return VinRead(physical = physical)
-        val terminalNegative = if (physical)
-            ObdNumberedIdentityFrames.hasPhysicalTerminalNegative(raw, 9)
-        else raw.lineSequence().any { line ->
-            val pdu = line.trim().removeSuffix(">").filterNot(Char::isWhitespace).uppercase(Locale.ROOT)
-            pdu.matches(Regex("7F09[0-9A-F]{2}")) && pdu.takeLast(2) !in setOf("00", "78")
-        }
+        val terminalNegative = hasMode09TerminalNegative(raw, 2)
         if (terminalNegative) return VinRead(rejected = true, physical = physical)
         val messages = (if (physical)
             ObdNumberedIdentityFrames.parseAddressedPhysical(raw, strictConsole = true)?.map { it.bytes }
@@ -1177,7 +1172,7 @@ class Obd2FeatureEngine(
         val vin = classified.value
         if (!classified.physical || classified.rejected || vin == null)
             return MileageVin(null, emptySet())
-        val records = ObdNumberedIdentityFrames.parseAddressedPhysical(raw, strictConsole = true).orEmpty()
+        val records = ObdNumberedIdentityFrames.parseAddressedPhysical(mode09WithoutEcho(raw,2), strictConsole = true).orEmpty()
         val responders = records.filter { row ->
             row.bytes.size == 20 && row.bytes.take(3) == listOf(0x49, 2, 1) &&
                 row.bytes.drop(3).map(Int::toChar).joinToString("") == vin
@@ -1262,13 +1257,16 @@ class Obd2FeatureEngine(
                 recordsByResponder = if (values.isNotEmpty()) mapOf(physicalResponder to values) else emptyMap(),
                 unresolvedResponders = if (values.isEmpty()) setOf(physicalResponder) else emptySet(),
                 physicalResponse = raw, physicalAttributionIncomplete = values.isEmpty(),
+                rawAttempts = listOf(raw),
                 nonstandardEcuNamesByResponder=if(candidates.isNotEmpty())mapOf(physicalResponder to candidates) else emptyMap())
             return values
         }
         val firstRaw = withHeaderlessRecords { ask(command, 3500L) }
         val firstPhysical = ObdNumberedIdentityFrames.hasPhysicalHeaders(firstRaw)
-        val anonymous = if (firstPhysical) emptyList() else decode(firstRaw, ':' in firstRaw)
-        val anonymousCandidates=if(type==10&&!firstPhysical&&anonymous.isEmpty())nonstandardEcuNames(firstRaw) else emptyList()
+        val firstClean = mode09WithoutEcho(firstRaw, type)
+        val firstRefused = hasMode09TerminalNegative(firstRaw, type)
+        val anonymous = if (firstPhysical || firstRefused) emptyList() else decode(firstClean, ':' in firstClean)
+        val anonymousCandidates=if(type==10&&!firstPhysical&&!firstRefused&&anonymous.isEmpty())nonstandardEcuNames(firstClean) else emptyList()
         // Preserve the first observation even if the physical retry throws.
         identityEvidence[type] = ObdMode09IdentityEvidence(headerlessValues = anonymous,
             headerlessResponse = firstRaw.takeUnless { firstPhysical },
@@ -1278,7 +1276,7 @@ class Obd2FeatureEngine(
         val attempts = mutableListOf(firstRaw)
         var physical = when {
             firstPhysical -> firstRaw
-            physicalElmHeaders -> ask(command, 3500L).also { attempts += it }
+            physicalElmHeaders && !firstRefused -> ask(command, 3500L).also { attempts += it }
             else -> null
         }
         // Keep completed observations even if a subsequent request throws.
@@ -1289,7 +1287,7 @@ class Obd2FeatureEngine(
         fun inspect(raw: String?): Attempt {
             val groups = raw?.takeUnless(SafeObdRequestPolicy::hasDiagnosticAdapterFailure)
                 ?.takeIf(ObdNumberedIdentityFrames::hasPhysicalHeaders)
-                ?.let { ObdNumberedIdentityFrames.parsePhysicalByResponder(it, strictConsole = true) }
+                ?.let { ObdNumberedIdentityFrames.parsePhysicalByResponder(mode09WithoutEcho(it,type), strictConsole = true) }
             val addressed = linkedMapOf<String,List<String>>()
             val unresolved = linkedSetOf<String>()
             val candidates = linkedMapOf<String,List<String>>()
@@ -1328,8 +1326,8 @@ class Obd2FeatureEngine(
         val conflicts = attempt.conflictingSources.toMutableSet()
         // Retry only once during a complete scan. Do not retry merely to
         // turn a documented nonstandard name into a standard one.
-        if (retryIncomplete && physicalElmHeaders &&
-            physical?.let { ObdNumberedIdentityFrames.hasPhysicalTerminalNegative(mode09WithoutEcho(it,type),9) } != true &&
+        if (retryIncomplete && physicalElmHeaders && !firstRefused &&
+            physical?.let { hasMode09TerminalNegative(it,type) } != true &&
             (knownSources - attempt.addressed.keys - attempt.candidates.keys - conflicts).isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             val retry = ask(command,3500L)
@@ -1751,6 +1749,16 @@ class Obd2FeatureEngine(
             .joinToString("\n")
     }
 
+    private fun hasMode09TerminalNegative(response: String, type: Int): Boolean {
+        val clean = mode09WithoutEcho(response, type)
+        if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))
+            return ObdNumberedIdentityFrames.hasPhysicalTerminalNegative(clean, 9)
+        return clean.lineSequence().any { line ->
+            val pdu = line.trim().removeSuffix(">").filterNot(Char::isWhitespace).uppercase(Locale.ROOT)
+            pdu.matches(Regex("7F09[0-9A-F]{2}")) && pdu.takeLast(2) !in setOf("00", "78")
+        }
+    }
+
     private fun mode09Records(response: String, type: Int): List<List<Int>> =
         ObdNumberedIdentityFrames.parseAll(mode09WithoutEcho(response, type)).orEmpty()
 
@@ -1799,7 +1807,8 @@ class Obd2FeatureEngine(
         identityEvidence[2] = ObdMode09IdentityEvidence(
             recordsByResponder = vin?.let { mapOf(responder to listOf(it)) }.orEmpty(),
             unresolvedResponders = if (vin == null) setOf(responder) else emptySet(),
-            physicalResponse = raw, physicalAttributionIncomplete = vin == null)
+            physicalResponse = raw, physicalAttributionIncomplete = vin == null,
+            rawAttempts = listOf(raw))
         return vin
     }
 
@@ -1975,8 +1984,7 @@ class Obd2FeatureEngine(
                 type in ObdJ1979ExtendedVehicleInfo.canExtendedTypes &&
                 observation.expectedResponders.isNotEmpty() && observation.responseComplete != true &&
                 observation.unexpectedResponders.isEmpty() &&
-                !ObdNumberedIdentityFrames.hasPhysicalTerminalNegative(
-                    mode09WithoutEcho(observation.rawResponse,type),9) &&
+                !hasMode09TerminalNegative(observation.rawResponse,type) &&
                 observation.recordsByResponder.values.none { pdus ->
                     // A second acquisition can repair a truncated exchange,
                     // but must not erase a complete contradictory observation.
