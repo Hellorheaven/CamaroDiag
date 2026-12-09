@@ -353,6 +353,15 @@ internal static class ObdJ1979FunctionalScanSelfTests
         RejectAndroid("\"pidInventoryComplete\":true","\"pidInventoryComplete\":false","Partial Android inventory rejected");
         RejectAndroid("0140","0141","Android inventory continuation rejected");
         RejectAndroid("0800","0802","Android actuation rejected");
+        foreach(string extra in new[]{"> 010C -> 410C0000","> 018B -> 418B03020000000000",
+            "> 010D -> 410D00"}){
+            var original=System.Text.Encoding.UTF8.GetString(androidActive);
+            var modified=original.Replace("\"rawLog\":[","\"rawLog\":["+
+                System.Text.Json.JsonSerializer.Serialize(extra)+",",StringComparison.Ordinal);
+            Assert(modified!=original,"Additional raw DPF fixture evidence inserted");
+            RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(
+                System.Text.Encoding.UTF8.GetBytes(modified),dpfVin),"Unlisted raw DPF observation rejected");
+        }
         var withAttempts=System.Text.Encoding.UTF8.GetString(androidActive)
             .Replace("\"rawResponse\":\"480040000000\"","\"rawResponse\":\"480040000000\",\"rawAttempts\":[\"480040000000\"]",StringComparison.Ordinal)
             .Replace("\"rawResponse\":\"415104\"","\"rawResponse\":\"415104\",\"rawAttempts\":[\"415104\"]",StringComparison.Ordinal);
