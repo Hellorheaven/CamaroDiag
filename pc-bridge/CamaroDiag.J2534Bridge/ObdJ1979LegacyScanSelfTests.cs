@@ -333,6 +333,16 @@ internal static class ObdJ1979LegacyScanSelfTests
                 "Duplicate Mode 08 inventory cannot establish availability");
             Check((advertised with {ObservedProtocol=null}).Mode08Availability.Values.All(x=>x=="UNVERIFIED"),
                 "Unverified protocol cannot establish control availability");
+            var controlPage=advertised.Steps.Single(s=>s.RequestHex=="08000000000000");
+            foreach(string? raw in new string?[]{null,"NO DATA",
+                Frame(0x10,[0x48,0,0,0x80,0,0,0]),
+                Frame(0x12,[0x48,0,0,0xE0,0,0,0]),
+                Frame(0x10,[0x48,0,0,0xE0,0,0,0])+"\r"+Frame(0x10,[0x48,0,0,0xE0,0,0,0])}){
+                var tampered=advertised with {Steps=advertised.Steps.Select(s=>s==controlPage?
+                    s with {RawElmResponse=raw}:s).ToArray()};
+                Check(tampered.Mode08Availability.Values.All(x=>x=="UNVERIFIED"),
+                    "Selected Mode 08 projection must match unique raw wire evidence");
+            }
             reply["08000000000000"]=["48000080000000"];
             sent.Clear();
             var mismatch=ObdJ1979LegacyScan.RunElmSelected(variant,0x10,Exchange,_=>0,()=>{},TimeSpan.FromSeconds(10));
