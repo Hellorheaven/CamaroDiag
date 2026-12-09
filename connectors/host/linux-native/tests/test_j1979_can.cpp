@@ -230,6 +230,10 @@ int main(void) {
         assert(audit(next,3)=="CONSISTENT_SINGLE_ROTATION");
         auto stationary=before;stationary[3]=0x23;
         assert(audit(stationary,0)=="STATIONARY_HISTORY_CHANGE_UNVERIFIED");
+        stationary[14]=39;
+        assert(audit(stationary,0)=="OLDER_HISTORY_CHANGED");
+        stationary[14]=before[14];stationary[3]=0x43;
+        assert(audit(stationary,0)=="OLDER_HISTORY_CHANGED");
         assert(audit(before,0)=="CONSISTENT_WITHIN_BLOCK");
     }
     {
