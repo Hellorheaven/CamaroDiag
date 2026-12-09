@@ -44,4 +44,37 @@ internal static class ObdGmDpfServicePreflight
             ["fluid_levels"]=Flag(e.FluidLevelsVerified)
         });
     }
+
+    // A-44: OEM counter evidence only, not a standardized PID or proof of causation.
+    internal sealed record CompletionSample(string Vin,string EcuIdentity,string CalibrationId,
+        long CapturedAtMs,long? CompletedRegenerations)
+    {
+        internal bool Valid=>System.Text.RegularExpressions.Regex.IsMatch(Vin??"",@"\A[A-HJ-NPR-Z0-9]{17}\z")&&
+            !string.IsNullOrWhiteSpace(EcuIdentity)&&!string.IsNullOrWhiteSpace(CalibrationId)&&
+            CapturedAtMs>=0&&CompletedRegenerations is >=0;
+    }
+    internal sealed record CompletionEvidence(CompletionSample? Before,CompletionSample? After,
+        bool? ProcedureCompleted=null,bool? P2002VerificationPassed=null,bool? PostServiceFluidLevelsVerified=null);
+    internal sealed record CompletionAssessment(string CounterState,IReadOnlyDictionary<string,State> Checks)
+    {
+        internal bool DocumentaryChecksSatisfied=>CounterState=="INCREASED_BY_ONE"&&
+            Checks.Count==3&&Checks.Values.All(x=>x==State.SATISFIED);
+        internal bool PhysicalCompletionVerified=>false;
+        internal bool Mode08BindingVerified=>false;
+    }
+    internal static CompletionAssessment AssessCompletion(CompletionEvidence e)
+    {
+        var a=e.Before;var b=e.After;
+        string counter=a is null||b is null||!a.Valid||!b.Valid?"UNVERIFIED":
+            a.Vin!=b.Vin||a.EcuIdentity!=b.EcuIdentity||a.CalibrationId!=b.CalibrationId?"SCOPE_MISMATCH":
+            b.CapturedAtMs<=a.CapturedAtMs?"ORDER_UNVERIFIED":
+            b.CompletedRegenerations<a.CompletedRegenerations?"COUNTER_DECREASED":
+            b.CompletedRegenerations==a.CompletedRegenerations?"UNCHANGED":
+            b.CompletedRegenerations-a.CompletedRegenerations==1?"INCREASED_BY_ONE":"UNEXPECTED_INCREMENT";
+        return new(counter,new Dictionary<string,State>{
+            ["procedure_completed"]=Flag(e.ProcedureCompleted),
+            ["p2002_verification"]=Flag(e.P2002VerificationPassed),
+            ["post_service_fluid_levels"]=Flag(e.PostServiceFluidLevelsVerified)
+        });
+    }
 }
