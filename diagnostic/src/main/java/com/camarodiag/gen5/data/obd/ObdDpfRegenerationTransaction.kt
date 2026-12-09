@@ -10,7 +10,8 @@ package com.camarodiag.gen5.data.obd
  */
 internal class ObdDpfRegenerationTransaction(
     private val scope: Scope,
-    private val requestDeadlineMs: Long
+    private val requestDeadlineMs: Long,
+    private val readbackDeadlineMs: Long
 ) {
     data class Scope(val vin: String, val responder: String, val legacy: Boolean) {
         init {
@@ -45,7 +46,7 @@ internal class ObdDpfRegenerationTransaction(
         ACKNOWLEDGED_READBACK_UNCERTAIN
     }
 
-    init { require(requestDeadlineMs > 0) }
+    init { require(requestDeadlineMs > 0 && readbackDeadlineMs > requestDeadlineMs) }
 
     var phase = Phase.NOT_TESTED
         private set
@@ -124,7 +125,7 @@ internal class ObdDpfRegenerationTransaction(
         nowMs: Long) {
         if (phase != Phase.ACKNOWLEDGED && phase != Phase.REGENERATION_OBSERVED) return
         val first = activeObservation ?: baseline ?: return
-        if (observedScope != scope || nowMs <= lastTimeMs || !validOperatingEvidence(observation)) {
+        if (observedScope != scope || nowMs <= lastTimeMs || nowMs >= readbackDeadlineMs || !validOperatingEvidence(observation)) {
             interrupt("READBACK_CONTEXT_UNVERIFIED")
             return
         }
@@ -139,6 +140,18 @@ internal class ObdDpfRegenerationTransaction(
             "NO_OBSERVED_STATE_CHANGE" -> Unit
             else -> interrupt("READBACK_EVIDENCE_INCOMPLETE")
         }
+    }
+
+    /** A simulated clock tick can close a silent request or readback window.
+     * Both absolute deadlines are fixture inputs, never OEM defaults. */
+    fun advanceTime(nowMs: Long) {
+        val waiting = phase == Phase.AWAITING_REPLY || phase == Phase.RESPONSE_PENDING
+        val reading = phase == Phase.ACKNOWLEDGED || phase == Phase.REGENERATION_OBSERVED
+        if (!waiting && !reading) return
+        if (nowMs < lastTimeMs) interrupt("CLOCK_REGRESSION")
+        else if (waiting && nowMs >= requestDeadlineMs) interrupt("RESPONSE_DEADLINE_EXPIRED")
+        else if (reading && nowMs >= readbackDeadlineMs) interrupt("READBACK_DEADLINE_EXPIRED")
+        else lastTimeMs = nowMs
     }
 
     fun interrupt(detail: String) {
