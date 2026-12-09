@@ -338,7 +338,7 @@ object ObdMode08Definition {
         }
     }
 
-    private val inducementEvidencePids = setOf(0x88,0x94,0xC6,0xC8)
+    private val inducementEvidencePids = setOf(0x85,0x88,0x94,0xC6,0xC8)
 
     fun assessInducement(observations:List<DpfObservation>):InducementAssessment {
         fun read(mode:Int,pid:Int,width:Int):List<Int>? {
