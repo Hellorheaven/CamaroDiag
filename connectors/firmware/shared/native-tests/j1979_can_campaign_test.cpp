@@ -137,6 +137,27 @@ class MonitorSink final:public C::Sink {
   }
 };
 int main(){
+  class RollbackSink final:public C::Sink {
+   public:
+    explicit RollbackSink(MonitorApplication& app):app_(app){}
+    bool observation(const uint8_t*,size_t,const C::Exchange::Result&)override{
+      --app_.now;return true;
+    }
+   private:
+    MonitorApplication& app_;
+  };
+  {
+    MonitorApplication app(MonitorApplication::Case::Identical);
+    RollbackSink sink(app);C::Exchange::Result result;
+    const auto stopped=C::runApplication(app,0x7e0,0x7e8,false,10000,sink,result);
+    assert(stopped.end==C::End::LinkFault&&stopped.steps==1&&app.requests.size()==1);
+  }
+  {
+    MonitorApplication app(MonitorApplication::Case::Identical);
+    app.now=UINT32_MAX-1u;MonitorSink sink;C::Exchange::Result result;
+    const auto completed=C::runApplication(app,0x7e0,0x7e8,false,10000,sink,result);
+    assert(completed.end==C::End::Complete&&completed.monitorInventoryComplete);
+  }
   C::Exchange::Result scratch;
   Fake f;Sink sink;
   auto done=C::run(f,0x7e0,0x7e8,false,10000,sink,scratch);
