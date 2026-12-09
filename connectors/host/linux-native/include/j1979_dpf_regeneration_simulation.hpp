@@ -31,8 +31,9 @@ public:
     };
     enum class Phase { NotTested,AwaitingReply,ResponsePending,Refused,Uncertain,Acknowledged,
         RegenerationObserved,ReturnToInactiveObserved,AcknowledgedReadbackUncertain };
-    explicit DpfRegenerationSimulation(Scope scope,std::int64_t deadline):scope_(std::move(scope)),deadline_(deadline){
-        if(!scope_.valid()||deadline_<=0)throw std::invalid_argument("Invalid simulated DPF scope or deadline");
+    explicit DpfRegenerationSimulation(Scope scope,std::int64_t deadline,std::int64_t readback_deadline):
+        scope_(std::move(scope)),deadline_(deadline),readback_deadline_(readback_deadline){
+        if(!scope_.valid()||deadline_<=0||readback_deadline_<=deadline_)throw std::invalid_argument("Invalid simulated DPF scope or separate deadlines");
     }
     Phase phase()const{return phase_;}
     bool attempted()const{return attempted_;}
@@ -49,7 +50,7 @@ public:
             !p.profile_conditions_met||!p.stop_procedure_known||!p.consent||!p.baseline_persisted||!p.intent_persisted){
             reason_="PREFLIGHT_NOT_ESTABLISHED";return {};
         }
-        request_=*request_payload(2,scope_.legacy);baseline_=b;last_time_=now;attempted_=true;
+        request_=*request_payload(2,scope_.legacy);baseline_=b;last_time_=last_evidence_time_=now;attempted_=true;
         phase_=Phase::AwaitingReply;reason_.clear();return request_;
     }
     void observe_reply(const Scope& scope,std::span<const std::uint8_t> original,
@@ -59,7 +60,7 @@ public:
             !std::equal(original.begin(),original.end(),request_.begin(),request_.end())){
             interrupt("RESPONSE_CONTEXT_UNVERIFIED");return;
         }
-        last_time_=now;
+        last_time_=last_evidence_time_=now;
         const auto reply=classify_exchange(original,scope_.legacy,response);
         reason_=reply.reason;
         phase_=reply.outcome=="ACKNOWLEDGED"?Phase::Acknowledged:
@@ -68,14 +69,23 @@ public:
     }
     void observe_readback(const Scope& scope,const DpfAssessment& observation,std::int64_t now){
         if(phase_!=Phase::Acknowledged&&phase_!=Phase::RegenerationObserved)return;
-        if(scope!=scope_||now<=last_time_||!valid_evidence(observation)){
+        if(scope!=scope_||now<last_time_||now<=last_evidence_time_||now>=readback_deadline_||!valid_evidence(observation)){
             interrupt("READBACK_CONTEXT_UNVERIFIED");return;
         }
         const auto change=compare_dpf_state(active_?*active_:*baseline_,observation);
-        last_time_=now;
+        last_time_=last_evidence_time_=now;
         if(change=="OBSERVED_INACTIVE_TO_ACTIVE"){active_=observation;phase_=Phase::RegenerationObserved;}
         else if(change=="OBSERVED_ACTIVE_TO_INACTIVE")phase_=Phase::ReturnToInactiveObserved;
         else if(change!="NO_OBSERVED_STATE_CHANGE")interrupt("READBACK_EVIDENCE_INCOMPLETE");
+    }
+    void advance_time(std::int64_t now){
+        const bool waiting=phase_==Phase::AwaitingReply||phase_==Phase::ResponsePending;
+        const bool reading=phase_==Phase::Acknowledged||phase_==Phase::RegenerationObserved;
+        if(!waiting&&!reading)return;
+        if(now<last_time_)interrupt("CLOCK_REGRESSION");
+        else if(waiting&&now>=deadline_)interrupt("RESPONSE_DEADLINE_EXPIRED");
+        else if(reading&&now>=readback_deadline_)interrupt("READBACK_DEADLINE_EXPIRED");
+        else last_time_=now;
     }
     void interrupt(std::string_view detail){
         if(phase_==Phase::AwaitingReply||phase_==Phase::ResponsePending)phase_=Phase::Uncertain;
@@ -89,7 +99,7 @@ private:
             b.rpm&&std::isfinite(*b.rpm)&&*b.rpm>=0&&*b.rpm<=16383.75;
     }
     Scope scope_;
-    std::int64_t deadline_,last_time_=-1;
+    std::int64_t deadline_,readback_deadline_,last_time_=-1,last_evidence_time_=-1;
     Phase phase_=Phase::NotTested;
     bool attempted_=false;
     std::string reason_;
