@@ -274,6 +274,21 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             _=ObdJ1979Mode09PhysicalDataReview.ExtractCampaignType(bytes,2);
             Reject<InvalidDataException>(()=>ObdJ1979Mode09PhysicalDataReview.ExtractCampaignType(bytes,6),"refusal cannot be extracted as positive data");
         }
+        // A refusal is not a campaign stop: the next advertised type is
+        // independently queried once. Even an all-refused campaign has no values.
+        foreach(bool allRefused in new[]{false,true}){
+            var early=new FakeLink();early.Reply(0x49,0,0x44,0,0,0);
+            early.Reply(0x7F,9,0x22);
+            if(allRefused)early.Reply(0x7F,9,0x31);
+            else early.Reply(0x49,6,1,1,0x23,0x45,0x67);
+            var partial=ObdJ1979Mode09PhysicalData.CampaignAsync(early,settings,TimeSpan.FromSeconds(2),CancellationToken.None).GetAwaiter().GetResult();
+            Check(early.Requests.SequenceEqual(["0900","0902","0906"]),"Refusal does not stop subsequent advertised read");
+            var bytes=ObdJ1979Mode09PhysicalData.EncodeCampaign(partial,settings,500000,"SIMULATED");
+            using var proof=JsonDocument.Parse(ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(bytes));
+            Check(proof.RootElement.GetProperty("observed_info_types").GetArrayLength()==(allRefused?0:1)&&
+                proof.RootElement.GetProperty("refused_info_types").GetArrayLength()==(allRefused?2:1),"Refused and positive partition");
+            if(!allRefused)_=ObdJ1979Mode09PhysicalDataReview.ExtractCampaignType(bytes,6);
+        }
         return checks;
     }
 }

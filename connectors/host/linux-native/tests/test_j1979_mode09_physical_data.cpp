@@ -237,6 +237,19 @@ int main(){
             refused.observations[1].info_type==6&&refused.observations[1].values.empty());
         assert(socket_data_campaign_report(refused,0x7e0,0x7e8,500000,"can0").find("campaign-can-v3")!=std::string::npos);
     }
+    for(bool all_refused:{false,true}){
+        sends=0;tick=100;
+        auto early_refusal=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned timeout)->int{
+            if(req[1]==2||(all_refused&&req[1]==6)){
+                ++sends;tick+=10;response={0x7f,9,0x22};return 0;
+            }
+            return campaignExchange(req,response,timeout);
+        };
+        const auto batch=discover_and_read_all_data(early_refusal,current,clock,1000);
+        assert(sends==3&&batch.observations.size()==2&&batch.observations[0].values.empty());
+        assert(batch.observations[1].values.empty()==all_refused);
+        assert(socket_data_campaign_report(batch,0x7e0,0x7e8,500000,"can0").find("campaign-can-v3")!=std::string::npos);
+    }
     auto partial=campaign;partial.observations.pop_back();failed=false;
     try{(void)socket_data_campaign_report(partial,0x7e0,0x7e8,500000,"can0");}
     catch(const std::invalid_argument&){failed=true;}

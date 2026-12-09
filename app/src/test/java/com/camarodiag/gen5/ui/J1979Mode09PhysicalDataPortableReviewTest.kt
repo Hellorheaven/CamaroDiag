@@ -250,6 +250,21 @@ class J1979Mode09PhysicalDataPortableReviewTest {
         }
     }
 
+    @Test fun allRefusedCampaignIsReplayableButContainsNoExtractableValue() {
+        val partial=campaign().put("schema",J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V3)
+            .put("result","PARTIAL_INFO_TYPES").put("observed_count",0)
+        val rows=partial.getJSONArray("observations")
+        rows.getJSONObject(0).put("response_hex","7F0922").put("values",JSONArray())
+        rows.getJSONObject(1).put("response_hex","7F0931").put("values",JSONArray())
+        val bytes=partial.toString().toByteArray()
+        val reviewed=J1979Mode09CampaignPortableReview.review(bytes)
+        assertTrue(reviewed.observedInfoTypes.isEmpty())
+        assertEquals(listOf(2,6),reviewed.refusedInfoTypes)
+        assertEquals(listOf(1),reviewed.unimplementedInfoTypes)
+        for(type in listOf(2,6))
+            assertTrue(runCatching { J1979Mode09CampaignPortableReview.extract(bytes,type) }.isFailure)
+    }
+
     @Test fun completeCampaignReplayAndExtraction() {
         val source=campaign()
         val bytes=source.toString().toByteArray()

@@ -119,7 +119,7 @@ internal object J1979Mode09DataEvidenceExport {
             return null
         val responses = observations.mapNotNull { it.responseHex }.distinct()
         if (responses.size != 1) return null
-        val decoded = ObdJ1979Mode09Data.decode(request, responses.single()) ?: return null
+        val decoded = ObdJ1979Mode09Data.decodeLive(request, responses.single()) ?: return null
         // Do not filter away failed or inconsistent repeats before comparing.
         // Every selected exchange must support the same decoded observation.
         if (observations.any { it.mode09Data != decoded } ||
