@@ -187,7 +187,7 @@ internal static class ObdJ1979Mode08Definition
     internal static bool IsInducementEvidencePid(byte pid)=>pid is 0x85 or 0x88 or 0x94 or 0xC6 or 0xC8;
     internal sealed record InducementAssessment(string Support,
         IReadOnlyList<ObdJ1979Status.StatusValue> States,
-        IReadOnlyList<ObdJ1979MultiSignal.Signal> Measurements)
+        IReadOnlyList<ObdJ1979MultiSignal.Signal> Measurements,string? ScrHistoryPduHex=null)
     {
         public bool ActivationAuthorized=>false;
         public string Reason=>Support=="ADVERTISED"?"WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED":
@@ -222,7 +222,10 @@ internal static class ObdJ1979Mode08Definition
                 ObdJ1979MultiSignal.DecodeResponse([1,pid],mr) is { } decodedSignals)
                 measurements.AddRange(decodedSignals);
         }
-        return new(support,states.AsReadOnly(),measurements.AsReadOnly());
+        var scr=Read(1,0x88,13);
+        var history=scr is not null&&AuditScrHistory(scr,scr,true,0)=="CONSISTENT_WITHIN_BLOCK"
+            ?Convert.ToHexString(scr):null;
+        return new(support,states.AsReadOnly(),measurements.AsReadOnly(),history);
     }
     // Input must be a correlated single-ECU payload. ACK never proves completion.
     internal static Reply Classify(byte tid,bool legacy,ReadOnlySpan<byte> payload)
