@@ -20,3 +20,6 @@ retry-after-run: 48269954695
 correction-scope: failing J2534 fixtures, CL/1 comparison rejection contract, GCC discovery, freeze history and stop reason compilation
 retry-after-run: 48271642260
 correction-scope: A1 nine-byte multi-frame regression fixture and fixed-size LJ/1 terminal construction (GCC 15)
+
+retry-after-run: 48274467976
+correction-scope: link Mode 09 physical data object and OpenSSL into ELM monitor evidence test target
