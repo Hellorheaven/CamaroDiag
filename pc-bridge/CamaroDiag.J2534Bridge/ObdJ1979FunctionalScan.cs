@@ -76,7 +76,7 @@ internal static class ObdJ1979FunctionalScan
             }
         }
         internal ObdJ1979Mode08Definition.DpfAssessment DpfAssessment =>
-            ObdJ1979Mode08Definition.AssessDpf(Mode08Evidence(ObdJ1979Mode08Definition.IsDpfEvidencePid,22));
+            ObdJ1979Mode08Definition.AssessDpf(Mode08Evidence(ObdJ1979Mode08Definition.IsDpfEvidencePid,22,VerifiedMode01Ids()));
         internal ObdJ1979Mode08Definition.InducementAssessment InducementAssessment =>
             ObdJ1979Mode08Definition.AssessInducement(Mode08Evidence(
                 ObdJ1979Mode08Definition.IsInducementEvidencePid,30,VerifiedMode01Ids()));
