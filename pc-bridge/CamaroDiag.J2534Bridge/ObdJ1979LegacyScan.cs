@@ -612,10 +612,18 @@ internal static class ObdJ1979LegacyScan
                     row.Length==offset+4&&row[0]==mode+0x40&&row[1]==b&&
                     (!filler.HasValue||row[2]==filler.Value)&&(b!=224||(row[^1]&1)==0));
                 if(rows.Length==0)break;
+                // Keep anonymous first-page observations, but do not
+                // correlate continuation pages across unidentified ECUs.
+                if(mode==8&&b!=0&&rows.Length!=1){
+                    steps[^1]=steps[^1] with {Status="FAILED",
+                        Detail="AMBIGUOUS_ANONYMOUS_CONTROL_CONTINUATION",RecordsHex=[]};
+                    break;
+                }
                 pages++;
                 foreach(var row in rows)for(int bit=0;bit<31;bit++)
                     if((row[offset+bit/8]&(0x80>>(bit%8)))!=0)ids.Add((byte)(b+bit+1));
                 if(rows.All(row=>(row[^1]&1)==0)){complete=true;break;}
+                if(mode==8&&rows.Length!=1)break;
             }
             var values=ids.ToArray();
             inventories.Add(new(mode,mode==5?filler:null,complete?"COMPLETE":pages>0?"PARTIAL":"UNAVAILABLE",pages,values));
