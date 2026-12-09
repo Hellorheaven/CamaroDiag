@@ -40,6 +40,7 @@
 #include "cl1_usb.h"
 #include "j1979_can_cli.h"
 #include "j1979_gm_dpf_worksheet.hpp"
+#include "j1979_mode08_definition.hpp"
 #include "gmlan_identity.hpp"
 #include "j1979_socket_campaign.hpp"
 #include "j1979_live_export.hpp"
@@ -4945,6 +4946,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --inspect-j1979-native-can-plan TX RX VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --compare-j1979-dpf-reports TX RX VIN FIRST.json SECOND.json COMPARISON.json\n"
         "  camarodiag-native --assess-j1979-gm-dpf WORKSHEET.json (offline JSON assessment to stdout)\n"
+        "  camarodiag-native --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM (conditional offline review)\n"
         "      Linux, Windows or pinned Android CAN archives; ordered observations only, no verified chronology or activation.\n"
         "  camarodiag-native --inspect-j1979-dpf-report TX RX VIN REPORT.json ASSESSMENT.json\n"
         "      Read-only replay; no regeneration request, no manufacturer authorization.\n"
@@ -6376,7 +6378,27 @@ static int application_evidence_cli(int argc,char** argv){
     }catch(const std::exception& e){return error(e.what());}
 }
 
+static int scr_history_review_cli(int argc,char** argv){
+    if(argc!=5||std::string_view(argv[1])!="--audit-j1979-scr-history")
+        return error("Usage: --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM");
+    const std::string_view text(argv[4]);
+    int distance{};
+    const auto [end,ec]=std::from_chars(text.data(),text.data()+text.size(),distance);
+    if(text.empty()||!std::all_of(text.begin(),text.end(),[](char c){return c>='0'&&c<='9';})||
+        ec!=std::errc{}||end!=text.data()+text.size())
+        return error("Invalid declared distance");
+    const auto review=cd::j1979::mode08::review_scr_history_hex(argv[2],argv[3],distance);
+    if(!review)return error("Expected two 15-byte uppercase application PDUs");
+    printf("{\"schema\":\"camarodiag-j1979-scr-history-review-v1\",\"outcome\":\"%.*s\","
+        "\"declared_distance_km\":%d,\"conditional_only\":true,\"context_verified\":false,"
+        "\"reinitialization_verified\":false}\n",static_cast<int>(review->outcome.size()),
+        review->outcome.data(),review->declared_distance_km);
+    return 0;
+}
 int main(int argc, char **argv) {
+    // Reject mixed hardware arguments before any compatibility dispatch.
+    for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--audit-j1979-scr-history"))
+        return scr_history_review_cli(argc,argv);
     // Historical console names share the native dispatch and argument parsers.
     // Keep the synthetic argv alive until the selected command returns.
     std::vector<char*> compatibility_argv;
