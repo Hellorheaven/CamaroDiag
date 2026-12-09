@@ -36,6 +36,23 @@ class CanTraceJ1979ReplayTest {
         assertEquals(listOf("P0300","P0100","U0123"),report.dtcObservations.map { it.code })
     }
 
+    @Test fun derivedTraceObservationsPreserveCaptureBus(){
+        val report=analyze(
+            "0.100 1 7E8 Rx d 8 03 41 0D 0A 00 00 00 00",
+            "0.200 2 7E8 Rx d 8 03 41 0D 14 00 00 00 00",
+            "0.300 2 7E8 Rx d 8 04 43 01 03 00 00 00 00",
+            "0.400 3 7E8 Rx d 8 04 62 F1 90 41 00 00 00",
+            "0.500 4 7E0 Tx d 8 30 00 00 00 00 00 00 00"
+        )
+        assertEquals(listOf("1","2"),report.pidObservations.map { it.busChannel })
+        assertEquals(listOf(10.0,20.0),report.pidObservations.map { it.value })
+        assertEquals("2",report.dtcObservations.single().busChannel)
+        assertEquals("3",report.didObservations.single().busChannel)
+        assertEquals("4",report.flowControlObservations.single().busChannel)
+        val old=CanTraceAnalyzer.analyze("7E8 8 03 41 0D 0A 00 00 00 00","trace.log")
+        assertNull(old.pidObservations.single().busChannel)
+    }
+
     @Test fun scalarTraceMatchesLiveScalingAndRequiresExactWidth(){
         val report=analyze(
             "0.100 1 7E8 Rx d 8 04 41 43 01 FE 00 00 00",

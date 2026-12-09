@@ -744,6 +744,10 @@ Le chemin Linux `--j1979-mode09-socketcan` et la lecture ciblée `--j1979-mode09
 
 Linux Mode 09 SocketCAN support discovery and selected InfoType reads fail closed if the kernel does not confirm the declared 250/500 kbit/s bitrate on an UP real CAN link, both before transmission and before evidence export. This guards against a misleading `requested_baud` field; it does not authenticate the ECU or replace physical testing.
 
+### SAE J1979 — isolation de bus dans les captures CAN (09/12/2026)
+
+Le parseur Android conserve le canal explicite ASC ou CSV et l'utilise dans le réassemblage ISO-TP, la corrélation des échanges et la projection Mode 08. Deux bus portant le même identifiant CAN ne partagent jamais leurs fragments ni leurs NRC. Les observations PID, DTC, DID et Flow Control conservent leur canal ; les anciennes captures sans indication gardent une provenance de bus inconnue. Régressions synthétiques sur les bus simultanés, les broadcasts et les fragments étrangers ; aucune modification de l'émission véhicule.
+
 ### SAE J1979 — campagne CAN Mode 09 partielle v3 (09/12/2026)
 
 Sur un ECU physique sélectionné, une réponse terminale exacte `7F 09 NRC` (NRC différent de 00 et 78) est liée à la requête en cours. Elle n'est ni une mesure ni une preuve que l'InfoType est universellement non supporté. Les campagnes Windows J2534, Linux SocketCAN/ELM et Android conservent les refus et les observations positives sans transformer un timeout, une erreur transport, une réponse en attente ou un conflit en refus terminal. Le contrôle VIN initial/final des exports réseau Android reste obligatoire.

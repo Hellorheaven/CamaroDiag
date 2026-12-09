@@ -96,7 +96,8 @@ data class CanTraceDidObservation(
     val direction: CanTraceDirection,
     val did: Int,
     val responseService: Int,
-    val positiveResponse: Boolean
+    val positiveResponse: Boolean,
+    val busChannel: String? = null
 )
 
 data class CanTraceDtcObservation(
@@ -106,7 +107,8 @@ data class CanTraceDtcObservation(
     /** Original OBD-II request mode: 03 stored, 07 pending, 0A permanent. */
     val service: Int,
     val code: String,
-    val rawBytes: List<Int>
+    val rawBytes: List<Int>,
+    val busChannel: String? = null
 )
 
 data class CanTracePidObservation(
@@ -117,7 +119,8 @@ data class CanTracePidObservation(
     val name: String,
     val value: Double,
     val unit: String,
-    val rawBytes: List<Int>
+    val rawBytes: List<Int>,
+    val busChannel: String? = null
 )
 
 enum class IsoTpFlowStatus { CONTINUE_TO_SEND, WAIT, OVERFLOW, RESERVED }
@@ -128,7 +131,8 @@ data class CanTraceFlowControl(
     val direction: CanTraceDirection,
     val status: IsoTpFlowStatus,
     val blockSize: Int,
-    val separationTimeRaw: Int
+    val separationTimeRaw: Int,
+    val busChannel: String? = null
 ) {
     /** ISO-TP STmin in microseconds; null means the raw value is reserved. */
     val separationTimeMicros: Int?
@@ -217,7 +221,8 @@ object CanTraceAnalyzer {
                 direction = message.direction,
                 did = did,
                 responseService = response,
-                positiveResponse = response == service + 0x40
+                positiveResponse = response == service + 0x40,
+                busChannel = message.busChannel
             )
         }
         val pidObservations = messages.mapNotNull(::decodeStandardPid)
@@ -385,7 +390,8 @@ object CanTraceAnalyzer {
             direction = frame.direction,
             status = status,
             blockSize = frame.data[1],
-            separationTimeRaw = frame.data[2]
+            separationTimeRaw = frame.data[2],
+            busChannel = frame.busChannel
         )
     }
 
@@ -463,7 +469,8 @@ object CanTraceAnalyzer {
             name = decoded.first,
             value = decoded.second,
             unit = decoded.third,
-            rawBytes = bytes.take(requiredDataBytes)
+            rawBytes = bytes.take(requiredDataBytes),
+            busChannel = message.busChannel
         )
     }
     /**
@@ -502,7 +509,8 @@ object CanTraceAnalyzer {
                 direction = message.direction,
                 service = mode,
                 code = code,
-                rawBytes = pair
+                rawBytes = pair,
+                busChannel = message.busChannel
             )
         }
     }
