@@ -27,6 +27,12 @@ int main(){
     };
     const auto selected=select_connector_image(firmware(std::string(connector_binary_name),tag,commit));
     assert(selected&&selected->sha256==digest&&selected->size==2000);
+    const auto legacy=select_connector_image(firmware(std::string(legacy_connector_binary_name),tag,commit));
+    assert(legacy&&legacy->sha256==digest&&legacy->size==2000);
+    auto both=release(tag,asset(std::string(legacy_connector_binary_name),tag)+","+asset(std::string(connector_binary_name),tag),true);
+    both.insert(1,"\"target_commitish\":\""+commit+"\",");
+    const auto preferred=select_connector_image(cd::json::parse("["+both+"]"));
+    assert(preferred&&preferred->url.ends_with(std::string(connector_binary_name)));
     assert(!select_connector_image(firmware("CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin",tag,commit)));
     assert(!select_connector_image(firmware(std::string(connector_binary_name),tag,std::string(40,'b'))));
     assert(!select_connector_image(firmware(std::string(connector_binary_name),tag,commit,false)));
