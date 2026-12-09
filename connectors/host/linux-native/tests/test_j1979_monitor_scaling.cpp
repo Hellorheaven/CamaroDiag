@@ -15,8 +15,8 @@ int main(void) {
         if(mid%32==0)continue;
         for(unsigned tid=0;tid<=255;++tid)for(unsigned uasid:{0x0au,0x10u,0x24u,0xffu}){
             const bool match=(mid<=16&&
-                (((tid>=1&&tid<=4)||tid==7||tid==8)&&uasid==0x0a||
-                    (tid==5||tid==6||tid==9||tid==10)&&uasid==0x10))||
+                ((((tid>=1&&tid<=4)||tid==7||tid==8)&&uasid==0x0a)||
+                    ((tid==5||tid==6||tid==9||tid==10)&&uasid==0x10)))||
                 (mid>=0xa2&&mid<=0xad&&(tid==11||tid==12)&&uasid==0x24);
             const char* expected=tid>=1&&tid<=12?(match?"STANDARD_MATCHED":"STANDARD_UNMATCHED"):
                 tid>=0x80&&tid<=0xfe?"MANUFACTURER_DEFINED":"RESERVED";
