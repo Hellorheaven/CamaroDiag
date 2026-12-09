@@ -10,6 +10,19 @@ class ObdJ1979Mode09DataTest {
         hex(0x49, type, count) + text.joinToString("") {
             "%02X".format(it.toInt() and 0xFF)
         }
+    @Test fun type17RetainsObservedRawWordsWithoutLiveQualification() {
+        val raw="491701000030E0000030EB0000724A0000727E"
+        val expected=listOf("layout_status=UNVERIFIED","raw_word_1=000030E0","raw_word_2=000030EB",
+            "raw_word_3=0000724A","raw_word_4=0000727E")
+        val d=ObdJ1979Mode09Data
+        assertEquals(expected,d.decode("0917",raw)?.values)
+        assertEquals("raw_word_4=FFFFFFFF",d.decode("0917",raw.dropLast(8)+"FFFFFFFF")?.values?.last())
+        for(bad in listOf(raw.dropLast(2),raw+"00",raw.replaceRange(4,6,"02")))
+            assertNull(d.decode("0917",bad))
+        assertNull(d.decode("0918",raw))
+        assertNull(d.decodeLive("0917",raw))
+        assertFalse(0x17 in d.canDataTypes)
+    }
     @Test fun decodesCompleteVinCalidCvnAndEcuName() {
         val vin = response(2, "1G1FA1RXXR0123456".encodeToByteArray())
         assertEquals(listOf("1G1FA1RXXR0123456"),
