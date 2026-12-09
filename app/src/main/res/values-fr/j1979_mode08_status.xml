@@ -22,4 +22,24 @@
     <string name="obd_mode08_reason_security">Accès de sécurité refusé par le calculateur</string>
     <string name="obd_mode08_reason_refusal">Demande refusée par le calculateur</string>
     <string name="obd_mode08_reason_unverified">Réponse non vérifiée</string>
+    <string name="obd_scr_history_title">Contrôle de l’historique SCR (PID 88)</string>
+    <string name="obd_scr_history_scope">Comparaison conditionnelle hors ligne. Les deux réponses complètes doivent provenir du même calculateur, dans l’ordre chronologique. La distance est déclarée, non vérifiée. Aucune commande ECU envoyée, aucune réparation ni réinitialisation certifiée.</string>
+    <string name="obd_scr_history_before">Réponse antérieure — 15 octets, hex.</string>
+    <string name="obd_scr_history_after">Réponse ultérieure — 15 octets, hex.</string>
+    <string name="obd_scr_history_distance">Distance déclarée (km entiers)</string>
+    <string name="obd_scr_history_review">Comparer les historiques SCR</string>
+    <string name="obd_scr_history_invalid">Saisir deux réponses hexadécimales complètes de 15 octets et une distance entière positive ou nulle.</string>
+    <string name="obd_scr_history_same">Historique cohérent dans le même bloc.</string>
+    <string name="obd_scr_history_one">Historique cohérent après une rotation.</string>
+    <string name="obd_scr_history_retained">Historique commun encore conservé : cohérent.</string>
+    <string name="obd_scr_history_no_overlap">Aucun bloc historique commun à vérifier.</string>
+    <string name="obd_scr_history_distance_mismatch">Compteur de distance incompatible avec la distance déclarée.</string>
+    <string name="obd_scr_history_counter_mismatch">Compteur de distance sous incitation incohérent.</string>
+    <string name="obd_scr_history_lost">Des motifs historiques précédemment enregistrés sont absents.</string>
+    <string name="obd_scr_history_older_changed">L’historique antérieur encore conservé diffère.</string>
+    <string name="obd_scr_history_stationary">Modification à zéro kilomètre entier non vérifiable.</string>
+    <string name="obd_scr_history_invalid_record">Enregistrement historique SCR invalide.</string>
+    <string name="obd_scr_history_unverified">Comparaison historique non vérifiée.</string>
+    <string name="obd_scr_history_declared_distance">Distance déclarée : %1$d km</string>
+    <string name="obd_scr_history_pdu">Réponse PID 88 validée (sélectionner pour copier)</string>
 </resources>
