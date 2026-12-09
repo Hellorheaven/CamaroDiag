@@ -343,6 +343,31 @@ internal static class ObdJ1979LegacyScanSelfTests
                 Check(tampered.Mode08Availability.Values.All(x=>x=="UNVERIFIED"),
                     "Selected Mode 08 projection must match unique raw wire evidence");
             }
+            reply["0100"]=["410000180001"];
+            reply["0120"]=["412000000001"];
+            reply["0140"]=["414000008000"];
+            reply["010C"]=["410C0FA0"];
+            reply["010D"]=["410D00"];
+            reply["0151"]=["415104"];
+            var assessed=ObdJ1979LegacyScan.RunElmSelected(variant,0x10,Exchange,_=>variant,
+                ()=>{},TimeSpan.FromSeconds(10),selectedVin);
+            var dpf=assessed.DpfAssessment;
+            Check(dpf.Support=="ADVERTISED"&&dpf.FuelType==4&&dpf.SpeedKmh==0&&dpf.Rpm==1000,
+                "Legacy DPF assessment uses selected advertised scalar PIDs");
+            Check(!dpf.ActivationAuthorized&&dpf.Regeneration=="UNVERIFIED"&&
+                assessed.InducementAssessment.Support=="ADVERTISED"&&!assessed.InducementAssessment.ActivationAuthorized,
+                "Read-only assessment cannot qualify OEM action");
+            var withoutPage=assessed with {Steps=assessed.Steps.Where(s=>s.RequestHex!="0120").ToArray()};
+            Check(withoutPage.DpfAssessment.FuelType is null&&withoutPage.DpfAssessment.Rpm==1000,
+                "Missing continuation removes later advertised data");
+            var rpmStep=assessed.Steps.Single(s=>s.RequestHex=="010C");
+            var repeatedRpm=assessed with {Steps=assessed.Steps.Append(rpmStep).ToArray()};
+            Check(repeatedRpm.DpfAssessment.Rpm is null,"Duplicate legacy evidence rejected");
+            var wrongRpm=assessed with {Steps=assessed.Steps.Select(s=>s==rpmStep?
+                s with {RawElmResponse=Frame(0x10,[0x41,0x0C,0,0])}:s).ToArray()};
+            Check(wrongRpm.DpfAssessment.Rpm is null,"Changed raw legacy PID cannot corroborate cached value");
+            reply["0100"]=["410008000000"];
+            foreach(string req in new[]{"0120","0140","010C","010D","0151"})reply.Remove(req);
             reply["08000000000000"]=["48000080000000"];
             sent.Clear();
             var mismatch=ObdJ1979LegacyScan.RunElmSelected(variant,0x10,Exchange,_=>0,()=>{},TimeSpan.FromSeconds(10));
