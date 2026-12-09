@@ -65,10 +65,20 @@ class J1979LiveCampaign {
     }
     const uint32_t start=link.monotonicMs();
     if(!sequence.begin(start))return sequence.summary();
-    uint32_t waitIterations=0;
+    uint32_t waitIterations=0,lastElapsed=0;
+    constexpr uint32_t maximumElapsed=J1979LiveScope::MaximumBudget+4000u;
+    auto current=[&](){return link.active()&&link.matches(tx,rx,ext)&&link.matchesLive(scope);};
+    auto validClock=[&](uint32_t tick){
+      const uint32_t elapsed=sequence.elapsed(tick);
+      if(elapsed<lastElapsed||elapsed>maximumElapsed)return false;
+      lastElapsed=elapsed;return true;
+    };
     while(!sequence.finished()){
       const auto now=link.monotonicMs();
-      if(!link.active()||!link.matches(tx,rx,ext)||!link.matchesLive(scope)){
+      if(!validClock(now)){
+        sequence.abort(Stop::Context,start+lastElapsed);break;
+      }
+      if(!current()){
         sequence.abort(Stop::Context,now);break;
       }
       const auto phase=sequence.recommendedPhase(now);
@@ -82,7 +92,9 @@ class J1979LiveCampaign {
         uint32_t pause=remaining<20u?remaining:20u;
         if(hostWait&&hostWait<pause)pause=hostWait;
         if(++waitIterations>60000u||!waiter.waitMs(pause)){
-          sequence.abort(Stop::Context,link.monotonicMs());break;
+          const auto stopped=link.monotonicMs();
+          if(!validClock(stopped)){sequence.abort(Stop::Context,start+lastElapsed);break;}
+          sequence.abort(Stop::Context,stopped);break;
         }
         if(link.monotonicMs()==now){
           sequence.abort(Stop::Context,now);break;
@@ -99,6 +111,9 @@ class J1979LiveCampaign {
       if(sequence.summary().steps>=MaximumSteps||!next){
         sequence.abort(Stop::InvalidSequence,now);break;
       }
+      // Recheck the complete lease immediately before admitting a request.
+      // An active link alone does not establish that its ECU/scope is unchanged.
+      if(!current()){sequence.abort(Stop::Context,now);break;}
       if(!sequence.admit(req,sizeof(req),now,timeout))break;
       Observation event{};
       event.phase=phase;
@@ -107,12 +122,15 @@ class J1979LiveCampaign {
       event.startedElapsed=sequence.elapsed(now);
       event.timeoutMs=timeout;
       scratch.state=State::Fault;scratch.responseSize=0;scratch.elapsedMs=0;
-      if(link.active())link.exchange(req,sizeof(req),timeout,scratch);
-      const auto end=link.monotonicMs();
+      if(current())link.exchange(req,sizeof(req),timeout,scratch);
+      auto end=link.monotonicMs();
+      const bool clockValid=validClock(end);
+      if(!clockValid)end=start+lastElapsed;
       event.endedElapsed=sequence.elapsed(end);
-      // No accepted sample after the lease, transport or target changed.
-      if(!link.active()||!link.matches(tx,rx,ext)||!link.matchesLive(scope)){
+      // No accepted sample after the lease, transport, target or clock changed.
+      if(!clockValid||!current()){
         scratch.state=State::Fault;scratch.responseSize=0;
+        if(!clockValid)scratch.elapsedMs=0;
       }
       event.accepted=sequence.observe(req,sizeof(req),scratch,end);
       if(!event.accepted){
