@@ -192,6 +192,9 @@ internal static class ObdJ1979FunctionalScanSelfTests
             "Ambiguous page cannot advertise PID 85, 88 or 94");
         var dpfInactive=DpfScan(false);
         var dpfActive=DpfScan(true);
+        var ambiguousDpf=dpfActive with {Steps=dpfActive.Steps.Append(dpfActive.Steps.Single(s=>s.RequestHex=="0180")).ToArray()};
+        Assert(ambiguousDpf.DpfAssessment.Regeneration=="UNVERIFIED",
+            "Ambiguous PID 80 page cannot authorize PID 8B regeneration evidence");
         Assert(dpfInactive.IdentityRechecked&&dpfActive.IdentityRechecked,"DPF comparison final VIN checked");
         Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfInactive,dpfActive)=="OBSERVED_INACTIVE_TO_ACTIVE","Observed start only");
         Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfActive,dpfInactive)=="OBSERVED_ACTIVE_TO_INACTIVE","Observed stop only");
