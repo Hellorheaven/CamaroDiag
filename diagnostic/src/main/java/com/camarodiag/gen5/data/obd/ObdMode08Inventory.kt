@@ -454,18 +454,23 @@ object ObdMode08Definition {
             false -> "NOT_ADVERTISED"
             null -> "UNVERIFIED"
         }
+        // Keep the original raw exchange in the scan, but do not publish
+        // an invalid rolling history as trusted TID 03 engineering evidence.
+        val scr=read(1,0x88,13)?.let { listOf(0x41,0x88)+it }
+        val validScr=scr?.takeIf { auditScrHistory(it,it,true,0)=="CONSISTENT_WITHIN_BLOCK" }
         val states=inducementEvidencePids.flatMap { pid ->
+            if(pid==0x88 && validScr==null)return@flatMap emptyList()
             val width=ObdJ1979Status.width(pid) ?: return@flatMap emptyList()
             val data=read(1,pid,width) ?: return@flatMap emptyList()
             ObdJ1979Status.decodeData(pid,data).orEmpty()
         }
         val measurements=inducementEvidencePids.flatMap { pid ->
+            if(pid==0x88 && validScr==null)return@flatMap emptyList()
             val width=ObdJ1979MultiSignal.width(pid) ?: return@flatMap emptyList()
             val data=read(1,pid,width) ?: return@flatMap emptyList()
             ObdJ1979MultiSignal.decodeData(pid,data).orEmpty()
         }
-        val scr=read(1,0x88,13)?.let { listOf(0x41,0x88)+it }
-        val history=scr?.takeIf { auditScrHistory(it,it,true,0)=="CONSISTENT_WITHIN_BLOCK" }
+        val history=validScr
             ?.joinToString("") { "%02X".format(Locale.ROOT,it) }
         return InducementAssessment(support,states,measurements,history)
     }
