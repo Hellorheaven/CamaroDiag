@@ -29,6 +29,14 @@ internal static class ObdJ1979FunctionalScanSelfTests
             Assert(review.Outcome=="CONSISTENT_SINGLE_ROTATION"&&review.DeclaredDistanceKm==2&&
                 review.ConditionalOnly&&!review.ContextVerified&&!review.ReinitializationVerified,
                 "SCR offline review does not certify context");
+            string a=Convert.ToHexString(before),b=Convert.ToHexString(rotated);
+            string inactiveA=a[..4]+"00"+a[6..],activeB=b[..4]+"80"+b[6..];
+            Assert(review.InducementTransition=="OBSERVED_ACTIVE_TO_INACTIVE","SCR current flag cleared");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex(a,activeB,2).InducementTransition=="OBSERVED_STILL_ACTIVE","SCR still active");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex(inactiveA,activeB,2).InducementTransition=="OBSERVED_INACTIVE_TO_ACTIVE","SCR current flag set");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex(inactiveA,b,2).InducementTransition=="OBSERVED_STILL_INACTIVE","SCR still inactive");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex("42"+a[2..],b,2).InducementTransition=="UNVERIFIED","SCR invalid PDU");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex(a,b,3).InducementTransition=="OBSERVED_ACTIVE_TO_INACTIVE","SCR transition independent of declared distance");
             Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex(Convert.ToHexString(before),
                 Convert.ToHexString(rotated),3).Outcome=="DISTANCE_COUNTER_MISMATCH","SCR declared distance");
             foreach(string bad in new[]{Convert.ToHexString(before)[..29],Convert.ToHexString(before).ToLowerInvariant(),"G"+Convert.ToHexString(before)[1..]}){
