@@ -62,7 +62,7 @@ internal static class ObdJ1979LegacyScan
                 return decoded.Length==1&&Convert.ToHexString(decoded[0].Payload)==selected?selected:null;
             }catch(Exception e) when(e is ArgumentException or FormatException or InvalidDataException){return null;}
         }
-        internal IReadOnlyDictionary<int,string> Mode08Availability
+        public IReadOnlyDictionary<int,string> Mode08Availability
         {
             get {
                 var rows=Steps.Where(s=>s.RequestHex=="08000000000000").ToArray();
@@ -111,9 +111,9 @@ internal static class ObdJ1979LegacyScan
             }
             return evidence;
         }
-        internal ObdJ1979Mode08Definition.DpfAssessment DpfAssessment =>
+        public ObdJ1979Mode08Definition.DpfAssessment DpfAssessment =>
             ObdJ1979Mode08Definition.AssessDpf(Mode08Evidence(),legacy:true);
-        internal ObdJ1979Mode08Definition.InducementAssessment InducementAssessment =>
+        public ObdJ1979Mode08Definition.InducementAssessment InducementAssessment =>
             ObdJ1979Mode08Definition.AssessInducement(Mode08Evidence(),legacy:true);
         public bool Cancelled=>StopReason=="CANCELLED";
         public string VinMatch => DeclaredVin is null ? "NOT_REQUESTED" :
