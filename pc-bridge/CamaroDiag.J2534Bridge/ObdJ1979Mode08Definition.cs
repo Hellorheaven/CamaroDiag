@@ -10,17 +10,25 @@ internal static class ObdJ1979Mode08Definition
         public bool RetryAllowed=>false;
         public bool ExecutionAuthorized=>false;
     }
+    // One application bitmap page, independent of transport authorization.
+    internal static bool? BitmapSupport(int tid,int basis,bool legacy,ReadOnlySpan<byte> payload)
+    {
+        int offset=legacy?3:2;
+        if(basis<0||basis>0xe0||basis%32!=0||tid<=basis||tid>basis+31||
+            payload.Length!=offset+4||payload[0]!=0x48||payload[1]!=basis||
+            (legacy&&payload[2]!=0)||(basis==0xe0&&(payload[^1]&1)!=0))return null;
+        int bit=tid-basis-1;
+        return (payload[offset+bit/8]&(0x80>>(bit%8)))!=0;
+    }
     internal static TidEvent[] InventoryEvents(string? raw,bool accepted,byte basis=0,bool legacy=false)
     {
         if(basis%32!=0)return [];
         byte[]? pdu=null;
-        int offset=legacy?3:2;
         if(accepted&&raw is not null&&raw.Length==(legacy?14:12)){
             try{pdu=Convert.FromHexString(raw);}catch(FormatException){}
         }
-        bool verified=pdu is not null&&pdu.Length==offset+4&&pdu[0]==0x48&&pdu[1]==basis&&
-            (!legacy||pdu[2]==0)&&(basis!=0xe0||(pdu[offset+3]&1)==0);
-        bool Advertised(int bit)=>verified&&(pdu![offset+bit/8]&(0x80>>(bit%8)))!=0;
+        bool verified=pdu is not null&&BitmapSupport(basis+1,basis,legacy,pdu).HasValue;
+        bool Advertised(int bit)=>verified&&BitmapSupport(basis+bit+1,basis,legacy,pdu!)==true;
         return Enumerable.Range(0,31).Where(bit=>(basis==0&&bit<3)||Advertised(bit))
             .Select(bit=>new TidEvent((byte)(basis+bit+1),
                 Status((byte)(basis+bit+1),verified?Advertised(bit):null),
@@ -114,9 +122,10 @@ internal static class ObdJ1979Mode08Definition
                 data.Length!=length||!data.AsSpan(0,prefix.Length).SequenceEqual(prefix))return null;
             return data;
         }
-        byte? bitmap=legacy?Read([8,0,0,0,0,0,0],[0x48,0,0],7)?[3]:
-            Read([8,0],[0x48,0],6)?[2];
-        string support=bitmap is null?"UNVERIFIED":(bitmap.Value&0x40)!=0?"ADVERTISED":"NOT_ADVERTISED";
+        var bitmap=legacy?Read([8,0,0,0,0,0,0],[0x48,0,0],7):
+            Read([8,0],[0x48,0],6);
+        string support=bitmap is null?"UNVERIFIED":BitmapSupport(2,0,legacy,bitmap) switch {
+            true=>"ADVERTISED",false=>"NOT_ADVERTISED",null=>"UNVERIFIED"};
         int? fuel=Read([1,0x51],[0x41,0x51],3)?[2];
         var aftertreatment=Read([1,0x8B],[0x41,0x8B],9);
         // B118: support and reserved bits are independent of data values.
@@ -167,7 +176,8 @@ internal static class ObdJ1979Mode08Definition
             bitmap=rows.Length==1&&rows[0].Accepted&&rows[0].Response is {Length:7} data&&
                 data[0]==0x48&&data[1]==0&&data[2]==0?data:null;
         }else bitmap=Read(8,0,4);
-        string support=bitmap is null?"UNVERIFIED":(bitmap[legacy?3:2]&0x20)!=0?"ADVERTISED":"NOT_ADVERTISED";
+        string support=bitmap is null?"UNVERIFIED":BitmapSupport(3,0,legacy,bitmap) switch {
+            true=>"ADVERTISED",false=>"NOT_ADVERTISED",null=>"UNVERIFIED"};
         var states=new List<ObdJ1979Status.StatusValue>();
         var measurements=new List<ObdJ1979MultiSignal.Signal>();
         foreach(byte pid in new byte[]{0x85,0x88,0x94,0xC6,0xC8}){
