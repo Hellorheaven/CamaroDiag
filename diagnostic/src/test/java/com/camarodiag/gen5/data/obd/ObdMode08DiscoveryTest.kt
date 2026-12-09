@@ -316,7 +316,8 @@ class ObdMode08DiscoveryTest {
         check("CONTEXT_UNVERIFIED",scope=false)
         check("CONTEXT_UNVERIFIED",distance=null)
         check("DISTANCE_COUNTER_MISMATCH",distance=9900)
-        check("ROTATION_UNVERIFIED",distance=19900)
+        check("DISTANCE_COUNTER_MISMATCH",distance=19900)
+        check("ROTATION_UNVERIFIED",distance=39900)
         val boundary=before.toMutableList().also { it[7]=0x27;it[8]=0x0E }
         val rotated=listOf(0x41,0x88,0,0x30,0x32,0,0,0,0,0,12,0,20,0,30)
         fun rotation(expected:String,record:List<Int> = rotated,km:Int=2) =
@@ -329,7 +330,14 @@ class ObdMode08DiscoveryTest {
         rotation("CURRENT_HISTORY_BITS_LOST",changedRotation(3,0x20))
         rotation("OLDER_HISTORY_CHANGED",changedRotation(4,0x42))
         rotation("OLDER_HISTORY_CHANGED",changedRotation(12,21))
-        rotation("ROTATION_UNVERIFIED",km=10002)
+        rotation("ROTATION_UNVERIFIED",km=30002)
+        val twice=listOf(0x41,0x88,0,0x50,0x23,0,0,0,0,0,70,0,12,0,20)
+        val thrice=listOf(0x41,0x88,0,0x60,0x35,0,0,0,0,0,80,0,70,0,12)
+        rotation("CONSISTENT_RETAINED_HISTORY",twice,10002)
+        rotation("CONSISTENT_RETAINED_HISTORY",thrice,20002)
+        rotation("CURRENT_HISTORY_BITS_LOST",twice.toMutableList().also { it[4]=0x22 },10002)
+        rotation("OLDER_HISTORY_CHANGED",twice.toMutableList().also { it[14]=21 },10002)
+        rotation("ACTIVE_COUNTER_MISMATCH",thrice.toMutableList().also { it[14]=13 },20002)
         val next=rotated.toMutableList().also { it[6]=1;it[8]=1 }
         rotation("CONSISTENT_SINGLE_ROTATION",next,3)
         check("INVALID_HISTORY_RECORD",after.dropLast(1))
