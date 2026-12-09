@@ -138,6 +138,15 @@ int main(){
         const DpfObservation valid[]={{q,p,true},{lq,lp,true}};
         const auto evidence=cd::j1979::mode08::assess_inducement(valid);
         assert(evidence.support=="ADVERTISED"&&evidence.states.size()==1&&evidence.states[0].states.size()==3);
+        const std::uint8_t sq[]{1,0x88},sp[15]{0x41,0x88,0x81},bad_scr[15]{0x41,0x88,1};
+        const DpfObservation scr_rows[]={{q,p,true},{sq,sp,true}};
+        const auto scr=cd::j1979::mode08::assess_inducement(scr_rows);
+        assert(scr.support=="ADVERTISED"&&scr.states.size()==1&&scr.measurements.size()==5);
+        const DpfObservation duplicate_scr[]={{q,p,true},{sq,sp,true},{sq,sp,true}};
+        assert(cd::j1979::mode08::assess_inducement(duplicate_scr).states.empty());
+        const DpfObservation invalid_scr[]={{q,p,true},{sq,bad_scr,true}};
+        const auto invalid=cd::j1979::mode08::assess_inducement(invalid_scr);
+        assert(invalid.states.empty()&&invalid.measurements.empty());
         const DpfObservation dup[]={{q,p,true},{q,p,true},{lq,lp,true},{lq,lp,true}};
         const auto rejected=cd::j1979::mode08::assess_inducement(dup);
         assert(rejected.support=="UNVERIFIED"&&rejected.states.empty());
