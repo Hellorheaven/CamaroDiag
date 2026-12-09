@@ -138,8 +138,8 @@ internal sealed partial class BridgeDesktopForm
                     }
                     if(ObdJ1979MultiSignal.TryRaw(step.RequestHex,step.ResponseHex,step.Status) is { } multiSignals)
                         text.AppendLine("  "+ObdJ1979MultiSignal.Format(multiSignals));
-                    if(ObdJ1979ExtendedVehicleInfo.TryRaw(step.RequestHex,step.ResponseHex,step.Status) is { } extendedInfo)
-                        text.AppendLine("  "+ObdJ1979ExtendedVehicleInfo.Format(extendedInfo));
+                    if(ObdJ1979ExtendedVehicleInfo.TrySelectedRaw(step.RequestHex,step.ResponseHex,step.Status) is { } extendedInfo)
+                        text.AppendLine($"  InfoType {extendedInfo.InfoType:X2}: "+ObdJ1979ExtendedVehicleInfo.Format(extendedInfo));
                     if(step.Identification is { } info&&info.InfoType!=2)
                     {
                         string identificationLabel=J1979RecipeText(info.InfoType switch {
