@@ -31,7 +31,17 @@ internal static class ObdJ1979FunctionalScanSelfTests
             Assert(Audit(Change(3,0x20))=="CURRENT_HISTORY_BITS_LOST","SCR rotated lost cause");
             Assert(Audit(Change(4,0x42))=="OLDER_HISTORY_CHANGED","SCR rotated older flags");
             Assert(Audit(Change(12,21))=="OLDER_HISTORY_CHANGED","SCR rotated older count");
-            Assert(Audit(rotated,10002)=="ROTATION_UNVERIFIED","SCR multiple rotations");
+            Assert(Audit(rotated,30002)=="ROTATION_UNVERIFIED","SCR no retained overlap");
+            byte[] twice=[0x41,0x88,0,0x50,0x23,0,0,0,0,0,70,0,12,0,20];
+            byte[] thrice=[0x41,0x88,0,0x60,0x35,0,0,0,0,0,80,0,70,0,12];
+            Assert(Audit(twice,10002)=="CONSISTENT_RETAINED_HISTORY","SCR two rotations");
+            Assert(Audit(thrice,20002)=="CONSISTENT_RETAINED_HISTORY","SCR three rotations");
+            twice[4]=0x22;
+            Assert(Audit(twice,10002)=="CURRENT_HISTORY_BITS_LOST","SCR retained cause lost");
+            twice[4]=0x23;twice[14]=21;
+            Assert(Audit(twice,10002)=="OLDER_HISTORY_CHANGED","SCR retained older count changed");
+            thrice[14]=13;
+            Assert(Audit(thrice,20002)=="ACTIVE_COUNTER_MISMATCH","SCR completed block count exceeds distance");
             Assert(Audit(rotated,2,false)=="CONTEXT_UNVERIFIED","SCR unverified context");
             var next=Change(6,1);next[8]=1;
             Assert(Audit(next,3)=="CONSISTENT_SINGLE_ROTATION","SCR distance after rotation");
