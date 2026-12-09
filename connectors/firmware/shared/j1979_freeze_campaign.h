@@ -66,6 +66,9 @@ class J1979FreezeCampaign {
     summary.stop=Stop::None;
     auto elapsed=[&](){return uint32_t(link.monotonicMs()-started);};
     uint32_t lastElapsed=0;
+    // The evidence format bounds elapsed time to one hour. Large unsigned
+    // deltas are not credible during a campaign capped at ten minutes.
+    constexpr uint32_t maximumEvidenceElapsed=3600000u;
     auto current=[&](){return link.active()&&link.matches(tx,rx,ext)&&link.matchesFreeze(scope);};
 
     // Returns true if an observation was emitted. The scratch reply belongs
@@ -80,7 +83,7 @@ class J1979FreezeCampaign {
       uint32_t duration=0;
       Outcome outcome=Outcome::ContextChanged;
       scratch.state=State::Fault;scratch.responseSize=0;scratch.elapsedMs=0;
-      if(begin<lastElapsed||!current()){
+      if(begin<lastElapsed||begin>maximumEvidenceElapsed||!current()){
         summary.stop=Stop::ContextChanged;
       }else if(begin>=budget||budget-begin<2u){
         outcome=Outcome::Budget;summary.stop=Stop::Budget;
@@ -90,7 +93,8 @@ class J1979FreezeCampaign {
         const uint32_t limit=left<2500u?left:2500u;
         link.exchange(request,size,limit,scratch);
         const uint32_t end=elapsed();
-        if(end>=begin){duration=end-begin;lastElapsed=end;}
+        const bool clockValid=end>=begin&&end<=maximumEvidenceElapsed;
+        if(clockValid){duration=end-begin;lastElapsed=end;}
         else lastElapsed=begin;
         const bool response=scratch.state==State::Positive||scratch.state==State::Raw||
           scratch.state==State::Negative;
@@ -103,7 +107,7 @@ class J1979FreezeCampaign {
             (scratch.state==State::Raw&&shape==R::Raw)||
             (scratch.state==State::Negative&&shape==R::Negative);
         }
-        if(!current()||end<begin){
+        if(!current()||!clockValid){
           outcome=Outcome::TransportError;summary.stop=Stop::TransportError;
         }else if(valid){
           if(end>=budget){outcome=Outcome::LateResponse;summary.stop=Stop::Budget;}
@@ -119,7 +123,7 @@ class J1979FreezeCampaign {
       if(outcome!=Outcome::Received&&outcome!=Outcome::LateResponse){
         scratch.responseSize=0;scratch.state=outcome==Outcome::Timeout?State::Timeout:State::Fault;
       }
-      if(!attempted&&begin>=lastElapsed)lastElapsed=begin;
+      if(!attempted&&begin>=lastElapsed&&begin<=maximumEvidenceElapsed)lastElapsed=begin;
       ++summary.steps;
       if(!sink.observation(request,size,outcome,attempted,duration,scratch)){
         summary.stop=Stop::SinkStopped;return false;
