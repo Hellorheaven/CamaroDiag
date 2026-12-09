@@ -4,7 +4,7 @@ internal static class ObdJ1979EvapTestSelfTests
 {
     internal static int Run()
     {
-        int checks = 0;
+        int checks = ObdJ1979DpfRegenerationSimulationSelfTests.Run();
         void Assert(bool condition, string name)
         {
             checks++;
