@@ -1,0 +1,26 @@
+<resources>
+    <string name="obd_gm_dpf_title">GM diesel — service regeneration worksheet</string>
+    <string name="obd_gm_dpf_scope">Documentary worksheet for the 2010 GM G/H diesel van only. Enter independently verified manufacturer-specific observations. Unknown or absent information is not a pass. No vehicle connection is required.</string>
+    <string name="obd_gm_dpf_applicability">Exact vehicle and ECU applicability confirmed</string>
+    <string name="obd_gm_dpf_dtcs">Active DTCs (comma or space separated; NONE if none)</string>
+    <string name="obd_gm_dpf_battery">Battery voltage (V)</string>
+    <string name="obd_gm_dpf_rpm">Engine speed (rpm)</string>
+    <string name="obd_gm_dpf_egt1">OEM exhaust temperature sensor 1 (°C)</string>
+    <string name="obd_gm_dpf_egt2">OEM exhaust temperature sensor 2 (°C)</string>
+    <string name="obd_gm_dpf_ect1">OEM coolant temperature sensor 1 (°C)</string>
+    <string name="obd_gm_dpf_pedals">Pedals released</string>
+    <string name="obd_gm_dpf_park">Parked with parking brake applied</string>
+    <string name="obd_gm_dpf_fuel">Fuel level (%)</string>
+    <string name="obd_gm_dpf_indicated">OEM procedure indicated by technician</string>
+    <string name="obd_gm_dpf_safety">Workshop safety conditions verified</string>
+    <string name="obd_gm_dpf_fluids">Fluid levels verified</string>
+    <string name="obd_gm_dpf_yes">Yes</string>
+    <string name="obd_gm_dpf_no">No</string>
+    <string name="obd_gm_dpf_unknown">Unverified</string>
+    <string name="obd_gm_dpf_satisfied">Documentary condition satisfied</string>
+    <string name="obd_gm_dpf_unsatisfied">Documentary condition not satisfied</string>
+    <string name="obd_gm_dpf_documentary_ready">All worksheet checks satisfied. This is not authorization to start a regeneration.</string>
+    <string name="obd_gm_dpf_documentary_incomplete">Worksheet incomplete or at least one condition not satisfied.</string>
+    <string name="obd_gm_dpf_no_execution">No Mode 08 command is transmitted. The manufacturer procedure and its ECU binding must still be verified.</string>
+    <string name="obd_gm_dpf_reset">Reset worksheet</string>
+</resources>
