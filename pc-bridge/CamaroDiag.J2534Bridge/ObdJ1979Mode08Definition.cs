@@ -10,15 +10,17 @@ internal static class ObdJ1979Mode08Definition
         public bool RetryAllowed=>false;
         public bool ExecutionAuthorized=>false;
     }
-    internal static TidEvent[] InventoryEvents(string? raw,bool accepted,byte basis=0)
+    internal static TidEvent[] InventoryEvents(string? raw,bool accepted,byte basis=0,bool legacy=false)
     {
+        if(basis%32!=0)return [];
         byte[]? pdu=null;
-        if(accepted&&raw is {Length:12}){
+        int offset=legacy?3:2;
+        if(accepted&&raw is not null&&raw.Length==(legacy?14:12)){
             try{pdu=Convert.FromHexString(raw);}catch(FormatException){}
         }
-        bool verified=basis%32==0&&pdu is {Length:6}&&pdu[0]==0x48&&pdu[1]==basis&&
-            (basis!=0xe0||(pdu[5]&1)==0);
-        bool Advertised(int bit)=>verified&&(pdu![2+bit/8]&(0x80>>(bit%8)))!=0;
+        bool verified=pdu is not null&&pdu.Length==offset+4&&pdu[0]==0x48&&pdu[1]==basis&&
+            (!legacy||pdu[2]==0)&&(basis!=0xe0||(pdu[offset+3]&1)==0);
+        bool Advertised(int bit)=>verified&&(pdu![offset+bit/8]&(0x80>>(bit%8)))!=0;
         return Enumerable.Range(0,31).Where(bit=>(basis==0&&bit<3)||Advertised(bit))
             .Select(bit=>new TidEvent((byte)(basis+bit+1),
                 Status((byte)(basis+bit+1),verified?Advertised(bit):null),
