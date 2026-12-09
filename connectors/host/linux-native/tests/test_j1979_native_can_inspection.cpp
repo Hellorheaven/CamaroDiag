@@ -1,3 +1,4 @@
+#include "j1979_gm_dpf_service_preflight.hpp"
 #include "j1979_native_can_inspection.hpp"
 #include "j1979_dpf_regeneration_simulation.hpp"
 #include "j1979_network_history.hpp"
@@ -112,6 +113,32 @@ void rejects(const std::string& s,Pair scope=pair){
 }
 }
 int main(){
+    {
+        using G=cd::j1979::mode08::GmDpfServicePreflight;
+        G::Evidence e{};
+        e.applicability_confirmed=true;e.active_dtcs=std::set<std::string>{"P2463"};
+        e.battery_volts=12.5;e.rpm=800;e.egt1_c=120;e.egt2_c=130;e.ect1_c=90;
+        e.pedals_released=true;e.parked_with_brake=true;e.fuel_percent=50;
+        e.service_procedure_indicated=true;e.workshop_safety_verified=true;e.fluid_levels_verified=true;
+        const auto ready=G::assess(e);
+        assert(ready.all_checks_satisfied()&&!ready.mode08_binding_verified()&&!ready.activation_authorized());
+        for(unsigned variant=0;variant<9;++variant){
+            auto bad=e;
+            switch(variant){
+                case 0:bad.applicability_confirmed=false;break;
+                case 1:bad.active_dtcs=std::set<std::string>{"P0300"};break;
+                case 2:bad.active_dtcs.reset();break;
+                case 3:bad.battery_volts=10;break;
+                case 4:bad.rpm=1250.25;break;
+                case 5:bad.egt1_c=400;break;
+                case 6:bad.ect1_c=69;break;
+                case 7:bad.parked_with_brake.reset();break;
+                case 8:bad.fuel_percent=15;break;
+            }
+            const auto checked=G::assess(bad);
+            assert(!checked.all_checks_satisfied()&&!checked.activation_authorized());
+        }
+    }
     {
         using namespace cd::j1979::mode08;
         using S=DpfRegenerationSimulation;
