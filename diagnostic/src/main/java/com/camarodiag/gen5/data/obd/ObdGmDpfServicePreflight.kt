@@ -53,4 +53,48 @@ object ObdGmDpfServicePreflight {
             "fluid_levels" to flag(e.fluidLevelsVerified)
         ))
     }
+
+    /** A-44: compare the OEM completed-regenerations counter, not a generic
+     * DPF status flag. No counter width, rollover or PID is assumed.
+     * Scope and chronology are caller-supplied documentary evidence. */
+    data class CompletionSample(
+        val vin:String,val ecuIdentity:String,val calibrationId:String,
+        val capturedAtMs:Long,val completedRegenerations:Long?
+    ) {
+        internal fun valid()=vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
+            ecuIdentity.isNotBlank() && calibrationId.isNotBlank() && capturedAtMs>=0 &&
+            (completedRegenerations?.let { it>=0 } ?: false)
+    }
+    data class CompletionEvidence(
+        val before:CompletionSample?,val after:CompletionSample?,
+        val procedureCompleted:Boolean?=null,
+        val p2002VerificationPassed:Boolean?=null,
+        val postServiceFluidLevelsVerified:Boolean?=null
+    )
+    data class CompletionAssessment(val counterState:String,val checks:Map<String,State>) {
+        val documentaryChecksSatisfied:Boolean get() =
+            counterState=="INCREASED_BY_ONE" && checks.size==3 && checks.values.all { it==State.SATISFIED }
+        val physicalCompletionVerified:Boolean get()=false
+        val mode08BindingVerified:Boolean get()=false
+    }
+    fun assessCompletion(e:CompletionEvidence):CompletionAssessment {
+        fun flag(value:Boolean?)=when(value){
+            true->State.SATISFIED;false->State.NOT_SATISFIED;null->State.UNVERIFIED
+        }
+        val a=e.before;val b=e.after
+        val counter=when {
+            a==null||b==null||!a.valid()||!b.valid()->"UNVERIFIED"
+            a.vin!=b.vin||a.ecuIdentity!=b.ecuIdentity||a.calibrationId!=b.calibrationId->"SCOPE_MISMATCH"
+            b.capturedAtMs<=a.capturedAtMs->"ORDER_UNVERIFIED"
+            b.completedRegenerations!! < a.completedRegenerations!! ->"COUNTER_DECREASED"
+            b.completedRegenerations==a.completedRegenerations->"UNCHANGED"
+            b.completedRegenerations!!-a.completedRegenerations!!==1L->"INCREASED_BY_ONE"
+            else->"UNEXPECTED_INCREMENT"
+        }
+        return CompletionAssessment(counter,linkedMapOf(
+            "procedure_completed" to flag(e.procedureCompleted),
+            "p2002_verification" to flag(e.p2002VerificationPassed),
+            "post_service_fluid_levels" to flag(e.postServiceFluidLevelsVerified)
+        ))
+    }
 }
