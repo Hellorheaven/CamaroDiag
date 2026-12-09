@@ -4,6 +4,7 @@
 #include "j1979_status.hpp"
 #include "j1979_historical_can_plan.hpp"
 #include "j1979_legacy_monitor.hpp"
+#include "j1979_mode08_definition.hpp"
 #include <sstream>
 #include <iomanip>
 #include <locale>
@@ -258,6 +259,57 @@ Value raw_monitors(const HistoricalScan& s){
     }
     return array(std::move(records));
 }
+// Reconstruct read-only Mode 08 summaries from the validated historical
+// plan. Older reports may omit these fields; newer claims must match.
+void control_projections(const Value& body,HistoricalScan& s){
+    namespace m08=cd::j1979::mode08;
+    std::vector<m08::DpfObservation> evidence;
+    for(const auto& step:s.steps){
+        if(!s.probe_observed||step.accepted.size()!=1)continue;
+        if(step.request==Data{8,0,0,0,0,0,0}&&step.status!="PASSED")continue;
+        evidence.push_back({step.request,step.accepted.front(),true});
+    }
+    const auto dpf=m08::assess_dpf(evidence,true);
+    const auto inducement=m08::assess_inducement(evidence,true);
+    const auto decimal=[](double n){
+        std::ostringstream out;out.imbue(std::locale::classic());
+        out<<std::setprecision(17)<<n;
+        auto raw=out.str();
+        if(raw.find_first_of(".eE")==std::string::npos)raw+=".0";
+        return Value{json::Decimal{raw}};
+    };
+    const auto measurements=[&](const auto& rows){
+        Value::Array result;
+        for(const auto& row:rows)result.push_back(object({
+            {"pid",number(row.pid)},{"name",str(row.signal.name)},{"unit",str(row.signal.unit)},
+            {"raw_encoded",Value{json::Integer{std::to_string(row.signal.raw)}}},
+            {"number",row.signal.number?decimal(*row.signal.number):Value{}}}));
+        return array(std::move(result));
+    };
+    Value::Array states;
+    for(const auto& record:inducement.states)for(const auto& state:record.states)
+        states.push_back(object({{"pid",number(record.pid)},{"name",str(state.name)},
+            {"raw_encoded",Value{json::Integer{std::to_string(state.raw)}}},{"state",str(state.state)}}));
+    const auto availability=object({{"2",str(dpf.support)},{"3",str(inducement.support)}});
+    const auto dpf_view=object({{"support",str(dpf.support)},
+        {"fuel_type",dpf.fuel_type?number(*dpf.fuel_type):Value{}},
+        {"regeneration",str(dpf.regeneration)},{"regeneration_type",str(dpf.regeneration_type)},
+        {"speed_kmh",dpf.speed_kmh?number(*dpf.speed_kmh):Value{}},
+        {"rpm",dpf.rpm?decimal(*dpf.rpm):Value{}},{"measurements",measurements(dpf.measurements)},
+        {"activation_authorized",flag(false)},{"reason",str(dpf.reason())}});
+    const auto inducement_view=object({{"support",str(inducement.support)},{"states",array(std::move(states))},
+        {"measurements",measurements(inducement.measurements)},{"activation_authorized",flag(false)},
+        {"reason",str(inducement.reason())}});
+    auto& derived=std::get<Value::Object>(s.derived.data);
+    for(const auto& [key,view]:std::array<std::pair<std::string_view,const Value*>,3>{{
+        {"mode08_availability",&availability},{"dpf_assessment",&dpf_view},
+        {"inducement_assessment",&inducement_view}}}){
+        derived.emplace(std::string(key),*view);
+        if(const auto* saved=field(body,key)){
+            check(normalize(*saved),*view);s.checked_summary_fields.emplace_back(key);
+        }
+    }
+}
 void verify_projections(const Value& body,HistoricalScan& s){
     std::vector<cd::j1979::Observation> observations;
     observations.reserve(s.steps.size());
@@ -311,6 +363,7 @@ void freeze(const Value& v,const HistoricalScan& s){
 }
 void verify_historical_scan_summary(const Value& body,HistoricalScan& s){
     verify_projections(body,s);
+    control_projections(body,s);
     if(const auto* p=claim(body,"inventory")){inventory(*p,s);s.checked_summary_fields.emplace_back("inventory");}
     if(const auto* p=claim(body,"dtc_modes")){dtcs(*p,s);s.checked_summary_fields.emplace_back("dtc_modes");}
     for(auto k:{"freeze_trigger","freeze_frame_trigger"})if(const auto* p=claim(body,k)){
