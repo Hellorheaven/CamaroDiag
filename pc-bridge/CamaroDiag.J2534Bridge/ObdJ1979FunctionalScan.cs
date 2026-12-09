@@ -149,7 +149,14 @@ internal static class ObdJ1979FunctionalScan
         public IReadOnlyList<ObdJ1979MultiSignal.Record> MultiSignalRecords => Steps
             .Select(s=>ObdJ1979MultiSignal.TryRecord(s.RequestHex,s.ResponseHex,s.Status))
             .OfType<ObdJ1979MultiSignal.Record>().ToArray();
+        // A contradictory repeated response cannot contribute a decoded
+        // InfoType. Identical accepted repeats contribute exactly one value.
+        // The original observations remain in Steps for audit.
         public IReadOnlyList<ObdJ1979ExtendedVehicleInfo.Record> ExtendedVehicleInfo => Steps
+            .GroupBy(s=>s.RequestHex,StringComparer.Ordinal)
+            .Where(rows=>rows.All(s=>s.Status=="RAW"&&s.ResponseHex is not null)&&
+                rows.Select(s=>s.ResponseHex).Distinct(StringComparer.Ordinal).Count()==1)
+            .Select(rows=>rows.First())
             .Select(s=>ObdJ1979ExtendedVehicleInfo.TryRaw(s.RequestHex,s.ResponseHex,s.Status))
             .OfType<ObdJ1979ExtendedVehicleInfo.Record>().ToArray();
         // Current UI/CLI projection, separate from the frozen PortableReport.
