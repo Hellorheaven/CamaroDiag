@@ -22,7 +22,7 @@ struct Fake {
     bool close_fault{},classic_info{},dpf{},dpf_active{},inducement{},particulate{};
     std::uint8_t fuel_type{4};
     unsigned mode06_case{}; // 1: repeated identical, 2: contradictory, 3: truncated
-    bool additional_info{},blank_calid{};
+    bool additional_info{},blank_calid{},long_identity{};
     unsigned bad_info_type{};
 };
 bool current(void* p){return !static_cast<Fake*>(p)->inactive;}
@@ -76,8 +76,14 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
     }else if(q[0]==9&&f.classic_info&&q[1]==4){
         out={0x49,4,1};const std::string_view id="CAL-A";
         out.insert(out.end(),id.begin(),id.end());out.resize(19,0);
-        if(f.blank_calid)std::fill(out.begin()+3,out.end(),' ');
-    }else if(q[0]==9&&f.classic_info&&q[1]==6)out={0x49,6,1,0x12,0x34,0x56,0x78};
+        if(f.long_identity){
+            out[2]=255;out.resize(4083,'A');
+        }
+        if(f.blank_calid)std::fill(out.end()-16,out.end(),' ');
+    }else if(q[0]==9&&f.classic_info&&q[1]==6){
+        out={0x49,6,1,0x12,0x34,0x56,0x78};
+        if(f.long_identity){out[2]=255;out.resize(1023,0);}
+    }
     else if(q[0]==9&&f.classic_info&&q[1]==10){
         out={0x49,10,1};const std::string_view name="ECM1-Powertrain";
         out.insert(out.end(),name.begin(),name.end());out.resize(23,0);
@@ -633,6 +639,35 @@ int main(){
             }
         }
         assert(seen==3);
+    }
+    // Full native scan and independent archive replay must preserve all
+    // 255 CALID/CVN entries, not just the raw hexadecimal response.
+    Fake long_info{};long_info.classic_info=true;long_info.long_identity=true;
+    const auto long_report=fixture(long_info);
+    const auto long_verified=history::inspect_native_plan(cd::json::parse_report(long_report),pair,vin);
+    assert(long_verified.completed&&long_verified.steps==classic_verified.steps);
+    const auto long_json=cd::json::parse_report(long_verified.canonical);
+    unsigned long_records=0;
+    for(const auto& row:long_json.at("steps").array()){
+        const auto& q=row.at("request_hex").string();
+        if(q!="0904"&&q!="0906")continue;
+        ++long_records;
+        const auto& values=row.at("vehicle_info").at("values").array();
+        assert(values.size()==255);
+        assert(values.front().string()==(q=="0904"?"CAL-A":"12345678"));
+        assert(values.back().string()==(q=="0904"?std::string(16,'A'):"00000000"));
+    }
+    assert(long_records==2);
+    long_info.blank_calid=true;
+    const auto long_blank=history::inspect_native_plan(cd::json::parse_report(fixture(long_info)),pair,vin);
+    assert(!long_blank.completed&&long_blank.stop_reason=="OBSERVATION_INCOMPLETE");
+    const auto long_blank_json=cd::json::parse_report(long_blank.canonical);
+    for(const auto& row:long_blank_json.at("steps").array()){
+        if(row.at("request_hex").string()=="0904"){
+            assert(row.at("status").string()=="FAILED"&&
+                row.at("detail").string()=="INVALID_MODE09_EMPTY_IDENTITY"&&
+                row.at("vehicle_info").null());
+        }
     }
     Fake blank{};blank.classic_info=true;blank.blank_calid=true;
     const auto blank_report=fixture(blank);
