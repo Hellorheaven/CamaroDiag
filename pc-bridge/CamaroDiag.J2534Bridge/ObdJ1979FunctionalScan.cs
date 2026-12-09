@@ -79,7 +79,7 @@ internal static class ObdJ1979FunctionalScan
             ObdJ1979Mode08Definition.AssessDpf(Mode08Evidence(ObdJ1979Mode08Definition.IsDpfEvidencePid,22));
         internal ObdJ1979Mode08Definition.InducementAssessment InducementAssessment =>
             ObdJ1979Mode08Definition.AssessInducement(Mode08Evidence(
-                ObdJ1979Mode08Definition.IsInducementEvidencePid,28,VerifiedMode01Ids()));
+                ObdJ1979Mode08Definition.IsInducementEvidencePid,30,VerifiedMode01Ids()));
 
         // Re-establish the continuous advertised PID chain from retained
         // bytes. A duplicate page is ambiguous, not an invitation to select
