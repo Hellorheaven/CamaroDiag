@@ -32,6 +32,20 @@ class ObdGmDpfServicePreflightTest {
         }
     }
 
+    @Test fun impossibleExhaustTemperaturesAreUnverified(){
+        val d=ObdGmDpfServicePreflight
+        for(value in listOf(-273.15,-1000.0,Double.NEGATIVE_INFINITY)) {
+            for((e,key) in listOf(good.copy(egt1C=value) to "egt_sensor_1",
+                good.copy(egt2C=value) to "egt_sensor_2")) {
+                val result=d.assess(e)
+                assertEquals(ObdGmDpfServicePreflight.State.UNVERIFIED,result.checks[key])
+                assertFalse(result.allChecksSatisfied)
+                assertFalse(result.activationAuthorized)
+            }
+        }
+        assertTrue(d.assess(good.copy(egt1C=-20.0,egt2C=-20.0)).allChecksSatisfied)
+    }
+
     @Test fun completionRequiresOneIncrementAndMatchingOrderedScope(){
         val d=ObdGmDpfServicePreflight
         val before=ObdGmDpfServicePreflight.CompletionSample("1G1FA1RXXR0123456","ECU-A","CAL-A",100,5)
