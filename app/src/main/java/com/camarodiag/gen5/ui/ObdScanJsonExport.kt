@@ -255,6 +255,8 @@ internal object ObdScanJsonExport {
                                 put(source,JSONObject().put("support",assessment.support)
                                     .put("activationAuthorized",false)
                                     .put("reinitializationVerified",false)
+                                    .put("scrHistoryPduHex",assessment.scrHistoryPduHex ?: JSONObject.NULL)
+                                    .put("scrHistoryChronologyVerified",false)
                                     .put("reason",assessment.reason)
                                     .put("states",JSONArray(assessment.states.map { state ->
                                         JSONObject().put("pid",state.pid).put("name",state.name)
