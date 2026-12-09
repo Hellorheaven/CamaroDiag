@@ -97,7 +97,7 @@ void multi_catalogue(){
     {0x6F,3,0x03,0x0F,2},
     {0x81,41,0x1F,0x1F,10},
     {0x82,41,0x1F,0x1F,10},
-    {0x83,9,0x0F,0x0F,4},
+    {0x83,9,0x0F,0xFF,4},
     {0x84,1,0x00,0x00,1},
     {0x85,10,0x0F,0x0F,4},
     {0x86,5,0x03,0x03,2},
@@ -108,7 +108,7 @@ void multi_catalogue(){
     {0x8B,7,0x7F,0x7F,3},
     {0x8C,17,0xFF,0xFF,8},
     {0x8D,1,0x00,0x00,1},
-    {0x8E,1,0x00,0x00,1},
+    {0x8E,1,125,0x00,1},
     {0x8F,7,0x0F,0x0F,2},
     {0x90,3,0x00,0x00,1},
     {0x91,5,0x00,0x00,2},
@@ -135,6 +135,24 @@ void multi_catalogue(){
             const auto forbidden=(~d.support_mask)&255;
             if(forbidden){raw[0]=std::uint8_t(forbidden);assert(!multi_signal(sample(d.pid,raw).view()));}
         }
+    }
+    // NOx high nibble reports unavailable results, not reserved bits.
+    for(unsigned mask=0;mask<256;++mask){
+        Data raw(9,0);raw[0]=std::uint8_t(mask);
+        const auto row=sample(0x83,raw);
+        const auto decoded=multi_signal(row.view());
+        assert(decoded);
+        unsigned expected=0;
+        for(unsigned bit=0;bit<4;++bit)
+            if((mask&(1u<<bit))&&!(mask&(1u<<(bit+4))))++expected;
+        assert(decoded->signals.size()==expected);
+    }
+    // Friction torque starts at encoded 125 (0 percent).
+    for(unsigned value=0;value<256;++value){
+        const auto row=sample(0x8e,Data{std::uint8_t(value)});
+        const auto decoded=multi_signal(row.view());
+        if(value<125)assert(!decoded);
+        else {assert(decoded&&decoded->signals.size()==1);near(decoded->signals[0].number,double(value)-125);}
     }
     assert(total==240);
     assert(!multi_width(0xff));
