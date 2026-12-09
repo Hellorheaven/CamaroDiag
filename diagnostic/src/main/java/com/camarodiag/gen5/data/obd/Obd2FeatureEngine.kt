@@ -1045,10 +1045,18 @@ class Obd2FeatureEngine(
     private data class VinRead(val value: String? = null, val rejected: Boolean = false,
         val physical: Boolean = false)
 
-    private fun classifyVinRead(raw: String, requireCount: Boolean = false): VinRead {
+    private fun classifyVinRead(response: String, requireCount: Boolean = false): VinRead {
+        val raw = mode09WithoutEcho(response, 2)
         val physical = ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
             return VinRead(physical = physical)
+        val terminalNegative = if (physical)
+            ObdNumberedIdentityFrames.hasPhysicalTerminalNegative(raw, 9)
+        else raw.lineSequence().any { line ->
+            val pdu = line.trim().removeSuffix(">").filterNot(Char::isWhitespace).uppercase(Locale.ROOT)
+            pdu.matches(Regex("7F09[0-9A-F]{2}")) && pdu.takeLast(2) !in setOf("00", "78")
+        }
+        if (terminalNegative) return VinRead(rejected = true, physical = physical)
         val messages = (if (physical)
             ObdNumberedIdentityFrames.parseAddressedPhysical(raw, strictConsole = true)?.map { it.bytes }
         else ObdNumberedIdentityFrames.parseAll(raw))
@@ -1082,7 +1090,7 @@ class Obd2FeatureEngine(
         val classified = classifyVinRead(raw)
         val previous = identityEvidence[2] ?: ObdMode09IdentityEvidence()
         if (classified.physical) {
-            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(raw, strictConsole = true)
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(mode09WithoutEcho(raw, 2), strictConsole = true)
             val addressed = groups.orEmpty().mapNotNull { (source, rows) ->
                 if (rows.isNullOrEmpty() || SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
                     return@mapNotNull null
