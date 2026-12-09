@@ -2748,8 +2748,12 @@ fun CanSnifferScreen(
                 items(report.mode08Observations.takeLast(30).asReversed()) { row ->
                     Card(colors=CardDefaults.cardColors(containerColor=UpdateCardSurface)) {
                         Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            Text("TID %02X — %s".format(Locale.ROOT,row.event.tid,row.definitionStatus.name),
+                            Text("TID %02X".format(Locale.ROOT,row.event.tid),
                                 color=CamaroAmber,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                            Text(stringResource(if(row.wireFormatDocumented)R.string.obd_mode08_trace_wire_documented
+                                else R.string.obd_mode08_trace_wire_unknown),color=TextMuted,fontSize=11.sp)
+                            Text(stringResource(if(row.correlated)R.string.obd_mode08_trace_correlated
+                                else R.string.obd_mode08_trace_not_correlated),color=TextMuted,fontSize=11.sp)
                             val reasonLabel = when (row.event.reason) {
                                 "TID_02_ACKNOWLEDGED" -> stringResource(R.string.obd_mode08_reason_tid02_ack)
                                 "TID_02_INVALID_WIRE_FORMAT" -> stringResource(R.string.obd_mode08_reason_tid02_bad_format)
