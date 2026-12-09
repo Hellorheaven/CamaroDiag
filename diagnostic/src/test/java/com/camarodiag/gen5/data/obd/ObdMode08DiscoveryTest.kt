@@ -375,6 +375,8 @@ class ObdMode08DiscoveryTest {
         check("OLDER_HISTORY_CHANGED",changed(14,39))
         val stationary=before.toMutableList().also { it[3]=0x23 }
         check("STATIONARY_HISTORY_CHANGE_UNVERIFIED",stationary,distance=0)
+        check("OLDER_HISTORY_CHANGED",stationary.toMutableList().also { it[14]=39 },distance=0)
+        check("OLDER_HISTORY_CHANGED",stationary.toMutableList().also { it[3]=0x43 },distance=0)
         check("CONSISTENT_WITHIN_BLOCK",before,distance=0)
     }
 
