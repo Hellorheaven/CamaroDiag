@@ -163,7 +163,20 @@ internal static class ObdJ1979Mode08Definition
             Word(p,11)<=10000&&Word(p,13)<=10000;
         if(!Valid(before)||!Valid(after))return "INVALID_HISTORY_RECORD";
         long expected=(long)Word(before,7)+distance;
-        if(expected>=20000)return "ROTATION_UNVERIFIED";
+        if(expected>=40000)return "ROTATION_UNVERIFIED";
+        if(expected>=20000){
+            int rotations=(int)(expected/10000);
+            if(Word(after,7)!=expected%10000)return "DISTANCE_COUNTER_MISMATCH";
+            int completed=Word(after,7+2*rotations)-Word(before,5);
+            if(completed<0||completed>10000-Word(before,7))return "ACTIVE_COUNTER_MISMATCH";
+            static int Cause(byte[] p,int block)=>(p[3+block/2]>>(4*(block%2)))&0x0F;
+            if((Cause(before,0)&~Cause(after,rotations))!=0)return "CURRENT_HISTORY_BITS_LOST";
+            for(int block=1;block<=3-rotations;block++)
+                if(Cause(before,block)!=Cause(after,block+rotations)||
+                    Word(before,7+2*block)!=Word(after,7+2*(block+rotations)))
+                    return "OLDER_HISTORY_CHANGED";
+            return "CONSISTENT_RETAINED_HISTORY";
+        }
         if(expected>=10000){
             if(Word(after,7)!=expected-10000)return "DISTANCE_COUNTER_MISMATCH";
             int completed=Word(after,9)-Word(before,5);
