@@ -1,3 +1,4 @@
+#include "j1979_legacy_monitor.hpp"
 #include "j1979_legacy_scan_wire.hpp"
 #include "j1979_legacy_shape.hpp"
 #include "j1979_legacy_discovery_binding.hpp"
@@ -776,6 +777,18 @@ int main(int argc,char** argv){
     assert(monitors[0].at("scaled").at("numeric_relation").string()=="WITHIN");
     assert(monitors[0].at("monitor_verdict").null());
     assert(monitors[0].at("encoded_data_hex").string()=="320064");
+    // Exercise every identifier in the six standard manufacturer ranges.
+    struct Range{unsigned first,last;const char* unit;double factor;};
+    for(const auto& range:std::initializer_list<Range>{{0x21,0x2f,"s",.004},{0x30,0x3f,"s",.04},{0x41,0x4f,"V",.005},{0x50,0x5f,"V",.05},{0x61,0x6f,"Hz",.1},{0x70,0x7f,"counts",1.0}}){
+        for(unsigned tid=range.first;tid<=range.last;++tid){
+            const Data q{5,static_cast<std::uint8_t>(tid),1};
+            const Data r{0x45,static_cast<std::uint8_t>(tid),1,255,0,255};
+            const auto row=decode_monitor(q,r);
+            assert(row&&row->scaled&&row->scaled->name=="manufacturer-test");
+            assert(row->scaled->unit==range.unit&&row->scaled->factor==range.factor);
+            assert(row->scaled->relation=="WITHIN"&&row->value==255);
+        }
+    }
     monitor_scan.steps[0].selected.push_back({0x45,5,1});
     const auto malformed_monitor=cd::json::parse_report(scan_report(monitor_scan));
     assert(malformed_monitor.at("steps").array().front().at("monitor_records").null());

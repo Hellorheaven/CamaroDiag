@@ -28,6 +28,16 @@ object ObdLegacyMonitorValues {
         9 to Definition("transition-interval","s",.04),
         10 to Definition("sensor-period","s",.04)
     )
+    // Annex C fixes units, not the manufacturer's test meaning.
+    private fun manufacturerDefinition(tid:Int):Definition? = when(tid){
+        in 0x21..0x2f -> Definition("manufacturer-test","s",.004)
+        in 0x30..0x3f -> Definition("manufacturer-test","s",.04)
+        in 0x41..0x4f -> Definition("manufacturer-test","V",.005)
+        in 0x50..0x5f -> Definition("manufacturer-test","V",.05)
+        in 0x61..0x6f -> Definition("manufacturer-test","Hz",.1)
+        in 0x70..0x7f -> Definition("manufacturer-test","counts",1.0)
+        else -> null
+    }
     private fun bytes(hex:String):List<Int>? =
         if(hex.length>14 || hex.length%2!=0 || !hex.matches(Regex("[0-9a-fA-F]+"))) null
         else hex.chunked(2).map { it.toInt(16) }
@@ -48,7 +58,7 @@ object ObdLegacyMonitorValues {
             val value=response[3]
             val low=response.getOrNull(4)
             val high=response.getOrNull(5)
-            val scale=definitions[tid]?.let { d->
+            val scale=(definitions[tid] ?: manufacturerDefinition(tid))?.let { d->
                 val relation=when {
                     low==null||high==null->"NOT_APPLICABLE"
                     low>high->"INVERTED_LIMITS"

@@ -507,8 +507,21 @@ internal static class ObdJ1979LegacyScanSelfTests
             var rawMonitor=ObdJ1979LegacyMonitorValues.Decode([6,1],[0x46,1,0x81,0,1,0,2]);
             Check(rawMonitor is {ComponentId:1,LimitType:"MINIMUM",EncodedRelation:"BELOW",Scaled:null},
                 "Mode 06 legacy component and limit direction, no guessed unit");
-            Check(ObdJ1979LegacyMonitorValues.Decode([5,0x70,1],[0x45,0x70,1,1,2,3]) is {Scaled:null},
-                "Manufacturer oxygen test retained raw");
+            Check(ObdJ1979LegacyMonitorValues.Decode([5,0x81,1],[0x45,0x81,1,1,2,3]) is {Scaled:null},
+                "Manufacturer-specific unit retained raw");
+            foreach(var (first,last,unit,factor) in new[]{
+                (0x21,0x2f,"s",0.004),
+                (0x30,0x3f,"s",0.04),
+                (0x41,0x4f,"V",0.005),
+                (0x50,0x5f,"V",0.05),
+                (0x61,0x6f,"Hz",0.1),
+                (0x70,0x7f,"counts",1.0)}){
+                for(int tid=first;tid<=last;tid++){
+                    var record=ObdJ1979LegacyMonitorValues.Decode([5,(byte)tid,1],[0x45,(byte)tid,1,255,0,255]);
+                    Check(record?.Scaled is {Name:"manufacturer-test",NumericRelation:"WITHIN"} scale&&
+                        scale.Unit==unit&&Math.Abs(scale.Value-255*factor)<1e-9,"Manufacturer Mode 05 standard scale");
+                }
+            }
             Check(ObdJ1979LegacyMonitorValues.Decode([5,1,1],[0x45,1,2,42]) is null,
                 "Wrong oxygen sensor rejected");
             // Diesel IPT is an odd-numbered data type, not a count. The

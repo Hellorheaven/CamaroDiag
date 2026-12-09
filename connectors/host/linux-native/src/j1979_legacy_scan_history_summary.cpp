@@ -162,16 +162,19 @@ std::string readiness(const HistoricalScan& s){
     return value;
 }
 
-Value monitor_rows(const HistoricalScan& s){
+Value monitor_rows(const HistoricalScan& s,bool historical_raw_manufacturer=false){
     Value::Array rows;
     for(const auto& step:s.steps){
         if(step.status!="PASSED"||step.request.size()<2||step.request[1]%32==0||
             (step.request[0]!=5&&step.request[0]!=6))continue;
-        const auto decoded=decode_monitor_batch(step.request,step.accepted);
+        auto decoded=decode_monitor_batch(step.request,step.accepted);
         require(decoded.has_value(),"Invalid legacy monitor batch");
         for(std::size_t i=0;i<decoded->size();++i){
             std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(15);
-            write_monitor_projection(o,(*decoded)[i],step.request,i);
+            auto& record=(*decoded)[i];
+            // Old releases left manufacturer ranges raw; accept only the exact old projection.
+            if(historical_raw_manufacturer&&record.mode==5&&record.test_id>10)record.scaled.reset();
+            write_monitor_projection(o,record,step.request,i);
             rows.push_back(json::parse_report(o.str()));
         }
     }
@@ -352,7 +355,11 @@ void verify_projections(const Value& body,HistoricalScan& s){
         check(normalize(*v),json::parse_report(readiness(s)));s.checked_summary_fields.emplace_back("readiness");
     }
     if(const auto* v=claim(body,"legacy_monitor_results")){
-        check(normalize(*v),monitor_rows(s));s.checked_summary_fields.emplace_back("legacy_monitor_results");
+        const auto actual=normalize(*v);
+        using cd::network::history::detail::compare;
+        require(compare(actual,monitor_rows(s))||compare(actual,monitor_rows(s,true)),
+            "Legacy monitor derived projection differs");
+        s.checked_summary_fields.emplace_back("legacy_monitor_results");
     }
 }
 void freeze(const Value& v,const HistoricalScan& s){
