@@ -74,9 +74,9 @@ static int pid_width(unsigned service, uint8_t pid) {
         } /* Unknown RAW records do not acquire an invented width. */
     }
 }
-bool j1979_can_classify_read(const uint8_t *request, size_t count,
+static bool classify_read_impl(const uint8_t *request, size_t count,
                             const uint8_t *response, size_t n,
-                            j1979_can_step *step) {
+                            j1979_can_step *step,bool full_info_count) {
     if (!step) return false;
     snprintf(step->status,sizeof(step->status),"FAILED");
     step->detail[0]='\0';
@@ -184,16 +184,23 @@ bool j1979_can_classify_read(const uint8_t *request, size_t count,
     // malformed VIN or an unrelated ECU label to a live observation.
     if (request[0]==9 && (request[1]==2 || request[1]==4 ||
                           request[1]==6 || request[1]==10) &&
-        cd_j1979_native_classify(request,count,response,n)==CD_J1979_NATIVE_INVALID) {
+        (full_info_count&&(request[1]==4||request[1]==6)?
+            !cd::j1979::basic_vehicle_info(request[1],{response,n},
+                cd::j1979::IdentificationScope::historical).has_value():
+            cd_j1979_native_classify(request,count,response,n)==CD_J1979_NATIVE_INVALID)) {
         snprintf(step->detail,sizeof(step->detail),"INVALID_MODE09_DATA");
         return false;
     }
     snprintf(step->status, sizeof(step->status), "RAW");
     return true;
 }
+bool j1979_can_classify_read(const uint8_t *request,size_t count,
+        const uint8_t *response,size_t n,j1979_can_step *step){
+    return classify_read_impl(request,count,response,n,step,false);
+}
 bool j1979_can_classify_live_read(const uint8_t *request,size_t count,
         const uint8_t *response,size_t n,j1979_can_step *step){
-    if(!j1979_can_classify_read(request,count,response,n,step))return false;
+    if(!classify_read_impl(request,count,response,n,step,true))return false;
     if(count!=2||request[0]!=9||strcmp(step->status,"RAW"))return true;
     const auto text=[](std::span<const uint8_t> field){
         return std::any_of(field.begin(),field.end(),[](auto b){return b!=0&&b!=32;});
@@ -856,7 +863,8 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
         const bool info_response=s->request_size==2&&s->request[0]==9&&s->response&&
             (!strcmp(s->status,"RAW")||!strcmp(s->status,"PASSED"));
         const auto basic=info_response?cd::j1979::basic_vehicle_info(
-            s->request[1],{s->response,s->response_size}):std::nullopt;
+            s->request[1],{s->response,s->response_size},
+            cd::j1979::IdentificationScope::historical):std::nullopt;
         if(basic){
             if(fprintf(f,"{\"info_type\":%u,\"regulatory_verdict\":null,"
                          "\"physical_ecu_verified\":false,\"values\":[",s->request[1])<0)return false;
