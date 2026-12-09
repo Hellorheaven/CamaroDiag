@@ -141,7 +141,10 @@ class J2534StandardObdTest {
                 J2534StandardObd.pidData(pid,reply+byteArrayOf(0))
             }
         }
-        assertArrayEquals(bytes(1,2,3),J2534StandardObd.pidData(0xD3,bytes(0x41,0xD3,1,2,3)))
+        assertArrayEquals(bytes(1,2,3,4),J2534StandardObd.pidData(0xD3,bytes(0x41,0xD3,1,2,3,4)))
+        assertThrows(IllegalArgumentException::class.java){
+            J2534StandardObd.pidData(0xD3,bytes(0x41,0xD3,1,2,3))
+        }
     }
 
     @Test fun onlyExplicitUnsupportedNrcMayBeIdentifiedAsSuch() {
@@ -378,7 +381,7 @@ class J2534StandardObdTest {
         val request = requireNotNull(SafeObdRequestPolicy.parse("090A"))
         J2534BridgeTransport.validateReadOnlyConsoleReply(request,
             bytes(0x49, 0x0A, 0x01) +
-                "ECM".padEnd(20, ' ').toByteArray(Charsets.US_ASCII))
+                "ECM -ENGINE".padEnd(20, ' ').toByteArray(Charsets.US_ASCII))
         assertThrows(IllegalArgumentException::class.java) {
             J2534BridgeTransport.validateReadOnlyConsoleReply(request,
                 bytes(0x49, 0x0A, 0x01, 0x45, 0x43, 0x4D))

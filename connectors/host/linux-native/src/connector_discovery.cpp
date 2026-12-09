@@ -135,8 +135,8 @@ std::string Session::execute(Op op){
                 cd::le16(header.data()+4)==next_,"Unexpected binary discovery header");
             const auto len=cd::le16(header.data()+6);
             require(len>=1&&len<=244,"Invalid binary discovery length");
-            Bytes wire(header.begin(),header.end());
-            wire.resize(12+len);
+            Bytes wire(12u+len);
+            std::copy(header.begin(),header.end(),wire.begin());
             exact(std::span<std::uint8_t>(wire).subspan(8),limit);
             const auto frame=decode(wire);
             reply.assign(frame.payload.begin(),frame.payload.end());

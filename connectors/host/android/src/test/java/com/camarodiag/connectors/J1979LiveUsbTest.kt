@@ -117,10 +117,16 @@ object J1979LiveUsbTest {
         val coolant=channels.first() as Map<*,*>
         check(coolant["pid"]==5&&coolant["comparable"]==true&&coolant["mean_range"]==2.0)
         check(comparison.report()["physical_vehicle_verified"]==false&&comparison.report()["time_aligned"]==false)
-        rejects { J1979ScalarComparison.compare(listOf(raw,raw.copyOf()),VIN,0x7e0,0x7e8,false) }
-        rejects { J1979ScalarComparison.compare(listOf(raw,second),VIN,0x7e1,0x7e9,false) }
-        rejects { J1979ScalarComparison.compare(listOf(raw,second),"1FA6P8TH0L5100000",0x7e0,0x7e8,false) }
-        rejects { J1979ScalarComparison.compare(listOf(raw,second.copyOf(second.size-1)),VIN,0x7e0,0x7e8,false) }
+        fun rejectsComparison(block: () -> Unit) {
+            val failure=runCatching(block).exceptionOrNull()
+            check(failure is IllegalArgumentException || failure is java.io.IOException) {
+                "Invalid comparison accepted or unexpected failure: $failure"
+            }
+        }
+        rejectsComparison { J1979ScalarComparison.compare(listOf(raw,raw.copyOf()),VIN,0x7e0,0x7e8,false) }
+        rejectsComparison { J1979ScalarComparison.compare(listOf(raw,second),VIN,0x7e1,0x7e9,false) }
+        rejectsComparison { J1979ScalarComparison.compare(listOf(raw,second),"1FA6P8TH0L5100000",0x7e0,0x7e8,false) }
+        rejectsComparison { J1979ScalarComparison.compare(listOf(raw,second.copyOf(second.size-1)),VIN,0x7e0,0x7e8,false) }
         val unverified=J1979LiveNativeReplay.Result(decoded.profile,decoded.observationsReceived,true,false,false,false,
             "OFFLINE_CL1",decoded.summary.plus("final_identity_verified" to false),decoded.result,null,null)
         val partial=J1979LiveScalarProjection.project(unverified,VIN)

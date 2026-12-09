@@ -277,13 +277,13 @@ json::Value historical_socket_freeze_prefix(std::span<const std::uint8_t> origin
         const auto& row=e.observations[i];
         require(row.outcome>=1&&row.outcome<outcomes.size(),"Invalid CF/1 prefix outcome");
         const auto text=[](std::string_view s){return V{std::string(s)};};
-        observations.push_back(V{V::Object{
-            {"request_hex",text(legacy::hex({row.request,row.request_length}))},
-            {"response_hex",row.response_length?text(legacy::hex({row.response,row.response_length})):V{}},
-            {"transport_outcome",text(outcomes[row.outcome])},
-            {"duration_ms",V{json::Integer{std::to_string(row.duration_ms)}}},
-            {"transmission_attempted",V{row.attempted}}
-        }});
+        observations.emplace_back();
+        auto& object=observations.back().data.emplace<V::Object>();
+        object.emplace("request_hex",text(legacy::hex({row.request,row.request_length})));
+        object.emplace("response_hex",row.response_length?text(legacy::hex({row.response,row.response_length})):V{});
+        object.emplace("transport_outcome",text(outcomes[row.outcome]));
+        object.emplace("duration_ms",V{json::Integer{std::to_string(row.duration_ms)}});
+        object.emplace("transmission_attempted",V{row.attempted});
     }
     const auto result=rebuild_historical_freeze(historical_freeze_plan(selected),observations,
         static_cast<unsigned>(e.total_duration_ms));

@@ -40,7 +40,9 @@ bool j1979_can_allowed_read(const uint8_t *request,size_t count) {
 }
 static void stop(j1979_can_result *r, const char *reason) {
     if (!r->stop_reason[0]) {
-        snprintf(r->stop_reason, sizeof(r->stop_reason), "%s", reason);
+        const auto count=strnlen(reason,sizeof(r->stop_reason)-1);
+        memcpy(r->stop_reason,reason,count);
+        r->stop_reason[count]='\0';
     }
 }
 static int pid_width(unsigned service, uint8_t pid) {
