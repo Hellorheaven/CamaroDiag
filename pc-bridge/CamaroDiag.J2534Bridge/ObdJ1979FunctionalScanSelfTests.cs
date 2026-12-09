@@ -152,7 +152,7 @@ internal static class ObdJ1979FunctionalScanSelfTests
             x with{Status="FAILED"}:x).ToArray()};
         Assert(invalidControl.DpfAssessment.Support=="UNVERIFIED","Failed inventory cannot authorize DPF");
         const string dpfVin="1G1FA1RXXR0123456";
-        ObdJ1979FunctionalScan.Result DpfScan(bool active,byte fuel=4,string? expected=dpfVin,bool inducement=false)
+        ObdJ1979FunctionalScan.Result DpfScan(bool active,byte fuel=4,string? expected=dpfVin,bool inducement=false,bool particulate=false)
         {
             byte[] DpfExchange(byte[] q,int timeout)
             {
@@ -162,7 +162,11 @@ internal static class ObdJ1979FunctionalScanSelfTests
                     "0120"=>[0x41,0x20,0,0,0,1],
                     "0140"=>[0x41,0x40,0,0,0x80,1],
                     "0160"=>[0x41,0x60,0,0,0,1],
-                    "0180"=>[0x41,0x80,(byte)(inducement?0x09:0),0x20,(byte)(inducement?0x10:0),0],
+                    "0180"=>[0x41,0x80,(byte)((inducement?0x09:0)|(particulate?0x04:0)),0x20,(byte)(inducement?0x10:0),(byte)(particulate?1:0)],
+                    "0186"=>[0x41,0x86,3,0,80,0,160],
+                    "01A0"=>[0x41,0xA0,0,0,0,1],
+                    "01C0"=>[0x41,0xC0,4,0,0,0],
+                    "01C6"=>[0x41,0xC6,0x0E,0,0,5,0,6,0,7],
                     "0185"=>[0x41,0x85,0x04,0,0,0,0,0xFF,0,0,0,0],
                     "0188"=>[0x41,0x88,0x81,0,0,0,0,0,0,0,0,0,0,0,0],
                     "0194"=>[0x41,0x94,1,1,0,0,0,0,0,0,0,0,0,0],
@@ -179,6 +183,17 @@ internal static class ObdJ1979FunctionalScanSelfTests
             return ObdJ1979FunctionalScan.Run(DpfExchange,()=>{},TimeSpan.FromMinutes(1),
                 expectedVin:expected,requireFinalIdentity:true);
         }
+        var particulateScan=DpfScan(false,particulate:true);
+        Assert(particulateScan.Completed&&particulateScan.DpfAssessment.Measurements.Count==5,
+            "Particulate evidence reaches the full selected scan");
+        Assert(particulateScan.DpfAssessment.Measurements.Any(s=>s.Name=="pm-mass-concentration-bank-2-sensor-1"&&s.Number==2)&&
+            particulateScan.DpfAssessment.Measurements.Any(s=>s.Name=="dpf-removal-blocked-engine-hours"&&s.Number==5),
+            "Particulate sensor and counter values");
+        Assert(!particulateScan.DpfAssessment.ActivationAuthorized,"Additional measurements never authorize regeneration");
+        var rejectedParticulate=particulateScan with {Steps=particulateScan.Steps.Append(
+            particulateScan.Steps.Single(s=>s.RequestHex=="01A0")).ToArray()};
+        Assert(rejectedParticulate.DpfAssessment.Measurements.Count==2,
+            "Broken inventory continuation rejects only dependent particulate counters");
         var iScan=DpfScan(false,inducement:true);
         Assert(iScan.Completed&&iScan.InducementAssessment.Support=="ADVERTISED"&&
             iScan.InducementAssessment.States.Any(s=>s.Name=="nox-warning"&&s.State=="ACTIVE"),
