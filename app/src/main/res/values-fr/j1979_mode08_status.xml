@@ -6,4 +6,20 @@
     <string name="obd_mode08_trace_heading">Échanges Mode 08 observés — hors ligne</string>
     <string name="obd_mode08_trace_scope">Trace historique uniquement. La corrélation ne prouve ni l’identité du calculateur ni la fin de la routine. Aucune commande envoyée.</string>
     <string name="obd_mode08_trace_no_execution">Spécification constructeur requise — exécution désactivée</string>
+    <string name="obd_mode08_reason_tid02_ack">Demande TID 02 acceptée — régénération non vérifiée</string>
+    <string name="obd_mode08_reason_tid02_bad_format">Requête ou réponse TID 02 non conforme au format documenté</string>
+    <string name="obd_mode08_reason_positive_envelope">Enveloppe de réponse positive observée — résultat non vérifié</string>
+    <string name="obd_mode08_reason_uncorrelated">Réponse non attribuable à cette demande</string>
+    <string name="obd_mode08_reason_superseded_request">Une autre requête a interrompu la corrélation</string>
+    <string name="obd_mode08_reason_superseded_broadcast">Une requête fonctionnelle a interrompu la corrélation</string>
+    <string name="obd_mode08_reason_no_final">Aucune réponse finale observée</string>
+    <string name="obd_mode08_reason_pending">Réponse du calculateur en attente</string>
+    <string name="obd_mode08_reason_conditions">Le calculateur indique des conditions non satisfaites</string>
+    <string name="obd_mode08_reason_unsupported_service">Le calculateur indique que le service n’est pas pris en charge</string>
+    <string name="obd_mode08_reason_unsupported_subfunction">Le calculateur indique que la sous-fonction n’est pas prise en charge</string>
+    <string name="obd_mode08_reason_invalid_format">Le calculateur indique une longueur ou un format de requête incorrect</string>
+    <string name="obd_mode08_reason_out_of_range">Le calculateur indique une requête hors plage</string>
+    <string name="obd_mode08_reason_security">Accès de sécurité refusé par le calculateur</string>
+    <string name="obd_mode08_reason_refusal">Demande refusée par le calculateur</string>
+    <string name="obd_mode08_reason_unverified">Réponse non vérifiée</string>
 </resources>
