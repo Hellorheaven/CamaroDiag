@@ -32,6 +32,18 @@ int main(){
     using namespace cd::j1979::mode09;
     const auto vin=reply(2,"1G1FA1RXXR0123456");
     DataRecord item;
+    const std::string type17="491701000030E0000030EB0000724A0000727E";
+    const std::vector<std::string> raw_words{"layout_status=UNVERIFIED","raw_word_1=000030E0",
+        "raw_word_2=000030EB","raw_word_3=0000724A","raw_word_4=0000727E"};
+    assert(decode_data("0917",type17,item)&&item.values==raw_words);
+    assert(data_report(item).find("layout_status=UNVERIFIED")!=std::string::npos);
+    assert(decode_data("0917",type17.substr(0,type17.size()-8)+"FFFFFFFF",item));
+    assert(item.values.back()=="raw_word_4=FFFFFFFF");
+    assert(rejected("0917",type17.substr(0,type17.size()-2)));
+    assert(rejected("0917",type17+"00"));
+    assert(rejected("0917",type17.substr(0,4)+"02"+type17.substr(6)));
+    assert(rejected("0918",type17));
+    assert(!decode_live_data("0917",type17,item));
     assert(decode_data("0910","49100102",item)&&item.values==std::vector<std::string>{"2"});
     assert(decode_data("0911","4911014754525F3030312E303032",item)&&item.values==std::vector<std::string>{"GTR_001.002"});
     assert(decode_data("0912","4912010956",item)&&item.values==std::vector<std::string>{"2390"});
