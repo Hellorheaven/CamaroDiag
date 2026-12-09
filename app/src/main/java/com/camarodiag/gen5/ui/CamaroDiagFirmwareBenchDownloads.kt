@@ -28,7 +28,8 @@ internal data class CamaroDiagBenchFirmwareImage(
 
 internal object CamaroDiagFirmwareBenchPolicy {
     const val ASCII_IMAGE = "CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin"
-    const val BINARY_IMAGE = "CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin"
+    const val BINARY_IMAGE = "CamaroDiag-Connecteur-firmware.bin"
+    const val LEGACY_BINARY_IMAGE = "CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin"
     const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
     private const val downloadPrefix =
         "https://github.com/Hellorheaven/CamaroDiag/releases/download/"
@@ -42,7 +43,7 @@ internal object CamaroDiagFirmwareBenchPolicy {
     ): CamaroDiagBenchFirmwareImage? {
         if (draft || !prerelease || !tagPattern.matches(tag) ||
             !shaPattern.matches(sourceSha) || !tag.endsWith(sourceSha.take(10)) ||
-            assetName !in setOf(ASCII_IMAGE, BINARY_IMAGE) ||
+            assetName !in setOf(ASCII_IMAGE, BINARY_IMAGE, LEGACY_BINARY_IMAGE) ||
             size !in 1..MAX_IMAGE_BYTES || !digestPattern.matches(digest) ||
             url != downloadPrefix + tag + "/" + assetName
         ) return null
@@ -94,7 +95,7 @@ internal object CamaroDiagFirmwareBenchDownloads {
     /** GitHub /releases/latest excludes prereleases: query and filter prereleases explicitly. */
     suspend fun latestBenchImage(assetName: String? = null): CamaroDiagBenchFirmwareImage? = withContext(Dispatchers.IO) {
         require(assetName == null || assetName in setOf(CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE,
-            CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE))
+            CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE, CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE))
         val conn = URL(RELEASES_API).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 15_000
@@ -113,9 +114,12 @@ internal object CamaroDiagFirmwareBenchDownloads {
             for (i in 0 until releases.length()) {
                 val release = releases.optJSONObject(i) ?: continue
                 val assets = release.optJSONArray("assets") ?: continue
-                for (name in listOf(CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE,
-                                    CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE)) {
-                    if (assetName != null && assetName != name) continue
+                for (name in listOf(CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE,
+                                    CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE,
+                                    CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE)) {
+                    if (assetName != null && assetName != name &&
+                        !(assetName == CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE &&
+                            name == CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE)) continue
                     for (j in 0 until assets.length()) {
                         val asset = assets.optJSONObject(j) ?: continue
                         if (asset.optString("name") != name) continue
