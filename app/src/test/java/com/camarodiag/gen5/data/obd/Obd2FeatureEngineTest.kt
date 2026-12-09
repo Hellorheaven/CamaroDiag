@@ -1634,6 +1634,28 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun mode09AnonymousExtendedReplyCannotHideUnrelatedOrNegativeRecord() = runBlocking {
+        val positive = "490810" + "0001".repeat(16)
+        for (extra in listOf("7F0922", "7F0978", "49060101020304")) {
+            val reply = "$positive\n$extra"
+            val report = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command) {
+                    "0100" -> "410000000000"
+                    "0900" -> "490001000000"
+                    "0908" -> reply
+                    else -> "NO DATA"
+                }
+            }).fullReadOnlyScan()
+            val read = report.vehicleInfoReads.single { it.infoType==8 }
+            assertEquals(reply,read.rawResponse)
+            assertEquals(1,read.positiveRecords.size)
+            assertEquals(1,read.extendedRecords.size)
+            assertEquals(false,read.responseComplete)
+            assertTrue(read.recordsByResponder.isEmpty())
+        }
+    }
+
+    @Test
     fun mode09InventoryAcceptsExactEchoAndPreservesRawEvidence() = runBlocking {
         val report = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {
