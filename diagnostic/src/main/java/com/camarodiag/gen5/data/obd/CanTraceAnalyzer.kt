@@ -370,9 +370,29 @@ object CanTraceAnalyzer {
         val bytes=message.payload
         val pid=bytes.getOrNull(1)
         return when(message.responseService) {
-            0x41 -> pid!=null&&SafeObdRequestPolicy.acceptsMode01DataWidth(pid,bytes.size-2)
+            0x41 -> pid!=null&&SafeObdRequestPolicy.acceptsMode01Data(pid,bytes.drop(2))
+            // A freeze frame echoes its own selector; its PID data starts
+            // after that selector. Do not apply live-only status semantics.
+            0x42 -> pid!=null&&bytes.size>=4&&
+                SafeObdRequestPolicy.acceptsMode01DataWidth(pid,bytes.size-3)&&
+                (pid!=0xE0||bytes.last() and 1==0)
             0x43,0x47,0x4A -> ObdNumberedDtcRecords.validPositive(bytes,bytes[0])
             0x44 -> bytes.size==1
+            // Classic CAN does not use Mode 05 oxygen monitor records.
+            0x45 -> false
+            0x46 -> when {
+                pid==null -> false
+                pid%32==0 -> bytes.size==6&&pid<=0xE0&&(pid!=0xE0||bytes.last() and 1==0)
+                else -> ObdCanMonitorRecords.projectSelected("06%02X".format(Locale.ROOT,pid),
+                    bytes.joinToString("") { "%02X".format(Locale.ROOT,it) },"PASSED").isNotEmpty()
+            }
+            0x48 -> when {
+                pid==null -> false
+                pid%32==0 -> bytes.size==6&&pid<=0xE0&&(pid!=0xE0||bytes.last() and 1==0)
+                pid in 1..2 -> bytes.size==2
+                // Unknown controls are retained as envelopes, not qualified ACKs.
+                else -> true
+            }
             0x49 -> when {
                 pid==null -> false
                 pid%32==0 -> bytes.size==6&&pid<=0xE0&&(pid!=0xE0||bytes.last() and 1==0)

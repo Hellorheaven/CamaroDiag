@@ -115,6 +115,26 @@ class CanTraceJ1979ReplayTest {
         }
     }
 
+    @Test fun freezeAndMonitorResponsesMustHaveCompleteApplicationData(){
+        val freeze=analyze(
+            "0.100 1 7E0 Tx d 8 03 02 0C 00 00 00 00 00",
+            "0.200 1 7E8 Rx d 8 04 42 0C 00 1A 00 00 00",
+            "0.300 1 7E8 Rx d 8 05 42 0C 00 1A F8 00 00")
+        assertEquals(0.3,freeze.exchanges.single().responses.single().timestampSeconds!!,0.0)
+        val monitor=analyze(
+            "0.100 1 7E0 Tx d 8 02 06 A2 00 00 00 00 00",
+            "0.200 1 7E8 Rx d 8 06 46 A2 0B 24 00 01 00",
+            "0.300 1 7E8 Rx d 8 10 0A 46 A2 0B 24 00 01",
+            "0.400 1 7E8 Rx d 5 21 00 00 00 05")
+        assertEquals(UdsExchangeStatus.COMPLETED,monitor.exchanges.single().status)
+        assertEquals(10,monitor.exchanges.single().responses.single().payload.size)
+        assertEquals(0.3,monitor.exchanges.single().responses.single().timestampSeconds!!,0.0)
+        val invalid=analyze(
+            "0.100 1 7E0 Tx d 8 02 08 00 00 00 00 00 00",
+            "0.200 1 7E8 Rx d 8 03 48 00 80 00 00 00 00")
+        assertEquals(UdsExchangeStatus.UNANSWERED,invalid.exchanges.single().status)
+    }
+
     @Test fun scalarTraceMatchesLiveScalingAndRequiresExactWidth(){
         val report=analyze(
             "0.100 1 7E8 Rx d 8 04 41 43 01 FE 00 00 00",
