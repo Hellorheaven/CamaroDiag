@@ -115,8 +115,8 @@ internal static class ObdJ1979ExtendedVehicleInfo
             responseHex is null||responseHex.Length is <6 or >28||
             responseHex.Any(c=>!(c is >= '0' and <= '9' or >= 'A' and <= 'F')))return null;
         try{
-            var record=ObdJ1979Mode09DataCli.DecodeLive(requestHex,responseHex);
-            return Can(record.InfoType,Convert.FromHexString(record.ResponseHex));
+            var type=byte.Parse(requestHex.AsSpan(2),NumberStyles.HexNumber,CultureInfo.InvariantCulture);
+            return Can(type,Convert.FromHexString(responseHex));
         }catch(Exception error) when(error is InvalidDataException or FormatException){return null;}
     }
 
