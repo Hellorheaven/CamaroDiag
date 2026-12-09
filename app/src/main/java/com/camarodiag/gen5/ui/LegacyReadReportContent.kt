@@ -42,6 +42,25 @@ internal fun LegacyReadReportContent(report: LegacyReadReport) {
             })
             Text("TID "+hex(tid)+": "+label,fontSize=11.sp)
         }
+        val dpf=report.dpfAssessment
+        if(dpf.support=="ADVERTISED"){
+            Text("TID 02 · DPF · PID 8B: "+dpf.regeneration+" / "+dpf.regenerationType,fontSize=11.sp)
+            Text("PID 51: "+(dpf.fuelType?.let(::hex)?:"—")+" · PID 0D: "+
+                (dpf.speedKmh?.toString()?:"—")+" km/h · PID 0C: "+(dpf.rpm?.toString()?:"—")+" rpm",fontSize=11.sp)
+            dpf.measurements.forEach { signal ->
+                Text("PID "+hex(signal.pid)+" · "+signal.name+": "+signal.number+" "+signal.unit,fontSize=11.sp)
+            }
+        }
+        val inducement=report.inducementAssessment
+        if(inducement.support=="ADVERTISED"){
+            inducement.states.forEach { state ->
+                Text("TID 03 · PID "+hex(state.pid)+" · "+state.name+": "+state.code,fontSize=11.sp)
+            }
+            inducement.measurements.forEach { signal ->
+                Text("TID 03 · PID "+hex(signal.pid)+" · "+signal.name+": "+signal.number+" "+signal.unit,fontSize=11.sp)
+            }
+        }
+        Text(stringResource(R.string.obd_mode08_no_execution),fontSize=11.sp)
     }
     report.dtcModes.forEach {
         val codes = it.codes
