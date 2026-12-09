@@ -26,3 +26,6 @@ correction-scope: link Mode 09 physical data object and OpenSSL into ELM monitor
 
 retry-after-run: 48276371703
 correction-scope: fixed-size independent legacy scan fixture frame construction for GCC 15
+
+qualification-revision: c30dc2f88c298f93701e82b194fa6a3e60253172
+correction-scope: include ARM32 Mode 08 aggregate initialization after the independent legacy scan fixture fix; run full acceptance on the exact new checkpoint revision
