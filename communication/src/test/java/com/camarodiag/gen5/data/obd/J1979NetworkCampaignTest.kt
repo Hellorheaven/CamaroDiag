@@ -111,6 +111,33 @@ class J1979NetworkCampaignTest {
         }
     }
 
+    @Test fun repeatedMode09RecordsCannotHideContradictoryEvidence() {
+        fun row(q:String,r:String)=J1979NetworkStep(q,r,null,"RAW",null,1,null,
+            extendedVehicleInfo=ObdJ1979ExtendedVehicleInfo.trySelectedRaw(q,r,"RAW"),
+            mode09Data=ObdJ1979Mode09Data.decode(q,r))
+        val first=row("0910","49100102")
+        val other=row("0910","49100103")
+        val independent=row("0912","4912010956")
+        fun report(vararg rows:J1979NetworkStep)=J1979PhysicalScanResult(
+            0x7E0,0x7E8,vin,vin,rows.toList(),false,null,2)
+        val repeated=report(first,first,independent)
+        assertEquals(listOf(16,18),repeated.mode09DataRecords.map { it.infoType })
+        assertEquals(listOf(16,18),repeated.extendedVehicleInfo.map { it.infoType })
+        for(bad in listOf(other,first.copy(status="FAILED"),first.copy(responseHex=null),
+            first.copy(mode09Data=null),first.copy(mode09Data=other.mode09Data))){
+            val rejected=report(first,bad,independent)
+            assertEquals(listOf(18),rejected.mode09DataRecords.map { it.infoType })
+            assertEquals(listOf(18),rejected.extendedVehicleInfo.map { it.infoType })
+            assertEquals(3,rejected.steps.size)
+            val ecu=J1979NetworkEcu(0x7E0,0x7E8,vin,"PASSED",null,true,rejected.steps,emptyList())
+            assertEquals(listOf(18),ecu.mode09DataRecords.map { it.infoType })
+        }
+        val historical=row("0908","490810"+"0001".repeat(16))
+        val modified=row("0908","490810"+"0002"+"0001".repeat(15))
+        assertTrue(report(historical,modified).extendedVehicleInfo.isEmpty())
+        assertEquals(1,report(historical,historical).extendedVehicleInfo.size)
+    }
+
     @Test fun directPhysicalPid65RejectsMalformedStatusButKeepsRawEvidence()=runBlocking {
         suspend fun scan(payload:String)=J1979NetworkCampaign.runPhysicalRecipe(
             0x7E0,0x7E8,vin,{req,_->
