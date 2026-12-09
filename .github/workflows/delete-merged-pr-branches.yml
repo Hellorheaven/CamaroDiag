@@ -1,8 +1,6 @@
 name: Single PR and branch policy
 # Branch deletion occurs only after a successful main Release build (release-apk.yml).
 on:
-  pull_request:
-    types: [opened, reopened, ready_for_review]
   push:
     branches: [chore/unified-ci]
     paths:
@@ -20,7 +18,7 @@ permissions:
 jobs:
   single-pr-policy:
     name: Single PR and branch policy
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'policy')
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'policy'
     runs-on: ubuntu-latest
     steps:
       - name: Verify the complete branch and open PR inventory
