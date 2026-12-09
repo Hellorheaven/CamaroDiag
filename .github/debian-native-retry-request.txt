@@ -1,3 +1,7 @@
 qualification-revision: 7d6332587c2d0b7574a84c7cb22f878c74193be1
 retry-after-run: 48306202385
 scope: align stale PID 83 and 8E projection fixtures with unchanged Android, Windows and Linux decoder semantics; run complete targeted native suite before full gate.
+
+qualification-revision: 5198291fb62d1e92e1924ea7a25d47e527e21afa
+retry-after-run: 48311832310 and 48302410421
+scope: repeat only failed Linux native-parser and Debian ARM64/armhf jobs; keep prior successful Android, Windows, firmware builds and AMD64 packages as historical evidence. Fix duplicate Mode09 test fixture name and explicit child cancellation; no release or merge.

@@ -115,8 +115,11 @@ int main(int argc,char** argv){
     (void)offline.drain();
     assert(code==0&&offline.descriptor()==-1&&!offline.approve());
     Process denied;denied.start(self,cmd);denied.cancel();code=-1;
-    for(unsigned i=0;i<200&&denied.running();++i){(void)denied.drain();(void)denied.poll(code);std::this_thread::sleep_for(std::chrono::milliseconds(5));}
-    assert(!denied.running()&&code!=0&&!denied.approve());
+    const auto cancelDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+    while(denied.running()&&std::chrono::steady_clock::now()<cancelDeadline){
+        (void)denied.drain();(void)denied.poll(code);std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    assert(denied.cancelled()&&!denied.running()&&code!=0&&!denied.approve());
     for(const auto* command:{"--j1979-maintenance-can","--j1979-maintenance-usb","--j1979-elm-can-maintenance",
                              "--j1979-maintenance-archive","--j1979-legacy-maintenance"}){
         const std::string_view name(command);

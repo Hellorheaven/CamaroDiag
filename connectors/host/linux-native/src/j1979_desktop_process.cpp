@@ -140,7 +140,11 @@ bool Process::approve(){
 void Process::cancel()noexcept{
     if(child_<=0||cancelled_)return;
     cancelled_=true;
+    // Signal the isolated group and the still-owned child explicitly. A
+    // userspace emulator may not deliver a guest process-group signal to
+    // the emulated leader. The unreaped child PID cannot be reused here.
     (void)kill(-child_,SIGTERM);
+    (void)kill(child_,SIGTERM);
 }
 bool Process::poll(int& status){
     if(child_<=0)return false;

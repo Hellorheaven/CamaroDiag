@@ -9,10 +9,14 @@ on:
   # No automatic runs per commit or Ready transition.
   workflow_dispatch:
   workflow_call:
+    inputs:
+      retry_linux_only:
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: connectors-ci-${{ github.event.pull_request.number || github.ref }}
+  group: connectors-ci-${{ github.event.pull_request.number || github.ref }}-${{ inputs.retry_linux_only && 'linux-retry' || 'full' }}
   cancel-in-progress: true
 jobs:
   native-parser:
@@ -112,19 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-latest
-            architecture: amd64
-            image: debian:13
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-            architecture: arm64
-            image: debian:13
-          - platform: linux/arm/v7
-            runner: ubuntu-latest
-            architecture: armhf
-            image: debian:13
+        include: ${{ fromJSON(inputs.retry_linux_only && '[{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","architecture":"arm64","image":"debian:13"},{"platform":"linux/arm/v7","runner":"ubuntu-latest","architecture":"armhf","image":"debian:13"}]' || '[{"platform":"linux/amd64","runner":"ubuntu-latest","architecture":"amd64","image":"debian:13"},{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","architecture":"arm64","image":"debian:13"},{"platform":"linux/arm/v7","runner":"ubuntu-latest","architecture":"armhf","image":"debian:13"}]') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -235,6 +227,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   esp32-build:
+    if: ${{ !inputs.retry_linux_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -248,6 +241,7 @@ jobs:
       - run: pio run -d connectors/firmware/esp32s3
 
   stm32-build:
+    if: ${{ !inputs.retry_linux_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -260,6 +254,7 @@ jobs:
       - run: python -m pip install platformio==6.1.18
       - run: pio run -d connectors/firmware/stm32g4
   native-usb-client:
+    if: ${{ !inputs.retry_linux_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -296,6 +291,7 @@ jobs:
         run: |
           kotlinc -Werror -jvm-target 17 -cp "$ANDROID_HOME/platforms/android-35/android.jar:/tmp/android-protocol:/tmp/android-cu-auth.jar" -d /tmp/android-protocol connectors/host/android/src/main/java/com/camarodiag/connectors/UsbJ1979.kt connectors/host/android/src/main/java/com/camarodiag/connectors/UsbDiscovery.kt connectors/host/android/src/main/java/com/camarodiag/connectors/FirmwareUsbCdc.kt
   windows-discovery:
+    if: ${{ !inputs.retry_linux_only }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
