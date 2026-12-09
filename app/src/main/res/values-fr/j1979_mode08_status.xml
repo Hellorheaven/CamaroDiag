@@ -42,4 +42,9 @@
     <string name="obd_scr_history_unverified">Comparaison historique non vérifiée.</string>
     <string name="obd_scr_history_declared_distance">Distance déclarée : %1$d km</string>
     <string name="obd_scr_history_pdu">Réponse PID 88 validée (sélectionner pour copier)</string>
+    <string name="obd_scr_transition_deactivated">Incitation observée : active → inactive</string>
+    <string name="obd_scr_transition_activated">Incitation observée : inactive → active</string>
+    <string name="obd_scr_transition_active">Incitation observée : active dans les deux relevés</string>
+    <string name="obd_scr_transition_inactive">Incitation observée : inactive dans les deux relevés</string>
+    <string name="obd_scr_transition_unknown">Transition de l’incitation non vérifiée</string>
 </resources>
