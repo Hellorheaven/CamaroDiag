@@ -122,6 +122,17 @@ internal static class ObdJ1979EvapTestSelfTests
         var thermal=Row(1,0x7C,1,0x01,0xF4,0,0,0,0,0,0);
         var egt=Row(1,0x98,1,0x01,0xF4,0,0,0,0,0,0);
         var stats=Row(1,0x8B,0x70,0,255,1,44,0,100);
+        var particles=Row(1,0x86,3,0,80,0,160);
+        var counters=Row(1,0xC6,0x0E,0,0,5,0,6,0,7);
+        var extra=ObdJ1979Mode08Definition.AssessDpf([particles,counters]);
+        var extraValues=extra.Measurements.ToDictionary(s=>s.Name);
+        Assert(extraValues.Count==5&&extraValues["pm-mass-concentration-bank-1-sensor-1"].Number==1&&
+            extraValues["pm-mass-concentration-bank-2-sensor-1"].Number==2&&
+            extraValues["dpf-removal-blocked-engine-hours"].Number==5&&
+            extraValues["particulate-control-monitoring-fault-engine-hours"].Number==7&&
+            !extra.ActivationAuthorized,"Additional particulate evidence");
+        Assert(ObdJ1979Mode08Definition.AssessDpf([particles,particles,counters with {Accepted=false}]).Measurements.Count==0,
+            "Ambiguous or rejected particulate evidence");
         var thermalReport=ObdJ1979Mode08Definition.AssessDpf([pressure,thermal,egt,stats]);
         var values=thermalReport.Measurements.ToDictionary(s=>s.Name);
         Assert(values.Count==6&&values["dpf-bank-1-delta"].Number==-1&&
