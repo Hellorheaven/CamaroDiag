@@ -1,6 +1,7 @@
 #include "j1979_legacy_scan.hpp"
 #include "j1979_legacy_monitor.hpp"
 #include "j1979_legacy_info.hpp"
+#include "j1979_mode08_definition.hpp"
 #include <map>
 #include <algorithm>
 #include <utility>
@@ -232,6 +233,34 @@ void monitor_summary(std::ostream& o,const Scan& scan){
     }
     o<<']';
 }
+}
+ControlAvailability control_availability(const Scan& scan){
+    // Availability is tied to a selected responder and an observed protocol,
+    // never to an anonymous aggregate or a cached inventory union.
+    if(!scan.source||fixed_protocol(scan.initial_probe)!=scan.protocol)return {};
+    const ScanStep* selected=nullptr;
+    for(const auto& step:scan.steps){
+        if(step.request!=Data{8,0,0,0,0,0,0})continue;
+        if(selected)return {};
+        selected=&step;
+    }
+    if(!selected||selected->status!="PASSED"||selected->selected.size()!=1)return {};
+    const auto& pdu=selected->selected.front();
+    // Independently confirm that the selected bytes belong to one retained
+    // response from the chosen header. An additional ECU remains separate.
+    unsigned count=0;
+    for(const auto& frame:selected->observations){
+        if(frame.source!=scan.source)continue;
+        ++count;
+        if(frame.payload!=pdu)return {};
+    }
+    if(count!=1)return {};
+    using cd::j1979::mode08::bitmap_support;
+    const auto label=[](std::optional<bool> support)->std::string_view {
+        if(!support)return "UNVERIFIED";
+        return *support?"ADVERTISED":"NOT_ADVERTISED";
+    };
+    return {label(bitmap_support(2,0,true,pdu)),label(bitmap_support(3,0,true,pdu))};
 }
 std::string scan_report(const Scan& s){
     const bool anonymous=s.source==0;
