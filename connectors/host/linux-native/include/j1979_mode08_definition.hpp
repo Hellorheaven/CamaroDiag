@@ -292,7 +292,10 @@ inline InducementAssessment assess_inducement(std::span<const DpfObservation> ob
     }else bitmap=read(8,0,4);
     if(const auto supported=bitmap_support(3,0,legacy,bitmap))
         result.support=*supported?"ADVERTISED":"NOT_ADVERTISED";
+    const auto scr=read(1,0x88,13);
+    const bool valid_scr=!scr.empty()&&audit_scr_history(scr,scr,true,0)=="CONSISTENT_WITHIN_BLOCK";
     for(const std::uint8_t pid:{0x85,0x88,0x94,0xc6,0xc8}){
+        if(pid==0x88&&!valid_scr)continue;
         const std::uint8_t request[]={1,pid};
         if(const auto width=status_width(pid)){
             const auto raw=read(1,pid,*width);
@@ -305,8 +308,7 @@ inline InducementAssessment assess_inducement(std::span<const DpfObservation> ob
                 for(const auto& signal:decoded->signals)result.measurements.push_back({pid,signal});
         }
     }
-    const auto scr=read(1,0x88,13);
-    if(!scr.empty()&&audit_scr_history(scr,scr,true,0)=="CONSISTENT_WITHIN_BLOCK"){
+    if(valid_scr){
         constexpr char digits[]="0123456789ABCDEF";
         std::string hex;
         for(const auto b:scr){hex+=digits[b>>4];hex+=digits[b&15];}
