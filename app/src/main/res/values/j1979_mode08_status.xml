@@ -47,4 +47,8 @@
     <string name="obd_scr_transition_active">Observed inducement: active in both records</string>
     <string name="obd_scr_transition_inactive">Observed inducement: inactive in both records</string>
     <string name="obd_scr_transition_unknown">Observed inducement transition not verified</string>
+    <string name="obd_mode08_trace_wire_documented">Historical CAN message format documented; ECU support not established by this alone.</string>
+    <string name="obd_mode08_trace_wire_unknown">Exact message format not verified.</string>
+    <string name="obd_mode08_trace_correlated">Request and response correlated in this capture.</string>
+    <string name="obd_mode08_trace_not_correlated">Unique request and response attribution not established.</string>
 </resources>
