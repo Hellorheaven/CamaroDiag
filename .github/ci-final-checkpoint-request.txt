@@ -12,3 +12,7 @@ criteria:
 - Preserve the existing historical and GM catalogue scope; no invented definitions, no claim of universal coverage.
 - July 2026 J1979DA excluded; Mode 08 TID 02/03 explicitly non-executable as authorized.
 - Hardware acceptance separate. No merge, production Firebase change, release build or publication from this checkpoint.
+
+retry-after-run: 48268555305
+corrections: 839fb27, 5eb978d and bounded legacy TX frame construction
+phase: revalidate all confirmed blocking failures on this exact revision

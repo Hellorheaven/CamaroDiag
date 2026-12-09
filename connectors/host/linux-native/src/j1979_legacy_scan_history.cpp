@@ -121,9 +121,13 @@ Frame driver_frame(const Value& v,Protocol p,unsigned id){
     return f;
 }
 Data tx_frame(Protocol p,Bytes q){
-    Data out=kwp(p)?Data{static_cast<std::uint8_t>(0xc0u|q.size()),0x33,0xf1}:
-        Data{static_cast<std::uint8_t>(p==Protocol::pwm?0x61:0x68),0x6a,0xf1};
-    out.insert(out.end(),q.begin(),q.end());return out;
+    require(q.size()<=7,"Legacy request exceeds application frame");
+    Data out(3+q.size());
+    out[0]=static_cast<std::uint8_t>(kwp(p)?0xc0u|q.size():(p==Protocol::pwm?0x61:0x68));
+    out[1]=kwp(p)?0x33:0x6a;
+    out[2]=0xf1;
+    std::copy(q.begin(),q.end(),out.begin()+3);
+    return out;
 }
 bool accepted_status(std::string_view s){return s=="PASSED"||s=="RAW";}
 std::vector<Data> records(const Value& v,HistoricalStep& step,HistoricalScan& result,std::size_t& total){
