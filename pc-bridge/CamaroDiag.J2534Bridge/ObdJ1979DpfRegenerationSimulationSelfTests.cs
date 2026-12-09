@@ -73,7 +73,7 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             "plausible subzero temperatures retain documentary semantics");
         var beforeGm=new ObdGmDpfServicePreflight.CompletionSample("1G1FA1RXXR0123456","ECU-A","CAL-A",100,5);
         var afterGm=beforeGm with {CapturedAtMs=200,CompletedRegenerations=6};
-        var gmCompletion=new ObdGmDpfServicePreflight.CompletionEvidence(beforeGm,afterGm,true,true,true);
+        var gmCompletion=new ObdGmDpfServicePreflight.CompletionEvidence(beforeGm,afterGm,true,true,true,150,180);
         var gmResult=ObdGmDpfServicePreflight.AssessCompletion(gmCompletion);
         Check(gmResult.DocumentaryChecksSatisfied&&!gmResult.PhysicalCompletionVerified&&!gmResult.Mode08BindingVerified,
             "documentary counter increment does not prove physical completion");
@@ -89,6 +89,13 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             var result=ObdGmDpfServicePreflight.AssessCompletion(gmCompletion with {After=sample});
             Check(result.CounterState==expected&&!result.DocumentaryChecksSatisfied,"GM counter evidence: "+expected);
         }
+        foreach(var invalidTiming in new[]{gmCompletion with {RegenerationCompletedAtMs=null},
+            gmCompletion with {P2002CheckStartedAtMs=null},gmCompletion with {RegenerationCompletedAtMs=100},
+            gmCompletion with {P2002CheckStartedAtMs=149},gmCompletion with {P2002CheckStartedAtMs=201}})
+            Check(!ObdGmDpfServicePreflight.AssessCompletion(invalidTiming).DocumentaryChecksSatisfied,"P2002 timing incomplete");
+        var timingBoundary=gmCompletion with {After=afterGm with {CapturedAtMs=700000},P2002CheckStartedAtMs=600150};
+        Check(ObdGmDpfServicePreflight.AssessCompletion(timingBoundary).DocumentaryChecksSatisfied,"P2002 timing boundary");
+        Check(!ObdGmDpfServicePreflight.AssessCompletion(timingBoundary with {P2002CheckStartedAtMs=600151}).DocumentaryChecksSatisfied,"P2002 timing late");
         foreach(var invalid in new[]{gmCompletion with {ProcedureCompleted=false},
             gmCompletion with {P2002VerificationPassed=null},gmCompletion with {PostServiceFluidLevelsVerified=false}}){
             Check(!ObdGmDpfServicePreflight.AssessCompletion(invalid).DocumentaryChecksSatisfied,

@@ -16,7 +16,9 @@ class ObdGmDpfWorksheetTest {
         ObdGmDpfServicePreflight.assessCompletion(
             ObdGmDpfServicePreflight.CompletionEvidence(
                 gmDpfCompletionSample(input,"before"),
-                gmDpfCompletionSample(input,"after"),true,true,true
+                gmDpfCompletionSample(input,"after"),true,true,true,
+                java.time.Instant.parse("2026-12-09T10:50:00Z").toEpochMilli(),
+                java.time.Instant.parse("2026-12-09T10:55:00Z").toEpochMilli()
             )
         )
     @Test fun explicitSamplesCompareWithoutPhysicalAuthorization(){

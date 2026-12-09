@@ -66,9 +66,11 @@ internal static class ObdGmDpfWorksheetCli
             Flag(e,"workshop_safety_verified"),Flag(e,"fluid_levels_verified")));
         ObdGmDpfServicePreflight.CompletionAssessment? post=null;
         if(Get(root,"completion") is {} completion){
-            Fields(completion,"before","after","procedure_completed","p2002_verification_passed","post_service_fluid_levels_verified");
+            Fields(completion,"before","after","procedure_completed","p2002_verification_passed","post_service_fluid_levels_verified",
+                "regeneration_completed_at_ms","p2002_check_started_at_ms");
             var evidence=new ObdGmDpfServicePreflight.CompletionEvidence(Sample(Get(completion,"before")),Sample(Get(completion,"after")),
-                Flag(completion,"procedure_completed"),Flag(completion,"p2002_verification_passed"),Flag(completion,"post_service_fluid_levels_verified"));
+                Flag(completion,"procedure_completed"),Flag(completion,"p2002_verification_passed"),Flag(completion,"post_service_fluid_levels_verified"),
+                Get(completion,"regeneration_completed_at_ms")?.GetInt64(),Get(completion,"p2002_check_started_at_ms")?.GetInt64());
             if(applicable)post=ObdGmDpfServicePreflight.AssessCompletion(evidence);
         }
         return JsonSerializer.Serialize(new{

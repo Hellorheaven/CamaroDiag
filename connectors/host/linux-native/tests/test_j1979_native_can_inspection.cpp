@@ -167,7 +167,7 @@ int main(){
 
         G::CompletionSample before{"1G1FA1RXXR0123456","ECU-A","CAL-A",100,5};
         auto after=before;after.captured_at_ms=200;after.completed_regenerations=6;
-        G::CompletionEvidence completion{before,after,true,true,true};
+        G::CompletionEvidence completion{before,after,true,true,true,150,180};
         const auto completed=G::assess_completion(completion);
         assert(completed.documentary_checks_satisfied()&&!completed.physical_completion_verified()&&
                !completed.mode08_binding_verified());
@@ -187,6 +187,18 @@ int main(){
             const auto checked=G::assess_completion(bad);
             assert(checked.counter_state==expected&&!checked.documentary_checks_satisfied());
         }
+        auto timing=completion;timing.p2002_check_started_at_ms.reset();
+        assert(!G::assess_completion(timing).documentary_checks_satisfied());
+        timing=completion;timing.regeneration_completed_at_ms=100;
+        assert(!G::assess_completion(timing).documentary_checks_satisfied());
+        timing=completion;timing.p2002_check_started_at_ms=149;
+        assert(!G::assess_completion(timing).documentary_checks_satisfied());
+        timing=completion;timing.p2002_check_started_at_ms=201;
+        assert(!G::assess_completion(timing).documentary_checks_satisfied());
+        timing=completion;timing.after->captured_at_ms=700000;timing.p2002_check_started_at_ms=600150;
+        assert(G::assess_completion(timing).documentary_checks_satisfied());
+        timing.p2002_check_started_at_ms=600151;
+        assert(!G::assess_completion(timing).documentary_checks_satisfied());
         completion.p2002_verification_passed.reset();
         assert(!G::assess_completion(completion).documentary_checks_satisfied());
         const auto ready=G::assess(e);

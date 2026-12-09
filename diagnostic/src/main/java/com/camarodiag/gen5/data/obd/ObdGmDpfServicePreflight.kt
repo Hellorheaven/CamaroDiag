@@ -72,11 +72,13 @@ object ObdGmDpfServicePreflight {
         val before:CompletionSample?,val after:CompletionSample?,
         val procedureCompleted:Boolean?=null,
         val p2002VerificationPassed:Boolean?=null,
-        val postServiceFluidLevelsVerified:Boolean?=null
+        val postServiceFluidLevelsVerified:Boolean?=null,
+        val regenerationCompletedAtMs:Long?=null,
+        val p2002CheckStartedAtMs:Long?=null
     )
     data class CompletionAssessment(val counterState:String,val checks:Map<String,State>) {
         val documentaryChecksSatisfied:Boolean get() =
-            counterState=="INCREASED_BY_ONE" && checks.size==3 && checks.values.all { it==State.SATISFIED }
+            counterState=="INCREASED_BY_ONE" && checks.size==4 && checks.values.all { it==State.SATISFIED }
         val physicalCompletionVerified:Boolean get()=false
         val mode08BindingVerified:Boolean get()=false
     }
@@ -94,7 +96,16 @@ object ObdGmDpfServicePreflight {
             b.completedRegenerations!!-a.completedRegenerations!!==1L->"INCREASED_BY_ONE"
             else->"UNEXPECTED_INCREMENT"
         }
+        // GM A-44 step 23: begin P2002 verification within ten minutes of completion.
+        val finished=e.regenerationCompletedAtMs; val started=e.p2002CheckStartedAtMs
+        val timing=when {
+            counter!="INCREASED_BY_ONE" || finished==null || started==null || finished<0 || started<0 -> State.UNVERIFIED
+            finished<=a!!.capturedAtMs || started<finished || started>b!!.capturedAtMs -> State.NOT_SATISFIED
+            started-finished>600_000L -> State.NOT_SATISFIED
+            else -> State.SATISFIED
+        }
         return CompletionAssessment(counter,linkedMapOf(
+            "p2002_timing" to timing,
             "procedure_completed" to flag(e.procedureCompleted),
             "p2002_verification" to flag(e.p2002VerificationPassed),
             "post_service_fluid_levels" to flag(e.postServiceFluidLevelsVerified)

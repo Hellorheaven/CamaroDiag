@@ -46,4 +46,7 @@
     <string name="obd_gm_dpf_counter_unknown">Données du compteur incomplètes ou invalides</string>
     <string name="obd_gm_dpf_completion_consistent">Contrôles documentaires cohérents — fin physique non établie.</string>
     <string name="obd_gm_dpf_completion_incomplete">Contrôles documentaires incomplets ou incohérents.</string>
+    <string name="obd_gm_dpf_regeneration_completed_at">Fin de régénération (UTC ISO 8601)</string>
+    <string name="obd_gm_dpf_p2002_check_started_at">Début du contrôle P2002 (UTC ISO 8601)</string>
+    <string name="obd_gm_dpf_p2002_timing">Début du contrôle P2002 dans les dix minutes prescrites</string>
 </resources>

@@ -57,6 +57,13 @@ internal fun ObdGmDpfCompletionContent(
                 modifier=Modifier.fillMaxWidth())
         }
     }
+    val timeLabels=mapOf("regeneration_completed_at" to R.string.obd_gm_dpf_regeneration_completed_at,
+        "p2002_check_started_at" to R.string.obd_gm_dpf_p2002_check_started_at)
+    for((key,label) in timeLabels){
+        OutlinedTextField(fields[key].orEmpty(),{fields[key]=it.take(256)},
+            label={Text(stringResource(label))},singleLine=true,modifier=Modifier.fillMaxWidth())
+    }
+    fun timestamp(key:String)=runCatching { Instant.parse(fields[key].orEmpty().trim()).toEpochMilli() }.getOrNull()
     val checkLabels=mapOf(
         "procedure_completed" to R.string.obd_gm_dpf_procedure_completed,
         "p2002_verification" to R.string.obd_gm_dpf_p2002_verification,
@@ -79,7 +86,9 @@ internal fun ObdGmDpfCompletionContent(
             after=gmDpfCompletionSample(fields,"after"),
             procedureCompleted=flags["procedure_completed"],
             p2002VerificationPassed=flags["p2002_verification"],
-            postServiceFluidLevelsVerified=flags["post_service_fluid_levels"]
+            postServiceFluidLevelsVerified=flags["post_service_fluid_levels"],
+            regenerationCompletedAtMs=timestamp("regeneration_completed_at"),
+            p2002CheckStartedAtMs=timestamp("p2002_check_started_at")
         )
     )
     Text(stringResource(when(result.counterState){
@@ -90,6 +99,11 @@ internal fun ObdGmDpfCompletionContent(
         "SCOPE_MISMATCH"->R.string.obd_gm_dpf_counter_scope
         "ORDER_UNVERIFIED"->R.string.obd_gm_dpf_counter_order
         else->R.string.obd_gm_dpf_counter_unknown
+    }),color=TextMuted)
+    Text(stringResource(R.string.obd_gm_dpf_p2002_timing)+" — "+stringResource(when(result.checks["p2002_timing"]){
+        ObdGmDpfServicePreflight.State.SATISFIED->R.string.obd_gm_dpf_satisfied
+        ObdGmDpfServicePreflight.State.NOT_SATISFIED->R.string.obd_gm_dpf_unsatisfied
+        else->R.string.obd_gm_dpf_unknown
     }),color=TextMuted)
     Text(stringResource(if(result.documentaryChecksSatisfied)R.string.obd_gm_dpf_completion_consistent
         else R.string.obd_gm_dpf_completion_incomplete),color=CamaroAmber)

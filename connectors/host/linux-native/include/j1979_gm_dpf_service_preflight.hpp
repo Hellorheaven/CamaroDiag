@@ -82,12 +82,13 @@ struct GmDpfServicePreflight {
     struct CompletionEvidence {
         std::optional<CompletionSample> before,after;
         std::optional<bool> procedure_completed,p2002_verification_passed,post_service_fluid_levels_verified;
+        std::optional<std::int64_t> regeneration_completed_at_ms,p2002_check_started_at_ms;
     };
     struct CompletionAssessment {
         std::string_view counter_state;
         std::map<std::string_view,State> checks;
         bool documentary_checks_satisfied()const {
-            if(counter_state!="INCREASED_BY_ONE"||checks.size()!=3)return false;
+            if(counter_state!="INCREASED_BY_ONE"||checks.size()!=4)return false;
             for(const auto& [key,value]:checks)if(value!=State::SATISFIED)return false;
             return true;
         }
@@ -110,7 +111,15 @@ struct GmDpfServicePreflight {
             else if(*b.completed_regenerations-*a.completed_regenerations==1)counter="INCREASED_BY_ONE";
             else counter="UNEXPECTED_INCREMENT";
         }
+        // GM A-44 step 23: start the P2002 verification within ten minutes.
+        auto timing=S::UNVERIFIED;
+        const auto finished=e.regeneration_completed_at_ms,started=e.p2002_check_started_at_ms;
+        if(counter=="INCREASED_BY_ONE"&&finished&&started&&*finished>=0&&*started>=0){
+            timing=(*finished<=e.before->captured_at_ms||*started<*finished||
+                *started>e.after->captured_at_ms||*started-*finished>600000)?S::NOT_SATISFIED:S::SATISFIED;
+        }
         return {counter,{
+            {"p2002_timing",timing},
             {"procedure_completed",flag(e.procedure_completed)},
             {"p2002_verification",flag(e.p2002_verification_passed)},
             {"post_service_fluid_levels",flag(e.post_service_fluid_levels_verified)}
