@@ -59,6 +59,31 @@ class ObdDpfRegenerationTransactionTest {
         assertNull(ObdDpfRegenerationTransaction(scope,150).begin(p,150))
     }
 
+    @Test fun simulationRejectsInvalidAddressesAndEngineeringValues() {
+        for (responder in listOf("", "7DF", "7E0", "7F0", "18DAF1F1", "18DAF1FE",
+            "18DAF1FF", "18DB33F1", "100", "UNKNOWN")) {
+            assertThrows(IllegalArgumentException::class.java) { scope.copy(responder=responder) }
+        }
+        for (responder in listOf("00","F1","FF","7E8"))
+            assertThrows(IllegalArgumentException::class.java) { scope.copy(responder=responder,legacy=true) }
+        for (responder in listOf("7E8","7EF","18DAF110","18DAF1A2"))
+            assertEquals(responder,scope.copy(responder=responder).responder)
+        for (b in listOf(baseline.copy(fuelType=0),baseline.copy(fuelType=256),
+            baseline.copy(speedKmh=-1),baseline.copy(speedKmh=256),
+            baseline.copy(rpm=Double.NaN),baseline.copy(rpm=Double.POSITIVE_INFINITY),
+            baseline.copy(rpm=-1.0),baseline.copy(rpm=16384.0))) {
+            val t=ObdDpfRegenerationTransaction(scope,300)
+            assertNull(t.begin(preflight().copy(baseline=b),150))
+            assertFalse(t.attempted)
+            val q=t.begin(preflight(),150)!!
+            t.observeReply(scope,q,byteArrayOf(0x48,2),160)
+            t.observeReadback(scope,b.copy(regeneration="IN_PROGRESS"),170)
+            assertEquals(ObdDpfRegenerationTransaction.Phase.ACKNOWLEDGED_READBACK_UNCERTAIN,t.phase)
+            assertFalse(t.completionVerified)
+            assertFalse(t.retryAllowed)
+        }
+    }
+
     @Test fun refusalTimeoutMalformedAndForeignRepliesNeverRetry() {
         for ((response,expected) in listOf(
             byteArrayOf(0x7f,8,0x22) to ObdDpfRegenerationTransaction.Phase.REFUSED,
