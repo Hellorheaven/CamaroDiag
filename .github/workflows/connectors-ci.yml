@@ -1,22 +1,15 @@
-name: Connectors CI
-# Heavy tests are never triggered by pull_request synchronize.
-# Execute only at completed workstream/protocol acceptance; never at commit-count intervals.
-# One cross-component gate for the common firmware/host contract. A hardware
-# documentation-only change does not trigger compilation; run manually for bench work.
+name: Validation interne ponts et connecteur
+# Called only by the explicit full Debug acceptance campaign.
 on:
-  # Manual component checkpoint only. Full PR check is orchestrated by pr-unit-tests.yml.
-  # Disabled implicit PR triggers to prevent duplicate Debug validation.
-  # No automatic runs per commit or Ready transition.
-  workflow_dispatch:
   workflow_call:
     inputs:
-      retry_linux_only:
-        type: boolean
-        default: false
+      pr_number:
+        type: string
+        required: true
 permissions:
   contents: read
 concurrency:
-  group: connectors-ci-${{ github.event.pull_request.number || github.ref }}-${{ inputs.retry_linux_only && 'linux-retry' || 'full' }}
+  group: connectors-ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   native-parser:
@@ -32,7 +25,7 @@ jobs:
           set -euo pipefail
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            git ca-certificates build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev
+            git ca-certificates build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev dpkg-dev nodejs util-linux
           cat /etc/os-release
           g++ --version
       - uses: actions/checkout@v7
@@ -109,6 +102,248 @@ jobs:
           /tmp/j1979_read_guard_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/kline_observer_test.cpp -o /tmp/kline_observer_test
           /tmp/kline_observer_test
+      - name: Verify additional firmware update codecs and host integration
+        run: |
+          set -euo pipefail
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_connector_firmware_update.cpp -lcrypto -o /tmp/cdu-host
+          /tmp/cdu-host
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_auth_test.cpp -lcrypto -o /tmp/firmware_update_auth_test
+          /tmp/firmware_update_auth_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_secure_usb_test.cpp -lcrypto -o /tmp/firmware_update_secure_usb_test
+          /tmp/firmware_update_secure_usb_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_trust_test.cpp -lcrypto -o /tmp/firmware_update_trust_test
+          /tmp/firmware_update_trust_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_wire_test.cpp -lcrypto -o /tmp/firmware_update_wire_test
+          /tmp/firmware_update_wire_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_usb_pump_test.cpp -lcrypto -o /tmp/firmware_update_usb_pump_test
+          /tmp/firmware_update_usb_pump_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_esp32_first_install.cpp -lcrypto -o /tmp/cd-first-install
+          /tmp/cd-first-install
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_esp32_first_install_rom.cpp -lcrypto -o /tmp/cd-first-install-rom
+          /tmp/cd-first-install-rom
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_usb_serial.cpp -o /tmp/cd-firmware-usb
+          /tmp/cd-firmware-usb
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_update_cli.cpp -lcrypto -o /tmp/cd-update-cli-test
+          /tmp/cd-update-cli-test
+      - name: Verify opt-in historical console routing without Python or ECU access
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 camarodiag-native
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          make -C connectors/host/linux-native install-compat-cli DESTDIR="$scratch" PREFIX=/usr
+          bin="$scratch/usr/bin"
+          for pair in j1979:scan-can j1979-legacy:--j1979-legacy doip:doip; do
+            name=${pair%:*}
+            command=${pair#*:}
+            alias="$bin/camarodiagconnectors-$name"
+            test "$(readlink "$alias")" = camarodiag-native
+            "$alias" --help > "$scratch/alias-help"
+            "$bin/camarodiag-native" "$command" --help > "$scratch/native-help"
+            cmp "$scratch/alias-help" "$scratch/native-help"
+          done
+          make -C connectors/host/linux-native install-compat-cli DESTDIR="$scratch" PREFIX=/usr
+          rm "$bin/camarodiagconnectors-j1979"
+          printf 'existing Python launcher\n' > "$bin/camarodiagconnectors-j1979"
+          if make -C connectors/host/linux-native install-compat-cli DESTDIR="$scratch" PREFIX=/usr; then
+            echo "Existing launcher unexpectedly replaced" >&2; exit 1
+          fi
+          test ! -L "$bin/camarodiagconnectors-j1979"
+          grep -Fx 'existing Python launcher' "$bin/camarodiagconnectors-j1979"
+      - name: Verify historical J1979 alias produces native report and migrated projections
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          make -C connectors/host/linux-native install-compat-cli DESTDIR="$scratch" PREFIX=/usr
+          alias_path="$scratch/usr/bin/camarodiagconnectors-j1979"
+          export alias_path scratch
+          test ! -e /sys/class/net/cdnoif0000
+          if printf 'yes\n' | script -q -e -c '"$alias_path" --interface cdnoif0000 --tx 7E0 --rx 7E8 --output "$scratch/report.json" --confirm-physical-channel' /dev/null; then
+            echo "Absent interface returned scan success" >&2; exit 1
+          fi
+          test "$(stat -c '%a' "$scratch/report.json")" = 600
+          node --input-type=module - "$scratch/report.json" <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const r = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          assert.equal(r.schema, 'camarodiag-functional-j1979-can-linux-c-v1');
+          assert.equal(r.physical_channel_confirmed_by_operator, true);
+          assert.equal(r.native_migration, true);
+          assert.equal(r.historical_recipe_executed, false);
+          assert.equal(r.native_identity_rechecked, false);
+          assert.equal(r.completed, false);
+          assert.equal(r.stop_reason, 'TRANSPORT_UNAVAILABLE');
+          assert.equal(r.declared_vin, null);
+          assert.equal(r.physical_vehicle_verified, false);
+          assert.equal(r.permits_programming, false);
+          for (const k of ['started_at_utc', 'finished_at_utc'])
+            assert.match(r[k], /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}\+00:00$/);
+          for (const k of ['steps','measurements','status_records','multi_signal_records','scaled_monitor_records','extended_vehicle_info'])
+            assert.deepEqual(r[k], []);
+          assert.ok('historical_operating_context' in r);
+          assert.ok('contextual_measurements' in r);
+          assert.ok('historical_inventory' in r);
+          NODE
+          cp "$scratch/report.json" "$scratch/original.json"
+          if printf 'yes\n' | script -q -e -c '"$alias_path" --interface cdnoif0000 --tx 7E0 --rx 7E8 --output "$scratch/report.json" --confirm-physical-channel' /dev/null; then
+            echo "Existing compatibility report overwritten" >&2; exit 1
+          fi
+          cmp "$scratch/report.json" "$scratch/original.json"
+          test ! -e "$scratch/report.json.native.json"
+      - name: Verify historical legacy launcher metadata for missing adapter
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          make -C connectors/host/linux-native install-compat-cli DESTDIR="$scratch" PREFIX=/usr
+          alias_path="$scratch/usr/bin/camarodiagconnectors-j1979-legacy"
+          export alias_path scratch
+          test ! -e /dev/ttyUSB997
+          for mode in 10 discover; do
+            export mode
+            if printf 'yes\n' | script -q -e -c '"$alias_path" --port /dev/ttyUSB997 --protocol 2 --source "$mode" --output "$scratch/$mode.json" --confirm-dedicated-adapter' /dev/null > "$scratch/$mode.console"; then
+              echo "Absent ELM adapter unexpectedly returned success" >&2; exit 1
+            fi
+            test "$(stat -c '%a' "$scratch/$mode.json")" = 600
+            test ! -e "$scratch/$mode.json.lj"
+          done
+          node --input-type=module - "$scratch" <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const dir = process.argv[2];
+          for (const mode of ['10', 'discover']) {
+            const r = JSON.parse(fs.readFileSync(dir + '/' + mode + '.json', 'utf8'));
+            assert.equal(r.native_migration, true);
+            assert.equal(r.historical_recipe_executed, false);
+            assert.equal(r.port, '/dev/ttyUSB997');
+            assert.equal(r.baud, 38400);
+            assert.equal(r.transport, 'ELM_SERIAL_LEGACY_HEADERED');
+            assert.equal(r.completed, false);
+            assert.equal(r.physical_vehicle_verified, false);
+            assert.equal(r.permits_programming, false);
+            assert.equal(r.observed_protocol, null);
+            assert.equal(r.selected_response_source, mode === '10' ? '10' : null);
+            assert.deepEqual(r.steps, []);
+            assert.match(r.started_at_utc, /\+00:00$/);
+            assert.match(r.finished_at_utc, /\+00:00$/);
+            const console = fs.readFileSync(dir + '/' + mode + '.console', 'utf8');
+            assert.ok(console.includes('"completed":false'));
+            assert.ok(console.includes('"steps":0'));
+          }
+          NODE
+      - name: Verify native Debian CLI package carries J1979 and DoIP launchers
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native deb
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          package=$(find connectors/host/linux-native/out -maxdepth 1 -name 'camarodiag-native-j1979_*.deb' -print -quit)
+          test -n "$package"
+          dpkg-deb -x "$package" "$scratch"
+          for name in camarodiagconnectors-j1979 camarodiagconnectors-j1979-legacy camarodiagconnectors-doip; do
+            test "$(readlink "$scratch/usr/bin/$name")" = camarodiag-native
+            "$scratch/usr/bin/$name" --help >/dev/null
+          done
+          case "$(dpkg-deb -f "$package" Depends)" in
+            *python*|*pyserial*) echo "Unexpected Python dependency" >&2; exit 1 ;;
+          esac
+      - name: Verify native legacy selected-source no-VIN CLI without ECU access
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 camarodiag-native
+          binary=connectors/host/linux-native/camarodiag-native
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          base=(--j1979-legacy --port /dev/cd-missing-serial --protocol 2 --source 10 --output "$scratch/report.json" --confirm-dedicated-adapter)
+          if output=$("$binary" "${base[@]}" </dev/null 2>&1); then
+            echo "Legacy no-VIN command unexpectedly ran without interactive approval" >&2; exit 1
+          fi
+          [[ "$output" == *"Local interactive consent required"* ]]
+          if output=$("$binary" "${base[@]}" --capture "$scratch/without-vin.lsr" </dev/null 2>&1); then
+            echo "VIN-less legacy scan unexpectedly admitted a VIN-bound capture" >&2; exit 1
+          fi
+          [[ "$output" == *"Legacy requires port, protocol"* ]]
+          if output=$("$binary" "${base[@]}" --vin 1G1FA1RXXR0123456 </dev/null 2>&1); then
+            echo "Declared-VIN command unexpectedly ran without interactive approval" >&2; exit 1
+          fi
+          [[ "$output" == *"Local interactive consent required"* ]]
+          test ! -e "$scratch/report.json" && test ! -e "$scratch/without-vin.lsr"
+          # Test the real interactive admission without attaching an ELM or ECU:
+          # an already-reserved destination must fail before serial_link().
+          command -v script >/dev/null
+          printf 'immutable historical evidence\n' > "$scratch/reserved.json"
+          cp "$scratch/reserved.json" "$scratch/expected.json"
+          ln -s reserved.json "$scratch/linked.json"
+          export binary scratch
+          for destination in reserved.json linked.json; do
+            if output=$(printf 'yes\n' | script -q -e -c '"$binary" --j1979-legacy --port /dev/ttyUSB999 --protocol 2 --source 10 --output "$scratch/'"$destination"'" --confirm-dedicated-adapter' /dev/null 2>&1); then
+              echo "VIN-less legacy CLI overwrote a reserved destination" >&2; exit 1
+            fi
+            [[ "$output" == *"Report destination unavailable"* ]]
+          done
+          # The old Python legacy CLI also reserved output before opening
+          # its adapter for anonymous scans and PID00-only discovery.
+          for command in --j1979-legacy --j1979-legacy-discover; do
+            export command
+            if output=$(printf 'yes\n' | script -q -e -c '"$binary" "$command" --port /dev/ttyUSB999 --protocol 2 --output "$scratch/reserved.json" --confirm-dedicated-adapter' /dev/null 2>&1); then
+              echo "Legacy anonymous/discovery output unexpectedly overwritten" >&2; exit 1
+            fi
+            [[ "$output" == *"Report destination unavailable"* ]]
+          done
+          cmp "$scratch/expected.json" "$scratch/reserved.json"
+          test -L "$scratch/linked.json"
+          test ! -e "$scratch/reserved.json.lj" && test ! -e "$scratch/linked.json.lj"
+          # Native CLI must persist an honest failed read-only report even
+          # when the selected ELM adapter cannot be opened. No port or ECU is
+          # ever available at this reserved synthetic test path.
+          test ! -e /dev/ttyUSB997
+          if output=$(printf 'yes\n' | script -q -e -c '"$binary" --j1979-legacy --port /dev/ttyUSB997 --protocol 2 --source 10 --output "$scratch/transport-failed.json" --confirm-dedicated-adapter' /dev/null 2>&1); then
+            echo "Missing ELM port unexpectedly returned success" >&2; exit 1
+          fi
+          test -f "$scratch/transport-failed.json"
+          grep -q '"selected_response_source":"10"' "$scratch/transport-failed.json"
+          grep -q '"declared_vin":null' "$scratch/transport-failed.json"
+          grep -q '"vin_match":"NOT_REQUESTED"' "$scratch/transport-failed.json"
+          grep -q '"budget_ms":180000' "$scratch/transport-failed.json"
+          grep -q '"completed":false' "$scratch/transport-failed.json"
+          grep -q '"physical_vehicle_verified":false' "$scratch/transport-failed.json"
+          test ! -e "$scratch/transport-failed.json.lj"
+      - name: Verify physical-pair SocketCAN CLI exclusive JSON, symlinks and no-hardware failure
+        run: |
+          set -euo pipefail
+          binary="$(pwd)/connectors/host/linux-native/camarodiag-native"
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          export binary scratch
+          command -v script >/dev/null
+          test ! -e /sys/class/net/cdnoif0000
+          printf 'unchanged J1979 evidence\n' > "$scratch/existing.json"
+          cp "$scratch/existing.json" "$scratch/original.json"
+          ln -s existing.json "$scratch/linked.json"
+          for destination in existing.json linked.json; do
+            if output=$(printf 'yes\n' | script -q -e -c '"$binary" --j1979-can --interface cdnoif0000 --tx 7E0 --rx 7E8 --discover-vin --output "$scratch/'"$destination"'" --confirm-physical-channel' /dev/null 2>&1); then
+              echo "SocketCAN output unexpectedly overwrote existing or linked evidence" >&2; exit 1
+            fi
+            [[ "$output" == *"output already exists or is not safe"* ]]
+          done
+          cmp "$scratch/original.json" "$scratch/existing.json"
+          test -L "$scratch/linked.json"
+          if output=$(printf 'yes\n' | script -q -e -c '"$binary" --j1979-can --interface cdnoif0000 --tx 7E0 --rx 7E8 --discover-vin --output "$scratch/unavailable.json" --confirm-physical-channel' /dev/null 2>&1); then
+            echo "Missing SocketCAN channel returned diagnostic success" >&2; exit 1
+          fi
+          [[ "$output" == *"ISO-TP unavailable"* ]]
+          test -f "$scratch/unavailable.json"
+          grep -q '"stop_reason":"TRANSPORT_UNAVAILABLE"' "$scratch/unavailable.json"
+          grep -q '"steps":\[\]' "$scratch/unavailable.json"
+          grep -q '"declared_vin":null' "$scratch/unavailable.json"
+          grep -q '"physical_vehicle_verified":false' "$scratch/unavailable.json"
+          test "$(stat -c '%a' "$scratch/unavailable.json")" = 600
+      - name: Validate strict ROM CLI arguments and USB routing
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_usb_serial.cpp -o /tmp/cd-rom-cli
+          /tmp/cd-rom-cli
+
   linux-native-packages:
     # Reused only by the explicit protocol/workstream final gate.
     # ARM is exercised in a matching userspace; not a hardware ECU test.
@@ -116,7 +351,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.retry_linux_only && '[{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","architecture":"arm64","image":"debian:13"},{"platform":"linux/arm/v7","runner":"ubuntu-latest","architecture":"armhf","image":"debian:13"}]' || '[{"platform":"linux/amd64","runner":"ubuntu-latest","architecture":"amd64","image":"debian:13"},{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","architecture":"arm64","image":"debian:13"},{"platform":"linux/arm/v7","runner":"ubuntu-latest","architecture":"armhf","image":"debian:13"}]') }}
+        include:
+          - {platform: linux/amd64, runner: ubuntu-latest, architecture: amd64, image: "debian:13"}
+          - {platform: linux/arm64, runner: ubuntu-24.04-arm, architecture: arm64, image: "debian:13"}
+          - {platform: linux/arm/v7, runner: ubuntu-latest, architecture: armhf, image: "debian:13"}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -215,19 +453,18 @@ jobs:
       - name: Retain Linux CLI Debug package
         uses: actions/upload-artifact@v7
         with:
-          name: CamaroDiag-Linux-cli-debug-${{ matrix.architecture }}-debian13-pr-${{ github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
+          name: CamaroDiag-Linux-cli-debug-${{ matrix.architecture }}-debian13-pr-${{ inputs.pr_number }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/cd-linux-debug/camarodiag-native-j1979_*.deb
           if-no-files-found: error
           retention-days: 30
       - name: Retain Linux desktop Debug package
         uses: actions/upload-artifact@v7
         with:
-          name: CamaroDiag-Linux-desktop-debug-${{ matrix.architecture }}-debian13-pr-${{ github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
+          name: CamaroDiag-Linux-desktop-debug-${{ matrix.architecture }}-debian13-pr-${{ inputs.pr_number }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/cd-linux-debug/camarodiag-native-j1979-desktop_*.deb
           if-no-files-found: error
           retention-days: 30
   esp32-build:
-    if: ${{ !inputs.retry_linux_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -238,10 +475,46 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install platformio==6.1.18
-      - run: pio run -d connectors/firmware/esp32s3
+      - name: Compile discovery and isolated maintenance firmware profiles
+        run: |
+          pio run -d connectors/firmware/esp32s3
+      - name: Assemble complete unsigned first-install bench bundles
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bootstrap
+          boot_app0="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          test -s "$boot_app0"
+          for variant in esp32s3 esp32s3-binary-discovery; do
+            source="connectors/firmware/esp32s3/.pio/build/$variant"
+            target="bootstrap/$variant"
+            mkdir -p "$target"
+            cp "$source/bootloader.bin" "$target/bootloader.bin"
+            cp "$source/partitions.bin" "$target/partitions.bin"
+            cp "$boot_app0" "$target/boot_app0.bin"
+            cp "$source/firmware.bin" "$target/firmware.bin"
+            for bin in "$target"/*.bin; do test -s "$bin"; done
+            printf '%s\n' '0x00000000 bootloader.bin' '0x00008000 partitions.bin' '0x0000e000 boot_app0.bin' '0x00010000 firmware.bin' > "$target/FLASH-LAYOUT.txt"
+            printf 'SOURCE_SHA=%s\nTARGET=esp32-s3-devkitc-1\nVARIANT=%s\nFIRST_INSTALL_OWNER_REQUIRED=true\nINTEGRITY=SHA256_AND_ROM_MD5\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" "$variant" > "$target/BUILD-INFO.txt"
+            (cd "$target" && for bin in *.bin; do sha256sum "$bin" > "$bin.sha256"; done && sha256sum bootloader.bin partitions.bin boot_app0.bin firmware.bin FLASH-LAYOUT.txt BUILD-INFO.txt > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt && for hash in *.bin.sha256; do sha256sum -c "$hash"; done)
+          done
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tools/validate_esp32_bootstrap.cpp -lcrypto -o /tmp/cd-validate-bootstrap
+          for variant in esp32s3 esp32s3-binary-discovery; do
+            /tmp/cd-validate-bootstrap "bootstrap/$variant" 8388608
+            (cd bootstrap && zip -q -r "CamaroDiag-Connecteur-$variant-first-install-debug.zip" "$variant")
+          done
+          (cd bootstrap && sha256sum ./*.zip > FIRST-INSTALL-SHA256.txt && sha256sum -c FIRST-INSTALL-SHA256.txt)
+      - name: Retain complete first-install bench packages on GitHub
+        uses: actions/upload-artifact@v4
+        with:
+          name: CamaroDiag-Connecteur-first-install-debug-${{ github.sha }}
+          path: |
+            bootstrap/*.zip
+            bootstrap/FIRST-INSTALL-SHA256.txt
+          retention-days: 30
+          if-no-files-found: error
 
   stm32-build:
-    if: ${{ !inputs.retry_linux_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -254,7 +527,6 @@ jobs:
       - run: python -m pip install platformio==6.1.18
       - run: pio run -d connectors/firmware/stm32g4
   native-usb-client:
-    if: ${{ !inputs.retry_linux_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -273,6 +545,7 @@ jobs:
           # Compile portable tests with sources in the same Kotlin module so
           # internal protocol helpers remain accessible without friend hacks.
           kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/android-cu-auth.jar $(find connectors/host/android/src/main/java/com/camarodiag/connectors -name '*.kt' ! -name 'UsbJ1979.kt' ! -name 'UsbDiscovery.kt' ! -name 'FirmwareUsbCdc.kt' | sort) connectors/host/android/src/test/java/com/camarodiag/connectors/*.kt
+          java -ea -cp /tmp/android-cu-auth.jar com.camarodiag.connectors.ConnectorFirmwareUpdateTest
           java -ea -cp /tmp/android-cu-auth.jar com.camarodiag.connectors.Esp32FirstInstallTest
           java -ea -cp /tmp/android-cu-auth.jar com.camarodiag.connectors.Esp32FirmwareIntegrityTest
           java -ea -cp /tmp/android-protocol:/tmp/android-cu-auth.jar com.camarodiag.connectors.BinaryDiscoveryTest
@@ -291,7 +564,6 @@ jobs:
         run: |
           kotlinc -Werror -jvm-target 17 -cp "$ANDROID_HOME/platforms/android-35/android.jar:/tmp/android-protocol:/tmp/android-cu-auth.jar" -d /tmp/android-protocol connectors/host/android/src/main/java/com/camarodiag/connectors/UsbJ1979.kt connectors/host/android/src/main/java/com/camarodiag/connectors/UsbDiscovery.kt connectors/host/android/src/main/java/com/camarodiag/connectors/FirmwareUsbCdc.kt
   windows-discovery:
-    if: ${{ !inputs.retry_linux_only }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7

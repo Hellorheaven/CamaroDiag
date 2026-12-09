@@ -2,34 +2,9 @@ name: Release CamaroDiag
 
 on:
   push:
-    branches:
-      - main
-      - chore/unified-ci
+    branches: [main]
     paths:
-      - '.github/release-v210-request.txt'
-      - 'app/**'
-      - 'communication/**'
-      - 'core/**'
-      - 'diagnostic/**'
-      - 'storage/**'
-      - 'control/**'
-      - 'mileageaudit/**'
-      - 'pc-bridge/**'
-      - 'ecu-native/**'
-      - 'third_party/**'
-      - '**/*.gradle'
-      - '**/*.gradle.kts'
-      - 'gradle/**'
-      - 'gradle.properties'
-      - 'version.properties'
-      - 'gradlew'
-      - 'gradlew.bat'
-      - 'global.json'
-      - '**/*.props'
-      - '**/*.targets'
-      - 'NuGet.Config'
-      - 'nuget.config'
-      - '.github/workflows/release-apk.yml'
+      - '.github/release-request.txt'
   workflow_dispatch:
 
 permissions:
@@ -41,39 +16,12 @@ concurrency:
 
 jobs:
   authorize-source:
-    if: >-
-      github.ref == 'refs/heads/main' ||
-      (github.ref == 'refs/heads/chore/unified-ci' && github.event_name == 'push' &&
-      github.event.head_commit.message == 'release: rebuild unified v2.1.0')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
     steps:
-      - name: Validate explicit owner reissue request
-        if: github.ref != 'refs/heads/main'
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const {owner, repo} = context.repo;
-            const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 122});
-            if (pr.state !== 'open' || pr.head.repo.full_name !== owner + '/' + repo ||
-                pr.head.ref !== 'chore/unified-ci' || pr.head.sha !== context.sha)
-              throw Error('Expected exact active PR 122 snapshot');
-            const {data: marker} = await github.rest.repos.getContent({
-              owner, repo, ref: context.sha, path: '.github/release-v210-request.txt'
-            });
-            const request = Buffer.from(marker.content, 'base64').toString('utf8').trim();
-            if (request !== 'release: v2.1.0\nversionCode: 68\nscope: all-modules\nowner-reissue: authorized')
-              throw Error('Invalid reissue request');
-            const {data: commit} = await github.rest.repos.getCommit({owner, repo, ref: context.sha});
-            if (commit.files?.length !== 1 || commit.files[0].filename !== '.github/release-v210-request.txt')
-              throw Error('Release trigger must be a dedicated marker commit');
-            const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
-            const tags = await github.paginate(github.rest.repos.listTags, {owner, repo, per_page: 100});
-            if (releases.some(r => !r.draft || r.tag_name !== 'v2.1.0') ||
-                tags.some(t => t.name !== 'v2.1.0' || t.commit.sha !== context.sha))
-              throw Error('Reissue requires the owner-cleared catalogue or its exact unfinished draft');
+      - name: Accept explicitly requested main release
+        run: echo "Building main revision $GITHUB_SHA"
+
   windows-preflight:
     needs: authorize-source
     runs-on: windows-latest
@@ -152,9 +100,7 @@ jobs:
           PREFIX_PATTERN="${VERSION_PREFIX//./\\.}"
           LAST_PATCH="$(git tag --list "v${VERSION_PREFIX}.*" | sed -nE "s/^v${PREFIX_PATTERN}\.([0-9]+)$/\1/p" | sort -n | tail -n 1)"
 
-          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
-            NEXT_PATCH=0
-          elif [[ -z "$LAST_PATCH" ]]; then
+          if [[ -z "$LAST_PATCH" ]]; then
             NEXT_PATCH=0
           else
             NEXT_PATCH=$((LAST_PATCH + 1))
@@ -163,13 +109,9 @@ jobs:
           VERSION_CODE=$((VERSION_CODE_BASE + NEXT_PATCH))
           VERSION_NAME="${VERSION_PREFIX}.${NEXT_PATCH}"
           TAG_NAME="v${VERSION_NAME}"
-          if [[ "$GITHUB_REF" != refs/heads/main && ( "$TAG_NAME" != v2.1.0 || "$VERSION_CODE" != 68 ) ]]; then
-            echo "::error::Owner reissue must target v2.1.0 (68)."
-            exit 1
-          fi
-
           if git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
-            [[ "$GITHUB_REF" != refs/heads/main && "$(git rev-parse "refs/tags/${TAG_NAME}^{commit}")" == "$GITHUB_SHA" ]] || { echo "Tag exists at unexpected revision" >&2; exit 1; }
+            echo "Tag already exists; refusing to overwrite." >&2
+            exit 1
           fi
 
           echo "prefix=${VERSION_PREFIX}" >> "$GITHUB_OUTPUT"
@@ -550,11 +492,7 @@ jobs:
         with:
           script: |
             const {owner, repo} = context.repo;
-            if (context.ref !== 'refs/heads/main') {
-              const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 122});
-              if (context.ref !== 'refs/heads/chore/unified-ci' || pr.state !== 'open' || pr.head.sha !== context.sha)
-                throw Error('Authorized PR snapshot changed before publication');
-            }
+            if (context.ref !== 'refs/heads/main') throw Error('Publication is main-only');
             const tag = process.env.RELEASE_TAG;
             let existing;
             try { existing = (await github.rest.git.getRef({owner, repo, ref: 'tags/' + tag})).data; }
@@ -608,11 +546,7 @@ jobs:
             if (ref.object.type !== 'commit' || ref.object.sha !== context.sha) {
               throw Error('Release tag is not the exact built source revision');
             }
-            if (context.ref !== 'refs/heads/main') {
-              const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 122});
-              if (context.ref !== 'refs/heads/chore/unified-ci' || pr.state !== 'open' || pr.head.sha !== context.sha)
-                throw Error('Authorized PR snapshot changed before publication');
-            }
+            if (context.ref !== 'refs/heads/main') throw Error('Publication is main-only');
             const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
             const matches = releases.filter(r => r.tag_name === tag);
             if (matches.length !== 1 || !matches[0].draft || matches[0].prerelease) {
