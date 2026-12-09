@@ -298,6 +298,21 @@ internal static class ObdJ1979LegacyScanSelfTests
             Check(selected.LegacyMonitorResults.Count==1&&selected.AdvertisedControlTests.SequenceEqual(new byte[]{1}),
                 "selected monitor and control availability");
             Check(!selected.PhysicalVehicleVerified&&!selected.WholeVehicleCoverageVerified,"no physical attribution claim");
+            Check(selected.Mode08Availability.Values.All(x=>x=="NOT_ADVERTISED"),
+                "TID 02/03 absent in selected legacy inventory");
+            reply["08000000000000"]=["480000E0000000"];
+            sent.Clear();
+            var advertised=ObdJ1979LegacyScan.RunElmSelected(variant,0x10,Exchange,_=>variant,
+                ()=>{},TimeSpan.FromSeconds(10),selectedVin);
+            Check(advertised.Mode08Availability.Values.All(x=>x=="ADVERTISED"),
+                "TID 02 and 03 supported by selected header");
+            var duplicated=advertised with {Steps=advertised.Steps.Append(
+                advertised.Steps.Single(s=>s.RequestHex=="08000000000000")).ToArray()};
+            Check(duplicated.Mode08Availability.Values.All(x=>x=="UNVERIFIED"),
+                "Duplicate Mode 08 inventory cannot establish availability");
+            Check((advertised with {ObservedProtocol=null}).Mode08Availability.Values.All(x=>x=="UNVERIFIED"),
+                "Unverified protocol cannot establish control availability");
+            reply["08000000000000"]=["48000080000000"];
             sent.Clear();
             var mismatch=ObdJ1979LegacyScan.RunElmSelected(variant,0x10,Exchange,_=>0,()=>{},TimeSpan.FromSeconds(10));
             Check(mismatch.StopReason=="PROTOCOL_MISMATCH"&&mismatch.ObservedProtocol is null&&sent.Count==1,
