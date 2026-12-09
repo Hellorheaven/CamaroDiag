@@ -51,6 +51,40 @@ class ElmJ1979LegacyReadTest {
         assertTrue(report.notExecuted.contains("MODE_08_CONTROL"))
     }
 
+    @Test fun legacyDpfAssessmentAndExportRequireSelectedAdvertisedPidChain()=runBlocking {
+        for(protocol in 1..5){
+            val data=fixture(protocol)
+            fun row(value:String)=frame(protocol,0x10,value.chunked(2).map { it.toInt(16) })
+            data["0100"]=row("410088180001")
+            data["0120"]=row("412000000001")
+            data["0140"]=row("414000008000")
+            data["010D"]=row("410D00")
+            data["0151"]=row("415104")
+            data["08000000000000"]=row("480000E0000000")
+            val report=ElmJ1979LegacyRead.run(LegacyReadTarget(protocol,0x10,vin),
+                exchange={request,_->data.getValue(request)},protocolCheck={protocol.toString()},requireCurrent={})
+            assertEquals("ADVERTISED",report.dpfAssessment.support)
+            assertEquals(4,report.dpfAssessment.fuelType)
+            assertEquals(0,report.dpfAssessment.speedKmh)
+            assertEquals(1000.0,report.dpfAssessment.rpm)
+            assertEquals("UNVERIFIED",report.dpfAssessment.regeneration)
+            assertFalse(report.dpfAssessment.activationAuthorized)
+            assertEquals("ADVERTISED",report.inducementAssessment.support)
+            val exported=LegacyMode08EvidenceJson.append(org.json.JSONObject(),report)
+            assertEquals(4,exported.getJSONObject("dpf_assessment").getInt("fuel_type"))
+            assertFalse(exported.getJSONObject("inducement_assessment").getBoolean("activation_authorized"))
+            val missing=report.copy(steps=report.steps.filter { it.requestHex!="0120" })
+            assertNull(missing.dpfAssessment.fuelType)
+            assertEquals(1000.0,missing.dpfAssessment.rpm)
+            val rpm=report.steps.single { it.requestHex=="010C" }
+            assertNull(report.copy(steps=report.steps+rpm).dpfAssessment.rpm)
+            val altered=report.copy(steps=report.steps.map {
+                if(it==rpm)it.copy(rawResponse=row("410C0000"))else it
+            })
+            assertNull(altered.dpfAssessment.rpm)
+        }
+    }
+
     private class PythonSerialFixture(val protocol:Int): ElmLegacyResponseFrames.SerialWire {
         val sent=mutableListOf<String>()
         var resetCount=0
