@@ -13,13 +13,15 @@ class ObdDpfArchiveReplayTest {
     private val speed="7E8 410D00"
 
     private fun replay(first:String?="NO DATA",readFirst:String?="NO DATA",
-        recordedFirst:String?=first,recordedReadFirst:String?=readFirst):
+        recordedFirst:String?=first,recordedReadFirst:String?=readFirst,
+        extraLog:List<String> = emptyList()):
         ObdMode08Definition.DpfComparisonSnapshot {
         val log=mutableListOf("> ATDPN -> A6","> 0100 -> $pidPage","> 0902 -> $vinPdu")
         first?.let { log+="> 0800 -> $it" }
         log+="> 0800 -> $support"
         readFirst?.let { log+="> 010D -> $it" }
         log+="> 010D -> $speed"
+        log+=extraLog
         val pdu=listOf(0x48,0,0x40,0,0,0)
         val page=ObdMode08Page(0,"0800",support,listOf(pdu),mapOf(source to pdu),
             listOfNotNull(recordedFirst,support))
@@ -38,6 +40,14 @@ class ObdDpfArchiveReplayTest {
             assertEquals(0,snapshot.byResponder.getValue(source).speedKmh)
             assertFalse(snapshot.byResponder.getValue(source).activationAuthorized)
         }
+    }
+    @Test fun rawLogCannotHideAdditionalDpfRequests() {
+        for (extra in listOf("> 0151 -> 7E8 415104","> 018B -> NO DATA",
+            "> 010D -> 7E8 410D01","> 010C -> 7E8 410C0000")) {
+            assertThrows(IllegalArgumentException::class.java) { replay(extraLog=listOf(extra)) }
+        }
+        // Unrelated read-only diagnostic records do not become DPF evidence.
+        assertEquals(0,replay(extraLog=listOf("> 0105 -> 7E8 41055A")).byResponder.getValue(source).speedKmh)
     }
     @Test fun retryCannotEraseContradictoryOrUnrecordedEvidence(){
         for(bad in listOf("7E8 7F0822","7E8 480080000000","CAN ERROR")){
