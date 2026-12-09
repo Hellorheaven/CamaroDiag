@@ -342,7 +342,7 @@ class FirmwareRomAbout final:public QWidget{
         if(operation_==Operation::probe){
             const auto obj=QJsonDocument::fromJson(output_).object();
             if(ok&&obj.value("status").toString()=="rom_detected"&&obj.value("chip_id").toInt()==9){
-                status_->setText(tr2("ROM ESP32-S3 détectée · ECO ","ESP32-S3 ROM detected · ECO ")+
+                status_->setText(tr2("ROM du CamaroDiag Connecteur détectée · ECO ","CamaroDiag Connector ROM detected · ECO ")+
                     QString::number(obj.value("eco_version").toInteger()));
             }else status_->setText(tr2("Inspection ROM refusée.","ROM inspection failed."));
         }else if(ok){
@@ -371,7 +371,7 @@ public:
     }
     explicit FirmwareRomAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
         auto* layout=new QVBoxLayout(this);
-        layout->addWidget(new QLabel(tr2("Firmware ESP32-S3 — USB-C","ESP32-S3 firmware — USB-C")));
+        layout->addWidget(new QLabel(tr2("Firmware du CamaroDiag Connecteur — USB-C","CamaroDiag Connector firmware — USB-C")));
         auto* info=new QLabel(tr2("La mise à jour télécharge le binaire officiel, contrôle le SHA-256 et vérifie la mémoire flash. Premier flash : compte propriétaire et mode ROM.",
             "Update downloads the official binary, checks SHA-256 and verifies flash. First flash: owner account and ROM mode."));
         info->setWordWrap(true);layout->addWidget(info);
