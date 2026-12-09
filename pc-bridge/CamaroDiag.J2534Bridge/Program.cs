@@ -46,6 +46,7 @@ internal static class Program
                 var review=ObdJ1979Mode08Definition.ReviewScrHistoryHex(args[1],args[2],distance);
                 Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{
                     schema="camarodiag-j1979-scr-history-review-v1",outcome=review.Outcome,
+                    inducement_transition=review.InducementTransition,
                     declared_distance_km=review.DeclaredDistanceKm,conditional_only=true,
                     context_verified=false,reinitialization_verified=false
                 }));
