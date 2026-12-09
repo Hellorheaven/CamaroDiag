@@ -66,6 +66,16 @@ internal static class ObdJ1979EvapTestSelfTests
         ObdJ1979Mode08Definition.DpfObservation Row(byte mode,byte id,params byte[] bytes)=>
             new([mode,id],[(byte)(mode+0x40),id,..bytes],true);
         var iBitmap=Row(8,0,0x20,0,0,0);
+        var legacyInducement=new ObdJ1979Mode08Definition.DpfObservation(
+            [8,0,0,0,0,0,0],[0x48,0,0,0x20,0,0,0],true);
+        var legacyAssessment=ObdJ1979Mode08Definition.AssessInducement([legacyInducement],true);
+        Assert(legacyAssessment.Support=="ADVERTISED"&&!legacyAssessment.ActivationAuthorized,
+            "Legacy TID 03 inventory");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([legacyInducement]).Support=="UNVERIFIED","CAN cannot admit legacy page");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([legacyInducement,legacyInducement],true).Support=="UNVERIFIED","Duplicate legacy inventory");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([legacyInducement with {Response=[0x48,0,1,0x20,0,0,0]}],true).Support=="UNVERIFIED","Invalid legacy fixed byte");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([legacyInducement with {Response=[0x48,0,0,0,0,0,0]}],true).Support=="NOT_ADVERTISED","Legacy TID absent");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([legacyInducement with {Accepted=false}],true).Support=="UNVERIFIED","Unaccepted legacy page");
         var iLamps=Row(1,0xC8,0x24);
         var iNox=Row(1,0x94,1,1,0,0,0,0,0,0,0,0,0,0);
         var iPart=Row(1,0xC6,1,1,0,0,0,0,0,0);
