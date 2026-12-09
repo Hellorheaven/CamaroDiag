@@ -361,7 +361,22 @@ object ObdMode08Definition {
             listOf(9,11,13).all { word(p,it)<=10000 }
         if(!valid(before)||!valid(after))return "INVALID_HISTORY_RECORD"
         val expected=word(before,7).toLong()+distanceKm
-        if(expected>=20000)return "ROTATION_UNVERIFIED"
+        if(expected>=40000)return "ROTATION_UNVERIFIED"
+        if(expected>=20000){
+            val rotations=(expected/10000).toInt()
+            if(word(after,7).toLong()!=expected%10000)return "DISTANCE_COUNTER_MISMATCH"
+            // The initially active block is still retained as history block 2 or 3.
+            val completed=word(after,7+2*rotations)-word(before,5)
+            if(completed !in 0..(10000-word(before,7)))return "ACTIVE_COUNTER_MISMATCH"
+            fun cause(p:List<Int>,block:Int)=(p[3+block/2] shr (4*(block%2))) and 0x0F
+            if(cause(before,0) and cause(after,rotations).inv()!=0)return "CURRENT_HISTORY_BITS_LOST"
+            for(block in 1..(3-rotations)){
+                if(cause(before,block)!=cause(after,block+rotations) ||
+                    word(before,7+2*block)!=word(after,7+2*(block+rotations)))
+                    return "OLDER_HISTORY_CHANGED"
+            }
+            return "CONSISTENT_RETAINED_HISTORY"
+        }
         if(expected>=10000){
             if(word(after,7).toLong()!=expected-10000)return "DISTANCE_COUNTER_MISMATCH"
             val completed=word(after,9)-word(before,5)
