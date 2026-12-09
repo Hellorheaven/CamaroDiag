@@ -122,7 +122,7 @@ int main(){
             baseline.support="ADVERTISED";baseline.fuel_type=4;
             baseline.regeneration="NOT_IN_PROGRESS";baseline.speed_kmh=0;baseline.rpm=1000;
             S::Preflight pre{scope,baseline,100,250,true,true,true,true,true};
-            S sim(scope,300);
+            S sim(scope,300,500);
             for(unsigned variant=0;variant<7;++variant){
                 auto invalid=pre;
                 switch(variant){
@@ -150,8 +150,30 @@ int main(){
             sim.observe_readback(scope,baseline,190);
             assert(sim.phase()==P::ReturnToInactiveObserved&&!sim.completion_verified()&&
                 !sim.physical_execution_authorized());
+            for(bool is_pending:{false,true}){
+                S silent(scope,300,500);const auto q=*silent.begin(pre,150);
+                if(is_pending)silent.observe_reply(scope,q,pending,160);
+                silent.advance_time(300);
+                assert(silent.phase()==P::Uncertain&&silent.reason()=="RESPONSE_DEADLINE_EXPIRED"&&!silent.retry_allowed());
+                silent.observe_reply(scope,q,ack,301);
+                assert(silent.phase()==P::Uncertain);
+            }
+            S bounded(scope,300,500);const auto bq=*bounded.begin(pre,150);
+            bounded.observe_reply(scope,bq,ack,160);
+            bounded.advance_time(310);
+            bounded.observe_readback(scope,active,310);
+            assert(bounded.phase()==P::RegenerationObserved);
+            bounded.advance_time(500);
+            assert(bounded.phase()==P::AcknowledgedReadbackUncertain&&bounded.reason()=="READBACK_DEADLINE_EXPIRED");
+            S late(scope,300,500);const auto lq=*late.begin(pre,150);
+            late.observe_reply(scope,lq,ack,160);
+            late.observe_readback(scope,baseline,500);
+            assert(late.phase()==P::AcknowledgedReadbackUncertain);
+            S clock(scope,300,500);clock.begin(pre,150);
+            clock.advance_time(149);
+            assert(clock.phase()==P::Uncertain&&clock.reason()=="CLOCK_REGRESSION");
             for(unsigned variant=0;variant<5;++variant){
-                S failed(scope,300);auto q=*failed.begin(pre,150);
+                S failed(scope,300,500);auto q=*failed.begin(pre,150);
                 if(variant==0)failed.observe_reply(scope,q,refusal,160);
                 if(variant==1)failed.observe_reply(scope,q,ack,300);
                 if(variant==2){auto other=scope;other.responder="11";failed.observe_reply(other,q,ack,160);}
