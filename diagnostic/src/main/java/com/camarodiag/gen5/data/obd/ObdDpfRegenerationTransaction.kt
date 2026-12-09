@@ -15,7 +15,14 @@ internal class ObdDpfRegenerationTransaction(
     data class Scope(val vin: String, val responder: String, val legacy: Boolean) {
         init {
             require(vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
-            require(responder.isNotBlank())
+            // Explicit physical CAN response or one historical source header.
+            val address = responder.toLongOrNull(16)
+            require(if (legacy) responder.matches(Regex("[0-9A-F]{2}")) &&
+                address != null && address in 1L..254L && address != 0xF1L
+            else (responder.matches(Regex("[0-9A-F]{3}")) &&
+                address != null && address in 0x7E8L..0x7EFL) ||
+                (responder.matches(Regex("18DAF1[0-9A-F]{2}")) &&
+                    address != null && (address and 255L) !in setOf(0xF1L,0xFEL,0xFFL)))
         }
     }
 
@@ -38,6 +45,8 @@ internal class ObdDpfRegenerationTransaction(
         ACKNOWLEDGED_READBACK_UNCERTAIN
     }
 
+    init { require(requestDeadlineMs > 0) }
+
     var phase = Phase.NOT_TESTED
         private set
     var attempted = false
@@ -53,6 +62,12 @@ internal class ObdDpfRegenerationTransaction(
     private var request: ByteArray? = null
     private var activeObservation: ObdMode08Definition.DpfAssessment? = null
 
+    // Reject invalid decoded engineering values, independently of profile
+    // assertions. These are encoding bounds, not OEM operating thresholds.
+    private fun validOperatingEvidence(b: ObdMode08Definition.DpfAssessment): Boolean =
+        b.fuelType?.let { it in 1..255 } == true && b.speedKmh?.let { it in 0..255 } == true &&
+            b.rpm?.let { it.isFinite() && it in 0.0..16383.75 } == true
+
     /**
      * Build the simulated PDU once, marking the possible-send boundary before
      * returning it. Invalid preflight does not create any request.
@@ -65,7 +80,7 @@ internal class ObdDpfRegenerationTransaction(
             preflight.capturedAtMs < 0 || nowMs < preflight.capturedAtMs ||
             nowMs >= preflight.validUntilMs || nowMs >= requestDeadlineMs ||
             b.support != "ADVERTISED" || b.regeneration != "NOT_IN_PROGRESS" ||
-            b.fuelType == null || b.speedKmh == null || b.rpm == null ||
+            !validOperatingEvidence(b) ||
             !preflight.profileConditionsMet || !preflight.stopProcedureKnown ||
             !preflight.consent || !preflight.baselinePersisted || !preflight.intentPersisted) {
             reason = "PREFLIGHT_NOT_ESTABLISHED"
@@ -109,7 +124,7 @@ internal class ObdDpfRegenerationTransaction(
         nowMs: Long) {
         if (phase != Phase.ACKNOWLEDGED && phase != Phase.REGENERATION_OBSERVED) return
         val first = activeObservation ?: baseline ?: return
-        if (observedScope != scope || nowMs <= lastTimeMs) {
+        if (observedScope != scope || nowMs <= lastTimeMs || !validOperatingEvidence(observation)) {
             interrupt("READBACK_CONTEXT_UNVERIFIED")
             return
         }
