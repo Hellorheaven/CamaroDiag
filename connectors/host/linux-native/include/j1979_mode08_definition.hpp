@@ -139,7 +139,7 @@ inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,boo
     if(!rpm.empty())result.rpm=(rpm[2]*256u+rpm[3])/4.0;
     // Reuse the standard decoder, retaining EGT sensor numbering rather
     // than guessing an inlet/outlet mapping or a safe regeneration limit.
-    for(const std::uint8_t pid:{0x78,0x79,0x7a,0x7b,0x7c,0x8b,0x98,0x99}){
+    for(const std::uint8_t pid:{0x78,0x79,0x7a,0x7b,0x7c,0x86,0x8b,0x98,0x99,0xc6}){
         const auto width=multi_width(pid);
         if(!width)continue;
         const auto raw=read({1,pid},{0x41,pid},*width+2u);
