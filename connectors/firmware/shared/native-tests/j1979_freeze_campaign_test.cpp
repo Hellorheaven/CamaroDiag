@@ -27,7 +27,8 @@ class Link final:public Campaign::Link {
   void exchange(const uint8_t* req,size_t n,uint32_t timeout,Campaign::Exchange::Result& out)override{
     assert(scope_.allows(req,n)&&timeout>0);
     requests.emplace_back(req,req+n);
-    now+=5;out.responseSize=0;out.elapsedMs=5;out.state=State::Positive;
+    if(regressClock)--now;else now+=exchangeMs;
+    out.responseSize=0;out.elapsedMs=reportedMs;out.state=State::Positive;
     if(faultAt&&requests.size()==faultAt){out.state=State::Fault;online=false;return;}
     if(n==2){
       const uint8_t head[]={0x49,2,1};std::memcpy(out.response,head,3);
@@ -61,7 +62,8 @@ class Link final:public Campaign::Link {
   std::vector<std::vector<uint8_t>> requests;
   bool online=true,wrongVin=false,absent=false,changed=false;
   unsigned faultAt=0,addressLostAt=0,scopeLostAt=0,triggers[256]{};
-  uint32_t now=0;
+  uint32_t now=0,exchangeMs=5,reportedMs=5;
+  bool regressClock=false;
  private:
   J1979FreezeScope scope_;
 };
@@ -147,6 +149,19 @@ int main(){
     assert(stopped.stop==Campaign::Stop::TransportError&&!stopped.completed&&
       !stopped.identityRechecked&&changedScope.requests.size()==2);
   }
+
+  for(unsigned variant=0;variant<3;++variant){
+    Link deadline(s);Writer deadlineWriter;
+    if(variant==0)deadline.exchangeMs=2500;
+    if(variant==1)deadline.reportedMs=2500;
+    if(variant==2){deadline.now=100;deadline.regressClock=true;}
+    const auto stopped=run(deadline,s,deadlineWriter);
+    assert(stopped.stop==Campaign::Stop::TransportError&&!stopped.completed&&
+      !stopped.identityRechecked&&deadline.requests.size()==1&&stopped.durationMs<=2500);
+  }
+  Link wrapping(s);wrapping.now=UINT32_MAX-2;Writer wrappingWriter;
+  const auto wrapped=run(wrapping,s,wrappingWriter);
+  assert(wrapped.completed&&wrapped.durationMs==60);
 
   J1979FreezeScope other=s;other.frames[1]=2;
   Link pinned(s);Writer denied;J1979FreezeEvidence evidence(denied);
