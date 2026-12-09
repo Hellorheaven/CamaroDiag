@@ -1321,6 +1321,7 @@ class Obd2FeatureEngine(
         // Retry only once during a complete scan. Do not retry merely to
         // turn a documented nonstandard name into a standard one.
         if (retryIncomplete && physicalElmHeaders &&
+            physical?.let { ObdNumberedIdentityFrames.hasPhysicalTerminalNegative(mode09WithoutEcho(it,type),9) } != true &&
             (knownSources - attempt.addressed.keys - attempt.candidates.keys - conflicts).isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             val retry = ask(command,3500L)
