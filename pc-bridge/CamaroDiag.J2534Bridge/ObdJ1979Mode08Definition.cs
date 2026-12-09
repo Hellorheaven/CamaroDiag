@@ -150,6 +150,28 @@ internal static class ObdJ1979Mode08Definition
         return new(support,fuel,regeneration,type,speed,rpm is null?null:(rpm[2]*256+rpm[3])/4.0,
             measurements.AsReadOnly());
     }
+    // J1979-DA OCT2011 B115. Only independently correlated observations
+    // within one 10,000 km history block. No reset or repair authorization.
+    internal static string AuditScrHistory(byte[] before,byte[] after,
+        bool sameScopeAndChronologyVerified,int? distanceKm)
+    {
+        if(!sameScopeAndChronologyVerified||distanceKm is not int distance||distance<0)
+            return "CONTEXT_UNVERIFIED";
+        static int Word(byte[] p,int i)=>(p[i]<<8)|p[i+1];
+        static bool Valid(byte[] p)=>ObdJ1979Status.DecodeResponse([1,0x88],p) is not null&&
+            Word(p,7)<10000&&Word(p,5)<=Word(p,7)&&Word(p,9)<=10000&&
+            Word(p,11)<=10000&&Word(p,13)<=10000;
+        if(!Valid(before)||!Valid(after))return "INVALID_HISTORY_RECORD";
+        long expected=(long)Word(before,7)+distance;
+        if(expected>=10000)return "ROTATION_UNVERIFIED";
+        if(Word(after,7)!=expected)return "DISTANCE_COUNTER_MISMATCH";
+        int increment=Word(after,5)-Word(before,5);
+        if(increment<0||increment>distance)return "ACTIVE_COUNTER_MISMATCH";
+        if((before[3]&0x0F&~after[3])!=0)return "CURRENT_HISTORY_BITS_LOST";
+        if((before[3]&0xF0)!=(after[3]&0xF0)||before[4]!=after[4]||
+            !before.AsSpan(9,6).SequenceEqual(after.AsSpan(9,6)))return "OLDER_HISTORY_CHANGED";
+        return "CONSISTENT_WITHIN_BLOCK";
+    }
     internal static bool IsInducementEvidencePid(byte pid)=>pid is 0x85 or 0x88 or 0x94 or 0xC6 or 0xC8;
     internal sealed record InducementAssessment(string Support,
         IReadOnlyList<ObdJ1979Status.StatusValue> States,
