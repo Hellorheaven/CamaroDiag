@@ -67,6 +67,10 @@ internal static class ObdJ1979FunctionalScanSelfTests
             Assert(Audit(next,3)=="CONSISTENT_SINGLE_ROTATION","SCR distance after rotation");
             var stationary=(byte[])before.Clone();stationary[3]=0x23;
             Assert(Audit(stationary,0)=="STATIONARY_HISTORY_CHANGE_UNVERIFIED","SCR zero whole km");
+            stationary[14]=39;
+            Assert(Audit(stationary,0)=="OLDER_HISTORY_CHANGED","SCR stationary change cannot hide lost historical distance");
+            stationary[14]=before[14];stationary[3]=0x43;
+            Assert(Audit(stationary,0)=="OLDER_HISTORY_CHANGED","SCR stationary change cannot hide altered historical reasons");
             Assert(Audit(before,0)=="CONSISTENT_WITHIN_BLOCK","SCR unchanged at zero km");
         }
         foreach(byte tid in new byte[]{2,3}){
