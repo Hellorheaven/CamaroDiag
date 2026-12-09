@@ -328,6 +328,17 @@ internal static class ObdJ1979FunctionalScanSelfTests
         RejectAndroid("\"pidInventoryComplete\":true","\"pidInventoryComplete\":false","Partial Android inventory rejected");
         RejectAndroid("0140","0141","Android inventory continuation rejected");
         RejectAndroid("0800","0802","Android actuation rejected");
+        var withAttempts=System.Text.Encoding.UTF8.GetString(androidActive)
+            .Replace("\"rawResponse\":\"480040000000\"","\"rawResponse\":\"480040000000\",\"rawAttempts\":[\"480040000000\"]",StringComparison.Ordinal)
+            .Replace("\"rawResponse\":\"415104\"","\"rawResponse\":\"415104\",\"rawAttempts\":[\"415104\"]",StringComparison.Ordinal);
+        Assert(ObdJ1979DpfReportComparison.Replay(System.Text.Encoding.UTF8.GetBytes(withAttempts),dpfVin).Tx==0x7E0,
+            "Consistent additive attempt evidence accepted");
+        RejectAndroid("\"rawResponse\":\"480040000000\"",
+            "\"rawResponse\":\"480040000000\",\"rawAttempts\":[\"7F0811\",\"480040000000\"]","Pinned control retries rejected");
+        RejectAndroid("\"rawResponse\":\"415104\"",
+            "\"rawResponse\":\"415104\",\"rawAttempts\":[\"415105\"]","Pinned read attempt mismatch rejected");
+        RejectAndroid("\"rawResponse\":\"415104\"",
+            "\"rawResponse\":\"415104\",\"rawAttempts\":null","Invalid attempt field rejected");
         RejectAndroid("\"wireRecordCount\":1","\"wireRecordCount\":2","Repeated Android evidence rejected");
         RejectAndroid("\"eligibleForDecode\":true","\"eligibleForDecode\":false","Ineligible Android observation rejected");
         RejectAndroid("490201"+Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes(dpfVin)),

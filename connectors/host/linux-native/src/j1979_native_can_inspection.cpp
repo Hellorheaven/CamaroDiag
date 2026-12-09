@@ -423,10 +423,18 @@ NativeInspection inspect_android_dpf(const Value& root,Pair pair,std::string_vie
     require(mode.at("complete").boolean()&&!mode.at("actuationPerformed").boolean()&&
         mode.at("physicalResponder").string()==source&&tests.ids==array_bytes(mode.at("supportedTests"),255)&&
         tests.ids==array_bytes(single_source(mode.at("supportedTestsByResponder")),255),"Android control inventory differs");
+    const auto verify_attempts=[](const Value& row,std::string_view raw){
+        if(const auto* attempts=row.find("rawAttempts")){
+            const auto& list=attempts->array();
+            require(list.size()==1&&list.front().string()==raw,
+                "Android physical retry evidence differs from raw log");
+        }
+    };
     const auto& pages=mode.at("pages").array();
     require(pages.size()==tests.pages.size(),"Missing Android control projection");
     for(std::size_t i=0;i<pages.size();++i){
         const auto& page=pages[i];const auto& row=*tests.pages[i];const auto p=pdu(row.response);
+        verify_attempts(page,row.response);
         const auto& positives=page.at("positiveRecords").array();
         require(page.at("base").unsigned_integer()==i*32&&page.at("command").string()==row.request&&
             page.at("rawResponse").string()==row.response&&
@@ -452,6 +460,7 @@ NativeInspection inspect_android_dpf(const Value& root,Pair pair,std::string_vie
         const auto q="01"+cd::j1979::mode08::hex_byte(id);
         const auto& exchange=unique(q);
         const auto p=pdu(exchange.response);
+        verify_attempts(row,exchange.response);
         const auto& observations=row.at("observations").array();
         require(row.at("rawResponse").string()==exchange.response&&p.size()>=3&&p[0]==0x41&&p[1]==id&&
             observations.size()==1,"Uncorrelated Android DPF reply");

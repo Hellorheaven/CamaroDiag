@@ -292,6 +292,16 @@ int main(){
     rejects_archive(replace(android_running_json,R"("pidInventoryComplete":true)",R"("pidInventoryComplete":false)"));
     rejects_archive(replace(android_running_json,"> 0140 ->","> 0141 ->"));
     rejects_archive(replace(android_running_json,"> 0800 ->","> 0802 ->"));
+    const auto with_attempts=replace(replace(android_running_json,
+        R"("rawResponse":"480040000000")",R"("rawResponse":"480040000000","rawAttempts":["480040000000"])"),
+        R"("rawResponse":"415104")",R"("rawResponse":"415104","rawAttempts":["415104"])");
+    assert(inspect_cross(with_attempts).dpf.support=="ADVERTISED");
+    rejects_archive(replace(android_running_json,R"("rawResponse":"480040000000")",
+        R"("rawResponse":"480040000000","rawAttempts":["7F0811","480040000000"])"));
+    rejects_archive(replace(android_running_json,R"("rawResponse":"415104")",
+        R"("rawResponse":"415104","rawAttempts":["415105"])"));
+    rejects_archive(replace(android_running_json,R"("rawResponse":"415104")",
+        R"("rawResponse":"415104","rawAttempts":null)"));
     rejects_archive(replace(android_running_json,R"("wireRecordCount":1)",R"("wireRecordCount":2)"));
     rejects_archive(replace(android_running_json,R"("eligibleForDecode":true)",R"("eligibleForDecode":false)"));
     rejects_archive(replace(android_running_json,"49020131","49020132"));

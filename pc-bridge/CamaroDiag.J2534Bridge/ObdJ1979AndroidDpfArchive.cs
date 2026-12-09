@@ -36,6 +36,17 @@ internal static class ObdJ1979AndroidDpfArchive
         return items[0].Value;
     }
 
+    // A pinned physical scan has no retry budget. Historical archives
+    // may omit this additive field; a present field must match the one
+    // retained exchange, not replace or conceal a different reply.
+    private static void VerifyAttempts(JsonElement row,string raw)
+    {
+        if(!row.TryGetProperty("rawAttempts",out var attempts))return;
+        Require(attempts.ValueKind==JsonValueKind.Array&&attempts.GetArrayLength()==1&&
+            attempts[0].ValueKind==JsonValueKind.String&&attempts[0].GetString()==raw,
+            "Android physical retry evidence differs from raw log.");
+    }
+
     internal static Projection Replay(JsonElement root,string vin)
     {
         Require(Text(root,"schema")=="camarodiag-obd-scan-v1"&&Text(root,"vin")==vin&&
@@ -121,6 +132,7 @@ internal static class ObdJ1979AndroidDpfArchive
         Require(pages.GetArrayLength()==tests.Pages.Length,"Missing Android control projection.");
         for(int i=0;i<tests.Pages.Length;i++){
             var row=pages[i];var page=tests.Pages[i];var p=Pdu(page.Response!);
+            VerifyAttempts(row,page.Response!);
             var positives=row.GetProperty("positiveRecords");
             Require(row.GetProperty("base").GetInt32()==i*32&&Text(row,"command")==page.Request&&
                 Text(row,"rawResponse")==page.Response&&
@@ -142,6 +154,7 @@ internal static class ObdJ1979AndroidDpfArchive
         foreach(var row in relevant){
             byte pid=row.GetProperty("pid").GetByte();string q=$"01{pid:X2}";
             byte[] p=Unique(q);
+            VerifyAttempts(row,Convert.ToHexString(p));
             var observations=row.GetProperty("observations");
             Require(Text(row,"rawResponse")==Convert.ToHexString(p)&&p.Length>=3&&p[0]==0x41&&p[1]==pid&&
                 observations.GetArrayLength()==1,"Uncorrelated Android DPF read.");
