@@ -16,7 +16,7 @@ data class CanTraceMode08Observation(
 }
 
 internal object CanTraceMode08Replay {
-    private data class Channel(val rx:Int,val extended:Boolean)
+    private data class Channel(val rx:Int,val extended:Boolean,val bus:String?)
     private data class Pending(val request:UdsTraceMessage,var lastTime:Double?,val ambiguous:Boolean)
     private fun hex(bytes:List<Int>)=bytes.joinToString("") { "%02X".format(Locale.ROOT,it) }
     private fun source(id:Int,extended:Boolean)="%0${if(extended)8 else 3}X".format(Locale.ROOT,id)
@@ -25,10 +25,10 @@ internal object CanTraceMode08Replay {
     // undocumented GM address or mixed-addressing inference.
     private fun channel(tx:UdsTraceMessage):Channel? {
         val extended=tx.extendedId?:return null
-        if(!extended)return if(tx.canId in 0x7e0..0x7e7)Channel(tx.canId+8,false)else null
+        if(!extended)return if(tx.canId in 0x7e0..0x7e7)Channel(tx.canId+8,false,tx.busChannel)else null
         if(tx.canId and 0xffff00ff.toInt()!=0x18da00f1)return null
         val ecu=(tx.canId shr 8) and 255
-        return if(ecu in setOf(0xf1,0xfe,0xff))null else Channel(0x18daf100 or ecu,true)
+        return if(ecu in setOf(0xf1,0xfe,0xff))null else Channel(0x18daf100 or ecu,true,tx.busChannel)
     }
 
     /** Inspect, never send. Only explicit directions and one outstanding
@@ -54,7 +54,7 @@ internal object CanTraceMode08Replay {
                 val broadcast=(message.extendedId==false&&message.canId==0x7df)||
                     (message.extendedId==true&&message.canId==0x18db33f1)
                 if(broadcast){
-                    val affected=pending.keys.filter { it.extended==message.extendedId }
+                    val affected=pending.keys.filter { it.extended==message.extendedId&&it.bus==message.busChannel }
                     for(key in affected)pending.remove(key)?.let {
                         emit(it,null,false,"SUPERSEDED_BY_BROADCAST")
                     }
@@ -69,7 +69,7 @@ internal object CanTraceMode08Replay {
                     pending[key]=Pending(message,message.timestampSeconds,old!=null)
             }else if(message.direction==CanTraceDirection.RX){
                 val extended=message.extendedId?:continue
-                val key=Channel(message.canId,extended)
+                val key=Channel(message.canId,extended,message.busChannel)
                 val p=pending[key]?:continue
                 val bytes=message.payload
                 val time=message.timestampSeconds

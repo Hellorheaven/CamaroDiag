@@ -11,7 +11,9 @@ data class CanTraceFrame(
     val direction: CanTraceDirection,
     val data: List<Int>,
     /** Null only when the source did not preserve CAN-ID width. */
-    val extendedId: Boolean? = null
+    val extendedId: Boolean? = null,
+    /** Explicit capture bus; null for historical single-bus/unknown sources. */
+    val busChannel: String? = null
 )
 
 data class UdsTraceMessage(
@@ -19,7 +21,9 @@ data class UdsTraceMessage(
     val canId: Int,
     val direction: CanTraceDirection,
     val payload: List<Int>,
-    val extendedId: Boolean? = null
+    val extendedId: Boolean? = null,
+    /** Explicit capture bus; null for historical single-bus/unknown sources. */
+    val busChannel: String? = null
 ) {
     val responseService: Int? get() = payload.firstOrNull()
     val service: Int?
@@ -181,7 +185,7 @@ object CanTraceAnalyzer {
     private const val MAX_ISOTP_CONSECUTIVE_FRAME_GAP_SECONDS = 1.0
 
     private val ascFrameRegex = Regex(
-        """^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|NaN|Infinity)\s+\d+\s+([0-9A-Fa-f]{3,8})(x)?\s+(Tx|Rx)\s+[dD]\s+(\d+)\s*(.*)$""",
+        """^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|NaN|Infinity)\s+(\d+)\s+([0-9A-Fa-f]{3,8})(x)?\s+(Tx|Rx)\s+[dD]\s+(\d+)\s*(.*)$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -272,6 +276,7 @@ object CanTraceAnalyzer {
                 val matchingIndexes = pending.indices.filter { index ->
                     val request = pending[index].request
                     request.direction != message.direction &&
+                        request.busChannel == message.busChannel &&
                         // Respect the CAN format: 11-bit SAE OBD IDs and
                         // 29-bit physical 18DA[target]F1 channels never overlap.
                         request.extendedId != null && request.extendedId == message.extendedId &&
@@ -511,11 +516,12 @@ object CanTraceAnalyzer {
             if (line.isBlank() || line.trimStart().startsWith("//")) return@forEachIndexed
             val match = ascFrameRegex.matchEntire(line) ?: return@forEachIndexed
             val timestamp = match.groupValues[1].toDoubleOrNull()
-            val canId = parseCanId(match.groupValues[2])
-            val direction = parseDirection(match.groupValues[4])
-            val dlc = match.groupValues[5].toIntOrNull()
-            val bytes = parseHexBytes(match.groupValues[6])
-            if (timestamp == null || !timestamp.isFinite() || canId == null || dlc == null || bytes == null) {
+            val bus = match.groupValues[2].toIntOrNull()?.toString()
+            val canId = parseCanId(match.groupValues[3])
+            val direction = parseDirection(match.groupValues[5])
+            val dlc = match.groupValues[6].toIntOrNull()
+            val bytes = parseHexBytes(match.groupValues[7])
+            if (timestamp == null || !timestamp.isFinite() || bus == null || canId == null || dlc == null || bytes == null) {
                 errors += "Line ${index + 1}: invalid ASC frame header or hexadecimal data."
                 return@forEachIndexed
             }
@@ -524,7 +530,8 @@ object CanTraceAnalyzer {
                 return@forEachIndexed
             }
             frames += CanTraceFrame(index + 1, timestamp, canId, direction, bytes.take(dlc),
-                extendedId = match.groupValues[2].length > 3 || match.groupValues[3].isNotEmpty())
+                extendedId = match.groupValues[3].length > 3 || match.groupValues[4].isNotEmpty(),
+                busChannel = bus)
         }
         return ParsedFrames(frames, errors)
     }
@@ -568,6 +575,7 @@ object CanTraceAnalyzer {
         val timestampIndex = headers.indexOfFirst { it in setOf("timestamp", "time", "seconds", "time_s") }
         val canIdIndex = headers.indexOfFirst { it in setOf("can_id", "canid", "arbitration_id", "id") }
         val directionIndex = headers.indexOfFirst { it in setOf("direction", "dir", "tx_rx") }
+        val busIndex = headers.indexOfFirst { it in setOf("channel","bus","can_channel","bus_channel") }
         val dataIndex = headers.indexOfFirst { it in setOf("data", "payload", "bytes", "frame_data") }
         val dlcIndex = headers.indexOfFirst { it == "dlc" }
         val byteHeader = Regex("(?:data|byte)_?([0-9]|[1-5][0-9]|6[0-3])")
@@ -633,8 +641,17 @@ object CanTraceAnalyzer {
                 errors += "Line ${lineIndex + 1}: invalid CSV CAN frame."
                 continue
             }
+            val bus = if(busIndex<0) null else field(busIndex).let {
+                it.takeIf { value -> value.length in 1..64 && value.none(Char::isISOControl) }
+                    ?.let { value -> value.toIntOrNull()?.toString() ?: value }
+            }
+            if(busIndex>=0&&bus==null){
+                errors += "Line ${lineIndex + 1}: invalid CSV CAN bus."
+                continue
+            }
             frames += CanTraceFrame(lineIndex + 1, timestamp, canId, direction, bytes.take(dlc),
-                extendedId = field(canIdIndex).trim().removePrefix("0x").removePrefix("0X").length > 3)
+                extendedId = field(canIdIndex).trim().removePrefix("0x").removePrefix("0X").length > 3,
+                busChannel = bus)
         }
         return ParsedFrames(frames, errors)
     }
@@ -731,7 +748,8 @@ object CanTraceAnalyzer {
     private fun reassemble(frames: List<CanTraceFrame>): ReassemblyResult {
         val messages = mutableListOf<UdsTraceMessage>()
         val errors = mutableListOf<String>()
-        val pending = mutableMapOf<Triple<Int, Boolean?, CanTraceDirection>, PendingIsoTp>()
+        data class IsoTpKey(val id:Int,val extended:Boolean?,val direction:CanTraceDirection,val bus:String?)
+        val pending = mutableMapOf<IsoTpKey, PendingIsoTp>()
         var discardedIncompleteMessages = 0
 
         frames.forEach { frame ->
@@ -739,7 +757,7 @@ object CanTraceAnalyzer {
             val pci = frame.data[0]
             when (pci and 0xF0) {
                 0x00 -> {
-                    val key = Triple(frame.canId, frame.extendedId, frame.direction)
+                    val key = IsoTpKey(frame.canId, frame.extendedId, frame.direction,frame.busChannel)
                     if (pending.remove(key) != null) {
                         errors += "Line ${frame.lineNumber}: single frame interrupted an unfinished ISO-TP message."
                         discardedIncompleteMessages++
@@ -756,12 +774,12 @@ object CanTraceAnalyzer {
                     } else {
                         messages += UdsTraceMessage(
                             frame.timestampSeconds, frame.canId, frame.direction,
-                            frame.data.drop(headerLength).take(length), frame.extendedId
+                            frame.data.drop(headerLength).take(length), frame.extendedId, frame.busChannel
                         )
                     }
                 }
                 0x10 -> {
-                    val key = Triple(frame.canId, frame.extendedId, frame.direction)
+                    val key = IsoTpKey(frame.canId, frame.extendedId, frame.direction,frame.busChannel)
                     if (pending.remove(key) != null) {
                         errors += "Line ${frame.lineNumber}: replaced an unfinished ISO-TP message."
                         discardedIncompleteMessages++
@@ -797,7 +815,7 @@ object CanTraceAnalyzer {
                                 if (bytes.size >= length) {
                                     messages += UdsTraceMessage(
                                         frame.timestampSeconds, frame.canId, frame.direction, bytes.take(length),
-                                        frame.extendedId
+                                        frame.extendedId, frame.busChannel
                                     )
                                     pending.remove(key)
                                 } else {
@@ -811,7 +829,7 @@ object CanTraceAnalyzer {
                     }
                 }
                 0x20 -> {
-                    val key = Triple(frame.canId, frame.extendedId, frame.direction)
+                    val key = IsoTpKey(frame.canId, frame.extendedId, frame.direction,frame.busChannel)
                     val state = pending[key]
                     if (state == null) {
                         errors += "Line ${frame.lineNumber}: ISO-TP consecutive frame has no matching first frame."
@@ -851,7 +869,7 @@ object CanTraceAnalyzer {
                             if (state.payload.size >= state.expectedLength) {
                                 messages += UdsTraceMessage(
                                     state.timestampSeconds, state.canId, state.direction,
-                                    state.payload.take(state.expectedLength), state.extendedId
+                                    state.payload.take(state.expectedLength), state.extendedId, frame.busChannel
                                 )
                                 pending.remove(key)
                             }

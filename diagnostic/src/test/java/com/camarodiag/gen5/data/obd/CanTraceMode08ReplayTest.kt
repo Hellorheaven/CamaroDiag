@@ -70,6 +70,48 @@ class CanTraceMode08ReplayTest {
         assertNull(row.event.nrc)
         assertFalse(row.correlated)
     }
+    @Test fun differentAscBusesNeverShareNrcOrIsoTpFragments(){
+        val report=analyze(
+            "0.100 1 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.200 2 7E8 Rx d 8 03 7F 08 31 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 03 7F 08 22 00 00 00 00"
+        )
+        assertEquals(listOf("1","2","1"),report.frames.map { it.busChannel })
+        val row=report.mode08Observations.single()
+        assertTrue(row.correlated)
+        assertEquals(0x22,row.event.nrc)
+        assertEquals("1",row.response?.busChannel)
+        assertEquals(1,report.exchanges.single().responses.size)
+        val fragmented=analyze(
+            "0.100 1 7E0 Tx d 8 02 08 03 00 00 00 00 00",
+            "0.200 1 7E8 Rx d 8 10 09 48 03 AA BB CC DD",
+            "0.210 2 7E8 Rx d 4 21 EE FF 01",
+            "0.220 1 7E8 Rx d 4 21 11 22 33"
+        )
+        assertEquals("4803AABBCCDD112233",fragmented.mode08Observations.single().event.rawResponse)
+        assertTrue(fragmented.errors.any { it.contains("no matching first frame") })
+    }
+
+    @Test fun broadcastsOnlySupersedeRequestsOnTheirOwnBus(){
+        val report=analyze(
+            "0.100 1 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.200 2 7DF Tx d 8 02 08 03 00 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 03 7F 08 22 00 00 00 00"
+        )
+        assertEquals(0x22,report.mode08Observations.single().event.nrc)
+        assertTrue(report.mode08Observations.single().correlated)
+    }
+
+    @Test fun csvBusColumnSeparatesIdenticalCanIds(){
+        val csv="timestamp,bus,can_id,direction,data\n"+
+            "0.1,A,7E0,TX,02 08 02 00 00 00 00 00\n"+
+            "0.2,B,7E8,RX,03 7F 08 31 00 00 00 00\n"+
+            "0.3,A,7E8,RX,03 7F 08 22 00 00 00 00"
+        val report=CanTraceAnalyzer.analyze(csv,"mode08.csv")
+        assertEquals(listOf("A","B","A"),report.frames.map { it.busChannel })
+        assertEquals(0x22,report.mode08Observations.single().event.nrc)
+    }
+
     @Test fun functionalAndUnknownDirectionDoNotBecomePhysicalEvidence(){
         val functional=analyze(
             "0.100 1 7DF Tx d 8 02 08 02 00 00 00 00 00",
