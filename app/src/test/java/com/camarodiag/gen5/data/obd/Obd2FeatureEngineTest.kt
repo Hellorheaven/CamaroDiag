@@ -3474,23 +3474,25 @@ class Obd2FeatureEngineTest {
     @Test
     fun multiFramePidEvidenceKeepsRespondersAndRejectsIncompleteSequences() {
         assertTrue(CamaroUdsProtocol.parsePidObservations("41650102030405060708", "65").isEmpty())
-        val first = "7E8 10 0A 41 A1 01 02 03 04"
-        val second = "7EA 10 0A 41 A1 11 12 13 14"
-        val tailA = "7E8 21 05 06 07 08"
-        val tailB = "7EA 21 15 16 17 18"
+        // A1 carries one status byte and four 16-bit NOx readings: nine data bytes.
+        val first = "7E8 10 0B 41 A1 01 02 03 04"
+        val second = "7EA 10 0B 41 A1 11 12 13 14"
+        val tailA = "7E8 21 05 06 07 08 09"
+        val tailB = "7EA 21 15 16 17 18 19"
         val observations = CamaroUdsProtocol.parsePidObservations(
             listOf(first, second, tailB, tailA).joinToString("\r"), "A1")
-        assertEquals((1..8).toList(), observations.single { it.responder == "7E8" }.bytes)
-        assertEquals((17..24).toList(), observations.single { it.responder == "7EA" }.bytes)
+        assertEquals((1..9).toList(), observations.single { it.responder == "7E8" }.bytes)
+        assertEquals((17..25).toList(), observations.single { it.responder == "7EA" }.bytes)
         assertTrue(CamaroUdsProtocol.parsePidObservations("$first\r$second\r$tailA", "A1").isEmpty())
-        assertTrue(CamaroUdsProtocol.parsePidObservations("$first\r7E8 22 05 06 07 08", "A1").isEmpty())
-        assertEquals((1..8).toList(),
-            CamaroUdsProtocol.parsePidObservations("41A10102030405060708", "A1").single().bytes)
+        assertTrue(CamaroUdsProtocol.parsePidObservations("$first\r7E8 22 05 06 07 08 09", "A1").isEmpty())
+        assertEquals((1..9).toList(),
+            CamaroUdsProtocol.parsePidObservations("41A1010203040506070809", "A1").single().bytes)
+        assertTrue(CamaroUdsProtocol.parsePidObservations("41A10102030405060708", "A1").isEmpty())
         val anonymous = CamaroUdsProtocol.parsePidObservations(
-            "00A\r0: 41 A1 01 02 03 04\r1: 05 06 07 08", "A1").single()
+            "00B\r0: 41 A1 01 02 03 04\r1: 05 06 07 08 09", "A1").single()
         assertNull(anonymous.responder)
-        assertEquals((1..8).toList(), anonymous.bytes)
-        assertTrue(CamaroUdsProtocol.parsePidObservations("00A\r0: 41 A1 01 02 03 04", "A1").isEmpty())
+        assertEquals((1..9).toList(), anonymous.bytes)
+        assertTrue(CamaroUdsProtocol.parsePidObservations("00B\r0: 41 A1 01 02 03 04", "A1").isEmpty())
     }
 
     @Test

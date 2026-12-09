@@ -140,7 +140,9 @@ void CaptureJournal::append(const LiveExchange& x){
 }
 void CaptureJournal::finish(){
     if(!count_||finished_||failed_)throw std::runtime_error("No completed journal recording");
-    Data end(terminal.begin(),terminal.end());end.resize(12);
+    // LJ/1 terminal is a fixed 12-byte record; allocate its final size once.
+    Data end(12,0);
+    std::copy(terminal.begin(),terminal.end(),end.begin());
     put(end,4,count_);put(end,8,crc(Bytes(end).first(8)));persist(end);
     finished_=true;
     const int rc=close(fd_);fd_=-1;
