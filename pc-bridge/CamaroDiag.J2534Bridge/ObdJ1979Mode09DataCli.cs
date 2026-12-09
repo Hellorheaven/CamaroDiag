@@ -54,7 +54,7 @@ internal static class ObdJ1979Mode09DataCli
             throw new InvalidDataException("Mode 09 raw evidence must be hexadecimal.", ex);
         }
         if (request[0] != 0x09 ||
-            !ObdJ1979Mode09PhysicalData.ImplementedRead(request[1]) ||
+            (!ObdJ1979Mode09PhysicalData.ImplementedRead(request[1]) && request[1]!=0x17) ||
             response[0] != 0x49 || response[1] != request[1])
             throw new InvalidDataException("Unrelated Mode 09 service or InfoType.");
 
@@ -65,6 +65,7 @@ internal static class ObdJ1979Mode09DataCli
             0x06 => ObdJ1979VehicleInfo.DecodeCvns(response).HexValues.ToArray(),
             0x0A => [ObdJ1979VehicleInfo.DecodeEcuName(response)],
             0x08 or 0x0B or 0x0D or 0x0F or 0x10 or 0x11 or 0x12 => ExtendedValues(request[1], response),
+            0x17 => ProvisionalType17(response),
             _ => throw new InvalidDataException("Unsupported Mode 09 InfoType.")
         };
         if (values.Length is < 1 or > 255)
@@ -72,6 +73,15 @@ internal static class ObdJ1979Mode09DataCli
 
         return new Inspection(request[1], Convert.ToHexString(request),
             Convert.ToHexString(response), Array.AsReadOnly(values));
+    }
+
+    // Observed 19-byte CAN PDU, not a normative field assignment or scaling.
+    private static string[] ProvisionalType17(byte[] response)
+    {
+        if(response.Length!=19||response[2]!=1)throw new InvalidDataException("Invalid observed Type 17 layout.");
+        return new[]{"layout_status=UNVERIFIED"}.Concat(Enumerable.Range(0,4).Select(i=>
+            "raw_word_"+(i+1).ToString(System.Globalization.CultureInfo.InvariantCulture)+"="+
+            Convert.ToHexString(response.AsSpan(3+4*i,4)))).ToArray();
     }
 
     // A terminal negative response has no decoded value. Its InfoType comes
@@ -94,6 +104,8 @@ internal static class ObdJ1979Mode09DataCli
     internal static Inspection DecodeLive(string requestHex,string responseHex)
     {
         var record=Decode(requestHex,responseHex);
+        if(!ObdJ1979Mode09PhysicalData.ImplementedRead(record.InfoType))
+            throw new InvalidDataException("Provisional layout is not live-qualified.");
         if(record.Values.Any(string.IsNullOrWhiteSpace))
             throw new InvalidDataException("Blank Mode 09 identification.");
         if(record.InfoType==0x0A){
