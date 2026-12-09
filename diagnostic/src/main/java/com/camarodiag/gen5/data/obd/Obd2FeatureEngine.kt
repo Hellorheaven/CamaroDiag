@@ -1751,8 +1751,10 @@ class Obd2FeatureEngine(
 
     private fun hasMode09TerminalNegative(response: String, type: Int): Boolean {
         val clean = mode09WithoutEcho(response, type)
-        if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))
-            return ObdNumberedIdentityFrames.hasPhysicalTerminalNegative(clean, 9)
+        if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) &&
+            ObdNumberedIdentityFrames.hasPhysicalTerminalNegative(clean, 9)) return true
+        // Mixed anonymous/addressed envelopes cannot attribute the refusal,
+        // but must not retry the exchange as though no refusal was received.
         return clean.lineSequence().any { line ->
             val pdu = line.trim().removeSuffix(">").filterNot(Char::isWhitespace).uppercase(Locale.ROOT)
             pdu.matches(Regex("7F09[0-9A-F]{2}")) && pdu.takeLast(2) !in setOf("00", "78")
@@ -1946,12 +1948,15 @@ class Obd2FeatureEngine(
                     }
                     else -> emptyMap()
                 }
+                val anonymousMessages = if (!legacy && physicalResponder == null &&
+                    addressedInventory != true && !ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))
+                    mode09Records(response,type) else emptyList()
                 val records = when {
                     SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) -> emptyList()
                     legacy -> ObdLegacyRecords.infoRecords(type, response).orEmpty()
                     physicalResponder != null || addressedInventory == true -> addressedRecords.values.flatten()
                     ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) -> emptyList()
-                    else -> mode09Records(response, type).filter { it.size > 2 && it[0] == 0x49 && it[1] == type }
+                    else -> anonymousMessages.filter { it.size > 2 && it[0] == 0x49 && it[1] == type }
                 }
                 val extended = if (!legacy && type in ObdJ1979ExtendedVehicleInfo.canExtendedTypes) {
                     if (physicalResponder != null || addressedInventory == true)
@@ -1971,7 +1976,9 @@ class Obd2FeatureEngine(
                 val responseComplete = if (addressedRead)
                     records.isNotEmpty() && missing.isEmpty() && unexpected.isEmpty() && invalidKnownSources.isEmpty()
                     else if (legacy) null
-                    else records.isNotEmpty() && (type !in ObdJ1979ExtendedVehicleInfo.canExtendedTypes ||
+                    else records.isNotEmpty() && anonymousMessages.size == records.size &&
+                        !hasMode09TerminalNegative(response,type) &&
+                        (type !in ObdJ1979ExtendedVehicleInfo.canExtendedTypes ||
                         records.size == extended.size)
                 return ObdVehicleInfoRead(type, response, records, extended, addressedRecords,
                     expectedSources, missing + invalidKnownSources, unexpected, responseComplete)
