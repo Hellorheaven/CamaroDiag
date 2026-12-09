@@ -128,7 +128,7 @@ module.exports = async ({github, context, core}) => {
   const waitForBudget=async()=>{
     while(!stopped && Date.now()<blockedUntil){
       const delay=blockedUntil-Date.now();
-      if(Date.now()+delay>=deadline){stopped='rate limit exceeds maintenance time budget';break;}
+      if(Date.now()+delay>=deadline){stopped='API recovery exceeds maintenance time budget';break;}
       await sleep(delay);
     }
     if(!stopped && Date.now()>=deadline)stopped='maintenance time budget reached';
@@ -176,18 +176,23 @@ module.exports = async ({github, context, core}) => {
             break;
           }catch(error){
             if(error.status===404){skipped++;break;}
-            const delay=rateDelay(error);
+            const rateWait=rateDelay(error);
+            const serverFailure=Number.isInteger(error.status)&&error.status>=500&&error.status<=599;
+            // A DELETE can succeed even when GitHub returns a gateway error.
+            // The next attempt always re-fetches the run and its eligibility.
+            const delay=rateWait!==null?rateWait:serverFailure?Math.min(30000,2000*2**attempt):null;
             if(delay!==null && attempt<maxRetries){
               blockedUntil=Math.max(blockedUntil,Date.now()+delay);
               // A confirmed primary reset permits a fresh request after the pause.
               if(String(error.response?.headers?.['x-ratelimit-remaining'])==='0')remainingRate=1000;
-              core.warning('GitHub rate limit '+error.status+'; shared pause before recheck, attempt '+(attempt+1));
+              core.warning('GitHub '+(serverFailure?'server error ':'rate limit ')+error.status+'; shared pause before recheck, attempt '+(attempt+1));
               continue;
             }
             if(error.status===403||error.status===429){
               stopped=delay===null?'GitHub API permission denied': 'GitHub rate-limit retry budget exhausted';
               core.warning(stopped);return;
             }
+            if(serverFailure){stopped='GitHub server retry budget exhausted';core.warning(stopped);return;}
             throw error;
           }
         }
@@ -198,9 +203,26 @@ module.exports = async ({github, context, core}) => {
     }
   };
   await Promise.all([worker(),worker()]);
-  if(fatalError)throw fatalError;
-  const after=(await github.rest.actions.listWorkflowRunsForRepo({...args,per_page:1})).data.total_count;
+  // Preserve partial accounting even if a worker fails or the final count
+  // is unavailable. Never report an estimated API count as a measured one.
+  let after=null;
+  for(let attempt=0;attempt<=maxRetries;attempt++){
+    try{
+      after=(await github.rest.actions.listWorkflowRunsForRepo({...args,per_page:1})).data.total_count;
+      break;
+    }catch(error){
+      const transient=Number.isInteger(error.status)&&error.status>=500&&error.status<=599;
+      const delay=rateDelay(error)??(transient?2000*2**attempt:null);
+      if(delay===null||attempt===maxRetries||Date.now()+delay>=deadline){
+        core.warning('Final GitHub count unavailable (HTTP '+(error.status??'unknown')+')');
+        break;
+      }
+      await sleep(delay);
+    }
+  }
   await core.summary.addHeading('Actions history maintenance')
     .addRaw('Retired workflows disabled: '+disabled+'\\n\\nOld runs deleted in this batch: '+deleted+'\\n\\nRuns before / after: '+before+' / '+after+'\\n\\nProtected evidence IDs: '+keep.size+'\\n\\nSkipped on recheck: '+skipped+'\\n\\nStop: '+(stopped||'batch complete')+'\\n\\nPublished releases, tags, live-artifact owners, cited evidence and recent/running results preserved.').write();
-  core.notice('Cleanup batch: '+deleted+' old runs deleted, '+disabled+' obsolete workflows disabled, '+after+' runs remain.');
+  core.notice('Cleanup batch: '+deleted+' confirmed deletions, '+disabled+' obsolete workflows disabled, '+(after===null?'final count unavailable':after+' runs remain')+'.');
+  if(fatalError)throw fatalError;
+  if(stopped==='GitHub server retry budget exhausted')core.setFailed(stopped);
 };
