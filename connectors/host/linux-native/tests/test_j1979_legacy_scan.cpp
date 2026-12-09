@@ -249,6 +249,9 @@ void selected_protocol_parity(){
         assert(page!=support.steps.end()&&page->selected.size()==1);
         page->selected.front()[3]=0xe0;
         for(auto& frame:page->observations)if(frame.source==support.source)frame.payload[3]=0xe0;
+        assert(control_availability(support).dpf=="UNVERIFIED");
+        page->raw=wire(protocol,{0x48,0,0,0xe0,0,0,0});
+        page->observations=frames(protocol,hex(page->request),page->raw);
         assert(control_availability(support).dpf=="ADVERTISED");
         assert(control_availability(support).inducement=="ADVERTISED");
         auto duplicate=support;
