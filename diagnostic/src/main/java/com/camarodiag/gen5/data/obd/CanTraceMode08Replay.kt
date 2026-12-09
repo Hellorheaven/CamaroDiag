@@ -12,6 +12,8 @@ data class CanTraceMode08Observation(
     val correlated: Boolean
 ) {
     val definitionStatus get() = ObdMode08Definition.TidStatus.PROVISIONAL_UNVERIFIED
+    // Separate documentary CAN wire format from ECU support and authorization.
+    val wireFormatDocumented get() = event.tid==2
     val executionAuthorized get() = false
 }
 
