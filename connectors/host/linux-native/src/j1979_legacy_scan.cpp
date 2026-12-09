@@ -120,12 +120,19 @@ class Campaign {
         for(unsigned base=0;base<=224;base+=32){
             auto rows=base==0&&first?*first:page(mode,base,sensor);
             if(rows.empty())break;
+            // Anonymous Mode 08 pages cannot be correlated to an ECU.
+            // Retain a first-page union for observation only; never merge
+            // multiple unidentified sources into a continuation chain.
+            if(mode==8&&anonymous()&&base!=0&&rows.size()!=1){
+                mark_last("AMBIGUOUS_ANONYMOUS_CONTROL_CONTINUATION");break;
+            }
             ++i.pages;
             const unsigned offset=mode==1?2:3;
             for(const auto& r:rows)
                 for(unsigned bit=0;bit<31;++bit)
                     if(r[offset+bit/8]&(0x80u>>(bit%8)))i.advertised.insert(base+bit+1);
             if(std::none_of(rows.begin(),rows.end(),[](const Data& r){return r.back()&1;})){i.complete=true;break;}
+            if(mode==8&&anonymous()&&rows.size()!=1)break;
         }
         result_.inventories.push_back(i);return i;
     }
