@@ -60,6 +60,23 @@ data class LegacyReadReport(
         observedVin == target.expectedVin -> "MATCH"
         else -> "MISMATCH"
     }
+    // Derived only from the selected legacy response header; this is not
+    // physical addressing, and never enables a maintenance command.
+    val mode08Availability: Map<Int,String> get() {
+        val request=listOf(8,0,0,0,0,0,0)
+        val observations=if(observedProtocol!=target.protocol) emptyList() else
+            steps.filter { it.requestHex=="08000000000000" }.map { step ->
+                val selected=step.rawResponse?.let { raw ->
+                    runCatching { ElmLegacyResponseFrames.decode(target.protocol,step.requestHex,raw) }
+                        .getOrNull()?.filter { it.source==target.source }?.singleOrNull()?.payload
+                }
+                val accepted=step.status=="PASSED" && selected!=null &&
+                    step.acceptedRecords.singleOrNull()==selected.joinToString("",transform=ElmLegacyResponseFrames::hex)
+                ObdMode08Definition.DpfObservation(request,selected,accepted)
+            }
+        return mapOf(2 to ObdMode08Definition.assessDpf(observations,legacy=true).support,
+            3 to ObdMode08Definition.assessInducement(observations,legacy=true).support)
+    }
     val wholeVehicleCoverageVerified: Boolean get() = false
     val physicalVehicleVerified: Boolean get() = false
     val notExecuted: List<String> get() = listOf("MODE_04_CLEAR", "MODE_08_CONTROL")
