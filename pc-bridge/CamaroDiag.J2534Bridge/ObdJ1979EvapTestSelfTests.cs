@@ -69,6 +69,14 @@ internal static class ObdJ1979EvapTestSelfTests
         var iLamps=Row(1,0xC8,0x24);
         var iNox=Row(1,0x94,1,1,0,0,0,0,0,0,0,0,0,0);
         var iPart=Row(1,0xC6,1,1,0,0,0,0,0,0);
+        var iScr=Row(1,0x88,0x81,0,0,0,0,0,0,0,0,0,0,0,0);
+        var scr=ObdJ1979Mode08Definition.AssessInducement([iBitmap,iScr]);
+        Assert(scr.States.Single(s=>s.Name=="scr-inducement-active").State=="ACTIVE"&&
+            scr.Measurements.Count==5&&!scr.ActivationAuthorized,"Historical SCR evidence");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([iBitmap,iScr,iScr]).States.Count==0,"Duplicate SCR evidence");
+        var badScr=Row(1,0x88,1,0,0,0,0,0,0,0,0,0,0,0,0);
+        var invalidScr=ObdJ1979Mode08Definition.AssessInducement([iBitmap,badScr]);
+        Assert(invalidScr.States.Count==0&&invalidScr.Measurements.Count==0,"Invalid SCR state");
         var inducement=ObdJ1979Mode08Definition.AssessInducement([iBitmap,iLamps,iNox,iPart]);
         Assert(inducement.Support=="ADVERTISED"&&!inducement.ActivationAuthorized&&
             inducement.Reason=="WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED","TID 03 documentary support only");
