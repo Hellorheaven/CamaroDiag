@@ -75,7 +75,7 @@ private fun J1979NetworkStep.verifiedExtendedInfo():ObdJ1979ExtendedVehicleInfo.
  * has the same response and independently verified decoded value.
  * VIN is intentionally excluded from deduplication: initial and final
  * identity observations are separate chronological checks. */
-private fun <T> List<J1979NetworkStep>.consistentMode09Projection(
+private fun <T:Any> List<J1979NetworkStep>.consistentMode09Projection(
     decode:(J1979NetworkStep)->T?
 ):List<T> {
     val groups=filter { it.requestHex.matches(Regex("09[0-9A-F]{2}")) &&
