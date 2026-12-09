@@ -271,9 +271,10 @@ object CanTraceAnalyzer {
             val service = message.service ?: return@forEach
             val isPositiveResponse = rawService == service + 0x40
             val isNegativeResponse = rawService == 0x7F
-            // A negative UDS response must contain both the original service and an NRC.
-            // Ignore a truncated 0x7F record instead of misclassifying it as a request.
-            if (isNegativeResponse && message.negativeResponseCode == null) return@forEach
+            // A negative application response is exactly three bytes.
+            // Malformed NRCs remain raw, and cannot close a pending exchange.
+            if (isNegativeResponse && (message.payload.size != 3 ||
+                    (message.negativeResponseCode ?: 0) !in 1..255)) return@forEach
             if (isPositiveResponse || isNegativeResponse) {
                 // A negative response has no DID. When multiple same-service requests are
                 // outstanding, choosing the first one would fabricate a request/response pair.
@@ -308,6 +309,10 @@ object CanTraceAnalyzer {
                                 request.did != null && (isNegativeResponse || message.did == request.did)
                             // OBD modes with a PID/test identifier must be paired by that
                             // identifier when several requests of the same mode are in flight.
+                            service == 0x02 ->
+                                request.payload.size == 3 && (isNegativeResponse ||
+                                    (message.parameterId == request.parameterId &&
+                                        message.payload.getOrNull(2) == request.payload[2]))
                             request.parameterId != null ->
                                 isNegativeResponse || message.parameterId == request.parameterId
                             request.routineIdentifier != null ->
@@ -342,7 +347,11 @@ object CanTraceAnalyzer {
         }
         pending.forEach { candidate ->
             val status = when {
-                candidate.responses.lastOrNull()?.negativeResponseCode == 0x78 ->
+                // A terminal reply from another functional responder cannot
+                // finish the ECU which is still reporting response-pending.
+                candidate.responses.groupBy { it.canId }.values.any {
+                    it.last().negativeResponseCode == 0x78
+                } ->
                     UdsExchangeStatus.RESPONSE_PENDING
                 candidate.responses.isNotEmpty() ->
                     UdsExchangeStatus.COMPLETED

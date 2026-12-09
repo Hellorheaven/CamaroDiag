@@ -53,6 +53,45 @@ class CanTraceJ1979ReplayTest {
         assertNull(old.pidObservations.single().busChannel)
     }
 
+    @Test fun freezeFrameExchangeRequiresEchoedFrameAsWellAsPid(){
+        val report=analyze(
+            "0.100 1 7E0 Tx d 8 03 02 0C 00 00 00 00 00",
+            "0.200 1 7E0 Tx d 8 03 02 0C 01 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 05 42 0C 01 10 00 00 00",
+            "0.400 1 7E8 Rx d 8 05 42 0C 02 20 00 00 00",
+            "0.500 1 7E8 Rx d 8 05 42 0C 00 30 00 00 00"
+        )
+        assertEquals(2,report.exchanges.size)
+        assertEquals(listOf(0,1),report.exchanges.map { it.request.payload[2] })
+        assertEquals(listOf(0,1),report.exchanges.map { it.responses.single().payload[2] })
+        assertTrue(report.exchanges.all { it.status==UdsExchangeStatus.COMPLETED })
+        assertEquals(5,report.messages.size)
+    }
+
+    @Test fun malformedNrcCannotTerminateMode09Request(){
+        val report=analyze(
+            "0.100 1 7E0 Tx d 8 02 09 06 00 00 00 00 00",
+            "0.200 1 7E8 Rx d 8 03 7F 09 00 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 04 7F 09 22 AA 00 00 00",
+            "0.400 1 7E8 Rx d 8 03 7F 09 78 00 00 00 00",
+            "0.500 1 7E8 Rx d 8 03 7F 09 31 00 00 00 00"
+        )
+        assertEquals(listOf(0x78,0x31),report.exchanges.single().responses.map { it.negativeResponseCode })
+        assertEquals(UdsExchangeStatus.COMPLETED,report.exchanges.single().status)
+        assertEquals(5,report.messages.size)
+    }
+
+    @Test fun functionalPeerCannotCompleteAnotherEcusPendingResponse(){
+        val rows=arrayOf(
+            "0.100 1 7DF Tx d 8 02 09 06 00 00 00 00 00",
+            "0.200 1 7E8 Rx d 8 03 7F 09 78 00 00 00 00",
+            "0.300 1 7E9 Rx d 8 03 7F 09 22 00 00 00 00"
+        )
+        assertEquals(UdsExchangeStatus.RESPONSE_PENDING,analyze(*rows).exchanges.single().status)
+        val finished=analyze(*rows,"0.400 1 7E8 Rx d 8 03 7F 09 31 00 00 00 00")
+        assertEquals(UdsExchangeStatus.COMPLETED,finished.exchanges.single().status)
+    }
+
     @Test fun scalarTraceMatchesLiveScalingAndRequiresExactWidth(){
         val report=analyze(
             "0.100 1 7E8 Rx d 8 04 41 43 01 FE 00 00 00",
