@@ -335,7 +335,8 @@ object ObdMode08Definition {
      * contract or a verification that a repair/reinitialization succeeded. */
     data class InducementAssessment(val support:String,
         val states:List<ObdJ1979Status.State>,
-        val measurements:List<ObdJ1979MultiSignal.Signal>) {
+        val measurements:List<ObdJ1979MultiSignal.Signal>,
+        val scrHistoryPduHex:String? = null) {
         val activationAuthorized:Boolean get() = false
         val reason:String get() = when(support) {
             "ADVERTISED" -> "WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED"
@@ -345,9 +346,9 @@ object ObdMode08Definition {
     }
 
     /** J1979-DA OCT2011 B115: audit an independently correlated pair of
-     * complete 01 88 replies within one 10,000 km history block. Distance
+     * complete 01 88 replies within one block or across a single rotation. Distance
      * must be independently verified at the PID's whole-km resolution.
-     * Rotation, reprogramming and unknown chronology are not assessed.
+     * Multiple rotations, reprogramming and unknown chronology are not assessed.
      * A consistent history never proves a TID 03 command or repair succeeded.
      */
     fun auditScrHistory(before:List<Int>,after:List<Int>,
@@ -416,7 +417,10 @@ object ObdMode08Definition {
             val data=read(1,pid,width) ?: return@flatMap emptyList()
             ObdJ1979MultiSignal.decodeData(pid,data).orEmpty()
         }
-        return InducementAssessment(support,states,measurements)
+        val scr=read(1,0x88,13)?.let { listOf(0x41,0x88)+it }
+        val history=scr?.takeIf { auditScrHistory(it,it,true,0)=="CONSISTENT_WITHIN_BLOCK" }
+            ?.joinToString("") { "%02X".format(Locale.ROOT,it) }
+        return InducementAssessment(support,states,measurements,history)
     }
 
     fun projectInducementByResponder(inventory:ObdMode08Inventory?,reads:List<ObdMode01Read>,
