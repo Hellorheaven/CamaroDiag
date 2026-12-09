@@ -61,6 +61,16 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             var assessed=ObdGmDpfServicePreflight.Assess(invalid);
             Check(!assessed.AllChecksSatisfied&&!assessed.ActivationAuthorized,"GM readiness evidence rejected");
         }
+        foreach(double value in new[]{-273.15,-1000.0,double.NegativeInfinity}){
+            foreach(var (e,key) in new[]{(gm with {Egt1C=value},"egt_sensor_1"),
+                (gm with {Egt2C=value},"egt_sensor_2")}){
+                var checkedEgt=ObdGmDpfServicePreflight.Assess(e);
+                Check(checkedEgt.Checks[key]==ObdGmDpfServicePreflight.State.UNVERIFIED&&
+                    !checkedEgt.AllChecksSatisfied&&!checkedEgt.ActivationAuthorized,"impossible EGT is unverified");
+            }
+        }
+        Check(ObdGmDpfServicePreflight.Assess(gm with {Egt1C=-20,Egt2C=-20}).AllChecksSatisfied,
+            "plausible subzero temperatures retain documentary semantics");
         var beforeGm=new ObdGmDpfServicePreflight.CompletionSample("1G1FA1RXXR0123456","ECU-A","CAL-A",100,5);
         var afterGm=beforeGm with {CapturedAtMs=200,CompletedRegenerations=6};
         var gmCompletion=new ObdGmDpfServicePreflight.CompletionEvidence(beforeGm,afterGm,true,true,true);
