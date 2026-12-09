@@ -93,6 +93,15 @@ bool decode_data(std::string_view request,std::string_view reply,DataRecord& out
             }else return false;
             break;
         }
+        case 0x17:{
+            // Observed CAN envelope only; do not infer units or semantic offsets.
+            if(rx.size()!=19||rx[2]!=1)return false;
+            candidate.values.push_back("layout_status=UNVERIFIED");
+            for(unsigned i=0;i<4;++i)
+                candidate.values.push_back("raw_word_"+std::to_string(i+1)+"="+
+                    as_hex(std::span<const std::uint8_t>(rx).subspan(3+4*i,4)));
+            break;
+        }
         default:return false;
     }
     out=std::move(candidate);
@@ -101,7 +110,7 @@ bool decode_data(std::string_view request,std::string_view reply,DataRecord& out
 bool decode_live_data(std::string_view request,std::string_view reply,DataRecord& out){
     out={};
     DataRecord candidate{};
-    if(!decode_data(request,reply,candidate))return false;
+    if(!decode_data(request,reply,candidate)||!implemented_read_type(candidate.info_type))return false;
     for(const auto& value:candidate.values)
         if(value.find_first_not_of(' ')==std::string::npos)return false;
     if(candidate.info_type==10){
