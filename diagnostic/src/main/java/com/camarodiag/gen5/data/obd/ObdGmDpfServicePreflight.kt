@@ -26,7 +26,7 @@ object ObdGmDpfServicePreflight {
         val fluidLevelsVerified:Boolean? = null
     )
     data class Assessment(val checks:Map<String,State>) {
-        val allChecksSatisfied:Boolean get()=checks.values.all { it==State.SATISFIED }
+        val allChecksSatisfied:Boolean get()=checks.size==13&&checks.values.all { it==State.SATISFIED }
         val mode08BindingVerified:Boolean get()=false
         val activationAuthorized:Boolean get()=false
     }
@@ -39,7 +39,7 @@ object ObdGmDpfServicePreflight {
         if(!e.applicabilityConfirmed)return Assessment(mapOf("profile_applicability" to State.UNVERIFIED))
         return Assessment(linkedMapOf(
             "profile_applicability" to State.SATISFIED,
-            "active_dtcs" to flag(e.activeDtcs?.all { it in setOf("P2463","P244B") }),
+            "active_dtcs" to flag(e.activeDtcs?.let { codes -> codes.isNotEmpty() && codes.all { it in setOf("P2463","P244B") } }),
             "battery_voltage" to number(e.batteryVolts){it>10.0},
             "engine_speed" to number(e.rpm){it in 600.0..1250.0},
             "egt_sensor_1" to number(e.egt1C){it<400.0},
