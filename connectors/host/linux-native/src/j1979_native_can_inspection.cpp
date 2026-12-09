@@ -472,6 +472,15 @@ NativeInspection inspect_android_dpf(const Value& root,Pair pair,std::string_vie
     }
     for(auto id:pids.ids)if(relevant(id))
         require(std::find(seen.begin(),seen.end(),id)!=seen.end(),"Missing advertised Android DPF read");
+    // Every raw DPF request must be accounted for by the projection.
+    // In particular an unadvertised read or duplicate may not be omitted.
+    Bytes raw_dpf_ids;
+    for(const auto& row:log)
+        if(row.q.size()==2&&row.q[0]==1&&relevant(row.q[1]))raw_dpf_ids.push_back(row.q[1]);
+    std::sort(raw_dpf_ids.begin(),raw_dpf_ids.end());
+    Bytes expected_dpf_ids;
+    for(auto id:pids.ids)if(relevant(id))expected_dpf_ids.push_back(id);
+    require(raw_dpf_ids==expected_dpf_ids,"Raw Android DPF log contains missing or additional evidence");
     std::vector<cd::j1979::mode08::DpfObservation> evidence;
     for(const auto& [q,p]:selected)evidence.push_back({q,p,true});
     auto assessment=cd::j1979::mode08::assess_dpf(evidence);
