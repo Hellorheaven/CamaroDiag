@@ -223,6 +223,14 @@ internal static class ObdJ1979FunctionalScanSelfTests
             "Advertised PID 94 decoded through the selected acquisition");
         Assert(iScan.InducementAssessment.States.Any(s=>s.Name=="scr-inducement-active"&&s.State=="ACTIVE"),
             "Full 15-byte PID 88 response retained");
+        Assert(iScan.InducementAssessment.ScrHistoryPduHex=="418881000000000000000000000000","Exact validated SCR history record");
+        var duplicateScr=iScan with {Steps=iScan.Steps.Append(iScan.Steps.Single(s=>s.RequestHex=="0188")).ToArray()};
+        Assert(duplicateScr.InducementAssessment.ScrHistoryPduHex is null,"Duplicate SCR evidence not exported");
+        var invalidCounter=ObdJ1979Mode08Definition.AssessInducement(new ObdJ1979Mode08Definition.DpfObservation[]{
+            new([8,0],[0x48,0,0x20,0,0,0],true),
+            new([1,0x88],[0x41,0x88,0x81,0,0,0,1,0,0,0,0,0,0,0,0],true)
+        });
+        Assert(invalidCounter.ScrHistoryPduHex is null,"Invalid SCR counter not exported");
         Assert(iScan.InducementAssessment.Measurements.Any(s=>s.Name=="reagent-level"&&s.Number==100),
             "Advertised PID 85 reagent level retained");
         var iDuplicate=iScan with {Steps=iScan.Steps.Append(iScan.Steps.Single(s=>s.RequestHex=="0180")).ToArray()};
