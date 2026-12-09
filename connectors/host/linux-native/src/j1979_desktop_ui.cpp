@@ -148,11 +148,20 @@ class ReportView final:public QWidget{
         else if(value.isString())item->setText(1,value.toString().left(4096));
         else {
             auto display=QString::number(value.toDouble(),'g',16);
-            if(mode08_&&parent&&parent->text(0)=="supported_tests"){
+            if(parent&&((mode08_&&parent->text(0)=="supported_tests")||
+                       parent->text(0)=="advertised_control_tests")){
                 const auto tid=value.toInt(-1);
                 if(tid>=0&&tid<=255&&value.toDouble()==tid)
-                    if(const auto key=cd::j1979::mode08::documentary_key(static_cast<unsigned>(tid)))
-                        display+=" — "+q(std::string(*key));
+                    if(const auto key=cd::j1979::mode08::documentary_key(static_cast<unsigned>(tid))){
+                        const bool fr=QLocale().language()==QLocale::French;
+                        if(tid==1)display+=fr?" — Préparation du test EVAP":" — EVAP leak test preparation";
+                        else if(tid==2)display+=fr?" — Régénération du FAP":" — Diesel particulate filter regeneration";
+                        else if(tid==3)display+=fr?" — Réinitialisation après réparation antipollution":" — Inducement system re-initialization after repair";
+                        else display+=" — "+q(*key);
+                        if(parent->text(0)=="advertised_control_tests")
+                            display+=fr?" (déclaré dans le rapport, exécution non vérifiée)":
+                                " (reported availability, execution unverified)";
+                    }
             }
             if(mode06_&&name=="monitor_id"){
                 const auto mid=value.toInt(-1);
@@ -207,7 +216,8 @@ public:
             scope_->setText("Schéma : "+schema+" — aperçu local non authentifié, sans preuve de véhicule réel.");
             // Put key outcome fields at the top without interpreting their meaning.
             for(const auto& key:{"completed","verified","consistent","stop_reason","declared_vin","observed_vin",
-                                  "vin","identity_rechecked","physical_vehicle_verified","source_sha256","mode08_tid_events"})
+                                  "vin","identity_rechecked","physical_vehicle_verified","source_sha256","mode08_tid_events",
+                                  "advertised_control_tests"})
                 if(o.contains(key))add(nullptr,key,o.value(key),0);
             add(nullptr,"Rapport complet",QJsonValue(o),0);
         }else add(nullptr,"Rapport",QJsonValue(doc.array()),0);
