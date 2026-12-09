@@ -393,12 +393,13 @@ object ObdMode08Definition {
         val increment=word(after,5)-word(before,5)
         if(increment<0||increment>distanceKm)return "ACTIVE_COUNTER_MISMATCH"
         if(before[3] and 0x0F and after[3].inv()!=0)return "CURRENT_HISTORY_BITS_LOST"
-        // Zero whole kilometers does not establish when a cause changed.
-        if(distanceKm==0 && before[3] and 0x0F != after[3] and 0x0F)
-            return "STATIONARY_HISTORY_CHANGE_UNVERIFIED"
+        // A definite contradiction takes precedence over an inconclusive
+        // change in the current block at zero whole kilometers.
         if(before[3] and 0xF0 != after[3] and 0xF0 ||
             before[4]!=after[4]||before.subList(9,15)!=after.subList(9,15))
             return "OLDER_HISTORY_CHANGED"
+        if(distanceKm==0 && before[3] and 0x0F != after[3] and 0x0F)
+            return "STATIONARY_HISTORY_CHANGE_UNVERIFIED"
         return "CONSISTENT_WITHIN_BLOCK"
     }
 
