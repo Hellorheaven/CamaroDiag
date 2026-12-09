@@ -36,14 +36,17 @@ object ObdGmDpfServicePreflight {
         }
         fun number(value:Double?,valid:(Double)->Boolean)=
             if(value==null||!value.isFinite())State.UNVERIFIED else flag(valid(value))
+        // Impossible temperatures are invalid evidence, not satisfied OEM conditions.
+        fun exhaustTemperature(value:Double?) =
+            if(value != null && value <= -273.15) State.UNVERIFIED else number(value){it<400.0}
         if(!e.applicabilityConfirmed)return Assessment(mapOf("profile_applicability" to State.UNVERIFIED))
         return Assessment(linkedMapOf(
             "profile_applicability" to State.SATISFIED,
             "active_dtcs" to flag(e.activeDtcs?.let { codes -> codes.isNotEmpty() && codes.all { it in setOf("P2463","P244B") } }),
             "battery_voltage" to number(e.batteryVolts){it>10.0},
             "engine_speed" to number(e.rpm){it in 600.0..1250.0},
-            "egt_sensor_1" to number(e.egt1C){it<400.0},
-            "egt_sensor_2" to number(e.egt2C){it<400.0},
+            "egt_sensor_1" to exhaustTemperature(e.egt1C),
+            "egt_sensor_2" to exhaustTemperature(e.egt2C),
             "coolant_sensor_1" to number(e.ect1C){it in 70.0..115.0},
             "pedals_released" to flag(e.pedalsReleased),
             "park_and_parking_brake" to flag(e.parkedWithBrake),
