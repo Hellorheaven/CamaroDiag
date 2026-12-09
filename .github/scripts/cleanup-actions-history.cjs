@@ -95,7 +95,15 @@ module.exports = async ({github, context, core}) => {
     }
   }
   const candidates=[];
-  const old = r=>r.status==='completed' && Date.parse(r.created_at)<cutoff &&
+  // Keep the audit trail of the explicitly requested maintenance batches.
+  // Never rely on timestamps alone to identify those runs.
+  const maintenancePath='.github/workflows/delete-merged-pr-branches.yml';
+  const maintenanceIds=new Set([48371601791,48374189439,48377922399,48379068592,
+    48381145956,48383327517]);
+  const old = r=>!maintenanceIds.has(r.id) &&
+    !(String(r.path||'').split('@')[0]===maintenancePath &&
+      Date.parse(r.created_at)>=cutoff) &&
+    r.status==='completed' && Date.parse(r.created_at)<cutoff &&
     Date.parse(r.updated_at)<cutoff && !keep.has(r.id) &&
     !(releaseShas.has(r.head_sha)&&r.conclusion==='success');
   let before=null, scanned=0, remainingRate=1000;
