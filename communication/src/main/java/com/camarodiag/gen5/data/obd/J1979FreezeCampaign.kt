@@ -303,18 +303,16 @@ internal object J1979FreezeCampaign {
         val started = clock()
         var previousTick=started
         var clockRegressed=false
+        var lastElapsed=0L
         fun elapsed():Long {
             val tick=clock()
-            if (tick<previousTick){
+            val duration=tick-started
+            if(clockRegressed || tick<previousTick || duration<0L || duration>3600000L){
                 clockRegressed=true
-                return plan.budgetMs
+                return lastElapsed
             }
             previousTick=tick
-            val duration=tick-started
-            if(duration<0L){
-                clockRegressed=true
-                return plan.budgetMs
-            }
+            lastElapsed=duration
             return duration
         }
         var totalRaw=0
@@ -323,8 +321,8 @@ internal object J1979FreezeCampaign {
             val begin = elapsed()
             var attempted = false
             var raw: String? = null
-            fun observed(outcome: String,response: ByteArray? = null): Read {
-                val duration=(elapsed()-begin).coerceAtLeast(0)
+            fun observed(outcome: String,response: ByteArray? = null,endedAt:Long=elapsed()): Read {
+                val duration=(endedAt-begin).coerceAtLeast(0)
                 // Never attach a response to a regressed clock; it cannot be
                 // attributed to the original ECU read deadline.
                 return if(clockRegressed)
@@ -340,7 +338,8 @@ internal object J1979FreezeCampaign {
                 currentCoroutineContext().ensureActive()
                 guard()
                 val left = plan.budgetMs - begin
-                if (left <= 0) observed("BUDGET") else {
+                if (clockRegressed) observed("CLOCK_REGRESSED")
+                else if (left <= 0) observed("BUDGET") else {
                     // Resolve local timeout and preserve route ownership
                     // before recording that any bus exchange was attempted.
                     val maximum = requestTimeout(request)
@@ -349,7 +348,8 @@ internal object J1979FreezeCampaign {
                     guard()
                     val sentAt = elapsed()
                     val remaining = plan.budgetMs - sentAt
-                    if (remaining <= 0) observed("BUDGET") else {
+                    if (clockRegressed) observed("CLOCK_REGRESSED")
+                    else if (remaining <= 0) observed("BUDGET") else {
                         val timeout = minOf(maximum,remaining)
                         attempted = true
                         val reply = exchange(request,timeout)
@@ -373,11 +373,11 @@ internal object J1979FreezeCampaign {
                             val response=reply.payload
                             val receivedAt=elapsed()
                             when {
-                                response?.isEmpty()==true -> observed("TRANSPORT_ERROR")
-                                response==null -> observed("TIMEOUT")
+                                response?.isEmpty()==true -> observed("TRANSPORT_ERROR",endedAt=receivedAt)
+                                response==null -> observed("TIMEOUT",endedAt=receivedAt)
                                 receivedAt >= plan.budgetMs || receivedAt-sentAt >= timeout ->
-                                    observed("LATE_RESPONSE",response)
-                                else -> observed("RECEIVED",response)
+                                    observed("LATE_RESPONSE",response,receivedAt)
+                                else -> observed("RECEIVED",response,receivedAt)
                             }
                         }
                     }
@@ -402,6 +402,6 @@ internal object J1979FreezeCampaign {
                 if(!active)raw=null
                 observed(if(attempted&&active) "TRANSPORT_ERROR" else "CONTEXT_CHANGED")
             }
-        },elapsed=::elapsed)
+        },elapsed={lastElapsed})
     }
 }
