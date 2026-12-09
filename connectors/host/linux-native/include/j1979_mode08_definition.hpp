@@ -161,6 +161,34 @@ inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,boo
     }
     return result;
 }
+// J1979-DA OCT2011 B115. Audit the same history block only when
+// chronology, ECU identity and traveled whole kilometers are independently
+// established. This is a read-only consistency check, not TID 03 admission.
+inline std::string_view audit_scr_history(std::span<const std::uint8_t> before,
+    std::span<const std::uint8_t> after,bool same_scope_and_chronology_verified,
+    std::optional<int> distance_km){
+    if(!same_scope_and_chronology_verified||!distance_km||*distance_km<0)
+        return "CONTEXT_UNVERIFIED";
+    using Bytes=std::span<const std::uint8_t>;
+    const auto word=[](Bytes p,std::size_t i){return (int(p[i])<<8)|p[i+1];};
+    const auto valid=[&](Bytes p){
+        constexpr std::uint8_t q[]{1,0x88};
+        return p.size()==15&&status_record({q,p,true}).has_value()&&
+            word(p,7)<10000&&word(p,5)<=word(p,7)&&word(p,9)<=10000&&
+            word(p,11)<=10000&&word(p,13)<=10000;
+    };
+    if(!valid(before)||!valid(after))return "INVALID_HISTORY_RECORD";
+    const auto expected=std::int64_t(word(before,7))+*distance_km;
+    if(expected>=10000)return "ROTATION_UNVERIFIED";
+    if(word(after,7)!=expected)return "DISTANCE_COUNTER_MISMATCH";
+    const auto increment=word(after,5)-word(before,5);
+    if(increment<0||increment>*distance_km)return "ACTIVE_COUNTER_MISMATCH";
+    if((before[3]&0x0f&~after[3])!=0)return "CURRENT_HISTORY_BITS_LOST";
+    if((before[3]&0xf0)!=(after[3]&0xf0)||before[4]!=after[4]||
+        !std::equal(before.begin()+9,before.end(),after.begin()+9))
+        return "OLDER_HISTORY_CHANGED";
+    return "CONSISTENT_WITHIN_BLOCK";
+}
 struct InducementAssessment{
     std::string_view support="UNVERIFIED";
     std::vector<StatusRecord> states;
