@@ -47,4 +47,8 @@
     <string name="obd_scr_transition_active">Incitation observée : active dans les deux relevés</string>
     <string name="obd_scr_transition_inactive">Incitation observée : inactive dans les deux relevés</string>
     <string name="obd_scr_transition_unknown">Transition de l’incitation non vérifiée</string>
+    <string name="obd_mode08_trace_wire_documented">Format CAN historique documenté ; prise en charge par cet ECU non établie par ce seul fait.</string>
+    <string name="obd_mode08_trace_wire_unknown">Format exact des messages non vérifié.</string>
+    <string name="obd_mode08_trace_correlated">Requête et réponse corrélées dans cette capture.</string>
+    <string name="obd_mode08_trace_not_correlated">Attribution unique de la requête et de la réponse non établie.</string>
 </resources>
