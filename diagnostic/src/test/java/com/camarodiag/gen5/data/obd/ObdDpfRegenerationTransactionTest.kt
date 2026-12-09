@@ -12,7 +12,7 @@ class ObdDpfRegenerationTransactionTest {
             s,baseline,100,200,true,true,true,true,true)
 
     @Test fun oneShotWithPendingAckAndObservedTransitions() {
-        val t = ObdDpfRegenerationTransaction(scope,300)
+        val t = ObdDpfRegenerationTransaction(scope,300,500)
         val q = t.begin(preflight(),150)!!
         assertArrayEquals(byteArrayOf(8,2),q)
         assertTrue(t.attempted)
@@ -51,12 +51,12 @@ class ObdDpfRegenerationTransactionTest {
             p.copy(baseline=baseline.copy(speedKmh=null)),
             p.copy(baseline=baseline.copy(rpm=null))
         )) {
-            val t=ObdDpfRegenerationTransaction(scope,300)
+            val t=ObdDpfRegenerationTransaction(scope,300,500)
             assertNull(t.begin(invalid,150))
             assertFalse(t.attempted)
             assertEquals(ObdDpfRegenerationTransaction.Phase.NOT_TESTED,t.phase)
         }
-        assertNull(ObdDpfRegenerationTransaction(scope,150).begin(p,150))
+        assertNull(ObdDpfRegenerationTransaction(scope,150,500).begin(p,150))
     }
 
     @Test fun simulationRejectsInvalidAddressesAndEngineeringValues() {
@@ -72,7 +72,7 @@ class ObdDpfRegenerationTransactionTest {
             baseline.copy(speedKmh=-1),baseline.copy(speedKmh=256),
             baseline.copy(rpm=Double.NaN),baseline.copy(rpm=Double.POSITIVE_INFINITY),
             baseline.copy(rpm=-1.0),baseline.copy(rpm=16384.0))) {
-            val t=ObdDpfRegenerationTransaction(scope,300)
+            val t=ObdDpfRegenerationTransaction(scope,300,500)
             assertNull(t.begin(preflight().copy(baseline=b),150))
             assertFalse(t.attempted)
             val q=t.begin(preflight(),150)!!
@@ -90,17 +90,17 @@ class ObdDpfRegenerationTransactionTest {
             byteArrayOf(0x48,3) to ObdDpfRegenerationTransaction.Phase.UNCERTAIN,
             byteArrayOf(0x48,2,0) to ObdDpfRegenerationTransaction.Phase.UNCERTAIN
         )) {
-            val t=ObdDpfRegenerationTransaction(scope,300)
+            val t=ObdDpfRegenerationTransaction(scope,300,500)
             val q=t.begin(preflight(),150)!!
             t.observeReply(scope,q,response,160)
             assertEquals(expected,t.phase)
             assertNull(t.begin(preflight(),170))
         }
-        val foreign=ObdDpfRegenerationTransaction(scope,300)
+        val foreign=ObdDpfRegenerationTransaction(scope,300,500)
         val q=foreign.begin(preflight(),150)!!
         foreign.observeReply(scope.copy(responder="7E9"),q,byteArrayOf(0x48,2),160)
         assertEquals(ObdDpfRegenerationTransaction.Phase.UNCERTAIN,foreign.phase)
-        val late=ObdDpfRegenerationTransaction(scope,300)
+        val late=ObdDpfRegenerationTransaction(scope,300,500)
         val sent=late.begin(preflight(),150)!!
         late.observeReply(scope,sent,byteArrayOf(0x7f,8,0x78),160)
         late.observeReply(scope,sent,byteArrayOf(0x48,2),300)
@@ -110,7 +110,7 @@ class ObdDpfRegenerationTransactionTest {
 
     @Test fun legacyContractAndInterruptedReadbackStayDistinct() {
         val legacy=scope.copy(responder="10",legacy=true)
-        val t=ObdDpfRegenerationTransaction(legacy,300)
+        val t=ObdDpfRegenerationTransaction(legacy,300,500)
         val q=t.begin(preflight(legacy),150)!!
         assertArrayEquals(byteArrayOf(8,2,0,0,0,0,0),q)
         t.observeReply(legacy,q,byteArrayOf(0x48,2,0,0,0,0,0),160)
@@ -121,8 +121,34 @@ class ObdDpfRegenerationTransactionTest {
         assertNull(t.begin(preflight(legacy),170))
     }
 
+    @Test fun silentWindowsExpireWithoutRetryOrCompletion() {
+        for (pending in listOf(false,true)) {
+            val t=ObdDpfRegenerationTransaction(scope,300,500)
+            val q=t.begin(preflight(),150)!!
+            if(pending)t.observeReply(scope,q,byteArrayOf(0x7f,8,0x78),160)
+            t.advanceTime(300)
+            assertEquals(ObdDpfRegenerationTransaction.Phase.UNCERTAIN,t.phase)
+            assertEquals("RESPONSE_DEADLINE_EXPIRED",t.reason)
+            t.observeReply(scope,q,byteArrayOf(0x48,2),301)
+            assertFalse(t.retryAllowed)
+        }
+        for (tick in listOf(false,true)) {
+            val t=ObdDpfRegenerationTransaction(scope,300,500)
+            val q=t.begin(preflight(),150)!!
+            t.observeReply(scope,q,byteArrayOf(0x48,2),160)
+            if(tick)t.advanceTime(500)
+            else t.observeReadback(scope,baseline.copy(regeneration="IN_PROGRESS"),500)
+            assertEquals(ObdDpfRegenerationTransaction.Phase.ACKNOWLEDGED_READBACK_UNCERTAIN,t.phase)
+            assertFalse(t.completionVerified)
+        }
+        val t=ObdDpfRegenerationTransaction(scope,300,500)
+        t.begin(preflight(),150)
+        t.advanceTime(149)
+        assertEquals("CLOCK_REGRESSION",t.reason)
+    }
+
     @Test fun changedFuelOrSourceCannotEstablishReadback() {
-        val t=ObdDpfRegenerationTransaction(scope,300)
+        val t=ObdDpfRegenerationTransaction(scope,300,500)
         val q=t.begin(preflight(),150)!!
         t.observeReply(scope,q,byteArrayOf(0x48,2),160)
         t.observeReadback(scope,baseline.copy(fuelType=1,regeneration="IN_PROGRESS"),170)
