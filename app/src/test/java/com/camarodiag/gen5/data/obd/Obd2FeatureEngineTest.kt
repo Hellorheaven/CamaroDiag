@@ -580,6 +580,32 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanDoesNotRetryMode09AdapterFailure() = runBlocking {
+        for (error in listOf("CAN ERROR","BUS ERROR","BUFFER FULL","NO DATA\n7F0922")) {
+            val requests = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                requests += command
+                when(command) {
+                    "0100" -> "7E806410080000000"
+                    "0101" -> "7E80641010027E524"
+                    "0900" -> "7E806490005000000" // CVN and IPT
+                    "0906","0908" -> error
+                    "ATDPN" -> "6"
+                    "ATH0","ATH1","ATS0","ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            },physicalElmHeaders=true)
+            val report = engine.fullReadOnlyScan()
+            assertEquals(1,requests.count { it=="0906" })
+            assertEquals(1,requests.count { it=="0908" })
+            assertEquals(listOf(error),report.mode09IdentityEvidence.getValue(6).rawAttempts)
+            assertEquals(listOf(error),report.vehicleInfoReads.single { it.infoType==8 }.rawAttempts)
+            assertTrue(report.calibrationVerificationNumbers.isEmpty())
+            assertEquals(false,report.vehicleInfoReads.single { it.infoType==8 }.responseComplete)
+        }
+    }
+
+    @Test
     fun fullScanPreservesIdentityRefusalOrPendingWithoutRetry() = runBlocking {
         for (negative in listOf("7E8 7F 09 22", "7E8 03 7F 09 31", "7E8 4 03 7F 09 33", "7E8 03 7F 09 78")) {
             val physical = "$negative\n7EB0749060101020304"
@@ -2150,10 +2176,12 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
-    fun terminalVinRefusalIsNotRetriedAcrossHeaderModes() = runBlocking {
+    fun vinRefusalPendingAndAdapterFailuresAreNotRetriedAcrossHeaderModes() = runBlocking {
         for (physical in listOf(false, true)) {
             for (refusal in listOf("7F0922", "7F 09 31", "7E8 03 7F 09 33",
-                "0902\n7E8 7F0922", "7E8 03 7F 09 22\n7EB10244902013147")) {
+                "0902\n7E8 7F0922", "7E8 03 7F 09 22\n7EB10244902013147",
+                "7F0978", "7E8 03 7F 09 78", "CAN ERROR", "BUS ERROR", "BUFFER FULL",
+                "NO DATA\n7F0922")) {
                 var reads = 0
                 val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
                     if (command == "0902") { reads++; refusal } else "OK"

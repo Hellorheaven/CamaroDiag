@@ -1048,10 +1048,10 @@ class Obd2FeatureEngine(
     private fun classifyVinRead(response: String, requireCount: Boolean = false): VinRead {
         val raw = mode09WithoutEcho(response, 2)
         val physical = ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)
+        if (hasMode09NonRetryableResponse(raw, 2))
+            return VinRead(rejected = true, physical = physical)
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
             return VinRead(physical = physical)
-        val nonRetryableNegative = hasMode09NonRetryableNegative(raw, 2)
-        if (nonRetryableNegative) return VinRead(rejected = true, physical = physical)
         val messages = (if (physical)
             ObdNumberedIdentityFrames.parseAddressedPhysical(raw, strictConsole = true)?.map { it.bytes }
         else ObdNumberedIdentityFrames.parseAll(raw))
@@ -1267,7 +1267,7 @@ class Obd2FeatureEngine(
         val firstRaw = withHeaderlessRecords { ask(command, 3500L) }
         val firstPhysical = ObdNumberedIdentityFrames.hasPhysicalHeaders(firstRaw)
         val firstClean = mode09WithoutEcho(firstRaw, type)
-        val firstRefused = hasMode09NonRetryableNegative(firstRaw, type)
+        val firstRefused = hasMode09NonRetryableResponse(firstRaw, type)
         val anonymous = if (firstPhysical || firstRefused) emptyList() else decode(firstClean, ':' in firstClean)
         val anonymousCandidates=if(type==10&&!firstPhysical&&!firstRefused&&anonymous.isEmpty())nonstandardEcuNames(firstClean) else emptyList()
         // Preserve the first observation even if the physical retry throws.
@@ -1330,7 +1330,7 @@ class Obd2FeatureEngine(
         // Retry only once during a complete scan. Do not retry merely to
         // turn a documented nonstandard name into a standard one.
         if (retryIncomplete && physicalElmHeaders && !firstRefused &&
-            physical?.let { hasMode09NonRetryableNegative(it,type) } != true &&
+            physical?.let { hasMode09NonRetryableResponse(it,type) } != true &&
             (knownSources - attempt.addressed.keys - attempt.candidates.keys - conflicts).isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             val retry = ask(command,3500L)
@@ -1752,8 +1752,12 @@ class Obd2FeatureEngine(
             .joinToString("\n")
     }
 
-    private fun hasMode09NonRetryableNegative(response: String, type: Int): Boolean {
+    private fun hasMode09NonRetryableResponse(response: String, type: Int): Boolean {
         val clean = mode09WithoutEcho(response, type)
+        // Explicit NO DATA can be retried under the existing bounded
+        // policy. Adapter/bus failures and mixed NO DATA are not silence.
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(clean) &&
+            !isExplicitNoData("09%02X".format(Locale.ROOT,type),clean)) return true
         if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) &&
             ObdNumberedIdentityFrames.hasPhysicalNegative(clean, 9, includePending=true)) return true
         // Mixed anonymous/addressed envelopes cannot attribute the refusal,
@@ -1980,7 +1984,7 @@ class Obd2FeatureEngine(
                     records.isNotEmpty() && missing.isEmpty() && unexpected.isEmpty() && invalidKnownSources.isEmpty()
                     else if (legacy) null
                     else records.isNotEmpty() && anonymousMessages.size == records.size &&
-                        !hasMode09NonRetryableNegative(response,type) &&
+                        !hasMode09NonRetryableResponse(response,type) &&
                         (type !in ObdJ1979ExtendedVehicleInfo.canExtendedTypes ||
                         records.size == extended.size)
                 return ObdVehicleInfoRead(type, response, records, extended, addressedRecords,
@@ -1994,7 +1998,7 @@ class Obd2FeatureEngine(
                 type in ObdJ1979ExtendedVehicleInfo.canExtendedTypes &&
                 observation.expectedResponders.isNotEmpty() && observation.responseComplete != true &&
                 observation.unexpectedResponders.isEmpty() &&
-                !hasMode09NonRetryableNegative(observation.rawResponse,type) &&
+                !hasMode09NonRetryableResponse(observation.rawResponse,type) &&
                 observation.recordsByResponder.values.none { pdus ->
                     // A second acquisition can repair a truncated exchange,
                     // but must not erase a complete contradictory observation.
