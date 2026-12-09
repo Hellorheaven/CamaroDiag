@@ -66,10 +66,15 @@ class J1979CanCampaign {
        !link.matches(tx,rx,extended)||!link.active())return s;
     const uint32_t started=link.monotonicMs();
     s.end=End::Complete;
+    uint32_t lastElapsed=0;
     auto read=[&](const uint8_t* request,size_t size)->bool {
       if(s.end!=End::Complete)return false;
       const uint32_t elapsed=uint32_t(link.monotonicMs()-started);
+      // Unsigned elapsed handles one tick-counter wrap; a backwards clock
+      // within the bounded campaign must not grant a fresh exchange budget.
+      if(elapsed<lastElapsed){s.end=End::LinkFault;return false;}
       if(elapsed>=budgetMs){s.end=End::Budget;return false;}
+      lastElapsed=elapsed;
       const uint32_t remaining=budgetMs-elapsed;
       scratch.state=State::Fault;scratch.responseSize=0;scratch.elapsedMs=0;
       const uint32_t limit=remaining<1800u?remaining:1800u;
@@ -80,6 +85,7 @@ class J1979CanCampaign {
           (completed>=budgetMs||completed-elapsed>=limit||scratch.elapsedMs>=limit))){
         scratch.state=State::Fault;scratch.responseSize=0;
       }
+      if(completed>=elapsed)lastElapsed=completed;
       // Independently check the application result before using its bytes
       // as bitmap or identity evidence, even for an alternate transport.
       using R=J1979ReadEvidence::Result;
