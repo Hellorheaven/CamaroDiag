@@ -29,6 +29,28 @@ class ElmJ1979LegacyReadTest {
             "08000000000000" to row(0x10,"48000080000000"))
     }
 
+    @Test fun legacyMode08AvailabilityIsScopedToSelectedResponseHeader()=runBlocking {
+        val protocol=2
+        val data=fixture(protocol)
+        val command="08000000000000"
+        data[command]=listOf(
+            frame(protocol,0x10,listOf(0x48,0,0,0x60,0,0,0)),
+            frame(protocol,0x11,listOf(0x48,0,0,0,0,0,0))
+        ).joinToString("\n")
+        val report=ElmJ1979LegacyRead.run(LegacyReadTarget(protocol,0x10,vin),
+            exchange={request,_->data.getValue(request)},
+            protocolCheck={ "2" }, requireCurrent={})
+        assertEquals(mapOf(2 to "ADVERTISED",3 to "ADVERTISED"),report.mode08Availability)
+        val altered=report.copy(steps=report.steps.map { step ->
+            if(step.requestHex==command)step.copy(acceptedRecords=listOf("48000000000000"))
+            else step
+        })
+        assertEquals(mapOf(2 to "UNVERIFIED",3 to "UNVERIFIED"),altered.mode08Availability)
+        assertEquals(mapOf(2 to "UNVERIFIED",3 to "UNVERIFIED"),
+            report.copy(observedProtocol=null).mode08Availability)
+        assertTrue(report.notExecuted.contains("MODE_08_CONTROL"))
+    }
+
     private class PythonSerialFixture(val protocol:Int): ElmLegacyResponseFrames.SerialWire {
         val sent=mutableListOf<String>()
         var resetCount=0
