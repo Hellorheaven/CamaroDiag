@@ -250,7 +250,10 @@ internal static class ObdJ1979Mode08Definition
             true=>"ADVERTISED",false=>"NOT_ADVERTISED",null=>"UNVERIFIED"};
         var states=new List<ObdJ1979Status.StatusValue>();
         var measurements=new List<ObdJ1979MultiSignal.Signal>();
+        var scr=Read(1,0x88,13);
+        bool validScr=scr is not null&&AuditScrHistory(scr,scr,true,0)=="CONSISTENT_WITHIN_BLOCK";
         foreach(byte pid in new byte[]{0x85,0x88,0x94,0xC6,0xC8}){
+            if(pid==0x88&&!validScr)continue;
             if(ObdJ1979Status.Width(pid) is int sw&&Read(1,pid,sw) is { } sr&&
                 ObdJ1979Status.DecodeResponse([1,pid],sr) is { } decodedStates)
                 states.AddRange(decodedStates);
@@ -258,9 +261,7 @@ internal static class ObdJ1979Mode08Definition
                 ObdJ1979MultiSignal.DecodeResponse([1,pid],mr) is { } decodedSignals)
                 measurements.AddRange(decodedSignals);
         }
-        var scr=Read(1,0x88,13);
-        var history=scr is not null&&AuditScrHistory(scr,scr,true,0)=="CONSISTENT_WITHIN_BLOCK"
-            ?Convert.ToHexString(scr):null;
+        var history=validScr?Convert.ToHexString(scr!):null;
         return new(support,states.AsReadOnly(),measurements.AsReadOnly(),history);
     }
     // Input must be a correlated single-ECU payload. ACK never proves completion.
