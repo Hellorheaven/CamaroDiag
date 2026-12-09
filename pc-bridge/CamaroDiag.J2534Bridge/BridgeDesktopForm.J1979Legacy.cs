@@ -157,6 +157,16 @@ internal sealed partial class BridgeDesktopForm
                         inventory.Mode.ToString("X2")+(inventory.SensorMask is byte mask?"/"+mask.ToString("X2"):""),
                         inventory.AdvertisedIds.Count,state));
                 }
+                if(result.Inventory.Any(i=>i.Mode==8)){
+                    output.AppendLine(J1979RecipeText("Mode08Inventory"));
+                    foreach(var availability in result.Mode08Availability.OrderBy(x=>x.Key)){
+                        var label=J1979RecipeText(availability.Value switch{
+                            "ADVERTISED"=>"Mode08Provisional",
+                            "NOT_ADVERTISED"=>"Mode08Unsupported",
+                            _=>"Mode08Unknown"});
+                        output.AppendLine($"TID {availability.Key:X2}: {label}");
+                    }
+                }
                 foreach(var dtc in result.DtcModes)
                     output.AppendLine(string.Format(CultureInfo.CurrentUICulture,J1979RecipeText("ScanDtcMode"),
                         dtc.Mode.ToString("X2"),dtc.Codes is null?J1979RecipeText("Unavailable"):
