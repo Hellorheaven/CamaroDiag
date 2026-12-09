@@ -41,6 +41,10 @@ struct GmDpfServicePreflight {
         const auto number=[&](std::optional<double> value,auto valid){
             return !value||!std::isfinite(*value)?S::UNVERIFIED:flag(valid(*value));
         };
+        // Physically impossible EGT evidence is unverified, not below-limit evidence.
+        const auto exhaust_temperature=[&](std::optional<double> value){
+            return value&&*value<=-273.15?S::UNVERIFIED:number(value,[](double x){return x<400;});
+        };
         if(!e.applicability_confirmed)return {{{"profile_applicability",S::UNVERIFIED}}};
         std::optional<bool> dtcs;
         if(e.active_dtcs){
@@ -52,8 +56,8 @@ struct GmDpfServicePreflight {
             {"active_dtcs",flag(dtcs)},
             {"battery_voltage",number(e.battery_volts,[](double x){return x>10;})},
             {"engine_speed",number(e.rpm,[](double x){return x>=600&&x<=1250;})},
-            {"egt_sensor_1",number(e.egt1_c,[](double x){return x<400;})},
-            {"egt_sensor_2",number(e.egt2_c,[](double x){return x<400;})},
+            {"egt_sensor_1",exhaust_temperature(e.egt1_c)},
+            {"egt_sensor_2",exhaust_temperature(e.egt2_c)},
             {"coolant_sensor_1",number(e.ect1_c,[](double x){return x>=70&&x<=115;})},
             {"pedals_released",flag(e.pedals_released)},
             {"park_and_parking_brake",flag(e.parked_with_brake)},
