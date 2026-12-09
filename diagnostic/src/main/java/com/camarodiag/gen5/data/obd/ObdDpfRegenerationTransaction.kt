@@ -60,6 +60,7 @@ internal class ObdDpfRegenerationTransaction(
 
     private var baseline: ObdMode08Definition.DpfAssessment? = null
     private var lastTimeMs = -1L
+    private var lastEvidenceTimeMs = -1L
     private var request: ByteArray? = null
     private var activeObservation: ObdMode08Definition.DpfAssessment? = null
 
@@ -91,6 +92,7 @@ internal class ObdDpfRegenerationTransaction(
         baseline = b
         request = payload.copyOf()
         lastTimeMs = nowMs
+        lastEvidenceTimeMs = nowMs
         attempted = true
         phase = Phase.AWAITING_REPLY
         reason = null
@@ -107,6 +109,7 @@ internal class ObdDpfRegenerationTransaction(
             return
         }
         lastTimeMs = nowMs
+        lastEvidenceTimeMs = nowMs
         val reply = ObdMode08Definition.classifyExchange(originalRequest, scope.legacy, response)
         reason = reply.reason
         phase = when {
@@ -125,12 +128,13 @@ internal class ObdDpfRegenerationTransaction(
         nowMs: Long) {
         if (phase != Phase.ACKNOWLEDGED && phase != Phase.REGENERATION_OBSERVED) return
         val first = activeObservation ?: baseline ?: return
-        if (observedScope != scope || nowMs <= lastTimeMs || nowMs >= readbackDeadlineMs || !validOperatingEvidence(observation)) {
+        if (observedScope != scope || nowMs < lastTimeMs || nowMs <= lastEvidenceTimeMs || nowMs >= readbackDeadlineMs || !validOperatingEvidence(observation)) {
             interrupt("READBACK_CONTEXT_UNVERIFIED")
             return
         }
         val change = ObdMode08Definition.compareDpfState(first, observation)
         lastTimeMs = nowMs
+        lastEvidenceTimeMs = nowMs
         when (change) {
             "OBSERVED_INACTIVE_TO_ACTIVE" -> {
                 activeObservation = observation
