@@ -1675,4 +1675,5 @@
     <string name="obd_dpf_archive_failed">Comparison or export failed. Check the VIN, compatible CAN scope, complete raw evidence and source files.</string>
     <string name="obd_dpf_archive_export">Export comparison JSON</string>
     <string name="obd_dpf_archive_saved">Comparison exported.</string>
+    <string name="j1979_mode09_campaign_refused">InfoTypes refused by the ECU: %1$s</string>
 </resources>

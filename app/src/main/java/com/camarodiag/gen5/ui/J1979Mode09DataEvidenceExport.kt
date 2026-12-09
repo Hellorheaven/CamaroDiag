@@ -16,7 +16,9 @@ import org.json.JSONObject
 internal object J1979Mode09DataEvidenceExport {
     const val SCHEMA = "camarodiag-j1979-mode09-read-can-v1"
 
-    /** Export all implemented advertised types, never a partial successful subset. */
+    /** Export all implemented advertised types, including explicitly verified
+     * terminal refusals. Missing, timed-out or conflicting exchanges are not
+     * equivalent to a refusal and still invalidate the portable campaign. */
     internal fun encodeCampaign(
         report: J1979NetworkReport, ecu: J1979NetworkEcu, adapter: String
     ): JSONObject? {
@@ -30,26 +32,56 @@ internal object J1979Mode09DataEvidenceExport {
             val implemented = types.filter { it in catalogue }
             val unknown = types.filterNot { it in catalogue }
             val observations = JSONArray()
+            val observed = ArrayList<Int>()
+            val refused = ArrayList<Int>()
             for (type in implemented) {
-                val selected = encode(report, ecu, adapter, type) ?: return null
-                observations.put(JSONObject()
-                    .put("info_type", type)
-                    .put("request_hex", selected.get("request_hex"))
-                    .put("response_hex", selected.get("response_hex"))
-                    .put("values", selected.get("values")))
+                val selected = encode(report, ecu, adapter, type)
+                if (selected != null) {
+                    observed.add(type)
+                    observations.put(JSONObject()
+                        .put("info_type", type)
+                        .put("request_hex", selected.get("request_hex"))
+                        .put("response_hex", selected.get("response_hex"))
+                        .put("values", selected.get("values")))
+                } else {
+                    val request = "09%02X".format(java.util.Locale.ROOT, type)
+                    val rows = ecu.steps.filter { it.requestHex == request }
+                    // Do not export a mixture of successes, refusals or transport
+                    // failures as a single conclusive refusal. The network
+                    // campaign's final VIN check remains mandatory.
+                    if (rows.isEmpty() || rows.size > 16) return null
+                    val response = rows.map { it.responseHex }.distinct().singleOrNull() ?: return null
+                    val record = ObdJ1979Mode09Data.decodeRefusal(request, response) ?: return null
+                    if (record.responseHex != response || rows.any { row ->
+                            val application = row.application
+                            row.status != "NEGATIVE" || row.mode09Data != null ||
+                                application == null || application.status != "NEGATIVE" ||
+                                application.requestHex != request || application.responseHex != response ||
+                                application.negativeResponseCode() == null
+                        }) return null
+                    refused.add(type)
+                    observations.put(JSONObject().put("info_type", type)
+                        .put("request_hex", record.requestHex)
+                        .put("response_hex", record.responseHex)
+                        .put("values", JSONArray()))
+                }
             }
             val candidate = JSONObject(support.toString())
-                .put("schema", if(v2) J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V2
-                    else J1979Mode09CampaignPortableReview.SOURCE_SCHEMA)
-                .put("result", "OBSERVED_IMPLEMENTED_INFO_TYPES")
-                .put("observed_count", implemented.size)
+                .put("schema", when {
+                    refused.isNotEmpty() -> J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V3
+                    v2 -> J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V2
+                    else -> J1979Mode09CampaignPortableReview.SOURCE_SCHEMA
+                })
+                .put("result", if (refused.isNotEmpty()) "PARTIAL_INFO_TYPES" else "OBSERVED_IMPLEMENTED_INFO_TYPES")
+                .put("observed_count", observed.size)
                 .put("observations", observations)
                 .put("unimplemented_info_types", JSONArray(unknown))
             val reviewed = J1979Mode09CampaignPortableReview.review(
                 (candidate.toString() + "\n").toByteArray(Charsets.UTF_8))
             if (reviewed.requestCanId != replay.requestCanId ||
                 reviewed.responseCanId != replay.responseCanId ||
-                reviewed.observedInfoTypes != implemented ||
+                reviewed.observedInfoTypes != observed ||
+                reviewed.refusedInfoTypes != refused ||
                 reviewed.unimplementedInfoTypes != unknown) null else candidate
         } catch (_: IllegalArgumentException) {
             null

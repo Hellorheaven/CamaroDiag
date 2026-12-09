@@ -249,6 +249,10 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                 Text(stringResource(R.string.j1979_mode09_campaign_unknown,
                     review.unimplementedInfoTypes.joinToString(" ") { "%02X".format(Locale.ROOT,it) }),
                     fontSize=11.sp)
+            if(review.refusedInfoTypes.isNotEmpty())
+                Text(stringResource(R.string.j1979_mode09_campaign_refused,
+                    review.refusedInfoTypes.joinToString(" ") { "%02X".format(Locale.ROOT,it) }),
+                    fontSize=11.sp)
             Text(stringResource(R.string.j1979_mode09_review_scope),fontSize=11.sp)
             val type=campaignExtractType.toIntOrNull(16)
             val valid=campaignExtractType.length==2&&type!=null&&type in review.observedInfoTypes

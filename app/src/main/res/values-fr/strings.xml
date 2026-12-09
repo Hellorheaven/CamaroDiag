@@ -1678,4 +1678,5 @@
     <string name="obd_dpf_archive_failed">Échec de la comparaison ou de l’export. Vérifier le VIN, le contexte CAN, les preuves brutes complètes et les fichiers sources.</string>
     <string name="obd_dpf_archive_export">Exporter la comparaison JSON</string>
     <string name="obd_dpf_archive_saved">Comparaison exportée.</string>
+    <string name="j1979_mode09_campaign_refused">InfoTypes refusés par le calculateur : %1$s</string>
 </resources>

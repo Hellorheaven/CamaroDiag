@@ -1,5 +1,6 @@
 package com.camarodiag.gen5.ui
 
+import com.camarodiag.connectors.J1979CampaignSemantics
 import com.camarodiag.gen5.data.obd.J1979NetworkDiscovery
 import com.camarodiag.gen5.data.obd.J1979NetworkEcu
 import com.camarodiag.gen5.data.obd.J1979NetworkPlan
@@ -112,6 +113,34 @@ class J1979Mode09DataEvidenceExportTest {
         val missing = e.copy(steps=e.steps.filter { it.requestHex!="0904" })
         assertNull(J1979Mode09DataEvidenceExport.encodeCampaign(report(missing),missing,"ELM"))
         assertNull(J1979Mode09DataEvidenceExport.encodeCampaign(report(e).copy(completed=false),e,"ELM"))
+    }
+
+    @Test fun exportsTerminalRefusalWithoutTreatingItAsPositiveData() {
+        val original=ecu()
+        for (nrc in listOf("11","22","31","33")) {
+            val raw="7F09$nrc"
+            val negative=J1979NetworkStep("0904",raw,null,"NEGATIVE","NRC_$nrc",1,
+                requireNotNull(J1979CampaignSemantics.decodeObservation("0904",raw,"NEGATIVE")))
+            val partial=original.copy(steps=original.steps.map { if(it.requestHex=="0904")negative else it })
+            val source=requireNotNull(J1979Mode09DataEvidenceExport.encodeCampaign(report(partial),partial,"ELM"))
+            assertEquals(J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V3,source.getString("schema"))
+            val proof=J1979Mode09CampaignPortableReview.review(source.toString().toByteArray())
+            assertEquals(listOf(2),proof.observedInfoTypes)
+            assertEquals(listOf(4),proof.refusedInfoTypes)
+            assertEquals(listOf(33),proof.unimplementedInfoTypes)
+            assertNull(J1979Mode09DataEvidenceExport.encode(report(partial),partial,"ELM",4))
+            for (bad in listOf(negative.copy(application=null),
+                negative.copy(responseHex="7F0978"),
+                negative.copy(responseHex="7F0822"),
+                negative.copy(status="TIMEOUT"),
+                negative.copy(responseHex="7F0932"))) {
+                val e=partial.copy(steps=partial.steps.map { if(it.requestHex=="0904")bad else it })
+                assertNull(J1979Mode09DataEvidenceExport.encodeCampaign(report(e),e,"ELM"))
+            }
+            val mixed=partial.copy(steps=partial.steps.dropLast(1)+
+                original.steps.single { it.requestHex=="0904" }+partial.steps.last())
+            assertNull(J1979Mode09DataEvidenceExport.encodeCampaign(report(mixed),mixed,"ELM"))
+        }
     }
 
     @Test fun failedOrInconsistentRepeatCannotBeHiddenByOnePositiveRecord() {
