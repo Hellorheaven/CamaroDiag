@@ -277,12 +277,12 @@ object ObdMode08Definition {
                 it.all { value -> value in 0..255 } && it.take(prefix.size) == prefix }
         }
         val bitmap = if (legacy)
-            read(listOf(8,0,0,0,0,0,0),listOf(0x48,0,0),7)?.get(3)
-            else read(listOf(8,0),listOf(0x48,0),6)?.get(2)
-        val support = when {
-            bitmap == null -> "UNVERIFIED"
-            bitmap and 0x40 != 0 -> "ADVERTISED"
-            else -> "NOT_ADVERTISED"
+            read(listOf(8,0,0,0,0,0,0),listOf(0x48,0,0),7)
+            else read(listOf(8,0),listOf(0x48,0),6)
+        val support = when (bitmap?.let { bitmapSupport(2,0,legacy,it) }) {
+            true -> "ADVERTISED"
+            false -> "NOT_ADVERTISED"
+            null -> "UNVERIFIED"
         }
         val fuel = read(listOf(1,0x51),listOf(0x41,0x51),3)?.get(2)
         val aftertreatment = read(listOf(1,0x8B),listOf(0x41,0x8B),9)
@@ -357,12 +357,12 @@ object ObdMode08Definition {
         val bitmap=if (legacy) {
             val row=observations.filter { it.request==listOf(8,0,0,0,0,0,0) }.singleOrNull()
             row?.takeIf { it.accepted }?.response?.takeIf { it.size==7 &&
-                it.all { byte -> byte in 0..255 } && it.take(3)==listOf(0x48,0,0) }?.drop(3)
-        } else read(8,0,4)
-        val support=when {
-            bitmap==null -> "UNVERIFIED"
-            bitmap[0] and 0x20 != 0 -> "ADVERTISED"
-            else -> "NOT_ADVERTISED"
+                it.all { byte -> byte in 0..255 } && it.take(3)==listOf(0x48,0,0) }
+        } else read(8,0,4)?.let { listOf(0x48,0)+it }
+        val support=when (bitmap?.let { bitmapSupport(3,0,legacy,it) }) {
+            true -> "ADVERTISED"
+            false -> "NOT_ADVERTISED"
+            null -> "UNVERIFIED"
         }
         val states=inducementEvidencePids.flatMap { pid ->
             val width=ObdJ1979Status.width(pid) ?: return@flatMap emptyList()
