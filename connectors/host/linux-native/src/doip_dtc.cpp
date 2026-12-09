@@ -19,7 +19,10 @@ Array list(View reply,std::size_t start,unsigned available,std::optional<unsigne
         require(seen.insert(dtc).second&&!(status&~available)&&(!mask||(status&available&*mask)),"Uncorrelated or duplicate DTC status");
         Object row{{"dtc",str(hex_number(dtc,6))},{"status",num(status)}};
         if(flags)row.emplace("status_flags",dtc_status_flags(status,available));
-        out.push_back(V{std::move(row)});
+        // Construct the variant alternative in place; avoid moving a
+        // temporary recursive variant through vector::push_back.
+        out.emplace_back();
+        out.back().data.emplace<Object>(std::move(row));
     }
     return out;
 }

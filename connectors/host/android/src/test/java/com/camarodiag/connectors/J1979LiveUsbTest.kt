@@ -122,7 +122,7 @@ object J1979LiveUsbTest {
         rejects { J1979ScalarComparison.compare(listOf(raw,second),"1FA6P8TH0L5100000",0x7e0,0x7e8,false) }
         rejects { J1979ScalarComparison.compare(listOf(raw,second.copyOf(second.size-1)),VIN,0x7e0,0x7e8,false) }
         val unverified=J1979LiveNativeReplay.Result(decoded.profile,decoded.observationsReceived,true,false,false,false,
-            "OFFLINE_CL1",decoded.summary?.plus("final_identity_verified" to false),decoded.result,null,null)
+            "OFFLINE_CL1",decoded.summary.plus("final_identity_verified" to false),decoded.result,null,null)
         val partial=J1979LiveScalarProjection.project(unverified,VIN)
         check(!partial.identityRechecked&&!partial.numericProjectionComplete&&partial.samples.all { it.number==null })
         for (change in listOf(intArrayOf(3,25,6),intArrayOf(4,6,5),intArrayOf(5,8,20),

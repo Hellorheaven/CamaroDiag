@@ -353,9 +353,9 @@ internal static class ObdJ1979InterpretationSelfTests
         Check(clear.Positive && clear.Description.Contains("no scaling or ECU effect verified"),
             "Positive clear ACK never claims actual ECU operation succeeded.");
 
-        var raw = ObdJ1979Interpretation.Interpret(
+        var rpmInterpretation = ObdJ1979Interpretation.Interpret(
             [0x01, 0x0C], [0x41, 0x0C, 0x2E, 0xE0]);
-        Check(raw.Positive && raw.Description.Contains("engine-rpm=3000 rpm"),
+        Check(rpmInterpretation.Positive && rpmInterpretation.Description.Contains("engine-rpm=3000 rpm"),
             "Known SAE J1979 RPM signal is scaled from A/B bytes.");
         // PID 0x90 is now a defined three-byte categorical emissions status.
         // A one-byte fixture is malformed and must not be classified as raw.
@@ -782,8 +782,8 @@ internal static class ObdJ1979InterpretationSelfTests
             }
         }
         var boost=new byte[12];boost[0]=0x41;boost[1]=0x70;boost[2]=4;boost[11]=14;
-        var states=ObdJ1979Status.DecodeResponse([1,0x70],boost);
-        Check(states is {Count:1}&&states[0].State=="CLOSED_LOOP","boost mask isolates status A");
+        var boostStates=ObdJ1979Status.DecodeResponse([1,0x70],boost);
+        Check(boostStates is {Count:1}&&boostStates[0].State=="CLOSED_LOOP","boost mask isolates status A");
         Check(ObdJ1979Interpretation.Interpret([1,0x70],boost).Description.Contains("CLOSED_LOOP"),
             "console includes categorical fields");
         boost[11]=0xFE;

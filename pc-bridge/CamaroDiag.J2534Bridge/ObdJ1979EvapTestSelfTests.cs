@@ -180,8 +180,8 @@ internal static class ObdJ1979EvapTestSelfTests
         var lost = Run(transmit: () => { commands++; throw new TimeoutException(); });
         Assert(lost.Outcome == "UNCERTAIN" && lost.CommandAttempted && commands == 3 &&
             lost.Exchanges.Last().ResponseHex is null, "no retry on missing acknowledgement");
-        var invalid = Run(transmit: () => { commands++; return [0x48, 0x02]; });
-        Assert(invalid.Outcome == "UNCERTAIN" && commands == 4, "wrong TID not accepted");
+        var wrongTid = Run(transmit: () => { commands++; return [0x48, 0x02]; });
+        Assert(wrongTid.Outcome == "UNCERTAIN" && commands == 4, "wrong TID not accepted");
         foreach (var reply in new byte[][] { [0x48,1], [0x7F,8,0x22] })
         {
             bool current = true;
