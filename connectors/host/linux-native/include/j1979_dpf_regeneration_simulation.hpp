@@ -95,7 +95,7 @@ public:
     }
 private:
     static bool valid_evidence(const DpfAssessment& b){
-        return b.fuel_type&&*b.fuel_type>=1&&*b.fuel_type<=255&&b.speed_kmh&&*b.speed_kmh<=255&&
+        return b.fuel_type&&*b.fuel_type>=0x01&&*b.fuel_type<=0x17&&b.speed_kmh&&*b.speed_kmh<=255&&
             b.rpm&&std::isfinite(*b.rpm)&&*b.rpm>=0&&*b.rpm<=16383.75;
     }
     Scope scope_;

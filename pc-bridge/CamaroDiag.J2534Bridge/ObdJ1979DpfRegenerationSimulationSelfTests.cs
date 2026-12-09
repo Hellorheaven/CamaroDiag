@@ -146,6 +146,7 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
                 preflight with {ProfileConditionsMet=false},preflight with {CapturedAtMs=151},
                 preflight with {ValidUntilMs=150},preflight with {Baseline=baseline with {Rpm=double.NaN}},
                 preflight with {Baseline=baseline with {SpeedKmh=-1}},preflight with {Baseline=baseline with {FuelType=0}},
+                 preflight with {Baseline=baseline with {FuelType=0x18}},preflight with {Baseline=baseline with {FuelType=0xFF}},
                 preflight with {Baseline=baseline with {Support="UNVERIFIED"}},
                 preflight with {Baseline=baseline with {Regeneration="IN_PROGRESS"}}}){
                 Check(sim.Begin(bad,150) is null&&!sim.Attempted,"invalid preflight");

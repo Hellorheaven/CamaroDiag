@@ -269,7 +269,7 @@ int main(){
             baseline.regeneration="NOT_IN_PROGRESS";baseline.speed_kmh=0;baseline.rpm=1000;
             S::Preflight pre{scope,baseline,100,250,true,true,true,true,true};
             S sim(scope,300,500);
-            for(unsigned variant=0;variant<7;++variant){
+            for(unsigned variant=0;variant<9;++variant){
                 auto invalid=pre;
                 switch(variant){
                     case 0:invalid.consent=false;break;
@@ -279,6 +279,8 @@ int main(){
                     case 4:invalid.baseline.rpm=-1;break;
                     case 5:invalid.captured_at_ms=151;break;
                     case 6:invalid.valid_until_ms=150;break;
+                    case 7:invalid.baseline.fuel_type=0x18;break;
+                    case 8:invalid.baseline.fuel_type=0xff;break;
                 }
                 assert(!sim.begin(invalid,150)&&!sim.attempted());
             }
