@@ -29,3 +29,7 @@ correction-scope: fixed-size independent legacy scan fixture frame construction 
 
 qualification-revision: c30dc2f88c298f93701e82b194fa6a3e60253172
 correction-scope: include ARM32 Mode 08 aggregate initialization after the independent legacy scan fixture fix; run full acceptance on the exact new checkpoint revision
+
+retry-after-run: 48285564006
+qualification-revision: 5aed2c0e2827b141afa7c2877bfe3716339bea4f
+correction-scope: CF/1 link dependencies for host maintenance tests (8a1dcc9); GCC 14 ARM Mode 06 test parentheses (5aed2c0). ARM64 cancelled; rerun complete frozen-candidate acceptance.
