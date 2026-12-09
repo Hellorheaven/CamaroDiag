@@ -552,6 +552,32 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanPreservesTerminalIdentityRefusalWithoutRetry() = runBlocking {
+        for (negative in listOf("7E8 7F 09 22", "7E8 03 7F 09 31", "7E8 4 03 7F 09 33")) {
+            val physical = "$negative\n7EB0749060101020304"
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command) {
+                    "0100" -> "7E806410080000000\n7EB06410080000000"
+                    "0101" -> "7E80641010027E524\n7EB06410100040000"
+                    "0900" -> "7E806490004000000\n7EB06490004000000"
+                    "0906" -> if (++reads == 1) "NO DATA" else physical
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            },physicalElmHeaders=true)
+            val field = engine.fullReadOnlyScan().mode09IdentityEvidence.getValue(6)
+            assertEquals(2,reads)
+            assertEquals(listOf("NO DATA",physical),field.rawAttempts)
+            assertEquals(physical,field.physicalResponse)
+            assertEquals(mapOf("7EB" to listOf("01020304")),field.recordsByResponder)
+            assertEquals(setOf("7E8"),field.unresolvedResponders)
+            assertTrue(field.physicalAttributionIncomplete)
+        }
+    }
+
+    @Test
     fun fullScanRetriesTruncatedIdentityWithoutCombiningFragmentsAcrossAttempts() = runBlocking {
         val partial = "7E8100B490602112233\n7EB0749060101020304"
         val recovered = partial + "\n7E8214455667788"
