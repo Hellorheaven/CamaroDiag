@@ -166,6 +166,25 @@ internal sealed partial class BridgeDesktopForm
                             _=>"Mode08Unknown"});
                         output.AppendLine($"TID {availability.Key:X2}: {label}");
                     }
+                    var dpf=result.DpfAssessment;
+                    if(dpf.Support=="ADVERTISED"){
+                        output.AppendLine($"DPF / TID 02: {dpf.Support}; PID 8B: {dpf.Regeneration} / {dpf.RegenerationType}");
+                        output.AppendLine($"PID 51: {dpf.FuelType?.ToString("X2")??"—"}; "+
+                            $"PID 0D: {dpf.SpeedKmh?.ToString(CultureInfo.CurrentCulture)??"—"} km/h; "+
+                            $"PID 0C: {dpf.Rpm?.ToString(CultureInfo.CurrentCulture)??"—"} rpm");
+                        foreach(var signal in dpf.Measurements)
+                            output.AppendLine($"PID {signal.Pid:X2}: {signal.Name}={signal.Number.ToString("0.######",CultureInfo.CurrentCulture)} {signal.Unit}");
+                        output.AppendLine($"DPF: {dpf.Reason}; activation authorized: false");
+                    }
+                    var inducement=result.InducementAssessment;
+                    if(inducement.Support=="ADVERTISED"){
+                        output.AppendLine($"TID 03: {inducement.Support}; {inducement.Reason}");
+                        foreach(var state in inducement.States)
+                            output.AppendLine($"PID {state.Pid:X2}: {state.Name}={state.State}");
+                        foreach(var signal in inducement.Measurements)
+                            output.AppendLine($"PID {signal.Pid:X2}: {signal.Name}={signal.Number.ToString("0.######",CultureInfo.CurrentCulture)} {signal.Unit}");
+                        output.AppendLine("TID 03: activation authorized: false");
+                    }
                 }
                 foreach(var dtc in result.DtcModes)
                     output.AppendLine(string.Format(CultureInfo.CurrentUICulture,J1979RecipeText("ScanDtcMode"),
