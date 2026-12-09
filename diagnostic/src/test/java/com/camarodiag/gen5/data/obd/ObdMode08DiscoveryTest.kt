@@ -5,6 +5,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdMode08DiscoveryTest {
+    @Test fun bitmapValidationMatchesCanAndHistoricalLayouts() {
+        val def=ObdMode08Definition
+        for(legacy in listOf(false,true)){
+            fun page(base:Int,bitmap:List<Int>)=listOf(0x48,base)+(if(legacy)listOf(0) else emptyList())+bitmap
+            val first=page(0,listOf(0xE0,0,0,0))
+            for(tid in 1..31)assertEquals(tid<=3,def.bitmapSupport(tid,0,legacy,first))
+            assertNull(def.bitmapSupport(1,0,!legacy,first))
+            assertNull(def.bitmapSupport(1,0,legacy,first+0))
+            assertNull(def.bitmapSupport(1,0,legacy,first.dropLast(1)+256))
+            assertNull(def.bitmapSupport(1,0,legacy,first.dropLast(1)+(-1)))
+            assertEquals(true,def.bitmapSupport(255,0xE0,legacy,page(0xE0,listOf(0,0,0,2))))
+            assertNull(def.bitmapSupport(256,0xE0,legacy,page(0xE0,listOf(0,0,0,1))))
+            assertNull(def.bitmapSupport(225,0xE0,legacy,page(0xE0,listOf(0x80,0,0,1))))
+            assertNull(def.bitmapSupport(1,Int.MAX_VALUE,legacy,first))
+        }
+        assertNull(def.bitmapSupport(1,0,true,listOf(0x48,0,1,0x80,0,0,0)))
+    }
+
+    @Test fun forgedOutOfRangeAdvertisedIdsCannotBecomeInventoryEvents() = runBlocking {
+        val inventory=ObdMode08Discovery.discover(false){_,_->"7E8 4800E0000000"}
+        val forged=inventory.copy(supportedTestsByResponder=mapOf("7E8" to
+            setOf(1,2,3,256,257,Int.MAX_VALUE,-1)))
+        val rows=ObdMode08Definition.inventoryEvents(forged)
+        assertEquals(setOf(1,2,3),rows.map { it.tid }.toSet())
+        assertTrue(rows.none { it.executionAuthorized })
+    }
+
     @Test fun provisionalStatusAndCorrelatedNrcNeverAuthorizeOrRetry() {
         val def=ObdMode08Definition
         for(tid in 1..3){
