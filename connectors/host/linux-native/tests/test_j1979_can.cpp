@@ -197,7 +197,17 @@ int main(void) {
         assert(audit(change(3,0x20))=="CURRENT_HISTORY_BITS_LOST");
         assert(audit(change(4,0x42))=="OLDER_HISTORY_CHANGED");
         assert(audit(change(12,21))=="OLDER_HISTORY_CHANGED");
-        assert(audit(rotated,10002)=="ROTATION_UNVERIFIED");
+        assert(audit(rotated,30002)=="ROTATION_UNVERIFIED");
+        std::array<uint8_t,15> twice{0x41,0x88,0,0x50,0x23,0,0,0,0,0,70,0,12,0,20};
+        std::array<uint8_t,15> thrice{0x41,0x88,0,0x60,0x35,0,0,0,0,0,80,0,70,0,12};
+        assert(audit(twice,10002)=="CONSISTENT_RETAINED_HISTORY");
+        assert(audit(thrice,20002)=="CONSISTENT_RETAINED_HISTORY");
+        twice[4]=0x22;
+        assert(audit(twice,10002)=="CURRENT_HISTORY_BITS_LOST");
+        twice[4]=0x23;twice[14]=21;
+        assert(audit(twice,10002)=="OLDER_HISTORY_CHANGED");
+        thrice[14]=13;
+        assert(audit(thrice,20002)=="ACTIVE_COUNTER_MISMATCH");
         assert(audit(rotated,2,false)=="CONTEXT_UNVERIFIED");
         auto next=change(6,1);next[8]=1;
         assert(audit(next,3)=="CONSISTENT_SINGLE_ROTATION");
