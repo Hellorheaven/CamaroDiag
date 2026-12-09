@@ -450,8 +450,31 @@ internal static class ObdJ1979LegacyScanSelfTests
                         Convert.ToHexString((byte[])[0x48,0x6B,packetSource,..data]), data, (uint)i)).ToArray());
             }
             ObdJ1979LegacyScan.Result Run() => ObdJ1979LegacyScan.Run(source, Exchange,
-                () => { if (cancel) throw new OperationCanceledException(); }, TimeSpan.FromSeconds(10));
+                () => { if (cancel) throw new OperationCanceledException(); }, TimeSpan.FromSeconds(10),driverVariant:vpw);
             var complete = Run();
+            Check(complete.Mode08Availability.Values.All(x=>x=="NOT_ADVERTISED"),
+                "Driver Mode 08 inventory independently verified");
+            var control=complete.Steps.Single(s=>s.RequestHex=="08000000000000");
+            var advertisedPacket=control.Responses.Single() with {
+                PayloadHex="480000E0000000",RawHex="486B10480000E0000000"};
+            var validControl=control with {Responses=[advertisedPacket]};
+            ObdJ1979LegacyScan.Result WithControl(ObdJ1979LegacyScan.Step replacement)=>
+                complete with {Steps=complete.Steps.Select(s=>s==control?replacement:s).ToArray()};
+            Check(WithControl(validControl).Mode08Availability.Values.All(x=>x=="ADVERTISED"),
+                "Driver selected frame and payload corroborate supported tests");
+            foreach(var bad in new[]{
+                validControl with {TxHex="686AF108020000000000"},
+                validControl with {Responses=[advertisedPacket with {RawHex="486B11480000E0000000"}]},
+                validControl with {Responses=[advertisedPacket with {RawHex="486B1048000080000000"}]},
+                validControl with {Responses=[advertisedPacket with {RawHex="416B10480000E0000000"}]},
+                validControl with {Responses=[advertisedPacket,advertisedPacket]}}){
+                var invalid=WithControl(bad);
+                Check(invalid.Mode08Availability.Values.All(x=>x=="UNVERIFIED")&&
+                    invalid.DpfAssessment.Support=="UNVERIFIED","Invalid driver transcript rejected");
+            }
+            Check((complete with {DriverVariant=null}).Mode08Availability.Values.All(x=>x=="UNVERIFIED"),
+                "Missing driver profile cannot validate archived headers");
+
             Check(complete.TransportObserved && complete.Completed && complete.ObservedVin == vin, "complete selected ECU recipe");
             Check(sent.ToHashSet().SetEquals(replies.Keys) && sent.Distinct().Count() == sent.Count, "only advertised reads");
             Check(complete.Steps.Single(x => x.RequestHex == "03").Detail == "P0123", "legacy DTC without count");
