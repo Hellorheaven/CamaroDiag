@@ -84,6 +84,17 @@ object ObdJ1979ExtendedVehicleInfo {
             !responseHex.matches(Regex("[0-9A-F]+"))) return null
         return can(type,responseHex.chunked(2).map { it.toInt(16) })
     }
+    /** Current diagnostic projection, separate from the frozen historical
+     * CJ/1 export. The caller must bind the response to its source. */
+    fun trySelectedRaw(requestHex:String,responseHex:String?,status:String):Result? {
+        tryRaw(requestHex,responseHex,status)?.let { return it }
+        if(status!="RAW" || requestHex !in setOf("0910","0911","0912") ||
+            responseHex==null || !responseHex.matches(Regex("[0-9A-F]{6,28}")) ||
+            responseHex.length%2!=0)return null
+        val record=ObdJ1979Mode09Data.decodeLive(requestHex,responseHex)?:return null
+        return can(record.infoType,record.responseHex.chunked(2).map { it.toInt(16) })
+    }
+
     fun legacy(type: Int, count: Int, rows: List<List<Int>>): Result? {
         if (count !in 1..10 || rows.size != count ||
             rows.withIndex().any { (index,row) ->
