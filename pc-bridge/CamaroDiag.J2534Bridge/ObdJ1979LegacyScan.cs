@@ -44,6 +44,28 @@ internal static class ObdJ1979LegacyScan
         public bool PhysicalVehicleVerified=>false;
         public string ResponderAttribution=>"SELECTED_RESPONSE_HEADER";
         public IReadOnlyList<byte> AdvertisedControlTests=>Inventory.FirstOrDefault(x=>x.Mode==8)?.AdvertisedIds??[];
+        // One selected response header only. Never infer physical addressing
+        // or permission to send a control from a functional legacy scan.
+        internal IReadOnlyDictionary<int,string> Mode08Availability
+        {
+            get {
+                var observations=new List<ObdJ1979Mode08Definition.DpfObservation>();
+                if(TransportObserved&&(ExpectedProtocol is null||ExpectedProtocol==ObservedProtocol)){
+                    foreach(var step in Steps.Where(s=>s.RequestHex=="08000000000000")){
+                        byte[]? response=null;
+                        if(step.SingleSelected(SelectedResponseSource) is string raw){
+                            try{response=Convert.FromHexString(raw);}catch(FormatException){}
+                        }
+                        observations.Add(new([8,0,0,0,0,0,0],response,
+                            step.Status=="PASSED"&&response is not null));
+                    }
+                }
+                return new Dictionary<int,string>{
+                    [2]=ObdJ1979Mode08Definition.AssessDpf(observations,true).Support,
+                    [3]=ObdJ1979Mode08Definition.AssessInducement(observations,true).Support
+                };
+            }
+        }
         public bool Cancelled=>StopReason=="CANCELLED";
         public string VinMatch => DeclaredVin is null ? "NOT_REQUESTED" :
             ObservedVin is null ? "UNVERIFIED" : ObservedVin==DeclaredVin ? "MATCH" : "MISMATCH";
