@@ -31,4 +31,33 @@ class ObdGmDpfServicePreflightTest {
             assertFalse(result.activationAuthorized)
         }
     }
+
+    @Test fun completionRequiresOneIncrementAndMatchingOrderedScope(){
+        val d=ObdGmDpfServicePreflight
+        val before=ObdGmDpfServicePreflight.CompletionSample("1G1FA1RXXR0123456","ECU-A","CAL-A",100,5)
+        val after=before.copy(capturedAtMs=200,completedRegenerations=6)
+        val complete=ObdGmDpfServicePreflight.CompletionEvidence(before,after,true,true,true)
+        val result=d.assessCompletion(complete)
+        assertEquals("INCREASED_BY_ONE",result.counterState)
+        assertTrue(result.documentaryChecksSatisfied)
+        assertFalse(result.physicalCompletionVerified)
+        assertFalse(result.mode08BindingVerified)
+        for((sample,expected) in listOf(
+            after.copy(completedRegenerations=5) to "UNCHANGED",
+            after.copy(completedRegenerations=4) to "COUNTER_DECREASED",
+            after.copy(completedRegenerations=7) to "UNEXPECTED_INCREMENT",
+            after.copy(completedRegenerations=null) to "UNVERIFIED",
+            after.copy(calibrationId="CAL-B") to "SCOPE_MISMATCH",
+            after.copy(ecuIdentity="ECU-B") to "SCOPE_MISMATCH",
+            after.copy(vin="2G1FA1RXXR0123456") to "SCOPE_MISMATCH",
+            after.copy(capturedAtMs=100) to "ORDER_UNVERIFIED"
+        )){
+            val checked=d.assessCompletion(complete.copy(after=sample))
+            assertEquals(expected,checked.counterState)
+            assertFalse(checked.documentaryChecksSatisfied)
+        }
+        assertFalse(d.assessCompletion(complete.copy(p2002VerificationPassed=null)).documentaryChecksSatisfied)
+        assertFalse(d.assessCompletion(complete.copy(procedureCompleted=false)).documentaryChecksSatisfied)
+        assertFalse(d.assessCompletion(complete.copy(postServiceFluidLevelsVerified=false)).documentaryChecksSatisfied)
+    }
 }
