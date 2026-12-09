@@ -16,7 +16,7 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             var scope=new S.Scope("1G1FA1RXXR0123456",legacy?"10":"7E8",legacy);
             var baseline=new D.DpfAssessment("ADVERTISED",4,"NOT_IN_PROGRESS","ACTIVE",0,1000,[]);
             var preflight=new S.Preflight(scope,baseline,100,250,true,true,true,true,true);
-            var sim=new S(scope,300);
+            var sim=new S(scope,300,500);
             foreach(var bad in new[]{preflight with {Consent=false},preflight with {IntentPersisted=false},
                 preflight with {BaselinePersisted=false},preflight with {StopProcedureKnown=false},
                 preflight with {ProfileConditionsMet=false},preflight with {CapturedAtMs=151},
@@ -41,7 +41,7 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             Check(sim.State==S.Phase.ReturnToInactiveObserved&&!sim.CompletionVerified&&
                 !sim.PhysicalExecutionAuthorized&&!sim.RetryAllowed,"observation not proof");
             foreach(var variant in new[]{0,1,2,3,4,5}){
-                var fail=new S(scope,300);
+                var fail=new S(scope,300,500);
                 var tx=fail.Begin(preflight,150)!;
                 switch(variant){
                     case 0:fail.ObserveReply(scope,tx,[0x7f,8,0x22],160);break;
@@ -54,7 +54,30 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
                 Check(fail.State==(variant==0?S.Phase.Refused:S.Phase.Uncertain)&&
                     fail.Begin(preflight,170) is null&&!fail.RetryAllowed,"terminal failure");
             }
-            var wrong=new S(scope,300);var req=wrong.Begin(preflight,150)!;
+            foreach(var pending in new[]{false,true}){
+                var silent=new S(scope,300,500);
+                var tx=silent.Begin(preflight,150)!;
+                if(pending)silent.ObserveReply(scope,tx,[0x7f,8,0x78],160);
+                silent.AdvanceTime(300);
+                Check(silent.State==S.Phase.Uncertain&&silent.Reason=="RESPONSE_DEADLINE_EXPIRED"&&!silent.RetryAllowed,"silent response window");
+                silent.ObserveReply(scope,tx,ack,301);
+                Check(silent.State==S.Phase.Uncertain,"late ACK ignored");
+            }
+            var bounded=new S(scope,300,500);var bq=bounded.Begin(preflight,150)!;
+            bounded.ObserveReply(scope,bq,ack,160);
+            bounded.AdvanceTime(310);
+            bounded.ObserveReadback(scope,baseline with {Regeneration="IN_PROGRESS"},310);
+            Check(bounded.State==S.Phase.RegenerationObserved,"clock tick is not an observation");
+            bounded.AdvanceTime(500);
+            Check(bounded.State==S.Phase.AcknowledgedReadbackUncertain&&bounded.Reason=="READBACK_DEADLINE_EXPIRED","silent readback window");
+            var lateRead=new S(scope,300,500);var lq=lateRead.Begin(preflight,150)!;
+            lateRead.ObserveReply(scope,lq,ack,160);
+            lateRead.ObserveReadback(scope,baseline,500);
+            Check(lateRead.State==S.Phase.AcknowledgedReadbackUncertain,"late readback");
+            var clock=new S(scope,300,500);clock.Begin(preflight,150);
+            clock.AdvanceTime(149);
+            Check(clock.Reason=="CLOCK_REGRESSION"&&clock.State==S.Phase.Uncertain,"clock regression");
+            var wrong=new S(scope,300,500);var req=wrong.Begin(preflight,150)!;
             wrong.ObserveReply(scope,req,ack,160);
             wrong.ObserveReadback(scope,baseline with {Rpm=double.PositiveInfinity},170);
             Check(wrong.State==S.Phase.AcknowledgedReadbackUncertain,"invalid readback");
