@@ -83,16 +83,17 @@ std::optional<Candidate> select_connector_image(const json::Value& catalogue){
         if(!tag.starts_with(prefix)||tag.size()!=prefix.size()+10)continue;
         const auto& commit=release.at("target_commitish").string();
         if(commit.size()!=40||!lower_hex(commit)||tag.substr(prefix.size())!=commit.substr(0,10))continue;
+        for(const auto name:{connector_binary_name,legacy_connector_binary_name})
         for(const auto& asset:release.at("assets").array()){
-            if(asset.at("name").string()!=connector_binary_name)continue;
-            const auto url=std::string(base)+tag+"/"+std::string(connector_binary_name);
+            if(asset.at("name").string()!=name)continue;
+            const auto url=std::string(base)+tag+"/"+std::string(name);
             if(asset.at("browser_download_url").string()!=url)continue;
             const auto size=asset.at("size").unsigned_integer();
             const auto* digest=asset.find("digest");
             if(size<24||size>16ull*1024*1024||!digest||digest->null())continue;
             const auto& value=digest->string();
             if(!value.starts_with("sha256:")||!hex_sha(std::string_view(value).substr(7)))continue;
-            return Candidate{{0,1,0},tag,std::string(connector_binary_name),url,value.substr(7),size};
+            return Candidate{{0,1,0},tag,std::string(name),url,value.substr(7),size};
         }
     }
     return {};
