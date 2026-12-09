@@ -382,6 +382,36 @@ std::string scan_report(const Scan& s){
         const auto controls=control_availability(s);
         o<<",\"mode08_availability\":{\"2\":";quote(o,controls.dpf);
         o<<",\"3\":";quote(o,controls.inducement);o<<'}';
+        const auto evidence=selected_control_evidence(s);
+        const auto dpf=cd::j1979::mode08::assess_dpf(evidence,true);
+        const auto inducement=cd::j1979::mode08::assess_inducement(evidence,true);
+        auto number=[&](const auto& value){if(value)o<<*value;else o<<"null";};
+        auto measurements=[&](const auto& rows){
+            array(o,rows,[&](const auto& row){
+                o<<"{\"pid\":"<<row.pid<<",\"name\":";quote(o,row.signal.name);
+                o<<",\"unit\":";quote(o,row.signal.unit);
+                o<<",\"raw_encoded\":"<<row.signal.raw<<",\"number\":";number(row.signal.number);o<<'}';
+            });
+        };
+        o<<",\"dpf_assessment\":{\"support\":";quote(o,dpf.support);
+        o<<",\"fuel_type\":";number(dpf.fuel_type);
+        o<<",\"regeneration\":";quote(o,dpf.regeneration);
+        o<<",\"regeneration_type\":";quote(o,dpf.regeneration_type);
+        o<<",\"speed_kmh\":";number(dpf.speed_kmh);
+        o<<",\"rpm\":";number(dpf.rpm);
+        o<<",\"activation_authorized\":false,\"reason\":";quote(o,dpf.reason());
+        o<<",\"measurements\":";measurements(dpf.measurements);o<<'}';
+        o<<",\"inducement_assessment\":{\"support\":";quote(o,inducement.support);
+        o<<",\"activation_authorized\":false,\"reason\":";quote(o,inducement.reason());
+        o<<",\"states\":[";
+        bool first=true;
+        for(const auto& record:inducement.states)for(const auto& state:record.states){
+            if(!first)o<<',';
+            first=false;
+            o<<"{\"pid\":"<<record.pid<<",\"name\":";quote(o,state.name);
+            o<<",\"raw_encoded\":"<<state.raw<<",\"state\":";quote(o,state.state);o<<'}';
+        }
+        o<<"],\"measurements\":";measurements(inducement.measurements);o<<'}';
     }
     // Read-only Modes 03/07/0A remain distinct; anonymous records cannot be
     // merged into a selected ECU's DTC list.
