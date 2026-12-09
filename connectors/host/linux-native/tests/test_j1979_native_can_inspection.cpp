@@ -352,7 +352,17 @@ int main(){
         assert(scr.scr_history_pdu_hex=="418881000000000000000000000000");
         const std::uint8_t bad_count[15]{0x41,0x88,0x81,0,0,0,1};
         const DpfObservation bad_count_rows[]={{q,p,true},{sq,bad_count,true}};
-        assert(!cd::j1979::mode08::assess_inducement(bad_count_rows).scr_history_pdu_hex);
+        const auto invalid_count=cd::j1979::mode08::assess_inducement(bad_count_rows);
+        assert(!invalid_count.scr_history_pdu_hex&&invalid_count.states.empty()&&
+            invalid_count.measurements.empty()&&invalid_count.support=="ADVERTISED");
+        for(unsigned index:{7u,9u,11u,13u}){
+            std::uint8_t excessive[15]{0x41,0x88,0x81};
+            excessive[index]=0x27;excessive[index+1]=0x11;
+            const DpfObservation excessive_rows[]={{q,p,true},{sq,excessive,true},{rq,rp,true}};
+            const auto checked_history=cd::j1979::mode08::assess_inducement(excessive_rows);
+            assert(!checked_history.scr_history_pdu_hex&&checked_history.states.empty()&&
+                checked_history.measurements.size()==1&&checked_history.measurements[0].pid==0x85);
+        }
         const DpfObservation rejected_scr_rows[]={{q,p,true},{sq,sp,false}};
         assert(!cd::j1979::mode08::assess_inducement(rejected_scr_rows).scr_history_pdu_hex);
         const DpfObservation duplicate_scr[]={{q,p,true},{sq,sp,true},{sq,sp,true}};
