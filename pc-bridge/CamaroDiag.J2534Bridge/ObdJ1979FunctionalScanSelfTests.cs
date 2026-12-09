@@ -162,7 +162,9 @@ internal static class ObdJ1979FunctionalScanSelfTests
                     "0120"=>[0x41,0x20,0,0,0,1],
                     "0140"=>[0x41,0x40,0,0,0x80,1],
                     "0160"=>[0x41,0x60,0,0,0,1],
-                    "0180"=>[0x41,0x80,0,0x20,(byte)(inducement?0x10:0),0],
+                    "0180"=>[0x41,0x80,(byte)(inducement?0x09:0),0x20,(byte)(inducement?0x10:0),0],
+                    "0185"=>[0x41,0x85,0x04,0,0,0,0,0xFF,0,0,0,0],
+                    "0188"=>[0x41,0x88,0x81,0,0,0,0,0,0,0,0,0,0,0,0],
                     "0194"=>[0x41,0x94,1,1,0,0,0,0,0,0,0,0,0,0],
                     "0151"=>[0x41,0x51,fuel],
                     "018B"=>[0x41,0x8B,3,(byte)(active?3:2),0,0,0,0,0],
@@ -181,8 +183,13 @@ internal static class ObdJ1979FunctionalScanSelfTests
         Assert(iScan.Completed&&iScan.InducementAssessment.Support=="ADVERTISED"&&
             iScan.InducementAssessment.States.Any(s=>s.Name=="nox-warning"&&s.State=="ACTIVE"),
             "Advertised PID 94 decoded through the selected acquisition");
+        Assert(iScan.InducementAssessment.States.Any(s=>s.Name=="scr-inducement-active"&&s.State=="ACTIVE"),
+            "Full 15-byte PID 88 response retained");
+        Assert(iScan.InducementAssessment.Measurements.Any(s=>s.Name=="reagent-level"&&s.Number==100),
+            "Advertised PID 85 reagent level retained");
         var iDuplicate=iScan with {Steps=iScan.Steps.Append(iScan.Steps.Single(s=>s.RequestHex=="0180")).ToArray()};
-        Assert(iDuplicate.InducementAssessment.States.Count==0,"Ambiguous page cannot advertise PID 94");
+        Assert(iDuplicate.InducementAssessment.States.Count==0&&iDuplicate.InducementAssessment.Measurements.Count==0,
+            "Ambiguous page cannot advertise PID 85, 88 or 94");
         var dpfInactive=DpfScan(false);
         var dpfActive=DpfScan(true);
         Assert(dpfInactive.IdentityRechecked&&dpfActive.IdentityRechecked,"DPF comparison final VIN checked");
