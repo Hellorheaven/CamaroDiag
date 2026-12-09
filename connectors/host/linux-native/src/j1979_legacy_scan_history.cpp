@@ -392,7 +392,8 @@ std::string archived_scan_report(const HistoricalScan& s,std::string_view digest
     // Keep the historical ordering of the independently checked summaries.
     constexpr std::string_view order[]{"dtc_modes","inventory","measurements","multi_signal_records","status_records",
         "readiness","advertised_control_tests","freeze_trigger","freeze_frame_trigger","freeze_triggers",
-        "legacy_monitor_results","operating_context","contextual_measurements","identification","monitor_records"};
+        "legacy_monitor_results","operating_context","contextual_measurements","identification","monitor_records",
+        "mode08_availability","dpf_assessment","inducement_assessment"};
     for(auto k:order)if(std::find(s.checked_summary_fields.begin(),s.checked_summary_fields.end(),k)!=s.checked_summary_fields.end())
         checked.push_back(text(k));
     root["steps"]=V{std::move(steps)};root["other_response_sources"]=V{std::move(other)};
