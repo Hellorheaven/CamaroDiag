@@ -332,6 +332,12 @@ std::string scan_report(const Scan& s){
         }
     }
     o<<']';
+    // Optional current native view; no action is authorized by the bitmap.
+    if(!anonymous){
+        const auto controls=control_availability(s);
+        o<<",\"mode08_availability\":{\"2\":";quote(o,controls.dpf);
+        o<<",\"3\":";quote(o,controls.inducement);o<<'}';
+    }
     // Read-only Modes 03/07/0A remain distinct; anonymous records cannot be
     // merged into a selected ECU's DTC list.
     dtc_summary(o,s);
