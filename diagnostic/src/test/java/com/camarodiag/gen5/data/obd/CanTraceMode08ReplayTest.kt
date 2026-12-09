@@ -55,6 +55,29 @@ class CanTraceMode08ReplayTest {
         }
     }
 
+    @Test fun unresolvedInventoryOrEvapCannotSupplyTid02OrTid03Nrc(){
+        for(previous in listOf("00","01","20")) {
+            for(target in listOf("02","03")) {
+                val row=analyze(
+                    "0.100 1 7E0 Tx d 8 02 08 $previous 00 00 00 00 00",
+                    "0.200 1 7E0 Tx d 8 02 08 $target 00 00 00 00 00",
+                    "0.300 1 7E8 Rx d 8 03 7F 08 11 00 00 00 00"
+                ).mode08Observations.single()
+                assertFalse(row.correlated)
+                assertNull(row.event.nrc)
+                assertEquals("UNCORRELATED_RESPONSE",row.event.reason)
+            }
+        }
+        val completed=analyze(
+            "0.100 1 7E0 Tx d 8 02 08 00 00 00 00 00 00",
+            "0.200 1 7E8 Rx d 8 06 48 00 60 00 00 00 00",
+            "0.300 1 7E0 Tx d 8 02 08 03 00 00 00 00 00",
+            "0.400 1 7E8 Rx d 8 03 7F 08 22 00 00 00 00"
+        ).mode08Observations.single()
+        assertTrue(completed.correlated)
+        assertEquals(0x22,completed.event.nrc)
+    }
+
     @Test fun ambiguousAndForeignRepliesCannotAssignNrcToTid(){
         val report=analyze(
             "0.100 1 7E0 Tx d 8 02 08 02 00 00 00 00 00",
