@@ -25,8 +25,12 @@ struct Owner final:U::Owner{
     if(detachOnStart)present=false;
     return startOk;
   }
-  bool stopAndVerifyQuiescent()override{++stops;started=false;stable=false;if(detachOnStop)present=false;
-    if(recoveryOnStop)recovery=true;return stopped;}
+  bool stopAndVerifyQuiescent()override{
+    ++stops;started=false;stable=false;
+    if(detachOnStop)present=false;
+    if(recoveryOnStop)recovery=true;
+    return stopped;
+  }
 };
 struct Bus final:Link{
   explicit Bus(Owner& o):owner(o){}

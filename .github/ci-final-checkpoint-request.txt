@@ -37,3 +37,7 @@ correction-scope: CF/1 link dependencies for host maintenance tests (8a1dcc9); G
 retry-after-run: 48294261067
 qualification-revision: d6afe735de083ecfd9449ebca1796d1a52e129d1
 correction-scope: fixed-size Mode 02 legacy scan test response allocation for GCC 15; both previous ARM packaging jobs cancelled after CLI build, no completed package qualification. Repeat full frozen-source Debug acceptance, no release.
+
+retry-after-run: 48316160513
+qualification-revision: 1fc4a7587b6d9ea229bba8ada5f5456b61fc4868
+correction-scope: both Debian ARM packages passed; native Linux bridge tests passed; fix reproducible GCC -Werror=misleading-indentation in USB campaign test without changing behavior. Full exact-SHA Debug acceptance only; normative gaps remain open, no release.
