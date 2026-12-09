@@ -24,6 +24,9 @@ internal static class ObdGmDpfServicePreflight
         true=>State.SATISFIED,false=>State.NOT_SATISFIED,_=>State.UNVERIFIED};
     private static State Number(double? value,Func<double,bool> valid)=>
         value is double d&&double.IsFinite(d)?Flag(valid(d)):State.UNVERIFIED;
+    // Physically impossible EGT evidence cannot satisfy an upper-bound check.
+    private static State ExhaustTemperature(double? value)=>
+        value is double d && d<=-273.15 ? State.UNVERIFIED : Number(value,x=>x<400);
     internal static Assessment Assess(Evidence e)
     {
         if(!e.ApplicabilityConfirmed)return new(new Dictionary<string,State>{
@@ -33,8 +36,8 @@ internal static class ObdGmDpfServicePreflight
             ["active_dtcs"]=Flag(e.ActiveDtcs is null?null:e.ActiveDtcs.Count>0&&e.ActiveDtcs.All(x=>x is "P2463" or "P244B")),
             ["battery_voltage"]=Number(e.BatteryVolts,x=>x>10),
             ["engine_speed"]=Number(e.Rpm,x=>x is >=600 and <=1250),
-            ["egt_sensor_1"]=Number(e.Egt1C,x=>x<400),
-            ["egt_sensor_2"]=Number(e.Egt2C,x=>x<400),
+            ["egt_sensor_1"]=ExhaustTemperature(e.Egt1C),
+            ["egt_sensor_2"]=ExhaustTemperature(e.Egt2C),
             ["coolant_sensor_1"]=Number(e.Ect1C,x=>x is >=70 and <=115),
             ["pedals_released"]=Flag(e.PedalsReleased),
             ["park_and_parking_brake"]=Flag(e.ParkedWithBrake),
