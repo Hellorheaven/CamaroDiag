@@ -198,7 +198,7 @@ internal static class ObdJ1979Mode08Definition
         return "CONSISTENT_WITHIN_BLOCK";
     }
     // Conditional review only: context and distance are declared, not authenticated.
-    internal sealed record ScrHistoryReview(string Outcome,int DeclaredDistanceKm)
+    internal sealed record ScrHistoryReview(string Outcome,int DeclaredDistanceKm,string InducementTransition)
     {
         public bool ConditionalOnly=>true;
         public bool ContextVerified=>false;
@@ -212,7 +212,13 @@ internal static class ObdJ1979Mode08Definition
                 throw new FormatException("Expected 15-byte uppercase application PDU");
             return Convert.FromHexString(hex);
         }
-        return new(AuditScrHistory(Bytes(before),Bytes(after),true,distanceKm),distanceKm);
+        var first=Bytes(before);var second=Bytes(after);
+        var outcome=AuditScrHistory(first,second,true,distanceKm);
+        bool a=(first[2]&0x80)!=0,b=(second[2]&0x80)!=0;
+        var transition=outcome=="INVALID_HISTORY_RECORD"?"UNVERIFIED":
+            a?(b?"OBSERVED_STILL_ACTIVE":"OBSERVED_ACTIVE_TO_INACTIVE"):
+                (b?"OBSERVED_INACTIVE_TO_ACTIVE":"OBSERVED_STILL_INACTIVE");
+        return new(outcome,distanceKm,transition);
     }
     internal static bool IsInducementEvidencePid(byte pid)=>pid is 0x85 or 0x88 or 0x94 or 0xC6 or 0xC8;
     internal sealed record InducementAssessment(string Support,
