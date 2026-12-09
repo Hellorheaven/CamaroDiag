@@ -85,6 +85,14 @@ internal fun ObdScrHistoryReviewDialog(onClose:()->Unit) {
                     }
                     Text(stringResource(label))
                     SelectionContainer { Text(review.outcome,color=TextMuted) }
+                    val transition=when(review.inducementTransition){
+                        "OBSERVED_ACTIVE_TO_INACTIVE"->R.string.obd_scr_transition_deactivated
+                        "OBSERVED_INACTIVE_TO_ACTIVE"->R.string.obd_scr_transition_activated
+                        "OBSERVED_STILL_ACTIVE"->R.string.obd_scr_transition_active
+                        "OBSERVED_STILL_INACTIVE"->R.string.obd_scr_transition_inactive
+                        else->R.string.obd_scr_transition_unknown
+                    }
+                    Text(stringResource(transition))
                     Text(stringResource(R.string.obd_scr_history_declared_distance,review.declaredDistanceKm))
                     Text(stringResource(R.string.obd_scr_history_scope),color=CamaroAmber)
                 }
