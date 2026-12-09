@@ -16,7 +16,7 @@ struct Fake {
     unsigned count{};
     bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{},alternate_vin{};
     unsigned dtc{};
-    bool close_fault{},classic_info{},dpf{},dpf_active{},inducement{};
+    bool close_fault{},classic_info{},dpf{},dpf_active{},inducement{},particulate{};
     std::uint8_t fuel_type{4};
     unsigned mode06_case{}; // 1: repeated identical, 2: contradictory, 3: truncated
     bool additional_info{},blank_calid{};
@@ -46,7 +46,11 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
             case 0x20:out={0x41,0x20,0,0,0,1};break;
             case 0x40:out={0x41,0x40,0,0,0x80,1};break;
             case 0x60:out={0x41,0x60,0,0,0x00,0x51};break;
-            case 0x80:out={0x41,0x80,0,0x20,static_cast<std::uint8_t>(f.inducement?0x10:0),0};break;
+            case 0x80:out={0x41,0x80,static_cast<std::uint8_t>(f.particulate?4:0),0x20,static_cast<std::uint8_t>(f.inducement?0x10:0),static_cast<std::uint8_t>(f.particulate?1:0)};break;
+            case 0x86:out={0x41,0x86,3,0,80,0,160};break;
+            case 0xa0:out={0x41,0xa0,0,0,0,1};break;
+            case 0xc0:out={0x41,0xc0,4,0,0,0};break;
+            case 0xc6:out={0x41,0xc6,0x0e,0,0,5,0,6,0,7};break;
             case 0x94:out={0x41,0x94,1,1,0,0,0,0,0,0,0,0,0,0};break;
             case 0x0c:out={0x41,0x0c,0x0c,0x80};break;
             case 0x0d:out={0x41,0x0d,0};break;
@@ -171,6 +175,20 @@ int main(){
         const auto rejected=cd::j1979::mode08::assess_inducement(dup);
         assert(rejected.support=="UNVERIFIED"&&rejected.states.empty());
     }
+    Fake particles{};particles.dpf=true;particles.particulate=true;
+    const auto particle_report=history::inspect_native_plan(cd::json::parse_report(fixture(particles)),pair,vin);
+    assert(particle_report.completed&&!particle_report.dpf.activation_authorized());
+    const auto particle_json=cd::json::parse_report(history::native_dpf_report(particle_report));
+    const auto& particle_values=particle_json.at("measurements").array();
+    assert(particle_values.size()==10);
+    const auto has_particle=[&](std::string_view name,unsigned number){
+        return std::any_of(particle_values.begin(),particle_values.end(),[&](const auto& value){
+            return value.at("name").string()==name&&value.at("number").unsigned_integer()==number;
+        });
+    };
+    assert(has_particle("pm-mass-concentration-bank-2-sensor-1",2));
+    assert(has_particle("dpf-removal-blocked-engine-hours",5));
+    assert(has_particle("particulate-control-monitoring-fault-engine-hours",7));
     Fake diesel{};diesel.dpf=true;
     const auto diesel_raw=fixture(diesel);
     const auto diesel_result=history::inspect_native_plan(cd::json::parse_report(diesel_raw),pair,vin);
