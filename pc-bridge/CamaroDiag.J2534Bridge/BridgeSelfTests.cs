@@ -39,9 +39,9 @@ internal static class BridgeSelfTests
         string firmwareCommit=new string('a',40), firmwareTag="connector-prototype-v0.1.0-"+new string('a',10);
         string firmwareName=BridgeUpdateManager.ConnectorBinaryName;
         string firmwareUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{firmwareTag}/{firmwareName}";
-        BridgeUpdateManager.ConnectorImage? SelectFirmware(string name,string sha,string url,string? digest,bool prerelease=true){
+        BridgeUpdateManager.ConnectorImage? SelectFirmware(string name,string sha,string url,string? digest,bool prerelease=true,string? releaseTag=null){
             using var json=JsonDocument.Parse(JsonSerializer.Serialize(new[]{new{
-                draft=false,prerelease,tag_name=firmwareTag,target_commitish=sha,
+                draft=false,prerelease,tag_name=releaseTag??firmwareTag,target_commitish=sha,
                 assets=new[]{new{name,browser_download_url=url,size=2000,digest}}
             }}));
             return BridgeUpdateManager.SelectConnectorImage(json.RootElement);
@@ -52,6 +52,9 @@ internal static class BridgeSelfTests
         var oldFirmwareUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{firmwareTag}/{oldFirmwareName}";
         Assert(SelectFirmware(oldFirmwareName,firmwareCommit,oldFirmwareUrl,"sha256:"+new string('b',64))?.Url==oldFirmwareUrl,"Historical firmware remains compatible");
         Assert(SelectFirmware(firmwareName,firmwareCommit,oldFirmwareUrl,"sha256:"+new string('b',64)) is null,"Historical URL cannot substitute branded asset");
+        var unifiedUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/v2.1.0/{firmwareName}";
+        Assert(SelectFirmware(firmwareName,firmwareCommit,unifiedUrl,"sha256:"+new string('b',64),false,"v2.1.0")?.Url==unifiedUrl,"Unified release firmware selected");
+        Assert(SelectFirmware(firmwareName,firmwareCommit,unifiedUrl,"sha256:"+new string('b',64),true,"v2.1.0") is null,"Draft-channel mismatch rejected");
         Assert(SelectFirmware(firmwareName,firmwareCommit,firmwareUrl,null) is null,"Missing firmware digest rejected");
         Assert(SelectFirmware(firmwareName,new string('c',40),firmwareUrl,"sha256:"+new string('b',64)) is null,"Mismatched firmware commit rejected");
         Assert(SelectFirmware(firmwareName,firmwareCommit,"https://example.com/firmware.bin","sha256:"+new string('b',64)) is null,"Foreign firmware URL rejected");

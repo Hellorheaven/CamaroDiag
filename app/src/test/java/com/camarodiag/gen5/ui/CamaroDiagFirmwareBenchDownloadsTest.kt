@@ -71,6 +71,21 @@ class CamaroDiagFirmwareBenchDownloadsTest {
             oldUrl, bytes.size.toLong(), "sha256:$digest"))
     }
 
+    @Test fun unifiedReleaseAcceptsOnlyOfficialBinary() {
+        val unified = "v2.1.0"
+        val binary = CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE
+        val official = "https://github.com/Hellorheaven/CamaroDiag/releases/download/$unified/$binary"
+        assertNotNull(CamaroDiagFirmwareBenchPolicy.select(
+            unified, sourceSha, false, false, binary, official, 2000, "sha256:$digest"))
+        assertNull(CamaroDiagFirmwareBenchPolicy.select(
+            unified, sourceSha, true, false, binary, official, 2000, "sha256:$digest"))
+        assertNull(CamaroDiagFirmwareBenchPolicy.select(
+            unified, sourceSha, false, true, binary, official, 2000, "sha256:$digest"))
+        assertNull(CamaroDiagFirmwareBenchPolicy.select(
+            unified, sourceSha, false, false, name,
+            "https://github.com/Hellorheaven/CamaroDiag/releases/download/$unified/$name", 2000, "sha256:$digest"))
+    }
+
     @Test fun copyAcceptsOnlyExactContentSizeAndDigest() {
         val out = ByteArrayOutputStream()
         assertEquals(bytes.size.toLong(),

@@ -27,6 +27,10 @@ int main(){
     };
     const auto selected=select_connector_image(firmware(std::string(connector_binary_name),tag,commit));
     assert(selected&&selected->sha256==digest&&selected->size==2000);
+    const auto unified=select_connector_image(firmware(std::string(connector_binary_name),"v2.1.0",commit,false));
+    assert(unified&&unified->version==parse_version("2.1.0")&&unified->sha256==digest);
+    assert(!select_connector_image(firmware(std::string(legacy_connector_binary_name),"v2.1.0",commit,false)));
+    assert(!select_connector_image(firmware(std::string(connector_binary_name),"v2.1.0",commit,true)));
     const auto legacy=select_connector_image(firmware(std::string(legacy_connector_binary_name),tag,commit));
     assert(legacy&&legacy->sha256==digest&&legacy->size==2000);
     auto both=release(tag,asset(std::string(legacy_connector_binary_name),tag)+","+asset(std::string(connector_binary_name),tag),true);

@@ -226,12 +226,15 @@ internal static class BridgeUpdateManager
     internal static ConnectorImage? SelectConnectorImage(JsonElement releases)
     {
         foreach(var release in releases.EnumerateArray()){
-            if(release.GetProperty("draft").GetBoolean()||!release.GetProperty("prerelease").GetBoolean())continue;
+            if(release.GetProperty("draft").GetBoolean())continue;
+            bool prerelease=release.GetProperty("prerelease").GetBoolean();
             var tag=release.GetProperty("tag_name").GetString()??"";
             var commit=release.GetProperty("target_commitish").GetString()??"";
-            if(!Regex.IsMatch(tag,@"\Aconnector-prototype-v0\.1\.0-[a-f0-9]{10}\z")||
-                !Regex.IsMatch(commit,@"\A[a-f0-9]{40}\z")||!tag.EndsWith(commit[..10],StringComparison.Ordinal))continue;
-            foreach(var name in new[]{ConnectorBinaryName,LegacyConnectorBinaryName})
+            if(!Regex.IsMatch(commit,@"\A[a-f0-9]{40}\z"))continue;
+            bool historical=prerelease&&Regex.IsMatch(tag,@"\Aconnector-prototype-v0\.1\.0-[a-f0-9]{10}\z")&&tag.EndsWith(commit[..10],StringComparison.Ordinal);
+            bool unified=!prerelease&&Regex.IsMatch(tag,@"\Av(?:[2-9]|[1-9][0-9]+)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\z");
+            if(!historical&&!unified)continue;
+            foreach(var name in historical?new[]{ConnectorBinaryName,LegacyConnectorBinaryName}:new[]{ConnectorBinaryName})
             foreach(var asset in release.GetProperty("assets").EnumerateArray()){
                 if(asset.GetProperty("name").GetString()!=name)continue;
                 var url=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{tag}/{name}";

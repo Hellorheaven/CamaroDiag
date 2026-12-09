@@ -1,5 +1,19 @@
 #include <Arduino.h>
 
+// The USB discovery protocol version is independent of the product release.
+// Keep old host discovery compatible while embedding the actual built release.
+#if __has_include("cd_release_version.generated.h")
+#include "cd_release_version.generated.h"
+#endif
+#ifndef CD_RELEASE_VERSION
+#define CD_RELEASE_VERSION "development"
+#endif
+static const char releaseIdentity[] = "CamaroDiag release " CD_RELEASE_VERSION;
+static inline void retainReleaseIdentity() {
+    // Keep the entire version string in the linked image even with section GC.
+    asm volatile("" : : "r"(releaseIdentity) : "memory");
+}
+
 #if defined(CD_INTEGRITY_USB_UPDATE)
 #include "firmware_update_native_runtime.h"
 #include "firmware_integrity_usb_runtime.h"
@@ -44,7 +58,7 @@ static cd::FrameReceiver receiver;
 static cd::DiscoverySession session;
 static uint8_t reply[256]{};
 
-void setup() { Serial.begin(115200); }
+void setup() { retainReleaseIdentity(); Serial.begin(115200); }
 
 void loop() {
   using R=cd::FrameReceiver::Result;
@@ -85,7 +99,7 @@ static void respond(DiscoveryParser::Result result) {
   }
 }
 
-void setup() { Serial.begin(115200); }
+void setup() { retainReleaseIdentity(); Serial.begin(115200); }
 
 void loop() {
   parser.expire(millis());

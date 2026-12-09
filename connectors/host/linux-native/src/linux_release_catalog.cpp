@@ -78,12 +78,21 @@ std::optional<Candidate> select_connector_image(const json::Value& catalogue){
         return std::all_of(s.begin(),s.end(),[](char ch){return (ch>='0'&&ch<='9')||(ch>='a'&&ch<='f');});
     };
     for(const auto& release:releases){
-        if(release.at("draft").boolean()||!release.at("prerelease").boolean())continue;
+        if(release.at("draft").boolean())continue;
+        const bool prerelease=release.at("prerelease").boolean();
         const auto& tag=release.at("tag_name").string();
-        if(!tag.starts_with(prefix)||tag.size()!=prefix.size()+10)continue;
         const auto& commit=release.at("target_commitish").string();
-        if(commit.size()!=40||!lower_hex(commit)||tag.substr(prefix.size())!=commit.substr(0,10))continue;
-        for(const auto name:{connector_binary_name,legacy_connector_binary_name})
+        if(commit.size()!=40||!lower_hex(commit))continue;
+        const bool historical=prerelease&&tag.starts_with(prefix)&&tag.size()==prefix.size()+10&&tag.substr(prefix.size())==commit.substr(0,10);
+        Version version{0,1,0};
+        if(!historical){
+            if(prerelease||tag.empty()||tag.front()!='v')continue;
+            try{version=parse_version(std::string_view(tag).substr(1));}
+            catch(const std::invalid_argument&){continue;}
+            if(version[0]<2)continue;
+        }
+        for(const auto name:{connector_binary_name,legacy_connector_binary_name}){
+        if(!historical&&name!=connector_binary_name)continue;
         for(const auto& asset:release.at("assets").array()){
             if(asset.at("name").string()!=name)continue;
             const auto url=std::string(base)+tag+"/"+std::string(name);
@@ -93,7 +102,8 @@ std::optional<Candidate> select_connector_image(const json::Value& catalogue){
             if(size<24||size>16ull*1024*1024||!digest||digest->null())continue;
             const auto& value=digest->string();
             if(!value.starts_with("sha256:")||!hex_sha(std::string_view(value).substr(7)))continue;
-            return Candidate{{0,1,0},tag,std::string(name),url,value.substr(7),size};
+            return Candidate{version,tag,std::string(name),url,value.substr(7),size};
+        }
         }
     }
     return {};
