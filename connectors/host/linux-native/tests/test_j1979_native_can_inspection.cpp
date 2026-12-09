@@ -135,6 +135,20 @@ int main(){
     {
         const std::uint8_t q[]{8,0},p[]{0x48,0,0x20,0,0,0},lq[]{1,0xc8},lp[]{0x41,0xc8,0x24};
         using cd::j1979::mode08::DpfObservation;
+        const std::uint8_t legacy_q[]{8,0,0,0,0,0,0},legacy_p[]{0x48,0,0,0x20,0,0,0};
+        const std::uint8_t invalid_p[]{0x48,0,1,0x20,0,0,0}, absent_p[]{0x48,0,0,0,0,0,0};
+        const DpfObservation legacy_rows[]={{legacy_q,legacy_p,true}};
+        const DpfObservation duplicate_legacy[]={{legacy_q,legacy_p,true},{legacy_q,legacy_p,true}};
+        const DpfObservation invalid_legacy[]={{legacy_q,invalid_p,true}};
+        const DpfObservation absent_legacy[]={{legacy_q,absent_p,true}};
+        const DpfObservation rejected_legacy[]={{legacy_q,legacy_p,false}};
+        const auto legacy=cd::j1979::mode08::assess_inducement(legacy_rows,true);
+        assert(legacy.support=="ADVERTISED"&&!legacy.activation_authorized());
+        assert(cd::j1979::mode08::assess_inducement(legacy_rows).support=="UNVERIFIED");
+        assert(cd::j1979::mode08::assess_inducement(duplicate_legacy,true).support=="UNVERIFIED");
+        assert(cd::j1979::mode08::assess_inducement(invalid_legacy,true).support=="UNVERIFIED");
+        assert(cd::j1979::mode08::assess_inducement(absent_legacy,true).support=="NOT_ADVERTISED");
+        assert(cd::j1979::mode08::assess_inducement(rejected_legacy,true).support=="UNVERIFIED");
         const DpfObservation valid[]={{q,p,true},{lq,lp,true}};
         const auto evidence=cd::j1979::mode08::assess_inducement(valid);
         assert(evidence.support=="ADVERTISED"&&evidence.states.size()==1&&evidence.states[0].states.size()==3);
