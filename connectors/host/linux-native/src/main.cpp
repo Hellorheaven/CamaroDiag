@@ -6390,9 +6390,11 @@ static int scr_history_review_cli(int argc,char** argv){
     const auto review=cd::j1979::mode08::review_scr_history_hex(argv[2],argv[3],distance);
     if(!review)return error("Expected two 15-byte uppercase application PDUs");
     printf("{\"schema\":\"camarodiag-j1979-scr-history-review-v1\",\"outcome\":\"%.*s\","
-        "\"declared_distance_km\":%d,\"conditional_only\":true,\"context_verified\":false,"
+        "\"inducement_transition\":\"%.*s\",\"declared_distance_km\":%d,"
+        "\"conditional_only\":true,\"context_verified\":false,"
         "\"reinitialization_verified\":false}\n",static_cast<int>(review->outcome.size()),
-        review->outcome.data(),review->declared_distance_km);
+        review->outcome.data(),static_cast<int>(review->inducement_transition.size()),
+        review->inducement_transition.data(),review->declared_distance_km);
     return 0;
 }
 int main(int argc, char **argv) {
