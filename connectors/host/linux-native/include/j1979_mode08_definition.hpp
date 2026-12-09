@@ -179,7 +179,20 @@ inline std::string_view audit_scr_history(std::span<const std::uint8_t> before,
     };
     if(!valid(before)||!valid(after))return "INVALID_HISTORY_RECORD";
     const auto expected=std::int64_t(word(before,7))+*distance_km;
-    if(expected>=20000)return "ROTATION_UNVERIFIED";
+    if(expected>=40000)return "ROTATION_UNVERIFIED";
+    if(expected>=20000){
+        const int rotations=static_cast<int>(expected/10000);
+        if(word(after,7)!=expected%10000)return "DISTANCE_COUNTER_MISMATCH";
+        const auto completed=word(after,7+2*rotations)-word(before,5);
+        if(completed<0||completed>10000-word(before,7))return "ACTIVE_COUNTER_MISMATCH";
+        const auto cause=[](Bytes p,int block){return (p[3+block/2]>>(4*(block%2)))&0x0f;};
+        if((cause(before,0)&~cause(after,rotations))!=0)return "CURRENT_HISTORY_BITS_LOST";
+        for(int block=1;block<=3-rotations;++block)
+            if(cause(before,block)!=cause(after,block+rotations)||
+                word(before,7+2*block)!=word(after,7+2*(block+rotations)))
+                return "OLDER_HISTORY_CHANGED";
+        return "CONSISTENT_RETAINED_HISTORY";
+    }
     if(expected>=10000){
         if(word(after,7)!=expected-10000)return "DISTANCE_COUNTER_MISMATCH";
         const auto completed=word(after,9)-word(before,5);
