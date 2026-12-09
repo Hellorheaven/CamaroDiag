@@ -72,7 +72,8 @@ object ObdMode08Definition {
         // admitted record and cannot establish support or absence.
         fun verifiedPage(page:ObdMode08Page?,source:String):List<Int>? {
             page ?: return null
-            if(page.command!="08%02X".format(Locale.ROOT,page.base) ||
+            if(page.base !in 0..0xE0 || page.base%32!=0 ||
+                page.command!="08%02X".format(Locale.ROOT,page.base) ||
                 SafeObdRequestPolicy.hasDiagnosticAdapterFailure(page.rawResponse))return null
             val admitted=page.recordsByResponder[source] ?: return null
             val clean=withoutEcho(page.rawResponse,page.command)
@@ -102,7 +103,7 @@ object ObdMode08Definition {
                 for(tid in 1..3)rows+=event(tid,source,pdu?.let { it[2] and (0x80 shr (tid-1))!=0 },first)
             }
             for((source,tids) in inventory.supportedTestsByResponder.toSortedMap()){
-                for(tid in tids.sorted().filter { it>3&&it%32!=0 }){
+                for(tid in tids.sorted().filter { it in 4..255&&it%32!=0 }){
                     val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
                     val pdu=verifiedChain((tid/32)*32,source)
                     val bit=tid%32-1
