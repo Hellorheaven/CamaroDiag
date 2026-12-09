@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <set>
@@ -62,5 +63,55 @@ struct GmDpfServicePreflight {
             {"fluid_levels",flag(e.fluid_levels_verified)}
         }};
     }
+    struct CompletionSample {
+        std::string vin,ecu_identity,calibration_id;
+        std::int64_t captured_at_ms=0;
+        std::optional<std::int64_t> completed_regenerations;
+        bool valid()const {
+            constexpr std::string_view alphabet="ABCDEFGHJKLMNPRSTUVWXYZ0123456789";
+            return vin.size()==17&&vin.find_first_not_of(alphabet)==std::string::npos&&
+                ecu_identity.find_first_not_of(" \t\r\n\f\v")!=std::string::npos&&
+                calibration_id.find_first_not_of(" \t\r\n\f\v")!=std::string::npos&&
+                captured_at_ms>=0&&completed_regenerations&&*completed_regenerations>=0;
+        }
+    };
+    struct CompletionEvidence {
+        std::optional<CompletionSample> before,after;
+        std::optional<bool> procedure_completed,p2002_verification_passed,post_service_fluid_levels_verified;
+    };
+    struct CompletionAssessment {
+        std::string_view counter_state;
+        std::map<std::string_view,State> checks;
+        bool documentary_checks_satisfied()const {
+            if(counter_state!="INCREASED_BY_ONE"||checks.size()!=3)return false;
+            for(const auto& [key,value]:checks)if(value!=State::SATISFIED)return false;
+            return true;
+        }
+        constexpr bool physical_completion_verified()const{return false;}
+        constexpr bool mode08_binding_verified()const{return false;}
+    };
+    static CompletionAssessment assess_completion(const CompletionEvidence& e){
+        using S=State;
+        const auto flag=[](std::optional<bool> value){
+            return !value?S::UNVERIFIED:*value?S::SATISFIED:S::NOT_SATISFIED;
+        };
+        std::string_view counter="UNVERIFIED";
+        if(e.before&&e.after&&e.before->valid()&&e.after->valid()){
+            const auto& a=*e.before;const auto& b=*e.after;
+            if(a.vin!=b.vin||a.ecu_identity!=b.ecu_identity||a.calibration_id!=b.calibration_id)
+                counter="SCOPE_MISMATCH";
+            else if(b.captured_at_ms<=a.captured_at_ms)counter="ORDER_UNVERIFIED";
+            else if(*b.completed_regenerations<*a.completed_regenerations)counter="COUNTER_DECREASED";
+            else if(*b.completed_regenerations==*a.completed_regenerations)counter="UNCHANGED";
+            else if(*b.completed_regenerations-*a.completed_regenerations==1)counter="INCREASED_BY_ONE";
+            else counter="UNEXPECTED_INCREMENT";
+        }
+        return {counter,{
+            {"procedure_completed",flag(e.procedure_completed)},
+            {"p2002_verification",flag(e.p2002_verification_passed)},
+            {"post_service_fluid_levels",flag(e.post_service_fluid_levels_verified)}
+        }};
+    }
+
 };
 }
