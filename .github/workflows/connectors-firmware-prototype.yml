@@ -1,16 +1,14 @@
-name: CamaroDiagConnectors ESP32-S3 prototype bench firmware
+name: CamaroDiag Connecteur — firmware de développement
 
-# Isolated prototype distribution; never an Android release or vehicle firmware.
+# Isolated prototype distribution; explicit publication only.
 on:
-  push:
-    branches: [chore/unified-ci]
-    paths:
-      - '.github/workflows/connectors-firmware-prototype.yml'
-      - 'connectors/firmware/esp32s3/**'
-      - 'connectors/docs/user/flasher-prototype-esp32s3.md'
-      - 'connectors/host/linux-native/tools/validate_esp32_bootstrap.cpp'
-      - 'connectors/host/linux-native/include/esp32_first_install_policy.hpp'
   workflow_dispatch:
+    inputs:
+      publish_bench:
+        description: "Publier le firmware de banc (hors véhicule)"
+        type: boolean
+        default: false
+        required: true
 
 permissions:
   contents: read
@@ -118,7 +116,7 @@ jobs:
     # A publication permission failure must not obscure the compilation and
     # retained GitHub Actions artifact. Do not substitute another storage service.
     needs: build-bench-firmware
-    if: github.event_name == 'push' && github.ref == 'refs/heads/chore/unified-ci'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_bench == true
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -136,29 +134,26 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS.txt && sha256sum -c BUNDLE-SHA256.txt && for hash in *.bin.sha256; do sha256sum -c "$hash"; done)
           (cd bootstrap && sha256sum -c FIRST-INSTALL-SHA256.txt)
       - name: Publish clearly labeled prototype pre-release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/chore/unified-ci'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_bench == true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="connector-prototype-v0.1.0-${GITHUB_SHA:0:10}"
+          mkdir -p public
+          cp dist/CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin public/CamaroDiag-Connecteur-firmware.bin
+          (cd public && sha256sum CamaroDiag-Connecteur-firmware.bin > CamaroDiag-Connecteur-firmware.bin.sha256 && sha256sum -c CamaroDiag-Connecteur-firmware.bin.sha256)
+          cp bootstrap/CamaroDiagConnectors-esp32s3-binary-discovery-first-install-unsigned.zip public/CamaroDiag-Connecteur-premiere-installation.zip
           cat > /tmp/cd-prototype-notes.md <<'NOTES'
-          DEVELOPMENT / BENCH PROTOTYPE ONLY — **NOT FOR VEHICLE USE**
-
-          For ESP32-S3 DevKitC-1 development boards only. This firmware offers
-          read-only USB discovery commands (PING/CAPS/STATUS). HS-CAN, SW-CAN,
-          EEPROM access, ECU flash and J2534 operations are NOT operational.
-          Hardware has NOT been qualified. Keep the board completely isolated
-          from vehicle wiring, vehicle power and ECUs.
-
-          Two mutually exclusive images: ASCII discovery and binary discovery.
-          See FLASHING-INSTRUCTIONS.md for the exact source revision and
-          USB flashing procedure. Both normal discovery variants contain the
-          keyless USB-only CDI maintenance endpoint selected by the first request
-          after power-on; restart the isolated board before an update. Software
-          integration is not a physical qualification. The first-install ZIPs
-          contain four standard binaries and their individual SHA-256 files.
+          ## CamaroDiag Connecteur — firmware de banc 0.1.0
+          **Prototype non qualifié pour une utilisation sur véhicule.** Connecteur isolé du véhicule et alimenté uniquement par USB-C.
+          - Mise à jour : utiliser le bouton de mise à jour dans CamaroDiag. Le logiciel télécharge et vérifie automatiquement le firmware.
+          - Première installation : paquet réservé au propriétaire, pour un connecteur vierge. Les composants et leurs empreintes sont inclus.
+          - Contrôles de compilation : conservés dans GitHub Actions. Aucune validation physique revendiquée.
           NOTES
-          gh release create "$tag"             --repo "$GITHUB_REPOSITORY"             --target "$GITHUB_SHA"             --title "CamaroDiagConnectors ESP32-S3 0.1.0 bench prototype (${GITHUB_SHA:0:10})"             --notes-file /tmp/cd-prototype-notes.md             --prerelease             dist/CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench.zip             dist/CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin             dist/CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin             dist/*.bin.sha256 dist/SHA256SUMS.txt dist/BUNDLE-SHA256.txt dist/BUILD-INFO.txt dist/FLASHING-INSTRUCTIONS.md bootstrap/*.zip bootstrap/FIRST-INSTALL-SHA256.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CamaroDiag Connecteur 0.1.0 — prototype de banc" --notes-file /tmp/cd-prototype-notes.md --prerelease public/CamaroDiag-Connecteur-firmware.bin public/CamaroDiag-Connecteur-firmware.bin.sha256 public/CamaroDiag-Connecteur-premiere-installation.zip
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | LC_ALL=C sort > /tmp/actual-assets
+          printf '%s\n' CamaroDiag-Connecteur-firmware.bin CamaroDiag-Connecteur-firmware.bin.sha256 CamaroDiag-Connecteur-premiere-installation.zip | LC_ALL=C sort > /tmp/expected-assets
+          diff -u /tmp/expected-assets /tmp/actual-assets
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,assets
