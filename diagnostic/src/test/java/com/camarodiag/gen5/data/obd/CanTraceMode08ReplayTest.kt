@@ -156,6 +156,47 @@ class CanTraceMode08ReplayTest {
         assertEquals(0x22,report.mode08Observations.single().event.nrc)
     }
 
+    @Test fun abandonedMode08CannotSupplyLateNrcAfterInterveningService(){
+        val report=analyze(
+            "0.100 1 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.200 1 7E0 Tx d 8 02 01 0C 00 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 04 41 0C 00 00 00 00 00",
+            "0.400 1 7E0 Tx d 8 02 08 03 00 00 00 00 00",
+            "0.500 1 7E8 Rx d 8 03 7F 08 22 00 00 00 00",
+            "0.600 1 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.700 1 7E8 Rx d 8 02 48 02 00 00 00 00 00"
+        )
+        assertEquals(listOf("SUPERSEDED_BY_REQUEST","UNCORRELATED_RESPONSE","UNCORRELATED_RESPONSE"),
+            report.mode08Observations.map { it.event.reason })
+        assertTrue(report.mode08Observations.none { it.correlated||it.event.nrc!=null||it.executionAuthorized })
+    }
+
+    @Test fun earlierMode08BroadcastPreventsUniquePhysicalAttributionOnSameBusOnly(){
+        val report=analyze(
+            "0.100 1 7DF Tx d 8 02 08 00 00 00 00 00 00",
+            "0.200 1 7E0 Tx d 8 02 08 03 00 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 03 7F 08 22 00 00 00 00",
+            "0.400 2 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.500 2 7E8 Rx d 8 02 48 02 00 00 00 00 00"
+        )
+        assertEquals(listOf("UNCORRELATED_RESPONSE","TID_02_ACKNOWLEDGED"),
+            report.mode08Observations.map { it.event.reason })
+        assertFalse(report.mode08Observations.first().correlated)
+        assertTrue(report.mode08Observations.last().correlated)
+    }
+
+    @Test fun unresolvedChannelDoesNotContaminateAnotherPhysicalEcu(){
+        val report=analyze(
+            "0.100 1 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.200 1 7E0 Tx d 8 02 08 03 00 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 03 7F 08 22 00 00 00 00",
+            "0.400 1 7E1 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.500 1 7E9 Rx d 8 02 48 02 00 00 00 00 00"
+        )
+        assertEquals(listOf(false,false,true),report.mode08Observations.map { it.correlated })
+        assertEquals("TID_02_ACKNOWLEDGED",report.mode08Observations.last().event.reason)
+    }
+
     @Test fun functionalAndUnknownDirectionDoNotBecomePhysicalEvidence(){
         val functional=analyze(
             "0.100 1 7DF Tx d 8 02 08 02 00 00 00 00 00",
