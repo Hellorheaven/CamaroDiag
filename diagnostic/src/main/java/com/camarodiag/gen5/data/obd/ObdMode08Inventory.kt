@@ -67,6 +67,28 @@ object ObdMode08Definition {
         fun event(tid:Int,source:String?,advertised:Boolean?,page:ObdMode08Page?)=
             TidEvent(tid,status(tid,advertised),null,"INVENTORY_ONLY",page?.rawResponse.orEmpty(),source)
         val rows=mutableListOf<TidEvent>()
+        // Rebuild every attributed page from its retained raw reply, not
+        // from the derived bitmap alone. Late or rejected pages have no
+        // admitted record and cannot establish support or absence.
+        fun verifiedPage(page:ObdMode08Page?,source:String):List<Int>? {
+            page ?: return null
+            if(page.command!="08%02X".format(Locale.ROOT,page.base) ||
+                SafeObdRequestPolicy.hasDiagnosticAdapterFailure(page.rawResponse))return null
+            val admitted=page.recordsByResponder[source] ?: return null
+            val clean=withoutEcho(page.rawResponse,page.command)
+            if(!ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)&&
+                inventory.physicalResponder!=source)return null
+            val raw=singleSourcePdu(clean,source,inventory.physicalResponder) ?: return null
+            return raw.takeIf { it==admitted&&it.size==6&&it.take(2)==listOf(0x48,page.base)&&
+                (page.base!=0xE0||it.last() and 1==0) }
+        }
+        fun verifiedChain(base:Int,source:String):List<Int>? {
+            for(previous in 0 until base step 32) {
+                val pdu=verifiedPage(inventory.pages.singleOrNull { it.base==previous },source) ?: return null
+                if(pdu.last() and 1==0)return null
+            }
+            return verifiedPage(inventory.pages.singleOrNull { it.base==base },source)
+        }
         val firstSources=first?.recordsByResponder.orEmpty()
         val observed=first?.let {
             val clean=withoutEcho(it.rawResponse,it.command)
@@ -76,16 +98,15 @@ object ObdMode08Definition {
             val sources=(inventory.physicalResponder?.let { setOf(it) }
                 ?: (firstSources.keys+observed)).toSortedSet()
             for(source in sources){
-                val pdu=firstSources[source]?.takeIf { it.size==6&&it.take(2)==listOf(0x48,0) }
+                val pdu=verifiedPage(first,source)
                 for(tid in 1..3)rows+=event(tid,source,pdu?.let { it[2] and (0x80 shr (tid-1))!=0 },first)
             }
             for((source,tids) in inventory.supportedTestsByResponder.toSortedMap()){
                 for(tid in tids.sorted().filter { it>3&&it%32!=0 }){
                     val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
-                    val pdu=page?.recordsByResponder?.get(source)
+                    val pdu=verifiedChain((tid/32)*32,source)
                     val bit=tid%32-1
-                    if(page!=null&&pdu!=null&&pdu.size==6&&pdu.take(2)==listOf(0x48,page.base)&&
-                        pdu[2+bit/8] and (0x80 shr (bit%8))!=0)
+                    if(page!=null&&pdu!=null&&pdu[2+bit/8] and (0x80 shr (bit%8))!=0)
                         rows+=event(tid,source,true,page)
                 }
             }
@@ -93,12 +114,27 @@ object ObdMode08Definition {
             for(tid in (setOf(1,2,3)+inventory.supportedTests).sorted().filter { it in 1..255&&it%32!=0 }){
                 val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
                 val bit=tid%32-1
-                val advertised=page?.positiveRecords.orEmpty().any { pdu ->
-                    val offset=if(pdu.size==7&&pdu.getOrNull(2)==0)3 else 2
-                    pdu.size==offset+4&&pdu.take(2)==listOf(0x48,page?.base)&&
-                        pdu[offset+bit/8] and (0x80 shr (bit%8))!=0
+                val valid=page?.let { row ->
+                    val legacy=row.command.length==14
+                    val offset=if(legacy)3 else 2
+                    val command="08%02X".format(Locale.ROOT,row.base)+if(legacy)"0000000000" else ""
+                    val clean=withoutEcho(row.rawResponse,row.command)
+                    if(row.command!=command||SafeObdRequestPolicy.hasDiagnosticAdapterFailure(row.rawResponse)||
+                        ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))emptyList()
+                    else {
+                        val raw=ObdNumberedIdentityFrames.parseAll(clean).orEmpty().filter {
+                            it.size==offset+4&&it.take(2)==listOf(0x48,row.base)&&
+                                (!legacy||it[2]==0)&&(row.base!=0xE0||it.last() and 1==0)
+                        }
+                        // A changed retained projection is not a valid bitmap.
+                        if(raw==row.positiveRecords)raw else emptyList()
+                    }
+                }.orEmpty()
+                val advertised=valid.any { pdu ->
+                    val offset=if(pdu.size==7)3 else 2
+                    pdu[offset+bit/8] and (0x80 shr (bit%8))!=0
                 }
-                rows+=event(tid,null,if(advertised)true else if(inventory.complete&&tid<=3)false else null,page)
+                rows+=event(tid,null,if(advertised)true else if(valid.isNotEmpty()&&inventory.complete&&tid<=3)false else null,page)
             }
         }
         return rows

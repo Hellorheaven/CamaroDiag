@@ -75,6 +75,32 @@ class ObdMode08DiscoveryTest {
         })
     }
 
+    @Test fun inventoryEventsRevalidateRawPagesAndContinuationBySource() = runBlocking {
+        val inventory=ObdMode08Discovery.discover(false){command,_->
+            if(command=="0800")"7E8 480060000001" else "7E8 482080000000"
+        }
+        val def=ObdMode08Definition
+        assertEquals(def.status(33,true),def.inventoryEvents(inventory).single { it.tid==33 }.status)
+        for(raw in listOf("7E8 480000000001","7E9 480060000001",
+            "7E8 480060000001\nCAN ERROR","7E8 480060000001\n7E8 7F0822")) {
+            val forged=inventory.copy(pages=listOf(inventory.pages[0].copy(rawResponse=raw),inventory.pages[1]))
+            val rows=def.inventoryEvents(forged)
+            assertTrue(rows.filter { it.tid in 1..3 }.all { it.status==def.status(it.tid,null) })
+            assertTrue(rows.none { it.tid==33 })
+        }
+        val missingContinuation=inventory.copy(pages=listOf(inventory.pages[0].copy(
+            rawResponse="7E8 480060000000",recordsByResponder=mapOf("7E8" to listOf(0x48,0,0x60,0,0,0))),
+            inventory.pages[1]))
+        assertTrue(def.inventoryEvents(missingContinuation).none { it.tid==33 })
+        for(legacy in listOf(false,true)){
+            val raw=if(legacy)"48000060000000" else "480060000000"
+            val anonymous=ObdMode08Discovery.discover(legacy){_,_->raw}
+            assertEquals(def.status(2,true),def.inventoryEvents(anonymous).single { it.tid==2 }.status)
+            val bad=anonymous.copy(pages=listOf(anonymous.pages.single().copy(rawResponse="NO DATA")))
+            assertTrue(def.inventoryEvents(bad).all { it.status==def.status(it.tid,null) })
+        }
+    }
+
     @Test fun historicalControlDefinitionsAndRepliesDoNotAuthorizeExecution() {
         val d = ObdMode08Definition
         fun reply(tid: Int, legacy: Boolean, vararg bytes: Int) =
