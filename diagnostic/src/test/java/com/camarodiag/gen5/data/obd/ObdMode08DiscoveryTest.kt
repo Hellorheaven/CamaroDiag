@@ -306,6 +306,25 @@ class ObdMode08DiscoveryTest {
         assertTrue(d.assessDpf(listOf(row(0x7A,0x80,0,0,0,0,0,0))).measurements.isEmpty())
     }
 
+    @Test fun scrHistoryAuditDistinguishesCounterLossFromUnverifiedRotation() {
+        val before=listOf(0x41,0x88,0x81,0x21,0x43,0,10,0,100,0,20,0,30,0,40)
+        val after=before.toMutableList().also { it[2]=0;it[6]=11;it[8]=102 }
+        fun check(expected:String,changed:List<Int> = after,distance:Int?=2,scope:Boolean=true) =
+            assertEquals(expected,ObdMode08Definition.auditScrHistory(before,changed,scope,distance))
+        fun changed(index:Int,value:Int)=after.toMutableList().also { it[index]=value }
+        check("CONSISTENT_WITHIN_BLOCK")
+        check("CONTEXT_UNVERIFIED",scope=false)
+        check("CONTEXT_UNVERIFIED",distance=null)
+        check("ROTATION_UNVERIFIED",distance=9900)
+        check("INVALID_HISTORY_RECORD",after.dropLast(1))
+        check("DISTANCE_COUNTER_MISMATCH",changed(8,101))
+        check("ACTIVE_COUNTER_MISMATCH",changed(6,9))
+        check("ACTIVE_COUNTER_MISMATCH",changed(6,13))
+        check("CURRENT_HISTORY_BITS_LOST",changed(3,0x20))
+        check("OLDER_HISTORY_CHANGED",changed(3,0x41))
+        check("OLDER_HISTORY_CHANGED",changed(14,39))
+    }
+
     @Test fun inducementAssessmentRetainsOnlyCorrelatedSupportedPidEvidence() {
         val d=ObdMode08Definition
         fun row(mode:Int,pid:Int,data:List<Int>)=
