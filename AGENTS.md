@@ -6,6 +6,11 @@
 - Reprendre la clôture fonctionnelle J1979, y compris les TID Mode 08 02/03 : la dérogation provisoire du 08/12 valait pour la 2.1.0, pas pour la suite. Rendre les opérations fonctionnelles sur véhicules compatibles après établissement du contrat normatif, des préconditions et de la recette ; ne pas expérimenter sur véhicule ni inventer d'adressage, de paramètres ou de profil. TID 03 est une procédure après réparation, jamais une suppression durable de la protection antipollution. Garder les confirmations, l'absence de retry après TX et les preuves brutes. Édition juillet 2026 exclue. Voir docs/J1979_CLOSURE_2_1.md.
 - Corriger les reliquats Android prioritaires (#120/#121 et le bandeau de simulation sous la barre d'état), puis GMLAN avant finalisation J2534. Préserver les engagements hérités et l'appellation utilisateur CamaroDiag Connecteur. Une seule PR, deux branches maximum, tests regroupés à la clôture. Aucune nouvelle fusion, release ou modification Firebase implicite.
 
+## Décision propriétaire du 09/12/2026 — distribution minimale (dernière consigne)
+
+- Une Release unifiée comporte exactement neuf assets téléversés : un APK, deux EXE, trois DEB complets GUI + CLI (amd64, arm64, armhf), un BIN connecteur, son SHA-256 et le seul ZIP de première installation. Pas de ZIP portables ou de compilation. Les anciens clients Linux CLI peuvent sélectionner le paquet complet ; les anciens paquets CLI restent reconnus pour les téléchargements historiques. Aucun ZIP source téléversé. Les liens source générés par GitHub sont distincts et ne peuvent pas être supprimés par le workflow.
+- Nettoyage après publication réussie : anciens Debug, anciens prototypes et staging obsolète, jamais les preuves de test ni les assets publics. Préserver les campagnes plus récentes. La distribution minimale remplace la précédente règle de douze fichiers.
+
 ## Décision propriétaire du 09/12/2026 — release unifiée et nettoyage
 
 - Une seule Release publique pour tous les modules : même révision Git, même version de distribution Android, Windows, Linux et CamaroDiag Connecteur. Le protocole USB historique reste identifié séparément pour compatibilité. Le firmware de banc conserve toutes ses interdictions d'utilisation sur véhicule.

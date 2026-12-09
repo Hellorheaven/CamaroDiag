@@ -16,6 +16,12 @@ int main(){
     assert(!select_release(doc,parse_version("2.0.46"),Product::desktop,"amd64"));
     assert(!select_release(doc,parse_version("2.0.46"),Product::cli,"armhf"));
     assert(select_release(doc,parse_version("2.0.46"),Product::cli,"amd64"));
+    const auto full=release("v2.1.0",asset("camarodiag-native-j1979-desktop_2.1.0_arm64.deb","v2.1.0"));
+    const auto fullCatalogue=cd::json::parse("["+full+"]");
+    const auto unifiedCli=select_release(fullCatalogue,parse_version("2.0.46"),Product::cli,"arm64");
+    const auto unifiedDesktop=select_release(fullCatalogue,parse_version("2.0.46"),Product::desktop,"arm64");
+    assert(unifiedCli&&unifiedDesktop&&unifiedCli->name==unifiedDesktop->name);
+    assert(!select_release(fullCatalogue,parse_version("2.0.46"),Product::cli,"amd64"));
     bool refused=false;try{parse_version("2.00.48");}catch(const std::invalid_argument&){refused=true;}assert(refused);
     auto fake=asset("camarodiag-native-j1979-desktop_2.0.47_arm64.deb","v2.0.46");
     refused=false;try{select_release(cd::json::parse("["+release("v2.0.47",fake)+"]"),parse_version("2.0.46"),Product::desktop,"arm64");}catch(const std::invalid_argument&){refused=true;}assert(refused);

@@ -48,9 +48,14 @@ std::optional<Candidate> select_release(const json::Value& catalogue,Version cur
         try{version=parse_version(std::string_view(tag).substr(1));}
         catch(const std::invalid_argument&){continue;}
         if(version<=current||(best&&version<=best->version))continue;
-        const std::string name=std::string(product==Product::desktop?"camarodiag-native-j1979-desktop_":"camarodiag-native-j1979_")+
-            version_string(version)+"_"+std::string(arch)+".deb";
+        const auto suffix=version_string(version)+"_"+std::string(arch)+".deb";
+        const auto fullName="camarodiag-native-j1979-desktop_"+suffix;
+        const auto legacyCliName="camarodiag-native-j1979_"+suffix;
         std::optional<Candidate> match;
+        // The unified desktop package contains the CLI too. Prefer it for both
+        // products; accept historical CLI-only releases for CLI callers only.
+        for(const auto& name:{fullName,legacyCliName}){
+        if(name==legacyCliName&&product!=Product::cli)continue;
         for(const auto& asset:release.at("assets").array()){
             if(asset.at("name").string()!=name)continue;
             if(match)throw std::invalid_argument("Duplicate compatible package");
@@ -65,7 +70,8 @@ std::optional<Candidate> select_release(const json::Value& catalogue,Version cur
                 throw std::invalid_argument("Invalid Debian package digest");
             match=Candidate{version,tag,name,url,value.substr(7),size};
         }
-        if(match)best=std::move(match);
+        if(match){best=std::move(match);break;}
+        }
     }
     return best;
 }

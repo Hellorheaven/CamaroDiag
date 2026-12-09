@@ -320,7 +320,7 @@ jobs:
               make -j"$jobs" CC="ccache gcc" CXX="ccache g++" all gui
               ./camarodiag-native --help
               QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --self-test-ui
-              make CC="ccache gcc" CXX="ccache g++" deb deb-gui
+              make CC="ccache gcc" CXX="ccache g++" deb-gui
               ccache --show-stats
               for package in out/*.deb; do
                 test "$(dpkg-deb -f "$package" Architecture)" = "$TARGET_ARCH"
@@ -339,7 +339,8 @@ jobs:
               test -f /tmp/installed/usr/share/applications/camarodiag-j1979.desktop
               /tmp/installed/usr/bin/camarodiag-native --help
               QT_QPA_PLATFORM=offscreen /tmp/installed/usr/bin/camarodiag-j1979-desktop --self-test-ui
-              cp out/*.deb /artifacts/
+              test "$(find out -maxdepth 1 -name '*.deb' | wc -l)" -eq 1
+              cp "$desktop" /artifacts/
             '
       - name: Stage Linux release packages
         uses: actions/upload-artifact@v4
@@ -403,9 +404,7 @@ jobs:
           (cd dist && for bin in *.bin; do sha256sum "$bin" > "$bin.sha256"; done && sha256sum ./*.bin > SHA256SUMS.txt)
           cp connectors/docs/user/flasher-prototype-esp32s3.md dist/FLASHING-INSTRUCTIONS.md
           printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=0.1.0\nBOARD=esp32-s3-devkitc-1\nVALIDATION=HOST_TESTS_AND_PLATFORMIO_BUILD_ONLY\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" > dist/BUILD-INFO.txt
-          (cd dist && zip -q CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench.zip *bin *.sha256 SHA256SUMS.txt FLASHING-INSTRUCTIONS.md BUILD-INFO.txt)
-          (cd dist && sha256sum CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench.zip > BUNDLE-SHA256.txt)
-          (cd dist && sha256sum -c SHA256SUMS.txt && sha256sum -c BUNDLE-SHA256.txt)
+          (cd dist && sha256sum -c SHA256SUMS.txt)
       - name: Assemble complete unsigned first-install bench bundles
         shell: bash
         run: |
@@ -429,9 +428,7 @@ jobs:
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tools/validate_esp32_bootstrap.cpp -lcrypto -o /tmp/cd-validate-bootstrap
           for variant in esp32s3 esp32s3-binary-discovery; do
             /tmp/cd-validate-bootstrap "bootstrap/$variant" 8388608
-            (cd bootstrap && zip -q -r "CamaroDiagConnectors-$variant-first-install-unsigned.zip" "$variant")
           done
-          (cd bootstrap && sha256sum ./*.zip > FIRST-INSTALL-SHA256.txt && sha256sum -c FIRST-INSTALL-SHA256.txt)
       - name: Prepare only installable connector assets
         env:
           VERSION: ${{ needs.release.outputs.version_name }}
@@ -574,7 +571,7 @@ jobs:
             ## CamaroDiag — ${{ needs.release.outputs.version_name }}
             - Android versionCode: ${{ needs.release.outputs.version_code }}
             - Tous les composants proviennent du même commit et portent la même version de distribution.
-            - Android : APK signé. Windows : installateurs x64/x86. Linux : Debian 13 amd64/arm64/armhf, CLI ou bureau.
+            - Android : APK signé. Windows : installateurs x64/x86. Linux : un seul paquet complet (interface graphique et CLI) par architecture Debian 13 amd64/arm64/armhf.
             - CamaroDiag Connecteur : firmware de banc uniquement, non qualifié sur véhicule. Première installation réservée au propriétaire. Mise à jour avec vérification SHA-256.
             - Les contrôles logiciels ne prouvent pas la clôture normative J1979 ni la qualification matérielle.
           draft: true
@@ -624,10 +621,9 @@ jobs:
               'CamaroDiag-Connecteur-firmware.bin',
               'CamaroDiag-Connecteur-firmware.bin.sha256',
               'CamaroDiag-Connecteur-premiere-installation.zip',
-              ...['amd64', 'arm64', 'armhf'].flatMap(arch => [
-                `camarodiag-native-j1979_${process.env.VERSION_NAME}_${arch}.deb`,
+              ...['amd64', 'arm64', 'armhf'].map(arch =>
                 `camarodiag-native-j1979-desktop_${process.env.VERSION_NAME}_${arch}.deb`
-              ])
+              )
             ];
             const unexpected = assets.filter(a => !allowedAssets.includes(a.name));
             if (unexpected.length) {
@@ -662,7 +658,7 @@ jobs:
             const {owner, repo} = context.repo;
             const {data: release} = await github.rest.repos.getReleaseByTag({owner, repo, tag: process.env.RELEASE_TAG});
             const {data: ref} = await github.rest.git.getRef({owner, repo, ref: 'tags/' + process.env.RELEASE_TAG});
-            if (release.draft || release.prerelease || ref.object.sha !== context.sha || release.assets.length !== 12)
+            if (release.draft || release.prerelease || ref.object.sha !== context.sha || release.assets.length !== 9)
               throw Error('Complete publication not verified; preserve all Debug artifacts');
             const {data: run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id: context.runId});
             const cutoff = Date.parse(run.created_at);
@@ -670,7 +666,8 @@ jobs:
             const obsolete = artifacts.filter(a =>
               (Date.parse(a.created_at) < cutoff &&
                 (/(^|[-_])debug([-_]|$)/i.test(a.name) ||
-                 /^CamaroDiagConnectors-(?:first-install-unsigned-|.*-bench$)/i.test(a.name))) ||
+                 /^CamaroDiagConnectors-(?:first-install-unsigned-|.*-bench$)/i.test(a.name) ||
+                 /^(android-release|connector-release|linux-release-(amd64|arm64|armhf))$/.test(a.name))) ||
               (a.workflow_run?.id === context.runId && /^(android-release|connector-release|linux-release-(amd64|arm64|armhf))$/.test(a.name)));
             for (const artifact of obsolete) {
               try { await github.rest.actions.deleteArtifact({owner, repo, artifact_id: artifact.id}); }
