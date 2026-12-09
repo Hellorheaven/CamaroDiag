@@ -180,7 +180,19 @@ jobs:
               make -j"$jobs" CC="ccache gcc" CXX="ccache g++" all gui
               ./camarodiag-native --help
               QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --self-test-ui
-              if [ "$TARGET_ARCH" != amd64 ]; then make -j"$jobs" CC="ccache gcc" CXX="ccache g++" test; fi
+              # Full functional regression runs once in native-parser.
+              # Additional architecture checks cover ABI, byte representation and OS integration.
+              if [ "$TARGET_ARCH" != amd64 ]; then
+                set -- test-j1979-native-c test-j1979-isotp test-j1979-socketcan-bitrate \
+                  test-j1979-legacy-decoding test-j1979-desktop-process
+                if [ "$TARGET_ARCH" = armhf ]; then
+                  # 32-bit ABI: numeric widths, physical conversions and persistent data.
+                  set -- "$@" test-j1979-measurement test-j1979-mode06-physical \
+                    test-j1979-mode09-physical-data test-j1979-mode09-data test-native-evidence-io
+                fi
+                make -j"$jobs" CC="ccache gcc" CXX="ccache g++" "$@"
+                for check in "$@"; do "./$check"; done
+              fi
               make CC="ccache gcc" CXX="ccache g++" deb deb-gui
               ccache --show-stats
               for package in out/*.deb; do
