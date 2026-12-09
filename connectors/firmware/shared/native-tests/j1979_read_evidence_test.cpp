@@ -127,7 +127,7 @@ int main(){
   assert(E::classify(V::ClassicCan,pmReq,2,pm,6)==R::Raw);
   const uint8_t scrHistoryReq[]={1,0x88};
   uint8_t scrHistory[16]={0x41,0x88};
-  std::memset(scrHistory+3,0xff,12);
+  scrHistory[3]=0xff; scrHistory[4]=0xff; // All historical reason bits are allowed.
   for(unsigned state=0;state<=255;++state){
     scrHistory[2]=static_cast<uint8_t>(state);
     const bool valid=state==0||(state>=0x80&&state<=0x8f);
@@ -135,6 +135,30 @@ int main(){
       (valid?R::Raw:R::Invalid));
   }
   scrHistory[2]=0x8f;
+  const auto setWord=[&](size_t offset,unsigned value){
+    scrHistory[offset]=static_cast<uint8_t>(value>>8);
+    scrHistory[offset+1]=static_cast<uint8_t>(value);
+  };
+  setWord(5,9999);setWord(7,9999);
+  for(size_t offset:{9u,11u,13u})setWord(offset,10000);
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Raw);
+  setWord(5,10000);
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Invalid);
+  setWord(5,9999);setWord(7,10000);
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Invalid);
+  setWord(7,9999);
+  for(size_t offset:{9u,11u,13u}){
+    setWord(offset,10001);
+    assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Invalid);
+    // Historical replay keeps the complete raw exchange without qualification.
+    assert(E::classify(V::ClassicCan,scrHistoryReq,2,scrHistory,15)==R::Raw);
+    setWord(offset,10000);
+  }
+  std::memset(scrHistory+5,0xff,10);
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Invalid);
+  assert(E::classify(V::ClassicCan,scrHistoryReq,2,scrHistory,15)==R::Raw);
+  std::memset(scrHistory+5,0,10);
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Raw);
   assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,14)==R::Invalid);
   assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,16)==R::Invalid);
   scrHistory[2]=0x01;
