@@ -147,6 +147,21 @@ int main() {
     assert(campaign.observations[0].mid==1&&campaign.observations[1].mid==0x21);
     const auto one=cd::j1979::mode06::select_observation(campaign,0x21);
     assert(one.tests.size()==1&&one.tests[0].encoded_value==101);
+    for(unsigned variant=0;variant<5;++variant){
+        auto forged=campaign;
+        switch(variant){
+            case 0:forged.inventory.pages.clear();break;
+            case 1:forged.inventory.pages[0].response_hex="460000000000";break;
+            case 2:forged.inventory.pages[0].next=false;break;
+            case 3:forged.inventory.pages[1].base_mid=0x40;break;
+            case 4:forged.inventory.supported.push_back(0x22);break;
+        }
+        bool invalid_inventory=false;
+        try{(void)cd::j1979::mode06::select_observation(forged,0x21);}
+        catch(const std::invalid_argument&){invalid_inventory=true;}
+        assert(invalid_inventory);
+    }
+
     const auto batch=cd::json::parse(cd::j1979::mode06::socket_campaign_report(campaign,0x7e0,0x7e8,500000,"can0"));
     assert(batch.at("monitor_count").unsigned_integer()==2&&batch.at("record_count").unsigned_integer()==2);
     auto invalid=campaign;invalid.observations.pop_back();rejected=false;
