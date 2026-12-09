@@ -105,8 +105,17 @@ class Replay {
             require(source.response.has_value(),"Missing native response or transport outcome");
             // Recompute the new blank-identity rejection from the exact
             // bytes; retain structural admission for historical v1 rows.
+            // The old structural classifier capped CALID/CVN at 16/64.
+            // A new successful long record must independently pass the
+            // current admission rules; historical failures retain their
+            // original classification. No schema or raw bytes change.
+            const bool long_identity=s.request_size==2&&s.request[0]==9&&
+                s.response&&s.response_size>=3&&
+                ((s.request[1]==4&&s.response[2]>16)||
+                 (s.request[1]==6&&s.response[2]>64));
             const auto classify_read=detail=="INVALID_MODE09_EMPTY_IDENTITY"||
-                cross_host_positive_only_?j1979_can_classify_live_read:j1979_can_classify_read;
+                cross_host_positive_only_||(long_identity&&source.status=="RAW")?
+                    j1979_can_classify_live_read:j1979_can_classify_read;
             const bool classified=classify_read(s.request,s.request_size,s.response,s.response_size,&s);
             // The acquisition engine terminates on contradictory selected
             // Mode 06 records, but retains the complete offending payload.
