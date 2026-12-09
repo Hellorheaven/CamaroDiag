@@ -1,0 +1,66 @@
+using S=CamaroDiag.J2534Bridge.ObdJ1979DpfRegenerationSimulation;
+using D=CamaroDiag.J2534Bridge.ObdJ1979Mode08Definition;
+
+namespace CamaroDiag.J2534Bridge;
+
+internal static class ObdJ1979DpfRegenerationSimulationSelfTests
+{
+    internal static int Run()
+    {
+        int checks=0;
+        void Check(bool condition,string name){
+            checks++;
+            if(!condition)throw new InvalidOperationException("DPF simulation: "+name);
+        }
+        foreach(var legacy in new[]{false,true}){
+            var scope=new S.Scope("1G1FA1RXXR0123456",legacy?"10":"7E8",legacy);
+            var baseline=new D.DpfAssessment("ADVERTISED",4,"NOT_IN_PROGRESS","ACTIVE",0,1000,[]);
+            var preflight=new S.Preflight(scope,baseline,100,250,true,true,true,true,true);
+            var sim=new S(scope,300);
+            foreach(var bad in new[]{preflight with {Consent=false},preflight with {IntentPersisted=false},
+                preflight with {BaselinePersisted=false},preflight with {StopProcedureKnown=false},
+                preflight with {ProfileConditionsMet=false},preflight with {CapturedAtMs=151},
+                preflight with {ValidUntilMs=150},preflight with {Baseline=baseline with {Rpm=double.NaN}},
+                preflight with {Baseline=baseline with {SpeedKmh=-1}},preflight with {Baseline=baseline with {FuelType=0}},
+                preflight with {Baseline=baseline with {Support="UNVERIFIED"}},
+                preflight with {Baseline=baseline with {Regeneration="IN_PROGRESS"}}}){
+                Check(sim.Begin(bad,150) is null&&!sim.Attempted,"invalid preflight");
+            }
+            var q=sim.Begin(preflight,150)!;
+            var ack=q.ToArray();ack[0]=0x48;
+            Check(sim.Attempted&&sim.State==S.Phase.AwaitingReply&&sim.Begin(preflight,151) is null,"one attempt");
+            sim.ObserveReply(scope,q,[0x7f,8,0x78],160);
+            Check(sim.State==S.Phase.ResponsePending&&!sim.RetryAllowed,"pending without retry");
+            sim.ObserveReply(scope,q,ack,170);
+            Check(sim.State==S.Phase.Acknowledged&&!sim.CompletionVerified,"ACK is not completion");
+            sim.ObserveReadback(scope,baseline,180);
+            Check(sim.State==S.Phase.Acknowledged,"no observed change");
+            sim.ObserveReadback(scope,baseline with {Regeneration="IN_PROGRESS"},190);
+            Check(sim.State==S.Phase.RegenerationObserved,"active observed");
+            sim.ObserveReadback(scope,baseline,200);
+            Check(sim.State==S.Phase.ReturnToInactiveObserved&&!sim.CompletionVerified&&
+                !sim.PhysicalExecutionAuthorized&&!sim.RetryAllowed,"observation not proof");
+            foreach(var variant in new[]{0,1,2,3,4,5}){
+                var fail=new S(scope,300);
+                var tx=fail.Begin(preflight,150)!;
+                switch(variant){
+                    case 0:fail.ObserveReply(scope,tx,[0x7f,8,0x22],160);break;
+                    case 1:fail.ObserveReply(scope,tx,ack,300);break;
+                    case 2:fail.ObserveReply(scope with {Responder=legacy?"11":"7E9"},tx,ack,160);break;
+                    case 3:tx[1]=1;fail.ObserveReply(scope,tx,ack,160);break;
+                    case 4:fail.ObserveReply(scope,tx,[0x48],160);break;
+                    case 5:fail.Interrupt("LINK_LOST");break;
+                }
+                Check(fail.State==(variant==0?S.Phase.Refused:S.Phase.Uncertain)&&
+                    fail.Begin(preflight,170) is null&&!fail.RetryAllowed,"terminal failure");
+            }
+            var wrong=new S(scope,300);var req=wrong.Begin(preflight,150)!;
+            wrong.ObserveReply(scope,req,ack,160);
+            wrong.ObserveReadback(scope,baseline with {Rpm=double.PositiveInfinity},170);
+            Check(wrong.State==S.Phase.AcknowledgedReadbackUncertain,"invalid readback");
+        }
+        foreach(var source in new[]{"","7DF","7E0","7F0","18DAF1F1","18DAF1FE","18DAF1FF"})
+            Check(!new S.Scope("1G1FA1RXXR0123456",source,false).Valid,"invalid CAN source");
+        return checks;
+    }
+}
