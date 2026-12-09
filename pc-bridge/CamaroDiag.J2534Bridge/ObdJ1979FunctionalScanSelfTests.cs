@@ -16,6 +16,29 @@ internal static class ObdJ1979FunctionalScanSelfTests
             checks++;
             if (!condition) throw new InvalidOperationException("J1979 recipe self-test: " + name);
         }
+        {
+            byte[] before=[0x41,0x88,0x81,0x21,0x43,0,10,0x27,0x0E,0,20,0,30,0,40];
+            byte[] rotated=[0x41,0x88,0,0x30,0x32,0,0,0,0,0,12,0,20,0,30];
+            string Audit(byte[] after,int distance=2,bool scope=true)=>
+                ObdJ1979Mode08Definition.AuditScrHistory(before,after,scope,distance);
+            byte[] Change(int index,byte value){
+                var copy=(byte[])rotated.Clone();copy[index]=value;return copy;
+            }
+            Assert(Audit(rotated)=="CONSISTENT_SINGLE_ROTATION","SCR block rotation");
+            Assert(Audit(rotated,3)=="DISTANCE_COUNTER_MISMATCH","SCR rotated distance");
+            Assert(Audit(Change(10,13))=="ACTIVE_COUNTER_MISMATCH","SCR rotated excessive count");
+            Assert(Audit(Change(10,9))=="ACTIVE_COUNTER_MISMATCH","SCR rotated lost count");
+            Assert(Audit(Change(3,0x20))=="CURRENT_HISTORY_BITS_LOST","SCR rotated lost cause");
+            Assert(Audit(Change(4,0x42))=="OLDER_HISTORY_CHANGED","SCR rotated older flags");
+            Assert(Audit(Change(12,21))=="OLDER_HISTORY_CHANGED","SCR rotated older count");
+            Assert(Audit(rotated,10002)=="ROTATION_UNVERIFIED","SCR multiple rotations");
+            Assert(Audit(rotated,2,false)=="CONTEXT_UNVERIFIED","SCR unverified context");
+            var next=Change(6,1);next[8]=1;
+            Assert(Audit(next,3)=="CONSISTENT_SINGLE_ROTATION","SCR distance after rotation");
+            var stationary=(byte[])before.Clone();stationary[3]=0x23;
+            Assert(Audit(stationary,0)=="STATIONARY_HISTORY_CHANGE_UNVERIFIED","SCR zero whole km");
+            Assert(Audit(before,0)=="CONSISTENT_WITHIN_BLOCK","SCR unchanged at zero km");
+        }
         foreach(byte tid in new byte[]{2,3}){
             Assert(ObdJ1979Mode08Definition.Status(tid,true)==ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED,"Provisional control");
             foreach(byte nrc in new byte[]{0x11,0x12,0x13,0x31,0x22,0x33,0x78}){
