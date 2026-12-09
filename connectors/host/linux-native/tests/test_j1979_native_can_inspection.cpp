@@ -1,4 +1,5 @@
 #include "j1979_gm_dpf_service_preflight.hpp"
+#include "j1979_gm_dpf_worksheet.hpp"
 #include "j1979_native_can_inspection.hpp"
 #include "j1979_dpf_regeneration_simulation.hpp"
 #include "j1979_network_history.hpp"
@@ -113,6 +114,22 @@ void rejects(const std::string& s,Pair scope=pair){
 }
 }
 int main(){
+    {
+        using cd::j1979::mode08::evaluate_gm_worksheet;
+        const std::string worksheet=R"json({"schema":"camarodiag-gm-dpf-worksheet-v1","profile":"GM-GH-2010-DIESEL-SERVICE-REGENERATION","preflight":{"applicability_confirmed":true,"active_dtcs":["P2463"],"battery_volts":12.5}})json";
+        const auto evaluated=cd::json::parse_report(evaluate_gm_worksheet(worksheet,std::string(64,'a')));
+        const auto& pre=evaluated.at("preflight");
+        assert(!evaluated.at("activation_authorized").boolean()&&!pre.at("all_checks_satisfied").boolean());
+        assert(pre.at("checks").at("battery_voltage").string()=="SATISFIED");
+        assert(pre.at("checks").at("engine_speed").string()=="UNVERIFIED");
+        for(const std::string replacement:{"true","12.5,\"battery_volts\":12.5","12.5,\"execute\":true"}){
+            auto invalid=worksheet;invalid.replace(invalid.find("12.5"),4,replacement);
+            bool rejected=false;
+            try{(void)evaluate_gm_worksheet(invalid,std::string(64,'a'));}
+            catch(const std::exception&){rejected=true;}
+            assert(rejected);
+        }
+    }
     {
         using cd::j1979::mode08::audit_scr_history;
         const std::vector<std::uint8_t> before{0x41,0x88,0x81,0x21,0x43,0,10,0,100,0,20,0,30,0,40};
