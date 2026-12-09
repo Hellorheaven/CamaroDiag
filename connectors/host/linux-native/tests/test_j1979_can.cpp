@@ -191,6 +191,12 @@ int main(void) {
             auto copy=rotated;copy[index]=value;return copy;
         };
         assert(audit(rotated)=="CONSISTENT_SINGLE_ROTATION");
+        const auto review=cd::j1979::mode08::review_scr_history_hex("4188812143000A270E0014001E0028","418800303200000000000C0014001E",2);
+        assert(review&&review->outcome=="CONSISTENT_SINGLE_ROTATION"&&review->declared_distance_km==2);
+        assert(review->conditional_only()&&!review->context_verified()&&!review->reinitialization_verified());
+        assert(!cd::j1979::mode08::review_scr_history_hex("G188812143000A270E0014001E0028","418800303200000000000C0014001E",2));
+        assert(!cd::j1979::mode08::review_scr_history_hex("4188812143000a270e0014001e0028","418800303200000000000C0014001E",2));
+        assert(!cd::j1979::mode08::review_scr_history_hex("4188812143000A270E0014001E0028","418800303200000000000C0014001E",-1));
         assert(audit(rotated,3)=="DISTANCE_COUNTER_MISMATCH");
         assert(audit(change(10,13))=="ACTIVE_COUNTER_MISMATCH");
         assert(audit(change(10,9))=="ACTIVE_COUNTER_MISMATCH");
