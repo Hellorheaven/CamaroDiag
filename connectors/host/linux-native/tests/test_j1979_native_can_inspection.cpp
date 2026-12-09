@@ -1,4 +1,5 @@
 #include "j1979_native_can_inspection.hpp"
+#include "j1979_dpf_regeneration_simulation.hpp"
 #include "j1979_network_history.hpp"
 #include "j1979_can.h"
 #include <algorithm>
@@ -111,6 +112,58 @@ void rejects(const std::string& s,Pair scope=pair){
 }
 }
 int main(){
+    {
+        using namespace cd::j1979::mode08;
+        using S=DpfRegenerationSimulation;
+        using P=S::Phase;
+        for(const auto& scope:{S::Scope{vin,"7E8",false},S::Scope{vin,"18DAF110",false},
+                S::Scope{vin,"10",true}}){
+            DpfAssessment baseline{};
+            baseline.support="ADVERTISED";baseline.fuel_type=4;
+            baseline.regeneration="NOT_IN_PROGRESS";baseline.speed_kmh=0;baseline.rpm=1000;
+            S::Preflight pre{scope,baseline,100,250,true,true,true,true,true};
+            S sim(scope,300);
+            for(unsigned variant=0;variant<7;++variant){
+                auto invalid=pre;
+                switch(variant){
+                    case 0:invalid.consent=false;break;
+                    case 1:invalid.intent_persisted=false;break;
+                    case 2:invalid.stop_procedure_known=false;break;
+                    case 3:invalid.profile_conditions_met=false;break;
+                    case 4:invalid.baseline.rpm=-1;break;
+                    case 5:invalid.captured_at_ms=151;break;
+                    case 6:invalid.valid_until_ms=150;break;
+                }
+                assert(!sim.begin(invalid,150)&&!sim.attempted());
+            }
+            const auto request=sim.begin(pre,150);
+            assert(request&&sim.attempted()&&!sim.begin(pre,151));
+            auto ack=*request;ack[0]=0x48;
+            constexpr std::uint8_t pending[]{0x7f,8,0x78},refusal[]{0x7f,8,0x22};
+            sim.observe_reply(scope,*request,pending,160);
+            assert(sim.phase()==P::ResponsePending&&!sim.retry_allowed());
+            sim.observe_reply(scope,*request,ack,170);
+            assert(sim.phase()==P::Acknowledged&&!sim.completion_verified());
+            auto active=baseline;active.regeneration="IN_PROGRESS";
+            sim.observe_readback(scope,active,180);
+            assert(sim.phase()==P::RegenerationObserved);
+            sim.observe_readback(scope,baseline,190);
+            assert(sim.phase()==P::ReturnToInactiveObserved&&!sim.completion_verified()&&
+                !sim.physical_execution_authorized());
+            for(unsigned variant=0;variant<5;++variant){
+                S failed(scope,300);auto q=*failed.begin(pre,150);
+                if(variant==0)failed.observe_reply(scope,q,refusal,160);
+                if(variant==1)failed.observe_reply(scope,q,ack,300);
+                if(variant==2){auto other=scope;other.responder="11";failed.observe_reply(other,q,ack,160);}
+                if(variant==3){q[1]=1;failed.observe_reply(scope,q,ack,160);}
+                if(variant==4)failed.interrupt("LINK_LOST");
+                assert(failed.phase()==(variant==0?P::Refused:P::Uncertain));
+                assert(!failed.begin(pre,170)&&!failed.retry_allowed());
+            }
+        }
+        for(const auto* source:{"7DF","7E0","7F0","18DAF1F1","18DAF1FE","18DAF1FF"})
+            assert((!S::Scope{vin,source,false}.valid()));
+    }
     {
         using cd::j1979::mode08::bitmap_support;
         constexpr std::uint8_t can[]{0x48,0,0xe0,0,0,0},legacy[]{0x48,0,0,0xe0,0,0,0};
