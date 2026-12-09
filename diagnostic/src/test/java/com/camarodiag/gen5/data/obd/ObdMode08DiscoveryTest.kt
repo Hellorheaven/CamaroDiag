@@ -323,6 +323,9 @@ class ObdMode08DiscoveryTest {
         check("CURRENT_HISTORY_BITS_LOST",changed(3,0x20))
         check("OLDER_HISTORY_CHANGED",changed(3,0x41))
         check("OLDER_HISTORY_CHANGED",changed(14,39))
+        val stationary=before.toMutableList().also { it[3]=0x23 }
+        check("STATIONARY_HISTORY_CHANGE_UNVERIFIED",stationary,distance=0)
+        check("CONSISTENT_WITHIN_BLOCK",before,distance=0)
     }
 
     @Test fun inducementAssessmentRetainsOnlyCorrelatedSupportedPidEvidence() {
