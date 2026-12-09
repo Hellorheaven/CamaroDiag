@@ -122,6 +122,22 @@ void rejects(const std::string& s,Pair scope=pair){
 int main(){
     {
         using cd::j1979::mode08::evaluate_gm_worksheet;
+        const std::string captiva=R"json({"schema":"camarodiag-gm-dpf-worksheet-v1","profile":"CHEVROLET-CAPTIVA-2009-DIESEL-SERVICE-REGENERATION","preflight":{"applicability_confirmed":true,"diagnostic_system_checked":true,"coolant_level_correct":true,"dtc_check_clear":true,"mechanical_condition_clear":true,"dpf_no_soot_leak":true,"workshop_safety":true,"soot_mass_grams":4.99}})json";
+        for(const auto& [replacement,expected]:std::initializer_list<std::pair<std::string,bool>>{
+                {"4.99",true},{"5",false},{"-1",false},{"null",false}}){
+            auto input=captiva;input.replace(input.find("4.99"),4,replacement);
+            const auto checked=cd::json::parse_report(evaluate_gm_worksheet(input,std::string(64,'a')));
+            assert(checked.at("preflight").at("all_checks_satisfied").boolean()==expected);
+            assert(!checked.at("activation_authorized").boolean()&&!checked.at("mode08_binding_verified").boolean());
+        }
+        for(const std::string replacement:{"true","4.99,\"battery_volts\":12.5"}){
+            auto input=captiva;input.replace(input.find("4.99"),4,replacement);
+            bool rejected=false;try{(void)evaluate_gm_worksheet(input,std::string(64,'a'));}catch(const std::exception&){rejected=true;}
+            assert(rejected);
+        }
+        auto unsupported=captiva;unsupported.insert(unsupported.size()-1,",\"completion\":{}");
+        bool rejected=false;try{(void)evaluate_gm_worksheet(unsupported,std::string(64,'a'));}catch(const std::exception&){rejected=true;}
+        assert(rejected);
         const std::string worksheet=R"json({"schema":"camarodiag-gm-dpf-worksheet-v1","profile":"GM-GH-2010-DIESEL-SERVICE-REGENERATION","preflight":{"applicability_confirmed":true,"active_dtcs":["P2463"],"battery_volts":12.5}})json";
         const auto evaluated=cd::json::parse_report(evaluate_gm_worksheet(worksheet,std::string(64,'a')));
         const auto& pre=evaluated.at("preflight");

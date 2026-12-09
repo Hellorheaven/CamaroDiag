@@ -1,5 +1,6 @@
 #pragma once
 #include "j1979_gm_dpf_service_preflight.hpp"
+#include "j1979_chevrolet_captiva_dpf_preflight.hpp"
 #include "native_json.hpp"
 
 namespace cd::j1979::mode08 {
@@ -9,7 +10,7 @@ inline std::string evaluate_gm_worksheet(std::string_view input,std::string_view
     constexpr std::size_t maximum=65536;
     const auto root=cd::json::parse_report(input,maximum);
     cd::json::fields(root,{"schema","profile","preflight"},{"completion"});
-    if(root.at("schema").string()!="camarodiag-gm-dpf-worksheet-v1"||root.at("profile").string()!=G::profile)
+    if(root.at("schema").string()!="camarodiag-gm-dpf-worksheet-v1")
         throw std::invalid_argument("Unsupported GM worksheet");
     const auto get=[](const V& v,std::string_view key)->const V*{
         const auto* p=v.find(key);return p&&!p->null()?p:nullptr;
@@ -25,7 +26,31 @@ inline std::string evaluate_gm_worksheet(std::string_view input,std::string_view
         if(s.empty()||!cd::json::valid_text(s,256))throw std::invalid_argument("Invalid worksheet text");
         return s;
     };
-    const auto& p=root.at("preflight");
+    const auto boolean=[](bool b){return b?"true":"false";};
+    const auto checks=[](const auto& map){
+        const auto& p=root.at("preflight");
+    using C=ChevroletCaptivaDpfPreflight;
+    const auto profile=root.at("profile").string();
+    if(profile==C::profile){
+        if(get(root,"completion"))throw std::invalid_argument("Captiva completion worksheet not supported");
+        cd::json::fields(p,{},{ "applicability_confirmed","diagnostic_system_checked","coolant_level_correct","dtc_check_clear","mechanical_condition_clear","dpf_no_soot_leak","workshop_safety","soot_mass_grams"});
+        C::Evidence evidence{};
+        evidence.applicability_confirmed=flag(p,"applicability_confirmed").value_or(false);
+        evidence.diagnostic_system_checked=flag(p,"diagnostic_system_checked");
+        evidence.coolant_level_correct=flag(p,"coolant_level_correct");
+        evidence.dtc_check_clear=flag(p,"dtc_check_clear");
+        evidence.mechanical_condition_clear=flag(p,"mechanical_condition_clear");
+        evidence.dpf_no_soot_leak=flag(p,"dpf_no_soot_leak");
+        evidence.workshop_safety=flag(p,"workshop_safety");
+        evidence.soot_mass_grams=number(p,"soot_mass_grams");
+        const auto result=C::assess(evidence);
+        return "{\"schema\":\"camarodiag-gm-dpf-worksheet-assessment-v1\",\"profile\":"+cd::json::quote(C::profile)+
+            ",\"source\":"+cd::json::quote(C::source)+",\"input_sha256\":"+cd::json::quote(input_sha256)+
+            ",\"verification_scope\":\"DECLARED_DOCUMENTARY_EVIDENCE_ONLY\",\"activation_authorized\":false,"
+            "\"mode08_binding_verified\":false,\"physical_completion_verified\":false,\"preflight\":{\"all_checks_satisfied\":"+
+            boolean(result.all_checks_satisfied())+",\"checks\":"+checks(result.checks)+"},\"completion\":null}";
+    }
+    if(profile!=G::profile)throw std::invalid_argument("Unsupported GM worksheet profile");
     cd::json::fields(p,{},{"applicability_confirmed","active_dtcs","battery_volts","rpm","egt1_c","egt2_c","ect1_c",
         "pedals_released","parked_with_brake","fuel_percent","service_procedure_indicated",
         "workshop_safety_verified","fluid_levels_verified"});
@@ -64,9 +89,7 @@ inline std::string evaluate_gm_worksheet(std::string_view input,std::string_view
             flag(*c,"procedure_completed"),flag(*c,"p2002_verification_passed"),flag(*c,"post_service_fluid_levels_verified"),timestamp("regeneration_completed_at_ms"),timestamp("p2002_check_started_at_ms")};
         if(e.applicability_confirmed)post=G::assess_completion(evidence);
     }
-    const auto boolean=[](bool b){return b?"true":"false";};
-    const auto checks=[](const auto& map){
-        std::string out="{";
+    std::string out="{";
         for(const auto& [key,value]:map){
             if(out.size()>1)out+=",";
             out+=cd::json::quote(key)+":"+cd::json::quote(value==G::State::SATISFIED?"SATISFIED":

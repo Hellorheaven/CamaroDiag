@@ -12,6 +12,27 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             checks++;
             if(!condition)throw new InvalidOperationException("DPF simulation: "+name);
         }
+        const string captivaWorksheet="""{"schema":"camarodiag-gm-dpf-worksheet-v1","profile":"CHEVROLET-CAPTIVA-2009-DIESEL-SERVICE-REGENERATION","preflight":{"applicability_confirmed":true,"diagnostic_system_checked":true,"coolant_level_correct":true,"dtc_check_clear":true,"mechanical_condition_clear":true,"dpf_no_soot_leak":true,"workshop_safety":true,"soot_mass_grams":4.99}}""";
+        foreach(var (input,expected) in new[]{
+            (captivaWorksheet,true),(captivaWorksheet.Replace("4.99","5"),false),
+            (captivaWorksheet.Replace("4.99","-1"),false),(captivaWorksheet.Replace("4.99","null"),false),
+            (captivaWorksheet.Replace("\"dtc_check_clear\":true","\"dtc_check_clear\":false"),false),
+            (captivaWorksheet.Replace("\"applicability_confirmed\":true","\"applicability_confirmed\":false"),false)}){
+            using var evaluated=System.Text.Json.JsonDocument.Parse(ObdGmDpfWorksheetCli.Evaluate(System.Text.Encoding.UTF8.GetBytes(input)));
+            var root=evaluated.RootElement;
+            Check(root.GetProperty("preflight").GetProperty("all_checks_satisfied").GetBoolean()==expected,
+                "Captiva profile boundary and evidence");
+            Check(!root.GetProperty("activation_authorized").GetBoolean()&&!root.GetProperty("mode08_binding_verified").GetBoolean(),
+                "Captiva worksheet never authorizes");
+        }
+        foreach(var invalid in new[]{captivaWorksheet.Replace("4.99","true"),
+            captivaWorksheet.Replace("4.99","4.99,\"battery_volts\":12.5"),
+            captivaWorksheet.Insert(captivaWorksheet.Length-1,",\"completion\":{}")}){
+            bool rejected=false;
+            try{ObdGmDpfWorksheetCli.Evaluate(System.Text.Encoding.UTF8.GetBytes(invalid));}
+            catch(Exception e) when(e is InvalidDataException or InvalidOperationException or System.Text.Json.JsonException){rejected=true;}
+            Check(rejected,"Captiva invalid or cross-profile worksheet rejected");
+        }
         const string worksheet="""
             {"schema":"camarodiag-gm-dpf-worksheet-v1","profile":"GM-GH-2010-DIESEL-SERVICE-REGENERATION",
              "preflight":{"applicability_confirmed":true,"active_dtcs":["P2463"],"battery_volts":12.5}}

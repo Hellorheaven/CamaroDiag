@@ -46,9 +46,25 @@ internal static class ObdGmDpfWorksheetCli
         using var doc=JsonDocument.Parse(bytes,new JsonDocumentOptions{MaxDepth=12});
         var root=doc.RootElement;
         Fields(root,"schema","profile","preflight","completion");
-        if(Text(root,"schema")!="camarodiag-gm-dpf-worksheet-v1"||Text(root,"profile")!=ObdGmDpfServicePreflight.Profile)
-            throw new InvalidDataException("Unsupported worksheet schema or profile.");
+        if(Text(root,"schema")!="camarodiag-gm-dpf-worksheet-v1")
+            throw new InvalidDataException("Unsupported worksheet schema.");
+        var profile=Text(root,"profile");
         var e=Get(root,"preflight")??throw new InvalidDataException("Missing preflight.");
+        if(profile==ObdChevroletCaptivaDpfPreflight.Profile){
+            if(Get(root,"completion") is not null)throw new InvalidDataException("Captiva completion worksheet not supported.");
+            Fields(e,"applicability_confirmed","diagnostic_system_checked","coolant_level_correct","dtc_check_clear","mechanical_condition_clear","dpf_no_soot_leak","workshop_safety","soot_mass_grams");
+            var result=ObdChevroletCaptivaDpfPreflight.Assess(new(Flag(e,"applicability_confirmed")==true,
+                Flag(e,"diagnostic_system_checked"),Flag(e,"coolant_level_correct"),Flag(e,"dtc_check_clear"),Flag(e,"mechanical_condition_clear"),Flag(e,"dpf_no_soot_leak"),Flag(e,"workshop_safety"),Number(e,"soot_mass_grams")));
+            return JsonSerializer.Serialize(new{
+                schema="camarodiag-gm-dpf-worksheet-assessment-v1",profile,
+                source=ObdChevroletCaptivaDpfPreflight.Source,input_sha256=Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+                verification_scope="DECLARED_DOCUMENTARY_EVIDENCE_ONLY",
+                activation_authorized=false,mode08_binding_verified=false,physical_completion_verified=false,
+                preflight=new{all_checks_satisfied=result.AllChecksSatisfied,checks=result.Checks.ToDictionary(x=>x.Key,x=>x.Value.ToString())},
+                completion=(object?)null
+            });
+        }
+        if(profile!=ObdGmDpfServicePreflight.Profile)throw new InvalidDataException("Unsupported worksheet profile.");
         Fields(e,"applicability_confirmed","active_dtcs","battery_volts","rpm","egt1_c","egt2_c","ect1_c",
             "pedals_released","parked_with_brake","fuel_percent","service_procedure_indicated",
             "workshop_safety_verified","fluid_levels_verified");

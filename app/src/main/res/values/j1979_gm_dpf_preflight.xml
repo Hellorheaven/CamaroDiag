@@ -49,4 +49,14 @@
     <string name="obd_gm_dpf_regeneration_completed_at">Regeneration completion time (UTC ISO 8601)</string>
     <string name="obd_gm_dpf_p2002_check_started_at">P2002 verification start (UTC ISO 8601)</string>
     <string name="obd_gm_dpf_p2002_timing">P2002 verification start within OEM ten-minute window</string>
+    <string name="obd_captiva_diagnostic_system_checked">Diagnostic system check completed</string>
+    <string name="obd_captiva_coolant_level_correct">Coolant level correct</string>
+    <string name="obd_captiva_dtc_check_clear">No DTC set after diagnostic check</string>
+    <string name="obd_captiva_mechanical_condition_clear">No engine mechanical fault identified</string>
+    <string name="obd_captiva_dpf_no_soot_leak">No soot leak identified at DPF</string>
+    <string name="obd_captiva_workshop_safety">Manufacturer workshop safety verified</string>
+    <string name="obd_captiva_soot_mass_grams">OEM DPF soot mass (g)</string>
+    <string name="obd_captiva_switch_to_gh">Select 2010 G/H diesel van worksheet</string>
+    <string name="obd_captiva_switch_to_captiva">Select Chevrolet Captiva 2009 diesel worksheet</string>
+    <string name="obd_captiva_scope">Documentary checks for the 2009 Chevrolet Captiva diesel only. No routine is authorized. Post-service verification is not implemented for this profile.</string>
 </resources>
