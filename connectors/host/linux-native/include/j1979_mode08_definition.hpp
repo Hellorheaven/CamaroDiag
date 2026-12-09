@@ -176,7 +176,7 @@ inline InducementAssessment assess_inducement(std::span<const DpfObservation> ob
     InducementAssessment result{};
     const auto bitmap=read(8,0,4);
     if(!bitmap.empty())result.support=(bitmap[2]&0x20)?"ADVERTISED":"NOT_ADVERTISED";
-    for(const std::uint8_t pid:{0x88,0x94,0xc6,0xc8}){
+    for(const std::uint8_t pid:{0x85,0x88,0x94,0xc6,0xc8}){
         const std::uint8_t request[]={1,pid};
         if(const auto width=status_width(pid)){
             const auto raw=read(1,pid,*width);
