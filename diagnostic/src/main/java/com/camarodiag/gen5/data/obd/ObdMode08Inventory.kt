@@ -256,7 +256,7 @@ object ObdMode08Definition {
 
     // Exhaust temperatures retain their standardized sensor identities.
     // In particular an EGT sensor must not be relabeled as DPF inlet/outlet.
-    private val dpfMeasurementPids = listOf(0x78,0x79,0x7A,0x7B,0x7C,0x8B,0x98,0x99)
+    private val dpfMeasurementPids = listOf(0x78,0x79,0x7A,0x7B,0x7C,0x86,0x8B,0x98,0x99,0xC6)
     private val dpfEvidencePids = dpfMeasurementPids.toSet()+setOf(0x51,0x0D,0x0C)
 
     /** Do not combine source maps or accept duplicate/failed admissions.
