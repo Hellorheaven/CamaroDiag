@@ -101,8 +101,7 @@ module.exports = async ({github, context, core}) => {
   const maintenanceIds=new Set([48371601791,48374189439,48377922399,48379068592,
     48381145956,48383327517]);
   const old = r=>!maintenanceIds.has(r.id) &&
-    !(String(r.path||'').split('@')[0]===maintenancePath &&
-      Date.parse(r.created_at)>=cutoff) &&
+    String(r.path||'').split('@')[0]!==maintenancePath &&
     r.status==='completed' && Date.parse(r.created_at)<cutoff &&
     Date.parse(r.updated_at)<cutoff && !keep.has(r.id) &&
     !(releaseShas.has(r.head_sha)&&r.conclusion==='success');
@@ -121,29 +120,85 @@ module.exports = async ({github, context, core}) => {
     if(runs.length<100 || remainingRate<2*candidates.length+80) break;
   }
   core.info('Historical runs before batch: '+before+'; scanned: '+scanned+'; protected evidence IDs: '+keep.size+'; candidates: '+candidates.length);
-  let deleted=0, skipped=0, stopped='';
-  for(const id of candidates){
-    if(remainingRate<80){stopped='primary API budget reserved';break;}
-    try {
-      // Recheck the run just before deleting. A rerun/new result is not eligible.
-      const current=await github.rest.actions.getWorkflowRun({...args,run_id:id});
-      remainingRate=Number(current.headers['x-ratelimit-remaining']??(remainingRate-1));
-      if(!old(current.data)){skipped++;continue;}
-      const response=await github.rest.actions.deleteWorkflowRun({...args,run_id:id});
-      remainingRate=Number(response.headers['x-ratelimit-remaining']??(remainingRate-1));
-      deleted++;
-      if(deleted%25===0)core.info('Deleted '+deleted+' obsolete runs');
-      await sleep(1100);
-    }catch(error){
-      if(error.status===404){skipped++;continue;}
-      if(error.status===403 || error.status===429){
-        stopped='GitHub API permission or rate limit: '+error.status;
-        core.warning(stopped);
-        break;
-      }
-      throw error;
+  let deleted=0, skipped=0, stopped='', next=0, blockedUntil=0, fatalError=null;
+  // Two workers share a single rate-limit pause. Retry the complete
+  // get/check/delete sequence, never a stale eligibility decision.
+  const deadline=Date.now()+15*60*1000;
+  const maxRetries=3;
+  const waitForBudget=async()=>{
+    while(!stopped && Date.now()<blockedUntil){
+      const delay=blockedUntil-Date.now();
+      if(Date.now()+delay>=deadline){stopped='rate limit exceeds maintenance time budget';break;}
+      await sleep(delay);
     }
-  }
+    if(!stopped && Date.now()>=deadline)stopped='maintenance time budget reached';
+    return !stopped;
+  };
+  const rateDelay=error=>{
+    if(error.status!==403&&error.status!==429)return null;
+    const headers=error.response?.headers||{};
+    const message=String(error.response?.data?.message||error.message||'');
+    const limited=error.status===429||headers['retry-after']!=null||
+      String(headers['x-ratelimit-remaining'])==='0'||/rate.limit|abuse detection/i.test(message);
+    if(!limited)return null; // Permission failures are not transient.
+    const raw=headers['retry-after'];
+    const retry=raw!=null&&/^\d+$/.test(String(raw))
+      ? Number(raw)*1000 : Date.parse(String(raw||''))-Date.now();
+    const reset=String(headers['x-ratelimit-remaining'])==='0'
+      ? Number(headers['x-ratelimit-reset'])*1000-Date.now():0;
+    return Math.max(1000,Number.isFinite(retry)&&retry>0?retry:0,
+      Number.isFinite(reset)&&reset>0?reset:0,
+      !Number.isFinite(retry)&&!(reset>0)?60000:0)+1000;
+  };
+  const updateBudget=response=>{
+    const value=Number(response.headers['x-ratelimit-remaining']);
+    if(Number.isFinite(value))remainingRate=value;
+  };
+  const worker=async()=>{
+    try{
+      while(!stopped&&next<candidates.length){
+        if(!await waitForBudget())return;
+        if(next>=candidates.length)return;
+        if(remainingRate<84){stopped='primary API budget reserved';return;}
+        const id=candidates[next++];
+        for(let attempt=0;;attempt++){
+          if(!await waitForBudget())return;
+          try{
+            const current=await github.rest.actions.getWorkflowRun({...args,run_id:id});
+            updateBudget(current);
+            if(!old(current.data)){skipped++;break;}
+            if(!await waitForBudget())return;
+            if(remainingRate<82){stopped='primary API budget reserved';return;}
+            const response=await github.rest.actions.deleteWorkflowRun({...args,run_id:id});
+            updateBudget(response);
+            deleted++;
+            if(deleted%25===0)core.info('Deleted '+deleted+' obsolete runs');
+            break;
+          }catch(error){
+            if(error.status===404){skipped++;break;}
+            const delay=rateDelay(error);
+            if(delay!==null && attempt<maxRetries){
+              blockedUntil=Math.max(blockedUntil,Date.now()+delay);
+              // A confirmed primary reset permits a fresh request after the pause.
+              if(String(error.response?.headers?.['x-ratelimit-remaining'])==='0')remainingRate=1000;
+              core.warning('GitHub rate limit '+error.status+'; shared pause before recheck, attempt '+(attempt+1));
+              continue;
+            }
+            if(error.status===403||error.status===429){
+              stopped=delay===null?'GitHub API permission denied': 'GitHub rate-limit retry budget exhausted';
+              core.warning(stopped);return;
+            }
+            throw error;
+          }
+        }
+      }
+    }catch(error){
+      fatalError=error;
+      stopped='unexpected maintenance failure';
+    }
+  };
+  await Promise.all([worker(),worker()]);
+  if(fatalError)throw fatalError;
   const after=(await github.rest.actions.listWorkflowRunsForRepo({...args,per_page:1})).data.total_count;
   await core.summary.addHeading('Actions history maintenance')
     .addRaw('Retired workflows disabled: '+disabled+'\\n\\nOld runs deleted in this batch: '+deleted+'\\n\\nRuns before / after: '+before+' / '+after+'\\n\\nProtected evidence IDs: '+keep.size+'\\n\\nSkipped on recheck: '+skipped+'\\n\\nStop: '+(stopped||'batch complete')+'\\n\\nPublished releases, tags, live-artifact owners, cited evidence and recent/running results preserved.').write();
