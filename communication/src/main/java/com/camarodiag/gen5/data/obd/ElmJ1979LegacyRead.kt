@@ -527,10 +527,18 @@ internal object ElmJ1979LegacyRead {
                         (filler==null||it[2]==filler)&&(base!=224||it.last() and 1==0)
                 }
                 if(rows.isEmpty())break
+                // Preserve first-page observations but never attribute
+                // a continuation union to one unidentified control ECU.
+                if(mode==8&&base!=0&&rows.size!=1){
+                    steps[steps.lastIndex]=steps.last().copy(status="FAILED",
+                        detail="AMBIGUOUS_ANONYMOUS_CONTROL_CONTINUATION",acceptedRecords=emptyList())
+                    break
+                }
                 pages++
                 for(row in rows)for(bit in 0..30)
                     if(row[offset+bit/8] and (0x80 shr(bit%8))!=0)ids+=base+bit+1
                 if(rows.none{it.last() and 1!=0}){complete=true;break}
+                if(mode==8&&rows.size!=1)break
             }
             inventories+=LegacyReadInventory(mode,filler.takeIf{mode==5},
                 if(complete)"COMPLETE" else if(pages>0)"PARTIAL" else "UNAVAILABLE",pages,ids.toList())
