@@ -194,6 +194,17 @@ int main(void) {
         const auto review=cd::j1979::mode08::review_scr_history_hex("4188812143000A270E0014001E0028","418800303200000000000C0014001E",2);
         assert(review&&review->outcome=="CONSISTENT_SINGLE_ROTATION"&&review->declared_distance_km==2);
         assert(review->conditional_only()&&!review->context_verified()&&!review->reinitialization_verified());
+        assert(review->inducement_transition=="OBSERVED_ACTIVE_TO_INACTIVE");
+        using cd::j1979::mode08::review_scr_history_hex;
+        constexpr auto a="4188812143000A270E0014001E0028";
+        constexpr auto b="418800303200000000000C0014001E";
+        constexpr auto inactive_a="4188002143000A270E0014001E0028";
+        constexpr auto active_b="418880303200000000000C0014001E";
+        assert(review_scr_history_hex(a,active_b,2)->inducement_transition=="OBSERVED_STILL_ACTIVE");
+        assert(review_scr_history_hex(inactive_a,active_b,2)->inducement_transition=="OBSERVED_INACTIVE_TO_ACTIVE");
+        assert(review_scr_history_hex(inactive_a,b,2)->inducement_transition=="OBSERVED_STILL_INACTIVE");
+        assert(review_scr_history_hex("4288812143000A270E0014001E0028",b,2)->inducement_transition=="UNVERIFIED");
+        assert(review_scr_history_hex(a,b,3)->inducement_transition=="OBSERVED_ACTIVE_TO_INACTIVE");
         assert(!cd::j1979::mode08::review_scr_history_hex("G188812143000A270E0014001E0028","418800303200000000000C0014001E",2));
         assert(!cd::j1979::mode08::review_scr_history_hex("4188812143000a270e0014001e0028","418800303200000000000C0014001E",2));
         assert(!cd::j1979::mode08::review_scr_history_hex("4188812143000A270E0014001E0028","418800303200000000000C0014001E",-1));
