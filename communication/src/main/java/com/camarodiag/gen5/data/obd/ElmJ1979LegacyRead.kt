@@ -62,18 +62,40 @@ data class LegacyReadReport(
     }
     // Derived only from the selected legacy response header; this is not
     // physical addressing, and never enables a maintenance command.
+    private fun mode08Evidence(): List<ObdMode08Definition.DpfObservation> {
+        if(observedProtocol!=target.protocol||!target.valid)return emptyList()
+        fun read(command:String,inventory:Boolean=false):List<Int>? {
+            val step=steps.filter { it.requestHex==command }.singleOrNull() ?: return null
+            if(step.status!="PASSED"&&(inventory||step.status!="RAW"))return null
+            val raw=step.rawResponse?.takeIf { it.length<=32768 } ?: return null
+            val selected=runCatching { ElmLegacyResponseFrames.decode(target.protocol,command,raw) }
+                .getOrNull()?.filter { it.source==target.source }?.singleOrNull()?.payload ?: return null
+            if(selected.size !in 1..7 || step.acceptedRecords.singleOrNull()!=
+                selected.joinToString("",transform=ElmLegacyResponseFrames::hex))return null
+            return selected
+        }
+        val evidence=mutableListOf<ObdMode08Definition.DpfObservation>()
+        val control=read("08000000000000",true)
+        evidence+=ObdMode08Definition.DpfObservation(listOf(8,0,0,0,0,0,0),control,control!=null)
+        val advertised=linkedSetOf<Int>()
+        for(base in 0..0xE0 step 32){
+            val page=read("01%02X".format(Locale.ROOT,base),true) ?: break
+            if(page.size!=6||page.take(2)!=listOf(0x41,base)||(base==0xE0&&page.last() and 1!=0))break
+            for(bit in 0 until 31)if(page[2+bit/8] and (0x80 shr (bit%8))!=0)advertised+=base+bit+1
+            if(page.last() and 1==0)break
+        }
+        val relevant=setOf(0x0C,0x0D,0x51,0x78,0x79,0x7A,0x7B,0x7C,
+            0x85,0x86,0x88,0x8B,0x94,0x98,0x99,0xC6,0xC8)
+        for(pid in advertised.intersect(relevant)){
+            val pdu=read("01%02X".format(Locale.ROOT,pid))
+            evidence+=ObdMode08Definition.DpfObservation(listOf(1,pid),pdu,pdu!=null)
+        }
+        return evidence
+    }
+    val dpfAssessment get()=ObdMode08Definition.assessDpf(mode08Evidence(),legacy=true)
+    val inducementAssessment get()=ObdMode08Definition.assessInducement(mode08Evidence(),legacy=true)
     val mode08Availability: Map<Int,String> get() {
-        val request=listOf(8,0,0,0,0,0,0)
-        val observations=if(observedProtocol!=target.protocol) emptyList() else
-            steps.filter { it.requestHex=="08000000000000" }.map { step ->
-                val selected=step.rawResponse?.let { raw ->
-                    runCatching { ElmLegacyResponseFrames.decode(target.protocol,step.requestHex,raw) }
-                        .getOrNull()?.filter { it.source==target.source }?.singleOrNull()?.payload
-                }
-                val accepted=step.status=="PASSED" && selected!=null &&
-                    step.acceptedRecords.singleOrNull()==selected.joinToString("",transform=ElmLegacyResponseFrames::hex)
-                ObdMode08Definition.DpfObservation(request,selected,accepted)
-            }
+        val observations=mode08Evidence()
         return mapOf(2 to ObdMode08Definition.assessDpf(observations,legacy=true).support,
             3 to ObdMode08Definition.assessInducement(observations,legacy=true).support)
     }
