@@ -177,7 +177,9 @@ class J1979ReadEvidence {
   static Result classifyFreeze(const J1979FreezeScope& scope,
       const uint8_t* req,size_t n,const uint8_t* reply,size_t len){
     if(!scope.allows(req,n)||!reply||!len||len>4095)return Result::Invalid;
-    if(n==2||req[2]==0)return classify(Variant::ClassicCan,req,n,reply,len);
+    // Frame zero uses the same documented widths as the selected CAN
+    // campaign. Other frame numbers remain explicitly raw-only.
+    if(n==2||req[2]==0)return classifySelectedCan(req,n,reply,len);
     if(reply[0]==0x7f){
       if(len!=3||reply[1]!=2||!reply[2])return Result::Invalid;
       return reply[2]==0x78?Result::Pending:Result::Negative;
