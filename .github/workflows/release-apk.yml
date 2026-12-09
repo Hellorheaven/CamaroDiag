@@ -377,8 +377,9 @@ jobs:
             - Android versionCode: ${{ steps.version.outputs.version_code }}
             - Signed Android release APK.
             - Windows J2534 Bridge release installers for x64 and x86.
+            - Linux native bridge Debian 13 packages for amd64, arm64 and armhf (CLI-only or desktop including CLI).
             - VX Manager and the manufacturer's J2534 driver must be installed separately by an administrator when required.
-            - GitHub may also show automatic source-code archives (zip/tar.gz); these are not Windows installers. Download the .exe Setup or Android .apk assets only.
+            - GitHub may also show automatic source-code archives (zip/tar.gz); these are not Windows installers. Download the .exe, .apk or appropriate Linux .deb assets.
           files: |
             app/build/outputs/apk/release/CamaroDiag-release.apk
           draft: true
@@ -445,9 +446,112 @@ jobs:
             }
             core.notice('Published signed v2.1.0 from ' + context.sha);
 
-  bridge-installers:
+  linux-release-packages:
     needs: release
     if: needs.release.result == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linux/amd64, runner: ubuntu-latest, architecture: amd64, image: "debian:13"}
+          - {platform: linux/arm64, runner: ubuntu-24.04-arm, architecture: arm64, image: "debian:13"}
+          - {platform: linux/arm/v7, runner: ubuntu-latest, architecture: armhf, image: "debian:13"}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Enable ARM userspace emulation
+        if: matrix.architecture == 'armhf'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - name: Prepare Linux compiler cache and dependency image context
+        run: |
+          mkdir -p "$RUNNER_TEMP/cd-ccache" "$RUNNER_TEMP/cd-linux-image"
+          cat > "$RUNNER_TEMP/cd-linux-image/Dockerfile" <<'EOF'
+          ARG BASE_IMAGE
+          FROM ${BASE_IMAGE}
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev qt6-base-dev \
+              dpkg-dev binutils ca-certificates ccache && rm -rf /var/lib/apt/lists/*
+          EOF
+      - name: Restore Linux compiler cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/cd-ccache
+          key: cd-linux-ccache-v1-${{ matrix.architecture }}-${{ matrix.image }}-${{ github.sha }}
+          restore-keys: |
+            cd-linux-ccache-v1-${{ matrix.architecture }}-${{ matrix.image }}-
+      - uses: docker/setup-buildx-action@v3
+      - name: Build or restore Linux dependencies image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ runner.temp }}/cd-linux-image
+          platforms: ${{ matrix.platform }}
+          build-args: BASE_IMAGE=${{ matrix.image }}
+          tags: camarodiag-ci-deps:local
+          load: true
+          cache-from: type=gha,scope=cd-linux-deps-v1-${{ matrix.architecture }}-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=cd-linux-deps-v1-${{ matrix.architecture }}-${{ matrix.image }},ignore-error=true
+      - name: Compile native C++20 CLI and Qt desktop; validate Debian packaging
+        env:
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          TARGET_ARCH: ${{ matrix.architecture }}
+          CAMARODIAG_PACKAGE_VERSION: ${{ needs.release.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cd-linux-release"
+          trap 'sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/cd-ccache"' EXIT
+          docker run --rm --platform "$TARGET_PLATFORM" \
+            -e TARGET_ARCH -e CAMARODIAG_PACKAGE_VERSION -e DEBIAN_FRONTEND=noninteractive \
+            -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=512M \
+            -v "$RUNNER_TEMP/cd-ccache:/ccache" \
+            -v "$GITHUB_WORKSPACE:/source:ro" \
+            -v "$RUNNER_TEMP/cd-linux-release:/artifacts" camarodiag-ci-deps:local sh -ec '
+              test "$(dpkg --print-architecture)" = "$TARGET_ARCH"
+              mkdir -p /tmp/work
+              cp -a /source/connectors /tmp/work/
+              cd /tmp/work/connectors/host/linux-native
+              jobs=$(nproc)
+              if [ "$jobs" -gt 4 ]; then jobs=4; fi
+              ccache --zero-stats
+              make -j"$jobs" CC="ccache gcc" CXX="ccache g++" all gui
+              ./camarodiag-native --help
+              QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --self-test-ui
+              make CC="ccache gcc" CXX="ccache g++" deb deb-gui
+              ccache --show-stats
+              for package in out/*.deb; do
+                test "$(dpkg-deb -f "$package" Architecture)" = "$TARGET_ARCH"
+                test "$(dpkg-deb -f "$package" Version)" = "$CAMARODIAG_PACKAGE_VERSION"
+                dpkg-deb -I "$package"
+                dpkg-deb -c "$package"
+                case "$(dpkg-deb -f "$package" Depends)" in
+                  *python*|*pyserial*) echo "Unexpected Python runtime dependency"; exit 1 ;;
+                esac
+              done
+              desktop=$(find out -name "*desktop*.deb")
+              test -n "$desktop"
+              dpkg-deb -x "$desktop" /tmp/installed
+              test -x /tmp/installed/usr/bin/camarodiag-native
+              test -x /tmp/installed/usr/bin/camarodiag-j1979-desktop
+              test -f /tmp/installed/usr/share/applications/camarodiag-j1979.desktop
+              /tmp/installed/usr/bin/camarodiag-native --help
+              QT_QPA_PLATFORM=offscreen /tmp/installed/usr/bin/camarodiag-j1979-desktop --self-test-ui
+              cp out/*.deb /artifacts/
+            '
+      - name: Stage Linux release packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-release-${{ matrix.architecture }}
+          path: ${{ runner.temp }}/cd-linux-release/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  bridge-installers:
+    needs: [release, linux-release-packages]
+    if: needs.release.result == 'success' && needs.linux-release-packages.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     permissions:
       contents: write
@@ -516,7 +620,14 @@ jobs:
             }
           }
 
-      - name: Upload Windows installers to the draft release
+      - name: Retrieve Linux packages from this release run
+        uses: actions/download-artifact@v7
+        with:
+          pattern: linux-release-*
+          path: dist/linux
+          merge-multiple: true
+
+      - name: Upload Windows and Linux installers to the draft release
         uses: softprops/action-gh-release@40c2ca6ddd77ba2a30bbea8f67409c0f76868d67 # v3
         with:
           tag_name: ${{ needs.release.outputs.release_tag }}
@@ -524,6 +635,7 @@ jobs:
           files: |
             dist/CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe
             dist/CamaroDiag-J2534-Bridge-Setup-release-win-x86.exe
+            dist/linux/*.deb
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -532,6 +644,7 @@ jobs:
         uses: actions/github-script@v8
         env:
           RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
+          VERSION_NAME: ${{ needs.release.outputs.version_name }}
         with:
           script: |
             const {owner, repo} = context.repo;
@@ -552,7 +665,11 @@ jobs:
             const allowedAssets = [
               'CamaroDiag-release.apk',
               'CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe',
-              'CamaroDiag-J2534-Bridge-Setup-release-win-x86.exe'
+              'CamaroDiag-J2534-Bridge-Setup-release-win-x86.exe',
+              ...['amd64', 'arm64', 'armhf'].flatMap(arch => [
+                `camarodiag-native-j1979_${process.env.VERSION_NAME}_${arch}.deb`,
+                `camarodiag-native-j1979-desktop_${process.env.VERSION_NAME}_${arch}.deb`
+              ])
             ];
             const unexpected = assets.filter(a => !allowedAssets.includes(a.name));
             if (unexpected.length) {
