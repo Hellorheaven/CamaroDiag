@@ -350,7 +350,7 @@ object ObdMode08Definition {
         // Its presence proves only advertised support, not a TID 03 TX contract.
         val bitmap=if (legacy) {
             val row=observations.filter { it.request==listOf(8,0,0,0,0,0,0) }.singleOrNull()
-            row?.response?.takeIf { row.accepted && it.size==7 &&
+            row?.takeIf { it.accepted }?.response?.takeIf { it.size==7 &&
                 it.all { byte -> byte in 0..255 } && it.take(3)==listOf(0x48,0,0) }?.drop(3)
         } else read(8,0,4)
         val support=when {
