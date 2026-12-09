@@ -339,7 +339,7 @@ jobs:
               test -f /tmp/installed/usr/share/applications/camarodiag-j1979.desktop
               /tmp/installed/usr/bin/camarodiag-native --help
               QT_QPA_PLATFORM=offscreen /tmp/installed/usr/bin/camarodiag-j1979-desktop --self-test-ui
-              test "$(find out -maxdepth 1 -name '*.deb' | wc -l)" -eq 1
+              test "$(find out -maxdepth 1 -name "*.deb" | wc -l)" -eq 1
               cp "$desktop" /artifacts/
             '
       - name: Stage Linux release packages
@@ -389,7 +389,14 @@ jobs:
           printf '#define CD_RELEASE_VERSION "%s"\n' "$VERSION" > connectors/firmware/esp32s3/src/cd_release_version.generated.h
           pio run -d connectors/firmware/esp32s3 -e esp32s3
           pio run -d connectors/firmware/esp32s3 -e esp32s3-binary-discovery
-          strings connectors/firmware/esp32s3/.pio/build/esp32s3-binary-discovery/firmware.bin | grep -Fx "CamaroDiag release $VERSION"
+          # Check raw image bytes, not line boundaries chosen by strings.
+          for variant in esp32s3 esp32s3-binary-discovery; do
+            image="connectors/firmware/esp32s3/.pio/build/$variant/firmware.bin"
+            grep -aFq -- "CamaroDiag release $VERSION" "$image" || {
+              echo "::error::Release identity is absent from the compiled connector image ($variant)"
+              exit 1
+            }
+          done
       - name: Prepare checksum-verifiable bench images
         shell: bash
         run: |

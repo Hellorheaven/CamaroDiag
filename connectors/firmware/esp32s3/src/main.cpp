@@ -10,8 +10,13 @@
 #endif
 static const char releaseIdentity[] = "CamaroDiag release " CD_RELEASE_VERSION;
 static inline void retainReleaseIdentity() {
-    // Keep the entire version string in the linked image even with section GC.
-    asm volatile("" : : "r"(releaseIdentity) : "memory");
+    // Read every byte through a volatile-qualified view. Merely passing the
+    // address to empty inline assembly need not retain the array contents
+    // under all optimization/link-time optimization configurations.
+    const volatile char* bytes = releaseIdentity;
+    for (size_t i = 0; i < sizeof(releaseIdentity); ++i) {
+        (void)bytes[i];
+    }
 }
 
 #if defined(CD_INTEGRITY_USB_UPDATE)
