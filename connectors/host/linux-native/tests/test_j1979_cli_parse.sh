@@ -46,6 +46,7 @@ scr_before=4188812143000A270E0014001E0028
 scr_after=418800303200000000000C0014001E
 "$binary" --audit-j1979-scr-history "$scr_before" "$scr_after" 2 | grep -q '"outcome":"CONSISTENT_SINGLE_ROTATION"'
 "$binary" --audit-j1979-scr-history "$scr_before" "$scr_after" 2 | grep -q '"context_verified":false'
+"$binary" --audit-j1979-scr-history "$scr_before" "$scr_after" 2 | grep -q '"inducement_transition":"OBSERVED_ACTIVE_TO_INACTIVE"'
 "$binary" --audit-j1979-scr-history "$scr_before" "$scr_after" 3 | grep -q '"outcome":"DISTANCE_COUNTER_MISMATCH"'
 for distance in -1 +2 2x 2147483648; do
     if "$binary" --audit-j1979-scr-history "$scr_before" "$scr_after" "$distance" >/dev/null 2>&1; then
