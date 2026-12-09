@@ -28,6 +28,16 @@ inline std::string_view status_name(TidStatus value){
         default:return "UNKNOWN";
     }
 }
+// One admitted bitmap page, with distinct CAN and historical layouts.
+inline std::optional<bool> bitmap_support(unsigned tid,unsigned basis,bool legacy,
+    std::span<const std::uint8_t> payload){
+    const std::size_t offset=legacy?3u:2u;
+    if(basis>0xe0||basis%32!=0||tid<=basis||tid>basis+31||
+        payload.size()!=offset+4||payload[0]!=0x48||payload[1]!=basis||
+        (legacy&&payload[2]!=0)||(basis==0xe0&&(payload.back()&1)))return std::nullopt;
+    const unsigned bit=tid-basis-1;
+    return (payload[offset+bit/8]&(0x80u>>(bit%8)))!=0;
+}
 struct TidEvent{
     unsigned tid{};TidStatus status=TidStatus::UNKNOWN;std::optional<unsigned> nrc;
     std::string_view reason;std::string raw_response;
@@ -124,7 +134,8 @@ inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,boo
     };
     DpfAssessment result{};
     const auto bitmap=legacy?read({8,0,0,0,0,0,0},{0x48,0,0},7):read({8,0},{0x48,0},6);
-    if(!bitmap.empty())result.support=(bitmap[legacy?3:2]&0x40)?"ADVERTISED":"NOT_ADVERTISED";
+    if(const auto supported=bitmap_support(2,0,legacy,bitmap))
+        result.support=*supported?"ADVERTISED":"NOT_ADVERTISED";
     const auto fuel=read({1,0x51},{0x41,0x51},3);
     if(!fuel.empty())result.fuel_type=fuel[2];
     const auto aftertreatment=read({1,0x8b},{0x41,0x8b},9);
@@ -188,7 +199,8 @@ inline InducementAssessment assess_inducement(std::span<const DpfObservation> ob
             selected->response[0]==0x48&&selected->response[1]==0&&selected->response[2]==0)
             bitmap=selected->response;
     }else bitmap=read(8,0,4);
-    if(!bitmap.empty())result.support=(bitmap[legacy?3:2]&0x20)?"ADVERTISED":"NOT_ADVERTISED";
+    if(const auto supported=bitmap_support(3,0,legacy,bitmap))
+        result.support=*supported?"ADVERTISED":"NOT_ADVERTISED";
     for(const std::uint8_t pid:{0x85,0x88,0x94,0xc6,0xc8}){
         const std::uint8_t request[]={1,pid};
         if(const auto width=status_width(pid)){
