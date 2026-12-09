@@ -14,6 +14,7 @@ class ObdScrHistoryReviewInputTest {
         assertFalse(review.contextVerified)
         assertFalse(review.reinitializationVerified)
         assertEquals(2,review.declaredDistanceKm)
+        assertEquals("OBSERVED_ACTIVE_TO_INACTIVE",review.inducementTransition)
     }
 
     @Test fun rejectsMalformedOrOverlongInputs() {
