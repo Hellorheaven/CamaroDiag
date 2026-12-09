@@ -151,7 +151,7 @@ internal static class ObdJ1979Mode08Definition
             measurements.AsReadOnly());
     }
     // J1979-DA OCT2011 B115. Only independently correlated observations
-    // within one 10,000 km history block. No reset or repair authorization.
+    // within one block or across a single 10,000 km rotation. No reset or repair authorization.
     internal static string AuditScrHistory(byte[] before,byte[] after,
         bool sameScopeAndChronologyVerified,int? distanceKm)
     {
@@ -163,7 +163,17 @@ internal static class ObdJ1979Mode08Definition
             Word(p,11)<=10000&&Word(p,13)<=10000;
         if(!Valid(before)||!Valid(after))return "INVALID_HISTORY_RECORD";
         long expected=(long)Word(before,7)+distance;
-        if(expected>=10000)return "ROTATION_UNVERIFIED";
+        if(expected>=20000)return "ROTATION_UNVERIFIED";
+        if(expected>=10000){
+            if(Word(after,7)!=expected-10000)return "DISTANCE_COUNTER_MISMATCH";
+            int completed=Word(after,9)-Word(before,5);
+            if(completed<0||completed>10000-Word(before,7))return "ACTIVE_COUNTER_MISMATCH";
+            if(((before[3]&0x0F)&~(after[3]>>4))!=0)return "CURRENT_HISTORY_BITS_LOST";
+            if((before[3]>>4)!=(after[4]&0x0F)||(before[4]&0x0F)!=(after[4]>>4)||
+                Word(before,9)!=Word(after,11)||Word(before,11)!=Word(after,13))
+                return "OLDER_HISTORY_CHANGED";
+            return "CONSISTENT_SINGLE_ROTATION";
+        }
         if(Word(after,7)!=expected)return "DISTANCE_COUNTER_MISMATCH";
         int increment=Word(after,5)-Word(before,5);
         if(increment<0||increment>distance)return "ACTIVE_COUNTER_MISMATCH";
