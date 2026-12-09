@@ -87,11 +87,23 @@ internal object CanTraceMode08Replay {
             }else if(message.direction==CanTraceDirection.RX){
                 val extended=message.extendedId?:continue
                 val key=Channel(message.canId,extended,message.busChannel)
-                val p=pending[key]?:continue
                 val bytes=message.payload
+                val p=pending[key]
+                if(p==null){
+                    // An unsolicited Mode 08 envelope can be a late reply or
+                    // a trace that began mid-exchange. Neither establishes a
+                    // fresh session boundary for a later physical request.
+                    val physical=if(extended) message.canId and 0xffffff00.toInt()==0x18daf100 &&
+                        (message.canId and 255) !in setOf(0xf1,0xfe,0xff)
+                        else message.canId in 0x7e8..0x7ef
+                    val mode08Envelope=bytes.firstOrNull()==0x48 ||
+                        (bytes.firstOrNull()==0x7f&&bytes.getOrNull(1)==8)
+                    if(physical&&mode08Envelope)ambiguousChannels.add(key)
+                    continue
+                }
                 val time=message.timestampSeconds
                 val previous=p.lastTime
-                val ordered=time!=null&&previous!=null&&time.isFinite()&&previous.isFinite()&&time>=previous
+                val ordered=time!=null&&previous!=null&&time.isFinite()&&previous.isFinite()&&previous>=0.0&&time>=previous
                 val negative=bytes.size==3&&bytes[0]==0x7f&&bytes[1]==8&&bytes[2] in 1..255
                 val positive=bytes.size in 2..4095&&bytes.all { it in 0..255 }&&
                     bytes[0]==0x48&&bytes[1]==p.request.payload[1]

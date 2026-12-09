@@ -200,6 +200,35 @@ class CanTraceMode08ReplayTest {
         assertEquals("TID_02_ACKNOWLEDGED",report.mode08Observations.last().event.reason)
     }
 
+    @Test fun unsolicitedMode08EnvelopesInvalidateOnlyTheirOwnPhysicalChannel(){
+        for(orphan in listOf("03 7F 08 22 00 00 00 00","02 48 03 00 00 00 00 00")){
+            val rows=analyze(
+                "0.100 1 7E8 Rx d 8 $orphan",
+                "0.200 1 7E0 Tx d 8 02 08 03 00 00 00 00 00",
+                "0.300 1 7E8 Rx d 8 03 7F 08 31 00 00 00 00",
+                "0.400 1 7E1 Tx d 8 02 08 02 00 00 00 00 00",
+                "0.500 1 7E9 Rx d 8 02 48 02 00 00 00 00 00",
+                "0.600 2 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+                "0.700 2 7E8 Rx d 8 02 48 02 00 00 00 00 00"
+            ).mode08Observations
+            assertEquals(listOf(false,true,true),rows.map { it.correlated })
+            assertNull(rows.first().event.nrc)
+            assertEquals("UNCORRELATED_RESPONSE",rows.first().event.reason)
+        }
+    }
+
+    @Test fun lateDuplicateTerminalReplyDoesNotEstablishNewSession(){
+        val rows=analyze(
+            "0.100 1 18DA10F1x Tx d 8 02 08 02 00 00 00 00 00",
+            "0.200 1 18DAF110x Rx d 8 02 48 02 00 00 00 00 00",
+            "0.300 1 18DAF110x Rx d 8 02 48 02 00 00 00 00 00",
+            "0.400 1 18DA10F1x Tx d 8 02 08 03 00 00 00 00 00",
+            "0.500 1 18DAF110x Rx d 8 03 7F 08 22 00 00 00 00"
+        ).mode08Observations
+        assertEquals(listOf(true,false),rows.map { it.correlated })
+        assertNull(rows.last().event.nrc)
+    }
+
     @Test fun functionalAndUnknownDirectionDoNotBecomePhysicalEvidence(){
         val functional=analyze(
             "0.100 1 7DF Tx d 8 02 08 02 00 00 00 00 00",
