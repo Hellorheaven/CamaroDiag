@@ -320,7 +320,14 @@ fun CamaroAuthGate(
         val simulated = simulation != AccountSimulationProfile.REAL
         // Account action belongs to the app's TopAppBar; an overlay here would
         // overlap system bars and the title on narrow Android 15/16 devices.
-        Column(Modifier.fillMaxSize()) {
+        // The banner is outside the diagnostic Scaffold, so it must own the
+        // remaining top system inset (edge-to-edge is enforced on newer Android).
+        // windowInsetsPadding consumes it for descendants, avoiding a second gap
+        // in the nested TopAppBar. Keep the real-account layout unchanged.
+        val accountLayout = if (simulated) {
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+        } else Modifier.fillMaxSize()
+        Column(accountLayout) {
             if (simulated) {
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
