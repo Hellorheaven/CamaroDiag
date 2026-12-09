@@ -1,0 +1,105 @@
+name: Debian targeted native validation
+# Explicit isolated Linux retry; not a substitute for the exact-SHA full PR gate.
+on:
+  push:
+    branches: [chore/unified-ci]
+    paths:
+      - '.github/workflows/debian-native-retry.yml'
+      - '.github/debian-native-retry-request.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: debian-native-retry-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  native-parser:
+    # Use the Debian target environment for the Linux reference suite.
+    runs-on: ubuntu-24.04
+    container: debian:13
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install Debian native test toolchain
+        run: |
+          set -euo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev
+          cat /etc/os-release
+          g++ --version
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Build and run native Linux C++20 SAE J1979 bridge tests (final gate only)
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native clean all test
+      - name: Build and run native USB parser tests
+        run: |
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/discovery_parser_test.cpp -o /tmp/discovery_parser_test
+          /tmp/discovery_parser_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/programming_policy_test.cpp -o /tmp/programming_policy_test
+          /tmp/programming_policy_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/host_interface_policy_test.cpp -o /tmp/host_interface_policy_test
+          /tmp/host_interface_policy_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/host_session_arbiter_test.cpp -o /tmp/host_session_arbiter_test
+          /tmp/host_session_arbiter_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/binary_frame_test.cpp -o /tmp/binary_frame_test
+          /tmp/binary_frame_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/frame_receiver_test.cpp -o /tmp/frame_receiver_test
+          /tmp/frame_receiver_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/discovery_session_test.cpp -o /tmp/discovery_session_test
+          /tmp/discovery_session_test
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_session_test.cpp -o /tmp/cd_firmware_update_session_test
+          /tmp/cd_firmware_update_session_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_integrity_test.cpp -lcrypto -o /tmp/cd_firmware_integrity_test
+          /tmp/cd_firmware_integrity_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/journal_record_test.cpp -o /tmp/journal_record_test
+          /tmp/journal_record_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/journal_writer_gate_test.cpp -o /tmp/journal_writer_gate_test
+          /tmp/journal_writer_gate_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/interprocessor_link_test.cpp -o /tmp/interprocessor_link_test
+          /tmp/interprocessor_link_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_interprocessor_read_test.cpp -o /tmp/j1979_interprocessor_read_test
+          /tmp/j1979_interprocessor_read_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_spi_transport_test.cpp -o /tmp/j1979_spi_transport_test
+          /tmp/j1979_spi_transport_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/stm32g4/native-tests/j1979_read_session_test.cpp -o /tmp/stm_j1979_read_session_test
+          /tmp/stm_j1979_read_session_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/isotp_observer_test.cpp -o /tmp/isotp_observer_test
+          /tmp/isotp_observer_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_read_evidence_test.cpp -o /tmp/j1979_read_evidence_test
+          /tmp/j1979_read_evidence_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_can_read_session_test.cpp -o /tmp/j1979_can_read_session_test
+          /tmp/j1979_can_read_session_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_can_read_exchange_test.cpp -o /tmp/j1979_can_read_exchange_test
+          /tmp/j1979_can_read_exchange_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_can_campaign_test.cpp -o /tmp/j1979_can_campaign_test
+          /tmp/j1979_can_campaign_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_freeze_campaign_test.cpp -o /tmp/j1979_freeze_campaign_test
+          /tmp/j1979_freeze_campaign_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_live_campaign_test.cpp -o /tmp/j1979_live_campaign_test
+          /tmp/j1979_live_campaign_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_maintenance_test.cpp -o /tmp/j1979_maintenance_test
+          /tmp/j1979_maintenance_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_maintenance_interprocessor_test.cpp -o /tmp/j1979_maintenance_interprocessor_test
+          /tmp/j1979_maintenance_interprocessor_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_maintenance_storage_test.cpp -o /tmp/j1979_maintenance_storage_test
+          /tmp/j1979_maintenance_storage_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_maintenance_archive_test.cpp -o /tmp/j1979_maintenance_archive_test
+          /tmp/j1979_maintenance_archive_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/j1979_campaign_evidence_test.cpp -o /tmp/j1979_campaign_evidence_test
+          /tmp/j1979_campaign_evidence_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/j1979_usb_campaign_test.cpp -o /tmp/j1979_usb_campaign_test
+          /tmp/j1979_usb_campaign_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/j1979_usb_auth_test.cpp -o /tmp/j1979_usb_auth_test
+          /tmp/j1979_usb_auth_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/j1979_local_usb_owner_test.cpp -o /tmp/j1979_local_usb_owner_test
+          /tmp/j1979_local_usb_owner_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/j1979_read_guard_test.cpp -o /tmp/j1979_read_guard_test
+          /tmp/j1979_read_guard_test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/shared/native-tests/kline_observer_test.cpp -o /tmp/kline_observer_test
+          /tmp/kline_observer_test
