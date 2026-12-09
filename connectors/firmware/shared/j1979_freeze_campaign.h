@@ -65,6 +65,7 @@ class J1979FreezeCampaign {
     const uint32_t started=link.monotonicMs();
     summary.stop=Stop::None;
     auto elapsed=[&](){return uint32_t(link.monotonicMs()-started);};
+    uint32_t lastElapsed=0;
     auto current=[&](){return link.active()&&link.matches(tx,rx,ext)&&link.matchesFreeze(scope);};
 
     // Returns true if an observation was emitted. The scratch reply belongs
@@ -76,16 +77,21 @@ class J1979FreezeCampaign {
       }
       const uint32_t begin=elapsed();
       bool attempted=false;
+      uint32_t duration=0;
       Outcome outcome=Outcome::ContextChanged;
       scratch.state=State::Fault;scratch.responseSize=0;scratch.elapsedMs=0;
-      if(!current()){
+      if(begin<lastElapsed||!current()){
         summary.stop=Stop::ContextChanged;
       }else if(begin>=budget||budget-begin<2u){
         outcome=Outcome::Budget;summary.stop=Stop::Budget;
       }else{
         attempted=true;
         const uint32_t left=budget-begin;
-        link.exchange(request,size,left<2500u?left:2500u,scratch);
+        const uint32_t limit=left<2500u?left:2500u;
+        link.exchange(request,size,limit,scratch);
+        const uint32_t end=elapsed();
+        if(end>=begin){duration=end-begin;lastElapsed=end;}
+        else lastElapsed=begin;
         const bool response=scratch.state==State::Positive||scratch.state==State::Raw||
           scratch.state==State::Negative;
         bool valid=response&&scratch.responseSize>0&&scratch.responseSize<=sizeof(scratch.response);
@@ -97,12 +103,14 @@ class J1979FreezeCampaign {
             (scratch.state==State::Raw&&shape==R::Raw)||
             (scratch.state==State::Negative&&shape==R::Negative);
         }
-        if(!current()){
+        if(!current()||end<begin){
           outcome=Outcome::TransportError;summary.stop=Stop::TransportError;
         }else if(valid){
-          if(elapsed()>=budget){outcome=Outcome::LateResponse;summary.stop=Stop::Budget;}
-          else outcome=Outcome::Received;
-        }else if(scratch.state==State::Timeout&&scratch.responseSize==0){
+          if(end>=budget){outcome=Outcome::LateResponse;summary.stop=Stop::Budget;}
+          else if(duration>=limit||scratch.elapsedMs>=limit){
+            outcome=Outcome::TransportError;summary.stop=Stop::TransportError;
+          }else outcome=Outcome::Received;
+        }else if(scratch.state==State::Timeout&&scratch.responseSize==0&&duration<=limit){
           outcome=Outcome::Timeout;
         }else{
           outcome=Outcome::TransportError;summary.stop=Stop::TransportError;
@@ -111,7 +119,7 @@ class J1979FreezeCampaign {
       if(outcome!=Outcome::Received&&outcome!=Outcome::LateResponse){
         scratch.responseSize=0;scratch.state=outcome==Outcome::Timeout?State::Timeout:State::Fault;
       }
-      const uint32_t duration=elapsed()-begin;
+      if(!attempted&&begin>=lastElapsed)lastElapsed=begin;
       ++summary.steps;
       if(!sink.observation(request,size,outcome,attempted,duration,scratch)){
         summary.stop=Stop::SinkStopped;return false;
@@ -179,7 +187,8 @@ class J1979FreezeCampaign {
     for(size_t i=0;i<summary.visited;++i)
       if(summary.frames[i]!=FrameState::Complete&&summary.frames[i]!=FrameState::Absent)
         summary.allFramesStable=false;
-    summary.durationMs=elapsed();
+    // Never serialize a wrapped duration from a regressed clock.
+    summary.durationMs=lastElapsed;
     return summary;
   }
 };
