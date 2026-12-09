@@ -672,4 +672,20 @@ class ObdMode08DiscoveryTest {
         check(inventory.copy(pages=listOf(page,page.copy(command="0820"))),"UNVERIFIED")
         check(inventory.copy(pages=listOf(page,page.copy(command="08000000000000"))),"UNVERIFIED")
     }
+
+    @Test fun legacyInducementSupportRequiresExactInventoryEnvelope() {
+        val d=ObdMode08Definition
+        val row=d.DpfObservation(listOf(8,0,0,0,0,0,0),listOf(0x48,0,0,0x20,0,0,0),true)
+        fun support(vararg rows:ObdMode08Definition.DpfObservation)=
+            d.assessInducement(rows.toList(),legacy=true).support
+        assertEquals("ADVERTISED",support(row))
+        assertEquals("NOT_ADVERTISED",support(row.copy(response=listOf(0x48,0,0,0,0,0,0))))
+        assertEquals("UNVERIFIED",support(row,row))
+        assertEquals("UNVERIFIED",support(row.copy(accepted=false)))
+        assertEquals("UNVERIFIED",support(row.copy(response=listOf(0x48,0,1,0x20,0,0,0))))
+        assertEquals("UNVERIFIED",support(row.copy(response=listOf(0x48,0,0x20,0,0,0))))
+        assertEquals("UNVERIFIED",support(row.copy(request=listOf(8,0))))
+        assertEquals("UNVERIFIED",d.assessInducement(listOf(row)).support)
+        assertFalse(d.assessInducement(listOf(row),legacy=true).activationAuthorized)
+    }
 }
