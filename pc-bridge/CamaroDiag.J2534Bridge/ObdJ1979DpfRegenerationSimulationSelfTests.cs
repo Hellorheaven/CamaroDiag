@@ -12,6 +12,23 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             checks++;
             if(!condition)throw new InvalidOperationException("DPF simulation: "+name);
         }
+        byte[] historyBefore=[0x41,0x88,0x81,0x21,0x43,0,10,0,100,0,20,0,30,0,40];
+        byte[] historyAfter=[..historyBefore];
+        historyAfter[2]=0;historyAfter[6]=11;historyAfter[8]=102;
+        string Audit(byte[] sample,int? distance=2,bool scope=true)=>
+            ObdJ1979Mode08Definition.AuditScrHistory(historyBefore,sample,scope,distance);
+        Check(Audit(historyAfter)=="CONSISTENT_WITHIN_BLOCK","SCR history remains consistent");
+        Check(Audit(historyAfter,null)=="CONTEXT_UNVERIFIED","missing distance");
+        Check(Audit(historyAfter,2,false)=="CONTEXT_UNVERIFIED","unverified scope");
+        Check(Audit(historyAfter,9900)=="ROTATION_UNVERIFIED","history rotation");
+        Check(Audit(historyAfter[..^1])=="INVALID_HISTORY_RECORD","truncated SCR history");
+        foreach(var (index,value,expected) in new (int,byte,string)[]{
+            (8,101,"DISTANCE_COUNTER_MISMATCH"),(6,9,"ACTIVE_COUNTER_MISMATCH"),
+            (6,13,"ACTIVE_COUNTER_MISMATCH"),(3,0x20,"CURRENT_HISTORY_BITS_LOST"),
+            (3,0x41,"OLDER_HISTORY_CHANGED"),(14,39,"OLDER_HISTORY_CHANGED")}){
+            byte[] sample=[..historyAfter];sample[index]=value;
+            Check(Audit(sample)==expected,"SCR audit "+expected);
+        }
         var gm=new ObdGmDpfServicePreflight.Evidence(true,["P2463"],12.5,800,120,130,90,
             true,true,50,true,true,true);
         var ready=ObdGmDpfServicePreflight.Assess(gm);
