@@ -139,6 +139,12 @@ int main(){
         const auto evidence=cd::j1979::mode08::assess_inducement(valid);
         assert(evidence.support=="ADVERTISED"&&evidence.states.size()==1&&evidence.states[0].states.size()==3);
         const std::uint8_t sq[]{1,0x88},sp[15]{0x41,0x88,0x81},bad_scr[15]{0x41,0x88,1};
+        const std::uint8_t rq[]{1,0x85},rp[]{0x41,0x85,4,0,0,0,0,255,0,0,0,0};
+        const DpfObservation reagent_rows[]={{q,p,true},{rq,rp,true}};
+        const auto reagent=cd::j1979::mode08::assess_inducement(reagent_rows);
+        assert(reagent.measurements.size()==1&&reagent.measurements[0].pid==0x85);
+        const DpfObservation duplicate_reagent[]={{q,p,true},{rq,rp,true},{rq,rp,true}};
+        assert(cd::j1979::mode08::assess_inducement(duplicate_reagent).measurements.empty());
         const DpfObservation scr_rows[]={{q,p,true},{sq,sp,true}};
         const auto scr=cd::j1979::mode08::assess_inducement(scr_rows);
         assert(scr.support=="ADVERTISED"&&scr.states.size()==1&&scr.measurements.size()==5);
