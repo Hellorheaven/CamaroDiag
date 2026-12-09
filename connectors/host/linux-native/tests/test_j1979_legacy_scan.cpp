@@ -240,6 +240,26 @@ void selected_protocol_parity(){
         assert(report.at("readiness").at("supported_monitors").object().empty());
         assert(report.at("advertised_control_tests").array().size()==1&&
                report.at("advertised_control_tests").array()[0].unsigned_integer()==1);
+        assert(report.at("mode08_availability").at("2").string()=="NOT_ADVERTISED");
+        assert(report.at("mode08_availability").at("3").string()=="NOT_ADVERTISED");
+        auto support=got;
+        auto page=std::find_if(support.steps.begin(),support.steps.end(),[](const ScanStep& step){
+            return step.request==Data{8,0,0,0,0,0,0};
+        });
+        assert(page!=support.steps.end()&&page->selected.size()==1);
+        page->selected.front()[3]=0xe0;
+        for(auto& frame:page->observations)if(frame.source==support.source)frame.payload[3]=0xe0;
+        assert(control_availability(support).dpf=="ADVERTISED");
+        assert(control_availability(support).inducement=="ADVERTISED");
+        auto duplicate=support;
+        duplicate.steps.push_back(*page);
+        assert(control_availability(duplicate).dpf=="UNVERIFIED");
+        auto no_probe=support;no_probe.initial_probe.clear();
+        assert(control_availability(no_probe).inducement=="UNVERIFIED");
+        auto anonymous=support;anonymous.source=0;
+        assert(control_availability(anonymous).dpf=="UNVERIFIED");
+        page->selected.front()[3]=0x80;
+        assert(control_availability(support).dpf=="UNVERIFIED");
         const auto& modes=report.at("dtc_modes").array();
         assert(modes.size()==3);
         assert(modes[0].at("mode").unsigned_integer()==3&&
