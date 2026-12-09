@@ -271,30 +271,27 @@ internal static class ObdJ1979FreezeCampaign
         long start = clock();
         long previousTick = start;
         bool clockRegressed = false;
+        long lastElapsed=0;
         long Elapsed()
         {
             long tick = clock();
-            if (tick < previousTick)
+            long duration = unchecked(tick - start);
+            if (clockRegressed || tick < previousTick || duration < 0 || duration > 3600000)
             {
                 clockRegressed = true;
-                return plan.BudgetMs;
+                return lastElapsed;
             }
             previousTick = tick;
-            long duration = unchecked(tick - start);
-            if (duration < 0)
-            {
-                clockRegressed = true;
-                return plan.BudgetMs;
-            }
+            lastElapsed=duration;
             return duration;
         }
         Read Observe(byte[] request)
         {
             long begin = Elapsed();
             bool attempted = false;
-            Read Observation(string outcome,byte[]? response = null)
+            Read Observation(string outcome,byte[]? response = null,long? endedAt=null)
             {
-                var duration = Math.Max(0,Elapsed()-begin);
+                var duration = Math.Max(0,(endedAt??Elapsed())-begin);
                 return clockRegressed
                     ? new("CLOCK_REGRESSED",null,duration,attempted)
                     : new(outcome,response,duration,attempted);
@@ -309,6 +306,7 @@ internal static class ObdJ1979FreezeCampaign
             {
                 requireCurrent();
                 long left = plan.BudgetMs - begin;
+                if(clockRegressed)return Observation("CLOCK_REGRESSED");
                 // The J2534 implementation clamps each request to at least 100ms.
                 if (left < 100) return Observation("BUDGET");
                 int maximum=requestTimeout?.Invoke(request)??2500;
@@ -317,6 +315,7 @@ internal static class ObdJ1979FreezeCampaign
                 requireCurrent();
                 long sentAt = Elapsed();
                 left = plan.BudgetMs - sentAt;
+                if(clockRegressed)return Observation("CLOCK_REGRESSED");
                 if (left < 100) return Observation("BUDGET");
                 int timeout = (int)Math.Min(maximum,left);
                 attempted = true;
@@ -328,7 +327,7 @@ internal static class ObdJ1979FreezeCampaign
                     return Observation("TRANSPORT_ERROR");
                 long receivedAt = Elapsed();
                 return receivedAt >= plan.BudgetMs || receivedAt - sentAt >= timeout
-                    ? Observation("LATE_RESPONSE",response) : Observation("RECEIVED",response);
+                    ? Observation("LATE_RESPONSE",response,receivedAt) : Observation("RECEIVED",response,receivedAt);
             }
             catch (OperationCanceledException) { return Observation("CANCELLED"); }
             catch (TimeoutException) {
@@ -339,6 +338,6 @@ internal static class ObdJ1979FreezeCampaign
                 return Observation(attempted && StillCurrent() ? "TRANSPORT_ERROR" : "CONTEXT_CHANGED");
             }
         }
-        return Execute(plan,Observe,Elapsed);
+        return Execute(plan,Observe,()=>lastElapsed);
     }
 }
