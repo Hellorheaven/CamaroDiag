@@ -49,21 +49,17 @@ internal static class ObdJ1979LegacyScan
         internal IReadOnlyDictionary<int,string> Mode08Availability
         {
             get {
-                var observations=new List<ObdJ1979Mode08Definition.DpfObservation>();
-                if(TransportObserved&&(ExpectedProtocol is null||ExpectedProtocol==ObservedProtocol)){
-                    foreach(var step in Steps.Where(s=>s.RequestHex=="08000000000000")){
-                        byte[]? response=null;
-                        if(step.SingleSelected(SelectedResponseSource) is string raw){
-                            try{response=Convert.FromHexString(raw);}catch(FormatException){}
-                        }
-                        observations.Add(new([8,0,0,0,0,0,0],response,
-                            step.Status=="PASSED"&&response is not null));
-                    }
-                }
-                return new Dictionary<int,string>{
-                    [2]=ObdJ1979Mode08Definition.AssessDpf(observations,true).Support,
-                    [3]=ObdJ1979Mode08Definition.AssessInducement(observations,true).Support
-                };
+                var rows=Steps.Where(s=>s.RequestHex=="08000000000000").ToArray();
+                var row=rows.Length==1?rows[0]:null;
+                var events=ObdJ1979Mode08Definition.InventoryEvents(
+                    row?.SingleSelected(SelectedResponseSource),
+                    TransportObserved&&(ExpectedProtocol is null||ExpectedProtocol==ObservedProtocol)&&
+                    row is not null&&row.Status=="PASSED",legacy:true);
+                return events.Where(ev=>ev.Tid is 2 or 3).ToDictionary(ev=>(int)ev.Tid,ev=>ev.Status switch {
+                    ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED=>"ADVERTISED",
+                    ObdJ1979Mode08Definition.TidStatus.UNSUPPORTED=>"NOT_ADVERTISED",
+                    _=>"UNVERIFIED"
+                });
             }
         }
         public bool Cancelled=>StopReason=="CANCELLED";
