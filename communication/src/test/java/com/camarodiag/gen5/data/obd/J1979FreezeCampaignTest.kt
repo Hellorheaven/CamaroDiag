@@ -202,6 +202,34 @@ class J1979FreezeCampaignTest {
         }
     }
 
+    @Test fun impossibleClockJumpCannotProduceUnboundedFreezeEvidence()=runBlocking {
+        var now=100L
+        val result=J1979FreezeCampaign.run(plan,exchange={ _,_ ->
+            now+=3600001L
+            J1979LiveRecorder.Reply(vinReply(),"unattributable")
+        },guard={},clock={now})
+        assertFalse(result.completed)
+        assertEquals("CLOCK_REGRESSED",result.stopReason)
+        assertNull(result.steps.single().responseHex)
+        assertTrue(result.durationMs in 0L..3600000L)
+        assertTrue(result.steps.single().durationMs in 0L..result.durationMs)
+    }
+
+    @Test fun clockRegressionBeforeDispatchCannotTransmit()=runBlocking {
+        var now=100L
+        var sends=0
+        val result=J1979FreezeCampaign.run(plan,exchange={ _,_ ->
+            sends++
+            J1979LiveRecorder.Reply(vinReply(),null)
+        },guard={},clock={now},requestTimeout={
+            now=99L
+            2500L
+        })
+        assertEquals(0,sends)
+        assertEquals("CLOCK_REGRESSED",result.stopReason)
+        assertFalse(result.steps.single().transmissionAttempted)
+    }
+
     @Test fun timelyReplyJustBeforeIndividualDeadlineStillCompletes()=runBlocking {
         var now=100L
         val result=J1979FreezeCampaign.run(plan,exchange={ request,timeout ->
