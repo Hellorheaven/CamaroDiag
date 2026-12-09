@@ -25,6 +25,18 @@ internal static class ObdJ1979FunctionalScanSelfTests
                 var copy=(byte[])rotated.Clone();copy[index]=value;return copy;
             }
             Assert(Audit(rotated)=="CONSISTENT_SINGLE_ROTATION","SCR block rotation");
+            var review=ObdJ1979Mode08Definition.ReviewScrHistoryHex(Convert.ToHexString(before),Convert.ToHexString(rotated),2);
+            Assert(review.Outcome=="CONSISTENT_SINGLE_ROTATION"&&review.DeclaredDistanceKm==2&&
+                review.ConditionalOnly&&!review.ContextVerified&&!review.ReinitializationVerified,
+                "SCR offline review does not certify context");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex(Convert.ToHexString(before),
+                Convert.ToHexString(rotated),3).Outcome=="DISTANCE_COUNTER_MISMATCH","SCR declared distance");
+            foreach(string bad in new[]{Convert.ToHexString(before)[..29],Convert.ToHexString(before).ToLowerInvariant(),"G"+Convert.ToHexString(before)[1..]}){
+                bool rejected=false;
+                try{ObdJ1979Mode08Definition.ReviewScrHistoryHex(bad,Convert.ToHexString(rotated),2);}
+                catch(FormatException){rejected=true;}
+                Assert(rejected,"SCR invalid hex rejected");
+            }
             Assert(Audit(rotated,3)=="DISTANCE_COUNTER_MISMATCH","SCR rotated distance");
             Assert(Audit(Change(10,13))=="ACTIVE_COUNTER_MISMATCH","SCR rotated excessive count");
             Assert(Audit(Change(10,9))=="ACTIVE_COUNTER_MISMATCH","SCR rotated lost count");
