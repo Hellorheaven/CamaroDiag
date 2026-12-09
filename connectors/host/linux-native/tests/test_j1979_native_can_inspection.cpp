@@ -114,6 +114,27 @@ void rejects(const std::string& s,Pair scope=pair){
 }
 int main(){
     {
+        using cd::j1979::mode08::audit_scr_history;
+        const std::vector<std::uint8_t> before{0x41,0x88,0x81,0x21,0x43,0,10,0,100,0,20,0,30,0,40};
+        auto after=before;after[2]=0;after[6]=11;after[8]=102;
+        assert(audit_scr_history(before,after,true,2)=="CONSISTENT_WITHIN_BLOCK");
+        assert(audit_scr_history(before,after,false,2)=="CONTEXT_UNVERIFIED");
+        assert(audit_scr_history(before,after,true,std::nullopt)=="CONTEXT_UNVERIFIED");
+        assert(audit_scr_history(before,after,true,9900)=="ROTATION_UNVERIFIED");
+        auto truncated=after;truncated.pop_back();
+        assert(audit_scr_history(before,truncated,true,2)=="INVALID_HISTORY_RECORD");
+        auto check=[&](unsigned index,std::uint8_t value,std::string_view expected){
+            auto sample=after;sample[index]=value;
+            assert(audit_scr_history(before,sample,true,2)==expected);
+        };
+        check(8,101,"DISTANCE_COUNTER_MISMATCH");
+        check(6,9,"ACTIVE_COUNTER_MISMATCH");
+        check(6,13,"ACTIVE_COUNTER_MISMATCH");
+        check(3,0x20,"CURRENT_HISTORY_BITS_LOST");
+        check(3,0x41,"OLDER_HISTORY_CHANGED");
+        check(14,39,"OLDER_HISTORY_CHANGED");
+    }
+    {
         using G=cd::j1979::mode08::GmDpfServicePreflight;
         G::Evidence e{};
         e.applicability_confirmed=true;e.active_dtcs=std::set<std::string>{"P2463"};
