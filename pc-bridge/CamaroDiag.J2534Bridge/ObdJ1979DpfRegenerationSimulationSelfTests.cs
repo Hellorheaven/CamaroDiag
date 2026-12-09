@@ -26,6 +26,29 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
             var assessed=ObdGmDpfServicePreflight.Assess(invalid);
             Check(!assessed.AllChecksSatisfied&&!assessed.ActivationAuthorized,"GM readiness evidence rejected");
         }
+        var beforeGm=new ObdGmDpfServicePreflight.CompletionSample("1G1FA1RXXR0123456","ECU-A","CAL-A",100,5);
+        var afterGm=beforeGm with {CapturedAtMs=200,CompletedRegenerations=6};
+        var gmCompletion=new ObdGmDpfServicePreflight.CompletionEvidence(beforeGm,afterGm,true,true,true);
+        var gmResult=ObdGmDpfServicePreflight.AssessCompletion(gmCompletion);
+        Check(gmResult.DocumentaryChecksSatisfied&&!gmResult.PhysicalCompletionVerified&&!gmResult.Mode08BindingVerified,
+            "documentary counter increment does not prove physical completion");
+        foreach(var (sample,expected) in new[]{
+            (afterGm with {CompletedRegenerations=5},"UNCHANGED"),
+            (afterGm with {CompletedRegenerations=4},"COUNTER_DECREASED"),
+            (afterGm with {CompletedRegenerations=7},"UNEXPECTED_INCREMENT"),
+            (afterGm with {CompletedRegenerations=null},"UNVERIFIED"),
+            (afterGm with {CalibrationId="CAL-B"},"SCOPE_MISMATCH"),
+            (afterGm with {EcuIdentity="ECU-B"},"SCOPE_MISMATCH"),
+            (afterGm with {Vin="2G1FA1RXXR0123456"},"SCOPE_MISMATCH"),
+            (afterGm with {CapturedAtMs=100},"ORDER_UNVERIFIED")}){
+            var result=ObdGmDpfServicePreflight.AssessCompletion(gmCompletion with {After=sample});
+            Check(result.CounterState==expected&&!result.DocumentaryChecksSatisfied,"GM counter evidence: "+expected);
+        }
+        foreach(var invalid in new[]{gmCompletion with {ProcedureCompleted=false},
+            gmCompletion with {P2002VerificationPassed=null},gmCompletion with {PostServiceFluidLevelsVerified=false}}){
+            Check(!ObdGmDpfServicePreflight.AssessCompletion(invalid).DocumentaryChecksSatisfied,
+                "GM post-service evidence incomplete");
+        }
         foreach(var legacy in new[]{false,true}){
             var scope=new S.Scope("1G1FA1RXXR0123456",legacy?"10":"7E8",legacy);
             var baseline=new D.DpfAssessment("ADVERTISED",4,"NOT_IN_PROGRESS","ACTIVE",0,1000,[]);
