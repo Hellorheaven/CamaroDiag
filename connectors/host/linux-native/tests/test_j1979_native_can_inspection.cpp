@@ -349,8 +349,16 @@ int main(){
         const DpfObservation scr_rows[]={{q,p,true},{sq,sp,true}};
         const auto scr=cd::j1979::mode08::assess_inducement(scr_rows);
         assert(scr.support=="ADVERTISED"&&scr.states.size()==1&&scr.measurements.size()==5);
+        assert(scr.scr_history_pdu_hex=="418881000000000000000000000000");
+        const std::uint8_t bad_count[15]{0x41,0x88,0x81,0,0,0,1};
+        const DpfObservation bad_count_rows[]={{q,p,true},{sq,bad_count,true}};
+        assert(!cd::j1979::mode08::assess_inducement(bad_count_rows).scr_history_pdu_hex);
+        const DpfObservation rejected_scr_rows[]={{q,p,true},{sq,sp,false}};
+        assert(!cd::j1979::mode08::assess_inducement(rejected_scr_rows).scr_history_pdu_hex);
         const DpfObservation duplicate_scr[]={{q,p,true},{sq,sp,true},{sq,sp,true}};
         assert(cd::j1979::mode08::assess_inducement(duplicate_scr).states.empty());
+        assert(!cd::j1979::mode08::assess_inducement(duplicate_scr).scr_history_pdu_hex);
+        assert(!ie.at("scr_history_chronology_verified").boolean());
         const DpfObservation invalid_scr[]={{q,p,true},{sq,bad_scr,true}};
         const auto invalid=cd::j1979::mode08::assess_inducement(invalid_scr);
         assert(invalid.states.empty()&&invalid.measurements.empty());
