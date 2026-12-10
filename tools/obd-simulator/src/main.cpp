@@ -29,7 +29,6 @@ class Simulator final:public QWidget{
     QTcpSocket* client_=nullptr;
     std::unique_ptr<cd::sim::ElmSession> session_;
     QByteArray pending_;
-    bool discard_=false;
     QFile file_;
     QLabel* status_;
     QPlainTextEdit* log_;
@@ -105,7 +104,7 @@ class Simulator final:public QWidget{
     }
     void closeClient(){
         if(client_){auto* s=client_;client_=nullptr;s->disconnect(this);s->abort();s->deleteLater();}
-        session_.reset();pending_.clear();discard_=false;
+        session_.reset();pending_.clear();
     }
     void stop(){
         server_.close();closeClient();file_.close();start_->setEnabled(true);stop_->setEnabled(false);
@@ -133,38 +132,47 @@ class Simulator final:public QWidget{
             auto* s=server_.nextPendingConnection();
             if(client_||!admits(s->peerAddress())){s->abort();s->deleteLater();continue;}
             client_=s;session_=std::make_unique<cd::sim::ElmSession>(static_cast<unsigned>(bus_->currentIndex()));
-            pending_.clear();discard_=false;
+            pending_.clear();
             s->setReadBufferSize(8192);
             connect(s,&QTcpSocket::disconnected,this,[this,s]{
-                if(client_==s){client_=nullptr;session_.reset();pending_.clear();discard_=false;event("EVENT","DISCONNECTED");}
+                if(client_==s){client_=nullptr;session_.reset();pending_.clear();event("EVENT","DISCONNECTED");}
                 s->deleteLater();
             });
             event("EVENT","CONNECTED");
             if(client_!=s)return;
-            connect(s,&QTcpSocket::readyRead,this,[this,s]{
+            const auto readAvailable=[this,s]{
                 if(client_!=s)return;
                 if(!admits(s->peerAddress())){stop();status_->setText(tr2("Liaison perdue","Link lost"));return;}
                 const auto data=s->readAll();
                 event("RX_TCP",data);
                 if(client_!=s)return;
                 for(char ch:data){
-                    if(ch=='\n')continue;
+                    if(ch=='\n'&&pending_.isEmpty())continue;
                     if(ch=='\r'){
-                        const auto reply=discard_?QByteArray("?\r>"):QByteArray::fromStdString(session_->exchange(pending_.toStdString(),vehicle()));
-                        pending_.clear();discard_=false;
-                        if(s->bytesToWrite()>65536){closeClient();return;}
+                        const auto reply=QByteArray::fromStdString(session_->exchange(pending_.toStdString(),vehicle()));
+                        pending_.clear();
+                        if(s->bytesToWrite()>65536){event("EVENT","SOCKET_BACKPRESSURE_LIMIT");closeClient();return;}
                         event("TX_QUEUED_INTENT",reply);
                         if(client_!=s)return;
                         if(s->write(reply)!=reply.size()){
                             event("EVENT","SOCKET_WRITE_FAILED");
                             closeClient();return;
                         }
-                    }else if(!discard_){
-                        if(pending_.size()>=512){pending_.clear();discard_=true;}
-                        else pending_+=ch;
+                        event("EVENT","SOCKET_WRITE_QUEUED");
+                        if(client_!=s)return;
+                    }else{
+                        if(pending_.size()>=512){
+                            // RX_TCP already preserves the original bytes.
+                            event("EVENT","RX_OVERSIZE_PREFIX_LIMIT");
+                            closeClient();return;
+                        }
+                        pending_+=ch;
                     }
                 }
-            });
+            };
+            connect(s,&QTcpSocket::readyRead,this,readAvailable);
+            // Data may already have arrived before readyRead is connected.
+            if(s->bytesAvailable()>0)readAvailable();
         }
     }
 public:
