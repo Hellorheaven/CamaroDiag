@@ -1749,4 +1749,6 @@
     <string name="owner_simulator_link_silent">Silence — aucun octet renvoyé</string>
     <string name="owner_simulator_link_disconnect">Déconnexion à la requête</string>
     <string name="owner_simulator_link_note">Le délai s’applique à chaque réponse. Le silence et la déconnexion ignorent les requêtes complètes avant traitement ; le serveur reste actif. Arrêter ou révoquer l’accès annule les traitements en attente.</string>
+    <string name="owner_simulator_dropped">Requêtes volontairement ignorées : %1$d</string>
+    <string name="owner_simulator_injected_disconnects">Déconnexions clientes injectées : %1$d</string>
 </resources>
