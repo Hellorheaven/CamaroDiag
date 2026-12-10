@@ -583,6 +583,78 @@ static int write_catalogue_fixture(std::string_view variant,const char* path){
     const bool closed=fclose(file)==0;
     return ok&&closed?0:2;
 }
+// Current Android/Windows application reports are not CF/1 wire terminals.
+// Their explicit failure reasons must remain replayable without adding any
+// fictional request after an unresolved NRC or a bad response.
+static void current_interruption_checks(){
+    using cd::json::Value;
+    using cd::network::history::replay_historical_freeze;
+    make_capture();
+    uint8_t terminal[20]{};
+    terminal[1]=1;terminal[2]=7;terminal[12]=2;
+    put32(terminal+4,6);put32(terminal+8,100);
+    append(3,terminal,sizeof(terminal));
+    const auto decoded=cd::cfhistory::decode(std::span<const uint8_t>(data,position));
+    assert(decoded.at("capture_integrity_verified").boolean());
+    const auto& original=decoded.at("result");
+    const auto text=[](std::string_view s){return Value{std::string(s)};};
+    const auto number=[](unsigned n){return Value{cd::json::Integer{std::to_string(n)}};};
+    const auto empty=Value{Value::Array{}};
+    const auto denied=[&](const Value& report){
+        bool failed=false;
+        try{(void)replay_historical_freeze(report,std::string(vin));}
+        catch(const std::invalid_argument&){failed=true;}
+        assert(failed);
+    };
+    for(unsigned variant=0;variant<3;++variant){
+        auto result=original.object();
+        auto steps=original.at("steps").array();
+        const bool clock=variant==2;
+        steps.resize(clock?1:2);
+        auto step=steps.back().object();
+        step["response_hex"]=clock?Value{}:text(variant==0?"7F0278":"420100000000");
+        step["transport_outcome"]=text(clock?"CLOCK_REGRESSED":"RECEIVED");
+        step["status"]=text(variant==1?"FAILED":"NOT_TESTED");
+        step["detail"]=text(clock?"CLOCK_REGRESSED":variant==0?
+            "PENDING_WITHOUT_FINAL_RESPONSE":"WRONG_SERVICE_PID_OR_FRAME");
+        step["evidence"]=Value{};
+        if(clock)step["transmission_attempted"]=Value{false};
+        steps.back()=Value{step};
+        result["steps"]=Value{steps};
+        result["completed"]=Value{false};
+        result["identity_rechecked"]=Value{false};
+        result["all_frames_stable"]=Value{false};
+        result["final_vin"]=Value{};
+        result["stop_reason"]=text(clock?"CLOCK_REGRESSED":variant==0?
+            "PENDING_WITHOUT_FINAL_RESPONSE":"INVALID_APPLICATION_RESPONSE");
+        result["duration_ms"]=number(clock?12:24);
+        if(clock){
+            result["initial_vin"]=Value{};
+            result["frames"]=empty;
+            result["unvisited_frames"]=Value{Value::Array{number(0)}};
+        }else{
+            auto frame=original.at("frames").array().front().object();
+            frame["status"]=text("UNAVAILABLE");
+            frame["trigger_dtc"]=Value{};frame["final_trigger_dtc"]=Value{};
+            frame["trigger_stable"]=Value{false};frame["inventory_complete"]=Value{false};
+            frame["detail"]=text("PID00_UNVERIFIED");
+            for(const auto key:{"verified_pages","advertised_pids","read_pids",
+                "unadvertised_selected_pids","not_read_selected_pids","measurement_steps"})frame[key]=empty;
+            result["frames"]=Value{Value::Array{Value{frame}}};
+        }
+        const auto verified=replay_historical_freeze(Value{result},std::string(vin));
+        assert(!verified.completed&&!verified.all_frames_stable);
+        assert(verified.replayed.at("stop_reason").string()==result.at("stop_reason").string());
+        auto forged=result;forged["completed"]=Value{true};denied(Value{forged});
+        forged=result;
+        auto extra=steps;extra.push_back(original.at("steps").array().back());
+        forged["steps"]=Value{extra};forged["duration_ms"]=number(100);
+        denied(Value{forged});
+        auto false_detail=step;false_detail["detail"]=text("NRC_22");
+        steps.back()=Value{false_detail};
+        forged=result;forged["steps"]=Value{steps};denied(Value{forged});
+    }
+}
 static void historical_socket_checks(){
     using namespace cd::network::history;
     const FreezeHostMetadata host{"vcan0","synthetic-native-test","2026-11-30T12:00:00Z","2026-11-30T12:00:01Z",""};
@@ -652,6 +724,7 @@ int main(int argc,char** argv) {
         return write_cli_fixture(argv[2],argv[3]);
     if(argc!=1)return 2;
     historical_checks();
+    current_interruption_checks();
     historical_socket_checks();
     historical_prefix_checks();
     historical_live_checks();
