@@ -91,7 +91,7 @@ class OwnerObdSimulatorTest {
             e.exchange("ATH0")
             assertEquals("410C0C80\r>",e.exchange("010C"))
             assertEquals("490105\r>",e.exchange("0901"))
-            assertEquals("490001FEE00000\r>",e.exchange("0900"))
+            assertEquals("490001FEFE0000\r>",e.exchange("0900"))
             val vin=e.exchange("0902").removeSuffix("\r>").split("\r")
             assertEquals(5,vin.size)
             assertEquals("49020100000031",vin.first())
@@ -424,7 +424,7 @@ class OwnerObdSimulatorTest {
             e.exchange("ATSP$protocol")
             val engine=if(protocol%2==0)"7E8" else "18DAF110"
             val tcm=if(protocol%2==0)"7E9" else "18DAF111"
-            assertEquals(engine+"06490055400000\r"+tcm+"06490000400000\r>",e.exchange("0900",p))
+            assertEquals(engine+"064900554BC000\r"+tcm+"06490000400000\r>",e.exchange("0900",p))
             val engineRows=listOf("1017490A0145434D","21312D53494D554C","2241544544204543","234D0000")
             val tcmRows=listOf("1017490A0154434D","21312D53494D554C","2241544544205443","234D0000")
             val engineText=engineRows.joinToString("\r"){engine+it}
@@ -436,7 +436,7 @@ class OwnerObdSimulatorTest {
             assertEquals("?\r>",e.exchange("090A1",p))
         }
         e.exchange("ATSP3");e.exchange("ATH0")
-        assertEquals("490001FFC00000\r>",e.exchange("0900",p))
+        assertEquals("490001FFDE0000\r>",e.exchange("0900",p))
         assertEquals("490A0145434D31\r490A022D53494D\r490A03554C4154\r490A0445442045\r490A05434D0000\r>",e.exchange("090A",p))
     }
 
@@ -457,7 +457,7 @@ class OwnerObdSimulatorTest {
                     assertEquals(if(diesel)"490709\r>" else "490708\r>",e.exchange("0907"))
                     decoder.legacy(type,count/2,response.map{row->row.chunked(2).map{it.toInt(16)}})
                 }else{
-                    assertEquals(if(diesel)"490054600000\r>" else "490055400000\r>",e.exchange("0900"))
+                    assertEquals(if(diesel)"4900546BC000\r>" else "4900554BC000\r>",e.exchange("0900"))
                     val hex=response.drop(1).joinToString(""){it.substringAfter(": ")}
                     assertEquals(3+count*2,response.first().toInt(16))
                     decoder.can(type,hex.chunked(2).map{it.toInt(16)})
@@ -743,6 +743,34 @@ class OwnerObdSimulatorTest {
                 assertEquals("ATI\rELM327 v1.5\r>",readPrompt(socket))
             }
         }finally{sim.stop(clear=true)}
+    }
+
+
+    @Test fun remainingVehicleInfoFixturesExerciseActualDecoder(){
+        val e=OwnerElmFixture(false)
+        e.exchange("ATE0");e.exchange("ATS0")
+        val decoder=com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfo
+        for(protocol in 1..9){
+            assertEquals("OK\r>",e.exchange("ATSP$protocol"))
+            for((type,expected) in listOf(13 to "SIM-ECU-0001",15 to "SIM-REG-0001")){
+                val command="09%02X".format(type)
+                val response=e.exchange(command).removeSuffix("\r>").split("\r")
+                val actual=if(protocol<=5){
+                    assertEquals("49%02X05\r>".format(type-1),e.exchange("09%02X".format(type-1)))
+                    decoder.legacy(type,5,response.map{row->row.chunked(2).map{it.toInt(16)}})
+                }else{
+                    assertEquals("014",response.first())
+                    decoder.can(type,response.drop(1).joinToString(""){it.substringAfter(": ")}.chunked(2).map{it.toInt(16)})
+                }
+                assertEquals(listOf(expected),actual?.values)
+            }
+            for((type,expected) in listOf(16 to "2",17 to "GTR_001.002",18 to "2390")){
+                val raw=e.exchange("09%02X".format(type)).removeSuffix("\r>")
+                if(protocol<=5){assertEquals("NO DATA",raw);continue}
+                val hex=if(raw.contains(": "))raw.split("\r").drop(1).joinToString(""){it.substringAfter(": ")} else raw
+                assertEquals(listOf(expected),decoder.can(type,hex.chunked(2).map{it.toInt(16)})?.values)
+            }
+        }
     }
 
 }
