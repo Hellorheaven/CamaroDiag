@@ -170,3 +170,42 @@ python3 cdpt_client.py --request 0800 --request 0802 --request 0803
 Remplacer l'adresse privée de l'exemple par celle affichée sur le banc. Le client exige la réponse HELLO exacte avant toute commande supplémentaire ; ce marqueur n'est pas une authentification. Aucune reconnexion ni réémission automatique. Les TID 02/03 restent des observations de préfixe et des refus synthétiques, pas une preuve normative. Une vraie application Windows exige encore un futur pilote PassThru distinct et qualifié ; la programmation, les API natives, les versions 04.04/05.00, autres protocoles et fonctions avancées ne sont pas implémentées.
 
 Tests préparés : quatre configurations CAN, requêtes fonctionnelles/physiques, séparation ELM/CDPT, filtres, VIN multitrames en PDU complet, queue atomique, erreurs et cycle de vie, refus des bus historiques, capture TID sur socket Android, sélection de profil Qt sur socket, client Python avec transport factice. CTest simulator_cdpt_core ; test client : `python3 -m unittest discover -s tests -p test_cdpt_client.py`. Tests écrits, non exécutés ; pas de campagne CI intermédiaire.
+
+
+### Pilote Windows virtuel — ABI 04.04 expérimentale
+
+Le sous-dossier `windows/` contient une DLL **CamaroDiagVirtualPassThru.dll** distincte de tous les pilotes constructeur et du pont réel. Elle traduit les appels natifs en RPC CDPT/1 ; elle n'instancie aucun VCI matériel, ne cherche pas de DLL OEM, ne bascule pas vers un autre adaptateur. Les 14 noms d'exports sont prévus avec convention stdcall et structure PASSTHRU_MSG à six entiers 32 bits suivis de 4128 octets (taille 4152). Les références de vérification sont les interfaces 04.04 documentées par ScanDoc (https://www.scandoc.net/en/develop/j2534/pt_writemsg.html et https://www.scandoc.de/en/develop/j2534/pt_readver.html), ainsi que les définitions de l'ABI déjà consommées par CamaroDiag.J2534Bridge. Il ne s'agit pas d'une certification SAE.
+
+Compilation séparée avec MSVC (Developer PowerShell, à la racine du dépôt) :
+
+```powershell
+cmake -S tools/obd-simulator -B build/virtual-pt-x86 -A Win32 -DSIMULATOR_GUI=OFF -DSIMULATOR_VIRTUAL_PASSTHRU=ON -DBUILD_TESTING=ON
+cmake --build build/virtual-pt-x86 --config Release
+ctest --test-dir build/virtual-pt-x86 -C Release --output-on-failure
+
+cmake -S tools/obd-simulator -B build/virtual-pt-x64 -A x64 -DSIMULATOR_GUI=OFF -DSIMULATOR_VIRTUAL_PASSTHRU=ON -DBUILD_TESTING=ON
+cmake --build build/virtual-pt-x64 --config Release
+ctest --test-dir build/virtual-pt-x64 -C Release --output-on-failure
+```
+
+L'option reste OFF par défaut. Le binaire n'est pas ajouté à la release unifiée (neuf assets), ni installé ni enregistré dans le registre. Choisir la DLL de même architecture que l'application. Aucun nom de DLL OEM ni remplacement de pilote existant. L'intégration et l'enregistrement explicites dans un futur installateur restent à qualifier.
+
+Lancer le banc CDPT/1 propriétaire Android ou PC, puis dans le processus client (héritage des variables d'environnement depuis PowerShell) :
+
+```powershell
+$env:CAMARODIAG_VIRTUAL_PT = "1"
+$env:CAMARODIAG_VIRTUAL_HOST = "127.0.0.1"
+$env:CAMARODIAG_VIRTUAL_PORT = "35000"
+```
+
+Remplacer l'IP par l'adresse privée affichée sur le banc Android si nécessaire ; le client doit être sur le même réseau privé autorisé. Le transport de la DLL est TCP IPv4 uniquement (pas Bluetooth SPP). L'activation explicite et le HELLO CDPT/1 exact sont obligatoires avant OPEN ; ce marqueur ne constitue pas une authentification. Ne pas utiliser sur un réseau non fiable. Aucun DNS, adresse publique, fallback, reconnexion ou réémission automatique de requête de diagnostic. Une erreur de transport invalide tous les identifiants locaux ; une nouvelle ouverture doit être demandée explicitement.
+
+Fonctions prises en charge partiellement : Open/Close, Connect/Disconnect, ReadMsgs/WriteMsgs, Start/StopMsgFilter, ReadVersion/GetLastError, Ioctl CLEAR_RX_BUFFER et READ_VBATT (13800 mV fictifs). Un seul canal ISO15765, 11/29 bits à 250/500 kbit/s ; filtres FLOW_CONTROL exacts limités aux deux paires ECM/TCM. IDs CAN sur quatre octets, PDUs complets sans PCI. Le bit de padding est accepté uniquement comme indication logique, sans trame physique. Lots de 1–32 messages, PDU transmis de 1–32 octets ; les compteurs d'appels reflètent les commandes effectivement acceptées et les PDUs reçus. Les timestamps sont locaux, pas une horloge matérielle. Les erreurs symboliques CDPT sont traduites vers les codes 04.04 connus ; les messages non supportés ne sont jamais transformés en succès.
+
+Les appels sont sérialisés. Les échéances réseau sont bornées à 30 s, avec une fenêtre RPC de 100 ms pour les appels à timeout 0 (ce n'est donc pas une implémentation temps réel de la sémantique non bloquante). READ peut interroger la file à nouveau, mais WRITE n'est jamais répété automatiquement. PassThruStart/StopPeriodicMsg et SetProgrammingVoltage sont exportés avec refus explicite. Les autres IOCTL, modes de bus, configuration de filtres avancés et opérations physiques restent non pris en charge. La fermeture explicite PassThruClose avant FreeLibrary est obligatoire : WinSock n'est pas nettoyé sous le verrou du chargeur DLL (https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsacleanup). Pas de service permanent.
+
+Le CTest `simulator_virtual_passthru` charge la DLL par chemin absolu, exige les 14 exports non décorés, utilise un port TCP loopback éphémère et le moteur CDPT fictif, vérifie l'activation, le refus d'une autre identité, l'ISO15765 11/29 bits, les filtres, les PDUs Mode 01/09, les refus actifs, l'expiration sans rejeu et les identifiants périmés. Aucun vrai adaptateur ni modification du registre. Tests préparés mais non exécutés ; compilation x86/x64, compatibilité GDS2, autres logiciels tiers et qualification 04.04 non établies.
+
+### Recherche TID 02/03 — piste J1699
+
+L'Alliance for Automotive Innovation publie une page d'accès au logiciel de certification J1699/3 (https://portal.autosinnovate.org/obd-certification-public-access/). Le résultat indexé indique notamment une version 16.02.03 datée du 9 mai 2018 ; le contenu et l'archive n'ont pas été accessibles dans cette session. La fiche SAE historique J1699/3_202104 confirme l'usage de J2534 (https://saemobilus.sae.org/standards/j16993_202104-vehicle-obd-ii-compliance-test-cases). Le pilote virtuel pourrait donc servir à une observation de logiciel J1699 légalement obtenu, sur banc isolé, sans véhicule. Ce n'est pas encore une nouvelle preuve des paramètres ou préconditions TID 02/03. Aucune exécution ni rétro-ingénierie de ce logiciel dans cette session, aucune activation réelle, aucun changement de gate #124 ; la version juillet 2026 J1979 reste exclue.
