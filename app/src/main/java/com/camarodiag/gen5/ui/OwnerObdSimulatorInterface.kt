@@ -7,7 +7,7 @@ internal enum class OwnerSimInterface(val label:String,val implemented:Boolean=f
     ELM327("ELM327",true),
     STN("STN / OBDLink — subset",true),
     VCI("VCI — generic"),
-    J2534("SAE J2534-1/-2 PassThru"),
+    J2534("J2534 — CDPT/1 virtual ISO15765",true),
     D_PDU("MVCI / D-PDU API (ISO 22900-2)"),
     RP1210("TMC RP1210"),
     SOCKETCAN("SocketCAN / vCAN"),
@@ -37,7 +37,8 @@ internal enum class OwnerSimInterface(val label:String,val implemented:Boolean=f
     CUSTOM("Custom / documented VCI");
 
     fun permits(mode:OwnerSimTransportMode,bus:OwnerSimBus)=implemented&&
-        mode in OwnerSimTransportMode.entries&&bus.implemented
+        mode in OwnerSimTransportMode.entries&&bus.implemented&&
+        (this!=J2534||bus==OwnerSimBus.AUTO||bus.elmProtocol?.let{it in 6..9}==true)
 }
 internal enum class OwnerSimBus(val elmProtocol:Int?,val implemented:Boolean,val label:String){
     AUTO(null,true,"AUTO (ELM 1–9)"),
