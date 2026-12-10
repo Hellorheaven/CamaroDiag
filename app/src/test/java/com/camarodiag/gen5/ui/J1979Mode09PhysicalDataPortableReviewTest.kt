@@ -289,6 +289,41 @@ class J1979Mode09PhysicalDataPortableReviewTest {
             empty.toString().toByteArray()).observedInfoTypes)
     }
 
+    @Test fun fullEightPageCampaignKeepsHighAdvertisedTypesSeparateFromDecodedValues(){
+        val pages=listOf("490044001241","492000800001","494080000021","496080000401",
+            "498000000201","49A000020005","49C000000001","49E000000002")
+        val unknown=listOf(20,23,26,41,65,91,97,118,151,175,190,255)
+        val all=listOf(2,6,20,23,26,32,41,64,65,91,96,97,118,128,151,160,175,190,192,224,255)
+        val report=support().put("schema",J1979Mode09CampaignPortableReview.SOURCE_SCHEMA)
+            .put("result","OBSERVED_IMPLEMENTED_INFO_TYPES")
+            .put("page_count",8).put("supported_info_types",JSONArray(all))
+            .put("exchanges",JSONArray(pages.mapIndexed { i,page ->
+                JSONObject().put("page_base",32*i)
+                    .put("request_hex","09%02X".format(java.util.Locale.ROOT,32*i))
+                    .put("response_hex",page)
+            }))
+            .put("observed_count",2).put("observations",JSONArray(listOf(
+                JSONObject().put("info_type",2).put("request_hex","0902").put("response_hex",vinReply)
+                    .put("values",JSONArray(listOf(vin))),
+                JSONObject().put("info_type",6).put("request_hex","0906").put("response_hex","49060101234567")
+                    .put("values",JSONArray(listOf("01234567")))
+            ))).put("unimplemented_info_types",JSONArray(unknown))
+        val bytes=report.toString().toByteArray(Charsets.UTF_8)
+        val reviewed=J1979Mode09CampaignPortableReview.review(bytes)
+        assertEquals(8,reviewed.pageCount)
+        assertEquals(listOf(2,6),reviewed.observedInfoTypes)
+        assertEquals(unknown,reviewed.unimplementedInfoTypes)
+        assertEquals(listOf("01234567"),J1979Mode09PhysicalDataPortableReview.review(
+            J1979Mode09CampaignPortableReview.extract(bytes,6).toByteArray()).values)
+        rejectCampaign(JSONObject(report.toString()).put("unimplemented_info_types",JSONArray(unknown.dropLast(1))))
+        val overflow=JSONObject(report.toString())
+        overflow.getJSONArray("exchanges").getJSONObject(7).put("response_hex","49E000000003")
+        rejectCampaign(overflow)
+        for(type in unknown)assertTrue(runCatching {
+            J1979Mode09CampaignPortableReview.extract(bytes,type)
+        }.isFailure)
+    }
+
     @Test fun rejectsPartialAndForgedCampaignEvenWhenSelectedRecordIsValid() {
         rejectCampaign(campaign().put("observed_count",1))
         rejectCampaign(campaign().put("observed_count","2"))
