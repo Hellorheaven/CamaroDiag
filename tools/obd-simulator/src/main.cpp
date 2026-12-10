@@ -135,7 +135,7 @@ class Simulator final:public QWidget{
         profile_->setEnabled(true);interface_->setEnabled(true);bus_->setEnabled(true);endpoint_->setEnabled(true);export_->setEnabled(true);
     }
     void start(){
-        if(interface_->currentIndex()>=2&&bus_->currentIndex()>=1&&bus_->currentIndex()<=5){
+        if(interface_->currentIndex()>=3&&bus_->currentIndex()>=1&&bus_->currentIndex()<=5){
             status_->setText(tr2("Ce profil exige AUTO ou CAN classique.","This profile requires AUTO or classic CAN."));return;
         }
         if(!file_.isOpen()){
@@ -258,9 +258,9 @@ public:
         speed_=new QSpinBox;speed_->setRange(0,255);
         form->addRow(tr2("Profil","Profile"),profile_);
         interface_=new QComboBox;
-        interface_->addItems({"ELM327",tr2("STN / OBDLink — sous-ensemble","STN / OBDLink — subset"),"J2534 — CDPT/1 virtual ISO15765","SLCAN / LAWICEL — virtual subset","VCI — CDVCI/1 virtual CAN"});
+        interface_->addItems({"ELM327",tr2("STN / OBDLink — sous-ensemble","STN / OBDLink — subset"),"J2534 — CDPT/1 virtual OBD","SLCAN / LAWICEL — virtual subset","VCI — CDVCI/1 virtual CAN"});
         form->addRow(tr2("Interface simulée","Simulated interface"),interface_);
-        auto* cdptNotice=new QLabel(tr2("CDPT/1 : protocole de banc CamaroDiag, client dédié requis ; aucune DLL PassThru native.","CDPT/1: CamaroDiag bench protocol, dedicated client required; no native PassThru DLL."));
+        auto* cdptNotice=new QLabel(tr2("CDPT/1 : banc OBD logique CAN et historique ; pilote virtuel Windows expérimental séparé.","CDPT/1: logical CAN and legacy OBD bench; separate experimental Windows virtual driver."));
         cdptNotice->setWordWrap(true);cdptNotice->hide();form->addRow(cdptNotice);
         auto* slcanNotice=new QLabel(tr2("SLCAN ASCII sur TCP : banc CAN fictif, pas de port série ni de CAN physique.","SLCAN ASCII over TCP: synthetic CAN bench, no serial port or physical CAN."));
         slcanNotice->setWordWrap(true);slcanNotice->hide();form->addRow(slcanNotice);
