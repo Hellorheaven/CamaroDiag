@@ -354,7 +354,8 @@ internal data class OwnerSimCommandSummary(val commands:Int=0,val repeats:Int=0,
     fun observe(raw:String,interfaceProfile:OwnerSimInterface=OwnerSimInterface.ELM327):OwnerSimCommandSummary{
         val next=copy(commands=commands+1)
         val command=if(interfaceProfile==OwnerSimInterface.J2534){
-            Regex("WRITE [0-9A-F]{8} ([0-9A-F]{2,496})").matchEntire(raw)?.groupValues?.get(1)?:return next
+            (Regex("WRITE [0-9A-F]{8} ([0-9A-F]{2,496})").matchEntire(raw)?:
+                Regex("WRITE_LEGACY [0-9A-F]{6} ([0-9A-F]{2,14})").matchEntire(raw))?.groupValues?.get(1)?:return next
         }else if(interfaceProfile==OwnerSimInterface.VCI){
             OwnerVciSimulator.observedPdu(raw)?:return next
         }else if(interfaceProfile==OwnerSimInterface.SLCAN){
