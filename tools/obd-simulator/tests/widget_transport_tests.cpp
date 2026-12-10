@@ -98,6 +98,23 @@ struct SimulatorTest{
         send(third,"ATI\r");
         require(readPrompts(third,1)=="ATI\rELM327 v1.5\r>","restarted session");
         gui.stop();
+        require(until([&]{return third.state()==QAbstractSocket::UnconnectedState;}),"old session closed");
+        gui.interface_->setCurrentIndex(2);
+        gui.bus_->setCurrentIndex(1);
+        const auto cdpt=dir.filePath("cdpt.jsonl");
+        gui.file_.setFileName(cdpt);
+        require(gui.file_.open(QIODevice::WriteOnly|QIODevice::NewOnly),"open CDPT capture");
+        gui.start();
+        require(!gui.server_.isListening(),"incompatible legacy bus accepted");
+        gui.bus_->setCurrentIndex(6);
+        gui.start();
+        require(gui.server_.isListening(),"CDPT listener not started");
+        QTcpSocket fourth;connectClient(gui,fourth);
+        send(fourth,"HELLO\rOPEN\rCONNECT 6 11 500000\rFILTER 000007E8\rWRITE 000007DF 010C\rREAD\r");
+        require(readPrompts(fourth,6)=="OK CDPT/1 SYNTHETIC ISO15765\r>OK\r>OK\r>OK\r>OK\r>OK 000007E8 410C1F40\r>","CDPT dispatch");
+        gui.stop();
+        require(saved(cdpt).contains("\"interface\":\"J2534\""),"CDPT capture identity");
+
     }
 };
 
