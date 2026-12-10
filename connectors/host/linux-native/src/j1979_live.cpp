@@ -46,30 +46,49 @@ bool j1979_live_plan_valid(const j1979_live_plan *p) {
     }
     return true;
 }
+// All samples, scheduling checks and identity reads share the same
+// monotonic budget. A broken clock cannot restore a retired allowance.
+struct LiveClock {
+    const uint64_t start;
+    uint64_t previous;
+    const char* observe(uint64_t now,unsigned budget){
+        if(now<previous)return "CLOCK_REGRESSION";
+        previous=now;
+        if(now-start>=budget)return "BUDGET_EXHAUSTED";
+        return nullptr;
+    }
+};
 static j1979_live_step *query(const j1979_live_plan *p,j1979_live_result *r,
-        uint64_t start, const char *phase,unsigned cycle,uint8_t mode,uint8_t pid) {
+        LiveClock& clock, const char *phase,unsigned cycle,uint8_t mode,uint8_t pid) {
     if (r->stop_reason[0]) return NULL;
     if (!current(p)) {halt(r,"CONTEXT_CHANGED");return NULL;}
-    uint64_t now=tick(p);
-    if (now<start || now-start>=p->channel.budget_ms) {
-        halt(r,"BUDGET_EXHAUSTED");return NULL;
+    if(const auto* fault=clock.observe(tick(p),p->channel.budget_ms)){
+        halt(r,fault);return NULL;
     }
     if (r->step_count==J1979_LIVE_MAX_STEPS) {
         halt(r,"STEP_LIMIT");return NULL;
+    }
+    std::array<uint8_t,J1979_CAN_MAX_PAYLOAD+1> raw{};
+    size_t length=raw.size();
+    if(!current(p)){halt(r,"CONTEXT_CHANGED");return NULL;}
+    const auto now=tick(p);
+    if(const auto* fault=clock.observe(now,p->channel.budget_ms)){
+        halt(r,fault);return NULL;
     }
     j1979_live_step *s=&r->steps[r->step_count++];
     snprintf(s->phase,sizeof(s->phase),"%s",phase);
     snprintf(s->status,sizeof(s->status),"NOT_TESTED");
     s->request[0]=mode;s->request[1]=pid;s->cycle=cycle;
-    s->started_ms=now-start;
-    unsigned remaining=(unsigned)(p->channel.budget_ms-(now-start));
-    unsigned timeout=remaining>2500?2500:remaining;
-    std::array<uint8_t,J1979_CAN_MAX_PAYLOAD+1> raw{};
-    size_t length=raw.size();
+    s->started_ms=now-clock.start;
+    const unsigned remaining=static_cast<unsigned>(p->channel.budget_ms-s->started_ms);
+    const unsigned timeout=std::min(2500u,remaining);
     int rc=p->channel.exchange(p->channel.context,s->request,2,raw.data(),&length,timeout);
-    uint64_t end=tick(p);
-    if (end>=now && end-now<=UINT_MAX) s->duration_ms=(unsigned)(end-now);
-    s->elapsed_ms=end>=start?end-start:0;
+    const auto end=tick(p);
+    const auto* fault=clock.observe(end,p->channel.budget_ms);
+    // Retain a nondecreasing last-observed timestamp for a failed clock.
+    // The explicit terminal reason prevents it from becoming valid data.
+    s->elapsed_ms=clock.previous-clock.start;
+    s->duration_ms=static_cast<unsigned>(std::min<uint64_t>(UINT_MAX,s->elapsed_ms-s->started_ms));
     if (rc==0 && length>J1979_CAN_MAX_PAYLOAD) {halt(r,"UNBOUNDED_REPLY");return s;}
     if (rc==0 && length && r->raw_bytes+length<=J1979_LIVE_MAX_RAW) {
         std::unique_ptr<uint8_t[]> owned{new (std::nothrow) uint8_t[length]};
@@ -79,15 +98,19 @@ static j1979_live_step *query(const j1979_live_plan *p,j1979_live_result *r,
         s->response_size=length;
         r->raw_bytes+=length;
     } else if (rc==0) {halt(r,"INVALID_REPLY_SIZE");return s;}
-    if (end<start || end-start>=p->channel.budget_ms) {
-        snprintf(s->detail,sizeof(s->detail),"LATE_RESPONSE");
-        halt(r,"BUDGET_EXHAUSTED");return s;
+    if(!fault){
+        const bool still_current=current(p);
+        fault=clock.observe(tick(p),p->channel.budget_ms);
+        s->elapsed_ms=clock.previous-clock.start;
+        s->duration_ms=static_cast<unsigned>(std::min<uint64_t>(UINT_MAX,s->elapsed_ms-s->started_ms));
+        if(!fault&&!still_current)fault="CONTEXT_CHANGED";
     }
-    if (!current(p)) {
-        snprintf(s->detail,sizeof(s->detail),"CONTEXT_CHANGED");
-        halt(r,"CONTEXT_CHANGED");return s;
+    if(fault){
+        snprintf(s->detail,sizeof(s->detail),"%s",
+            !strcmp(fault,"BUDGET_EXHAUSTED")?"LATE_RESPONSE":fault);
+        halt(r,fault);return s;
     }
-    if (end<now || end-now>timeout || (rc==0 && end-now==timeout)) {
+    if (s->duration_ms>timeout || (rc==0 && s->duration_ms==timeout)) {
         snprintf(s->detail,sizeof(s->detail),"EXCHANGE_DEADLINE_EXCEEDED");
         halt(r,"TRANSPORT_ERROR");return s;
     }
@@ -126,8 +149,8 @@ static bool passed(const j1979_live_step *s) {
     return s && !strcmp(s->status,"RAW");
 }
 static bool identity(const j1979_live_plan *p,j1979_live_result *r,
-                     uint64_t start,const char *phase,bool final) {
-    j1979_live_step *s=query(p,r,start,phase,0,9,2);
+                     LiveClock& clock,const char *phase,bool final) {
+    j1979_live_step *s=query(p,r,clock,phase,0,9,2);
     if (!passed(s) || s->response_size!=20 ||
         s->response[2]!=1) {
         halt(r,final?"FINAL_VIN_UNVERIFIED":"VIN_UNVERIFIED");
@@ -155,10 +178,10 @@ bool j1979_live_selected_inventory_ready(const j1979_live_plan *p,const j1979_li
         cd::j1979::selected_inventory_ready({p->pids,p->pid_count},p->raw_recording_only,last_base,
             [r](unsigned pid){return r->advertised[pid];});
 }
-static bool support(const j1979_live_plan *p,j1979_live_result *r,uint64_t start) {
+static bool support(const j1979_live_plan *p,j1979_live_result *r,LiveClock& clock) {
     for (unsigned base=0;base<=224;++base) {
         if (base%32u) continue;
-        j1979_live_step *s=query(p,r,start,"INVENTORY",0,1,(uint8_t)base);
+        j1979_live_step *s=query(p,r,clock,"INVENTORY",0,1,(uint8_t)base);
         if (!passed(s) || s->response_size!=6) {
             halt(r,"INVENTORY_INCOMPLETE");return false;
         }
@@ -182,7 +205,7 @@ static bool support(const j1979_live_plan *p,j1979_live_result *r,uint64_t start
 /* Read only the prerequisites for the selected measurement set. A missing
  * or malformed optional prerequisite leaves its engineering value unknown,
  * not a fabricated default. Never ask an unadvertised PID. */
-static bool admit_context(const j1979_live_plan *p,j1979_live_result *r,uint64_t start) {
+static bool admit_context(const j1979_live_plan *p,j1979_live_result *r,LiveClock& clock) {
     bool layout=false,first=false,second=false,baseline=false;
     for (unsigned i=0;i<p->pid_count;++i) {
         const unsigned pid=p->pids[i];
@@ -197,30 +220,32 @@ static bool admit_context(const j1979_live_plan *p,j1979_live_result *r,uint64_t
         {0x1d,layout},{0x4f,first},{0x50,second},{0x01,baseline}}};
     for (const auto& [pid,needed]:prerequisites) {
         if (!needed||!r->advertised[pid]) continue;
-        const auto* step=query(p,r,start,"CONTEXT",0,1,static_cast<uint8_t>(pid));
+        const auto* step=query(p,r,clock,"CONTEXT",0,1,static_cast<uint8_t>(pid));
         if (!step||r->stop_reason[0]) return false;
         // Optional application failure/timeout is retained, not retried.
     }
     return true;
 }
 static bool delay_until(const j1979_live_plan *p,j1979_live_result *r,
-                        uint64_t start,uint64_t target) {
+                        LiveClock& clock,uint64_t target_elapsed) {
     unsigned stalled=0;
-    uint64_t previous=0;
+    uint64_t previous=clock.previous;
     for (;;) {
         if (!current(p)) {halt(r,"CONTEXT_CHANGED");return false;}
-        uint64_t now=tick(p);
-        if (now<start || now-start>=p->channel.budget_ms) {
-            halt(r,"BUDGET_EXHAUSTED");return false;
+        const auto now=tick(p);
+        if(const auto* fault=clock.observe(now,p->channel.budget_ms)){
+            halt(r,fault);return false;
         }
-        if (now>=target) return true;
+        const auto elapsed=now-clock.start;
+        if(elapsed>=target_elapsed)return true;
         // A broken injected scheduler/clock must not create an infinite
         // loop. Normal monotonic millisecond quantization allows brief stalls.
         if (previous && now<=previous) {
             if (++stalled>=32) {halt(r,"CANCELLED");return false;}
         } else stalled=0;
         previous=now;
-        unsigned slice=target-now>100?100:(unsigned)(target-now);
+        unsigned slice=static_cast<unsigned>(std::min<uint64_t>({100,target_elapsed-elapsed,
+            p->channel.budget_ms-elapsed}));
         if (!slice) slice=1;
         if (p->wait) {
             if (!p->wait(p->channel.context,slice)) {
@@ -245,23 +270,26 @@ int j1979_live_record_observed(const j1979_live_plan *p,j1979_live_result *r,
         new (std::nothrow) j1979_live_step[J1979_LIVE_MAX_STEPS]{}};
     if (!owned) return -1;
     r->steps=owned.release();
-    uint64_t start=tick(p),last_identity=start,last_cycle_start=start;
+    const uint64_t start=tick(p);
+    LiveClock clock{start,start};
+    uint64_t last_identity=start,last_cycle_start=start;
     if (!start) {halt(r,"CLOCK_UNAVAILABLE");goto finish;}
-    if (!identity(p,r,start,"INITIAL_VIN",false)) goto finish;
-    if (!support(p,r,start)) goto finish;
-    if (!p->raw_recording_only && !admit_context(p,r,start)) goto finish;
+    if (!identity(p,r,clock,"INITIAL_VIN",false)) goto finish;
+    if (!support(p,r,clock)) goto finish;
+    if (!p->raw_recording_only && !admit_context(p,r,clock)) goto finish;
     for (unsigned cycle=1;cycle<=p->cycles && !r->stop_reason[0];++cycle) {
-        uint64_t cycle_start=tick(p);
-        if (cycle>1 && !delay_until(p,r,start,
-                                   last_cycle_start + p->interval_ms)) break;
-        cycle_start=tick(p);
-        if (cycle_start<start) {halt(r,"CLOCK_REGRESSION");break;}
+        if (cycle>1 && !delay_until(p,r,clock,
+                                   last_cycle_start-start+p->interval_ms)) break;
+        const auto cycle_start=tick(p);
+        if(const auto* fault=clock.observe(cycle_start,p->channel.budget_ms)){
+            halt(r,fault);break;
+        }
         if (cycle_start-last_identity>=30000u) {
-            if (!identity(p,r,start,"PERIODIC_VIN",false)) break;
-            last_identity=tick(p);
+            if (!identity(p,r,clock,"PERIODIC_VIN",false)) break;
+            last_identity=clock.previous;
         }
         for (unsigned i=0;i<p->pid_count && !r->stop_reason[0];++i) {
-            j1979_live_step *s=query(p,r,start,"SAMPLE",cycle,1,p->pids[i]);
+            j1979_live_step *s=query(p,r,clock,"SAMPLE",cycle,1,p->pids[i]);
             if (!s) break;
             // Display may report progress, but cannot alter the recorded
             // step or the engine's identity/admission decisions.
@@ -279,11 +307,16 @@ int j1979_live_record_observed(const j1979_live_plan *p,j1979_live_result *r,
         last_cycle_start=cycle_start;
     }
     if (!r->stop_reason[0] && r->cycles_completed==p->cycles)
-        identity(p,r,start,"FINAL_VIN",true);
+        identity(p,r,clock,"FINAL_VIN",true);
     if (!r->stop_reason[0] && r->missing_samples)
         halt(r,"INCOMPLETE_SAMPLES");
 finish:
-    { uint64_t end=tick(p);r->duration_ms=end>=start?end-start:0; }
+    if(start){
+        if(!r->stop_reason[0]&&!current(p))halt(r,"CONTEXT_CHANGED");
+        const auto* fault=clock.observe(tick(p),p->channel.budget_ms);
+        if(fault)halt(r,fault);
+        r->duration_ms=clock.previous-start;
+    }
     r->completed=!r->stop_reason[0] && r->final_vin_valid &&
         r->cycles_completed==p->cycles;
     return 0;
