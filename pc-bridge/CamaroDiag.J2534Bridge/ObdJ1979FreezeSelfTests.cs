@@ -66,6 +66,14 @@ internal static class ObdJ1979FreezeSelfTests
         Assert(changed.Frames[0].Status=="CHANGED" && !changed.AllFramesStable &&
             !changed.Completed && changed.StopReason=="FREEZE_FRAME_INCOMPLETE",
             "trigger change prevents a falsely completed whole recipe");
+        foreach(var requestHex in new[]{"","02","020D","020D0000","0904","080200"})
+            foreach(var replyHex in new[]{"7F0278","7F0822","420D0050"})
+            {
+                var malformed=ObdJ1979FreezeCampaign.Classify(Convert.FromHexString(requestHex),
+                    new("RECEIVED",Convert.FromHexString(replyHex),5,true));
+                Assert(malformed.Status=="FAILED"&&malformed.Detail=="INVALID_FREEZE_REQUEST"&&malformed.Evidence is null,
+                    "malformed request cannot supply a correlated NRC");
+            }
         var wrong = ObdJ1979FreezeCampaign.Classify([2,13,1],new("RECEIVED",[0x42,13,0,80],5,true));
         Assert(wrong.Status=="FAILED" && wrong.Evidence is null,"wrong frame echo rejected");
         List<string> invalidRequests = [];
