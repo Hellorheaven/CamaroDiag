@@ -100,4 +100,25 @@ int main(){
     try{ElmSession unsupported(10);}catch(const std::invalid_argument&){invalid=true;}
     check(invalid);
 
+
+    ElmSession names;
+    Vehicle two;two.transmission=true;
+    names.exchange("ATE0",two);names.exchange("ATS0",two);names.exchange("ATH1",two);
+    for(unsigned protocol=6;protocol<=9;++protocol){
+        names.exchange("ATSP"+std::to_string(protocol),two);
+        const std::string engine=protocol%2?"18DAF110":"7E8",tcm=protocol%2?"18DAF111":"7E9";
+        check(names.exchange("0900",two)==engine+"06490052400000\r"+tcm+"06490000400000\r>");
+        const auto e=engine+"1017490A0145434D\r"+engine+"21312D53494D554C\r"+
+            engine+"2241544544204543\r"+engine+"234D0000";
+        const auto t=tcm+"1017490A0154434D\r"+tcm+"21312D53494D554C\r"+
+            tcm+"2241544544205443\r"+tcm+"234D0000";
+        check(names.exchange("090A",two)==e+"\r"+t+"\r>");
+        names.exchange("ATCRA"+tcm,two);
+        check(names.exchange("090A",two)==t+"\r>");
+        check(names.exchange("090A1",two)=="?\r>");
+    }
+    names.exchange("ATSP3",two);names.exchange("ATH0",two);
+    check(names.exchange("0900",two)=="490001FC000000\r>");
+    check(names.exchange("090A",two)=="NO DATA\r>");
+
 }
