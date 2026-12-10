@@ -240,6 +240,31 @@ int main(){
     assert(sends==3&&campaign.observations.size()==2&&campaign.observations[0].info_type==2&&campaign.observations[1].info_type==6);
     const auto campaignReport=socket_data_campaign_report(campaign,0x7e0,0x7e8,500000,"can0");
     assert(campaignReport.find("\"unimplemented_info_types\":[1]")!=std::string::npos);
+    // Synthetic eight-page inventory with known gaps in several annex
+    // editions. Only VIN/CVN are decoded; no undefined layout is requested.
+    for(bool extended:{false,true}){
+        static const std::uint8_t pages[][6]={
+            {0x49,0x00,0x44,0,0x12,0x41},{0x49,0x20,0,0x80,0,1},
+            {0x49,0x40,0x80,0,0,0x21},{0x49,0x60,0x80,0,4,1},
+            {0x49,0x80,0,0,2,1},{0x49,0xa0,0,2,0,5},
+            {0x49,0xc0,0,0,0,1},{0x49,0xe0,0,0,0,2}};
+        sends=0;tick=100;
+        auto high=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned timeout)->int{
+            if(sends>=8)return campaignExchange(req,response,timeout);
+            assert(req.size()==2&&req[0]==9&&req[1]==sends*32);
+            const auto& page=pages[sends++];tick+=10;
+            response.assign(page,page+6);return 0;
+        };
+        const auto all=discover_and_read_all_data(high,current,clock,1000);
+        assert(sends==10&&all.availability.pages.size()==8&&all.observations.size()==2);
+        assert(all.observations[0].info_type==2&&all.observations[1].info_type==6);
+        const auto tx=extended?0x18da10f1u:0x7e0u,rx=extended?0x18daf110u:0x7e8u;
+        for(const auto& report:{socket_data_campaign_report(all,tx,rx,500000,"can0"),
+                                elm_data_campaign_report(all,tx,rx,extended?7:6)}){
+            assert(report.find("\"unimplemented_info_types\":[20,23,26,41,65,91,97,118,151,175,190,255]")!=std::string::npos);
+            assert(report.find("\"observed_count\":2")!=std::string::npos);
+        }
+    }
     for(const std::uint8_t nrc:{0x11,0x22,0x31,0x33}){
         sends=0;tick=100;
         auto refusedExchange=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned timeout)->int{
