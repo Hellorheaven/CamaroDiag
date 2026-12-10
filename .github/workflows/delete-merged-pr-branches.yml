@@ -1,16 +1,24 @@
 name: Single PR and branch policy
 # Branch deletion occurs only after a successful main Release build (release-apk.yml).
 on:
-  pull_request:
-    types: [opened, reopened, ready_for_review]
+  push:
+    branches: [chore/unified-ci]
+    paths:
+      - '.github/actions-history-cleanup-request.txt'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Repository policy or explicit obsolete Actions history cleanup"
+        type: choice
+        options: [policy, cleanup-history]
+        default: policy
 permissions:
   contents: read
   pull-requests: read
 jobs:
   single-pr-policy:
     name: Single PR and branch policy
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'policy'
     runs-on: ubuntu-latest
     steps:
       - name: Verify the complete branch and open PR inventory
@@ -44,3 +52,28 @@ jobs:
               return;
             }
             core.info('Repository policy satisfied: ' + prs.length + ' open PR, ' + names.length + ' branches.');
+
+  cleanup-actions-history:
+    name: Nettoyage des anciens résultats GitHub Actions
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'cleanup-history')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: obsolete-actions-history-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Disable retired workflows and remove bounded batches of obsolete runs
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const cleanup = require('./.github/scripts/cleanup-actions-history.cjs');
+            await cleanup({github, context, core});

@@ -15,16 +15,16 @@ internal static class ObdJ1979ExtendedVehicleInfo
     internal sealed record Record(int InfoType,IReadOnlyList<string> Values,
         int? GeneralDenominator=null,int? IgnitionCycles=null,int? CounterCount=null,
         IReadOnlyList<Monitor>? Monitors=null);
-    private static readonly string[] Spark = ["catalyst-bank-1", "catalyst-bank-2", "oxygen-sensor-bank-1", "oxygen-sensor-bank-2", "egr-vvt", "secondary-air", "evap", "secondary-oxygen-bank-1", "secondary-oxygen-bank-2"];
+    private static readonly string[] Spark = ["catalyst-bank-1", "catalyst-bank-2", "oxygen-sensor-bank-1", "oxygen-sensor-bank-2", "egr-vvt", "secondary-air", "evap", "secondary-oxygen-bank-1", "secondary-oxygen-bank-2", "afr-imbalance-bank-1", "afr-imbalance-bank-2", "particulate-filter-bank-1", "particulate-filter-bank-2"];
     private static readonly string[] Diesel = ["nmhc-catalyst", "nox-scr", "nox-adsorber", "particulate-filter", "exhaust-gas-sensor", "egr-vvt", "boost-pressure", "fuel-system"];
     internal static bool IsExtended(int type)=>type is 8 or 11 or 13 or 15;
-    internal static bool IsCanExtended(int type)=>IsExtended(type)||type is 0x10 or 0x11 or 0x12;
+    internal static bool IsCanExtended(int type)=>IsExtended(type)||type is 0x10 or 0x11 or 0x12 or 0x14;
     internal static bool IsLegacyCount(int type)=>type is 1 or 3 or 5 or 7 or 9 or 12 or 14;
     internal static byte CountType(byte type)=>(byte)(type==11?7:type-1);
 
     private static Record Counters(int type,ReadOnlySpan<byte> bytes)
     {
-        if(type==8 && bytes.Length is not (32 or 40) ||
+        if(type==8 && bytes.Length is not (32 or 40 or 56) ||
             type==11 && bytes.Length is not (32 or 36) || type is not (8 or 11))
             throw new InvalidDataException("Incorrect IPT counter count for InfoType.");
         var counters=new int[bytes.Length/2];
@@ -70,6 +70,10 @@ internal static class ObdJ1979ExtendedVehicleInfo
         if(bytes[2]==1){
             if(type==0x10&&bytes.Length==4)return new(type,[bytes[3].ToString(CultureInfo.InvariantCulture)]);
             if(type==0x12&&bytes.Length==5)return new(type,[((bytes[3]<<8)|bytes[4]).ToString(CultureInfo.InvariantCulture)]);
+            if(type==0x14&&bytes.Length==5){
+                int distance=(bytes[3]<<8)|bytes[4];
+                return new(type,[distance==65535?"MAX_OR_RESET":distance.ToString(CultureInfo.InvariantCulture)+" km"]);
+            }
             if(type==0x11&&bytes.Length==14){
                 var value=Ascii(bytes[3..]);
                 if(System.Text.RegularExpressions.Regex.IsMatch(value,@"\AGTR_[0-9]{3}\.[0-9]{3}\z"))
@@ -105,6 +109,22 @@ internal static class ObdJ1979ExtendedVehicleInfo
             return null;
         try{return Can(type,Convert.FromHexString(responseHex));}
         catch(Exception error) when(error is InvalidDataException or FormatException){return null;}
+    }
+
+    // Current diagnostic projection only; historical CJ/1 export stays stable.
+    internal static Record? TrySelectedRaw(string requestHex,string? responseHex,string status)
+    {
+        // Keep structurally valid legacy records replayable without
+        // displaying a blank identifier as current identification data.
+        if(TryRaw(requestHex,responseHex,status) is { } historical)
+            return historical.Values.Any(string.IsNullOrWhiteSpace)?null:historical;
+        if(status!="RAW"||requestHex is not ("0910" or "0911" or "0912" or "0914")||
+            responseHex is null||responseHex.Length is <6 or >28||
+            responseHex.Any(c=>!(c is >= '0' and <= '9' or >= 'A' and <= 'F')))return null;
+        try{
+            var type=byte.Parse(requestHex.AsSpan(2),NumberStyles.HexNumber,CultureInfo.InvariantCulture);
+            return Can(type,Convert.FromHexString(responseHex));
+        }catch(Exception error) when(error is InvalidDataException or FormatException){return null;}
     }
 
     internal static object Evidence(Record record)

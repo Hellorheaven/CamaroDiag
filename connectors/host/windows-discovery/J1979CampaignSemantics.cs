@@ -285,6 +285,22 @@ internal static class J1979CampaignSemantics
                 for(int i=3;i<20;i++){int c=r[i];if(!((c>='0'&&c<='9')||(c>='A'&&c<='Z'))||c=='I'||c=='O'||c=='Q')return 0;}
                 return 1;
             }
+            // New long CALID records require selected CAN text admission.
+            // Preserve the interpretation of short historical CJ/1 records.
+            if(pid==4&&r.Length>=3&&r[2]>16){
+                if(r.Length!=3+16*r[2])return 0;
+                for(int i=0;i<r[2];i++){
+                    int start=3+16*i,end=start+16;
+                    while(end>start&&r[end-1]==0)end--;
+                    bool nonblank=false;
+                    for(int j=start;j<end;j++){
+                        if(r[j]<32||r[j]>126)return 0;
+                        if(r[j]!=32)nonblank=true;
+                    }
+                    if(!nonblank)return 0;
+                }
+                return 1;
+            }
             int width=pid==4?16:pid==6?4:pid==10?20:0;
             return width>0?(r.Length>=3&&r[2]>0&&r.Length==3+r[2]*width?1:0):(r.Length>2?2:0);
         }

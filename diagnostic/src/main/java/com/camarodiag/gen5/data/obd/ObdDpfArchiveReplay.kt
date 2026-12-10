@@ -9,7 +9,7 @@ object ObdDpfArchiveReplay {
     private val sourcePattern = Regex("7E[8-F]|18DAF1[0-9A-F]{2}")
     private fun validSource(source:String):Boolean =
         sourcePattern.matches(source) && (source.length==3 || source.takeLast(2) !in setOf("F1","FE","FF"))
-    private val evidencePids = setOf(0x51,0x0C,0x0D,0x78,0x79,0x7A,0x7B,0x7C,0x8B,0x98,0x99)
+    private val evidencePids = setOf(0x51,0x0C,0x0D,0x78,0x79,0x7A,0x7B,0x7C,0x86,0x8B,0x98,0x99,0xC6)
     private data class Exchange(val command:String,val raw:String)
     private fun command(mode:Int,pid:Int) = "%02X%02X".format(Locale.ROOT,mode,pid)
 
@@ -179,6 +179,12 @@ object ObdDpfArchiveReplay {
         val relevant=reads.filter { it.pid in evidencePids }
         require(relevant.map { it.pid }.distinct().size==relevant.size)
         require(relevant.map { it.pid }.toSet()==pids.values.flatten().toSet().intersect(evidencePids))
+        // Verify the raw log in both directions. An unadvertised DPF PID
+        // or an omitted observation must not disappear behind a saved summary.
+        val expectedCommands=relevant.map { command(1,it.pid) }.toSet()
+        val actualCommands=log.filter { it.command.length==4&&it.command.startsWith("01")&&
+            it.command.substring(2).toIntOrNull(16)?.let { pid -> pid in evidencePids } == true }.map { it.command }.toSet()
+        require(actualCommands==expectedCommands)
         for(read in relevant){
             val matching=log.filter { it.command==command(1,read.pid) }
             selectedAttempts(matching,command(1,read.pid),read.rawAttempts,read.rawResponse,physical==null)

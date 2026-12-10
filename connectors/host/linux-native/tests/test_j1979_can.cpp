@@ -15,7 +15,8 @@
 
 static const char *vin = "1G1FA1RXXR0123456";
 typedef struct {
-    uint64_t now;
+    uint64_t now,clock_override;
+    unsigned clock_samples,override_at,last_timeout;
     bool current;
     unsigned count,current_checks_after_first;
     uint8_t emitted[24][3];
@@ -28,7 +29,11 @@ typedef struct {
     bool truncate_vin,truncate_dtc,pending_nrc,wrong_rpm_pid,cancel_after_vin;
     bool info_count_available,mode08_control_available,conflicting_monitor,mode08_continuation;
 } stub;
-static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
+static uint64_t clock_fake(void *ctx) {
+    auto* s=static_cast<stub *>(ctx);
+    if(++s->clock_samples==s->override_at)s->now=s->clock_override;
+    return s->now;
+}
 static bool current_fake(void *ctx) {
     auto* s=static_cast<stub *>(ctx);
     if(!s->current)return false;
@@ -42,6 +47,7 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
                         uint8_t *reply, size_t *length, unsigned timeout) {
     auto *s = static_cast<stub *>(ctx);
     assert(timeout > 0 && timeout <= 2500);
+    s->last_timeout=timeout;
     assert(j1979_can_allowed_read(req,n));
     if (s->count < 24) {
         memcpy(s->emitted[s->count], req, n);
@@ -179,7 +185,91 @@ static j1979_can_plan plan(stub *s) {
     p.context=s;p.tx=0x7e0;p.rx=0x7e8;p.budget_ms=30000;p.expected_vin=vin;
     return p;
 }
+static void scan_clock_boundaries(){
+    // Before TX, after the first response, between exchanges and after
+    // the final VIN: no clock reset or expiry can renew the scan.
+    for(const unsigned sample:{3u,5u,6u,46u})for(bool regressed:{false,true}){
+        stub s{};s.current=true;s.now=100;s.override_at=sample;
+        s.clock_override=regressed?99:200;
+        auto p=plan(&s);p.budget_ms=100;
+        j1979_can_result r{};
+        assert(j1979_can_scan(&p,&r)==0);
+        const unsigned expected=sample==3?0u:sample==46?11u:1u;
+        assert(s.count==expected&&r.step_count==expected);
+        assert(!r.completed&&!strcmp(r.stop_reason,"BUDGET_EXHAUSTED"));
+        if(sample==5)assert(!r.vin_valid&&r.steps[0].response_size==20);
+        if(sample==6||sample==46)assert(r.vin_valid);
+        if(sample==46)assert(r.final_vin_valid);
+        auto* output=tmpfile();assert(output);
+        assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+        fclose(output);j1979_can_result_free(&r);
+    }
+    // Time consumed after the first budget sample is not renewed.
+    stub s{};s.current=true;s.now=100;s.override_at=3;s.clock_override=170;
+    auto p=plan(&s);p.budget_ms=100;
+    j1979_can_result r{};
+    assert(j1979_can_scan(&p,&r)==0&&r.completed&&s.count==11);
+    assert(s.last_timeout==30&&r.duration_ms==70);
+    j1979_can_result_free(&r);
+}
 int main(void) {
+    scan_clock_boundaries();
+    {
+        using cd::j1979::mode08::audit_scr_history;
+        const std::array<uint8_t,15> before{0x41,0x88,0x81,0x21,0x43,0,10,0x27,0x0e,0,20,0,30,0,40};
+        const std::array<uint8_t,15> rotated{0x41,0x88,0,0x30,0x32,0,0,0,0,0,12,0,20,0,30};
+        const auto audit=[&](const auto& after,int distance=2,bool scope=true){
+            return audit_scr_history(before,after,scope,distance);
+        };
+        const auto change=[&](std::size_t index,uint8_t value){
+            auto copy=rotated;copy[index]=value;return copy;
+        };
+        assert(audit(rotated)=="CONSISTENT_SINGLE_ROTATION");
+        const auto review=cd::j1979::mode08::review_scr_history_hex("4188812143000A270E0014001E0028","418800303200000000000C0014001E",2);
+        assert(review&&review->outcome=="CONSISTENT_SINGLE_ROTATION"&&review->declared_distance_km==2);
+        assert(review->conditional_only()&&!review->context_verified()&&!review->reinitialization_verified());
+        assert(review->inducement_transition=="OBSERVED_ACTIVE_TO_INACTIVE");
+        using cd::j1979::mode08::review_scr_history_hex;
+        constexpr auto a="4188812143000A270E0014001E0028";
+        constexpr auto b="418800303200000000000C0014001E";
+        constexpr auto inactive_a="4188002143000A270E0014001E0028";
+        constexpr auto active_b="418880303200000000000C0014001E";
+        assert(review_scr_history_hex(a,active_b,2)->inducement_transition=="OBSERVED_STILL_ACTIVE");
+        assert(review_scr_history_hex(inactive_a,active_b,2)->inducement_transition=="OBSERVED_INACTIVE_TO_ACTIVE");
+        assert(review_scr_history_hex(inactive_a,b,2)->inducement_transition=="OBSERVED_STILL_INACTIVE");
+        assert(review_scr_history_hex("4288812143000A270E0014001E0028",b,2)->inducement_transition=="UNVERIFIED");
+        assert(review_scr_history_hex(a,b,3)->inducement_transition=="OBSERVED_ACTIVE_TO_INACTIVE");
+        assert(!cd::j1979::mode08::review_scr_history_hex("G188812143000A270E0014001E0028","418800303200000000000C0014001E",2));
+        assert(!cd::j1979::mode08::review_scr_history_hex("4188812143000a270e0014001e0028","418800303200000000000C0014001E",2));
+        assert(!cd::j1979::mode08::review_scr_history_hex("4188812143000A270E0014001E0028","418800303200000000000C0014001E",-1));
+        assert(audit(rotated,3)=="DISTANCE_COUNTER_MISMATCH");
+        assert(audit(change(10,13))=="ACTIVE_COUNTER_MISMATCH");
+        assert(audit(change(10,9))=="ACTIVE_COUNTER_MISMATCH");
+        assert(audit(change(3,0x20))=="CURRENT_HISTORY_BITS_LOST");
+        assert(audit(change(4,0x42))=="OLDER_HISTORY_CHANGED");
+        assert(audit(change(12,21))=="OLDER_HISTORY_CHANGED");
+        assert(audit(rotated,30002)=="ROTATION_UNVERIFIED");
+        std::array<uint8_t,15> twice{0x41,0x88,0,0x50,0x23,0,0,0,0,0,70,0,12,0,20};
+        std::array<uint8_t,15> thrice{0x41,0x88,0,0x60,0x35,0,0,0,0,0,80,0,70,0,12};
+        assert(audit(twice,10002)=="CONSISTENT_RETAINED_HISTORY");
+        assert(audit(thrice,20002)=="CONSISTENT_RETAINED_HISTORY");
+        twice[4]=0x22;
+        assert(audit(twice,10002)=="CURRENT_HISTORY_BITS_LOST");
+        twice[4]=0x23;twice[14]=21;
+        assert(audit(twice,10002)=="OLDER_HISTORY_CHANGED");
+        thrice[14]=13;
+        assert(audit(thrice,20002)=="ACTIVE_COUNTER_MISMATCH");
+        assert(audit(rotated,2,false)=="CONTEXT_UNVERIFIED");
+        auto next=change(6,1);next[8]=1;
+        assert(audit(next,3)=="CONSISTENT_SINGLE_ROTATION");
+        auto stationary=before;stationary[3]=0x23;
+        assert(audit(stationary,0)=="STATIONARY_HISTORY_CHANGE_UNVERIFIED");
+        stationary[14]=39;
+        assert(audit(stationary,0)=="OLDER_HISTORY_CHANGED");
+        stationary[14]=before[14];stationary[3]=0x43;
+        assert(audit(stationary,0)=="OLDER_HISTORY_CHANGED");
+        assert(audit(before,0)=="CONSISTENT_WITHIN_BLOCK");
+    }
     {
         const uint8_t q[]{1,0xa9};
         assert(cd::j1979::status_width(0xa9)==4);
@@ -824,6 +914,31 @@ int main(void) {
     assert(j1979_can_classify_read(qcvn,2,number,sizeof(number),&check));
     number[2]=0;
     assert(!j1979_can_classify_read(qcvn,2,number,sizeof(number),&check));
+    // The current Linux acquisition accepts the entire count byte;
+    // historical admission retains its original 16/64 bounds.
+    for(const unsigned type:{4u,6u}){
+        const unsigned width=type==4?16u:4u,limit=type==4?16u:64u;
+        const uint8_t req[]{9,static_cast<uint8_t>(type)};
+        for(unsigned count=1;count<=255;++count){
+            std::vector<uint8_t> payload(3+width*count,type==4?'A':0);
+            payload[0]=0x49;payload[1]=req[1];payload[2]=static_cast<uint8_t>(count);
+            assert(j1979_can_classify_live_read(req,2,payload.data(),payload.size(),&check));
+            assert(!strcmp(check.status,"RAW"));
+            assert(j1979_can_classify_read(req,2,payload.data(),payload.size(),&check)==(count<=limit));
+            assert(!j1979_can_classify_live_read(req,2,payload.data(),payload.size()-1,&check));
+            payload.push_back(0);
+            assert(!j1979_can_classify_live_read(req,2,payload.data(),payload.size(),&check));
+        }
+    }
+    std::vector<uint8_t> long_cal(4083,'A');
+    long_cal[0]=0x49;long_cal[1]=4;long_cal[2]=255;
+    std::fill(long_cal.end()-16,long_cal.end(),' ');
+    assert(!j1979_can_classify_live_read(qcal,2,long_cal.data(),long_cal.size(),&check));
+    assert(!strcmp(check.detail,"INVALID_MODE09_EMPTY_IDENTITY"));
+    std::fill(long_cal.end()-16,long_cal.end(),'A');long_cal[4081]=0;
+    assert(!j1979_can_classify_live_read(qcal,2,long_cal.data(),long_cal.size(),&check));
+    long_cal[4081]='A';long_cal[4082]=0;
+    assert(j1979_can_classify_live_read(qcal,2,long_cal.data(),long_cal.size(),&check));
     uint8_t label[23]={0x49,10,1};
     memcpy(label+3,"ECM1-",5);
     memcpy(label+8,"Powertrain",10);

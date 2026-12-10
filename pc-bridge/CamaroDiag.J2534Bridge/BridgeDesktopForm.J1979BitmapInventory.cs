@@ -111,6 +111,7 @@ internal sealed partial class BridgeDesktopForm
                 var link=new IsoTpJ2534RawCanLink(driver,false,extended,false);
                 var result=await ObdJ1979PidDiscovery.DiscoverAsync(
                     link,settings,mode,freezeFrame,TimeSpan.FromSeconds(10),cancellation.Token);
+                driver.RequireLocalClose();
                 cancellation.Token.ThrowIfCancellationRequested();
                 var evidence=ObdJ1979PidEvidenceReport.Encode(result,settings,baud,selected.Adapter.DisplayName);
                 _=ObdJ1979PidEvidenceReview.Review(evidence);

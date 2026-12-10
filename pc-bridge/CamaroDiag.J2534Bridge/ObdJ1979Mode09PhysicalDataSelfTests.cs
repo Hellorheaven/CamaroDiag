@@ -83,10 +83,10 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             try{action();}catch(T){rejected=true;}
             Check(rejected,reason);
         }
-        var expectedTypes=new byte[]{0x02,0x04,0x06,0x08,0x0A,0x0B,0x0D,0x0F,0x10,0x11,0x12};
+        var expectedTypes=new byte[]{0x02,0x04,0x06,0x08,0x0A,0x0B,0x0D,0x0F,0x10,0x11,0x12,0x14};
         for(var index=0;index<expectedTypes.Length;index++)
             Check(BridgeDesktopForm.Mode09InfoTypeFromIndex(index)==expectedTypes[index],
-                "all eleven displayed Mode 09 data types are operable in the GUI.");
+                "all twelve displayed Mode 09 data types are operable in the GUI.");
         Check(BridgeDesktopForm.Mode09InfoTypeFromIndex(-1) is null &&
             BridgeDesktopForm.Mode09InfoTypeFromIndex(expectedTypes.Length) is null,
             "invalid Mode 09 GUI selections never trigger an ECU request.");
@@ -98,7 +98,7 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             "Mode09DataSaved", "Mode09DataType02", "Mode09DataType04",
             "Mode09DataType06", "Mode09DataType08",
             "Mode09DataType0A", "Mode09DataType0B",
-            "Mode09DataType0D", "Mode09DataType0F", "Mode09DataType10", "Mode09DataType11", "Mode09DataType12"})
+            "Mode09DataType0D", "Mode09DataType0F", "Mode09DataType10", "Mode09DataType11", "Mode09DataType12", "Mode09DataType14"})
         {
             Check(!string.IsNullOrWhiteSpace(resources.GetString(key,
                 System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))) &&
@@ -113,7 +113,7 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             "--info-type","06","--output-json","new.json"
         };
         foreach (var advertisedType in new[]
-            {"02","04","06","08","0A","0B","0D","0F","10","11","12"})
+            {"02","04","06","08","0A","0B","0D","0F","10","11","12","14"})
         {
             var candidate=ObdJ1979Mode09PhysicalData.Parse(
                 cli.Select(value=>value=="06"?advertisedType:value).ToArray());
@@ -215,6 +215,16 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             "Full count CALID response with wrapping ISO-TP sequence numbers.");
         Check(ObdJ1979Mode09PhysicalData.Encode(full,settings,500000,"SIMULATED_J2534").Length<64*1024,
             "Full count physical report remains bounded.");
+        var blankLast=ObdJ1979Mode09DataCli.Decode("0904",
+            full.Data.ResponseHex[..^32]+string.Concat(Enumerable.Repeat("20",16)));
+        Reject<InvalidDataException>(()=>ObdJ1979Mode09PhysicalData.Encode(
+            full with { Data=blankLast },settings,500000,"SIMULATED_J2534"),
+            "A historically decodable blank CALID cannot become a new selected physical report.");
+        var alphaCvn=ObdJ1979Mode09DataCli.Decode("0906","490601ABCDEF01");
+        Reject<InvalidDataException>(()=>ObdJ1979Mode09PhysicalData.Encode(
+            capture with { Data=alphaCvn with { ResponseHex=alphaCvn.ResponseHex.ToLowerInvariant() } },
+            settings,500000,"SIMULATED_J2534"),
+            "A noncanonical raw response cannot become a new selected physical report.");
         var unavailable=new FakeLink();
         unavailable.Reply(0x49,0,0x80,0,0,0);
         Reject<InvalidDataException>(()=>
@@ -257,6 +267,40 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
         var allReport=ObdJ1979Mode09PhysicalData.EncodeCampaign(all,settings,500000,"SIMULATED");
         using(var review=JsonDocument.Parse(ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(allReport)))
             Check(review.RootElement.GetProperty("unimplemented_info_types")[0].GetInt32()==1,"unknown advertised type retained without transmission");
+        // Same eight-page synthetic inventory as Linux; the unknown
+        // IDs remain explicit gaps, not extra commands or decoded values.
+        var high=new FakeLink();
+        string[] pages=["490044001241","492000800001","494080000021","496080000401",
+            "498000000201","49A000020005","49C000000001","49E000000002"];
+        foreach(var page in pages)high.Reply(Convert.FromHexString(page));
+        high.ReplySegmented(new byte[]{0x49,2,1}.Concat(
+            System.Text.Encoding.ASCII.GetBytes("1G1FA1RXXR0123456")).ToArray());
+        high.Reply(0x49,6,1,1,0x23,0x45,0x67);
+        high.Reply(0x49,0x14,1,0,123);
+        var highCampaign=ObdJ1979Mode09PhysicalData.CampaignAsync(high,settings,
+            TimeSpan.FromSeconds(2),CancellationToken.None).GetAwaiter().GetResult();
+        Check(high.Requests.SequenceEqual(Enumerable.Range(0,8).Select(i=>$"09{i*32:X2}")
+             .Concat(new[]{"0902","0906","0914"})),"No request for an unknown advertised high InfoType");
+        var highReport=ObdJ1979Mode09PhysicalData.EncodeCampaign(highCampaign,settings,500000,"SIMULATED");
+        using(var proof=JsonDocument.Parse(ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(highReport))){
+            Check(proof.RootElement.GetProperty("unimplemented_info_types").EnumerateArray()
+                .Select(x=>x.GetInt32()).SequenceEqual(new[]{23,26,41,65,91,97,118,151,175,190,255}),
+                "All high advertised IDs are retained independently of decoded data");
+            Check(proof.RootElement.GetProperty("observed_info_types").EnumerateArray()
+                .Select(x=>x.GetInt32()).SequenceEqual(new[]{2,6,20}),"VIN, CVN and EVAP distance are decoded");
+        }
+        using(var v4=JsonDocument.Parse(highReport))
+            Check(v4.RootElement.GetProperty("schema").GetString()==ObdJ1979Mode09PhysicalData.CampaignSchemaV4,
+                "EVAP selects the v4 catalogue");
+        using(var extracted=JsonDocument.Parse(ObdJ1979Mode09PhysicalDataReview.ExtractCampaignType(highReport,0x14)))
+            Check(extracted.RootElement.GetProperty("values")[0].GetString()=="123 km","EVAP extraction preserves distance");
+        var evapRefused=new FakeLink();
+        evapRefused.Reply(0x49,0,0,0,0x10,0);
+        evapRefused.Reply(0x7F,9,0x22);
+        var ev=ObdJ1979Mode09PhysicalData.CampaignAsync(evapRefused,settings,TimeSpan.FromSeconds(2),CancellationToken.None).GetAwaiter().GetResult();
+        var evBytes=ObdJ1979Mode09PhysicalData.EncodeCampaign(ev,settings,500000,"SIMULATED");
+        using(var refusedV4=JsonDocument.Parse(ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(evBytes)))
+            Check(refusedV4.RootElement.GetProperty("refused_info_types")[0].GetInt32()==20,"EVAP refusal remains distinct");
         foreach(var nrc in new byte[]{0x11,0x12,0x22,0x31,0x33}){
             var refusal=new FakeLink();refusal.Reply(0x49,0,0xC4,0,0,0);
             refusal.ReplySegmented(new byte[]{0x49,2,1}.Concat(System.Text.Encoding.ASCII.GetBytes("1G1FA1RXXR0123456")).ToArray());

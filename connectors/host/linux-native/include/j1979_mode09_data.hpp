@@ -18,6 +18,9 @@ bool decode_data(std::string_view request, std::string_view reply, DataRecord& o
 bool decode_live_data(std::string_view request,std::string_view reply,DataRecord& out);
 // Campaign-only terminal refusal: no decoded values, exact service and request scope.
 bool decode_refusal(std::string_view request,std::string_view reply,DataRecord& out);
+// Candidate only; does not qualify a live read or alter historical raw values.
+bool decode_type17_candidate(std::string_view request,std::string_view reply,std::vector<std::string>& out);
+bool decode_obfcm_candidate(std::string_view request,std::string_view reply,std::vector<std::string>& out);
 std::string data_report(const DataRecord& record);
 int inspect_data_cli(int argc, char** argv) noexcept;
 }

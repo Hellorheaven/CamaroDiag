@@ -47,7 +47,8 @@ Recorded read_row(const Value& v){
     return r;
 }
 bool no_exchange_stop(std::string_view s){
-    return s=="CONTEXT_CHANGED"||s=="BUDGET_EXHAUSTED"||s=="CANCELLED"||s=="STEP_LIMIT";
+    return s=="CONTEXT_CHANGED"||s=="BUDGET_EXHAUSTED"||s=="CLOCK_REGRESSION"||
+        s=="CANCELLED"||s=="STEP_LIMIT";
 }
 bool lost_response(std::string_view s){
     return s=="UNBOUNDED_REPLY"||s=="MEMORY_EXHAUSTED"||s=="INVALID_REPLY_SIZE"||s=="TRANSPORT_ERROR";
@@ -75,6 +76,15 @@ class Replay{
     void classify(const Recorded& r,j1979_live_step& s){
         set(s.status,"NOT_TESTED");
         const auto timeout=std::min<unsigned>(2500,plan_.channel.budget_ms-r.start);
+        if(r.reason=="CLOCK_REGRESSION"){
+            // A monotonic-clock fault is reported by the local engine, not
+            // independently established by the retained application bytes.
+            // It can terminate a scan, never admit the response or continue.
+            require(index_==source_.size()&&declared_stop_==r.reason&&
+                r.status=="NOT_TESTED"&&r.end<plan_.channel.budget_ms,
+                "Invalid native clock regression termination");
+            set(s.detail,r.reason);halt(r.reason);return;
+        }
         if(r.reason=="LATE_RESPONSE"){
             require(r.end>=plan_.channel.budget_ms,"Native late-response claim contradicts elapsed time");
             set(s.detail,r.reason);halt("BUDGET_EXHAUSTED");return;
@@ -230,6 +240,12 @@ public:
         if(!halted()&&identity("INITIAL_VIN",false)&&inventory()&&context())samples();
         if(!halted()&&result_.cycles_completed==plan_.cycles)identity("FINAL_VIN",true);
         if(!halted()&&result_.missing_samples)halt("INCOMPLETE_SAMPLES");
+        // The last application reply may have been admitted before a
+        // final local clock/context check fails. Preserve that evidence
+        // without converting a terminal interruption into completion.
+        if(!halted()&&index_==source_.size()&&result_.final_vin_valid&&
+            (declared_stop_=="CONTEXT_CHANGED"||declared_stop_=="CLOCK_REGRESSION"||
+             declared_stop_=="BUDGET_EXHAUSTED"))halt(declared_stop_);
         require(index_==source_.size(),"Extra native live exchanges after terminal phase");
         require(declared_stop_==result_.stop_reason,"Native live stop reason differs from replay");
         require(duration>=last_end_,"Native live report ends before final exchange");

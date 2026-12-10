@@ -80,6 +80,14 @@ object J1979UsbTest {
         check(step(9,1,"0600","460080000000").monitorRecords() == null)
         check(step(10,1,"0904","49040143414C31000000000000000000000000").vehicleInfo()?.values == listOf("CAL1"))
         check(step(11,1,"0906","49060201020304FFFFFFFF").vehicleInfo()?.values == listOf("01020304","FFFFFFFF"))
+        val longCal="4904FF"+"41".repeat(255*16)
+        val longCvn="4906FF"+"00".repeat(255*4)
+        check(step(11,1,"0904",longCal).vehicleInfo()?.values==List(255){"A".repeat(16)})
+        check(step(11,1,"0906",longCvn).vehicleInfo()?.values==List(255){"00000000"})
+        for(bad in listOf(longCal.dropLast(2),longCal+"00",longCal.dropLast(32)+"20".repeat(16),
+            longCal.dropLast(4)+"0041")){
+            check(J1979CampaignSemantics.decodePositive("0904",bad)==null)
+        }
         check(step(12,1,"0904","49040143004131000000000000000000000000").vehicleInfo() == null)
         val ready = checkNotNull(step(13,1,"0101","410182112105").readiness())
         check(ready.milOn && ready.confirmedDtcCount == 2 && !ready.compressionIgnition)

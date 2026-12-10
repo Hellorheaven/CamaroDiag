@@ -28,4 +28,10 @@
     <string name="j1979_info_protocol_identifier">Identifiant de protocole OBD déclaré (code brut)</string>
     <string name="j1979_info_gtr_revision">Révision GTR déclarée</string>
     <string name="j1979_info_fueled_cycles">Cycles de fonctionnement moteur alimenté</string>
+    <string name="j1979_info_evap_distance">Distance depuis la décision du moniteur EVAP</string>
+    <string name="j1979_info_evap_max_or_reset">Valeur maximale ou réinitialisation (65535 km)</string>
+    <string name="j1979_info_afr1">Déséquilibre air-carburant, banc 1</string>
+    <string name="j1979_info_afr2">Déséquilibre air-carburant, banc 2</string>
+    <string name="j1979_info_gpf1">Filtre à particules, banc 1</string>
+    <string name="j1979_info_gpf2">Filtre à particules, banc 2</string>
 </resources>

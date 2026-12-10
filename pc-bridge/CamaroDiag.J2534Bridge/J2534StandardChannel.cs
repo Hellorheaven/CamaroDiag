@@ -455,22 +455,51 @@ internal sealed class J2534StandardChannel : IDisposable
         throw new IOException($"{operation}: J2534 status 0x{code:X8}; {text}");
     }
 
-    public void Dispose()
+    // Dispose remains best effort for error unwinding. Evidence producers
+    // must use RequireLocalClose before publishing a successful acquisition.
+    // These are vendor return codes, not a physical transceiver attestation.
+    private bool? localCloseVerified;
+
+    internal static bool ReleaseLocalResources(Func<uint>? stop, Func<uint>? disconnect,
+        Func<uint>? close, Action? unload)
     {
-        if (channelOpened)
+        bool ok=true;
+        foreach(var operation in new[]{stop,disconnect,close})
         {
-            if (filterId.HasValue)
-                try { stopFilter?.Invoke(channelId, filterId.Value); } catch { }
-            try { disconnect?.Invoke(channelId); } catch { }
+            if(operation is null)continue;
+            try { if(operation()!=0)ok=false; }
+            catch { ok=false; }
         }
-        if (deviceOpened)
-            try { close?.Invoke(deviceId); } catch { }
-        filterId = null;
-        channelOpened = deviceOpened = false;
-        if (library != IntPtr.Zero)
-        {
-            NativeLibrary.Free(library);
-            library = IntPtr.Zero;
-        }
+        try { unload?.Invoke(); } catch { ok=false; }
+        return ok;
     }
+
+    internal bool CloseChecked()
+    {
+        if(localCloseVerified.HasValue)return localCloseVerified.Value;
+        // Consume ownership before invoking a vendor callback. In particular
+        // a failed disconnect must not be retried by Dispose.
+        localCloseVerified=false;
+        var filter=filterId;
+        var channel=channelOpened;
+        var device=deviceOpened;
+        var module=library;
+        filterId=null;
+        channelOpened=deviceOpened=false;
+        library=IntPtr.Zero;
+        Func<uint>? stop=channel&&filter.HasValue
+            ? ()=>stopFilter?.Invoke(channelId,filter.GetValueOrDefault())??uint.MaxValue : null;
+        Func<uint>? detach=channel?()=>disconnect?.Invoke(channelId)??uint.MaxValue:null;
+        Func<uint>? release=device?()=>close?.Invoke(deviceId)??uint.MaxValue:null;
+        Action? unload=module!=IntPtr.Zero?()=>NativeLibrary.Free(module):null;
+        localCloseVerified=ReleaseLocalResources(stop,detach,release,unload);
+        return localCloseVerified.Value;
+    }
+
+    internal void RequireLocalClose()
+    {
+        if(!CloseChecked())throw new IOException("Vendor J2534 local channel/device release failed.");
+    }
+
+    public void Dispose() => _=CloseChecked();
 }

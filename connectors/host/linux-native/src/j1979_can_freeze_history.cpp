@@ -218,9 +218,14 @@ CanFreezeInspection inspect_historical_can_freeze(const json::Value& root,std::o
     out.result=replay_historical_freeze(root.at("result"),std::move(expected));
     const bool verified=!android||elm_replay(root,out.result,out.pair,profile);
     out.adapter_transcript_replayed=android;
-    out.execution_completed=out.result.completed&&out.transport_problem.empty()&&verified;
-    require(root.at("execution_completed").boolean()==out.execution_completed,"Historical CAN freeze completion differs");
-    out.all_frames_stable=out.execution_completed&&out.result.all_frames_stable;
+    const bool loop_complete=out.result.completed&&out.transport_problem.empty()&&verified;
+    out.execution_completed=loop_complete&&out.result.all_frames_stable;
+    // Accept the exact v1 loop-completion claim for an older report, but
+    // never emit a new successful inspection for an unstable acquisition.
+    const bool claimed=root.at("execution_completed").boolean();
+    require(claimed==out.execution_completed||(loop_complete&&!out.result.all_frames_stable&&claimed),
+        "Historical CAN freeze completion differs");
+    out.all_frames_stable=out.execution_completed;
     return out;
 }
 json::Value historical_socket_freeze_report(const HistoricalFreeze& result,Pair pair,const FreezeHostMetadata& host){
@@ -233,7 +238,7 @@ json::Value historical_socket_freeze_report(const HistoricalFreeze& result,Pair 
         {"physical_channel_confirmed_by_operator",V{true}},
         {"started_at_utc",text(host.started_at_utc)},{"finished_at_utc",text(host.finished_at_utc)},
         {"transport_problem",host.transport_problem.empty()?V{}:text(host.transport_problem)},
-        {"execution_completed",V{result.completed&&host.transport_problem.empty()}},{"result",result.replayed}
+        {"execution_completed",V{result.completed&&result.all_frames_stable&&host.transport_problem.empty()}},{"result",result.replayed}
     }};
     const auto checked=inspect_historical_can_freeze(document,result.plan.vin);
     require(checked.result.completed==result.completed&&checked.result.all_frames_stable==result.all_frames_stable,

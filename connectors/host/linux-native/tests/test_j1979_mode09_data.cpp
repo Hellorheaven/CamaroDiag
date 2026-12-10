@@ -32,10 +32,108 @@ int main(){
     using namespace cd::j1979::mode09;
     const auto vin=reply(2,"1G1FA1RXXR0123456");
     DataRecord item;
+    const std::string type17="491701000030E0000030EB0000724A0000727E";
+    const std::vector<std::string> raw_words{"layout_status=UNVERIFIED","raw_word_1=000030E0",
+        "raw_word_2=000030EB","raw_word_3=0000724A","raw_word_4=0000727E"};
+    assert(decode_data("0917",type17,item)&&item.values==raw_words);
+    const std::vector<std::string> projection{"layout_status=UNVERIFIED","recent_distance_km=1251.2",
+        "lifetime_distance_km=1252.3","recent_fuel_l=292.58","lifetime_fuel_l=293.10"};
+    std::vector<std::string> candidate;
+    assert(decode_type17_candidate("0917",type17,candidate)&&candidate==projection);
+    const auto candidateReport=data_report(item);
+    assert(candidateReport.find("camarodiag-j1979-mode09-data-offline-v2")!=std::string::npos);
+    assert(candidateReport.find("\"candidate_projection\"")!=std::string::npos);
+    assert(candidateReport.find("recent_distance_km=1251.2")!=std::string::npos);
+    assert(candidateReport.find("raw_word_1=000030E0")!=std::string::npos);
+    assert(decode_type17_candidate("0917","491701FFFFFFFFFFFFFFFE0000000100000000",candidate));
+    const std::vector<std::string> boundary{"layout_status=UNVERIFIED","recent_distance_km=UNAVAILABLE",
+        "lifetime_distance_km=429496729.4","recent_fuel_l=0.01","lifetime_fuel_l=0.00"};
+    assert(candidate==boundary);
+    assert(!decode_type17_candidate("0918",type17,candidate)&&candidate.empty());
+    assert(!decode_type17_candidate("0917",type17.substr(0,type17.size()-2),candidate)&&candidate.empty());
+    assert(!decode_type17_candidate("0917",type17+"00",candidate));
+    assert(!decode_type17_candidate("0917",type17.substr(0,4)+"02"+type17.substr(6),candidate));
+    assert(!decode_type17_candidate("0914","491401007B",candidate));
+    assert(data_report(item).find("layout_status=UNVERIFIED")!=std::string::npos);
+    assert(decode_data("0917",type17.substr(0,type17.size()-8)+"FFFFFFFF",item));
+    assert(item.values.back()=="raw_word_4=FFFFFFFF");
+    assert(rejected("0917",type17.substr(0,type17.size()-2)));
+    assert(rejected("0917",type17+"00"));
+    assert(rejected("0917",type17.substr(0,4)+"02"+type17.substr(6)));
+    assert(rejected("0918",type17));
+    assert(!decode_live_data("0917",type17,item));
+    for(const auto& [type,kind]:std::vector<std::pair<std::string,std::string>>{
+        {"13","certification_test_group_or_engine_family"},
+        {"15","motorcycle_type_approval_category"},
+        {"16","ignition_counters_engine_run_idle_time"},
+        {"18","positive_kinetic_energy_engine_output_energy"},
+        {"19","propulsion_system_active_time"}
+    }){
+        const std::string request="09"+type,prefix="49"+type;
+        for(const auto& body:{std::string("00"),std::string("01AABBCC"),"FF"+std::string(8184,'A')}){
+            assert(decode_data(request,prefix+body,item));
+            const std::vector<std::string> rawExpected{"layout_status=UNKNOWN","semantic_type="+kind,"raw_body_hex="+body};
+            assert(item.values==rawExpected);
+            const auto report=data_report(item);
+            assert(report.find("candidate_projection")==std::string::npos);
+            assert(report.find("raw_body_hex="+body)!=std::string::npos);
+            assert(!decode_live_data(request,prefix+body,item));
+            assert(!decode_obfcm_candidate(request,prefix+body,candidate));
+        }
+        for(const auto& invalid:{prefix,prefix+"A",prefix+std::string(8188,'0'),std::string("7F0931"),std::string("491401007B")})
+            assert(rejected(request,invalid));
+    }
+    struct HybridFixture {
+        std::string request,raw;
+        std::vector<std::string> values;
+    };
+    const HybridFixture hybridFixtures[]={
+        {"091A","491A01000000010000000A0000007B000003E8FFFFFFFEFFFFFFFF",{"layout_status=UNVERIFIED","cd_engine_off_recent_distance_km=0.1","cd_engine_off_lifetime_distance_km=1.0","cd_engine_running_recent_distance_km=12.3","cd_engine_running_lifetime_distance_km=100.0","ci_recent_distance_km=429496729.4","ci_lifetime_distance_km=UNAVAILABLE"}},
+        {"091B","491B010000000100000064FFFFFFFEFFFFFFFF",{"layout_status=UNVERIFIED","cd_recent_fuel_l=0.01","cd_lifetime_fuel_l=1.00","ci_recent_fuel_l=42949672.94","ci_lifetime_fuel_l=UNAVAILABLE"}},
+        {"091C","491C01000000010000000A0000007B000003E8FFFFFFFEFFFFFFFF",{"layout_status=UNVERIFIED","cd_engine_off_recent_grid_energy_kwh=0.1","cd_engine_off_lifetime_grid_energy_kwh=1.0","cd_engine_running_recent_grid_energy_kwh=12.3","cd_engine_running_lifetime_grid_energy_kwh=100.0","recent_grid_energy_into_battery_kwh=429496729.4","lifetime_grid_energy_into_battery_kwh=UNAVAILABLE"}}
+    };
+    for(const auto& fixture:hybridFixtures){
+        assert(decode_obfcm_candidate(fixture.request,fixture.raw,candidate)&&candidate==fixture.values);
+        assert(decode_data(fixture.request,fixture.raw,item));
+        const auto report=data_report(item);
+        assert(report.find("camarodiag-j1979-mode09-data-offline-v2")!=std::string::npos);
+        assert(report.find("\"candidate_projection\"")!=std::string::npos);
+        assert(report.find("raw_word_1=00000001")!=std::string::npos);
+        for(const auto& field:fixture.values)assert(report.find(field)!=std::string::npos);
+        assert(!decode_obfcm_candidate(fixture.request,fixture.raw.substr(0,fixture.raw.size()-2),candidate)&&candidate.empty());
+        assert(!decode_obfcm_candidate(fixture.request,fixture.raw+"00",candidate));
+        assert(!decode_obfcm_candidate(fixture.request,fixture.raw.substr(0,4)+"02"+fixture.raw.substr(6),candidate));
+        assert(!decode_type17_candidate(fixture.request,fixture.raw,candidate));
+        assert(!decode_live_data(fixture.request,fixture.raw,item));
+    }
+    assert(!decode_obfcm_candidate("0914","491401007B",candidate));
+    for(const auto& type: {std::string("1A"),std::string("1B"),std::string("1C")}){
+        const unsigned words=type=="1B"?4:6;
+        const std::string req="09"+type;
+        std::string rx="49"+type+"01";
+        for(unsigned i=1;i<words;++i)rx+="01020304";
+        rx+="FFFFFFFF";
+        assert(decode_data(req,rx,item));
+        assert(item.values.size()==words+1&&item.values.front()=="layout_status=UNVERIFIED");
+        assert(item.values.back()=="raw_word_"+std::to_string(words)+"=FFFFFFFF");
+        assert(data_report(item).find("layout_status=UNVERIFIED")!=std::string::npos);
+        assert(rejected(req,rx.substr(0,rx.size()-2)));
+        assert(rejected(req,rx+"00"));
+        assert(rejected(req,rx.substr(0,4)+"02"+rx.substr(6)));
+        assert(rejected("0917",rx));
+        assert(!decode_live_data(req,rx,item));
+    }
     assert(decode_data("0910","49100102",item)&&item.values==std::vector<std::string>{"2"});
     assert(decode_data("0911","4911014754525F3030312E303032",item)&&item.values==std::vector<std::string>{"GTR_001.002"});
     assert(decode_data("0912","4912010956",item)&&item.values==std::vector<std::string>{"2390"});
     assert(!decode_data("0912","4912020956",item));
+    assert(decode_live_data("0914","4914010000",item)&&item.values==std::vector<std::string>{"0 km"});
+    assert(decode_live_data("0914","491401007B",item)&&item.values==std::vector<std::string>{"123 km"});
+    assert(decode_live_data("0914","491401FFFE",item)&&item.values==std::vector<std::string>{"65534 km"});
+    assert(decode_live_data("0914","491401FFFF",item)&&item.values==std::vector<std::string>{"MAX_OR_RESET"});
+    assert(!decode_live_data("0914","491402007B",item));
+    assert(!decode_live_data("0914","49140100",item));
+    assert(!decode_live_data("0914","491401007B00",item));
     assert(!decode_data("0910","4910010200",item));
     assert(!decode_data("0911","4911014754525F3030312E3030",item));
     assert(decode_data("0902",vin,item));
@@ -81,6 +179,24 @@ int main(){
         item.values[0]=="ABCDEFGHIJKLMNOPQ");
     assert(rejected("0908",spark_rx.substr(0,spark_rx.size()-2)));
     assert(rejected("090D",record15));
+    // The full count-byte limit is common to selected and archive paths.
+    // Blank strings must remain readable as old raw evidence, never as
+    // selected identity. A failed decode must clear the previous result.
+    assert(decode_live_data("0904",full_calid,item)&&item.values.size()==255);
+    assert(decode_live_data("0906",reply(6,std::string(255*4,'\0'),255),item)&&item.values.size()==255);
+    for(const auto& [req,rx]:std::vector<std::pair<std::string,std::string>>{
+        {"0904",reply(4,std::string(254*16,'A')+std::string(16,' '),255)},
+        {"090A",reply(10,"    -"+std::string(15,'A'))},
+        {"090A",reply(10,"ECM1-"+std::string(15,' '))},
+        {"090D",reply(13,std::string(17,' '))},
+        {"090F",reply(15,std::string(16,'\0')+" ")}}){
+        assert(decode_data(req,rx,item));
+        assert(!decode_live_data(req,rx,item));
+        assert(item.values.empty()&&item.request_hex.empty()&&item.response_hex.empty());
+    }
+    assert(decode_live_data("090D",record13,item));
+    assert(decode_live_data("090F",record15,item));
+    assert(decode_live_data("090A",name,item));
     const auto metachar=reply(4,std::string("A\\\"B")+std::string(12,'\0'));
     assert(decode_data("0904",metachar,item));
     assert(data_report(item).find("A\\\\\\\"B")!=std::string::npos);

@@ -76,15 +76,16 @@ int main(){
     assert(!decode_live_data("0904","49040120202020202020202020202020202020",blank_record));
     assert(blank_record.values.empty());
     // New types are available individually; complete new campaigns use v2 when needed.
-    for(const std::uint8_t type:{0x10,0x11,0x12}){
+    for(const std::uint8_t type:{0x10,0x11,0x12,0x14}){
         sends=0;tick=100;
         auto read_new=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned)->int{
             if(sends++==0){
-                assert(req[1]==0);response={0x49,0,0,0x01,0xc0,0};
+                assert(req[1]==0);response={0x49,0,0,0x01,0xd0,0};
             }else{
                 assert(req[1]==type);response={0x49,type,1};
                 if(type==0x10)response.push_back(2);
                 else if(type==0x12)response.insert(response.end(),{9,0x56});
+                else if(type==0x14)response.insert(response.end(),{0,123});
                 else {const std::string text="GTR_001.002";response.insert(response.end(),text.begin(),text.end());}
             }
             tick+=10;return 0;
@@ -188,6 +189,20 @@ int main(){
     const auto full=discover_and_read_data(fullCalid,current,clock,1000,4);
     assert(sends==2&&full.data.values.size()==255);
     assert(!socket_data_report(full,0x7e0,0x7e8,500000,"can0").empty());
+    // A caller can construct a DataCapture from offline data. The live
+    // serializer must not turn a structurally valid blank into a success.
+    auto offline=full;
+    std::string blank_last=full.data.response_hex;
+    blank_last.replace(blank_last.size()-32,32,"20202020202020202020202020202020");
+    assert(decode_data("0904",blank_last,offline.data));
+    for(bool use_elm:{false,true}){
+        failed=false;
+        try{
+            if(use_elm)(void)elm_data_report(offline,0x7e0,0x7e8,6);
+            else (void)socket_data_report(offline,0x7e0,0x7e8,500000,"can0");
+        }catch(const std::invalid_argument&){failed=true;}
+        assert(failed);
+    }
     // The exchange contract is deliberately injectable. A broken provider
     // cannot force an unbounded hexadecimal conversion before validation.
     sends=0;tick=100;active=true;failed=false;
@@ -226,6 +241,33 @@ int main(){
     assert(sends==3&&campaign.observations.size()==2&&campaign.observations[0].info_type==2&&campaign.observations[1].info_type==6);
     const auto campaignReport=socket_data_campaign_report(campaign,0x7e0,0x7e8,500000,"can0");
     assert(campaignReport.find("\"unimplemented_info_types\":[1]")!=std::string::npos);
+    // Synthetic eight-page inventory with known gaps in several annex
+    // editions. Only VIN/CVN are decoded; no undefined layout is requested.
+    for(bool extended:{false,true}){
+        static const std::uint8_t pages[][6]={
+            {0x49,0x00,0x44,0,0x12,0x41},{0x49,0x20,0,0x80,0,1},
+            {0x49,0x40,0x80,0,0,0x21},{0x49,0x60,0x80,0,4,1},
+            {0x49,0x80,0,0,2,1},{0x49,0xa0,0,2,0,5},
+            {0x49,0xc0,0,0,0,1},{0x49,0xe0,0,0,0,2}};
+        sends=0;tick=100;
+        auto high=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned timeout)->int{
+            if(sends>=8&&req[1]==0x14){++sends;tick+=10;response={0x49,0x14,1,0,123};return 0;}
+            if(sends>=8)return campaignExchange(req,response,timeout);
+            assert(req.size()==2&&req[0]==9&&req[1]==sends*32);
+            const auto& page=pages[sends++];tick+=10;
+            response.assign(page,page+6);return 0;
+        };
+        const auto all=discover_and_read_all_data(high,current,clock,1000);
+        assert(sends==11&&all.availability.pages.size()==8&&all.observations.size()==3);
+        assert(all.observations[0].info_type==2&&all.observations[1].info_type==6&&all.observations[2].info_type==0x14);
+        const auto tx=extended?0x18da10f1u:0x7e0u,rx=extended?0x18daf110u:0x7e8u;
+        for(const auto& report:{socket_data_campaign_report(all,tx,rx,500000,"can0"),
+                                elm_data_campaign_report(all,tx,rx,extended?7:6)}){
+            assert(report.find("\"unimplemented_info_types\":[23,26,41,65,91,97,118,151,175,190,255]")!=std::string::npos);
+            assert(report.find("\"observed_count\":3")!=std::string::npos);
+            assert(report.find("camarodiag-j1979-mode09-campaign-can-v4")!=std::string::npos);
+        }
+    }
     for(const std::uint8_t nrc:{0x11,0x22,0x31,0x33}){
         sends=0;tick=100;
         auto refusedExchange=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned timeout)->int{
@@ -261,7 +303,9 @@ int main(){
         sends=0;clockReads=0;active=true;failed=false;
         auto finalDeadline=[&]() -> std::uint64_t {
             ++clockReads;
-            return clockReads>=(withData?6u:4u)?200u:100u;
+            // The inventory has its own final check, before the enclosing
+            // campaign performs its final clock sample.
+            return clockReads>=(withData?7u:5u)?200u:100u;
         };
         auto finalExchange=[&](std::span<const std::uint8_t> req,
             std::vector<std::uint8_t>& response,unsigned)->int{
@@ -272,7 +316,27 @@ int main(){
         };
         try{(void)discover_and_read_all_data(finalExchange,current,finalDeadline,100);}
         catch(const std::runtime_error&){failed=true;}
-        assert(failed&&sends==(withData?2u:1u));
+        assert(failed&&sends==(withData?2u:1u)&&clockReads==(withData?7u:5u));
+    }
+    // A context loss on the last positive or terminal negative reply
+    // invalidates publication, without dispatching another request.
+    for(bool refused:{false,true})for(bool campaign_mode:{false,true}){
+        sends=0;tick=100;active=true;failed=false;
+        const unsigned last=campaign_mode?3:2;
+        auto final_revoked=[&](std::span<const std::uint8_t> req,
+            std::vector<std::uint8_t>& response,unsigned timeout)->int{
+            const auto rc=campaign_mode?campaignExchange(req,response,timeout):reply(req,response,timeout);
+            if(sends==last){
+                if(refused)response={0x7f,9,0x22};
+                active=false;
+            }
+            return rc;
+        };
+        try{
+            if(campaign_mode)(void)discover_and_read_all_data(final_revoked,current,clock,1000);
+            else (void)discover_and_read_data(final_revoked,current,clock,1000,6);
+        }catch(const std::runtime_error&){failed=true;}
+        assert(failed&&sends==last);
     }
     return 0;
 }

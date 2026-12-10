@@ -240,6 +240,58 @@ static void translatedMaintenanceContracts(){
     else assert(f.evidence.recoveryRequired);
   }
 }
+// Delays in interlock checks must not renew an exchange's allowance.
+// This test runs the shared campaign directly and never opens a bus.
+struct ClockBoundary final:Campaign::Owner,Campaign::Store,Campaign::Link {
+  Scope target=scope();
+  uint32_t now=100,allowance=0;
+  unsigned variant=0,checks=0,reads=0,commands=0,stops=0;
+  bool running=false;
+  bool approved(const Scope& s)override{return target.same(s);}
+  bool start(const Scope&)override{running=true;return true;}
+  bool stopAndVerify()override{running=false;++stops;return true;}
+  void latchRecovery()override{}
+  bool begin(const Scope&)override{return true;}
+  bool baseline(const Campaign::Evidence&)override{return false;}
+  bool intent(const Campaign::Evidence&)override{return false;}
+  bool finish(const Campaign::Evidence&)override{return true;}
+  void uncertain()override{}
+  bool active()override{
+    ++checks;
+    if(checks==3)now+=variant==0?1800:100;
+    if(checks==4&&variant==2)++now;
+    return running;
+  }
+  uint32_t monotonicMs()override{return now;}
+  bool matches(const Scope& s)const override{return target.same(s);}
+  void read(const uint8_t* req,size_t n,uint32_t timeout,J1979CanReadExchange::Result& out)override{
+    ++reads;
+    if(reads>1){out.state=J1979CanReadExchange::State::Fault;return;}
+    assert(n==2&&req[0]==9&&req[1]==2);
+    allowance=timeout;
+    const auto spent=variant==1?timeout:timeout-1;
+    now+=spent;
+    out.elapsedMs=spent;out.state=J1979CanReadExchange::State::Positive;
+    out.responseSize=20;out.response[0]=0x49;out.response[1]=2;out.response[2]=1;
+    std::memcpy(out.response+3,target.vin,17);
+  }
+  void command(const Scope&,uint32_t,J1979CanReadExchange::Result&)override{++commands;}
+};
+static void interlockDeadlineBoundaries(){
+  for(unsigned i=0;i<4;++i){
+    ClockBoundary f;f.variant=i;
+    Campaign::Evidence evidence{};J1979CanReadExchange::Result scratch{};
+    Campaign::run(f,f,f,f.target,evidence,scratch);
+    assert(f.commands==0&&f.stops==1&&evidence.terminalPersisted);
+    assert(!evidence.summary.attempted);
+    assert(f.reads==(i==0?0u:i==3?2u:1u));
+    if(i!=0)assert(f.allowance==1700);
+    assert(evidence.rows[0].timeoutMs==1800);
+    assert(evidence.summary.initialVin==(i==3));
+    assert(evidence.rows[0].status==(i==3?Campaign::Status::Positive:Campaign::Status::Fault));
+    assert(evidence.rows[0].responseSize==(i==3?20u:0u));
+  }
+}
 static void scopeAndSequence(){
   auto s=scope();uint8_t bytes[Scope::WireSize]{};
   Scope decoded;assert(s.encode(bytes,sizeof(bytes))&&Scope::decode(bytes,sizeof(bytes),decoded)&&s.same(decoded));
@@ -256,4 +308,4 @@ static void scopeAndSequence(){
   J1979MaintenanceSequence seq(s);assert(seq.begin(0));
   assert(!seq.admit(command,1,0,1000)&&seq.finished()&&!seq.summary().attempted);
 }
-int main(){validClear();validEvap();deniedPrerequisites();failedStorage();outcomes();translatedMaintenanceContracts();scopeAndSequence();}
+int main(){interlockDeadlineBoundaries();validClear();validEvap();deniedPrerequisites();failedStorage();outcomes();translatedMaintenanceContracts();scopeAndSequence();}

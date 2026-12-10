@@ -46,6 +46,12 @@ public:
         if(after-before_>=limit_)
             throw std::runtime_error("Physical ECU exchange deadline exceeded");
     }
+    // Decoding and assembling the result are also part of the operation.
+    // No additional exchange is permitted by this final check.
+    void check_complete(){
+        if(waiting_)throw std::logic_error("Physical ECU exchange still pending");
+        (void)checked_now();
+    }
     std::uint64_t anchor()const noexcept{return start_;}
 };
 }

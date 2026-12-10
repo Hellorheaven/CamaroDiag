@@ -1,4 +1,4 @@
-name: PR unit tests
+name: Validation finale CamaroDiag
 # One full Debug acceptance campaign only after a workstream or protocol is complete.
 # No commit-count checkpoints, ordinary pushes, or intermediate sub-lot tests.
 # ready_for_review checks the existing exact-SHA verdict; it does not run tests.
@@ -23,6 +23,11 @@ on:
         description: "Exact branch head for the final acceptance"
         required: true
         type: string
+      include_optional_simulator:
+        description: "Also qualify independent desktop simulator tools (required for simulator workstream, not shipped in protocol release)"
+        required: false
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
     types: [ready_for_review]
@@ -32,9 +37,8 @@ on:
       - 'ecu-native/**'
       - 'connectors/**'
       - '.github/workflows/connectors-ci.yml'
-      - '.github/workflows/android-ci.yml'
-      - '.github/workflows/pc-bridge-ci.yml'
       - 'tools/admin/**'
+      - 'tools/obd-simulator/**'
       - 'functions/**'
       - 'firebase.json'
       - 'firestore.rules'
@@ -61,6 +65,8 @@ jobs:
   verify-revision:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
+    outputs:
+      pr_number: ${{ steps.pr.outputs.number }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -89,10 +95,22 @@ jobs:
             fi
           fi
 
+      - name: Resolve the single active PR for this exact revision
+        id: pr
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const prs = await github.paginate(github.rest.pulls.list, {owner, repo, state:'open', per_page:100});
+            const matching = prs.filter(p => p.head.sha === context.sha && p.head.ref === 'chore/unified-ci' &&
+              p.head.repo?.full_name === owner+'/'+repo && p.base.ref === 'main');
+            if (prs.length !== 1 || matching.length !== 1) throw Error('Expected the single active PR at the exact acceptance SHA');
+            core.setOutput('number',String(matching[0].number));
+
       - name: Verify native-only Python migration closure (source and entrypoints)
         run: |
           node --test tools/admin/verify-python-migration.test.cjs
-          node tools/admin/verify-python-migration.cjs --strict
+          node tools/admin/verify-python-migration.cjs --strict --check-references --consumers --embedded
 
       - name: Reject misplaced or duplicate Android Kotlin source roots
         shell: bash
@@ -110,75 +128,347 @@ jobs:
           exit "$invalid"
 
   unit-tests:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: verify-revision
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout requested validation commit
+        uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 14742923
+          packages: "platform-tools platforms;android-35 platforms;android-36 build-tools;36.0.0"
+
+      - name: Generate Gradle wrapper
+        run: gradle wrapper --gradle-version 8.11.1
+
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '8.11.1'
-      - uses: android-actions/setup-android@v4
-        with:
-          cmdline-tools-version: 14742923
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-      - name: Generate project wrapper
-        run: gradle wrapper --gradle-version 8.11.1
-      - name: Verify private two-account Firebase owner provisioning (offline)
-        run: node --test tools/admin/enroll-functional-test-owner.test.mjs
-      - name: Verify Firebase account and license backend
+      - name: Verify Firebase account, license, owner and distribution policies (offline)
         run: |
-          node --check functions/index.js
-          node --check functions/account-admin.js
-          node --check functions/license-status.js
-          node --check functions/entitlement-policy.js
-          node --test functions/entitlement-policy.test.js functions/account-policy.test.js
-      - name: Execute Android unit tests (warnings fail)
-        run: ./gradlew testDebugUnitTest lintDebug app:assembleDebug --stacktrace --warning-mode=fail
-      - name: Collect unit test reports
+          for f in functions/*.js; do node --check "$f"; done
+          node --test functions/*.test.js tools/admin/enroll-functional-test-owner.test.mjs tools/admin/github-distribution-boundary.test.cjs
+      - name: Run unit tests
+        id: unit_tests
+        # Continue diagnostics after a failed unit test so lint/build errors are
+        # not hidden. The job still fails at the final verification step.
+        continue-on-error: true
+        run: ./gradlew testDebugUnitTest --stacktrace --warning-mode=fail
+
+      - name: Upload Android unit-test reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: android-unit-tests-${{ github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
+          name: CamaroDiag-unit-tests-pr-${{ needs.verify-revision.outputs.pr_number }}-${{ github.sha }}
           path: |
             **/build/reports/tests/testDebugUnitTest/**
             **/build/test-results/testDebugUnitTest/**
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Require complete French and English resource coverage
+        shell: bash
+        run: |
+          ./gradlew verifyFrenchEnglishStrings --stacktrace --warning-mode=fail
+
+      - name: Run Android lint across every Android module
+        run: ./gradlew lintDebug --stacktrace --warning-mode=fail
+
+      - name: Reject Android lint warnings
+        shell: bash
+        run: |
+          ./gradlew verifyAndroidLintDebugReports --stacktrace --warning-mode=fail
+
+      - name: Upload Android lint report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-lint-pr-${{ needs.verify-revision.outputs.pr_number }}-${{ github.sha }}
+          path: |
+            **/build/reports/lint-results-debug.html
+            **/build/reports/lint-results-debug.xml
+            **/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Compile Android instrumentation test APK
+        run: ./gradlew :app:assembleDebugAndroidTest --stacktrace --warning-mode=fail
+
+      - name: Build debug APK
+        run: ./gradlew app:assembleDebug --stacktrace --warning-mode=fail
+
+      - name: Verify generated Android APK and test reports
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --Werr \
+            app/build/outputs/apk/debug/CamaroDiag-debug.apk
+          test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          # Match the historical Python glob exactly; nullglob rejects an
+          # empty result instead of treating the literal wildcard as a file.
+          shopt -s nullglob
+          reports=(*/build/test-results/testDebugUnitTest/TEST-*.xml)
+          if ((${#reports[@]} == 0)); then
+            echo "No Android unit test result reports found." >&2
+            exit 1
+          fi
+          printf 'Verified %d Android unit-test result files.\n' "${#reports[@]}"
+
+      - name: Upload debug APK for this PR commit
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-debug-pr-${{ needs.verify-revision.outputs.pr_number }}-${{ github.sha }}
+          path: app/build/outputs/apk/debug/CamaroDiag-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Enforce successful Android unit tests
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${{ steps.unit_tests.outcome }}" != "success" ]]; then
+            echo "::error::Android unit tests failed; downstream lint and build were diagnostic only."
+            exit 1
+          fi
+  android-instrumented-tests:
+    needs: [verify-revision, unit-tests]
+    if: needs.unit-tests.result == 'success'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Validate every supported Android major API from Android 10 through 16.
+        api-level: [29, 30, 31, 32, 33, 34, 35, 36]
+    steps:
+      - name: Checkout the same validation revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 14742923
+          packages: "platform-tools platforms;android-35 platforms;android-36 build-tools;36.0.0"
+
+      - name: Enable emulator virtualization
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y acl
+          sudo setfacl -m u:$USER:rwx /dev/kvm
+
+      - name: Generate Gradle wrapper
+        run: gradle wrapper --gradle-version 8.11.1
+
+      - name: Run Android instrumentation tests on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: ./gradlew connectedDebugAndroidTest --stacktrace --warning-mode=fail
+
+      - name: Upload Android instrumentation reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-instrumented-api${{ matrix.api-level }}-${{ needs.verify-revision.outputs.pr_number }}-${{ github.sha }}
+          path: |
+            app/build/reports/androidTests/connected/**
+            app/build/outputs/androidTest-results/connected/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+
   windows-debug:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: verify-revision
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout pull request commit
+        uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v6
+          ref: ${{ github.sha }}
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
-      - name: Enforce PR95 read-only ECU boundary
+          dotnet-version: "8.0.x"
+
+      - name: Verify local bench and paired remote transport boundaries
         shell: pwsh
         run: ./.github/scripts/verify-pr95-readonly.ps1
-      - name: Build and self-test Windows bridge (Debug only)
+      - name: Build J2534 bridge in Debug configuration
+        run: dotnet build .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Debug -warnaserror
+        continue-on-error: false
+
+      - name: Verify compiled .NET bridge executable
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          dotnet build .\\pc-bridge\\CamaroDiag.J2534Bridge\\CamaroDiag.J2534Bridge.csproj --configuration Debug -warnaserror
-          if ($LASTEXITCODE -ne 0) { throw 'Debug bridge compilation failed' }
-          dotnet run --project .\\pc-bridge\\CamaroDiag.J2534Bridge\\CamaroDiag.J2534Bridge.csproj --configuration Debug --no-build -- --self-test
-          if ($LASTEXITCODE -ne 0) { throw 'Debug bridge self-tests failed' }
+          $exe = '.\pc-bridge\CamaroDiag.J2534Bridge\bin\Debug\net8.0-windows\CamaroDiag.J2534Bridge.exe'
+          if (-not (Test-Path $exe)) { throw "Windows debug executable missing: $exe" }
+          if ((Get-Item $exe).Length -lt 1024) { throw 'Windows bridge executable unexpectedly small' }
+
+      - name: Run hardware-free bridge security and protocol self-tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & '.\pc-bridge\CamaroDiag.J2534Bridge\bin\Debug\net8.0-windows\CamaroDiag.J2534Bridge.exe' --self-test
+          if ($LASTEXITCODE -ne 0) { throw 'J2534 bridge self-tests failed' }
+
+      - name: Validate virtual PassThru native ABI on x86 and x64 (isolated, optional desktop lab)
+        if: github.event_name == 'workflow_dispatch' && inputs.include_optional_simulator
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($architecture in @('Win32','x64')) {
+            $build = "build/simulator-$architecture"
+            cmake -S tools/obd-simulator -B $build -A $architecture -DSIMULATOR_GUI=OFF -DSIMULATOR_VIRTUAL_PASSTHRU=ON -DBUILD_TESTING=ON
+            if ($LASTEXITCODE -ne 0) { throw "Virtual simulator configure failed: $architecture" }
+            cmake --build $build --config Debug --parallel 2
+            if ($LASTEXITCODE -ne 0) { throw "Virtual simulator build failed: $architecture" }
+            ctest --test-dir $build -C Debug --output-on-failure --timeout 90
+            if ($LASTEXITCODE -ne 0) { throw "Virtual simulator tests failed: $architecture" }
+          }
+
+      - name: Ensure Inno Setup is available
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ([Environment]::GetFolderPath("ProgramFilesX86")) "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
+          } else {
+            Write-Host "Inno Setup is already available: $iscc"
+          }
+
+      - name: Materialize CamaroDiag installer icon
+        shell: pwsh
+        run: |
+          $encoded = (Get-Content ".\pc-bridge\installer\assets\CamaroDiag.ico.b64" -Raw).Trim()
+          $bytes = [Convert]::FromBase64String($encoded)
+          [System.IO.File]::WriteAllBytes(".\pc-bridge\installer\assets\CamaroDiag.ico", $bytes)
+
+      - name: Publish and package Windows Debug installers
+        env:
+          PR_NUMBER: ${{ needs.verify-revision.outputs.pr_number }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $iscc = Join-Path ([Environment]::GetFolderPath("ProgramFilesX86")) "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
+
+          New-Item -ItemType Directory -Force -Path ".\dist" | Out-Null
+          $variants = @(
+            @{ Runtime = "win-x64"; Arch = "x64"; Name = "debug-win-x64" },
+            @{ Runtime = "win-x86"; Arch = "x86"; Name = "debug-win-x86" }
+          )
+
+          foreach ($variant in $variants) {
+            $output = Join-Path $PWD "publish\$($variant.Name)"
+            New-Item -ItemType Directory -Force -Path $output | Out-Null
+
+            dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Debug --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=0.0.0" "-p:AssemblyVersion=0.0.0.0" "-p:FileVersion=0.0.0.0"
+            if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($variant.Name)" }
+            $publishedExe = Join-Path $output 'CamaroDiag.J2534Bridge.exe'
+            if (-not (Test-Path $publishedExe)) { throw "Bridge missing from $output" }
+            & $publishedExe --self-test
+            if ($LASTEXITCODE -ne 0) { throw "$($variant.Arch) published bridge self-tests failed" }
+
+            $outputName = "CamaroDiag-J2534-Bridge-Setup-debug-pr$env:PR_NUMBER-$($variant.Arch)"
+            $installerLog = Join-Path $PWD "dist\$($variant.Name)-installer.log"
+            $installerOutput = & $iscc "/DAppVersion=0.0.0" "/DBuildDir=$output" "/DChannel=debug" "/DArch=$($variant.Arch)" "/DOutputName=$outputName" ".\pc-bridge\installer\CamaroDiag.J2534Bridge.iss" 2>&1
+            $installerOutput | Tee-Object -FilePath $installerLog
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed for $($variant.Name)" }
+            if (($installerOutput | Out-String) -match '(?i)\bwarning\b') {
+              throw "Inno Setup emitted a warning for $($variant.Name); warning-free Debug builds are mandatory. See $installerLog"
+            }
+          }
+
+      - name: Verify both Windows installers exist
+        shell: pwsh
+        env:
+          PR_NUMBER: ${{ needs.verify-revision.outputs.pr_number }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($arch in @('x64', 'x86')) {
+            $installer = Join-Path $PWD ("dist/CamaroDiag-J2534-Bridge-Setup-debug-pr{0}-{1}.exe" -f $env:PR_NUMBER, $arch)
+            if (-not (Test-Path $installer)) { throw "Missing $arch Windows installer: $installer" }
+            if ((Get-Item $installer).Length -lt 4096) { throw "Invalid $arch Windows installer size" }
+          }
+
+      - name: Upload Windows x64 Debug installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-J2534-Bridge-debug-x64-pr-${{ needs.verify-revision.outputs.pr_number }}-${{ github.sha }}
+          path: dist/CamaroDiag-J2534-Bridge-Setup-debug-pr*-x64.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Windows x86 Debug installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-J2534-Bridge-debug-x86-pr-${{ needs.verify-revision.outputs.pr_number }}-${{ github.sha }}
+          path: dist/CamaroDiag-J2534-Bridge-Setup-debug-pr*-x86.exe
+          if-no-files-found: error
+          retention-days: 30
+      - name: Export synthetic Windows J1979 network reports using production serializer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path j1979-windows-fixtures
+          dotnet run --project pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj --configuration Debug --no-build -- --self-test-j1979-network-export j1979-windows-fixtures
+          if ($LASTEXITCODE -ne 0) { throw "Synthetic network export failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: j1979-windows-synthetic-network
+          path: j1979-windows-fixtures/*.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Reject incomplete and non-native ROM CLI invocations without signing in
+        shell: pwsh
+        run: |
+          $bridge = "pc-bridge/CamaroDiag.J2534Bridge/bin/Debug/net8.0-windows/CamaroDiag.J2534Bridge.exe"
+          & $bridge --probe-connector-rom COM5
+          if ($LASTEXITCODE -ne 2) { throw "Incomplete ROM command was not rejected" }
+          & $bridge --probe-connector-rom /dev/ttyUSB0 --isolated
+          if ($LASTEXITCODE -ne 2) { throw "Wrong port family was not rejected" }
+          & $bridge --probe-connector-rom COM5 --isolated --help
+          if ($LASTEXITCODE -ne 2) { throw "Mixed help was not rejected" }
+          & $bridge --first-install-connector-firmware COM5 --isolated
+          if ($LASTEXITCODE -ne 2) { throw "Incomplete first install was not rejected" }
+          & $bridge --update-connector-firmware COM5 firmware.bin wrong.txt --isolated
+          if ($LASTEXITCODE -ne 2) { throw "Invalid checksum option was not rejected" }
+          & $bridge --help
+          if ($LASTEXITCODE -ne 0) { throw "Help failed" }
 
   native-ecu-debug:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
@@ -196,6 +486,36 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: verify-revision
     uses: ./.github/workflows/connectors-ci.yml
+    with:
+      pr_number: ${{ needs.verify-revision.outputs.pr_number }}
+
+  j1979-cross-host-replay:
+    needs: windows-debug
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: j1979-windows-synthetic-network
+          path: j1979-windows-fixtures
+      - name: Install native test dependencies
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev pkg-config
+      - name: Replay real Windows serialization on Linux
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 test-j1979-historical-can-network CXXFLAGS="-O0 -g0"
+          connectors/host/linux-native/test-j1979-historical-can-network --verify-windows-fixtures j1979-windows-fixtures
+
+      - name: Validate synthetic Qt simulator and CDPT client (optional desktop lab)
+        if: github.event_name == 'workflow_dispatch' && inputs.include_optional_simulator
+        run: |
+          set -euo pipefail
+          cmake -S tools/obd-simulator -B build/simulator-linux -DCMAKE_BUILD_TYPE=Debug -DSIMULATOR_GUI=ON -DSIMULATOR_VCAN=ON -DBUILD_TESTING=ON
+          cmake --build build/simulator-linux --parallel 2
+          ctest --test-dir build/simulator-linux --output-on-failure --timeout 90
 
   review-gate:
     name: Review only after successful full Debug checkpoint at exact SHA

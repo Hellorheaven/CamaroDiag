@@ -111,6 +111,7 @@ enum class DiagTab(val labelEn: String, val labelFr: String, val labelResourceId
     OBD_SCAN("Full OBD Scan", "Scan OBD complet", R.string.tab_obd_scan),
     FUNCTIONAL_TESTS("Functional Tests", "Tests fonctionnels", R.string.tab_functional_tests),
     FIREBASE_TESTS("Firebase tests", "Tests Firebase", R.string.tab_firebase_tests),
+    OBD_SIMULATOR("OBD Simulator", "Simulateur OBD", R.string.tab_obd_simulator),
     DEBUG_DOWNLOADS("Debug Builds", "Versions Debug", R.string.tab_debug_builds),
     LICENSE("License", "Licence", R.string.tab_license),
     UPDATES("Updates", "Mises à jour", R.string.tab_updates),
@@ -130,7 +131,7 @@ internal fun actionMenuSections(ownerTestsAllowed: Boolean, licenseEnabled: Bool
         ActionMenuSection(R.string.menu_group_tools,
             listOf(DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL)),
         ActionMenuSection(R.string.menu_group_owner,
-            if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS) else emptyList()),
+            if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.OBD_SIMULATOR) else emptyList()),
         ActionMenuSection(R.string.menu_group_information,
             listOf(DiagTab.GUIDE, DiagTab.UPDATES) +
                 (if (licenseEnabled) listOf(DiagTab.LICENSE) else emptyList()) +
@@ -252,7 +253,7 @@ fun CamaroDiagApp(
         if (!restrictionsEnabled && currentTab == DiagTab.LICENSE)
             currentTab = DiagTab.SETUP
         if (!ownerTestsAllowed &&
-            currentTab in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.DEBUG_DOWNLOADS)
+            currentTab in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.DEBUG_DOWNLOADS, DiagTab.OBD_SIMULATOR)
         ) currentTab = if (restrictionsEnabled) DiagTab.LICENSE else DiagTab.SETUP
         if (!premiumAllowed && currentTab in premiumTabs) currentTab = DiagTab.LICENSE
     }
@@ -573,6 +574,7 @@ fun CamaroDiagApp(
                         DiagTab.OBD_SCAN,
                         DiagTab.FUNCTIONAL_TESTS,
                         DiagTab.FIREBASE_TESTS,
+                        DiagTab.OBD_SIMULATOR,
                         DiagTab.DEBUG_DOWNLOADS,
                         DiagTab.LICENSE,
                         DiagTab.UPDATES,
@@ -750,6 +752,9 @@ fun CamaroDiagApp(
                 }
                 DiagTab.DEBUG_DOWNLOADS -> {
                     LaunchedEffect(Unit) { currentTab = DiagTab.ABOUT }
+                }
+                DiagTab.OBD_SIMULATOR -> {
+                    if (ownerTestsAllowed) key(accountUid) { OwnerObdSimulatorScreen(viewModel) }
                 }
                 DiagTab.FIREBASE_TESTS -> {
                     if (ownerTestsAllowed) {
@@ -1089,7 +1094,7 @@ fun CamaroDiagApp(
                     onClearFile = { viewModel.clearCalibrationFile() }
                 )
                 DiagTab.GUIDE -> HardwareGuideScreen(ownerTestsAllowed) { target ->
-                    if (target !in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS) || ownerTestsAllowed) {
+                    if (target !in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.OBD_SIMULATOR) || ownerTestsAllowed) {
                         currentTab = if (!premiumAllowed && target in premiumTabs) DiagTab.LICENSE else target
                     }
                 }
@@ -2748,9 +2753,34 @@ fun CanSnifferScreen(
                 items(report.mode08Observations.takeLast(30).asReversed()) { row ->
                     Card(colors=CardDefaults.cardColors(containerColor=UpdateCardSurface)) {
                         Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            Text("TID %02X — %s".format(Locale.ROOT,row.event.tid,row.definitionStatus.name),
+                            Text("TID %02X".format(Locale.ROOT,row.event.tid),
                                 color=CamaroAmber,fontWeight=FontWeight.Bold,fontSize=11.sp)
-                            Text(row.event.reason+" — "+row.event.status.name,color=TextPrimary,fontSize=11.sp)
+                            Text(stringResource(if(row.wireFormatDocumented)R.string.obd_mode08_trace_wire_documented
+                                else R.string.obd_mode08_trace_wire_unknown),color=TextMuted,fontSize=11.sp)
+                            Text(stringResource(if(row.correlated)R.string.obd_mode08_trace_correlated
+                                else R.string.obd_mode08_trace_not_correlated),color=TextMuted,fontSize=11.sp)
+                            val reasonLabel = when (row.event.reason) {
+                                "TID_02_ACKNOWLEDGED" -> stringResource(R.string.obd_mode08_reason_tid02_ack)
+                                "TID_02_INVALID_WIRE_FORMAT" -> stringResource(R.string.obd_mode08_reason_tid02_bad_format)
+                                "POSITIVE_ENVELOPE_OBSERVED" -> stringResource(R.string.obd_mode08_reason_positive_envelope)
+                                "UNCORRELATED_RESPONSE" -> stringResource(R.string.obd_mode08_reason_uncorrelated)
+                                "SUPERSEDED_BY_REQUEST" -> stringResource(R.string.obd_mode08_reason_superseded_request)
+                                "SUPERSEDED_BY_BROADCAST" -> stringResource(R.string.obd_mode08_reason_superseded_broadcast)
+                                "NO_FINAL_RESPONSE" -> stringResource(R.string.obd_mode08_reason_no_final)
+                                "RESPONSE_PENDING" -> stringResource(R.string.obd_mode08_reason_pending)
+                                "CONDITIONS_NOT_CORRECT" -> stringResource(R.string.obd_mode08_reason_conditions)
+                                "SERVICE_NOT_SUPPORTED" -> stringResource(R.string.obd_mode08_reason_unsupported_service)
+                                "SUBFUNCTION_NOT_SUPPORTED" -> stringResource(R.string.obd_mode08_reason_unsupported_subfunction)
+                                "INVALID_LENGTH_OR_FORMAT" -> stringResource(R.string.obd_mode08_reason_invalid_format)
+                                "REQUEST_OUT_OF_RANGE" -> stringResource(R.string.obd_mode08_reason_out_of_range)
+                                "SECURITY_ACCESS_DENIED" -> stringResource(R.string.obd_mode08_reason_security)
+                                "ECU_REFUSAL" -> stringResource(R.string.obd_mode08_reason_refusal)
+                                "UNVERIFIED_RESPONSE" -> stringResource(R.string.obd_mode08_reason_unverified)
+                                else -> row.event.reason
+                            }
+                            Text(reasonLabel,color=TextPrimary,fontSize=11.sp)
+                            Text(row.event.status.name + (row.event.nrc?.let { " — NRC %02X".format(Locale.ROOT,it) } ?: ""),
+                                color=TextMuted,fontSize=10.sp)
                             Text(stringResource(R.string.can_trace_exchange_request,
                                 row.request.payload.joinToString(" ") { "%02X".format(Locale.ROOT,it) }),
                                 color=TextMuted,fontFamily=FontFamily.Monospace,fontSize=10.sp)

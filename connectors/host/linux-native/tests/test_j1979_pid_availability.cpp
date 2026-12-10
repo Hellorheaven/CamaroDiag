@@ -156,5 +156,23 @@ int main(){
     current=true;
     reject([&]{(void)discover([&](auto,std::vector<std::uint8_t>& rx,unsigned limit){rx={0x41,0,0,0,0,0};clock+=limit;return 0;},
         [&]{return current;},[&]{return clock;},1000,1,0);});
+    for(unsigned mode:{1u,2u,8u})for(bool regressed:{false,true}){
+        calls=0;clock=100;current=true;
+        unsigned reads=0;
+        auto final_clock=[&]()->std::uint64_t{
+            if(++reads==4)return regressed?99u:1100u;
+            return clock;
+        };
+        auto one=[&](std::span<const std::uint8_t> req,
+            std::vector<std::uint8_t>& rx,unsigned)->int{
+            assert(req[0]==mode&&req[1]==0);++calls;++clock;
+            rx={static_cast<std::uint8_t>(mode+0x40),0};
+            if(mode==2)rx.push_back(7);
+            rx.insert(rx.end(),{0x80,0,0,0});
+            return 0;
+        };
+        reject([&]{(void)discover(one,[&]{return current;},final_clock,1000,mode,mode==2?7:0);});
+        assert(calls==1&&reads==4);
+    }
     return 0;
 }

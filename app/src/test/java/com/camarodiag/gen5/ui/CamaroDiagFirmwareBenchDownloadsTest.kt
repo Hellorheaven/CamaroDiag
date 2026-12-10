@@ -61,6 +61,31 @@ class CamaroDiagFirmwareBenchDownloadsTest {
         ))
     }
 
+    @Test fun historicalBinaryRemainsVerifiableButCannotUseNewAssetUrl() {
+        val old = CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE
+        val oldUrl = "https://github.com/Hellorheaven/CamaroDiag/releases/download/$tag/$old"
+        assertNotNull(CamaroDiagFirmwareBenchPolicy.select(
+            tag, sourceSha, true, false, old, oldUrl, bytes.size.toLong(), "sha256:$digest"))
+        assertNull(CamaroDiagFirmwareBenchPolicy.select(
+            tag, sourceSha, true, false, CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE,
+            oldUrl, bytes.size.toLong(), "sha256:$digest"))
+    }
+
+    @Test fun unifiedReleaseAcceptsOnlyOfficialBinary() {
+        val unified = "v2.1.0"
+        val binary = CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE
+        val official = "https://github.com/Hellorheaven/CamaroDiag/releases/download/$unified/$binary"
+        assertNotNull(CamaroDiagFirmwareBenchPolicy.select(
+            unified, sourceSha, false, false, binary, official, 2000, "sha256:$digest"))
+        assertNull(CamaroDiagFirmwareBenchPolicy.select(
+            unified, sourceSha, true, false, binary, official, 2000, "sha256:$digest"))
+        assertNull(CamaroDiagFirmwareBenchPolicy.select(
+            unified, sourceSha, false, true, binary, official, 2000, "sha256:$digest"))
+        assertNull(CamaroDiagFirmwareBenchPolicy.select(
+            unified, sourceSha, false, false, name,
+            "https://github.com/Hellorheaven/CamaroDiag/releases/download/$unified/$name", 2000, "sha256:$digest"))
+    }
+
     @Test fun copyAcceptsOnlyExactContentSizeAndDigest() {
         val out = ByteArrayOutputStream()
         assertEquals(bytes.size.toLong(),

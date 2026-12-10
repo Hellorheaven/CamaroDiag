@@ -28,11 +28,13 @@ internal data class CamaroDiagBenchFirmwareImage(
 
 internal object CamaroDiagFirmwareBenchPolicy {
     const val ASCII_IMAGE = "CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin"
-    const val BINARY_IMAGE = "CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin"
+    const val BINARY_IMAGE = "CamaroDiag-Connecteur-firmware.bin"
+    const val LEGACY_BINARY_IMAGE = "CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin"
     const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
     private const val downloadPrefix =
         "https://github.com/Hellorheaven/CamaroDiag/releases/download/"
     private val tagPattern = Regex("""connector-prototype-v0\.1\.0-[0-9a-f]{10}""")
+    private val releaseTagPattern = Regex("""v(?:[2-9]|[1-9][0-9]+)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)""")
     private val shaPattern = Regex("[0-9a-f]{40}")
     private val digestPattern = Regex("sha256:[0-9a-f]{64}")
 
@@ -40,9 +42,10 @@ internal object CamaroDiagFirmwareBenchPolicy {
         tag: String, sourceSha: String, prerelease: Boolean, draft: Boolean,
         assetName: String, url: String, size: Long, digest: String
     ): CamaroDiagBenchFirmwareImage? {
-        if (draft || !prerelease || !tagPattern.matches(tag) ||
-            !shaPattern.matches(sourceSha) || !tag.endsWith(sourceSha.take(10)) ||
-            assetName !in setOf(ASCII_IMAGE, BINARY_IMAGE) ||
+        val historical = prerelease && tagPattern.matches(tag) &&
+            tag.endsWith(sourceSha.take(10)) && assetName in setOf(ASCII_IMAGE, BINARY_IMAGE, LEGACY_BINARY_IMAGE)
+        val unified = !prerelease && releaseTagPattern.matches(tag) && assetName == BINARY_IMAGE
+        if (draft || !(historical || unified) || !shaPattern.matches(sourceSha) ||
             size !in 1..MAX_IMAGE_BYTES || !digestPattern.matches(digest) ||
             url != downloadPrefix + tag + "/" + assetName
         ) return null
@@ -91,10 +94,10 @@ internal object CamaroDiagFirmwareBenchDownloads {
         "https://api.github.com/repos/Hellorheaven/CamaroDiag/releases?per_page=20"
     private const val METADATA_MAX = 1024L * 1024L
 
-    /** GitHub /releases/latest excludes prereleases: query and filter prereleases explicitly. */
+    /** Unified releases and historical bench releases share the verified download path. */
     suspend fun latestBenchImage(assetName: String? = null): CamaroDiagBenchFirmwareImage? = withContext(Dispatchers.IO) {
         require(assetName == null || assetName in setOf(CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE,
-            CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE))
+            CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE, CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE))
         val conn = URL(RELEASES_API).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 15_000
@@ -113,9 +116,12 @@ internal object CamaroDiagFirmwareBenchDownloads {
             for (i in 0 until releases.length()) {
                 val release = releases.optJSONObject(i) ?: continue
                 val assets = release.optJSONArray("assets") ?: continue
-                for (name in listOf(CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE,
-                                    CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE)) {
-                    if (assetName != null && assetName != name) continue
+                for (name in listOf(CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE,
+                                    CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE,
+                                    CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE)) {
+                    if (assetName != null && assetName != name &&
+                        !(assetName == CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE &&
+                            name == CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE)) continue
                     for (j in 0 until assets.length()) {
                         val asset = assets.optJSONObject(j) ?: continue
                         if (asset.optString("name") != name) continue
@@ -144,7 +150,7 @@ internal object CamaroDiagFirmwareBenchDownloads {
     suspend fun stageBenchImage(context: Context, image: CamaroDiagBenchFirmwareImage): File =
         withContext(Dispatchers.IO) {
             require(CamaroDiagFirmwareBenchPolicy.select(
-                image.tag, image.sourceSha, true, false, image.assetName,
+                image.tag, image.sourceSha, image.tag.startsWith("connector-prototype-"), false, image.assetName,
                 image.downloadUrl, image.expectedSize, "sha256:" + image.sha256
             ) == image) { "Unsupported firmware release metadata" }
             val dir = File(context.cacheDir, "connector-firmware-bench")

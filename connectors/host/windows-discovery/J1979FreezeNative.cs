@@ -57,6 +57,9 @@ internal static class J1979FreezeNative
         bool Cancelled,int ObservationsReceived,string? Error,Profile? Profile,
         Terminal? Summary,ObdJ1979FreezeCampaign.Result? Result)
     {
+        // An intact wire terminal can describe a failed or unstable recipe.
+        public bool ExecutionCompleted=>CaptureIntegrityVerified&&!Cancelled&&Error is null&&
+            Result is {Completed:true,AllFramesStable:true};
         public bool HardwareProvenanceVerified=>false;
         public bool EvidenceAuthenticated=>false;
         public bool PhysicalVehicleVerified=>false;
@@ -231,7 +234,7 @@ internal static class J1979FreezeNative
             var saved=observations[index++];
             Check(request.AsSpan().SequenceEqual(saved.Request),"CF/1 prefix recipe mismatch");
             return saved.Read;
-        },()=>observations.Sum(item=>item.Read.DurationMs));
+        },()=>observations.Sum(item=>item.Read.DurationMs),historicalWidths:true);
         Check(index==observations.Count&&replay.Steps.Length>=observations.Count,
             "Unexpected CF/1 observations after deterministic recipe stop");
         // The recipe may have completed a frame before CF/1 was interrupted.
@@ -325,10 +328,20 @@ internal static class J1979FreezeNative
                     if(!request.AsSpan().SequenceEqual(saved.Request))
                         throw new InvalidDataException("Unexpected CF/1 request order");
                     return saved.Read;
-                },()=>final.DurationMs);
-                if(position!=observations.Count||replay.StopReason!=terminal.StopReason||
-                   replay.Frames.Length!=terminal.VisitedFrames||replay.Completed!=terminal.Completed||
-                   replay.IdentityRechecked!=terminal.IdentityRechecked||replay.AllFramesStable!=terminal.AllFramesStable||
+                },()=>final.DurationMs,historicalWidths:true);
+                // CF/1 v1 flags indicate that the frame loop and final VIN exchange
+                // finished, not that every frame was acquired successfully. Match the
+                // original wire contract while preserving the stricter application result.
+                bool incompleteRecipe=replay.StopReason=="FREEZE_FRAME_INCOMPLETE"&&
+                    replay.Frames.Length==profile.Plan.Frames.Length&&
+                    replay.InitialVin==profile.Plan.ExpectedVin&&replay.FinalVin==profile.Plan.ExpectedVin&&
+                    !replay.Completed&&!replay.IdentityRechecked&&!replay.AllFramesStable;
+                string? wireStop=incompleteRecipe?null:replay.StopReason;
+                bool wireCompleted=incompleteRecipe||replay.Completed;
+                bool wireIdentity=incompleteRecipe||replay.IdentityRechecked;
+                if(position!=observations.Count||wireStop!=terminal.StopReason||
+                   replay.Frames.Length!=terminal.VisitedFrames||wireCompleted!=terminal.Completed||
+                   wireIdentity!=terminal.IdentityRechecked||replay.AllFramesStable!=terminal.AllFramesStable||
                    !replay.Frames.Select(f=>f.Status).SequenceEqual(terminal.FrameStates))
                     throw new InvalidDataException("CF/1 terminal differs from independent replay");
                 result=replay;break;
@@ -347,7 +360,7 @@ internal static class J1979FreezeNative
         var p=report.Profile;
         var row=new {
             report.Schema,report.Protocol,report.Source,report.DeviceCredentialAuthenticated,
-            report.ClientProofSent,report.CaptureIntegrityVerified,report.Cancelled,
+            report.ClientProofSent,report.CaptureIntegrityVerified,report.ExecutionCompleted,report.Cancelled,
             report.ObservationsReceived,report.Error,
             Profile=p is null?null:new {RequestCanId=p.Tx.ToString("X"),ResponseCanId=p.Rx.ToString("X"),
                 p.Extended,p.Plan},

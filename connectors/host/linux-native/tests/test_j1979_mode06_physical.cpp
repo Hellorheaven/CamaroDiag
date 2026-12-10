@@ -147,6 +147,21 @@ int main() {
     assert(campaign.observations[0].mid==1&&campaign.observations[1].mid==0x21);
     const auto one=cd::j1979::mode06::select_observation(campaign,0x21);
     assert(one.tests.size()==1&&one.tests[0].encoded_value==101);
+    for(unsigned variant=0;variant<5;++variant){
+        auto forged=campaign;
+        switch(variant){
+            case 0:forged.inventory.pages.clear();break;
+            case 1:forged.inventory.pages[0].response_hex="460000000000";break;
+            case 2:forged.inventory.pages[0].next=false;break;
+            case 3:forged.inventory.pages[1].base_mid=0x40;break;
+            case 4:forged.inventory.supported.push_back(0x22);break;
+        }
+        bool invalid_inventory=false;
+        try{(void)cd::j1979::mode06::select_observation(forged,0x21);}
+        catch(const std::invalid_argument&){invalid_inventory=true;}
+        assert(invalid_inventory);
+    }
+
     const auto batch=cd::json::parse(cd::j1979::mode06::socket_campaign_report(campaign,0x7e0,0x7e8,500000,"can0"));
     assert(batch.at("monitor_count").unsigned_integer()==2&&batch.at("record_count").unsigned_integer()==2);
     auto invalid=campaign;invalid.observations.pop_back();rejected=false;
@@ -160,5 +175,41 @@ int main() {
     try{(void)cd::j1979::mode06::discover_and_read_all(revoked,[&]{return current;},[&]{return now;},10000);}
     catch(const std::runtime_error&){rejected=true;}
     assert(rejected&&requests==3);current=true;
+    // The final successful-looking RX does not qualify if its route was
+    // revoked before the exchange returned. Exercise all three public paths.
+    for(unsigned operation=0;operation<3;++operation){
+        requests=0;now=10000;current=true;rejected=false;
+        const unsigned last=operation==0?2:operation==1?3:4;
+        auto final_revoked=[&](std::span<const std::uint8_t> request,
+            std::vector<std::uint8_t>& response,unsigned timeout){
+            const auto rc=operation==2?all(request,response,timeout):exchange(request,response,timeout);
+            if(requests==last)current=false;
+            return rc;
+        };
+        try{
+            if(operation==0)(void)cd::j1979::mode06::discover_physical(final_revoked,[&]{return current;},[&]{return now;},10000);
+            else if(operation==1)(void)discover_and_read(final_revoked,[&]{return current;},[&]{return now;},10000,0x21);
+            else (void)cd::j1979::mode06::discover_and_read_all(final_revoked,[&]{return current;},[&]{return now;},10000);
+        }catch(const std::runtime_error&){rejected=true;}
+        assert(rejected&&requests==last);
+    }
+    // Final response arrived within the exchange limit, but result
+    // assembly consumed the last part of the full campaign budget.
+    // The final sample must also reject a regressing clock.
+    for(unsigned operation=0;operation<3;++operation)for(bool regressed:{false,true}){
+        requests=0;now=10000;current=true;rejected=false;
+        unsigned reads=0;
+        const unsigned last=operation==0?2:operation==1?3:4;
+        auto final_clock=[&]()->std::uint64_t{
+            if(++reads==2*last+2)return regressed?9999u:20000u;
+            return now;
+        };
+        try{
+            if(operation==0)(void)cd::j1979::mode06::discover_physical(exchange,[&]{return current;},final_clock,10000);
+            else if(operation==1)(void)discover_and_read(exchange,[&]{return current;},final_clock,10000,0x21);
+            else (void)cd::j1979::mode06::discover_and_read_all(all,[&]{return current;},final_clock,10000);
+        }catch(const std::runtime_error&){rejected=true;}
+        assert(rejected&&requests==last&&reads==2*last+2);
+    }
     return 0;
 }

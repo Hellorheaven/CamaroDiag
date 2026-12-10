@@ -134,7 +134,7 @@ internal object J1979FreezeCampaign {
         return J1979FreezePage(base,hex(data),ids,u(data[3]) and 1 != 0)
     }
 
-    internal fun classify(request: ByteArray, read: Read): J1979FreezeStep {
+    internal fun classify(request: ByteArray, read: Read, historicalWidths: Boolean = false): J1979FreezeStep {
         require(read.outcome in outcomes && read.durationMs in 0..3600000 &&
             (read.response?.size ?: 0) <= MAX_RESPONSE && (read.raw?.length ?: 0) <= MAX_RAW)
         require((read.outcome in setOf("RECEIVED","LATE_RESPONSE")) == (read.response != null))
@@ -145,6 +145,9 @@ internal object J1979FreezeCampaign {
         fun row(status: String, detail: String? = null, evidence: J1979FreezeEvidence? = null) =
             J1979FreezeStep(hex(request),read.response?.let(::hex),read.outcome,read.durationMs,
                 read.transmissionAttempted,status,detail,evidence,read.raw)
+        // A negative response can only be classified for a valid request in this recipe.
+        if (!request.contentEquals(byteArrayOf(9,2)) && (request.size != 3 || u(request[0]) != 2))
+            return row("FAILED","INVALID_FREEZE_REQUEST")
         if (read.outcome != "RECEIVED")
             return row(if (read.outcome == "TRANSPORT_ERROR") "FAILED" else "NOT_TESTED",read.outcome)
         val response = requireNotNull(read.response)
@@ -174,6 +177,10 @@ internal object J1979FreezeCampaign {
                 triggerDtc=dtc(u(data[0]),u(data[1]))))
         }
         if (frame != 0) return row("RAW","STORED_RAW_VALUE",evidence)
+        // Standard frame 00 shares the documented data width, not the
+        // live scaling/availability context. Unknown widths stay RAW.
+        if (!historicalWidths && !SafeObdRequestPolicy.acceptsMode01DataWidth(pid,data.size))
+            return row("FAILED","INVALID_PID_DATA_WIDTH")
         val decoded = J1979CampaignSemantics.decodePositive(hex(request),hex(response))
             ?: J1979CampaignSemantics.decodeObservation(hex(request),hex(response),"RAW")
             ?: return row("FAILED","INVALID_PID_DATA_WIDTH")
@@ -186,7 +193,8 @@ internal object J1979FreezeCampaign {
 
     /** The same deterministic recipe is independently replayed by the host. */
     internal suspend fun execute(requested: J1979FreezePlan,
-        observe: suspend (ByteArray) -> Read, elapsed: () -> Long = { 0 }): J1979FreezeResult {
+        observe: suspend (ByteArray) -> Read, historicalWidths: Boolean = false,
+        elapsed: () -> Long = { 0 }): J1979FreezeResult {
         val plan = requested.pinned()
         val steps = mutableListOf<J1979FreezeStep>()
         val frames = mutableListOf<J1979FreezeFrame>()
@@ -196,7 +204,7 @@ internal object J1979FreezeCampaign {
         suspend fun read(request: ByteArray): J1979FreezeStep? {
             if (stop != null) return null
             check(allowed(request,plan.frames) && steps.size < MAX_STEPS)
-            val row = classify(request,observe(request))
+            val row = classify(request,observe(request),historicalWidths)
             steps += row
             when (row.transportOutcome) {
                 "BUDGET","LATE_RESPONSE" -> stop = "BUDGET_EXHAUSTED"
@@ -303,18 +311,16 @@ internal object J1979FreezeCampaign {
         val started = clock()
         var previousTick=started
         var clockRegressed=false
+        var lastElapsed=0L
         fun elapsed():Long {
             val tick=clock()
-            if (tick<previousTick){
+            val duration=tick-started
+            if(clockRegressed || tick<previousTick || duration<0L || duration>3600000L){
                 clockRegressed=true
-                return plan.budgetMs
+                return lastElapsed
             }
             previousTick=tick
-            val duration=tick-started
-            if(duration<0L){
-                clockRegressed=true
-                return plan.budgetMs
-            }
+            lastElapsed=duration
             return duration
         }
         var totalRaw=0
@@ -323,8 +329,8 @@ internal object J1979FreezeCampaign {
             val begin = elapsed()
             var attempted = false
             var raw: String? = null
-            fun observed(outcome: String,response: ByteArray? = null): Read {
-                val duration=(elapsed()-begin).coerceAtLeast(0)
+            fun observed(outcome: String,response: ByteArray? = null,endedAt:Long=elapsed()): Read {
+                val duration=(endedAt-begin).coerceAtLeast(0)
                 // Never attach a response to a regressed clock; it cannot be
                 // attributed to the original ECU read deadline.
                 return if(clockRegressed)
@@ -340,7 +346,8 @@ internal object J1979FreezeCampaign {
                 currentCoroutineContext().ensureActive()
                 guard()
                 val left = plan.budgetMs - begin
-                if (left <= 0) observed("BUDGET") else {
+                if (clockRegressed) observed("CLOCK_REGRESSED")
+                else if (left <= 0) observed("BUDGET") else {
                     // Resolve local timeout and preserve route ownership
                     // before recording that any bus exchange was attempted.
                     val maximum = requestTimeout(request)
@@ -349,7 +356,8 @@ internal object J1979FreezeCampaign {
                     guard()
                     val sentAt = elapsed()
                     val remaining = plan.budgetMs - sentAt
-                    if (remaining <= 0) observed("BUDGET") else {
+                    if (clockRegressed) observed("CLOCK_REGRESSED")
+                    else if (remaining <= 0) observed("BUDGET") else {
                         val timeout = minOf(maximum,remaining)
                         attempted = true
                         val reply = exchange(request,timeout)
@@ -373,11 +381,11 @@ internal object J1979FreezeCampaign {
                             val response=reply.payload
                             val receivedAt=elapsed()
                             when {
-                                response?.isEmpty()==true -> observed("TRANSPORT_ERROR")
-                                response==null -> observed("TIMEOUT")
+                                response?.isEmpty()==true -> observed("TRANSPORT_ERROR",endedAt=receivedAt)
+                                response==null -> observed("TIMEOUT",endedAt=receivedAt)
                                 receivedAt >= plan.budgetMs || receivedAt-sentAt >= timeout ->
-                                    observed("LATE_RESPONSE",response)
-                                else -> observed("RECEIVED",response)
+                                    observed("LATE_RESPONSE",response,receivedAt)
+                                else -> observed("RECEIVED",response,receivedAt)
                             }
                         }
                     }
@@ -402,6 +410,6 @@ internal object J1979FreezeCampaign {
                 if(!active)raw=null
                 observed(if(attempted&&active) "TRANSPORT_ERROR" else "CONTEXT_CHANGED")
             }
-        },elapsed=::elapsed)
+        },elapsed={lastElapsed})
     }
 }

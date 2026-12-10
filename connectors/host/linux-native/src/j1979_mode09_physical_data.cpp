@@ -51,14 +51,14 @@ DataCampaign acquire(Exchange exchange,std::function<bool()> current,
     }else for(auto type:result.availability.supported)
         if(implemented_read_type(type))targets.push_back(type);
     for(auto type:targets){
-        require(current(),"Mode 09 context revoked");
+        if(!current())throw std::runtime_error("Mode 09 context revoked");
         const auto before=anchored();
         if(before-start>=budget)throw std::runtime_error("Mode 09 campaign budget exhausted");
         const auto limit=std::min(2500u,budget-static_cast<unsigned>(before-start));
         const std::array<std::uint8_t,2> request{9,type};
         std::vector<std::uint8_t> response;
         const auto rc=exchange(request,response,limit);
-        require(current(),"Mode 09 context revoked during data read");
+        if(!current())throw std::runtime_error("Mode 09 context revoked during data read");
         const auto after=anchored();
         if(after-start>=budget||after-before>=limit)
             throw std::runtime_error("Late Mode 09 data response");
@@ -75,7 +75,7 @@ DataCampaign acquire(Exchange exchange,std::function<bool()> current,
     // Decoding and building the final result also consume the campaign budget.
     if(anchored()-start>=budget)
         throw std::runtime_error("Mode 09 campaign expired before publication");
-    require(current(),"Mode 09 context revoked before publication");
+    if(!current())throw std::runtime_error("Mode 09 context revoked before publication");
     return result;
 }
 }
@@ -97,8 +97,13 @@ static std::string physical_data_report(const DataCapture& capture,
         "Requested Mode 09 InfoType is not in physical ECU availability");
     // Re-decode both independent pieces before binding them into one
     // physical-capture report. Neither alone establishes ECU identity.
+    DataRecord selected{};
+    require(decode_live_data(capture.data.request_hex,capture.data.response_hex,selected)&&
+        selected.info_type==capture.data.info_type&&selected.request_hex==capture.data.request_hex&&
+        selected.response_hex==capture.data.response_hex&&selected.values==capture.data.values,
+        "Mode 09 selected report differs from admitted physical data");
     const auto support=cd::json::parse(availability,64u*1024u);
-    const auto value=cd::json::parse(data_report(capture.data),64u*1024u);
+    const auto value=cd::json::parse(data_report(selected),64u*1024u);
     const cd::json::Value root{cd::json::Value::Object{
         {"schema",text("camarodiag-j1979-mode09-read-can-v1")},
         {"protocol",text("SAE-J1979")},
@@ -152,8 +157,9 @@ std::string encode_campaign(const DataCampaign& campaign,std::string availabilit
     }
     require(index==campaign.observations.size(),"Extra Mode 09 InfoType");
     const bool v2=std::any_of(campaign.availability.supported.begin(),campaign.availability.supported.end(),
-        [](auto type){return implemented_read_type(type)&&!implemented_data_type(type);});
-    root["schema"]=text(refused_count?"camarodiag-j1979-mode09-campaign-can-v3":
+        [](auto type){return implemented_campaign_type(type)&&!implemented_data_type(type);});
+    const bool v4=std::find(campaign.availability.supported.begin(),campaign.availability.supported.end(),0x14)!=campaign.availability.supported.end();
+    root["schema"]=text(v4?"camarodiag-j1979-mode09-campaign-can-v4":refused_count?"camarodiag-j1979-mode09-campaign-can-v3":
         v2?"camarodiag-j1979-mode09-campaign-can-v2":"camarodiag-j1979-mode09-campaign-can-v1");
     root["result"]=text(refused_count?"PARTIAL_INFO_TYPES":"OBSERVED_IMPLEMENTED_INFO_TYPES");
     root["observed_count"]=integer(rows.size()-refused_count);

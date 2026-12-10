@@ -29,6 +29,62 @@ class ElmJ1979LegacyReadTest {
             "08000000000000" to row(0x10,"48000080000000"))
     }
 
+    @Test fun legacyMode08AvailabilityIsScopedToSelectedResponseHeader()=runBlocking {
+        val protocol=2
+        val data=fixture(protocol)
+        val command="08000000000000"
+        data[command]=listOf(
+            frame(protocol,0x10,listOf(0x48,0,0,0x60,0,0,0)),
+            frame(protocol,0x11,listOf(0x48,0,0,0,0,0,0))
+        ).joinToString("\n")
+        val report=ElmJ1979LegacyRead.run(LegacyReadTarget(protocol,0x10,vin),
+            exchange={request,_->data.getValue(request)},
+            protocolCheck={ "2" }, requireCurrent={})
+        assertEquals(mapOf(2 to "ADVERTISED",3 to "ADVERTISED"),report.mode08Availability)
+        val altered=report.copy(steps=report.steps.map { step ->
+            if(step.requestHex==command)step.copy(acceptedRecords=listOf("48000000000000"))
+            else step
+        })
+        assertEquals(mapOf(2 to "UNVERIFIED",3 to "UNVERIFIED"),altered.mode08Availability)
+        assertEquals(mapOf(2 to "UNVERIFIED",3 to "UNVERIFIED"),
+            report.copy(observedProtocol=null).mode08Availability)
+        assertTrue(report.notExecuted.contains("MODE_08_CONTROL"))
+    }
+
+    @Test fun legacyDpfAssessmentAndExportRequireSelectedAdvertisedPidChain()=runBlocking {
+        for(protocol in 1..5){
+            val data=fixture(protocol)
+            fun row(value:String)=frame(protocol,0x10,value.chunked(2).map { it.toInt(16) })
+            data["0100"]=row("410088180001")
+            data["0120"]=row("412000000001")
+            data["0140"]=row("414000008000")
+            data["010D"]=row("410D00")
+            data["0151"]=row("415104")
+            data["08000000000000"]=row("480000E0000000")
+            val report=ElmJ1979LegacyRead.run(LegacyReadTarget(protocol,0x10,vin),
+                exchange={request,_->data.getValue(request)},protocolCheck={protocol.toString()},requireCurrent={})
+            assertEquals("ADVERTISED",report.dpfAssessment.support)
+            assertEquals(4,report.dpfAssessment.fuelType)
+            assertEquals(0,report.dpfAssessment.speedKmh)
+            assertEquals(1000.0,report.dpfAssessment.rpm)
+            assertEquals("UNVERIFIED",report.dpfAssessment.regeneration)
+            assertFalse(report.dpfAssessment.activationAuthorized)
+            assertEquals("ADVERTISED",report.inducementAssessment.support)
+            val exported=LegacyMode08EvidenceJson.append(org.json.JSONObject(),report)
+            assertEquals(4,exported.getJSONObject("dpf_assessment").getInt("fuel_type"))
+            assertFalse(exported.getJSONObject("inducement_assessment").getBoolean("activation_authorized"))
+            val missing=report.copy(steps=report.steps.filter { it.requestHex!="0120" })
+            assertNull(missing.dpfAssessment.fuelType)
+            assertEquals(1000.0,missing.dpfAssessment.rpm)
+            val rpm=report.steps.single { it.requestHex=="010C" }
+            assertNull(report.copy(steps=report.steps+rpm).dpfAssessment.rpm)
+            val altered=report.copy(steps=report.steps.map {
+                if(it==rpm)it.copy(rawResponse=row("410C0000"))else it
+            })
+            assertNull(altered.dpfAssessment.rpm)
+        }
+    }
+
     private class PythonSerialFixture(val protocol:Int): ElmLegacyResponseFrames.SerialWire {
         val sent=mutableListOf<String>()
         var resetCount=0
@@ -251,6 +307,35 @@ class ElmJ1979LegacyReadTest {
             assertFalse(report.wholeVehicleCoverageVerified)
             assertFalse("04" in sent||"08010000000000" in sent)
             assertTrue(report.steps.all{it.frames.isEmpty()})
+        }
+    }
+
+    @Test fun anonymousMode08CannotMergeAmbiguousContinuationPages()=runBlocking {
+        for(protocol in 1..5)for(kind in 0..3){
+            val sent=mutableListOf<String>()
+            val report=ElmJ1979LegacyRead.runAnonymous(protocol,{request,_->
+                sent+=request
+                when(request){
+                    "0100"->"410000000000"
+                    "08000000000000"->when(kind){
+                        0->"48000080000001\n48000040000000"
+                        3->"48000080000000\n48000040000000"
+                        else->"48000080000001"
+                    }
+                    "08200000000000"->if(kind==1)"48200080000000\n48200040000000" else "48200080000000"
+                    else->"NO DATA"
+                }
+            },{protocol.toString()},{})
+            val inventory=report.inventory.single{it.mode==8}
+            assertEquals(if(kind in 0..1)"PARTIAL" else "COMPLETE",inventory.state)
+            assertEquals(kind in 1..2,"08200000000000" in sent)
+            assertEquals(when(kind){0,3->listOf(1,2);1->listOf(1);else->listOf(1,33)},
+                report.advertisedControlTests)
+            if(kind==1){
+                val page=report.steps.single{it.requestHex=="08200000000000"}
+                assertEquals("FAILED",page.status)
+                assertTrue(page.acceptedRecords.isEmpty())
+            }
         }
     }
 

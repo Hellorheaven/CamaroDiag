@@ -35,19 +35,35 @@ internal static class BridgeSelfTests
             if (!condition) throw new InvalidOperationException("Bridge self-test failed: " + name);
         }
 
+        Assert(J2534Registry.IsVirtualLabProvider("CamaroDiag - Virtual PassThru Laboratory", null, @"C:\Lab\other.dll"),
+            "Virtual registration excluded by key name");
+        Assert(J2534Registry.IsVirtualLabProvider("other", "CamaroDiag.CDPT1.VirtualLab.v1", @"C:\Lab\other.dll"),
+            "Virtual registration excluded by owner marker");
+        Assert(J2534Registry.IsVirtualLabProvider("other", null, @"C:\Lab\CAMARODIAGVIRTUALPASSTHRU.DLL"),
+            "Virtual registration excluded by DLL name");
+        Assert(!J2534Registry.IsVirtualLabProvider("Vendor adapter", null, @"C:\Vendor\adapter.dll"),
+            "Physical vendor DLL remains eligible for discovery");
+
         // One-click firmware uses only the official binary prototype with its digest.
         string firmwareCommit=new string('a',40), firmwareTag="connector-prototype-v0.1.0-"+new string('a',10);
         string firmwareName=BridgeUpdateManager.ConnectorBinaryName;
         string firmwareUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{firmwareTag}/{firmwareName}";
-        BridgeUpdateManager.ConnectorImage? SelectFirmware(string name,string sha,string url,string? digest,bool prerelease=true){
+        BridgeUpdateManager.ConnectorImage? SelectFirmware(string name,string sha,string url,string? digest,bool prerelease=true,string? releaseTag=null){
             using var json=JsonDocument.Parse(JsonSerializer.Serialize(new[]{new{
-                draft=false,prerelease,tag_name=firmwareTag,target_commitish=sha,
+                draft=false,prerelease,tag_name=releaseTag??firmwareTag,target_commitish=sha,
                 assets=new[]{new{name,browser_download_url=url,size=2000,digest}}
             }}));
             return BridgeUpdateManager.SelectConnectorImage(json.RootElement);
         }
         var officialFirmware=SelectFirmware(firmwareName,firmwareCommit,firmwareUrl,"sha256:"+new string('b',64));
         Assert(officialFirmware?.Size==2000&&officialFirmware.Sha256==new string('b',64),"Official binary firmware digest selected");
+        var oldFirmwareName=BridgeUpdateManager.LegacyConnectorBinaryName;
+        var oldFirmwareUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{firmwareTag}/{oldFirmwareName}";
+        Assert(SelectFirmware(oldFirmwareName,firmwareCommit,oldFirmwareUrl,"sha256:"+new string('b',64))?.Url==oldFirmwareUrl,"Historical firmware remains compatible");
+        Assert(SelectFirmware(firmwareName,firmwareCommit,oldFirmwareUrl,"sha256:"+new string('b',64)) is null,"Historical URL cannot substitute branded asset");
+        var unifiedUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/v2.1.0/{firmwareName}";
+        Assert(SelectFirmware(firmwareName,firmwareCommit,unifiedUrl,"sha256:"+new string('b',64),false,"v2.1.0")?.Url==unifiedUrl,"Unified release firmware selected");
+        Assert(SelectFirmware(firmwareName,firmwareCommit,unifiedUrl,"sha256:"+new string('b',64),true,"v2.1.0") is null,"Draft-channel mismatch rejected");
         Assert(SelectFirmware(firmwareName,firmwareCommit,firmwareUrl,null) is null,"Missing firmware digest rejected");
         Assert(SelectFirmware(firmwareName,new string('c',40),firmwareUrl,"sha256:"+new string('b',64)) is null,"Mismatched firmware commit rejected");
         Assert(SelectFirmware(firmwareName,firmwareCommit,"https://example.com/firmware.bin","sha256:"+new string('b',64)) is null,"Foreign firmware URL rejected");

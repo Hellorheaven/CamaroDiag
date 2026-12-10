@@ -199,7 +199,9 @@ void scheduler_interruptions(){
             }else{
                 assert(!result.completed&&result.stop=="CANCELLED"&&fake.calls==18);
                 assert(captured.trace.rows.size()==18&&fake.rows.size()==2);
-                if(mode==1)assert(waits==32);
+                // The first unchanged sample counts toward the 32-sample
+                // stall limit; cancellation precedes the final wait callback.
+                if(mode==1)assert(waits==31);
                 else assert(waits==1);
                 const auto terminal_wait=std::find_if(captured.events.rbegin(),captured.events.rend(),
                     [](const Event& e){return e.kind==EventKind::wait;});

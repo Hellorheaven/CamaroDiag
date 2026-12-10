@@ -4,7 +4,7 @@ internal static class ObdJ1979EvapTestSelfTests
 {
     internal static int Run()
     {
-        int checks = 0;
+        int checks = ObdJ1979DpfRegenerationSimulationSelfTests.Run();
         void Assert(bool condition, string name)
         {
             checks++;
@@ -66,9 +66,27 @@ internal static class ObdJ1979EvapTestSelfTests
         ObdJ1979Mode08Definition.DpfObservation Row(byte mode,byte id,params byte[] bytes)=>
             new([mode,id],[(byte)(mode+0x40),id,..bytes],true);
         var iBitmap=Row(8,0,0x20,0,0,0);
+        var legacyInducement=new ObdJ1979Mode08Definition.DpfObservation(
+            [8,0,0,0,0,0,0],[0x48,0,0,0x20,0,0,0],true);
+        var legacyAssessment=ObdJ1979Mode08Definition.AssessInducement([legacyInducement],true);
+        Assert(legacyAssessment.Support=="ADVERTISED"&&!legacyAssessment.ActivationAuthorized,
+            "Legacy TID 03 inventory");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([legacyInducement]).Support=="UNVERIFIED","CAN cannot admit legacy page");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([legacyInducement,legacyInducement],true).Support=="UNVERIFIED","Duplicate legacy inventory");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([legacyInducement with {Response=[0x48,0,1,0x20,0,0,0]}],true).Support=="UNVERIFIED","Invalid legacy fixed byte");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([legacyInducement with {Response=[0x48,0,0,0,0,0,0]}],true).Support=="NOT_ADVERTISED","Legacy TID absent");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([legacyInducement with {Accepted=false}],true).Support=="UNVERIFIED","Unaccepted legacy page");
         var iLamps=Row(1,0xC8,0x24);
         var iNox=Row(1,0x94,1,1,0,0,0,0,0,0,0,0,0,0);
         var iPart=Row(1,0xC6,1,1,0,0,0,0,0,0);
+        var iScr=Row(1,0x88,0x81,0,0,0,0,0,0,0,0,0,0,0,0);
+        var scr=ObdJ1979Mode08Definition.AssessInducement([iBitmap,iScr]);
+        Assert(scr.States.Single(s=>s.Name=="scr-inducement-active").State=="ACTIVE"&&
+            scr.Measurements.Count==5&&!scr.ActivationAuthorized,"Historical SCR evidence");
+        Assert(ObdJ1979Mode08Definition.AssessInducement([iBitmap,iScr,iScr]).States.Count==0,"Duplicate SCR evidence");
+        var badScr=Row(1,0x88,1,0,0,0,0,0,0,0,0,0,0,0,0);
+        var invalidScr=ObdJ1979Mode08Definition.AssessInducement([iBitmap,badScr]);
+        Assert(invalidScr.States.Count==0&&invalidScr.Measurements.Count==0,"Invalid SCR state");
         var inducement=ObdJ1979Mode08Definition.AssessInducement([iBitmap,iLamps,iNox,iPart]);
         Assert(inducement.Support=="ADVERTISED"&&!inducement.ActivationAuthorized&&
             inducement.Reason=="WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED","TID 03 documentary support only");
@@ -104,6 +122,17 @@ internal static class ObdJ1979EvapTestSelfTests
         var thermal=Row(1,0x7C,1,0x01,0xF4,0,0,0,0,0,0);
         var egt=Row(1,0x98,1,0x01,0xF4,0,0,0,0,0,0);
         var stats=Row(1,0x8B,0x70,0,255,1,44,0,100);
+        var particles=Row(1,0x86,3,0,80,0,160);
+        var counters=Row(1,0xC6,0x0E,0,0,5,0,6,0,7);
+        var extra=ObdJ1979Mode08Definition.AssessDpf([particles,counters]);
+        var extraValues=extra.Measurements.ToDictionary(s=>s.Name);
+        Assert(extraValues.Count==5&&extraValues["pm-mass-concentration-bank-1-sensor-1"].Number==1&&
+            extraValues["pm-mass-concentration-bank-2-sensor-1"].Number==2&&
+            extraValues["dpf-removal-blocked-engine-hours"].Number==5&&
+            extraValues["particulate-control-monitoring-fault-engine-hours"].Number==7&&
+            !extra.ActivationAuthorized,"Additional particulate evidence");
+        Assert(ObdJ1979Mode08Definition.AssessDpf([particles,particles,counters with {Accepted=false}]).Measurements.Count==0,
+            "Ambiguous or rejected particulate evidence");
         var thermalReport=ObdJ1979Mode08Definition.AssessDpf([pressure,thermal,egt,stats]);
         var values=thermalReport.Measurements.ToDictionary(s=>s.Name);
         Assert(values.Count==6&&values["dpf-bank-1-delta"].Number==-1&&
@@ -132,6 +161,28 @@ internal static class ObdJ1979EvapTestSelfTests
             ObdJ1979Mode08Definition.AssessDpf([legacyBitmap]).Support=="UNVERIFIED"&&
             ObdJ1979Mode08Definition.AssessDpf([legacyBitmap with {Response=[0x48,0,1,0x40,0,0,0]}],true).Support=="UNVERIFIED",
             "legacy support layout");
+        foreach(var legacy in new[]{false,true}){
+            string Page(byte basis,string bitmap)=>$"48{basis:X2}"+(legacy?"00":"")+bitmap;
+            var events=ObdJ1979Mode08Definition.InventoryEvents(Page(0,"E0000000"),true,legacy:legacy);
+            Assert(events.Length==3&&events[0].Status==ObdJ1979Mode08Definition.TidStatus.SUPPORTED_VERIFIED&&
+                events.Skip(1).All(e=>e.Status==ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED&&!e.ExecutionAuthorized),
+                "Inventory support remains distinct from permission");
+            var absent=ObdJ1979Mode08Definition.InventoryEvents(Page(0,"00000000"),true,legacy:legacy);
+            Assert(absent.All(e=>e.Status==ObdJ1979Mode08Definition.TidStatus.UNSUPPORTED),"Valid empty bitmap");
+            foreach(var bad in new[]{Page(0,"E0000000")+"00",Page(0x20,"E0000000"),"GG"+Page(0,"E0000000")[2..]})
+                Assert(ObdJ1979Mode08Definition.InventoryEvents(bad,true,legacy:legacy).All(e=>e.Status==
+                    ObdJ1979Mode08Definition.TidStatus.UNKNOWN),"Malformed inventory remains unknown");
+            Assert(ObdJ1979Mode08Definition.InventoryEvents(Page(0,"E0000000"),false,legacy:legacy).All(e=>e.Status==
+                ObdJ1979Mode08Definition.TidStatus.UNKNOWN),"Rejected inventory remains unknown");
+            Assert(ObdJ1979Mode08Definition.InventoryEvents(Page(0xE0,"00000002"),true,0xE0,legacy).Single().Tid==255,
+                "Final page preserves TID FF");
+            Assert(ObdJ1979Mode08Definition.InventoryEvents(Page(0xE0,"80000001"),true,0xE0,legacy).Length==0,
+                "Final page cannot wrap");
+            Assert(ObdJ1979Mode08Definition.InventoryEvents(Page(0xFF,"80000000"),true,0xFF,legacy).Length==0,
+                "Unaligned page rejected");
+        }
+        Assert(ObdJ1979Mode08Definition.InventoryEvents("480001E0000000",true,legacy:true).All(e=>e.Status==
+            ObdJ1979Mode08Definition.TidStatus.UNKNOWN),"Legacy reserved byte rejected");
         const string vin = "1G1FA1RXXR0123456";
         var sent = new List<string>();
         var replies = new Dictionary<string, byte[]>

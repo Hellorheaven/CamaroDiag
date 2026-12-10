@@ -209,6 +209,27 @@ internal static class ObdJ1979LegacyScanSelfTests
             Check(!anonymous.WholeVehicleCoverageVerified&&!sent.Contains("04")&&!sent.Contains("08010000000000"),
                 "anonymous no mutation or identity claim");
         }
+        for(int variant=1;variant<=5;variant++)foreach(int kind in new[]{0,1,2,3}){
+            var requests=new List<string>();
+            var controls=ObdJ1979LegacyScan.RunAnonymous(variant,(req,_)=>{
+                requests.Add(req);
+                return req switch{
+                    "0100"=>"410000000000",
+                    "08000000000000"=>kind==0?"48000080000001\n48000040000000":
+                        kind==3?"48000080000000\n48000040000000":"48000080000001",
+                    "08200000000000"=>kind==1?"48200080000000\n48200040000000":"48200080000000",
+                    _=>"NO DATA"
+                };
+            },_=>variant,()=>{});
+            var inventory=controls.Inventory.Single(i=>i.Mode==8);
+            Check(inventory.State==(kind is 0 or 1?"PARTIAL":"COMPLETE"),"anonymous control chain state");
+            Check(requests.Contains("08200000000000")== (kind is 1 or 2),"only follow unique anonymous page");
+            Check(controls.AdvertisedControlTests.SequenceEqual(kind switch{
+                0 or 3=>new byte[]{1,2},1=>new byte[]{1},_=>new byte[]{1,33}
+            }),"no unidentified control continuation union");
+            if(kind==1)Check(controls.Steps.Single(s=>s.RequestHex=="08200000000000") is
+                {Status:"FAILED",RecordsHex.Count:0},"ambiguous control page rejected");
+        }
         var mixedAnonymous=ObdJ1979LegacyScan.RunAnonymous(2,(req,_)=>req switch{
             "0100"=>"410008000000","0105"=>"41055A\n410D20",_=>"NO DATA"
         },_=>2,()=>{});
@@ -298,6 +319,56 @@ internal static class ObdJ1979LegacyScanSelfTests
             Check(selected.LegacyMonitorResults.Count==1&&selected.AdvertisedControlTests.SequenceEqual(new byte[]{1}),
                 "selected monitor and control availability");
             Check(!selected.PhysicalVehicleVerified&&!selected.WholeVehicleCoverageVerified,"no physical attribution claim");
+            Check(selected.Mode08Availability.Values.All(x=>x=="NOT_ADVERTISED"),
+                "TID 02/03 absent in selected legacy inventory");
+            reply["08000000000000"]=["480000E0000000"];
+            sent.Clear();
+            var advertised=ObdJ1979LegacyScan.RunElmSelected(variant,0x10,Exchange,_=>variant,
+                ()=>{},TimeSpan.FromSeconds(10),selectedVin);
+            Check(advertised.Mode08Availability.Values.All(x=>x=="ADVERTISED"),
+                "TID 02 and 03 supported by selected header");
+            var duplicated=advertised with {Steps=advertised.Steps.Append(
+                advertised.Steps.Single(s=>s.RequestHex=="08000000000000")).ToArray()};
+            Check(duplicated.Mode08Availability.Values.All(x=>x=="UNVERIFIED"),
+                "Duplicate Mode 08 inventory cannot establish availability");
+            Check((advertised with {ObservedProtocol=null}).Mode08Availability.Values.All(x=>x=="UNVERIFIED"),
+                "Unverified protocol cannot establish control availability");
+            var controlPage=advertised.Steps.Single(s=>s.RequestHex=="08000000000000");
+            foreach(string? raw in new string?[]{null,"NO DATA",
+                Frame(0x10,[0x48,0,0,0x80,0,0,0]),
+                Frame(0x12,[0x48,0,0,0xE0,0,0,0]),
+                Frame(0x10,[0x48,0,0,0xE0,0,0,0])+"\r"+Frame(0x10,[0x48,0,0,0xE0,0,0,0])}){
+                var tampered=advertised with {Steps=advertised.Steps.Select(s=>s==controlPage?
+                    s with {RawElmResponse=raw}:s).ToArray()};
+                Check(tampered.Mode08Availability.Values.All(x=>x=="UNVERIFIED"),
+                    "Selected Mode 08 projection must match unique raw wire evidence");
+            }
+            reply["0100"]=["410000180001"];
+            reply["0120"]=["412000000001"];
+            reply["0140"]=["414000008000"];
+            reply["010C"]=["410C0FA0"];
+            reply["010D"]=["410D00"];
+            reply["0151"]=["415104"];
+            var assessed=ObdJ1979LegacyScan.RunElmSelected(variant,0x10,Exchange,_=>variant,
+                ()=>{},TimeSpan.FromSeconds(10),selectedVin);
+            var dpf=assessed.DpfAssessment;
+            Check(dpf.Support=="ADVERTISED"&&dpf.FuelType==4&&dpf.SpeedKmh==0&&dpf.Rpm==1000,
+                "Legacy DPF assessment uses selected advertised scalar PIDs");
+            Check(!dpf.ActivationAuthorized&&dpf.Regeneration=="UNVERIFIED"&&
+                assessed.InducementAssessment.Support=="ADVERTISED"&&!assessed.InducementAssessment.ActivationAuthorized,
+                "Read-only assessment cannot qualify OEM action");
+            var withoutPage=assessed with {Steps=assessed.Steps.Where(s=>s.RequestHex!="0120").ToArray()};
+            Check(withoutPage.DpfAssessment.FuelType is null&&withoutPage.DpfAssessment.Rpm==1000,
+                "Missing continuation removes later advertised data");
+            var rpmStep=assessed.Steps.Single(s=>s.RequestHex=="010C");
+            var repeatedRpm=assessed with {Steps=assessed.Steps.Append(rpmStep).ToArray()};
+            Check(repeatedRpm.DpfAssessment.Rpm is null,"Duplicate legacy evidence rejected");
+            var wrongRpm=assessed with {Steps=assessed.Steps.Select(s=>s==rpmStep?
+                s with {RawElmResponse=Frame(0x10,[0x41,0x0C,0,0])}:s).ToArray()};
+            Check(wrongRpm.DpfAssessment.Rpm is null,"Changed raw legacy PID cannot corroborate cached value");
+            reply["0100"]=["410008000000"];
+            foreach(string req in new[]{"0120","0140","010C","010D","0151"})reply.Remove(req);
+            reply["08000000000000"]=["48000080000000"];
             sent.Clear();
             var mismatch=ObdJ1979LegacyScan.RunElmSelected(variant,0x10,Exchange,_=>0,()=>{},TimeSpan.FromSeconds(10));
             Check(mismatch.StopReason=="PROTOCOL_MISMATCH"&&mismatch.ObservedProtocol is null&&sent.Count==1,
@@ -379,8 +450,31 @@ internal static class ObdJ1979LegacyScanSelfTests
                         Convert.ToHexString((byte[])[0x48,0x6B,packetSource,..data]), data, (uint)i)).ToArray());
             }
             ObdJ1979LegacyScan.Result Run() => ObdJ1979LegacyScan.Run(source, Exchange,
-                () => { if (cancel) throw new OperationCanceledException(); }, TimeSpan.FromSeconds(10));
+                () => { if (cancel) throw new OperationCanceledException(); }, TimeSpan.FromSeconds(10),driverVariant:vpw);
             var complete = Run();
+            Check(complete.Mode08Availability.Values.All(x=>x=="NOT_ADVERTISED"),
+                "Driver Mode 08 inventory independently verified");
+            var control=complete.Steps.Single(s=>s.RequestHex=="08000000000000");
+            var advertisedPacket=control.Responses.Single() with {
+                PayloadHex="480000E0000000",RawHex="486B10480000E0000000"};
+            var validControl=control with {Responses=[advertisedPacket]};
+            ObdJ1979LegacyScan.Result WithControl(ObdJ1979LegacyScan.Step replacement)=>
+                complete with {Steps=complete.Steps.Select(s=>s==control?replacement:s).ToArray()};
+            Check(WithControl(validControl).Mode08Availability.Values.All(x=>x=="ADVERTISED"),
+                "Driver selected frame and payload corroborate supported tests");
+            foreach(var bad in new[]{
+                validControl with {TxHex="686AF108020000000000"},
+                validControl with {Responses=[advertisedPacket with {RawHex="486B11480000E0000000"}]},
+                validControl with {Responses=[advertisedPacket with {RawHex="486B1048000080000000"}]},
+                validControl with {Responses=[advertisedPacket with {RawHex="416B10480000E0000000"}]},
+                validControl with {Responses=[advertisedPacket,advertisedPacket]}}){
+                var invalid=WithControl(bad);
+                Check(invalid.Mode08Availability.Values.All(x=>x=="UNVERIFIED")&&
+                    invalid.DpfAssessment.Support=="UNVERIFIED","Invalid driver transcript rejected");
+            }
+            Check((complete with {DriverVariant=null}).Mode08Availability.Values.All(x=>x=="UNVERIFIED"),
+                "Missing driver profile cannot validate archived headers");
+
             Check(complete.TransportObserved && complete.Completed && complete.ObservedVin == vin, "complete selected ECU recipe");
             Check(sent.ToHashSet().SetEquals(replies.Keys) && sent.Distinct().Count() == sent.Count, "only advertised reads");
             Check(complete.Steps.Single(x => x.RequestHex == "03").Detail == "P0123", "legacy DTC without count");
@@ -413,8 +507,21 @@ internal static class ObdJ1979LegacyScanSelfTests
             var rawMonitor=ObdJ1979LegacyMonitorValues.Decode([6,1],[0x46,1,0x81,0,1,0,2]);
             Check(rawMonitor is {ComponentId:1,LimitType:"MINIMUM",EncodedRelation:"BELOW",Scaled:null},
                 "Mode 06 legacy component and limit direction, no guessed unit");
-            Check(ObdJ1979LegacyMonitorValues.Decode([5,0x70,1],[0x45,0x70,1,1,2,3]) is {Scaled:null},
-                "Manufacturer oxygen test retained raw");
+            Check(ObdJ1979LegacyMonitorValues.Decode([5,0x81,1],[0x45,0x81,1,1,2,3]) is {Scaled:null},
+                "Manufacturer-specific unit retained raw");
+            foreach(var (first,last,unit,factor) in new[]{
+                (0x21,0x2f,"s",0.004),
+                (0x30,0x3f,"s",0.04),
+                (0x41,0x4f,"V",0.005),
+                (0x50,0x5f,"V",0.05),
+                (0x61,0x6f,"Hz",0.1),
+                (0x70,0x7f,"counts",1.0)}){
+                for(int tid=first;tid<=last;tid++){
+                    var record=ObdJ1979LegacyMonitorValues.Decode([5,(byte)tid,1],[0x45,(byte)tid,1,255,0,255]);
+                    Check(record?.Scaled is {Name:"manufacturer-test",NumericRelation:"WITHIN"} scale&&
+                        scale.Unit==unit&&Math.Abs(scale.Value-255*factor)<1e-9,"Manufacturer Mode 05 standard scale");
+                }
+            }
             Check(ObdJ1979LegacyMonitorValues.Decode([5,1,1],[0x45,1,2,42]) is null,
                 "Wrong oxygen sensor rejected");
             // Diesel IPT is an odd-numbered data type, not a count. The

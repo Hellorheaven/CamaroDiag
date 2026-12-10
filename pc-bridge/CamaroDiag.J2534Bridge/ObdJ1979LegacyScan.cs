@@ -39,11 +39,97 @@ internal static class ObdJ1979LegacyScan
     {
         public string? DeclaredVin { get; init; }
         public int? ExpectedProtocol {get;init;}
+        [System.Text.Json.Serialization.JsonIgnore]
+        internal ObdLegacyJ2534Transport.Variant? DriverVariant {get;init;}
         public int? ObservedProtocol {get;init;}
         public IReadOnlyList<string> OtherSources {get;init;}=[];
         public bool PhysicalVehicleVerified=>false;
         public string ResponderAttribution=>"SELECTED_RESPONSE_HEADER";
         public IReadOnlyList<byte> AdvertisedControlTests=>Inventory.FirstOrDefault(x=>x.Mode==8)?.AdvertisedIds??[];
+        // One selected response header only. Never infer physical addressing
+        // or permission to send a control from a functional legacy scan.
+        private string? VerifiedSelectedPdu(Step? row)
+        {
+            if(row is null||row.Status is not ("PASSED" or "RAW")||!TransportObserved)return null;
+            var selected=row.SingleSelected(SelectedResponseSource);
+            if(selected is null)return null;
+            // Direct J2534 and ELM have different evidence formats.
+            if(ExpectedProtocol is null){
+                if(DriverVariant is not {} variant||row.ElmFrames is not null||row.RawElmResponse is not null||
+                    row.Responses.Count!=1||row.TxHex is null||
+                    !byte.TryParse(SelectedResponseSource,System.Globalization.NumberStyles.AllowHexSpecifier,
+                        System.Globalization.CultureInfo.InvariantCulture,out byte source))return null;
+                try{
+                    var request=Convert.FromHexString(row.RequestHex);
+                    if(Convert.ToHexString(ObdLegacyJ2534Transport.FrameRead(variant,request))!=row.TxHex)return null;
+                    var record=row.Responses[0];
+                    var packet=ObdLegacyJ2534Transport.Decode(variant,source,
+                        new J2534StandardChannel.Frame(ObdLegacyJ2534Transport.Profile(variant).Id,0,
+                            record.Timestamp,Convert.FromHexString(record.RawHex)));
+                    return packet is not null&&Convert.ToHexString(packet.Payload)==selected?selected:null;
+                }catch(Exception e) when(e is ArgumentException or FormatException or InvalidDataException){return null;}
+            }
+            if(ExpectedProtocol!=ObservedProtocol||row.ElmFrames is null||
+                row.RawElmResponse is not {Length:>0 and <=32768} raw)return null;
+            try{
+                var decoded=ObdJ1979LegacyDiscovery.DecodeElmFrames(ExpectedProtocol.Value,row.RequestHex,raw)
+                    .Where(frame=>frame.Source.ToString("X2")==SelectedResponseSource).ToArray();
+                return decoded.Length==1&&Convert.ToHexString(decoded[0].Payload)==selected?selected:null;
+            }catch(Exception e) when(e is ArgumentException or FormatException or InvalidDataException){return null;}
+        }
+        public IReadOnlyDictionary<int,string> Mode08Availability
+        {
+            get {
+                var rows=Steps.Where(s=>s.RequestHex=="08000000000000").ToArray();
+                var row=rows.Length==1?rows[0]:null;
+                var verified=row?.Status=="PASSED"?VerifiedSelectedPdu(row):null;
+                var events=ObdJ1979Mode08Definition.InventoryEvents(verified,verified is not null,legacy:true);
+                return events.Where(ev=>ev.Tid is 2 or 3).ToDictionary(ev=>(int)ev.Tid,ev=>ev.Status switch {
+                    ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED=>"ADVERTISED",
+                    ObdJ1979Mode08Definition.TidStatus.UNSUPPORTED=>"NOT_ADVERTISED",
+                    _=>"UNVERIFIED"
+                });
+            }
+        }
+        // Reconstruct the verified Mode 01 chain from the selected wire
+        // records, not the cached aggregate inventory. Legacy application
+        // PDUs are limited to seven bytes; long CAN-only records stay absent.
+        private IReadOnlyList<ObdJ1979Mode08Definition.DpfObservation> Mode08Evidence()
+        {
+            var evidence=new List<ObdJ1979Mode08Definition.DpfObservation>();
+            Step? Unique(string command){
+                var rows=Steps.Where(s=>s.RequestHex==command).Take(2).ToArray();
+                return rows.Length==1?rows[0]:null;
+            }
+            byte[]? Read(string command,bool inventory=false){
+                var row=Unique(command);
+                if(inventory&&row?.Status!="PASSED")return null;
+                var raw=VerifiedSelectedPdu(row);
+                if(raw is null||raw.Length is <2 or >14)return null;
+                try{return Convert.FromHexString(raw);}catch(FormatException){return null;}
+            }
+            var control=Read("08000000000000",true);
+            evidence.Add(new([8,0,0,0,0,0,0],control,control is not null));
+            var advertised=new HashSet<byte>();
+            for(int basis=0;basis<=0xe0;basis+=32){
+                var page=Read($"01{basis:X2}",true);
+                if(page is not {Length:6}||page[0]!=0x41||page[1]!=basis||
+                    (basis==0xe0&&(page[5]&1)!=0))break;
+                for(int bit=0;bit<31;bit++)
+                    if((page[2+bit/8]&(0x80>>(bit%8)))!=0)advertised.Add((byte)(basis+bit+1));
+                if((page[5]&1)==0)break;
+            }
+            foreach(byte pid in advertised.Where(p=>ObdJ1979Mode08Definition.IsDpfEvidencePid(p)||
+                ObdJ1979Mode08Definition.IsInducementEvidencePid(p))){
+                var pdu=Read($"01{pid:X2}");
+                evidence.Add(new([1,pid],pdu,pdu is not null));
+            }
+            return evidence;
+        }
+        public ObdJ1979Mode08Definition.DpfAssessment DpfAssessment =>
+            ObdJ1979Mode08Definition.AssessDpf(Mode08Evidence(),legacy:true);
+        public ObdJ1979Mode08Definition.InducementAssessment InducementAssessment =>
+            ObdJ1979Mode08Definition.AssessInducement(Mode08Evidence(),legacy:true);
         public bool Cancelled=>StopReason=="CANCELLED";
         public string VinMatch => DeclaredVin is null ? "NOT_REQUESTED" :
             ObservedVin is null ? "UNVERIFIED" : ObservedVin==DeclaredVin ? "MATCH" : "MISMATCH";
@@ -77,10 +163,12 @@ internal static class ObdJ1979LegacyScan
 
     private sealed record ElmTransport(int Protocol,Func<string,int,string> Exchange,Func<int,int?> Confirm);
     internal static Result Run(byte source, Func<byte[], int, ObdLegacyJ2534Transport.Exchange> exchange,
-        Action requireActive, TimeSpan budget, string? expectedVin=null)
+        Action requireActive, TimeSpan budget, string? expectedVin=null,
+        ObdLegacyJ2534Transport.Variant? driverVariant=null)
     {
         ArgumentNullException.ThrowIfNull(exchange);
-        return RunCore(source,exchange,null,requireActive,budget,expectedVin);
+        if(driverVariant.HasValue)_=ObdLegacyJ2534Transport.Profile(driverVariant.Value);
+        return RunCore(source,exchange,null,requireActive,budget,expectedVin) with {DriverVariant=driverVariant};
     }
 
     // Native port of the Python selected-source ELM campaign, using the
@@ -594,10 +682,18 @@ internal static class ObdJ1979LegacyScan
                     row.Length==offset+4&&row[0]==mode+0x40&&row[1]==b&&
                     (!filler.HasValue||row[2]==filler.Value)&&(b!=224||(row[^1]&1)==0));
                 if(rows.Length==0)break;
+                // Keep anonymous first-page observations, but do not
+                // correlate continuation pages across unidentified ECUs.
+                if(mode==8&&b!=0&&rows.Length!=1){
+                    steps[^1]=steps[^1] with {Status="FAILED",
+                        Detail="AMBIGUOUS_ANONYMOUS_CONTROL_CONTINUATION",RecordsHex=[]};
+                    break;
+                }
                 pages++;
                 foreach(var row in rows)for(int bit=0;bit<31;bit++)
                     if((row[offset+bit/8]&(0x80>>(bit%8)))!=0)ids.Add((byte)(b+bit+1));
                 if(rows.All(row=>(row[^1]&1)==0)){complete=true;break;}
+                if(mode==8&&rows.Length!=1)break;
             }
             var values=ids.ToArray();
             inventories.Add(new(mode,mode==5?filler:null,complete?"COMPLETE":pages>0?"PARTIAL":"UNAVAILABLE",pages,values));

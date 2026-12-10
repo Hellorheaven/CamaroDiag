@@ -24,6 +24,19 @@ class J1979FreezeCampaignTest {
     }
     private fun received(payload: ByteArray) = J1979FreezeCampaign.Read("RECEIVED",payload,5,true)
 
+    @Test fun malformedRequestsCannotBeClassifiedAsCorrelatedNrc(){
+        for(request in listOf(byteArrayOf(),bytes("02"),bytes("020D"),bytes("020D0000"),bytes("0904"),bytes("080200"))){
+            for(response in listOf(bytes("7F0278"),bytes("7F0822"),bytes("420D0050"))){
+                val row=J1979FreezeCampaign.classify(request,received(response))
+                assertEquals("FAILED",row.status)
+                assertEquals("INVALID_FREEZE_REQUEST",row.detail)
+                assertNull(row.evidence)
+            }
+        }
+        val pending=J1979FreezeCampaign.classify(bytes("020D00"),received(bytes("7F0278")))
+        assertEquals("PENDING_WITHOUT_FINAL_RESPONSE",pending.detail)
+    }
+
     @Test fun explicitFramesAndSelectedMeasurements() = runBlocking {
         val requests=mutableListOf<String>()
         val result=J1979FreezeCampaign.execute(plan,observe={ req ->
@@ -127,6 +140,26 @@ class J1979FreezeCampaignTest {
             assertNull(J1979FreezeCampaign.fixedProtocol(raw))
     }
 
+    @Test fun standardFrameUsesDocumentedWidthWithoutLiveSignalInterpretation() {
+        for ((pid,width) in listOf(0x03 to 2,0x14 to 2,0x41 to 4,0x4F to 4,
+                0x66 to 5,0x88 to 13,0xC6 to 8)) {
+            val request=byteArrayOf(2,pid.toByte(),0)
+            for (size in listOf(width-1,width,width+1)) {
+                val response=byteArrayOf(0x42,pid.toByte(),0)+ByteArray(size){0xFF.toByte()}
+                val row=J1979FreezeCampaign.classify(request,received(response))
+                assertEquals(if(size==width) "RAW" else "FAILED",row.status)
+                assertEquals(if(size==width) "STORED_RAW_VALUE" else "INVALID_PID_DATA_WIDTH",row.detail)
+                assertNull(row.evidence?.measurement)
+                val otherRequest=request.copyOf().also{it[2]=1}
+                val otherResponse=response.copyOf().also{it[2]=1}
+                assertEquals("RAW",J1979FreezeCampaign.classify(otherRequest,received(otherResponse)).status)
+                assertEquals("RAW",J1979FreezeCampaign.classify(request,received(response),historicalWidths=true).status)
+            }
+        }
+        val unknown=J1979FreezeCampaign.classify(bytes("02AD00"),received(bytes("42AD00FF")))
+        assertEquals("RAW",unknown.status)
+    }
+
     @Test fun malformedResponseCannotQualifyAnOtherwiseVisitedFreezeFrame()=runBlocking {
         val requests=mutableListOf<String>()
         val one=plan.copy(frames=listOf(0))
@@ -200,6 +233,34 @@ class J1979FreezeCampaignTest {
             assertEquals(hex(vinReply()),result.steps.single().responseHex)
             assertEquals("complete late VIN",result.steps.single().rawAdapterResponse)
         }
+    }
+
+    @Test fun impossibleClockJumpCannotProduceUnboundedFreezeEvidence()=runBlocking {
+        var now=100L
+        val result=J1979FreezeCampaign.run(plan,exchange={ _,_ ->
+            now+=3600001L
+            J1979LiveRecorder.Reply(vinReply(),"unattributable")
+        },guard={},clock={now})
+        assertFalse(result.completed)
+        assertEquals("CLOCK_REGRESSED",result.stopReason)
+        assertNull(result.steps.single().responseHex)
+        assertTrue(result.durationMs in 0L..3600000L)
+        assertTrue(result.steps.single().durationMs in 0L..result.durationMs)
+    }
+
+    @Test fun clockRegressionBeforeDispatchCannotTransmit()=runBlocking {
+        var now=100L
+        var sends=0
+        val result=J1979FreezeCampaign.run(plan,exchange={ _,_ ->
+            sends++
+            J1979LiveRecorder.Reply(vinReply(),null)
+        },guard={},clock={now},requestTimeout={
+            now=99L
+            2500L
+        })
+        assertEquals(0,sends)
+        assertEquals("CLOCK_REGRESSED",result.stopReason)
+        assertFalse(result.steps.single().transmissionAttempted)
     }
 
     @Test fun timelyReplyJustBeforeIndividualDeadlineStillCompletes()=runBlocking {

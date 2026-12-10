@@ -38,7 +38,7 @@ internal static class ConnectorFirmwareIntegrityCli
                     await Task.Run(()=>{
                         Esp32FirstInstallRom.InstallIntegrity(new FirmwareUsbSerial(args[1],OwnerCurrent),
                             bundle.Capacity,bundle.Images,OwnerCurrent,()=>{
-                                Console.Write("Blank ESP32-S3, disconnected from vehicle, USB-C only. Type INSTALL: ");
+                                Console.Write("Blank CamaroDiag Connector, disconnected from vehicle, USB-C only. Type INSTALL: ");
                                 return Console.ReadLine()=="INSTALL"&&OwnerCurrent()&&
                                     owner.CheckAsync(cancellation.Token).GetAwaiter().GetResult()&&OwnerCurrent();
                             },Progress);

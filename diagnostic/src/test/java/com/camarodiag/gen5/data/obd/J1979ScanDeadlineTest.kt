@@ -30,6 +30,27 @@ class J1979ScanDeadlineTest {
         assertNull(deadline.begin(10))
     }
 
+    @Test fun completionCheckDoesNotRenewBudgetOrAllowPendingTicket() {
+        for (last in listOf(99L, 120L, 121L, Long.MIN_VALUE)) {
+            var now = 100L
+            val deadline = J1979ScanDeadline(20) { now }
+            val ticket = requireNotNull(deadline.begin(10))
+            now = 105
+            assertTrue(deadline.finish(ticket))
+            now = last
+            assertFalse(deadline.checkComplete())
+            now = 106
+            assertFalse(deadline.checkComplete())
+            assertNull(deadline.begin(10))
+        }
+        val pending = J1979ScanDeadline(20) { 0L }
+        val ticket = requireNotNull(pending.begin(10))
+        assertFalse(pending.checkComplete())
+        assertFalse(pending.finish(ticket))
+        val current = J1979ScanDeadline(20) { 0L }
+        assertTrue(current.checkComplete())
+    }
+
     @Test fun repeatedOrForeignTicketClosesTheScan() {
         val deadline=J1979ScanDeadline(20,{0L})
         val ticket=requireNotNull(deadline.begin(10))

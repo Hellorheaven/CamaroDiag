@@ -70,6 +70,27 @@ private fun J1979NetworkStep.verifiedExtendedInfo():ObdJ1979ExtendedVehicleInfo.
         record.responseHex.chunked(2).map { it.toInt(16) })?.takeIf { it==extendedVehicleInfo }
 }
 
+/** A repeated non-VIN InfoType is not independent identity evidence.
+ * Keep the original steps, but project one record only if every observation
+ * has the same response and independently verified decoded value.
+ * VIN is intentionally excluded from deduplication: initial and final
+ * identity observations are separate chronological checks. */
+private fun <T:Any> List<J1979NetworkStep>.consistentMode09Projection(
+    decode:(J1979NetworkStep)->T?
+):List<T> {
+    val groups=filter { it.requestHex.matches(Regex("09[0-9A-F]{2}")) &&
+        it.requestHex!="0902" }.groupBy { it.requestHex }
+    val emitted=mutableSetOf<String>()
+    return mapNotNull { row ->
+        if(row.requestHex=="0902")return@mapNotNull decode(row)
+        val observations=groups[row.requestHex]?:return@mapNotNull null
+        if(!emitted.add(row.requestHex) ||
+            observations.any { it.responseHex!=row.responseHex })return@mapNotNull null
+        val value=decode(row)?:return@mapNotNull null
+        value.takeIf { observations.all { decode(it)==value } }
+    }
+}
+
 data class J1979NetworkInventory(
     val mode: Int,val status: String,val advertised: List<Int>,val pages: Int
 )
@@ -98,7 +119,7 @@ data class J1979NetworkEcu(
     // Decoded from the exact application bytes of this ECU, never the
     // functional broadcast or another responder's advertised inventory.
     // Availability and VIN validation remain independent prerequisites.
-    val mode09DataRecords get() = steps.mapNotNull { it.verifiedMode09Data() }
+    val mode09DataRecords get() = steps.consistentMode09Projection { it.verifiedMode09Data() }
 }
 data class J1979NetworkReport(
     val plan: J1979NetworkPlan,val discovery: J1979NetworkDiscovery,
@@ -128,11 +149,11 @@ data class J1979PhysicalScanResult(val tx:Int,val rx:Int,val declaredVin:String?
         J1979CampaignSemantics.ObservationRow(it.requestHex,it.responseHex,it.status)
     })
     val advertisedControlTests get()=summary.inventory.first { it.mode==8 }.advertisedIds
-    val mode09DataRecords get()=steps.mapNotNull { it.verifiedMode09Data() }
+    val mode09DataRecords get()=steps.consistentMode09Projection { it.verifiedMode09Data() }
     val mode09Availability get()=ObdJ1979Mode09Availability.replay(steps.map {
         ObdJ1979Mode09Availability.Observation(it.requestHex,it.responseHex,it.status)
     })
-    val extendedVehicleInfo get()=steps.mapNotNull { it.verifiedExtendedInfo() }
+    val extendedVehicleInfo get()=steps.consistentMode09Projection { it.verifiedExtendedInfo() }
     val multiSignalRecords get()=steps.mapNotNull { it.verifiedMultiSignal() }
     val statusRecords get()=steps.mapNotNull {
         ObdJ1979Status.tryRecord(it.requestHex,it.responseHex,it.status)

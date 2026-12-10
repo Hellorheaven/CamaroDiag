@@ -2,6 +2,7 @@
 #include "j1979_native_live_inspection.hpp"
 #include <stdexcept>
 #include <array>
+#include <vector>
 #include <string>
 #include <cstdlib>
 #include <assert.h>
@@ -16,6 +17,9 @@ typedef struct {
     bool bad_final_vin, negative_sample, timeout_sample;
     bool suppress_advertisement, retire_context, malformed_sample, oversized_sample;
     unsigned clock_reads{}, stall_at_read{}, stall_ms{};
+    unsigned override_at_read{};
+    uint64_t override_clock{};
+    std::vector<unsigned> request_counts_at_clock;
     uint8_t pressure_range{};
     bool scaling_fixture{};
     bool trim_fixture{},trim_layout_advertised{};
@@ -26,7 +30,9 @@ typedef struct {
 } fake;
 static uint64_t clock_fake(void *ctx) {
     auto* f=static_cast<fake*>(ctx);
+    f->request_counts_at_clock.push_back(f->requests);
     if(++f->clock_reads==f->stall_at_read)f->clock+=f->stall_ms;
+    if(f->clock_reads==f->override_at_read)f->clock=f->override_clock;
     return f->clock;
 }
 static bool current_fake(void *ctx) {
@@ -178,8 +184,34 @@ void check_replay(const j1979_live_plan& p,const j1979_live_result& r){
     assert(checked.initial_identity==r.initial_vin_valid&&checked.final_identity==r.final_vin_valid);
     assert(checked.stop_reason==r.stop_reason);
 }
+void check_clock_admission(){
+    fake baseline{};baseline.clock=1000;
+    auto p=plan(&baseline);p.cycles=1;p.channel.budget_ms=1000;
+    j1979_live_result r{};
+    assert(j1979_live_record(&p,&r)==0&&r.completed&&baseline.requests==5);
+    check_replay(p,r);j1979_live_free(&r);
+    const auto samples=baseline.request_counts_at_clock;
+    // Every local sample after the anchor is a possible retirement point.
+    // The full trace tells how many exchanges have already been dispatched
+    // when that particular clock check occurs.
+    for(unsigned i=1;i<samples.size();++i)for(bool regress:{false,true}){
+        fake f{};f.clock=1000;f.override_at_read=i+1;
+        f.override_clock=regress?999:2000;
+        p=plan(&f);p.cycles=1;p.channel.budget_ms=1000;
+        assert(j1979_live_record(&p,&r)==0&&!r.completed);
+        assert(!strcmp(r.stop_reason,regress?"CLOCK_REGRESSION":"BUDGET_EXHAUSTED"));
+        assert(f.requests==samples[i]&&r.step_count==f.requests);
+        if(i+1==samples.size())assert(r.final_vin_valid&&r.raw_samples==2);
+        for(unsigned j=0;j<r.step_count;++j){
+            assert(r.steps[j].elapsed_ms>=r.steps[j].started_ms);
+            if(j)assert(r.steps[j].started_ms>=r.steps[j-1].elapsed_ms);
+        }
+        check_replay(p,r);j1979_live_free(&r);
+    }
+}
 }
 int main(void) {
+    check_clock_admission();
     // Selected inventory is an explicit acquisition policy, not a claim
     // that every optional PID page was inspected.
     for(bool selected:{false,true})for(bool timeout:{false,true}){

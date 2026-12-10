@@ -28,6 +28,16 @@ inline std::string_view status_name(TidStatus value){
         default:return "UNKNOWN";
     }
 }
+// One admitted bitmap page, with distinct CAN and historical layouts.
+inline std::optional<bool> bitmap_support(unsigned tid,unsigned basis,bool legacy,
+    std::span<const std::uint8_t> payload){
+    const std::size_t offset=legacy?3u:2u;
+    if(basis>0xe0||basis%32!=0||tid<=basis||tid>basis+31||
+        payload.size()!=offset+4||payload[0]!=0x48||payload[1]!=basis||
+        (legacy&&payload[2]!=0)||(basis==0xe0&&(payload.back()&1)))return std::nullopt;
+    const unsigned bit=tid-basis-1;
+    return (payload[offset+bit/8]&(0x80u>>(bit%8)))!=0;
+}
 struct TidEvent{
     unsigned tid{};TidStatus status=TidStatus::UNKNOWN;std::optional<unsigned> nrc;
     std::string_view reason;std::string raw_response;
@@ -124,7 +134,8 @@ inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,boo
     };
     DpfAssessment result{};
     const auto bitmap=legacy?read({8,0,0,0,0,0,0},{0x48,0,0},7):read({8,0},{0x48,0},6);
-    if(!bitmap.empty())result.support=(bitmap[legacy?3:2]&0x40)?"ADVERTISED":"NOT_ADVERTISED";
+    if(const auto supported=bitmap_support(2,0,legacy,bitmap))
+        result.support=*supported?"ADVERTISED":"NOT_ADVERTISED";
     const auto fuel=read({1,0x51},{0x41,0x51},3);
     if(!fuel.empty())result.fuel_type=fuel[2];
     const auto aftertreatment=read({1,0x8b},{0x41,0x8b},9);
@@ -139,7 +150,7 @@ inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,boo
     if(!rpm.empty())result.rpm=(rpm[2]*256u+rpm[3])/4.0;
     // Reuse the standard decoder, retaining EGT sensor numbering rather
     // than guessing an inlet/outlet mapping or a safe regeneration limit.
-    for(const std::uint8_t pid:{0x78,0x79,0x7a,0x7b,0x7c,0x8b,0x98,0x99}){
+    for(const std::uint8_t pid:{0x78,0x79,0x7a,0x7b,0x7c,0x86,0x8b,0x98,0x99,0xc6}){
         const auto width=multi_width(pid);
         if(!width)continue;
         const auto raw=read({1,pid},{0x41,pid},*width+2u);
@@ -150,17 +161,109 @@ inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,boo
     }
     return result;
 }
+// J1979-DA OCT2011 B115. Audit the same history block or retained history rotations only when
+// chronology, ECU identity and traveled whole kilometers are independently
+// established. This is a read-only consistency check, not TID 03 admission.
+inline std::string_view audit_scr_history(std::span<const std::uint8_t> before,
+    std::span<const std::uint8_t> after,bool same_scope_and_chronology_verified,
+    std::optional<int> distance_km){
+    if(!same_scope_and_chronology_verified||!distance_km||*distance_km<0)
+        return "CONTEXT_UNVERIFIED";
+    using Bytes=std::span<const std::uint8_t>;
+    const auto word=[](Bytes p,std::size_t i){return (int(p[i])<<8)|p[i+1];};
+    const auto valid=[&](Bytes p){
+        constexpr std::uint8_t q[]{1,0x88};
+        return p.size()==15&&status_record({q,p,true}).has_value()&&
+            word(p,7)<10000&&word(p,5)<=word(p,7)&&word(p,9)<=10000&&
+            word(p,11)<=10000&&word(p,13)<=10000;
+    };
+    if(!valid(before)||!valid(after))return "INVALID_HISTORY_RECORD";
+    const auto expected=std::int64_t(word(before,7))+*distance_km;
+    if(expected>=40000)return "ROTATION_UNVERIFIED";
+    if(expected>=20000){
+        const int rotations=static_cast<int>(expected/10000);
+        if(word(after,7)!=expected%10000)return "DISTANCE_COUNTER_MISMATCH";
+        const auto completed=word(after,7+2*rotations)-word(before,5);
+        if(completed<0||completed>10000-word(before,7))return "ACTIVE_COUNTER_MISMATCH";
+        const auto cause=[](Bytes p,int block){return (p[3+block/2]>>(4*(block%2)))&0x0f;};
+        if((cause(before,0)&~cause(after,rotations))!=0)return "CURRENT_HISTORY_BITS_LOST";
+        for(int block=1;block<=3-rotations;++block)
+            if(cause(before,block)!=cause(after,block+rotations)||
+                word(before,7+2*block)!=word(after,7+2*(block+rotations)))
+                return "OLDER_HISTORY_CHANGED";
+        return "CONSISTENT_RETAINED_HISTORY";
+    }
+    if(expected>=10000){
+        if(word(after,7)!=expected-10000)return "DISTANCE_COUNTER_MISMATCH";
+        const auto completed=word(after,9)-word(before,5);
+        if(completed<0||completed>10000-word(before,7))return "ACTIVE_COUNTER_MISMATCH";
+        if(((before[3]&0x0f)&~(after[3]>>4))!=0)return "CURRENT_HISTORY_BITS_LOST";
+        if((before[3]>>4)!=(after[4]&0x0f)||(before[4]&0x0f)!=(after[4]>>4)||
+            word(before,9)!=word(after,11)||word(before,11)!=word(after,13))
+            return "OLDER_HISTORY_CHANGED";
+        return "CONSISTENT_SINGLE_ROTATION";
+    }
+    if(word(after,7)!=expected)return "DISTANCE_COUNTER_MISMATCH";
+    const auto increment=word(after,5)-word(before,5);
+    if(increment<0||increment>*distance_km)return "ACTIVE_COUNTER_MISMATCH";
+    if((before[3]&0x0f&~after[3])!=0)return "CURRENT_HISTORY_BITS_LOST";
+    // A definite historical contradiction must not be masked by an inconclusive change.
+    if((before[3]&0xf0)!=(after[3]&0xf0)||before[4]!=after[4]||
+        !std::equal(before.begin()+9,before.end(),after.begin()+9))
+        return "OLDER_HISTORY_CHANGED";
+    if(*distance_km==0&&(before[3]&0x0f)!=(after[3]&0x0f))
+        return "STATIONARY_HISTORY_CHANGE_UNVERIFIED";
+    return "CONSISTENT_WITHIN_BLOCK";
+}
+// Conditional offline review: no authenticated identity, chronology or distance.
+struct ScrHistoryReview {
+    std::string_view outcome;
+    int declared_distance_km;
+    std::string_view inducement_transition;
+    constexpr bool conditional_only()const{return true;}
+    constexpr bool context_verified()const{return false;}
+    constexpr bool reinitialization_verified()const{return false;}
+};
+inline std::optional<ScrHistoryReview> review_scr_history_hex(std::string_view before,
+    std::string_view after,int distance_km){
+    if(distance_km<0)return std::nullopt;
+    const auto parse=[](std::string_view text)->std::optional<std::vector<std::uint8_t>>{
+        if(text.size()!=30)return std::nullopt;
+        const auto digit=[](char c)->int{
+            if(c>='0'&&c<='9')return c-'0';
+            if(c>='A'&&c<='F')return c-'A'+10;
+            return -1;
+        };
+        std::vector<std::uint8_t> result;
+        result.reserve(15);
+        for(std::size_t i=0;i<text.size();i+=2){
+            const int a=digit(text[i]),b=digit(text[i+1]);
+            if(a<0||b<0)return std::nullopt;
+            result.push_back(static_cast<std::uint8_t>((a<<4)|b));
+        }
+        return result;
+    };
+    const auto a=parse(before),b=parse(after);
+    if(!a||!b)return std::nullopt;
+    const auto outcome=audit_scr_history(*a,*b,true,distance_km);
+    const bool active_before=((*a)[2]&0x80)!=0,active_after=((*b)[2]&0x80)!=0;
+    const auto transition=outcome=="INVALID_HISTORY_RECORD"?"UNVERIFIED":
+        active_before?(active_after?"OBSERVED_STILL_ACTIVE":"OBSERVED_ACTIVE_TO_INACTIVE"):
+            (active_after?"OBSERVED_INACTIVE_TO_ACTIVE":"OBSERVED_STILL_INACTIVE");
+    return ScrHistoryReview{outcome,distance_km,transition};
+}
 struct InducementAssessment{
     std::string_view support="UNVERIFIED";
     std::vector<StatusRecord> states;
     std::vector<DpfMeasurement> measurements;
+    std::optional<std::string> scr_history_pdu_hex;
     constexpr bool activation_authorized()const{return false;}
     std::string_view reason()const{
         if(support=="ADVERTISED")return "WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED";
         return support=="NOT_ADVERTISED"?"TID_03_NOT_ADVERTISED":"TID_03_UNVERIFIED";
     }
 };
-inline InducementAssessment assess_inducement(std::span<const DpfObservation> observations){
+inline InducementAssessment assess_inducement(std::span<const DpfObservation> observations,bool legacy=false){
     using Bytes=std::span<const std::uint8_t>;
     const auto read=[&](unsigned mode,unsigned pid,unsigned width)->Bytes{
         const DpfObservation* selected=nullptr;
@@ -174,9 +277,26 @@ inline InducementAssessment assess_inducement(std::span<const DpfObservation> ob
         return selected->response;
     };
     InducementAssessment result{};
-    const auto bitmap=read(8,0,4);
-    if(!bitmap.empty())result.support=(bitmap[2]&0x20)?"ADVERTISED":"NOT_ADVERTISED";
-    for(const std::uint8_t pid:{0x94,0xc6,0xc8}){
+    Bytes bitmap;
+    if(legacy){
+        constexpr std::uint8_t request[]{8,0,0,0,0,0,0};
+        const DpfObservation* selected=nullptr;
+        bool duplicate=false;
+        for(const auto& row:observations){
+            if(!std::equal(row.request.begin(),row.request.end(),request,request+sizeof(request)))continue;
+            if(selected){duplicate=true;break;}
+            selected=&row;
+        }
+        if(!duplicate&&selected&&selected->accepted&&selected->response.size()==7&&
+            selected->response[0]==0x48&&selected->response[1]==0&&selected->response[2]==0)
+            bitmap=selected->response;
+    }else bitmap=read(8,0,4);
+    if(const auto supported=bitmap_support(3,0,legacy,bitmap))
+        result.support=*supported?"ADVERTISED":"NOT_ADVERTISED";
+    const auto scr=read(1,0x88,13);
+    const bool valid_scr=!scr.empty()&&audit_scr_history(scr,scr,true,0)=="CONSISTENT_WITHIN_BLOCK";
+    for(const std::uint8_t pid:{0x85,0x88,0x94,0xc6,0xc8}){
+        if(pid==0x88&&!valid_scr)continue;
         const std::uint8_t request[]={1,pid};
         if(const auto width=status_width(pid)){
             const auto raw=read(1,pid,*width);
@@ -188,6 +308,12 @@ inline InducementAssessment assess_inducement(std::span<const DpfObservation> ob
             if(!raw.empty())if(const auto decoded=multi_signal({request,raw,true}))
                 for(const auto& signal:decoded->signals)result.measurements.push_back({pid,signal});
         }
+    }
+    if(valid_scr){
+        constexpr char digits[]="0123456789ABCDEF";
+        std::string hex;
+        for(const auto b:scr){hex+=digits[b>>4];hex+=digits[b&15];}
+        result.scr_history_pdu_hex=std::move(hex);
     }
     return result;
 }

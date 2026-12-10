@@ -327,6 +327,19 @@ object J1979CampaignSemantics {
         if (m == 9) {
             if (pid == 2) return if (r.size == 20 && r[2] == 1.toByte() &&
                 CuWire.validVin(String(r, 3, 17, Charsets.US_ASCII))) 1 else 0
+            // New long CALID records must satisfy selected CAN text admission.
+            // Short historical records retain the original shape contract.
+            if(pid==4&&r.size>=3&&u(r[2])>16){
+                if(r.size!=3+16*u(r[2]))return 0
+                for(i in 0 until u(r[2])){
+                    val start=3+16*i
+                    var end=start+16
+                    while(end>start&&u(r[end-1])==0)end--
+                    if(end==start||(start until end).any { u(r[it]) !in 32..126 }||
+                        (start until end).none { u(r[it])!=32 })return 0
+                }
+                return 1
+            }
             val width = when (pid) { 4 -> 16; 6 -> 4; 10 -> 20; else -> 0 }
             return if (width > 0) {
                 if (r.size >= 3 && u(r[2]) > 0 && r.size == 3 + u(r[2]) * width) 1 else 0

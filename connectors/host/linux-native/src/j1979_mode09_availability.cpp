@@ -5,6 +5,7 @@
 #include <iostream>
 #include <span>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -61,6 +62,14 @@ bool decode(std::string_view request, std::string_view reply, Page& out) {
     return true;
 }
 std::string report(const Page& page) {
+    // The exported Page is a public value type. Rebuild the claims even
+    // when the caller did not obtain it from decode(), and emit only
+    // canonical ASCII hex; arbitrary strings never reach the JSON writer.
+    Page checked{};
+    if(!decode(page.request_hex,page.response_hex,checked)||
+       checked.base!=page.base||checked.next!=page.next||checked.types!=page.types||
+       checked.request_hex!=page.request_hex||checked.response_hex!=page.response_hex)
+        throw std::invalid_argument("Mode 09 offline availability differs from raw evidence");
     // Exact schema parity with Windows' offline inspector. No invented source,
     // vehicle, ECU, VIN, write access or physical validation.
     std::ostringstream result;

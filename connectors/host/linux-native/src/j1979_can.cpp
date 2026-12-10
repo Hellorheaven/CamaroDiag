@@ -74,9 +74,9 @@ static int pid_width(unsigned service, uint8_t pid) {
         } /* Unknown RAW records do not acquire an invented width. */
     }
 }
-bool j1979_can_classify_read(const uint8_t *request, size_t count,
+static bool classify_read_impl(const uint8_t *request, size_t count,
                             const uint8_t *response, size_t n,
-                            j1979_can_step *step) {
+                            j1979_can_step *step,bool full_info_count) {
     if (!step) return false;
     snprintf(step->status,sizeof(step->status),"FAILED");
     step->detail[0]='\0';
@@ -184,39 +184,42 @@ bool j1979_can_classify_read(const uint8_t *request, size_t count,
     // malformed VIN or an unrelated ECU label to a live observation.
     if (request[0]==9 && (request[1]==2 || request[1]==4 ||
                           request[1]==6 || request[1]==10) &&
-        cd_j1979_native_classify(request,count,response,n)==CD_J1979_NATIVE_INVALID) {
+        (full_info_count&&(request[1]==4||request[1]==6)?
+            !cd::j1979::basic_vehicle_info(request[1],{response,n},
+                cd::j1979::IdentificationScope::historical).has_value():
+            cd_j1979_native_classify(request,count,response,n)==CD_J1979_NATIVE_INVALID)) {
         snprintf(step->detail,sizeof(step->detail),"INVALID_MODE09_DATA");
         return false;
     }
     snprintf(step->status, sizeof(step->status), "RAW");
     return true;
 }
+bool j1979_can_classify_read(const uint8_t *request,size_t count,
+        const uint8_t *response,size_t n,j1979_can_step *step){
+    return classify_read_impl(request,count,response,n,step,false);
+}
 bool j1979_can_classify_live_read(const uint8_t *request,size_t count,
         const uint8_t *response,size_t n,j1979_can_step *step){
-    if(!j1979_can_classify_read(request,count,response,n,step))return false;
+    if(!classify_read_impl(request,count,response,n,step,true))return false;
     if(count!=2||request[0]!=9||strcmp(step->status,"RAW"))return true;
-    const auto text=[](std::span<const uint8_t> field){
-        return std::any_of(field.begin(),field.end(),[](auto b){return b!=0&&b!=32;});
-    };
-    // Structural admission above guarantees each field's size and padding.
-    const std::span<const uint8_t> raw(response,n);
-    bool valid=true;
-    switch(request[1]){
-    case 4:
-        for(unsigned i=0;i<raw[2];++i)valid=valid&&text(raw.subspan(3+16*i,16));
-        break;
-    case 10:valid=text(raw.subspan(3,4))&&text(raw.subspan(8,15));break;
-    case 13:case 15:valid=text(raw.subspan(3));break;
-    default:break;
-    }
+    const bool valid=cd::j1979::identity_fields_nonblank(request[1],{response,n});
     if(!valid){
         snprintf(step->status,sizeof(step->status),"FAILED");
         snprintf(step->detail,sizeof(step->detail),"INVALID_MODE09_EMPTY_IDENTITY");
     }
     return valid;
 }
+// One nonrenewable clock for all observations in a native CAN scan.
+struct ScanClock {
+    uint64_t start,previous;
+    bool admit(uint64_t now,unsigned budget){
+        if(now<previous||now-start>=budget)return false;
+        previous=now;
+        return true;
+    }
+};
 static j1979_can_step *read_one(const j1979_can_plan *p, j1979_can_result *r,
-        uint64_t start, const uint8_t *request, size_t count) {
+        ScanClock& clock, const uint8_t *request, size_t count) {
     if (r->stop_reason[0]) return NULL;
     if (!j1979_can_allowed_read(request, count)) {
         stop(r, "UNSAFE_SERVICE_REJECTED");
@@ -225,26 +228,30 @@ static j1979_can_step *read_one(const j1979_can_plan *p, j1979_can_result *r,
     if (!p->current(p->context)) {
         stop(r, "CONTEXT_CHANGED"); return NULL;
     }
-    uint64_t now = now_ms(p);
-    if (now < start || now - start >= p->budget_ms) {
+    const auto now=now_ms(p);
+    if (!clock.admit(now,p->budget_ms)) {
         stop(r, "BUDGET_EXHAUSTED"); return NULL;
     }
     if (r->step_count >= J1979_CAN_MAX_STEPS) {
         stop(r, "RECORD_LIMIT"); return NULL;
     }
+    size_t capacity = J1979_CAN_MAX_PAYLOAD + 1;
+    std::array<uint8_t,J1979_CAN_MAX_PAYLOAD+1> answer{};
+    // Preparation and any context check are charged to the original scan.
+    // Do not create a transmitted observation before admission succeeds.
+    if(!p->current(p->context)){stop(r,"CONTEXT_CHANGED");return NULL;}
+    const auto begin=now_ms(p);
+    if(!clock.admit(begin,p->budget_ms)){stop(r,"BUDGET_EXHAUSTED");return NULL;}
+    const uint64_t remaining=p->budget_ms-(begin-clock.start);
+    const unsigned timeout=remaining>2500?2500:static_cast<unsigned>(remaining);
     j1979_can_step *step = &r->steps[r->step_count++];
     memcpy(step->request, request, count);
     step->request_size = (uint8_t)count;
     snprintf(step->status, sizeof(step->status), "NOT_TESTED");
-    size_t capacity = J1979_CAN_MAX_PAYLOAD + 1;
-    std::array<uint8_t,J1979_CAN_MAX_PAYLOAD+1> answer{};
-    uint64_t remaining = p->budget_ms - (now - start);
-    unsigned timeout = remaining > 2500 ? 2500 : (unsigned)remaining;
-    uint64_t begin = now_ms(p);
     int rc = p->exchange(p->context, request, count, answer.data(), &capacity, timeout);
-    uint64_t end = now_ms(p);
-    step->duration_ms = end >= begin && end - begin < UINT32_MAX
-        ? (uint32_t)(end - begin) : UINT32_MAX;
+    const auto end=now_ms(p);
+    step->duration_ms=end>=begin&&end-begin<UINT32_MAX?
+        static_cast<uint32_t>(end-begin):0;
     /* The extra sentinel byte is not a legal ISO-TP payload. On a
      * transport failure the output length is not part of the contract. */
     if (rc == 0 && capacity > J1979_CAN_MAX_PAYLOAD) {
@@ -264,19 +271,24 @@ static j1979_can_step *read_one(const j1979_can_plan *p, j1979_can_result *r,
     }
     /* A response obtained after expiration cannot be projected as a valid
      * current observation, even if its content looks syntactically correct. */
-    if (end < start || end - start >= p->budget_ms) {
+    if (!clock.admit(end,p->budget_ms)) {
         snprintf(step->detail, sizeof(step->detail), "LATE_RESPONSE");
         stop(r, "BUDGET_EXHAUSTED"); return step;
     }
-    if (p->current && !p->current(p->context)) {
+    if (!p->current(p->context)) {
         snprintf(step->detail, sizeof(step->detail), "CONTEXT_CHANGED");
         stop(r, "CONTEXT_CHANGED"); return step;
+    }
+    const auto admitted=now_ms(p);
+    if(!clock.admit(admitted,p->budget_ms)){
+        snprintf(step->detail,sizeof(step->detail),"LATE_RESPONSE");
+        stop(r,"BUDGET_EXHAUSTED");return step;
     }
     // Match the live acquisition contract: a successful reply must
     // arrive strictly before its deadline. A timeout at the boundary is
     // valid; a callback returning after its allowance is a transport error.
-    if (end < begin || end - begin > timeout ||
-        (rc == 0 && end - begin == timeout)) {
+    if (admitted-begin>timeout ||
+        (rc==0&&admitted-begin==timeout)) {
         snprintf(step->status, sizeof(step->status), "FAILED");
         snprintf(step->detail, sizeof(step->detail), "EXCHANGE_DEADLINE_EXCEEDED");
         stop(r, "TRANSPORT_ERROR"); return step;
@@ -301,14 +313,14 @@ static bool positive(const j1979_can_step *s) {
     return s && !strcmp(s->status, "RAW");
 }
 static int inventory(const j1979_can_plan *p, j1979_can_result *r,
-                     uint64_t start, unsigned mode, bool freeze) {
+                     ScanClock& clock, unsigned mode, bool freeze) {
     /* Support pages remain separate per service (01/02/06/08/09). */
     if (mode >= 10) return -1;
     bool complete = false;
     for (unsigned base = 0; base <= 0xe0 && !r->stop_reason[0]; base += 0x20) {
         uint8_t req[] = {(uint8_t)mode, (uint8_t)base, 0};
         size_t request_size = freeze ? 3u : 2u;
-        j1979_can_step *s = read_one(p, r, start, req, request_size);
+        j1979_can_step *s = read_one(p, r, clock, req, request_size);
         const auto page=positive(s)?cd::j1979::support_page(
             {req,request_size},{s->response,s->response_size}):std::nullopt;
         if (!page) {
@@ -330,15 +342,15 @@ static int inventory(const j1979_can_plan *p, j1979_can_result *r,
     return complete ? 0 : 1;
 }
 static void measure_inventory(const j1979_can_plan *p, j1979_can_result *r,
-                    uint64_t start, unsigned mode, bool freeze) {
-    inventory(p, r, start, mode, freeze);
+                    ScanClock& clock, unsigned mode, bool freeze) {
+    inventory(p, r, clock, mode, freeze);
     if (r->inventory_state[mode] != 1) return;
     for (unsigned id = 1; id <= 255 && !r->stop_reason[0]; ++id) {
         if (!r->advertised[mode][id] || id % 32 == 0) continue;
         uint8_t req[] = {(uint8_t)mode, (uint8_t)id, 0};
         if (mode == 9 && id == 2) continue; /* VIN read independently at start */
         if (mode == 8) continue; /* inventory only; 08xx can actuate hardware */
-        j1979_can_step *s = read_one(p, r, start, req, freeze ? 3u : 2u);
+        j1979_can_step *s = read_one(p, r, clock, req, freeze ? 3u : 2u);
         (void)s;
     }
 }
@@ -360,9 +372,10 @@ int j1979_can_scan(const j1979_can_plan *p, j1979_can_result *r) {
     snprintf(r->vin_match, sizeof(r->vin_match), "%s",
              p->expected_vin ? "UNVERIFIED" : "NOT_REQUESTED");
     snprintf(r->final_vin_match, sizeof(r->final_vin_match), "NOT_TESTED");
-    uint64_t start = now_ms(p);
+    const auto start=now_ms(p);
+    ScanClock clock{start,start};
     const uint8_t req_vin[2] = {9, 2};
-    j1979_can_step *s = read_one(p, r, start, req_vin, 2);
+    j1979_can_step *s = read_one(p, r, clock, req_vin, 2);
     if (positive(s)) {
         if (s->response_size == 20 && s->response[2] == 1) {
             memcpy(r->observed_vin, s->response + 3, 17);
@@ -392,34 +405,34 @@ int j1979_can_scan(const j1979_can_plan *p, j1979_can_result *r) {
     }
     for (size_t i = 0; i < 3 && !r->stop_reason[0]; ++i) {
         static const uint8_t services[3] = {3, 7, 10};
-        read_one(p, r, start, &services[i], 1);
+        read_one(p, r, clock, &services[i], 1);
     }
-    if (!r->stop_reason[0]) measure_inventory(p, r, start, 1, false);
+    if (!r->stop_reason[0]) measure_inventory(p, r, clock, 1, false);
     if (!r->stop_reason[0]) {
         const uint8_t freeze_dtc[3] = {2, 2, 0};
-        s = read_one(p, r, start, freeze_dtc, 3);
+        s = read_one(p, r, clock, freeze_dtc, 3);
         const auto trigger=positive(s)?cd::j1979::freeze_trigger(
             {freeze_dtc,3},{s->response,s->response_size}):std::nullopt;
         if (trigger) {
             r->freeze_trigger_verified = true;
             r->freeze_present = trigger->present;
             snprintf(s->status, sizeof(s->status), "PASSED");
-            if (r->freeze_present) measure_inventory(p, r, start, 2, true);
+            if (r->freeze_present) measure_inventory(p, r, clock, 2, true);
         } else if (positive(s)) {
             snprintf(s->status, sizeof(s->status), "FAILED");
             snprintf(s->detail, sizeof(s->detail), "INVALID_FREEZE_TRIGGER");
         }
     }
-    if (!r->stop_reason[0]) measure_inventory(p, r, start, 6, false);
-    if (!r->stop_reason[0]) inventory(p, r, start, 8, false);
-    if (!r->stop_reason[0]) measure_inventory(p, r, start, 9, false);
+    if (!r->stop_reason[0]) measure_inventory(p, r, clock, 6, false);
+    if (!r->stop_reason[0]) inventory(p, r, clock, 8, false);
+    if (!r->stop_reason[0]) measure_inventory(p, r, clock, 9, false);
     /* Re-read Mode 09 PID 02 on the very same selected physical channel.
      * Software continuity only: this does NOT prove physical ECU provenance.
      * Never emit new requests after transport/context retirement.
      */
     if (!r->stop_reason[0] && r->vin_valid) {
         const uint8_t final_request[2] = {9, 2};
-        s = read_one(p, r, start, final_request, sizeof(final_request));
+        s = read_one(p, r, clock, final_request, sizeof(final_request));
         r->final_vin_checked = s != NULL;
         if (positive(s) && s->response_size == 20 && s->response[2] == 1) {
             memcpy(r->final_vin, s->response + 3, 17);
@@ -462,8 +475,13 @@ int j1979_can_scan(const j1979_can_plan *p, j1979_can_result *r) {
     if (!r->stop_reason[0] &&
         (r->failed_responses || r->negative_responses || r->timeout_responses))
         stop(r, "OBSERVATION_INCOMPLETE");
-    uint64_t end = now_ms(p);
-    r->duration_ms = end >= start ? end - start : 0;
+    // A report assembled after the last admitted response can still
+    // expire or lose its channel. Keep the observations, not completion.
+    if(!r->stop_reason[0]&&!p->current(p->context))stop(r,"CONTEXT_CHANGED");
+    const auto end=now_ms(p);
+    if(!r->stop_reason[0]&&!clock.admit(end,p->budget_ms))
+        stop(r,"BUDGET_EXHAUSTED");
+    r->duration_ms=std::max(end,clock.previous)-start;
     r->cancelled = !strcmp(r->stop_reason, "CANCELLED");
     r->completed = !r->stop_reason[0] && r->final_vin_valid;
     return 0;
@@ -527,7 +545,10 @@ static bool valid_report_step(const j1979_can_step& step){
             !strcmp(decoded.status,"NOT_TESTED")&&!strcmp(decoded.detail,step.detail);
     }
     j1979_can_step decoded{};
-    if(!j1979_can_classify_read(step.request,step.request_size,
+    // Revalidate live scan observations with the same bounded classifier
+    // used during acquisition. The legacy classifier has smaller CALID/CVN
+    // limits and cannot validate the full Mode 09 live report contract.
+    if(!j1979_can_classify_live_read(step.request,step.request_size,
         step.response,step.response_size,&decoded))return false;
     if(!strcmp(decoded.status,"PASSED"))return passed;
     if(strcmp(decoded.status,"RAW"))return false;
@@ -856,7 +877,8 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
         const bool info_response=s->request_size==2&&s->request[0]==9&&s->response&&
             (!strcmp(s->status,"RAW")||!strcmp(s->status,"PASSED"));
         const auto basic=info_response?cd::j1979::basic_vehicle_info(
-            s->request[1],{s->response,s->response_size}):std::nullopt;
+            s->request[1],{s->response,s->response_size},
+            cd::j1979::IdentificationScope::historical):std::nullopt;
         if(basic){
             if(fprintf(f,"{\"info_type\":%u,\"regulatory_verdict\":null,"
                          "\"physical_ecu_verified\":false,\"values\":[",s->request[1])<0)return false;

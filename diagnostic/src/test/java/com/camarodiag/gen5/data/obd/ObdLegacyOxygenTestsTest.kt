@@ -14,7 +14,10 @@ class ObdLegacyOxygenTestsTest {
         assertEquals(0.16,timing.value,0.000001)
         assertEquals(0.2,requireNotNull(timing.minimum),0.000001)
         assertEquals("BELOW",timing.numericRelation)
-        val unknown = requireNotNull(ObdMode05Result(0x21,1,listOf(40,50,100)).decoded)
+        val manufacturer = requireNotNull(ObdMode05Result(0x21,1,listOf(40,50,100)).decoded?.scaled)
+        assertEquals("manufacturer-test",manufacturer.name)
+        assertEquals(.16,manufacturer.value,1e-9)
+        val unknown = requireNotNull(ObdMode05Result(0x81,1,listOf(40,50,100)).decoded)
         assertNull(unknown.scaled)
         assertEquals("283264",unknown.encodedDataHex)
         assertNull(ObdMode05Result(5,3,listOf(40,50,100)).decoded)
@@ -277,6 +280,45 @@ class ObdLegacyOxygenTestsTest {
 
         val (terminal,_) = scan("4600FF80000000\n4600FF40000000",null)
         assertTrue(terminal.complete)
+    }
+
+    @Test fun legacyFinalDeadlinePreservesTimelySensorAndMonitorRecords() = runBlocking {
+        for (regressed in listOf(false,true)) {
+            val requests = mutableListOf<String>()
+            var samples = 0
+            val mode05 = ObdLegacyOxygenTests.scan(3, { command, _ ->
+                requests += command
+                when(command) {
+                    "0100" -> "410000002000"
+                    "0113" -> "411301"
+                    "050001" -> "45000180000000"
+                    "050101" -> "4501015A"
+                    else -> error("Unexpected $command")
+                }
+            },budgetMs=100L,clockMs={ if(++samples>=10) (if(regressed) -1L else 100L) else 0L })
+            assertEquals(listOf("0100","0113","050001","050101"),requests)
+            assertEquals(10,samples)
+            assertTrue(mode05.hasTestResults)
+            assertTrue(mode05.sensorInventories.single().complete)
+            assertFalse(mode05.complete)
+            requests.clear()
+            samples = 0
+            val mode06 = ObdLegacyOxygenTests.scanMode06Evidence({ command, _ ->
+                requests += command
+                when(command) {
+                    "0600" -> "4600FF80000000"
+                    "0601" -> "46018400100020"
+                    else -> error("Unexpected $command")
+                }
+            },budgetMs=100L,clockMs={ if(++samples>=6) (if(regressed) -1L else 100L) else 0L })
+            assertEquals(listOf("0600","0601"),requests)
+            assertEquals(6,samples)
+            assertTrue(mode06.supportComplete)
+            assertTrue(mode06.reads.single().complete)
+            assertTrue(mode06.campaignDeadlineExpired)
+            assertFalse(mode06.complete)
+            assertTrue(mode06.summary.orEmpty().endsWith("PARTIAL"))
+        }
     }
 
     @Test fun legacyMode06RejectsCanBitmapAndMarksTruncatedResultPartial() = runBlocking {

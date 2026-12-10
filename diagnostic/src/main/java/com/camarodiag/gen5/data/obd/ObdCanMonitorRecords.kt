@@ -1069,12 +1069,34 @@ object ObdCanMonitorRecords {
         return if(coherentSingleSource(records.map { it.result })!=null) records else emptyList()
     }
 
+    /** The shared identity parser tolerates Mode 09 echoes. For Mode 06
+     * only one leading echo of this exact request belongs to this exchange.
+     * A different command or another echo after data makes it ambiguous. */
+    private fun cleanMode06Response(response:String,mid:Int):String? {
+        val command="06%02X".format(Locale.ROOT,mid)
+        val lines=mutableListOf<String>()
+        var echoSeen=false
+        var dataSeen=false
+        for(line in response.lineSequence().map { it.trim().uppercase(Locale.ROOT) }){
+            val compact=line.removeSuffix(">").filterNot(Char::isWhitespace)
+            if(compact==command){
+                if(echoSeen||dataSeen)return null
+                echoSeen=true
+                continue
+            }
+            // In particular, 0902/0904/0906/090A must not be silently
+            // swallowed by a parser intended for Mode 09 identity replies.
+            if(compact.matches(Regex("[0-9A-F]{4}")))return null
+            if(compact.isNotEmpty()&&compact!="SEARCHING...")dataSeen=true
+            lines+=line
+        }
+        return lines.joinToString("\n")
+    }
+
     private fun messages(response: String, mid: Int, physicalResponder: String?): List<List<Int>>? {
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return null
         // Remove only the exact command echo, not a prefix of a response.
-        val command = "06%02X".format(Locale.ROOT, mid)
-        val clean = response.lineSequence().map { it.trim().uppercase(Locale.ROOT) }
-            .filter { it.removeSuffix(">").filterNot(Char::isWhitespace) != command }.joinToString("\n")
+        val clean = cleanMode06Response(response,mid) ?: return null
         val records = if (physicalResponder != null && ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
             val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean, strictConsole = true) ?: return null
             if (groups.keys != setOf(physicalResponder)) return null
@@ -1138,7 +1160,10 @@ object ObdCanMonitorRecords {
         if (messages.isEmpty()) return null
         val result = mutableListOf<Result>()
         for (message in messages) {
-            if (message.firstOrNull() != 0x46) return null
+            // Enforce the application PDU contract at the service boundary,
+            // even if an upstream console parser changes its size limits.
+            if (message.size !in 10..4095 || message.firstOrNull() != 0x46 ||
+                message.any { it !in 0..255 }) return null
             val data = message.drop(1)
             if (data.isEmpty() || data.size % 9 != 0) return null
             for (r in data.chunked(9)) {
@@ -1152,9 +1177,7 @@ object ObdCanMonitorRecords {
 
     private fun addressedMessages(response: String, mid: Int): Map<String, List<List<Int>>?>? {
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return null
-        val command = "06%02X".format(Locale.ROOT, mid)
-        val clean = response.lineSequence().map { it.trim().uppercase(Locale.ROOT) }
-            .filter { it.removeSuffix(">").filterNot(Char::isWhitespace) != command }.joinToString("\n")
+        val clean = cleanMode06Response(response,mid) ?: return null
         return ObdNumberedIdentityFrames.parsePhysicalByResponder(clean, strictConsole = true)?.mapValues { (_, rows) ->
             rows?.map { it.bytes }
         }

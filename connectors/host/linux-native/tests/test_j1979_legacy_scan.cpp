@@ -1,3 +1,4 @@
+#include "j1979_legacy_monitor.hpp"
 #include "j1979_legacy_scan_wire.hpp"
 #include "j1979_legacy_shape.hpp"
 #include "j1979_legacy_discovery_binding.hpp"
@@ -240,6 +241,67 @@ void selected_protocol_parity(){
         assert(report.at("readiness").at("supported_monitors").object().empty());
         assert(report.at("advertised_control_tests").array().size()==1&&
                report.at("advertised_control_tests").array()[0].unsigned_integer()==1);
+        assert(report.at("mode08_availability").at("2").string()=="NOT_ADVERTISED");
+        assert(report.at("mode08_availability").at("3").string()=="NOT_ADVERTISED");
+        auto support=got;
+        auto page=std::find_if(support.steps.begin(),support.steps.end(),[](const ScanStep& step){
+            return step.request==Data{8,0,0,0,0,0,0};
+        });
+        assert(page!=support.steps.end()&&page->selected.size()==1);
+        page->selected.front()[3]=0xe0;
+        for(auto& frame:page->observations)if(frame.source==support.source)frame.payload[3]=0xe0;
+        assert(control_availability(support).dpf=="UNVERIFIED");
+        page->raw=wire(protocol,{0x48,0,0,0xe0,0,0,0});
+        page->observations=frames(protocol,hex(page->request),page->raw);
+        assert(control_availability(support).dpf=="ADVERTISED");
+        assert(control_availability(support).inducement=="ADVERTISED");
+        auto changed_vin=support;changed_vin.identity_rechecked=false;
+        assert(control_availability(changed_vin).dpf=="UNVERIFIED");
+        const auto unverified=cd::json::parse_report(scan_report(changed_vin));
+        assert(unverified.at("mode08_availability").at("3").string()=="UNVERIFIED");
+        assert(unverified.at("dpf_assessment").at("fuel_type").null()&&
+            unverified.at("dpf_assessment").at("rpm").null());
+        assert(unverified.at("inducement_assessment").at("states").array().empty());
+
+        {
+            auto assessed=support;
+            auto set_row=[&](Data request,Data payload){
+                auto row=std::find_if(assessed.steps.begin(),assessed.steps.end(),
+                    [&](const ScanStep& item){return item.request==request;});
+                if(row==assessed.steps.end()){
+                    assessed.steps.emplace_back();row=std::prev(assessed.steps.end());
+                }
+                row->request=request;row->status="PASSED";
+                row->raw=wire(protocol,payload);row->selected={payload};
+                row->observations=frames(protocol,hex(request),row->raw);
+            };
+            set_row({1,0},{0x41,0,0x88,0x18,0,1});
+            set_row({1,0x20},{0x41,0x20,0,0,0,1});
+            set_row({1,0x40},{0x41,0x40,0,0,0x80,0});
+            set_row({1,0x0d},{0x41,0x0d,0});
+            set_row({1,0x51},{0x41,0x51,4});
+            const auto view=cd::json::parse_report(scan_report(assessed));
+            const auto& dpf=view.at("dpf_assessment");
+            assert(dpf.at("support").string()=="ADVERTISED"&&
+                dpf.at("fuel_type").unsigned_integer()==4&&dpf.at("speed_kmh").unsigned_integer()==0&&
+                dpf.at("rpm").unsigned_integer()==1000&&dpf.at("regeneration").string()=="UNVERIFIED"&&
+                !dpf.at("activation_authorized").boolean());
+            assert(view.at("inducement_assessment").at("support").string()=="ADVERTISED");
+            assessed.steps.erase(std::remove_if(assessed.steps.begin(),assessed.steps.end(),
+                [](const ScanStep& item){return item.request==Data{1,0x20};}),assessed.steps.end());
+            const auto missing=cd::json::parse_report(scan_report(assessed));
+            assert(missing.at("dpf_assessment").at("fuel_type").null()&&
+                missing.at("dpf_assessment").at("rpm").unsigned_integer()==1000);
+        }
+        auto duplicate=support;
+        duplicate.steps.push_back(*page);
+        assert(control_availability(duplicate).dpf=="UNVERIFIED");
+        auto no_probe=support;no_probe.initial_probe.clear();
+        assert(control_availability(no_probe).inducement=="UNVERIFIED");
+        auto anonymous=support;anonymous.source=0;
+        assert(control_availability(anonymous).dpf=="UNVERIFIED");
+        page->selected.front()[3]=0x80;
+        assert(control_availability(support).dpf=="UNVERIFIED");
         const auto& modes=report.at("dtc_modes").array();
         assert(modes.size()==3);
         assert(modes[0].at("mode").unsigned_integer()==3&&
@@ -505,6 +567,36 @@ void legacy_boundary_parity(){
            identity.steps.back().detail=="INCOMPLETE_OR_AMBIGUOUS_SEQUENCE");
     assert(cd::json::parse_report(scan_report(identity)).at("anonymous_vin_candidate").null());
 }
+void anonymous_control_continuation(){
+    for(unsigned n=1;n<=5;++n)for(unsigned kind=0;kind<4;++kind){
+        const auto protocol=static_cast<Protocol>(n);
+        Fake f;f.config(false,protocol);
+        f.add("0100","410000000000");
+        f.add("ATDPN",std::to_string(n));
+        f.add("03","NO DATA");f.add("07","NO DATA");f.add("0A","NO DATA");
+        f.add("020200","NO DATA");f.add("0600","NO DATA");
+        f.add("08000000000000",kind==0?"48000080000001\r48000040000000":
+            kind==3?"48000080000000\r48000040000000":"48000080000001");
+        if(kind==1||kind==2)f.add("08200000000000",
+            kind==1?"48200080000000\r48200040000000":"48200080000000");
+        f.add("0900","NO DATA");
+        const auto got=anonymous(f,180000,protocol);
+        assert(got.completed&&f.script.empty());
+        const auto i=std::find_if(got.inventories.begin(),got.inventories.end(),
+            [](const Inventory& x){return x.mode==8;});
+        assert(i!=got.inventories.end());
+        assert(i->complete==(kind==2||kind==3));
+        const auto expected=kind==0||kind==3?std::set<unsigned>{1,2}:
+            kind==1?std::set<unsigned>{1}:std::set<unsigned>{1,33};
+        assert(i->advertised==expected);
+        if(kind==1){
+            const auto page=std::find_if(got.steps.begin(),got.steps.end(),[](const ScanStep& step){
+                return step.request==Data{8,0x20,0,0,0,0,0};
+            });
+            assert(page!=got.steps.end()&&page->status=="FAILED"&&page->selected.empty());
+        }
+    }
+}
 void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw,bool control_available=false){
     Fake f;f.config(false,protocol);
     f.add("0100","41 00 00 10 00 00\r41 00 00 00 20 00\r");
@@ -641,6 +733,7 @@ void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw,b
 }
 }
 int main(int argc,char** argv){
+    anonymous_control_continuation();
     if(argc==2&&std::string_view(argv[1])=="--anonymous-fixture"){anonymous_campaign(true);return 0;}
     assert(argc==1);
     // Exercise the same anonymous Mode 01/02/03/05/06/07/09 recipe on all
@@ -684,6 +777,18 @@ int main(int argc,char** argv){
     assert(monitors[0].at("scaled").at("numeric_relation").string()=="WITHIN");
     assert(monitors[0].at("monitor_verdict").null());
     assert(monitors[0].at("encoded_data_hex").string()=="320064");
+    // Exercise every identifier in the six standard manufacturer ranges.
+    struct Range{unsigned first,last;const char* unit;double factor;};
+    for(const auto& range:std::initializer_list<Range>{{0x21,0x2f,"s",.004},{0x30,0x3f,"s",.04},{0x41,0x4f,"V",.005},{0x50,0x5f,"V",.05},{0x61,0x6f,"Hz",.1},{0x70,0x7f,"counts",1.0}}){
+        for(unsigned tid=range.first;tid<=range.last;++tid){
+            const Data q{5,static_cast<std::uint8_t>(tid),1};
+            const Data r{0x45,static_cast<std::uint8_t>(tid),1,255,0,255};
+            const auto row=decode_monitor(q,r);
+            assert(row&&row->scaled&&row->scaled->name=="manufacturer-test");
+            assert(row->scaled->unit==range.unit&&row->scaled->factor==range.factor);
+            assert(row->scaled->relation=="WITHIN"&&row->value==255);
+        }
+    }
     monitor_scan.steps[0].selected.push_back({0x45,5,1});
     const auto malformed_monitor=cd::json::parse_report(scan_report(monitor_scan));
     assert(malformed_monitor.at("steps").array().front().at("monitor_records").null());

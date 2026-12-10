@@ -1,6 +1,7 @@
 #include "j1979_legacy_scan.hpp"
 #include "j1979_legacy_monitor.hpp"
 #include "j1979_legacy_info.hpp"
+#include "j1979_mode08_definition.hpp"
 #include <map>
 #include <algorithm>
 #include <utility>
@@ -233,6 +234,79 @@ void monitor_summary(std::ostream& o,const Scan& scan){
     o<<']';
 }
 }
+namespace {
+const ScanStep* verified_selected_step(const Scan& scan,const Data& request,bool inventory=false){
+    // Availability is tied to a selected responder and an observed protocol,
+    // never to an anonymous aggregate or a cached inventory union.
+    if(!scan.source||!scan.identity_rechecked||fixed_protocol(scan.initial_probe)!=scan.protocol)return {};
+    const ScanStep* selected=nullptr;
+    for(const auto& step:scan.steps){
+        if(step.request!=request)continue;
+        if(selected)return {};
+        selected=&step;
+    }
+    if(!selected||(selected->status!="PASSED"&&(inventory||selected->status!="RAW"))||
+        selected->selected.size()!=1)return {};
+    const auto& pdu=selected->selected.front();
+    // Independently confirm that the selected bytes belong to one retained
+    // response from the chosen header. An additional ECU remains separate.
+    try{
+        const auto decoded=frames(scan.protocol,hex(selected->request),selected->raw);
+        unsigned count=0;
+        for(const auto& frame:decoded){
+            if(frame.source!=scan.source)continue;
+            ++count;
+            if(frame.payload!=pdu)return {};
+        }
+        if(count!=1)return {};
+        // A retained projection must also agree with the wire transcript.
+        count=0;
+        for(const auto& frame:selected->observations){
+            if(frame.source!=scan.source)continue;
+            ++count;
+            if(frame.payload!=pdu)return {};
+        }
+        if(count!=1)return {};
+    }catch(const std::invalid_argument&){return {};}
+    return selected;
+}
+std::vector<cd::j1979::mode08::DpfObservation> selected_control_evidence(const Scan& scan){
+    std::vector<cd::j1979::mode08::DpfObservation> result;
+    const auto* control=verified_selected_step(scan,Data{8,0,0,0,0,0,0},true);
+    if(control)result.push_back({control->request,control->selected.front(),true});
+    std::set<unsigned> ids;
+    for(unsigned base=0;base<=0xe0;base+=32){
+        const auto* page=verified_selected_step(scan,Data{1,static_cast<std::uint8_t>(base)},true);
+        if(!page)break;
+        const auto& p=page->selected.front();
+        if(p.size()!=6||p[0]!=0x41||p[1]!=base||(base==0xe0&&(p[5]&1)))break;
+        for(unsigned bit=0;bit<31;++bit)
+            if(p[2+bit/8]&(0x80u>>(bit%8)))ids.insert(base+bit+1);
+        if(!(p[5]&1))break;
+    }
+    for(unsigned pid:ids){
+        const bool relevant=pid==0x51||pid==0x0c||pid==0x0d||(pid>=0x78&&pid<=0x7c)||
+            pid==0x85||pid==0x86||pid==0x88||pid==0x8b||pid==0x94||pid==0x98||
+            pid==0x99||pid==0xc6||pid==0xc8;
+        if(!relevant)continue;
+        const auto* row=verified_selected_step(scan,Data{1,static_cast<std::uint8_t>(pid)});
+        if(row&&row->selected.front().size()<=7)
+            result.push_back({row->request,row->selected.front(),true});
+    }
+    return result;
+}
+}
+ControlAvailability control_availability(const Scan& scan){
+    const auto* selected=verified_selected_step(scan,Data{8,0,0,0,0,0,0},true);
+    if(!selected)return {};
+    const auto& pdu=selected->selected.front();
+    using cd::j1979::mode08::bitmap_support;
+    const auto label=[](std::optional<bool> support)->std::string_view {
+        if(!support)return "UNVERIFIED";
+        return *support?"ADVERTISED":"NOT_ADVERTISED";
+    };
+    return {label(bitmap_support(2,0,true,pdu)),label(bitmap_support(3,0,true,pdu))};
+}
 std::string scan_report(const Scan& s){
     const bool anonymous=s.source==0;
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(12);
@@ -303,6 +377,42 @@ std::string scan_report(const Scan& s){
         }
     }
     o<<']';
+    // Optional current native view; no action is authorized by the bitmap.
+    if(!anonymous){
+        const auto controls=control_availability(s);
+        o<<",\"mode08_availability\":{\"2\":";quote(o,controls.dpf);
+        o<<",\"3\":";quote(o,controls.inducement);o<<'}';
+        const auto evidence=selected_control_evidence(s);
+        const auto dpf=cd::j1979::mode08::assess_dpf(evidence,true);
+        const auto inducement=cd::j1979::mode08::assess_inducement(evidence,true);
+        auto number=[&](const auto& value){if(value)o<<*value;else o<<"null";};
+        auto measurements=[&](const auto& rows){
+            array(o,rows,[&](const auto& row){
+                o<<"{\"pid\":"<<row.pid<<",\"name\":";quote(o,row.signal.name);
+                o<<",\"unit\":";quote(o,row.signal.unit);
+                o<<",\"raw_encoded\":"<<row.signal.raw<<",\"number\":";number(row.signal.number);o<<'}';
+            });
+        };
+        o<<",\"dpf_assessment\":{\"support\":";quote(o,dpf.support);
+        o<<",\"fuel_type\":";number(dpf.fuel_type);
+        o<<",\"regeneration\":";quote(o,dpf.regeneration);
+        o<<",\"regeneration_type\":";quote(o,dpf.regeneration_type);
+        o<<",\"speed_kmh\":";number(dpf.speed_kmh);
+        o<<",\"rpm\":";number(dpf.rpm);
+        o<<",\"activation_authorized\":false,\"reason\":";quote(o,dpf.reason());
+        o<<",\"measurements\":";measurements(dpf.measurements);o<<'}';
+        o<<",\"inducement_assessment\":{\"support\":";quote(o,inducement.support);
+        o<<",\"activation_authorized\":false,\"reason\":";quote(o,inducement.reason());
+        o<<",\"states\":[";
+        bool first=true;
+        for(const auto& record:inducement.states)for(const auto& state:record.states){
+            if(!first)o<<',';
+            first=false;
+            o<<"{\"pid\":"<<record.pid<<",\"name\":";quote(o,state.name);
+            o<<",\"raw_encoded\":"<<state.raw<<",\"state\":";quote(o,state.state);o<<'}';
+        }
+        o<<"],\"measurements\":";measurements(inducement.measurements);o<<'}';
+    }
     // Read-only Modes 03/07/0A remain distinct; anonymous records cannot be
     // merged into a selected ECU's DTC list.
     dtc_summary(o,s);

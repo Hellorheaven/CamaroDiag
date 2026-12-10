@@ -111,6 +111,33 @@ class J1979NetworkCampaignTest {
         }
     }
 
+    @Test fun repeatedMode09RecordsCannotHideContradictoryEvidence() {
+        fun row(q:String,r:String)=J1979NetworkStep(q,r,null,"RAW",null,1,null,
+            extendedVehicleInfo=ObdJ1979ExtendedVehicleInfo.trySelectedRaw(q,r,"RAW"),
+            mode09Data=ObdJ1979Mode09Data.decode(q,r))
+        val first=row("0910","49100102")
+        val other=row("0910","49100103")
+        val independent=row("0912","4912010956")
+        fun report(vararg rows:J1979NetworkStep)=J1979PhysicalScanResult(
+            0x7E0,0x7E8,vin,vin,rows.toList(),false,null,2)
+        val repeated=report(first,first,independent)
+        assertEquals(listOf(16,18),repeated.mode09DataRecords.map { it.infoType })
+        assertEquals(listOf(16,18),repeated.extendedVehicleInfo.map { it.infoType })
+        for(bad in listOf(other,first.copy(status="FAILED"),first.copy(responseHex=null),
+            first.copy(mode09Data=null),first.copy(mode09Data=other.mode09Data))){
+            val rejected=report(first,bad,independent)
+            assertEquals(listOf(18),rejected.mode09DataRecords.map { it.infoType })
+            assertEquals(listOf(18),rejected.extendedVehicleInfo.map { it.infoType })
+            assertEquals(3,rejected.steps.size)
+            val ecu=J1979NetworkEcu(0x7E0,0x7E8,vin,"PASSED",null,true,rejected.steps,emptyList())
+            assertEquals(listOf(18),ecu.mode09DataRecords.map { it.infoType })
+        }
+        val historical=row("0908","490810"+"0001".repeat(16))
+        val modified=row("0908","490810"+"0002"+"0001".repeat(15))
+        assertTrue(report(historical,modified).extendedVehicleInfo.isEmpty())
+        assertEquals(1,report(historical,historical).extendedVehicleInfo.size)
+    }
+
     @Test fun directPhysicalPid65RejectsMalformedStatusButKeepsRawEvidence()=runBlocking {
         suspend fun scan(payload:String)=J1979NetworkCampaign.runPhysicalRecipe(
             0x7E0,0x7E8,vin,{req,_->
@@ -252,7 +279,7 @@ class J1979NetworkCampaignTest {
     }
 
     @Test fun newCanInfoTypesReachBothAcquisitionPathsAndRejectMalformedRecords()=runBlocking {
-        val expected=mapOf(0x10 to "2",0x11 to "GTR_001.002",0x12 to "2390")
+        val expected=mapOf(0x10 to "2",0x11 to "GTR_001.002",0x12 to "2390",0x14 to "123 km")
         fun answer(q:String,bad:String?):ByteArray=when(q){
             "0100"->bytes("410008000000")
             "0902"->bytes("490201")+vin.toByteArray()
@@ -263,13 +290,14 @@ class J1979NetworkCampaignTest {
             "020200"->bytes("4202000000")
             "0600"->bytes("460000000000")
             "0800"->bytes("480000000000")
-            "0900"->bytes("49004001C000")
+            "0900"->bytes("49004001D000")
             "0910"->bytes(if(bad==q)"49100202" else "49100102")
             "0911"->bytes("491101")+(if(bad==q)"GTR_00X.002" else "GTR_001.002").toByteArray()
             "0912"->bytes(if(bad==q)"49120109" else "4912010956")
+            "0914"->bytes(if(bad==q)"491402007B" else "491401007B")
             else->error("Unexpected request $q")
         }
-        for(bad in listOf(null,"0910","0911","0912")){
+        for(bad in listOf(null,"0910","0911","0912","0914")){
             val direct=J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,
                 {req,_->answer(ElmJ1979EvapTest.hex(req),bad)}, {},requireFinalIdentity=true)
             val scoped=plan.copy(selectedResponseIds=listOf(0x7E8))

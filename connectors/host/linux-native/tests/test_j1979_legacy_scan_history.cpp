@@ -220,6 +220,35 @@ int main(int argc,char** argv){
         assert(derived.at("dtc_modes").array().at(0).at("codes").array().at(0).string()=="P0123");
         assert(derived.at("monitor_records").array().at(0).at("value_encoded").unsigned_integer()==1);
         assert(derived.at("measurements").array().size()==2);
+        assert(derived.at("mode08_availability").at("2").string()=="NOT_ADVERTISED");
+        assert(derived.at("mode08_availability").at("3").string()=="NOT_ADVERTISED");
+        assert(derived.at("dpf_assessment").at("rpm").finite_number()==1000.0);
+        assert(!derived.at("dpf_assessment").at("activation_authorized").boolean());
+        assert(!derived.at("inducement_assessment").at("activation_authorized").boolean());
+        auto control_claims=cd::json::parse_report(raw).object();
+        auto control_body=driver?control_claims.at("result").object():control_claims;
+        for(auto key:{"mode08_availability","dpf_assessment","inducement_assessment"})
+            control_body[key]=derived.at(key);
+        auto pack=[&](){
+            auto root=control_claims;
+            if(driver)root["result"]=cd::json::Value{control_body};else root=control_body;
+            return cd::json::Value{std::move(root)};
+        };
+        const auto verified=inspect_historical_scan(pack());
+        assert(verified.checked_summary_fields.size()==10);
+        auto wrong=control_body.at("mode08_availability").object();
+        wrong["2"]=cd::json::Value{std::string("ADVERTISED")};
+        control_body["mode08_availability"]=cd::json::Value{wrong};
+        rejects(cd::json::serialize(pack()));
+        control_body["mode08_availability"]=derived.at("mode08_availability");
+        auto forged=control_body.at("dpf_assessment").object();
+        forged["activation_authorized"]=cd::json::Value{true};
+        control_body["dpf_assessment"]=cd::json::Value{forged};
+        rejects(cd::json::serialize(pack()));
+        control_body["dpf_assessment"]=derived.at("dpf_assessment");
+        control_body["inducement_assessment"]=cd::json::Value{};
+        rejects(cd::json::serialize(pack()));
+
         rejects(change(raw,"\"number\":50.0","\"number\":51.0"));
         rejects(change(raw,"\"number\":1000.0","\"number\":999.0"));
         rejects(change(raw,"\"codes\":[\"P0123\"]","\"codes\":[\"P0456\"]"));

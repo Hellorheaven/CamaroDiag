@@ -34,6 +34,53 @@ class CanTraceMode08ReplayTest {
         assertEquals(ObdMode08Definition.TidStatus.UNKNOWN,row.event.status)
         assertFalse(row.executionAuthorized)
     }
+    @Test fun documentedTid02AckRequiresExactRequestAndReply(){
+        fun replay(request:String,response:String)=analyze(
+            "0.100 1 7E0 Tx d 8 $request",
+            "0.200 1 7E8 Rx d 8 $response"
+        ).mode08Observations.single()
+        val accepted=replay("02 08 02 00 00 00 00 00","02 48 02 00 00 00 00 00")
+        assertTrue(accepted.correlated)
+        assertEquals("TID_02_ACKNOWLEDGED",accepted.event.reason)
+        assertTrue(accepted.wireFormatDocumented)
+        assertTrue(replay("03 08 02 00 00 00 00 00","02 48 02 00 00 00 00 00").wireFormatDocumented)
+        assertFalse(replay("02 08 03 00 00 00 00 00","02 48 03 00 00 00 00 00").wireFormatDocumented)
+        assertEquals(ObdMode08Definition.TidStatus.UNKNOWN,accepted.event.status)
+        assertFalse(accepted.executionAuthorized)
+        assertFalse(accepted.event.retryAllowed)
+        for(invalid in listOf(
+            replay("03 08 02 00 00 00 00 00","02 48 02 00 00 00 00 00"),
+            replay("02 08 02 00 00 00 00 00","03 48 02 00 00 00 00 00")
+        )){
+            assertTrue(invalid.correlated)
+            assertEquals("TID_02_INVALID_WIRE_FORMAT",invalid.event.reason)
+            assertFalse(invalid.executionAuthorized)
+        }
+    }
+
+    @Test fun unresolvedInventoryOrEvapCannotSupplyTid02OrTid03Nrc(){
+        for(previous in listOf("00","01","20")) {
+            for(target in listOf("02","03")) {
+                val row=analyze(
+                    "0.100 1 7E0 Tx d 8 02 08 $previous 00 00 00 00 00",
+                    "0.200 1 7E0 Tx d 8 02 08 $target 00 00 00 00 00",
+                    "0.300 1 7E8 Rx d 8 03 7F 08 11 00 00 00 00"
+                ).mode08Observations.single()
+                assertFalse(row.correlated)
+                assertNull(row.event.nrc)
+                assertEquals("UNCORRELATED_RESPONSE",row.event.reason)
+            }
+        }
+        val completed=analyze(
+            "0.100 1 7E0 Tx d 8 02 08 00 00 00 00 00 00",
+            "0.200 1 7E8 Rx d 8 06 48 00 60 00 00 00 00",
+            "0.300 1 7E0 Tx d 8 02 08 03 00 00 00 00 00",
+            "0.400 1 7E8 Rx d 8 03 7F 08 22 00 00 00 00"
+        ).mode08Observations.single()
+        assertTrue(completed.correlated)
+        assertEquals(0x22,completed.event.nrc)
+    }
+
     @Test fun ambiguousAndForeignRepliesCannotAssignNrcToTid(){
         val report=analyze(
             "0.100 1 7E0 Tx d 8 02 08 02 00 00 00 00 00",
@@ -110,6 +157,76 @@ class CanTraceMode08ReplayTest {
         val report=CanTraceAnalyzer.analyze(csv,"mode08.csv")
         assertEquals(listOf("A","B","A"),report.frames.map { it.busChannel })
         assertEquals(0x22,report.mode08Observations.single().event.nrc)
+    }
+
+    @Test fun abandonedMode08CannotSupplyLateNrcAfterInterveningService(){
+        val report=analyze(
+            "0.100 1 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.200 1 7E0 Tx d 8 02 01 0C 00 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 04 41 0C 00 00 00 00 00",
+            "0.400 1 7E0 Tx d 8 02 08 03 00 00 00 00 00",
+            "0.500 1 7E8 Rx d 8 03 7F 08 22 00 00 00 00",
+            "0.600 1 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.700 1 7E8 Rx d 8 02 48 02 00 00 00 00 00"
+        )
+        assertEquals(listOf("SUPERSEDED_BY_REQUEST","UNCORRELATED_RESPONSE","UNCORRELATED_RESPONSE"),
+            report.mode08Observations.map { it.event.reason })
+        assertTrue(report.mode08Observations.none { it.correlated||it.event.nrc!=null||it.executionAuthorized })
+    }
+
+    @Test fun earlierMode08BroadcastPreventsUniquePhysicalAttributionOnSameBusOnly(){
+        val report=analyze(
+            "0.100 1 7DF Tx d 8 02 08 00 00 00 00 00 00",
+            "0.200 1 7E0 Tx d 8 02 08 03 00 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 03 7F 08 22 00 00 00 00",
+            "0.400 2 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.500 2 7E8 Rx d 8 02 48 02 00 00 00 00 00"
+        )
+        assertEquals(listOf("UNCORRELATED_RESPONSE","TID_02_ACKNOWLEDGED"),
+            report.mode08Observations.map { it.event.reason })
+        assertFalse(report.mode08Observations.first().correlated)
+        assertTrue(report.mode08Observations.last().correlated)
+    }
+
+    @Test fun unresolvedChannelDoesNotContaminateAnotherPhysicalEcu(){
+        val report=analyze(
+            "0.100 1 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.200 1 7E0 Tx d 8 02 08 03 00 00 00 00 00",
+            "0.300 1 7E8 Rx d 8 03 7F 08 22 00 00 00 00",
+            "0.400 1 7E1 Tx d 8 02 08 02 00 00 00 00 00",
+            "0.500 1 7E9 Rx d 8 02 48 02 00 00 00 00 00"
+        )
+        assertEquals(listOf(false,false,true),report.mode08Observations.map { it.correlated })
+        assertEquals("TID_02_ACKNOWLEDGED",report.mode08Observations.last().event.reason)
+    }
+
+    @Test fun unsolicitedMode08EnvelopesInvalidateOnlyTheirOwnPhysicalChannel(){
+        for(orphan in listOf("03 7F 08 22 00 00 00 00","02 48 03 00 00 00 00 00")){
+            val rows=analyze(
+                "0.100 1 7E8 Rx d 8 $orphan",
+                "0.200 1 7E0 Tx d 8 02 08 03 00 00 00 00 00",
+                "0.300 1 7E8 Rx d 8 03 7F 08 31 00 00 00 00",
+                "0.400 1 7E1 Tx d 8 02 08 02 00 00 00 00 00",
+                "0.500 1 7E9 Rx d 8 02 48 02 00 00 00 00 00",
+                "0.600 2 7E0 Tx d 8 02 08 02 00 00 00 00 00",
+                "0.700 2 7E8 Rx d 8 02 48 02 00 00 00 00 00"
+            ).mode08Observations
+            assertEquals(listOf(false,true,true),rows.map { it.correlated })
+            assertNull(rows.first().event.nrc)
+            assertEquals("UNCORRELATED_RESPONSE",rows.first().event.reason)
+        }
+    }
+
+    @Test fun lateDuplicateTerminalReplyDoesNotEstablishNewSession(){
+        val rows=analyze(
+            "0.100 1 18DA10F1x Tx d 8 02 08 02 00 00 00 00 00",
+            "0.200 1 18DAF110x Rx d 8 02 48 02 00 00 00 00 00",
+            "0.300 1 18DAF110x Rx d 8 02 48 02 00 00 00 00 00",
+            "0.400 1 18DA10F1x Tx d 8 02 08 03 00 00 00 00 00",
+            "0.500 1 18DAF110x Rx d 8 03 7F 08 22 00 00 00 00"
+        ).mode08Observations
+        assertEquals(listOf(true,false),rows.map { it.correlated })
+        assertNull(rows.last().event.nrc)
     }
 
     @Test fun functionalAndUnknownDirectionDoNotBecomePhysicalEvidence(){

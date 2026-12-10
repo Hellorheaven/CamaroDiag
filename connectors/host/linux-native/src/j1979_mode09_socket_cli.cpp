@@ -196,6 +196,7 @@ int read_elm(const Options& o,cd::evidenceio::ReservedOutput& output,
     };
     auto active=[&]{return session.current();};
     std::string report;
+    std::size_t observed_info_types=0,refused_info_types=0,unimplemented_info_types=0;
     if(o.pidMode){
         const auto inventory=cd::j1979::pid::discover(exchange,active,now_ms,o.budget,o.pidMode,o.freezeFrame);
         report=cd::j1979::pid::encode(inventory,{o.tx,o.rx,o.profile<=7?500000u:250000u,
@@ -212,6 +213,11 @@ int read_elm(const Options& o,cd::evidenceio::ReservedOutput& output,
     }else if(o.campaignData){
         const auto capture=discover_and_read_all_data(exchange,active,now_ms,o.budget);
         report=elm_data_campaign_report(capture,o.tx,o.rx,o.profile);
+        observed_info_types=std::count_if(capture.observations.begin(),capture.observations.end(),
+            [](const auto& row){return !row.values.empty();});
+        refused_info_types=capture.observations.size()-observed_info_types;
+        unimplemented_info_types=std::count_if(capture.availability.supported.begin(),capture.availability.supported.end(),
+            [](auto type){return type%32!=0&&!implemented_read_type(type);});
     }else if(o.readData){
         const auto capture=discover_and_read_data(exchange,active,now_ms,o.budget,o.infoType);
         report=elm_data_report(capture,o.tx,o.rx,o.profile);
@@ -231,6 +237,9 @@ int read_elm(const Options& o,cd::evidenceio::ReservedOutput& output,
     if(!output.persist(bytes(report))||!trace.preserved(bytes(transcript))||
        !output.preserved(bytes(report))||!trace.finish()||!output.finish()||cancelled)
         throw std::runtime_error("ELM evidence publication could not be verified");
+    if(o.campaignData)std::cout<<"Implemented Mode 09 InfoTypes observed: "<<observed_info_types
+        <<"; refused: "<<refused_info_types
+        <<"; advertised without implemented decoder: "<<unimplemented_info_types<<".\n";
     std::cout<<"Read-only ELM CAN report and raw transcript saved. No vehicle identity or physical qualification.\n";
     return 0;
 }
@@ -287,9 +296,26 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             const int status=o.pidMode?j1979_isotp_exchange_pid_bitmap(&link.value,request.data(),request.size(),
                 buffer.data(),&size,timeout,o.pidMode,o.freezeFrame):j1979_isotp_exchange(&link.value,request.data(),request.size(),
                 buffer.data(),&size,timeout);
-            if(status==0&&size<=buffer.size())
+            // A response cannot establish evidence if the selected interface
+            // changed while the blocking receive was in progress.
+            if(cancelled||!output.empty()||!j1979_isotp_current(&link.value)||
+               !cd::j1979::socketcan::matches_configured_bitrate(o.interface,o.baud))return -1;
+            if(status==0){
+                if(!size||size>buffer.size())return -1;
                 reply.assign(buffer.begin(),buffer.begin()+size);
+            }
             return status;
+        };
+        const auto publish=[&](std::string_view report){
+            // All seven SocketCAN read-only paths share the same final
+            // checks. Do not publish a success after uncertain local close.
+            if(cancelled||!output.empty()||!j1979_isotp_current(&link.value)||
+               !cd::j1979::socketcan::matches_configured_bitrate(o.interface,o.baud))return false;
+            if(!j1979_isotp_close_checked(&link.value))return false;
+            if(cancelled)return false;
+            validate_report(o,report);
+            return !cancelled&&output.persist(bytes(report))&&output.preserved(bytes(report))&&
+                output.finish()&&!cancelled;
         };
         if(o.pidMode){
             const auto inventory=cd::j1979::pid::discover(exchange,
@@ -297,9 +323,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                 now_ms,o.budget,o.pidMode,o.freezeFrame);
             if(!j1979_isotp_current(&link.value)||!cd::j1979::socketcan::matches_configured_bitrate(o.interface,o.baud))return 2;
             const auto report=cd::j1979::pid::encode(inventory,{o.tx,o.rx,o.baud,"SOCKETCAN_PHYSICAL_LINK","SocketCAN:"+o.interface});
-            j1979_isotp_close(&link.value);
-            validate_report(o,report);
-            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled)return 2;
+            if(!publish(report))return 2;
             std::cout<<"Read-only inventory saved. No actuator execution, measurement or ECU authentication.\n";
             return 0;
         }
@@ -312,9 +336,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                    o.interface,o.baud))return 2;
             const auto report=cd::j1979::mode06::socket_report(
                 captured,o.tx,o.rx,o.baud,o.interface);
-            j1979_isotp_close(&link.value);
-            validate_report(o,report);
-            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled){
+            if(!publish(report)){
                 std::cerr<<"Mode 06 physical monitor report requires a new JSON file\n";
                 return 2;
             }
@@ -328,9 +350,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             if(!j1979_isotp_current(&link.value)||
                !cd::j1979::socketcan::matches_configured_bitrate(o.interface,o.baud))return 2;
             const auto report=cd::j1979::mode06::socket_campaign_report(campaign,o.tx,o.rx,o.baud,o.interface);
-            j1979_isotp_close(&link.value);
-            validate_report(o,report);
-            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled)return 2;
+            if(!publish(report))return 2;
             std::cout<<"Mode 06 advertised test MIDs read: "<<campaign.observations.size()
                 <<". No monitor verdict or physical qualification.\n";
             return 0;
@@ -340,9 +360,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                 [&]{return !cancelled&&output.empty()&&j1979_isotp_current(&link.value);},now_ms,o.budget);
             if(!j1979_isotp_current(&link.value)||!cd::j1979::socketcan::matches_configured_bitrate(o.interface,o.baud))return 2;
             const auto report=cd::j1979::mode06::socket_inventory_report(capture,o.tx,o.rx,o.baud,o.interface);
-            j1979_isotp_close(&link.value);
-            validate_report(o,report);
-            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled)return 2;
+            if(!publish(report))return 2;
             std::cout<<"Mode 06 inventory saved; no monitor verdict.\n";return 0;
         }
         if(o.campaignData){
@@ -350,13 +368,14 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                 [&]{return !cancelled&&output.empty()&&j1979_isotp_current(&link.value);},now_ms,o.budget);
             if(!j1979_isotp_current(&link.value)||!cd::j1979::socketcan::matches_configured_bitrate(o.interface,o.baud))return 2;
             const auto report=socket_data_campaign_report(data,o.tx,o.rx,o.baud,o.interface);
-            j1979_isotp_close(&link.value);
-            validate_report(o,report);
-            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled)return 2;
+            if(!publish(report))return 2;
             const auto observed=std::count_if(data.observations.begin(),data.observations.end(),
                 [](const auto& row){return !row.values.empty();});
+            const auto unknown=std::count_if(data.availability.supported.begin(),data.availability.supported.end(),
+                [](auto type){return type%32!=0&&!implemented_read_type(type);});
             std::cout<<"Implemented Mode 09 InfoTypes observed: "<<observed
-                <<"; refused: "<<data.observations.size()-observed<<". Unknown types remain explicitly listed.\n";
+                <<"; refused: "<<data.observations.size()-observed
+                <<"; advertised without implemented decoder: "<<unknown<<".\n";
             return 0;
         }
         if(o.readData){
@@ -367,9 +386,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                !cd::j1979::socketcan::matches_configured_bitrate(
                    o.interface,o.baud))return 2;
             const auto report=socket_data_report(data,o.tx,o.rx,o.baud,o.interface);
-            j1979_isotp_close(&link.value);
-            validate_report(o,report);
-            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled){
+            if(!publish(report)){
                 std::cerr<<"Physical Mode 09 data needs a new verified JSON file\n";return 2;
             }
             std::cout<<"Mode 09 InfoType "<<static_cast<unsigned>(o.infoType)
@@ -383,9 +400,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
            !cd::j1979::socketcan::matches_configured_bitrate(
                o.interface,o.baud))return 2;
         const auto report=socket_report(pages,o.tx,o.rx,o.baud,o.interface);
-        j1979_isotp_close(&link.value);
-        validate_report(o,report);
-        if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled){
+        if(!publish(report)){
             std::cerr<<"Mode 09 evidence must be saved to a new verified file\n";return 2;
         }
         std::cout<<"Mode 09 pages: "<<pages.pages.size()

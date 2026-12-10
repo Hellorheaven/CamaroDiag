@@ -120,8 +120,13 @@ int cf1_inspect_complete(const uint8_t *raw, size_t length,
     if (out->recipe_stopped) {
         snprintf(out->terminal_stop_reason, sizeof(out->terminal_stop_reason), "%s",
                  out->recipe_stop_reason);
+    } else if (computed_completed && !computed_stable) {
+        snprintf(out->terminal_stop_reason, sizeof(out->terminal_stop_reason), "%s",
+                 "FREEZE_FRAME_INCOMPLETE");
     }
-    out->execution_completed = computed_completed;
+    // Wire v1 completion records the end of the exchanges. Only a stable
+    // set of COMPLETE or ABSENT frames is a completed application recipe.
+    out->execution_completed = computed_stable;
     out->capture_integrity_verified = true;
     /* CRC and a matching recipe are NOT a vehicle hardware attestation. */
     out->physical_vehicle_verified = false;

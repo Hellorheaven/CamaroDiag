@@ -49,30 +49,41 @@ internal static class ObdJ1979PidDiscovery
             var remaining = timeout - watch.Elapsed;
             if (remaining <= TimeSpan.Zero)
                 throw new TimeoutException("SAE J1979 PID discovery timed out.");
+            var limit=remaining<TimeSpan.FromMilliseconds(2500)?remaining:TimeSpan.FromMilliseconds(2500);
+            var exchange=Stopwatch.StartNew();
+            TimeSpan Remaining(){
+                var total=timeout-watch.Elapsed;
+                var local=limit-exchange.Elapsed;
+                return total<local?total:local;
+            }
             var request = ObdJ1979PidSupport.BuildRequest(
                 mode, checked((byte)(index * 0x20)), freezeFrame);
             await IsoTpCanFdSession.SendAsync(link, settings, request,
-                remaining, token);
-            remaining = timeout - watch.Elapsed;
+                Remaining(), token);
+            token.ThrowIfCancellationRequested();
+            remaining = Remaining();
             if (remaining <= TimeSpan.Zero)
                 throw new TimeoutException("SAE J1979 PID discovery timed out after TX.");
             var response = await ObdJ1979PendingResponse.ReceiveFinalAsync(
-                link, settings, mode, () => timeout - watch.Elapsed, token);
+                link, settings, mode, Remaining, token);
+            token.ThrowIfCancellationRequested();
+            if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late SAE J1979 PID discovery response.");
             var page = ObdJ1979PidSupport.Decode(request, response);
             exchanges.Add(new Exchange(page.RequestedBase,
                 Convert.ToHexString(request),Convert.ToHexString(response)));
             pages.Add(page);
             pids.AddRange(page.SupportedPids);
-            if (!page.HasNextPage)
-                return new Discovery(mode, freezeFrame,
+            if (!page.HasNextPage){
+                var result=new Discovery(mode, freezeFrame,
                     Array.AsReadOnly(pages.ToArray()), Array.AsReadOnly(pids.ToArray()),
                     Array.AsReadOnly(exchanges.ToArray()));
+                token.ThrowIfCancellationRequested();
+                if(watch.Elapsed>=timeout)throw new TimeoutException("SAE J1979 PID inventory expired.");
+                return result;
+            }
         }
 
-        // All eight possible pages were read. A bit beyond FF is invalid
-        // and is rejected by ObdJ1979PidSupport, not wrapped into PID 00.
-        return new Discovery(mode, freezeFrame,
-                    Array.AsReadOnly(pages.ToArray()), Array.AsReadOnly(pids.ToArray()),
-                    Array.AsReadOnly(exchanges.ToArray()));
+        // A continuation after the eighth page is never a completed inventory.
+        throw new InvalidDataException("Incomplete SAE J1979 PID inventory.");
     }
 }

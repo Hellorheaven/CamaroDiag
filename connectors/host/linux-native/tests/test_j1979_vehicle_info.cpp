@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include <tuple>
+#include <algorithm>
 
 namespace {
 using cd::j1979::basic_vehicle_info;
@@ -38,13 +39,38 @@ void basic_identification(){
     const auto archived=response(4,17,many);
     assert(!basic_vehicle_info(4,archived));
     assert(basic_vehicle_info(4,archived,IdentificationScope::historical)->size()==17);
+    assert(basic_vehicle_info(4,archived,IdentificationScope::selected)->size()==17);
+    auto maximum=response(4,255,std::string(4080,'A'));
+    assert(basic_vehicle_info(4,maximum,IdentificationScope::selected)->size()==255);
+    std::fill(maximum.end()-16,maximum.end(),' ');
+    assert(basic_vehicle_info(4,maximum,IdentificationScope::historical)->size()==255);
+    assert(!basic_vehicle_info(4,maximum,IdentificationScope::selected));
+    maximum[maximum.size()-16]='X';
+    assert(basic_vehicle_info(4,maximum,IdentificationScope::selected)->size()==255);
     const auto cvn=response(6,2,std::string("\x00\x01\xFE\xFF\x12\x34\x56\x78",8));
     assert((basic_vehicle_info(6,cvn)==std::vector<std::string>{"0001FEFF","12345678"}));
     const auto archived_cvn=response(6,65,std::string(260,'\0'));
     assert(!basic_vehicle_info(6,archived_cvn));
     assert(basic_vehicle_info(6,archived_cvn,IdentificationScope::historical)->size()==65);
+    assert(basic_vehicle_info(6,archived_cvn,IdentificationScope::selected)->size()==65);
+    assert(basic_vehicle_info(6,response(6,255,std::string(1020,'\0')),
+        IdentificationScope::selected)->size()==255);
     const auto name=response(10,1,std::string("ECM1-Powertrain")+std::string(5,'\0'));
     assert(basic_vehicle_info(10,name)->front()=="ECM1-Powertrain");
+    const auto empty_description=response(10,1,"ECM1-"+std::string(15,' '));
+    const auto empty_acronym=response(10,1,"    -"+std::string(15,'A'));
+    for(const auto& blank:{empty_description,empty_acronym}){
+        assert(basic_vehicle_info(10,blank,IdentificationScope::historical));
+        assert(!basic_vehicle_info(10,blank,IdentificationScope::selected));
+    }
+    assert(basic_vehicle_info(10,name,IdentificationScope::selected)->front()=="ECM1-Powertrain");
+    for(unsigned type:{13u,15u}){
+        const auto blank=response(type,1,std::string(17,' '));
+        assert(cd::j1979::extended_vehicle_info_shape(type,blank));
+        assert(!cd::j1979::identity_fields_nonblank(type,blank));
+        assert(cd::j1979::identity_fields_nonblank(type,response(type,1,"X"+std::string(16,' '))));
+        assert(!cd::j1979::identity_fields_nonblank(type,std::span(blank).first(19)));
+    }
     invalid=name;invalid[7]='/';
     assert(!basic_vehicle_info(10,invalid));
     assert(!basic_vehicle_info(6,response(6,0,"")));
@@ -94,6 +120,19 @@ int main(void) {
                                      sizeof(extended_spark),&info));
     assert(info.monitor_count==9);
     assert(!strcmp(info.monitors[8].name,"secondary-oxygen-bank-2"));
+
+    uint8_t modern_spark[59]={0x49,8,28};
+    const uint8_t additions[]={0,21,0,22,0,23,0,24,0,25,0,26,255,255,0,0};
+    memcpy(modern_spark+43,additions,sizeof additions);
+    assert(j1979_vehicle_info_decode(8,modern_spark,sizeof modern_spark,&info));
+    assert(info.counter_count==28&&info.monitor_count==13);
+    assert(!strcmp(info.monitors[9].name,"afr-imbalance-bank-1")&&info.monitors[9].numerator==21);
+    assert(!strcmp(info.monitors[10].name,"afr-imbalance-bank-2")&&info.monitors[10].denominator==24);
+    assert(!strcmp(info.monitors[11].name,"particulate-filter-bank-1")&&info.monitors[11].numerator==25);
+    assert(!strcmp(info.monitors[12].name,"particulate-filter-bank-2")&&info.monitors[12].numerator==65535&&!info.monitors[12].ratio_valid);
+    assert(!j1979_vehicle_info_decode(8,modern_spark,sizeof modern_spark-1,&info));
+    modern_spark[2]=27;
+    assert(!j1979_vehicle_info_decode(8,modern_spark,sizeof modern_spark,&info));
 
     uint8_t diesel[39]={0x49,11,18};
     assert(j1979_vehicle_info_decode(11,diesel,sizeof(diesel),&info));

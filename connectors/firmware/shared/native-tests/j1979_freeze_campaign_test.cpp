@@ -18,14 +18,17 @@ class Link final:public Campaign::Link {
   explicit Link(const J1979FreezeScope& s):scope_(s){}
   bool active()override{return online;}
   bool matches(uint32_t tx,uint32_t rx,bool ext)const override{
-    return tx==0x7e0&&rx==0x7e8&&!ext;
+    return tx==0x7e0&&rx==0x7e8&&!ext&&(!addressLostAt||requests.size()<addressLostAt);
   }
-  bool matchesFreeze(const J1979FreezeScope& s)const override{return scope_.same(s);}
+  bool matchesFreeze(const J1979FreezeScope& s)const override{
+    return scope_.same(s)&&(!scopeLostAt||requests.size()<scopeLostAt);
+  }
   uint32_t monotonicMs()override{return now;}
   void exchange(const uint8_t* req,size_t n,uint32_t timeout,Campaign::Exchange::Result& out)override{
     assert(scope_.allows(req,n)&&timeout>0);
     requests.emplace_back(req,req+n);
-    now+=5;out.responseSize=0;out.elapsedMs=5;out.state=State::Positive;
+    if(regressClock)--now;else now+=exchangeMs;
+    out.responseSize=0;out.elapsedMs=reportedMs;out.state=State::Positive;
     if(faultAt&&requests.size()==faultAt){out.state=State::Fault;online=false;return;}
     if(n==2){
       const uint8_t head[]={0x49,2,1};std::memcpy(out.response,head,3);
@@ -58,8 +61,9 @@ class Link final:public Campaign::Link {
   }
   std::vector<std::vector<uint8_t>> requests;
   bool online=true,wrongVin=false,absent=false,changed=false;
-  unsigned faultAt=0,triggers[256]{};
-  uint32_t now=0;
+  unsigned faultAt=0,addressLostAt=0,scopeLostAt=0,triggers[256]{};
+  uint32_t now=0,exchangeMs=5,reportedMs=5;
+  bool regressClock=false;
  private:
   J1979FreezeScope scope_;
 };
@@ -96,6 +100,22 @@ int main(){
   const uint8_t request[]={2,13,1},wrong[]={0x42,13,0,80};
   assert(J1979ReadEvidence::classifyFreeze(s,request,sizeof(request),wrong,sizeof(wrong))==
     J1979ReadEvidence::Result::Invalid);
+
+  // Explicit frame-zero reads and the ordinary selected campaign share
+  // the width contract, but other frame numbers do not inherit that layout.
+  J1979FreezeScope extended=s;
+  extended.pids[extended.pidCount++]=0x88;
+  const uint8_t zeroScr[]={2,0x88,0},otherScr[]={2,0x88,1};
+  uint8_t validScr[16]={0x42,0x88,0};
+  using EvidenceResult=J1979ReadEvidence::Result;
+  assert(J1979ReadEvidence::classifyFreeze(extended,zeroScr,3,validScr,16)==EvidenceResult::Raw);
+  assert(J1979ReadEvidence::classifyFreeze(extended,zeroScr,3,validScr,15)==EvidenceResult::Invalid);
+  validScr[2]=1;
+  assert(J1979ReadEvidence::classifyFreeze(extended,otherScr,3,validScr,15)==EvidenceResult::Raw);
+  assert(J1979ReadEvidence::classifyFreeze(extended,zeroScr,3,validScr,16)==EvidenceResult::Invalid);
+  const uint8_t pendingScr[]={0x7f,2,0x78},refusedScr[]={0x7f,2,0x31};
+  assert(J1979ReadEvidence::classifyFreeze(extended,zeroScr,3,pendingScr,3)==EvidenceResult::Pending);
+  assert(J1979ReadEvidence::classifyFreeze(extended,zeroScr,3,refusedScr,3)==EvidenceResult::Negative);
 
   Link link(s);Writer writer;const auto good=run(link,s,writer);
   assert(good.completed&&good.identityRechecked&&good.allFramesStable&&good.visited==2);
@@ -136,6 +156,28 @@ int main(){
   Link failure(s);failure.faultAt=4;Writer faultWriter;
   const auto fault=run(failure,s,faultWriter);
   assert(fault.stop==Campaign::Stop::TransportError&&!fault.completed);
+
+  for(bool changeAddress:{false,true}){
+    Link changedScope(s);Writer changedScopeWriter;
+    if(changeAddress)changedScope.addressLostAt=2;
+    else changedScope.scopeLostAt=2;
+    const auto stopped=run(changedScope,s,changedScopeWriter);
+    assert(stopped.stop==Campaign::Stop::TransportError&&!stopped.completed&&
+      !stopped.identityRechecked&&changedScope.requests.size()==2);
+  }
+
+  for(unsigned variant=0;variant<3;++variant){
+    Link deadline(s);Writer deadlineWriter;
+    if(variant==0)deadline.exchangeMs=2500;
+    if(variant==1)deadline.reportedMs=2500;
+    if(variant==2){deadline.now=100;deadline.regressClock=true;}
+    const auto stopped=run(deadline,s,deadlineWriter);
+    assert(stopped.stop==Campaign::Stop::TransportError&&!stopped.completed&&
+      !stopped.identityRechecked&&deadline.requests.size()==1&&stopped.durationMs<=2500);
+  }
+  Link wrapping(s);wrapping.now=UINT32_MAX-2;Writer wrappingWriter;
+  const auto wrapped=run(wrapping,s,wrappingWriter);
+  assert(wrapped.completed&&wrapped.durationMs==60);
 
   J1979FreezeScope other=s;other.frames[1]=2;
   Link pinned(s);Writer denied;J1979FreezeEvidence evidence(denied);

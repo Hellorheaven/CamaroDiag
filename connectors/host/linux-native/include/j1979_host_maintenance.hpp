@@ -2,6 +2,7 @@
 #include "j1979_maintenance_campaign.h"
 #include "j1979_maintenance_journal.h"
 #include "j1979_elm_can.hpp"
+#include <cstdint>
 #include <functional>
 #include <utility>
 #include <string>
@@ -12,6 +13,15 @@ using Campaign=J1979MaintenanceCampaign;
 using Scope=Campaign::Scope;
 using Journal=J1979MaintenanceJournal;
 using Current=std::function<bool()>;
+// Host clocks are 64-bit monotonic milliseconds. No wrap or failed clock
+// sample can authorize another transmission or a successful reply.
+inline bool within_exchange(std::uint64_t start,std::uint64_t now,unsigned timeout) noexcept {
+    return start!=0&&now>=start&&timeout!=0&&now-start<timeout;
+}
+inline bool valid_exchange_end(std::uint64_t start,std::uint64_t now,unsigned timeout,bool timed_out) noexcept {
+    return within_exchange(start,now,timeout)||
+        (timed_out&&start!=0&&now>=start&&timeout!=0&&now-start==timeout);
+}
 struct Result{
     Campaign::Evidence evidence;
     bool journal_created{},recovery_latched{},local_socket_closed{},local_serial_closed{},elm_transport{};

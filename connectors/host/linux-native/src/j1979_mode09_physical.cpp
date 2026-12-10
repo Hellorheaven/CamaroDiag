@@ -48,7 +48,10 @@ Capture discover_physical(Exchange exchange,std::function<bool()> current,
             throw std::runtime_error("UNRELATED_OR_MALFORMED_MODE09_PAGE");
         result.supported.insert(result.supported.end(),page.types.begin(),page.types.end());
         result.pages.push_back(std::move(page));
-        if(!result.pages.back().next)return result;
+        if(!result.pages.back().next){
+            deadline.check_complete();
+            return result;
+        }
     }
     throw std::runtime_error("Incomplete Mode 09 availability chain");
 }

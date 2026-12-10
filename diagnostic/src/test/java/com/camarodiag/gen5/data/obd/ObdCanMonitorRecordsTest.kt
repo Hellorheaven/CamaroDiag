@@ -1038,6 +1038,36 @@ class ObdCanMonitorRecordsTest {
         assertFalse("ECU=7E9" in report)
     }
 
+    @Test fun mode06RejectsForeignOrRepeatedCommandEchoes() {
+        val bitmap="460080000000"
+        val data="460101240064000000C8"
+        assertNotNull(ObdCanMonitorRecords.support("06 00\n$bitmap\n>",0))
+        assertEquals(100,ObdCanMonitorRecords.results("06 01\n$data\n>",1)?.single()?.value)
+        for(echo in listOf("0902","09 04","0906","090A","0100","0621")){
+            assertNull(ObdCanMonitorRecords.support("$echo\n$bitmap",0))
+            assertNull(ObdCanMonitorRecords.results("$echo\n$data",1))
+            assertNull(ObdCanMonitorRecords.support("$echo\n7E8 $bitmap",0,"7E8"))
+            assertNull(ObdCanMonitorRecords.results("$echo\n7E8 $data",1,"7E8"))
+            assertNull(ObdCanMonitorRecords.addressedSupport("$echo\n7E8 $bitmap",0))
+            assertNull(ObdCanMonitorRecords.addressedResults("$echo\n7E8 $data",1))
+        }
+        for(response in listOf("0601\n0601\n$data","$data\n0601\n$data")){
+            assertNull(ObdCanMonitorRecords.results(response,1))
+        }
+        assertNull(ObdCanMonitorRecords.addressedResults("0601\n7E8 $data\n0601\n7E8 $data",1))
+        assertEquals(100,ObdCanMonitorRecords.addressedResults("0601\n7E8 $data",1)?.get("7E8")?.single()?.value)
+    }
+
+    @Test fun mode06LiveAndOfflineShareClassicPduBound() {
+        val row="0101240064000000C8"
+        val largest="46"+row.repeat(454)
+        val oversized="46"+row.repeat(455)
+        assertEquals(454,ObdCanMonitorRecords.results(largest,1)?.size)
+        assertEquals(454,ObdCanMonitorRecords.project("0601",largest,"PASSED").size)
+        assertNull(ObdCanMonitorRecords.results(oversized,1))
+        assertTrue(ObdCanMonitorRecords.project("0601",oversized,"PASSED").isEmpty())
+    }
+
     @Test fun selectedProjectionRejectsConflictsButPreservesEvidenceIndices() {
         val a="2180240064000000C8"
         val b="2180240032000000C8"
@@ -1237,6 +1267,33 @@ class ObdCanMonitorRecordsTest {
         assertEquals(listOf("0600","0601","0602"),terminalCommands)
         assertTrue(terminal.supportComplete)
         assertTrue(terminal.supportedMidsByResponder.isEmpty())
+    }
+
+    @Test fun finalMode06DeadlinePreservesAdmittedEvidenceWithoutCompletion() = runBlocking {
+        for (addressed in listOf(false,true)) for (regressed in listOf(false,true)) {
+            val requests = mutableListOf<String>()
+            var samples = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { cmd, _ ->
+                requests += cmd
+                when (cmd) {
+                    "0600" -> if (addressed) "7E8 06 46 00 80 00 00 00" else "460080000000"
+                    "0601" -> if (addressed) "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
+                        else "460101240064000000C8"
+                    else -> error("Unexpected request $cmd")
+                }
+            }, physicalElmHeaders = addressed)
+            val report = requireNotNull(engine.readCanMonitorEvidence(100L,null) {
+                if (++samples >= 6) (if (regressed) -1L else 100L) else 0L
+            })
+            assertEquals(listOf("0600","0601"),requests)
+            assertEquals(6,samples)
+            assertTrue(report.supportComplete)
+            assertTrue(report.reads.single().complete)
+            assertTrue(report.campaignDeadlineExpired)
+            assertFalse(report.complete)
+            assertTrue(report.summary.orEmpty().contains("RAW=0064"))
+            assertTrue(report.summary.orEmpty().endsWith("PARTIAL"))
+        }
     }
 
     @Test fun budgetExhaustedDuringDiscoveryDoesNotStartAnotherPage() = runBlocking {

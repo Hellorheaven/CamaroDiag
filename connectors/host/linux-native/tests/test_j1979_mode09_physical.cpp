@@ -103,5 +103,22 @@ int main(){
     try{(void)socket_report(wrongPage,0x7e0,0x7e8,500000,"can0");}
     catch(const std::invalid_argument&){failed=true;}
     assert(failed);
+    // The bitmap arrived before the deadline. Reject expiration or
+    // regression during final result construction without a further TX.
+    for(bool regressed:{false,true}){
+        clock=100;sends=0;active=true;failed=false;
+        unsigned reads=0;
+        auto final_clock=[&]()->std::uint64_t{
+            if(++reads==4)return regressed?99u:1100u;
+            return clock;
+        };
+        auto one=[&](std::span<const std::uint8_t> req,
+            std::vector<std::uint8_t>& rx,unsigned)->int{
+            assert(req[1]==0);++sends;rx={0x49,0,0x80,0,0,0};++clock;return 0;
+        };
+        try{(void)discover_physical(one,[&]{return active;},final_clock,1000);}
+        catch(const std::runtime_error&){failed=true;}
+        assert(failed&&sends==1&&reads==4);
+    }
     return 0;
 }

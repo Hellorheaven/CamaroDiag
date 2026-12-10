@@ -157,7 +157,7 @@ class J1979ReadEvidence {
     if(len<3)return false;
     const size_t count=reply[2];
     if(type==8||type==11){
-      if(type==8&&count!=16&&count!=20)return false;
+      if(type==8&&count!=16&&count!=20&&count!=28)return false;
       if(type==11&&count!=16&&count!=18)return false;
       return len==3+count*2;
     }
@@ -177,7 +177,9 @@ class J1979ReadEvidence {
   static Result classifyFreeze(const J1979FreezeScope& scope,
       const uint8_t* req,size_t n,const uint8_t* reply,size_t len){
     if(!scope.allows(req,n)||!reply||!len||len>4095)return Result::Invalid;
-    if(n==2||req[2]==0)return classify(Variant::ClassicCan,req,n,reply,len);
+    // Frame zero uses the same documented widths as the selected CAN
+    // campaign. Other frame numbers remain explicitly raw-only.
+    if(n==2||req[2]==0)return classifySelectedCan(req,n,reply,len);
     if(reply[0]==0x7f){
       if(len!=3||reply[1]!=2||!reply[2])return Result::Invalid;
       return reply[2]==0x78?Result::Pending:Result::Negative;
@@ -282,6 +284,26 @@ class J1979ReadEvidence {
   static Result classifySelectedCan(const uint8_t* req,size_t n,
       const uint8_t* reply,size_t len){
     if(len>4095)return Result::Invalid;
+    // A selected CAN read accepts the complete unsigned count byte for
+    // CALID/CVN, as on the hosts. The legacy archive classifier retains
+    // its original 16/64 bounds; do not reinterpret historical evidence.
+    if(req&&n==2&&req[0]==9&&(req[1]==4||req[1]==6)&&
+        reply&&len>=3&&reply[0]==0x49&&reply[1]==req[1]){
+      const size_t count=reply[2];
+      const size_t width=req[1]==4?16u:4u;
+      if(!count||len!=3+count*width)return Result::Invalid;
+      if(req[1]==4){
+        for(size_t i=0;i<count;++i){
+          const uint8_t* field=reply+3+i*width;
+          if(!paddedAscii(field,width))return Result::Invalid;
+          bool nonblank=false;
+          for(size_t j=0;j<width;++j)
+            if(field[j]!=0&&field[j]!=0x20){nonblank=true;break;}
+          if(!nonblank)return Result::Invalid;
+        }
+      }
+      return Result::Positive;
+    }
     const auto shape=classify(Variant::ClassicCan,req,n,reply,len);
     // New selected CAN records only. Do not change archived CJ/1 classification.
     const auto hasText=[](const uint8_t* p,size_t width){
@@ -289,16 +311,12 @@ class J1979ReadEvidence {
       return false;
     };
     if(shape==Result::Positive&&n==2&&req[0]==9){
-      if(req[1]==4){
-        for(size_t i=0;i<reply[2];++i)
-          if(!hasText(reply+3+16*i,16))return Result::Invalid;
-      }
       if(req[1]==10&&(!hasText(reply+3,4)||!hasText(reply+8,15)))return Result::Invalid;
     }
     if(shape==Result::Raw&&n==2&&req[0]==9){
       if((req[1]==0x0d||req[1]==0x0f)&&!hasText(reply+3,len-3))return Result::Invalid;
       if(req[1]==0x10)return len==4&&reply[2]==1?Result::Raw:Result::Invalid;
-      if(req[1]==0x12)return len==5&&reply[2]==1?Result::Raw:Result::Invalid;
+      if(req[1]==0x12||req[1]==0x14)return len==5&&reply[2]==1?Result::Raw:Result::Invalid;
       if(req[1]==0x11){
         if(len!=14||reply[2]!=1||reply[3]!='G'||reply[4]!='T'||
            reply[5]!='R'||reply[6]!='_'||reply[10]!='.')return Result::Invalid;
@@ -354,10 +372,19 @@ class J1979ReadEvidence {
         case 0x86: // independently available PM mass sensors
           if(len!=7||(reply[2]&0xfcu))return Result::Invalid;
           break;
-        case 0x88: // SCR current state and rolling history
+        case 0x88: { // SCR current state and rolling history
           if(len!=15||(reply[2]&0x70u)||
              (!(reply[2]&0x80u)&&(reply[2]&0x0fu)))return Result::Invalid;
+          const auto word=[reply](size_t i)->unsigned{
+            return (unsigned(reply[i])<<8)|unsigned(reply[i+1]);
+          };
+          // Match the host TID 03 evidence admission. The current block
+          // has not yet rolled over; archived blocks may equal 10000 km.
+          if(word(7)>=10000u||word(5)>word(7)||
+             word(9)>10000u||word(11)>10000u||word(13)>10000u)
+            return Result::Invalid;
           break;
+        }
         default:break;
       }
     }

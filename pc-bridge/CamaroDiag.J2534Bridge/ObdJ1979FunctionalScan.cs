@@ -76,10 +76,10 @@ internal static class ObdJ1979FunctionalScan
             }
         }
         internal ObdJ1979Mode08Definition.DpfAssessment DpfAssessment =>
-            ObdJ1979Mode08Definition.AssessDpf(Mode08Evidence(ObdJ1979Mode08Definition.IsDpfEvidencePid,22));
+            ObdJ1979Mode08Definition.AssessDpf(Mode08Evidence(ObdJ1979Mode08Definition.IsDpfEvidencePid,22,VerifiedMode01Ids()));
         internal ObdJ1979Mode08Definition.InducementAssessment InducementAssessment =>
             ObdJ1979Mode08Definition.AssessInducement(Mode08Evidence(
-                ObdJ1979Mode08Definition.IsInducementEvidencePid,28,VerifiedMode01Ids()));
+                ObdJ1979Mode08Definition.IsInducementEvidencePid,30,VerifiedMode01Ids()));
 
         // Re-establish the continuous advertised PID chain from retained
         // bytes. A duplicate page is ambiguous, not an invitation to select
@@ -132,7 +132,9 @@ internal static class ObdJ1979FunctionalScan
                     Array.AsReadOnly(reads));
             })).ToArray();
         public IReadOnlyList<DtcModeSummary> DtcModes => new[]{3,7,10}.Select(mode=>{
-            var step=Steps.SingleOrDefault(s=>s.RequestHex==mode.ToString("X2"));
+            var rows=Steps.Where(s=>s.RequestHex==mode.ToString("X2")).Take(2).ToArray();
+            if(rows.Length>1)return new DtcModeSummary(mode,null,"FAILED");
+            var step=rows.SingleOrDefault();
             return new DtcModeSummary(mode,step is null?null:CorrelatedApplication(step)?.DtcCodes,step?.Status);
         }).ToArray();
         // Keep the native CJ/1 evidence schema unchanged; this is a derived
@@ -147,7 +149,14 @@ internal static class ObdJ1979FunctionalScan
         public IReadOnlyList<ObdJ1979MultiSignal.Record> MultiSignalRecords => Steps
             .Select(s=>ObdJ1979MultiSignal.TryRecord(s.RequestHex,s.ResponseHex,s.Status))
             .OfType<ObdJ1979MultiSignal.Record>().ToArray();
+        // A contradictory repeated response cannot contribute a decoded
+        // InfoType. Identical accepted repeats contribute exactly one value.
+        // The original observations remain in Steps for audit.
         public IReadOnlyList<ObdJ1979ExtendedVehicleInfo.Record> ExtendedVehicleInfo => Steps
+            .GroupBy(s=>s.RequestHex,StringComparer.Ordinal)
+            .Where(rows=>rows.All(s=>s.Status=="RAW"&&s.ResponseHex is not null)&&
+                rows.Select(s=>s.ResponseHex).Distinct(StringComparer.Ordinal).Count()==1)
+            .Select(rows=>rows.First())
             .Select(s=>ObdJ1979ExtendedVehicleInfo.TryRaw(s.RequestHex,s.ResponseHex,s.Status))
             .OfType<ObdJ1979ExtendedVehicleInfo.Record>().ToArray();
         // Current UI/CLI projection, separate from the frozen PortableReport.
@@ -192,18 +201,20 @@ internal static class ObdJ1979FunctionalScan
     private static IReadOnlyList<InventorySummary> SummarizeInventory(IReadOnlyList<Step> steps)
     {
         var summaries=new List<InventorySummary>();
+        var triggers=steps.Where(s=>s.RequestHex=="020200").Take(2).ToArray();
+        var trigger=triggers.Length==1?CorrelatedApplication(triggers[0])?.FreezeTrigger:null;
         foreach(int mode in new[]{1,2,6,8,9}){
-            var triggerRow=steps.SingleOrDefault(s=>s.RequestHex=="020200");
-            var trigger=triggerRow is null?null:CorrelatedApplication(triggerRow)?.FreezeTrigger;
             if(mode==2&&trigger is {Present:false}){
                 summaries.Add(new(mode,"NOT_APPLICABLE",[],0));continue;
             }
             var ids=new SortedSet<int>();int count=0;bool complete=false;
             for(int page=0;page<=0xE0;page+=32){
                 string req=mode.ToString("X2")+page.ToString("X2")+(mode==2?"00":"");
-                var row=steps.SingleOrDefault(s=>s.RequestHex==req);
-                var evidence=row is null?null:CorrelatedApplication(row)?.SupportedPage;
-                if(row?.Status!="PASSED"||evidence is null||evidence.Mode!=mode||evidence.Base!=page)break;
+                var rows=steps.Where(s=>s.RequestHex==req).Take(2).ToArray();
+                if(rows.Length!=1)break;
+                var row=rows[0];
+                var evidence=CorrelatedApplication(row)?.SupportedPage;
+                if(row.Status!="PASSED"||evidence is null||evidence.Mode!=mode||evidence.Base!=page)break;
                 ids.UnionWith(evidence.SupportedIds);count++;
                 if(!evidence.HasNextPage){complete=true;break;}
             }
@@ -735,6 +746,7 @@ internal static class ObdJ1979FunctionalScan
         if(inducement.Support=="ADVERTISED")fields["inducement_assessment"]=new{
             support=inducement.Support,reason=inducement.Reason,
             activation_authorized=false,reinitialization_verified=false,
+            scr_history_pdu_hex=inducement.ScrHistoryPduHex,scr_history_chronology_verified=false,
             states=inducement.States,measurements=inducement.Measurements
         };
         var additionalInfo=result.AdditionalMode09Records;

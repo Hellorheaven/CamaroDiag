@@ -18,6 +18,33 @@ internal static class StandardVehicleProtocolsSelfTests
             Check(rejected, description);
         }
 
+        // Vendor cleanup failures must not hide a later cleanup step,
+        // authorize a success report, or require access to a physical VCI.
+        for(int failure=-1;failure<4;failure++)
+        {
+            var order=new List<int>();
+            uint Step(int index)
+            {
+                order.Add(index);
+                return failure==index?1u:0u;
+            }
+            var released=J2534StandardChannel.ReleaseLocalResources(
+                ()=>Step(0),()=>Step(1),()=>Step(2),()=>{
+                    order.Add(3);
+                    if(failure==3)throw new IOException("Synthetic unload failure");
+                });
+            Check(released==(failure<0)&&order.SequenceEqual(new[]{0,1,2,3}),
+                "All owned vendor resources are released in order even if one reports failure.");
+        }
+        var cleanup=new List<int>();
+        Check(!J2534StandardChannel.ReleaseLocalResources(
+            ()=>{cleanup.Add(0);throw new IOException("Synthetic filter failure");},
+            ()=>{cleanup.Add(1);return 0;},null,()=>cleanup.Add(3))&&
+            cleanup.SequenceEqual(new[]{0,1,3}),
+            "Thrown vendor callback cannot suppress disconnect or module release.");
+        Check(J2534StandardChannel.ReleaseLocalResources(null,null,null,null),
+            "Partial connection cleanup skips only resources that were not acquired.");
+
         Check(J1850Crc.Compute(
                 System.Text.Encoding.ASCII.GetBytes("123456789")) == 0x4B,
             "SAE J1850 CRC-8 polynomial/reference check is 0x4B.");

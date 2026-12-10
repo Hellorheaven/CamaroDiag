@@ -41,6 +41,22 @@ rejected() {
     esac
 }
 
+# SCR history review has no adapter access and rejects mixed command arguments.
+scr_before=4188812143000A270E0014001E0028
+scr_after=418800303200000000000C0014001E
+"$binary" --audit-j1979-scr-history "$scr_before" "$scr_after" 2 | grep -q '"outcome":"CONSISTENT_SINGLE_ROTATION"'
+"$binary" --audit-j1979-scr-history "$scr_before" "$scr_after" 2 | grep -q '"context_verified":false'
+"$binary" --audit-j1979-scr-history "$scr_before" "$scr_after" 2 | grep -q '"inducement_transition":"OBSERVED_ACTIVE_TO_INACTIVE"'
+"$binary" --audit-j1979-scr-history "$scr_before" "$scr_after" 3 | grep -q '"outcome":"DISTANCE_COUNTER_MISMATCH"'
+for distance in -1 +2 2x 2147483648; do
+    if "$binary" --audit-j1979-scr-history "$scr_before" "$scr_after" "$distance" >/dev/null 2>&1; then
+        exit 1
+    fi
+done
+if "$binary" --audit-j1979-scr-history "$scr_before" "$scr_after" 2 --interface can0 >/dev/null 2>&1; then
+    exit 1
+fi
+
 # Explicitly selected ECU pair: new discovery and conventional VIN modes
 # must both parse without ever sending a frame.
 set -- --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --confirm-physical-channel
@@ -865,7 +881,9 @@ for variant in success changed-trigger wrong-final; do
             ;;
         changed-trigger)
             grep -q '"trigger_stable":false' "$tmp/catalogue-$variant-cf.json"
-            grep -q '"projection_status":"TRIGGER_NOT_STABLE"' "$tmp/catalogue-$variant-cf.json"
+            grep -q '"source_completed":false' "$tmp/catalogue-$variant-cf.json"
+            grep -q '"final_identity_verified":false' "$tmp/catalogue-$variant-cf.json"
+            grep -q '"projection_status":"IDENTITY_NOT_RECHECKED"' "$tmp/catalogue-$variant-cf.json"
             ;;
         wrong-final)
             grep -q '"final_identity_verified":false' "$tmp/catalogue-$variant-cf.json"
@@ -1194,7 +1212,7 @@ for protocol in 1 2 3 4 5; do
             grep -q '"consistent":true' "$report.proof"
             case "$kind" in
                 complete|journal) grep -q '"all_frames_stable":true' "$report.proof" ;;
-                changed|timeout) grep -q '"execution_completed":true' "$report.proof"; grep -q '"all_frames_stable":false' "$report.proof" ;;
+                changed|timeout) grep -q '"execution_completed":false' "$report"; grep -q '"execution_completed":false' "$report.proof"; grep -q '"all_frames_stable":false' "$report.proof" ;;
                 wrong-vin) grep -q '"execution_completed":false' "$report.proof" ;;
             esac
             catalogue_inventory_reject export-legacy-freeze-report "$@" --output "$report"

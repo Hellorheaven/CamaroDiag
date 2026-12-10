@@ -87,10 +87,14 @@ internal static class ObdJ1979VehicleInfoDiscovery
             pages.Add(page);
             types.AddRange(page.InfoTypes);
 
-            if (!page.HasNextPage)
-                return new Discovery(Array.AsReadOnly(pages.ToArray()),
+            if (!page.HasNextPage){
+                var result=new Discovery(Array.AsReadOnly(pages.ToArray()),
                     Array.AsReadOnly(types.ToArray()),
                     Array.AsReadOnly(exchanges.ToArray()));
+                token.ThrowIfCancellationRequested();
+                if(watch.Elapsed>=timeout)throw new TimeoutException("Mode 09 inventory expired.");
+                return result;
+            }
         }
 
         token.ThrowIfCancellationRequested();

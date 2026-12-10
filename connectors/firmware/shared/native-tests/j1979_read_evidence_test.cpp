@@ -36,8 +36,20 @@ int main(){
   assert(E::classify(V::ClassicCan,mid,2,canMonitor,10)==R::Positive);
   assert(E::classify(V::Legacy,mid,2,legacyMonitor,7)==R::Positive);
   assert(E::classify(V::Legacy,mid,2,canMonitor,10)==R::Invalid);
+  const uint8_t modernIptReq[]={9,8};
+  uint8_t modernIpt[59]={0x49,8,28};
+  assert(E::classifySelectedCan(modernIptReq,2,modernIpt,sizeof modernIpt)==R::Raw);
+  assert(E::classifySelectedCan(modernIptReq,2,modernIpt,sizeof modernIpt-1)==R::Invalid);
+  modernIpt[2]=27;
+  assert(E::classifySelectedCan(modernIptReq,2,modernIpt,sizeof modernIpt)==R::Invalid);
   const uint8_t protocolReq[]={9,0x10},protocolInfo[]={0x49,0x10,1,2};
   const uint8_t infoCycleReq[]={9,0x12},cycleInfo[]={0x49,0x12,1,9,0x56};
+  const uint8_t evapReq[]={9,0x14},evapDist[]={0x49,0x14,1,0,123},
+    evapReset[]={0x49,0x14,1,255,255},evapBadCount[]={0x49,0x14,2,0,123};
+  assert(E::classifySelectedCan(evapReq,2,evapDist,sizeof evapDist)==R::Raw);
+  assert(E::classifySelectedCan(evapReq,2,evapReset,sizeof evapReset)==R::Raw);
+  assert(E::classifySelectedCan(evapReq,2,evapBadCount,sizeof evapBadCount)==R::Invalid);
+  assert(E::classifySelectedCan(evapReq,2,evapDist,sizeof evapDist-1)==R::Invalid);
   const uint8_t gtrReq[]={9,0x11},gtrInfo[]={0x49,0x11,1,'G','T','R','_','0','0','1','.','0','0','2'};
   assert(E::classifySelectedCan(protocolReq,2,protocolInfo,sizeof protocolInfo)==R::Raw);
   assert(E::classifySelectedCan(infoCycleReq,2,cycleInfo,sizeof cycleInfo)==R::Raw);
@@ -127,7 +139,7 @@ int main(){
   assert(E::classify(V::ClassicCan,pmReq,2,pm,6)==R::Raw);
   const uint8_t scrHistoryReq[]={1,0x88};
   uint8_t scrHistory[16]={0x41,0x88};
-  std::memset(scrHistory+3,0xff,12);
+  scrHistory[3]=0xff; scrHistory[4]=0xff; // All historical reason bits are allowed.
   for(unsigned state=0;state<=255;++state){
     scrHistory[2]=static_cast<uint8_t>(state);
     const bool valid=state==0||(state>=0x80&&state<=0x8f);
@@ -135,6 +147,30 @@ int main(){
       (valid?R::Raw:R::Invalid));
   }
   scrHistory[2]=0x8f;
+  const auto setWord=[&](size_t offset,unsigned value){
+    scrHistory[offset]=static_cast<uint8_t>(value>>8);
+    scrHistory[offset+1]=static_cast<uint8_t>(value);
+  };
+  setWord(5,9999);setWord(7,9999);
+  for(size_t offset:{9u,11u,13u})setWord(offset,10000);
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Raw);
+  setWord(5,10000);
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Invalid);
+  setWord(5,9999);setWord(7,10000);
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Invalid);
+  setWord(7,9999);
+  for(size_t offset:{9u,11u,13u}){
+    setWord(offset,10001);
+    assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Invalid);
+    // Historical replay keeps the complete raw exchange without qualification.
+    assert(E::classify(V::ClassicCan,scrHistoryReq,2,scrHistory,15)==R::Raw);
+    setWord(offset,10000);
+  }
+  std::memset(scrHistory+5,0xff,10);
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Invalid);
+  assert(E::classify(V::ClassicCan,scrHistoryReq,2,scrHistory,15)==R::Raw);
+  std::memset(scrHistory+5,0,10);
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==R::Raw);
   assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,14)==R::Invalid);
   assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,16)==R::Invalid);
   scrHistory[2]=0x01;
@@ -284,6 +320,38 @@ int main(){
   assert(E::classify(V::ClassicCan,cvnReq,2,cvn,sizeof(cvn)-1)==R::Invalid);
   uint8_t excessiveCvn[3+65*4]={0x49,6,65};
   assert(E::classify(V::ClassicCan,cvnReq,2,excessiveCvn,sizeof(excessiveCvn))==R::Invalid);
+  // Selected CAN must accept every nonzero count byte and keep historical
+  // admission unchanged, including the previous 16/64 bounds.
+  static uint8_t fullCal[4096]={0x49,4,255};
+  static uint8_t fullCvn[1023]={0x49,6,255};
+  std::memset(fullCal+3,'A',255*16);
+  for(unsigned count=1;count<=255;++count){
+    fullCal[2]=static_cast<uint8_t>(count);
+    fullCvn[2]=static_cast<uint8_t>(count);
+    const size_t calLen=3+16*count,cvnLen=3+4*count;
+    assert(E::classifySelectedCan(calReq,2,fullCal,calLen)==R::Positive);
+    assert(E::classifySelectedCan(cvnReq,2,fullCvn,cvnLen)==R::Positive);
+    assert(E::classifySelectedCan(calReq,2,fullCal,calLen-1)==R::Invalid);
+    assert(E::classifySelectedCan(cvnReq,2,fullCvn,cvnLen-1)==R::Invalid);
+    assert(E::classify(V::ClassicCan,calReq,2,fullCal,calLen)==(count<=16?R::Positive:R::Invalid));
+    assert(E::classify(V::ClassicCan,cvnReq,2,fullCvn,cvnLen)==(count<=64?R::Positive:R::Invalid));
+  }
+  assert(E::classifySelectedCan(calReq,2,fullCal,4084)==R::Invalid);
+  assert(E::classifySelectedCan(calReq,2,fullCal,sizeof fullCal)==R::Invalid);
+  assert(E::classifySelectedCan(cvnReq,2,fullCal,4083)==R::Invalid);
+  std::memset(fullCal+3+254*16,' ',16);
+  assert(E::classifySelectedCan(calReq,2,fullCal,4083)==R::Invalid);
+  std::memset(fullCal+3+254*16,'A',16);
+  fullCal[4081]=0;
+  assert(E::classifySelectedCan(calReq,2,fullCal,4083)==R::Invalid);
+  fullCal[4081]='A';fullCal[4082]=0;
+  assert(E::classifySelectedCan(calReq,2,fullCal,4083)==R::Positive);
+  fullCal[2]=0;fullCvn[2]=0;
+  assert(E::classifySelectedCan(calReq,2,fullCal,3)==R::Invalid);
+  assert(E::classifySelectedCan(cvnReq,2,fullCvn,3)==R::Invalid);
+  const uint8_t infoPending[]={0x7f,9,0x78},infoRefused[]={0x7f,9,0x31};
+  assert(E::classifySelectedCan(calReq,2,infoPending,3)==R::Pending);
+  assert(E::classifySelectedCan(cvnReq,2,infoRefused,3)==R::Negative);
   uint8_t name[23]={0x49,10,1,'E','C','M',0,'-','E','N','G','I','N','E'};
   assert(E::classify(V::ClassicCan,nameReq,2,name,sizeof(name))==R::Positive);
   name[7]=':';

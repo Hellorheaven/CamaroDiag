@@ -143,6 +143,8 @@ internal sealed partial class BridgeDesktopForm
                     var all=await ObdJ1979Mode06Physical.CampaignAsync(link,settings,TimeSpan.FromSeconds(30),cancellation.Token);
                     cancellation.Token.ThrowIfCancellationRequested();
                     var encoded=ObdJ1979Mode06Physical.EncodeCampaign(all,settings,baud,selected.Adapter.DisplayName);
+                    driver.RequireLocalClose();
+                    cancellation.Token.ThrowIfCancellationRequested();
                     _=ObdJ1979Mode06PhysicalReview.ReviewCampaign(encoded);
                     return (bytes:encoded,testCount:all.Observations.Sum(x=>x.Tests.Count),mids:all.Inventory.SupportedMids);
                 }
@@ -154,6 +156,8 @@ internal sealed partial class BridgeDesktopForm
                     proof,settings,baud,selected.Adapter.DisplayName);
                 // Independent replay of EVERY support page and result is a
                 // prerequisite for presenting a saved acquisition.
+                driver.RequireLocalClose();
+                cancellation.Token.ThrowIfCancellationRequested();
                 _=ObdJ1979Mode06PhysicalReview.Review(raw);
                 return (bytes:raw,testCount:proof.Tests.Count,mids:proof.SupportedMids);
             },cancellation.Token);

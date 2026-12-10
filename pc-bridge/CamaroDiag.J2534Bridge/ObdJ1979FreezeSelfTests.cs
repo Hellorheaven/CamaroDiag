@@ -66,8 +66,35 @@ internal static class ObdJ1979FreezeSelfTests
         Assert(changed.Frames[0].Status=="CHANGED" && !changed.AllFramesStable &&
             !changed.Completed && changed.StopReason=="FREEZE_FRAME_INCOMPLETE",
             "trigger change prevents a falsely completed whole recipe");
+        foreach(var requestHex in new[]{"","02","020D","020D0000","0904","080200"})
+            foreach(var replyHex in new[]{"7F0278","7F0822","420D0050"})
+            {
+                var malformed=ObdJ1979FreezeCampaign.Classify(Convert.FromHexString(requestHex),
+                    new("RECEIVED",Convert.FromHexString(replyHex),5,true));
+                Assert(malformed.Status=="FAILED"&&malformed.Detail=="INVALID_FREEZE_REQUEST"&&malformed.Evidence is null,
+                    "malformed request cannot supply a correlated NRC");
+            }
         var wrong = ObdJ1979FreezeCampaign.Classify([2,13,1],new("RECEIVED",[0x42,13,0,80],5,true));
         Assert(wrong.Status=="FAILED" && wrong.Evidence is null,"wrong frame echo rejected");
+        foreach(var (pid,width) in new (byte,int)[]{(3,2),(0x14,2),(0x41,4),(0x4F,4),(0x66,5),(0x88,13),(0xC6,8)}){
+            byte[] request=[2,pid,0];
+            foreach(int size in new[]{width-1,width,width+1}){
+                byte[] response=[0x42,pid,0,..Enumerable.Repeat((byte)0xFF,size)];
+                var row=ObdJ1979FreezeCampaign.Classify(request,new("RECEIVED",response,5,true));
+                Assert(row.Status==(size==width?"RAW":"FAILED")&&
+                    row.Detail==(size==width?"STORED_RAW_VALUE":"INVALID_PID_DATA_WIDTH"),
+                    "standard frozen complex/status PID width must match the documented layout");
+                Assert(row.Evidence is null||!row.Evidence.ContainsKey("measurement"),
+                    "frozen context-dependent bytes must not acquire a live engineering value");
+                Assert(ObdJ1979FreezeCampaign.Classify(request,new("RECEIVED",response,5,true),
+                    historicalWidths:true).Status=="RAW","older structural freeze captures remain replayable");
+                byte[] otherRequest=[2,pid,1];response[2]=1;
+                Assert(ObdJ1979FreezeCampaign.Classify(otherRequest,new("RECEIVED",response,5,true)).Status=="RAW",
+                    "explicit OEM frame keeps raw bytes without adopting standard frame layout");
+            }
+        }
+        Assert(ObdJ1979FreezeCampaign.Classify([2,0xAD,0],new("RECEIVED",[0x42,0xAD,0,0xFF],5,true)).Status=="RAW",
+            "unknown standard-frame definition remains raw, not a decoded value");
         List<string> invalidRequests = [];
         var invalid = ObdJ1979FreezeCampaign.Execute(plan,req =>
         {
@@ -115,6 +142,25 @@ internal static class ObdJ1979FreezeSelfTests
                 late.Steps.Single().ResponseHex==Convert.ToHexString(VinReply()),
                 "VIN received at or after individual deadline retained as evidence only");
         }
+        long impossibleTick=100;
+        var impossible=ObdJ1979FreezeCampaign.Run(plan,(_,_)=>{
+            impossibleTick+=3600001L;
+            return VinReply();
+        },()=>{},monotonicMs:()=>impossibleTick);
+        Assert(!impossible.Completed&&impossible.StopReason=="CLOCK_REGRESSED"&&
+            impossible.Steps.Single().ResponseHex is null&&impossible.DurationMs is >=0 and <=3600000&&
+            impossible.Steps.Single().DurationMs<=impossible.DurationMs,
+            "impossible clock jump cannot create unbounded freeze evidence");
+        long beforeDispatch=100;
+        int forbiddenSends=0;
+        var rollback=ObdJ1979FreezeCampaign.Run(plan,(_,_)=>{
+            forbiddenSends++;return VinReply();
+        },()=>{},monotonicMs:()=>beforeDispatch,requestTimeout:_=>{
+            beforeDispatch=99;return 2500;
+        });
+        Assert(forbiddenSends==0&&rollback.StopReason=="CLOCK_REGRESSED"&&
+            !rollback.Steps.Single().TransmissionAttempted,
+            "clock rollback before dispatch never transmits");
         long timelyTick=100;
         var timely=ObdJ1979FreezeCampaign.Run(plan,(request,timeout)=>{
             timelyTick+=timeout-1;

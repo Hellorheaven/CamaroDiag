@@ -1,6 +1,7 @@
 #include "../j1979_can_read_session.h"
 #include <cassert>
 #include <cstring>
+#include <initializer_list>
 using S=cd::J1979CanReadSession;
 using State=S::State;
 
@@ -38,6 +39,31 @@ int main(){
   assert(session.feed(make(0x7e8,false,cf1,8),103,flow,sendFlow)==State::Waiting&&!sendFlow);
   assert(session.feed(make(0x7e8,false,cf2,8),104,flow,sendFlow)==State::Positive&&!sendFlow);
   assert(session.responseSize()==20&&!std::memcmp(session.response(),vin,20));
+
+  // Reassemble full count-byte Mode 09 records through the actual
+  // selected-session classifier, including ISO-TP sequence rollover.
+  for(uint8_t type:{uint8_t(4),uint8_t(6)}){
+    const size_t width=type==4?16u:4u,total=3+255*width;
+    static uint8_t payload[4083];
+    std::memset(payload,type==4?'A':0,total);
+    payload[0]=0x49;payload[1]=type;payload[2]=255;
+    S full(0x7e0,0x7e8,false);
+    const uint8_t request[]{9,type};
+    assert(full.begin(request,2,0,4000,tx));
+    uint8_t first[8]{uint8_t(0x10|(total>>8)),uint8_t(total)};
+    std::memcpy(first+2,payload,6);
+    assert(full.feed(make(0x7e8,false,first,8),1,flow,sendFlow)==State::Waiting&&sendFlow);
+    size_t offset=6;unsigned sn=1;uint32_t now=2;
+    while(offset<total){
+      uint8_t cf[8]{uint8_t(0x20|(sn&15))};
+      const size_t bytes=total-offset<7?total-offset:7;
+      std::memcpy(cf+1,payload+offset,bytes);
+      offset+=bytes;++sn;
+      const auto state=full.feed(make(0x7e8,false,cf,8),now++,flow,sendFlow);
+      assert(state==(offset==total?State::Positive:State::Waiting)&&!sendFlow);
+    }
+    assert(full.responseSize()==total&&std::memcmp(full.response(),payload,total)==0);
+  }
 
   S pending(0x18da10f1,0x18daf110,true);
   const uint8_t rpm[]={1,0x0c},nrc[]={3,0x7f,1,0x78,0,0,0,0};

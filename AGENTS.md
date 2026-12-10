@@ -1,6 +1,65 @@
 # Règles durables de développement — CamaroDiag
 
-## Décision propriétaire du 06/12/2026 — mise à jour ESP32 et ergonomie commune
+## Décision propriétaire du 10/12/2026 — clôture J1979 avec reliquats documentaires non bloquants
+
+- Les définitions effectivement introuvables après recherche (annexes B/E/G, PID AD/DB, InfoTypes non qualifiés et autres écarts documentaires identifiés) sont suivies dans #125, sur le modèle de #124 pour TID 02/03. Elles ne bloquent plus v2.1.1 ni FlexFuel. Cette décision prévaut sur les exigences historiques d'exhaustivité documentaire avant publication.
+- Ne pas déclarer une couverture normative exhaustive. Garder les fonctions non qualifiées hors exécution réelle ; les projections candidates et captures brutes restent explicitement distinctes d'un décodage normatif. Ne pas confondre report documentaire et anomalie de compilation, test ou sécurité : ces dernières restent bloquantes.
+- Étudier les logiciels tiers autorisés sur banc isolé selon le protocole de recette utilisateur, sans extension du simulateur avant FlexFuel ni essai de commande inconnue sur véhicule. Les observations tierces seules ne prouvent pas la conformité universelle.
+- Geler la PR #122 pour la campagne finale groupée Debug. Corriger uniquement les échecs reproductibles bloquants et revalider la révision exacte. Fusion/publication v2.1.1 seulement après succès ; FlexFuel #52 ensuite, puis finition simulateur. Aucune seconde PR.
+
+## Décision propriétaire du 10/12/2026 — arrêt des extensions de simulateur avant FlexFuel
+
+- Ordre impératif : clôture J1979 classique et release v2.1.1 (TID 02/03 non bloquants), puis FlexFuel #52 et release v2.1.2, puis reprise et finition du simulateur OBD, avant retour au reste du train #108. Ne pas développer d'autre interface de simulateur, de driver, de paquetage ou d'évolution secondaire avant ces deux releases.
+- Avant v2.1.1, conserver et stabiliser uniquement le minimum déjà développé permettant au propriétaire d'observer les requêtes Mode 08 sur banc isolé après la release (service propriétaire temporaire, ELM327 Wi-Fi/Bluetooth, profil diesel, journal exportable, refus explicites ; accès CDPT déjà présent à préserver sans extension). Les autres développements déjà écrits sont conservés sans prétention de qualification. Les défauts de compilation ou de sécurité du code présent sont corrigés ; aucune extension de couverture du simulateur ne devient un critère bloquant J1979.
+- #124 reste ouvert, recherche documentaire non bloquante ; les TID 02/03 non qualifiés restent indisponibles sur véhicule. Aucune commande réelle non qualifiée, aucune neutralisation antipollution. Pas de deuxième PR, pas de test par commit, une campagne groupée à la clôture de chaque protocole, puis fusion et publication autorisées sur preuve exacte selon les règles existantes.
+- Cette décision prévaut sur toutes les anciennes séquences concernant le simulateur et GMLAN. Elle ne supprime aucun critère de sûreté ni de validation J1979/FlexFuel.
+
+## Décision propriétaire du 10/12/2026 — TID 02/03 hors chemin critique
+
+- La qualification des TID 02 et 03 du Mode 08 ne bloque plus la clôture logicielle J1979 v2.1.1 ni les releases suivantes. Continuer tous les autres écarts J1979 et la campagne groupée exacte ; publier avec une limitation explicite si les TID restent non qualifiés. Ne pas déclarer leur implémentation complète ni supprimer leurs travaux existants.
+- Recherche transversale #124 à chaque lot, incluant sources publiques, annexe F applicable et observation d'interopérabilité sur banc isolé autorisé. Aucun second chantier de code/PR concurrent ; aucun contournement de protection, aucun essai de commande inconnue sur véhicule, aucune neutralisation antipollution. Un résultat sur simulateur n'établit pas à lui seul un contrat normatif ou une qualification OEM. Intégrer dès qualification, sans attendre la fin du train ; préserver consentement, absence de retry automatique, preuves et séparation logiciel/physique. Édition juillet 2026 toujours exclue.
+- Cette décision remplace uniquement les exigences antérieures rendant les TID 02/03 bloquants ; les autres gates, la publication par protocole, la sécurité et la PR unique restent inchangés.
+
+## Ordre canonique et publication par chantier — décision propriétaire du 09/12/2026
+
+- #108 est la feuille de route prioritaire : SAE J1979 classique → v2.1.1 ; FlexFuel → v2.1.2 ; GMLAN → v2.1.3 ; ensuite reliquats protocolaires PR95/117 avant les évolutions secondaires. Seules les dépendances indispensables et anomalies de sécurité bloquantes peuvent interrompre cet ordre. Les travaux Android #120/#121 non bloquants sont reportés.
+- À chaque clôture logicielle validée, fusionner dans main et publier la release complète suivante, contrôler les neuf assets et commencer le lot suivant. Autorisation propriétaire donnée pour ces jalons uniquement ; aucune release intermédiaire. Les validations physiques restent distinctes.
+- Travailler en lots de plusieurs modifications utiles, avec tests écrits pendant le développement et une campagne groupée à la fin du chantier. Aucun workflow sur commit ordinaire, aucune campagne de suivi artificielle. Les demandes de purge Actions sont une maintenance distincte.
+- Cette section prévaut sur les anciennes séquences et autorisations de publication incompatibles conservées plus bas.
+
+## Décisions propriétaire du 09/12/2026 — après 2.1.0
+
+- La PR #117 est fusionnée sur main au SHA 0916c922aa193a7f848eb0fa06de4b37946c749f ; la release v2.1.0 (versionCode 67) est publiée, workflow 48336289991 réussi. La seule PR active est #122 sur chore/unified-ci. Les anciennes mentions #117, V48/V49 et les autorisations de publication correspondantes sont historiques. Vérifier l'état réel du dépôt avant toute reprise.
+- Reprendre la clôture fonctionnelle J1979, y compris les TID Mode 08 02/03 : la dérogation provisoire du 08/12 valait pour la 2.1.0, pas pour la suite. Rendre les opérations fonctionnelles sur véhicules compatibles après établissement du contrat normatif, des préconditions et de la recette ; ne pas expérimenter sur véhicule ni inventer d'adressage, de paramètres ou de profil. TID 03 est une procédure après réparation, jamais une suppression durable de la protection antipollution. Garder les confirmations, l'absence de retry après TX et les preuves brutes. Édition juillet 2026 exclue. Voir docs/J1979_CLOSURE_2_1.md.
+- Corriger les reliquats Android prioritaires (#120/#121 et le bandeau de simulation sous la barre d'état), puis GMLAN avant finalisation J2534. Préserver les engagements hérités et l'appellation utilisateur CamaroDiag Connecteur. Une seule PR, deux branches maximum, tests regroupés à la clôture. Aucune nouvelle fusion, release ou modification Firebase implicite.
+
+## Décision propriétaire du 09/12/2026 — rationalisation GitHub Actions
+
+- Quatre workflows conservés : validation finale `pr-unit-tests.yml`, validation interne réutilisable `connectors-ci.yml`, publication `release-apk.yml` et politique PR/branches `delete-merged-pr-branches.yml`. Supprimer les anciennes validations ponctuelles, prépublications PR117, préflights et compilations isolées. Les contrôles encore utiles rejoignent les workflows conservés ; l'historique Git garde les anciennes recettes.
+- Aucun test de composant au fil des commits. Une seule campagne Debug à la clôture du chantier/protocole, suivie d'une publication unifiée uniquement sur demande explicite (workflow_dispatch main ou modification de `.github/release-request.txt` sur main). Ne pas republier automatiquement lors d'un merge ordinaire.
+- Tests backend hors réseau et sans déploiement ; conserver APK/EXE Debug de la PR exacte, vérifications GUI/CLI, régressions USB et cross-host. Nettoyer les artefacts Debug après Release réussie.
+- Consolidation appliquée après publication de la 2.1.0 (SHA b7b6554, run 48362539967). Le 09/12/2026, main est déclaré non protégé (aucun contexte obligatoire), et aucun ruleset n'a été retourné. Ne pas fusionner sans autorisation. La consolidation n'est pas encore une validation de clôture exécutée.
+- Nettoyage explicite de l'historique Actions dans le workflow de politique des branches, sans nouveau workflow ni compilation. Préserver les releases/tags, runs actifs ou récents, références de preuve documentées ou issues et runs qui possèdent encore des artefacts. Désactiver uniquement les 18 workflows retirés ; supprimer les anciens résultats par lots bornés respectant les limites GitHub. Demande `.github/actions-history-cleanup-request.txt`, à modifier uniquement sur demande de maintenance.
+
+## Décision propriétaire du 09/12/2026 — distribution minimale (dernière consigne)
+
+- Une Release unifiée comporte exactement neuf assets téléversés : un APK, deux EXE, trois DEB complets GUI + CLI (amd64, arm64, armhf), un BIN connecteur, son SHA-256 et le seul ZIP de première installation. Pas de ZIP portables ou de compilation. Les anciens clients Linux CLI peuvent sélectionner le paquet complet ; les anciens paquets CLI restent reconnus pour les téléchargements historiques. Aucun ZIP source téléversé. Les liens source générés par GitHub sont distincts et ne peuvent pas être supprimés par le workflow.
+- Nettoyage après publication réussie : anciens Debug, anciens prototypes et staging obsolète, jamais les preuves de test ni les assets publics. Préserver les campagnes plus récentes. La distribution minimale remplace la précédente règle de douze fichiers.
+
+## Décision propriétaire du 09/12/2026 — release unifiée et nettoyage
+
+- Une seule Release publique pour tous les modules : même révision Git, même version de distribution Android, Windows, Linux et CamaroDiag Connecteur. Le protocole USB historique reste identifié séparément pour compatibilité. Le firmware de banc conserve toutes ses interdictions d'utilisation sur véhicule.
+- Supprimer les artefacts Debug obsolètes et les paquets de staging uniquement après confirmation de la Release complète. Conserver les journaux, les preuves de validation, les artefacts de campagnes démarrées après la Release et les fichiers publics de celle-ci. Ne jamais nettoyer après un build ou une publication échoués.
+- Le propriétaire a supprimé les anciens tags et Releases et autorisé la reconstruction intégrale 2.1.0. Maintenir le numéro public 2.1.0 et augmenter le versionCode Android à 68 pour permettre le remplacement de la première 2.1.0. Aucun autre lancement de publication séparée du connecteur. La demande dédiée sur PR #122 autorise la publication exacte après contrôles de compilation, pas la fusion de développements non validés.
+- L'état J1979 TID 02/03 reste incomplet ; ne pas prétendre qu'une compilation de Release constitue une clôture fonctionnelle ou une qualification physique.
+
+## Décision propriétaire du 09/12/2026 — distribution et appellation publique
+
+- Releases applicatives : uniquement les APK signés et installateurs Windows .exe et Linux .deb nécessaires. Les preuves de signature et SHA-256 APK restent internes à la CI ; garder les vérifications cryptographiques. Les archives source ZIP/TAR.GZ automatiques de GitHub ne sont pas des assets téléversés. Aucun journal, rapport de compilation, fichier de signature texte ou archive Debug en asset public.
+- Les ponts Linux font partie de la Release, pas uniquement des artefacts Debug : CLI et interface graphique (incluant le CLI), amd64, arm64, armhf ; numéro de paquet égal à celui de la Release. La recette Debian 13 est disponible ; qualifier les versions Debian, Ubuntu et Raspberry Pi OS visées sans supposer la compatibilité ABI. Ne pas publier les paquets Debug sous le nom Release.
+- Firmware : limiter les fichiers publics aux binaires installables nécessaires et aux empreintes SHA-256 nécessaires à leur vérification. Le téléchargement et le contrôle doivent rester automatiques. Nom affiché en français : CamaroDiag Connecteur ; en anglais : CamaroDiag Connector. Aucune référence au microcontrôleur dans les libellés, aides, messages publics, notes ou nouveaux noms d'assets. Préserver les identifiants techniques nécessaires aux builds et la compatibilité des anciens téléchargements lors de la migration des noms. Ne pas republier une version sans autorisation.
+
+## Décision propriétaire du 06/12/2026 — mise à jour du CamaroDiag Connecteur et ergonomie commune
 
 - La mise à jour ordinaire du connecteur doit présenter un seul bouton : téléchargement automatique du binaire officiel GitHub, récupération et contrôle SHA-256, déploiement USB-C puis contrôle de la mémoire écrite. Aucun choix manuel de fichiers ni variante ASCII dans ce parcours graphique sur Android, Windows ou Linux. Garder les confirmations d'isolation, la compatibilité matérielle, l'exclusion des opérations de diagnostic concurrentes et le premier flash propriétaire distinct. Les commandes de maintenance explicites restent compatibles ; proposer également `--official` sur les deux ponts.
 - Utiliser le thème de la page Mise à jour dans tous les logiciels, notamment les surfaces de cartes, couleurs, boutons et champs. Corriger les titres et actions qui se réduisent à des colonnes de quelques lettres en portrait. Vérifier la lisibilité et préserver les fonctions et leurs prérequis, sans confondre connexion OBD et droits de compte.

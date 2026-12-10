@@ -138,8 +138,11 @@ CampaignReview parse_campaign(std::string_view input){
     const auto& schema=root.at("schema").string();
     const bool v2=schema=="camarodiag-j1979-mode09-campaign-can-v2";
     const bool v3=schema=="camarodiag-j1979-mode09-campaign-can-v3";
-    require((v2||v3||schema=="camarodiag-j1979-mode09-campaign-can-v1")&&
-        root.at("result").string()==(v3?"PARTIAL_INFO_TYPES":"OBSERVED_IMPLEMENTED_INFO_TYPES"),"Mode 09 campaign schema");
+    const bool v4=schema=="camarodiag-j1979-mode09-campaign-can-v4";
+    const auto& status=root.at("result").string();
+    const bool partial=v3||(v4&&status=="PARTIAL_INFO_TYPES");
+    require((v2||v3||v4||schema=="camarodiag-j1979-mode09-campaign-can-v1")&&
+        status==(partial?"PARTIAL_INFO_TYPES":"OBSERVED_IMPLEMENTED_INFO_TYPES"),"Mode 09 campaign schema");
     auto support=root.object();
     for(auto key:{"observed_count","observations","unimplemented_info_types"})support.erase(key);
     support["schema"]=text("camarodiag-j1979-mode09-availability-can-v1");
@@ -151,12 +154,13 @@ CampaignReview parse_campaign(std::string_view input){
     const auto& rows=root.at("observations").array();
     const auto& unimplemented=root.at("unimplemented_info_types").array();
     require(!v2||std::any_of(inventory.supported.begin(),inventory.supported.end(),
-        [](auto type){return implemented_read_type(type)&&!implemented_data_type(type);}),"v2 campaign requires additional advertised types");
-    require(rows.size()<=((v2||v3)?11u:8u),"Mode 09 campaign count invalid");
+        [](auto type){return implemented_campaign_type(type)&&!implemented_data_type(type);}),"v2 campaign requires additional advertised types");
+    require(!v4||std::find(inventory.supported.begin(),inventory.supported.end(),0x14)!=inventory.supported.end(),"v4 campaign requires EVAP distance support");
+    require(rows.size()<=(v4?12u:(v2||v3)?11u:8u),"Mode 09 campaign count invalid");
     std::size_t index=0,unknown=0;
     for(auto type:inventory.supported){
         if(type%32==0)continue;
-        if(!((v2||v3)?implemented_read_type(type):implemented_data_type(type))){
+        if(!(v4?implemented_read_type(type):(v2||v3)?implemented_campaign_type(type):implemented_data_type(type))){
             require(unknown<unimplemented.size()&&unimplemented[unknown++].unsigned_integer()==type,
                 "Missing or reordered unimplemented Mode 09 type");
             continue;
@@ -167,9 +171,9 @@ CampaignReview parse_campaign(std::string_view input){
         const auto& tx=row.at("request_hex").string();
         const auto& rx=row.at("response_hex").string();
         DataRecord record{};
-        const bool refused=v3&&decode_refusal(tx,rx,record);
+        const bool refused=partial&&decode_refusal(tx,rx,record);
         require(row.at("info_type").unsigned_integer()==type&&
-            (refused||(v3?decode_live_data(tx,rx,record):decode_data(tx,rx,record)))&&
+            (refused||((v3||v4)?decode_live_data(tx,rx,record):decode_data(tx,rx,record)))&&
             record.info_type==type&&record.request_hex==tx&&record.response_hex==rx,
             "Mode 09 campaign raw response or order invalid");
         const auto& values=row.at("values").array();
@@ -180,7 +184,7 @@ CampaignReview parse_campaign(std::string_view input){
         else result.data.push_back(std::move(record));
     }
     require(index==rows.size()&&unknown==unimplemented.size(),"Extra Mode 09 campaign type");
-    require(v3==!result.refused.empty()&&root.at("observed_count").unsigned_integer()==result.data.size(),
+    require(partial==!result.refused.empty()&&root.at("observed_count").unsigned_integer()==result.data.size(),
         "Mode 09 campaign observation count or refusal schema");
     return result;
 }

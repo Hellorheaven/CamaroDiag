@@ -99,8 +99,20 @@ internal static class ObdJ1979LiveRecorder
         clock??=()=>watch.ElapsedMilliseconds;
         delay??=Thread.Sleep;
         long started=clock();
-        long Elapsed()=>Math.Max(0,clock()-started);
-        long Remaining()=>plan.BudgetMs-Elapsed();
+        long previousTick=started,lastElapsed=0;
+        bool clockRegressed=false;
+        long Elapsed(){
+            long tick=clock(),duration=unchecked(tick-started);
+            if(clockRegressed||tick<previousTick||duration<0||duration>3600000){
+                clockRegressed=true;return lastElapsed;
+            }
+            previousTick=tick;lastElapsed=duration;return duration;
+        }
+        long Remaining(){
+            long spent=Elapsed();
+            return clockRegressed?0:Math.Max(0,plan.BudgetMs-spent);
+        }
+        string BudgetReason()=>clockRegressed?"CLOCK_REGRESSED":"BUDGET_EXHAUSTED";
         var admission=new List<Observation>();
         var observations=new List<Observation>();
         var stats=plan.Pids.ToDictionary(x=>x,x=>new Accumulator(x));
@@ -123,7 +135,7 @@ internal static class ObdJ1979LiveRecorder
         bool Active(){
             if(stop is not null)return false;
             requireActive();
-            if(Remaining()<=0){stop="BUDGET_EXHAUSTED";return false;}
+            if(Remaining()<=0){stop=BudgetReason();return false;}
             return true;
         }
         Observation? Query(byte[] request,string phase,int? cycle=null,byte? pid=null){
@@ -140,7 +152,14 @@ internal static class ObdJ1979LiveRecorder
             try{
                 var limit=requestTimeout?.Invoke(request)??2500;
                 if(limit is <100 or >30000)throw new ArgumentException("Invalid logical request deadline.");
-                raw=exchange(request,(int)Math.Min(limit,Math.Max(1,Remaining())));
+                requireActive();
+                long sentAt=Elapsed();
+                long allowance=plan.BudgetMs-sentAt;
+                if(clockRegressed||allowance<100){
+                    stop=detail=BudgetReason();
+                }else{
+                int timeout=(int)Math.Min(limit,allowance);
+                raw=exchange(request,timeout);
                 if(raw is null||raw.Length==0){
                     raw=null;
                     throw new InvalidDataException("Invalid live payload size.");
@@ -152,7 +171,15 @@ internal static class ObdJ1979LiveRecorder
                 rawBytes+=raw.Length;
                 if(rawBytes>16L*1024*1024){raw=null;throw new InvalidDataException("Live payload evidence budget exceeded.");}
                 requireActive();
-                if(Remaining()<=0){stop="BUDGET_EXHAUSTED";detail="LATE_RESPONSE";}
+                long receivedAt=Elapsed();
+                if(clockRegressed){stop=detail="CLOCK_REGRESSED";raw=null;}
+                else if(receivedAt>=plan.BudgetMs||receivedAt-sentAt>=timeout){
+                    stop=receivedAt>=plan.BudgetMs?"BUDGET_EXHAUSTED":"EXCHANGE_DEADLINE_EXCEEDED";
+                    detail="LATE_RESPONSE";
+                }
+                else if(raw.Length==3&&raw[0]==0x7f&&raw[1]==request[0]&&raw[2]==0x78){
+                    stop=detail="PENDING_WITHOUT_FINAL_RESPONSE";
+                }
                 else if(plan.RawOnly&&phase=="SAMPLE"){
                     if(raw.Length<3||legacy&&raw.Length>7)throw new InvalidDataException("Invalid raw response envelope.");
                     if(raw.Length==3&&raw[0]==0x7f&&raw[1]==1&&raw[2] is not (0 or 0x78)){
@@ -200,13 +227,18 @@ internal static class ObdJ1979LiveRecorder
                         }
                     }
                 }
+                }
             }catch(OperationCanceledException){stop=detail="CANCELLED";status="NOT_TESTED";evidence=null;value=null;multi=null;}
-            catch(TimeoutException){status="TIMEOUT";detail="TIMEOUT";if(Remaining()<=0)stop="BUDGET_EXHAUSTED";}
+            catch(TimeoutException){status="TIMEOUT";detail="TIMEOUT";if(Remaining()<=0)stop=BudgetReason();}
             catch(InvalidDataException){status="FAILED";stop=detail="INVALID_APPLICATION_RESPONSE";evidence=null;value=null;multi=null;}
             catch(Exception e) when(e is IOException or ArgumentException or InvalidOperationException){
                 status="FAILED";stop="TRANSPORT_OR_CONTEXT_ERROR";detail=e.GetType().Name;evidence=null;value=null;multi=null;
             }
             var elapsed=Elapsed();
+            if(clockRegressed){
+                stop=detail="CLOCK_REGRESSED";status="FAILED";raw=null;
+                evidence=null;value=null;multi=null;
+            }
             var row=new Observation(phase,cycle,pid,Convert.ToHexString(request),
                 raw is null?null:Convert.ToHexString(raw),begun,elapsed,elapsed-begun,status,detail,value,evidence,multi);
             if(phase=="SAMPLE"){
@@ -254,7 +286,11 @@ internal static class ObdJ1979LiveRecorder
             while(Active()){
                 long left=target-Elapsed();
                 if(left<=0)return true;
-                delay((int)Math.Min(200,Math.Min(left,Remaining())));
+                long before=Elapsed();
+                long remaining=Remaining();
+                if(remaining<=0){stop=BudgetReason();return false;}
+                delay((int)Math.Min(200,Math.Min(left,remaining)));
+                if(Elapsed()<=before){stop=clockRegressed?"CLOCK_REGRESSED":"CLOCK_STALLED";return false;}
             }
             return false;
         }
@@ -301,9 +337,11 @@ internal static class ObdJ1979LiveRecorder
         catch(Exception e) when(e is IOException or InvalidDataException or ArgumentException or InvalidOperationException){
             stop="CONTEXT_OR_SINK_ERROR";
         }
+        long total=Elapsed();
+        if(clockRegressed&&stop is null)stop="CLOCK_REGRESSED";
         return new(plan.ExpectedVin,vin,plan.Pids,advertised.ToArray(),pages.ToArray(),inventoryComplete,
             plan.Cycles,completedCycles,plan.IntervalMs,plan.BudgetMs,admission.ToArray(),observations.ToArray(),
-            plan.Pids.Select(pid=>stats[pid].Report()).ToArray(),stop is null&&completedCycles==plan.Cycles,stop,Elapsed()){
+            plan.Pids.Select(pid=>stats[pid].Report()).ToArray(),stop is null&&completedCycles==plan.Cycles,stop,total){
                 RawOnly=plan.RawOnly,
                 TrimLayout=needsTrim?layout??BuildLayout():null,
                 ScalingConfiguration=requiredConfigs.Length==0?null:(scaling??BuildScaling()).Configurations,

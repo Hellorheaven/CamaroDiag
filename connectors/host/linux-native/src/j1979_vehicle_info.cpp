@@ -8,10 +8,12 @@
 #include <utility>
 #include <charconv>
 
-static constexpr std::array<const char *,9> spark={
+static constexpr std::array<const char *,13> spark={
     "catalyst-bank-1","catalyst-bank-2","oxygen-sensor-bank-1",
     "oxygen-sensor-bank-2","egr-vvt","secondary-air","evap",
-    "secondary-oxygen-bank-1","secondary-oxygen-bank-2"
+    "secondary-oxygen-bank-1","secondary-oxygen-bank-2",
+    "afr-imbalance-bank-1","afr-imbalance-bank-2",
+    "particulate-filter-bank-1","particulate-filter-bank-2"
 };
 static constexpr std::array<const char *,8> diesel={
     "nmhc-catalyst","nox-scr","nox-adsorber","particulate-filter",
@@ -46,6 +48,12 @@ bool j1979_vehicle_info_decode(uint8_t kind,const uint8_t *reply,
             if (m->ratio_valid) m->ratio=(double)m->numerator/m->denominator;
         }
         return true;
+    }
+    if(kind==0x14){
+        const unsigned distance=be16(reply+3);
+        const std::string value=distance==65535?"MAX_OR_RESET":std::to_string(distance)+" km";
+        std::copy(value.begin(),value.end(),out->text);
+        out->info_type=kind;out->printable_text=true;return true;
     }
     if(kind==0x10||kind==0x12){
         const unsigned value=kind==0x10?reply[3]:be16(reply+3);
@@ -97,6 +105,7 @@ std::optional<std::vector<std::string>> basic_vehicle_info(
     if(response.size()<3||response.size()>4095||response[0]!=0x49||response[1]!=kind)return {};
     const unsigned count=response[2];
     if(!count)return {};
+    if(scope==IdentificationScope::selected&&!identity_fields_nonblank(kind,response))return {};
     const auto raw=response.subspan(3);
     std::vector<std::string> result;
     switch(kind){

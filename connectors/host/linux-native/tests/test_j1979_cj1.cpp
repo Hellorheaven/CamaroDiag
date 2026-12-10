@@ -177,6 +177,19 @@ void migrated_report_cases(){
     assert(attempted==steps.size());
     assert(report.at("service_observations").array()[4].at("negative").unsigned_integer()==1);
     assert(report.at("extended_vehicle_info").array().empty());
+    Data long_cal(4083,'A');long_cal[0]=0x49;long_cal[1]=4;long_cal[2]=255;
+    Data long_cvn(1023,0);long_cvn[0]=0x49;long_cvn[1]=6;long_cvn[2]=255;
+    const auto full_capture=[&](const Data& cal){
+        return sample({0x41,0,0,0,0,0},{},{},{},
+            {{{9,0},{0x49,0,0x14,0,0,0}},{{9,4},cal},{{9,6},long_cvn}},231,0);
+    };
+    assert(cd::cj1::inspect(full_capture(long_cal)).integrity_verified);
+    auto malformed_cal=long_cal;malformed_cal.pop_back();
+    assert(!cd::cj1::inspect(full_capture(malformed_cal)).integrity_verified);
+    malformed_cal=long_cal;std::fill(malformed_cal.end()-16,malformed_cal.end(),' ');
+    assert(!cd::cj1::inspect(full_capture(malformed_cal)).integrity_verified);
+    malformed_cal=long_cal;malformed_cal[4081]=0;
+    assert(!cd::cj1::inspect(full_capture(malformed_cal)).integrity_verified);
 
     for(const auto& payload:{Data{0x41,1,0x82,0x11,0x21,0x05},Data{0x41,1,0,8,0x40,0x40}}){
         const auto ready=exported(sample({0x41,0,0x80,0,0,0},{{{1,1},payload}}));

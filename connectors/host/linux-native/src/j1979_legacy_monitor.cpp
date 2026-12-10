@@ -12,6 +12,17 @@ constexpr std::array<Definition,10> definitions{{
     {"cycle-minimum-voltage","V",.005},{"cycle-maximum-voltage","V",.005},
     {"transition-interval","s",.04},{"sensor-period","s",.04}
 }};
+// Manufacturer meaning remains unknown, even when Annex C fixes units.
+std::optional<Definition> definition(unsigned tid){
+    if(tid>=1&&tid<=definitions.size())return definitions[tid-1];
+    if(tid>=0x21&&tid<=0x2f)return Definition{"manufacturer-test","s",.004};
+    if(tid>=0x30&&tid<=0x3f)return Definition{"manufacturer-test","s",.04};
+    if(tid>=0x41&&tid<=0x4f)return Definition{"manufacturer-test","V",.005};
+    if(tid>=0x50&&tid<=0x5f)return Definition{"manufacturer-test","V",.05};
+    if(tid>=0x61&&tid<=0x6f)return Definition{"manufacturer-test","Hz",.1};
+    if(tid>=0x70&&tid<=0x7f)return Definition{"manufacturer-test","counts",1.0};
+    return {};
+}
 unsigned be16(Bytes b,size_t p){return (unsigned(b[p])<<8)|b[p+1];}
 void optional(std::ostream& out,const std::optional<unsigned>& value){
     if(value)out<<*value;else out<<"null";
@@ -26,8 +37,8 @@ std::optional<MonitorValue> decode_monitor(Bytes q,Bytes r){
         m.sensor_mask=q[2];m.value=r[3];
         m.encoded.assign(r.begin()+3,r.end());
         if(m.test_id>4){m.minimum=r[4];m.maximum=r[5];}
-        if(m.test_id<=definitions.size()){
-            const auto& d=definitions[m.test_id-1];
+        if(const auto defined=definition(m.test_id)){
+            const auto& d=*defined;
             const std::string_view relation=!m.minimum?"NOT_APPLICABLE":*m.minimum>*m.maximum?"INVERTED_LIMITS":
                 m.value<*m.minimum?"BELOW":m.value>*m.maximum?"ABOVE":"WITHIN";
             m.scaled=MonitorValue::Scale{d.name,d.unit,d.factor,relation};

@@ -164,9 +164,10 @@ data class ObdCanMode06Report(
     val supportComplete: Boolean,
     val pages: List<ObdCanMode06Page>,
     val reads: List<ObdCanMode06Read>,
-    val summary: String?
+    val summary: String?,
+    val campaignDeadlineExpired: Boolean = false
 ) {
-    val complete: Boolean get() = supportComplete && reads.all { it.complete }
+    val complete: Boolean get() = !campaignDeadlineExpired && supportComplete && reads.all { it.complete }
     val unqueriedMids: Set<Int> get() = reads.filterNot { it.queried }.map { it.mid }.toSet()
 }
 
@@ -1471,6 +1472,16 @@ class Obd2FeatureEngine(
         require(budgetMs > 0)
         val deadline = J1979ScanDeadline(budgetMs,monotonicMs)
         var retriesRemaining = 4
+        suspend fun finalizeReport(report: ObdCanMode06Report): ObdCanMode06Report {
+            currentCoroutineContext().ensureActive()
+            if (deadline.checkComplete()) return report
+            // Preserve correctly admitted observations and individual page
+            // completeness. The aggregate campaign is not complete.
+            val summary = report.summary?.let {
+                if (it.endsWith("PARTIAL")) it else "$it\nPARTIAL"
+            }
+            return report.copy(summary = summary, campaignDeadlineExpired = true)
+        }
         suspend fun request(mid: Int): TimedMonitorReply? {
             val command = "06%02X".format(Locale.ROOT, mid)
             suspend fun exchange(): TimedMonitorReply? {
@@ -1493,7 +1504,7 @@ class Obd2FeatureEngine(
         val first = request(0) ?: return@run null
         if (physicalResponder == null &&
             (physicalElmHeaders || ObdNumberedIdentityFrames.hasPhysicalHeaders(first.raw))) {
-            return@run readAddressedMonitorEvidence(first, ::request)
+            return@run finalizeReport(readAddressedMonitorEvidence(first, ::request))
         }
         val supported = linkedSetOf<Int>()
         val pages = mutableListOf<ObdCanMode06Page>()
@@ -1529,7 +1540,7 @@ class Obd2FeatureEngine(
         val scope = physicalResponder?.let { setOf(it) }.orEmpty()
         val byResponder = if (physicalResponder != null && discovered)
             mapOf(physicalResponder to supported.toSet()) else emptyMap()
-        if (!discovered) return@run ObdCanMode06Report(emptySet(),emptyMap(),false,pages,emptyList(),null)
+        if (!discovered) return@run finalizeReport(ObdCanMode06Report(emptySet(),emptyMap(),false,pages,emptyList(),null))
         val result = mutableListOf<String>()
         val mids = supported.toList()
         var budgetExhausted = false
@@ -1558,8 +1569,8 @@ class Obd2FeatureEngine(
         if (result.isEmpty()) result += "DISCOVERED_MIDS=0"
         if (!supportComplete || reads.any { !it.complete }) result += "PARTIAL"
         currentCoroutineContext().ensureActive()
-        ObdCanMode06Report(supported.toSet(),byResponder,supportComplete,pages.toList(),
-            reads.toList(),result.joinToString("\n"))
+        finalizeReport(ObdCanMode06Report(supported.toSet(),byResponder,supportComplete,pages.toList(),
+            reads.toList(),result.joinToString("\n")))
     }
 
     private data class TimedMonitorReply(val raw: String,val admitted: Boolean,

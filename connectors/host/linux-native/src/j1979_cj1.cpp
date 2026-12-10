@@ -39,7 +39,13 @@ std::string hex(Bytes b){
 bool vin_valid(std::string_view s){return cd_j1979_native_vin(s.data(),s.size());}
 unsigned positive(Bytes q,Bytes r){
     using E=cd::J1979ReadEvidence;
-    const auto result=E::classify(E::Variant::ClassicCan,q.data(),q.size(),r.data(),r.size());
+    // Older short records retain their historical interpretation. Newly
+    // supported count ranges require the stricter selected CAN validator.
+    const bool extended_count=q.size()==2&&q[0]==9&&r.size()>=3&&
+        ((q[1]==4&&r[2]>16)||(q[1]==6&&r[2]>64));
+    const auto result=extended_count?
+        E::classifySelectedCan(q.data(),q.size(),r.data(),r.size()):
+        E::classify(E::Variant::ClassicCan,q.data(),q.size(),r.data(),r.size());
     return result==E::Result::Positive?1u:result==E::Result::Raw?2u:0u;
 }
 Step step(Bytes b,unsigned seq){

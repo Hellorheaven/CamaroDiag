@@ -58,6 +58,40 @@ internal static class ObdJ1979LiveRecorderSelfTests
         },plan with{BudgetMs=100},()=>{},clock:()=>now,delay:ms=>now+=ms);
         Check(late.StopReason=="BUDGET_EXHAUSTED"&&late.Observations.Single().Detail=="LATE_RESPONSE"&&
             late.Observations.Single().Measurement is null,"late response retained raw only");
+        now=100;sent.Clear();
+        var localLate=ObdJ1979LiveRecorder.Run((req,timeout)=>{
+            sent.Add(Convert.ToHexString(req));
+            if(req.SequenceEqual(new byte[]{1,5}))now+=timeout;
+            return Normal(req);
+        },plan,()=>{},clock:()=>now,delay:ms=>now+=ms,requestTimeout:_=>200);
+        Check(localLate.StopReason=="EXCHANGE_DEADLINE_EXCEEDED"&&
+            localLate.Observations.Single().Measurement is null&&
+            localLate.Observations.Single().ResponseHex=="41055A"&&
+            sent.SequenceEqual(new[]{"0902","0100","0105"}),"individual request deadline");
+        now=100;sent.Clear();
+        var pending=ObdJ1979LiveRecorder.Run((req,_)=>{
+            sent.Add(Convert.ToHexString(req));
+            return req.SequenceEqual(new byte[]{1,5})?[0x7f,1,0x78]:Normal(req);
+        },plan,()=>{},clock:()=>now,delay:ms=>now+=ms);
+        Check(pending.StopReason=="PENDING_WITHOUT_FINAL_RESPONSE"&&
+            pending.Observations.Single().Status=="NOT_TESTED"&&
+            sent.SequenceEqual(new[]{"0902","0100","0105"}),"pending reply stops before another request");
+        now=100;
+        var regressed=ObdJ1979LiveRecorder.Run((req,_)=>{
+            if(req.SequenceEqual(new byte[]{1,5}))now=99;
+            return Normal(req);
+        },plan,()=>{},clock:()=>now,delay:ms=>now+=ms);
+        Check(regressed.StopReason=="CLOCK_REGRESSED"&&
+            regressed.Observations.Single().ResponseHex is null&&
+            regressed.Observations.Single().Measurement is null,"regressed clock invalidates response");
+        now=100;int forbidden=0;bool current=true;
+        var revoked=ObdJ1979LiveRecorder.Run((req,_)=>{
+            forbidden++;return Normal(req);
+        },plan,()=>{if(!current)throw new InvalidOperationException();},clock:()=>now,
+            requestTimeout:_=>{current=false;return 2500;});
+        Check(forbidden==0&&revoked.StopReason=="TRANSPORT_OR_CONTEXT_ERROR","guard rechecked before dispatch");
+        var stalled=ObdJ1979LiveRecorder.Run((req,_)=>Normal(req),plan,()=>{},clock:()=>100,delay:_=>{});
+        Check(stalled.StopReason=="CLOCK_STALLED"&&stalled.CompletedCycles==1,"stalled clock does not loop forever");
         now=0;
         var interrupted=ObdJ1979LiveRecorder.Run((req,_)=>{
             if(req.SequenceEqual(new byte[]{1,12}))throw new OperationCanceledException();return Normal(req);
@@ -145,9 +179,9 @@ internal static class ObdJ1979LiveRecorderSelfTests
             new("0140","414010030000","PASSED"),new("014F","414F0400404D","RAW")]);
         foreach(var (encoded,expected) in new[]{("0000",0d),("7FFF",63.998046875d),
             ("8000",-64d),("9C40",-49.875d),("FFFF",-0.001953125d)}){
-            var current=customCurrent.Decode([1,0x34],Convert.FromHexString("41347D00"+encoded))!.Signals[1];
-            Check(current.Number is double number&&Math.Abs(number-expected)<1e-9&&
-                current.ScaleSource=="ECU_CONFIGURATION","Custom current uses signed binary encoding");
+            var decodedCurrent=customCurrent.Decode([1,0x34],Convert.FromHexString("41347D00"+encoded))!.Signals[1];
+            Check(decodedCurrent.Number is double number&&Math.Abs(number-expected)<1e-9&&
+                decodedCurrent.ScaleSource=="ECU_CONFIGURATION","Custom decodedCurrent uses signed binary encoding");
         }
         now=0;reads=0;sent.Clear();
         var trim=ObdJ1979LiveRecorder.Run((req,_)=>{

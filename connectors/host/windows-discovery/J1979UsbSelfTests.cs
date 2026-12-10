@@ -156,6 +156,18 @@ internal static class J1979UsbSelfTests
         Require(cal.Identification?.Values.SequenceEqual(new[]{"CAL1"})==true);
         var cvn=new J1979CampaignSemantics.Step(11,1,1,[9,6],Convert.FromHexString("49060201020304FFFFFFFF"));
         Require(cvn.Identification?.Values.SequenceEqual(new[]{"01020304","FFFFFFFF"})==true);
+        byte[] fullCal=[0x49,4,255,..Enumerable.Repeat((byte)'A',255*16)];
+        byte[] fullCvn=[0x49,6,255,..new byte[255*4]];
+        Require(new J1979CampaignSemantics.Step(11,1,1,[9,4],fullCal).Identification?.Values.Count==255);
+        Require(new J1979CampaignSemantics.Step(11,1,1,[9,6],fullCvn).Identification?.Values.Count==255);
+        byte[] blankLast=fullCal.ToArray();Array.Fill(blankLast,(byte)' ',blankLast.Length-16,16);
+        byte[] embeddedZero=fullCal.ToArray();embeddedZero[^2]=0;
+        foreach(byte[] malformedCal in new[]{fullCal[..^1],fullCal.Concat(new byte[]{0}).ToArray(),blankLast,embeddedZero}){
+            bool rejected=false;
+            try{_ = new J1979CampaignSemantics.Step(11,1,1,[9,4],malformedCal);}
+            catch(IOException){rejected=true;}
+            Require(rejected);
+        }
         Require(new J1979CampaignSemantics.Step(12,1,1,[9,4],
             Convert.FromHexString("49040143004131000000000000000000000000")).Identification is null);
         var ready=new J1979CampaignSemantics.Step(13,1,1,[1,1],Convert.FromHexString("410182112105")).MonitorReadiness!;

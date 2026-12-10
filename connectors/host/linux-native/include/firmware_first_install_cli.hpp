@@ -27,7 +27,7 @@ inline std::vector<first::IntegrityImage> load(const std::filesystem::path& dire
 inline std::uint32_t image_capacity(const std::vector<first::IntegrityImage>& images){
     fi::host::require(images.size()==4&&images[0].segment.data.size()>=24,"Missing bootloader header");
     const auto code=images[0].segment.data[3]>>4;
-    fi::host::require(code>=2&&code<=4,"Unsupported ESP32-S3 flash image size");
+    fi::host::require(code>=2&&code<=4,"Unsupported CamaroDiag Connector flash image size");
     return 1u<<(20+code);
 }
 inline bool valid_args(int argc,char** argv){
@@ -49,7 +49,7 @@ inline int run(int argc,char** argv){
         fi::host::require(native_esp_usb(argv[2]),"Native Espressif USB required");
         const auto current=[&]{return owner.current();};
         const auto confirm=[&]{
-            std::cout<<"Blank ESP32-S3, disconnected from vehicle, USB-C only. Type INSTALL to continue: "<<std::flush;
+            std::cout<<"Blank CamaroDiag Connector, disconnected from vehicle, USB-C only. Type INSTALL to continue: "<<std::flush;
             std::string answer;return static_cast<bool>(std::getline(std::cin,answer))&&answer=="INSTALL"&&owner.check();
         };
         Serial link(argv[2],current);

@@ -15,19 +15,22 @@ Usage:
   CamaroDiag.J2534Bridge.exe --inspect-connector-package FILE.cdu|FILE.cdfi
     Local inspection only; no flash authorization.
   CamaroDiag.J2534Bridge.exe --first-install-connector-firmware COM5 COMPONENT_DIRECTORY --isolated
-    Owner first flash: ESP32-S3 ROM, four binaries and .sha256 files, actual MD5 flash readback.
+    Owner first flash: CamaroDiag Connector ROM, four binaries and .sha256 files, actual MD5 flash readback.
   CamaroDiag.J2534Bridge.exe --update-connector-firmware COM5 --official --isolated
     Automatically downloads the official binary and checks SHA-256 before flashing.
   CamaroDiag.J2534Bridge.exe --update-connector-firmware COM5 firmware.bin firmware.bin.sha256 --isolated
     USB-C update without key or owner account; SHA-256 flash readback.
   CamaroDiag.J2534Bridge.exe --probe-connector-rom COM5 --isolated
-    Owner sign-in required. Isolate the ESP32-S3 and manually enter ROM mode. Read-only; no flash.
+    Owner sign-in required. Isolate the CamaroDiag Connector and manually enter ROM mode. Read-only; no flash.
   CamaroDiag.J2534Bridge.exe --j1979-legacy --adapter-index 0 --variant 2 --source 10 --confirm-legacy-profile --output legacy-vpw.json
   CamaroDiag.J2534Bridge.exe --j1979-legacy --port COM5 --protocol 2 --baud 38400 --source discover --budget 15 --confirm-dedicated-adapter --output legacy-sources.json
   CamaroDiag.J2534Bridge.exe --j1979-legacy --port COM5 --protocol 2 --source 10 --confirm-dedicated-adapter --output legacy-selected.json
   CamaroDiag.J2534Bridge.exe --j1979-legacy --port COM5 --protocol 2 --confirm-dedicated-adapter --output legacy-anonymous.json
   CamaroDiag.J2534Bridge.exe scan-can --adapter-index 0 --protocol 33 --tx 7E0 --rx 7E8 --confirm-physical-channel --output can-scan.json
   CamaroDiag.J2534Bridge.exe --compare-j1979-dpf-reports 7E0 7E8 DOCUMENTED_VIN first.json second.json comparison.json
+  CamaroDiag.J2534Bridge.exe --assess-j1979-gm-dpf WORKSHEET.json (offline JSON assessment to stdout)
+  CamaroDiag.J2534Bridge.exe --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM
+  Conditional SCR history review, uppercase 15-byte PID 88 application PDUs, same ECU and ordered captures assumed. No adapter access; context is not authenticated.
   Offline replay of Windows/Linux CAN JSON scans or pinned Android assembled CAN PDUs. Independent VIN and CAN IDs required. Android request ID is inferred; CAN bitrate is not physically verified. No adapter access.
   CamaroDiag.J2534Bridge.exe --j1979-network --adapter-index 0 --protocol 33 --discover-only --confirm-functional-pid00 --output can-sources.json
   CamaroDiag.J2534Bridge.exe --j1979-legacy-freeze --adapter-index 0 --variant 2 --source 10 --vin DOCUMENTED_VIN --frame 00 --pid 0C --confirm-legacy-profile --confirm-functional-scope --output legacy-freeze.json

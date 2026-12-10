@@ -85,7 +85,7 @@ internal static class ObdJ1979FreezeCampaign
         return new Page(@base, Convert.ToHexString(data), pids.ToArray(), (data[3] & 1) != 0);
     }
 
-    internal static Step Classify(byte[] request, Read read)
+    internal static Step Classify(byte[] request, Read read, bool historicalWidths = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!Outcomes.Contains(read.Outcome) || read.DurationMs is < 0 or > 3600000 ||
@@ -97,6 +97,9 @@ internal static class ObdJ1979FreezeCampaign
         Step Row(string status, string? detail = null, Dictionary<string, object?>? evidence = null) =>
             new(Convert.ToHexString(request), read.Response is null ? null : Convert.ToHexString(read.Response),
                 read.Outcome, read.DurationMs, read.TransmissionAttempted, status, detail, evidence);
+        // Reject unrelated or empty requests before indexing their service byte.
+        if (!request.AsSpan().SequenceEqual(new byte[]{9,2}) && (request.Length != 3 || request[0] != 2))
+            return Row("FAILED","INVALID_FREEZE_REQUEST");
         if (read.Outcome != "RECEIVED")
             return Row(read.Outcome == "TRANSPORT_ERROR" ? "FAILED" : "NOT_TESTED", read.Outcome);
         var response = read.Response!;
@@ -134,6 +137,12 @@ internal static class ObdJ1979FreezeCampaign
             return Row("PASSED", evidence: evidence);
         }
         if (frame != 0) return Row("RAW","STORED_RAW_VALUE",evidence);
+        // Only enforce a documented width for the standard frame; never
+        // decode a live sensor layout or configuration into stored data.
+        int? documentedWidth=pid is 0x41 or 0x4F or 0x50?4:
+            ObdJ1979MultiSignal.Width((byte)pid)??ObdJ1979Status.Width((byte)pid);
+        if(!historicalWidths&&documentedWidth.HasValue&&data.Length!=documentedWidth.Value)
+            return Row("FAILED","INVALID_PID_DATA_WIDTH");
         var normalized = J1979CampaignSemantics.DecodeObservation(request,response);
         if (normalized is null) return Row("FAILED","INVALID_PID_DATA_WIDTH");
         if (ScalarPids.Contains(pid) && normalized.Measurement is {} value)
@@ -144,7 +153,8 @@ internal static class ObdJ1979FreezeCampaign
         return Row("RAW","STORED_RAW_VALUE",evidence);
     }
 
-    internal static Result Execute(Plan requested, Func<byte[], Read> observe, Func<long>? elapsed = null)
+    internal static Result Execute(Plan requested, Func<byte[], Read> observe, Func<long>? elapsed = null,
+        bool historicalWidths = false)
     {
         var plan = requested.Validate();
         var steps = new List<Step>();
@@ -156,7 +166,7 @@ internal static class ObdJ1979FreezeCampaign
             if (stop is not null) return null;
             if (!Allows(request, plan.Frames) || steps.Count >= MaximumSteps)
                 throw new InvalidOperationException("Unexpected freeze-frame request.");
-            var step = Classify(request, observe(request));
+            var step = Classify(request, observe(request),historicalWidths);
             steps.Add(step);
             if (step.TransportOutcome is "BUDGET" or "LATE_RESPONSE") stop = "BUDGET_EXHAUSTED";
             else if (step.TransportOutcome is "TRANSPORT_ERROR" or "CANCELLED" or "CONTEXT_CHANGED" or "CLOCK_REGRESSED")
@@ -271,30 +281,27 @@ internal static class ObdJ1979FreezeCampaign
         long start = clock();
         long previousTick = start;
         bool clockRegressed = false;
+        long lastElapsed=0;
         long Elapsed()
         {
             long tick = clock();
-            if (tick < previousTick)
+            long duration = unchecked(tick - start);
+            if (clockRegressed || tick < previousTick || duration < 0 || duration > 3600000)
             {
                 clockRegressed = true;
-                return plan.BudgetMs;
+                return lastElapsed;
             }
             previousTick = tick;
-            long duration = unchecked(tick - start);
-            if (duration < 0)
-            {
-                clockRegressed = true;
-                return plan.BudgetMs;
-            }
+            lastElapsed=duration;
             return duration;
         }
         Read Observe(byte[] request)
         {
             long begin = Elapsed();
             bool attempted = false;
-            Read Observation(string outcome,byte[]? response = null)
+            Read Observation(string outcome,byte[]? response = null,long? endedAt=null)
             {
-                var duration = Math.Max(0,Elapsed()-begin);
+                var duration = Math.Max(0,(endedAt??Elapsed())-begin);
                 return clockRegressed
                     ? new("CLOCK_REGRESSED",null,duration,attempted)
                     : new(outcome,response,duration,attempted);
@@ -309,6 +316,7 @@ internal static class ObdJ1979FreezeCampaign
             {
                 requireCurrent();
                 long left = plan.BudgetMs - begin;
+                if(clockRegressed)return Observation("CLOCK_REGRESSED");
                 // The J2534 implementation clamps each request to at least 100ms.
                 if (left < 100) return Observation("BUDGET");
                 int maximum=requestTimeout?.Invoke(request)??2500;
@@ -317,6 +325,7 @@ internal static class ObdJ1979FreezeCampaign
                 requireCurrent();
                 long sentAt = Elapsed();
                 left = plan.BudgetMs - sentAt;
+                if(clockRegressed)return Observation("CLOCK_REGRESSED");
                 if (left < 100) return Observation("BUDGET");
                 int timeout = (int)Math.Min(maximum,left);
                 attempted = true;
@@ -328,7 +337,7 @@ internal static class ObdJ1979FreezeCampaign
                     return Observation("TRANSPORT_ERROR");
                 long receivedAt = Elapsed();
                 return receivedAt >= plan.BudgetMs || receivedAt - sentAt >= timeout
-                    ? Observation("LATE_RESPONSE",response) : Observation("RECEIVED",response);
+                    ? Observation("LATE_RESPONSE",response,receivedAt) : Observation("RECEIVED",response,receivedAt);
             }
             catch (OperationCanceledException) { return Observation("CANCELLED"); }
             catch (TimeoutException) {
@@ -339,6 +348,6 @@ internal static class ObdJ1979FreezeCampaign
                 return Observation(attempted && StillCurrent() ? "TRANSPORT_ERROR" : "CONTEXT_CHANGED");
             }
         }
-        return Execute(plan,Observe,Elapsed);
+        return Execute(plan,Observe,()=>lastElapsed);
     }
 }

@@ -27,5 +27,5 @@ test("Build distribution remains on official GitHub endpoints",()=>{
     assert.doesNotMatch(code,/firebase.?storage|firebasestorage\.googleapis\.com|readPrivateDebugChunk|getPrivateDebugBuild/i,file);
   }
   assert.match(read(android+"DebugDownloadsScreen.kt"),/OwnerFunctionalTestPolicy/);
-  assert.match(read(".github/workflows/android-release-preflight.yml"),/actions\/upload-artifact/);
+  assert.match(read(".github/workflows/pr-unit-tests.yml"),/actions\/upload-artifact/);
 });

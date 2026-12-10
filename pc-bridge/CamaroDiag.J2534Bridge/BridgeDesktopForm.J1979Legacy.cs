@@ -157,6 +157,35 @@ internal sealed partial class BridgeDesktopForm
                         inventory.Mode.ToString("X2")+(inventory.SensorMask is byte mask?"/"+mask.ToString("X2"):""),
                         inventory.AdvertisedIds.Count,state));
                 }
+                if(result.Inventory.Any(i=>i.Mode==8)){
+                    output.AppendLine(J1979RecipeText("Mode08Inventory"));
+                    foreach(var availability in result.Mode08Availability.OrderBy(x=>x.Key)){
+                        var label=J1979RecipeText(availability.Value switch{
+                            "ADVERTISED"=>"Mode08Provisional",
+                            "NOT_ADVERTISED"=>"Mode08Unsupported",
+                            _=>"Mode08Unknown"});
+                        output.AppendLine($"TID {availability.Key:X2}: {label}");
+                    }
+                    var dpf=result.DpfAssessment;
+                    if(dpf.Support=="ADVERTISED"){
+                        output.AppendLine($"DPF / TID 02: {dpf.Support}; PID 8B: {dpf.Regeneration} / {dpf.RegenerationType}");
+                        output.AppendLine($"PID 51: {dpf.FuelType?.ToString("X2")??"—"}; "+
+                            $"PID 0D: {dpf.SpeedKmh?.ToString(CultureInfo.CurrentCulture)??"—"} km/h; "+
+                            $"PID 0C: {dpf.Rpm?.ToString(CultureInfo.CurrentCulture)??"—"} rpm");
+                        foreach(var signal in dpf.Measurements)
+                            output.AppendLine($"PID {signal.Pid:X2}: {signal.Name}={signal.Number.ToString("0.######",CultureInfo.CurrentCulture)} {signal.Unit}");
+                        output.AppendLine($"DPF: {dpf.Reason}; activation authorized: false");
+                    }
+                    var inducement=result.InducementAssessment;
+                    if(inducement.Support=="ADVERTISED"){
+                        output.AppendLine($"TID 03: {inducement.Support}; {inducement.Reason}");
+                        foreach(var state in inducement.States)
+                            output.AppendLine($"PID {state.Pid:X2}: {state.Name}={state.State}");
+                        foreach(var signal in inducement.Measurements)
+                            output.AppendLine($"PID {signal.Pid:X2}: {signal.Name}={signal.Number.ToString("0.######",CultureInfo.CurrentCulture)} {signal.Unit}");
+                        output.AppendLine("TID 03: activation authorized: false");
+                    }
+                }
                 foreach(var dtc in result.DtcModes)
                     output.AppendLine(string.Format(CultureInfo.CurrentUICulture,J1979RecipeText("ScanDtcMode"),
                         dtc.Mode.ToString("X2"),dtc.Codes is null?J1979RecipeText("Unavailable"):

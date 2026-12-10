@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
@@ -318,31 +319,12 @@ fun CamaroAuthGate(
             if (!accountAdminAllowed) administrationOpen = false
         }
         val simulated = simulation != AccountSimulationProfile.REAL
-        // Account action belongs to the app's TopAppBar; an overlay here would
-        // overlap system bars and the title on narrow Android 15/16 devices.
-        Column(Modifier.fillMaxSize()) {
-            if (simulated) {
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (simulation == AccountSimulationProfile.STANDARD)
-                                (if (french) "Simulation : sans licence" else "Simulation: unlicensed")
-                            else (if (french) "Simulation : avec licence" else "Simulation: licensed"),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        TextButton(onClick = { requestedSimulation = AccountSimulationProfile.REAL }) {
-                            Text(if (french) "Quitter" else "Exit")
-                        }
-                    }
-                }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                key(simulation) {
-                    content({ accountOpen = true }, accessLevel, { retryValidation++ }, simulation,
-                        user.uid, licenseChecked)
-                }
+        AccountSimulationLayout(simulation, french, onExit = {
+            requestedSimulation = AccountSimulationProfile.REAL
+        }) {
+            key(simulation) {
+                content({ accountOpen = true }, accessLevel, { retryValidation++ }, simulation,
+                    user.uid, licenseChecked)
             }
         }
         if (accountOpen) {
@@ -951,5 +933,44 @@ private fun rememberFirebaseSignOut(auth: FirebaseAuth): () -> Unit {
                 }
             }
         }
+    }
+}
+
+/** Keep the simulation indicator outside scrollable screens but inside the safe top area. */
+@Composable
+internal fun AccountSimulationLayout(
+    profile: AccountSimulationProfile,
+    french: Boolean,
+    onExit: () -> Unit,
+    topInsets: WindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
+    content: @Composable () -> Unit
+) {
+    val simulated = profile != AccountSimulationProfile.REAL
+    // Insets already consumed by a parent are not added a second time.
+    // The ordinary account keeps the existing Scaffold's inset behavior.
+    val layout = if (simulated) Modifier.fillMaxSize().windowInsetsPadding(topInsets)
+        else Modifier.fillMaxSize()
+    Column(layout) {
+        if (simulated) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().testTag("license-simulation-banner"),
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (profile == AccountSimulationProfile.STANDARD)
+                            (if (french) "Simulation : sans licence" else "Simulation: unlicensed")
+                        else (if (french) "Simulation : avec licence" else "Simulation: licensed"),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    TextButton(onClick = onExit) {
+                        Text(if (french) "Quitter" else "Exit")
+                    }
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
     }
 }

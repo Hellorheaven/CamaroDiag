@@ -60,9 +60,75 @@ data class LegacyReadReport(
         observedVin == target.expectedVin -> "MATCH"
         else -> "MISMATCH"
     }
+    // Derived only from the selected legacy response header; this is not
+    // physical addressing, and never enables a maintenance command.
+    private fun mode08Evidence(): List<ObdMode08Definition.DpfObservation> {
+        if(observedProtocol!=target.protocol||!target.valid)return emptyList()
+        fun read(command:String,inventory:Boolean=false):List<Int>? {
+            val step=steps.filter { it.requestHex==command }.singleOrNull() ?: return null
+            if(step.status!="PASSED"&&(inventory||step.status!="RAW"))return null
+            val raw=step.rawResponse?.takeIf { it.length<=32768 } ?: return null
+            val selected=runCatching { ElmLegacyResponseFrames.decode(target.protocol,command,raw) }
+                .getOrNull()?.filter { it.source==target.source }?.singleOrNull()?.payload ?: return null
+            if(selected.size !in 1..7 || step.acceptedRecords.singleOrNull()!=
+                selected.joinToString("",transform=ElmLegacyResponseFrames::hex))return null
+            return selected
+        }
+        val evidence=mutableListOf<ObdMode08Definition.DpfObservation>()
+        val control=read("08000000000000",true)
+        evidence+=ObdMode08Definition.DpfObservation(listOf(8,0,0,0,0,0,0),control,control!=null)
+        val advertised=linkedSetOf<Int>()
+        for(base in 0..0xE0 step 32){
+            val page=read("01%02X".format(Locale.ROOT,base),true) ?: break
+            if(page.size!=6||page.take(2)!=listOf(0x41,base)||(base==0xE0&&page.last() and 1!=0))break
+            for(bit in 0 until 31)if(page[2+bit/8] and (0x80 shr (bit%8))!=0)advertised+=base+bit+1
+            if(page.last() and 1==0)break
+        }
+        val relevant=setOf(0x0C,0x0D,0x51,0x78,0x79,0x7A,0x7B,0x7C,
+            0x85,0x86,0x88,0x8B,0x94,0x98,0x99,0xC6,0xC8)
+        for(pid in advertised.intersect(relevant)){
+            val pdu=read("01%02X".format(Locale.ROOT,pid))
+            evidence+=ObdMode08Definition.DpfObservation(listOf(1,pid),pdu,pdu!=null)
+        }
+        return evidence
+    }
+    val dpfAssessment get()=ObdMode08Definition.assessDpf(mode08Evidence(),legacy=true)
+    val inducementAssessment get()=ObdMode08Definition.assessInducement(mode08Evidence(),legacy=true)
+    val mode08Availability: Map<Int,String> get() {
+        val observations=mode08Evidence()
+        return mapOf(2 to ObdMode08Definition.assessDpf(observations,legacy=true).support,
+            3 to ObdMode08Definition.assessInducement(observations,legacy=true).support)
+    }
     val wholeVehicleCoverageVerified: Boolean get() = false
     val physicalVehicleVerified: Boolean get() = false
     val notExecuted: List<String> get() = listOf("MODE_04_CLEAR", "MODE_08_CONTROL")
+}
+
+/** Shared portable read-only projection for Android UI and CLI exports. */
+object LegacyMode08EvidenceJson {
+    private fun nullable(v:Any?):Any=v?:org.json.JSONObject.NULL
+    private fun measurements(rows:List<ObdJ1979MultiSignal.Signal>)=org.json.JSONArray(rows.map { row ->
+        org.json.JSONObject().put("pid",row.pid).put("name",row.name).put("unit",row.unit)
+            .put("raw_encoded",row.rawEncoded).put("number",row.number)
+    })
+    fun append(out:org.json.JSONObject,report:LegacyReadReport):org.json.JSONObject {
+        val dpf=report.dpfAssessment
+        val induce=report.inducementAssessment
+        return out.put("mode08_availability",org.json.JSONObject()
+            .put("2",dpf.support).put("3",induce.support))
+            .put("dpf_assessment",org.json.JSONObject()
+                .put("support",dpf.support).put("fuel_type",nullable(dpf.fuelType))
+                .put("regeneration",dpf.regeneration).put("regeneration_type",dpf.regenerationType)
+                .put("speed_kmh",nullable(dpf.speedKmh)).put("rpm",nullable(dpf.rpm))
+                .put("measurements",measurements(dpf.measurements))
+                .put("activation_authorized",false).put("reason",dpf.reason))
+            .put("inducement_assessment",org.json.JSONObject()
+                .put("support",induce.support).put("states",org.json.JSONArray(induce.states.map { row ->
+                    org.json.JSONObject().put("pid",row.pid).put("name",row.name)
+                        .put("raw_encoded",row.rawEncoded).put("state",row.code)
+                })).put("measurements",measurements(induce.measurements))
+                .put("activation_authorized",false).put("reason",induce.reason))
+    }
 }
 
 internal object ElmJ1979LegacyRead {
@@ -461,10 +527,18 @@ internal object ElmJ1979LegacyRead {
                         (filler==null||it[2]==filler)&&(base!=224||it.last() and 1==0)
                 }
                 if(rows.isEmpty())break
+                // Preserve first-page observations but never attribute
+                // a continuation union to one unidentified control ECU.
+                if(mode==8&&base!=0&&rows.size!=1){
+                    steps[steps.lastIndex]=steps.last().copy(status="FAILED",
+                        detail="AMBIGUOUS_ANONYMOUS_CONTROL_CONTINUATION",acceptedRecords=emptyList())
+                    break
+                }
                 pages++
                 for(row in rows)for(bit in 0..30)
                     if(row[offset+bit/8] and (0x80 shr(bit%8))!=0)ids+=base+bit+1
                 if(rows.none{it.last() and 1!=0}){complete=true;break}
+                if(mode==8&&rows.size!=1)break
             }
             inventories+=LegacyReadInventory(mode,filler.takeIf{mode==5},
                 if(complete)"COMPLETE" else if(pages>0)"PARTIAL" else "UNAVAILABLE",pages,ids.toList())
@@ -678,6 +752,7 @@ internal object ElmJ1979LegacyRead {
             .put("advertised_control_tests",array(r.inventory.firstOrNull { it.mode==8 }?.advertisedIds.orEmpty()))
             .put("contextual_measurements",J1979ScalingJson.encode(r.contextualMeasurements))
             .put("operating_context",J1979OperatingContextJson.encode(r.operatingContext))
+            .also { LegacyMode08EvidenceJson.append(it,r) }
     }
 
     fun portableAnonymous(r:AnonymousReport)=commonReport(r.expectedProtocol,r.observedProtocol,r.scope,

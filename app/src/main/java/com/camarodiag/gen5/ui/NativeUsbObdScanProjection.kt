@@ -103,7 +103,11 @@ internal object NativeUsbObdScanProjection {
         val reads=modeRows(1).mapNotNull { row ->
             val id=pid(row)?.takeIf { it%32!=0 } ?: return@mapNotNull null
             val data=bytes(row)
-            val eligible=advertised(1,id)&&(positive(row)||values.multiSignalRecords.any { it.requestHex==row.optString("request_hex") }||id in contextual||id in trims||id==0x41&&values.operatingContext.driveCycle!=null)&&
+            val requestHex=row.optString("request_hex")
+            val eligible=advertised(1,id)&&(positive(row)||
+                values.multiSignalRecords.any { it.requestHex==requestHex }||
+                values.statusRecords.any { it.requestHex==requestHex }||
+                id in contextual||id in trims||id==0x41&&values.operatingContext.driveCycle!=null)&&
                 data.size>2&&data[0]==65&&data[1]==id
             val observation=if(data.size>2&&data[0]==65&&data[1]==id)
                 listOf(ObdMode01Observation(responder,data.drop(2),eligible,live.count { it.pid==id })) else emptyList()

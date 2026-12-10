@@ -210,6 +210,7 @@ static void historical_checks(){
     const auto bytes=std::span<const uint8_t>(data,position);
     const auto decoded=cd::cfhistory::decode(bytes);
     assert(decoded.at("capture_integrity_verified").boolean());
+    assert(decoded.at("execution_completed").boolean());
     assert(decoded.at("result").at("all_frames_stable").boolean());
     const auto& step=decoded.at("result").at("steps").array()[3];
     assert(step.at("evidence").at("measurement").at("number").finite_number()==1024);
@@ -275,6 +276,40 @@ static void historical_checks(){
     assert(!cd::cfhistory::decode(bytes).at("capture_integrity_verified").boolean());
     data[prefix+8+2]^=4;
     put32(data+prefix+8+sizeof(terminal),cf1_crc32(data+prefix,8+sizeof(terminal)));
+
+    // A changed freeze frame remains an authentic wire capture, but the
+    // application recipe is incomplete even when the final VIN matches.
+    make_capture(true);
+    uint8_t changed_terminal[20]{};
+    changed_terminal[1]=1;changed_terminal[2]=3;
+    put32(changed_terminal+4,6);put32(changed_terminal+8,100);changed_terminal[12]=4;
+    append(3,changed_terminal,sizeof(changed_terminal));
+    const auto changed_bytes=std::span<const uint8_t>(data,position);
+    const auto changed=cd::cfhistory::decode(changed_bytes);
+    assert(changed.at("capture_integrity_verified").boolean());
+    assert(!changed.at("execution_completed").boolean());
+    assert(changed.at("summary").at("completed").boolean());
+    assert(!changed.at("result").at("completed").boolean());
+    assert(changed.at("result").at("stop_reason").string()=="FREEZE_FRAME_INCOMPLETE");
+    auto verify_changed=[&](const Value& report){
+        const auto verified=cd::cfhistory::verify(changed_bytes,report,digest,report_digest,std::string(vin));
+        assert(verified.verified&&!verified.completed&&!verified.proof.at("execution_completed").boolean());
+    };
+    verify_changed(changed);
+    auto latest=changed.object();latest["execution_completed"]=Value{false};
+    verify_changed(Value{latest});
+    auto strict_summary=changed.at("summary").object();
+    strict_summary["completed"]=Value{false};strict_summary["identity_rechecked"]=Value{false};
+    strict_summary["stop_reason"]=Value{std::string("FREEZE_FRAME_INCOMPLETE")};
+    latest["summary"]=Value{strict_summary};verify_changed(Value{latest});
+    auto historic=changed.object();auto historic_result=changed.at("result").object();
+    historic_result["completed"]=Value{true};historic_result["identity_rechecked"]=Value{true};
+    historic_result["stop_reason"]=Value{};historic["result"]=Value{historic_result};
+    historic["execution_completed"]=Value{true};verify_changed(Value{historic});
+    latest["execution_completed"]=Value{true};
+    bool false_completion_denied=false;
+    try{verify_changed(Value{latest});}catch(const std::invalid_argument&){false_completion_denied=true;}
+    assert(false_completion_denied);
 }
 
 // Reuse the canonical synthetic capture for the shipped CLI regression.
@@ -348,6 +383,7 @@ static void historical_live_checks(){
     const LiveMetadata host{true,true,true,false,120,capture_digest,"original.cf",""};
     const auto good=live_report(full,approved,host);
     assert(good.at("capture_integrity_verified").boolean());
+    assert(good.at("execution_completed").boolean());
     assert(good.at("source").string()=="LIVE_USB_CU2");
     assert(good.at("device_credential_authenticated").boolean()&&good.at("client_proof_sent").boolean());
     assert(good.at("raw_capture_name").string()=="original.cf");
@@ -375,6 +411,7 @@ static void historical_live_checks(){
         }
         const auto report=live_report(bytes,selected,metadata);
         assert(!report.at("capture_integrity_verified").boolean());
+        assert(!report.at("execution_completed").boolean());
         assert(!report.at("error").null());
         assert(!report.at("physical_vehicle_verified").boolean()&&!report.at("evidence_authenticated").boolean());
         if(variant==4||variant==8)assert(report.at("result").null()&&report.at("summary").null());
@@ -550,6 +587,78 @@ static int write_catalogue_fixture(std::string_view variant,const char* path){
     const bool closed=fclose(file)==0;
     return ok&&closed?0:2;
 }
+// Current Android/Windows application reports are not CF/1 wire terminals.
+// Their explicit failure reasons must remain replayable without adding any
+// fictional request after an unresolved NRC or a bad response.
+static void current_interruption_checks(){
+    using cd::json::Value;
+    using cd::network::history::replay_historical_freeze;
+    make_capture();
+    uint8_t terminal[20]{};
+    terminal[1]=1;terminal[2]=7;terminal[12]=2;
+    put32(terminal+4,6);put32(terminal+8,100);
+    append(3,terminal,sizeof(terminal));
+    const auto decoded=cd::cfhistory::decode(std::span<const uint8_t>(data,position));
+    assert(decoded.at("capture_integrity_verified").boolean());
+    const auto& original=decoded.at("result");
+    const auto text=[](std::string_view s){return Value{std::string(s)};};
+    const auto number=[](unsigned n){return Value{cd::json::Integer{std::to_string(n)}};};
+    const auto empty=Value{Value::Array{}};
+    const auto denied=[&](const Value& report){
+        bool failed=false;
+        try{(void)replay_historical_freeze(report,std::string(vin));}
+        catch(const std::invalid_argument&){failed=true;}
+        assert(failed);
+    };
+    for(unsigned variant=0;variant<3;++variant){
+        auto result=original.object();
+        auto steps=original.at("steps").array();
+        const bool clock=variant==2;
+        steps.resize(clock?1:2);
+        auto step=steps.back().object();
+        step["response_hex"]=clock?Value{}:text(variant==0?"7F0278":"420100000000");
+        step["transport_outcome"]=text(clock?"CLOCK_REGRESSED":"RECEIVED");
+        step["status"]=text(variant==1?"FAILED":"NOT_TESTED");
+        step["detail"]=text(clock?"CLOCK_REGRESSED":variant==0?
+            "PENDING_WITHOUT_FINAL_RESPONSE":"WRONG_SERVICE_PID_OR_FRAME");
+        step["evidence"]=Value{};
+        if(clock)step["transmission_attempted"]=Value{false};
+        steps.back()=Value{step};
+        result["steps"]=Value{steps};
+        result["completed"]=Value{false};
+        result["identity_rechecked"]=Value{false};
+        result["all_frames_stable"]=Value{false};
+        result["final_vin"]=Value{};
+        result["stop_reason"]=text(clock?"CLOCK_REGRESSED":variant==0?
+            "PENDING_WITHOUT_FINAL_RESPONSE":"INVALID_APPLICATION_RESPONSE");
+        result["duration_ms"]=number(clock?12:24);
+        if(clock){
+            result["initial_vin"]=Value{};
+            result["frames"]=empty;
+            result["unvisited_frames"]=Value{Value::Array{number(0)}};
+        }else{
+            auto frame=original.at("frames").array().front().object();
+            frame["status"]=text("UNAVAILABLE");
+            frame["trigger_dtc"]=Value{};frame["final_trigger_dtc"]=Value{};
+            frame["trigger_stable"]=Value{false};frame["inventory_complete"]=Value{false};
+            frame["detail"]=text("PID00_UNVERIFIED");
+            for(const auto key:{"verified_pages","advertised_pids","read_pids",
+                "unadvertised_selected_pids","not_read_selected_pids","measurement_steps"})frame[key]=empty;
+            result["frames"]=Value{Value::Array{Value{frame}}};
+        }
+        const auto verified=replay_historical_freeze(Value{result},std::string(vin));
+        assert(!verified.completed&&!verified.all_frames_stable);
+        assert(verified.replayed.at("stop_reason").string()==result.at("stop_reason").string());
+        auto forged=result;forged["completed"]=Value{true};denied(Value{forged});
+        forged=result;
+        auto extra=steps;extra.push_back(original.at("steps").array().back());
+        forged["steps"]=Value{extra};forged["duration_ms"]=number(100);
+        denied(Value{forged});
+        auto false_detail=step;false_detail["detail"]=text("NRC_22");
+        steps.back()=Value{false_detail};
+        forged=result;forged["steps"]=Value{steps};denied(Value{forged});
+    }
+}
 static void historical_socket_checks(){
     using namespace cd::network::history;
     const FreezeHostMetadata host{"vcan0","synthetic-native-test","2026-11-30T12:00:00Z","2026-11-30T12:00:01Z",""};
@@ -563,11 +672,28 @@ static void historical_socket_checks(){
         const auto bytes=std::span<const uint8_t>(data,position);
         const auto report=historical_socket_freeze(bytes,{0x7e0,0x7e8},vin,host);
         const auto check=inspect_historical_can_freeze(report,std::string(vin));
-        assert(check.execution_completed==!wrong);
+        assert(check.execution_completed==(!wrong&&!changed));
         assert(check.all_frames_stable==(!changed&&!wrong));
         assert(report.at("result").at("steps").array().size()==6);
         assert(report.at("started_at_utc").string()==host.started_at_utc);
         assert(!report.at("result").at("physical_vehicle_verified").boolean());
+        if(changed&&!wrong){
+            using cd::json::Value;
+            // Accept an exact historical loop-completion report without
+            // treating it as successful in a current inspection.
+            auto old=report.object();
+            auto result=old.at("result").object();
+            result["completed"]=Value{true};result["identity_rechecked"]=Value{true};
+            result["stop_reason"]=Value{};old["result"]=Value{result};
+            old["execution_completed"]=Value{true};
+            const auto checked_old=inspect_historical_can_freeze(Value{old},std::string(vin));
+            assert(checked_old.result.completed&&!checked_old.execution_completed&&!checked_old.all_frames_stable);
+            auto forged=report.object();forged["execution_completed"]=Value{true};
+            bool refused=false;
+            try{(void)inspect_historical_can_freeze(Value{forged},std::string(vin));}
+            catch(const std::invalid_argument&){refused=true;}
+            assert(refused);
+        }
         for(const auto problem:{"TRANSPORT_ERROR","CANCELLED"}){
             auto metadata=host;metadata.transport_problem=problem;
             const auto incomplete=historical_socket_freeze_prefix(bytes.first(prefix),{0x7e0,0x7e8},vin,metadata);
@@ -619,6 +745,7 @@ int main(int argc,char** argv) {
         return write_cli_fixture(argv[2],argv[3]);
     if(argc!=1)return 2;
     historical_checks();
+    current_interruption_checks();
     historical_socket_checks();
     historical_prefix_checks();
     historical_live_checks();

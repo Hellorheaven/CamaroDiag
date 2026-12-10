@@ -10,15 +10,25 @@ internal static class ObdJ1979Mode08Definition
         public bool RetryAllowed=>false;
         public bool ExecutionAuthorized=>false;
     }
-    internal static TidEvent[] InventoryEvents(string? raw,bool accepted,byte basis=0)
+    // One application bitmap page, independent of transport authorization.
+    internal static bool? BitmapSupport(int tid,int basis,bool legacy,ReadOnlySpan<byte> payload)
     {
+        int offset=legacy?3:2;
+        if(basis<0||basis>0xe0||basis%32!=0||tid<=basis||tid>basis+31||
+            payload.Length!=offset+4||payload[0]!=0x48||payload[1]!=basis||
+            (legacy&&payload[2]!=0)||(basis==0xe0&&(payload[^1]&1)!=0))return null;
+        int bit=tid-basis-1;
+        return (payload[offset+bit/8]&(0x80>>(bit%8)))!=0;
+    }
+    internal static TidEvent[] InventoryEvents(string? raw,bool accepted,byte basis=0,bool legacy=false)
+    {
+        if(basis%32!=0)return [];
         byte[]? pdu=null;
-        if(accepted&&raw is {Length:12}){
+        if(accepted&&raw is not null&&raw.Length==(legacy?14:12)){
             try{pdu=Convert.FromHexString(raw);}catch(FormatException){}
         }
-        bool verified=basis%32==0&&pdu is {Length:6}&&pdu[0]==0x48&&pdu[1]==basis&&
-            (basis!=0xe0||(pdu[5]&1)==0);
-        bool Advertised(int bit)=>verified&&(pdu![2+bit/8]&(0x80>>(bit%8)))!=0;
+        bool verified=pdu is not null&&BitmapSupport(basis+1,basis,legacy,pdu).HasValue;
+        bool Advertised(int bit)=>verified&&BitmapSupport(basis+bit+1,basis,legacy,pdu!)==true;
         return Enumerable.Range(0,31).Where(bit=>(basis==0&&bit<3)||Advertised(bit))
             .Select(bit=>new TidEvent((byte)(basis+bit+1),
                 Status((byte)(basis+bit+1),verified?Advertised(bit):null),
@@ -98,7 +108,7 @@ internal static class ObdJ1979Mode08Definition
         return second.Regeneration=="IN_PROGRESS"?"OBSERVED_INACTIVE_TO_ACTIVE":"OBSERVED_ACTIVE_TO_INACTIVE";
     }
 
-    private static readonly byte[] DpfMeasurementPids=[0x78,0x79,0x7A,0x7B,0x7C,0x8B,0x98,0x99];
+    private static readonly byte[] DpfMeasurementPids=[0x78,0x79,0x7A,0x7B,0x7C,0x86,0x8B,0x98,0x99,0xC6];
     internal static bool IsDpfEvidencePid(byte pid)=>pid is 0x51 or 0x0D or 0x0C||DpfMeasurementPids.Contains(pid);
 
     // Documentary assessment only. A matching bitmap and live PID values
@@ -112,9 +122,10 @@ internal static class ObdJ1979Mode08Definition
                 data.Length!=length||!data.AsSpan(0,prefix.Length).SequenceEqual(prefix))return null;
             return data;
         }
-        byte? bitmap=legacy?Read([8,0,0,0,0,0,0],[0x48,0,0],7)?[3]:
-            Read([8,0],[0x48,0],6)?[2];
-        string support=bitmap is null?"UNVERIFIED":(bitmap.Value&0x40)!=0?"ADVERTISED":"NOT_ADVERTISED";
+        var bitmap=legacy?Read([8,0,0,0,0,0,0],[0x48,0,0],7):
+            Read([8,0],[0x48,0],6);
+        string support=bitmap is null?"UNVERIFIED":BitmapSupport(2,0,legacy,bitmap) switch {
+            true=>"ADVERTISED",false=>"NOT_ADVERTISED",null=>"UNVERIFIED"};
         int? fuel=Read([1,0x51],[0x41,0x51],3)?[2];
         var aftertreatment=Read([1,0x8B],[0x41,0x8B],9);
         // B118: support and reserved bits are independent of data values.
@@ -139,17 +150,88 @@ internal static class ObdJ1979Mode08Definition
         return new(support,fuel,regeneration,type,speed,rpm is null?null:(rpm[2]*256+rpm[3])/4.0,
             measurements.AsReadOnly());
     }
-    internal static bool IsInducementEvidencePid(byte pid)=>pid is 0x94 or 0xC6 or 0xC8;
+    // J1979-DA OCT2011 B115. Only independently correlated observations
+    // within one block or across retained 10,000 km rotations. No reset or repair authorization.
+    internal static string AuditScrHistory(byte[] before,byte[] after,
+        bool sameScopeAndChronologyVerified,int? distanceKm)
+    {
+        if(!sameScopeAndChronologyVerified||distanceKm is not int distance||distance<0)
+            return "CONTEXT_UNVERIFIED";
+        static int Word(byte[] p,int i)=>(p[i]<<8)|p[i+1];
+        static bool Valid(byte[] p)=>ObdJ1979Status.DecodeResponse([1,0x88],p) is not null&&
+            Word(p,7)<10000&&Word(p,5)<=Word(p,7)&&Word(p,9)<=10000&&
+            Word(p,11)<=10000&&Word(p,13)<=10000;
+        if(!Valid(before)||!Valid(after))return "INVALID_HISTORY_RECORD";
+        long expected=(long)Word(before,7)+distance;
+        if(expected>=40000)return "ROTATION_UNVERIFIED";
+        if(expected>=20000){
+            int rotations=(int)(expected/10000);
+            if(Word(after,7)!=expected%10000)return "DISTANCE_COUNTER_MISMATCH";
+            int completed=Word(after,7+2*rotations)-Word(before,5);
+            if(completed<0||completed>10000-Word(before,7))return "ACTIVE_COUNTER_MISMATCH";
+            static int Cause(byte[] p,int block)=>(p[3+block/2]>>(4*(block%2)))&0x0F;
+            if((Cause(before,0)&~Cause(after,rotations))!=0)return "CURRENT_HISTORY_BITS_LOST";
+            for(int block=1;block<=3-rotations;block++)
+                if(Cause(before,block)!=Cause(after,block+rotations)||
+                    Word(before,7+2*block)!=Word(after,7+2*(block+rotations)))
+                    return "OLDER_HISTORY_CHANGED";
+            return "CONSISTENT_RETAINED_HISTORY";
+        }
+        if(expected>=10000){
+            if(Word(after,7)!=expected-10000)return "DISTANCE_COUNTER_MISMATCH";
+            int completed=Word(after,9)-Word(before,5);
+            if(completed<0||completed>10000-Word(before,7))return "ACTIVE_COUNTER_MISMATCH";
+            if(((before[3]&0x0F)&~(after[3]>>4))!=0)return "CURRENT_HISTORY_BITS_LOST";
+            if((before[3]>>4)!=(after[4]&0x0F)||(before[4]&0x0F)!=(after[4]>>4)||
+                Word(before,9)!=Word(after,11)||Word(before,11)!=Word(after,13))
+                return "OLDER_HISTORY_CHANGED";
+            return "CONSISTENT_SINGLE_ROTATION";
+        }
+        if(Word(after,7)!=expected)return "DISTANCE_COUNTER_MISMATCH";
+        int increment=Word(after,5)-Word(before,5);
+        if(increment<0||increment>distance)return "ACTIVE_COUNTER_MISMATCH";
+        if((before[3]&0x0F&~after[3])!=0)return "CURRENT_HISTORY_BITS_LOST";
+        // Report a definite historical contradiction before an inconclusive change.
+        if((before[3]&0xF0)!=(after[3]&0xF0)||before[4]!=after[4]||
+            !before.AsSpan(9,6).SequenceEqual(after.AsSpan(9,6)))return "OLDER_HISTORY_CHANGED";
+        if(distance==0&&(before[3]&0x0F)!=(after[3]&0x0F))
+            return "STATIONARY_HISTORY_CHANGE_UNVERIFIED";
+        return "CONSISTENT_WITHIN_BLOCK";
+    }
+    // Conditional review only: context and distance are declared, not authenticated.
+    internal sealed record ScrHistoryReview(string Outcome,int DeclaredDistanceKm,string InducementTransition)
+    {
+        public bool ConditionalOnly=>true;
+        public bool ContextVerified=>false;
+        public bool ReinitializationVerified=>false;
+    }
+    internal static ScrHistoryReview ReviewScrHistoryHex(string before,string after,int distanceKm)
+    {
+        if(distanceKm<0)throw new ArgumentOutOfRangeException(nameof(distanceKm));
+        static byte[] Bytes(string hex){
+            if(hex.Length!=30||hex.Any(c=>!(c is >= '0' and <= '9' or >= 'A' and <= 'F')))
+                throw new FormatException("Expected 15-byte uppercase application PDU");
+            return Convert.FromHexString(hex);
+        }
+        var first=Bytes(before);var second=Bytes(after);
+        var outcome=AuditScrHistory(first,second,true,distanceKm);
+        bool a=(first[2]&0x80)!=0,b=(second[2]&0x80)!=0;
+        var transition=outcome=="INVALID_HISTORY_RECORD"?"UNVERIFIED":
+            a?(b?"OBSERVED_STILL_ACTIVE":"OBSERVED_ACTIVE_TO_INACTIVE"):
+                (b?"OBSERVED_INACTIVE_TO_ACTIVE":"OBSERVED_STILL_INACTIVE");
+        return new(outcome,distanceKm,transition);
+    }
+    internal static bool IsInducementEvidencePid(byte pid)=>pid is 0x85 or 0x88 or 0x94 or 0xC6 or 0xC8;
     internal sealed record InducementAssessment(string Support,
         IReadOnlyList<ObdJ1979Status.StatusValue> States,
-        IReadOnlyList<ObdJ1979MultiSignal.Signal> Measurements)
+        IReadOnlyList<ObdJ1979MultiSignal.Signal> Measurements,string? ScrHistoryPduHex=null)
     {
         public bool ActivationAuthorized=>false;
         public string Reason=>Support=="ADVERTISED"?"WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED":
             Support=="NOT_ADVERTISED"?"TID_03_NOT_ADVERTISED":"TID_03_UNVERIFIED";
     }
     // Correlated CAN observations only; no reinitialization command or proof.
-    internal static InducementAssessment AssessInducement(IReadOnlyList<DpfObservation> observations)
+    internal static InducementAssessment AssessInducement(IReadOnlyList<DpfObservation> observations,bool legacy=false)
     {
         byte[]? Read(byte mode,byte pid,int width)
         {
@@ -158,11 +240,21 @@ internal static class ObdJ1979Mode08Definition
                 data.Length!=width+2||data[0]!=mode+0x40||data[1]!=pid)return null;
             return data;
         }
-        var bitmap=Read(8,0,4);
-        string support=bitmap is null?"UNVERIFIED":(bitmap[2]&0x20)!=0?"ADVERTISED":"NOT_ADVERTISED";
+        // Legacy availability is not a verified TID 03 command contract.
+        byte[]? bitmap;
+        if(legacy){
+            var rows=observations.Where(row=>row.Request.AsSpan().SequenceEqual(new byte[]{8,0,0,0,0,0,0})).ToArray();
+            bitmap=rows.Length==1&&rows[0].Accepted&&rows[0].Response is {Length:7} data&&
+                data[0]==0x48&&data[1]==0&&data[2]==0?data:null;
+        }else bitmap=Read(8,0,4);
+        string support=bitmap is null?"UNVERIFIED":BitmapSupport(3,0,legacy,bitmap) switch {
+            true=>"ADVERTISED",false=>"NOT_ADVERTISED",null=>"UNVERIFIED"};
         var states=new List<ObdJ1979Status.StatusValue>();
         var measurements=new List<ObdJ1979MultiSignal.Signal>();
-        foreach(byte pid in new byte[]{0x94,0xC6,0xC8}){
+        var scr=Read(1,0x88,13);
+        bool validScr=scr is not null&&AuditScrHistory(scr,scr,true,0)=="CONSISTENT_WITHIN_BLOCK";
+        foreach(byte pid in new byte[]{0x85,0x88,0x94,0xC6,0xC8}){
+            if(pid==0x88&&!validScr)continue;
             if(ObdJ1979Status.Width(pid) is int sw&&Read(1,pid,sw) is { } sr&&
                 ObdJ1979Status.DecodeResponse([1,pid],sr) is { } decodedStates)
                 states.AddRange(decodedStates);
@@ -170,7 +262,8 @@ internal static class ObdJ1979Mode08Definition
                 ObdJ1979MultiSignal.DecodeResponse([1,pid],mr) is { } decodedSignals)
                 measurements.AddRange(decodedSignals);
         }
-        return new(support,states.AsReadOnly(),measurements.AsReadOnly());
+        var history=validScr?Convert.ToHexString(scr!):null;
+        return new(support,states.AsReadOnly(),measurements.AsReadOnly(),history);
     }
     // Input must be a correlated single-ECU payload. ACK never proves completion.
     internal static Reply Classify(byte tid,bool legacy,ReadOnlySpan<byte> payload)

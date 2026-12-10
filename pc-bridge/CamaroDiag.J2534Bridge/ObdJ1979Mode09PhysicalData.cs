@@ -18,9 +18,12 @@ internal static class ObdJ1979Mode09PhysicalData
     internal const string CampaignSchema="camarodiag-j1979-mode09-campaign-can-v1";
     internal const string CampaignSchemaV2="camarodiag-j1979-mode09-campaign-can-v2";
     internal const string CampaignSchemaV3="camarodiag-j1979-mode09-campaign-can-v3";
+    internal const string CampaignSchemaV4="camarodiag-j1979-mode09-campaign-can-v4";
     // The v1 campaign catalogue is frozen for independent replay.
     internal static bool Implemented(int type)=>type is 2 or 4 or 6 or 8 or 10 or 11 or 13 or 15;
-    internal static bool ImplementedRead(int type)=>Implemented(type)||type is 0x10 or 0x11 or 0x12;
+    // Freeze v2/v3 campaign membership; new individual reads must not invalidate prior evidence.
+    internal static bool ImplementedCampaign(int type)=>Implemented(type)||type is 0x10 or 0x11 or 0x12;
+    internal static bool ImplementedRead(int type)=>ImplementedCampaign(type)||type==0x14;
     internal const string Schema = "camarodiag-j1979-mode09-read-can-v1";
     internal sealed record Options(
         StandardProtocolCli.J1979Mode09DiscoveryOptions Discovery,
@@ -59,7 +62,7 @@ internal static class ObdJ1979Mode09PhysicalData
                     !byte.TryParse(args[index + 1], NumberStyles.HexNumber,
                         CultureInfo.InvariantCulture, out var value) ||
                     !ImplementedRead(value))
-                    throw new ArgumentException("Implemented InfoTypes: 02, 04, 06, 08, 0A, 0B, 0D, 0F, 10, 11, 12.");
+                    throw new ArgumentException("Implemented InfoTypes: 02, 04, 06, 08, 0A, 0B, 0D, 0F, 10, 11, 12, 14.");
                 infoType = value;
             }
             else
@@ -163,8 +166,9 @@ internal static class ObdJ1979Mode09PhysicalData
                 ["response_hex"]=row.ResponseHex,["values"]=JsonSerializer.SerializeToNode(decoded.Values)});
         }
         if(index!=capture.Observations.Count)throw new InvalidDataException("Extra Mode 09 observation.");
-        root["schema"]=refusedCount>0?CampaignSchemaV3:
-            capture.Availability.SupportedInfoTypes.Any(x=>ImplementedRead(x)&&!Implemented(x))?CampaignSchemaV2:CampaignSchema;
+        root["schema"]=capture.Availability.SupportedInfoTypes.Contains((byte)0x14)?CampaignSchemaV4:
+            refusedCount>0?CampaignSchemaV3:
+            capture.Availability.SupportedInfoTypes.Any(x=>ImplementedCampaign(x)&&!Implemented(x))?CampaignSchemaV2:CampaignSchema;
         root["result"]=refusedCount>0?"PARTIAL_INFO_TYPES":"OBSERVED_IMPLEMENTED_INFO_TYPES";
         root["observed_count"]=rows.Count-refusedCount;root["observations"]=rows;root["unimplemented_info_types"]=unknown;
         var bytes=JsonSerializer.SerializeToUtf8Bytes(root);
@@ -176,9 +180,11 @@ internal static class ObdJ1979Mode09PhysicalData
         IsoTpCanFdSession.Settings settings, uint baud, string adapter)
     {
         ArgumentNullException.ThrowIfNull(capture);
-        var canonical = ObdJ1979Mode09DataCli.Decode(
+        var canonical = ObdJ1979Mode09DataCli.DecodeLive(
             capture.Data.RequestHex, capture.Data.ResponseHex);
         if (capture.Data.InfoType != canonical.InfoType ||
+            capture.Data.RequestHex != canonical.RequestHex ||
+            capture.Data.ResponseHex != canonical.ResponseHex ||
             !capture.Data.Values.SequenceEqual(canonical.Values) ||
             !capture.Availability.SupportedInfoTypes.Contains(canonical.InfoType))
             throw new InvalidDataException("Data record is not supported by the selected ECU.");
@@ -249,11 +255,13 @@ internal static class ObdJ1979Mode09PhysicalData
                 if(options.All){
                     var all=await CampaignAsync(link,linkOptions.Settings,TimeSpan.FromMilliseconds(linkOptions.TimeoutMs),cancellation.Token);
                     var evidence=EncodeCampaign(all,linkOptions.Settings,linkOptions.Baud,adapters[linkOptions.AdapterIndex].DisplayName);
+                    driver.RequireLocalClose();
                     _=ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(evidence);
                     cancellation.Token.ThrowIfCancellationRequested();
                     ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,evidence);
                     Console.WriteLine("Implemented Mode 09 InfoTypes observed: "+all.Observations.Count(x=>x.Values.Count>0)+
-                        "; refused: "+all.Observations.Count(x=>x.Values.Count==0));
+                        "; refused: "+all.Observations.Count(x=>x.Values.Count==0)+
+                        "; advertised without implemented decoder: "+all.Availability.SupportedInfoTypes.Count(x=>x%32!=0&&!ImplementedRead(x)));
                     return 0;
                 }
                 var capture = await ReadAsync(link, linkOptions.Settings,
@@ -263,6 +271,7 @@ internal static class ObdJ1979Mode09PhysicalData
                 var report = Encode(capture, linkOptions.Settings,
                     linkOptions.Baud, adapters[linkOptions.AdapterIndex].DisplayName);
                 cancellation.Token.ThrowIfCancellationRequested();
+                driver.RequireLocalClose();
                 _=ObdJ1979Mode09PhysicalDataReview.Review(report);
                 cancellation.Token.ThrowIfCancellationRequested();
                 ObdJ1979VehicleInfoDiscoveryReport.WriteNew(

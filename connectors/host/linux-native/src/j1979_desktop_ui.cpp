@@ -148,11 +148,20 @@ class ReportView final:public QWidget{
         else if(value.isString())item->setText(1,value.toString().left(4096));
         else {
             auto display=QString::number(value.toDouble(),'g',16);
-            if(mode08_&&parent&&parent->text(0)=="supported_tests"){
+            if(parent&&((mode08_&&parent->text(0)=="supported_tests")||
+                       parent->text(0)=="advertised_control_tests")){
                 const auto tid=value.toInt(-1);
                 if(tid>=0&&tid<=255&&value.toDouble()==tid)
-                    if(const auto key=cd::j1979::mode08::documentary_key(static_cast<unsigned>(tid)))
-                        display+=" — "+q(std::string(*key));
+                    if(const auto key=cd::j1979::mode08::documentary_key(static_cast<unsigned>(tid))){
+                        const bool fr=QLocale().language()==QLocale::French;
+                        if(tid==1)display+=fr?" — Préparation du test EVAP":" — EVAP leak test preparation";
+                        else if(tid==2)display+=fr?" — Régénération du FAP":" — Diesel particulate filter regeneration";
+                        else if(tid==3)display+=fr?" — Réinitialisation après réparation antipollution":" — Inducement system re-initialization after repair";
+                        else display+=" — "+q(*key);
+                        if(parent->text(0)=="advertised_control_tests")
+                            display+=fr?" (déclaré dans le rapport, exécution non vérifiée)":
+                                " (reported availability, execution unverified)";
+                    }
             }
             if(mode06_&&name=="monitor_id"){
                 const auto mid=value.toInt(-1);
@@ -207,7 +216,8 @@ public:
             scope_->setText("Schéma : "+schema+" — aperçu local non authentifié, sans preuve de véhicule réel.");
             // Put key outcome fields at the top without interpreting their meaning.
             for(const auto& key:{"completed","verified","consistent","stop_reason","declared_vin","observed_vin",
-                                  "vin","identity_rechecked","physical_vehicle_verified","source_sha256","mode08_tid_events"})
+                                  "vin","identity_rechecked","physical_vehicle_verified","source_sha256","mode08_tid_events",
+                                  "advertised_control_tests"})
                 if(o.contains(key))add(nullptr,key,o.value(key),0);
             add(nullptr,"Rapport complet",QJsonValue(o),0);
         }else add(nullptr,"Rapport",QJsonValue(doc.array()),0);
@@ -332,7 +342,7 @@ class FirmwareRomAbout final:public QWidget{
         if(operation_==Operation::probe){
             const auto obj=QJsonDocument::fromJson(output_).object();
             if(ok&&obj.value("status").toString()=="rom_detected"&&obj.value("chip_id").toInt()==9){
-                status_->setText(tr2("ROM ESP32-S3 détectée · ECO ","ESP32-S3 ROM detected · ECO ")+
+                status_->setText(tr2("ROM du CamaroDiag Connecteur détectée · ECO ","CamaroDiag Connector ROM detected · ECO ")+
                     QString::number(obj.value("eco_version").toInteger()));
             }else status_->setText(tr2("Inspection ROM refusée.","ROM inspection failed."));
         }else if(ok){
@@ -361,7 +371,7 @@ public:
     }
     explicit FirmwareRomAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
         auto* layout=new QVBoxLayout(this);
-        layout->addWidget(new QLabel(tr2("Firmware ESP32-S3 — USB-C","ESP32-S3 firmware — USB-C")));
+        layout->addWidget(new QLabel(tr2("Firmware du CamaroDiag Connecteur — USB-C","CamaroDiag Connector firmware — USB-C")));
         auto* info=new QLabel(tr2("La mise à jour télécharge le binaire officiel, contrôle le SHA-256 et vérifie la mémoire flash. Premier flash : compte propriétaire et mode ROM.",
             "Update downloads the official binary, checks SHA-256 and verifies flash. First flash: owner account and ROM mode."));
         info->setWordWrap(true);layout->addWidget(info);

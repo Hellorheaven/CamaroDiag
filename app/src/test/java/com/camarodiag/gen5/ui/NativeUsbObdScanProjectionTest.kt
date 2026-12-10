@@ -99,6 +99,39 @@ class NativeUsbObdScanProjectionTest {
         assertTrue(rejected.dpfAssessmentByResponder.isEmpty())
         assertTrue(rejected.rawLog.any { it.contains("480040000000") })
     }
+    @Test fun connectorStatusOnlyPidC8ContributesToInducementEvidence() {
+        val input=fixture()
+        val rows=input.getJSONArray("steps")
+        rows.getJSONObject(0).put("response_hex","410008000001")
+            .getJSONObject("supported_page").put("has_next_page",true)
+        fun page(mode:Int,base:Int,bitmap:String,ids:List<Int>,next:Boolean) {
+            val request="%02X%02X".format(mode,base)
+            val reply="%02X%02X%s".format(mode+0x40,base,bitmap)
+            rows.put(JSONObject().put("request_hex",request).put("response_hex",reply)
+                .put("status","PASSED").put("supported_page",JSONObject().put("mode",mode)
+                    .put("base",base).put("supported_ids",JSONArray(ids)).put("has_next_page",next)))
+        }
+        for(base in 0x20..0xA0 step 0x20)page(1,base,"00000001",emptyList(),true)
+        page(1,0xC0,"01000000",listOf(0xC8),false)
+        page(8,0,"20000000",listOf(3),false)
+        rows.put(JSONObject().put("request_hex","01C8").put("response_hex","41C824").put("status","RAW"))
+        input.getJSONObject("summary").put("steps",rows.length()).put("control_inventory_complete",true)
+        val scan=NativeUsbObdScanProjection.project(input,vin,0x7E0,0x7E8,false)!!
+        assertTrue(scan.mode01Reads.single { it.pid==0xC8 }.observations.single().eligibleForDecode)
+        val assessment=scan.inducementAssessmentByResponder.getValue("7E8")
+        assertEquals("ADVERTISED",assessment.support)
+        assertEquals("ON",assessment.states.single { it.name=="nox-control-warning-lamp" }.code)
+        assertFalse(assessment.activationAuthorized)
+        // Remove the terminal declaration without changing the retained observation.
+        val terminal=(0 until rows.length()).map { rows.getJSONObject(it) }
+            .single { it.optString("request_hex")=="01C0" }
+        terminal.put("response_hex","41C000000000")
+            .getJSONObject("supported_page").put("supported_ids",JSONArray())
+        val unadvertised=NativeUsbObdScanProjection.project(input,vin,0x7E0,0x7E8,false)!!
+        assertFalse(unadvertised.mode01Reads.single { it.pid==0xC8 }.observations.single().eligibleForDecode)
+        assertTrue(unadvertised.inducementAssessmentByResponder.getValue("7E8").states.isEmpty())
+    }
+
     @Test fun duplicatedRequestsCannotPublishScan() {
         val input=fixture()
         val rows=input.getJSONArray("steps")

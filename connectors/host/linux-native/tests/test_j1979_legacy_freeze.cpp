@@ -279,7 +279,20 @@ void strict_frozen_width_revision(){
             assert(v2.at("schema").string()=="camarodiag-functional-j1979-legacy-freeze-v2");
             assert(v2.at("result").at("plan").at("strict_frozen_widths").boolean());
             const auto projected=cd::legacy::history::inspect_historical_freeze(v2,std::string(VIN));
-            assert(projected.execution_completed&&projected.all_frames_stable==(width==4));
+            assert(projected.execution_completed==(width==4)&&projected.all_frames_stable==(width==4));
+            assert(v2.at("execution_completed").boolean()==(width==4));
+            if(width!=4){
+                // Previous v2 exports could claim the loop completed. The
+                // original archive remains readable, but no current success.
+                auto archived=v2.object();
+                archived["execution_completed"]=cd::json::Value{true};
+                const auto old_status=cd::legacy::history::inspect_historical_freeze(
+                    cd::json::Value{archived},std::string(VIN));
+                assert(!old_status.execution_completed&&!old_status.all_frames_stable);
+                archived["transport_problem"]=cd::json::Value{std::string("CANCELLED")};
+                rejects([&]{(void)cd::legacy::history::inspect_historical_freeze(
+                    cd::json::Value{archived},std::string(VIN));});
+            }
             // The original native and historical recipes did not have
             // identical admission for malformed PID 01 on frame 00.
             if(frame!=0||width==4){
@@ -513,7 +526,7 @@ void late_historical_transcript(){
             late["detail"]=V{std::string("LATE_RESPONSE")};
             rows[8]=V{late};root["transport_exchanges"]=V{rows};
             const auto checked=cd::legacy::history::inspect_historical_freeze(V{root},std::string(VIN));
-            assert(checked.execution_completed&&!checked.all_frames_stable);
+            assert(!checked.execution_completed&&!checked.all_frames_stable);
             // Neither parseability nor a changed status authorizes a late value.
             late["status"]=V{std::string("CORRELATED")};
             rows[8]=V{late};root["transport_exchanges"]=V{rows};

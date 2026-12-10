@@ -16,6 +16,63 @@ internal static class ObdJ1979FunctionalScanSelfTests
             checks++;
             if (!condition) throw new InvalidOperationException("J1979 recipe self-test: " + name);
         }
+        {
+            byte[] before=[0x41,0x88,0x81,0x21,0x43,0,10,0x27,0x0E,0,20,0,30,0,40];
+            byte[] rotated=[0x41,0x88,0,0x30,0x32,0,0,0,0,0,12,0,20,0,30];
+            string Audit(byte[] after,int distance=2,bool scope=true)=>
+                ObdJ1979Mode08Definition.AuditScrHistory(before,after,scope,distance);
+            byte[] Change(int index,byte value){
+                var copy=(byte[])rotated.Clone();copy[index]=value;return copy;
+            }
+            Assert(Audit(rotated)=="CONSISTENT_SINGLE_ROTATION","SCR block rotation");
+            var review=ObdJ1979Mode08Definition.ReviewScrHistoryHex(Convert.ToHexString(before),Convert.ToHexString(rotated),2);
+            Assert(review.Outcome=="CONSISTENT_SINGLE_ROTATION"&&review.DeclaredDistanceKm==2&&
+                review.ConditionalOnly&&!review.ContextVerified&&!review.ReinitializationVerified,
+                "SCR offline review does not certify context");
+            string a=Convert.ToHexString(before),b=Convert.ToHexString(rotated);
+            string inactiveA=a[..4]+"00"+a[6..],activeB=b[..4]+"80"+b[6..];
+            Assert(review.InducementTransition=="OBSERVED_ACTIVE_TO_INACTIVE","SCR current flag cleared");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex(a,activeB,2).InducementTransition=="OBSERVED_STILL_ACTIVE","SCR still active");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex(inactiveA,activeB,2).InducementTransition=="OBSERVED_INACTIVE_TO_ACTIVE","SCR current flag set");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex(inactiveA,b,2).InducementTransition=="OBSERVED_STILL_INACTIVE","SCR still inactive");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex("42"+a[2..],b,2).InducementTransition=="UNVERIFIED","SCR invalid PDU");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex(a,b,3).InducementTransition=="OBSERVED_ACTIVE_TO_INACTIVE","SCR transition independent of declared distance");
+            Assert(ObdJ1979Mode08Definition.ReviewScrHistoryHex(Convert.ToHexString(before),
+                Convert.ToHexString(rotated),3).Outcome=="DISTANCE_COUNTER_MISMATCH","SCR declared distance");
+            foreach(string bad in new[]{Convert.ToHexString(before)[..29],Convert.ToHexString(before).ToLowerInvariant(),"G"+Convert.ToHexString(before)[1..]}){
+                bool rejected=false;
+                try{ObdJ1979Mode08Definition.ReviewScrHistoryHex(bad,Convert.ToHexString(rotated),2);}
+                catch(FormatException){rejected=true;}
+                Assert(rejected,"SCR invalid hex rejected");
+            }
+            Assert(Audit(rotated,3)=="DISTANCE_COUNTER_MISMATCH","SCR rotated distance");
+            Assert(Audit(Change(10,13))=="ACTIVE_COUNTER_MISMATCH","SCR rotated excessive count");
+            Assert(Audit(Change(10,9))=="ACTIVE_COUNTER_MISMATCH","SCR rotated lost count");
+            Assert(Audit(Change(3,0x20))=="CURRENT_HISTORY_BITS_LOST","SCR rotated lost cause");
+            Assert(Audit(Change(4,0x42))=="OLDER_HISTORY_CHANGED","SCR rotated older flags");
+            Assert(Audit(Change(12,21))=="OLDER_HISTORY_CHANGED","SCR rotated older count");
+            Assert(Audit(rotated,30002)=="ROTATION_UNVERIFIED","SCR no retained overlap");
+            byte[] twice=[0x41,0x88,0,0x50,0x23,0,0,0,0,0,70,0,12,0,20];
+            byte[] thrice=[0x41,0x88,0,0x60,0x35,0,0,0,0,0,80,0,70,0,12];
+            Assert(Audit(twice,10002)=="CONSISTENT_RETAINED_HISTORY","SCR two rotations");
+            Assert(Audit(thrice,20002)=="CONSISTENT_RETAINED_HISTORY","SCR three rotations");
+            twice[4]=0x22;
+            Assert(Audit(twice,10002)=="CURRENT_HISTORY_BITS_LOST","SCR retained cause lost");
+            twice[4]=0x23;twice[14]=21;
+            Assert(Audit(twice,10002)=="OLDER_HISTORY_CHANGED","SCR retained older count changed");
+            thrice[14]=13;
+            Assert(Audit(thrice,20002)=="ACTIVE_COUNTER_MISMATCH","SCR completed block count exceeds distance");
+            Assert(Audit(rotated,2,false)=="CONTEXT_UNVERIFIED","SCR unverified context");
+            var next=Change(6,1);next[8]=1;
+            Assert(Audit(next,3)=="CONSISTENT_SINGLE_ROTATION","SCR distance after rotation");
+            var stationary=(byte[])before.Clone();stationary[3]=0x23;
+            Assert(Audit(stationary,0)=="STATIONARY_HISTORY_CHANGE_UNVERIFIED","SCR zero whole km");
+            stationary[14]=39;
+            Assert(Audit(stationary,0)=="OLDER_HISTORY_CHANGED","SCR stationary change cannot hide lost historical distance");
+            stationary[14]=before[14];stationary[3]=0x43;
+            Assert(Audit(stationary,0)=="OLDER_HISTORY_CHANGED","SCR stationary change cannot hide altered historical reasons");
+            Assert(Audit(before,0)=="CONSISTENT_WITHIN_BLOCK","SCR unchanged at zero km");
+        }
         foreach(byte tid in new byte[]{2,3}){
             Assert(ObdJ1979Mode08Definition.Status(tid,true)==ObdJ1979Mode08Definition.TidStatus.PROVISIONAL_UNVERIFIED,"Provisional control");
             foreach(byte nrc in new byte[]{0x11,0x12,0x13,0x31,0x22,0x33,0x78}){
@@ -152,7 +209,7 @@ internal static class ObdJ1979FunctionalScanSelfTests
             x with{Status="FAILED"}:x).ToArray()};
         Assert(invalidControl.DpfAssessment.Support=="UNVERIFIED","Failed inventory cannot authorize DPF");
         const string dpfVin="1G1FA1RXXR0123456";
-        ObdJ1979FunctionalScan.Result DpfScan(bool active,byte fuel=4,string? expected=dpfVin,bool inducement=false)
+        ObdJ1979FunctionalScan.Result DpfScan(bool active,byte fuel=4,string? expected=dpfVin,bool inducement=false,bool particulate=false)
         {
             byte[] DpfExchange(byte[] q,int timeout)
             {
@@ -162,7 +219,13 @@ internal static class ObdJ1979FunctionalScanSelfTests
                     "0120"=>[0x41,0x20,0,0,0,1],
                     "0140"=>[0x41,0x40,0,0,0x80,1],
                     "0160"=>[0x41,0x60,0,0,0,1],
-                    "0180"=>[0x41,0x80,0,0x20,(byte)(inducement?0x10:0),0],
+                    "0180"=>[0x41,0x80,(byte)((inducement?0x09:0)|(particulate?0x04:0)),0x20,(byte)(inducement?0x10:0),(byte)(particulate?1:0)],
+                    "0186"=>[0x41,0x86,3,0,80,0,160],
+                    "01A0"=>[0x41,0xA0,0,0,0,1],
+                    "01C0"=>[0x41,0xC0,4,0,0,0],
+                    "01C6"=>[0x41,0xC6,0x0E,0,0,5,0,6,0,7],
+                    "0185"=>[0x41,0x85,0x04,0,0,0,0,0xFF,0,0,0,0],
+                    "0188"=>[0x41,0x88,0x81,0,0,0,0,0,0,0,0,0,0,0,0],
                     "0194"=>[0x41,0x94,1,1,0,0,0,0,0,0,0,0,0,0],
                     "0151"=>[0x41,0x51,fuel],
                     "018B"=>[0x41,0x8B,3,(byte)(active?3:2),0,0,0,0,0],
@@ -177,14 +240,54 @@ internal static class ObdJ1979FunctionalScanSelfTests
             return ObdJ1979FunctionalScan.Run(DpfExchange,()=>{},TimeSpan.FromMinutes(1),
                 expectedVin:expected,requireFinalIdentity:true);
         }
+        var particulateScan=DpfScan(false,particulate:true);
+        Assert(particulateScan.Completed&&particulateScan.DpfAssessment.Measurements.Count==5,
+            "Particulate evidence reaches the full selected scan");
+        Assert(particulateScan.DpfAssessment.Measurements.Any(s=>s.Name=="pm-mass-concentration-bank-2-sensor-1"&&s.Number==2)&&
+            particulateScan.DpfAssessment.Measurements.Any(s=>s.Name=="dpf-removal-blocked-engine-hours"&&s.Number==5),
+            "Particulate sensor and counter values");
+        Assert(!particulateScan.DpfAssessment.ActivationAuthorized,"Additional measurements never authorize regeneration");
+        var rejectedParticulate=particulateScan with {Steps=particulateScan.Steps.Append(
+            particulateScan.Steps.Single(s=>s.RequestHex=="01A0")).ToArray()};
+        Assert(rejectedParticulate.DpfAssessment.Measurements.Count==2,
+            "Broken inventory continuation rejects only dependent particulate counters");
         var iScan=DpfScan(false,inducement:true);
         Assert(iScan.Completed&&iScan.InducementAssessment.Support=="ADVERTISED"&&
             iScan.InducementAssessment.States.Any(s=>s.Name=="nox-warning"&&s.State=="ACTIVE"),
             "Advertised PID 94 decoded through the selected acquisition");
+        Assert(iScan.InducementAssessment.States.Any(s=>s.Name=="scr-inducement-active"&&s.State=="ACTIVE"),
+            "Full 15-byte PID 88 response retained");
+        Assert(iScan.InducementAssessment.ScrHistoryPduHex=="418881000000000000000000000000","Exact validated SCR history record");
+        var duplicateScr=iScan with {Steps=iScan.Steps.Append(iScan.Steps.Single(s=>s.RequestHex=="0188")).ToArray()};
+        Assert(duplicateScr.InducementAssessment.ScrHistoryPduHex is null,"Duplicate SCR evidence not exported");
+        var invalidCounter=ObdJ1979Mode08Definition.AssessInducement(new ObdJ1979Mode08Definition.DpfObservation[]{
+            new([8,0],[0x48,0,0x20,0,0,0],true),
+            new([1,0x88],[0x41,0x88,0x81,0,0,0,1,0,0,0,0,0,0,0,0],true)
+        });
+        Assert(invalidCounter.ScrHistoryPduHex is null&&invalidCounter.States.Count==0&&
+            invalidCounter.Measurements.Count==0&&invalidCounter.Support=="ADVERTISED",
+            "Invalid SCR counter excluded from TID 03 projections");
+        foreach(int index in new[]{7,9,11,13}){
+            byte[] excessive=[0x41,0x88,0x81,0,0,0,0,0,0,0,0,0,0,0,0];
+            excessive[index]=0x27;excessive[index+1]=0x11;
+            var checkedHistory=ObdJ1979Mode08Definition.AssessInducement(new ObdJ1979Mode08Definition.DpfObservation[]{
+                new([8,0],[0x48,0,0x20,0,0,0],true),new([1,0x88],excessive,true),
+                new([1,0x85],[0x41,0x85,4,0,0,0,0,255,0,0,0,0],true)
+            });
+            Assert(checkedHistory.ScrHistoryPduHex is null&&checkedHistory.States.All(s=>s.Pid!=0x88)&&
+                checkedHistory.Measurements.Count==1&&checkedHistory.Measurements[0].Name=="reagent-level",
+                "Invalid SCR history excluded without hiding independent reagent evidence");
+        }
+        Assert(iScan.InducementAssessment.Measurements.Any(s=>s.Name=="reagent-level"&&s.Number==100),
+            "Advertised PID 85 reagent level retained");
         var iDuplicate=iScan with {Steps=iScan.Steps.Append(iScan.Steps.Single(s=>s.RequestHex=="0180")).ToArray()};
-        Assert(iDuplicate.InducementAssessment.States.Count==0,"Ambiguous page cannot advertise PID 94");
+        Assert(iDuplicate.InducementAssessment.States.Count==0&&iDuplicate.InducementAssessment.Measurements.Count==0,
+            "Ambiguous page cannot advertise PID 85, 88 or 94");
         var dpfInactive=DpfScan(false);
         var dpfActive=DpfScan(true);
+        var ambiguousDpf=dpfActive with {Steps=dpfActive.Steps.Append(dpfActive.Steps.Single(s=>s.RequestHex=="0180")).ToArray()};
+        Assert(ambiguousDpf.DpfAssessment.Regeneration=="UNVERIFIED",
+            "Ambiguous PID 80 page cannot authorize PID 8B regeneration evidence");
         Assert(dpfInactive.IdentityRechecked&&dpfActive.IdentityRechecked,"DPF comparison final VIN checked");
         Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfInactive,dpfActive)=="OBSERVED_INACTIVE_TO_ACTIVE","Observed start only");
         Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfActive,dpfInactive)=="OBSERVED_ACTIVE_TO_INACTIVE","Observed stop only");
@@ -328,6 +431,15 @@ internal static class ObdJ1979FunctionalScanSelfTests
         RejectAndroid("\"pidInventoryComplete\":true","\"pidInventoryComplete\":false","Partial Android inventory rejected");
         RejectAndroid("0140","0141","Android inventory continuation rejected");
         RejectAndroid("0800","0802","Android actuation rejected");
+        foreach(string extra in new[]{"> 010C -> 410C0000","> 018B -> 418B03020000000000",
+            "> 010D -> 410D00"}){
+            var original=System.Text.Encoding.UTF8.GetString(androidActive);
+            var modifiedRawLog=original.Replace("\"rawLog\":[","\"rawLog\":["+
+                System.Text.Json.JsonSerializer.Serialize(extra)+",",StringComparison.Ordinal);
+            Assert(modifiedRawLog!=original,"Additional raw DPF fixture evidence inserted");
+            RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(
+                System.Text.Encoding.UTF8.GetBytes(modifiedRawLog),dpfVin),"Unlisted raw DPF observation rejected");
+        }
         var withAttempts=System.Text.Encoding.UTF8.GetString(androidActive)
             .Replace("\"rawResponse\":\"480040000000\"","\"rawResponse\":\"480040000000\",\"rawAttempts\":[\"480040000000\"]",StringComparison.Ordinal)
             .Replace("\"rawResponse\":\"415104\"","\"rawResponse\":\"415104\",\"rawAttempts\":[\"415104\"]",StringComparison.Ordinal);
@@ -412,6 +524,16 @@ internal static class ObdJ1979FunctionalScanSelfTests
             x with{ResponseHex="412080100000"}:x).ToArray()};
         Assert(invalidPage.Inventory.Single(x=>x.Mode==1).State=="UNAVAILABLE",
             "Wrong page echo cannot retain cached inventory");
+        var repeatedDtc=report with {Steps=report.Steps.Append(dtc).ToArray()};
+        Assert(repeatedDtc.DtcModes.Single(x=>x.Mode==3) is {Codes:null,Status:"FAILED"},
+            "Duplicate DTC records cannot claim an empty or complete result");
+        var repeatedPage=report with {Steps=report.Steps.Append(pageRow).ToArray()};
+        Assert(repeatedPage.Inventory.Single(x=>x.Mode==1) is {State:"UNAVAILABLE",VerifiedPages:0},
+            "Duplicate support bitmap is unavailable, not an exception");
+        var freezeTrigger=report.Steps.Single(x=>x.RequestHex=="020200");
+        var repeatedTrigger=report with {Steps=report.Steps.Append(freezeTrigger).ToArray()};
+        Assert(repeatedTrigger.Inventory.Single(x=>x.Mode==2).State=="UNAVAILABLE",
+            "Duplicate freeze trigger cannot establish not applicable");
         var portable=ObdJ1979FunctionalScan.PortableReport(malformedRpm);
         using(var json=System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(portable))){
             var row=json.RootElement.GetProperty("steps").EnumerateArray()
@@ -598,6 +720,19 @@ internal static class ObdJ1979FunctionalScanSelfTests
                 "0908"=>extendedResponse,
                 _=>Exchange(request,timeout)
             },()=>{},TimeSpan.FromMinutes(1));
+        var iptStep=extendedReport.Steps.Single(s=>s.RequestHex=="0908");
+        var repeatedIpt=extendedReport with {Steps=extendedReport.Steps.Append(iptStep).ToArray()};
+        Assert(repeatedIpt.ExtendedVehicleInfo.Count==1,"Identical IPT records projected once");
+        var changedIptBytes=extendedResponse.ToArray();changedIptBytes[6]^=1;
+        foreach(var contradiction in new[]{
+            iptStep with {ResponseHex=Convert.ToHexString(changedIptBytes)},
+            iptStep with {Status="FAILED"},
+            iptStep with {ResponseHex=null}
+        }){
+            var iptConflict=extendedReport with {Steps=extendedReport.Steps.Append(contradiction).ToArray()};
+            Assert(iptConflict.ExtendedVehicleInfo.Count==0&&iptConflict.Steps.Count==extendedReport.Steps.Count+1,
+                "Conflicting IPT observations retained but not projected");
+        }
         var ipt=extendedReport.ExtendedVehicleInfo.Single();
         Assert(ipt is {GeneralDenominator:65535,IgnitionCycles:40000,CounterCount:16} &&
             ipt.Monitors is {Count:>1} monitors && monitors[0] is {Ratio:2d} && monitors[1].Ratio is null,

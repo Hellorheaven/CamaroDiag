@@ -36,7 +36,30 @@ internal static class Program
         // A mixed --help + destructive option is rejected without I/O.
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
+        if(args.Contains("--audit-j1979-scr-history",StringComparer.OrdinalIgnoreCase)){
+            try{
+                if(args.Length!=4||args[0]!="--audit-j1979-scr-history"||
+                    args[3].Length==0||args[3].Any(c=>c<'0'||c>'9')||
+                    !int.TryParse(args[3],System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture,out int distance))
+                    throw new ArgumentException("Usage: --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM");
+                var review=ObdJ1979Mode08Definition.ReviewScrHistoryHex(args[1],args[2],distance);
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{
+                    schema="camarodiag-j1979-scr-history-review-v1",outcome=review.Outcome,
+                    inducement_transition=review.InducementTransition,
+                    declared_distance_km=review.DeclaredDistanceKm,conditional_only=true,
+                    context_verified=false,reinitialization_verified=false
+                }));
+                return 0;
+            }catch(ArgumentException error){
+                Console.Error.WriteLine(error.Message);return 2;
+            }catch(FormatException error){
+                Console.Error.WriteLine(error.Message);return 2;
+            }
+        }
         // Archive comparison must never fall through to adapter or TX dispatch.
+        if(args.Contains(ObdGmDpfWorksheetCli.Command,StringComparer.OrdinalIgnoreCase))
+            return ObdGmDpfWorksheetCli.Run(args);
         if(args.Contains(ObdJ1979DpfReportComparison.Command,StringComparer.OrdinalIgnoreCase))
             return ObdJ1979DpfReportComparison.Run(args);
         // Parse the dedicated command before token-based dispatch of other operations.

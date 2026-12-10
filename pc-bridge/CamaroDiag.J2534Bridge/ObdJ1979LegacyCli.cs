@@ -78,7 +78,7 @@ internal static class ObdJ1979LegacyCli
             using var session = ObdLegacyJ2534Transport.Open(adapter, variant, source, requireActive);
             initialization = session.InitEvidence;
             if (source.HasValue)
-                result = ObdJ1979LegacyScan.Run(source.Value, session.Read, requireActive, budget,expectedVin);
+                result = ObdJ1979LegacyScan.Run(source.Value, session.Read, requireActive, budget,expectedVin,variant);
             else discovery = ObdJ1979LegacyDiscovery.Run(session.Read, requireActive,
                 (int)Math.Min(1800, budget.TotalMilliseconds));
         }
@@ -283,6 +283,9 @@ internal static class ObdJ1979LegacyCli
         fields["legacy_monitor_results"]=r.LegacyMonitorResults;
         fields["freeze_triggers"]=r.FreezeFrameTrigger is {} f?new[]{Attributed(f,source,0)}:null;
         fields["advertised_control_tests"]=r.AdvertisedControlTests.Select(p=>(int)p);
+        fields["mode08_availability"]=r.Mode08Availability;
+        fields["dpf_assessment"]=r.DpfAssessment;
+        fields["inducement_assessment"]=r.InducementAssessment;
         fields["operating_context"]=r.OperatingContext;
         fields["contextual_measurements"]=ObdJ1979ScalingContext.Evidence(r.ContextualMeasurements);
         fields["steps"]=r.Steps.Select(s=>new{

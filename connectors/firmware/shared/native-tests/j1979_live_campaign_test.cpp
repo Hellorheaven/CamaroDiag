@@ -24,11 +24,16 @@ class Fake final:public Campaign::Link,public Campaign::Waiter {
   uint32_t now=0;
   bool enabled=true,wrongVin=false,missingPid=false,cancelWait=false,negative=false;
   unsigned requests=0,reads=0,identities=0;
+  mutable unsigned scopeChecks=0;
+  unsigned revokeScopeAt=0;
+  bool regressOnReply=false;
   bool active()override{return enabled;}
   bool matches(uint32_t tx,uint32_t rx,bool ext)const override{
     return tx==0x7e0&&rx==0x7e8&&!ext;
   }
-  bool matchesLive(const J1979LiveScope& s)const override{return approved.same(s);}
+  bool matchesLive(const J1979LiveScope& s)const override{
+    ++scopeChecks;return (!revokeScopeAt||scopeChecks<revokeScopeAt)&&approved.same(s);
+  }
   uint32_t monotonicMs()override{return now;}
   bool waitMs(uint32_t duration)override{
     if(cancelWait){enabled=false;return false;}
@@ -37,6 +42,7 @@ class Fake final:public Campaign::Link,public Campaign::Waiter {
   void exchange(const uint8_t* req,size_t n,uint32_t timeout,Campaign::Exchange::Result& result)override{
     assert(n==2&&timeout>0&&enabled);
     ++requests;now+=5;result.elapsedMs=5;
+    if(regressOnReply)now-=6;
     if(req[0]==9&&req[1]==2){
       ++identities;result.state=State::Positive;result.responseSize=20;
       result.response[0]=0x49;result.response[1]=2;result.response[2]=1;
@@ -97,6 +103,23 @@ static void testRejected(){
     if(which==2)assert(link.reads==2);
     if(which==3)assert(s.negative==2&&s.raw==2);
     assert(evidence.finish(s));
+  }
+}
+static void testScopeAndClockRevocation(){
+  const auto plan=scope();
+  for(unsigned variant=0;variant<2;++variant){
+    Fake link(plan);link.now=100;Writer writer;
+    Campaign::Exchange::Result scratch{};
+    J1979LiveEvidence evidence(writer,plan);
+    assert(evidence.begin(0x7e0,0x7e8,false));
+    if(variant==0)link.revokeScopeAt=3;
+    else link.regressOnReply=true;
+    const auto summary=Campaign::runApplication(link,0x7e0,0x7e8,false,plan,link,evidence,scratch);
+    assert(!summary.completed&&!summary.initialIdentity&&summary.samples==0);
+    assert(summary.durationMs<=plan.budgetMs);
+    if(variant==0)assert(link.requests==0&&summary.stop==Stop::Context);
+    else assert(link.requests==1&&summary.stop==Stop::Transport);
+    assert(evidence.finish(summary));
   }
 }
 static void testScope(){
@@ -184,4 +207,4 @@ static void testSequenceBounds(){
   assert(!sequence.admit(wrong,2,0x11u,100)&&sequence.finished());
   assert(sequence.summary().stop==Stop::InvalidSequence);
 }
-int main(){testSuccessful();testRejected();testScope();testCapacity();testSequenceBounds();}
+int main(){testSuccessful();testRejected();testScopeAndClockRevocation();testScope();testCapacity();testSequenceBounds();}

@@ -25,15 +25,17 @@ class ElmOwner final:public Campaign::Owner,public Campaign::Link {
             if(sent_||!journal_.consumeIntent(scope_)||!active())return;
             sent_=true;
         }
+        if(!active())return;
         const auto ready=legacy::monotonic_ms();
-        if(ready<started||ready-started>=timeout)return;
+        if(!within_exchange(started,ready,timeout))return;
         size_t size=sizeof(result.response);
         // This private entry point is not accessible through generic scan,
         // live, freeze or raw commands. The shared recipe controls every call.
         const int rc=session_.exchange_admitted({q,n},result.response,size,
             timeout-static_cast<unsigned>(ready-started),true,true);
+        const bool still_active=active();
         const auto ended=legacy::monotonic_ms();
-        if(ended<started||ended-started>timeout||!active())return;
+        if(!still_active||!valid_exchange_end(started,ended,timeout,rc==1&&!mutation))return;
         result.elapsedMs=static_cast<uint32_t>(ended-started);
         if(rc==1&&!mutation){result.state=State::Timeout;return;}
         if(rc!=0||!size||size>Campaign::MaxReply)return;

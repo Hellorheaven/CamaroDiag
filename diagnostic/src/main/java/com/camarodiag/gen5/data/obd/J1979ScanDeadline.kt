@@ -30,6 +30,22 @@ internal class J1979ScanDeadline(private val budgetMs: Long, private val clockMs
         return Ticket(now,minOf(maxExchangeMs,budgetMs-elapsed)).also { pending = it }
     }
 
+    /** Final local check after decoding/assembling observations, never a new TX. */
+    fun checkComplete(): Boolean {
+        if (closed || pending != null) {
+            closed = true
+            return false
+        }
+        val now = clockMs()
+        val elapsed = now - start
+        if (now < last || elapsed < 0 || elapsed >= budgetMs) {
+            closed = true
+            return false
+        }
+        last = now
+        return true
+    }
+
     fun finish(ticket: Ticket): Boolean {
         if (closed || pending !== ticket) {
             closed = true

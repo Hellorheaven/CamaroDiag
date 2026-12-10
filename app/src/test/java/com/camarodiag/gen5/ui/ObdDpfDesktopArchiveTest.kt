@@ -87,6 +87,66 @@ class ObdDpfDesktopArchiveTest {
         rejects { replay(archive(true,true,tx="18DAFFF1",rx="18DAF1FF")) }
     }
 
+    @Test fun knownMode09MembersMustDecodeRatherThanOnlyEchoTheirType(){
+        fun archiveWithInfo(linux:Boolean,type:Int,payload:String):JSONObject {
+            val root=archive(linux,true)
+            val result=if(linux)root else root.getJSONObject("result")
+            val steps=result.getJSONArray("steps")
+            val requestKey=if(linux)"request_hex" else "requestHex"
+            val responseKey=if(linux)"response_hex" else "responseHex"
+            val durationKey=if(linux)"duration_ms" else "durationMs"
+            val vinIndex=steps.length()-1
+            val finalVin=steps.getJSONObject(vinIndex)
+            val bitmap=0x40000000L or (1L shl (32-type))
+            steps.getJSONObject(vinIndex-1).put(responseKey,"4900%08X".format(bitmap))
+            steps.put(vinIndex,JSONObject().put(requestKey,"09%02X".format(type))
+                .put(responseKey,payload).put(durationKey,0).put("status","RAW"))
+            steps.put(finalVin)
+            return root
+        }
+        val calibration="490401"+"CALIBRATION".padEnd(16,' ').map { "%02X".format(it.code) }.joinToString("")
+        for(linux in listOf(false,true)){
+            assertEquals("IN_PROGRESS",replay(archiveWithInfo(linux,4,calibration))
+                .snapshot.byResponder.getValue("7E8").regeneration)
+            replay(archiveWithInfo(linux,6,"49060112345678"))
+            for((type,invalid) in listOf(
+                4 to "49040141",
+                4 to ("490401"+"20".repeat(16)),
+                6 to "49060212345678",
+                10 to "490A0145434D"
+            ))rejects { replay(archiveWithInfo(linux,type,invalid)) }
+        }
+    }
+
+    @Test fun selectedMode06MembersRejectContradictoryRecords(){
+        fun archiveWithMonitor(linux:Boolean,payload:String):JSONObject {
+            val root=archive(linux,true)
+            val result=if(linux)root else root.getJSONObject("result")
+            val steps=result.getJSONArray("steps")
+            val requestKey=if(linux)"request_hex" else "requestHex"
+            val responseKey=if(linux)"response_hex" else "responseHex"
+            val durationKey=if(linux)"duration_ms" else "durationMs"
+            val page=(0 until steps.length()).single {
+                steps.getJSONObject(it).getString(requestKey)=="0600"
+            }
+            steps.getJSONObject(page).put(responseKey,"460080000000")
+            val next=page+1
+            for(i in steps.length()-1 downTo next)steps.put(i+1,steps.getJSONObject(i))
+            steps.put(next,JSONObject().put(requestKey,"0601")
+                .put(responseKey,payload).put(durationKey,0).put("status","PASSED"))
+            return root
+        }
+        val record="0101240064000000C8"
+        for(linux in listOf(false,true)){
+            replay(archiveWithMonitor(linux,"46"+record))
+            replay(archiveWithMonitor(linux,"46"+record+record))
+            replay(archiveWithMonitor(linux,"46"+record+"0102240065000000C8"))
+            rejects { replay(archiveWithMonitor(linux,"46"+record+"0101240065000000C8")) }
+            rejects { replay(archiveWithMonitor(linux,"46"+record+"0201240064000000C8")) }
+            rejects { replay(archiveWithMonitor(linux,"46"+record.dropLast(2))) }
+        }
+    }
+
     @Test fun desktopReplayRejectsIncompleteMutatingOrContradictoryTranscripts(){
         for(linux in listOf(false,true)){
             fun change(edit:(JSONObject,JSONArray)->Unit):JSONObject {

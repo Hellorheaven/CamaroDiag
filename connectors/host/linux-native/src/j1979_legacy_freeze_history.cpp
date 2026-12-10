@@ -256,9 +256,15 @@ HistoricalFreezeInspection inspect_historical_freeze(const Value& root,std::opti
             ++it;
         }
     }
-    out.execution_completed=out.result.completed&&problem.null()&&out.protocol_verified;
-    require(root.at("execution_completed").boolean()==out.execution_completed,"Legacy freeze completion differs");
-    out.all_frames_stable=out.execution_completed&&out.result.all_frames_stable;
+    const bool loop_complete=out.result.completed&&problem.null()&&out.protocol_verified;
+    out.execution_completed=loop_complete&&out.result.all_frames_stable;
+    // Old v1/v2 archives recorded loop completion, rather than successful
+    // acquisition. Preserve their replayability without certifying unstable
+    // frames in a new proof. A failed transport cannot qualify either way.
+    const bool claimed=root.at("execution_completed").boolean();
+    require(claimed==out.execution_completed||(loop_complete&&!out.result.all_frames_stable&&claimed),
+        "Legacy freeze completion differs");
+    out.all_frames_stable=out.execution_completed;
     return out;
 }
 namespace {
@@ -286,7 +292,7 @@ Value envelope(const cd::network::history::HistoricalFreeze& result,Protocol pro
         {"response_hex_representation",str("NORMALIZED_APPLICATION_PAYLOAD")},
         {"started_at_utc",str(host.started_at_utc)},{"finished_at_utc",str(host.finished_at_utc)},
         {"transport_problem",nullable(host.transport_problem)},
-        {"execution_completed",flag(result.completed&&host.transport_problem.empty()&&probe)},
+        {"execution_completed",flag(result.completed&&result.all_frames_stable&&host.transport_problem.empty()&&probe)},
         {"transport_exchanges",Value{std::move(trace)}},{"result",result.replayed}
     }};
     (void)inspect_historical_freeze(doc,result.plan.vin);

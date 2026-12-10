@@ -408,12 +408,36 @@ void baseline_sink_boundary(){
     Campaign::Evidence incomplete{};
     rejected([&]{(void)baseline_report(incomplete);});
 }
+void exchange_clock_boundaries(){
+    // Pure clock tests; no CAN device or mutation is involved.
+    assert(!within_exchange(0,0,100));
+    assert(!within_exchange(100,99,100));
+    assert(!within_exchange(100,0,100));
+    assert(!within_exchange(100,100,0));
+    assert(within_exchange(100,100,100));
+    assert(within_exchange(100,199,100));
+    assert(!within_exchange(100,200,100));
+    for(bool timeout:{false,true}){
+        assert(valid_exchange_end(100,199,100,timeout));
+        assert(valid_exchange_end(100,200,100,timeout)==timeout);
+        assert(!valid_exchange_end(100,201,100,timeout));
+        assert(!valid_exchange_end(100,99,100,timeout));
+        assert(!valid_exchange_end(0,100,100,timeout));
+    }
+    const auto maximum=UINT64_MAX;
+    assert(within_exchange(maximum-5,maximum,6));
+    assert(!within_exchange(maximum-5,maximum,5));
+    assert(!within_exchange(maximum-5,1,6));
+}
 void approval_and_report(){
     Directory d;auto target=scope();
     volatile sig_atomic_t cancelled=1;
     rejected([&]{run_socket(target,"can0",d.path.c_str(),"session.cm",true,true,&cancelled);});
     rejected([&]{run_socket(target,"can0",d.path.c_str(),"session.cm",false,true,nullptr);});
     rejected([&]{run_socket(target,"can0",d.path.c_str(),"session.cm",true,false,nullptr);});
+    // The local loopback is not a configured classic CAN interface.
+    // Rejection occurs before journal creation and before any ISO-TP open.
+    rejected([&]{run_socket(target,"lo",d.path.c_str(),"session.cm",true,true,nullptr);});
     auto foreign=target;foreign.tx=0x7e1;foreign.rx=0x7e9;
     rejected([&]{run_socket(foreign,"can0",d.path.c_str(),"session.cm",true,true,nullptr);});
     assert(std::filesystem::is_empty(d.path));
@@ -425,4 +449,4 @@ void approval_and_report(){
     assert(text.find("\"recovery_marker_requires_operator_review\":true")!=std::string::npos);
 }
 }
-int main(){durable_open();unsafe_paths();changed_storage();approval_and_report();diagnostic_report_projection();baseline_sink_boundary();elm_maintenance();elm_failures();permanent_readback_contract();}
+int main(){exchange_clock_boundaries();durable_open();unsafe_paths();changed_storage();approval_and_report();diagnostic_report_projection();baseline_sink_boundary();elm_maintenance();elm_failures();permanent_readback_contract();}

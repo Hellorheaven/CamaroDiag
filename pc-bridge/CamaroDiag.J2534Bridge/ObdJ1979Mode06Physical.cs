@@ -99,6 +99,19 @@ internal static class ObdJ1979Mode06Physical
 
         var watch=Stopwatch.StartNew();
         TimeSpan Remaining()=>budget-watch.Elapsed;
+        void RequireCompletion(){
+            token.ThrowIfCancellationRequested();
+            if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Mode 06 campaign expired before completion.");
+        }
+        Func<TimeSpan> ExchangeRemaining(TimeSpan available){
+            var limit=available<TimeSpan.FromMilliseconds(2500)?available:TimeSpan.FromMilliseconds(2500);
+            var exchange=Stopwatch.StartNew();
+            return ()=>{
+                var total=Remaining();
+                var local=limit-exchange.Elapsed;
+                return total<local?total:local;
+            };
+        }
         var pages=new List<Exchange>(8);
         var observed=new List<byte>(255);
         var complete=false;
@@ -108,13 +121,14 @@ internal static class ObdJ1979Mode06Physical
             var remaining=Remaining();
             if(remaining<=TimeSpan.Zero)throw new TimeoutException("Mode 06 support discovery expired.");
             var request=new byte[]{0x06,checked((byte)(i*0x20))};
-            await IsoTpCanFdSession.SendAsync(link,settings,request,remaining,token);
+            var exchangeRemaining=ExchangeRemaining(remaining);
+            await IsoTpCanFdSession.SendAsync(link,settings,request,exchangeRemaining(),token);
             token.ThrowIfCancellationRequested();
-            if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 support TX.");
+            if(exchangeRemaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 support TX.");
             var response=await ObdJ1979PendingResponse.ReceiveFinalAsync(
-                link,settings,0x06,Remaining,token);
+                link,settings,0x06,exchangeRemaining,token);
             token.ThrowIfCancellationRequested();
-            if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 support RX.");
+            if(exchangeRemaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 support RX.");
             var decoded=ObdJ1979Mode06.DecodeAvailability(request,response);
             pages.Add(new(decoded.BaseId,Convert.ToHexString(request),
                 Convert.ToHexString(response)));
@@ -125,7 +139,7 @@ internal static class ObdJ1979Mode06Physical
             throw new InvalidDataException("Incomplete selected ECU Mode 06 availability.");
         var inventoryResult=new Capture(Array.AsReadOnly(pages.ToArray()),
             Array.AsReadOnly(observed.Distinct().ToArray()),0,"","",Array.Empty<ObdJ1979Mode06.Test>());
-        if(inventory&&campaign is null)return inventoryResult;
+        if(inventory&&campaign is null){RequireCompletion();return inventoryResult;}
         if(campaign is null&&!observed.Contains(mid))
             throw new InvalidDataException("Selected ECU did not advertise the requested Mode 06 MID.");
         var targets=campaign is null?new[]{mid}:observed.Where(x=>x%32!=0).Distinct().Order().ToArray();
@@ -136,21 +150,22 @@ internal static class ObdJ1979Mode06Physical
             var available=Remaining();
             if(available<=TimeSpan.Zero)throw new TimeoutException("Mode 06 data budget exhausted.");
             var selected=new byte[]{0x06,target};
-            await IsoTpCanFdSession.SendAsync(link,settings,selected,available,token);
+            var exchangeRemaining=ExchangeRemaining(available);
+            await IsoTpCanFdSession.SendAsync(link,settings,selected,exchangeRemaining(),token);
             token.ThrowIfCancellationRequested();
-            if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 test TX.");
-            var actual=await ObdJ1979PendingResponse.ReceiveFinalAsync(link,settings,0x06,Remaining,token);
+            if(exchangeRemaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 test TX.");
+            var actual=await ObdJ1979PendingResponse.ReceiveFinalAsync(link,settings,0x06,exchangeRemaining,token);
             token.ThrowIfCancellationRequested();
-            if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 test RX.");
+            if(exchangeRemaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 test RX.");
             var result=ObdJ1979Mode06.DecodeSelectedTests(selected,actual);
             if(actual.Length>4095||result.Count is <1 or >454)
                 throw new InvalidDataException("Mode 06 test record count out of bounds.");
             var capture=inventoryResult with {Mid=target,RequestHex=Convert.ToHexString(selected),
                 ResponseHex=Convert.ToHexString(actual),Tests=Array.AsReadOnly(result.ToArray())};
-            if(campaign is null)return capture;
+            if(campaign is null){RequireCompletion();return capture;}
             campaign.Add(capture);
         }
-        token.ThrowIfCancellationRequested();
+        RequireCompletion();
         return inventoryResult;
     }
 
@@ -317,6 +332,7 @@ internal static class ObdJ1979Mode06Physical
                     var all=await CampaignAsync(link,linkOptions.Settings,budget,cancellation.Token);
                     var report=EncodeCampaign(all,linkOptions.Settings,linkOptions.Baud,
                         adapters[linkOptions.AdapterIndex].DisplayName);
+                    driver.RequireLocalClose();
                     _=ObdJ1979Mode06PhysicalReview.ReviewCampaign(report);
                     cancellation.Token.ThrowIfCancellationRequested();
                     ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,report,MaximumCampaignBytes);
@@ -330,7 +346,9 @@ internal static class ObdJ1979Mode06Physical
                 var bytes=Encode(snapshot,linkOptions.Settings,linkOptions.Baud,
                     adapters[linkOptions.AdapterIndex].DisplayName);
                 cancellation.Token.ThrowIfCancellationRequested();
+                driver.RequireLocalClose();
                 _=ObdJ1979Mode06PhysicalReview.Review(bytes);
+                cancellation.Token.ThrowIfCancellationRequested();
                 ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,bytes,MaximumReportBytes);
                 Console.WriteLine(options.Mid==0
                     ? "Supported Mode 06 MIDs: "+string.Join(", ",snapshot.SupportedMids.Select(x=>x.ToString("X2",CultureInfo.InvariantCulture)))

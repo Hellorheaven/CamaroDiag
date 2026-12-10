@@ -105,8 +105,17 @@ class Replay {
             require(source.response.has_value(),"Missing native response or transport outcome");
             // Recompute the new blank-identity rejection from the exact
             // bytes; retain structural admission for historical v1 rows.
+            // The old structural classifier capped CALID/CVN at 16/64.
+            // A new successful long record must independently pass the
+            // current admission rules; historical failures retain their
+            // original classification. No schema or raw bytes change.
+            const bool long_identity=s.request_size==2&&s.request[0]==9&&
+                s.response&&s.response_size>=3&&
+                ((s.request[1]==4&&s.response[2]>16)||
+                 (s.request[1]==6&&s.response[2]>64));
             const auto classify_read=detail=="INVALID_MODE09_EMPTY_IDENTITY"||
-                cross_host_positive_only_?j1979_can_classify_live_read:j1979_can_classify_read;
+                cross_host_positive_only_||(long_identity&&source.status=="RAW")?
+                    j1979_can_classify_live_read:j1979_can_classify_read;
             const bool classified=classify_read(s.request,s.request_size,s.response,s.response_size,&s);
             // The acquisition engine terminates on contradictory selected
             // Mode 06 records, but retains the complete offending payload.
@@ -442,7 +451,7 @@ NativeInspection inspect_android_dpf(const Value& root,Pair pair,std::string_vie
             positives.size()==1&&array_bytes(positives.front())==p,"Android control projection differs");
     }
     const auto relevant=[](unsigned pid){
-        return pid==0x51||pid==0x0c||pid==0x0d||(pid>=0x78&&pid<=0x7c)||pid==0x8b||pid==0x98||pid==0x99;
+        return pid==0x51||pid==0x0c||pid==0x0d||(pid>=0x78&&pid<=0x7c)||pid==0x86||pid==0x8b||pid==0x98||pid==0x99||pid==0xc6;
     };
     std::vector<std::pair<Bytes,Bytes>> selected;
     selected.emplace_back(Bytes{8,0},pdu(unique("0800").response));
@@ -472,6 +481,15 @@ NativeInspection inspect_android_dpf(const Value& root,Pair pair,std::string_vie
     }
     for(auto id:pids.ids)if(relevant(id))
         require(std::find(seen.begin(),seen.end(),id)!=seen.end(),"Missing advertised Android DPF read");
+    // Every raw DPF request must be accounted for by the projection.
+    // In particular an unadvertised read or duplicate may not be omitted.
+    Bytes raw_dpf_ids;
+    for(const auto& row:log)
+        if(row.q.size()==2&&row.q[0]==1&&relevant(row.q[1]))raw_dpf_ids.push_back(row.q[1]);
+    std::sort(raw_dpf_ids.begin(),raw_dpf_ids.end());
+    Bytes expected_dpf_ids;
+    for(auto id:pids.ids)if(relevant(id))expected_dpf_ids.push_back(id);
+    require(raw_dpf_ids==expected_dpf_ids,"Raw Android DPF log contains missing or additional evidence");
     std::vector<cd::j1979::mode08::DpfObservation> evidence;
     for(const auto& [q,p]:selected)evidence.push_back({q,p,true});
     auto assessment=cd::j1979::mode08::assess_dpf(evidence);
@@ -541,6 +559,9 @@ NativeInspection inspect_dpf_archive(const Value& root,Pair pair,std::string_vie
         dpf.push_back({row.request,std::span<const std::uint8_t>(*row.response),true});
     NativeInspection inspection{pair,vin,"WINDOWS_J2534_ARCHIVE",{},true,
         static_cast<unsigned>(result.step_count),std::move(canonical),cd::j1979::mode08::assess_dpf(dpf)};
+    // Reconstruct TID 03 from the same independently replayed Windows rows.
+    // Never trust a serialized derived assessment or imply successful reset.
+    inspection.inducement=cd::j1979::mode08::assess_inducement(dpf);
     inspection.source_schema="camarodiag-functional-j1979-can-v1";
     inspection.declared_protocol=static_cast<unsigned>(profile);
     return inspection;
@@ -634,7 +655,10 @@ std::string native_plan_report(const NativeInspection& r){
     if(evidence.support=="ADVERTISED"){
         out<<",\"inducement_assessment\":{\"support\":"<<json::quote(evidence.support)
             <<",\"reason\":"<<json::quote(evidence.reason())
-            <<",\"activation_authorized\":false,\"reinitialization_verified\":false,\"states\":[";
+            <<",\"activation_authorized\":false,\"reinitialization_verified\":false"
+            <<",\"scr_history_chronology_verified\":false,\"scr_history_pdu_hex\":"
+            <<(evidence.scr_history_pdu_hex?json::quote(*evidence.scr_history_pdu_hex):"null")
+            <<",\"states\":[";
         bool first=true;
         for(const auto& record:evidence.states)for(const auto& state:record.states){
             if(!first)out<<',';

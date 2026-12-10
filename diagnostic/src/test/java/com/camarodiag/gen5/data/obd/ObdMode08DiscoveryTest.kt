@@ -5,6 +5,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdMode08DiscoveryTest {
+    @Test fun bitmapValidationMatchesCanAndHistoricalLayouts() {
+        val def=ObdMode08Definition
+        for(legacy in listOf(false,true)){
+            fun page(base:Int,bitmap:List<Int>)=listOf(0x48,base)+(if(legacy)listOf(0) else emptyList())+bitmap
+            val first=page(0,listOf(0xE0,0,0,0))
+            for(tid in 1..31)assertEquals(tid<=3,def.bitmapSupport(tid,0,legacy,first))
+            assertNull(def.bitmapSupport(1,0,!legacy,first))
+            assertNull(def.bitmapSupport(1,0,legacy,first+0))
+            assertNull(def.bitmapSupport(1,0,legacy,first.dropLast(1)+256))
+            assertNull(def.bitmapSupport(1,0,legacy,first.dropLast(1)+(-1)))
+            assertEquals(true,def.bitmapSupport(255,0xE0,legacy,page(0xE0,listOf(0,0,0,2))))
+            assertNull(def.bitmapSupport(256,0xE0,legacy,page(0xE0,listOf(0,0,0,1))))
+            assertNull(def.bitmapSupport(225,0xE0,legacy,page(0xE0,listOf(0x80,0,0,1))))
+            assertNull(def.bitmapSupport(1,Int.MAX_VALUE,legacy,first))
+        }
+        assertNull(def.bitmapSupport(1,0,true,listOf(0x48,0,1,0x80,0,0,0)))
+    }
+
+    @Test fun forgedOutOfRangeAdvertisedIdsCannotBecomeInventoryEvents() = runBlocking {
+        val inventory=ObdMode08Discovery.discover(false){_,_->"7E8 4800E0000000"}
+        val forged=inventory.copy(supportedTestsByResponder=mapOf("7E8" to
+            setOf(1,2,3,256,257,Int.MAX_VALUE,-1)))
+        val rows=ObdMode08Definition.inventoryEvents(forged)
+        assertEquals(setOf(1,2,3),rows.map { it.tid }.toSet())
+        assertTrue(rows.none { it.executionAuthorized })
+    }
+
     @Test fun provisionalStatusAndCorrelatedNrcNeverAuthorizeOrRetry() {
         val def=ObdMode08Definition
         for(tid in 1..3){
@@ -252,6 +279,17 @@ class ObdMode08DiscoveryTest {
         val thermal=row(0x7C,1,0x01,0xF4,0,0,0,0,0,0)
         val egt=row(0x98,1,0x01,0xF4,0,0,0,0,0,0)
         val stats=row(0x8B,0x70,0,255,1,44,0,100)
+        val particles=row(0x86,3,0,80,0,160)
+        val counters=row(0xC6,0x0E,0,0,5,0,6,0,7)
+        val extra=d.assessDpf(listOf(particles,counters))
+        val extraValues=extra.measurements.associateBy { it.name }
+        assertEquals(5,extraValues.size)
+        assertEquals(1.0,extraValues.getValue("pm-mass-concentration-bank-1-sensor-1").number,0.0)
+        assertEquals(2.0,extraValues.getValue("pm-mass-concentration-bank-2-sensor-1").number,0.0)
+        assertEquals(5.0,extraValues.getValue("dpf-removal-blocked-engine-hours").number,0.0)
+        assertEquals(7.0,extraValues.getValue("particulate-control-monitoring-fault-engine-hours").number,0.0)
+        assertTrue(d.assessDpf(listOf(particles,particles,counters.copy(accepted=false))).measurements.isEmpty())
+        assertFalse(extra.activationAuthorized)
         val assessment=d.assessDpf(listOf(pressure,thermal,egt,stats))
         val values=assessment.measurements.associateBy { it.name }
         assertEquals(6,values.size)
@@ -268,6 +306,80 @@ class ObdMode08DiscoveryTest {
         assertTrue(d.assessDpf(listOf(row(0x7A,0x80,0,0,0,0,0,0))).measurements.isEmpty())
     }
 
+    @Test fun scrHistoryOfflineReviewDoesNotCertifyDeclaredContext() {
+        val d=ObdMode08Definition
+        val before="4188812143000A270E0014001E0028"
+        val after="418800303200000000000C0014001E"
+        val review=d.reviewScrHistoryHex(before,after,2)
+        assertEquals("CONSISTENT_SINGLE_ROTATION",review.outcome)
+        assertEquals(2,review.declaredDistanceKm)
+        assertEquals("OBSERVED_ACTIVE_TO_INACTIVE",review.inducementTransition)
+        val activeAfter=after.replaceRange(4,6,"80")
+        val inactiveBefore=before.replaceRange(4,6,"00")
+        assertEquals("OBSERVED_STILL_ACTIVE",d.reviewScrHistoryHex(before,activeAfter,2).inducementTransition)
+        assertEquals("OBSERVED_INACTIVE_TO_ACTIVE",d.reviewScrHistoryHex(inactiveBefore,activeAfter,2).inducementTransition)
+        assertEquals("OBSERVED_STILL_INACTIVE",d.reviewScrHistoryHex(inactiveBefore,after,2).inducementTransition)
+        assertEquals("UNVERIFIED",d.reviewScrHistoryHex("42"+before.drop(2),after,2).inducementTransition)
+        assertEquals("OBSERVED_ACTIVE_TO_INACTIVE",d.reviewScrHistoryHex(before,after,3).inducementTransition)
+        assertTrue(review.conditionalOnly)
+        assertFalse(review.contextVerified)
+        assertFalse(review.reinitializationVerified)
+        assertEquals("DISTANCE_COUNTER_MISMATCH",d.reviewScrHistoryHex(before,after,3).outcome)
+        assertEquals("INVALID_HISTORY_RECORD",d.reviewScrHistoryHex("42"+before.drop(2),after,2).outcome)
+        for(bad in listOf(before.dropLast(1),before.lowercase(),before.replaceFirst("A","G")+"00")){
+            assertTrue(runCatching { d.reviewScrHistoryHex(bad,after,2) }.isFailure)
+        }
+        assertTrue(runCatching { d.reviewScrHistoryHex(before,after,-1) }.isFailure)
+    }
+
+    @Test fun scrHistoryAuditDistinguishesCounterLossFromUnverifiedRotation() {
+        val before=listOf(0x41,0x88,0x81,0x21,0x43,0,10,0,100,0,20,0,30,0,40)
+        val after=before.toMutableList().also { it[2]=0;it[6]=11;it[8]=102 }
+        fun check(expected:String,changed:List<Int> = after,distance:Int?=2,scope:Boolean=true) =
+            assertEquals(expected,ObdMode08Definition.auditScrHistory(before,changed,scope,distance))
+        fun changed(index:Int,value:Int)=after.toMutableList().also { it[index]=value }
+        check("CONSISTENT_WITHIN_BLOCK")
+        check("CONTEXT_UNVERIFIED",scope=false)
+        check("CONTEXT_UNVERIFIED",distance=null)
+        check("DISTANCE_COUNTER_MISMATCH",distance=9900)
+        check("DISTANCE_COUNTER_MISMATCH",distance=19900)
+        check("ROTATION_UNVERIFIED",distance=39900)
+        val boundary=before.toMutableList().also { it[7]=0x27;it[8]=0x0E }
+        val rotated=listOf(0x41,0x88,0,0x30,0x32,0,0,0,0,0,12,0,20,0,30)
+        fun rotation(expected:String,record:List<Int> = rotated,km:Int=2) =
+            assertEquals(expected,ObdMode08Definition.auditScrHistory(boundary,record,true,km))
+        fun changedRotation(index:Int,value:Int)=rotated.toMutableList().also { it[index]=value }
+        rotation("CONSISTENT_SINGLE_ROTATION")
+        rotation("DISTANCE_COUNTER_MISMATCH",km=3)
+        rotation("ACTIVE_COUNTER_MISMATCH",changedRotation(10,13))
+        rotation("ACTIVE_COUNTER_MISMATCH",changedRotation(10,9))
+        rotation("CURRENT_HISTORY_BITS_LOST",changedRotation(3,0x20))
+        rotation("OLDER_HISTORY_CHANGED",changedRotation(4,0x42))
+        rotation("OLDER_HISTORY_CHANGED",changedRotation(12,21))
+        rotation("ROTATION_UNVERIFIED",km=30002)
+        val twice=listOf(0x41,0x88,0,0x50,0x23,0,0,0,0,0,70,0,12,0,20)
+        val thrice=listOf(0x41,0x88,0,0x60,0x35,0,0,0,0,0,80,0,70,0,12)
+        rotation("CONSISTENT_RETAINED_HISTORY",twice,10002)
+        rotation("CONSISTENT_RETAINED_HISTORY",thrice,20002)
+        rotation("CURRENT_HISTORY_BITS_LOST",twice.toMutableList().also { it[4]=0x22 },10002)
+        rotation("OLDER_HISTORY_CHANGED",twice.toMutableList().also { it[14]=21 },10002)
+        rotation("ACTIVE_COUNTER_MISMATCH",thrice.toMutableList().also { it[14]=13 },20002)
+        val next=rotated.toMutableList().also { it[6]=1;it[8]=1 }
+        rotation("CONSISTENT_SINGLE_ROTATION",next,3)
+        check("INVALID_HISTORY_RECORD",after.dropLast(1))
+        check("DISTANCE_COUNTER_MISMATCH",changed(8,101))
+        check("ACTIVE_COUNTER_MISMATCH",changed(6,9))
+        check("ACTIVE_COUNTER_MISMATCH",changed(6,13))
+        check("CURRENT_HISTORY_BITS_LOST",changed(3,0x20))
+        check("OLDER_HISTORY_CHANGED",changed(3,0x41))
+        check("OLDER_HISTORY_CHANGED",changed(14,39))
+        val stationary=before.toMutableList().also { it[3]=0x23 }
+        check("STATIONARY_HISTORY_CHANGE_UNVERIFIED",stationary,distance=0)
+        check("OLDER_HISTORY_CHANGED",stationary.toMutableList().also { it[14]=39 },distance=0)
+        check("OLDER_HISTORY_CHANGED",stationary.toMutableList().also { it[3]=0x43 },distance=0)
+        check("CONSISTENT_WITHIN_BLOCK",before,distance=0)
+    }
+
     @Test fun inducementAssessmentRetainsOnlyCorrelatedSupportedPidEvidence() {
         val d=ObdMode08Definition
         fun row(mode:Int,pid:Int,data:List<Int>)=
@@ -276,6 +388,38 @@ class ObdMode08DiscoveryTest {
         val nox=row(1,0x94,listOf(1,1)+List(10){0})
         val particulate=row(1,0xC6,listOf(1,1)+List(6){0})
         val lamps=row(1,0xC8,listOf(0x24))
+        val scr=row(1,0x88,listOf(0x81)+List(12){0})
+        val reagent=row(1,0x85,listOf(4,0,0,0,0,255,0,0,0,0))
+        val reagentAssessment=d.assessInducement(listOf(bitmap,reagent))
+        assertEquals(100.0,reagentAssessment.measurements.single { it.name=="reagent-level" }.number,0.0)
+        assertTrue(d.assessInducement(listOf(bitmap,reagent,reagent)).measurements.isEmpty())
+        assertTrue(d.assessInducement(listOf(bitmap,reagent.copy(accepted=false))).measurements.isEmpty())
+        val scrAssessment=d.assessInducement(listOf(bitmap,scr))
+        assertEquals("ACTIVE",scrAssessment.states.single { it.name=="scr-inducement-active" }.code)
+        assertEquals(5,scrAssessment.measurements.size)
+        assertFalse(scrAssessment.activationAuthorized)
+        assertEquals("418881000000000000000000000000",scrAssessment.scrHistoryPduHex)
+        assertNull(d.assessInducement(listOf(bitmap,scr,scr)).scrHistoryPduHex)
+        assertNull(d.assessInducement(listOf(bitmap,scr.copy(accepted=false))).scrHistoryPduHex)
+        val invalidCounter=scr.copy(response=scr.response!!.toMutableList().also { it[6]=1 })
+        val invalidHistory=d.assessInducement(listOf(bitmap,invalidCounter,reagent))
+        assertNull(invalidHistory.scrHistoryPduHex)
+        assertTrue(invalidHistory.states.none { it.pid==0x88 })
+        assertTrue(invalidHistory.measurements.none { it.pid==0x88 })
+        assertEquals(100.0,invalidHistory.measurements.single { it.name=="reagent-level" }.number,0.0)
+        assertEquals("ADVERTISED",invalidHistory.support)
+        for(index in listOf(7,9,11,13)){
+            val excessive=scr.copy(response=scr.response!!.toMutableList().also {
+                it[index]=0x27;it[index+1]=0x11
+            })
+            val result=d.assessInducement(listOf(bitmap,excessive))
+            assertNull(result.scrHistoryPduHex)
+            assertTrue(result.states.isEmpty()&&result.measurements.isEmpty())
+        }
+        assertTrue(d.assessInducement(listOf(bitmap,scr,scr)).states.isEmpty())
+        val invalidScr=row(1,0x88,listOf(1)+List(12){0})
+        assertTrue(d.assessInducement(listOf(bitmap,invalidScr)).states.isEmpty())
+        assertTrue(d.assessInducement(listOf(bitmap,invalidScr)).measurements.isEmpty())
         val result=d.assessInducement(listOf(bitmap,nox,particulate,lamps))
         assertEquals("ADVERTISED",result.support)
         assertFalse(result.activationAuthorized)
@@ -636,5 +780,42 @@ class ObdMode08DiscoveryTest {
         val wrong = ObdMode08Discovery.discover(false) { _, _ -> "480180000000" }
         assertFalse(wrong.complete)
         assertTrue(wrong.supportedTests.isEmpty())
+    }
+
+    @Test fun ambiguousFirstPageCannotEstablishDpfOrInducementSupport() {
+        val d = ObdMode08Definition
+        val bytes = listOf(0x48,0,0x60,0,0,0)
+        val page = ObdMode08Page(0,"0800","480060000000",listOf(bytes),
+            mapOf("7E8" to bytes))
+        val inventory = ObdMode08Inventory(setOf(2,3),true,listOf(page),
+            "7E8",mapOf("7E8" to setOf(2,3)))
+        fun check(candidate:ObdMode08Inventory, expected:String) {
+            val dpf = d.projectDpfByResponder(candidate,emptyList(),emptyMap(),"7E8").getValue("7E8")
+            val inducement = d.projectInducementByResponder(candidate,emptyList(),emptyMap(),"7E8").getValue("7E8")
+            assertEquals(expected,dpf.support)
+            assertEquals(expected,inducement.support)
+            assertFalse(dpf.activationAuthorized)
+            assertFalse(inducement.activationAuthorized)
+        }
+        check(inventory,"ADVERTISED")
+        check(inventory.copy(pages=listOf(page,page)),"UNVERIFIED")
+        check(inventory.copy(pages=listOf(page,page.copy(command="0820"))),"UNVERIFIED")
+        check(inventory.copy(pages=listOf(page,page.copy(command="08000000000000"))),"UNVERIFIED")
+    }
+
+    @Test fun legacyInducementSupportRequiresExactInventoryEnvelope() {
+        val d=ObdMode08Definition
+        val row=ObdMode08Definition.DpfObservation(listOf(8,0,0,0,0,0,0),listOf(0x48,0,0,0x20,0,0,0),true)
+        fun support(vararg rows:ObdMode08Definition.DpfObservation)=
+            d.assessInducement(rows.toList(),legacy=true).support
+        assertEquals("ADVERTISED",support(row))
+        assertEquals("NOT_ADVERTISED",support(row.copy(response=listOf(0x48,0,0,0,0,0,0))))
+        assertEquals("UNVERIFIED",support(row,row))
+        assertEquals("UNVERIFIED",support(row.copy(accepted=false)))
+        assertEquals("UNVERIFIED",support(row.copy(response=listOf(0x48,0,1,0x20,0,0,0))))
+        assertEquals("UNVERIFIED",support(row.copy(response=listOf(0x48,0,0x20,0,0,0))))
+        assertEquals("UNVERIFIED",support(row.copy(request=listOf(8,0))))
+        assertEquals("UNVERIFIED",d.assessInducement(listOf(row)).support)
+        assertFalse(d.assessInducement(listOf(row),legacy=true).activationAuthorized)
     }
 }

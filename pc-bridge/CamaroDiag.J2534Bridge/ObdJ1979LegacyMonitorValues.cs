@@ -26,6 +26,12 @@ internal static class ObdJ1979LegacyMonitorValues
         8=>("cycle-maximum-voltage","V",0.005),
         9=>("transition-interval","s",0.04),
         10=>("sensor-period","s",0.04),
+        >=0x21 and <=0x2f=>("manufacturer-test","s",0.004),
+        >=0x30 and <=0x3f=>("manufacturer-test","s",0.04),
+        >=0x41 and <=0x4f=>("manufacturer-test","V",0.005),
+        >=0x50 and <=0x5f=>("manufacturer-test","V",0.05),
+        >=0x61 and <=0x6f=>("manufacturer-test","Hz",0.1),
+        >=0x70 and <=0x7f=>("manufacturer-test","counts",1.0),
         _=>null
     };
 

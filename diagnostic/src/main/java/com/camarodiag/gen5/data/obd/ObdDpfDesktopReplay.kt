@@ -53,8 +53,21 @@ object ObdDpfDesktopReplay {
                 }
             }
             if(q[0] in setOf(3,7,10))require(ObdNumberedDtcRecords.validPositive(p,q[0]+0x40))
-            if(q[0]==6&&q[1]%32!=0)require(!ObdCanMonitorRecords.results(row.response,q[1]).isNullOrEmpty())
-            if(q[0]==9&&q[1]%32!=0)require(p.size>2)
+            if(q[0]==6&&q[1]%32!=0){
+                // Archive rows are complete application PDUs for one
+                // selected ECU, never anonymous adapter console messages.
+                // Keep identical repeats, but reject contradictory values
+                // for the same MID/TID/UASID as the physical scan does.
+                require(ObdCanMonitorRecords.projectSelected(row.request,row.response,"PASSED").isNotEmpty())
+            }
+            if(q[0]==9&&q[1]%32!=0){
+                require(p.size>2)
+                // A positive header alone is not a valid known InfoType.
+                // Match the native/Windows live admission contract while
+                // retaining unidentified OEM records as raw observations.
+                if(q[1] in ObdJ1979Mode09Data.canDataTypes)
+                    require(ObdJ1979Mode09Data.decodeLive(row.request,row.response)!=null)
+            }
             observations+=ObdMode08Definition.DpfObservation(q,p,true)
             return p
         }

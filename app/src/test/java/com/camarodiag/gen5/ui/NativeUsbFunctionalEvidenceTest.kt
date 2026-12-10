@@ -70,6 +70,23 @@ class NativeUsbFunctionalEvidenceTest {
         info.put("values",JSONArray().put("00000000").put("FFFFFFFF"))
         assertTrue(NativeUsbFunctionalEvidence.diagnosticValues(input)!!.identity.isEmpty())
     }
+    @Test fun nativeUsbDisplaysAdditionalMode09OnlyFromValidRawEvidence() {
+        val input=report(true)
+        val rows=input.getJSONArray("steps")
+        fun row(request:String,response:String,status:String="RAW")=JSONObject()
+            .put("request_hex",request).put("response_hex",response).put("status",status)
+        rows.put(row("0910","49100102"))
+        rows.put(row("0911","4911014754525F3030312E303032"))
+        rows.put(row("0912","4912010956"))
+        val values=NativeUsbFunctionalEvidence.diagnosticValues(input)!!.extendedVehicleInfo
+        assertEquals(listOf(16,17,18),values.map { it.infoType })
+        assertEquals(listOf("2","GTR_001.002","2390"),values.map { it.values.single() })
+        rows.getJSONObject(3).put("response_hex","4911014754525F4142432E303032")
+        assertEquals(listOf(16,18),NativeUsbFunctionalEvidence.diagnosticValues(input)!!
+            .extendedVehicleInfo.map { it.infoType })
+        input.put("cancelled",true)
+        assertNull(NativeUsbFunctionalEvidence.diagnosticValues(input))
+    }
     @Test fun readinessProjectionRejectsContradictoryAndUnsupportedMonitors() {
         val input=report(true)
         val monitors=JSONObject().put("misfire",false).put("catalyst",false).put("oxygen-sensor",true)

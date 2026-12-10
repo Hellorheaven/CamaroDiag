@@ -2,34 +2,9 @@ name: Release CamaroDiag
 
 on:
   push:
-    branches:
-      - main
-      - chore/unified-ci
+    branches: [main]
     paths:
-      - '.github/release-v210-request.txt'
-      - 'app/**'
-      - 'communication/**'
-      - 'core/**'
-      - 'diagnostic/**'
-      - 'storage/**'
-      - 'control/**'
-      - 'mileageaudit/**'
-      - 'pc-bridge/**'
-      - 'ecu-native/**'
-      - 'third_party/**'
-      - '**/*.gradle'
-      - '**/*.gradle.kts'
-      - 'gradle/**'
-      - 'gradle.properties'
-      - 'version.properties'
-      - 'gradlew'
-      - 'gradlew.bat'
-      - 'global.json'
-      - '**/*.props'
-      - '**/*.targets'
-      - 'NuGet.Config'
-      - 'nuget.config'
-      - '.github/workflows/release-apk.yml'
+      - '.github/release-request.txt'
   workflow_dispatch:
 
 permissions:
@@ -40,123 +15,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  repair-v47-update-metadata:
-    # One-time repair of the already authorized and published V47 notes only.
-    if: >-
-      github.ref == 'refs/heads/chore/unified-ci' && github.event_name == 'push' &&
-      github.event.head_commit.message == 'fix(release): repair V47 Android updater metadata'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Restore Android updater-compatible metadata without changing signed assets
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const {owner, repo} = context.repo;
-            const tag = 'v2.0.47';
-            const {data: ref} = await github.rest.git.getRef({owner, repo, ref: 'tags/' + tag});
-            if (ref.object.type !== 'commit' || ref.object.sha !== '5fb7e0d2dbe30315240d6f5ab2dbed28455efaa1') throw Error('Unexpected V47 tag');
-            const {data: release} = await github.rest.repos.getLatestRelease({owner, repo});
-            if (release.id !== 462618354 || release.tag_name !== tag || release.draft || release.prerelease) throw Error('Unexpected latest release');
-            const snapshot = r => JSON.stringify(r.assets.map(a => [a.id, a.name, a.size, a.state, a.digest || null]).sort((a,b) => a[0] - b[0]));
-            const assets = snapshot(release);
-            if (!release.assets.some(a => a.name === 'CamaroDiag-release.apk' && a.size === 56332647 && a.state === 'uploaded')) throw Error('Unexpected APK');
-            const body = release.body || '';
-            if (!body.includes('version 2.0.47 (versionCode 64)')) throw Error('Unexpected release notes');
-            const existing = /Android versionCode\s*:\s*(\d+)/i.exec(body);
-            if (existing && existing[1] !== '64') throw Error('Conflicting versionCode');
-            if (!existing) await github.rest.repos.updateRelease({owner, repo, release_id: release.id, body: body.trimEnd() + '\n\nAndroid versionCode: 64\n'});
-            const {data: verified} = await github.rest.repos.getLatestRelease({owner, repo});
-            if (verified.id !== release.id || verified.tag_name !== tag || verified.draft || verified.prerelease || snapshot(verified) !== assets ||
-                /Android versionCode\s*:\s*(\d+)/i.exec(verified.body || '')?.[1] !== '64') throw Error('Metadata repair verification failed');
-            core.notice('V47 updater metadata verified; APK and other assets unchanged.');
-
   authorize-source:
-    if: >-
-      github.ref == 'refs/heads/main' ||
-      (github.ref == 'refs/heads/chore/unified-ci' &&
-      github.event_name == 'push' && github.event.head_commit.message == 'release: request signed Android v2.1.0')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
     steps:
-      - name: Authorize 2.1.0 APK-only release after exact native migration and Android preflight
-        if: github.ref != 'refs/heads/main' && github.event_name == 'push'
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const {owner, repo} = context.repo;
-            const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 117});
-            if (pr.state !== 'open' || pr.head.repo?.full_name !== owner + '/' + repo ||
-                pr.head.ref !== 'chore/unified-ci' || pr.head.sha !== context.sha) {
-              throw Error('Release request must be the exact current PR 117 head');
-            }
-            const {data: marker} = await github.rest.repos.getContent({
-              owner, repo, ref: context.sha, path: '.github/release-v210-request.txt'
-            });
-            const lines = Buffer.from(marker.content, 'base64').toString('utf8').trim().split(/\r?\n/);
-            if (lines[0] !== 'release: v2.1.0' || !lines.includes('versionCode: 67') ||
-                !lines.includes('scope: android-apk-only') ||
-                !lines.includes('protocol-closure: complete') || lines.includes('protocol-closure: pending') || !lines.includes('python-migration: complete')) {
-              throw Error('Missing explicit release request');
-            }
-            const {data: comparison} = await github.rest.repos.compareCommits({
-              owner, repo, base: context.payload.before, head: context.sha
-            });
-            if (comparison.files?.length !== 1 || comparison.files[0].filename !== '.github/release-v210-request.txt') {
-              throw Error('The release request must change only the 2.1.0 marker after validation');
-            }
-            const validated = lines.find(l => /^validated-sha: [0-9a-f]{40}$/.test(l))?.split(': ')[1];
-            const runId = lines.find(l => /^android-preflight-run: [1-9][0-9]*$/.test(l))?.split(': ')[1];
-            if (!validated || validated !== context.payload.before || !runId) throw Error('Missing exact validated predecessor');
-            const {data: commit} = await github.rest.repos.getCommit({owner, repo, ref: context.sha});
-            if (commit.parents.length !== 1 || commit.parents[0].sha !== validated) throw Error('Release marker must directly follow validated source');
-            const {data: run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id: Number(runId)});
-            if (run.path !== '.github/workflows/android-release-preflight.yml' ||
-                run.head_sha !== validated || run.head_branch !== pr.head.ref ||
-                run.status !== 'completed' || run.conclusion !== 'success') throw Error('Successful exact Android preflight required');
-            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-              owner, repo, run_id: Number(runId), per_page: 100, filter: 'latest'
-            });
-            const job = jobs.find(j => j.name === 'android-preflight');
-            if (!job || job.conclusion !== 'success' ||
-                !job.steps?.some(step => step.name === 'Validate Android unit tests, lint and Debug APK' && step.conclusion === 'success') ||
-                !job.steps?.some(step => step.name === 'Retain validated Android Debug APK for the active PR' && step.conclusion === 'success')) {
-              throw Error('Preflight must actually compile and retain Debug APK');
-            }
-            const nativeId = lines.find(l => /^native-migration-run: [1-9][0-9]*$/.test(l))?.split(': ')[1];
-            if (!nativeId) throw Error('Missing native migration run');
-            const {data: native} = await github.rest.actions.getWorkflowRun({owner, repo, run_id: Number(nativeId)});
-            if (native.path !== '.github/workflows/v48-host-ui-compile.yml' ||
-                native.head_sha !== validated || native.head_branch !== pr.head.ref ||
-                native.status !== 'completed' || native.conclusion !== 'success') throw Error('Successful exact native migration validation required');
-            const nativeJobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-              owner, repo, run_id: Number(nativeId), per_page: 100, filter: 'latest'
-            });
-            const linux = nativeJobs.find(j => j.name === 'linux-native-ui');
-            const windows = nativeJobs.find(j => j.name === 'windows-native-ui');
-            if (linux?.conclusion !== 'success' || windows?.conclusion !== 'success') throw Error('Both native hosts must pass');
-            for (const step of ['Verify strict zero first-party Python migration closure',
-              'Inventory remaining executable references to the retired Python host',
-              'Verify native Debian CLI package carries J1979 and DoIP launchers',
-              'Validate migrated DoIP console trace-file contracts over loopback']) {
-              if (!linux.steps?.some(s => s.name === step && s.conclusion === 'success')) throw Error('Missing native migration evidence: ' + step);
-            }
-            if (!job.steps?.some(s => s.name === 'Verify zero first-party Python for 2.1.0' && s.conclusion === 'success')) throw Error('Android preflight must check zero Python');
-            const {data: previous} = await github.rest.repos.getLatestRelease({owner, repo});
-            if (previous.tag_name !== 'v2.0.49' || previous.draft || previous.prerelease ||
-                !/Android versionCode\s*:\s*66\b/i.test(previous.body || '')) throw Error('Expected published V49 predecessor');
-            core.notice('Owner-requested 2.1.0 APK only; required J1979 software closure declaration, verified migration and Android preflight at exact predecessor; no hardware qualification.');
-      - name: Accept main release source
-        if: github.ref == 'refs/heads/main'
+      - name: Accept explicitly requested main release
         run: echo "Building main revision $GITHUB_SHA"
 
   windows-preflight:
     needs: authorize-source
-    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     permissions:
       contents: read
@@ -178,10 +45,6 @@ jobs:
 
   release:
     needs: [authorize-source, windows-preflight]
-    if: >-
-      always() && needs.authorize-source.result == 'success' &&
-      (needs.windows-preflight.result == 'success' ||
-      (github.ref == 'refs/heads/chore/unified-ci' && github.event_name == 'push' && needs.windows-preflight.result == 'skipped'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -191,6 +54,7 @@ jobs:
     outputs:
       release_tag: ${{ steps.version.outputs.tag }}
       version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
 
     steps:
       - name: Checkout repository
@@ -245,13 +109,8 @@ jobs:
           VERSION_CODE=$((VERSION_CODE_BASE + NEXT_PATCH))
           VERSION_NAME="${VERSION_PREFIX}.${NEXT_PATCH}"
           TAG_NAME="v${VERSION_NAME}"
-          if [[ "$GITHUB_REF" != refs/heads/main && ( "$TAG_NAME" != v2.1.0 || "$VERSION_CODE" != 67 ) ]]; then
-            echo "::error::PR 117 release request must target v2.1.0 (67) APK only."
-            exit 1
-          fi
-
           if git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
-            echo "Tag ${TAG_NAME} already exists; refusing to overwrite a release." >&2
+            echo "Tag already exists; refusing to overwrite." >&2
             exit 1
           fi
 
@@ -317,141 +176,228 @@ jobs:
           printf '\nGit source revision: %s\nVersion: %s (%s)\n' "$GITHUB_SHA" "$EXPECTED_VERSION" "$EXPECTED_CODE" >> "$apk.signature.txt"
           (cd "$(dirname "$apk")" && sha256sum "$(basename "$apk")" > "$(basename "$apk").sha256")
 
-      - name: Verify signing continuity with published v2.0.49
-        if: github.ref != 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          previous="$(mktemp -d)"
-          trap 'rm -rf "$previous"' EXIT
-          gh release download v2.0.49 --repo "$GITHUB_REPOSITORY" --pattern CamaroDiag-release.apk --dir "$previous"
-          apk=app/build/outputs/apk/release/CamaroDiag-release.apk
-          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          "$signer" verify --Werr --verbose --print-certs "$previous/CamaroDiag-release.apk" > "$previous/signature.txt"
-          # Compare certificate digests, not APK bytes or signer display names.
-          grep -E '^Signer #[0-9]+ certificate SHA-256 digest: [0-9a-fA-F]{64}$' "$previous/signature.txt" |
-            awk '{print tolower($NF)}' | LC_ALL=C sort > "$previous/old-signers"
-          grep -E '^Signer #[0-9]+ certificate SHA-256 digest: [0-9a-fA-F]{64}$' "$apk.signature.txt" |
-            awk '{print tolower($NF)}' | LC_ALL=C sort > "$previous/new-signers"
-          test -s "$previous/old-signers"
-          cmp "$previous/old-signers" "$previous/new-signers"
-          echo "v2.1.0 uses the same signing certificate(s) as v2.0.49."
-
       - name: Attest APK build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: app/build/outputs/apk/release/CamaroDiag-release.apk
 
-      - name: Recheck authorized PR source before tagging
-        if: github.ref != 'refs/heads/main'
-        uses: actions/github-script@v8
+      - name: Stage signed APK (no public tag until every module is built)
+        uses: actions/upload-artifact@v4
         with:
-          script: |
-            const {owner, repo} = context.repo;
-            const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 117});
-            if (pr.state !== 'open' || pr.head.repo.full_name !== owner + '/' + repo ||
-                pr.head.ref !== 'chore/unified-ci' || pr.head.sha !== context.sha) {
-              throw Error('The accepted PR source has changed; refuse to tag');
-            }
+          name: android-release
+          path: app/build/outputs/apk/release/CamaroDiag-release.apk
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Create Git tag
-        env:
-          TAG_NAME: ${{ steps.version.outputs.tag }}
+  linux-release-packages:
+    needs: release
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linux/amd64, runner: ubuntu-latest, architecture: amd64, image: "debian:13"}
+          - {platform: linux/arm64, runner: ubuntu-24.04-arm, architecture: arm64, image: "debian:13"}
+          - {platform: linux/arm/v7, runner: ubuntu-latest, architecture: armhf, image: "debian:13"}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Enable ARM userspace emulation
+        if: matrix.architecture == 'armhf'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - name: Prepare Linux compiler cache and dependency image context
         run: |
-          git config user.name "GitHub Actions Bot"
-          git config user.email "actions@github.com"
-          git tag "$TAG_NAME"
-          git push origin "$TAG_NAME"
-
-      - name: Stage Android APK on a draft release
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@40c2ca6ddd77ba2a30bbea8f67409c0f76868d67 # v3
+          mkdir -p "$RUNNER_TEMP/cd-ccache" "$RUNNER_TEMP/cd-linux-image"
+          cat > "$RUNNER_TEMP/cd-linux-image/Dockerfile" <<'EOF'
+          ARG BASE_IMAGE
+          FROM ${BASE_IMAGE}
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev qt6-base-dev \
+              dpkg-dev binutils ca-certificates ccache && rm -rf /var/lib/apt/lists/*
+          EOF
+      - name: Restore Linux compiler cache
+        uses: actions/cache@v5
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: "CamaroDiag - Release ${{ steps.version.outputs.tag }}"
-          body: |
-            ## CamaroDiag • Chevrolet Camaro Gen 5 & Gen 6
-            - Version: ${{ steps.version.outputs.version_name }}
-            - Android versionCode: ${{ steps.version.outputs.version_code }}
-            - Signed Android release APK.
-            - Windows J2534 Bridge release installers for x64 and x86.
-            - VX Manager and the manufacturer's J2534 driver must be installed separately by an administrator when required.
-            - GitHub may also show automatic source-code archives (zip/tar.gz); these are not Windows installers. Download the .exe Setup or Android .apk assets only.
-          files: |
-            app/build/outputs/apk/release/CamaroDiag-release.apk
-            app/build/outputs/apk/release/CamaroDiag-release.apk.sha256
-            app/build/outputs/apk/release/CamaroDiag-release.apk.signature.txt
-          draft: true
-          fail_on_unmatched_files: true
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Stage the owner-requested APK-only draft
-        if: github.ref == 'refs/heads/chore/unified-ci' && github.event_name == 'push'
-        uses: softprops/action-gh-release@40c2ca6ddd77ba2a30bbea8f67409c0f76868d67
+          path: ${{ runner.temp }}/cd-ccache
+          key: cd-linux-ccache-v1-${{ matrix.architecture }}-${{ matrix.image }}-${{ github.sha }}
+          restore-keys: |
+            cd-linux-ccache-v1-${{ matrix.architecture }}-${{ matrix.image }}-
+      - uses: docker/setup-buildx-action@v3
+      - name: Build or restore Linux dependencies image
+        uses: docker/build-push-action@v6
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: "CamaroDiag - Release ${{ steps.version.outputs.tag }}"
-          body: |
-            Signed Android APK — version 2.1.0 (versionCode 67).
-            Android versionCode: 67
-            Owner-requested release snapshot of PR #117.
-            Android unit tests, debug/release lint, release build and signing continuity verified by the publishing workflow.
-            First-party Python removed; native host migration and Android preflight verified. J1979 software closure required for this publication. Mileage audit remains read-only. No claim of physical qualification or closure of other protocols.
-          files: |
-            app/build/outputs/apk/release/CamaroDiag-release.apk
-            app/build/outputs/apk/release/CamaroDiag-release.apk.sha256
-            app/build/outputs/apk/release/CamaroDiag-release.apk.signature.txt
-          draft: true
-          fail_on_unmatched_files: true
-          prerelease: false
+          context: ${{ runner.temp }}/cd-linux-image
+          platforms: ${{ matrix.platform }}
+          build-args: BASE_IMAGE=${{ matrix.image }}
+          tags: camarodiag-ci-deps:local
+          load: true
+          cache-from: type=gha,scope=cd-linux-deps-v1-${{ matrix.architecture }}-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=cd-linux-deps-v1-${{ matrix.architecture }}-${{ matrix.image }},ignore-error=true
+      - name: Compile native C++20 CLI and Qt desktop; validate Debian packaging
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Verify and publish the APK-only release
-        if: github.ref == 'refs/heads/chore/unified-ci' && github.event_name == 'push'
-        uses: actions/github-script@v8
-        env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          TARGET_ARCH: ${{ matrix.architecture }}
+          CAMARODIAG_PACKAGE_VERSION: ${{ needs.release.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cd-linux-release"
+          trap 'sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/cd-ccache"' EXIT
+          docker run --rm --platform "$TARGET_PLATFORM" \
+            -e TARGET_ARCH -e CAMARODIAG_PACKAGE_VERSION -e DEBIAN_FRONTEND=noninteractive \
+            -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=512M \
+            -v "$RUNNER_TEMP/cd-ccache:/ccache" \
+            -v "$GITHUB_WORKSPACE:/source:ro" \
+            -v "$RUNNER_TEMP/cd-linux-release:/artifacts" camarodiag-ci-deps:local sh -ec '
+              test "$(dpkg --print-architecture)" = "$TARGET_ARCH"
+              mkdir -p /tmp/work
+              cp -a /source/connectors /tmp/work/
+              cd /tmp/work/connectors/host/linux-native
+              jobs=$(nproc)
+              if [ "$jobs" -gt 4 ]; then jobs=4; fi
+              ccache --zero-stats
+              make -j"$jobs" CC="ccache gcc" CXX="ccache g++" all gui
+              ./camarodiag-native --help
+              QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --self-test-ui
+              make CC="ccache gcc" CXX="ccache g++" deb-gui
+              ccache --show-stats
+              for package in out/*.deb; do
+                test "$(dpkg-deb -f "$package" Architecture)" = "$TARGET_ARCH"
+                test "$(dpkg-deb -f "$package" Version)" = "$CAMARODIAG_PACKAGE_VERSION"
+                dpkg-deb -I "$package"
+                dpkg-deb -c "$package"
+                case "$(dpkg-deb -f "$package" Depends)" in
+                  *python*|*pyserial*) echo "Unexpected Python runtime dependency"; exit 1 ;;
+                esac
+              done
+              desktop=$(find out -name "*desktop*.deb")
+              test -n "$desktop"
+              dpkg-deb -x "$desktop" /tmp/installed
+              test -x /tmp/installed/usr/bin/camarodiag-native
+              test -x /tmp/installed/usr/bin/camarodiag-j1979-desktop
+              test -f /tmp/installed/usr/share/applications/camarodiag-j1979.desktop
+              /tmp/installed/usr/bin/camarodiag-native --help
+              QT_QPA_PLATFORM=offscreen /tmp/installed/usr/bin/camarodiag-j1979-desktop --self-test-ui
+              test "$(find out -maxdepth 1 -name "*.deb" | wc -l)" -eq 1
+              cp "$desktop" /artifacts/
+            '
+      - name: Stage Linux release packages
+        uses: actions/upload-artifact@v4
         with:
-          script: |
-            const {owner, repo} = context.repo;
-            const tag = process.env.RELEASE_TAG;
-            const {data: ref} = await github.rest.git.getRef({owner, repo, ref: 'tags/' + tag});
-            if (tag !== 'v2.1.0' || ref.object.type !== 'commit' || ref.object.sha !== context.sha) {
-              throw Error('Incorrect release revision');
+          name: linux-release-${{ matrix.architecture }}
+          path: ${{ runner.temp }}/cd-linux-release/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  connector-release:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Get exact firmware source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up PlatformIO tooling
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned PlatformIO
+        run: python -m pip install platformio==6.1.18
+      - name: Test firmware discovery parsers (host-side, no vehicle)
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/discovery_parser_test.cpp -o /tmp/cd-discovery-test
+          /tmp/cd-discovery-test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/binary_frame_test.cpp -o /tmp/cd-binary-frame-test
+          /tmp/cd-binary-frame-test
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/discovery_session_test.cpp -o /tmp/cd-discovery-session-test
+          /tmp/cd-discovery-session-test
+      - name: Test keyless firmware transfer and independent flash readback
+        run: |
+          set -euo pipefail
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_integrity_test.cpp -lcrypto -o /tmp/cd-firmware-integrity
+          /tmp/cd-firmware-integrity
+      - name: Compile connector prototype variants
+        shell: bash
+        env:
+          VERSION: ${{ needs.release.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          printf '#define CD_RELEASE_VERSION "%s"\n' "$VERSION" > connectors/firmware/esp32s3/src/cd_release_version.generated.h
+          pio run -d connectors/firmware/esp32s3 -e esp32s3
+          pio run -d connectors/firmware/esp32s3 -e esp32s3-binary-discovery
+          # Check raw image bytes, not line boundaries chosen by strings.
+          for variant in esp32s3 esp32s3-binary-discovery; do
+            image="connectors/firmware/esp32s3/.pio/build/$variant/firmware.bin"
+            grep -aFq -- "CamaroDiag release $VERSION" "$image" || {
+              echo "::error::Release identity is absent from the compiled connector image ($variant)"
+              exit 1
             }
-            const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 117});
-            if (pr.state !== 'open' || pr.head.sha !== context.sha) throw Error('PR advanced during publication');
-            const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
-            const matches = releases.filter(r => r.tag_name === tag);
-            if (matches.length !== 1 || !matches[0].draft || matches[0].prerelease) throw Error('Expected one release draft');
-            if (!/Android versionCode\s*:\s*67\b/i.test(matches[0].body || '')) throw Error('Android updater cannot read versionCode');
-            const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
-              owner, repo, release_id: matches[0].id, per_page: 100
-            });
-            for (const name of ['CamaroDiag-release.apk', 'CamaroDiag-release.apk.sha256', 'CamaroDiag-release.apk.signature.txt']) {
-              const found = assets.filter(a => a.name === name);
-              if (found.length !== 1 || found[0].state !== 'uploaded' || found[0].size <= 0) {
-                throw Error('Missing or incomplete APK release asset: ' + name);
-              }
-            }
-            await github.rest.repos.updateRelease({owner, repo, release_id: matches[0].id, draft: false});
-            const {data: latest} = await github.rest.repos.getLatestRelease({owner, repo});
-            if (latest.id !== matches[0].id || latest.tag_name !== tag || latest.draft || latest.prerelease ||
-                !/Android versionCode\s*:\s*67\b/i.test(latest.body || '') ||
-                !latest.assets.some(a => a.name === 'CamaroDiag-release.apk' && a.state === 'uploaded' && a.size > 0 &&
-                  a.browser_download_url === 'https://github.com/' + owner + '/' + repo + '/releases/download/' + tag + '/CamaroDiag-release.apk')) {
-              throw Error('Published 2.1.0 is not visible to the public updater');
-            }
-            core.notice('Published signed v2.1.0 from ' + context.sha);
+          done
+      - name: Prepare checksum-verifiable bench images
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for variant in esp32s3 esp32s3-binary-discovery; do
+            source="connectors/firmware/esp32s3/.pio/build/$variant"
+            test -s "$source/firmware.bin"
+            test -s "$source/firmware.elf"
+            cp "$source/firmware.bin" "dist/CamaroDiagConnectors-$variant-0.1.0-firmware.bin"
+          done
+          (cd dist && for bin in *.bin; do sha256sum "$bin" > "$bin.sha256"; done && sha256sum ./*.bin > SHA256SUMS.txt)
+          cp connectors/docs/user/flasher-prototype-esp32s3.md dist/FLASHING-INSTRUCTIONS.md
+          printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=0.1.0\nBOARD=esp32-s3-devkitc-1\nVALIDATION=HOST_TESTS_AND_PLATFORMIO_BUILD_ONLY\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" > dist/BUILD-INFO.txt
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+      - name: Assemble complete unsigned first-install bench bundles
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bootstrap
+          boot_app0="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          test -s "$boot_app0"
+          for variant in esp32s3 esp32s3-binary-discovery; do
+            source="connectors/firmware/esp32s3/.pio/build/$variant"
+            target="bootstrap/$variant"
+            mkdir -p "$target"
+            cp "$source/bootloader.bin" "$target/bootloader.bin"
+            cp "$source/partitions.bin" "$target/partitions.bin"
+            cp "$boot_app0" "$target/boot_app0.bin"
+            cp "$source/firmware.bin" "$target/firmware.bin"
+            for bin in "$target"/*.bin; do test -s "$bin"; done
+            printf '%s\n' '0x00000000 bootloader.bin' '0x00008000 partitions.bin' '0x0000e000 boot_app0.bin' '0x00010000 firmware.bin' > "$target/FLASH-LAYOUT.txt"
+            printf 'SOURCE_SHA=%s\nTARGET=esp32-s3-devkitc-1\nVARIANT=%s\nFIRST_INSTALL_OWNER_REQUIRED=true\nINTEGRITY=SHA256_AND_ROM_MD5\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" "$variant" > "$target/BUILD-INFO.txt"
+            (cd "$target" && for bin in *.bin; do sha256sum "$bin" > "$bin.sha256"; done && sha256sum bootloader.bin partitions.bin boot_app0.bin firmware.bin FLASH-LAYOUT.txt BUILD-INFO.txt > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt && for hash in *.bin.sha256; do sha256sum -c "$hash"; done)
+          done
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tools/validate_esp32_bootstrap.cpp -lcrypto -o /tmp/cd-validate-bootstrap
+          for variant in esp32s3 esp32s3-binary-discovery; do
+            /tmp/cd-validate-bootstrap "bootstrap/$variant" 8388608
+          done
+      - name: Prepare only installable connector assets
+        env:
+          VERSION: ${{ needs.release.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p public
+          cp dist/CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin public/CamaroDiag-Connecteur-firmware.bin
+          (cd public && sha256sum CamaroDiag-Connecteur-firmware.bin > CamaroDiag-Connecteur-firmware.bin.sha256 && sha256sum -c CamaroDiag-Connecteur-firmware.bin.sha256)
+          printf '%s\n' "$VERSION" > bootstrap/esp32s3-binary-discovery/RELEASE-VERSION.txt
+          (cd bootstrap/esp32s3-binary-discovery && zip -q "../../public/CamaroDiag-Connecteur-premiere-installation.zip" bootloader.bin partitions.bin boot_app0.bin firmware.bin *.bin.sha256 RELEASE-VERSION.txt)
+      - name: Stage connector assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: connector-release
+          path: public/
+          if-no-files-found: error
+          retention-days: 7
 
   bridge-installers:
-    needs: release
-    if: needs.release.result == 'success' && github.ref == 'refs/heads/main'
+    needs: [release, linux-release-packages, connector-release]
     runs-on: windows-latest
     permissions:
       contents: write
@@ -520,14 +466,69 @@ jobs:
             }
           }
 
-      - name: Upload Windows installers to the draft release
+      - name: Retrieve Linux packages from this release run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: linux-release-*
+          path: dist/linux
+          merge-multiple: true
+
+      - name: Retrieve signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-release
+          path: dist/android
+
+      - name: Retrieve connector package from this release run
+        uses: actions/download-artifact@v4
+        with:
+          name: connector-release
+          path: dist/connector
+
+      - name: Create exact tag only after every module has built
+        uses: actions/github-script@v8
+        env:
+          RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            if (context.ref !== 'refs/heads/main') throw Error('Publication is main-only');
+            const tag = process.env.RELEASE_TAG;
+            let existing;
+            try { existing = (await github.rest.git.getRef({owner, repo, ref: 'tags/' + tag})).data; }
+            catch (e) { if (e.status !== 404) throw e; }
+            if (existing) {
+              if (existing.object.type !== 'commit' || existing.object.sha !== context.sha)
+                throw Error('Tag already points to different source');
+              const {data: draft} = await github.rest.repos.getReleaseByTag({owner, repo, tag});
+              if (!draft.draft) throw Error('Refusing to overwrite published release');
+            } else {
+              await github.rest.git.createRef({owner, repo, ref: 'refs/tags/' + tag, sha: context.sha});
+            }
+
+      - name: Upload all installers to the draft release
         uses: softprops/action-gh-release@40c2ca6ddd77ba2a30bbea8f67409c0f76868d67 # v3
         with:
           tag_name: ${{ needs.release.outputs.release_tag }}
+          target_commitish: ${{ github.sha }}
+          name: "CamaroDiag - Release ${{ needs.release.outputs.release_tag }}"
+          body: |
+            ## CamaroDiag — ${{ needs.release.outputs.version_name }}
+            - Android versionCode: ${{ needs.release.outputs.version_code }}
+            - Tous les composants proviennent du même commit et portent la même version de distribution.
+            - Android : APK signé. Windows : installateurs x64/x86. Linux : un seul paquet complet (interface graphique et CLI) par architecture Debian 13 amd64/arm64/armhf.
+            - CamaroDiag Connecteur : firmware de banc uniquement, non qualifié sur véhicule. Première installation réservée au propriétaire. Mise à jour avec vérification SHA-256.
+            - Les contrôles logiciels ne prouvent pas la clôture normative J1979 ni la qualification matérielle.
           draft: true
+          prerelease: false
           files: |
+            dist/android/CamaroDiag-release.apk
             dist/CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe
             dist/CamaroDiag-J2534-Bridge-Setup-release-win-x86.exe
+            dist/linux/*.deb
+            dist/connector/CamaroDiag-Connecteur-firmware.bin
+            dist/connector/CamaroDiag-Connecteur-firmware.bin.sha256
+            dist/connector/CamaroDiag-Connecteur-premiere-installation.zip
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -536,6 +537,7 @@ jobs:
         uses: actions/github-script@v8
         env:
           RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
+          VERSION_NAME: ${{ needs.release.outputs.version_name }}
         with:
           script: |
             const {owner, repo} = context.repo;
@@ -544,7 +546,7 @@ jobs:
             if (ref.object.type !== 'commit' || ref.object.sha !== context.sha) {
               throw Error('Release tag is not the exact built source revision');
             }
-            if (context.ref !== 'refs/heads/main') throw Error('Bridge publishing is main-only');
+            if (context.ref !== 'refs/heads/main') throw Error('Publication is main-only');
             const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
             const matches = releases.filter(r => r.tag_name === tag);
             if (matches.length !== 1 || !matches[0].draft || matches[0].prerelease) {
@@ -553,13 +555,22 @@ jobs:
             const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
               owner, repo, release_id: matches[0].id, per_page: 100
             });
-            for (const name of [
+            const allowedAssets = [
               'CamaroDiag-release.apk',
-              'CamaroDiag-release.apk.sha256',
-              'CamaroDiag-release.apk.signature.txt',
               'CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe',
-              'CamaroDiag-J2534-Bridge-Setup-release-win-x86.exe'
-            ]) {
+              'CamaroDiag-J2534-Bridge-Setup-release-win-x86.exe',
+              'CamaroDiag-Connecteur-firmware.bin',
+              'CamaroDiag-Connecteur-firmware.bin.sha256',
+              'CamaroDiag-Connecteur-premiere-installation.zip',
+              ...['amd64', 'arm64', 'armhf'].map(arch =>
+                `camarodiag-native-j1979-desktop_${process.env.VERSION_NAME}_${arch}.deb`
+              )
+            ];
+            const unexpected = assets.filter(a => !allowedAssets.includes(a.name));
+            if (unexpected.length) {
+              throw Error('Unexpected public release assets: ' + unexpected.map(a => a.name).join(', '));
+            }
+            for (const name of allowedAssets) {
               const found = assets.filter(a => a.name === name);
               if (found.length !== 1 || found[0].state !== 'uploaded' || found[0].size <= 0) {
                 throw Error('Missing or incomplete release asset: ' + name);
@@ -572,9 +583,43 @@ jobs:
           RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
         run: gh release edit "$env:RELEASE_TAG" --draft=false --repo "$env:GITHUB_REPOSITORY"
 
+  cleanup-debug-artifacts:
+    name: Remove obsolete Debug artifacts after verified complete publication
+    needs: [release, bridge-installers]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const {data: release} = await github.rest.repos.getReleaseByTag({owner, repo, tag: process.env.RELEASE_TAG});
+            const {data: ref} = await github.rest.git.getRef({owner, repo, ref: 'tags/' + process.env.RELEASE_TAG});
+            if (release.draft || release.prerelease || ref.object.sha !== context.sha || release.assets.length !== 9)
+              throw Error('Complete publication not verified; preserve all Debug artifacts');
+            const {data: run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id: context.runId});
+            const cutoff = Date.parse(run.created_at);
+            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {owner, repo, per_page: 100});
+            const obsolete = artifacts.filter(a =>
+              (Date.parse(a.created_at) < cutoff &&
+                (/(^|[-_])debug([-_]|$)/i.test(a.name) ||
+                 /^CamaroDiagConnectors-(?:first-install-unsigned-|.*-bench$)/i.test(a.name) ||
+                 /^(android-release|connector-release|linux-release-(amd64|arm64|armhf))$/.test(a.name))) ||
+              (a.workflow_run?.id === context.runId && /^(android-release|connector-release|linux-release-(amd64|arm64|armhf))$/.test(a.name)));
+            for (const artifact of obsolete) {
+              try { await github.rest.actions.deleteArtifact({owner, repo, artifact_id: artifact.id}); }
+              catch (e) { if (e.status !== 404) throw e; }
+              core.info('Deleted obsolete or staged artifact: ' + artifact.name);
+            }
+            core.notice('Removed ' + obsolete.length + ' artifacts; newer runs and public Release assets preserved.');
+
   cleanup-merged-pr-branch:
     name: Delete merged branch only after successful main Release
-    needs: [windows-preflight, release, bridge-installers]
+    needs: [windows-preflight, release, bridge-installers, cleanup-debug-artifacts]
     if: ${{ github.ref == 'refs/heads/main' && needs.bridge-installers.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:

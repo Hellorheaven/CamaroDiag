@@ -32,6 +32,17 @@ object ObdMode08Definition {
         else -> TidStatus.PROVISIONAL_UNVERIFIED
     }
 
+    /** One admitted inventory page. Invalid layouts yield unknown, not absent. */
+    internal fun bitmapSupport(tid:Int,basis:Int,legacy:Boolean,payload:List<Int>):Boolean? {
+        val offset=if(legacy)3 else 2
+        if(basis !in 0..0xE0 || basis%32!=0 || tid !in (basis+1)..(basis+31) ||
+            payload.size!=offset+4 || payload.any { it !in 0..255 } ||
+            payload[0]!=0x48 || payload[1]!=basis ||
+            (legacy&&payload[2]!=0) || (basis==0xE0&&payload.last() and 1!=0))return null
+        val bit=tid-basis-1
+        return payload[offset+bit/8] and (0x80 shr (bit%8))!=0
+    }
+
     /** Only for a request-correlated, single-source application PDU from
      * an already retained exchange. NRCs echo service, not TID: never
      * assign an unsolicited or inventory NRC to TID 02/03. No TX here. */
@@ -72,15 +83,15 @@ object ObdMode08Definition {
         // admitted record and cannot establish support or absence.
         fun verifiedPage(page:ObdMode08Page?,source:String):List<Int>? {
             page ?: return null
-            if(page.command!="08%02X".format(Locale.ROOT,page.base) ||
+            if(page.base !in 0..0xE0 || page.base%32!=0 ||
+                page.command!="08%02X".format(Locale.ROOT,page.base) ||
                 SafeObdRequestPolicy.hasDiagnosticAdapterFailure(page.rawResponse))return null
             val admitted=page.recordsByResponder[source] ?: return null
             val clean=withoutEcho(page.rawResponse,page.command)
             if(!ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)&&
                 inventory.physicalResponder!=source)return null
             val raw=singleSourcePdu(clean,source,inventory.physicalResponder) ?: return null
-            return raw.takeIf { it==admitted&&it.size==6&&it.take(2)==listOf(0x48,page.base)&&
-                (page.base!=0xE0||it.last() and 1==0) }
+            return raw.takeIf { it==admitted&&bitmapSupport(page.base+1,page.base,false,it)!=null }
         }
         fun verifiedChain(base:Int,source:String):List<Int>? {
             for(previous in 0 until base step 32) {
@@ -99,14 +110,13 @@ object ObdMode08Definition {
                 ?: (firstSources.keys+observed)).toSortedSet()
             for(source in sources){
                 val pdu=verifiedPage(first,source)
-                for(tid in 1..3)rows+=event(tid,source,pdu?.let { it[2] and (0x80 shr (tid-1))!=0 },first)
+                for(tid in 1..3)rows+=event(tid,source,pdu?.let { bitmapSupport(tid,0,false,it) },first)
             }
             for((source,tids) in inventory.supportedTestsByResponder.toSortedMap()){
-                for(tid in tids.sorted().filter { it>3&&it%32!=0 }){
+                for(tid in tids.sorted().filter { it in 4..255&&it%32!=0 }){
                     val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
                     val pdu=verifiedChain((tid/32)*32,source)
-                    val bit=tid%32-1
-                    if(page!=null&&pdu!=null&&pdu[2+bit/8] and (0x80 shr (bit%8))!=0)
+                    if(page!=null&&pdu!=null&&bitmapSupport(tid,page.base,false,pdu)==true)
                         rows+=event(tid,source,true,page)
                 }
             }
@@ -114,15 +124,13 @@ object ObdMode08Definition {
             fun anonymousPage(page:ObdMode08Page?):List<List<Int>> =
                 page?.let { row ->
                     val legacy=row.command.length==14
-                    val offset=if(legacy)3 else 2
                     val command="08%02X".format(Locale.ROOT,row.base)+if(legacy)"0000000000" else ""
                     val clean=withoutEcho(row.rawResponse,row.command)
                     if(row.command!=command||SafeObdRequestPolicy.hasDiagnosticAdapterFailure(row.rawResponse)||
                         ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))emptyList()
                     else {
                         val raw=ObdNumberedIdentityFrames.parseAll(clean).orEmpty().filter {
-                            it.size==offset+4&&it.take(2)==listOf(0x48,row.base)&&
-                                (!legacy||it[2]==0)&&(row.base!=0xE0||it.last() and 1==0)
+                            bitmapSupport(row.base+1,row.base,legacy,it)!=null
                         }
                         // A changed retained projection is not a valid bitmap.
                         if(raw==row.positiveRecords)raw else emptyList()
@@ -144,11 +152,9 @@ object ObdMode08Definition {
             }
             for(tid in (setOf(1,2,3)+inventory.supportedTests).sorted().filter { it in 1..255&&it%32!=0 }){
                 val page=inventory.pages.singleOrNull { it.base==(tid/32)*32 }
-                val bit=tid%32-1
                 val valid=anonymousChain((tid/32)*32)
                 val advertised=valid.any { pdu ->
-                    val offset=if(pdu.size==7)3 else 2
-                    pdu[offset+bit/8] and (0x80 shr (bit%8))!=0
+                    bitmapSupport(tid,(tid/32)*32,pdu.size==7,pdu)==true
                 }
                 rows+=event(tid,null,if(advertised)true else if(valid.isNotEmpty()&&inventory.complete&&tid<=3)false else null,page)
             }
@@ -256,7 +262,7 @@ object ObdMode08Definition {
 
     // Exhaust temperatures retain their standardized sensor identities.
     // In particular an EGT sensor must not be relabeled as DPF inlet/outlet.
-    private val dpfMeasurementPids = listOf(0x78,0x79,0x7A,0x7B,0x7C,0x8B,0x98,0x99)
+    private val dpfMeasurementPids = listOf(0x78,0x79,0x7A,0x7B,0x7C,0x86,0x8B,0x98,0x99,0xC6)
     private val dpfEvidencePids = dpfMeasurementPids.toSet()+setOf(0x51,0x0D,0x0C)
 
     /** Do not combine source maps or accept duplicate/failed admissions.
@@ -271,12 +277,12 @@ object ObdMode08Definition {
                 it.all { value -> value in 0..255 } && it.take(prefix.size) == prefix }
         }
         val bitmap = if (legacy)
-            read(listOf(8,0,0,0,0,0,0),listOf(0x48,0,0),7)?.get(3)
-            else read(listOf(8,0),listOf(0x48,0),6)?.get(2)
-        val support = when {
-            bitmap == null -> "UNVERIFIED"
-            bitmap and 0x40 != 0 -> "ADVERTISED"
-            else -> "NOT_ADVERTISED"
+            read(listOf(8,0,0,0,0,0,0),listOf(0x48,0,0),7)
+            else read(listOf(8,0),listOf(0x48,0),6)
+        val support = when (bitmap?.let { bitmapSupport(2,0,legacy,it) }) {
+            true -> "ADVERTISED"
+            false -> "NOT_ADVERTISED"
+            null -> "UNVERIFIED"
         }
         val fuel = read(listOf(1,0x51),listOf(0x41,0x51),3)?.get(2)
         val aftertreatment = read(listOf(1,0x8B),listOf(0x41,0x8B),9)
@@ -329,7 +335,8 @@ object ObdMode08Definition {
      * contract or a verification that a repair/reinitialization succeeded. */
     data class InducementAssessment(val support:String,
         val states:List<ObdJ1979Status.State>,
-        val measurements:List<ObdJ1979MultiSignal.Signal>) {
+        val measurements:List<ObdJ1979MultiSignal.Signal>,
+        val scrHistoryPduHex:String? = null) {
         val activationAuthorized:Boolean get() = false
         val reason:String get() = when(support) {
             "ADVERTISED" -> "WIRE_CONTRACT_AND_OEM_CONDITIONS_REQUIRED"
@@ -338,31 +345,135 @@ object ObdMode08Definition {
         }
     }
 
-    private val inducementEvidencePids = setOf(0x94,0xC6,0xC8)
+    /** J1979-DA OCT2011 B115: audit an independently correlated pair of
+     * complete 01 88 replies with retained historical overlap. Distance
+     * must be independently verified at the PID's whole-km resolution.
+     * Four or more rotations, reprogramming and unknown chronology are not assessed.
+     * A consistent history never proves a TID 03 command or repair succeeded.
+     */
+    fun auditScrHistory(before:List<Int>,after:List<Int>,
+        sameScopeAndChronologyVerified:Boolean,distanceKm:Int?):String {
+        if(!sameScopeAndChronologyVerified||distanceKm==null||distanceKm<0)
+            return "CONTEXT_UNVERIFIED"
+        fun word(p:List<Int>,i:Int)=(p[i] shl 8) or p[i+1]
+        fun valid(p:List<Int>)=ObdJ1979Status.decodeResponse(listOf(1,0x88),p)!=null&&
+            word(p,7)<10000&&word(p,5)<=word(p,7)&&
+            listOf(9,11,13).all { word(p,it)<=10000 }
+        if(!valid(before)||!valid(after))return "INVALID_HISTORY_RECORD"
+        val expected=word(before,7).toLong()+distanceKm
+        if(expected>=40000)return "ROTATION_UNVERIFIED"
+        if(expected>=20000){
+            val rotations=(expected/10000).toInt()
+            if(word(after,7).toLong()!=expected%10000)return "DISTANCE_COUNTER_MISMATCH"
+            // The initially active block is still retained as history block 2 or 3.
+            val completed=word(after,7+2*rotations)-word(before,5)
+            if(completed !in 0..(10000-word(before,7)))return "ACTIVE_COUNTER_MISMATCH"
+            fun cause(p:List<Int>,block:Int)=(p[3+block/2] shr (4*(block%2))) and 0x0F
+            if(cause(before,0) and cause(after,rotations).inv()!=0)return "CURRENT_HISTORY_BITS_LOST"
+            for(block in 1..(3-rotations)){
+                if(cause(before,block)!=cause(after,block+rotations) ||
+                    word(before,7+2*block)!=word(after,7+2*(block+rotations)))
+                    return "OLDER_HISTORY_CHANGED"
+            }
+            return "CONSISTENT_RETAINED_HISTORY"
+        }
+        if(expected>=10000){
+            if(word(after,7).toLong()!=expected-10000)return "DISTANCE_COUNTER_MISMATCH"
+            val completed=word(after,9)-word(before,5)
+            if(completed !in 0..(10000-word(before,7)))return "ACTIVE_COUNTER_MISMATCH"
+            if((before[3] and 0x0F) and (after[3] shr 4).inv()!=0)
+                return "CURRENT_HISTORY_BITS_LOST"
+            if((before[3] shr 4)!=(after[4] and 0x0F) ||
+                (before[4] and 0x0F)!=(after[4] shr 4) ||
+                word(before,9)!=word(after,11)||word(before,11)!=word(after,13))
+                return "OLDER_HISTORY_CHANGED"
+            return "CONSISTENT_SINGLE_ROTATION"
+        }
+        if(word(after,7).toLong()!=expected)return "DISTANCE_COUNTER_MISMATCH"
+        val increment=word(after,5)-word(before,5)
+        if(increment<0||increment>distanceKm)return "ACTIVE_COUNTER_MISMATCH"
+        if(before[3] and 0x0F and after[3].inv()!=0)return "CURRENT_HISTORY_BITS_LOST"
+        // A definite contradiction takes precedence over an inconclusive
+        // change in the current block at zero whole kilometers.
+        if(before[3] and 0xF0 != after[3] and 0xF0 ||
+            before[4]!=after[4]||before.subList(9,15)!=after.subList(9,15))
+            return "OLDER_HISTORY_CHANGED"
+        if(distanceKm==0 && before[3] and 0x0F != after[3] and 0x0F)
+            return "STATIONARY_HISTORY_CHANGE_UNVERIFIED"
+        return "CONSISTENT_WITHIN_BLOCK"
+    }
 
-    fun assessInducement(observations:List<DpfObservation>):InducementAssessment {
+    /** Conditional offline review of two supplied application PDUs.
+     * The caller declares the same ECU, chronology and distance; this
+     * function does not authenticate any of those assertions. */
+    data class ScrHistoryReview(val outcome:String,val declaredDistanceKm:Int,
+        val conditionalOnly:Boolean=true,val contextVerified:Boolean=false,
+        val reinitializationVerified:Boolean=false,
+        val inducementTransition:String="UNVERIFIED")
+
+    fun reviewScrHistoryHex(before:String,after:String,distanceKm:Int):ScrHistoryReview {
+        require(distanceKm>=0)
+        fun bytes(hex:String):List<Int> {
+            require(hex.length==30&&hex.all { it in "0123456789ABCDEF" })
+            return hex.chunked(2).map { it.toInt(16) }
+        }
+        val first=bytes(before)
+        val second=bytes(after)
+        val outcome=auditScrHistory(first,second,true,distanceKm)
+        // The current-state flag is independent of historical continuity.
+        // Do not infer reset success or causality from a change of state.
+        val transition=if(outcome=="INVALID_HISTORY_RECORD")"UNVERIFIED" else {
+            val a=first[2] and 0x80 != 0
+            val b=second[2] and 0x80 != 0
+            when {
+                a && !b -> "OBSERVED_ACTIVE_TO_INACTIVE"
+                !a && b -> "OBSERVED_INACTIVE_TO_ACTIVE"
+                a -> "OBSERVED_STILL_ACTIVE"
+                else -> "OBSERVED_STILL_INACTIVE"
+            }
+        }
+        return ScrHistoryReview(outcome,distanceKm,inducementTransition=transition)
+    }
+
+    private val inducementEvidencePids = setOf(0x85,0x88,0x94,0xC6,0xC8)
+
+    fun assessInducement(observations:List<DpfObservation>, legacy:Boolean = false):InducementAssessment {
         fun read(mode:Int,pid:Int,width:Int):List<Int>? {
             val row=observations.filter { it.request==listOf(mode,pid) }.singleOrNull() ?: return null
             return row.response?.takeIf { row.accepted && it.size==width+2 &&
                 it.all { byte -> byte in 0..255 } && it.take(2)==listOf(mode+0x40,pid) }?.drop(2)
         }
-        val bitmap=read(8,0,4)
-        val support=when {
-            bitmap==null -> "UNVERIFIED"
-            bitmap[0] and 0x20 != 0 -> "ADVERTISED"
-            else -> "NOT_ADVERTISED"
+        // The legacy availability page has an additional fixed zero byte.
+        // Its presence proves only advertised support, not a TID 03 TX contract.
+        val bitmap=if (legacy) {
+            val row=observations.filter { it.request==listOf(8,0,0,0,0,0,0) }.singleOrNull()
+            row?.takeIf { it.accepted }?.response?.takeIf { it.size==7 &&
+                it.all { byte -> byte in 0..255 } && it.take(3)==listOf(0x48,0,0) }
+        } else read(8,0,4)?.let { listOf(0x48,0)+it }
+        val support=when (bitmap?.let { bitmapSupport(3,0,legacy,it) }) {
+            true -> "ADVERTISED"
+            false -> "NOT_ADVERTISED"
+            null -> "UNVERIFIED"
         }
+        // Keep the original raw exchange in the scan, but do not publish
+        // an invalid rolling history as trusted TID 03 engineering evidence.
+        val scr=read(1,0x88,13)?.let { listOf(0x41,0x88)+it }
+        val validScr=scr?.takeIf { auditScrHistory(it,it,true,0)=="CONSISTENT_WITHIN_BLOCK" }
         val states=inducementEvidencePids.flatMap { pid ->
+            if(pid==0x88 && validScr==null)return@flatMap emptyList()
             val width=ObdJ1979Status.width(pid) ?: return@flatMap emptyList()
             val data=read(1,pid,width) ?: return@flatMap emptyList()
             ObdJ1979Status.decodeData(pid,data).orEmpty()
         }
         val measurements=inducementEvidencePids.flatMap { pid ->
+            if(pid==0x88 && validScr==null)return@flatMap emptyList()
             val width=ObdJ1979MultiSignal.width(pid) ?: return@flatMap emptyList()
             val data=read(1,pid,width) ?: return@flatMap emptyList()
             ObdJ1979MultiSignal.decodeData(pid,data).orEmpty()
         }
-        return InducementAssessment(support,states,measurements)
+        val history=validScr
+            ?.joinToString("") { "%02X".format(Locale.ROOT,it) }
+        return InducementAssessment(support,states,measurements,history)
     }
 
     fun projectInducementByResponder(inventory:ObdMode08Inventory?,reads:List<ObdMode01Read>,
@@ -380,7 +491,8 @@ object ObdMode08Definition {
         val mode = inventory ?: return emptyMap()
         if (mode.physicalResponder != null && mode.physicalResponder != physicalResponder)
             return emptyMap()
-        val firstPages = mode.pages.filter { it.base == 0 && it.command == "0800" }
+        val allFirstPages = mode.pages.filter { it.base == 0 }
+        val firstPages = allFirstPages.filter { it.command == "0800" }
         val sources = firstPages.flatMap { it.recordsByResponder.keys }.toSortedSet()
         return sources.filter { physicalResponder == null || it == physicalResponder }.associateWith { source ->
             val evidence = mutableListOf<DpfObservation>()
@@ -388,7 +500,10 @@ object ObdMode08Definition {
                 val clean = withoutEcho(page.rawResponse,page.command)
                 val raw = singleSourcePdu(clean,source,
                     physicalResponder)
-                val accepted = !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(page.rawResponse) &&
+                // Match inventoryEvents: even a second page with a different
+                // command invalidates the retained first-page evidence.
+                val accepted = allFirstPages.size == 1 &&
+                    !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(page.rawResponse) &&
                     (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) || mode.physicalResponder == source) &&
                     raw != null && raw == page.recordsByResponder[source]
                 evidence += DpfObservation(listOf(8,0),raw,accepted)
@@ -493,8 +608,7 @@ internal object ObdMode08Discovery {
             }.joinToString("\n")
             val offset = if (legacy) 3 else 2
             fun valid(record: List<Int>): Boolean =
-                record.size == offset + 4 && record[0] == 0x48 && record[1] == base &&
-                    (!legacy || record[2] == 0) && (base != 0xE0 || record.last() and 1 == 0)
+                ObdMode08Definition.bitmapSupport(base+1,base,legacy,record)!=null
             val headers = !legacy && ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)
             val addressed = !legacy && (headers || physicalResponder != null)
             var pageComplete = false
