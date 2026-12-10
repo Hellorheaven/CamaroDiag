@@ -90,3 +90,28 @@ Les deux moteurs ELM fournissent des compteurs entièrement fictifs : InfoType 0
 ### Parité ELM et capture
 
 AT CRA accepte X comme joker d'un chiffre hexadécimal sur les adresses de réception CAN 11/29 bits. AT AR restaure le filtrage automatique, et AT CS fournit les compteurs d'erreurs CAN synthétiques nuls (pas de mesure physique). Voir ELM327L DSB, p.17 : https://www.elmelectronics.com/wp-content/uploads/2017/04/ELM327L_DSB.pdf#page=17 . Les filtres n'autorisent aucune nouvelle destination ni commande véhicule. Une commande de plus de 512 octets ferme la connexion cliente ; Android conserve les 513 premiers octets une seule fois dans RX_OVERSIZE_PREFIX, PC conserve les octets reçus dans RX_TCP et signale la limite par un événement. Sur PC, SOCKET_WRITE_QUEUED signale uniquement l'acceptation locale dans la file Qt, sans preuve de réception. Le LF n'est ignoré qu'entre deux commandes. Aucune campagne CI ni recette physique exécutée dans ce lot.
+
+
+### Défauts de communication sélectionnables — Android / PC
+
+Le sélecteur en direct propose NONE, NO_DATA, BUS_ERROR, UNABLE_TO_CONNECT et STOPPED. Les quatre défauts remplacent le texte de réponse aux requêtes de diagnostic valides, y compris les répétitions vides et les requêtes actives déjà non prises en charge ; ils ne changent ni les valeurs du véhicule fictif ni la configuration AT/ST. Le retour à NONE restaure les réponses précédentes sans nouvelle activation. Il ne s'agit pas d'une temporisation, d'une perte physique de bus, d'une fermeture du socket ou d'une simulation réussie de routine. Les changements et paramètres initiaux portent FAULT dans FIXTURE_CHANGE/FIXTURE_INITIAL ; le compteur Android des intentions de réponses non traitées inclut les erreurs injectées. Le champ FAULT est additif dans le TSV 6 et les événements JSONL. Les tests couvrent les 9 bus x 4 défauts sur les deux moteurs, ainsi qu'une transition sur un socket local Android.
+
+### STN / OBDLink — sous-ensemble explicite
+
+La sélection STN active un moteur distinct par configuration du moteur ELM existant, sur les trois liaisons Android ou TCP PC. Les commandes ST restent refusées dans le profil ELM327. Référence officielle : OBDLink Family Reference and Programming Manual, révision E, janvier 2025, pp. 31, 33–34 : https://www.scantool.net/scantool/downloads/678/obdlink_frpm_e.pdf .
+
+| STP | ELM | Bus logique |
+|---|---|---|
+| 11 | 1 | J1850 PWM |
+| 12 | 2 | J1850 VPW |
+| 22 | 3 | ISO 9141-2 |
+| 24 | 4 | KWP slow init |
+| 25 | 5 | KWP fast init |
+| 33 | 6 | ISO 15765 CAN11 500 |
+| 34 | 7 | ISO 15765 CAN29 500 |
+| 35 | 8 | ISO 15765 CAN11 250 |
+| 36 | 9 | ISO 15765 CAN29 250 |
+
+STP choisit un préréglage autorisé par le bus fixe ou AUTO ; STPR et STPBRR retournent le préréglage explicite et son débit nominal simulé. En sélection automatique, les deux interrogations restent non prises en charge (?). STI/STDI/STMFR portent une identité explicitement virtuelle CamaroDiag ; STI ne prétend pas respecter un identifiant matériel réel et STSN reste refusé. Pas de contrefaçon de numéro de série, de constructeur ou de firmware. Les commandes ST non implémentées (dont STPX, STPO/STPC, débit personnalisé, alimentation, CAN brut, MS-CAN, SW-CAN, etc.) renvoient ?. Pas de fallback, aucune trame vers un véhicule. Le profil STN est sélectionnable dans les interfaces Android/Qt et identifié dans les captures ; la compatibilité effective avec les logiciels tiers reste à vérifier. Les tests couvrent les 9 correspondances, le refus d'une sélection incompatible, le reset, la séparation ELM/STN, l'export Android et le refus des commandes non prises en charge. Ce sous-ensemble ne constitue pas un émulateur OBDLink complet.
+
+Tests écrits, non exécutés ; pas de compilation ni campagne GitHub Actions déclenchée dans ce lot.
