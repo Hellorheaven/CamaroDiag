@@ -121,6 +121,19 @@ int main(void) {
     assert(info.monitor_count==9);
     assert(!strcmp(info.monitors[8].name,"secondary-oxygen-bank-2"));
 
+    uint8_t modern_spark[59]={0x49,8,28};
+    const uint8_t additions[]={0,21,0,22,0,23,0,24,0,25,0,26,255,255,0,0};
+    memcpy(modern_spark+43,additions,sizeof additions);
+    assert(j1979_vehicle_info_decode(8,modern_spark,sizeof modern_spark,&info));
+    assert(info.counter_count==28&&info.monitor_count==13);
+    assert(!strcmp(info.monitors[9].name,"afr-imbalance-bank-1")&&info.monitors[9].numerator==21);
+    assert(!strcmp(info.monitors[10].name,"afr-imbalance-bank-2")&&info.monitors[10].denominator==24);
+    assert(!strcmp(info.monitors[11].name,"particulate-filter-bank-1")&&info.monitors[11].numerator==25);
+    assert(!strcmp(info.monitors[12].name,"particulate-filter-bank-2")&&info.monitors[12].numerator==65535&&!info.monitors[12].ratio_valid);
+    assert(!j1979_vehicle_info_decode(8,modern_spark,sizeof modern_spark-1,&info));
+    modern_spark[2]=27;
+    assert(!j1979_vehicle_info_decode(8,modern_spark,sizeof modern_spark,&info));
+
     uint8_t diesel[39]={0x49,11,18};
     assert(j1979_vehicle_info_decode(11,diesel,sizeof(diesel),&info));
     assert(info.monitor_count==8);

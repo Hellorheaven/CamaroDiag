@@ -36,6 +36,12 @@ int main(){
   assert(E::classify(V::ClassicCan,mid,2,canMonitor,10)==R::Positive);
   assert(E::classify(V::Legacy,mid,2,legacyMonitor,7)==R::Positive);
   assert(E::classify(V::Legacy,mid,2,canMonitor,10)==R::Invalid);
+  const uint8_t modernIptReq[]={9,8};
+  uint8_t modernIpt[59]={0x49,8,28};
+  assert(E::classifySelectedCan(modernIptReq,2,modernIpt,sizeof modernIpt)==R::Raw);
+  assert(E::classifySelectedCan(modernIptReq,2,modernIpt,sizeof modernIpt-1)==R::Invalid);
+  modernIpt[2]=27;
+  assert(E::classifySelectedCan(modernIptReq,2,modernIpt,sizeof modernIpt)==R::Invalid);
   const uint8_t protocolReq[]={9,0x10},protocolInfo[]={0x49,0x10,1,2};
   const uint8_t infoCycleReq[]={9,0x12},cycleInfo[]={0x49,0x12,1,9,0x56};
   const uint8_t evapReq[]={9,0x14},evapDist[]={0x49,0x14,1,0,123},

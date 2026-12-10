@@ -138,6 +138,22 @@ internal static class ObdJ1979Mode09DataSelfTests
             extended.Values[2] == "catalyst-bank-1=3/6" &&
             extended.Values[3] == "catalyst-bank-2=0/0",
             "Spark IPT counters are preserved without inferring monitor completion.");
+        var modernSpark=new byte[59];
+        modernSpark[0]=0x49;modernSpark[1]=8;modernSpark[2]=28;
+        byte[] additional=[0,21,0,22,0,23,0,24,0,25,0,26,255,255,0,0];
+        additional.CopyTo(modernSpark,43);
+        var modern=ObdJ1979Mode09DataCli.DecodeLive("0908",Hex(modernSpark));
+        Check(modern.Values.Count==15&&modern.Values.Skip(11).SequenceEqual(
+            ["afr-imbalance-bank-1=21/22","afr-imbalance-bank-2=23/24",
+            "particulate-filter-bank-1=25/26","particulate-filter-bank-2=65535/0"]),
+            "Modern spark IUPR extends the original nine monitor pairs");
+        var modernTyped=ObdJ1979ExtendedVehicleInfo.TrySelectedRaw("0908",Hex(modernSpark),"RAW");
+        Check(modernTyped?.CounterCount==28&&modernTyped.Monitors!.Count==13&&modernTyped.Monitors.Last().Ratio is null,
+            "Modern selected USB projection and zero denominator");
+        Reject(()=>ObdJ1979Mode09DataCli.DecodeLive("0908",Hex(modernSpark[..^1])),"Modern IPT truncated");
+        Reject(()=>ObdJ1979Mode09DataCli.DecodeLive("0908",Hex(modernSpark)+"00"),"Modern IPT overlong");
+        modernSpark[2]=27;
+        Reject(()=>ObdJ1979Mode09DataCli.DecodeLive("0908",Hex(modernSpark)),"Modern IPT count mismatch");
         var diesel = new byte[39];
         diesel[0] = 0x49; diesel[1] = 0x0B; diesel[2] = 18;
         var dieselReport = ObdJ1979Mode09DataCli.Decode("090B", Hex(diesel));

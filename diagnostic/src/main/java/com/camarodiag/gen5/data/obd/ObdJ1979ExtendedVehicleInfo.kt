@@ -84,7 +84,7 @@ object ObdJ1979ExtendedVehicleInfo {
         if(status!="RAW" || !requestHex.matches(Regex("09[0-9A-F]{2}"))) return null
         val type=requestHex.takeLast(2).toInt(16)
         if(type !in extendedTypes || responseHex==null ||
-            responseHex.length !in 6..86 || responseHex.length%2!=0 ||
+            responseHex.length !in 6..118 || responseHex.length%2!=0 ||
             !responseHex.matches(Regex("[0-9A-F]+"))) return null
         return can(type,responseHex.chunked(2).map { it.toInt(16) })
     }

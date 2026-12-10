@@ -56,6 +56,24 @@ class ObdJ1979ExtendedVehicleInfoTest {
             assertEquals(listOf("A"),ObdJ1979ExtendedVehicleInfo.trySelectedRaw(request,valid,"RAW")?.values)
         }
     }
+    @Test fun modernSparkIptContainsFourAdditionalMonitorPairs() {
+        val pdu=can(8,List(20){it}+listOf(21,22,23,24,25,26,65535,0))
+        val r=requireNotNull(ObdJ1979ExtendedVehicleInfo.can(8,pdu))
+        assertEquals(28,r.counterCount)
+        assertEquals(13,r.monitors.size)
+        assertEquals(listOf("afr-imbalance-bank-1","afr-imbalance-bank-2",
+            "particulate-filter-bank-1","particulate-filter-bank-2"),r.monitors.takeLast(4).map { it.monitor })
+        assertEquals(65535,r.monitors.last().numerator)
+        assertNull(r.monitors.last().ratio)
+        val hex=pdu.joinToString("") { "%02X".format(it) }
+        assertEquals(r,ObdJ1979ExtendedVehicleInfo.trySelectedRaw("0908",hex,"RAW"))
+        assertEquals("particulate-filter-bank-2=65535/0",ObdJ1979Mode09Data.decodeLive("0908",hex)?.values?.last())
+        assertNull(ObdJ1979ExtendedVehicleInfo.can(8,pdu.dropLast(1)))
+        assertNull(ObdJ1979ExtendedVehicleInfo.can(8,pdu+0))
+        assertNull(ObdJ1979ExtendedVehicleInfo.can(8,can(8,List(26){0})))
+        assertNull(ObdJ1979ExtendedVehicleInfo.can(11,can(11,List(28){0})))
+        assertNull(ObdJ1979ExtendedVehicleInfo.legacy(8,14,fragments(8,pdu.drop(3))))
+    }
     @Test fun unsignedCountersAreDistinctFromCompliance() {
         val words=listOf(65535,40000,12,6,1,0)+List(10){0}
         val report=requireNotNull(ObdJ1979ExtendedVehicleInfo.can(8,can(8,words)))
