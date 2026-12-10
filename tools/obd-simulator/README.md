@@ -209,3 +209,48 @@ Le CTest `simulator_virtual_passthru` charge la DLL par chemin absolu, exige les
 ### Recherche TID 02/03 — piste J1699
 
 L'Alliance for Automotive Innovation publie une page d'accès au logiciel de certification J1699/3 (https://portal.autosinnovate.org/obd-certification-public-access/). Le résultat indexé indique notamment une version 16.02.03 datée du 9 mai 2018 ; le contenu et l'archive n'ont pas été accessibles dans cette session. La fiche SAE historique J1699/3_202104 confirme l'usage de J2534 (https://saemobilus.sae.org/standards/j16993_202104-vehicle-obd-ii-compliance-test-cases). Le pilote virtuel pourrait donc servir à une observation de logiciel J1699 légalement obtenu, sur banc isolé, sans véhicule. Ce n'est pas encore une nouvelle preuve des paramètres ou préconditions TID 02/03. Aucune exécution ni rétro-ingénierie de ce logiciel dans cette session, aucune activation réelle, aucun changement de gate #124 ; la version juillet 2026 J1979 reste exclue.
+
+
+### Enregistrement Windows réversible et contrôle natif du banc
+
+Le dossier windows/ comporte désormais trois scripts PowerShell, sans exécution automatique :
+
+- Register-VirtualPassThru.ps1 : Status, Register ou Unregister, avec architecture x86/x64 explicite, vues HKLM distinctes, -WhatIf, vérification de l'en-tête PE, type DLL et correspondance de l'architecture. L'entrée unique est « CamaroDiag - Virtual PassThru Laboratory » sous PassThruSupport.04.04 ; Vendor/Name clairement virtuels, FunctionLibrary absolu, ISO15765 seul annoncé, aucun ConfigApplication. La structure de découverte suit https://opusivs-au.com/support/oem-customer-support/how-to-program-with-opus-ivss-passthru-sae-j2534-dll/discovery-of-the-dll/ . Aucun remplacement ni suppression d'une entrée constructeur. Une entrée conflictuelle ou dont les valeurs ne correspondent plus au format attendu est conservée. Le script ne copie ni ne supprime le fichier DLL.
+- Test-VirtualPassThruRegistration.ps1 : préflight non destructif sur une DLL déjà compilée et placée dans un dossier administré ; vérifie les vues, le refus d'une architecture incompatible et l'absence de changement après les deux opérations -WhatIf. Ne valide pas l'enregistrement réel.
+- Start-VirtualPassThruClient.ps1 : lance un EXE local explicitement choisi, sans élévation, avec opt-in CDPT/1, IPv4 privée et port dans l'environnement de ce processus et de ses descendants. Pas de modification durable de l'environnement, de registre, de pilote physique ni de connexion automatique avant les appels de l'application.
+
+Pour l'enregistrement, un administrateur doit d'abord contrôler et placer chaque DLL compilée dans un dossier dédié protégé sous Program Files (par exemple CamaroDiagVirtualLab\x86 ou x64). Vérifier que les fichiers et leurs dépendances ne sont pas modifiables par les utilisateurs ordinaires. Le script refuse les chemins hors des dossiers Program Files et les reparse points ; il n'est pas un validateur de signature, d'ACL ou de provenance du binaire. Ne jamais enregistrer une DLL non vérifiée.
+
+Exemple PowerShell, avec chemin à adapter à la copie administrée :
+
+~~~powershell
+$labDll = 'C:\Program Files\CamaroDiagVirtualLab\x86\CamaroDiagVirtualPassThru.dll'
+.\windows\Test-VirtualPassThruRegistration.ps1 -Architecture x86 -DllPath $labDll
+.\windows\Register-VirtualPassThru.ps1 -Action Register -Architecture x86 -DllPath $labDll -WhatIf
+# Après vérification, dans un PowerShell administrateur :
+.\windows\Register-VirtualPassThru.ps1 -Action Register -Architecture x86 -DllPath $labDll
+.\windows\Register-VirtualPassThru.ps1 -Action Status -Architecture x86
+# Après fermeture des applications, pour retirer uniquement notre entrée :
+.\windows\Register-VirtualPassThru.ps1 -Action Unregister -Architecture x86
+~~~
+
+Lancer ensuite le logiciel de diagnostic autorisé depuis un PowerShell NON administrateur :
+
+~~~powershell
+.\windows\Start-VirtualPassThruClient.ps1 -Application 'C:\Lab\Diagnostic.exe' -BenchHost 127.0.0.1 -ConfirmLab
+~~~
+
+Choisir explicitement le périphérique « CamaroDiag Virtual PassThru (LAB ONLY) » dans le logiciel. Ne pas sélectionner un vrai adaptateur. L'adresse peut être l'IPv4 privée du téléphone sur le réseau de banc. Le pont CamaroDiag de diagnostic physique exclut maintenant l'entrée virtuelle de sa découverte des adaptateurs (nom de clé, marqueur ou nom de DLL), même si les variables d'opt-in sont présentes. Le banc n'est pas une source de preuves physiques.
+
+L'exécutable natif optionnel CamaroDiagVirtualPassThruProbe.exe permet une recette sans registre et sans logiciel tiers : charger uniquement la DLL virtuelle de même architecture, configurer le canal, lire le régime et le VIN fictifs, vérifier les métadonnées et fermer explicitement la session. Exemple après compilation et activation CDPT/1 :
+
+~~~powershell
+$env:CAMARODIAG_VIRTUAL_PT = '1'
+$env:CAMARODIAG_VIRTUAL_HOST = '127.0.0.1'
+$env:CAMARODIAG_VIRTUAL_PORT = '35000'
+.\CamaroDiagVirtualPassThruProbe.exe $labDll 11 500000
+~~~
+
+GET_CONFIG (0x01) renseigne DATA_RATE (0x01) et LOOPBACK (0x03, toujours 0) dans SCONFIG_LIST ; SET_CONFIG (0x02) accepte uniquement les valeurs déjà en vigueur, refuse le changement de débit en cours de canal, l'écho et les paramètres non modélisés. Voir https://www.scandoc.net/en/develop/j2534/pt_ioctl_config.html . Les listes sont validées intégralement avant modification du tampon de sortie. CLEAR_MSG_FILTERS (0x0A) appelle le nouveau RPC CLEAR_FILTERS, qui retire tous les filtres atomiquement sans supprimer les PDUs déjà reçus, et invalide les identifiants de filtre de la DLL. CLEAR_TX_BUFFER et CLEAR_PERIODIC_MSGS confirment uniquement l'absence de file TX/activité périodique dans ce moteur synchrone. CLEAR_RX_BUFFER reste distinct. Aucune temporisation physique, commutation ou fonctionnalité de programmation supplémentaire.
+
+La campagne finale existante pr-unit-tests.yml inclut maintenant CTest natif x86/x64 dans le job Windows Debug et CTest Qt + tests Python dans le job Linux cross-host. Pas de nouveau workflow, pas de déclenchement sur commit ordinaire, pas d'artefact de release supplémentaire. Tests ajoutés mais non exécutés ; pas de compilation Windows, d'enregistrement réel, de lancement tiers ou de qualification matérielle dans ce lot.
