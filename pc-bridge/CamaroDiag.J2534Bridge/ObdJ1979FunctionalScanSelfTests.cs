@@ -434,11 +434,11 @@ internal static class ObdJ1979FunctionalScanSelfTests
         foreach(string extra in new[]{"> 010C -> 410C0000","> 018B -> 418B03020000000000",
             "> 010D -> 410D00"}){
             var original=System.Text.Encoding.UTF8.GetString(androidActive);
-            var modified=original.Replace("\"rawLog\":[","\"rawLog\":["+
+            var modifiedRawLog=original.Replace("\"rawLog\":[","\"rawLog\":["+
                 System.Text.Json.JsonSerializer.Serialize(extra)+",",StringComparison.Ordinal);
-            Assert(modified!=original,"Additional raw DPF fixture evidence inserted");
+            Assert(modifiedRawLog!=original,"Additional raw DPF fixture evidence inserted");
             RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(
-                System.Text.Encoding.UTF8.GetBytes(modified),dpfVin),"Unlisted raw DPF observation rejected");
+                System.Text.Encoding.UTF8.GetBytes(modifiedRawLog),dpfVin),"Unlisted raw DPF observation rejected");
         }
         var withAttempts=System.Text.Encoding.UTF8.GetString(androidActive)
             .Replace("\"rawResponse\":\"480040000000\"","\"rawResponse\":\"480040000000\",\"rawAttempts\":[\"480040000000\"]",StringComparison.Ordinal)
@@ -729,8 +729,8 @@ internal static class ObdJ1979FunctionalScanSelfTests
             iptStep with {Status="FAILED"},
             iptStep with {ResponseHex=null}
         }){
-            var conflict=extendedReport with {Steps=extendedReport.Steps.Append(contradiction).ToArray()};
-            Assert(conflict.ExtendedVehicleInfo.Count==0&&conflict.Steps.Count==extendedReport.Steps.Count+1,
+            var iptConflict=extendedReport with {Steps=extendedReport.Steps.Append(contradiction).ToArray()};
+            Assert(iptConflict.ExtendedVehicleInfo.Count==0&&iptConflict.Steps.Count==extendedReport.Steps.Count+1,
                 "Conflicting IPT observations retained but not projected");
         }
         var ipt=extendedReport.ExtendedVehicleInfo.Single();
