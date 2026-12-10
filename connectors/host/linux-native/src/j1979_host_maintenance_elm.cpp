@@ -25,8 +25,9 @@ class ElmOwner final:public Campaign::Owner,public Campaign::Link {
             if(sent_||!journal_.consumeIntent(scope_)||!active())return;
             sent_=true;
         }
+        if(!active())return;
         const auto ready=legacy::monotonic_ms();
-        if(!active()||!within_exchange(started,ready,timeout))return;
+        if(!within_exchange(started,ready,timeout))return;
         size_t size=sizeof(result.response);
         // This private entry point is not accessible through generic scan,
         // live, freeze or raw commands. The shared recipe controls every call.
