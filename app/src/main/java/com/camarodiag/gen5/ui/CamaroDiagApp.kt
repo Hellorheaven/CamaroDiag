@@ -111,6 +111,7 @@ enum class DiagTab(val labelEn: String, val labelFr: String, val labelResourceId
     OBD_SCAN("Full OBD Scan", "Scan OBD complet", R.string.tab_obd_scan),
     FUNCTIONAL_TESTS("Functional Tests", "Tests fonctionnels", R.string.tab_functional_tests),
     FIREBASE_TESTS("Firebase tests", "Tests Firebase", R.string.tab_firebase_tests),
+    OBD_SIMULATOR("OBD Simulator", "Simulateur OBD", R.string.tab_obd_simulator),
     DEBUG_DOWNLOADS("Debug Builds", "Versions Debug", R.string.tab_debug_builds),
     LICENSE("License", "Licence", R.string.tab_license),
     UPDATES("Updates", "Mises à jour", R.string.tab_updates),
@@ -130,7 +131,7 @@ internal fun actionMenuSections(ownerTestsAllowed: Boolean, licenseEnabled: Bool
         ActionMenuSection(R.string.menu_group_tools,
             listOf(DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL)),
         ActionMenuSection(R.string.menu_group_owner,
-            if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS) else emptyList()),
+            if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.OBD_SIMULATOR) else emptyList()),
         ActionMenuSection(R.string.menu_group_information,
             listOf(DiagTab.GUIDE, DiagTab.UPDATES) +
                 (if (licenseEnabled) listOf(DiagTab.LICENSE) else emptyList()) +
@@ -252,7 +253,7 @@ fun CamaroDiagApp(
         if (!restrictionsEnabled && currentTab == DiagTab.LICENSE)
             currentTab = DiagTab.SETUP
         if (!ownerTestsAllowed &&
-            currentTab in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.DEBUG_DOWNLOADS)
+            currentTab in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.DEBUG_DOWNLOADS, DiagTab.OBD_SIMULATOR)
         ) currentTab = if (restrictionsEnabled) DiagTab.LICENSE else DiagTab.SETUP
         if (!premiumAllowed && currentTab in premiumTabs) currentTab = DiagTab.LICENSE
     }
@@ -573,6 +574,7 @@ fun CamaroDiagApp(
                         DiagTab.OBD_SCAN,
                         DiagTab.FUNCTIONAL_TESTS,
                         DiagTab.FIREBASE_TESTS,
+                        DiagTab.OBD_SIMULATOR,
                         DiagTab.DEBUG_DOWNLOADS,
                         DiagTab.LICENSE,
                         DiagTab.UPDATES,
@@ -750,6 +752,9 @@ fun CamaroDiagApp(
                 }
                 DiagTab.DEBUG_DOWNLOADS -> {
                     LaunchedEffect(Unit) { currentTab = DiagTab.ABOUT }
+                }
+                DiagTab.OBD_SIMULATOR -> {
+                    if (ownerTestsAllowed) key(accountUid) { OwnerObdSimulatorScreen(viewModel) }
                 }
                 DiagTab.FIREBASE_TESTS -> {
                     if (ownerTestsAllowed) {
@@ -1089,7 +1094,7 @@ fun CamaroDiagApp(
                     onClearFile = { viewModel.clearCalibrationFile() }
                 )
                 DiagTab.GUIDE -> HardwareGuideScreen(ownerTestsAllowed) { target ->
-                    if (target !in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS) || ownerTestsAllowed) {
+                    if (target !in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.OBD_SIMULATOR) || ownerTestsAllowed) {
                         currentTab = if (!premiumAllowed && target in premiumTabs) DiagTab.LICENSE else target
                     }
                 }

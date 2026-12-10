@@ -1,0 +1,69 @@
+package com.camarodiag.gen5.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import com.camarodiag.gen5.R
+
+@Composable
+internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
+    val state by viewModel.ownerObdSimulatorState.collectAsState()
+    var diesel by remember{mutableStateOf(state.diesel)}
+    val context=LocalContext.current
+    LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.fillMaxSize()){
+        item{
+            Text(stringResource(R.string.tab_obd_simulator),style=MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.owner_simulator_notice))
+            Text(stringResource(R.string.owner_simulator_endpoint,state.port))
+            Text(stringResource(R.string.owner_simulator_background))
+        }
+        item{
+            Card{
+                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text(stringResource(when(state.status){
+                        OwnerObdSimulator.Status.STOPPED->R.string.owner_simulator_stopped
+                        OwnerObdSimulator.Status.STARTING->R.string.owner_simulator_starting
+                        OwnerObdSimulator.Status.LISTENING->R.string.owner_simulator_listening
+                        OwnerObdSimulator.Status.CONNECTED->R.string.owner_simulator_connected
+                        OwnerObdSimulator.Status.ERROR->R.string.owner_simulator_error
+                        OwnerObdSimulator.Status.LIMIT->R.string.owner_simulator_limit
+                    }))
+                    Row{
+                        RadioButton(selected=!diesel,onClick={diesel=false},enabled=!state.active)
+                        Text(stringResource(R.string.owner_simulator_gasoline),Modifier.padding(top=12.dp))
+                    }
+                    Row{
+                        RadioButton(selected=diesel,onClick={diesel=true},enabled=!state.active)
+                        Text(stringResource(R.string.owner_simulator_diesel),Modifier.padding(top=12.dp))
+                    }
+                    Button(onClick={viewModel.startOwnerObdSimulator(diesel)},enabled=!state.active,
+                        modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.owner_simulator_start))}
+                    OutlinedButton(onClick=viewModel::stopOwnerObdSimulator,enabled=state.active,
+                        modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.owner_simulator_stop))}
+                    OutlinedButton(onClick={
+                        viewModel.ownerObdSimulatorCapture()?.let { capture->
+                            val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.tab_obd_simulator),capture))
+                        }
+                    },enabled=state.rows.isNotEmpty(),modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.owner_simulator_copy))
+                    }
+                    Text(stringResource(R.string.owner_simulator_records,state.rows.size))
+                }
+            }
+        }
+        items(state.rows.takeLast(40).asReversed()){row->
+            Text(row,fontFamily=FontFamily.Monospace,style=MaterialTheme.typography.bodySmall)
+        }
+    }
+}

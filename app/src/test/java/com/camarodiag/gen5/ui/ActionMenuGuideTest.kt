@@ -17,7 +17,7 @@ class ActionMenuGuideTest {
         assertEquals(
             listOf(DiagTab.OBD_SCAN, DiagTab.MODULES, DiagTab.MILEAGE,
                 DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL,
-                DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS,
+                DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.OBD_SIMULATOR,
                 DiagTab.GUIDE, DiagTab.UPDATES, DiagTab.LICENSE, DiagTab.ABOUT), tabs)
     }
 
@@ -27,6 +27,7 @@ class ActionMenuGuideTest {
             val tabs = sections.flatMap { it.tabs }
             assertFalse(DiagTab.FUNCTIONAL_TESTS in tabs)
             assertFalse(DiagTab.FIREBASE_TESTS in tabs)
+            assertFalse(DiagTab.OBD_SIMULATOR in tabs)
             assertFalse(DiagTab.DEBUG_DOWNLOADS in tabs)
             assertEquals(licenseEnabled, DiagTab.LICENSE in tabs)
             assertEquals(DiagTab.ABOUT, tabs.last())

@@ -1676,4 +1676,20 @@
     <string name="obd_dpf_archive_export">Export comparison JSON</string>
     <string name="obd_dpf_archive_saved">Comparison exported.</string>
     <string name="j1979_mode09_campaign_refused">InfoTypes refused by the ECU: %1$s</string>
+    <string name="tab_obd_simulator">OBD simulator</string>
+    <string name="owner_simulator_notice">Isolated synthetic bench. No real ECU, vehicle or adapter access. Active routines never report success.</string>
+    <string name="owner_simulator_endpoint">ELM327 Wi-Fi endpoint: 127.0.0.1:%1$d</string>
+    <string name="owner_simulator_background">Try split-screen mode if Android suspends the app in the background. The server stops on account or owner-role change.</string>
+    <string name="owner_simulator_stopped">Stopped</string>
+    <string name="owner_simulator_starting">Starting</string>
+    <string name="owner_simulator_listening">Listening on this phone</string>
+    <string name="owner_simulator_connected">Diagnostic client connected</string>
+    <string name="owner_simulator_error">Cannot start or maintain the local server.</string>
+    <string name="owner_simulator_limit">Capture limit reached; copy the capture before starting again.</string>
+    <string name="owner_simulator_gasoline">Synthetic gasoline</string>
+    <string name="owner_simulator_diesel">Research diesel (synthetic TID inventory)</string>
+    <string name="owner_simulator_start">Start simulator</string>
+    <string name="owner_simulator_stop">Stop simulator</string>
+    <string name="owner_simulator_copy">Copy complete capture (TSV)</string>
+    <string name="owner_simulator_records">Capture records: %1$d</string>
 </resources>

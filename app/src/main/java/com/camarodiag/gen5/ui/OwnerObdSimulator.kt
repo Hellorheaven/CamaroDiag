@@ -1,0 +1,245 @@
+package com.camarodiag.gen5.ui
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.time.Instant
+import java.util.Locale
+
+/** Independent synthetic ELM bench. No physical adapter or ECU dependencies. */
+internal class OwnerElmFixture(private val diesel:Boolean) {
+    private var echo=true
+    private var spaces=true
+    private var headers=false
+    private var lines=false
+    private var automatic=true
+    private var header="7DF"
+    private var filter=""
+    private var previous=""
+    private fun reset(){
+        echo=true;spaces=true;headers=false;lines=false;automatic=true
+        header="7DF";filter="";previous=""
+    }
+    private fun hex(n:Int,width:Int=2)="%0${width}X".format(Locale.ROOT,n)
+    private fun format(pdu:List<Int>):String {
+        fun render(data:List<Int>)=data.joinToString(if(spaces)" " else ""){hex(it)}
+        if(pdu.size<=7)return if(headers)"7E8"+(if(spaces)" " else "")+
+            render(listOf(pdu.size)+pdu) else render(pdu)
+        val rows=mutableListOf<String>()
+        if(!headers)rows+=hex(pdu.size,3)
+        var offset=0;var sequence=0
+        while(offset<pdu.size){
+            val bytes=pdu.drop(offset).take(if(sequence==0)6 else 7)
+            rows+=if(headers)"7E8"+(if(spaces)" " else "")+
+                render((if(sequence==0)listOf(0x10 or (pdu.size shr 8),pdu.size and 255)
+                    else listOf(0x20 or (sequence and 15)))+bytes)
+            else hex(sequence and 15,1)+": "+render(bytes)
+            offset+=bytes.size;sequence++
+        }
+        return rows.joinToString("\r")
+    }
+    private fun bitmap(mode:Int,base:Int,ids:List<Int>):String {
+        val b=mutableListOf(mode+64,base,0,0,0,0)
+        for(id in ids)if(id in base+1..base+32){
+            val i=id-base-1;b[2+i/8]=b[2+i/8] or (128 shr (i%8))
+        }
+        return format(b)
+    }
+    fun exchange(raw:String):String {
+        if(raw.length>512||raw.any{it!='\t'&&it.code !in 32..126})return "?\r>"
+        val c=raw.filterNot{it==' '||it=='\t'}.uppercase(Locale.ROOT).ifEmpty{previous}
+        if(c.isEmpty())return "\r>"
+        val hadEcho=echo
+        val reply=process(c)
+        if(c !in setOf("ATZ","ATWS","ATD","ATPC"))previous=c
+        val sep=if(lines)"\r\n" else "\r"
+        return (if(hadEcho)c+sep else "")+reply.replace("\r",sep)+sep+">"
+    }
+    private fun process(c:String):String {
+        when(c){
+            "ATZ","ATWS","ATD"->{reset();return if(c=="ATD")"OK" else "ELM327 v1.5"}
+            "ATI"->return "ELM327 v1.5"
+            "AT@1"->return "CamaroDiag SIMULATOR"
+            "AT@2"->return "SIMULATION ONLY"
+            "ATRV"->return "13.8V"
+            "ATIGN"->return "ON"
+            "ATDP"->return if(automatic)"AUTO, ISO 15765-4 (CAN 11/500)" else "ISO 15765-4 (CAN 11/500)"
+            "ATDPN"->return if(automatic)"A6" else "6"
+            "ATSP0","ATTP0"->{automatic=true;return "OK"}
+            "ATSP6","ATTP6"->{automatic=false;return "OK"}
+            "ATPC"->{previous="";return "OK"}
+            "ATCRA"->{filter="";return "OK"}
+            "ATE0","ATE1"->{echo=c.endsWith("1");return "OK"}
+            "ATS0","ATS1"->{spaces=c.endsWith("1");return "OK"}
+            "ATH0","ATH1"->{headers=c.endsWith("1");return "OK"}
+            "ATL0","ATL1"->{lines=c.endsWith("1");return "OK"}
+            "ATAL","ATNL","ATCAF1","ATCFC1","ATAT0","ATAT1","ATAT2"->return "OK"
+        }
+        if(c.matches(Regex("ATSH[0-9A-F]{3}"))){header=c.substring(4);return "OK"}
+        if(c.matches(Regex("ATCRA[0-9A-F]{3}"))){filter=c.substring(5);return "OK"}
+        if(c.matches(Regex("ATST[0-9A-F]{2}")))return "OK"
+        if(!c.matches(Regex("(?:[0-9A-F]{2})+")))return "?"
+        if(header !in setOf("7DF","7E0")||(filter.isNotEmpty()&&filter!="7E8"))return "NO DATA"
+        // All active tests, resets, writes, security and unknown services fail closed.
+        // The research inventory is synthetic, never proof of a real ECU contract.
+        return when(c){
+            "0800"->bitmap(8,0,if(diesel)listOf(1,2,3) else emptyList())
+            "0100"->bitmap(1,0,listOf(1,4,5,11,12,13,15,16,17,28,32))
+            "0120"->bitmap(1,32,listOf(64))
+            "0140"->bitmap(1,64,listOf(66,81))
+            "0101"->format(listOf(0x41,1,0,if(diesel)8 else 0,0,0))
+            "0104"->format(listOf(0x41,4,50))
+            "0105"->format(listOf(0x41,5,130))
+            "010B"->format(listOf(0x41,11,35))
+            "010C"->format(listOf(0x41,12,12,128))
+            "010D"->format(listOf(0x41,13,0))
+            "010F"->format(listOf(0x41,15,65))
+            "0110"->format(listOf(0x41,16,1,244))
+            "0111"->format(listOf(0x41,17,25))
+            "011C"->format(listOf(0x41,28,6))
+            "0142"->format(listOf(0x41,66,0x35,0xE8))
+            "0151"->format(listOf(0x41,81,if(diesel)4 else 1))
+            "03"->format(listOf(0x43,0))
+            "07"->format(listOf(0x47,0))
+            "0A"->format(listOf(0x4A,0))
+            "0600"->bitmap(6,0,emptyList())
+            "0900"->bitmap(9,0,listOf(2,4,6))
+            "0902"->format(listOf(0x49,2,1)+"1G1ZZZZZ0C0000001".map{it.code})
+            "0904"->format(listOf(0x49,4,1)+"CDSIM00000000001".map{it.code})
+            "0906"->format(listOf(0x49,6,1,0,0,0,0))
+            else->"NO DATA"
+        }
+    }
+}
+
+/** Loopback only. No service exported, no account information in capture.
+ * The view model revokes on owner/session change; the worker also checks
+ * the original entitlement on every I/O boundary, including idle clients.
+ */
+internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
+    enum class Status { STOPPED, STARTING, LISTENING, CONNECTED, ERROR, LIMIT }
+    data class State(val status:Status=Status.STOPPED,val port:Int=35000,
+        val diesel:Boolean=false,val rows:List<String> = emptyList()){
+        val active get()=status in setOf(Status.STARTING,Status.LISTENING,Status.CONNECTED)
+    }
+    private val lock=Any()
+    private var generation=0L
+    private var server:ServerSocket?=null
+    private var client:Socket?=null
+    private var captureChars=0
+    private val mutable=MutableStateFlow(State(port=requestedPort))
+    val state=mutable.asStateFlow()
+    private fun closeLocked(){
+        runCatching{client?.close()};client=null
+        runCatching{server?.close()};server=null
+    }
+    fun stop(clear:Boolean=false)=synchronized(lock){
+        generation++;closeLocked()
+        if(clear)captureChars=0
+        mutable.value=if(clear)State(port=requestedPort) else mutable.value.copy(status=Status.STOPPED)
+    }
+    fun start(diesel:Boolean,allowed:()->Boolean):Boolean=synchronized(lock){
+        if(!allowed()||mutable.value.active)return@synchronized false
+        generation++;val token=generation
+        captureChars=0;mutable.value=State(Status.STARTING,requestedPort,diesel)
+        Thread({serve(token,diesel,allowed)},"OwnerObdSimulator").apply{isDaemon=true;start()}
+        true
+    }
+    private fun authorized(token:Long,allowed:()->Boolean):Boolean=synchronized(lock){
+        if(generation!=token)return@synchronized false
+        if(allowed())return@synchronized true
+        stop(clear=true);false
+    }
+    private fun capture(token:Long,allowed:()->Boolean,direction:String,bytes:ByteArray):Boolean=synchronized(lock){
+        if(!authorized(token,allowed))return@synchronized false
+        val hex=bytes.joinToString(""){"%02X".format(Locale.ROOT,it.toInt() and 255)}
+        val row="${Instant.now()}\t$direction\t$hex"
+        // A bounded, complete capture. Stop rather than silently evict records.
+        if(captureChars+row.length+1>128*1024||mutable.value.rows.size>=512){
+            generation++;closeLocked();mutable.value=mutable.value.copy(status=Status.LIMIT)
+            return@synchronized false
+        }
+        captureChars+=row.length+1
+        mutable.value=mutable.value.copy(rows=mutable.value.rows+row)
+        true
+    }
+    private fun serve(token:Long,diesel:Boolean,allowed:()->Boolean){
+        try {
+            val listener=ServerSocket()
+            synchronized(lock){
+                if(!authorized(token,allowed)){listener.close();return}
+                server=listener
+                listener.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"),requestedPort),1)
+                listener.soTimeout=500
+                mutable.value=mutable.value.copy(status=Status.LISTENING,port=listener.localPort)
+            }
+            while(authorized(token,allowed)){
+                val socket=try{listener.accept()}catch(_:SocketTimeoutException){continue}
+                synchronized(lock){
+                    if(!authorized(token,allowed)){socket.close();return}
+                    client=socket;mutable.value=mutable.value.copy(status=Status.CONNECTED)
+                }
+                try{exchange(socket,token,diesel,allowed)}
+                catch(_:java.io.IOException){/* A client disconnect does not kill the listener. */}
+                finally{
+                    synchronized(lock){
+                        runCatching{socket.close()}
+                        if(generation==token&&client===socket){
+                            client=null;mutable.value=mutable.value.copy(status=Status.LISTENING)
+                        }
+                    }
+                }
+            }
+        }catch(_:Exception){
+            synchronized(lock){
+                if(generation==token){closeLocked();mutable.value=mutable.value.copy(status=Status.ERROR)}
+            }
+        }finally{
+            synchronized(lock){
+                if(generation==token){closeLocked();if(mutable.value.active)mutable.value=mutable.value.copy(status=Status.STOPPED)}
+            }
+        }
+    }
+    private fun exchange(socket:Socket,token:Long,diesel:Boolean,allowed:()->Boolean){
+        socket.soTimeout=500
+        val input=socket.getInputStream().buffered()
+        val output=socket.getOutputStream()
+        val fixture=OwnerElmFixture(diesel)
+        val buffer=java.io.ByteArrayOutputStream()
+        if(!capture(token,allowed,"CLIENT_CONNECTED",byteArrayOf()))return
+        while(authorized(token,allowed)){
+            val b=try{input.read()}catch(_:SocketTimeoutException){continue}
+            if(b<0)break
+            if(b==10&&buffer.size()==0){
+                if(!capture(token,allowed,"RX_LF",byteArrayOf(10)))return
+                continue
+            }
+            if(b!=13){
+                if(buffer.size()>=512){
+                    capture(token,allowed,"RX_OVERSIZE_PREFIX",buffer.toByteArray()+b.toByte())
+                    break
+                }
+                buffer.write(b);continue
+            }
+            val raw=buffer.toByteArray();buffer.reset()
+            if(!capture(token,allowed,"RX_COMMAND",raw+13.toByte()))return
+            val reply=fixture.exchange(raw.toString(Charsets.ISO_8859_1)).toByteArray(Charsets.US_ASCII)
+            if(!capture(token,allowed,"TX_INTENT",reply))return
+            // Never block the state lock on a socket write. Revocation closes
+            // the socket synchronously and invalidates the generation.
+            if(!authorized(token,allowed))return
+            output.write(reply);output.flush()
+        }
+        if(buffer.size()>0)capture(token,allowed,"RX_INCOMPLETE",buffer.toByteArray())
+        capture(token,allowed,"CLIENT_DISCONNECTED",byteArrayOf())
+    }
+    fun exportText(allowed:()->Boolean):String?=synchronized(lock){
+        if(!allowed()||mutable.value.rows.isEmpty())return@synchronized null
+        "SYNTHETIC_LOOPBACK_ONLY\tPROFILE="+(if(mutable.value.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
+            "\nUTC\tDIRECTION\tHEX\n"+mutable.value.rows.joinToString("\n")
+    }
+}
