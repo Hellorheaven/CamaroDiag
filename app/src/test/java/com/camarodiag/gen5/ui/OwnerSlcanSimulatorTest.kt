@@ -1,0 +1,76 @@
+package com.camarodiag.gen5.ui
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class OwnerSlcanSimulatorTest {
+    private val p=OwnerSimParameters(rpm=1500,speed=60,transmission=true)
+    private val bell="\u0007"
+
+    @Test fun classicCanProfilesAndSingleFrameResponses(){
+        for(bus in listOf(OwnerSimBus.CAN11_500,OwnerSimBus.CAN29_500,OwnerSimBus.CAN11_250,OwnerSimBus.CAN29_250)){
+            val s=OwnerSlcanSimulator(false,bus)
+            val protocol=requireNotNull(bus.elmProtocol)
+            val extended=protocol%2==1
+            val speed=if(protocol<=7)"S6" else "S5"
+            val other=if(speed=="S6")"S5" else "S6"
+            val request=if(extended)"T18DB33F1" else "t7DF"
+            val ecm=if(extended)"T18DAF110" else "t7E8"
+            val tcm=if(extended)"T18DAF111" else "t7E9"
+            fun cmd(c:String)=s.exchange(c,p)
+            assertEquals("V0000\r",cmd("V"))
+            assertEquals(bell,cmd("O"))
+            assertEquals(bell,cmd(other))
+            assertEquals("\r",cmd(speed))
+            assertEquals("\r",cmd("O"))
+            assertEquals(bell,cmd(speed))
+            assertEquals("\r"+ecm+"504410C1770\r",cmd(request+"302010C"))
+            assertEquals("\r"+ecm+"403410D3C\r"+tcm+"403410D3C\r",cmd(request+"802010D0000000000"))
+            assertEquals(bell,cmd(if(extended)"t7DF302010C" else "T18DB33F1302010C"))
+            assertEquals(bell,cmd(request+"3020802"))
+            assertEquals(bell,cmd(request+"3020803"))
+            assertEquals(bell,cmd(request+"20104"))
+            assertEquals(bell,cmd(request+"302010"))
+            assertEquals("\r",cmd("C"))
+            assertEquals(bell,cmd(request+"302010C"))
+        }
+    }
+
+    @Test fun vinWaitsForCorrectFlowControlAndCloseDiscardsPendingResponse(){
+        val s=OwnerSlcanSimulator(false,OwnerSimBus.AUTO)
+        fun cmd(c:String)=s.exchange(c,p)
+        assertEquals("\r",cmd("S6"))
+        assertEquals("\r",cmd("O"))
+        val first=cmd("t7DF3020902")
+        assertTrue(first.startsWith("\rt7E881014490201"))
+        assertEquals(bell,cmd("t7DF302010C"))
+        assertEquals(bell,cmd("t7E13030000"))
+        assertEquals(bell,cmd("t7E03030100"))
+        val rest=cmd("t7E03030000")
+        assertTrue(rest.startsWith("\rt7E8821"))
+        assertTrue(rest.contains("\rt7E8822"))
+        val records=(first+rest).split('\r').filter{it.startsWith("t7E8")}
+        val joined=records.first().drop(9)+records.drop(1).joinToString(""){it.drop(7)}
+        assertEquals(40,joined.length)
+        assertTrue(joined.startsWith("490201"))
+        assertEquals(bell,cmd("t7E03030000"))
+        assertTrue(cmd("t7DF3020902").startsWith("\rt7E881014"))
+        assertEquals("\r",cmd("C"))
+        assertEquals("\r",cmd("O"))
+        assertEquals(bell,cmd("t7E03030000"))
+        assertTrue(cmd("t7DF302010C").startsWith("\rt7E8"))
+    }
+
+    @Test fun faultsAndPrefixObservationDoNotInventPositiveResponses(){
+        val s=OwnerSlcanSimulator(true,OwnerSimBus.AUTO)
+        s.exchange("S5",p);s.exchange("O",p)
+        assertEquals("\r",s.exchange("t7DF302010C",p.copy(fault=OwnerSimFault.NO_DATA)))
+        assertEquals(bell,s.exchange("t7DF302010C",p.copy(fault=OwnerSimFault.BUS_ERROR)))
+        assertEquals("0802",OwnerSlcanSimulator.observedPdu("t7df80208020000000000"))
+        assertEquals("0803",OwnerSlcanSimulator.observedPdu("T18DB33F13020803"))
+        assertNull(OwnerSlcanSimulator.observedPdu("t7E03030000"))
+        assertNull(OwnerSlcanSimulator.observedPdu("t7DF302080"))
+        assertNull(OwnerSlcanSimulator.observedPdu("tFFF3020802"))
+        assertEquals(bell,s.exchange("t7DF3020802",p))
+    }
+}
