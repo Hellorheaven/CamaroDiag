@@ -76,15 +76,16 @@ int main(){
     assert(!decode_live_data("0904","49040120202020202020202020202020202020",blank_record));
     assert(blank_record.values.empty());
     // New types are available individually; complete new campaigns use v2 when needed.
-    for(const std::uint8_t type:{0x10,0x11,0x12}){
+    for(const std::uint8_t type:{0x10,0x11,0x12,0x14}){
         sends=0;tick=100;
         auto read_new=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned)->int{
             if(sends++==0){
-                assert(req[1]==0);response={0x49,0,0,0x01,0xc0,0};
+                assert(req[1]==0);response={0x49,0,0,0x01,0xd0,0};
             }else{
                 assert(req[1]==type);response={0x49,type,1};
                 if(type==0x10)response.push_back(2);
                 else if(type==0x12)response.insert(response.end(),{9,0x56});
+                else if(type==0x14)response.insert(response.end(),{0,123});
                 else {const std::string text="GTR_001.002";response.insert(response.end(),text.begin(),text.end());}
             }
             tick+=10;return 0;
@@ -250,19 +251,21 @@ int main(){
             {0x49,0xc0,0,0,0,1},{0x49,0xe0,0,0,0,2}};
         sends=0;tick=100;
         auto high=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned timeout)->int{
+            if(sends>=8&&req[1]==0x14){++sends;tick+=10;response={0x49,0x14,1,0,123};return 0;}
             if(sends>=8)return campaignExchange(req,response,timeout);
             assert(req.size()==2&&req[0]==9&&req[1]==sends*32);
             const auto& page=pages[sends++];tick+=10;
             response.assign(page,page+6);return 0;
         };
         const auto all=discover_and_read_all_data(high,current,clock,1000);
-        assert(sends==10&&all.availability.pages.size()==8&&all.observations.size()==2);
-        assert(all.observations[0].info_type==2&&all.observations[1].info_type==6);
+        assert(sends==11&&all.availability.pages.size()==8&&all.observations.size()==3);
+        assert(all.observations[0].info_type==2&&all.observations[1].info_type==6&&all.observations[2].info_type==0x14);
         const auto tx=extended?0x18da10f1u:0x7e0u,rx=extended?0x18daf110u:0x7e8u;
         for(const auto& report:{socket_data_campaign_report(all,tx,rx,500000,"can0"),
                                 elm_data_campaign_report(all,tx,rx,extended?7:6)}){
-            assert(report.find("\"unimplemented_info_types\":[20,23,26,41,65,91,97,118,151,175,190,255]")!=std::string::npos);
-            assert(report.find("\"observed_count\":2")!=std::string::npos);
+            assert(report.find("\"unimplemented_info_types\":[23,26,41,65,91,97,118,151,175,190,255]")!=std::string::npos);
+            assert(report.find("\"observed_count\":3")!=std::string::npos);
+            assert(report.find("camarodiag-j1979-mode09-campaign-can-v4")!=std::string::npos);
         }
     }
     for(const std::uint8_t nrc:{0x11,0x22,0x31,0x33}){

@@ -28,4 +28,6 @@
     <string name="j1979_info_protocol_identifier">Reported OBD protocol identifier (raw code)</string>
     <string name="j1979_info_gtr_revision">Reported GTR revision</string>
     <string name="j1979_info_fueled_cycles">Fueled engine ignition cycles</string>
+    <string name="j1979_info_evap_distance">Distance since EVAP monitoring decision</string>
+    <string name="j1979_info_evap_max_or_reset">Maximum value or reset (65535 km)</string>
 </resources>

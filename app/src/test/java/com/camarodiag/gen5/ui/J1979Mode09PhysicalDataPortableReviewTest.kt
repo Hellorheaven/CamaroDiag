@@ -220,6 +220,27 @@ class J1979Mode09PhysicalDataPortableReviewTest {
         rejectCampaign(JSONObject(old.toString()).put("schema",J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V2))
     }
 
+    @Test fun evapV4CampaignKeepsHistoricalMembershipAndSupportsRefusals() {
+        val old=campaign().put("supported_info_types",JSONArray(listOf(1,2,6,20)))
+            .put("unimplemented_info_types",JSONArray(listOf(1,20)))
+        old.getJSONArray("exchanges").getJSONObject(0).put("response_hex","4900C4001000")
+        assertEquals(listOf(20,1).sorted(),J1979Mode09CampaignPortableReview.review(
+            old.toString().toByteArray()).unimplementedInfoTypes)
+        val current=JSONObject(old.toString()).put("schema",J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V4)
+            .put("observed_count",3).put("unimplemented_info_types",JSONArray(listOf(1)))
+        current.getJSONArray("observations").put(JSONObject().put("info_type",20)
+            .put("request_hex","0914").put("response_hex","491401007B").put("values",JSONArray(listOf("123 km"))))
+        val bytes=current.toString().toByteArray()
+        assertEquals(listOf(2,6,20),J1979Mode09CampaignPortableReview.review(bytes).observedInfoTypes)
+        assertEquals(listOf("123 km"),J1979Mode09PhysicalDataPortableReview.review(
+            J1979Mode09CampaignPortableReview.extract(bytes,20).toByteArray()).values)
+        rejectCampaign(JSONObject(current.toString()).put("schema",J1979Mode09CampaignPortableReview.SOURCE_SCHEMA))
+        val partial=JSONObject(current.toString()).put("result","PARTIAL_INFO_TYPES").put("observed_count",2)
+        partial.getJSONArray("observations").getJSONObject(2).put("response_hex","7F0922").put("values",JSONArray())
+        assertEquals(listOf(20),J1979Mode09CampaignPortableReview.review(partial.toString().toByteArray()).refusedInfoTypes)
+        rejectCampaign(JSONObject(partial.toString()).put("result","OBSERVED_IMPLEMENTED_INFO_TYPES"))
+    }
+
     @Test fun partialCampaignV3PreservesRefusalAndExtractsOnlyPositiveRecords() {
         for (nrc in listOf("11", "22", "31", "33")) {
             val partial = campaign()

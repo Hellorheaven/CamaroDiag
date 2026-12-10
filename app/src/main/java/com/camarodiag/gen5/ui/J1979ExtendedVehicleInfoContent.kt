@@ -20,10 +20,14 @@ internal fun J1979ExtendedVehicleInfoContent(record: ObdJ1979ExtendedVehicleInfo
         0x10 -> R.string.j1979_info_protocol_identifier
         0x11 -> R.string.j1979_info_gtr_revision
         0x12 -> R.string.j1979_info_fueled_cycles
+        0x14 -> R.string.j1979_info_evap_distance
         else -> R.string.j1979_info_other
     })
     Text(heading,fontSize=12.sp)
-    record.values.forEach { Text(it,fontSize=11.sp) }
+    record.values.forEach { value ->
+        Text(if(record.infoType==0x14&&value=="MAX_OR_RESET")
+            stringResource(R.string.j1979_info_evap_max_or_reset) else value,fontSize=11.sp)
+    }
     val general=record.generalDenominator
     val ignition=record.ignitionCycles
     if(general!=null&&ignition!=null){

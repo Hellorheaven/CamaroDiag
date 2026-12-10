@@ -8,7 +8,7 @@ namespace CamaroDiag.J2534Bridge;
 internal sealed partial class BridgeDesktopForm
 {
     private static readonly byte[] Mode09DataTypes =
-        [0x02,0x04,0x06,0x08,0x0A,0x0B,0x0D,0x0F,0x10,0x11,0x12];
+        [0x02,0x04,0x06,0x08,0x0A,0x0B,0x0D,0x0F,0x10,0x11,0x12,0x14];
     internal static byte? Mode09InfoTypeFromIndex(int index) =>
         index>=0&&index<Mode09DataTypes.Length?Mode09DataTypes[index]:null;
 
@@ -91,8 +91,7 @@ internal sealed partial class BridgeDesktopForm
         var selectedDataType = functionalMode09DataType.SelectedIndex;
         var expires = functionalAuthorizedUntil;
         if (infoType.HasValue &&
-            (selectedDataType is < 0 or > 7 ||
-             Mode09InfoTypeFromIndex(selectedDataType)!=infoType.Value))
+            Mode09InfoTypeFromIndex(selectedDataType)!=infoType.Value)
         {
             ShowError(J1979RecipeText("InvalidChannel"));
             return;
@@ -159,7 +158,7 @@ internal sealed partial class BridgeDesktopForm
                     cancellation.Token.ThrowIfCancellationRequested();
                     _=ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(evidence);
                     var rows=all.Observations.Select(item=>$"09 {item.InfoType:X2}: "+(item.Values.Count==0?"NRC "+item.ResponseHex[^2..]:string.Join(", ",item.Values))).ToList();
-                    var unknown=all.Availability.SupportedInfoTypes.Where(x=>x%32!=0&&!ObdJ1979Mode09PhysicalData.ImplementedCampaign(x));
+                    var unknown=all.Availability.SupportedInfoTypes.Where(x=>x%32!=0&&!ObdJ1979Mode09PhysicalData.ImplementedRead(x));
                     rows.Add(J1979RecipeText("Mode09Unimplemented")+": "+string.Join(", ",unknown.Select(x=>x.ToString("X2"))));
                     return (Descriptions:rows.ToArray(),Bytes:evidence);
                 }
