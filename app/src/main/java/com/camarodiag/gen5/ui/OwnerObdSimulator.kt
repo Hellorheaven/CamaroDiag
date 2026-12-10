@@ -7,11 +7,17 @@ import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 
+/** Deterministic diagnostic-response faults, never physical bus actions. */
+internal enum class OwnerSimFault(val response:String?){
+    NONE(null), NO_DATA("NO DATA"), BUS_ERROR("BUS ERROR"),
+    UNABLE_TO_CONNECT("UNABLE TO CONNECT"), STOPPED("STOPPED")
+}
+
 /** All values and addresses below are fictional laboratory fixtures. */
 internal data class OwnerSimParameters(val rpm:Int=800,val coolant:Int=90,val speed:Int=0,
-    val engineDtc:Boolean=false,val transmission:Boolean=false){
+    val engineDtc:Boolean=false,val transmission:Boolean=false,val fault:OwnerSimFault=OwnerSimFault.NONE){
     fun valid()=rpm in 0..8000&&coolant in -40..215&&speed in 0..255
-    fun evidence()="RPM=$rpm;COOLANT_C=$coolant;SPEED_KMH=$speed;ENGINE_DTC=$engineDtc;TCM=$transmission"
+    fun evidence()="RPM=$rpm;COOLANT_C=$coolant;SPEED_KMH=$speed;ENGINE_DTC=$engineDtc;TCM=$transmission;FAULT=${fault.name}"
 }
 
 /** Independent synthetic ELM bench. No physical adapter or ECU dependencies. */
@@ -150,6 +156,7 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
     private fun admitsResponse(responder:String)=filter.isEmpty()||
         (filter.length==responder.length&&filter.zip(responder).all{(wanted,actual)->wanted=='X'||wanted==actual})
     private fun diagnostic(c:String,p:OwnerSimParameters,maxReplies:Int?):String {
+        p.fault.response?.let{return it}
         val replies=mutableListOf<String>()
         if(legacy){
             // Only the generic functional OBD request header is accepted.
@@ -321,7 +328,7 @@ internal data class OwnerSimCommandSummary(val commands:Int=0,val repeats:Int=0,
     }
     fun reply(text:String):OwnerSimCommandSummary{
         val last=text.split('\r','\n').map{it.trim()}.filter{it.isNotEmpty()&&it!=">"}.lastOrNull()
-        return if(last=="NO DATA"||last=="?")copy(unhandledResponses=unhandledResponses+1) else this
+        return if(last in setOf("NO DATA","?","BUS ERROR","UNABLE TO CONNECT","STOPPED"))copy(unhandledResponses=unhandledResponses+1) else this
     }
     fun evidence()="COMMANDS=$commands;REPEATS=$repeats;TID00_PREFIX=$inventory;TID01_PREFIX=$tid01;TID02_PREFIX=$tid02;TID03_PREFIX=$tid03;OTHER08_PREFIX=$other08;UNHANDLED_REPLY_INTENTS=$unhandledResponses"
 }
