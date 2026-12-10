@@ -1717,8 +1717,8 @@
     <string name="owner_simulator_local_mode">Same phone (loopback)</string>
     <string name="owner_simulator_wifi_mode">Wi-Fi — local network</string>
     <string name="owner_simulator_bluetooth_mode">Bluetooth Classic — SPP</string>
-    <string name="owner_simulator_network_endpoint">ELM327 Wi-Fi: %1$s:%2$d</string>
-    <string name="owner_simulator_bluetooth_endpoint">ELM327 Bluetooth SPP — select this phone on the other device.</string>
+    <string name="owner_simulator_network_endpoint">TCP bench: %1$s:%2$d</string>
+    <string name="owner_simulator_bluetooth_endpoint">Bluetooth SPP bench — select this phone on the other device.</string>
     <string name="owner_simulator_wifi_note">Use only a trusted private Wi-Fi network. The client must be on the same subnet; this is unencrypted TCP without a password. One client at a time.</string>
     <string name="owner_simulator_bluetooth_note">Pair the other device in Android Bluetooth settings first. The client must support classic SPP, not BLE. One client at a time.</string>
     <string name="owner_simulator_pair">Open Bluetooth settings</string>
@@ -1739,4 +1739,5 @@
     <string name="owner_simulator_fault_unable">Unable to connect</string>
     <string name="owner_simulator_fault_stopped">Interrupted request (STOPPED)</string>
     <string name="owner_simulator_fault_note">The selected error replaces diagnostic replies only. Adapter configuration remains available; this does not change a real vehicle or disconnect the socket.</string>
+    <string name="owner_simulator_stn_note">Partial STN commands for virtual laboratory use only. No genuine OBDLink identity, hardware extensions or raw CAN support.</string>
 </resources>
