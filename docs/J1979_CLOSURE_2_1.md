@@ -1,5 +1,7 @@
 # SAE J1979 — clôture fonctionnelle après PR #117
 
+> **Dernière priorité propriétaire (10/12/2026)** : finir J1979 et publier 2.1.1, puis FlexFuel #52 et publier 2.1.2, puis finir le simulateur OBD. Le banc déjà présent doit permettre l'observation TID 02/03 après 2.1.1 ; ne pas étendre le simulateur avant FlexFuel. Les TID non qualifiés restent indisponibles sur véhicule. Les tests de la version livrée, y compris les régressions du code embarqué, restent obligatoires ; ne pas assimiler l'absence de qualification d'un outil de simulation externe à un défaut du protocole J1979.
+
 > **Décision propriétaire du 10/12/2026 :** les TID 02/03 sont retirés des critères bloquants de v2.1.1 et du train suivant. Le travail de qualification reste ouvert dans [#124](https://github.com/Hellorheaven/CamaroDiag/issues/124), en parallèle des recherches des lots actifs. Les exigences de sécurité et de qualification des commandes restent applicables à ces fonctions. Les sections historiques ci-dessous les décrivent mais ne bloquent plus la release si elles restent indisponibles pour l'exécution réelle. Aucun autre écart J1979 n'est dispensé de validation.
 
 Base immuable : `0916c922aa193a7f848eb0fa06de4b37946c749f`. Campagne Debug complète réussie sur son parent PR `d34aafeec247ac7d88919bddc8d6014c8f40c95c` ([48322692278](https://github.com/Hellorheaven/CamaroDiag/actions/runs/48322692278)), revue [48334384042](https://github.com/Hellorheaven/CamaroDiag/actions/runs/48334384042). Ne pas relancer ces campagnes pour ce document. Release [48336289991](https://github.com/Hellorheaven/CamaroDiag/actions/runs/48336289991) distincte.
@@ -15,10 +17,10 @@ Base immuable : `0916c922aa193a7f848eb0fa06de4b37946c749f`. Campagne Debug compl
 - [ ] Vérifier Mode 05 historique, Mode 06 UASID/MID/TID et variantes non-CAN, Mode 09 InfoTypes, Mode 02 et PID complexes ; corriger uniquement les écarts documentés.
 - [ ] Vérifier séparation inventaire/exécution des Modes 04/08, consentements, corrélation ECU, refus et annulation ; qualifier TID 02/03 avant activation dans #124 (non bloquant pour la release).
 - [ ] Recette logicielle positive/négative des écarts corrigés puis un checkpoint groupé ; tests matériels séparés, sans prétendre à une certification universelle.
-- [ ] Vérifier reliquats Android #120/#121 selon priorité propriétaire ; conserver C1/C2/C4/C6/C8 et #110 ouverts selon leurs critères.
+- [ ] Conserver les protections C1/C2/C4/C6/C8 et #110 ; reliquats Android #120/#121 reportés par la décision propriétaire du 09/12 sauf régression bloquante.
 
 ## Suite
-GMLAN prioritaire avant finalisation J2534, selon #113 ; réutiliser les transports existants. Une PR active, deux branches maximum. Appellation utilisateur : CamaroDiag Connecteur. Ne pas déclarer J1979 complet sans preuve ; aucune publication ou fusion suivante implicite.
+FlexFuel #52 est le prochain chantier, puis finition du simulateur OBD, puis GMLAN selon #108/#113 ; réutiliser les transports existants. Une PR active, deux branches maximum. Appellation utilisateur : CamaroDiag Connecteur. Ne pas déclarer J1979 complet sans preuve ; aucune publication ou fusion suivante implicite.
 
 ## Mode 08 — nouvelle décision propriétaire du 09/12/2026
 Objectif : rendre TID 02 et 03 fonctionnels, et non simplement inventoriés. La dérogation provisoire de la 2.1.0 n'est plus un objectif de clôture de la PR #122.
