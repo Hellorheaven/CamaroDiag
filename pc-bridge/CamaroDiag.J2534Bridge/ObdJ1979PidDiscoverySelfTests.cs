@@ -8,6 +8,7 @@ internal static class ObdJ1979PidDiscoverySelfTests
         internal readonly Queue<IsoTpCanFdSession.CanFrame> Responses = new();
         internal Action? AfterReceive;
         internal readonly List<byte[]> SentPayloads = new();
+        internal readonly List<TimeSpan> ReceiveBudgets = new();
 
         public Task SendAsync(IsoTpCanFdSession.CanFrame frame,
             CancellationToken token)
@@ -26,6 +27,7 @@ internal static class ObdJ1979PidDiscoverySelfTests
             TimeSpan timeout, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
+            ReceiveBudgets.Add(timeout);
             if (Responses.Count == 0)
                 throw new TimeoutException("Mock ECU did not reply.");
             var frame = Responses.Dequeue();
@@ -423,6 +425,21 @@ internal static class ObdJ1979PidDiscoverySelfTests
         Check(noSend.SentPayloads.Count == 0, "No TX after cancellation.");
         Reject<ArgumentException>(() => Discover(new FakeLink(), 3),
             "Non-support mode rejected before transmission.");
+        foreach(byte mode in new byte[]{1,2,8}){
+            byte frame=mode==2?(byte)7:(byte)0;
+            var bounded=new FakeLink();
+            bounded.AddResponse(0x7F,mode,0x78);
+            var positive=new List<byte>{(byte)(mode+0x40),0};
+            if(mode==2)positive.Add(frame);
+            positive.AddRange(new byte[]{0x80,0,0,0});
+            bounded.AddResponse(positive.ToArray());
+            var result=ObdJ1979PidDiscovery.DiscoverAsync(bounded,
+                new(0x7E0,0x7E8,8,false),mode,frame,TimeSpan.FromSeconds(10),
+                CancellationToken.None).GetAwaiter().GetResult();
+            Check(result.Pages.Count==1&&bounded.SentPayloads.Count==1&&
+                bounded.ReceiveBudgets.Count==2&&bounded.ReceiveBudgets.All(t=>t>TimeSpan.Zero&&t<=TimeSpan.FromMilliseconds(2500)),
+                "Read-only PID discovery respects a local exchange budget even with pending replies and a long campaign.");
+        }
         return count;
     }
 }
