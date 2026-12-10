@@ -214,6 +214,11 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             else->"NO DATA"
         }
     }
+    private fun nameRecord(tcm:Boolean):List<Int>{
+        val acronym=if(tcm)"TCM1" else "ECM1"
+        val description=if(tcm)"SIMULATED TCM" else "SIMULATED ECM"
+        return listOf(0x49,10,1)+(acronym+"-"+description.padEnd(15,'\u0000')).map{it.code}
+    }
     private fun transmissionRead(c:String,p:OwnerSimParameters):String{
         val responder=if(extended)"18DAF111" else "7E9"
         return when(c){
@@ -223,6 +228,8 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             "03"->format(listOf(0x43,0),responder)
             "07"->format(listOf(0x47,0),responder)
             "0A"->format(listOf(0x4A,0),responder)
+            "0900"->bitmap(9,0,listOf(10),responder)
+            "090A"->format(nameRecord(true),responder)
             else->"NO DATA"
         }
     }
@@ -265,10 +272,11 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             "0600"->bitmap(6,0,if(diesel)emptyList() else listOf(1))
             "0601"->if(diesel)"NO DATA" else format(listOf(0x46,1,1,0x24,0,100,0,0,0,200))
             "020200","020000","020500","020C00","020D00"->freezeRead(c,p)
-            "0900"->bitmap(9,0,listOf(2,4,6))
+            "0900"->bitmap(9,0,listOf(2,4,6,10))
             "0902"->format(listOf(0x49,2,1)+"1G1ZZZZZ0C0000001".map{it.code})
             "0904"->format(listOf(0x49,4,1)+"CDSIM00000000001".map{it.code})
             "0906"->format(listOf(0x49,6,1,0,0,0,0))
+            "090A"->format(nameRecord(false))
             else->"NO DATA"
         }
     }
