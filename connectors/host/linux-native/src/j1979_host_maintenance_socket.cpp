@@ -39,12 +39,11 @@ class Socket final:public Campaign::Owner,public Campaign::Link{
         return current()&&cd::j1979::socketcan::matches_configured_bitrate(interface_,bitrate_)&&current();
     }
     int wait(short events,std::uint64_t start,unsigned timeout){
-        const auto deadline=start+timeout;
         while(active()){
             const auto t=now();if(!t||t<start)return -1;
             if(!within_exchange(start,t,timeout))return 0;
             pollfd p{fd_,events,0};
-            const auto n=poll(&p,1,static_cast<int>(std::min<std::uint64_t>(deadline-t,50)));
+            const auto n=poll(&p,1,static_cast<int>(std::min<std::uint64_t>(timeout-(t-start),50)));
             if(n<0&&errno==EINTR)continue;
             if(n<0||(n>0&&(p.revents&(POLLERR|POLLHUP|POLLNVAL))))return -1;
             if(n>0&&(p.revents&events))return 1;
@@ -72,10 +71,11 @@ class Socket final:public Campaign::Owner,public Campaign::Link{
             if(got<0&&errno==EINTR)continue;
             if(got<0||!active()||!within_exchange(start,now(),timeout))break;
         }
-        if(!drained||wait(POLLOUT,start,timeout)!=1||!pinned_bitrate()||
+        if(!drained||wait(POLLOUT,start,timeout)!=1||!active()||
             !within_exchange(start,now(),timeout)){finish(State::Fault);return;}
         if(command){
-            if(sent_||!journal_.consumeIntent(scope_)||!active()||
+            if(sent_||!pinned_bitrate()||!within_exchange(start,now(),timeout)||
+                !journal_.consumeIntent(scope_)||!active()||
                 !within_exchange(start,now(),timeout)){finish(State::Fault);return;}
             sent_=true;
         }
