@@ -67,6 +67,8 @@ Status symbolic(const std::string& r){
     if(r=="ERR_INVALID_FILTER")return error(InvalidFilter,r.c_str());
     if(r=="ERR_INVALID_ADDRESS"||r=="ERR_INVALID_COMMAND")return error(InvalidMsg,r.c_str());
     if(r=="ERR_INVALID_CONFIGURATION")return error(InvalidIoctlValue,r.c_str());
+    if(r=="ERR_DEVICE_NOT_OPEN")return error(InvalidDevice,r.c_str());
+    if(r=="ERR_CHANNEL_NOT_OPEN")return error(InvalidChannel,r.c_str());
     if(r=="ERR_CHANNEL_IN_USE")return error(ChannelInUse,r.c_str());
     if(r=="ERR_DEVICE_IN_USE")return error(DeviceInUse,r.c_str());
     return error(Failed,r.c_str());
@@ -105,6 +107,28 @@ bool decode(const std::string& text,Msg& m){
     m.Timestamp=static_cast<U32>(std::chrono::duration_cast<std::chrono::microseconds>(
         Clock::now().time_since_epoch()).count());
     return true;
+}
+Status configure(U32 ioctl,void* input,void* output){
+    if(!input)return error(NullParameter,"Missing configuration list");
+    if(output)return error(InvalidIoctlValue,"Configuration result belongs in input list");
+    auto& list=*static_cast<ConfigList*>(input);
+    if(!list.ConfigPtr)return error(NullParameter,"Missing configuration array");
+    if(!list.NumOfParams||list.NumOfParams>32)return error(ExceededLimit,"Configuration list must contain 1–32 parameters");
+    // Validate the entire list before altering caller memory. No real bitrate
+    // change, loopback echo or ISO-TP timing is simulated by these settings.
+    for(U32 i=0;i<list.NumOfParams;++i){
+        const auto& item=list.ConfigPtr[i];
+        if(item.Parameter!=1&&item.Parameter!=3)return error(NotSupported,"Configuration parameter is not modeled");
+        const auto expected=item.Parameter==1?baud:0u;
+        if(ioctl==2&&item.Value!=expected)return error(InvalidIoctlValue,"Only current virtual bitrate and disabled loopback");
+    }
+    if(ioctl==1){
+        for(U32 i=0;i<list.NumOfParams;++i){
+            auto& item=list.ConfigPtr[i];
+            item.Value=item.Parameter==1?baud:0u;
+        }
+    }
+    return Ok;
 }
 U32 remaining(Clock::time_point deadline){
     const auto left=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-Clock::now()).count();
@@ -244,11 +268,20 @@ extern "C" Status CDPT_CALL PassThruIoctl(U32 id,U32 ioctl,void* input,void* out
             *static_cast<U32*>(output)=13800;return Ok;
         }
         auto s=validChannel(id);if(s!=Ok)return s;
-        if(ioctl==8){
-            if(input||output)return error(InvalidIoctlValue,"CLEAR_RX_BUFFER takes no arguments");
-            return command("CLEAR");
+        if(ioctl==1||ioctl==2)return configure(ioctl,input,output);
+        if(ioctl==7||ioctl==8||ioctl==9||ioctl==10){
+            if(input||output)return error(InvalidIoctlValue,"Clear operation takes no arguments");
+            // No pending transmit queue or periodic jobs exist in this
+            // synchronous virtual adapter. Do not invent physical effects.
+            if(ioctl==7||ioctl==9)return Ok;
+            if(ioctl==8)return command("CLEAR");
+            s=command("CLEAR_FILTERS");
+            if(s==Ok)filters.clear();
+            return s;
         }
-        return error(NotSupported,"Virtual IOCTL not implemented");
+        if(ioctl==4||ioctl==5||ioctl==6||ioctl==11||ioctl==12||ioctl==13||ioctl==14||
+            (ioctl>=0x8000&&ioctl<=0xffff))return error(NotSupported,"Virtual IOCTL not modeled");
+        return error(InvalidIoctl,"Unknown virtual IOCTL");
     });
 }
 extern "C" Status CDPT_CALL PassThruReadVersion(U32 id,char* firmware,char* dll,char* api){
