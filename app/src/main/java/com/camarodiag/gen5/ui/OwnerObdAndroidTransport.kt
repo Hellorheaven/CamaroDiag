@@ -22,7 +22,7 @@ internal object OwnerObdAndroidTransport {
         ContextCompat.checkSelfPermission(context,Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED
     @Suppress("DEPRECATION")
     fun wifi(context:Context):OwnerSimTransport?=runCatching{
-        val cm=context.getSystemService(ConnectivityManager::class.java)?:return null
+        val cm=context.getSystemService(ConnectivityManager::class.java)?:return@runCatching null
         // Prefer the active Wi-Fi network; otherwise allow a Wi-Fi-only
         // local network even when mobile data is the default.
         val networks=(listOfNotNull(cm.activeNetwork)+cm.allNetworks.toList()).distinct()
@@ -37,7 +37,7 @@ internal object OwnerObdAndroidTransport {
             val link=lp.linkAddresses.firstOrNull{
                 OwnerSimIpv4.privateAddress(it.address)&&it.prefixLength in 1..32
             }?:continue
-            return OwnerSimTcpTransport(OwnerSimTransportMode.WIFI,link.address as Inet4Address,link.prefixLength){
+            return@runCatching OwnerSimTcpTransport(OwnerSimTransportMode.WIFI,link.address as Inet4Address,link.prefixLength){
                 wifiNetwork()&&cm.getLinkProperties(network)?.let{
                     it.interfaceName==lp.interfaceName&&it.linkAddresses.contains(link)
                 }==true
@@ -49,9 +49,9 @@ internal object OwnerObdAndroidTransport {
     @SuppressLint("MissingPermission")
     fun bluetooth(context:Context):OwnerSimTransport?=runCatching{
         val app=context.applicationContext
-        if(!bluetoothPermission(app))return null
-        val adapter=app.getSystemService(BluetoothManager::class.java)?.adapter?:return null
-        if(!adapter.isEnabled)return null
+        if(!bluetoothPermission(app))return@runCatching null
+        val adapter=app.getSystemService(BluetoothManager::class.java)?.adapter?:return@runCatching null
+        if(!adapter.isEnabled)return@runCatching null
         object:OwnerSimTransport{
             override val mode=OwnerSimTransportMode.BLUETOOTH
             override val address="SPP"

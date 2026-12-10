@@ -1682,7 +1682,7 @@
     <string name="owner_simulator_background">The temporary service runs only after activation, including while another app is open. Stop here or from its notification; removing the CamaroDiag task or changing account or role ends the session.</string>
     <string name="owner_simulator_stopped">Stopped</string>
     <string name="owner_simulator_starting">Starting</string>
-    <string name="owner_simulator_listening">Listening on this phone</string>
+    <string name="owner_simulator_listening">Listening on selected transport</string>
     <string name="owner_simulator_connected">Diagnostic client connected</string>
     <string name="owner_simulator_error">Cannot start or maintain the local server.</string>
     <string name="owner_simulator_limit">Capture limit reached; copy the capture before starting again.</string>

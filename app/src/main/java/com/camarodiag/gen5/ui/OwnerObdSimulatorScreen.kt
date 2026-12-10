@@ -52,9 +52,10 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
         item{
             Text(stringResource(R.string.tab_obd_simulator),style=MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.owner_simulator_notice))
-            if(state.active&&state.transportMode!=OwnerSimTransportMode.BLUETOOTH){
+            val ready=state.status in setOf(OwnerObdSimulator.Status.LISTENING,OwnerObdSimulator.Status.CONNECTED)
+            if(ready&&state.transportMode!=OwnerSimTransportMode.BLUETOOTH){
                 Text(stringResource(R.string.owner_simulator_network_endpoint,state.address,state.port))
-            }else if(state.active){
+            }else if(ready){
                 Text(stringResource(R.string.owner_simulator_bluetooth_endpoint))
             }
             Text(stringResource(R.string.owner_simulator_background))

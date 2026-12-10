@@ -3,6 +3,9 @@ package com.camarodiag.gen5.ui
 import org.junit.Assert.*
 import org.junit.Test
 import java.net.Socket
+import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class OwnerObdSimulatorTest {
@@ -232,6 +235,60 @@ class OwnerObdSimulatorTest {
             assertNotEquals(id,server.state.value.captureId)
             assertNull(server.exportText(id,allowed::get))
         }finally{server.stop(clear=true)}
+    }
+
+    @Test fun privateWifiPolicyRejectsPublicLoopbackAndDifferentSubnets(){
+        fun ip(s:String)=InetAddress.getByName(s)
+        val local=ip("192.168.10.5")
+        assertTrue(OwnerSimIpv4.admits(local,ip("192.168.10.200"),24))
+        assertFalse(OwnerSimIpv4.admits(local,ip("192.168.11.1"),24))
+        assertTrue(OwnerSimIpv4.admits(local,ip("192.168.11.1"),23))
+        for(s in listOf("127.0.0.1","8.8.8.8","169.254.1.1","100.64.1.1","172.32.0.1","::1"))
+            assertFalse(OwnerSimIpv4.privateAddress(ip(s)))
+        for(s in listOf("10.0.0.1","172.16.0.1","172.31.255.254","192.168.1.1"))
+            assertTrue(OwnerSimIpv4.privateAddress(ip(s)))
+        assertFalse(OwnerSimIpv4.sameSubnet(local,local,0))
+        assertFalse(OwnerSimIpv4.sameSubnet(local,local,33))
+    }
+
+    @Test fun selectedTransportLossClosesBlockingAcceptAndKeepsCapture(){
+        val simulator=OwnerObdSimulator(0)
+        val available=AtomicBoolean(true)
+        val entered=CountDownLatch(1)
+        val closed=CountDownLatch(1)
+        val transport=object:OwnerSimTransport{
+            override val mode=OwnerSimTransportMode.BLUETOOTH
+            override val address="SPP"
+            override fun available()=available.get()
+            override fun open(port:Int)=object:OwnerSimListener{
+                override val port=0
+                override fun close(){closed.countDown()}
+                override fun accept():OwnerSimClient?{
+                    entered.countDown()
+                    closed.await(3,TimeUnit.SECONDS)
+                    throw java.io.IOException("closed")
+                }
+            }
+        }
+        try{
+            assertTrue(simulator.prepare(true,{true},transport))
+            assertTrue(simulator.startPrepared(true){true})
+            assertTrue(entered.await(3,TimeUnit.SECONDS))
+            assertEquals(OwnerSimTransportMode.BLUETOOTH,simulator.state.value.transportMode)
+            assertEquals(0,simulator.state.value.port)
+            simulator.transportUnavailable(OwnerSimTcpTransport.loopback())
+            assertTrue(simulator.state.value.active)
+            available.set(false)
+            simulator.transportUnavailable(transport)
+            assertEquals(OwnerObdSimulator.Status.ERROR,simulator.state.value.status)
+            assertTrue(closed.await(1,TimeUnit.SECONDS))
+            assertTrue(requireNotNull(simulator.exportText{true}).contains("TRANSPORT=BLUETOOTH"))
+            assertFalse(simulator.prepare(true,{true},transport))
+            assertTrue(simulator.start(false){true})
+            await{simulator.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            simulator.transportUnavailable(transport)
+            assertTrue(simulator.state.value.active)
+        }finally{simulator.stop(clear=true)}
     }
 
     @Test fun loopbackRequiresOwnerAndRevokesIdleClient(){

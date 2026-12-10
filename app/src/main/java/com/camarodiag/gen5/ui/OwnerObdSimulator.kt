@@ -356,7 +356,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
     }
     fun serviceStartFailed()=synchronized(lock){
         if(mutable.value.status==Status.STARTING){
-            generation++;prepared=false;closeLocked()
+            generation++;prepared=false;closeLocked();activeTransport=null
             mutable.value=mutable.value.copy(status=Status.ERROR)
         }
     }
@@ -377,7 +377,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         // The UI retains a rolling preview only; the journal keeps every
         // recorded event until the explicit cap. A cap is not silent eviction.
         if(journal.length+row.length+1>maxCaptureChars||current.recordCount>=maxRecords){
-            generation++;closeLocked();mutable.value=current.copy(status=Status.LIMIT)
+            generation++;closeLocked();activeTransport=null;mutable.value=current.copy(status=Status.LIMIT)
             return@synchronized false
         }
         journal.append(row).append('\n')
@@ -406,7 +406,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                 if(!authorized(token,allowed)){listener.close();return}
                 server=listener
                 if(!capture(token,allowed,"FIXTURE_INITIAL",mutable.value.parameters.evidence().toByteArray(Charsets.US_ASCII)))return
-                mutable.value=mutable.value.copy(status=Status.LISTENING,port=listener.localPort)
+                mutable.value=mutable.value.copy(status=Status.LISTENING,port=listener.port)
             }
             while(authorized(token,allowed)){
                 val socket=listener.accept()?:continue
@@ -427,11 +427,11 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
             }
         }catch(_:Exception){
             synchronized(lock){
-                if(generation==token){closeLocked();mutable.value=mutable.value.copy(status=Status.ERROR)}
+                if(generation==token){closeLocked();activeTransport=null;mutable.value=mutable.value.copy(status=Status.ERROR)}
             }
         }finally{
             synchronized(lock){
-                if(generation==token){closeLocked();if(mutable.value.active)mutable.value=mutable.value.copy(status=Status.STOPPED)}
+                if(generation==token){closeLocked();activeTransport=null;if(mutable.value.active)mutable.value=mutable.value.copy(status=Status.STOPPED)}
             }
         }
     }

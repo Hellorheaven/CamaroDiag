@@ -1685,7 +1685,7 @@
     <string name="owner_simulator_background">Le service temporaire fonctionne uniquement après activation, même si une autre application est ouverte. Arrêter ici ou depuis la notification ; retirer CamaroDiag des applications récentes ou changer de compte ou de rôle termine la session.</string>
     <string name="owner_simulator_stopped">Arrêté</string>
     <string name="owner_simulator_starting">Démarrage</string>
-    <string name="owner_simulator_listening">En écoute sur ce téléphone</string>
+    <string name="owner_simulator_listening">En écoute sur le mode sélectionné</string>
     <string name="owner_simulator_connected">Client de diagnostic connecté</string>
     <string name="owner_simulator_error">Impossible de démarrer ou maintenir le serveur local.</string>
     <string name="owner_simulator_limit">Limite de capture atteinte ; copier la capture avant de redémarrer.</string>
