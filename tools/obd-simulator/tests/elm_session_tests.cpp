@@ -194,4 +194,39 @@ int main(){
         }
     }
 
+
+    {
+        ElmSession elm;Vehicle v;
+        elm.exchange("ATE0",v);
+        for(auto c:{"STI","STDI","STMFR","STP33","STPR","STPBRR"})check(elm.exchange(c,v)=="?\r>");
+        ElmSession stn(0,true);
+        stn.exchange("ATE0",v);stn.exchange("ATS0",v);
+        check(stn.exchange("STI",v)=="STN SIMULATION ONLY\r>");
+        check(stn.exchange("STDI",v)=="CamaroDiag virtual STN interface\r>");
+        check(stn.exchange("STMFR",v)=="CamaroDiag\r>");
+        check(stn.exchange("STPBRR",v)=="?\r>");
+        const std::string presets[]={"11","12","22","24","25","33","34","35","36"};
+        const std::string rates[]={"41600","10400","10400","10400","10400","500000","500000","250000","250000"};
+        for(unsigned i=0;i<9;++i){
+            check(stn.exchange("STP"+presets[i],v)=="OK\r>");
+            check(stn.exchange("STPR",v)==presets[i]+"\r>");
+            check(stn.exchange("STPBRR",v)==rates[i]+"\r>");
+            check(stn.exchange("ATDPN",v)==std::to_string(i+1)+"\r>");
+            check(stn.exchange("010C",v)=="410C0C80\r>");
+            for(auto c:{"STP31","STP32","STP51","STP63","STPBR125000","STSN","STSDI TEST","STPX","STSLX"}){
+                check(stn.exchange(c,v)=="?\r>");
+                check(stn.exchange("STPR",v)==presets[i]+"\r>");
+            }
+            check(stn.exchange("0803",v)=="NO DATA\r>");
+        }
+        ElmSession fixed(7,true);
+        fixed.exchange("ATE0",v);
+        check(fixed.exchange("STP33",v)=="?\r>");
+        check(fixed.exchange("STP34",v)=="OK\r>");
+        check(fixed.exchange("STPR",v)=="34\r>");
+        fixed.exchange("ATZ",v);fixed.exchange("ATE0",v);
+        check(fixed.exchange("STP35",v)=="?\r>");
+        check(fixed.exchange("ATDPN",v)=="A7\r>");
+    }
+
 }
