@@ -158,7 +158,19 @@ json::Value decode(Bytes raw){
             char why[256]{};
             require(cf1_inspect_complete(raw.data(),raw.size(),rebuilt.plan.vin.c_str(),&evidence,why,sizeof(why))==0,
                 "CF/1 native binary replay disagrees");
-            result=rebuilt.replayed;ended=true;break;
+            // Preserve the wire terminal, but expose a stricter application
+            // result for a fully exchanged, unstable capture.
+            result=rebuilt.replayed;
+            if(rebuilt.completed&&!rebuilt.all_frames_stable){
+                auto strict=result.object();
+                strict["completed"]=flag(false);
+                strict["identity_rechecked"]=flag(false);
+                strict["stop_reason"]=str("FREEZE_FRAME_INCOMPLETE");
+                result=obj(std::move(strict));
+            }
+            require(result.at("completed").boolean()==evidence.execution_completed,
+                "CF/1 application completion disagrees with binary replay");
+            ended=true;break;
         }
         require(ended,"CF/1 terminal missing or record limit exceeded");
     }catch(const std::invalid_argument& failure){error=failure.what();result=Value{};}
@@ -323,16 +335,37 @@ Inspection verify(Bytes raw,const Value& host,std::string_view capture_digest,st
     const auto& declared=optional(host,"capture_sha256");const bool has_digest=!declared.null();
     if(has_digest)require(digest(declared.string())==cap,"CF/1 capture digest differs");
     const auto& host_summary=host.at("summary");
-    if(!host_summary.null())require(compare(host_summary,decoded.at("summary")),"CF/1 summary differs");
     const auto& host_result=host.at("result");
+    const auto& wire_summary=decoded.at("summary");
+    const auto& application=decoded.at("result");
+    const bool incomplete=valid&&wire_summary.at("completed").boolean()&&
+        !wire_summary.at("all_frames_stable").boolean();
+    // Android exports an application summary; Windows and historical reports
+    // preserve the wire summary. Both must match the independent replay.
+    const auto application_summary=valid?reconstructed_terminal(application):Value{};
+    if(!host_summary.null())require(compare(host_summary,wire_summary)||
+        (incomplete&&compare(host_summary,application_summary)),"CF/1 summary differs");
+    bool historical_result=false;
     if(!host_result.null()){
         require(valid,"Malformed CF/1 claims complete result");
         const auto rebuilt=cd::network::history::replay_historical_freeze(host_result,independent);
-        require(compare(rebuilt.replayed,decoded.at("result")),"CF/1 host recipe differs from binary");
+        if(incomplete&&rebuilt.completed&&!rebuilt.all_frames_stable){
+            auto historical=application.object();
+            historical["completed"]=flag(true);
+            historical["identity_rechecked"]=flag(true);
+            historical["stop_reason"]=Value{};
+            historical_result=compare(rebuilt.replayed,obj(std::move(historical)));
+        }
+        require(compare(rebuilt.replayed,application)||historical_result,"CF/1 host recipe differs from binary");
     }
     require(!claimed||(!host_summary.null()&&!host_result.null()),"Verified CF/1 report lacks complete result");
-    const bool complete=claimed&&valid&&!cancelled&&decoded.at("summary").at("completed").boolean();
-    if(host.find("execution_completed"))require(truth(host,"execution_completed")==complete,"CF/1 execution completion differs");
+    const bool complete=claimed&&valid&&!cancelled&&application.at("completed").boolean();
+    if(host.find("execution_completed")){
+        const bool legacy_complete=claimed&&valid&&!cancelled&&historical_result&&
+            !host_summary.null()&&compare(host_summary,wire_summary);
+        require(truth(host,"execution_completed")==complete||
+            (legacy_complete&&truth(host,"execution_completed")),"CF/1 execution completion differs");
+    }
     auto proof=obj({{"schema",str("camarodiag-j1979-native-freeze-inspection-v1")},{"consistent",flag(true)},
         {"verified",flag(claimed&&valid)},{"execution_completed",flag(complete)},
         {"all_frames_stable",flag(complete&&decoded.at("summary").at("all_frames_stable").boolean())},
