@@ -3,7 +3,7 @@ protocol: SAE J1979 classic
 branch: chore/unified-ci
 pull_request: 122
 release-candidate: v2.1.1
-implementation-sha: 6439b0bb31e0ec4f8e79b1c36a63fe36beebdf06
+implementation-sha: 7c972169b7fb7973ce2a9cdb16369e190372d0c6
 phase: final grouped Debug acceptance of the frozen candidate with owner-approved documentary exclusions
 criteria:
 - Full Android unit tests, lint, Debug build and instrumentation; Windows x86/x64 bridge; native Linux and firmware tests; packaging and architecture checks in existing connector gate.
@@ -13,5 +13,5 @@ criteria:
 - Independent desktop simulator acceptance deferred; shipped Android code remains in normal validation.
 - Physical qualification separate. No merge, production Firebase change or Release publication from this checkpoint.
 
-retry-after-run: 48604064165
-correction-scope: replace obsolete first-party CDPT Python client and test with native Qt probe and loopback CTest; preserve strict native-only migration check and optional desktop qualification scope. Retry full Debug acceptance on exact corrected revision.
+retry-after-run: 48605654085
+correction-scope: fix four C# local-variable shadowing errors in Windows bridge and discovery self-tests; restore C++ GM DPF worksheet serializer scope; update distribution-boundary test to existing unified validation workflow without changing policy. Retry full Debug acceptance on exact corrected revision.
