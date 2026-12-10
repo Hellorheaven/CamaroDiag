@@ -31,8 +31,9 @@ template<class F> Status guarded(F fn) noexcept {
     try {
         std::lock_guard<std::mutex> lock(gate);
         lastError[0]=0;
-        return fn();
-    }catch(...){return error(Failed,"Virtual PassThru internal failure");}
+        try{return fn();}
+        catch(...){resetDevice();return error(Failed,"Virtual PassThru internal failure; session closed");}
+    }catch(...){return error(Failed,"Virtual PassThru synchronization failure");}
 }
 Status validDevice(U32 id){
     if(!rpc.connected())return error(NotConnected,"Virtual bench not connected");
