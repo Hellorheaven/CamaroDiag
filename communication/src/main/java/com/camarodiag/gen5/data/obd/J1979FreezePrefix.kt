@@ -77,7 +77,7 @@ object J1979FreezePrefix {
                 }
                 J1979FreezeCampaign.Read(saved.outcome,saved.response(),saved.durationMs,saved.attempted)
             }
-        },elapsed={observed.sumOf { it.durationMs }})
+        },historicalWidths=true,elapsed={observed.sumOf { it.durationMs }})
         require(position == observed.size && result.steps.size >= observed.size) {
             "Unexpected CF/1 prefix observations after recipe stop"
         }
