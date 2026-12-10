@@ -283,6 +283,8 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                     Text(stringResource(R.string.owner_simulator_tid_count,"03",summary.tid03))
                     Text(stringResource(R.string.owner_simulator_other08,summary.other08))
                     Text(stringResource(R.string.owner_simulator_unhandled,summary.unhandledResponses))
+                    Text(stringResource(R.string.owner_simulator_dropped,summary.droppedRequests))
+                    Text(stringResource(R.string.owner_simulator_injected_disconnects,summary.injectedDisconnects))
                 }
             }
         }
