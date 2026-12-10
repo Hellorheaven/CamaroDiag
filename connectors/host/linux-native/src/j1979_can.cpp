@@ -545,7 +545,10 @@ static bool valid_report_step(const j1979_can_step& step){
             !strcmp(decoded.status,"NOT_TESTED")&&!strcmp(decoded.detail,step.detail);
     }
     j1979_can_step decoded{};
-    if(!j1979_can_classify_read(step.request,step.request_size,
+    // Revalidate live scan observations with the same bounded classifier
+    // used during acquisition. The legacy classifier has smaller CALID/CVN
+    // limits and cannot validate the full Mode 09 live report contract.
+    if(!j1979_can_classify_live_read(step.request,step.request_size,
         step.response,step.response_size,&decoded))return false;
     if(!strcmp(decoded.status,"PASSED"))return passed;
     if(strcmp(decoded.status,"RAW"))return false;
