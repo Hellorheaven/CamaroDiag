@@ -102,6 +102,7 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                         }
                     }
                     if(selectedInterface==OwnerSimInterface.STN)Text(stringResource(R.string.owner_simulator_stn_note))
+                    if(selectedInterface==OwnerSimInterface.J2534)Text(stringResource(R.string.owner_simulator_cdpt_note))
                     if(!selectedInterface.implemented)Text(stringResource(when(selectedInterface){
                         OwnerSimInterface.J2534,OwnerSimInterface.D_PDU,OwnerSimInterface.RP1210->R.string.owner_simulator_api_pending
                         else->R.string.owner_simulator_interface_pending
@@ -121,7 +122,9 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                         }
                     }
                     if(!selectedBus.implemented)Text(stringResource(R.string.owner_simulator_bus_pending))
-                    Text(stringResource(R.string.owner_simulator_bus_note))
+                    if(selectedInterface==OwnerSimInterface.J2534){
+                        Text(stringResource(R.string.owner_simulator_cdpt_bus))
+                    }else Text(stringResource(R.string.owner_simulator_bus_note))
                     Text(stringResource(R.string.owner_simulator_transport),style=MaterialTheme.typography.titleMedium)
                     for(choice in OwnerSimTransportMode.entries){
                         Row{
