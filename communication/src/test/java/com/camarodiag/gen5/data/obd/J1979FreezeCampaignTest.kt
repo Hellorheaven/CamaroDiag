@@ -140,6 +140,26 @@ class J1979FreezeCampaignTest {
             assertNull(J1979FreezeCampaign.fixedProtocol(raw))
     }
 
+    @Test fun standardFrameUsesDocumentedWidthWithoutLiveSignalInterpretation() {
+        for ((pid,width) in listOf(0x03 to 2,0x14 to 2,0x41 to 4,0x4F to 4,
+                0x66 to 5,0x88 to 13,0xC6 to 8)) {
+            val request=byteArrayOf(2,pid.toByte(),0)
+            for (size in listOf(width-1,width,width+1)) {
+                val response=byteArrayOf(0x42,pid.toByte(),0)+ByteArray(size){0xFF.toByte()}
+                val row=J1979FreezeCampaign.classify(request,received(response))
+                assertEquals(if(size==width) "RAW" else "FAILED",row.status)
+                assertEquals(if(size==width) "STORED_RAW_VALUE" else "INVALID_PID_DATA_WIDTH",row.detail)
+                assertNull(row.evidence?.measurement)
+                val otherRequest=request.copyOf().also{it[2]=1}
+                val otherResponse=response.copyOf().also{it[2]=1}
+                assertEquals("RAW",J1979FreezeCampaign.classify(otherRequest,received(otherResponse)).status)
+                assertEquals("RAW",J1979FreezeCampaign.classify(request,received(response),historicalWidths=true).status)
+            }
+        }
+        val unknown=J1979FreezeCampaign.classify(bytes("02AD00"),received(bytes("42AD00FF")))
+        assertEquals("RAW",unknown.status)
+    }
+
     @Test fun malformedResponseCannotQualifyAnOtherwiseVisitedFreezeFrame()=runBlocking {
         val requests=mutableListOf<String>()
         val one=plan.copy(frames=listOf(0))
