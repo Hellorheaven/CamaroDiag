@@ -206,6 +206,21 @@ class FunctionalTestSuiteTest {
         assertEquals(FunctionalTestOutcome.NOT_TESTED,check("monitor").outcome)
         assertTrue(check("monitor").detailEn.contains("0/1"))
         assertFalse(check("monitor").detailEn.contains("empty monitor inventory"))
+
+        val row=com.camarodiag.gen5.data.obd.ObdCanMonitorRecords.Result(1,1,0x24,100,0,200)
+        val admitted=com.camarodiag.gen5.data.obd.ObdCanMode06Read(
+            1,"460101240064000000C8",setOf("7E8"),mapOf("7E8" to listOf(row)),
+            emptyList(),emptySet(),true)
+        val acquired=requireNotNull(report.canMode06).copy(reads=listOf(admitted),
+            summary="MID=01 TID=01 UASID=24 RAW=0064")
+        for (expired in listOf(false,true)) {
+            val revised=FunctionalTestPlanner.j1979Results(state,report.copy(
+                canMode06=acquired.copy(campaignDeadlineExpired=expired)))
+            assertEquals(FunctionalTestOutcome.PASSED,
+                revised.checks.single { it.key=="protocol:monitor-inventory" }.outcome)
+            assertEquals(if(expired) FunctionalTestOutcome.NOT_TESTED else FunctionalTestOutcome.PASSED,
+                revised.checks.single { it.key=="protocol:monitor" }.outcome)
+        }
     }
 
     @Test fun emptyMonitorInventoryIsNotAMonitorResult() {
