@@ -97,6 +97,7 @@ std::optional<std::vector<std::string>> basic_vehicle_info(
     if(response.size()<3||response.size()>4095||response[0]!=0x49||response[1]!=kind)return {};
     const unsigned count=response[2];
     if(!count)return {};
+    if(scope==IdentificationScope::selected&&!identity_fields_nonblank(kind,response))return {};
     const auto raw=response.subspan(3);
     std::vector<std::string> result;
     switch(kind){
