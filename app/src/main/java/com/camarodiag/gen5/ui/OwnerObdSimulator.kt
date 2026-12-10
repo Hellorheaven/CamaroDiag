@@ -25,6 +25,9 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
     private var headers=false
     private var lines=false
     private var automatic=true
+    private var protocol=6
+    private val extended get()=protocol==7||protocol==9
+    private var priority=0x18
     private var header="7DF"
     private var filter=""
     private var previous=""
@@ -33,10 +36,15 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
         "0600","0800","0900","0906")
     private fun reset(){
         echo=true;spaces=true;headers=false;lines=false;automatic=true
-        header="7DF";filter="";previous=""
+        protocol=6;priority=0x18;header="7DF";filter="";previous=""
+    }
+    private fun selectProtocol(number:Int,auto:Boolean){
+        protocol=number;automatic=auto;priority=0x18
+        header=if(extended)"18DB33F1" else "7DF"
+        filter=""
     }
     private fun hex(n:Int,width:Int=2)="%0${width}X".format(Locale.ROOT,n)
-    private fun format(pdu:List<Int>,responder:String="7E8"):String {
+    private fun format(pdu:List<Int>,responder:String=if(extended)"18DAF110" else "7E8"):String {
         fun render(data:List<Int>)=data.joinToString(if(spaces)" " else ""){hex(it)}
         if(pdu.size<=7)return if(headers)responder+(if(spaces)" " else "")+
             render(listOf(pdu.size)+pdu) else render(pdu)
@@ -53,7 +61,7 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
         }
         return rows.joinToString("\r")
     }
-    private fun bitmap(mode:Int,base:Int,ids:List<Int>,responder:String="7E8"):String {
+    private fun bitmap(mode:Int,base:Int,ids:List<Int>,responder:String=if(extended)"18DAF110" else "7E8"):String {
         val b=mutableListOf(mode+64,base,0,0,0,0)
         for(id in ids)if(id in base+1..base+32){
             val i=id-base-1;b[2+i/8]=b[2+i/8] or (128 shr (i%8))
@@ -78,10 +86,9 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
             "AT@2"->return "SIMULATION ONLY"
             "ATRV"->return "13.8V"
             "ATIGN"->return "ON"
-            "ATDP"->return if(automatic)"AUTO, ISO 15765-4 (CAN 11/500)" else "ISO 15765-4 (CAN 11/500)"
-            "ATDPN"->return if(automatic)"A6" else "6"
-            "ATSP0","ATTP0"->{automatic=true;return "OK"}
-            "ATSP6","ATTP6"->{automatic=false;return "OK"}
+            "ATDP"->return (if(automatic)"AUTO, " else "")+"ISO 15765-4 (CAN "+(if(extended)29 else 11)+"/"+(if(protocol<=7)500 else 250)+")"
+            "ATDPN"->return (if(automatic)"A" else "")+protocol
+            "ATSP0","ATTP0"->{selectProtocol(6,true);return "OK"}
             "ATPC"->{previous="";return "OK"}
             "ATCRA"->{filter="";return "OK"}
             "ATE0","ATE1"->{echo=c.endsWith("1");return "OK"}
@@ -90,8 +97,21 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
             "ATL0","ATL1"->{lines=c.endsWith("1");return "OK"}
             "ATAL","ATNL","ATCAF1","ATCFC1","ATAT0","ATAT1","ATAT2"->return "OK"
         }
-        if(c.matches(Regex("ATSH[0-9A-F]{3}"))){header=c.substring(4);return "OK"}
-        if(c.matches(Regex("ATCRA[0-9A-F]{3}"))){filter=c.substring(5);return "OK"}
+        if(c.matches(Regex("AT(?:SP|TP)A?[6-9]"))){
+            selectProtocol(c.last().digitToInt(),c.length==6);return "OK"
+        }
+        if(!extended&&c.matches(Regex("ATSH[0-7][0-9A-F]{2}"))){header=c.substring(4);return "OK"}
+        if(extended&&c.matches(Regex("ATCP[0-1][0-9A-F]"))){
+            priority=c.substring(4).toInt(16);header=hex(priority)+header.takeLast(6);return "OK"
+        }
+        if(extended&&c.matches(Regex("ATSH[0-9A-F]{6}"))){
+            header=hex(priority)+c.substring(4);return "OK"
+        }
+        if(extended&&c.matches(Regex("ATSH[0-1][0-9A-F]{7}"))){
+            header=c.substring(4);priority=header.take(2).toInt(16);return "OK"
+        }
+        if((!extended&&c.matches(Regex("ATCRA[0-7][0-9A-F]{2}")))||
+            (extended&&c.matches(Regex("ATCRA[0-1][0-9A-F]{7}")))){filter=c.substring(5);return "OK"}
         if(c.matches(Regex("ATST[0-9A-F]{2}")))return "OK"
         // The trailing single hexadecimal digit is an ELM response-count
         // hint, not an OBD byte. Emulate it only for known single-frame
@@ -106,18 +126,23 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
     }
     private fun diagnostic(c:String,p:OwnerSimParameters,maxReplies:Int?):String {
         val replies=mutableListOf<String>()
-        if(header in setOf("7DF","7E0")&&filter in setOf("","7E8")){
+        val functional=if(extended)"18DB33F1" else "7DF"
+        val engineRequest=if(extended)"18DA10F1" else "7E0"
+        val engineReply=if(extended)"18DAF110" else "7E8"
+        val transmissionRequest=if(extended)"18DA11F1" else "7E1"
+        val transmissionReply=if(extended)"18DAF111" else "7E9"
+        if(header in setOf(functional,engineRequest)&&filter in setOf("",engineReply)){
             val reply=engineRead(c,p)
             if(reply!="NO DATA")replies+=reply
         }
-        if(p.transmission&&header in setOf("7DF","7E1")&&filter in setOf("","7E9")){
+        if(p.transmission&&header in setOf(functional,transmissionRequest)&&filter in setOf("",transmissionReply)){
             val reply=transmissionRead(c,p)
             if(reply!="NO DATA")replies+=reply
         }
         return (if(maxReplies==null)replies else replies.take(maxReplies)).joinToString("\r").ifEmpty{"NO DATA"}
     }
     private fun transmissionRead(c:String,p:OwnerSimParameters):String{
-        val responder="7E9"
+        val responder=if(extended)"18DAF111" else "7E9"
         return when(c){
             "0100"->bitmap(1,0,listOf(1,13),responder)
             "0101"->format(listOf(0x41,1,0,0,0,0),responder)

@@ -46,6 +46,39 @@ class OwnerObdSimulatorTest {
         assertEquals("?\r>",e.exchange("010D",p.copy(speed=256)))
     }
 
+    @Test fun classicCanProtocolSelectionAndExtendedAddressing(){
+        val e=OwnerElmFixture(true)
+        val p=OwnerSimParameters(transmission=true,speed=60)
+        e.exchange("ATE0");e.exchange("ATS0");e.exchange("ATH1")
+        for(protocol in 6..9){
+            val extended=protocol%2==1
+            val engine=if(extended)"18DAF110" else "7E8"
+            val tcm=if(extended)"18DAF111" else "7E9"
+            assertEquals("OK\r>",e.exchange("ATSP$protocol",p))
+            assertEquals("$protocol\r>",e.exchange("ATDPN",p))
+            assertEquals("${engine}03410D3C\r${tcm}03410D3C\r>",e.exchange("010D",p))
+            assertEquals("OK\r>",e.exchange("ATCRA$tcm",p))
+            assertEquals("${tcm}03410D3C\r>",e.exchange("010D",p))
+            assertEquals("NO DATA\r>",e.exchange("0902",p))
+            assertEquals("OK\r>",e.exchange("ATCRA",p))
+            assertTrue(e.exchange("0902",p).startsWith(engine+"1014490201"))
+            assertEquals("NO DATA\r>",e.exchange("0803",p))
+            assertEquals("?\r>",e.exchange(if(extended)"ATSH7E0" else "ATSH18DA10F1",p))
+        }
+        assertEquals("OK\r>",e.exchange("ATTPA7",p))
+        assertEquals("A7\r>",e.exchange("ATDPN",p))
+        assertEquals("OK\r>",e.exchange("ATSH18DA11F1",p))
+        assertEquals("18DAF11103410D3C\r>",e.exchange("010D",p))
+        assertEquals("OK\r>",e.exchange("ATCP18",p))
+        assertEquals("OK\r>",e.exchange("ATSHDA10F1",p))
+        assertEquals("18DAF11003410D3C\r>",e.exchange("010D",p))
+        assertEquals("OK\r>",e.exchange("ATCP19",p))
+        assertEquals("NO DATA\r>",e.exchange("010D",p))
+        assertEquals("OK\r>",e.exchange("ATSP0",p))
+        assertEquals("A6\r>",e.exchange("ATDPN",p))
+        assertEquals("7E803410D3C\r7E903410D3C\r>",e.exchange("010D",p))
+    }
+
     private fun await(condition:()->Boolean){
         val deadline=System.nanoTime()+3_000_000_000L
         while(!condition()&&System.nanoTime()<deadline)Thread.sleep(10)

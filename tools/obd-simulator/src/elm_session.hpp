@@ -15,6 +15,9 @@ public:
     std::string exchange(const std::string& raw,const Vehicle& vehicle);
 private:
     bool echo_=true,spaces_=true,headers_=false,linefeeds_=false,automatic_=true;
+    unsigned protocol_=6,priority_=0x18;
+    bool extended()const{return protocol_==7||protocol_==9;}
+    void select_protocol(unsigned number,bool automatic);
     std::string header_="7DF",filter_,last_;
     void defaults();
     std::string process(const std::string& command,const Vehicle& vehicle);
