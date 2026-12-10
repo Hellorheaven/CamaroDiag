@@ -9,7 +9,7 @@ enum : Status { Ok=0,NotSupported=1,InvalidChannel=2,InvalidProtocol=3,
     NullParameter=4,InvalidIoctlValue=5,InvalidFlags=6,Failed=7,NotConnected=8,
     Timeout=9,InvalidMsg=0x0A,InvalidTime=0x0B,InvalidMsgId=0x0D,
     DeviceInUse=0x0E,InvalidIoctl=0x0F,BufferEmpty=0x10,BufferFull=0x11,
-    ExceededLimit=0x12,InvalidDevice=0x1A,ChannelInUse=0x14,
+    ExceededLimit=0x0C,InvalidDevice=0x1A,ChannelInUse=0x14,
     MsgProtocol=0x15,InvalidFilter=0x16,NoFlowControl=0x17,NotUnique=0x18,
     InvalidBaud=0x19 };
 #pragma pack(push,4)
