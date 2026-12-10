@@ -62,6 +62,27 @@ int main(){
     assert(rejected("0917",type17.substr(0,4)+"02"+type17.substr(6)));
     assert(rejected("0918",type17));
     assert(!decode_live_data("0917",type17,item));
+    for(const auto& [type,kind]:std::vector<std::pair<std::string,std::string>>{
+        {"13","certification_test_group_or_engine_family"},
+        {"15","motorcycle_type_approval_category"},
+        {"16","ignition_counters_engine_run_idle_time"},
+        {"18","positive_kinetic_energy_engine_output_energy"},
+        {"19","propulsion_system_active_time"}
+    }){
+        const std::string request="09"+type,prefix="49"+type;
+        for(const auto& body:{std::string("00"),std::string("01AABBCC"),"FF"+std::string(8184,'A')}){
+            assert(decode_data(request,prefix+body,item));
+            const std::vector<std::string> rawExpected{"layout_status=UNKNOWN","semantic_type="+kind,"raw_body_hex="+body};
+            assert(item.values==rawExpected);
+            const auto report=data_report(item);
+            assert(report.find("candidate_projection")==std::string::npos);
+            assert(report.find("raw_body_hex="+body)!=std::string::npos);
+            assert(!decode_live_data(request,prefix+body,item));
+            assert(!decode_obfcm_candidate(request,prefix+body,candidate));
+        }
+        for(const auto& invalid:{prefix,prefix+"A",prefix+std::string(8188,'0'),std::string("7F0931"),std::string("491401007B")})
+            assert(rejected(request,invalid));
+    }
     struct HybridFixture {
         std::string request,raw;
         std::vector<std::string> values;

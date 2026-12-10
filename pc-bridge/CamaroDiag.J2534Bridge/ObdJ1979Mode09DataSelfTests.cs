@@ -76,6 +76,28 @@ internal static class ObdJ1979Mode09DataSelfTests
         Reject(()=>ObdJ1979Mode09DataCli.Decode("0918",type17),"Unrelated Type 17 response");
         Reject(()=>ObdJ1979Mode09DataCli.DecodeLive("0917",type17),"Provisional Type 17 not live-qualified");
         Check(!ObdJ1979Mode09PhysicalData.ImplementedRead(0x17),"Live whitelist unchanged");
+        foreach(var (type,kind) in new (byte,string)[]{
+            (0x13,"certification_test_group_or_engine_family"),
+            (0x15,"motorcycle_type_approval_category"),
+            (0x16,"ignition_counters_engine_run_idle_time"),
+            (0x18,"positive_kinetic_energy_engine_output_energy"),
+            (0x19,"propulsion_system_active_time")
+        }){
+            string request=$"09{type:X2}",prefix=$"49{type:X2}";
+            foreach(string body in new[]{"00","01AABBCC","FF"+new string('A',8184)}){
+                var raw=ObdJ1979Mode09DataCli.Decode(request,prefix+body);
+                Check(raw.Values.SequenceEqual(["layout_status=UNKNOWN","semantic_type="+kind,"raw_body_hex="+body]),
+                    "Unknown layout preserves complete body");
+                using var evidence=JsonDocument.Parse(ObdJ1979Mode09DataCli.Encode(raw));
+                Check(!evidence.RootElement.TryGetProperty("candidate_projection",out _),"No guessed conversion");
+                Check(evidence.RootElement.GetProperty("response_hex").GetString()==prefix+body,"Raw body retained");
+                Reject(()=>ObdJ1979Mode09DataCli.DecodeLive(request,prefix+body),"Raw-only inspection");
+                Reject(()=>ObdJ1979Mode09DataCli.DecodeObfcmCandidate(request,prefix+body),"Not OBFCM projection");
+            }
+            foreach(string invalid in new[]{prefix,prefix+"A",prefix+new string('0',8188),"7F0931","491401007B"})
+                Reject(()=>ObdJ1979Mode09DataCli.Decode(request,invalid),"Invalid observation envelope");
+            Check(!ObdJ1979Mode09PhysicalData.ImplementedRead(type),"Live membership unchanged");
+        }
         var hybridFixtures=new (string Request,string Raw,string[] Values)[]{
             ("091A","491A01000000010000000A0000007B000003E8FFFFFFFEFFFFFFFF",["layout_status=UNVERIFIED","cd_engine_off_recent_distance_km=0.1","cd_engine_off_lifetime_distance_km=1.0","cd_engine_running_recent_distance_km=12.3","cd_engine_running_lifetime_distance_km=100.0","ci_recent_distance_km=429496729.4","ci_lifetime_distance_km=UNAVAILABLE"]),
             ("091B","491B010000000100000064FFFFFFFEFFFFFFFF",["layout_status=UNVERIFIED","cd_recent_fuel_l=0.01","cd_lifetime_fuel_l=1.00","ci_recent_fuel_l=42949672.94","ci_lifetime_fuel_l=UNAVAILABLE"]),

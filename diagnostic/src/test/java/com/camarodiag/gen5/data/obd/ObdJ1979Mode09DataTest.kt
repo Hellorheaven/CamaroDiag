@@ -51,6 +51,31 @@ class ObdJ1979Mode09DataTest {
             assertNull(d.decodeLive("0914",raw.replaceRange(4,6,"02")))
         }
     }
+    @Test fun knownSemanticsWithoutLayoutRemainRawOffline() {
+        val types=mapOf(
+            0x13 to "certification_test_group_or_engine_family",
+            0x15 to "motorcycle_type_approval_category",
+            0x16 to "ignition_counters_engine_run_idle_time",
+            0x18 to "positive_kinetic_energy_engine_output_energy",
+            0x19 to "propulsion_system_active_time")
+        for ((type,kind) in types) {
+            val request=hex(9,type)
+            val prefix=hex(0x49,type)
+            for(body in listOf("00","01AABBCC","FF"+"01".repeat(4092))) {
+                val response=prefix+body
+                assertEquals(listOf("layout_status=UNKNOWN","semantic_type=$kind","raw_body_hex=$body"),
+                    ObdJ1979Mode09Data.decode(request,response)?.values)
+                assertNull(ObdJ1979Mode09Data.decodeLive(request,response))
+                assertNull(ObdJ1979Mode09Data.decodeObfcmCandidate(request,response))
+            }
+            assertNull(ObdJ1979Mode09Data.decode(request,prefix))
+            assertNull(ObdJ1979Mode09Data.decode(request,prefix+"A"))
+            assertNull(ObdJ1979Mode09Data.decode(request,prefix+"00".repeat(4094)))
+            assertNull(ObdJ1979Mode09Data.decode(request,"7F0931"))
+            assertNull(ObdJ1979Mode09Data.decode(request,"491401007B"))
+            assertFalse(type in ObdJ1979Mode09Data.canDataTypes)
+        }
+    }
     @Test fun hybridObfcmProjectionPreservesFieldOrderAndDecimalPrecision() {
         val fixtures=listOf(
             Triple("091A","491A01000000010000000A0000007B000003E8FFFFFFFEFFFFFFFF",listOf("layout_status=UNVERIFIED","cd_engine_off_recent_distance_km=0.1","cd_engine_off_lifetime_distance_km=1.0","cd_engine_running_recent_distance_km=12.3","cd_engine_running_lifetime_distance_km=100.0","ci_recent_distance_km=429496729.4","ci_lifetime_distance_km=UNAVAILABLE")),
