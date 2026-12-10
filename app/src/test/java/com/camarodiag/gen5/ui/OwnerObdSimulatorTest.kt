@@ -79,6 +79,43 @@ class OwnerObdSimulatorTest {
         assertEquals("7E803410D3C\r7E903410D3C\r>",e.exchange("010D",p))
     }
 
+    @Test fun legacyProtocolsHaveDistinctHeaderChecksumAndIdentityFraming(){
+        val e=OwnerElmFixture(true)
+        e.exchange("ATE0");e.exchange("ATS0")
+        for(protocol in 1..5){
+            assertEquals("OK\r>",e.exchange("ATSP$protocol"))
+            assertEquals("$protocol\r>",e.exchange("ATDPN"))
+            e.exchange("ATH0")
+            assertEquals("410C0C80\r>",e.exchange("010C"))
+            assertEquals("490105\r>",e.exchange("0901"))
+            assertEquals("490001FC000000\r>",e.exchange("0900"))
+            val vin=e.exchange("0902").removeSuffix("\r>").split("\r")
+            assertEquals(5,vin.size)
+            assertEquals("49020100000031",vin.first())
+            assertEquals("1G1ZZZZZ0C0000001",vin.joinToString(""){it.drop(6)}
+                .drop(6).chunked(2).map{it.toInt(16).toChar()}.joinToString(""))
+            assertEquals("43030000000000\r>",e.exchange("03",OwnerSimParameters(engineDtc=true)))
+            assertEquals("480000E0000000\r>",e.exchange("08000000000000"))
+            assertEquals("NO DATA\r>",e.exchange("0803"))
+            assertEquals("NO DATA\r>",e.exchange("04"))
+            e.exchange("ATH1")
+            val line=e.exchange("010C").removeSuffix("\r>")
+            val b=line.chunked(2).map{it.toInt(16)}
+            assertEquals(8,b.size)
+            assertEquals(if(protocol==1)0x41 else if(protocol<=3)0x48 else 0x84,b.first())
+            assertEquals(listOf(0x41,12,12,128),b.subList(3,b.lastIndex))
+            val check=if(protocol>=3)b.dropLast(1).sum() and 255 else {
+                var crc=255
+                for(byte in b.dropLast(1)){crc=crc xor byte;repeat(8){crc=((crc shl 1) xor (if(crc and 128!=0)0x1D else 0)) and 255}}
+                crc xor 255
+            }
+            assertEquals(check,b.last())
+            assertEquals("?\r>",e.exchange("ATSH7E0"))
+        }
+        assertEquals("OK\r>",e.exchange("ATSP0"))
+        assertTrue(e.exchange("010C").startsWith("7E8"))
+    }
+
     private fun await(condition:()->Boolean){
         val deadline=System.nanoTime()+3_000_000_000L
         while(!condition()&&System.nanoTime()<deadline)Thread.sleep(10)

@@ -26,6 +26,7 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
     private var lines=false
     private var automatic=true
     private var protocol=6
+    private val legacy get()=protocol in 1..5
     private val extended get()=protocol==7||protocol==9
     private var priority=0x18
     private var header="7DF"
@@ -40,12 +41,26 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
     }
     private fun selectProtocol(number:Int,auto:Boolean){
         protocol=number;automatic=auto;priority=0x18
-        header=if(extended)"18DB33F1" else "7DF"
+        header=when(protocol){1->"616AF1";2,3->"686AF1";4,5->"C233F1";7,9->"18DB33F1";else->"7DF"}
         filter=""
     }
     private fun hex(n:Int,width:Int=2)="%0${width}X".format(Locale.ROOT,n)
     private fun format(pdu:List<Int>,responder:String=if(extended)"18DAF110" else "7E8"):String {
         fun render(data:List<Int>)=data.joinToString(if(spaces)" " else ""){hex(it)}
+        if(legacy){
+            if(pdu.size !in 1..7)return "NO DATA"
+            if(!headers)return render(pdu)
+            val source=if(responder=="7E9")0x11 else 0x10
+            val head=when(protocol){1->listOf(0x41,0x6B,source);2,3->listOf(0x48,0x6B,source)
+                else->listOf(0x80 or pdu.size,0xF1,source)}
+            val bytes=head+pdu
+            val check=if(protocol>=3)bytes.sum() and 255 else {
+                var crc=255
+                for(b in bytes){crc=crc xor b;repeat(8){crc=((crc shl 1) xor (if(crc and 128!=0)0x1D else 0)) and 255}}
+                crc xor 255
+            }
+            return render(bytes+check)
+        }
         if(pdu.size<=7)return if(headers)responder+(if(spaces)" " else "")+
             render(listOf(pdu.size)+pdu) else render(pdu)
         val rows=mutableListOf<String>()
@@ -86,21 +101,27 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
             "AT@2"->return "SIMULATION ONLY"
             "ATRV"->return "13.8V"
             "ATIGN"->return "ON"
-            "ATDP"->return (if(automatic)"AUTO, " else "")+"ISO 15765-4 (CAN "+(if(extended)29 else 11)+"/"+(if(protocol<=7)500 else 250)+")"
+            "ATDP"->return (if(automatic)"AUTO, " else "")+when(protocol){
+                1->"SAE J1850 PWM";2->"SAE J1850 VPW";3->"ISO 9141-2"
+                4->"ISO 14230-4 (KWP 5BAUD)";5->"ISO 14230-4 (KWP FAST)"
+                else->"ISO 15765-4 (CAN "+(if(extended)29 else 11)+"/"+(if(protocol<=7)500 else 250)+")"}
             "ATDPN"->return (if(automatic)"A" else "")+protocol
             "ATSP0","ATTP0"->{selectProtocol(6,true);return "OK"}
             "ATPC"->{previous="";return "OK"}
-            "ATCRA"->{filter="";return "OK"}
+            "ATCRA"->{if(legacy)return "?";filter="";return "OK"}
+            "ATSI"->return if(protocol==3||protocol==4)"OK" else "?"
+            "ATFI"->return if(protocol==5)"OK" else "?"
             "ATE0","ATE1"->{echo=c.endsWith("1");return "OK"}
             "ATS0","ATS1"->{spaces=c.endsWith("1");return "OK"}
             "ATH0","ATH1"->{headers=c.endsWith("1");return "OK"}
             "ATL0","ATL1"->{lines=c.endsWith("1");return "OK"}
             "ATAL","ATNL","ATCAF1","ATCFC1","ATAT0","ATAT1","ATAT2"->return "OK"
         }
-        if(c.matches(Regex("AT(?:SP|TP)A?[6-9]"))){
+        if(c.matches(Regex("AT(?:SP|TP)A?[1-9]"))){
             selectProtocol(c.last().digitToInt(),c.length==6);return "OK"
         }
-        if(!extended&&c.matches(Regex("ATSH[0-7][0-9A-F]{2}"))){header=c.substring(4);return "OK"}
+        if(legacy&&c.matches(Regex("ATSH[0-9A-F]{6}"))){header=c.substring(4);return "OK"}
+        if(!legacy&&!extended&&c.matches(Regex("ATSH[0-7][0-9A-F]{2}"))){header=c.substring(4);return "OK"}
         if(extended&&c.matches(Regex("ATCP[0-1][0-9A-F]"))){
             priority=c.substring(4).toInt(16);header=hex(priority)+header.takeLast(6);return "OK"
         }
@@ -110,7 +131,7 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
         if(extended&&c.matches(Regex("ATSH[0-1][0-9A-F]{7}"))){
             header=c.substring(4);priority=header.take(2).toInt(16);return "OK"
         }
-        if((!extended&&c.matches(Regex("ATCRA[0-7][0-9A-F]{2}")))||
+        if((!legacy&&!extended&&c.matches(Regex("ATCRA[0-7][0-9A-F]{2}")))||
             (extended&&c.matches(Regex("ATCRA[0-1][0-9A-F]{7}")))){filter=c.substring(5);return "OK"}
         if(c.matches(Regex("ATST[0-9A-F]{2}")))return "OK"
         // The trailing single hexadecimal digit is an ELM response-count
@@ -118,7 +139,7 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
         // reads; do not infer multi-frame truncation or any active routine.
         if(c.matches(Regex("[0-9A-F]+"))&&c.length%2==1){
             val read=c.dropLast(1)
-            if(c.last()!='0'&&read in singleFrameReads)return diagnostic(read,p,c.last().digitToInt(16))
+            if(c.last()!='0'&&read in singleFrameReads&&(!legacy||read!="0906"))return diagnostic(read,p,c.last().digitToInt(16))
             return "?"
         }
         if(!c.matches(Regex("(?:[0-9A-F]{2})+")))return "?"
@@ -126,6 +147,30 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
     }
     private fun diagnostic(c:String,p:OwnerSimParameters,maxReplies:Int?):String {
         val replies=mutableListOf<String>()
+        if(legacy){
+            // Only the generic functional OBD request header is accepted.
+            // KWP ignores the length nibble in the supplied ELM header.
+            val addressed=when(protocol){
+                1->header=="616AF1"
+                2,3->header=="686AF1"
+                else->header.matches(Regex("C[0-7]33F1"))
+            }
+            if(!addressed)return "NO DATA"
+            val engine=legacyEngineRead(c,p)
+            if(engine!="NO DATA")replies+=engine
+            if(p.transmission){
+                val tcm=when(c){
+                    "0100"->bitmap(1,0,listOf(1,13),"7E9")
+                    "0101"->format(listOf(0x41,1,0,0,0,0),"7E9")
+                    "010D"->format(listOf(0x41,13,p.speed),"7E9")
+                    "03"->format(listOf(0x43,0,0,0,0,0,0),"7E9")
+                    "07"->format(listOf(0x47,0,0,0,0,0,0),"7E9")
+                    else->"NO DATA"
+                }
+                if(tcm!="NO DATA")replies+=tcm
+            }
+            return (if(maxReplies==null)replies else replies.take(maxReplies)).joinToString("\r").ifEmpty{"NO DATA"}
+        }
         val functional=if(extended)"18DB33F1" else "7DF"
         val engineRequest=if(extended)"18DA10F1" else "7E0"
         val engineReply=if(extended)"18DAF110" else "7E8"
@@ -140,6 +185,27 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
             if(reply!="NO DATA")replies+=reply
         }
         return (if(maxReplies==null)replies else replies.take(maxReplies)).joinToString("\r").ifEmpty{"NO DATA"}
+    }
+    private fun legacyEngineRead(c:String,p:OwnerSimParameters):String{
+        fun numbered(type:Int,data:List<Int>)=data.chunked(4).mapIndexed{index,chunk->
+            format(listOf(0x49,type,index+1)+chunk)
+        }.joinToString("\r")
+        return when(c){
+            "03"->format(listOf(0x43,if(p.engineDtc)3 else 0,0,0,0,0,0))
+            "07"->format(listOf(0x47,0,0,0,0,0,0))
+            "0A","0800","0600","0906"->if(c=="0906")numbered(6,listOf(0,0,0,0)) else "NO DATA"
+            "0900"->format(listOf(0x49,0,1,0xFC,0,0,0))
+            "0901"->format(listOf(0x49,1,5))
+            "0902"->numbered(2,listOf(0,0,0)+"1G1ZZZZZ0C0000001".map{it.code})
+            "0903"->format(listOf(0x49,3,4))
+            "0904"->numbered(4,"CDSIM00000000001".map{it.code})
+            "0905"->format(listOf(0x49,5,1))
+            // Legacy Mode 08 inventory has six request data bytes.
+            "08000000000000"->format(listOf(0x48,0,0,if(diesel)0xE0 else 0,0,0,0))
+            // Legacy support deliberately limited to known read-only PIDs.
+            in singleFrameReads->if(c.startsWith("01"))engineRead(c,p) else "NO DATA"
+            else->"NO DATA"
+        }
     }
     private fun transmissionRead(c:String,p:OwnerSimParameters):String{
         val responder=if(extended)"18DAF111" else "7E9"
