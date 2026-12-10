@@ -1750,4 +1750,6 @@
     <string name="owner_simulator_injected_disconnects">Injected client disconnects: %1$d</string>
     <string name="owner_simulator_cdpt_note">Virtual J2534 bench using CamaroDiag CDPT/1, not a native PassThru driver. A compatible client is required; ordinary J2534 applications cannot connect directly.</string>
     <string name="owner_simulator_cdpt_bus">Choose AUTO or an ISO15765 CAN profile (11/29 bit, 250/500 kbit/s). Other buses cannot be activated with CDPT/1.</string>
+    <string name="owner_simulator_slcan_note">Synthetic SLCAN ASCII subset over the selected connection. No serial or USB device and no physical CAN. Replies are CR or BEL, not an ELM prompt.</string>
+    <string name="owner_simulator_slcan_bus">Select AUTO or a classic CAN profile. Only 250/500 kbit/s and 11/29-bit IDs are modeled.</string>
 </resources>
