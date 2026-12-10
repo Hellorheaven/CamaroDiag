@@ -1,4 +1,5 @@
 #include "elm_session.hpp"
+#include "cdpt_session.hpp"
 #include <QApplication>
 #include <QComboBox>
 #include <QCheckBox>
@@ -30,6 +31,7 @@ class Simulator final:public QWidget{
     QTcpServer server_;
     QTcpSocket* client_=nullptr;
     std::unique_ptr<cd::sim::ElmSession> session_;
+    std::unique_ptr<cd::sim::CdptSession> cdpt_;
     QByteArray pending_,queued_,scheduledReply_;
     QTimer replyTimer_;
     static constexpr int maxQueuedBytes=8192;
@@ -93,7 +95,7 @@ class Simulator final:public QWidget{
             {"text",QString::fromLatin1(data)},{"synthetic",true},
             {"sequence",QString::number(++sequence_)},{"elapsed_us",QString::number(clock_.isValid()?clock_.nsecsElapsed()/1000:0)},
             {"profile",profile_->currentIndex()==1?"RESEARCH_DIESEL":"GASOLINE"},
-            {"interface",interface_->currentIndex()==0?"ELM327":"STN"},{"bus_profile",bus_->currentIndex()}};
+            {"interface",interface_->currentIndex()==0?"ELM327":interface_->currentIndex()==1?"STN":"J2534"},{"bus_profile",bus_->currentIndex()}};
         const auto line=QJsonDocument(row).toJson(QJsonDocument::Compact);
         log_->appendPlainText(QString::fromUtf8(line));
         const auto record=line+"\n";
@@ -118,7 +120,7 @@ class Simulator final:public QWidget{
             .arg(v.rpm).arg(v.coolant_c).arg(v.speed_kmh).arg(v.engine_dtc?"true":"false").arg(v.transmission?"true":"false").arg(cd::sim::fault_name(v.fault)).arg(delay_->value()).arg(linkFaultName()).toLatin1());
     }
     void clearClientWork(){
-        replyTimer_.stop();scheduledReply_.clear();queued_.clear();pending_.clear();session_.reset();
+        replyTimer_.stop();scheduledReply_.clear();queued_.clear();pending_.clear();session_.reset();cdpt_.reset();
     }
     void closeClient(){
         if(client_){auto* s=client_;client_=nullptr;s->disconnect(this);s->abort();s->deleteLater();}
@@ -129,6 +131,9 @@ class Simulator final:public QWidget{
         profile_->setEnabled(true);interface_->setEnabled(true);bus_->setEnabled(true);endpoint_->setEnabled(true);export_->setEnabled(true);
     }
     void start(){
+        if(interface_->currentIndex()==2&&bus_->currentIndex()>=1&&bus_->currentIndex()<=5){
+            status_->setText(tr2("CDPT/1 exige AUTO ou CAN ISO15765.","CDPT/1 requires AUTO or ISO15765 CAN."));return;
+        }
         if(!file_.isOpen()){
             status_->setText(tr2("Choisir un fichier JSONL avant de démarrer.","Choose a JSONL file before starting."));
             return;
@@ -183,7 +188,7 @@ class Simulator final:public QWidget{
                 if(client_==s){event("EVENT","DISCONNECTED");closeClient();}
                 return;
             }
-            const auto reply=QByteArray::fromStdString(session_->exchange(raw.toStdString(),vehicle()));
+            const auto reply=QByteArray::fromStdString(cdpt_?cdpt_->exchange(raw.toStdString(),vehicle()):session_->exchange(raw.toStdString(),vehicle()));
             const int delay=delay_->value();
             event("TX_QUEUED_INTENT",reply);
             if(client_!=s)return;
@@ -215,7 +220,10 @@ class Simulator final:public QWidget{
             auto* s=server_.nextPendingConnection();
             if(client_||!admits(s->peerAddress())){s->abort();s->deleteLater();continue;}
             clearClientWork();
-            client_=s;session_=std::make_unique<cd::sim::ElmSession>(static_cast<unsigned>(bus_->currentIndex()),interface_->currentIndex()==1);
+            client_=s;
+            const auto protocol=static_cast<unsigned>(bus_->currentIndex());
+            if(interface_->currentIndex()==2)cdpt_=std::make_unique<cd::sim::CdptSession>(protocol);
+            else session_=std::make_unique<cd::sim::ElmSession>(protocol,interface_->currentIndex()==1);
             s->setReadBufferSize(maxQueuedBytes);
             connect(s,&QTcpSocket::disconnected,this,[this,s]{
                 if(client_==s){client_=nullptr;clearClientWork();event("EVENT","DISCONNECTED");}
@@ -244,8 +252,11 @@ public:
         speed_=new QSpinBox;speed_->setRange(0,255);
         form->addRow(tr2("Profil","Profile"),profile_);
         interface_=new QComboBox;
-        interface_->addItems({"ELM327",tr2("STN / OBDLink — sous-ensemble","STN / OBDLink — subset")});
+        interface_->addItems({"ELM327",tr2("STN / OBDLink — sous-ensemble","STN / OBDLink — subset"),"J2534 — CDPT/1 virtual ISO15765"});
         form->addRow(tr2("Interface simulée","Simulated interface"),interface_);
+        auto* cdptNotice=new QLabel(tr2("CDPT/1 : protocole de banc CamaroDiag, client dédié requis ; aucune DLL PassThru native.","CDPT/1: CamaroDiag bench protocol, dedicated client required; no native PassThru DLL."));
+        cdptNotice->setWordWrap(true);cdptNotice->hide();form->addRow(cdptNotice);
+        connect(interface_,qOverload<int>(&QComboBox::currentIndexChanged),cdptNotice,[cdptNotice](int index){cdptNotice->setVisible(index==2);});
         bus_=new QComboBox;
         bus_->addItems({"AUTO (ELM 1–9)","1 — SAE J1850 PWM","2 — SAE J1850 VPW",
             "3 — ISO 9141-2","4 — ISO 14230-4 Slow Init","5 — ISO 14230-4 Fast Init",
