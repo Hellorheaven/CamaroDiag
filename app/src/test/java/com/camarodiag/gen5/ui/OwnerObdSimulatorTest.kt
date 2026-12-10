@@ -424,7 +424,7 @@ class OwnerObdSimulatorTest {
             e.exchange("ATSP$protocol")
             val engine=if(protocol%2==0)"7E8" else "18DAF110"
             val tcm=if(protocol%2==0)"7E9" else "18DAF111"
-            assertEquals(engine+"06490052400000\r"+tcm+"06490000400000\r>",e.exchange("0900",p))
+            assertEquals(engine+"06490054400000\r"+tcm+"06490000400000\r>",e.exchange("0900",p))
             val engineRows=listOf("1017490A0145434D","21312D53494D554C","2241544544204543","234D0000")
             val tcmRows=listOf("1017490A0154434D","21312D53494D554C","2241544544205443","234D0000")
             val engineText=engineRows.joinToString("\r"){engine+it}
