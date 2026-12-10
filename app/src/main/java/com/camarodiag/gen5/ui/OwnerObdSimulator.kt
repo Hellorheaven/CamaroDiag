@@ -13,11 +13,15 @@ internal enum class OwnerSimFault(val response:String?){
     UNABLE_TO_CONNECT("UNABLE TO CONNECT"), STOPPED("STOPPED")
 }
 
+/** Transport fault applied at the next complete request, before dispatch. */
+internal enum class OwnerSimLinkFault { NONE, SILENT, DISCONNECT }
+
 /** All values and addresses below are fictional laboratory fixtures. */
 internal data class OwnerSimParameters(val rpm:Int=800,val coolant:Int=90,val speed:Int=0,
-    val engineDtc:Boolean=false,val transmission:Boolean=false,val fault:OwnerSimFault=OwnerSimFault.NONE){
-    fun valid()=rpm in 0..8000&&coolant in -40..215&&speed in 0..255
-    fun evidence()="RPM=$rpm;COOLANT_C=$coolant;SPEED_KMH=$speed;ENGINE_DTC=$engineDtc;TCM=$transmission;FAULT=${fault.name}"
+    val engineDtc:Boolean=false,val transmission:Boolean=false,val fault:OwnerSimFault=OwnerSimFault.NONE,
+    val delayMs:Int=0,val linkFault:OwnerSimLinkFault=OwnerSimLinkFault.NONE){
+    fun valid()=rpm in 0..8000&&coolant in -40..215&&speed in 0..255&&delayMs in 0..10000
+    fun evidence()="RPM=$rpm;COOLANT_C=$coolant;SPEED_KMH=$speed;ENGINE_DTC=$engineDtc;TCM=$transmission;FAULT=${fault.name};DELAY_MS=$delayMs;LINK_FAULT=${linkFault.name}"
 }
 
 /** Independent synthetic ELM bench. No physical adapter or ECU dependencies. */
@@ -498,6 +502,18 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
             }
         }
     }
+    // Wait outside the state lock; owner revocation or Stop cancels promptly.
+    private fun waitForReply(token:Long,allowed:()->Boolean,delayMs:Int):Boolean{
+        val end=System.nanoTime()+delayMs*1_000_000L
+        while(authorized(token,allowed)){
+            val remaining=end-System.nanoTime()
+            if(remaining<=0)return true
+            try{Thread.sleep((remaining/1_000_000L).coerceIn(1L,50L))}
+            catch(_:InterruptedException){Thread.currentThread().interrupt();return false}
+        }
+        return false
+    }
+    private data class ReplyPlan(val bytes:ByteArray?,val delayMs:Int,val disconnect:Boolean=false)
     private fun exchange(socket:OwnerSimClient,token:Long,diesel:Boolean,allowed:()->Boolean,bus:OwnerSimBus,interfaceProfile:OwnerSimInterface){
         val input=socket.input.buffered()
         val output=socket.output
@@ -530,17 +546,34 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                     if(!capture(token,allowed,"RX_COMMAND",raw+13.toByte()))return
                     val command=raw.toString(Charsets.ISO_8859_1)
                     mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.observe(command))
-                    val responseText=fixture.exchange(command,mutable.value.parameters)
-                    val response=responseText.toByteArray(Charsets.US_ASCII)
-                    if(!capture(token,allowed,"TX_INTENT",response))return
-                    mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.reply(responseText))
-                    response
+                    val p=mutable.value.parameters
+                    when(p.linkFault){
+                        OwnerSimLinkFault.SILENT->{
+                            if(!capture(token,allowed,"RX_DROPPED",byteArrayOf()))return
+                            ReplyPlan(null,0)
+                        }
+                        OwnerSimLinkFault.DISCONNECT->{
+                            if(!capture(token,allowed,"CLIENT_DISCONNECT_INJECTED",byteArrayOf()))return
+                            ReplyPlan(null,0,true)
+                        }
+                        OwnerSimLinkFault.NONE->{
+                            val responseText=fixture.exchange(command,p)
+                            val response=responseText.toByteArray(Charsets.US_ASCII)
+                            if(!capture(token,allowed,"TX_INTENT",response))return
+                            mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.reply(responseText))
+                            if(p.delayMs>0&&!capture(token,allowed,"TX_DELAY_MS",p.delayMs.toString().toByteArray(Charsets.US_ASCII)))return
+                            ReplyPlan(response,p.delayMs)
+                        }
+                    }
                 }
-                // Never block the state lock on a socket write. Revocation closes
-                // the socket synchronously and invalidates the generation.
+                if(reply.disconnect)break
+                val bytes=reply.bytes?:continue
+                // Never block the state lock during a delay or socket write.
+                // Revocation closes the socket and invalidates the generation.
+                if(!waitForReply(token,allowed,reply.delayMs))return
                 if(!authorized(token,allowed))return
                 try{
-                    output.write(reply);output.flush()
+                    output.write(bytes);output.flush()
                 }catch(e:java.io.IOException){
                     capture(token,allowed,"TX_STREAM_ERROR",byteArrayOf())
                     throw e
