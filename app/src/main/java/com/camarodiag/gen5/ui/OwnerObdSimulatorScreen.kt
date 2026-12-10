@@ -29,6 +29,12 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
     val state by viewModel.ownerObdSimulatorState.collectAsState()
     var diesel by remember{mutableStateOf(state.diesel)}
     var mode by remember{mutableStateOf(state.transportMode)}
+    var interfaceProfile by remember{mutableStateOf(state.interfaceProfile)}
+    var bus by remember{mutableStateOf(state.bus)}
+    var interfaceMenu by remember{mutableStateOf(false)}
+    var busMenu by remember{mutableStateOf(false)}
+    val selectedInterface=if(state.active)state.interfaceProfile else interfaceProfile
+    val selectedBus=if(state.active)state.bus else bus
     val context=LocalContext.current
     val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ }
     val bluetoothPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ }
@@ -79,6 +85,40 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                         RadioButton(selected=diesel,onClick={diesel=true},enabled=!state.active)
                         Text(stringResource(R.string.owner_simulator_diesel),Modifier.padding(top=12.dp))
                     }
+                    Text(stringResource(R.string.owner_simulator_interface),style=MaterialTheme.typography.titleMedium)
+                    Box{
+                        OutlinedButton(onClick={interfaceMenu=true},enabled=!state.active,modifier=Modifier.fillMaxWidth()){
+                            Text(selectedInterface.label)
+                        }
+                        DropdownMenu(expanded=interfaceMenu&&!state.active,onDismissRequest={interfaceMenu=false},
+                            modifier=Modifier.heightIn(max=360.dp)){
+                            for(choice in OwnerSimInterface.entries){
+                                DropdownMenuItem(text={
+                                    Text(choice.label+if(choice.implemented)"" else " — "+stringResource(R.string.owner_simulator_planned))
+                                },onClick={interfaceProfile=choice;interfaceMenu=false;message=null})
+                            }
+                        }
+                    }
+                    if(!selectedInterface.implemented)Text(stringResource(when(selectedInterface){
+                        OwnerSimInterface.J2534,OwnerSimInterface.D_PDU,OwnerSimInterface.RP1210->R.string.owner_simulator_api_pending
+                        else->R.string.owner_simulator_interface_pending
+                    }))
+                    Text(stringResource(R.string.owner_simulator_bus),style=MaterialTheme.typography.titleMedium)
+                    Box{
+                        OutlinedButton(onClick={busMenu=true},enabled=!state.active,modifier=Modifier.fillMaxWidth()){
+                            Text(selectedBus.label)
+                        }
+                        DropdownMenu(expanded=busMenu&&!state.active,onDismissRequest={busMenu=false},
+                            modifier=Modifier.heightIn(max=360.dp)){
+                            for(choice in OwnerSimBus.entries){
+                                DropdownMenuItem(text={
+                                    Text(choice.label+if(choice.implemented)"" else " — "+stringResource(R.string.owner_simulator_planned))
+                                },onClick={bus=choice;busMenu=false;message=null})
+                            }
+                        }
+                    }
+                    if(!selectedBus.implemented)Text(stringResource(R.string.owner_simulator_bus_pending))
+                    Text(stringResource(R.string.owner_simulator_bus_note))
                     Text(stringResource(R.string.owner_simulator_transport),style=MaterialTheme.typography.titleMedium)
                     for(choice in OwnerSimTransportMode.entries){
                         Row{
@@ -105,7 +145,7 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                             !OwnerObdAndroidTransport.bluetoothPermission(context)){
                             bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
                             message=R.string.owner_simulator_bluetooth_permission
-                        }else if(!viewModel.startOwnerObdSimulator(diesel,mode))message=when(mode){
+                        }else if(!viewModel.startOwnerObdSimulator(diesel,mode,interfaceProfile,bus))message=when(mode){
                             OwnerSimTransportMode.LOOPBACK->R.string.owner_simulator_start_unavailable
                             OwnerSimTransportMode.WIFI->R.string.owner_simulator_wifi_unavailable
                             OwnerSimTransportMode.BLUETOOTH->R.string.owner_simulator_bluetooth_unavailable
@@ -114,7 +154,7 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                             Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
-                    },enabled=!state.active&&!saving&&pending==null,
+                    },enabled=!state.active&&!saving&&pending==null&&selectedInterface.permits(mode,selectedBus),
                         modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.owner_simulator_start))}
                     OutlinedButton(onClick=viewModel::stopOwnerObdSimulator,enabled=state.active,
                         modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.owner_simulator_stop))}

@@ -174,7 +174,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val ownerObdSimulator = OwnerObdSimulator()
     internal val ownerObdSimulatorState = ownerObdSimulator.state
-    internal fun startOwnerObdSimulator(diesel:Boolean,mode:OwnerSimTransportMode=OwnerSimTransportMode.LOOPBACK):Boolean{
+    internal fun startOwnerObdSimulator(diesel:Boolean,mode:OwnerSimTransportMode=OwnerSimTransportMode.LOOPBACK,
+        interfaceProfile:OwnerSimInterface=OwnerSimInterface.ELM327,bus:OwnerSimBus=OwnerSimBus.AUTO):Boolean{
+        if(!interfaceProfile.permits(mode,bus))return false
         val uid=authenticatedAccountUid ?: return false
         val generation=accountSessionGeneration
         if(!confirmFunctionalTestOwner(uid))return false
@@ -184,7 +186,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             OwnerSimTransportMode.WIFI->OwnerObdAndroidTransport.wifi(app)
             OwnerSimTransportMode.BLUETOOTH->OwnerObdAndroidTransport.bluetooth(app)
         }?:return false
-        return OwnerObdServiceGate.request(app,ownerObdSimulator,diesel,transport){
+        return OwnerObdServiceGate.request(app,ownerObdSimulator,diesel,transport,interfaceProfile,bus){
             isCurrentAccountGeneration(generation)&&confirmFunctionalTestOwner(uid)
         }
     }

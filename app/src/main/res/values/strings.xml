@@ -1725,4 +1725,11 @@
     <string name="owner_simulator_bluetooth_permission">Grant Nearby devices permission, then activate again.</string>
     <string name="owner_simulator_wifi_unavailable">No usable private IPv4 Wi-Fi connection, or previous session still stopping.</string>
     <string name="owner_simulator_bluetooth_unavailable">Bluetooth unavailable, disabled, permission denied, or previous session still stopping.</string>
+    <string name="owner_simulator_interface">Simulated interface</string>
+    <string name="owner_simulator_interface_pending">This interface needs its own documented protocol implementation before activation.</string>
+    <string name="owner_simulator_api_pending">Requires a matching virtual PC driver and transport; not an ELM endpoint.</string>
+    <string name="owner_simulator_bus">Simulated vehicle bus</string>
+    <string name="owner_simulator_bus_note">AUTO permits ELM protocol selection 1–9. A fixed bus rejects other selections; only logical framing is simulated.</string>
+    <string name="owner_simulator_planned">planned</string>
+    <string name="owner_simulator_bus_pending">This bus is not implemented yet.</string>
 </resources>

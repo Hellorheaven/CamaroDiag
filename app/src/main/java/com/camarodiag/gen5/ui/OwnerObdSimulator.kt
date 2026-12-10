@@ -15,17 +15,18 @@ internal data class OwnerSimParameters(val rpm:Int=800,val coolant:Int=90,val sp
 }
 
 /** Independent synthetic ELM bench. No physical adapter or ECU dependencies. */
-internal class OwnerElmFixture(private val diesel:Boolean) {
+internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerSimBus=OwnerSimBus.AUTO) {
+    init { require(bus.implemented) }
     private var echo=true
     private var spaces=true
     private var headers=false
     private var lines=false
     private var automatic=true
-    private var protocol=6
+    private var protocol=bus.initialProtocol
     private val legacy get()=protocol in 1..5
     private val extended get()=protocol==7||protocol==9
     private var priority=0x18
-    private var header="7DF"
+    private var header=defaultHeader(protocol)
     private var filter=""
     private var previous=""
     private val singleFrameReads=setOf("0100","0120","0140","0101","0104","0105","010B",
@@ -33,11 +34,12 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
         "0600","0800","0900","0906")
     private fun reset(){
         echo=true;spaces=true;headers=false;lines=false;automatic=true
-        protocol=6;priority=0x18;header="7DF";filter="";previous=""
+        selectProtocol(bus.initialProtocol,true);previous=""
     }
+    private fun defaultHeader(number:Int)=when(number){1->"616AF1";2,3->"686AF1";4,5->"C233F1";7,9->"18DB33F1";else->"7DF"}
     private fun selectProtocol(number:Int,auto:Boolean){
         protocol=number;automatic=auto;priority=0x18
-        header=when(protocol){1->"616AF1";2,3->"686AF1";4,5->"C233F1";7,9->"18DB33F1";else->"7DF"}
+        header=defaultHeader(protocol)
         filter=""
     }
     private fun hex(n:Int,width:Int=2)="%0${width}X".format(Locale.ROOT,n)
@@ -102,7 +104,7 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
                 4->"ISO 14230-4 (KWP 5BAUD)";5->"ISO 14230-4 (KWP FAST)"
                 else->"ISO 15765-4 (CAN "+(if(extended)29 else 11)+"/"+(if(protocol<=7)500 else 250)+")"}
             "ATDPN"->return (if(automatic)"A" else "")+protocol
-            "ATSP0","ATTP0"->{selectProtocol(6,true);return "OK"}
+            "ATSP0","ATTP0"->{selectProtocol(bus.initialProtocol,true);return "OK"}
             "ATPC"->{previous="";return "OK"}
             "ATCRA"->{if(legacy)return "?";filter="";return "OK"}
             "ATSI"->return if(protocol==3||protocol==4)"OK" else "?"
@@ -114,7 +116,9 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
             "ATAL","ATNL","ATCAF1","ATCFC1","ATAT0","ATAT1","ATAT2"->return "OK"
         }
         if(c.matches(Regex("AT(?:SP|TP)A?[1-9]"))){
-            selectProtocol(c.last().digitToInt(),c.length==6);return "OK"
+            val number=c.last().digitToInt()
+            if(!bus.accepts(number))return "?"
+            selectProtocol(number,c.length==6);return "OK"
         }
         if(legacy&&c.matches(Regex("ATSH[0-9A-F]{6}"))){header=c.substring(4);return "OK"}
         if(!legacy&&!extended&&c.matches(Regex("ATSH[0-7][0-9A-F]{2}"))){header=c.substring(4);return "OK"}
@@ -310,7 +314,9 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         val parameters:OwnerSimParameters=OwnerSimParameters(),
         val commandSummary:OwnerSimCommandSummary=OwnerSimCommandSummary(),
         val transportMode:OwnerSimTransportMode=OwnerSimTransportMode.LOOPBACK,
-        val address:String="127.0.0.1"){
+        val address:String="127.0.0.1",
+        val interfaceProfile:OwnerSimInterface=OwnerSimInterface.ELM327,
+        val bus:OwnerSimBus=OwnerSimBus.AUTO){
         val active get()=status in setOf(Status.STARTING,Status.LISTENING,Status.CONNECTED)
     }
     private val lock=Any()
@@ -334,13 +340,15 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         mutable.value=if(clear)State(port=requestedPort) else mutable.value.copy(status=Status.STOPPED)
     }
     private var prepared=false
-    fun prepare(diesel:Boolean,allowed:()->Boolean,transport:OwnerSimTransport=OwnerSimTcpTransport.loopback()):Boolean=synchronized(lock){
-        if(!allowed()||mutable.value.active||!transport.available())return@synchronized false
+    fun prepare(diesel:Boolean,allowed:()->Boolean,transport:OwnerSimTransport=OwnerSimTcpTransport.loopback(),
+        interfaceProfile:OwnerSimInterface=OwnerSimInterface.ELM327,bus:OwnerSimBus=OwnerSimBus.AUTO):Boolean=synchronized(lock){
+        if(!allowed()||mutable.value.active||!interfaceProfile.permits(transport.mode,bus)||!transport.available())return@synchronized false
         generation++;prepared=true
         journal.clear();captureStartNs=System.nanoTime()
         activeTransport=transport
         mutable.value=State(Status.STARTING,if(transport.mode==OwnerSimTransportMode.BLUETOOTH)0 else requestedPort,diesel,
-            captureId=UUID.randomUUID().toString(),transportMode=transport.mode,address=transport.address)
+            captureId=UUID.randomUUID().toString(),transportMode=transport.mode,address=transport.address,
+            interfaceProfile=interfaceProfile,bus=bus)
         true
     }
     fun isPrepared():Boolean=synchronized(lock){prepared}
@@ -348,10 +356,11 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         if(!prepared||mutable.value.status!=Status.STARTING||
             mutable.value.diesel!=diesel||!allowed())return@synchronized false
         val transport=activeTransport?:return@synchronized false
-        if(!transport.available())return@synchronized false
+        val configuration=mutable.value
+        if(!configuration.interfaceProfile.permits(transport.mode,configuration.bus)||!transport.available())return@synchronized false
         prepared=false
         val token=generation
-        Thread({serve(token,diesel,allowed,transport)},"OwnerObdSimulator").apply{isDaemon=true;start()}
+        Thread({serve(token,diesel,allowed,transport,configuration.bus)},"OwnerObdSimulator").apply{isDaemon=true;start()}
         true
     }
     fun serviceStartFailed()=synchronized(lock){
@@ -398,7 +407,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         generation++;prepared=false;closeLocked();activeTransport=null
         mutable.value=mutable.value.copy(status=Status.ERROR)
     }
-    private fun serve(token:Long,diesel:Boolean,allowed:()->Boolean,transport:OwnerSimTransport){
+    private fun serve(token:Long,diesel:Boolean,allowed:()->Boolean,transport:OwnerSimTransport,bus:OwnerSimBus){
         try {
             if(!authorized(token,allowed))return
             val listener=transport.open(requestedPort)
@@ -414,7 +423,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                     if(!authorized(token,allowed)){socket.close();return}
                     client=socket;mutable.value=mutable.value.copy(status=Status.CONNECTED)
                 }
-                try{exchange(socket,token,diesel,allowed)}
+                try{exchange(socket,token,diesel,allowed,bus)}
                 catch(_:java.io.IOException){/* A client disconnect does not kill the listener. */}
                 finally{
                     synchronized(lock){
@@ -435,10 +444,10 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
             }
         }
     }
-    private fun exchange(socket:OwnerSimClient,token:Long,diesel:Boolean,allowed:()->Boolean){
+    private fun exchange(socket:OwnerSimClient,token:Long,diesel:Boolean,allowed:()->Boolean,bus:OwnerSimBus){
         val input=socket.input.buffered()
         val output=socket.output
-        val fixture=OwnerElmFixture(diesel)
+        val fixture=OwnerElmFixture(diesel,bus)
         val buffer=java.io.ByteArrayOutputStream()
         if(!capture(token,allowed,"CLIENT_CONNECTED",byteArrayOf()))return
         while(authorized(token,allowed)){
@@ -481,7 +490,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         if(!allowed()||journal.isEmpty()||s.captureId==null||
             (expectedCaptureId!=null&&expectedCaptureId!=s.captureId))return@synchronized null
         (if(s.transportMode==OwnerSimTransportMode.LOOPBACK)"SYNTHETIC_LOOPBACK_ONLY" else "SYNTHETIC_LOCAL_BENCH")+
-            "\tSCHEMA=4\tTRANSPORT="+s.transportMode.name+"\tPROFILE="+(if(s.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
+            "\tSCHEMA=5\tINTERFACE="+s.interfaceProfile.name+"\tBUS="+s.bus.name+"\tTRANSPORT="+s.transportMode.name+"\tPROFILE="+(if(s.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
             "\tCAPTURE_ID="+s.captureId+"\tSTATUS="+s.status.name+"\tRECORDED_EVENTS="+s.recordCount+
             "\tOBSERVED_SUMMARY="+s.commandSummary.evidence()+
             "\nSEQUENCE\tUTC\tELAPSED_US\tDIRECTION\tHEX\n"+journal.toString()

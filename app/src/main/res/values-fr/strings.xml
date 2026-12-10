@@ -1728,4 +1728,11 @@
     <string name="owner_simulator_bluetooth_permission">Autoriser les appareils à proximité, puis activer à nouveau.</string>
     <string name="owner_simulator_wifi_unavailable">Pas de Wi-Fi IPv4 privé utilisable, ou session précédente en cours d’arrêt.</string>
     <string name="owner_simulator_bluetooth_unavailable">Bluetooth indisponible, désactivé, autorisation refusée, ou session précédente en cours d’arrêt.</string>
+    <string name="owner_simulator_interface">Interface simulée</string>
+    <string name="owner_simulator_interface_pending">Cette interface nécessite son propre moteur de communication documenté avant activation.</string>
+    <string name="owner_simulator_api_pending">Nécessite un pilote PC virtuel et un transport adapté ; ce n’est pas un serveur ELM.</string>
+    <string name="owner_simulator_bus">Bus véhicule simulé</string>
+    <string name="owner_simulator_bus_note">AUTO autorise la sélection ELM 1–9. Un bus fixe refuse les autres protocoles ; seule la communication logique est simulée.</string>
+    <string name="owner_simulator_planned">à développer</string>
+    <string name="owner_simulator_bus_pending">Ce bus n’est pas encore implémenté.</string>
 </resources>

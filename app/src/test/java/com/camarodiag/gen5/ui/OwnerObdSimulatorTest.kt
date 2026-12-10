@@ -166,6 +166,45 @@ class OwnerObdSimulatorTest {
         assertEquals(2,s.unhandledResponses)
     }
 
+    @Test fun unsupportedInterfaceAndBusCannotStartOrReplaceCapture(){
+        val simulator=OwnerObdSimulator(0)
+        try{
+            for(mode in OwnerSimTransportMode.entries){
+                assertTrue(OwnerSimInterface.ELM327.permits(mode,OwnerSimBus.KLINE_ISO9141))
+                for(profile in OwnerSimInterface.entries.filter{!it.implemented}){
+                    assertFalse(profile.permits(mode,OwnerSimBus.CAN11_500))
+                    assertFalse(simulator.prepare(false,{true},interfaceProfile=profile))
+                }
+                for(bus in OwnerSimBus.entries.filter{!it.implemented}){
+                    assertFalse(OwnerSimInterface.ELM327.permits(mode,bus))
+                    assertFalse(simulator.prepare(false,{true},bus=bus))
+                }
+            }
+            assertTrue(simulator.prepare(false,{true},bus=OwnerSimBus.KLINE_KWP_FAST))
+            assertEquals(OwnerSimBus.KLINE_KWP_FAST,simulator.state.value.bus)
+            assertTrue(simulator.startPrepared(false){true})
+            await{simulator.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            assertTrue(requireNotNull(simulator.exportText{true}).contains("INTERFACE=ELM327\tBUS=KLINE_KWP_FAST"))
+            simulator.stop()
+            val id=simulator.state.value.captureId
+            assertFalse(simulator.prepare(false,{true},interfaceProfile=OwnerSimInterface.J2534))
+            assertEquals(id,simulator.state.value.captureId)
+        }finally{simulator.stop(clear=true)}
+    }
+
+    @Test fun fixedBusSurvivesAdapterResetAndRejectsOtherProtocolSelections(){
+        for(bus in OwnerSimBus.entries.filter{it.elmProtocol!=null}){
+            val fixture=OwnerElmFixture(false,bus)
+            fixture.exchange("ATE0")
+            assertEquals("A"+bus.initialProtocol+"\r>",fixture.exchange("ATDPN"))
+            for(number in 1..9)assertEquals(if(bus.accepts(number))"OK\r>" else "?\r>",fixture.exchange("ATSP$number"))
+            assertEquals("OK\r>",fixture.exchange("ATSP0"))
+            assertEquals("A"+bus.initialProtocol+"\r>",fixture.exchange("ATDPN"))
+            fixture.exchange("ATZ");fixture.exchange("ATE0")
+            assertEquals("A"+bus.initialProtocol+"\r>",fixture.exchange("ATDPN"))
+        }
+    }
+
     private fun await(condition:()->Boolean){
         val deadline=System.nanoTime()+3_000_000_000L
         while(!condition()&&System.nanoTime()<deadline)Thread.sleep(10)

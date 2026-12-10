@@ -23,9 +23,10 @@ internal object OwnerObdServiceGate {
     }
     private var pending:Ticket?=null
     private var running:Ticket?=null
-    fun request(context:Context,simulator:OwnerObdSimulator,diesel:Boolean,transport:OwnerSimTransport,allowed:()->Boolean):Boolean{
+    fun request(context:Context,simulator:OwnerObdSimulator,diesel:Boolean,transport:OwnerSimTransport,
+        interfaceProfile:OwnerSimInterface,bus:OwnerSimBus,allowed:()->Boolean):Boolean{
         if(pending!=null||running!=null||!allowed())return false
-        if(!simulator.prepare(diesel,allowed,transport))return false
+        if(!simulator.prepare(diesel,allowed,transport,interfaceProfile,bus))return false
         val ticket=Ticket(simulator,diesel,transport,allowed)
         pending=ticket
         try{
