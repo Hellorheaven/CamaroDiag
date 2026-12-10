@@ -1,0 +1,8 @@
+release: v2.1.1
+versionCode: 69
+scope: all-modules
+validated-debug-sha: 910c1e6df8f58279c198b9aa0acda49153653b90
+merged-sha: 64b29e51eca0923477029553f3cffb9bb92a07d3
+validation: 48667095563 attempt 3 (21/21 successful)
+owner-authorization: protocol closure; publish v2.1.1
+qualification: software only; physical qualification separate; TID 02/03 and inaccessible normative definitions excluded
