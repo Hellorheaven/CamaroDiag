@@ -27,7 +27,9 @@ internal static class ObdJ1979Mode09DataSelfTests
 
         foreach(var (req,res,value) in new[]{
             ("0910","49100102","2"),("0911","4911014754525F3030312E303032","GTR_001.002"),
-            ("0912","4912010956","2390")}){
+            ("0912","4912010956","2390"),("0914","4914010000","0 km"),
+            ("0914","491401007B","123 km"),("0914","491401FFFE","65534 km"),
+            ("0914","491401FFFF","MAX_OR_RESET")}){
             var record=ObdJ1979Mode09DataCli.Decode(req,res);
             Check(record.Values.Single()==value&&ObdJ1979Mode09DataCli.Encode(record).Length>0,"Additional offline record");
             Check(ObdJ1979ExtendedVehicleInfo.TrySelectedRaw(req,res,"RAW")?.Values.Single()==value,"Current native USB projection");

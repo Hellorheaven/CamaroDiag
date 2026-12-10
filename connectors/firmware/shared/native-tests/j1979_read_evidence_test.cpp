@@ -38,6 +38,12 @@ int main(){
   assert(E::classify(V::Legacy,mid,2,canMonitor,10)==R::Invalid);
   const uint8_t protocolReq[]={9,0x10},protocolInfo[]={0x49,0x10,1,2};
   const uint8_t infoCycleReq[]={9,0x12},cycleInfo[]={0x49,0x12,1,9,0x56};
+  const uint8_t evapReq[]={9,0x14},evapDist[]={0x49,0x14,1,0,123},
+    evapReset[]={0x49,0x14,1,255,255},evapBadCount[]={0x49,0x14,2,0,123};
+  assert(E::classifySelectedCan(evapReq,2,evapDist,sizeof evapDist)==R::Raw);
+  assert(E::classifySelectedCan(evapReq,2,evapReset,sizeof evapReset)==R::Raw);
+  assert(E::classifySelectedCan(evapReq,2,evapBadCount,sizeof evapBadCount)==R::Invalid);
+  assert(E::classifySelectedCan(evapReq,2,evapDist,sizeof evapDist-1)==R::Invalid);
   const uint8_t gtrReq[]={9,0x11},gtrInfo[]={0x49,0x11,1,'G','T','R','_','0','0','1','.','0','0','2'};
   assert(E::classifySelectedCan(protocolReq,2,protocolInfo,sizeof protocolInfo)==R::Raw);
   assert(E::classifySelectedCan(infoCycleReq,2,cycleInfo,sizeof cycleInfo)==R::Raw);

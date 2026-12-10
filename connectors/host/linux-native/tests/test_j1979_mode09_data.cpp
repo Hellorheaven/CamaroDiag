@@ -64,6 +64,13 @@ int main(){
     assert(decode_data("0911","4911014754525F3030312E303032",item)&&item.values==std::vector<std::string>{"GTR_001.002"});
     assert(decode_data("0912","4912010956",item)&&item.values==std::vector<std::string>{"2390"});
     assert(!decode_data("0912","4912020956",item));
+    assert(decode_live_data("0914","4914010000",item)&&item.values==std::vector<std::string>{"0 km"});
+    assert(decode_live_data("0914","491401007B",item)&&item.values==std::vector<std::string>{"123 km"});
+    assert(decode_live_data("0914","491401FFFE",item)&&item.values==std::vector<std::string>{"65534 km"});
+    assert(decode_live_data("0914","491401FFFF",item)&&item.values==std::vector<std::string>{"MAX_OR_RESET"});
+    assert(!decode_live_data("0914","491402007B",item));
+    assert(!decode_live_data("0914","49140100",item));
+    assert(!decode_live_data("0914","491401007B00",item));
     assert(!decode_data("0910","4910010200",item));
     assert(!decode_data("0911","4911014754525F3030312E3030",item));
     assert(decode_data("0902",vin,item));

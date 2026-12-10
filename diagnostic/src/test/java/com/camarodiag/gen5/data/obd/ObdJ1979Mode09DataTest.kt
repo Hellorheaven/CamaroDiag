@@ -23,6 +23,18 @@ class ObdJ1979Mode09DataTest {
         assertNull(d.decodeLive("0917",raw))
         assertFalse(0x17 in d.canDataTypes)
     }
+    @Test fun evapDistanceReadAndReset() {
+        val d = ObdJ1979Mode09Data
+        for ((raw, value) in listOf("4914010000" to "0 km",
+            "491401007B" to "123 km", "491401FFFE" to "65534 km",
+            "491401FFFF" to "MAX_OR_RESET")) {
+            assertEquals(listOf(value), d.decodeLive("0914", raw)?.values)
+            assertEquals(listOf(value), ObdJ1979ExtendedVehicleInfo.trySelectedRaw("0914",raw,"RAW")?.values)
+            assertNull(d.decodeLive("0914",raw.dropLast(2)))
+            assertNull(d.decodeLive("0914",raw+"00"))
+            assertNull(d.decodeLive("0914",raw.replaceRange(4,6,"02")))
+        }
+    }
     @Test fun hybridObfcmCandidateEnvelopesRemainOffline() {
         val d = ObdJ1979Mode09Data
         for ((type, words) in listOf(0x1A to 6, 0x1B to 4, 0x1C to 6)) {
