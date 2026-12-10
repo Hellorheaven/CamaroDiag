@@ -3,12 +3,15 @@
 #include <vector>
 #include <cstdint>
 namespace cd::sim {
+enum class Fault { None, NoData, BusError, UnableToConnect, Stopped };
+const char* fault_name(Fault fault);
 struct Vehicle {
     bool research_diesel=false;
     int rpm=800;
     int coolant_c=90;
     int speed_kmh=0;
     bool engine_dtc=false,transmission=false;
+    Fault fault=Fault::None;
 };
 class ElmSession {
 public:
