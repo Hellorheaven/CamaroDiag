@@ -19,7 +19,7 @@ internal class OwnerJ2534Simulator(private val diesel:Boolean,private val bus:Ow
         "020000","020200","020500","020C00","020D00","03","07","0A",
         "0600","0601","0800","0900","0902","0904","0906","0908","090A","090B",
         "090D","090F","0910","0911","0912")
-    init{require(bus==OwnerSimBus.AUTO||bus.elmProtocol in 6..9)}
+    init{require(bus==OwnerSimBus.AUTO||bus.elmProtocol?.let{it in 6..9}==true)}
     private val extended get()=protocol==7||protocol==9
     private val ecm get()=if(extended)"18DAF110" else "000007E8"
     private val tcm get()=if(extended)"18DAF111" else "000007E9"
