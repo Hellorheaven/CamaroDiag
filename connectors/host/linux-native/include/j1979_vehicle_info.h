@@ -69,10 +69,31 @@ inline bool extended_vehicle_info_shape(unsigned kind,
     default:return false;
     }
 }
-// Full count-byte decoding is used by historical replay and the explicitly
-// bounded dedicated Mode 09 inspector/campaign. Generic live scans retain
-// their existing conservative limits.
-enum class IdentificationScope { live, historical };
+// Selected physical acquisition and historical replay accept the full
+// count byte. The original bounded 'live' API remains source-compatible.
+// Only selected acquisition refuses blank identity fields.
+enum class IdentificationScope { live, historical, selected };
+
+// Use after structural validation, or independently for text-presence
+// checks. A blank padded field is not an ECU identification.
+inline bool identity_fields_nonblank(unsigned kind,std::span<const std::uint8_t> r) noexcept {
+    const auto text=[](std::span<const std::uint8_t> field){
+        for(auto c:field)if(c!=0&&c!=32)return true;
+        return false;
+    };
+    if(r.size()<3||r[0]!=0x49||r[1]!=kind)return false;
+    switch(kind){
+    case 4:
+        if(!r[2]||r.size()!=3u+16u*r[2])return false;
+        for(unsigned i=0;i<r[2];++i)if(!text(r.subspan(3+16*i,16)))return false;
+        return true;
+    case 10:
+        return r[2]==1&&r.size()==23&&text(r.subspan(3,4))&&text(r.subspan(8,15));
+    case 13:case 15:
+        return r[2]==1&&r.size()==20&&text(r.subspan(3));
+    default:return true;
+    }
+}
 std::optional<std::vector<std::string>> basic_vehicle_info(
     std::uint8_t kind,std::span<const std::uint8_t> response,
     IdentificationScope scope=IdentificationScope::live);
