@@ -24,6 +24,10 @@ import androidx.compose.ui.unit.dp
 import com.camarodiag.gen5.R
 import kotlinx.coroutines.launch
 
+private fun needsSimulatorNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context,
+        Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
 @Composable
 internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
     val state by viewModel.ownerObdSimulatorState.collectAsState()
@@ -160,8 +164,7 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                             OwnerSimTransportMode.WIFI->R.string.owner_simulator_wifi_unavailable
                             OwnerSimTransportMode.BLUETOOTH->R.string.owner_simulator_bluetooth_unavailable
                         }
-                        else if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(context,
-                            Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+                        else if(needsSimulatorNotificationPermission(context)){
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     },enabled=!state.active&&!saving&&pending==null&&selectedInterface.permits(mode,selectedBus),
