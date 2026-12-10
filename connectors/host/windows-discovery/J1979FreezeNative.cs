@@ -326,9 +326,19 @@ internal static class J1979FreezeNative
                         throw new InvalidDataException("Unexpected CF/1 request order");
                     return saved.Read;
                 },()=>final.DurationMs);
-                if(position!=observations.Count||replay.StopReason!=terminal.StopReason||
-                   replay.Frames.Length!=terminal.VisitedFrames||replay.Completed!=terminal.Completed||
-                   replay.IdentityRechecked!=terminal.IdentityRechecked||replay.AllFramesStable!=terminal.AllFramesStable||
+                // CF/1 v1 flags indicate that the frame loop and final VIN exchange
+                // finished, not that every frame was acquired successfully. Match the
+                // original wire contract while preserving the stricter application result.
+                bool incompleteRecipe=replay.StopReason=="FREEZE_FRAME_INCOMPLETE"&&
+                    replay.Frames.Length==profile.Plan.Frames.Length&&
+                    replay.InitialVin==profile.Plan.ExpectedVin&&replay.FinalVin==profile.Plan.ExpectedVin&&
+                    !replay.Completed&&!replay.IdentityRechecked&&!replay.AllFramesStable;
+                string? wireStop=incompleteRecipe?null:replay.StopReason;
+                bool wireCompleted=incompleteRecipe||replay.Completed;
+                bool wireIdentity=incompleteRecipe||replay.IdentityRechecked;
+                if(position!=observations.Count||wireStop!=terminal.StopReason||
+                   replay.Frames.Length!=terminal.VisitedFrames||wireCompleted!=terminal.Completed||
+                   wireIdentity!=terminal.IdentityRechecked||replay.AllFramesStable!=terminal.AllFramesStable||
                    !replay.Frames.Select(f=>f.Status).SequenceEqual(terminal.FrameStates))
                     throw new InvalidDataException("CF/1 terminal differs from independent replay");
                 result=replay;break;
