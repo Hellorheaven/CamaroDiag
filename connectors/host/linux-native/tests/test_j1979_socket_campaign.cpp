@@ -529,11 +529,11 @@ int main(int argc,char** argv){
     rejects([]{(void)encode_event({Kind::intent,100,0,{4}},0);});
     rejects([]{(void)encode_event({Kind::response,1,0,{0x41,0}},0);});
     rejects([]{(void)encode_event({Kind::response,0,0,{0x41,0}},0);});
-    // The third clock read in the live engine is the pre-dispatch
+    // The fourth clock read (two engine checks after the initial clock) is the pre-dispatch
     // recheck after intent fsync. A stall there must prevent dispatch.
     {
         File file;Writer w(file.fd,plan(true));Fake transport{};
-        transport.stall_at=3;transport.stall_ms=3000;
+        transport.stall_at=4;transport.stall_ms=3000;
         const auto r=record(plan(true),link(transport),w);
         assert(transport.calls==0&&!r.completed&&r.exchanges==1&&r.response_records==1&&r.dispatch_calls==0);
         finish(w,r);
@@ -541,12 +541,12 @@ int main(int argc,char** argv){
         const auto checked=replay(j);
         assert(checked.report==r.report&&!checked.completed&&checked.dispatch_calls==0);
     }
-    // The second context check is immediately before the first physical
+    // The third context check (after two engine checks) is immediately before the first physical
     // dispatch, after durable intent. Its latency must not renew the timeout.
     for(bool failure:{false,true}){
         File file;Writer w(file.fd,plan(true));Fake transport{};
-        if(failure)transport.context_throw_at=2;
-        else {transport.context_stall_at=2;transport.context_stall_ms=3000;}
+        if(failure)transport.context_throw_at=3;
+        else {transport.context_stall_at=3;transport.context_stall_ms=3000;}
         const auto r=record(plan(true),link(transport),w);
         assert(transport.calls==0&&!r.completed&&r.exchanges==1&&
             r.dispatch_calls==0&&r.response_records==1);
