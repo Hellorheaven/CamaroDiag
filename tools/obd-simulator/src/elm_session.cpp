@@ -26,6 +26,14 @@ Bytes bitmap(unsigned mode,unsigned base,const std::vector<unsigned>& ids){
     }
     return b;
 }
+Bytes name_record(bool tcm){
+    Bytes b{0x49,10,1};
+    const std::string acronym=tcm?"TCM1":"ECM1";
+    std::string description=tcm?"SIMULATED TCM":"SIMULATED ECM";
+    description.resize(15,'\0');
+    b.insert(b.end(),acronym.begin(),acronym.end());b.push_back('-');
+    b.insert(b.end(),description.begin(),description.end());return b;
+}
 std::uint8_t u8(int n){return static_cast<std::uint8_t>(std::clamp(n,0,255));}
 }
 ElmSession::ElmSession(unsigned fixed_protocol):fixed_protocol_(fixed_protocol){
@@ -193,6 +201,8 @@ std::string ElmSession::transmission_read(const std::string& c,const Vehicle& v)
     if(c=="0100")return format(bitmap(1,0,{1,13}),true);
     if(c=="0101")return format({0x41,1,0,0,0,0},true);
     if(c=="010D")return format({0x41,13,u8(v.speed_kmh)},true);
+    if(!legacy()&&c=="0900")return format(bitmap(9,0,{10}),true);
+    if(!legacy()&&c=="090A")return format(name_record(true),true);
     if(c=="03"||c=="07"||(!legacy()&&c=="0A")){
         Bytes b{static_cast<std::uint8_t>(c=="03"?0x43:c=="07"?0x47:0x4A),0};
         if(legacy())b.resize(7,0);
@@ -247,7 +257,7 @@ std::string ElmSession::engine_read(const std::string& c,const Vehicle& v)const{
     if(c=="0A")return format({0x4A,0});
     if(c=="0600")return format(bitmap(6,0,v.research_diesel?std::vector<unsigned>{}:std::vector<unsigned>{1}));
     if(c=="0601"&&!v.research_diesel)return format({0x46,1,1,0x24,0,100,0,0,0,200});
-    if(c=="0900")return format(bitmap(9,0,{2,4,6}));
+    if(c=="0900")return format(bitmap(9,0,{2,4,6,10}));
     if(c=="0902"){
         Bytes b{0x49,2,1};
         const std::string vin="1G1ZZZZZ0C0000001";
@@ -258,6 +268,7 @@ std::string ElmSession::engine_read(const std::string& c,const Vehicle& v)const{
         b.insert(b.end(),id.begin(),id.end());return format(b);
     }
     if(c=="0906")return format({0x49,6,1,0,0,0,0});
+    if(!legacy()&&c=="090A")return format(name_record(false));
     if(c.size()!=4||c.rfind("01",0)!=0)return "NO DATA";
     const auto pid=static_cast<unsigned>(std::stoul(c.substr(2),nullptr,16));
     std::vector<unsigned> supported{1,4,5,11,12,13,15,16,17,28,32};
