@@ -516,7 +516,6 @@ jobs:
           cmake -S tools/obd-simulator -B build/simulator-linux -DCMAKE_BUILD_TYPE=Debug -DSIMULATOR_GUI=ON -DSIMULATOR_VCAN=ON -DBUILD_TESTING=ON
           cmake --build build/simulator-linux --parallel 2
           ctest --test-dir build/simulator-linux --output-on-failure --timeout 90
-          python3 -m unittest discover -s tools/obd-simulator/tests -p test_cdpt_client.py
 
   review-gate:
     name: Review only after successful full Debug checkpoint at exact SHA

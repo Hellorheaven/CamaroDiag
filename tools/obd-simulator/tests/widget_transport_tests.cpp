@@ -47,7 +47,7 @@ struct SimulatorTest{
     static QByteArray saved(const QString& path){
         QFile file(path);require(file.open(QIODevice::ReadOnly),"read capture");return file.readAll();
     }
-    static void run(const QString& probe){
+    static void run(const QString& probe,const QString& cdptProbe){
         QTemporaryDir dir;require(dir.isValid(),"temporary capture");
         Simulator gui(false,0);
         const auto first=dir.filePath("first.jsonl");
@@ -117,6 +117,29 @@ struct SimulatorTest{
         gui.stop();
         require(saved(cdpt).contains("\"interface\":\"J2534\""),"CDPT capture identity");
         require(until([&]{return fourth.state()==QAbstractSocket::UnconnectedState;}),"CDPT session closed");
+        // Exercise the real native replacement, including the refused
+        // Mode 08 request. No physical adapter or external network.
+        for(int bits:{11,29}){
+            gui.bus_->setCurrentIndex(bits==11?6:7);
+            const auto capture=dir.filePath(QString("cdpt-probe-%1.jsonl").arg(bits));
+            open(gui,capture);
+            QProcess client;
+            client.start(cdptProbe,{"--host","127.0.0.1","--port",QString::number(gui.server_.serverPort()),
+                "--bits",QString::number(bits),"--request","010c","--request","0802","--request","0902"});
+            require(client.waitForStarted(3000),"native CDPT probe process start");
+            if(!until([&]{return client.state()==QProcess::NotRunning;},12000)){
+                client.kill();client.waitForFinished(1000);
+                throw std::runtime_error("native CDPT probe timed out");
+            }
+            if(client.exitStatus()!=QProcess::NormalExit||client.exitCode()!=0)
+                throw std::runtime_error("native CDPT probe failed: "+client.readAllStandardError().toStdString());
+            const auto output=client.readAllStandardOutput();
+            require(output.contains(bits==11?"RX 000007E8 410C1F40":"RX 18DAF110 410C1F40"),"native CDPT read");
+            require(output.count("TX 0802: ERR_NOT_SUPPORTED")==1,"native CDPT refusal without retry");
+            require(output.contains("4902013147315A5A5A5A5A304330303030303031"),"native CDPT VIN");
+            gui.stop();
+        }
+        gui.bus_->setCurrentIndex(6);
         gui.interface_->setCurrentIndex(3);
         const auto slcan=dir.filePath("slcan.jsonl");
         open(gui,slcan);
@@ -162,6 +185,6 @@ struct SimulatorTest{
 
 int main(int argc,char** argv){
     QApplication app(argc,argv);
-    try{require(argc==2,"native probe path required");SimulatorTest::run(QString::fromLocal8Bit(argv[1]));return 0;}
+    try{require(argc==3,"native probe paths required");SimulatorTest::run(QString::fromLocal8Bit(argv[1]),QString::fromLocal8Bit(argv[2]));return 0;}
     catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

@@ -12,3 +12,6 @@ criteria:
 - July 2026 and later J1979DA excluded. Preserve safety, raw evidence, existing protections and historical replay.
 - Independent desktop simulator acceptance deferred; shipped Android code remains in normal validation.
 - Physical qualification separate. No merge, production Firebase change or Release publication from this checkpoint.
+
+retry-after-run: 48604064165
+correction-scope: replace obsolete first-party CDPT Python client and test with native Qt probe and loopback CTest; preserve strict native-only migration check and optional desktop qualification scope. Retry full Debug acceptance on exact corrected revision.

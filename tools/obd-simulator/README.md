@@ -158,18 +158,18 @@ Sur le banc propriétaire, sélectionner AUTO ou un profil CAN ISO15765 11/29 bi
 
 Adresses 11 bits : fonctionnelle 000007DF, ECM 000007E0 → 000007E8, TCM 000007E1 → 000007E9. Adresses 29 bits : fonctionnelle 18DB33F1, ECM 18DA10F1 → 18DAF110, TCM 18DA11F1 → 18DAF111. ECM puis TCM pour une requête fonctionnelle ; le TCM doit être activé dans le profil véhicule. Un filtre compatible est obligatoire avant WRITE ; une file insuffisante retourne ERR_BUFFER_FULL sans ajouter de réponse partielle. Les opérations inconnues ou actives (dont 0801/02/03, 04, UDS, écriture/programmation, reset) restent refusées. NO_DATA accepte la lecture fictive sans réponse, les autres erreurs textuelles donnent ERR_FAILED. Le silence, le délai et la déconnexion restent appliqués au transport.
 
-**Client PC autonome (Python 3, bibliothèque standard, aucun pilote) :**
+**Client PC autonome natif (C++17 / Qt Network, aucun pilote) :**
 
 ```sh
-python3 cdpt_client.py --help
-python3 cdpt_client.py --host 127.0.0.1 --request 010C --request 0902
-python3 cdpt_client.py --host 192.168.1.50 --bits 29 --rate 500000 --tcm --request 010D
-python3 cdpt_client.py --request 0800 --request 0802 --request 0803
+CamaroDiagCdptProbe --help
+CamaroDiagCdptProbe --host 127.0.0.1 --request 010C --request 0902
+CamaroDiagCdptProbe --host 192.168.1.50 --bits 29 --rate 500000 --tcm --request 010D
+CamaroDiagCdptProbe --request 0800 --request 0802 --request 0803
 ```
 
 Remplacer l'adresse privée de l'exemple par celle affichée sur le banc. Le client exige la réponse HELLO exacte avant toute commande supplémentaire ; ce marqueur n'est pas une authentification. Aucune reconnexion ni réémission automatique. Les TID 02/03 restent des observations de préfixe et des refus synthétiques, pas une preuve normative. Une vraie application Windows exige encore un futur pilote PassThru distinct et qualifié ; la programmation, les API natives, les versions 04.04/05.00, autres protocoles et fonctions avancées ne sont pas implémentées.
 
-Tests préparés : quatre configurations CAN, requêtes fonctionnelles/physiques, séparation ELM/CDPT, filtres, VIN multitrames en PDU complet, queue atomique, erreurs et cycle de vie, refus des bus historiques, capture TID sur socket Android, sélection de profil Qt sur socket, client Python avec transport factice. CTest simulator_cdpt_core ; test client : `python3 -m unittest discover -s tests -p test_cdpt_client.py`. Tests écrits, non exécutés ; pas de campagne CI intermédiaire.
+Tests préparés : quatre configurations CAN, requêtes fonctionnelles/physiques, séparation ELM/CDPT, filtres, VIN multitrames en PDU complet, queue atomique, erreurs et cycle de vie, refus des bus historiques, capture TID sur socket Android, sélection de profil Qt sur socket, client natif testé via le serveur Qt de banc. CTest simulator_cdpt_core et simulator_widget_transport. Les deux anciens fichiers Python sont retirés (historique Git conservé). Tests écrits, non exécutés ; pas de campagne CI intermédiaire.
 
 
 ### Pilote Windows virtuel — ABI 04.04 expérimentale
@@ -253,7 +253,7 @@ $env:CAMARODIAG_VIRTUAL_PORT = '35000'
 
 GET_CONFIG (0x01) renseigne DATA_RATE (0x01) et LOOPBACK (0x03, toujours 0) dans SCONFIG_LIST ; SET_CONFIG (0x02) accepte uniquement les valeurs déjà en vigueur, refuse le changement de débit en cours de canal, l'écho et les paramètres non modélisés. Voir https://www.scandoc.net/en/develop/j2534/pt_ioctl_config.html . Les listes sont validées intégralement avant modification du tampon de sortie. CLEAR_MSG_FILTERS (0x0A) appelle le nouveau RPC CLEAR_FILTERS, qui retire tous les filtres atomiquement sans supprimer les PDUs déjà reçus, et invalide les identifiants de filtre de la DLL. CLEAR_TX_BUFFER et CLEAR_PERIODIC_MSGS confirment uniquement l'absence de file TX/activité périodique dans ce moteur synchrone. CLEAR_RX_BUFFER reste distinct. Aucune temporisation physique, commutation ou fonctionnalité de programmation supplémentaire.
 
-La campagne finale existante pr-unit-tests.yml inclut maintenant CTest natif x86/x64 dans le job Windows Debug et CTest Qt + tests Python dans le job Linux cross-host. Pas de nouveau workflow, pas de déclenchement sur commit ordinaire, pas d'artefact de release supplémentaire. Tests ajoutés mais non exécutés ; pas de compilation Windows, d'enregistrement réel, de lancement tiers ou de qualification matérielle dans ce lot.
+La campagne finale existante pr-unit-tests.yml inclut maintenant CTest natif x86/x64 dans le job Windows Debug et CTest Qt et client CDPT natif dans le job Linux cross-host. Pas de nouveau workflow, pas de déclenchement sur commit ordinaire, pas d'artefact de release supplémentaire. Tests ajoutés mais non exécutés ; pas de compilation Windows, d'enregistrement réel, de lancement tiers ou de qualification matérielle dans ce lot.
 
 
 ### SLCAN / LAWICEL — sous-ensemble CANUSB virtuel
