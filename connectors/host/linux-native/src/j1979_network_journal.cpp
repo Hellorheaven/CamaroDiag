@@ -126,7 +126,11 @@ EcuReport JournalDirectory::scan(Pair pair,unsigned budget,const char* interface
     }
     const socketcampaign::Link callbacks{j1979_isotp_exchange,monotonic,j1979_isotp_current,wait,&link.value};
     const auto observed=socketcampaign::record(plan,callbacks,writer);
-    j1979_isotp_close(&link.value);
+    // An uncertain local close cannot produce a sealed ECU success. Keep
+    // the already durable observations as an independently inspectable
+    // SCJ prefix; scan_selected stops before opening another ECU.
+    if(!j1979_isotp_close_checked(&link.value))
+        throw std::runtime_error("Network ECU local close failed; journal prefix retained");
     verify_directory();
     socketcampaign::finish(writer,observed);
     verify_directory();
