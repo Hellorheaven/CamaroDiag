@@ -47,6 +47,12 @@ bool j1979_vehicle_info_decode(uint8_t kind,const uint8_t *reply,
         }
         return true;
     }
+    if(kind==0x14){
+        const unsigned distance=be16(reply+3);
+        const std::string value=distance==65535?"MAX_OR_RESET":std::to_string(distance)+" km";
+        std::copy(value.begin(),value.end(),out->text);
+        out->info_type=kind;out->printable_text=true;return true;
+    }
     if(kind==0x10||kind==0x12){
         const unsigned value=kind==0x10?reply[3]:be16(reply+3);
         const auto conversion=std::to_chars(out->text,out->text+sizeof(out->text)-1,value);

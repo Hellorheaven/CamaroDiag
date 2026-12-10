@@ -34,7 +34,7 @@ object SafeObdRequestPolicy {
     // Unknown PIDs remain available in the separate raw diagnostic workflows.
     private val allowedParametersByService = mapOf(
         0x01 to (0..255).filter { expectedMode01DataBytes(it) != null }.toSet(),
-        0x09 to (setOf(0x02, 0x04, 0x06, 0x08, 0x0A, 0x0B, 0x0D, 0x0F, 0x10, 0x11, 0x12) +
+        0x09 to (setOf(0x02, 0x04, 0x06, 0x08, 0x0A, 0x0B, 0x0D, 0x0F, 0x10, 0x11, 0x12, 0x14) +
             (0..0xE0 step 0x20))
     )
     // Standard diagnostic trouble-code retrieval modes; these have no PID parameter.

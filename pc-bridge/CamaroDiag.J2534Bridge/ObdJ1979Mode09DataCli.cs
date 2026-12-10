@@ -64,7 +64,7 @@ internal static class ObdJ1979Mode09DataCli
             0x04 => ObdJ1979VehicleInfo.DecodeCalibrationIds(response).Identifiers.ToArray(),
             0x06 => ObdJ1979VehicleInfo.DecodeCvns(response).HexValues.ToArray(),
             0x0A => [ObdJ1979VehicleInfo.DecodeEcuName(response)],
-            0x08 or 0x0B or 0x0D or 0x0F or 0x10 or 0x11 or 0x12 => ExtendedValues(request[1], response),
+            0x08 or 0x0B or 0x0D or 0x0F or 0x10 or 0x11 or 0x12 or 0x14 => ExtendedValues(request[1], response),
             0x17 => ProvisionalType17(response),
             0x1A or 0x1B or 0x1C => ProvisionalHybridObfcm(request[1], response),
             _ => throw new InvalidDataException("Unsupported Mode 09 InfoType.")

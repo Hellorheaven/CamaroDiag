@@ -163,8 +163,8 @@ internal static class ObdJ1979Mode09PhysicalDataReview
             _=ObdJ1979Mode09EvidenceReview.Review(supportBytes);
             using var support=JsonDocument.Parse(supportBytes);
             var all=support.RootElement.GetProperty("supported_info_types").EnumerateArray().Select(x=>x.GetInt32()).Where(x=>x%32!=0).ToArray();
-            bool Included(int type)=>(v2||v3)?ObdJ1979Mode09PhysicalData.ImplementedRead(type):ObdJ1979Mode09PhysicalData.Implemented(type);
-            if(v2&&!all.Any(x=>ObdJ1979Mode09PhysicalData.ImplementedRead(x)&&!ObdJ1979Mode09PhysicalData.Implemented(x)))
+            bool Included(int type)=>(v2||v3)?ObdJ1979Mode09PhysicalData.ImplementedCampaign(type):ObdJ1979Mode09PhysicalData.Implemented(type);
+            if(v2&&!all.Any(x=>ObdJ1979Mode09PhysicalData.ImplementedCampaign(x)&&!ObdJ1979Mode09PhysicalData.Implemented(x)))
                 throw Invalid("v2 campaign requires additional advertised types");
             var targets=all.Where(Included).ToArray();
             var unknown=all.Where(x=>!Included(x)).ToArray();

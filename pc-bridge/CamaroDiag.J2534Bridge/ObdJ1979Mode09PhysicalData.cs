@@ -20,7 +20,9 @@ internal static class ObdJ1979Mode09PhysicalData
     internal const string CampaignSchemaV3="camarodiag-j1979-mode09-campaign-can-v3";
     // The v1 campaign catalogue is frozen for independent replay.
     internal static bool Implemented(int type)=>type is 2 or 4 or 6 or 8 or 10 or 11 or 13 or 15;
-    internal static bool ImplementedRead(int type)=>Implemented(type)||type is 0x10 or 0x11 or 0x12;
+    // Freeze v2/v3 campaign membership; new individual reads must not invalidate prior evidence.
+    internal static bool ImplementedCampaign(int type)=>Implemented(type)||type is 0x10 or 0x11 or 0x12;
+    internal static bool ImplementedRead(int type)=>ImplementedCampaign(type)||type==0x14;
     internal const string Schema = "camarodiag-j1979-mode09-read-can-v1";
     internal sealed record Options(
         StandardProtocolCli.J1979Mode09DiscoveryOptions Discovery,
@@ -59,7 +61,7 @@ internal static class ObdJ1979Mode09PhysicalData
                     !byte.TryParse(args[index + 1], NumberStyles.HexNumber,
                         CultureInfo.InvariantCulture, out var value) ||
                     !ImplementedRead(value))
-                    throw new ArgumentException("Implemented InfoTypes: 02, 04, 06, 08, 0A, 0B, 0D, 0F, 10, 11, 12.");
+                    throw new ArgumentException("Implemented InfoTypes: 02, 04, 06, 08, 0A, 0B, 0D, 0F, 10, 11, 12, 14.");
                 infoType = value;
             }
             else
@@ -107,7 +109,7 @@ internal static class ObdJ1979Mode09PhysicalData
         if(selected.HasValue&&!available.SupportedInfoTypes.Contains(selected.Value))
             throw new InvalidDataException("Selected ECU did not advertise this Mode 09 InfoType.");
         var targets=selected.HasValue?new[]{selected.Value}:
-            available.SupportedInfoTypes.Where(x=>ImplementedRead(x)).ToArray();
+            available.SupportedInfoTypes.Where(x=>ImplementedCampaign(x)).ToArray();
         var observations=new List<ObdJ1979Mode09DataCli.Inspection>(targets.Length);
         foreach(var type in targets)
         {
@@ -150,7 +152,7 @@ internal static class ObdJ1979Mode09PhysicalData
         foreach(var type in capture.Availability.SupportedInfoTypes)
         {
             if(type%32==0)continue;
-            if(!ImplementedRead(type)){unknown.Add((int)type);continue;}
+            if(!ImplementedCampaign(type)){unknown.Add((int)type);continue;}
             if(index>=capture.Observations.Count)throw new InvalidDataException("Missing Mode 09 type.");
             var row=capture.Observations[index++];
             var refused=ObdJ1979Mode09DataCli.TryDecodeRefusal(row.RequestHex,row.ResponseHex,out var negative);
@@ -164,7 +166,7 @@ internal static class ObdJ1979Mode09PhysicalData
         }
         if(index!=capture.Observations.Count)throw new InvalidDataException("Extra Mode 09 observation.");
         root["schema"]=refusedCount>0?CampaignSchemaV3:
-            capture.Availability.SupportedInfoTypes.Any(x=>ImplementedRead(x)&&!Implemented(x))?CampaignSchemaV2:CampaignSchema;
+            capture.Availability.SupportedInfoTypes.Any(x=>ImplementedCampaign(x)&&!Implemented(x))?CampaignSchemaV2:CampaignSchema;
         root["result"]=refusedCount>0?"PARTIAL_INFO_TYPES":"OBSERVED_IMPLEMENTED_INFO_TYPES";
         root["observed_count"]=rows.Count-refusedCount;root["observations"]=rows;root["unimplemented_info_types"]=unknown;
         var bytes=JsonSerializer.SerializeToUtf8Bytes(root);
@@ -257,7 +259,7 @@ internal static class ObdJ1979Mode09PhysicalData
                     ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,evidence);
                     Console.WriteLine("Implemented Mode 09 InfoTypes observed: "+all.Observations.Count(x=>x.Values.Count>0)+
                         "; refused: "+all.Observations.Count(x=>x.Values.Count==0)+
-                        "; advertised without implemented decoder: "+all.Availability.SupportedInfoTypes.Count(x=>x%32!=0&&!ImplementedRead(x)));
+                        "; advertised outside current campaign schema: "+all.Availability.SupportedInfoTypes.Count(x=>x%32!=0&&!ImplementedCampaign(x)));
                     return 0;
                 }
                 var capture = await ReadAsync(link, linkOptions.Settings,

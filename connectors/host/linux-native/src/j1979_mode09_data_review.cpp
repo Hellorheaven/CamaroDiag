@@ -151,12 +151,12 @@ CampaignReview parse_campaign(std::string_view input){
     const auto& rows=root.at("observations").array();
     const auto& unimplemented=root.at("unimplemented_info_types").array();
     require(!v2||std::any_of(inventory.supported.begin(),inventory.supported.end(),
-        [](auto type){return implemented_read_type(type)&&!implemented_data_type(type);}),"v2 campaign requires additional advertised types");
+        [](auto type){return implemented_campaign_type(type)&&!implemented_data_type(type);}),"v2 campaign requires additional advertised types");
     require(rows.size()<=((v2||v3)?11u:8u),"Mode 09 campaign count invalid");
     std::size_t index=0,unknown=0;
     for(auto type:inventory.supported){
         if(type%32==0)continue;
-        if(!((v2||v3)?implemented_read_type(type):implemented_data_type(type))){
+        if(!((v2||v3)?implemented_campaign_type(type):implemented_data_type(type))){
             require(unknown<unimplemented.size()&&unimplemented[unknown++].unsigned_integer()==type,
                 "Missing or reordered unimplemented Mode 09 type");
             continue;

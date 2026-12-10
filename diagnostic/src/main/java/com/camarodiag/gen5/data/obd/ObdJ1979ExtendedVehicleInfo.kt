@@ -19,7 +19,7 @@ object ObdJ1979ExtendedVehicleInfo {
     private val diesel = listOf("nmhc-catalyst", "nox-scr", "nox-adsorber", "particulate-filter", "exhaust-gas-sensor", "egr-vvt", "boost-pressure", "fuel-system")
     val extendedTypes = setOf(8, 11, 13, 15)
     // Additional CAN information records. Legacy replay retains its existing schema.
-    val canExtendedTypes = extendedTypes + setOf(0x10,0x11,0x12)
+    val canExtendedTypes = extendedTypes + setOf(0x10,0x11,0x12,0x14)
     val legacyCountTypes = setOf(1, 3, 5, 7, 9, 12, 14)
     fun countType(type: Int): Int = if (type == 11) 7 else type-1
     private fun words(type: Int, bytes: List<Int>): Result? {
@@ -65,6 +65,10 @@ object ObdJ1979ExtendedVehicleInfo {
                 if (value.matches(Regex("GTR_[0-9]{3}\\.[0-9]{3}"))) Result(type,listOf(value)) else null
             } else null
             0x12 -> if (bytes[2] == 1 && bytes.size == 5) Result(type,listOf((bytes[3]*256+bytes[4]).toString())) else null
+            0x14 -> if (bytes[2] == 1 && bytes.size == 5) {
+                val distance = bytes[3]*256+bytes[4]
+                Result(type,listOf(if (distance == 65535) "MAX_OR_RESET" else "$distance km"))
+            } else null
             else -> null
         }
     }
@@ -92,7 +96,7 @@ object ObdJ1979ExtendedVehicleInfo {
         tryRaw(requestHex,responseHex,status)?.let { historical ->
             return historical.takeUnless { record -> record.values.any { it.isBlank() } }
         }
-        if(status!="RAW" || requestHex !in setOf("0910","0911","0912") ||
+        if(status!="RAW" || requestHex !in setOf("0910","0911","0912","0914") ||
             responseHex==null || !responseHex.matches(Regex("[0-9A-F]{6,28}")) ||
             responseHex.length%2!=0)return null
         val record=ObdJ1979Mode09Data.decodeLive(requestHex,responseHex)?:return null

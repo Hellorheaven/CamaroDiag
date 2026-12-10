@@ -76,7 +76,7 @@ static bool decode_data_impl(std::string_view request,std::string_view reply,Dat
         case 11:
         case 13:
         case 15:
-        case 0x10:case 0x11:case 0x12: {
+        case 0x10:case 0x11:case 0x12:case 0x14: {
             j1979_vehicle_info decoded{};
             if(!j1979_vehicle_info_decode(tx[1],rx.data(),rx.size(),&decoded))
                 return false;

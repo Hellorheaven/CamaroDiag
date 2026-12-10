@@ -316,7 +316,7 @@ class J1979ReadEvidence {
     if(shape==Result::Raw&&n==2&&req[0]==9){
       if((req[1]==0x0d||req[1]==0x0f)&&!hasText(reply+3,len-3))return Result::Invalid;
       if(req[1]==0x10)return len==4&&reply[2]==1?Result::Raw:Result::Invalid;
-      if(req[1]==0x12)return len==5&&reply[2]==1?Result::Raw:Result::Invalid;
+      if(req[1]==0x12||req[1]==0x14)return len==5&&reply[2]==1?Result::Raw:Result::Invalid;
       if(req[1]==0x11){
         if(len!=14||reply[2]!=1||reply[3]!='G'||reply[4]!='T'||
            reply[5]!='R'||reply[6]!='_'||reply[10]!='.')return Result::Invalid;

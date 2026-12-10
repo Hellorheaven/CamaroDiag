@@ -41,7 +41,7 @@ namespace cd::j1979 {
 // typed decoder. Unknown InfoTypes are not included in this contract.
 inline bool is_extended_vehicle_info(unsigned kind) noexcept {
     return kind==8||kind==0x0b||kind==0x0d||kind==0x0f||
-        kind==0x10||kind==0x11||kind==0x12;
+        kind==0x10||kind==0x11||kind==0x12||kind==0x14;
 }
 inline bool extended_vehicle_info_shape(unsigned kind,
         std::span<const std::uint8_t> r) noexcept {
@@ -51,7 +51,7 @@ inline bool extended_vehicle_info_shape(unsigned kind,
     case 8:return (count==16||count==20)&&r.size()==3u+2u*count;
     case 0x0b:return (count==16||count==18)&&r.size()==3u+2u*count;
     case 0x10:return count==1&&r.size()==4;
-    case 0x12:return count==1&&r.size()==5;
+    case 0x12:case 0x14:return count==1&&r.size()==5;
     case 0x11:
         if(count!=1||r.size()!=14||r[3]!='G'||r[4]!='T'||
            r[5]!='R'||r[6]!='_'||r[10]!='.')return false;

@@ -159,7 +159,7 @@ internal sealed partial class BridgeDesktopForm
                     cancellation.Token.ThrowIfCancellationRequested();
                     _=ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(evidence);
                     var rows=all.Observations.Select(item=>$"09 {item.InfoType:X2}: "+(item.Values.Count==0?"NRC "+item.ResponseHex[^2..]:string.Join(", ",item.Values))).ToList();
-                    var unknown=all.Availability.SupportedInfoTypes.Where(x=>x%32!=0&&!ObdJ1979Mode09PhysicalData.ImplementedRead(x));
+                    var unknown=all.Availability.SupportedInfoTypes.Where(x=>x%32!=0&&!ObdJ1979Mode09PhysicalData.ImplementedCampaign(x));
                     rows.Add(J1979RecipeText("Mode09Unimplemented")+": "+string.Join(", ",unknown.Select(x=>x.ToString("X2"))));
                     return (Descriptions:rows.ToArray(),Bytes:evidence);
                 }
