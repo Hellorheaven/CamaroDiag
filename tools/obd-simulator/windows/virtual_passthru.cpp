@@ -14,7 +14,7 @@ using namespace cd::virtual_pt;
 using Clock=std::chrono::steady_clock;
 std::mutex gate;
 Rpc rpc;
-U32 device=0,channel=0,serial=0,baud=0;
+U32 device=0,channel=0,serial=0,baud=0,activeProtocol=0;
 bool extended=false;
 std::map<U32,U32> filters;
 // 04.04 callers may allocate only 80 bytes for PassThruGetLastError.
@@ -25,7 +25,8 @@ Status error(Status code,const char* why){
     lastError[sizeof(lastError)-1]=0;
     return code;
 }
-void resetChannel(){channel=0;baud=0;extended=false;filters.clear();}
+void resetChannel(){channel=0;baud=0;activeProtocol=0;extended=false;filters.clear();}
+bool legacy(){return activeProtocol==J1850Vpw||activeProtocol==J1850Pwm;}
 void resetDevice(){rpc.close();device=0;resetChannel();}
 U32 nextId(){if(++serial==0)++serial;return serial;}
 template<class F> Status guarded(F fn) noexcept {
@@ -53,11 +54,15 @@ U32 idOf(const Msg& m){return (U32(m.Data[0])<<24)|(U32(m.Data[1])<<16)|(U32(m.D
 std::string idHex(U32 n){
     std::ostringstream s;s<<std::hex<<std::uppercase<<std::setw(8)<<std::setfill('0')<<n;return s.str();
 }
-std::string pduHex(const Msg& m){
+std::string pduHex(const Msg& m,U32 first=4){
     std::ostringstream s;s<<std::hex<<std::uppercase<<std::setfill('0');
-    for(U32 i=4;i<m.DataSize;++i)s<<std::setw(2)<<unsigned(m.Data[i]);
+    for(U32 i=first;i<m.DataSize;++i)s<<std::setw(2)<<unsigned(m.Data[i]);
     return s.str();
 }
+std::string sourceHex(U32 source){return idHex(source).substr(6);}
+U32 headerOf(const Msg& m){return (U32(m.Data[0])<<16)|(U32(m.Data[1])<<8)|m.Data[2];}
+U32 legacyResponseHeader(){return activeProtocol==J1850Pwm?0x416B00:0x486B00;}
+U32 legacyRequestHeader(){return activeProtocol==J1850Pwm?0x616AF1:0x686AF1;}
 Status symbolic(const std::string& r){
     if(r=="OK")return Ok;
     if(r=="ERR_NOT_SUPPORTED")return error(NotSupported,r.c_str());
@@ -86,12 +91,18 @@ Status command(const std::string& cmd,U32 timeout=3000){
     return s==Ok?symbolic(reply):s;
 }
 bool flagsOk(U32 flags){
-    return (flags&~(Can29|FramePad))==0&&bool(flags&Can29)==extended;
+    return legacy()?flags==0:(flags&~(Can29|FramePad))==0&&bool(flags&Can29)==extended;
 }
 int nibble(char c){return c>='0'&&c<='9'?c-'0':c>='A'&&c<='F'?c-'A'+10:-1;}
 bool decode(const std::string& text,Msg& m){
-    if(text.rfind("OK ",0)!=0||text.size()<14||text[11]!=' ')return false;
-    const auto data=text.substr(3,8)+text.substr(12);
+    std::string data;
+    if(legacy()){
+        if(text.rfind("OK LEGACY ",0)!=0||text.size()<19||text.size()>31||text[16]!=' ')return false;
+        data=text.substr(10,6)+text.substr(17);
+    }else{
+        if(text.rfind("OK ",0)!=0||text.size()<14||text[11]!=' ')return false;
+        data=text.substr(3,8)+text.substr(12);
+    }
     if(data.size()%2||data.size()/2>sizeof(m.Data))return false;
     m=Msg{};
     for(std::size_t i=0;i<data.size();i+=2){
@@ -99,9 +110,14 @@ bool decode(const std::string& text,Msg& m){
         if(hi<0||lo<0)return false;
         m.Data[i/2]=static_cast<std::uint8_t>(hi*16+lo);
     }
-    const auto id=idOf(m);
-    if(id!=engine()&&id!=tcm())return false;
-    m.ProtocolId=Iso15765;m.RxStatus=extended?Can29:0;
+    if(legacy()){
+        const auto header=headerOf(m);
+        if(header!=(legacyResponseHeader()|0x10)&&header!=(legacyResponseHeader()|0x11))return false;
+    }else{
+        const auto id=idOf(m);
+        if(id!=engine()&&id!=tcm())return false;
+    }
+    m.ProtocolId=activeProtocol;m.RxStatus=!legacy()&&extended?Can29:0;
     m.DataSize=static_cast<U32>(data.size()/2);m.ExtraDataIndex=m.DataSize;
     // Timestamp is local receive time modulo 2^32 microseconds, not a bus clock.
     m.Timestamp=static_cast<U32>(std::chrono::duration_cast<std::chrono::microseconds>(
@@ -118,14 +134,14 @@ Status configure(U32 ioctl,void* input,void* output){
     // change, loopback echo or ISO-TP timing is simulated by these settings.
     for(U32 i=0;i<list.NumOfParams;++i){
         const auto& item=list.ConfigPtr[i];
-        if(item.Parameter!=1&&item.Parameter!=3)return error(NotSupported,"Configuration parameter is not modeled");
-        const auto expected=item.Parameter==1?baud:0u;
+        if(item.Parameter!=1&&item.Parameter!=3&&!(activeProtocol==J1850Pwm&&item.Parameter==4))return error(NotSupported,"Configuration parameter is not modeled");
+        const auto expected=item.Parameter==1?baud:item.Parameter==4?0xF1u:0u;
         if(ioctl==2&&item.Value!=expected)return error(InvalidIoctlValue,"Only current virtual bitrate and disabled loopback");
     }
     if(ioctl==1){
         for(U32 i=0;i<list.NumOfParams;++i){
             auto& item=list.ConfigPtr[i];
-            item.Value=item.Parameter==1?baud:0u;
+            item.Value=item.Parameter==1?baud:item.Parameter==4?0xF1u:0u;
         }
     }
     return Ok;
@@ -160,12 +176,23 @@ extern "C" Status CDPT_CALL PassThruConnect(U32 id,U32 protocol,U32 flags,U32 ra
         *out=0;
         auto s=validDevice(id);if(s!=Ok)return s;
         if(channel)return error(ChannelInUse,"One virtual channel only");
-        if(protocol!=Iso15765)return error(InvalidProtocol,"ISO15765 only");
-        if(flags&~Can29)return error(InvalidFlags,"Unsupported connect flags");
-        if(rate!=250000&&rate!=500000)return error(InvalidBaud,"Only 250/500 kbit/s");
-        s=command("CONNECT 6 "+std::string(flags&Can29?"29 ":"11 ")+std::to_string(rate));
+        if(protocol==Iso15765){
+            if(flags&~Can29)return error(InvalidFlags,"Unsupported connect flags");
+            if(rate!=250000&&rate!=500000)return error(InvalidBaud,"Only 250/500 kbit/s");
+            s=command("CONNECT 6 "+std::string(flags&Can29?"29 ":"11 ")+std::to_string(rate));
+        }else if(protocol==J1850Vpw||protocol==J1850Pwm){
+            if(flags)return error(InvalidFlags,"Legacy flags not modeled");
+            if(rate!=(protocol==J1850Vpw?10400u:41600u))return error(InvalidBaud,"Nominal J1850 bitrate only");
+            std::string caps;
+            s=rpcCall("CAPS",3000,caps);
+            if(s!=Ok)return s;
+            if(caps!="OK ISO15765 LEGACY_LOGICAL NO_PHYSICAL_INIT")
+                return error(NotSupported,"Bench lacks legacy CDPT capability");
+            // ELM 1 = PWM, ELM 2 = VPW; J2534 IDs are reversed.
+            s=command("CONNECT_LEGACY "+std::string(protocol==J1850Vpw?"2":"1"));
+        }else return error(InvalidProtocol,"ISO15765 and limited J1850 only");
         if(s!=Ok)return s;
-        extended=bool(flags&Can29);baud=rate;*out=channel=nextId();return Ok;
+        activeProtocol=protocol;extended=bool(flags&Can29);baud=rate;*out=channel=nextId();return Ok;
     });
 }
 extern "C" Status CDPT_CALL PassThruDisconnect(U32 id){
@@ -176,9 +203,26 @@ extern "C" Status CDPT_CALL PassThruDisconnect(U32 id){
 }
 extern "C" Status CDPT_CALL PassThruStartMsgFilter(U32 id,U32 type,const Msg* mask,const Msg* pattern,const Msg* flow,U32* out){
     return guarded([&]()->Status{
-        if(!out||!mask||!pattern||!flow)return error(NullParameter,"Missing filter argument");
+        if(!out||!mask||!pattern)return error(NullParameter,"Missing filter argument");
         *out=0;
         auto s=validChannel(id);if(s!=Ok)return s;
+        if(legacy()){
+            if(type!=1||flow)return error(NotSupported,"Only legacy PASS_FILTER without flow-control message");
+            for(auto m:{mask,pattern}){
+                if(m->ProtocolId!=activeProtocol)return error(MsgProtocol,"Filter protocol mismatch");
+                if(m->DataSize!=3||m->TxFlags)return error(InvalidMsg,"Legacy filter requires three header bytes");
+            }
+            const auto maskHeader=headerOf(*mask),patternHeader=headerOf(*pattern);
+            const auto source=patternHeader&0xffu;
+            if(source!=0x10&&source!=0x11)return error(InvalidFilter,"Unknown synthetic legacy source");
+            if(maskHeader!=0x0000ffu&&(maskHeader!=0xffffffu||patternHeader!=(legacyResponseHeader()|source)))
+                return error(NotSupported,"Exact source or full synthetic legacy header only");
+            for(const auto& item:filters)if(item.second==source)return error(NotUnique,"Filter already installed");
+            s=command("FILTER "+sourceHex(source));
+            if(s!=Ok)return s;
+            *out=nextId();filters[*out]=source;return Ok;
+        }
+        if(!flow)return error(NullParameter,"Missing flow-control filter message");
         if(type!=3)return error(NotSupported,"Only exact FLOW_CONTROL_FILTER");
         for(auto m:{mask,pattern,flow}){
             if(m->ProtocolId!=Iso15765)return error(MsgProtocol,"Filter protocol mismatch");
@@ -199,7 +243,7 @@ extern "C" Status CDPT_CALL PassThruStopMsgFilter(U32 id,U32 filter){
     return guarded([&]()->Status{
         auto s=validChannel(id);if(s!=Ok)return s;
         auto it=filters.find(filter);if(it==filters.end())return error(InvalidFilter,"Invalid virtual filter");
-        s=command("UNFILTER "+idHex(it->second));
+        s=command("UNFILTER "+(legacy()?sourceHex(it->second):idHex(it->second)));
         if(s==Ok)filters.erase(filter);return s;
     });
 }
@@ -214,17 +258,27 @@ extern "C" Status CDPT_CALL PassThruWriteMsgs(U32 id,const Msg* messages,U32* co
         const auto deadline=Clock::now()+std::chrono::milliseconds(timeout?timeout:100);
         for(U32 i=0;i<requested;++i){
             const auto& m=messages[i];
-            if(m.ProtocolId!=Iso15765)return error(MsgProtocol,"Message protocol mismatch");
-            if(m.DataSize<5||m.DataSize>36)return error(InvalidMsg,"Expected CAN ID and 1–32 PDU bytes");
+            if(m.ProtocolId!=activeProtocol)return error(MsgProtocol,"Message protocol mismatch");
             if(!flagsOk(m.TxFlags))return error(InvalidFlags,"Unsupported transmit flags");
-            auto target=idOf(m);
-            if(target!=functional()&&target!=engineTx()&&target!=tcmTx())return error(InvalidMsg,"Unknown virtual destination");
-            if(filters.empty())return error(NoFlowControl,"No virtual flow-control filter");
+            std::string request;
+            if(legacy()){
+                if(m.DataSize<4||m.DataSize>10)return error(InvalidMsg,"Expected legacy header and 1–7 PDU bytes");
+                const auto header=headerOf(m);
+                if(header!=legacyRequestHeader())return error(InvalidMsg,"Only synthetic functional OBD header");
+                if(filters.empty())return error(InvalidFilter,"No virtual legacy source filter");
+                request="WRITE_LEGACY "+idHex(header).substr(2)+" "+pduHex(m,3);
+            }else{
+                if(m.DataSize<5||m.DataSize>36)return error(InvalidMsg,"Expected CAN ID and 1–32 PDU bytes");
+                const auto target=idOf(m);
+                if(target!=functional()&&target!=engineTx()&&target!=tcmTx())return error(InvalidMsg,"Unknown virtual destination");
+                if(filters.empty())return error(NoFlowControl,"No virtual flow-control filter");
+                request="WRITE "+idHex(target)+" "+pduHex(m);
+            }
             const auto left=remaining(deadline);
             if(!left)return error(Timeout,"Write batch deadline");
             // Only the isolated CDPT endpoint receives the request. Its
             // allowlist rejects active/unknown services; no hardware fallback.
-            s=command("WRITE "+idHex(target)+" "+pduHex(m),left);
+            s=command(request,left);
             if(s!=Ok)return s;
             ++*count;
         }
