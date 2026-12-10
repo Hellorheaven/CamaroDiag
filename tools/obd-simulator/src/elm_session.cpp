@@ -19,6 +19,17 @@ std::string render(const Bytes& p,bool spaces){
 bool ishex(const std::string& s){
     return !s.empty()&&std::all_of(s.begin(),s.end(),[](char c){return (c>='0'&&c<='9')||(c>='A'&&c<='F');});
 }
+bool matches_filter(const std::string& pattern,const std::string& id){
+    if(pattern.empty())return true;
+    if(pattern.size()!=id.size())return false;
+    for(std::size_t i=0;i<id.size();++i)if(pattern[i]!='X'&&pattern[i]!=id[i])return false;
+    return true;
+}
+bool is_filter(const std::string& s){
+    return !s.empty()&&std::all_of(s.begin(),s.end(),[](char c){
+        return (c>='0'&&c<='9')||(c>='A'&&c<='F')||c=='X';
+    });
+}
 Bytes bitmap(unsigned mode,unsigned base,const std::vector<unsigned>& ids){
     Bytes b{static_cast<std::uint8_t>(mode+0x40),static_cast<std::uint8_t>(base),0,0,0,0};
     for(auto id:ids)if(id>base&&id<=base+32){
@@ -144,7 +155,8 @@ std::string ElmSession::process(const std::string& c,const Vehicle& v){
     }
     if(c=="ATPC"){last_.clear();return "OK";}
     if(c=="ATIGN")return "ON";
-    if(c=="ATCS")return "T:00 R:00";
+    if(c=="ATCS")return legacy()?"?":"T:00 R:00";
+    if(c=="ATAR"){filter_.clear();return "OK";}
     if(c=="ATCRA"){if(legacy())return "?";filter_.clear();return "OK";}
     if(c=="ATSI")return protocol_==3||protocol_==4?"OK":"?";
     if(c=="ATFI")return protocol_==5?"OK":"?";
@@ -162,8 +174,9 @@ std::string ElmSession::process(const std::string& c,const Vehicle& v){
     if(extended()&&c.size()==12&&c.rfind("ATSH",0)==0&&ishex(c.substr(4))&&c[4]<='1'){
         header_=c.substr(4);priority_=static_cast<unsigned>(std::stoul(header_.substr(0,2),nullptr,16));return "OK";
     }
-    if(c.rfind("ATCRA",0)==0&&ishex(c.substr(5))&&
-        ((!legacy()&&!extended()&&c.size()==8&&c[5]<='7')||(extended()&&c.size()==13&&c[5]<='1'))){
+    if(c.rfind("ATCRA",0)==0&&is_filter(c.substr(5))&&
+        ((!legacy()&&!extended()&&c.size()==8&&(c[5]<='7'||c[5]=='X'))||
+         (extended()&&c.size()==13&&(c[5]<='1'||c[5]=='X')))){
         filter_=c.substr(5);return "OK";
     }
     if(c.size()==4&&(c.back()=='0'||c.back()=='1')){
@@ -199,10 +212,10 @@ std::string ElmSession::diagnostic(const std::string& c,const Vehicle& v,unsigne
     const std::string tcm_response=extended()?"18DAF111":"7E9";
     bool admitted=legacy()?(protocol_==1?header_=="616AF1":protocol_<=3?header_=="686AF1":
         header_.size()==6&&header_[0]=='C'&&header_[1]>='0'&&header_[1]<='7'&&header_.substr(2)=="33F1"):
-        (header_==functional||header_==physical)&&(filter_.empty()||filter_==responder);
+        (header_==functional||header_==physical)&&matches_filter(filter_,responder);
     std::vector<std::string> rows;
     if(admitted){auto s=engine_read(c,v);if(s!="NO DATA")rows.push_back(s);}
-    if(v.transmission&&(legacy()?admitted:(header_==functional||header_==tcm_request)&&(filter_.empty()||filter_==tcm_response))){
+    if(v.transmission&&(legacy()?admitted:(header_==functional||header_==tcm_request)&&matches_filter(filter_,tcm_response))){
         auto s=transmission_read(c,v);if(s!="NO DATA")rows.push_back(s);
     }
     std::string out;
