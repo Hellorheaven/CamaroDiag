@@ -220,8 +220,9 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
         Reject<InvalidDataException>(()=>ObdJ1979Mode09PhysicalData.Encode(
             full with { Data=blankLast },settings,500000,"SIMULATED_J2534"),
             "A historically decodable blank CALID cannot become a new selected physical report.");
+        var alphaCvn=ObdJ1979Mode09DataCli.Decode("0906","490601ABCDEF01");
         Reject<InvalidDataException>(()=>ObdJ1979Mode09PhysicalData.Encode(
-            capture with { Data=capture.Data with { ResponseHex=capture.Data.ResponseHex.ToLowerInvariant() } },
+            capture with { Data=alphaCvn with { ResponseHex=alphaCvn.ResponseHex.ToLowerInvariant() } },
             settings,500000,"SIMULATED_J2534"),
             "A noncanonical raw response cannot become a new selected physical report.");
         var unavailable=new FakeLink();
