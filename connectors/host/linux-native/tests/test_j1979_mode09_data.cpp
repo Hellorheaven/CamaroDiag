@@ -62,6 +62,30 @@ int main(){
     assert(rejected("0917",type17.substr(0,4)+"02"+type17.substr(6)));
     assert(rejected("0918",type17));
     assert(!decode_live_data("0917",type17,item));
+    struct HybridFixture {
+        std::string request,raw;
+        std::vector<std::string> values;
+    };
+    const HybridFixture hybridFixtures[]={
+        {"091A","491A01000000010000000A0000007B000003E8FFFFFFFEFFFFFFFF",{"layout_status=UNVERIFIED","cd_engine_off_recent_distance_km=0.1","cd_engine_off_lifetime_distance_km=1.0","cd_engine_running_recent_distance_km=12.3","cd_engine_running_lifetime_distance_km=100.0","ci_recent_distance_km=429496729.4","ci_lifetime_distance_km=UNAVAILABLE"}},
+        {"091B","491B010000000100000064FFFFFFFEFFFFFFFF",{"layout_status=UNVERIFIED","cd_recent_fuel_l=0.01","cd_lifetime_fuel_l=1.00","ci_recent_fuel_l=42949672.94","ci_lifetime_fuel_l=UNAVAILABLE"}},
+        {"091C","491C01000000010000000A0000007B000003E8FFFFFFFEFFFFFFFF",{"layout_status=UNVERIFIED","cd_engine_off_recent_grid_energy_kwh=0.1","cd_engine_off_lifetime_grid_energy_kwh=1.0","cd_engine_running_recent_grid_energy_kwh=12.3","cd_engine_running_lifetime_grid_energy_kwh=100.0","recent_grid_energy_into_battery_kwh=429496729.4","lifetime_grid_energy_into_battery_kwh=UNAVAILABLE"}}
+    };
+    for(const auto& fixture:hybridFixtures){
+        assert(decode_obfcm_candidate(fixture.request,fixture.raw,candidate)&&candidate==fixture.values);
+        assert(decode_data(fixture.request,fixture.raw,item));
+        const auto report=data_report(item);
+        assert(report.find("camarodiag-j1979-mode09-data-offline-v2")!=std::string::npos);
+        assert(report.find("\"candidate_projection\"")!=std::string::npos);
+        assert(report.find("raw_word_1=00000001")!=std::string::npos);
+        for(const auto& field:fixture.values)assert(report.find(field)!=std::string::npos);
+        assert(!decode_obfcm_candidate(fixture.request,fixture.raw.substr(0,fixture.raw.size()-2),candidate)&&candidate.empty());
+        assert(!decode_obfcm_candidate(fixture.request,fixture.raw+"00",candidate));
+        assert(!decode_obfcm_candidate(fixture.request,fixture.raw.substr(0,4)+"02"+fixture.raw.substr(6),candidate));
+        assert(!decode_type17_candidate(fixture.request,fixture.raw,candidate));
+        assert(!decode_live_data(fixture.request,fixture.raw,item));
+    }
+    assert(!decode_obfcm_candidate("0914","491401007B",candidate));
     for(const auto& type: {std::string("1A"),std::string("1B"),std::string("1C")}){
         const unsigned words=type=="1B"?4:6;
         const std::string req="09"+type;

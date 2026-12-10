@@ -51,6 +51,20 @@ class ObdJ1979Mode09DataTest {
             assertNull(d.decodeLive("0914",raw.replaceRange(4,6,"02")))
         }
     }
+    @Test fun hybridObfcmProjectionPreservesFieldOrderAndDecimalPrecision() {
+        val fixtures=listOf(
+            Triple("091A","491A01000000010000000A0000007B000003E8FFFFFFFEFFFFFFFF",listOf("layout_status=UNVERIFIED","cd_engine_off_recent_distance_km=0.1","cd_engine_off_lifetime_distance_km=1.0","cd_engine_running_recent_distance_km=12.3","cd_engine_running_lifetime_distance_km=100.0","ci_recent_distance_km=429496729.4","ci_lifetime_distance_km=UNAVAILABLE")),
+            Triple("091B","491B010000000100000064FFFFFFFEFFFFFFFF",listOf("layout_status=UNVERIFIED","cd_recent_fuel_l=0.01","cd_lifetime_fuel_l=1.00","ci_recent_fuel_l=42949672.94","ci_lifetime_fuel_l=UNAVAILABLE")),
+            Triple("091C","491C01000000010000000A0000007B000003E8FFFFFFFEFFFFFFFF",listOf("layout_status=UNVERIFIED","cd_engine_off_recent_grid_energy_kwh=0.1","cd_engine_off_lifetime_grid_energy_kwh=1.0","cd_engine_running_recent_grid_energy_kwh=12.3","cd_engine_running_lifetime_grid_energy_kwh=100.0","recent_grid_energy_into_battery_kwh=429496729.4","lifetime_grid_energy_into_battery_kwh=UNAVAILABLE")))
+        for ((request,raw,values) in fixtures) {
+            assertEquals(values,ObdJ1979Mode09Data.decodeObfcmCandidate(request,raw))
+            assertNull(ObdJ1979Mode09Data.decodeLive(request,raw))
+            for (bad in listOf(raw.dropLast(2),raw+"00",raw.replaceRange(4,6,"02")))
+                assertNull(ObdJ1979Mode09Data.decodeObfcmCandidate(request,bad))
+            assertNull(ObdJ1979Mode09Data.decodeType17Candidate(request,raw))
+        }
+        assertNull(ObdJ1979Mode09Data.decodeObfcmCandidate("0914","491401007B"))
+    }
     @Test fun hybridObfcmCandidateEnvelopesRemainOffline() {
         val d = ObdJ1979Mode09Data
         for ((type, words) in listOf(0x1A to 6, 0x1B to 4, 0x1C to 6)) {

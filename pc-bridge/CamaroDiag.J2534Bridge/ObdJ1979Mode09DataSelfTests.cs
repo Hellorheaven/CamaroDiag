@@ -76,6 +76,28 @@ internal static class ObdJ1979Mode09DataSelfTests
         Reject(()=>ObdJ1979Mode09DataCli.Decode("0918",type17),"Unrelated Type 17 response");
         Reject(()=>ObdJ1979Mode09DataCli.DecodeLive("0917",type17),"Provisional Type 17 not live-qualified");
         Check(!ObdJ1979Mode09PhysicalData.ImplementedRead(0x17),"Live whitelist unchanged");
+        var hybridFixtures=new (string Request,string Raw,string[] Values)[]{
+            ("091A","491A01000000010000000A0000007B000003E8FFFFFFFEFFFFFFFF",["layout_status=UNVERIFIED","cd_engine_off_recent_distance_km=0.1","cd_engine_off_lifetime_distance_km=1.0","cd_engine_running_recent_distance_km=12.3","cd_engine_running_lifetime_distance_km=100.0","ci_recent_distance_km=429496729.4","ci_lifetime_distance_km=UNAVAILABLE"]),
+            ("091B","491B010000000100000064FFFFFFFEFFFFFFFF",["layout_status=UNVERIFIED","cd_recent_fuel_l=0.01","cd_lifetime_fuel_l=1.00","ci_recent_fuel_l=42949672.94","ci_lifetime_fuel_l=UNAVAILABLE"]),
+            ("091C","491C01000000010000000A0000007B000003E8FFFFFFFEFFFFFFFF",["layout_status=UNVERIFIED","cd_engine_off_recent_grid_energy_kwh=0.1","cd_engine_off_lifetime_grid_energy_kwh=1.0","cd_engine_running_recent_grid_energy_kwh=12.3","cd_engine_running_lifetime_grid_energy_kwh=100.0","recent_grid_energy_into_battery_kwh=429496729.4","lifetime_grid_energy_into_battery_kwh=UNAVAILABLE"])
+        };
+        foreach(var fixture in hybridFixtures){
+            var projected=ObdJ1979Mode09DataCli.DecodeObfcmCandidate(fixture.Request,fixture.Raw);
+            Check(projected.SequenceEqual(fixture.Values),"Hybrid candidate order and decimal precision");
+            var record=ObdJ1979Mode09DataCli.Decode(fixture.Request,fixture.Raw);
+            using var evidence=JsonDocument.Parse(ObdJ1979Mode09DataCli.Encode(record));
+            Check(evidence.RootElement.GetProperty("schema").GetString()=="camarodiag-j1979-mode09-data-offline-v2",
+                "Hybrid projection schema");
+            Check(evidence.RootElement.GetProperty("candidate_projection").EnumerateArray().Select(x=>x.GetString())
+                .SequenceEqual(fixture.Values),"Hybrid projection serialized separately");
+            Check(evidence.RootElement.GetProperty("values").EnumerateArray().Select(x=>x.GetString())
+                .SequenceEqual(record.Values),"Hybrid raw archive unchanged");
+            foreach(var bad in new[]{fixture.Raw[..^2],fixture.Raw+"00",fixture.Raw[..4]+"02"+fixture.Raw[6..]})
+                Reject(()=>ObdJ1979Mode09DataCli.DecodeObfcmCandidate(fixture.Request,bad),"Malformed hybrid candidate");
+            Reject(()=>ObdJ1979Mode09DataCli.DecodeType17Candidate(fixture.Request,fixture.Raw),"Type 17 API unchanged");
+            Reject(()=>ObdJ1979Mode09DataCli.DecodeLive(fixture.Request,fixture.Raw),"Hybrid still offline");
+        }
+        Reject(()=>ObdJ1979Mode09DataCli.DecodeObfcmCandidate("0914","491401007B"),"Not an OBFCM record");
         foreach (var (type, words) in new (byte, int)[]{(0x1A,6),(0x1B,4),(0x1C,6)})
         {
             string req = $"09{type:X2}";
