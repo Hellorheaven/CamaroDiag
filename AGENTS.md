@@ -1,5 +1,11 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire du 10/12/2026 — TID 02/03 hors chemin critique
+
+- La qualification des TID 02 et 03 du Mode 08 ne bloque plus la clôture logicielle J1979 v2.1.1 ni les releases suivantes. Continuer tous les autres écarts J1979 et la campagne groupée exacte ; publier avec une limitation explicite si les TID restent non qualifiés. Ne pas déclarer leur implémentation complète ni supprimer leurs travaux existants.
+- Recherche transversale #124 à chaque lot, incluant sources publiques, annexe F applicable et observation d'interopérabilité sur banc isolé autorisé. Aucun second chantier de code/PR concurrent ; aucun contournement de protection, aucun essai de commande inconnue sur véhicule, aucune neutralisation antipollution. Un résultat sur simulateur n'établit pas à lui seul un contrat normatif ou une qualification OEM. Intégrer dès qualification, sans attendre la fin du train ; préserver consentement, absence de retry automatique, preuves et séparation logiciel/physique. Édition juillet 2026 toujours exclue.
+- Cette décision remplace uniquement les exigences antérieures rendant les TID 02/03 bloquants ; les autres gates, la publication par protocole, la sécurité et la PR unique restent inchangés.
+
 ## Ordre canonique et publication par chantier — décision propriétaire du 09/12/2026
 
 - #108 est la feuille de route prioritaire : SAE J1979 classique → v2.1.1 ; FlexFuel → v2.1.2 ; GMLAN → v2.1.3 ; ensuite reliquats protocolaires PR95/117 avant les évolutions secondaires. Seules les dépendances indispensables et anomalies de sécurité bloquantes peuvent interrompre cet ordre. Les travaux Android #120/#121 non bloquants sont reportés.

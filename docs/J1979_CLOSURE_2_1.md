@@ -1,5 +1,7 @@
 # SAE J1979 — clôture fonctionnelle après PR #117
 
+> **Décision propriétaire du 10/12/2026 :** les TID 02/03 sont retirés des critères bloquants de v2.1.1 et du train suivant. Le travail de qualification reste ouvert dans [#124](https://github.com/Hellorheaven/CamaroDiag/issues/124), en parallèle des recherches des lots actifs. Les exigences de sécurité et de qualification des commandes restent applicables à ces fonctions. Les sections historiques ci-dessous les décrivent mais ne bloquent plus la release si elles restent indisponibles pour l'exécution réelle. Aucun autre écart J1979 n'est dispensé de validation.
+
 Base immuable : `0916c922aa193a7f848eb0fa06de4b37946c749f`. Campagne Debug complète réussie sur son parent PR `d34aafeec247ac7d88919bddc8d6014c8f40c95c` ([48322692278](https://github.com/Hellorheaven/CamaroDiag/actions/runs/48322692278)), revue [48334384042](https://github.com/Hellorheaven/CamaroDiag/actions/runs/48334384042). Ne pas relancer ces campagnes pour ce document. Release [48336289991](https://github.com/Hellorheaven/CamaroDiag/actions/runs/48336289991) distincte.
 
 ## État vérifié dans les sources
@@ -11,7 +13,7 @@ Base immuable : `0916c922aa193a7f848eb0fa06de4b37946c749f`. Campagne Debug compl
 - [ ] Inventaire exhaustif par édition applicable des services 01–0A, sélecteurs, longueurs, unités, valeurs réservées et références SAE/GM ; juillet 2026 exclu. Établir la différence exacte entre catalogue documenté et référence, y compris 9–12 cylindres.
 - [ ] Matrice fonction × transport × plateforme (Android, Windows, Linux, CamaroDiag Connecteur) : identifier les chemins réellement raccordés, distinguer non applicable et non implémenté ; CAN 11/29, ISO 9141-2, ISO 14230 et J1850 selon profils et matériel.
 - [ ] Vérifier Mode 05 historique, Mode 06 UASID/MID/TID et variantes non-CAN, Mode 09 InfoTypes, Mode 02 et PID complexes ; corriger uniquement les écarts documentés.
-- [ ] Vérifier séparation inventaire/exécution des Modes 04/08, consentements, corrélation ECU, refus et annulation ; qualifier TID 02/03 selon le nouveau contrat ci-dessous avant activation.
+- [ ] Vérifier séparation inventaire/exécution des Modes 04/08, consentements, corrélation ECU, refus et annulation ; qualifier TID 02/03 avant activation dans #124 (non bloquant pour la release).
 - [ ] Recette logicielle positive/négative des écarts corrigés puis un checkpoint groupé ; tests matériels séparés, sans prétendre à une certification universelle.
 - [ ] Vérifier reliquats Android #120/#121 selon priorité propriétaire ; conserver C1/C2/C4/C6/C8 et #110 ouverts selon leurs critères.
 
@@ -23,8 +25,8 @@ Objectif : rendre TID 02 et 03 fonctionnels, et non simplement inventoriés. La 
 
 - TID 02 : régénération FAP. SAE J1979DA OCT2011, annexe F, p.130 : https://www.academia.edu/27708026/2011_List_of_Universal_parameters_pdf . Contrat CAN sans record A–E ; transports historiques record fixe nul ; conditions d'activation et d'arrêt propres au constructeur. Ne pas inventer de seuils, exiger un profil OEM applicable et une recette sûre en atelier.
 - TID 03 : réinitialisation de l'incitation antipollution après réparation. Identification et correspondance E003 confirmées par Au Group Electronics, manuel Rev A, tableau 4-12 p.29 : https://auelectronics.com/downloads/usermanual_simobd2can_reva.pdf#page=29 . Ce simulateur ne prouve pas le format normatif exact ni les conditions OEM. Recherche annexe F postérieure à 2011 indispensable. Contexte réglementaire : https://eur-lex.europa.eu/legal-content/en/TXT/?uri=CELEX%3A32008R0692 (annexe XVI, §8.4) ; réinitialisation après réparation uniquement, jamais suppression permanente des restrictions.
-- [ ] Définir profils applicables et preuves de préconditions, intégrer aux quatre plateformes, réutiliser inventaire/consentement/corrélation existants. Vérifier état avant/après, distinguer demande acceptée et opération achevée ; aucune répétition automatique après réponse incertaine.
-- [ ] Tests hors ligne des refus, mauvais ECU, absence de support, conditions non satisfaites, interruption ; qualification physique séparée. Ne pas activer un contrat incomplet. J1979-2 reste distinct.
+- [ ] **Report non bloquant #124** — Définir profils applicables et preuves de préconditions, intégrer aux quatre plateformes, réutiliser inventaire/consentement/corrélation existants. Vérifier état avant/après, distinguer demande acceptée et opération achevée ; aucune répétition automatique après réponse incertaine.
+- [ ] **Report non bloquant #124** — Tests hors ligne des refus, mauvais ECU, absence de support, conditions non satisfaites, interruption ; qualification physique séparée. Ne pas activer un contrat incomplet. J1979-2 reste distinct.
 
 ### Audit ciblé Windows — 09/12/2026
 `ObdJ1979Mode08Definition.cs` possède déjà RequestPayload(2), ClassifyExchange, Classify, AssessDpf, CompareDpfState et AssessInducement. Ne pas dupliquer ces moteurs. AssessDpf et AssessInducement refusent actuellement toute autorisation d'activation. DocumentaryKey(3) identifie le TID mais Key(3) ne fournit pas de contrat exécutable. Les PID DPF 78/79/7A/7B/7C/8B/98/99 et les PID incitation 94/C6/C8 sont déjà exploités en lecture selon leurs définitions. Une transition d'état observée n'est pas une preuve de réussite de la réparation.
