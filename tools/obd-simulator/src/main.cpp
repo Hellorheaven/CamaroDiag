@@ -19,6 +19,7 @@
 #include <QStringList>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 #include <memory>
@@ -33,6 +34,9 @@ class Simulator final:public QWidget{
     QLabel* status_;
     QPlainTextEdit* log_;
     QComboBox* profile_;
+    QComboBox* endpoint_;
+    QHostAddress boundAddress_;
+    int boundPrefix_=0;
     QSpinBox *rpm_,*temp_,*speed_;
     QCheckBox *dtc_,*tcm_;
     QElapsedTimer clock_;
@@ -41,6 +45,40 @@ class Simulator final:public QWidget{
     static constexpr qint64 maxLogBytes=64*1024*1024;
     quint64 sequence_=0;
     QString tr2(const char* fr,const char* en)const{return QString::fromUtf8(french_?fr:en);}
+    static bool privateIpv4(const QHostAddress& a){
+        if(a.protocol()!=QAbstractSocket::IPv4Protocol)return false;
+        const auto ip=a.toIPv4Address();
+        return (ip&0xff000000u)==0x0a000000u||(ip&0xfff00000u)==0xac100000u||
+            (ip&0xffff0000u)==0xc0a80000u;
+    }
+    void refreshEndpoints(){
+        endpoint_->clear();
+        endpoint_->addItem(tr2("Local uniquement (127.0.0.1)","Local only (127.0.0.1)"),QString("127.0.0.1/8"));
+        for(const auto& iface:QNetworkInterface::allInterfaces()){
+            if(!iface.flags().testFlag(QNetworkInterface::IsUp)||
+                iface.flags().testFlag(QNetworkInterface::IsLoopBack))continue;
+            for(const auto& entry:iface.addressEntries()){
+                const auto a=entry.ip();const auto prefix=entry.prefixLength();
+                if(!privateIpv4(a)||prefix<1||prefix>32)continue;
+                const auto cidr=a.toString()+"/"+QString::number(prefix);
+                if(endpoint_->findData(cidr)<0)endpoint_->addItem(iface.humanReadableName()+" — "+cidr,cidr);
+            }
+        }
+    }
+    bool endpointStillPresent()const{
+        if(boundAddress_==QHostAddress(QHostAddress::LocalHost))return true;
+        for(const auto& iface:QNetworkInterface::allInterfaces()){
+            if(!iface.flags().testFlag(QNetworkInterface::IsUp))continue;
+            for(const auto& entry:iface.addressEntries())
+                if(entry.ip()==boundAddress_&&entry.prefixLength()==boundPrefix_)return true;
+        }
+        return false;
+    }
+    bool admits(const QHostAddress& peer)const{
+        if(!endpointStillPresent())return false;
+        if(boundAddress_==QHostAddress(QHostAddress::LocalHost))return peer.isLoopback();
+        return privateIpv4(peer)&&peer.isInSubnet(boundAddress_,boundPrefix_);
+    }
     void event(const QString& direction,const QByteArray& data){
         const auto time=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
         QJsonObject row{{"utc",time},{"direction",direction},{"data_hex",QString::fromLatin1(data.toHex().toUpper())},
@@ -69,21 +107,21 @@ class Simulator final:public QWidget{
     }
     void stop(){
         server_.close();closeClient();file_.close();start_->setEnabled(true);stop_->setEnabled(false);
-        profile_->setEnabled(true);export_->setEnabled(true);
+        profile_->setEnabled(true);endpoint_->setEnabled(true);export_->setEnabled(true);
     }
     void start(){
         if(!file_.isOpen()){
             status_->setText(tr2("Choisir un fichier JSONL avant de démarrer.","Choose a JSONL file before starting."));
             return;
         }
-        if(!server_.listen(QHostAddress::AnyIPv4,35000)){
-            status_->setText(server_.errorString());return;
+        const auto choice=endpoint_->currentData().toString().split('/');
+        if(choice.size()!=2){status_->setText(tr2("Adresse invalide","Invalid address"));return;}
+        boundAddress_=QHostAddress(choice[0]);boundPrefix_=choice[1].toInt();
+        if(!endpointStillPresent()||!server_.listen(boundAddress_,35000)){
+            status_->setText(tr2("Liaison indisponible : ","Link unavailable: ")+server_.errorString());return;
         }
-        QStringList addresses;
-        for(const auto& a:QNetworkInterface::allAddresses())
-            if(a.protocol()==QAbstractSocket::IPv4Protocol&&!a.isLoopback())addresses<<a.toString();
-        status_->setText(tr2("Écoute Wi-Fi port 35000 — IP : ","Wi-Fi listening on port 35000 — IP: ")+addresses.join(", "));
-        start_->setEnabled(false);stop_->setEnabled(true);profile_->setEnabled(false);export_->setEnabled(false);
+        status_->setText(tr2("Banc TCP port 35000 — IP : ","TCP bench port 35000 — IP: ")+boundAddress_.toString());
+        start_->setEnabled(false);stop_->setEnabled(true);profile_->setEnabled(false);endpoint_->setEnabled(false);export_->setEnabled(false);
         clock_.start();
         fixtureEvent("FIXTURE_INITIAL");
         if(server_.isListening())event("EVENT","LISTENING_SIMULATION_ONLY");
@@ -91,7 +129,7 @@ class Simulator final:public QWidget{
     void accept(){
         while(server_.hasPendingConnections()){
             auto* s=server_.nextPendingConnection();
-            if(client_){s->abort();s->deleteLater();continue;}
+            if(client_||!admits(s->peerAddress())){s->abort();s->deleteLater();continue;}
             client_=s;session_=std::make_unique<cd::sim::ElmSession>();
             pending_.clear();discard_=false;
             s->setReadBufferSize(8192);
@@ -103,6 +141,7 @@ class Simulator final:public QWidget{
             if(client_!=s)return;
             connect(s,&QTcpSocket::readyRead,this,[this,s]{
                 if(client_!=s)return;
+                if(!admits(s->peerAddress())){stop();status_->setText(tr2("Liaison perdue","Link lost"));return;}
                 const auto data=s->readAll();
                 event("RX_TCP",data);
                 if(client_!=s)return;
@@ -142,6 +181,13 @@ public:
         temp_=new QSpinBox;temp_->setRange(-40,215);temp_->setValue(90);
         speed_=new QSpinBox;speed_->setRange(0,255);
         form->addRow(tr2("Profil","Profile"),profile_);
+        endpoint_=new QComboBox;
+        refreshEndpoints();
+        auto* refresh=new QPushButton(tr2("Actualiser les adresses","Refresh addresses"));
+        auto* networkRow=new QHBoxLayout;
+        networkRow->addWidget(endpoint_);networkRow->addWidget(refresh);
+        form->addRow(tr2("Liaison TCP privée","Private TCP link"),networkRow);
+        connect(refresh,&QPushButton::clicked,this,[this]{if(!server_.isListening())refreshEndpoints();});
         form->addRow(tr2("Régime (tr/min)","Engine speed (rpm)"),rpm_);
         form->addRow(tr2("Température (°C)","Temperature (°C)"),temp_);
         form->addRow(tr2("Vitesse (km/h)","Speed (km/h)"),speed_);
@@ -170,6 +216,13 @@ public:
         connect(start_,&QPushButton::clicked,this,[this]{start();});
         connect(stop_,&QPushButton::clicked,this,[this]{stop();status_->setText(tr2("Arrêté","Stopped"));});
         connect(&server_,&QTcpServer::newConnection,this,[this]{accept();});
+        auto* watchdog=new QTimer(this);
+        connect(watchdog,&QTimer::timeout,this,[this]{
+            if(server_.isListening()&&!endpointStillPresent()){
+                event("EVENT","LINK_LOST");stop();status_->setText(tr2("Liaison perdue","Link lost"));
+            }
+        });
+        watchdog->start(500);
     }
     ~Simulator() override{stop();}
 };
