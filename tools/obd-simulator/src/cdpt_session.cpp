@@ -41,6 +41,7 @@ std::string CdptSession::process(const std::vector<std::string>& t,const Vehicle
     if(!protocol_)return "ERR_CHANNEL_NOT_OPEN";
     if(c=="DISCONNECT"&&t.size()==1){reset_channel();return "OK";}
     if(c=="CLEAR"&&t.size()==1){queue_.clear();return "OK";}
+    if(c=="CLEAR_FILTERS"&&t.size()==1){filters_.clear();return "OK";}
     if(c=="FILTER"&&t.size()==2){
         if(t[1]!=ecm()&&t[1]!=tcm())return "ERR_INVALID_FILTER";
         filters_.insert(t[1]);return "OK";
