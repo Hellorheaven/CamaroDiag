@@ -1212,7 +1212,7 @@ for protocol in 1 2 3 4 5; do
             grep -q '"consistent":true' "$report.proof"
             case "$kind" in
                 complete|journal) grep -q '"all_frames_stable":true' "$report.proof" ;;
-                changed|timeout) grep -q '"execution_completed":true' "$report.proof"; grep -q '"all_frames_stable":false' "$report.proof" ;;
+                changed|timeout) grep -q '"execution_completed":false' "$report"; grep -q '"execution_completed":false' "$report.proof"; grep -q '"all_frames_stable":false' "$report.proof" ;;
                 wrong-vin) grep -q '"execution_completed":false' "$report.proof" ;;
             esac
             catalogue_inventory_reject export-legacy-freeze-report "$@" --output "$report"
