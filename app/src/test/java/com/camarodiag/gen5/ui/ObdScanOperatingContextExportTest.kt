@@ -480,6 +480,30 @@ class ObdScanOperatingContextExportTest {
         assertTrue(root.isNull("canMode06"))
     }
 
+    @Test fun exportDistinguishesFinalMonitorDeadlineFromIndividualCompleteRead() {
+        val record = com.camarodiag.gen5.data.obd.ObdCanMonitorRecords.Result(1,1,0x24,100,0,200)
+        val can = com.camarodiag.gen5.data.obd.ObdCanMode06Report(
+            setOf(1),mapOf("7E8" to setOf(1)),true,emptyList(),
+            listOf(com.camarodiag.gen5.data.obd.ObdCanMode06Read(1,"460101240064000000C8",
+                setOf("7E8"),mapOf("7E8" to listOf(record)),emptyList(),emptySet(),true)),
+            "PARTIAL",campaignDeadlineExpired=true)
+        val legacy = com.camarodiag.gen5.data.obd.ObdLegacyMode06Report(
+            setOf(1),true,emptyList(),listOf(
+                com.camarodiag.gen5.data.obd.ObdLegacyMode06Read(1,"46018400100020",
+                    listOf(listOf(0x46,1,0x84,0,16,0,32)),true)),
+            "PARTIAL",campaignDeadlineExpired=true)
+        val original=report(emptyList(),emptyMap())
+        for ((key,scan) in listOf(
+            "canMode06" to original.copy(canMode06=can),
+            "legacyMode06" to original.copy(legacyMode06=legacy))) {
+            val mode=JSONObject(ObdScanJsonExport.encode(scan,42)).getJSONObject(key)
+            assertTrue(mode.getBoolean("campaignDeadlineExpired"))
+            assertTrue(mode.getBoolean("supportComplete"))
+            assertFalse(mode.getBoolean("complete"))
+            assertTrue(mode.getJSONArray("reads").getJSONObject(0).getBoolean("complete"))
+        }
+    }
+
     @Test fun exportRetainsMode08RetryHistoryWithoutActuationEvidence() {
         val raw = "7E8 06 48 00 C0 00 00 00"
         val bytes = listOf(0x48,0,0xC0,0,0,0)
