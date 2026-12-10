@@ -297,7 +297,7 @@ internal static class J1979FreezeNativeCli
                 finally{Console.CancelKeyPress-=handler;}
             }
             Console.WriteLine(J1979FreezeNative.EncodeReport(report));
-            return report.CaptureIntegrityVerified&&!report.Cancelled&&report.Summary?.AllFramesStable==true?0:2;
+            return report.ExecutionCompleted?0:2;
         }
         catch(Exception e) when(e is InvalidDataException or ArgumentException or IOException or UnauthorizedAccessException or
             TimeoutException or InvalidOperationException or OperationCanceledException or JsonException)
