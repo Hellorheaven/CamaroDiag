@@ -332,6 +332,7 @@ internal static class ObdJ1979Mode06Physical
                     var all=await CampaignAsync(link,linkOptions.Settings,budget,cancellation.Token);
                     var report=EncodeCampaign(all,linkOptions.Settings,linkOptions.Baud,
                         adapters[linkOptions.AdapterIndex].DisplayName);
+                    driver.RequireLocalClose();
                     _=ObdJ1979Mode06PhysicalReview.ReviewCampaign(report);
                     cancellation.Token.ThrowIfCancellationRequested();
                     ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,report,MaximumCampaignBytes);
@@ -345,7 +346,9 @@ internal static class ObdJ1979Mode06Physical
                 var bytes=Encode(snapshot,linkOptions.Settings,linkOptions.Baud,
                     adapters[linkOptions.AdapterIndex].DisplayName);
                 cancellation.Token.ThrowIfCancellationRequested();
+                driver.RequireLocalClose();
                 _=ObdJ1979Mode06PhysicalReview.Review(bytes);
+                cancellation.Token.ThrowIfCancellationRequested();
                 ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,bytes,MaximumReportBytes);
                 Console.WriteLine(options.Mid==0
                     ? "Supported Mode 06 MIDs: "+string.Join(", ",snapshot.SupportedMids.Select(x=>x.ToString("X2",CultureInfo.InvariantCulture)))
