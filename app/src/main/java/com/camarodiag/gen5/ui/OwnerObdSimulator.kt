@@ -345,7 +345,7 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
  * counted separately. No inferred RID equivalence, no replay. */
 internal data class OwnerSimCommandSummary(val commands:Int=0,val repeats:Int=0,
     val inventory:Int=0,val tid01:Int=0,val tid02:Int=0,val tid03:Int=0,val other08:Int=0,
-    val unhandledResponses:Int=0){
+    val unhandledResponses:Int=0,val droppedRequests:Int=0,val injectedDisconnects:Int=0){
     fun observe(raw:String):OwnerSimCommandSummary{
         val command=raw.filterNot{it==' '||it=='\t'}.uppercase(Locale.ROOT)
         val next=copy(commands=commands+1)
@@ -365,7 +365,12 @@ internal data class OwnerSimCommandSummary(val commands:Int=0,val repeats:Int=0,
         val last=text.split('\r','\n').map{it.trim()}.filter{it.isNotEmpty()&&it!=">"}.lastOrNull()
         return if(last in setOf("NO DATA","?","BUS ERROR","UNABLE TO CONNECT","STOPPED"))copy(unhandledResponses=unhandledResponses+1) else this
     }
-    fun evidence()="COMMANDS=$commands;REPEATS=$repeats;TID00_PREFIX=$inventory;TID01_PREFIX=$tid01;TID02_PREFIX=$tid02;TID03_PREFIX=$tid03;OTHER08_PREFIX=$other08;UNHANDLED_REPLY_INTENTS=$unhandledResponses"
+    fun linkFault(fault:OwnerSimLinkFault)=when(fault){
+        OwnerSimLinkFault.SILENT->copy(droppedRequests=droppedRequests+1)
+        OwnerSimLinkFault.DISCONNECT->copy(injectedDisconnects=injectedDisconnects+1)
+        OwnerSimLinkFault.NONE->this
+    }
+    fun evidence()="COMMANDS=$commands;REPEATS=$repeats;TID00_PREFIX=$inventory;TID01_PREFIX=$tid01;TID02_PREFIX=$tid02;TID03_PREFIX=$tid03;OTHER08_PREFIX=$other08;UNHANDLED_REPLY_INTENTS=$unhandledResponses;DROPPED_REQUESTS=$droppedRequests;INJECTED_DISCONNECTS=$injectedDisconnects"
 }
 
 /** Explicit local transport only. No service exported, no account information in capture.
@@ -558,10 +563,12 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                     when(p.linkFault){
                         OwnerSimLinkFault.SILENT->{
                             if(!capture(token,allowed,"RX_DROPPED",byteArrayOf()))return
+                            mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.linkFault(p.linkFault))
                             ReplyPlan(null,0)
                         }
                         OwnerSimLinkFault.DISCONNECT->{
                             if(!capture(token,allowed,"CLIENT_DISCONNECT_INJECTED",byteArrayOf()))return
+                            mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.linkFault(p.linkFault))
                             ReplyPlan(null,0,true)
                         }
                         OwnerSimLinkFault.NONE->{
