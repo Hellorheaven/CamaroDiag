@@ -1746,4 +1746,6 @@
     <string name="owner_simulator_link_silent">Silence — no bytes returned</string>
     <string name="owner_simulator_link_disconnect">Disconnect on request</string>
     <string name="owner_simulator_link_note">Delay applies to each reply. Silence and disconnect discard complete requests before dispatch; the listener stays active. Stop or revoke access to cancel pending work.</string>
+    <string name="owner_simulator_dropped">Requests intentionally dropped: %1$d</string>
+    <string name="owner_simulator_injected_disconnects">Injected client disconnects: %1$d</string>
 </resources>
