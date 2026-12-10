@@ -196,6 +196,7 @@ int read_elm(const Options& o,cd::evidenceio::ReservedOutput& output,
     };
     auto active=[&]{return session.current();};
     std::string report;
+    std::size_t observed_info_types=0,refused_info_types=0,unimplemented_info_types=0;
     if(o.pidMode){
         const auto inventory=cd::j1979::pid::discover(exchange,active,now_ms,o.budget,o.pidMode,o.freezeFrame);
         report=cd::j1979::pid::encode(inventory,{o.tx,o.rx,o.profile<=7?500000u:250000u,
@@ -212,6 +213,11 @@ int read_elm(const Options& o,cd::evidenceio::ReservedOutput& output,
     }else if(o.campaignData){
         const auto capture=discover_and_read_all_data(exchange,active,now_ms,o.budget);
         report=elm_data_campaign_report(capture,o.tx,o.rx,o.profile);
+        observed_info_types=std::count_if(capture.observations.begin(),capture.observations.end(),
+            [](const auto& row){return !row.values.empty();});
+        refused_info_types=capture.observations.size()-observed_info_types;
+        unimplemented_info_types=std::count_if(capture.availability.supported.begin(),capture.availability.supported.end(),
+            [](auto type){return type%32!=0&&!implemented_read_type(type);});
     }else if(o.readData){
         const auto capture=discover_and_read_data(exchange,active,now_ms,o.budget,o.infoType);
         report=elm_data_report(capture,o.tx,o.rx,o.profile);
@@ -231,6 +237,9 @@ int read_elm(const Options& o,cd::evidenceio::ReservedOutput& output,
     if(!output.persist(bytes(report))||!trace.preserved(bytes(transcript))||
        !output.preserved(bytes(report))||!trace.finish()||!output.finish()||cancelled)
         throw std::runtime_error("ELM evidence publication could not be verified");
+    if(o.campaignData)std::cout<<"Implemented Mode 09 InfoTypes observed: "<<observed_info_types
+        <<"; refused: "<<refused_info_types
+        <<"; advertised without implemented decoder: "<<unimplemented_info_types<<".\n";
     std::cout<<"Read-only ELM CAN report and raw transcript saved. No vehicle identity or physical qualification.\n";
     return 0;
 }
@@ -362,8 +371,11 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             if(!publish(report))return 2;
             const auto observed=std::count_if(data.observations.begin(),data.observations.end(),
                 [](const auto& row){return !row.values.empty();});
+            const auto unknown=std::count_if(data.availability.supported.begin(),data.availability.supported.end(),
+                [](auto type){return type%32!=0&&!implemented_read_type(type);});
             std::cout<<"Implemented Mode 09 InfoTypes observed: "<<observed
-                <<"; refused: "<<data.observations.size()-observed<<". Unknown types remain explicitly listed.\n";
+                <<"; refused: "<<data.observations.size()-observed
+                <<"; advertised without implemented decoder: "<<unknown<<".\n";
             return 0;
         }
         if(o.readData){
