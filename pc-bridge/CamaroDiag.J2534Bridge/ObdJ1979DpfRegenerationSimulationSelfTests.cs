@@ -73,7 +73,8 @@ internal static class ObdJ1979DpfRegenerationSimulationSelfTests
         Check(Audit(historyAfter)=="CONSISTENT_WITHIN_BLOCK","SCR history remains consistent");
         Check(Audit(historyAfter,null)=="CONTEXT_UNVERIFIED","missing distance");
         Check(Audit(historyAfter,2,false)=="CONTEXT_UNVERIFIED","unverified scope");
-        Check(Audit(historyAfter,9900)=="ROTATION_UNVERIFIED","history rotation");
+        Check(Audit(historyAfter,9900)=="DISTANCE_COUNTER_MISMATCH","contradictory one-block rotation");
+        Check(Audit(historyAfter,39900)=="ROTATION_UNVERIFIED","rotation beyond retained history");
         Check(Audit(historyAfter[..^1])=="INVALID_HISTORY_RECORD","truncated SCR history");
         foreach(var (index,value,expected) in new (int,byte,string)[]{
             (8,101,"DISTANCE_COUNTER_MISMATCH"),(6,9,"ACTIVE_COUNTER_MISMATCH"),
