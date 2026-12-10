@@ -4,6 +4,7 @@
 #include <iomanip>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 namespace cd::sim {
 namespace {
 using Bytes=std::vector<std::uint8_t>;
@@ -27,9 +28,13 @@ Bytes bitmap(unsigned mode,unsigned base,const std::vector<unsigned>& ids){
 }
 std::uint8_t u8(int n){return static_cast<std::uint8_t>(std::clamp(n,0,255));}
 }
+ElmSession::ElmSession(unsigned fixed_protocol):fixed_protocol_(fixed_protocol){
+    if(fixed_protocol_>9)throw std::invalid_argument("unsupported synthetic ELM protocol");
+    defaults();
+}
 void ElmSession::defaults(){
     echo_=true;spaces_=true;headers_=false;linefeeds_=false;automatic_=true;
-    select_protocol(6,true);last_.clear();
+    select_protocol(initial_protocol(),true);last_.clear();
 }
 void ElmSession::select_protocol(unsigned number,bool automatic){
     protocol_=number;automatic_=automatic;priority_=0x18;
@@ -110,10 +115,12 @@ std::string ElmSession::process(const std::string& c,const Vehicle& v){
             std::string("ISO 15765-4 (CAN ")+(extended()?"29":"11")+"/"+(protocol_<=7?"500":"250")+")");
     }
     if(c=="ATDPN")return std::string(automatic_?"A":"")+std::to_string(protocol_);
-    if(c=="ATSP0"||c=="ATTP0"){select_protocol(6,true);return "OK";}
+    if(c=="ATSP0"||c=="ATTP0"){select_protocol(initial_protocol(),true);return "OK";}
     if((c.rfind("ATSP",0)==0||c.rfind("ATTP",0)==0)&&
         (c.size()==5||(c.size()==6&&c[4]=='A'))&&c.back()>='1'&&c.back()<='9'){
-        select_protocol(static_cast<unsigned>(c.back()-'0'),c.size()==6);return "OK";
+        const auto n=static_cast<unsigned>(c.back()-'0');
+        if(!accepts(n))return "?";
+        select_protocol(n,c.size()==6);return "OK";
     }
     if(c=="ATPC"){last_.clear();return "OK";}
     if(c=="ATIGN")return "ON";
