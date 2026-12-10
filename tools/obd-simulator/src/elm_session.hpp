@@ -18,7 +18,8 @@ class ElmSession {
 public:
     // 0 = automatic selection, 1–9 = fixed synthetic ELM protocol.
     using CanRecord=std::function<void(const std::string&,const std::vector<std::uint8_t>&)>;
-    explicit ElmSession(unsigned fixed_protocol=0,bool stn=false,CanRecord record={});
+    using LegacyRecord=std::function<void(const std::vector<std::uint8_t>&)>;
+    explicit ElmSession(unsigned fixed_protocol=0,bool stn=false,CanRecord record={},LegacyRecord legacy_record={});
     // Complete ASCII command without CR/LF. No hardware transport exists.
     std::string exchange(const std::string& raw,const Vehicle& vehicle);
 private:
@@ -26,6 +27,7 @@ private:
     const unsigned fixed_protocol_;
     const bool stn_;
     const CanRecord can_record_;
+    const LegacyRecord legacy_record_;
     std::string stn_command(const std::string& command);
     unsigned initial_protocol()const{return fixed_protocol_?fixed_protocol_:6;}
     bool accepts(unsigned n)const{return n>=1&&n<=9&&(!fixed_protocol_||n==fixed_protocol_);}
