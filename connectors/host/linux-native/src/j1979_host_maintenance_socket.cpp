@@ -34,9 +34,11 @@ class Socket final:public Campaign::Owner,public Campaign::Link{
         return authorized_&&!retired_&&(!cancel_||!*cancel_)&&index_&&
             if_nametoindex(interface_.c_str())==index_&&now()!=0;
     }
-    int wait(short events,std::uint64_t deadline){
+    int wait(short events,std::uint64_t start,unsigned timeout){
+        const auto deadline=start+timeout;
         while(active()){
-            const auto t=now();if(!t||t>=deadline)return 0;
+            const auto t=now();if(!t||t<start)return -1;
+            if(!within_exchange(start,t,timeout))return 0;
             pollfd p{fd_,events,0};
             const auto n=poll(&p,1,static_cast<int>(std::min<std::uint64_t>(deadline-t,50)));
             if(n<0&&errno==EINTR)continue;
@@ -50,11 +52,10 @@ class Socket final:public Campaign::Owner,public Campaign::Link{
         const auto start=now();
         if(!active()||!start||!timeout||timeout>Campaign::Sequence::MaxExchangeMs||
             !(command?scope_.mutation(request,n):scope_.read(request,n)))return;
-        const auto deadline=start+timeout;
         auto finish=[&](State state,size_t size=0){
             const auto end=now();
             result.elapsedMs=end>=start?static_cast<uint32_t>(std::min<std::uint64_t>(end-start,UINT32_MAX)):UINT32_MAX;
-            if(!active()||!end||(end>=deadline&&state!=State::Timeout)){result.state=State::Fault;result.responseSize=0;}
+            if(!active()||!valid_exchange_end(start,end,timeout,state==State::Timeout)){result.state=State::Fault;result.responseSize=0;}
             else{result.state=state;result.responseSize=size;}
             if(result.state==State::Fault)retired_=true;
         };
@@ -64,21 +65,24 @@ class Socket final:public Campaign::Owner,public Campaign::Link{
             const auto got=recv(fd_,buffer.data(),buffer.size(),MSG_DONTWAIT);
             if(got<0&&(errno==EAGAIN||errno==EWOULDBLOCK)){drained=true;break;}
             if(got<0&&errno==EINTR)continue;
-            if(got<0||!active()||now()>=deadline)break;
+            if(got<0||!active()||!within_exchange(start,now(),timeout))break;
         }
-        if(!drained||wait(POLLOUT,deadline)!=1){finish(State::Fault);return;}
+        if(!drained||wait(POLLOUT,start,timeout)!=1||!active()||
+            !within_exchange(start,now(),timeout)){finish(State::Fault);return;}
         if(command){
-            if(sent_||!journal_.consumeIntent(scope_)||!active()||now()>=deadline){finish(State::Fault);return;}
+            if(sent_||!journal_.consumeIntent(scope_)||!active()||
+                !within_exchange(start,now(),timeout)){finish(State::Fault);return;}
             sent_=true;
         }
         // This is the only send site; it receives either the immutable
         // maintenance recipe read or its exact one-shot operation.
-        if(send(fd_,request,n,MSG_DONTWAIT)!=static_cast<ssize_t>(n)){
+        if(!active()||!within_exchange(start,now(),timeout)||
+            send(fd_,request,n,MSG_DONTWAIT)!=static_cast<ssize_t>(n)){
             finish(State::Fault);return;
         }
         unsigned pending=0;
         while(active()){
-            const int status=wait(POLLIN,deadline);
+            const int status=wait(POLLIN,start,timeout);
             if(status<=0){
                 finish(status==0&&!pending&&!command?State::Timeout:State::Fault);return;
             }
