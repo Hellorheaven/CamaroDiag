@@ -193,5 +193,23 @@ int main() {
         }catch(const std::runtime_error&){rejected=true;}
         assert(rejected&&requests==last);
     }
+    // Final response arrived within the exchange limit, but result
+    // assembly consumed the last part of the full campaign budget.
+    // The final sample must also reject a regressing clock.
+    for(unsigned operation=0;operation<3;++operation)for(bool regressed:{false,true}){
+        requests=0;now=10000;current=true;rejected=false;
+        unsigned reads=0;
+        const unsigned last=operation==0?2:operation==1?3:4;
+        auto final_clock=[&]()->std::uint64_t{
+            if(++reads==2*last+2)return regressed?9999u:20000u;
+            return now;
+        };
+        try{
+            if(operation==0)(void)cd::j1979::mode06::discover_physical(exchange,[&]{return current;},final_clock,10000);
+            else if(operation==1)(void)discover_and_read(exchange,[&]{return current;},final_clock,10000,0x21);
+            else (void)cd::j1979::mode06::discover_and_read_all(all,[&]{return current;},final_clock,10000);
+        }catch(const std::runtime_error&){rejected=true;}
+        assert(rejected&&requests==last&&reads==2*last+2);
+    }
     return 0;
 }
