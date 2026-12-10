@@ -65,7 +65,7 @@ internal class OwnerSlcanSimulator(private val diesel:Boolean,private val bus:Ow
         fun cmd(s:String)=cdpt.exchange(s,p).removeSuffix("\r>")
         val ecm=if(f.extended)"18DAF110" else "000007E8"
         val tcm=if(f.extended)"18DAF111" else "000007E9"
-        for(command in listOf("OPEN","CONNECT 6 "+(if(f.extended)29 else 11)+" "+rate,"FILTER "+ecm,"FILTER "+tcm"))
+        for(command in listOf("OPEN","CONNECT 6 "+(if(f.extended)29 else 11)+" "+rate,"FILTER "+ecm,"FILTER "+tcm))
             if(cmd(command)!="OK")return bell
         if(cmd("WRITE "+f.id+" "+pdu)!="OK")return bell
         val response=StringBuilder(ack(f.extended))
