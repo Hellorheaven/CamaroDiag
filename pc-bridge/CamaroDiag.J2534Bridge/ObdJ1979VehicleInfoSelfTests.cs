@@ -30,6 +30,21 @@ internal static class ObdJ1979VehicleInfoSelfTests
             Reject<InvalidDataException>(()=>ObdJ1979ExtendedVehicleInfo.Can(type,[..pdu,0]),"Extra bytes");
             Reject<InvalidDataException>(()=>ObdJ1979ExtendedVehicleInfo.Can(type,[0x49,type,2,..body]),"Incorrect count");
         }
+        foreach(byte type in new byte[]{0x0d,0x0f}){
+            string request=$"09{type:X2}",prefix=$"49{type:X2}01";
+            foreach(string blank in new[]{string.Concat(Enumerable.Repeat("20",17)),
+                new string('0',32)+"20"}){
+                string raw=prefix+blank;
+                Check(ObdJ1979ExtendedVehicleInfo.TryRaw(request,raw,"RAW") is not null,
+                    "historical space-only identifier remains replayable");
+                Check(ObdJ1979ExtendedVehicleInfo.TrySelectedRaw(request,raw,"RAW") is null,
+                    "blank current identification must not be published");
+                Reject<InvalidDataException>(()=>ObdJ1979Mode09DataCli.DecodeLive(request,raw),
+                    "blank live identifier");
+            }
+            Check(ObdJ1979ExtendedVehicleInfo.TrySelectedRaw(request,prefix+new string('0',32)+"41","RAW")
+                ?.Values.Single()=="A","nonempty padded identifier remains valid");
+        }
         var folder = Directory.CreateTempSubdirectory("j1979-mode09-offline-");
         try
         {
