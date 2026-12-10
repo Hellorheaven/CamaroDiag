@@ -881,7 +881,9 @@ for variant in success changed-trigger wrong-final; do
             ;;
         changed-trigger)
             grep -q '"trigger_stable":false' "$tmp/catalogue-$variant-cf.json"
-            grep -q '"projection_status":"TRIGGER_NOT_STABLE"' "$tmp/catalogue-$variant-cf.json"
+            grep -q '"source_completed":false' "$tmp/catalogue-$variant-cf.json"
+            grep -q '"final_identity_verified":false' "$tmp/catalogue-$variant-cf.json"
+            grep -q '"projection_status":"IDENTITY_NOT_RECHECKED"' "$tmp/catalogue-$variant-cf.json"
             ;;
         wrong-final)
             grep -q '"final_identity_verified":false' "$tmp/catalogue-$variant-cf.json"
