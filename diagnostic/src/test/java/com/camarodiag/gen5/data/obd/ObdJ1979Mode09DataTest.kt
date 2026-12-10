@@ -23,6 +23,22 @@ class ObdJ1979Mode09DataTest {
         assertNull(d.decodeLive("0917",raw))
         assertFalse(0x17 in d.canDataTypes)
     }
+    @Test fun hybridObfcmCandidateEnvelopesRemainOffline() {
+        val d = ObdJ1979Mode09Data
+        for ((type, words) in listOf(0x1A to 6, 0x1B to 4, 0x1C to 6)) {
+            val request = hex(9, type)
+            val payload = hex(0x49, type, 1) + "01020304".repeat(words - 1) + "FFFFFFFF"
+            val record = requireNotNull(d.decode(request, payload))
+            assertEquals(words + 1, record.values.size)
+            assertEquals("layout_status=UNVERIFIED", record.values.first())
+            assertEquals("raw_word_$words=FFFFFFFF", record.values.last())
+            for (bad in listOf(payload.dropLast(2), payload + "00",
+                payload.replaceRange(4, 6, "02"))) assertNull(d.decode(request, bad))
+            assertNull(d.decode(hex(9, 0x17), payload))
+            assertNull(d.decodeLive(request, payload))
+            assertFalse(type in d.canDataTypes)
+        }
+    }
     @Test fun decodesCompleteVinCalidCvnAndEcuName() {
         val vin = response(2, "1G1FA1RXXR0123456".encodeToByteArray())
         assertEquals(listOf("1G1FA1RXXR0123456"),

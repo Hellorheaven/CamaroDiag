@@ -118,6 +118,15 @@ object ObdJ1979Mode09Data {
                     "raw_word_${index+1}=${canonical(response.subList(3+4*index,7+4*index))}"
                 }
             }
+            // Au Group Rev B (2023), table 4-13: 24/16/24 data bytes.
+            // Count=01 is a candidate envelope, not a normative assertion.
+            0x1A, 0x1B, 0x1C -> {
+                val words = if (type == 0x1B) 4 else 6
+                if (count != 1 || response.size != 3 + 4 * words) return null
+                listOf("layout_status=UNVERIFIED") + (0 until words).map { index ->
+                    "raw_word_${index+1}=${canonical(response.subList(3+4*index,7+4*index))}"
+                }
+            }
             10 -> {
                 if (count != 1 || response.size != 23 || response[7] != 45)
                     return null

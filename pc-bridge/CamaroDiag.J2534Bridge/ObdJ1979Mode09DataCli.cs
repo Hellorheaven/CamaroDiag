@@ -54,7 +54,7 @@ internal static class ObdJ1979Mode09DataCli
             throw new InvalidDataException("Mode 09 raw evidence must be hexadecimal.", ex);
         }
         if (request[0] != 0x09 ||
-            (!ObdJ1979Mode09PhysicalData.ImplementedRead(request[1]) && request[1]!=0x17) ||
+            (!ObdJ1979Mode09PhysicalData.ImplementedRead(request[1]) && request[1] is not (0x17 or 0x1A or 0x1B or 0x1C)) ||
             response[0] != 0x49 || response[1] != request[1])
             throw new InvalidDataException("Unrelated Mode 09 service or InfoType.");
 
@@ -66,6 +66,7 @@ internal static class ObdJ1979Mode09DataCli
             0x0A => [ObdJ1979VehicleInfo.DecodeEcuName(response)],
             0x08 or 0x0B or 0x0D or 0x0F or 0x10 or 0x11 or 0x12 => ExtendedValues(request[1], response),
             0x17 => ProvisionalType17(response),
+            0x1A or 0x1B or 0x1C => ProvisionalHybridObfcm(request[1], response),
             _ => throw new InvalidDataException("Unsupported Mode 09 InfoType.")
         };
         if (values.Length is < 1 or > 255)
@@ -80,6 +81,17 @@ internal static class ObdJ1979Mode09DataCli
     {
         if(response.Length!=19||response[2]!=1)throw new InvalidDataException("Invalid observed Type 17 layout.");
         return new[]{"layout_status=UNVERIFIED"}.Concat(Enumerable.Range(0,4).Select(i=>
+            "raw_word_"+(i+1).ToString(System.Globalization.CultureInfo.InvariantCulture)+"="+
+            Convert.ToHexString(response.AsSpan(3+4*i,4)))).ToArray();
+    }
+
+    // Au Group Rev B table 4-13 gives data widths, not normative count or scaling.
+    private static string[] ProvisionalHybridObfcm(byte type, byte[] response)
+    {
+        int words = type == 0x1B ? 4 : 6;
+        if (response.Length != 3 + 4 * words || response[2] != 1)
+            throw new InvalidDataException("Invalid candidate hybrid OBFCM envelope.");
+        return new[]{"layout_status=UNVERIFIED"}.Concat(Enumerable.Range(0, words).Select(i =>
             "raw_word_"+(i+1).ToString(System.Globalization.CultureInfo.InvariantCulture)+"="+
             Convert.ToHexString(response.AsSpan(3+4*i,4)))).ToArray();
     }

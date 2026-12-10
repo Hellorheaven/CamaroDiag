@@ -105,6 +105,16 @@ static bool decode_data_impl(std::string_view request,std::string_view reply,Dat
                     as_hex(std::span<const std::uint8_t>(rx).subspan(3+4*i,4)));
             break;
         }
+        case 0x1A: case 0x1B: case 0x1C:{
+            // Au Group Rev B table 4-13: candidate widths, no normative scaling.
+            const unsigned words=rx[1]==0x1B?4:6;
+            if(rx.size()!=3+4*words||rx[2]!=1)return false;
+            candidate.values.push_back("layout_status=UNVERIFIED");
+            for(unsigned i=0;i<words;++i)
+                candidate.values.push_back("raw_word_"+std::to_string(i+1)+"="+
+                    as_hex(std::span<const std::uint8_t>(rx).subspan(3+4*i,4)));
+            break;
+        }
         default:return false;
     }
     out=std::move(candidate);

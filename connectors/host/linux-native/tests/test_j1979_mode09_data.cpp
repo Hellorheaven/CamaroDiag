@@ -44,6 +44,22 @@ int main(){
     assert(rejected("0917",type17.substr(0,4)+"02"+type17.substr(6)));
     assert(rejected("0918",type17));
     assert(!decode_live_data("0917",type17,item));
+    for(const auto& type: {std::string("1A"),std::string("1B"),std::string("1C")}){
+        const unsigned words=type=="1B"?4:6;
+        const std::string req="09"+type;
+        std::string rx="49"+type+"01";
+        for(unsigned i=1;i<words;++i)rx+="01020304";
+        rx+="FFFFFFFF";
+        assert(decode_data(req,rx,item));
+        assert(item.values.size()==words+1&&item.values.front()=="layout_status=UNVERIFIED");
+        assert(item.values.back()=="raw_word_"+std::to_string(words)+"=FFFFFFFF");
+        assert(data_report(item).find("layout_status=UNVERIFIED")!=std::string::npos);
+        assert(rejected(req,rx.substr(0,rx.size()-2)));
+        assert(rejected(req,rx+"00"));
+        assert(rejected(req,rx.substr(0,4)+"02"+rx.substr(6)));
+        assert(rejected("0917",rx));
+        assert(!decode_live_data(req,rx,item));
+    }
     assert(decode_data("0910","49100102",item)&&item.values==std::vector<std::string>{"2"});
     assert(decode_data("0911","4911014754525F3030312E303032",item)&&item.values==std::vector<std::string>{"GTR_001.002"});
     assert(decode_data("0912","4912010956",item)&&item.values==std::vector<std::string>{"2390"});

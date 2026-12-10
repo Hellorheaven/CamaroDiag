@@ -55,6 +55,21 @@ internal static class ObdJ1979Mode09DataSelfTests
         Reject(()=>ObdJ1979Mode09DataCli.Decode("0918",type17),"Unrelated Type 17 response");
         Reject(()=>ObdJ1979Mode09DataCli.DecodeLive("0917",type17),"Provisional Type 17 not live-qualified");
         Check(!ObdJ1979Mode09PhysicalData.ImplementedRead(0x17),"Live whitelist unchanged");
+        foreach (var (type, words) in new (byte, int)[]{(0x1A,6),(0x1B,4),(0x1C,6)})
+        {
+            string req = $"09{type:X2}";
+            string rx = $"49{type:X2}01" + string.Concat(Enumerable.Repeat("01020304",words-1)) + "FFFFFFFF";
+            var candidate = ObdJ1979Mode09DataCli.Decode(req,rx);
+            Check(candidate.Values.Count == words+1 &&
+                candidate.Values.First()=="layout_status=UNVERIFIED" &&
+                candidate.Values.Last()==$"raw_word_{words}=FFFFFFFF","Hybrid OBFCM raw groups");
+            Check(ObdJ1979Mode09DataCli.Encode(candidate).Length>0,"Hybrid OBFCM offline export");
+            foreach(var bad in new[]{rx[..^2],rx+"00",rx[..4]+"02"+rx[6..]})
+                Reject(()=>ObdJ1979Mode09DataCli.Decode(req,bad),"Invalid hybrid OBFCM envelope");
+            Reject(()=>ObdJ1979Mode09DataCli.Decode("0917",rx),"Unrelated hybrid OBFCM response");
+            Reject(()=>ObdJ1979Mode09DataCli.DecodeLive(req,rx),"Hybrid OBFCM not live-qualified");
+            Check(!ObdJ1979Mode09PhysicalData.ImplementedRead(type),"Live membership unchanged");
+        }
         var vin = "1G1FA1RXXR0123456";
         var vinRx = Info(2, Encoding.ASCII.GetBytes(vin));
         var vinRecord = ObdJ1979Mode09DataCli.Decode("0902", vinRx);
