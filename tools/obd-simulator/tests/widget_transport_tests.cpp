@@ -100,13 +100,14 @@ struct SimulatorTest{
         require(readPrompts(third,1)=="ATI\rELM327 v1.5\r>","restarted session");
         gui.stop();
         require(until([&]{return third.state()==QAbstractSocket::UnconnectedState;}),"old session closed");
-        gui.interface_->setCurrentIndex(2);
+        gui.interface_->setCurrentIndex(3);
         gui.bus_->setCurrentIndex(1);
         const auto cdpt=dir.filePath("cdpt.jsonl");
         gui.file_.setFileName(cdpt);
         require(gui.file_.open(QIODevice::WriteOnly|QIODevice::NewOnly),"open CDPT capture");
         gui.start();
-        require(!gui.server_.isListening(),"incompatible legacy bus accepted");
+        require(!gui.server_.isListening(),"SLCAN accepted incompatible legacy bus");
+        gui.interface_->setCurrentIndex(2);
         gui.bus_->setCurrentIndex(6);
         gui.start();
         require(gui.server_.isListening(),"CDPT listener not started");
