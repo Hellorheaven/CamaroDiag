@@ -73,4 +73,30 @@ class OwnerSlcanSimulatorTest {
         assertNull(OwnerSlcanSimulator.observedPdu("tFFF3020802"))
         assertEquals(bell,s.exchange("t7DF3020802",p))
     }
+
+    @Test fun selectedSlcanServiceCapturesExplicitPrefixesWithoutElmPrompt(){
+        val sim=OwnerObdSimulator(0)
+        try{
+            assertFalse(sim.prepare(false,{true},interfaceProfile=OwnerSimInterface.SLCAN,bus=OwnerSimBus.KLINE_ISO9141))
+            assertTrue(sim.prepare(false,{true},interfaceProfile=OwnerSimInterface.SLCAN,bus=OwnerSimBus.CAN11_500))
+            assertTrue(sim.startPrepared(false){true})
+            val deadline=System.nanoTime()+3_000_000_000L
+            while(sim.state.value.status!=OwnerObdSimulator.Status.LISTENING&&System.nanoTime()<deadline)Thread.sleep(10)
+            assertEquals(OwnerObdSimulator.Status.LISTENING,sim.state.value.status)
+            java.net.Socket("127.0.0.1",sim.state.value.port).use{socket->
+                socket.soTimeout=2000
+                val expected="\r\r\rt7E8504410C0C80\r\u0007\u0007"
+                socket.getOutputStream().write("S6\rO\rt7DF302010C\rt7DF3020802\rt7DF3020803\r".toByteArray())
+                val data=ByteArray(expected.length)
+                java.io.DataInputStream(socket.getInputStream()).readFully(data)
+                assertEquals(expected,data.toString(Charsets.US_ASCII))
+            }
+            sim.stop()
+            val capture=requireNotNull(sim.exportText{true})
+            assertTrue(capture.contains("INTERFACE=SLCAN"))
+            assertTrue(capture.contains("TID02_PREFIX=1;TID03_PREFIX=1"))
+            assertEquals(2,sim.state.value.commandSummary.unhandledResponses)
+        }finally{sim.stop(clear=true)}
+    }
+
 }
