@@ -75,7 +75,7 @@ const char* fault_name(Fault fault){
     }
     return "UNKNOWN";
 }
-ElmSession::ElmSession(unsigned fixed_protocol,bool stn,CanRecord record):fixed_protocol_(fixed_protocol),stn_(stn),can_record_(std::move(record)){
+ElmSession::ElmSession(unsigned fixed_protocol,bool stn,CanRecord record,LegacyRecord legacy_record):fixed_protocol_(fixed_protocol),stn_(stn),can_record_(std::move(record)),legacy_record_(std::move(legacy_record)){
     if(fixed_protocol_>9)throw std::invalid_argument("unsupported synthetic ELM protocol");
     defaults();
 }
@@ -113,10 +113,11 @@ std::string ElmSession::format(const Bytes& pdu,bool tcm)const{
     if(pdu.empty())return "NO DATA";
     if(legacy()){
         if(pdu.size()>7)return "NO DATA";
-        if(!headers_)return render(pdu,spaces_);
         Bytes frame{static_cast<std::uint8_t>(protocol_==1?0x41:protocol_<=3?0x48:0x80|pdu.size()),
             static_cast<std::uint8_t>(protocol_<=3?0x6B:0xF1),static_cast<std::uint8_t>(tcm?0x11:0x10)};
         frame.insert(frame.end(),pdu.begin(),pdu.end());
+        if(legacy_record_)legacy_record_(frame);
+        if(!headers_)return render(pdu,spaces_);
         unsigned check=0;
         if(protocol_>=3){for(auto b:frame)check=(check+b)&255;}
         else{check=255;for(auto b:frame){check^=b;for(int i=0;i<8;i++)check=((check<<1)^((check&128)?0x1D:0))&255;}check^=255;}
