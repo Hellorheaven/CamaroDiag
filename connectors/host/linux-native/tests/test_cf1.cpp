@@ -275,6 +275,39 @@ static void historical_checks(){
     assert(!cd::cfhistory::decode(bytes).at("capture_integrity_verified").boolean());
     data[prefix+8+2]^=4;
     put32(data+prefix+8+sizeof(terminal),cf1_crc32(data+prefix,8+sizeof(terminal)));
+
+    // A changed freeze frame remains an authentic wire capture, but the
+    // application recipe is incomplete even when the final VIN matches.
+    make_capture(true);
+    uint8_t changed_terminal[20]{};
+    changed_terminal[1]=1;changed_terminal[2]=3;
+    put32(changed_terminal+4,6);put32(changed_terminal+8,100);changed_terminal[12]=4;
+    append(3,changed_terminal,sizeof(changed_terminal));
+    const auto changed_bytes=std::span<const uint8_t>(data,position);
+    const auto changed=cd::cfhistory::decode(changed_bytes);
+    assert(changed.at("capture_integrity_verified").boolean());
+    assert(changed.at("summary").at("completed").boolean());
+    assert(!changed.at("result").at("completed").boolean());
+    assert(changed.at("result").at("stop_reason").string()=="FREEZE_FRAME_INCOMPLETE");
+    auto verify_changed=[&](const Value& report){
+        const auto verified=cd::cfhistory::verify(changed_bytes,report,digest,report_digest,std::string(vin));
+        assert(verified.verified&&!verified.completed&&!verified.proof.at("execution_completed").boolean());
+    };
+    verify_changed(changed);
+    auto latest=changed.object();latest["execution_completed"]=Value{false};
+    verify_changed(Value{latest});
+    auto strict_summary=changed.at("summary").object();
+    strict_summary["completed"]=Value{false};strict_summary["identity_rechecked"]=Value{false};
+    strict_summary["stop_reason"]=Value{std::string("FREEZE_FRAME_INCOMPLETE")};
+    latest["summary"]=Value{strict_summary};verify_changed(Value{latest});
+    auto historic=changed.object();auto historic_result=changed.at("result").object();
+    historic_result["completed"]=Value{true};historic_result["identity_rechecked"]=Value{true};
+    historic_result["stop_reason"]=Value{};historic["result"]=Value{historic_result};
+    historic["execution_completed"]=Value{true};verify_changed(Value{historic});
+    latest["execution_completed"]=Value{true};
+    bool false_completion_denied=false;
+    try{verify_changed(Value{latest});}catch(const std::invalid_argument&){false_completion_denied=true;}
+    assert(false_completion_denied);
 }
 
 // Reuse the canonical synthetic capture for the shipped CLI regression.
@@ -563,7 +596,7 @@ static void historical_socket_checks(){
         const auto bytes=std::span<const uint8_t>(data,position);
         const auto report=historical_socket_freeze(bytes,{0x7e0,0x7e8},vin,host);
         const auto check=inspect_historical_can_freeze(report,std::string(vin));
-        assert(check.execution_completed==!wrong);
+        assert(check.execution_completed==(!wrong&&!changed));
         assert(check.all_frames_stable==(!changed&&!wrong));
         assert(report.at("result").at("steps").array().size()==6);
         assert(report.at("started_at_utc").string()==host.started_at_utc);
