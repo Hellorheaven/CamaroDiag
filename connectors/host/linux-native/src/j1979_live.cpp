@@ -367,7 +367,8 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
         (r->initial_vin_valid&&strcmp(r->initial_vin,p->channel.expected_vin)) ||
         (r->final_vin_valid&&(!r->initial_vin_valid||
             strcmp(r->final_vin,p->channel.expected_vin))) ||
-        (r->completed&&(r->stop_reason[0]||!r->initial_vin_valid||
+        (r->completed&&(r->duration_ms>=p->channel.budget_ms||
+            r->stop_reason[0]||!r->initial_vin_valid||
             !r->final_vin_valid||(!r->inventory_complete&&!p->selected_inventory_only)||
             r->cycles_completed!=p->cycles||r->missing_samples||
             r->raw_samples!=p->cycles*p->pid_count))) return false;
