@@ -1,6 +1,6 @@
 # CamaroDiag OBD Simulator — 0.1 (prototype de laboratoire)
 
-Outil indépendant C++17 / Qt Widgets, hors transport véhicule. Il ne contient aucun accès J2534, SocketCAN, Bluetooth ou port série physique et ne peut transmettre à un ECU. Une seule connexion TCP à la fois sur le réseau de laboratoire. L'application affiche les IPv4 locales et écoute sur 35000, après choix explicite d'un fichier JSONL. Les octets RX/TX sont enregistrés avec horodatage UTC, y compris les commandes inconnues. Limiter le pare-feu au réseau privé de banc ; ne pas exposer sur Internet. Le journal est local, sans télémétrie ; ne pas y placer d'identité réelle, secrets ou données propriétaires.
+Outil indépendant C++17 / Qt Widgets, hors transport véhicule. Il ne contient aucun accès J2534, SocketCAN, Bluetooth ou port série physique et ne peut transmettre à un ECU. Une seule connexion TCP à la fois sur le réseau de laboratoire. L'application affiche les IPv4 locales et écoute sur 35000, après choix explicite d'un fichier JSONL. Les octets RX et les réponses prévues pour la file TCP sont enregistrés avec horodatage UTC, numéro de séquence et profil, y compris les commandes inconnues. `TX_QUEUED_INTENT` ne prouve pas une réception côté client. Le journal est créé exclusivement dans un nouveau fichier, plafonné à 64 Mio ; une erreur de journalisation arrête le banc. Limiter le pare-feu au réseau privé de banc ; ne pas exposer sur Internet. Le journal est local, sans télémétrie ; ne pas y placer d'identité réelle, secrets ou données propriétaires.
 
 ## Compilation / Build
 

@@ -14,6 +14,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QStringList>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QVBoxLayout>
@@ -33,14 +34,18 @@ class Simulator final:public QWidget{
     QSpinBox *rpm_,*temp_,*speed_;
     QPushButton *start_,*stop_,*export_;
     bool french_=true;
+    static constexpr qint64 maxLogBytes=64*1024*1024;
+    quint64 sequence_=0;
     QString tr2(const char* fr,const char* en)const{return QString::fromUtf8(french_?fr:en);}
     void event(const QString& direction,const QByteArray& data){
         const auto time=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
         QJsonObject row{{"utc",time},{"direction",direction},{"data_hex",QString::fromLatin1(data.toHex().toUpper())},
-            {"text",QString::fromLatin1(data)},{"synthetic",true}};
+            {"text",QString::fromLatin1(data)},{"synthetic",true},
+            {"sequence",QString::number(++sequence_)},{"profile",profile_->currentIndex()==1?"RESEARCH_DIESEL":"GASOLINE"}};
         const auto line=QJsonDocument(row).toJson(QJsonDocument::Compact);
         log_->appendPlainText(QString::fromUtf8(line));
-        if(file_.isOpen()&&(file_.write(line+"\n")<0||!file_.flush())){
+        const auto record=line+"\n";
+        if(file_.isOpen()&&(file_.size()>maxLogBytes-record.size()||file_.write(record)!=record.size()||!file_.flush())){
             file_.close();status_->setText(tr2("Erreur de journalisation","Logging error"));
             stop();
         }
@@ -95,9 +100,12 @@ class Simulator final:public QWidget{
                         const auto reply=discard_?QByteArray("?\r>"):QByteArray::fromStdString(session_->exchange(pending_.toStdString(),vehicle()));
                         pending_.clear();discard_=false;
                         if(s->bytesToWrite()>65536){closeClient();return;}
-                        event("TX_TCP",reply);
+                        event("TX_QUEUED_INTENT",reply);
                         if(client_!=s)return;
-                        s->write(reply);
+                        if(s->write(reply)!=reply.size()){
+                            event("EVENT","SOCKET_WRITE_FAILED");
+                            closeClient();return;
+                        }
                     }else if(!discard_){
                         if(pending_.size()>=512){pending_.clear();discard_=true;}
                         else pending_+=ch;
@@ -139,8 +147,8 @@ public:
             const auto path=QFileDialog::getSaveFileName(this,tr2("Journal de banc","Bench log"),"camarodiag-simulator.jsonl","JSONL (*.jsonl)");
             if(path.isEmpty())return;
             file_.close();file_.setFileName(path);
-            if(!file_.open(QIODevice::WriteOnly|QIODevice::Append))status_->setText(file_.errorString());
-            else status_->setText(path);
+            if(!file_.open(QIODevice::WriteOnly|QIODevice::NewOnly))status_->setText(file_.errorString());
+            else {sequence_=0;status_->setText(path);}
         });
         connect(start_,&QPushButton::clicked,this,[this]{start();});
         connect(stop_,&QPushButton::clicked,this,[this]{stop();status_->setText(tr2("Arrêté","Stopped"));});
