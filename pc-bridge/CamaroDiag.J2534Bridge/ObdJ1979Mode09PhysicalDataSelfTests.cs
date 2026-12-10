@@ -215,6 +215,15 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             "Full count CALID response with wrapping ISO-TP sequence numbers.");
         Check(ObdJ1979Mode09PhysicalData.Encode(full,settings,500000,"SIMULATED_J2534").Length<64*1024,
             "Full count physical report remains bounded.");
+        var blankLast=ObdJ1979Mode09DataCli.Decode("0904",
+            full.Data.ResponseHex[..^32]+string.Concat(Enumerable.Repeat("20",16)));
+        Reject<InvalidDataException>(()=>ObdJ1979Mode09PhysicalData.Encode(
+            full with { Data=blankLast },settings,500000,"SIMULATED_J2534"),
+            "A historically decodable blank CALID cannot become a new selected physical report.");
+        Reject<InvalidDataException>(()=>ObdJ1979Mode09PhysicalData.Encode(
+            capture with { Data=capture.Data with { ResponseHex=capture.Data.ResponseHex.ToLowerInvariant() } },
+            settings,500000,"SIMULATED_J2534"),
+            "A noncanonical raw response cannot become a new selected physical report.");
         var unavailable=new FakeLink();
         unavailable.Reply(0x49,0,0x80,0,0,0);
         Reject<InvalidDataException>(()=>
