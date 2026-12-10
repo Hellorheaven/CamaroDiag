@@ -107,6 +107,7 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             "ATDPN"->return (if(automatic)"A" else "")+protocol
             "ATSP0","ATTP0"->{selectProtocol(bus.initialProtocol,true);return "OK"}
             "ATPC"->{previous="";return "OK"}
+            "ATAR"->{filter="";return "OK"}
             "ATCRA"->{if(legacy)return "?";filter="";return "OK"}
             "ATSI"->return if(protocol==3||protocol==4)"OK" else "?"
             "ATFI"->return if(protocol==5)"OK" else "?"
@@ -132,8 +133,8 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
         if(extended&&c.matches(Regex("ATSH[0-1][0-9A-F]{7}"))){
             header=c.substring(4);priority=header.take(2).toInt(16);return "OK"
         }
-        if((!legacy&&!extended&&c.matches(Regex("ATCRA[0-7][0-9A-F]{2}")))||
-            (extended&&c.matches(Regex("ATCRA[0-1][0-9A-F]{7}")))){filter=c.substring(5);return "OK"}
+        if((!legacy&&!extended&&c.matches(Regex("ATCRA[0-7X][0-9A-FX]{2}")))||
+            (extended&&c.matches(Regex("ATCRA[01X][0-9A-FX]{7}")))){filter=c.substring(5);return "OK"}
         if(c.matches(Regex("ATST[0-9A-F]{2}")))return "OK"
         // The trailing single hexadecimal digit is an ELM response-count
         // hint, not an OBD byte. Emulate it only for known single-frame
@@ -146,6 +147,8 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
         if(!c.matches(Regex("(?:[0-9A-F]{2})+")))return "?"
         return diagnostic(c,p,null)
     }
+    private fun admitsResponse(responder:String)=filter.isEmpty()||
+        (filter.length==responder.length&&filter.zip(responder).all{(wanted,actual)->wanted=='X'||wanted==actual})
     private fun diagnostic(c:String,p:OwnerSimParameters,maxReplies:Int?):String {
         val replies=mutableListOf<String>()
         if(legacy){
@@ -177,11 +180,11 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
         val engineReply=if(extended)"18DAF110" else "7E8"
         val transmissionRequest=if(extended)"18DA11F1" else "7E1"
         val transmissionReply=if(extended)"18DAF111" else "7E9"
-        if(header in setOf(functional,engineRequest)&&filter in setOf("",engineReply)){
+        if(header in setOf(functional,engineRequest)&&admitsResponse(engineReply)){
             val reply=engineRead(c,p)
             if(reply!="NO DATA")replies+=reply
         }
-        if(p.transmission&&header in setOf(functional,transmissionRequest)&&filter in setOf("",transmissionReply)){
+        if(p.transmission&&header in setOf(functional,transmissionRequest)&&admitsResponse(transmissionReply)){
             val reply=transmissionRead(c,p)
             if(reply!="NO DATA")replies+=reply
         }
