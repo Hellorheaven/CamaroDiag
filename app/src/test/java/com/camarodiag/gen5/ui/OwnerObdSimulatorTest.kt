@@ -591,4 +591,60 @@ class OwnerObdSimulatorTest {
         }finally{sim.stop(clear=true)}
     }
 
+
+    @Test fun stnSubsetIsDistinctFromElmAndRespectsFixedBus(){
+        val e=OwnerElmFixture(false)
+        e.exchange("ATE0")
+        for(command in listOf("STI","STDI","STMFR","STP33","STPR","STPBRR"))
+            assertEquals("?\r>",e.exchange(command))
+        val s=OwnerElmFixture(false,interfaceProfile=OwnerSimInterface.STN)
+        s.exchange("ATE0");s.exchange("ATS0")
+        assertEquals("STN SIMULATION ONLY\r>",s.exchange("STI"))
+        assertEquals("CamaroDiag virtual STN interface\r>",s.exchange("STDI"))
+        assertEquals("CamaroDiag\r>",s.exchange("STMFR"))
+        assertEquals("?\r>",s.exchange("STPBRR"))
+        val presets=listOf(11,12,22,24,25,33,34,35,36)
+        val rates=listOf(41600,10400,10400,10400,10400,500000,500000,250000,250000)
+        for((i,preset) in presets.withIndex()){
+            assertEquals("OK\r>",s.exchange("STP$preset"))
+            assertEquals("$preset\r>",s.exchange("STPR"))
+            assertEquals("${rates[i]}\r>",s.exchange("STPBRR"))
+            assertEquals("${i+1}\r>",s.exchange("ATDPN"))
+            assertEquals("410C0C80\r>",s.exchange("010C"))
+            for(cmd in listOf("STP31","STP32","STP51","STP63","STPBR125000","STSN","STSDI TEST","STPX","STSLX")){
+                assertEquals("?\r>",s.exchange(cmd))
+                assertEquals("$preset\r>",s.exchange("STPR"))
+            }
+            assertEquals("NO DATA\r>",s.exchange("0803"))
+        }
+        val fixed=OwnerElmFixture(false,OwnerSimBus.CAN29_500,OwnerSimInterface.STN)
+        fixed.exchange("ATE0")
+        assertEquals("?\r>",fixed.exchange("STP33"))
+        assertEquals("OK\r>",fixed.exchange("STP34"))
+        assertEquals("34\r>",fixed.exchange("STPR"))
+        fixed.exchange("ATZ");fixed.exchange("ATE0")
+        assertEquals("?\r>",fixed.exchange("STP35"))
+        assertEquals("A7\r>",fixed.exchange("ATDPN"))
+    }
+
+    @Test fun selectedStnInterfaceReachesNetworkSessionAndCapture(){
+        val sim=OwnerObdSimulator(0)
+        try{
+            assertTrue(sim.prepare(false,{true},interfaceProfile=OwnerSimInterface.STN))
+            assertTrue(sim.startPrepared(false){true})
+            await{sim.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            Socket("127.0.0.1",sim.state.value.port).use{socket->
+                socket.soTimeout=2000
+                socket.getOutputStream().write("STI\r".toByteArray())
+                val out=StringBuilder()
+                while(!out.endsWith(">")){
+                    val b=socket.getInputStream().read();assertTrue(b>=0);out.append(b.toChar())
+                }
+                assertEquals("STI\rSTN SIMULATION ONLY\r>",out.toString())
+            }
+            sim.stop()
+            assertTrue(requireNotNull(sim.exportText{true}).contains("INTERFACE=STN\t"))
+        }finally{sim.stop(clear=true)}
+    }
+
 }
