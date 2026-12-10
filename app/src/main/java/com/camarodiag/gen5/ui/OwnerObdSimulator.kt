@@ -450,47 +450,57 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         val fixture=OwnerElmFixture(diesel,bus)
         val buffer=java.io.ByteArrayOutputStream()
         if(!capture(token,allowed,"CLIENT_CONNECTED",byteArrayOf()))return
-        while(authorized(token,allowed)){
-            val b=try{input.read()}catch(_:SocketTimeoutException){continue}
-            if(b<0)break
-            if(b==10&&buffer.size()==0){
-                if(!capture(token,allowed,"RX_LF",byteArrayOf(10)))return
-                continue
-            }
-            if(b!=13){
-                if(buffer.size()>=512){
-                    capture(token,allowed,"RX_OVERSIZE_PREFIX",buffer.toByteArray()+b.toByte())
-                    break
+        try{
+            while(authorized(token,allowed)){
+                val b=try{input.read()}catch(_:SocketTimeoutException){continue}
+                if(b<0)break
+                if(b==10&&buffer.size()==0){
+                    if(!capture(token,allowed,"RX_LF",byteArrayOf(10)))return
+                    continue
                 }
-                buffer.write(b);continue
+                if(b!=13){
+                    if(buffer.size()>=512){
+                        capture(token,allowed,"RX_OVERSIZE_PREFIX",buffer.toByteArray()+b.toByte())
+                        break
+                    }
+                    buffer.write(b);continue
+                }
+                val raw=buffer.toByteArray();buffer.reset()
+                // Atomic request/fixture/response evidence: a UI change cannot
+                // occur between the recorded request and its response intent.
+                val reply=synchronized(lock){
+                    if(!capture(token,allowed,"RX_COMMAND",raw+13.toByte()))return
+                    val command=raw.toString(Charsets.ISO_8859_1)
+                    mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.observe(command))
+                    val responseText=fixture.exchange(command,mutable.value.parameters)
+                    val response=responseText.toByteArray(Charsets.US_ASCII)
+                    if(!capture(token,allowed,"TX_INTENT",response))return
+                    mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.reply(responseText))
+                    response
+                }
+                // Never block the state lock on a socket write. Revocation closes
+                // the socket synchronously and invalidates the generation.
+                if(!authorized(token,allowed))return
+                try{
+                    output.write(reply);output.flush()
+                }catch(e:java.io.IOException){
+                    capture(token,allowed,"TX_STREAM_ERROR",byteArrayOf())
+                    throw e
+                }
+                // Stream completion is local evidence only, not a peer ACK.
+                if(!capture(token,allowed,"TX_STREAM_WRITTEN",byteArrayOf()))return
             }
-            val raw=buffer.toByteArray();buffer.reset()
-            // Atomic request/fixture/response evidence: a UI change cannot
-            // occur between the recorded request and its response intent.
-            val reply=synchronized(lock){
-                if(!capture(token,allowed,"RX_COMMAND",raw+13.toByte()))return
-                val command=raw.toString(Charsets.ISO_8859_1)
-                mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.observe(command))
-                val responseText=fixture.exchange(command,mutable.value.parameters)
-                val response=responseText.toByteArray(Charsets.US_ASCII)
-                if(!capture(token,allowed,"TX_INTENT",response))return
-                mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.reply(responseText))
-                response
-            }
-            // Never block the state lock on a socket write. Revocation closes
-            // the socket synchronously and invalidates the generation.
-            if(!authorized(token,allowed))return
-            output.write(reply);output.flush()
+        }finally{
+            if(buffer.size()>0)capture(token,allowed,"RX_INCOMPLETE",buffer.toByteArray())
+            capture(token,allowed,"CLIENT_DISCONNECTED",byteArrayOf())
         }
-        if(buffer.size()>0)capture(token,allowed,"RX_INCOMPLETE",buffer.toByteArray())
-        capture(token,allowed,"CLIENT_DISCONNECTED",byteArrayOf())
     }
     fun exportText(expectedCaptureId:String?=null,allowed:()->Boolean):String?=synchronized(lock){
         val s=mutable.value
         if(!allowed()||journal.isEmpty()||s.captureId==null||
             (expectedCaptureId!=null&&expectedCaptureId!=s.captureId))return@synchronized null
         (if(s.transportMode==OwnerSimTransportMode.LOOPBACK)"SYNTHETIC_LOOPBACK_ONLY" else "SYNTHETIC_LOCAL_BENCH")+
-            "\tSCHEMA=5\tINTERFACE="+s.interfaceProfile.name+"\tBUS="+s.bus.name+"\tTRANSPORT="+s.transportMode.name+"\tPROFILE="+(if(s.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
+            "\tSCHEMA=6\tINTERFACE="+s.interfaceProfile.name+"\tBUS="+s.bus.name+"\tTRANSPORT="+s.transportMode.name+"\tPROFILE="+(if(s.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
             "\tCAPTURE_ID="+s.captureId+"\tSTATUS="+s.status.name+"\tRECORDED_EVENTS="+s.recordCount+
             "\tOBSERVED_SUMMARY="+s.commandSummary.evidence()+
             "\nSEQUENCE\tUTC\tELAPSED_US\tDIRECTION\tHEX\n"+journal.toString()
