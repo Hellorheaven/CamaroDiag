@@ -473,4 +473,64 @@ class OwnerObdSimulatorTest {
         }
     }
 
+
+    @Test fun wildcardReceiveFilterAndAutoReceiveResetKeepPhysicalRouting(){
+        val e=OwnerElmFixture(false)
+        val p=OwnerSimParameters(transmission=true,speed=60)
+        e.exchange("ATE0");e.exchange("ATS0");e.exchange("ATH1")
+        for(protocol in 6..9){
+            val extended=protocol%2==1
+            val engine=if(extended)"18DAF110" else "7E8"
+            val tcm=if(extended)"18DAF111" else "7E9"
+            e.exchange("ATSP$protocol")
+            val wildcard=if(extended)"18DAF11X" else "7EX"
+            assertEquals("T:00 R:00\r>",e.exchange("ATCS"))
+            assertEquals("OK\r>",e.exchange("ATCRA$wildcard"))
+            assertEquals(engine+"03410D3C\r"+tcm+"03410D3C\r>",e.exchange("010D",p))
+            assertEquals("OK\r>",e.exchange("ATCRA$tcm"))
+            assertEquals(tcm+"03410D3C\r>",e.exchange("010D",p))
+            assertEquals("?\r>",e.exchange(if(extended)"ATCRA28DAF11X" else "ATCRA8EX"))
+            assertEquals(tcm+"03410D3C\r>",e.exchange("010D",p))
+            assertEquals("OK\r>",e.exchange("ATAR"))
+            assertEquals(engine+"03410D3C\r"+tcm+"03410D3C\r>",e.exchange("010D",p))
+            e.exchange("ATSH"+(if(extended)"18DA10F1" else "7E0"))
+            assertEquals("OK\r>",e.exchange("ATCRA$wildcard"))
+            assertEquals(engine+"03410D3C\r>",e.exchange("010D",p))
+        }
+        e.exchange("ATSP3")
+        assertEquals("?\r>",e.exchange("ATCS"))
+        assertEquals("?\r>",e.exchange("ATCRA7EX"))
+        assertEquals("OK\r>",e.exchange("ATAR"))
+    }
+
+    @Test fun oversizePrefixIsRecordedExactlyOnceAndListenerRemainsUsable(){
+        val simulator=OwnerObdSimulator(0)
+        try{
+            assertTrue(simulator.start(false){true})
+            await{simulator.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            Socket("127.0.0.1",simulator.state.value.port).use{client->
+                client.soTimeout=2000
+                client.getOutputStream().write("A".repeat(513).toByteArray())
+                assertEquals(-1,client.getInputStream().read())
+            }
+            await{simulator.state.value.status==OwnerObdSimulator.Status.LISTENING&&
+                simulator.state.value.rows.any{it.contains("\tCLIENT_DISCONNECTED\t")}}
+            val saved=requireNotNull(simulator.exportText{true})
+            val rows=saved.lineSequence().filter{it.contains("\tRX_OVERSIZE_PREFIX\t")}.toList()
+            assertEquals(1,rows.size)
+            assertEquals("41".repeat(513),rows.single().substringAfterLast('\t'))
+            assertFalse(saved.contains("\tRX_INCOMPLETE\t"))
+            assertFalse(saved.contains("\tTX_INTENT\t"))
+            Socket("127.0.0.1",simulator.state.value.port).use{client->
+                client.soTimeout=2000
+                client.getOutputStream().write("ATI\r".toByteArray())
+                val received=StringBuilder()
+                while(!received.endsWith(">")){
+                    val b=client.getInputStream().read();assertTrue(b>=0);received.append(b.toChar())
+                }
+                assertTrue(received.contains("ELM327"))
+            }
+        }finally{simulator.stop(clear=true)}
+    }
+
 }
