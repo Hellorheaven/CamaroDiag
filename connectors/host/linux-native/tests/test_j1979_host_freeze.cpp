@@ -116,7 +116,10 @@ void elm_capture(){
             assert(!result.capture.local_socket_closed);
             const auto raw=out.data();cf1_evidence evidence{};char failure[256]{};
             assert(cf1_inspect_complete(raw.data(),raw.size(),p.vin,&evidence,failure,sizeof(failure))==0);
-            assert(evidence.execution_completed&&evidence.observation_count==8);
+            assert(evidence.capture_integrity_verified&&evidence.terminal_present);
+            assert(evidence.execution_completed==!changed&&evidence.observation_count==8);
+            assert(std::string_view(evidence.terminal_stop_reason)==
+                (changed?"FREEZE_FRAME_INCOMPLETE":""));
             const cd::elmcan::Trace trace{target,p.vin,cd::elmcan::TraceOperation::freeze,result.observations};
             const auto encoded=cd::elmcan::encode_trace(trace);
             const auto parsed=cd::elmcan::decode_trace(encoded);
