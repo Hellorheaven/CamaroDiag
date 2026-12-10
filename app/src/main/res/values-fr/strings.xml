@@ -1755,4 +1755,5 @@
     <string name="owner_simulator_cdpt_bus">Choisir AUTO ou un profil CAN ISO15765 (11/29 bits, 250/500 kbit/s). Les autres bus ne peuvent pas être activés avec CDPT/1.</string>
     <string name="owner_simulator_slcan_note">Sous-ensemble ASCII SLCAN fictif sur la liaison sélectionnée. Aucun port série, périphérique USB ou CAN physique. Réponses de contrôle CR ; acquittements de trame z/Z ou BEL, sans prompt ELM.</string>
     <string name="owner_simulator_slcan_bus">Choisir AUTO ou un profil CAN classique. Seuls les débits 250/500 kbit/s et les identifiants 11/29 bits sont modélisés.</string>
+    <string name="owner_simulator_vci_note">CDVCI/1 est un protocole CamaroDiag de trames CAN fictives. Un client compatible est nécessaire ; aucune compatibilité VCI constructeur n’est annoncée.</string>
 </resources>
