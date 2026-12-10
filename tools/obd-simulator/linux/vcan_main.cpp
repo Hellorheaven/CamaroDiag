@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <signal.h>
 #include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <cstring>
 #include <iostream>
@@ -50,15 +51,23 @@ public:
     }
 };
 void help(){
-    std::cout<<"CamaroDiagVcanSimulator --isolated --interface vcan0 --capture new.tsv [--rate 250000|500000] [--bits 11|29] [--diesel] [--tcm]\n"
+    std::cout<<"CamaroDiagVcanSimulator --isolated --interface vcan0 --capture new.tsv [--rate 250000|500000] [--bits 11|29] [--diesel] [--tcm] [--rpm N] [--coolant N] [--speed N] [--dtc] [--fault none|no-data|bus-error] [--duration SECONDS]\n"
         <<"Synthetic, read-only OBD fixture in a dedicated Linux network namespace containing only lo and vcanN.\n"
         <<"No TCP, physical CAN, gateway, USB, interface creation or privilege elevation. Run without root.\n";
 }
 struct Options{
     std::string name,log;
     unsigned rate=500000,bits=11;
-    bool isolated=false,diesel=false,tcm=false;
+    bool isolated=false;
+    Vehicle fixture;
+    unsigned duration=0;
 };
+int boundedNumber(const std::string& value,int min,int max){
+    int result=0;
+    const auto parsed=std::from_chars(value.data(),value.data()+value.size(),result);
+    require(parsed.ec==std::errc{}&&parsed.ptr==value.data()+value.size()&&result>=min&&result<=max,"Numeric option outside bounds");
+    return result;
+}
 Options parse(int argc,char** argv){
     Options o;
     std::vector<std::string> seen;
@@ -74,8 +83,17 @@ Options parse(int argc,char** argv){
             const auto v=value();require(v=="250000"||v=="500000","Invalid rate");o.rate=v=="250000"?250000:500000;
         }else if(arg=="--bits"){
             const auto v=value();require(v=="11"||v=="29","Invalid ID width");o.bits=v=="11"?11:29;
-        }else if(arg=="--diesel")o.diesel=true;
-        else if(arg=="--tcm")o.tcm=true;
+        }else if(arg=="--diesel")o.fixture.research_diesel=true;
+        else if(arg=="--tcm")o.fixture.transmission=true;
+        else if(arg=="--dtc")o.fixture.engine_dtc=true;
+        else if(arg=="--rpm")o.fixture.rpm=boundedNumber(value(),0,8000);
+        else if(arg=="--coolant")o.fixture.coolant_c=boundedNumber(value(),-40,215);
+        else if(arg=="--speed")o.fixture.speed_kmh=boundedNumber(value(),0,255);
+        else if(arg=="--duration")o.duration=static_cast<unsigned>(boundedNumber(value(),1,3600));
+        else if(arg=="--fault"){
+            const auto v=value();require(v=="none"||v=="no-data"||v=="bus-error","Invalid virtual fault");
+            o.fixture.fault=v=="none"?Fault::None:v=="no-data"?Fault::NoData:Fault::BusError;
+        }
         else throw std::runtime_error("Unknown option");
     }
     require(o.isolated&&validName(o.name)&&!o.log.empty(),"Explicit isolation, vcanN and new capture required");
@@ -103,13 +121,16 @@ int run(const Options& o){
     auto verify=[&](){require(isolatedInterface(o.name)==index,"Virtual namespace topology changed; stopping");};
     verify();
     Capture capture(o.log);
-    capture.record("PROFILE",o.name+" "+std::to_string(o.bits)+" "+std::to_string(o.rate)+(o.diesel?" DIESEL":" GASOLINE")+(o.tcm?" TCM":" ECM"));
+    capture.record("PROFILE",o.name+" "+std::to_string(o.bits)+" "+std::to_string(o.rate)+(o.fixture.research_diesel?" DIESEL":" GASOLINE")+(o.fixture.transmission?" TCM":" ECM"));
     const unsigned protocol=o.rate==500000?(extended?7:6):(extended?9:8);
     SlcanSession session(protocol);
-    Vehicle fixture;fixture.research_diesel=o.diesel;fixture.transmission=o.tcm;
+    const auto& fixture=o.fixture;
+    capture.record("FIXTURE","RPM="+std::to_string(fixture.rpm)+";COOLANT="+std::to_string(fixture.coolant_c)+
+        ";SPEED="+std::to_string(fixture.speed_kmh)+";DTC="+(fixture.engine_dtc?"1":"0")+";FAULT="+fault_name(fixture.fault));
+    const auto start=std::chrono::steady_clock::now();
     require(session.exchange(o.rate==500000?"S6":"S5",fixture)=="\r"&&session.exchange("O",fixture)=="\r","Virtual channel setup failed");
     std::cout<<"SYNTHETIC VCAN ONLY: "<<o.name<<std::endl;
-    while(!stopping){
+    while(!stopping&&(!o.duration||std::chrono::steady_clock::now()-start<std::chrono::seconds(o.duration))){
         pollfd p{socketFd.fd,POLLIN,0};
         const auto result=poll(&p,1,250);
         if(result<0&&errno==EINTR)continue;
