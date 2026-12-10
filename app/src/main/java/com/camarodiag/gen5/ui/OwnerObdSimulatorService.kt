@@ -12,6 +12,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.camarodiag.gen5.R
 import kotlinx.coroutines.*
 import java.util.UUID
@@ -122,7 +123,7 @@ class OwnerObdSimulatorService:Service(){
             .setOngoing(true).setOnlyAlertOnce(true).setPriority(NotificationCompat.PRIORITY_LOW)
         if(admitted&&t!=null){
             val stop=PendingIntent.getService(this,0,Intent(this,OwnerObdSimulatorService::class.java)
-                .setAction(ACTION_STOP).setData(android.net.Uri.parse("camarodiag-simulator://stop/"+t.id))
+                .setAction(ACTION_STOP).setData(("camarodiag-simulator://stop/"+t.id).toUri())
                 .putExtra("ticket",t.id),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             builder.addAction(0,getString(R.string.owner_simulator_stop),stop)
         }
