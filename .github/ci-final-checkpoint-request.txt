@@ -3,7 +3,7 @@ protocol: SAE J1979 classic
 branch: chore/unified-ci
 pull_request: 122
 release-candidate: v2.1.1
-implementation-sha: 90aa5f14d337765f2bf1033a16ad06d86dd8c058
+implementation-sha: 1bb75d48b9097493ace48b78423898cce8e8e9fe
 phase: final grouped Debug acceptance of the frozen candidate with owner-approved documentary exclusions
 criteria:
 - Full Android unit tests, lint, Debug build and instrumentation; Windows x86/x64 bridge; native Linux and firmware tests; packaging and architecture checks in existing connector gate.
@@ -13,5 +13,5 @@ criteria:
 - Independent desktop simulator acceptance deferred; shipped Android code remains in normal validation.
 - Physical qualification separate. No merge, production Firebase change or Release publication from this checkpoint.
 
-retry-after-run: 48606437872
-correction-scope: repair CF/1 forged-trigger test to retain the original contradictory terminal; correct Kotlin DPF counter comparison tokenization; verify all documented ISO 15031-5 Mode 05 scaling ranges in native tests. Retry full Debug acceptance on exact corrected revision without weakening safety or replay requirements.
+retry-after-run: 48607718384
+correction-scope: correct timed DPF worksheet fixture schema spelling; remove stray Kotlin quote in SLCAN filter setup; classify runtime Mode 09 context revocation consistently with discovery without relaxing fail-closed checks. Retry full Debug acceptance on exact corrected revision.
