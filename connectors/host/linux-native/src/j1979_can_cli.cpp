@@ -428,7 +428,16 @@ int j1979_can_cli(int argc, char **argv) {
             const cd::socketcampaign::Link physical{j1979_isotp_exchange,journal_clock,j1979_isotp_current,journal_wait,&link};
             const auto result=cd::socketcampaign::record(scope,physical,*journal,
                 o.live&&!o.quiet?cd::liveoptions::show_sample:nullptr);
-            j1979_isotp_close(&link);
+            // The observed exchanges remain in the journal. If the local
+            // descriptor cannot be retired, do not seal a successful report.
+            if(!j1979_isotp_close_checked(&link)){
+                if(completion){
+                    auto fields=completion->object();
+                    fields["stop_reason"]=cd::json::Value{std::string("TRANSPORT_CLOSE_FAILED")};
+                    completion=cd::json::Value{std::move(fields)};
+                }
+                throw std::runtime_error("SocketCAN local close failed; journal prefix retained");
+            }
             if(fwrite(result.report.data(),1,result.report.size(),stream)!=result.report.size()||
                 fflush(stream)||fsync(fd))
                 throw std::runtime_error("SocketCAN report persistence failed");
@@ -528,9 +537,11 @@ int j1979_can_cli(int argc, char **argv) {
         }
     }
     const bool closed=j1979_isotp_close_checked(&link);
-    if (opened&&!o.live&&!closed){
-        j1979_can_note_transport_close_failure(&result);
-        fputs("Native J1979: closing SocketCAN failed; retaining scan observations\n",stderr);
+    if (opened&&!closed){
+        if(!o.live)j1979_can_note_transport_close_failure(&result);
+        // Keep the historical live payload unchanged: its completed flag
+        // describes the read recipe, not local descriptor retirement.
+        fputs("Native J1979: closing SocketCAN failed; retaining observations, command unsuccessful\n",stderr);
     }
     if (restored_handlers) {
         sigaction(SIGINT,&old_int,NULL);
@@ -556,7 +567,7 @@ int j1979_can_cli(int argc, char **argv) {
     }
     if (saved) saved=fflush(stream)==0 && fsync(fd)==0;
     if (fclose(stream)!=0) saved=false;
-    int status=opened && scan_status==0 && saved && compatibility_complete &&
+    int status=opened && closed && scan_status==0 && saved && compatibility_complete &&
         (o.live ? live_result.completed : result.completed) ? 0:2;
     if(o.scan_command&&historical->requested()&&saved){
         try{
