@@ -1740,4 +1740,10 @@
     <string name="owner_simulator_fault_stopped">Interrupted request (STOPPED)</string>
     <string name="owner_simulator_fault_note">The selected error replaces diagnostic replies only. Adapter configuration remains available; this does not change a real vehicle or disconnect the socket.</string>
     <string name="owner_simulator_stn_note">Partial STN commands for virtual laboratory use only. No genuine OBDLink identity, hardware extensions or raw CAN support.</string>
+    <string name="owner_simulator_delay">Reply delay: %1$d ms</string>
+    <string name="owner_simulator_link_title">Simulated transport interruption</string>
+    <string name="owner_simulator_link_none">Normal transport</string>
+    <string name="owner_simulator_link_silent">Silence — no bytes returned</string>
+    <string name="owner_simulator_link_disconnect">Disconnect on request</string>
+    <string name="owner_simulator_link_note">Delay applies to each reply. Silence and disconnect discard complete requests before dispatch; the listener stays active. Stop or revoke access to cancel pending work.</string>
 </resources>
