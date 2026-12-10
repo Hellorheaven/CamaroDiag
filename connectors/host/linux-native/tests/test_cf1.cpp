@@ -210,6 +210,7 @@ static void historical_checks(){
     const auto bytes=std::span<const uint8_t>(data,position);
     const auto decoded=cd::cfhistory::decode(bytes);
     assert(decoded.at("capture_integrity_verified").boolean());
+    assert(decoded.at("execution_completed").boolean());
     assert(decoded.at("result").at("all_frames_stable").boolean());
     const auto& step=decoded.at("result").at("steps").array()[3];
     assert(step.at("evidence").at("measurement").at("number").finite_number()==1024);
@@ -286,6 +287,7 @@ static void historical_checks(){
     const auto changed_bytes=std::span<const uint8_t>(data,position);
     const auto changed=cd::cfhistory::decode(changed_bytes);
     assert(changed.at("capture_integrity_verified").boolean());
+    assert(!changed.at("execution_completed").boolean());
     assert(changed.at("summary").at("completed").boolean());
     assert(!changed.at("result").at("completed").boolean());
     assert(changed.at("result").at("stop_reason").string()=="FREEZE_FRAME_INCOMPLETE");
@@ -381,6 +383,7 @@ static void historical_live_checks(){
     const LiveMetadata host{true,true,true,false,120,capture_digest,"original.cf",""};
     const auto good=live_report(full,approved,host);
     assert(good.at("capture_integrity_verified").boolean());
+    assert(good.at("execution_completed").boolean());
     assert(good.at("source").string()=="LIVE_USB_CU2");
     assert(good.at("device_credential_authenticated").boolean()&&good.at("client_proof_sent").boolean());
     assert(good.at("raw_capture_name").string()=="original.cf");
@@ -408,6 +411,7 @@ static void historical_live_checks(){
         }
         const auto report=live_report(bytes,selected,metadata);
         assert(!report.at("capture_integrity_verified").boolean());
+        assert(!report.at("execution_completed").boolean());
         assert(!report.at("error").null());
         assert(!report.at("physical_vehicle_verified").boolean()&&!report.at("evidence_authenticated").boolean());
         if(variant==4||variant==8)assert(report.at("result").null()&&report.at("summary").null());
