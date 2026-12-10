@@ -57,6 +57,9 @@ internal static class J1979FreezeNative
         bool Cancelled,int ObservationsReceived,string? Error,Profile? Profile,
         Terminal? Summary,ObdJ1979FreezeCampaign.Result? Result)
     {
+        // An intact wire terminal can describe a failed or unstable recipe.
+        public bool ExecutionCompleted=>CaptureIntegrityVerified&&!Cancelled&&Error is null&&
+            Result is {Completed:true,AllFramesStable:true};
         public bool HardwareProvenanceVerified=>false;
         public bool EvidenceAuthenticated=>false;
         public bool PhysicalVehicleVerified=>false;
@@ -357,7 +360,7 @@ internal static class J1979FreezeNative
         var p=report.Profile;
         var row=new {
             report.Schema,report.Protocol,report.Source,report.DeviceCredentialAuthenticated,
-            report.ClientProofSent,report.CaptureIntegrityVerified,report.Cancelled,
+            report.ClientProofSent,report.CaptureIntegrityVerified,report.ExecutionCompleted,report.Cancelled,
             report.ObservationsReceived,report.Error,
             Profile=p is null?null:new {RequestCanId=p.Tx.ToString("X"),ResponseCanId=p.Rx.ToString("X"),
                 p.Extended,p.Plan},
