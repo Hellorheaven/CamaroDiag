@@ -166,6 +166,52 @@ template<class Inspector>void rejects(const std::string& raw,Inspector inspect){
     try{inspect(cd::json::parse_report(raw));}catch(const std::exception&){failed=true;}
     assert(failed);
 }
+void current_standard_width_checks(){
+    using namespace cd::network::history;
+    using V=cd::json::Value;
+    const auto text=[](std::string_view s){return V{std::string(s)};};
+    const auto number=[](unsigned n){return V{cd::json::Integer{std::to_string(n)}};};
+    const auto make=[](const char* q,std::string_view r){
+        return V{V::Object{{"request_hex",V{std::string(q)}},
+            {"response_hex",V{std::string(r)}},{"transport_outcome",V{std::string("RECEIVED")}},
+            {"duration_ms",V{cd::json::Integer{"1"}}},{"transmission_attempted",V{true}}}};
+    };
+    const cd::legacy::FreezePlan scope{std::string(vin),{0},{3},10000};
+    const auto plan=historical_freeze_plan(scope);
+    for(const auto raw:{"420300FF","420300FFFFFF"}){
+        // The archived recipe retained a nonempty raw record for PID 03
+        // without applying the current documented two-byte width.
+        V::Array observations{make("0902",vin_reply),make("020000","42000060000000"),
+            make("020200","4202000123"),make("020300",raw),
+            make("020200","4202000123"),make("0902",vin_reply)};
+        const auto previous=rebuild_historical_freeze(plan,observations,6);
+        assert(previous.completed&&previous.all_frames_stable);
+        assert(replay_historical_freeze(previous.replayed,std::string(vin)).completed);
+        auto current=previous.replayed.object();
+        auto rows=current.at("steps").array();rows.resize(4);
+        auto failed=rows.back().object();
+        failed["status"]=text("FAILED");failed["detail"]=text("INVALID_PID_DATA_WIDTH");
+        failed["evidence"]=V{};rows.back()=V{failed};
+        current["steps"]=V{rows};current["duration_ms"]=number(4);
+        current["final_vin"]=V{};current["completed"]=V{false};
+        current["identity_rechecked"]=V{false};current["all_frames_stable"]=V{false};
+        current["stop_reason"]=text("INVALID_APPLICATION_RESPONSE");
+        auto frame=current.at("frames").array().front().object();
+        frame["status"]=text("PARTIAL");frame["detail"]=text("INVALID_APPLICATION_RESPONSE");
+        frame["final_trigger_dtc"]=V{};frame["trigger_stable"]=V{false};
+        current["frames"]=V{V::Array{V{frame}}};
+        const auto checked=replay_historical_freeze(V{current},std::string(vin));
+        assert(!checked.completed&&!checked.all_frames_stable);
+        assert(checked.replayed.at("steps").array().back().at("response_hex").string()==raw);
+        // A correctly sized response cannot masquerade as a width failure.
+        failed["response_hex"]=text("420300FFFF");rows.back()=V{failed};
+        current["steps"]=V{rows};
+        bool rejected=false;
+        try{(void)replay_historical_freeze(V{current},std::string(vin));}
+        catch(const std::invalid_argument&){rejected=true;}
+        assert(rejected);
+    }
+}
 void migrated_python_recipes(){
     using namespace cd::network::history;
     using V=cd::json::Value;
@@ -239,6 +285,7 @@ int main(int argc,char** argv){
     }
     if(argc!=1)return 2;
     migrated_python_recipes();
+    current_standard_width_checks();
     namespace net=cd::network::history;
     namespace old=cd::legacy::history;
     const auto inspect_can=[](const cd::json::Value& v){return net::inspect_historical_can_freeze(v,std::string(vin));};
