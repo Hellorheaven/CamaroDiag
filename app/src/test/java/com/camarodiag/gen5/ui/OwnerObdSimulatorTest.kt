@@ -586,8 +586,8 @@ class OwnerObdSimulatorTest {
             val changes=capture.lineSequence().filter{it.contains("\tFIXTURE_CHANGE\t")}
                 .map{it.substringAfterLast('\t').chunked(2).map{b->b.toInt(16).toChar()}.joinToString("")}.toList()
             assertEquals(2,changes.size)
-            assertTrue(changes[0].endsWith("FAULT=BUS_ERROR"))
-            assertTrue(changes[1].endsWith("FAULT=NONE"))
+            assertTrue(changes[0].contains(";FAULT=BUS_ERROR;"))
+            assertTrue(changes[1].contains(";FAULT=NONE;"))
         }finally{sim.stop(clear=true)}
     }
 
@@ -644,6 +644,104 @@ class OwnerObdSimulatorTest {
             }
             sim.stop()
             assertTrue(requireNotNull(sim.exportText{true}).contains("INTERFACE=STN\t"))
+        }finally{sim.stop(clear=true)}
+    }
+
+
+    private fun readPrompt(socket:Socket):String{
+        val out=StringBuilder()
+        while(!out.endsWith(">")){
+            val b=socket.getInputStream().read();assertTrue(b>=0);out.append(b.toChar())
+        }
+        return out.toString()
+    }
+
+    @Test fun delayedRepliesUseCapturedParametersAndPreserveRequestOrder(){
+        val sim=OwnerObdSimulator(0)
+        try{
+            assertTrue(sim.start(false){true})
+            await{sim.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            assertFalse(sim.updateParameters(OwnerSimParameters(delayMs=-1)){true})
+            assertFalse(sim.updateParameters(OwnerSimParameters(delayMs=10001)){true})
+            Socket("127.0.0.1",sim.state.value.port).use{socket->
+                socket.soTimeout=4000
+                socket.getOutputStream().write("ATE0\rATS0\r".toByteArray())
+                assertEquals("ATE0\rOK\r>",readPrompt(socket))
+                assertEquals("OK\r>",readPrompt(socket))
+                assertTrue(sim.updateParameters(OwnerSimParameters(rpm=1500,delayMs=600)){true})
+                val start=System.nanoTime()
+                socket.getOutputStream().write("010C\r".toByteArray())
+                await{sim.state.value.rows.any{it.contains("\tTX_DELAY_MS\t")}}
+                assertTrue(sim.updateParameters(OwnerSimParameters(rpm=2000)){true})
+                socket.getOutputStream().write("010C\r".toByteArray())
+                assertEquals("410C1770\r>",readPrompt(socket))
+                assertTrue((System.nanoTime()-start)/1_000_000L>=550)
+                assertEquals("410C1F40\r>",readPrompt(socket))
+            }
+            sim.stop()
+            val capture=requireNotNull(sim.exportText{true})
+            assertTrue(capture.contains("\tTX_DELAY_MS\t363030"))
+        }finally{sim.stop(clear=true)}
+    }
+
+    @Test fun silenceDropsBeforeDispatchAndDisconnectAllowsFreshSession(){
+        val sim=OwnerObdSimulator(0)
+        try{
+            assertTrue(sim.start(false){true})
+            await{sim.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            val port=sim.state.value.port
+            val id=sim.state.value.captureId
+            Socket("127.0.0.1",port).use{socket->
+                socket.soTimeout=200
+                assertTrue(sim.updateParameters(OwnerSimParameters(linkFault=OwnerSimLinkFault.SILENT)){true})
+                socket.getOutputStream().write("ATE0\r".toByteArray())
+                await{sim.state.value.rows.any{it.contains("\tRX_DROPPED\t")}}
+                try{socket.getInputStream().read();fail("silence emitted bytes")}
+                catch(_:java.net.SocketTimeoutException){}
+                assertTrue(sim.updateParameters(OwnerSimParameters()){true})
+                socket.soTimeout=3000
+                socket.getOutputStream().write("ATI\r".toByteArray())
+                assertEquals("ATI\rELM327 v1.5\r>",readPrompt(socket))
+                assertTrue(sim.updateParameters(OwnerSimParameters(linkFault=OwnerSimLinkFault.DISCONNECT)){true})
+                socket.getOutputStream().write("010C\r".toByteArray())
+                assertEquals(-1,socket.getInputStream().read())
+            }
+            await{sim.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            assertEquals(id,sim.state.value.captureId)
+            assertTrue(sim.updateParameters(OwnerSimParameters()){true})
+            Socket("127.0.0.1",port).use{socket->
+                socket.soTimeout=3000
+                socket.getOutputStream().write("ATI\r".toByteArray())
+                assertEquals("ATI\rELM327 v1.5\r>",readPrompt(socket))
+            }
+            sim.stop()
+            val capture=requireNotNull(sim.exportText{true})
+            assertTrue(capture.contains("\tCLIENT_DISCONNECT_INJECTED\t"))
+            assertTrue(capture.contains("\tRX_DROPPED\t"))
+        }finally{sim.stop(clear=true)}
+    }
+
+    @Test fun stopCancelsDelayedReplyAndDoesNotContaminateNewSession(){
+        val sim=OwnerObdSimulator(0)
+        try{
+            assertTrue(sim.start(false){true})
+            await{sim.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            assertTrue(sim.updateParameters(OwnerSimParameters(delayMs=10000)){true})
+            Socket("127.0.0.1",sim.state.value.port).use{socket->
+                socket.soTimeout=2000
+                socket.getOutputStream().write("ATI\r".toByteArray())
+                await{sim.state.value.rows.any{it.contains("\tTX_DELAY_MS\t")}}
+                sim.stop()
+                assertEquals(-1,socket.getInputStream().read())
+            }
+            assertFalse(requireNotNull(sim.exportText{true}).contains("\tTX_STREAM_WRITTEN\t"))
+            assertTrue(sim.start(false){true})
+            await{sim.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            Socket("127.0.0.1",sim.state.value.port).use{socket->
+                socket.soTimeout=2000
+                socket.getOutputStream().write("ATI\r".toByteArray())
+                assertEquals("ATI\rELM327 v1.5\r>",readPrompt(socket))
+            }
         }finally{sim.stop(clear=true)}
     }
 
