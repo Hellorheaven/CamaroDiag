@@ -179,9 +179,9 @@ internal static class ObdJ1979LiveRecorderSelfTests
             new("0140","414010030000","PASSED"),new("014F","414F0400404D","RAW")]);
         foreach(var (encoded,expected) in new[]{("0000",0d),("7FFF",63.998046875d),
             ("8000",-64d),("9C40",-49.875d),("FFFF",-0.001953125d)}){
-            var current=customCurrent.Decode([1,0x34],Convert.FromHexString("41347D00"+encoded))!.Signals[1];
-            Check(current.Number is double number&&Math.Abs(number-expected)<1e-9&&
-                current.ScaleSource=="ECU_CONFIGURATION","Custom current uses signed binary encoding");
+            var decodedCurrent=customCurrent.Decode([1,0x34],Convert.FromHexString("41347D00"+encoded))!.Signals[1];
+            Check(decodedCurrent.Number is double number&&Math.Abs(number-expected)<1e-9&&
+                decodedCurrent.ScaleSource=="ECU_CONFIGURATION","Custom decodedCurrent uses signed binary encoding");
         }
         now=0;reads=0;sent.Clear();
         var trim=ObdJ1979LiveRecorder.Run((req,_)=>{
