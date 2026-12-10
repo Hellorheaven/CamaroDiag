@@ -50,6 +50,7 @@ internal class OwnerJ2534Simulator(private val diesel:Boolean,private val bus:Ow
         when(command){
             "DISCONNECT"->if(tokens.size==1){resetChannel();return "OK"}
             "CLEAR"->if(tokens.size==1){queue.clear();return "OK"}
+            "CLEAR_FILTERS"->if(tokens.size==1){filters.clear();return "OK"}
             "FILTER"->if(tokens.size==2){
                 if(tokens[1] !in setOf(ecm,tcm))return "ERR_INVALID_FILTER"
                 filters+=tokens[1];return "OK"
