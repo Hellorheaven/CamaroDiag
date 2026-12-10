@@ -14,6 +14,7 @@ internal class OwnerSlcanSimulator(private val diesel:Boolean,private val bus:Ow
     private val pending=mutableMapOf<String,Pending>()
     init{require(bus==OwnerSimBus.AUTO||bus.elmProtocol?.let{it in 6..9}==true)}
     private val bell="\u0007"
+    private fun ack(extended:Boolean)=if(extended)"Z\r" else "z\r"
     private fun hex(bytes:List<Int>)=bytes.joinToString(""){"%02X".format(Locale.ROOT,it)}
     private fun render(source:String,bytes:List<Int>,extended:Boolean)=
         (if(extended)"T" else "t")+(if(extended)source else source.takeLast(3))+bytes.size.toString()+hex(bytes)+"\r"
@@ -52,7 +53,7 @@ internal class OwnerSlcanSimulator(private val diesel:Boolean,private val bus:Ow
             if(f.bytes.size<3||f.bytes[1]!=0||f.bytes[2]!=0)return bell
             val record=pending.remove(f.id)?:return bell
             if(p.fault!=OwnerSimFault.NONE)return bell
-            return "\r"+record.bytes.chunked(7).mapIndexed{i,chunk->
+            return ack(f.extended)+record.bytes.chunked(7).mapIndexed{i,chunk->
                 render(record.source,listOf(0x20 or ((i+1) and 15))+chunk,f.extended)
             }.joinToString("")
         }
@@ -67,7 +68,7 @@ internal class OwnerSlcanSimulator(private val diesel:Boolean,private val bus:Ow
         for(command in listOf("OPEN","CONNECT 6 "+(if(f.extended)29 else 11)+" "+rate,"FILTER "+ecm,"FILTER "+tcm"))
             if(cmd(command)!="OK")return bell
         if(cmd("WRITE "+f.id+" "+pdu)!="OK")return bell
-        val response=StringBuilder("\r")
+        val response=StringBuilder(ack(f.extended))
         repeat(2){
             val result=cmd("READ")
             if(result=="ERR_BUFFER_EMPTY")return response.toString()
@@ -86,8 +87,8 @@ internal class OwnerSlcanSimulator(private val diesel:Boolean,private val bus:Ow
         if(raw.length !in 1..26||raw.any{it.code !in 32..126}||!p.valid())return bell
         when(raw){
             "V"->return "V0000\r" // explicitly synthetic zero version
-            "F"->return "F00\r" // no hardware status measurement
-            "C"->{opened=false;pending.clear();return "\r"}
+            "F"->return if(opened)"F00\r" else bell // no hardware status measurement
+            "C"->{if(!opened)return bell;opened=false;pending.clear();return "\r"}
             "S5","S6"->{
                 if(opened)return bell
                 val candidate=if(raw=="S5")250000 else 500000
