@@ -1732,4 +1732,11 @@
     <string name="owner_simulator_bus_note">AUTO permits ELM protocol selection 1–9. A fixed bus rejects other selections; only logical framing is simulated.</string>
     <string name="owner_simulator_planned">planned</string>
     <string name="owner_simulator_bus_pending">This bus is not implemented yet.</string>
+    <string name="owner_simulator_fault_title">Simulated communication fault</string>
+    <string name="owner_simulator_fault_none">Normal communication</string>
+    <string name="owner_simulator_fault_no_data">No response (NO DATA)</string>
+    <string name="owner_simulator_fault_bus_error">Bus error</string>
+    <string name="owner_simulator_fault_unable">Unable to connect</string>
+    <string name="owner_simulator_fault_stopped">Interrupted request (STOPPED)</string>
+    <string name="owner_simulator_fault_note">The selected error replaces diagnostic replies only. Adapter configuration remains available; this does not change a real vehicle or disconnect the socket.</string>
 </resources>
