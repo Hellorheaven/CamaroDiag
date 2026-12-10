@@ -173,4 +173,25 @@ int main(){
     check(filtering.exchange("ATCRA7EX",pairs)=="?\r>");
     check(filtering.exchange("ATAR",pairs)=="OK\r>");
 
+
+    for(unsigned protocol=1;protocol<=9;++protocol){
+        ElmSession faults;Vehicle vehicle;vehicle.rpm=1500;vehicle.transmission=true;
+        faults.exchange("ATE0",vehicle);faults.exchange("ATS0",vehicle);
+        check(faults.exchange("ATSP"+std::to_string(protocol),vehicle)=="OK\r>");
+        for(auto fault:{cd::sim::Fault::NoData,cd::sim::Fault::BusError,cd::sim::Fault::UnableToConnect,cd::sim::Fault::Stopped}){
+            vehicle.fault=fault;
+            std::string expected=fault==cd::sim::Fault::NoData?"NO DATA":fault==cd::sim::Fault::BusError?"BUS ERROR":
+                fault==cd::sim::Fault::UnableToConnect?"UNABLE TO CONNECT":"STOPPED";
+            expected+="\r>";
+            check(faults.exchange("010C",vehicle)==expected);
+            check(faults.exchange("",vehicle)==expected);
+            check(faults.exchange("0802",vehicle)==expected);
+            check(faults.exchange("ATDPN",vehicle)==std::to_string(protocol)+"\r>");
+            check(faults.exchange("INVALID",vehicle)=="?\r>");
+            vehicle.fault=cd::sim::Fault::None;
+            check(faults.exchange("010C",vehicle)=="410C1770\r>");
+            check(faults.exchange("0802",vehicle)=="NO DATA\r>");
+        }
+    }
+
 }
