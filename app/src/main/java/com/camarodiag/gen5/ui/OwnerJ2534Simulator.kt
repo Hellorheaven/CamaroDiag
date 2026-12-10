@@ -6,7 +6,7 @@ import java.util.Locale
 /**
  * CDPT/1 is a CamaroDiag laboratory RPC, NOT a standardized J2534 wire
  * protocol or Windows DLL. One virtual device/channel per socket.
- * ISO15765 complete PDUs only; no physical frames or vendor identities.
+ * ISO15765 PDUs and optional logical legacy records; no physical timing or vendor identities.
  */
 internal class OwnerJ2534Simulator(private val diesel:Boolean,private val bus:OwnerSimBus){
     private var opened=false
@@ -19,7 +19,10 @@ internal class OwnerJ2534Simulator(private val diesel:Boolean,private val bus:Ow
         "020000","020200","020500","020C00","020D00","03","07","0A",
         "0600","0601","0800","0900","0902","0904","0906","0908","090A","090B",
         "090D","090F","0910","0911","0912")
-    init{require(bus==OwnerSimBus.AUTO||bus.elmProtocol?.let{it in 6..9}==true)}
+    private val legacyReads=readOnly-setOf("0A","0800","0910","0911","0912")+setOf(
+        "050001","050101","050501","0901","0903","0905","0907","0909","090C","090E","08000000000000")
+    init{require(bus.implemented)}
+    private val legacy get()=protocol in 1..5
     private val extended get()=protocol==7||protocol==9
     private val ecm get()=if(extended)"18DAF110" else "000007E8"
     private val tcm get()=if(extended)"18DAF111" else "000007E9"
@@ -30,6 +33,7 @@ internal class OwnerJ2534Simulator(private val diesel:Boolean,private val bus:Ow
         if(tokens.any{it.isEmpty()})return "ERR_INVALID_COMMAND"
         val command=tokens.first()
         if(command=="HELLO"&&tokens.size==1)return "OK CDPT/1 SYNTHETIC ISO15765"
+        if(command=="CAPS"&&tokens.size==1)return "OK ISO15765 LEGACY_LOGICAL NO_PHYSICAL_INIT"
         if(command=="OPEN"&&tokens.size==1){
             if(opened)return "ERR_DEVICE_IN_USE"
             opened=true;return "OK"
@@ -46,13 +50,19 @@ internal class OwnerJ2534Simulator(private val diesel:Boolean,private val bus:Ow
             if(!bus.accepts(selected))return "ERR_INVALID_CONFIGURATION"
             protocol=selected;return "OK"
         }
+        if(command=="CONNECT_LEGACY"&&tokens.size==2){
+            if(protocol!=0)return "ERR_CHANNEL_IN_USE"
+            val selected=tokens[1].toIntOrNull()?:return "ERR_INVALID_CONFIGURATION"
+            if(selected !in 1..5||tokens[1]!=selected.toString()||!bus.accepts(selected))return "ERR_INVALID_CONFIGURATION"
+            protocol=selected;return "OK"
+        }
         if(protocol==0)return "ERR_CHANNEL_NOT_OPEN"
         when(command){
             "DISCONNECT"->if(tokens.size==1){resetChannel();return "OK"}
             "CLEAR"->if(tokens.size==1){queue.clear();return "OK"}
             "CLEAR_FILTERS"->if(tokens.size==1){filters.clear();return "OK"}
             "FILTER"->if(tokens.size==2){
-                if(tokens[1] !in setOf(ecm,tcm))return "ERR_INVALID_FILTER"
+                if(tokens[1] !in (if(legacy)setOf("10","11") else setOf(ecm,tcm)))return "ERR_INVALID_FILTER"
                 filters+=tokens[1];return "OK"
             }
             "UNFILTER"->if(tokens.size==2){
@@ -61,7 +71,14 @@ internal class OwnerJ2534Simulator(private val diesel:Boolean,private val bus:Ow
             "READ"->if(tokens.size==1){
                 return if(queue.isEmpty())"ERR_BUFFER_EMPTY" else "OK "+queue.removeFirst()
             }
-            "WRITE"->if(tokens.size==3)return write(tokens[1],tokens[2],p)
+            "WRITE"->if(tokens.size==3){
+                if(legacy)return "ERR_NOT_SUPPORTED"
+                return write(tokens[1],tokens[2],p)
+            }
+            "WRITE_LEGACY"->if(tokens.size==3){
+                if(!legacy)return "ERR_NOT_SUPPORTED"
+                return writeLegacy(tokens[1],tokens[2],p)
+            }
         }
         return "ERR_INVALID_COMMAND"
     }
@@ -89,6 +106,29 @@ internal class OwnerJ2534Simulator(private val diesel:Boolean,private val bus:Ow
             if(sourceId in filters&&sourceId in addressed)replies+=sourceId+" "+hex(bytes)
         })
         fixture.exchange("ATSH"+(if(extended)id else id.takeLast(3)),p)
+        fixture.exchange(pdu,p)
+        if(queue.size+replies.size>capacity)return "ERR_BUFFER_FULL"
+        replies.forEach{queue.addLast(it)}
+        return "OK"
+    }
+    private fun writeLegacy(header:String,pdu:String,p:OwnerSimParameters):String{
+        val validHeader=when(protocol){
+            1->header=="616AF1"
+            2,3->header=="686AF1"
+            else->pdu.length in 2..14&&header=="C"+(pdu.length/2).toString()+"33F1"
+        }
+        if(!validHeader)return "ERR_INVALID_ADDRESS"
+        if(pdu !in legacyReads)return "ERR_NOT_SUPPORTED"
+        if(filters.isEmpty())return "ERR_INVALID_FILTER"
+        if(p.fault==OwnerSimFault.NO_DATA)return "OK"
+        if(p.fault!=OwnerSimFault.NONE)return "ERR_FAILED"
+        val replies=mutableListOf<String>()
+        val selected=OwnerSimBus.entries.single{it.elmProtocol==protocol}
+        val fixture=OwnerElmFixture(diesel,selected,legacyRecord={bytes->
+            if(bytes.size in 4..10&&hex(listOf(bytes[2])) in filters)
+                replies+="LEGACY "+hex(bytes.take(3))+" "+hex(bytes.drop(3))
+        })
+        fixture.exchange("ATSH"+header,p)
         fixture.exchange(pdu,p)
         if(queue.size+replies.size>capacity)return "ERR_BUFFER_FULL"
         replies.forEach{queue.addLast(it)}
