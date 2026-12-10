@@ -1697,4 +1697,10 @@
     <string name="owner_simulator_records">Enregistrements de capture : %1$d</string>
     <string name="owner_simulator_notification_title">Simulateur OBD actif</string>
     <string name="owner_simulator_notification_body">Banc local — arrêter après les essais.</string>
+    <string name="owner_simulator_start_unavailable">Activation indisponible. Si la session précédente s’arrête, réessayer après sa fermeture.</string>
+    <string name="owner_simulator_save_file">Enregistrer la capture complète en TSV</string>
+    <string name="owner_simulator_saving">Enregistrement de la capture…</string>
+    <string name="owner_simulator_saved">Capture enregistrée.</string>
+    <string name="owner_simulator_save_failed">Enregistrement impossible ou autorisation modifiée. Un fichier partiel peut subsister à l’emplacement choisi.</string>
+    <string name="owner_simulator_export_note">Arrêter le simulateur pour enregistrer le journal complet. La copie est limitée aux captures courtes. Une nouvelle activation remplace la capture en mémoire.</string>
 </resources>

@@ -23,32 +23,33 @@ internal object OwnerObdServiceGate {
     }
     private var pending:Ticket?=null
     private var running:Ticket?=null
-    fun request(context:Context,simulator:OwnerObdSimulator,diesel:Boolean,allowed:()->Boolean){
-        if(pending!=null||running!=null||!allowed())return
-        if(!simulator.prepare(diesel,allowed))return
+    fun request(context:Context,simulator:OwnerObdSimulator,diesel:Boolean,allowed:()->Boolean):Boolean{
+        if(pending!=null||running!=null||!allowed())return false
+        if(!simulator.prepare(diesel,allowed))return false
         val ticket=Ticket(simulator,diesel,allowed)
         pending=ticket
         try{
             ContextCompat.startForegroundService(context,Intent(context,OwnerObdSimulatorService::class.java)
                 .setAction(OwnerObdSimulatorService.ACTION_START).putExtra("ticket",ticket.id))
+            return true
         }catch(_:RuntimeException){
             pending=null
             simulator.serviceStartFailed()
+            return false
         }
     }
     fun claim(id:String?):Ticket?{
         val t=pending?:return null
         if(t.id!=id||running!=null)return null
         pending=null
-        if(!t.allowed()||!t.simulator.isPrepared()){
-            t.simulator.stop(clear=!t.allowed())
-            return null
-        }
+        // Even a cancelled ticket must complete the Android foreground
+        // handshake before stopping; the socket admission is a separate gate.
         running=t
         return t
     }
     fun cancel(simulator:OwnerObdSimulator,clear:Boolean){
-        if(pending?.simulator===simulator)pending=null
+        // Keep a pending start reserved until Android delivers it. Closing
+        // its socket admission is synchronous; no new start can overtake it.
         simulator.stop(clear=clear)
     }
     fun release(t:Ticket){if(running===t)running=null}
@@ -74,22 +75,22 @@ class OwnerObdSimulatorService:Service(){
         }
         if(ticket!=null)return START_NOT_STICKY
         val t=if(intent?.action==ACTION_START)OwnerObdServiceGate.claim(id) else null
-        if(t==null){stopSelf(startId);return START_NOT_STICKY}
+        if(t==null){
+            if(intent?.action==ACTION_START){
+                // A stale or missing process-local ticket can never open a
+                // socket, but a startForegroundService request still needs
+                // its foreground handshake before stopSelf.
+                runCatching{promote(null,false)}
+            }
+            stopSelf(startId);return START_NOT_STICKY
+        }
         ticket=t
         try{
-            val manager=checkNotNull(getSystemService(NotificationManager::class.java))
-            manager.createNotificationChannel(NotificationChannel(CHANNEL,getString(R.string.tab_obd_simulator),NotificationManager.IMPORTANCE_LOW))
-            val stop=PendingIntent.getService(this,0,Intent(this,OwnerObdSimulatorService::class.java)
-                .setAction(ACTION_STOP).setData(android.net.Uri.parse("camarodiag-simulator://stop/"+t.id))
-                .putExtra("ticket",t.id),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val note=NotificationCompat.Builder(this,CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle(getString(R.string.owner_simulator_notification_title))
-                .setContentText(getString(R.string.owner_simulator_notification_body))
-                .setOngoing(true).setOnlyAlertOnce(true).setPriority(NotificationCompat.PRIORITY_LOW)
-                .addAction(0,getString(R.string.owner_simulator_stop),stop).build()
-            val type=if(Build.VERSION.SDK_INT>=34)ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-            ServiceCompat.startForeground(this,ID,note,type)
+            val admitted=t.allowed()&&t.simulator.isPrepared()
+            promote(t,admitted)
+            if(!admitted){
+                t.simulator.stop(clear=!t.allowed());stopSelf(startId);return START_NOT_STICKY
+            }
             if(!t.simulator.startPrepared(t.diesel,t.allowed)){
                 t.simulator.stop(clear=!t.allowed());stopSelf(startId);return START_NOT_STICKY
             }
@@ -99,6 +100,24 @@ class OwnerObdSimulatorService:Service(){
         }
         scope.launch{t.simulator.state.collect{if(!it.active)stopSelf()}}
         return START_NOT_STICKY
+    }
+    private fun promote(t:OwnerObdServiceGate.Ticket?,admitted:Boolean){
+        val manager=checkNotNull(getSystemService(NotificationManager::class.java))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,getString(R.string.tab_obd_simulator),
+            NotificationManager.IMPORTANCE_LOW))
+        val builder=NotificationCompat.Builder(this,CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle(getString(if(admitted)R.string.owner_simulator_notification_title else R.string.tab_obd_simulator))
+            .setContentText(getString(if(admitted)R.string.owner_simulator_notification_body else R.string.owner_simulator_stopped))
+            .setOngoing(true).setOnlyAlertOnce(true).setPriority(NotificationCompat.PRIORITY_LOW)
+        if(admitted&&t!=null){
+            val stop=PendingIntent.getService(this,0,Intent(this,OwnerObdSimulatorService::class.java)
+                .setAction(ACTION_STOP).setData(android.net.Uri.parse("camarodiag-simulator://stop/"+t.id))
+                .putExtra("ticket",t.id),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            builder.addAction(0,getString(R.string.owner_simulator_stop),stop)
+        }
+        val type=if(Build.VERSION.SDK_INT>=34)ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        ServiceCompat.startForeground(this,ID,builder.build(),type)
     }
     override fun onDestroy(){
         scope.cancel()

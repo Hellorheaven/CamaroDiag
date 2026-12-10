@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.camarodiag.gen5.R
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
@@ -27,6 +28,22 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
     var diesel by remember{mutableStateOf(state.diesel)}
     val context=LocalContext.current
     val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ }
+    val scope=rememberCoroutineScope()
+    var pending by remember{mutableStateOf<MainViewModel.OwnerSimulatorExportTicket?>(null)}
+    var saving by remember{mutableStateOf(false)}
+    var message by remember{mutableStateOf<Int?>(null)}
+    val saveDocument=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/tab-separated-values")){uri->
+        val ticket=pending;pending=null
+        if(uri!=null&&ticket!=null){
+            saving=true
+            scope.launch{
+                try{
+                    message=if(viewModel.saveOwnerSimulatorExport(ticket,uri))R.string.owner_simulator_saved
+                        else R.string.owner_simulator_save_failed
+                }finally{saving=false}
+            }
+        }
+    }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.fillMaxSize()){
         item{
             Text(stringResource(R.string.tab_obd_simulator),style=MaterialTheme.typography.titleLarge)
@@ -54,12 +71,13 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                         Text(stringResource(R.string.owner_simulator_diesel),Modifier.padding(top=12.dp))
                     }
                     Button(onClick={
-                        viewModel.startOwnerObdSimulator(diesel)
-                        if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(context,
+                        message=null
+                        if(!viewModel.startOwnerObdSimulator(diesel))message=R.string.owner_simulator_start_unavailable
+                        else if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(context,
                             Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
-                    },enabled=!state.active,
+                    },enabled=!state.active&&!saving&&pending==null,
                         modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.owner_simulator_start))}
                     OutlinedButton(onClick=viewModel::stopOwnerObdSimulator,enabled=state.active,
                         modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.owner_simulator_stop))}
@@ -71,7 +89,22 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                     },enabled=state.recordCount>0&&state.captureChars<=64*1024,modifier=Modifier.fillMaxWidth()){
                         Text(stringResource(R.string.owner_simulator_copy))
                     }
+                    OutlinedButton(onClick={
+                        message=null
+                        val ticket=viewModel.prepareOwnerSimulatorExport()
+                        if(ticket==null)message=R.string.owner_simulator_save_failed
+                        else{
+                            pending=ticket
+                            saveDocument.launch("CamaroDiag_OBD_"+ticket.captureId+".tsv")
+                        }
+                    },enabled=!state.active&&state.recordCount>0&&!saving&&pending==null,
+                        modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.owner_simulator_save_file))
+                    }
+                    if(saving)Text(stringResource(R.string.owner_simulator_saving))
+                    message?.let{Text(stringResource(it))}
                     Text(stringResource(R.string.owner_simulator_records,state.recordCount))
+                    Text(stringResource(R.string.owner_simulator_export_note))
                 }
             }
         }

@@ -1694,4 +1694,10 @@
     <string name="owner_simulator_records">Capture records: %1$d</string>
     <string name="owner_simulator_notification_title">OBD simulator active</string>
     <string name="owner_simulator_notification_body">Local test bench — stop when finished.</string>
+    <string name="owner_simulator_start_unavailable">Activation unavailable. If a previous session is stopping, try again when it has closed.</string>
+    <string name="owner_simulator_save_file">Save full capture as TSV</string>
+    <string name="owner_simulator_saving">Saving capture…</string>
+    <string name="owner_simulator_saved">Capture saved.</string>
+    <string name="owner_simulator_save_failed">Capture could not be saved or authorization changed. A partial file may remain at the selected location.</string>
+    <string name="owner_simulator_export_note">Stop the simulator to save the complete journal. Copying is limited to short captures. Starting again replaces the capture in memory.</string>
 </resources>

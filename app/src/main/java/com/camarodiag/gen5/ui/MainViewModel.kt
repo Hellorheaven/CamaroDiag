@@ -174,16 +174,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val ownerObdSimulator = OwnerObdSimulator()
     internal val ownerObdSimulatorState = ownerObdSimulator.state
-    internal fun startOwnerObdSimulator(diesel:Boolean){
-        val uid=authenticatedAccountUid ?: return
+    internal fun startOwnerObdSimulator(diesel:Boolean):Boolean{
+        val uid=authenticatedAccountUid ?: return false
         val generation=accountSessionGeneration
-        OwnerObdServiceGate.request(getApplication<Application>(),ownerObdSimulator,diesel){
+        return OwnerObdServiceGate.request(getApplication<Application>(),ownerObdSimulator,diesel){
             isCurrentAccountGeneration(generation)&&confirmFunctionalTestOwner(uid)
         }
     }
     internal fun stopOwnerObdSimulator(){OwnerObdServiceGate.cancel(ownerObdSimulator,clear=false)}
     internal fun ownerObdSimulatorCapture():String? =
-        ownerObdSimulator.exportText{currentAccess().permitsOwnerTests()}
+        ownerObdSimulator.exportText{currentAccess().permitsOwnerTests()&&
+            ownerObdSimulator.state.value.captureChars<=64*1024}
+    internal data class OwnerSimulatorExportTicket(val uid:String,val accountGeneration:Long,val captureId:String)
+    internal fun prepareOwnerSimulatorExport():OwnerSimulatorExportTicket?{
+        val uid=authenticatedAccountUid ?: return null
+        val s=ownerObdSimulator.state.value
+        val id=s.captureId ?: return null
+        if(!confirmFunctionalTestOwner(uid)||s.active||s.recordCount==0)return null
+        return OwnerSimulatorExportTicket(uid,accountSessionGeneration,id)
+    }
+    internal suspend fun saveOwnerSimulatorExport(ticket:OwnerSimulatorExportTicket,uri:Uri):Boolean =
+        withContext(Dispatchers.IO){
+            fun allowed():Boolean =
+                canResumeExport(ticket.accountGeneration,ticket.uid)&&confirmFunctionalTestOwner(ticket.uid)&&
+                    !ownerObdSimulator.state.value.active&&ownerObdSimulator.state.value.captureId==ticket.captureId
+            if(uri.scheme!="content"||!allowed())return@withContext false
+            val data=ownerObdSimulator.exportText(ticket.captureId,::allowed)?.toByteArray(Charsets.UTF_8)
+                ?:return@withContext false
+            try{
+                if(!allowed())return@withContext false
+                val resolver=getApplication<Application>().contentResolver
+                val output=resolver.openOutputStream(uri,"wt") ?: return@withContext false
+                output.use{
+                    var offset=0
+                    while(offset<data.size){
+                        currentCoroutineContext().ensureActive()
+                        if(!allowed())return@withContext false
+                        val n=minOf(64*1024,data.size-offset)
+                        it.write(data,offset,n);offset+=n
+                    }
+                    it.flush()
+                }
+                allowed()
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){false}
+        }
 
     private val currentLicenseLevel: LicenseLevel get() = currentAccess().level
     private val currentSimulationProfile get() = currentAccess().profile
