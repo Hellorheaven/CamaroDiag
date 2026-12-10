@@ -2,10 +2,6 @@ package com.camarodiag.gen5.ui
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.ServerSocket
-import java.net.Socket
 import java.net.SocketTimeoutException
 import java.time.Instant
 import java.util.Locale
@@ -302,7 +298,7 @@ internal data class OwnerSimCommandSummary(val commands:Int=0,val repeats:Int=0,
     fun evidence()="COMMANDS=$commands;REPEATS=$repeats;TID00_PREFIX=$inventory;TID01_PREFIX=$tid01;TID02_PREFIX=$tid02;TID03_PREFIX=$tid03;OTHER08_PREFIX=$other08;UNHANDLED_REPLY_INTENTS=$unhandledResponses"
 }
 
-/** Loopback only. No service exported, no account information in capture.
+/** Explicit local transport only. No service exported, no account information in capture.
  * The view model revokes on owner/session change; the worker also checks
  * the original entitlement on every I/O boundary, including idle clients.
  */
@@ -312,13 +308,16 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         val diesel:Boolean=false,val rows:List<String> = emptyList(),
         val recordCount:Int=0,val captureChars:Int=0,val captureId:String?=null,
         val parameters:OwnerSimParameters=OwnerSimParameters(),
-        val commandSummary:OwnerSimCommandSummary=OwnerSimCommandSummary()){
+        val commandSummary:OwnerSimCommandSummary=OwnerSimCommandSummary(),
+        val transportMode:OwnerSimTransportMode=OwnerSimTransportMode.LOOPBACK,
+        val address:String="127.0.0.1"){
         val active get()=status in setOf(Status.STARTING,Status.LISTENING,Status.CONNECTED)
     }
     private val lock=Any()
     private var generation=0L
-    private var server:ServerSocket?=null
-    private var client:Socket?=null
+    private var server:OwnerSimListener?=null
+    private var client:OwnerSimClient?=null
+    private var activeTransport:OwnerSimTransport?=null
     private val journal=StringBuilder()
     private var captureStartNs=0L
     private val maxRecords=20_000
@@ -330,25 +329,29 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         runCatching{server?.close()};server=null
     }
     fun stop(clear:Boolean=false)=synchronized(lock){
-        generation++;prepared=false;closeLocked()
+        generation++;prepared=false;closeLocked();activeTransport=null
         if(clear)journal.clear()
         mutable.value=if(clear)State(port=requestedPort) else mutable.value.copy(status=Status.STOPPED)
     }
     private var prepared=false
-    fun prepare(diesel:Boolean,allowed:()->Boolean):Boolean=synchronized(lock){
-        if(!allowed()||mutable.value.active)return@synchronized false
+    fun prepare(diesel:Boolean,allowed:()->Boolean,transport:OwnerSimTransport=OwnerSimTcpTransport.loopback()):Boolean=synchronized(lock){
+        if(!allowed()||mutable.value.active||!transport.available())return@synchronized false
         generation++;prepared=true
         journal.clear();captureStartNs=System.nanoTime()
-        mutable.value=State(Status.STARTING,requestedPort,diesel,captureId=UUID.randomUUID().toString())
+        activeTransport=transport
+        mutable.value=State(Status.STARTING,if(transport.mode==OwnerSimTransportMode.BLUETOOTH)0 else requestedPort,diesel,
+            captureId=UUID.randomUUID().toString(),transportMode=transport.mode,address=transport.address)
         true
     }
     fun isPrepared():Boolean=synchronized(lock){prepared}
     fun startPrepared(diesel:Boolean,allowed:()->Boolean):Boolean=synchronized(lock){
         if(!prepared||mutable.value.status!=Status.STARTING||
             mutable.value.diesel!=diesel||!allowed())return@synchronized false
+        val transport=activeTransport?:return@synchronized false
+        if(!transport.available())return@synchronized false
         prepared=false
         val token=generation
-        Thread({serve(token,diesel,allowed)},"OwnerObdSimulator").apply{isDaemon=true;start()}
+        Thread({serve(token,diesel,allowed,transport)},"OwnerObdSimulator").apply{isDaemon=true;start()}
         true
     }
     fun serviceStartFailed()=synchronized(lock){
@@ -390,19 +393,23 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         mutable.value=mutable.value.copy(parameters=p)
         true
     }
-    private fun serve(token:Long,diesel:Boolean,allowed:()->Boolean){
+    fun transportUnavailable(transport:OwnerSimTransport)=synchronized(lock){
+        if(activeTransport!==transport||!mutable.value.active)return@synchronized
+        generation++;prepared=false;closeLocked();activeTransport=null
+        mutable.value=mutable.value.copy(status=Status.ERROR)
+    }
+    private fun serve(token:Long,diesel:Boolean,allowed:()->Boolean,transport:OwnerSimTransport){
         try {
-            val listener=ServerSocket()
+            if(!authorized(token,allowed))return
+            val listener=transport.open(requestedPort)
             synchronized(lock){
                 if(!authorized(token,allowed)){listener.close();return}
                 server=listener
-                listener.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"),requestedPort),1)
-                listener.soTimeout=500
                 if(!capture(token,allowed,"FIXTURE_INITIAL",mutable.value.parameters.evidence().toByteArray(Charsets.US_ASCII)))return
                 mutable.value=mutable.value.copy(status=Status.LISTENING,port=listener.localPort)
             }
             while(authorized(token,allowed)){
-                val socket=try{listener.accept()}catch(_:SocketTimeoutException){continue}
+                val socket=listener.accept()?:continue
                 synchronized(lock){
                     if(!authorized(token,allowed)){socket.close();return}
                     client=socket;mutable.value=mutable.value.copy(status=Status.CONNECTED)
@@ -428,10 +435,9 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
             }
         }
     }
-    private fun exchange(socket:Socket,token:Long,diesel:Boolean,allowed:()->Boolean){
-        socket.soTimeout=500
-        val input=socket.getInputStream().buffered()
-        val output=socket.getOutputStream()
+    private fun exchange(socket:OwnerSimClient,token:Long,diesel:Boolean,allowed:()->Boolean){
+        val input=socket.input.buffered()
+        val output=socket.output
         val fixture=OwnerElmFixture(diesel)
         val buffer=java.io.ByteArrayOutputStream()
         if(!capture(token,allowed,"CLIENT_CONNECTED",byteArrayOf()))return
@@ -474,7 +480,8 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         val s=mutable.value
         if(!allowed()||journal.isEmpty()||s.captureId==null||
             (expectedCaptureId!=null&&expectedCaptureId!=s.captureId))return@synchronized null
-        "SYNTHETIC_LOOPBACK_ONLY\tSCHEMA=3\tPROFILE="+(if(s.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
+        (if(s.transportMode==OwnerSimTransportMode.LOOPBACK)"SYNTHETIC_LOOPBACK_ONLY" else "SYNTHETIC_LOCAL_BENCH")+
+            "\tSCHEMA=4\tTRANSPORT="+s.transportMode.name+"\tPROFILE="+(if(s.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
             "\tCAPTURE_ID="+s.captureId+"\tSTATUS="+s.status.name+"\tRECORDED_EVENTS="+s.recordCount+
             "\tOBSERVED_SUMMARY="+s.commandSummary.evidence()+
             "\nSEQUENCE\tUTC\tELAPSED_US\tDIRECTION\tHEX\n"+journal.toString()

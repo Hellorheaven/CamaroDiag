@@ -18,15 +18,15 @@ import java.util.UUID
 
 /** Main-thread-only, in-memory one-shot admission. An Intent alone is never authorization. */
 internal object OwnerObdServiceGate {
-    class Ticket(val simulator:OwnerObdSimulator,val diesel:Boolean,val allowed:()->Boolean){
+    class Ticket(val simulator:OwnerObdSimulator,val diesel:Boolean,val transport:OwnerSimTransport,val allowed:()->Boolean){
         val id=UUID.randomUUID().toString()
     }
     private var pending:Ticket?=null
     private var running:Ticket?=null
-    fun request(context:Context,simulator:OwnerObdSimulator,diesel:Boolean,allowed:()->Boolean):Boolean{
+    fun request(context:Context,simulator:OwnerObdSimulator,diesel:Boolean,transport:OwnerSimTransport,allowed:()->Boolean):Boolean{
         if(pending!=null||running!=null||!allowed())return false
-        if(!simulator.prepare(diesel,allowed))return false
-        val ticket=Ticket(simulator,diesel,allowed)
+        if(!simulator.prepare(diesel,allowed,transport))return false
+        val ticket=Ticket(simulator,diesel,transport,allowed)
         pending=ticket
         try{
             ContextCompat.startForegroundService(context,Intent(context,OwnerObdSimulatorService::class.java)
@@ -99,6 +99,15 @@ class OwnerObdSimulatorService:Service(){
             stopSelf(startId);return START_NOT_STICKY
         }
         scope.launch{t.simulator.state.collect{if(!it.active)stopSelf()}}
+        // Bluetooth has blocking reads; the watchdog also checks idle
+        // sessions, closing sockets when the selected transport disappears.
+        scope.launch(Dispatchers.IO){
+            while(isActive&&t.simulator.state.value.active){
+                if(!t.allowed()){t.simulator.stop(clear=true);break}
+                if(!t.transport.available()){t.simulator.transportUnavailable(t.transport);break}
+                delay(500)
+            }
+        }
         return START_NOT_STICKY
     }
     private fun promote(t:OwnerObdServiceGate.Ticket?,admitted:Boolean){

@@ -3,6 +3,8 @@ package com.camarodiag.gen5.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -26,8 +28,10 @@ import kotlinx.coroutines.launch
 internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
     val state by viewModel.ownerObdSimulatorState.collectAsState()
     var diesel by remember{mutableStateOf(state.diesel)}
+    var mode by remember{mutableStateOf(state.transportMode)}
     val context=LocalContext.current
     val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ }
+    val bluetoothPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ }
     val scope=rememberCoroutineScope()
     var pending by remember{mutableStateOf<MainViewModel.OwnerSimulatorExportTicket?>(null)}
     var saving by remember{mutableStateOf(false)}
@@ -48,7 +52,11 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
         item{
             Text(stringResource(R.string.tab_obd_simulator),style=MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.owner_simulator_notice))
-            Text(stringResource(R.string.owner_simulator_endpoint,state.port))
+            if(state.active&&state.transportMode!=OwnerSimTransportMode.BLUETOOTH){
+                Text(stringResource(R.string.owner_simulator_network_endpoint,state.address,state.port))
+            }else if(state.active){
+                Text(stringResource(R.string.owner_simulator_bluetooth_endpoint))
+            }
             Text(stringResource(R.string.owner_simulator_background))
         }
         item{
@@ -70,9 +78,37 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                         RadioButton(selected=diesel,onClick={diesel=true},enabled=!state.active)
                         Text(stringResource(R.string.owner_simulator_diesel),Modifier.padding(top=12.dp))
                     }
+                    Text(stringResource(R.string.owner_simulator_transport),style=MaterialTheme.typography.titleMedium)
+                    for(choice in OwnerSimTransportMode.entries){
+                        Row{
+                            RadioButton(selected=(if(state.active)state.transportMode else mode)==choice,
+                                onClick={mode=choice},enabled=!state.active)
+                            Text(stringResource(when(choice){
+                                OwnerSimTransportMode.LOOPBACK->R.string.owner_simulator_local_mode
+                                OwnerSimTransportMode.WIFI->R.string.owner_simulator_wifi_mode
+                                OwnerSimTransportMode.BLUETOOTH->R.string.owner_simulator_bluetooth_mode
+                            }),Modifier.padding(top=12.dp))
+                        }
+                    }
+                    if((if(state.active)state.transportMode else mode)==OwnerSimTransportMode.WIFI){
+                        Text(stringResource(R.string.owner_simulator_wifi_note))
+                    }
+                    if((if(state.active)state.transportMode else mode)==OwnerSimTransportMode.BLUETOOTH){
+                        Text(stringResource(R.string.owner_simulator_bluetooth_note))
+                        OutlinedButton(onClick={runCatching{context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))}},
+                            enabled=!state.active){Text(stringResource(R.string.owner_simulator_pair))}
+                    }
                     Button(onClick={
                         message=null
-                        if(!viewModel.startOwnerObdSimulator(diesel))message=R.string.owner_simulator_start_unavailable
+                        if(mode==OwnerSimTransportMode.BLUETOOTH&&Build.VERSION.SDK_INT>=31&&
+                            !OwnerObdAndroidTransport.bluetoothPermission(context)){
+                            bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                            message=R.string.owner_simulator_bluetooth_permission
+                        }else if(!viewModel.startOwnerObdSimulator(diesel,mode))message=when(mode){
+                            OwnerSimTransportMode.LOOPBACK->R.string.owner_simulator_start_unavailable
+                            OwnerSimTransportMode.WIFI->R.string.owner_simulator_wifi_unavailable
+                            OwnerSimTransportMode.BLUETOOTH->R.string.owner_simulator_bluetooth_unavailable
+                        }
                         else if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(context,
                             Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)

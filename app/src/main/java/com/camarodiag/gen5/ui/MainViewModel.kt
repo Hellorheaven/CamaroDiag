@@ -174,10 +174,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val ownerObdSimulator = OwnerObdSimulator()
     internal val ownerObdSimulatorState = ownerObdSimulator.state
-    internal fun startOwnerObdSimulator(diesel:Boolean):Boolean{
+    internal fun startOwnerObdSimulator(diesel:Boolean,mode:OwnerSimTransportMode=OwnerSimTransportMode.LOOPBACK):Boolean{
         val uid=authenticatedAccountUid ?: return false
         val generation=accountSessionGeneration
-        return OwnerObdServiceGate.request(getApplication<Application>(),ownerObdSimulator,diesel){
+        if(!confirmFunctionalTestOwner(uid))return false
+        val app=getApplication<Application>()
+        val transport=when(mode){
+            OwnerSimTransportMode.LOOPBACK->OwnerSimTcpTransport.loopback()
+            OwnerSimTransportMode.WIFI->OwnerObdAndroidTransport.wifi(app)
+            OwnerSimTransportMode.BLUETOOTH->OwnerObdAndroidTransport.bluetooth(app)
+        }?:return false
+        return OwnerObdServiceGate.request(app,ownerObdSimulator,diesel,transport){
             isCurrentAccountGeneration(generation)&&confirmFunctionalTestOwner(uid)
         }
     }

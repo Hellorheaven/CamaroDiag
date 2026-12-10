@@ -1713,4 +1713,16 @@
     <string name="owner_simulator_tid_count">TID %1$s prefix: %2$d</string>
     <string name="owner_simulator_other08">Other Mode 08 prefixes: %1$d</string>
     <string name="owner_simulator_unhandled">Unanswered or rejected reply intents: %1$d</string>
+    <string name="owner_simulator_transport">Connection mode</string>
+    <string name="owner_simulator_local_mode">Same phone (loopback)</string>
+    <string name="owner_simulator_wifi_mode">Wi-Fi — local network</string>
+    <string name="owner_simulator_bluetooth_mode">Bluetooth Classic — SPP</string>
+    <string name="owner_simulator_network_endpoint">ELM327 Wi-Fi: %1$s:%2$d</string>
+    <string name="owner_simulator_bluetooth_endpoint">ELM327 Bluetooth SPP — select this phone on the other device.</string>
+    <string name="owner_simulator_wifi_note">Use only a trusted private Wi-Fi network. The client must be on the same subnet; this is unencrypted TCP without a password. One client at a time.</string>
+    <string name="owner_simulator_bluetooth_note">Pair the other device in Android Bluetooth settings first. The client must support classic SPP, not BLE. One client at a time.</string>
+    <string name="owner_simulator_pair">Open Bluetooth settings</string>
+    <string name="owner_simulator_bluetooth_permission">Grant Nearby devices permission, then activate again.</string>
+    <string name="owner_simulator_wifi_unavailable">No usable private IPv4 Wi-Fi connection, or previous session still stopping.</string>
+    <string name="owner_simulator_bluetooth_unavailable">Bluetooth unavailable, disabled, permission denied, or previous session still stopping.</string>
 </resources>
