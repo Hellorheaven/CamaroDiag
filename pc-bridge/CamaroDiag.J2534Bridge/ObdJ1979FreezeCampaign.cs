@@ -97,6 +97,9 @@ internal static class ObdJ1979FreezeCampaign
         Step Row(string status, string? detail = null, Dictionary<string, object?>? evidence = null) =>
             new(Convert.ToHexString(request), read.Response is null ? null : Convert.ToHexString(read.Response),
                 read.Outcome, read.DurationMs, read.TransmissionAttempted, status, detail, evidence);
+        // Reject unrelated or empty requests before indexing their service byte.
+        if (!request.AsSpan().SequenceEqual(new byte[]{9,2}) && (request.Length != 3 || request[0] != 2))
+            return Row("FAILED","INVALID_FREEZE_REQUEST");
         if (read.Outcome != "RECEIVED")
             return Row(read.Outcome == "TRANSPORT_ERROR" ? "FAILED" : "NOT_TESTED", read.Outcome);
         var response = read.Response!;
