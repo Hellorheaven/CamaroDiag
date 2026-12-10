@@ -567,7 +567,9 @@ int main(int argc,char** argv){
         const auto r=record(scope,link(transport),w);
         assert(!r.completed&&r.stop=="CANCELLED");
         assert(transport.calls==4&&transport.vin_calls==1);
-        assert(transport.wait_calls==(behavior==1?32u:1u));
+        // The first unchanged sample counts toward the 32-sample stall
+        // limit; the final sample cancels before another wait is issued.
+        assert(transport.wait_calls==(behavior==1?31u:1u));
         finish(w,r);
         const auto j=decode(file.read(),false);const auto checked=replay(j);
         assert(j.terminal&&!checked.completed&&checked.report==r.report);
