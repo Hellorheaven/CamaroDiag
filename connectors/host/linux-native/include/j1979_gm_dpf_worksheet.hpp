@@ -28,7 +28,15 @@ inline std::string evaluate_gm_worksheet(std::string_view input,std::string_view
     };
     const auto boolean=[](bool b){return b?"true":"false";};
     const auto checks=[](const auto& map){
-        const auto& p=root.at("preflight");
+        std::string out="{";
+        for(const auto& [key,value]:map){
+            if(out.size()>1)out+=",";
+            out+=cd::json::quote(key)+":"+cd::json::quote(value==G::State::SATISFIED?"SATISFIED":
+                value==G::State::NOT_SATISFIED?"NOT_SATISFIED":"UNVERIFIED");
+        }
+        return out+"}";
+    };
+    const auto& p=root.at("preflight");
     using C=ChevroletCaptivaDpfPreflight;
     const auto profile=root.at("profile").string();
     if(profile==C::profile){
@@ -89,14 +97,6 @@ inline std::string evaluate_gm_worksheet(std::string_view input,std::string_view
             flag(*c,"procedure_completed"),flag(*c,"p2002_verification_passed"),flag(*c,"post_service_fluid_levels_verified"),timestamp("regeneration_completed_at_ms"),timestamp("p2002_check_started_at_ms"),timestamp("ignition_off_at_ms"),timestamp("ignition_on_at_ms")};
         if(e.applicability_confirmed)post=G::assess_completion(evidence);
     }
-    std::string out="{";
-        for(const auto& [key,value]:map){
-            if(out.size()>1)out+=",";
-            out+=cd::json::quote(key)+":"+cd::json::quote(value==G::State::SATISFIED?"SATISFIED":
-                value==G::State::NOT_SATISFIED?"NOT_SATISFIED":"UNVERIFIED");
-        }
-        return out+"}";
-    };
     std::string out="{\"schema\":\"camarodiag-gm-dpf-worksheet-assessment-v1\",\"profile\":"+cd::json::quote(G::profile)+
         ",\"source\":"+cd::json::quote(G::source)+",\"input_sha256\":"+cd::json::quote(input_sha256)+
         ",\"verification_scope\":\"DECLARED_DOCUMENTARY_EVIDENCE_ONLY\",\"activation_authorized\":false,"
