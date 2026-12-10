@@ -97,8 +97,13 @@ static std::string physical_data_report(const DataCapture& capture,
         "Requested Mode 09 InfoType is not in physical ECU availability");
     // Re-decode both independent pieces before binding them into one
     // physical-capture report. Neither alone establishes ECU identity.
+    DataRecord selected{};
+    require(decode_live_data(capture.data.request_hex,capture.data.response_hex,selected)&&
+        selected.info_type==capture.data.info_type&&selected.request_hex==capture.data.request_hex&&
+        selected.response_hex==capture.data.response_hex&&selected.values==capture.data.values,
+        "Mode 09 selected report differs from admitted physical data");
     const auto support=cd::json::parse(availability,64u*1024u);
-    const auto value=cd::json::parse(data_report(capture.data),64u*1024u);
+    const auto value=cd::json::parse(data_report(selected),64u*1024u);
     const cd::json::Value root{cd::json::Value::Object{
         {"schema",text("camarodiag-j1979-mode09-read-can-v1")},
         {"protocol",text("SAE-J1979")},
