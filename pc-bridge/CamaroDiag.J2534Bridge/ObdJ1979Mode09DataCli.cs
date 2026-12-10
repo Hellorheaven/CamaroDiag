@@ -54,7 +54,7 @@ internal static class ObdJ1979Mode09DataCli
             throw new InvalidDataException("Mode 09 raw evidence must be hexadecimal.", ex);
         }
         if (request[0] != 0x09 ||
-            (!ObdJ1979Mode09PhysicalData.ImplementedRead(request[1]) && request[1] is not (0x17 or 0x1A or 0x1B or 0x1C)) ||
+            (!ObdJ1979Mode09PhysicalData.ImplementedRead(request[1]) && request[1] is not (0x13 or 0x15 or 0x16 or 0x17 or 0x18 or 0x19 or 0x1A or 0x1B or 0x1C)) ||
             response[0] != 0x49 || response[1] != request[1])
             throw new InvalidDataException("Unrelated Mode 09 service or InfoType.");
 
@@ -65,6 +65,7 @@ internal static class ObdJ1979Mode09DataCli
             0x06 => ObdJ1979VehicleInfo.DecodeCvns(response).HexValues.ToArray(),
             0x0A => [ObdJ1979VehicleInfo.DecodeEcuName(response)],
             0x08 or 0x0B or 0x0D or 0x0F or 0x10 or 0x11 or 0x12 or 0x14 => ExtendedValues(request[1], response),
+            0x13 or 0x15 or 0x16 or 0x18 or 0x19 => UnspecifiedLayout(request[1],response),
             0x17 => ProvisionalType17(response),
             0x1A or 0x1B or 0x1C => ProvisionalHybridObfcm(request[1], response),
             _ => throw new InvalidDataException("Unsupported Mode 09 InfoType.")
@@ -74,6 +75,21 @@ internal static class ObdJ1979Mode09DataCli
 
         return new Inspection(request[1], Convert.ToHexString(request),
             Convert.ToHexString(response), Array.AsReadOnly(values));
+    }
+
+    // Known semantics only; no assertion about NODI, offsets or data width.
+    private static string[] UnspecifiedLayout(byte type,byte[] response)
+    {
+        string kind=type switch {
+            0x13 => "certification_test_group_or_engine_family",
+            0x15 => "motorcycle_type_approval_category",
+            0x16 => "ignition_counters_engine_run_idle_time",
+            0x18 => "positive_kinetic_energy_engine_output_energy",
+            0x19 => "propulsion_system_active_time",
+            _ => throw new InvalidDataException("Unknown observation type.")
+        };
+        return ["layout_status=UNKNOWN","semantic_type="+kind,
+            "raw_body_hex="+Convert.ToHexString(response.AsSpan(2))];
     }
 
     // Observed 19-byte CAN PDU, not a normative field assignment or scaling.

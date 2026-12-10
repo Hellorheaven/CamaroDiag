@@ -96,6 +96,21 @@ static bool decode_data_impl(std::string_view request,std::string_view reply,Dat
             }else return false;
             break;
         }
+        case 0x13: case 0x15: case 0x16: case 0x18: case 0x19: {
+            // Known semantic identity; do not assume count, field widths or scales.
+            const char* kind=nullptr;
+            switch(rx[1]){
+            case 0x13:kind="certification_test_group_or_engine_family";break;
+            case 0x15:kind="motorcycle_type_approval_category";break;
+            case 0x16:kind="ignition_counters_engine_run_idle_time";break;
+            case 0x18:kind="positive_kinetic_energy_engine_output_energy";break;
+            case 0x19:kind="propulsion_system_active_time";break;
+            default:return false;
+            }
+            candidate.values={"layout_status=UNKNOWN",std::string("semantic_type=")+kind,
+                "raw_body_hex="+as_hex(std::span<const std::uint8_t>(rx).subspan(2))};
+            break;
+        }
         case 0x17:{
             // Observed CAN envelope only; do not infer units or semantic offsets.
             if(rx.size()!=19||rx[2]!=1)return false;

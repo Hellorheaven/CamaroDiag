@@ -143,6 +143,20 @@ object ObdJ1979Mode09Data {
             // 2025 Au simulator table 4-13: 16 data bytes; a published
             // Ford capture shows count 01 and four 32-bit groups. Preserve
             // raw groups only: the universal field layout is not qualified.
+            0x13, 0x15, 0x16, 0x18, 0x19 -> {
+                // Known semantic identity, unknown wire layout. Preserve the
+                // entire body, including the possible data-item count.
+                val kind = when(type) {
+                    0x13 -> "certification_test_group_or_engine_family"
+                    0x15 -> "motorcycle_type_approval_category"
+                    0x16 -> "ignition_counters_engine_run_idle_time"
+                    0x18 -> "positive_kinetic_energy_engine_output_energy"
+                    0x19 -> "propulsion_system_active_time"
+                    else -> return null
+                }
+                listOf("layout_status=UNKNOWN", "semantic_type=$kind",
+                    "raw_body_hex=${canonical(response.drop(2))}")
+            }
             0x17 -> {
                 if(count!=1||response.size!=19)return null
                 listOf("layout_status=UNVERIFIED")+(0 until 4).map { index ->
