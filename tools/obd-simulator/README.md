@@ -1,0 +1,32 @@
+# CamaroDiag OBD Simulator — 0.1 (prototype de laboratoire)
+
+Outil indépendant C++17 / Qt Widgets, hors transport véhicule. Il ne contient aucun accès J2534, SocketCAN, Bluetooth ou port série physique et ne peut transmettre à un ECU. Une seule connexion TCP à la fois sur le réseau de laboratoire. L'application affiche les IPv4 locales et écoute sur 35000, après choix explicite d'un fichier JSONL. Les octets RX/TX sont enregistrés avec horodatage UTC, y compris les commandes inconnues. Limiter le pare-feu au réseau privé de banc ; ne pas exposer sur Internet. Le journal est local, sans télémétrie ; ne pas y placer d'identité réelle, secrets ou données propriétaires.
+
+## Compilation / Build
+
+Prérequis : CMake 3.16+, compilateur C++17, Qt 5.15 ou Qt 6 (Core, Network, Widgets).
+```sh
+cmake -S tools/obd-simulator -B build-simulator -DCMAKE_BUILD_TYPE=Release
+cmake --build build-simulator --config Release
+```
+Windows : utiliser un kit Qt compatible avec MSVC ou MinGW et renseigner CMAKE_PREFIX_PATH vers le kit si nécessaire. Déployer les bibliothèques Qt avec l'outil officiel windeployqt correspondant. Linux : Qt de développement installé ; lancer build-simulator/CamaroDiagSimulator. Windows multi-config : build-simulator/Release/CamaroDiagSimulator.exe. Interface FR par défaut, --en pour EN.
+
+Core tests without Qt:
+```sh
+cmake -S tools/obd-simulator -B build-simulator-core -DSIMULATOR_GUI=OFF
+cmake --build build-simulator-core --config Debug
+ctest --test-dir build-simulator-core -C Debug --output-on-failure
+```
+
+## Téléphone / Phone
+
+1. PC et téléphone sur le même réseau Wi-Fi privé, sans isolation des clients.
+2. Choisir le journal JSONL, sélectionner un profil fictif et démarrer. Ne jamais connecter un véhicule.
+3. Car Scanner : Adaptateur ELM327 > Wi-Fi ; IP affichée par le simulateur, port 35000 ; profil générique OBD-II/EOBD. EOBD-Facile : interface ELM327 Wi-Fi, si l'application permet de définir l'IP du PC et le port.
+4. Effectuer un diagnostic sur le banc. Arrêter le simulateur et consulter le journal. Aucune action TID réelle n'est simulée comme réussie.
+
+## Couverture / Coverage
+
+CAN classique 11 bits 500 kbit/s synthétique (ELM profile 6), ECM fictif unique 7E8. Sous-ensemble AT, lectures Mode 01, inventaires 06/08/09, DTC vides, VIN/CALID/CVN inventés. Réglages régime, température et vitesse. Le profil diesel de recherche annonce intentionnellement TID 01/02/03 dans un bitmap synthétique ; chaque commande active reçoit NO DATA, son contenu est journalisé sans interprétation. L'annonce synthétique ne constitue ni une preuve de conformité ni une preuve d'applicabilité réelle. Les commandes de programmation et modes de transport bruts sont refusés ou sans réponse ; aucune écriture ni modification d'état antipollution. Ce n'est pas un simulateur complet ELM327 ni un environnement J2534.
+
+À venir / Not implemented: multi-ECU, profils dynamiques structurés, CLI serveur, COM virtuel, BLE, capture ASC/CSV, CAN29 et transports historiques, J2534/GMLAN/UDS, paquetage et qualification des applications tierces. L'éventuel programmateur LSX Calibration nécessite autorisation du fournisseur et identification de l'interface réelle ; ne pas contourner ses protections. Aucune commande d'écriture sur véhicule n'est autorisée. Aucune publication binaire ni changement des neuf assets du train de releases CamaroDiag.
