@@ -155,6 +155,8 @@ internal sealed partial class BridgeDesktopForm
                 if(campaign){
                     var all=await ObdJ1979Mode09PhysicalData.CampaignAsync(link,settings,TimeSpan.FromSeconds(30),cancellation.Token);
                     var evidence=ObdJ1979Mode09PhysicalData.EncodeCampaign(all,settings,baud,selected.Adapter.DisplayName);
+                    driver.RequireLocalClose();
+                    cancellation.Token.ThrowIfCancellationRequested();
                     _=ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(evidence);
                     var rows=all.Observations.Select(item=>$"09 {item.InfoType:X2}: "+(item.Values.Count==0?"NRC "+item.ResponseHex[^2..]:string.Join(", ",item.Values))).ToList();
                     var unknown=all.Availability.SupportedInfoTypes.Where(x=>x%32!=0&&!ObdJ1979Mode09PhysicalData.ImplementedRead(x));
@@ -170,6 +172,8 @@ internal sealed partial class BridgeDesktopForm
                         capture, settings, baud, selected.Adapter.DisplayName);
                     // Independently replay the serialized record, including
                     // the matching ECU availability bitmap, before saving.
+                    driver.RequireLocalClose();
+                    cancellation.Token.ThrowIfCancellationRequested();
                     _ = ObdJ1979Mode09PhysicalDataReview.Review(evidence);
                     var rows = new[] {$"09 {chosenInfo:X2}: " +
                         string.Join(", ", capture.Data.Values)};
@@ -180,6 +184,8 @@ internal sealed partial class BridgeDesktopForm
                 cancellation.Token.ThrowIfCancellationRequested();
                 var availability=ObdJ1979VehicleInfoDiscoveryReport.Encode(
                     result,settings,baud,selected.Adapter.DisplayName);
+                driver.RequireLocalClose();
+                cancellation.Token.ThrowIfCancellationRequested();
                 _ = ObdJ1979Mode09EvidenceReview.Review(availability);
                 var descriptions = result.Pages.Select(page =>
                     $"09 {page.BaseInfoType:X2}: " +
