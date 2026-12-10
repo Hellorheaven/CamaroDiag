@@ -254,3 +254,36 @@ $env:CAMARODIAG_VIRTUAL_PORT = '35000'
 GET_CONFIG (0x01) renseigne DATA_RATE (0x01) et LOOPBACK (0x03, toujours 0) dans SCONFIG_LIST ; SET_CONFIG (0x02) accepte uniquement les valeurs déjà en vigueur, refuse le changement de débit en cours de canal, l'écho et les paramètres non modélisés. Voir https://www.scandoc.net/en/develop/j2534/pt_ioctl_config.html . Les listes sont validées intégralement avant modification du tampon de sortie. CLEAR_MSG_FILTERS (0x0A) appelle le nouveau RPC CLEAR_FILTERS, qui retire tous les filtres atomiquement sans supprimer les PDUs déjà reçus, et invalide les identifiants de filtre de la DLL. CLEAR_TX_BUFFER et CLEAR_PERIODIC_MSGS confirment uniquement l'absence de file TX/activité périodique dans ce moteur synchrone. CLEAR_RX_BUFFER reste distinct. Aucune temporisation physique, commutation ou fonctionnalité de programmation supplémentaire.
 
 La campagne finale existante pr-unit-tests.yml inclut maintenant CTest natif x86/x64 dans le job Windows Debug et CTest Qt + tests Python dans le job Linux cross-host. Pas de nouveau workflow, pas de déclenchement sur commit ordinaire, pas d'artefact de release supplémentaire. Tests ajoutés mais non exécutés ; pas de compilation Windows, d'enregistrement réel, de lancement tiers ou de qualification matérielle dans ce lot.
+
+
+### SLCAN / LAWICEL — sous-ensemble CANUSB virtuel
+
+Le profil SLCAN est sélectionnable sur Android (service propriétaire temporaire, loopback/Wi-Fi privé/Bluetooth SPP) et Qt PC (TCP privé). Il reprend le format ASCII documenté par LAWICEL : https://manualzz.com/doc/6778205/lawicel-canusb-manual et https://ramn.readthedocs.io/en/stable/userguide/usb_tutorial.html . Ce n'est pas une émulation de périphérique USB/COM ni une interface SocketCAN native. Aucun socket ou matériel CAN physique n'est ouvert.
+
+| Commande (terminée par CR) | Comportement virtuel |
+|---|---|
+| V | V0000 suivi de CR, version de banc sans identité matérielle |
+| S5 / S6 | Choisit 250 / 500 kbit/s si canal fermé et compatible avec profil fixe |
+| O | Ouvre un canal préconfiguré |
+| C | Ferme le canal, annule les réponses en attente |
+| F | F00 suivi de CR si canal ouvert, statut fictif (pas de mesure physique) |
+| t / T | Trame CAN classique 11 / 29 bits, DLC 1–8, longueur exacte et hexadécimal valide |
+
+Les réponses de commande de contrôle utilisent CR (succès) ou BEL (refus) ; une trame acceptée commence par z+CR (11 bits) ou Z+CR (29 bits), suivie des trames de réponse synthétiques si disponibles. Pas de prompt ELM, pas d'écho. Les clients doivent distinguer BEL (octet 07) des lignes CR. Les trames sont produites par le moteur de lectures CDPT/1, lui-même borné aux PDUs fictifs autorisés ; il n'existe aucun chemin de transmission vers un véhicule. Les trames RTR, CAN FD, écritures actives, commandes non modélisées, adresses inconnues, configurations avancées, filtres matériels, timestamps, polling CAN232 et listen-only restent refusés. Ne pas interpréter z/Z comme une confirmation ECU, ni F00 comme un état de bus réel.
+
+Une requête ISO-TP Single Frame (1–7 octets de PDU, éventuellement paddée) peut produire des réponses ECM et TCM. Si le PDU excède sept octets, le banc émet une First Frame puis conserve la suite pour cinq secondes à partir du dispatch ; seule une Flow Control CTS adressée au calculateur correspondant, avec BS=0 et STmin=0, débloque la suite. Les trames consécutives sont émises ensemble, sans simuler les délais intertrames matériels. Aucun nouveau transfert avant fin, expiration ou fermeture des réponses en attente. Un transfert multi-trames entrant, une adresse de flow-control incorrecte ou une configuration non modélisée renvoie BEL. Les délais de transport configurables s'appliquent à l'ensemble de la réponse ; un délai supérieur au délai de conservation peut donc rendre le transfert incomplet. Les scénarios SILENT/DISCONNECT restent indépendants. NO_DATA acquitte une trame de lecture sans réponse ECU ; les autres défauts textuels de diagnostic sont traduits en BEL.
+
+Exemple de lecture fictive du régime (profil 11 bits/500 kbit/s, régime 800, sans délai), sur une connexion TCP déjà ouverte vers le banc :
+
+~~~text
+Client: S6<CR>
+Banc:   <CR>
+Client: O<CR>
+Banc:   <CR>
+Client: t7DF302010C<CR>
+Banc:   z<CR>t7E8504410C0C80<CR>
+Client: C<CR>
+Banc:   <CR>
+~~~
+
+Les captures Android comptent aussi les préfixes TID observés dans des Single Frames SLCAN syntaxiquement valides, indépendamment de leur acceptation. Les trames et octets de réponse bruts restent dans TSV/JSONL ; le refus BEL est compté comme intention de réponse non traitée. Aucune routine active TID 02/03 n'a été qualifiée ni ajoutée. Les tests Android et C++ couvrent les quatre profils CAN, la réponse multi-ECU, le VIN ISO-TP, la vérification d'adresse du contrôle de flux, les refus et les liaisons TCP locales. CTest simulator_slcan_core est inclus dans la campagne groupée existante. Tests écrits, non exécutés ; pas de qualification USB, SocketCAN, matériel ni de logiciel tiers.
