@@ -1,5 +1,6 @@
 #include "j1979_host_maintenance.hpp"
 #include "j1979_isotp.h"
+#include "j1979_socketcan_bitrate.hpp"
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -27,12 +28,15 @@ class Socket final:public Campaign::Owner,public Campaign::Link{
     std::string interface_;
     Journal& journal_;
     const volatile sig_atomic_t* cancel_;
-    unsigned index_{};
+    const unsigned index_,bitrate_;
     int fd_{-1};
     bool authorized_{},used_{},sent_{},retired_{},latched_{};
     bool current()const{
         return authorized_&&!retired_&&(!cancel_||!*cancel_)&&index_&&
             if_nametoindex(interface_.c_str())==index_&&now()!=0;
+    }
+    bool pinned_bitrate()const{
+        return current()&&cd::j1979::socketcan::matches_configured_bitrate(interface_,bitrate_)&&current();
     }
     int wait(short events,std::uint64_t start,unsigned timeout){
         const auto deadline=start+timeout;
@@ -53,9 +57,10 @@ class Socket final:public Campaign::Owner,public Campaign::Link{
         if(!active()||!start||!timeout||timeout>Campaign::Sequence::MaxExchangeMs||
             !(command?scope_.mutation(request,n):scope_.read(request,n)))return;
         auto finish=[&](State state,size_t size=0){
+            const bool valid_context=state!=State::Fault&&pinned_bitrate();
             const auto end=now();
             result.elapsedMs=end>=start?static_cast<uint32_t>(std::min<std::uint64_t>(end-start,UINT32_MAX)):UINT32_MAX;
-            if(!active()||!valid_exchange_end(start,end,timeout,state==State::Timeout)){result.state=State::Fault;result.responseSize=0;}
+            if(!valid_context||!active()||!valid_exchange_end(start,end,timeout,state==State::Timeout)){result.state=State::Fault;result.responseSize=0;}
             else{result.state=state;result.responseSize=size;}
             if(result.state==State::Fault)retired_=true;
         };
@@ -67,7 +72,7 @@ class Socket final:public Campaign::Owner,public Campaign::Link{
             if(got<0&&errno==EINTR)continue;
             if(got<0||!active()||!within_exchange(start,now(),timeout))break;
         }
-        if(!drained||wait(POLLOUT,start,timeout)!=1||!active()||
+        if(!drained||wait(POLLOUT,start,timeout)!=1||!pinned_bitrate()||
             !within_exchange(start,now(),timeout)){finish(State::Fault);return;}
         if(command){
             if(sent_||!journal_.consumeIntent(scope_)||!active()||
@@ -76,7 +81,7 @@ class Socket final:public Campaign::Owner,public Campaign::Link{
         }
         // This is the only send site; it receives either the immutable
         // maintenance recipe read or its exact one-shot operation.
-        if(!active()||!within_exchange(start,now(),timeout)||
+        if(!pinned_bitrate()||!active()||!within_exchange(start,now(),timeout)||
             send(fd_,request,n,MSG_DONTWAIT)!=static_cast<ssize_t>(n)){
             finish(State::Fault);return;
         }
@@ -102,17 +107,19 @@ class Socket final:public Campaign::Owner,public Campaign::Link{
         finish(State::Fault);
     }
 public:
-    Socket(const Scope& scope,const char* interface,Journal& journal,bool authorized,const volatile sig_atomic_t* cancel)
-        :scope_(scope),interface_(interface?interface:""),journal_(journal),cancel_(cancel),authorized_(authorized){
-        if(!j1979_isotp_valid_interface(interface)||!scope.valid()||!authorized)
+    Socket(const Scope& scope,const char* interface,Journal& journal,bool authorized,
+           const volatile sig_atomic_t* cancel,unsigned index,unsigned bitrate)
+        :scope_(scope),interface_(interface?interface:""),journal_(journal),cancel_(cancel),
+         index_(index),bitrate_(bitrate),authorized_(authorized){
+        if(!j1979_isotp_valid_interface(interface)||!scope.valid()||!authorized||!index_||
+            (bitrate_!=250000&&bitrate_!=500000))
             throw std::invalid_argument("Dedicated authorized primary ECM SocketCAN scope required");
-        index_=if_nametoindex(interface);
     }
     ~Socket()override{if(fd_>=0)close(fd_);}
     bool approved(const Scope& s)override{return scope_.same(s)&&current();}
     bool matches(const Scope& s)const override{return scope_.same(s);}
     bool start(const Scope& s)override{
-        if(used_||!approved(s))return false;
+        if(used_||!approved(s)||!pinned_bitrate())return false;
         used_=true;
         fd_=socket(PF_CAN,SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,CAN_ISOTP);
         if(fd_<0)return false;
@@ -154,11 +161,22 @@ Result run_socket(const Scope& scope,const char* interface,const char* directory
                   bool warning,bool approved,const volatile sig_atomic_t* cancel,BaselineSink baseline){
     if(!scope.valid()||!warning||!approved||!j1979_isotp_valid_interface(interface)||(cancel&&*cancel))
         throw std::invalid_argument("Explicit physical maintenance approval required");
+    // Require a real, configured classic CAN interface before creating
+    // a journal or opening any ISO-TP channel. Preserve the existing CLI:
+    // pin the observed bit timing rather than guessing or changing it.
+    const auto index=if_nametoindex(interface);
+    unsigned bitrate=0;
+    if(index){
+        if(cd::j1979::socketcan::matches_configured_bitrate(interface,500000))bitrate=500000;
+        else if(cd::j1979::socketcan::matches_configured_bitrate(interface,250000))bitrate=250000;
+    }
+    if(!bitrate||if_nametoindex(interface)!=index||(cancel&&*cancel))
+        throw std::invalid_argument("Cannot establish classic CAN interface bit timing");
     Result result{};result.evidence.scope=scope;
     FileStorage storage(directory,journal_name);result.journal_created=true;
     Journal::Scratch journal_scratch{};
     Journal journal(storage,journal_scratch);
-    Socket socket(scope,interface,journal,approved,cancel);
+    Socket socket(scope,interface,journal,approved,cancel,index,bitrate);
     Scratch exchange_scratch{};
     ExportingStore store(journal,std::move(baseline));
     Campaign::run(socket,store,socket,scope,result.evidence,exchange_scratch);
