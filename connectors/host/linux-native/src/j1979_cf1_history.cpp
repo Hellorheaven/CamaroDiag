@@ -176,6 +176,7 @@ json::Value decode(Bytes raw){
     }catch(const std::invalid_argument& failure){error=failure.what();result=Value{};}
     return obj({{"schema",str("camarodiag-functional-j1979-native-freeze-v1")},{"protocol",str("SAE-J1979")},
         {"source",str("OFFLINE_CF1")},{"profile",p},{"capture_integrity_verified",flag(error.empty())},
+        {"execution_completed",flag(error.empty()&&!result.null()&&result.at("completed").boolean())},
         {"device_credential_authenticated",flag(false)},{"hardware_provenance_verified",flag(false)},
         {"evidence_authenticated",flag(false)},{"physical_vehicle_verified",flag(false)},{"permits_programming",flag(false)},
         {"observations_received",num(observations.size())},{"summary",summary},{"result",result},{"error",nullable(error)}});
@@ -207,6 +208,7 @@ json::Value live_report(Bytes raw,const cf1_plan& approved,const LiveMetadata& h
     report["raw_capture_name"]=nullable(host.capture_name);
     if(!host.capture_digest.empty())report["capture_sha256"]=str(digest(host.capture_digest));
     report["capture_integrity_verified"]=flag(valid);
+    report["execution_completed"]=flag(valid&&report.at("execution_completed").boolean());
     if(!valid){
         if(!host.error.empty())report["error"]=str(host.error);
         else if(host.cancelled)report["error"]=str("Cancelled by operator; no retry");
