@@ -170,7 +170,8 @@ int main(){
         assert(audit_scr_history(before,after,true,2)=="CONSISTENT_WITHIN_BLOCK");
         assert(audit_scr_history(before,after,false,2)=="CONTEXT_UNVERIFIED");
         assert(audit_scr_history(before,after,true,std::nullopt)=="CONTEXT_UNVERIFIED");
-        assert(audit_scr_history(before,after,true,9900)=="ROTATION_UNVERIFIED");
+        assert(audit_scr_history(before,after,true,9900)=="DISTANCE_COUNTER_MISMATCH");
+        assert(audit_scr_history(before,after,true,39900)=="ROTATION_UNVERIFIED");
         auto truncated=after;truncated.pop_back();
         assert(audit_scr_history(before,truncated,true,2)=="INVALID_HISTORY_RECORD");
         auto check=[&](unsigned index,std::uint8_t value,std::string_view expected){
