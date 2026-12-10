@@ -1720,8 +1720,8 @@
     <string name="owner_simulator_local_mode">Même téléphone (local)</string>
     <string name="owner_simulator_wifi_mode">Wi-Fi — réseau local</string>
     <string name="owner_simulator_bluetooth_mode">Bluetooth classique — SPP</string>
-    <string name="owner_simulator_network_endpoint">ELM327 Wi-Fi : %1$s:%2$d</string>
-    <string name="owner_simulator_bluetooth_endpoint">ELM327 Bluetooth SPP — sélectionner ce téléphone sur l’autre appareil.</string>
+    <string name="owner_simulator_network_endpoint">Banc TCP : %1$s:%2$d</string>
+    <string name="owner_simulator_bluetooth_endpoint">Banc Bluetooth SPP — sélectionner ce téléphone sur l’autre appareil.</string>
     <string name="owner_simulator_wifi_note">Utiliser uniquement un Wi-Fi privé de confiance. Le client doit être sur le même sous-réseau ; TCP non chiffré sans mot de passe. Un client à la fois.</string>
     <string name="owner_simulator_bluetooth_note">Appairer d’abord l’autre appareil dans les paramètres Bluetooth Android. Le client doit gérer le SPP classique, pas le BLE. Un client à la fois.</string>
     <string name="owner_simulator_pair">Ouvrir les paramètres Bluetooth</string>
@@ -1742,4 +1742,5 @@
     <string name="owner_simulator_fault_unable">Connexion impossible</string>
     <string name="owner_simulator_fault_stopped">Requête interrompue (STOPPED)</string>
     <string name="owner_simulator_fault_note">Le défaut sélectionné remplace uniquement les réponses de diagnostic. La configuration de l’interface reste disponible ; aucun véhicule réel ni déconnexion du socket.</string>
+    <string name="owner_simulator_stn_note">Sous-ensemble de commandes STN pour le banc virtuel uniquement. Aucune identité OBDLink réelle, extension matérielle ou prise en charge CAN brut.</string>
 </resources>
