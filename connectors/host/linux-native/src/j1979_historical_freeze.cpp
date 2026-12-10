@@ -2,6 +2,7 @@
 #include "j1979_native_report_detail.hpp"
 #include "j1979_measurement.h"
 #include "j1979_legacy_shape.hpp"
+#include "j1979_projection.hpp"
 #include "j1979_policy.h"
 #include <algorithm>
 #include <array>
@@ -74,6 +75,13 @@ bool historical_width(unsigned pid,std::size_t n){
     const auto width=j1979_measurement_width(static_cast<std::uint8_t>(pid));
     return width?n==width:n>0;
 }
+bool current_standard_width(unsigned pid,std::size_t n){
+    if(!historical_width(pid,n))return false;
+    auto width=cd::j1979::multi_width(static_cast<std::uint8_t>(pid));
+    if(!width)width=cd::j1979::status_width(static_cast<std::uint8_t>(pid));
+    if(!width&&(pid==0x41||pid==0x4f||pid==0x50))width=4;
+    return !width||n==*width;
+}
 struct Row{
     Bytes request,response;
     std::string outcome,status{"NOT_TESTED"},reason;
@@ -145,7 +153,9 @@ Row classify(const Value& v,const Bytes& request,bool claimed,bool strict_legacy
         r.status="PASSED";
     }else{
         if(strict_legacy?legacy::current_pid_shape(request,b)==legacy::ApplicationShape::invalid:
-            frame==0&&!historical_width(pid,data.size())){r.reason="INVALID_PID_DATA_WIDTH";return r;}
+            frame==0&&!(current_host?current_standard_width(pid,data.size()):historical_width(pid,data.size()))){
+            r.reason="INVALID_PID_DATA_WIDTH";return r;
+        }
         j1979_measurement m{};
         const bool eligible=strict_legacy||(frame==0&&context_free(pid));
         if(eligible&&j1979_measurement_decode(request.data(),request.size(),b.data(),b.size(),&m)&&m.interpreted&&
