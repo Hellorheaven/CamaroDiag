@@ -35,6 +35,7 @@ class Simulator final:public QWidget{
     QComboBox* profile_;
     QComboBox* endpoint_;
     QComboBox* bus_;
+    QComboBox* fault_;
     QHostAddress boundAddress_;
     int boundPrefix_=0;
     QSpinBox *rpm_,*temp_,*speed_;
@@ -95,12 +96,12 @@ class Simulator final:public QWidget{
         }
     }
     cd::sim::Vehicle vehicle()const{
-        return {profile_->currentIndex()==1,rpm_->value(),temp_->value(),speed_->value(),dtc_->isChecked(),tcm_->isChecked()};
+        return {profile_->currentIndex()==1,rpm_->value(),temp_->value(),speed_->value(),dtc_->isChecked(),tcm_->isChecked(),static_cast<cd::sim::Fault>(fault_->currentIndex())};
     }
     void fixtureEvent(const QString& kind){
         const auto v=vehicle();
-        event(kind,QString("RPM=%1;COOLANT_C=%2;SPEED_KMH=%3;ENGINE_DTC=%4;TCM=%5")
-            .arg(v.rpm).arg(v.coolant_c).arg(v.speed_kmh).arg(v.engine_dtc?"true":"false").arg(v.transmission?"true":"false").toLatin1());
+        event(kind,QString("RPM=%1;COOLANT_C=%2;SPEED_KMH=%3;ENGINE_DTC=%4;TCM=%5;FAULT=%6")
+            .arg(v.rpm).arg(v.coolant_c).arg(v.speed_kmh).arg(v.engine_dtc?"true":"false").arg(v.transmission?"true":"false").arg(cd::sim::fault_name(v.fault)).toLatin1());
     }
     void closeClient(){
         if(client_){auto* s=client_;client_=nullptr;s->disconnect(this);s->abort();s->deleteLater();}
@@ -210,6 +211,13 @@ public:
         dtc_=new QCheckBox(tr2("Défaut fictif P0300","Synthetic fault P0300"));
         tcm_=new QCheckBox(tr2("Second ECU fictif — transmission","Second synthetic ECU — transmission"));
         form->addRow(dtc_);form->addRow(tcm_);
+        fault_=new QComboBox;
+        fault_->addItems({tr2("Communication normale","Normal communication"),
+            "NO DATA","BUS ERROR","UNABLE TO CONNECT","STOPPED"});
+        form->addRow(tr2("Défaut de communication fictif","Synthetic communication fault"),fault_);
+        connect(fault_,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int){
+            if(server_.isListening())fixtureEvent("FIXTURE_CHANGE");
+        });
         for(auto* spin:{rpm_,temp_,speed_})connect(spin,qOverload<int>(&QSpinBox::valueChanged),this,[this](int){if(server_.isListening())fixtureEvent("FIXTURE_CHANGE");});
         for(auto* check:{dtc_,tcm_})connect(check,&QCheckBox::toggled,this,[this](bool){if(server_.isListening())fixtureEvent("FIXTURE_CHANGE");});
         layout->addLayout(form);
