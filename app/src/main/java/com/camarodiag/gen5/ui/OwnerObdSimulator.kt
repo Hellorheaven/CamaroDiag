@@ -26,7 +26,8 @@ internal data class OwnerSimParameters(val rpm:Int=800,val coolant:Int=90,val sp
 
 /** Independent synthetic ELM bench. No physical adapter or ECU dependencies. */
 internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerSimBus=OwnerSimBus.AUTO,
-    private val interfaceProfile:OwnerSimInterface=OwnerSimInterface.ELM327) {
+    private val interfaceProfile:OwnerSimInterface=OwnerSimInterface.ELM327,
+    private val canRecord:((String,List<Int>)->Unit)?=null) {
     init { require(bus.implemented&&interfaceProfile in setOf(OwnerSimInterface.ELM327,OwnerSimInterface.STN)) }
     private var echo=true
     private var spaces=true
@@ -70,6 +71,7 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             }
             return render(bytes+check)
         }
+        canRecord?.invoke(responder,pdu.toList())
         if(pdu.size<=7)return if(headers)responder+(if(spaces)" " else "")+
             render(listOf(pdu.size)+pdu) else render(pdu)
         val rows=mutableListOf<String>()
