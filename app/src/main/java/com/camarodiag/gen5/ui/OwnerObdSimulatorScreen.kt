@@ -61,8 +61,10 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
             val ready=state.status in setOf(OwnerObdSimulator.Status.LISTENING,OwnerObdSimulator.Status.CONNECTED)
             if(ready&&state.transportMode!=OwnerSimTransportMode.BLUETOOTH){
                 Text(stringResource(R.string.owner_simulator_network_endpoint,state.address,state.port))
+                Text(state.interfaceProfile.label)
             }else if(ready){
                 Text(stringResource(R.string.owner_simulator_bluetooth_endpoint))
+                Text(state.interfaceProfile.label)
             }
             Text(stringResource(R.string.owner_simulator_background))
         }
@@ -99,6 +101,7 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                             }
                         }
                     }
+                    if(selectedInterface==OwnerSimInterface.STN)Text(stringResource(R.string.owner_simulator_stn_note))
                     if(!selectedInterface.implemented)Text(stringResource(when(selectedInterface){
                         OwnerSimInterface.J2534,OwnerSimInterface.D_PDU,OwnerSimInterface.RP1210->R.string.owner_simulator_api_pending
                         else->R.string.owner_simulator_interface_pending
