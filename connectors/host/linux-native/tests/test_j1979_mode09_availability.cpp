@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <stdexcept>
 #include <unistd.h>
 #include <vector>
 
@@ -33,6 +34,23 @@ int main() {
     assert(decode("0900","490000000000",available));
     assert(!available.next&&available.types.empty());
     assert(report(available).find("\"physical_vehicle_verified\":false")!=std::string::npos);
+    for(unsigned fault=0;fault<6;++fault){
+        Page altered=available;
+        switch(fault){
+        case 0:altered.base=32;break;
+        case 1:altered.types.push_back(1);break;
+        case 2:altered.next=true;break;
+        case 3:altered.request_hex="0900\\\"";break;
+        case 4:altered.response_hex="490000000001";break;
+        case 5:altered.response_hex="49000000000a";break;
+        }
+        bool rejected=false;
+        try{(void)report(altered);}catch(const std::invalid_argument&){rejected=true;}
+        assert(rejected);
+    }
+    assert(decode("09e0","49e000000002",available));
+    assert(available.types==std::vector<std::uint8_t>{255}&&!available.next);
+    assert(report(available).find("\"info_types\":[255]")!=std::string::npos);
 
     char dir[]="/tmp/camarodiag-j1979-mode09-XXXXXX";
     assert(mkdtemp(dir)!=nullptr);
