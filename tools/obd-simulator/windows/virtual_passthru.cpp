@@ -17,7 +17,8 @@ Rpc rpc;
 U32 device=0,channel=0,serial=0,baud=0;
 bool extended=false;
 std::map<U32,U32> filters;
-thread_local char lastError[256]{};
+// 04.04 callers may allocate only 80 bytes for PassThruGetLastError.
+thread_local char lastError[80]{};
 
 Status error(Status code,const char* why){
     std::strncpy(lastError,why,sizeof(lastError)-1);
