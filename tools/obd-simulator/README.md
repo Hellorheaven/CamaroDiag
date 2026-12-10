@@ -130,3 +130,43 @@ Les tests Android utilisent de vrais sockets loopback et vérifient les paramèt
 Les deux moteurs fournissent désormais également 0D et 0F (identifiants fictifs SIM-ECU-0001 et SIM-REG-0001 ; 17 octets avec bourrage initial nul). Sur les bus historiques, 0C/0E annoncent cinq fragments et 0D/0F comprennent les trois octets de bourrage supplémentaires. Sur CAN, les enregistrements 10 (2), 11 (GTR_001.002), 12 (2390) reproduisent uniquement les formes déjà prises en charge par le décodeur ; aucune signification réglementaire ni homologation réelle n'est attribuée aux valeurs. Ces trois derniers InfoTypes ne sont pas annoncés ni servis sur les bus historiques. Les bitmaps 0900 ont été mis à jour en conséquence, avec tests des octets et du décodeur Android réel.
 
 Tests ajoutés, non exécutés ; qualification physique et compatibilité tierce non établies. Aucun nouveau workflow CI déclenché dans ce lot.
+
+
+### J2534 virtuel — CDPT/1, profil de banc ISO15765
+
+Le profil Android et Qt PC « J2534 — CDPT/1 virtual ISO15765 » utilise un RPC textuel propre à CamaroDiag, et non un protocole réseau SAE ni une DLL PassThru. J2534 est une API locale ; les transports d'un vrai VCI ne sont pas interchangeables. Les concepts d'ouverture, canal, écritures/lectures et file de réception s'inspirent des interfaces documentées :
+https://www.scandoc.org/en/develop/j2534/pt_connect.html
+https://www.scandoc.org/en/develop/j2534/pt_writemsg.html
+https://www.scandoc.de/ja/develop/j2534/pt_readmsg.html .
+Les noms de statuts CDPT/1 sont symboliques, pas des codes numériques ni une garantie de conformité J2534.
+
+Sur le banc propriétaire, sélectionner AUTO ou un profil CAN ISO15765 11/29 bits à 250/500 kbit/s. Android conserve les liaisons loopback, Wi-Fi privé et Bluetooth SPP appairé ; PC conserve loopback ou IPv4 privé. Il n'y a pas d'accès au véhicule, de DLL OEM, de driver, de registre Windows, d'identification de matériel ni de transmission sur CAN réel. Aucun logiciel J2534 ordinaire ne peut utiliser ce serveur directement sans client/pilote adapté.
+
+**Contrat CDPT/1 :** une connexion = un périphérique virtuel, un canal maximum, deux filtres exacts possibles, file FIFO de 32 PDUs complets. ASCII majuscule, espaces simples, CR de fin, maximum 512 caractères hors CR ; chaque réponse est une seule ligne suivie de CR et du prompt >. Aucun echo, aucune répétition vide. Les paramètres et fautes du banc restent communs à ELM/STN/CDPT. Pas de transmission de trames PCI, de segmentation physique ou de configuration flow control réelle ; les filtres CDPT sont des associations de réponse simplifiées. Les adresses sont exactement huit chiffres hexadécimaux (les IDs 11 bits ont des zéros initiaux).
+
+| Commande | Effet |
+|---|---|
+| HELLO | OK CDPT/1 SYNTHETIC ISO15765 |
+| OPEN / CLOSE | Ouvre / ferme le périphérique ; CLOSE efface canal, filtres et file |
+| CONNECT 6 11 500000 | Canal ISO15765, bits 11/29, débit 250000/500000 |
+| DISCONNECT | Ferme le canal, efface filtres et file |
+| FILTER 000007E8 | Autorise exactement une source ECM/TCM du canal |
+| UNFILTER 000007E8 | Retire le filtre pour les futures réponses (les réponses en file restent présentes) |
+| WRITE 000007DF 010C | Soumet un PDU complet de lecture connu au moteur fictif |
+| READ | OK suivi de l'ID source et du PDU, ou ERR_BUFFER_EMPTY |
+| CLEAR | Vide la file, conserve canal et filtres |
+
+Adresses 11 bits : fonctionnelle 000007DF, ECM 000007E0 → 000007E8, TCM 000007E1 → 000007E9. Adresses 29 bits : fonctionnelle 18DB33F1, ECM 18DA10F1 → 18DAF110, TCM 18DA11F1 → 18DAF111. ECM puis TCM pour une requête fonctionnelle ; le TCM doit être activé dans le profil véhicule. Un filtre compatible est obligatoire avant WRITE ; une file insuffisante retourne ERR_BUFFER_FULL sans ajouter de réponse partielle. Les opérations inconnues ou actives (dont 0801/02/03, 04, UDS, écriture/programmation, reset) restent refusées. NO_DATA accepte la lecture fictive sans réponse, les autres erreurs textuelles donnent ERR_FAILED. Le silence, le délai et la déconnexion restent appliqués au transport.
+
+**Client PC autonome (Python 3, bibliothèque standard, aucun pilote) :**
+
+```sh
+python3 cdpt_client.py --help
+python3 cdpt_client.py --host 127.0.0.1 --request 010C --request 0902
+python3 cdpt_client.py --host 192.168.1.50 --bits 29 --rate 500000 --tcm --request 010D
+python3 cdpt_client.py --request 0800 --request 0802 --request 0803
+```
+
+Remplacer l'adresse privée de l'exemple par celle affichée sur le banc. Le client exige la réponse HELLO exacte avant toute commande supplémentaire ; ce marqueur n'est pas une authentification. Aucune reconnexion ni réémission automatique. Les TID 02/03 restent des observations de préfixe et des refus synthétiques, pas une preuve normative. Une vraie application Windows exige encore un futur pilote PassThru distinct et qualifié ; la programmation, les API natives, les versions 04.04/05.00, autres protocoles et fonctions avancées ne sont pas implémentées.
+
+Tests préparés : quatre configurations CAN, requêtes fonctionnelles/physiques, séparation ELM/CDPT, filtres, VIN multitrames en PDU complet, queue atomique, erreurs et cycle de vie, refus des bus historiques, capture TID sur socket Android, sélection de profil Qt sur socket, client Python avec transport factice. CTest simulator_cdpt_core ; test client : `python3 -m unittest discover -s tests -p test_cdpt_client.py`. Tests écrits, non exécutés ; pas de campagne CI intermédiaire.
