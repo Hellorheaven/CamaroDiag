@@ -81,3 +81,12 @@ TX_INTENT conserve les octets prévus ; TX_STREAM_WRITTEN confirme seulement que
 ### Identification CAN des deux ECU fictifs
 
 Les deux moteurs ELM annoncent et répondent au Mode 09 InfoType 0A (nom ECU synthétique ECM1-SIMULATED ECM et, si activé, TCM1-SIMULATED TCM). Le format respecte le décodeur de référence du dépôt ObdJ1979Mode09Data : compteur 01, 4 caractères, tiret, 15 octets de description complétés par zéro. Le second répondant possède son propre bitmap 0900. En-têtes et filtrage CAN11/29, débit simulé 250/500, segmentation des 23 octets ; aucun nom réel ni identité OEM revendiqués. Les transports historiques conservent leur inventaire précédent et n'annoncent pas 0A. Aucune commande active et aucune prise en charge J2534/VCI déduite. Tests de régression ajoutés aux deux moteurs, pas de campagne CI intermédiaire ni de qualification sur appareil.
+
+
+### Mode 09 — compteurs de performance et identification historique
+
+Les deux moteurs ELM fournissent des compteurs entièrement fictifs : InfoType 08 essence (16 mots non signés), InfoType 0B diesel (18 mots), avec dénominateur général 40000, cycles 120, une paire 12/6 et une paire 1/0. Ces valeurs sont des fixtures, jamais des mesures d'un véhicule ou des preuves de conformité. Le bitmap 0900 suit le profil choisi ; l'autre type retourne NO DATA. CAN : PDU segmenté avec compteur de mots ; J1850/ISO9141/KWP : 8 ou 9 fragments numérotés et compteur 0907. Les transports historiques annoncent également 0909/090A (5 fragments de nom ECU). Les tests Android utilisent le décodeur réel ObdJ1979ExtendedVehicleInfo ; les tests C++ vérifient les octets et les séquences attendus.
+
+### Parité ELM et capture
+
+AT CRA accepte X comme joker d'un chiffre hexadécimal sur les adresses de réception CAN 11/29 bits. AT AR restaure le filtrage automatique, et AT CS fournit les compteurs d'erreurs CAN synthétiques nuls (pas de mesure physique). Voir ELM327L DSB, p.17 : https://www.elmelectronics.com/wp-content/uploads/2017/04/ELM327L_DSB.pdf#page=17 . Les filtres n'autorisent aucune nouvelle destination ni commande véhicule. Une commande de plus de 512 octets ferme la connexion cliente ; Android conserve les 513 premiers octets une seule fois dans RX_OVERSIZE_PREFIX, PC conserve les octets reçus dans RX_TCP et signale la limite par un événement. Sur PC, SOCKET_WRITE_QUEUED signale uniquement l'acceptation locale dans la file Qt, sans preuve de réception. Le LF n'est ignoré qu'entre deux commandes. Aucune campagne CI ni recette physique exécutée dans ce lot.
