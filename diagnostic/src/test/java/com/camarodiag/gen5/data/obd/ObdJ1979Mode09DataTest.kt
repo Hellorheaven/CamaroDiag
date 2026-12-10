@@ -23,6 +23,22 @@ class ObdJ1979Mode09DataTest {
         assertNull(d.decodeLive("0917",raw))
         assertFalse(0x17 in d.canDataTypes)
     }
+    @Test fun type17CandidateProjectionMatchesPairedCaptureAndUnsignedBoundaries() {
+        val d=ObdJ1979Mode09Data
+        val capture="491701000030E0000030EB0000724A0000727E"
+        val expected=listOf("layout_status=UNVERIFIED","recent_distance_km=1251.2",
+            "lifetime_distance_km=1252.3","recent_fuel_l=292.58","lifetime_fuel_l=293.10")
+        assertEquals(expected,d.decodeType17Candidate("0917",capture))
+        assertEquals(listOf("layout_status=UNVERIFIED","recent_distance_km=UNAVAILABLE",
+            "lifetime_distance_km=429496729.4","recent_fuel_l=0.01","lifetime_fuel_l=0.00"),
+            d.decodeType17Candidate("0917","491701FFFFFFFFFFFFFFFE0000000100000000"))
+        assertNull(d.decodeType17Candidate("0918",capture))
+        assertNull(d.decodeType17Candidate("0917",capture.dropLast(2)))
+        assertNull(d.decodeType17Candidate("0917",capture+"00"))
+        assertNull(d.decodeType17Candidate("0917",capture.replaceRange(4,6,"02")))
+        assertNull(d.decodeType17Candidate("0914","491401007B"))
+        assertNull(d.decodeLive("0917",capture))
+    }
     @Test fun evapDistanceReadAndReset() {
         val d = ObdJ1979Mode09Data
         for ((raw, value) in listOf("4914010000" to "0 km",

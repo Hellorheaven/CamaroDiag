@@ -49,7 +49,26 @@ internal static class ObdJ1979Mode09DataSelfTests
         Check(observed.Values.SequenceEqual(["layout_status=UNVERIFIED","raw_word_1=000030E0",
             "raw_word_2=000030EB","raw_word_3=0000724A","raw_word_4=0000727E"]),
             "Type 17 provisional raw groups");
-        Check(ObdJ1979Mode09DataCli.Encode(observed).Length>0,"Type 17 offline export");
+        var projection=new[]{"layout_status=UNVERIFIED","recent_distance_km=1251.2",
+            "lifetime_distance_km=1252.3","recent_fuel_l=292.58","lifetime_fuel_l=293.10"};
+        Check(ObdJ1979Mode09DataCli.DecodeType17Candidate("0917",type17).SequenceEqual(projection),
+            "Paired Ford observation");
+        Check(ObdJ1979Mode09DataCli.DecodeType17Candidate("0917","491701FFFFFFFFFFFFFFFE0000000100000000")
+            .SequenceEqual(["layout_status=UNVERIFIED","recent_distance_km=UNAVAILABLE",
+                "lifetime_distance_km=429496729.4","recent_fuel_l=0.01","lifetime_fuel_l=0.00"]),
+            "Unsigned precision and unavailable sentinel");
+        using(var export=JsonDocument.Parse(ObdJ1979Mode09DataCli.Encode(observed))){
+            Check(export.RootElement.GetProperty("schema").GetString()=="camarodiag-j1979-mode09-data-offline-v2",
+                "Candidate projection has distinct report schema");
+            Check(export.RootElement.GetProperty("candidate_projection").EnumerateArray().Select(x=>x.GetString())
+                .SequenceEqual(projection),"Report uses rederived candidate projection");
+            Check(export.RootElement.GetProperty("values").EnumerateArray().Select(x=>x.GetString())
+                .SequenceEqual(observed.Values),"Raw archive words preserved");
+        }
+        foreach(var bad in new[]{type17[..^2],type17+"00",type17[..4]+"02"+type17[6..]})
+            Reject(()=>ObdJ1979Mode09DataCli.DecodeType17Candidate("0917",bad),"Malformed candidate");
+        Reject(()=>ObdJ1979Mode09DataCli.DecodeType17Candidate("0918",type17),"Mismatched candidate");
+        Reject(()=>ObdJ1979Mode09DataCli.DecodeType17Candidate("0914","491401007B"),"Wrong candidate type");
         Check(ObdJ1979Mode09DataCli.Decode("0917",type17[..^8]+"FFFFFFFF").Values.Last()=="raw_word_4=FFFFFFFF",
             "Type 17 sentinel preserved without interpretation");
         foreach(var bad in new[]{type17[..^2],type17+"00",type17[..4]+"02"+type17[6..]})

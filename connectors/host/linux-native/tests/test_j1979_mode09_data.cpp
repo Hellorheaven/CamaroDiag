@@ -36,6 +36,24 @@ int main(){
     const std::vector<std::string> raw_words{"layout_status=UNVERIFIED","raw_word_1=000030E0",
         "raw_word_2=000030EB","raw_word_3=0000724A","raw_word_4=0000727E"};
     assert(decode_data("0917",type17,item)&&item.values==raw_words);
+    const std::vector<std::string> projection{"layout_status=UNVERIFIED","recent_distance_km=1251.2",
+        "lifetime_distance_km=1252.3","recent_fuel_l=292.58","lifetime_fuel_l=293.10"};
+    std::vector<std::string> candidate;
+    assert(decode_type17_candidate("0917",type17,candidate)&&candidate==projection);
+    const auto candidateReport=data_report(item);
+    assert(candidateReport.find("camarodiag-j1979-mode09-data-offline-v2")!=std::string::npos);
+    assert(candidateReport.find("\"candidate_projection\"")!=std::string::npos);
+    assert(candidateReport.find("recent_distance_km=1251.2")!=std::string::npos);
+    assert(candidateReport.find("raw_word_1=000030E0")!=std::string::npos);
+    assert(decode_type17_candidate("0917","491701FFFFFFFFFFFFFFFE0000000100000000",candidate));
+    const std::vector<std::string> boundary{"layout_status=UNVERIFIED","recent_distance_km=UNAVAILABLE",
+        "lifetime_distance_km=429496729.4","recent_fuel_l=0.01","lifetime_fuel_l=0.00"};
+    assert(candidate==boundary);
+    assert(!decode_type17_candidate("0918",type17,candidate)&&candidate.empty());
+    assert(!decode_type17_candidate("0917",type17.substr(0,type17.size()-2),candidate)&&candidate.empty());
+    assert(!decode_type17_candidate("0917",type17+"00",candidate));
+    assert(!decode_type17_candidate("0917",type17.substr(0,4)+"02"+type17.substr(6),candidate));
+    assert(!decode_type17_candidate("0914","491401007B",candidate));
     assert(data_report(item).find("layout_status=UNVERIFIED")!=std::string::npos);
     assert(decode_data("0917",type17.substr(0,type17.size()-8)+"FFFFFFFF",item));
     assert(item.values.back()=="raw_word_4=FFFFFFFF");
