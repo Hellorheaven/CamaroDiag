@@ -1743,4 +1743,10 @@
     <string name="owner_simulator_fault_stopped">Requête interrompue (STOPPED)</string>
     <string name="owner_simulator_fault_note">Le défaut sélectionné remplace uniquement les réponses de diagnostic. La configuration de l’interface reste disponible ; aucun véhicule réel ni déconnexion du socket.</string>
     <string name="owner_simulator_stn_note">Sous-ensemble de commandes STN pour le banc virtuel uniquement. Aucune identité OBDLink réelle, extension matérielle ou prise en charge CAN brut.</string>
+    <string name="owner_simulator_delay">Délai de réponse : %1$d ms</string>
+    <string name="owner_simulator_link_title">Interruption fictive de la liaison</string>
+    <string name="owner_simulator_link_none">Liaison normale</string>
+    <string name="owner_simulator_link_silent">Silence — aucun octet renvoyé</string>
+    <string name="owner_simulator_link_disconnect">Déconnexion à la requête</string>
+    <string name="owner_simulator_link_note">Le délai s’applique à chaque réponse. Le silence et la déconnexion ignorent les requêtes complètes avant traitement ; le serveur reste actif. Arrêter ou révoquer l’accès annule les traitements en attente.</string>
 </resources>
