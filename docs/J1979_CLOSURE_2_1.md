@@ -221,3 +221,29 @@ Comparaison directe 4b0d7a90...40bcc2af : la correction du domaine historique de
 - Mode 02 Linux, transports historiques J1850 PWM/VPW, ISO 9141-2, ISO 14230 : les exports et inspections de rapports exigent la stabilité des trames pour déclarer `execution_completed`. Le moteur de rejeu LFR et son format binaire restent inchangés. Les rapports v1/v2 antérieurs qui utilisaient ce champ pour la fin de boucle restent relisibles après rejeu ; une nouvelle preuve ne certifie pas ces résultats instables. Un problème de transport empêche toute déclaration de succès. Les tests de largeur, délai et CLI ont été ajustés.
 - Mode 09 Android/Windows : la projection courante des InfoTypes 0D/0F rejette les identifiants uniquement composés d'espaces, y compris avec bourrage nul initial, conformément à l'admission live Linux et firmware. Le décodage structurel historique reste inchangé pour permettre le rejeu des archives ; aucun octet brut supprimé. Tests de parité du rejet et de conservation des valeurs non vides ajoutés.
 - Commits : a48519af, 26b54056, c32aa9e4, 89cf8e3a, 7d183cab, 69e98431, f321b571. Tests et compilation non exécutés ; pas de changement de protocole physique, ni extension du simulateur, ni activation TID 02/03.
+
+### Clôture — contrôle du canal SocketCAN et publication des preuves (10/12/2026)
+
+- Les sept branches de lecture SocketCAN de `j1979_mode09_socket_cli.cpp` (inventaire PID/Mode 08, Mode 06 inventaire/lecture/campagne, Mode 09 inventaire/lecture/campagne) partagent maintenant une publication conditionnée à la vérification de la liaison et de son débit après RX, à la fermeture locale contrôlée et au rejeu du rapport avant persistance. Une réponse vide ou dépassant la capacité est refusée. Le chemin ELM série avait déjà une fermeture contrôlée et conserve son journal indépendant.
+- Les campagnes SocketCAN journalisées mono-ECU et réseau conservent leurs observations SCJ si la fermeture locale échoue, mais ne publient pas de terminal de succès ; la campagne réseau s'arrête sans ouvrir l'ECU suivant. Le parcours live historique sans journal conserve le résultat d'acquisition original mais retourne un statut CLI d'échec. Ne pas assimiler une fermeture de descripteur à une preuve d'arrêt physique.
+- Régressions synthétiques ajoutées pour perte de contexte à la dernière réponse Mode 06 (trois parcours) et Mode 09 (lecture/campagne, réponse positive/négative). La primitive de fermeture contrôlée dispose déjà de tests sur descripteurs de pipe, sans matériel. Les nouveaux tests ne simulent pas une modification réelle du débit SocketCAN ; celle-ci reste à qualifier séparément.
+- Commits : cb06a7c8, 8aeac0d5, 0b44bcff, f982ac6c, 31dd55d6. Compilation et tests non exécutés.
+
+### Rapprochement de la couverture par famille de transports — revue des sources (10/12/2026)
+
+Ce tableau consolide le rapprochement du 06/12 dans `PROTOCOL_FUNCTIONAL_RECIPES.md`. Il indique des parcours **présents dans les sources**, non des tests réussis, et ne remplace pas l'inventaire normatif par édition. Les modes d'adressage CAN 11/29 doivent être sélectionnés selon le profil applicable ; pour les transports historiques les cinq profils PWM, VPW, ISO9141-2, KWP slow et fast restent distincts.
+
+| Service | Android (ELM/STN) | Windows (J2534) | Linux (SocketCAN ou ELM série) | Connecteur ESP32-S3/STM32 |
+|---|---|---|---|---|
+| 01 | scan et enregistrement live CAN/legacy | scan et live CAN/legacy | scan et live CAN/legacy | lecture CAN CJ/1 et CL/1 |
+| 02 | campagne explicite CAN/legacy | campagne explicite CAN/legacy | CF/1 CAN et LFR legacy | campagne CAN CF/1 |
+| 03/07/0A | scan DTC CAN/legacy si applicable | scan DTC CAN/legacy si applicable | scan DTC CAN/legacy si applicable | lecture CAN CJ/1 |
+| 04 | recette indépendante CAN/legacy | recette indépendante CAN/legacy | recette indépendante CAN/legacy | CU/4, CM/1, scope maintenance dédié ; propriétaire matériel à qualifier |
+| 05 | moniteurs legacy | moniteurs legacy | moniteurs legacy ELM | non applicable sur CAN ; classificateur legacy partagé seulement |
+| 06 | MID CAN et TID/CID legacy | MID CAN et TID/CID legacy | MID CAN et TID/CID legacy | inventaire/lecture CAN CJ/1 |
+| 08 | inventaire, TID 01 séparé | inventaire, TID 01 séparé | inventaire, TID 01 séparé | inventaire CJ/1, TID 01 CU/4 limité au scope maintenance |
+| 09 | inventaire et données CAN/legacy | inventaire et données CAN/legacy | inventaire et données CAN/legacy | inventaire/lecture CAN CJ/1 |
+
+Points de contrôle : `J1979ReadEvidence::readRequest`, `J1979CanCampaign::runApplication`, `J1979FreezeCampaign`, `J1979LiveCampaign`, `J1979MaintenanceScope::mutation`, `j1979_usb_runtime.h`, `j1979_runtime.h` ; les parcours USB authentifiés CU/1 à CU/5 côté hôte ne signifient pas que tous les profils électriques et propriétaires de carte sont qualifiés. Aucun transport legacy physique embarqué n'est établi par le seul classificateur commun. Le TID 01 prépare le test EVAP et ne prouve pas sa réussite. TID 02/03 restent indisponibles pour exécution et non bloquants (#124).
+
+La présence des sources Android Mode 05/06 et Mode 09 a été contrôlée par arbre Git et empreintes de blobs au SHA 3f4983c6 malgré des 404 intermittentes de l'API Contents. L'identité des moniteurs de ratés cylindres 9–12 et des TID 0B/0C sur MID A2–AD, UASID 24, est déjà présente dans les trois décodeurs et leurs tests ; les MIDs AE–B1 de l'édition 2011 ne sont pas extrapolés aux TID non établis. L'inventaire normatif exhaustif par édition, la campagne groupée exacte et la qualification physique demeurent distincts et non démontrés.
