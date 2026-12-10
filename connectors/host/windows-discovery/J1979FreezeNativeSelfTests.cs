@@ -32,7 +32,7 @@ internal static class J1979FreezeNativeSelfTests
         return Frame(2,sequence,body);
     }
 
-    private static byte[] Capture(J1979FreezeNative.Profile profile,bool forgedOrder=false,bool forgedTerminal=false)
+    private static byte[] Capture(J1979FreezeNative.Profile profile,bool forgedOrder=false,bool forgedTerminal=false,bool changedFrame=false,bool forgedStable=false)
     {
         byte[] identity=[0x49,2,1,..Encoding.ASCII.GetBytes(Vin)];
         var rows=new List<byte[]>{
@@ -41,13 +41,13 @@ internal static class J1979FreezeNativeSelfTests
             Observation(2,[2,0,0],[0x42,0,0,0x40,0x10,0,0]),
             Observation(3,[2,2,0],[0x42,2,0,3,1]),
             Observation(4,forgedOrder?[2,13,0]:[2,12,0],[0x42,12,0,0x1f,0x40]),
-            Observation(5,[2,2,0],[0x42,2,0,3,1]),
+            Observation(5,[2,2,0],[0x42,2,0,3,changedFrame?(byte)2:(byte)1]),
             Observation(6,[9,2],identity)
         };
-        byte[] terminal=new byte[20];terminal[1]=1;terminal[2]=7;
+        byte[] terminal=new byte[20];terminal[1]=1;terminal[2]=changedFrame&&!forgedStable?(byte)3:(byte)7;
         BinaryPrimitives.WriteUInt32LittleEndian(terminal.AsSpan(4),6);
         BinaryPrimitives.WriteUInt32LittleEndian(terminal.AsSpan(8),30);
-        terminal[12]=forgedTerminal?(byte)1:(byte)2;
+        terminal[12]=forgedTerminal?(byte)1:changedFrame?(byte)4:(byte)2;
         rows.Add(Frame(3,7,terminal));return rows.SelectMany(x=>x).ToArray();
     }
 
@@ -86,6 +86,14 @@ internal static class J1979FreezeNativeSelfTests
         var report=J1979FreezeNative.Decode(new MemoryStream(capture),profile);
         Require(report.CaptureIntegrityVerified&&report.Summary?.AllFramesStable==true,"complete replay");
         Require(!report.PhysicalVehicleVerified&&!report.EvidenceAuthenticated&&!report.PermitsProgramming,"no provenance");
+        var changed=J1979FreezeNative.Decode(new MemoryStream(Capture(profile,changedFrame:true)),profile);
+        Require(changed.CaptureIntegrityVerified&&changed.Summary?.Completed==true&&
+            changed.Summary.AllFramesStable==false&&changed.Result is {Completed:false,
+                IdentityRechecked:false,AllFramesStable:false,StopReason:"FREEZE_FRAME_INCOMPLETE"}&&
+            changed.Result.Frames.Single().Status=="CHANGED",
+            "legacy CF/1 terminal retains evidence but cannot qualify changed frame");
+        Require(!J1979FreezeNative.Decode(new MemoryStream(Capture(profile,changedFrame:true,
+            forgedStable:true)),profile).CaptureIntegrityVerified,"forged stable flag rejected");
         foreach(byte[] bad in new[]{capture[..^1],capture.Concat(new byte[]{0}).ToArray(),
                 Capture(profile,true),Capture(profile,false,true)})
             Require(!J1979FreezeNative.Decode(new MemoryStream(bad),profile).CaptureIntegrityVerified,"reject malformed recipe");
