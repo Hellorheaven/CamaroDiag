@@ -287,3 +287,62 @@ Banc:   <CR>
 ~~~
 
 Les captures Android comptent aussi les préfixes TID observés dans des Single Frames SLCAN syntaxiquement valides, indépendamment de leur acceptation. Les trames et octets de réponse bruts restent dans TSV/JSONL ; le refus BEL est compté comme intention de réponse non traitée. Aucune routine active TID 02/03 n'a été qualifiée ni ajoutée. Les tests Android et C++ couvrent les quatre profils CAN, la réponse multi-ECU, le VIN ISO-TP, la vérification d'adresse du contrôle de flux, les refus et les liaisons TCP locales. CTest simulator_slcan_core est inclus dans la campagne groupée existante. Tests écrits, non exécutés ; pas de qualification USB, SocketCAN, matériel ni de logiciel tiers.
+
+
+### SocketCAN / vCAN — simulateur Linux natif isolé
+
+L'outil optionnel CamaroDiagVcanSimulator est un répondant local CAN_RAW pour un espace réseau Linux dédié. Ce n'est pas une passerelle TCP vers Android, ni un pilote de CAN physique. Le moteur SLCAN est réutilisé sans réseau TCP : il transforme les trames CAN classiques reçues en réponses synthétiques ISO-TP. Aucun périphérique n'est créé ou configuré automatiquement. Le contrôle RTNL exige un lien UP de type noyau vcan (pas uniquement un nom), un index stable et exactement deux interfaces dans l'espace réseau : lo et le vcanN demandé. Les interfaces physiques, vxcan, liens maître/esclave, wildcard, CAN FD, RTR et trames d'erreur sont exclus. L'application refuse root, n'ouvre aucun port réseau TCP et ne possède aucun mécanisme de forwarding. L'administrateur doit garantir que l'espace réseau reste dédié et qu'aucune passerelle externe n'est active ; ce contrôle n'est pas une isolation contre un administrateur hostile.
+
+Compilation indépendante, sans Qt :
+
+~~~sh
+cmake -S tools/obd-simulator -B build/simulator-vcan -DCMAKE_BUILD_TYPE=Debug \
+  -DSIMULATOR_GUI=OFF -DSIMULATOR_VCAN=ON -DBUILD_TESTING=ON
+cmake --build build/simulator-vcan --parallel 2
+ctest --test-dir build/simulator-vcan --output-on-failure
+~~~
+
+Recette manuelle sur une machine Linux de laboratoire disposant des modules SocketCAN/vcan et d'iproute2. Choisir un nom d'espace réseau **nouveau**, réservé à cet essai ; si le nom existe déjà, arrêter la recette et choisir un autre nom. L'administrateur prépare uniquement cet espace et la paire lo/vcan0 (aucune interface réelle déplacée, aucun réseau relié) :
+
+~~~sh
+sudo ip netns add camarodiag-lab
+sudo ip -n camarodiag-lab link set lo up
+sudo ip -n camarodiag-lab link add vcan0 type vcan
+sudo ip -n camarodiag-lab link set vcan0 up
+sudo ip -n camarodiag-lab -details link show
+~~~
+
+Dans un premier terminal, depuis la racine du dépôt et un compte utilisateur ordinaire, lancer le répondant via le changement d'espace réseau administrateur puis abandon des privilèges. Le fichier TSV doit être absent :
+
+~~~sh
+sudo ip netns exec camarodiag-lab runuser -u "$(id -un)" -- \
+  "$PWD/build/simulator-vcan/CamaroDiagVcanSimulator" \
+  --isolated --interface vcan0 --capture "$PWD/vcan-demo.tsv" \
+  --bits 11 --rate 500000 --rpm 1500 --coolant 90 --speed 60 --duration 300
+~~~
+
+Dans un deuxième terminal (même répertoire, même espace réseau et même utilisateur), recette native intégrée :
+
+~~~sh
+sudo ip netns exec camarodiag-lab runuser -u "$(id -un)" -- \
+  "$PWD/build/simulator-vcan/simulator_vcan_integration" --isolated vcan0 11
+~~~
+
+Elle vérifie le PID régime et le VIN multi-trames avec réception CAN_RAW, contrôle de flux et séquence. La version 29 bits exige de relancer le répondant avec --bits 29 et un nouveau fichier de capture, puis le client avec 29. Les deux débits sont des sélections de profil logique, pas une vitesse physique de vCAN. Options supplémentaires : --diesel, --tcm, --dtc, --fault none|no-data|bus-error ; régime 0–8000, température −40–215, vitesse 0–255. --duration est facultatif (1–3600 s), sinon arrêt explicite SIGINT/SIGTERM ou plafond du journal. Après arrêt des deux processus, supprimer uniquement l'espace créé pour cet essai : sudo ip netns del camarodiag-lab.
+
+Le TSV local (0600, création exclusive, 20 000 événements / 4 Mio) distingue RX_CAN, REFUSED, NO_ECU_REPLY, TX_INTENT et TX_LOCAL. Une écriture locale n'établit pas la réception distante. Pas de rejeu automatique ; le moteur cesse d'émettre si le contrôle de topologie ou le journal échoue. Le test CTest simulator_vcan_codec ne nécessite aucun privilège et rejoint la campagne finale ; simulator_vcan_integration exige un espace réseau réellement préparé et n'est pas lancé automatiquement. Tests écrits, non exécutés ; pas de binaire publié ni de qualification noyau/matériel. Une éventuelle passerelle vCAN vers le simulateur Android nécessitera une architecture séparée qui préserve l'isolation du côté CAN.
+
+### VCI générique — CDVCI/1
+
+Le profil VCI générique est désormais sélectionnable sur Android et Qt PC. CDVCI/1 est un protocole original de laboratoire et non la reproduction d'un VCI constructeur. Il encapsule les trames classiques et les réponses du moteur SLCAN, sans écho ni acquittements z/Z/BEL exposés au client. Les commandes ASCII sont terminées par CR, chaque réponse par CR puis >. Une connexion comporte une seule session, une seule sélection de canal et un compteur de dispatch indépendant. Une identification explicite HELLO est obligatoire avant les autres commandes ; ce marqueur ne constitue pas une authentification. Transport Android propriétaire temporaire, TCP privé ou Bluetooth SPP appairé ; desktop TCP privé. Aucune découverte OEM, DLL matérielle, programmation ou connexion réelle.
+
+| Commande | Réponse / comportement |
+|---|---|
+| HELLO | OK CDVCI/1 SYNTHETIC CAN |
+| CAPS | OK CLASSIC_CAN ISO_TP_READ FRAME_BATCH NO_HARDWARE |
+| STATUS | OK CLOSED ou OK OPEN, suivi de SEQUENCE=N |
+| OPEN 11 500000 | Sélection 11/29 bits et 250000/500000, compatible avec profil fixe |
+| FRAME t7DF302010C | Lecture fictive, réponse OK FRAME N count suivie des count trames ASCII |
+| CLOSE | Ferme le canal, annule les réponses ISO-TP en attente |
+
+Exemple de réponse au régime 800, ECM seul : OK FRAME 1 1 t7E8504410C0C80. Une absence de données peut donner OK FRAME N 0 ; cela ne confirme pas une action ECU. Un refus est ERR_FRAME_REFUSED ; il compte dans la séquence si la commande a été dispatchée au moteur de trames. Les commandes malformées, la configuration incompatible et l'absence de canal ont des statuts distincts. La séquence ne repart pas à zéro lors de CLOSE/OPEN sur le même socket. Chaque lot de réponse est borné à 64 trames. Le contrôle de flux et la conservation de cinq secondes sont ceux du SLCAN ; aucun flux CAN spontané. Les défauts de liaison et délais des serveurs restent applicables. Les requêtes d'action non qualifiées restent refusées, les observations TID 02/03 dans les captures Android restent des préfixes et pas des contrats normatifs. Tests Android et C++ des quatre profils, session TCP, refus, séquences, réponses multi-ECU et ISO-TP préparés. Le CTest simulator_vci_core rejoint la campagne groupée existante. Aucune exécution de test ou compatibilité tierce démontrée dans ce lot.
