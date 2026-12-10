@@ -107,7 +107,7 @@ int main(){
     for(unsigned protocol=6;protocol<=9;++protocol){
         names.exchange("ATSP"+std::to_string(protocol),two);
         const std::string engine=protocol%2?"18DAF110":"7E8",tcm=protocol%2?"18DAF111":"7E9";
-        check(names.exchange("0900",two)==engine+"06490054400000\r"+tcm+"06490000400000\r>");
+        check(names.exchange("0900",two)==engine+"06490055400000\r"+tcm+"06490000400000\r>");
         const auto e=engine+"1017490A0145434D\r"+engine+"21312D53494D554C\r"+
             engine+"2241544544204543\r"+engine+"234D0000";
         const auto t=tcm+"1017490A0154434D\r"+tcm+"21312D53494D554C\r"+
@@ -118,7 +118,31 @@ int main(){
         check(names.exchange("090A1",two)=="?\r>");
     }
     names.exchange("ATSP3",two);names.exchange("ATH0",two);
-    check(names.exchange("0900",two)=="490001FC000000\r>");
-    check(names.exchange("090A",two)=="NO DATA\r>");
+    check(names.exchange("0900",two)=="490001FFC00000\r>");
+    check(names.exchange("090A",two)=="490A0145434D31\r490A022D53494D\r490A03554C4154\r490A0445442045\r490A05434D0000\r>");
+
+
+    for(bool diesel:{false,true}){
+        ElmSession counters;Vehicle fixture;fixture.research_diesel=diesel;
+        counters.exchange("ATE0",fixture);counters.exchange("ATS0",fixture);
+        const std::string type=diesel?"0B":"08";
+        for(unsigned protocol=1;protocol<=9;++protocol){
+            check(counters.exchange("ATSP"+std::to_string(protocol),fixture)=="OK\r>");
+            auto result=counters.exchange("09"+type,fixture);
+            if(protocol<=5){
+                check(counters.exchange("0900",fixture)==(diesel?"490001FEE00000\r>":"490001FFC00000\r>"));
+                check(counters.exchange("0907",fixture)==(diesel?"490709\r>":"490708\r>"));
+                std::string expected="49"+type+"019C400078\r49"+type+"02000C0006\r49"+type+"0300010000";
+                for(int i=4;i<=(diesel?9:8);++i)expected+="\r49"+type+"0"+std::to_string(i)+"00000000";
+                check(result==expected+"\r>");
+            }else{
+                check(counters.exchange("0900",fixture)==(diesel?"490054600000\r>":"490055400000\r>"));
+                check(result==(diesel?
+                    "027\r0: 490B129C4000\r1: 78000C00060001\r2: 00000000000000\r3: 00000000000000\r4: 00000000000000\r5: 0000000000\r>":
+                    "023\r0: 4908109C4000\r1: 78000C00060001\r2: 00000000000000\r3: 00000000000000\r4: 00000000000000\r5: 00\r>"));
+            }
+            check(counters.exchange(diesel?"0908":"090B",fixture)=="NO DATA\r>");
+        }
+    }
 
 }
