@@ -533,4 +533,62 @@ class OwnerObdSimulatorTest {
         }finally{simulator.stop(clear=true)}
     }
 
+
+    @Test fun injectedFaultsAreReversibleAndDoNotAlterAdapterConfiguration(){
+        val e=OwnerElmFixture(false)
+        e.exchange("ATE0");e.exchange("ATS0")
+        for(protocol in 1..9){
+            assertEquals("OK\r>",e.exchange("ATSP$protocol"))
+            for(fault in OwnerSimFault.entries.filter{it!=OwnerSimFault.NONE}){
+                val p=OwnerSimParameters(rpm=1500,transmission=true,fault=fault)
+                assertEquals(fault.response+"\r>",e.exchange("010C",p))
+                assertEquals(fault.response+"\r>",e.exchange("",p))
+                assertEquals(fault.response+"\r>",e.exchange("0802",p))
+                assertEquals("$protocol\r>",e.exchange("ATDPN",p))
+                assertEquals("?\r>",e.exchange("INVALID",p))
+                assertEquals("410C1770\r>",e.exchange("010C",p.copy(fault=OwnerSimFault.NONE)))
+                assertEquals("NO DATA\r>",e.exchange("0802",p.copy(fault=OwnerSimFault.NONE)))
+            }
+        }
+        var summary=OwnerSimCommandSummary()
+        for(fault in OwnerSimFault.entries.filter{it!=OwnerSimFault.NONE}){
+            summary=summary.reply(fault.response+"\r>")
+        }
+        assertEquals(4,summary.unhandledResponses)
+    }
+
+    @Test fun liveFaultSelectionIsRecordedWithoutRestartingListener(){
+        val sim=OwnerObdSimulator(0)
+        try{
+            assertTrue(sim.start(false){true})
+            await{sim.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            val id=sim.state.value.captureId
+            Socket("127.0.0.1",sim.state.value.port).use{socket->
+                socket.soTimeout=2000
+                fun request(command:String):String{
+                    socket.getOutputStream().write((command+"\r").toByteArray())
+                    val out=StringBuilder()
+                    while(!out.endsWith(">")){
+                        val b=socket.getInputStream().read();assertTrue(b>=0);out.append(b.toChar())
+                    }
+                    return out.toString()
+                }
+                assertEquals("ATE0\rOK\r>",request("ATE0"))
+                assertEquals("OK\r>",request("ATS0"))
+                assertTrue(sim.updateParameters(OwnerSimParameters(fault=OwnerSimFault.BUS_ERROR)){true})
+                assertEquals("BUS ERROR\r>",request("010C"))
+                assertTrue(sim.updateParameters(OwnerSimParameters()){true})
+                assertEquals("410C0C80\r>",request("010C"))
+                assertEquals(id,sim.state.value.captureId)
+            }
+            sim.stop()
+            val capture=requireNotNull(sim.exportText{true})
+            val changes=capture.lineSequence().filter{it.contains("\tFIXTURE_CHANGE\t")}
+                .map{it.substringAfterLast('\t').chunked(2).map{b->b.toInt(16).toChar()}.joinToString("")}.toList()
+            assertEquals(2,changes.size)
+            assertTrue(changes[0].endsWith("FAULT=BUS_ERROR"))
+            assertTrue(changes[1].endsWith("FAULT=NONE"))
+        }finally{sim.stop(clear=true)}
+    }
+
 }
