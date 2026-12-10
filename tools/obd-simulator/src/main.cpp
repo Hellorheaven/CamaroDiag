@@ -25,6 +25,8 @@
 #include <memory>
 
 class Simulator final:public QWidget{
+    friend struct SimulatorTest;
+    const quint16 requestedPort_;
     QTcpServer server_;
     QTcpSocket* client_=nullptr;
     std::unique_ptr<cd::sim::ElmSession> session_;
@@ -134,10 +136,10 @@ class Simulator final:public QWidget{
         const auto choice=endpoint_->currentData().toString().split('/');
         if(choice.size()!=2){status_->setText(tr2("Adresse invalide","Invalid address"));return;}
         boundAddress_=QHostAddress(choice[0]);boundPrefix_=choice[1].toInt();
-        if(!endpointStillPresent()||!server_.listen(boundAddress_,35000)){
+        if(!endpointStillPresent()||!server_.listen(boundAddress_,requestedPort_)){
             status_->setText(tr2("Liaison indisponible : ","Link unavailable: ")+server_.errorString());return;
         }
-        status_->setText(tr2("Banc TCP port 35000 — IP : ","TCP bench port 35000 — IP: ")+boundAddress_.toString());
+        status_->setText(tr2("Banc TCP — ","TCP bench — ")+boundAddress_.toString()+":"+QString::number(server_.serverPort()));
         start_->setEnabled(false);stop_->setEnabled(true);profile_->setEnabled(false);interface_->setEnabled(false);bus_->setEnabled(false);endpoint_->setEnabled(false);export_->setEnabled(false);
         clock_.start();
         fixtureEvent("FIXTURE_INITIAL");
@@ -226,7 +228,7 @@ class Simulator final:public QWidget{
         }
     }
 public:
-    explicit Simulator(bool french):french_(french){
+    explicit Simulator(bool french,quint16 port=35000):requestedPort_(port),french_(french){
         setWindowTitle("CamaroDiag OBD Simulator 0.1");
         setMinimumSize(720,520);
         auto* layout=new QVBoxLayout(this);
@@ -319,9 +321,12 @@ public:
     }
     ~Simulator() override{stop();}
 };
+#ifndef CAMARODIAG_SIM_WIDGET_TEST
 int main(int argc,char** argv){
     QApplication app(argc,argv);
     Simulator gui(!app.arguments().contains("--en"));
     gui.show();
     return app.exec();
 }
+
+#endif
