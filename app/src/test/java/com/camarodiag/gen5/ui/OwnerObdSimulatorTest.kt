@@ -355,4 +355,64 @@ class OwnerObdSimulatorTest {
             }
         }finally{server.stop(clear=true)}
     }
+
+    @Test fun streamCompletionAndClientDisconnectHaveSeparateEvidence(){
+        val server=OwnerObdSimulator(0)
+        try{
+            assertTrue(server.start(false){true})
+            await{server.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            Socket("127.0.0.1",server.state.value.port).use{client->
+                client.soTimeout=2000
+                client.getOutputStream().write("ATI\r".toByteArray())
+                val input=client.getInputStream()
+                var b:Int
+                do{b=input.read();assertTrue(b>=0)}while(b!='>'.code)
+                client.getOutputStream().write("010".toByteArray())
+                client.shutdownOutput()
+            }
+            await{server.state.value.rows.any{it.contains("\tCLIENT_DISCONNECTED\t")}}
+            val saved=requireNotNull(server.exportText{true})
+            assertTrue(saved.contains("SCHEMA=6"))
+            val names=saved.lineSequence().filter{it.firstOrNull()?.isDigit()==true}
+                .map{it.split('\t')[3]}.toList()
+            assertEquals(listOf("FIXTURE_INITIAL","CLIENT_CONNECTED","RX_COMMAND","TX_INTENT",
+                "TX_STREAM_WRITTEN","RX_INCOMPLETE","CLIENT_DISCONNECTED"),names)
+            assertTrue(saved.contains("\tRX_INCOMPLETE\t303130"))
+        }finally{server.stop(clear=true)}
+    }
+
+    @Test fun failedStreamWriteIsNotReportedAsCompletionAndListenerSurvives(){
+        val simulator=OwnerObdSimulator(0)
+        val accepted=AtomicBoolean(false)
+        val transport=object:OwnerSimTransport{
+            override val mode=OwnerSimTransportMode.BLUETOOTH
+            override val address="SPP"
+            override fun available()=true
+            override fun open(port:Int)=object:OwnerSimListener{
+                override val port=0
+                override fun close(){}
+                override fun accept():OwnerSimClient?{
+                    if(!accepted.compareAndSet(false,true)){Thread.sleep(10);return null}
+                    return object:OwnerSimClient{
+                        override val input=java.io.ByteArrayInputStream("ATI\r".toByteArray())
+                        override val output=object:java.io.OutputStream(){
+                            override fun write(b:Int){throw java.io.IOException("fixture write failure")}
+                        }
+                        override fun close(){}
+                    }
+                }
+            }
+        }
+        try{
+            assertTrue(simulator.prepare(false,{true},transport))
+            assertTrue(simulator.startPrepared(false){true})
+            await{simulator.state.value.status==OwnerObdSimulator.Status.LISTENING&&
+                simulator.state.value.rows.any{it.contains("\tCLIENT_DISCONNECTED\t")}}
+            val saved=requireNotNull(simulator.exportText{true})
+            assertTrue(saved.contains("\tTX_INTENT\t"))
+            assertTrue(saved.contains("\tTX_STREAM_ERROR\t"))
+            assertFalse(saved.contains("\tTX_STREAM_WRITTEN\t"))
+        }finally{simulator.stop(clear=true)}
+    }
+
 }
