@@ -87,7 +87,11 @@ object ObdJ1979ExtendedVehicleInfo {
     /** Current diagnostic projection, separate from the frozen historical
      * CJ/1 export. The caller must bind the response to its source. */
     fun trySelectedRaw(requestHex:String,responseHex:String?,status:String):Result? {
-        tryRaw(requestHex,responseHex,status)?.let { return it }
+        // A space-only identifier is structurally readable in a historical
+        // archive, but cannot provide identity in the current diagnostic view.
+        tryRaw(requestHex,responseHex,status)?.let { historical ->
+            return historical.takeUnless { record -> record.values.any { it.isBlank() } }
+        }
         if(status!="RAW" || requestHex !in setOf("0910","0911","0912") ||
             responseHex==null || !responseHex.matches(Regex("[0-9A-F]{6,28}")) ||
             responseHex.length%2!=0)return null
