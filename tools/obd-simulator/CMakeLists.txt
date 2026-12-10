@@ -29,3 +29,8 @@ if(SIMULATOR_GUI)
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
   endif()
 endif()
+
+option(SIMULATOR_VIRTUAL_PASSTHRU "Build experimental Windows virtual PassThru DLL" OFF)
+if(SIMULATOR_VIRTUAL_PASSTHRU)
+  add_subdirectory(windows)
+endif()
