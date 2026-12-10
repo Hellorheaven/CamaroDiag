@@ -3,7 +3,7 @@ protocol: SAE J1979 classic
 branch: chore/unified-ci
 pull_request: 122
 release-candidate: v2.1.1
-implementation-sha: a0bb551d3abc863c9a0cb136b9e0dc4e7b69543d
+implementation-sha: f8b06eabba5854c3b5768a869d5ed802f863ae77
 phase: final grouped Debug acceptance of the frozen candidate with owner-approved documentary exclusions
 criteria:
 - Full Android unit tests, lint, Debug build and instrumentation; Windows x86/x64 bridge; native Linux and firmware tests; packaging and architecture checks in existing connector gate.
@@ -13,5 +13,5 @@ criteria:
 - Independent desktop simulator acceptance deferred; shipped Android code remains in normal validation.
 - Physical qualification separate. No merge, production Firebase change or Release publication from this checkpoint.
 
-retry-after-run: 48659623808
-correction-scope: native JSON serializer must revalidate the live acquisition contract, including full 255-record CALID/CVN and nonblank identities, without weakening historical policy. Keep all existing grouped Debug acceptance gates and the existing full-length native regression.
+retry-after-run: 48664252392
+correction-scope: align ELM campaign stall regression with the existing 32 unchanged sample cancellation rule (31 wait callbacks); retain all safety checks and grouped Debug acceptance gates. Native CAN inspection including full CALID/CVN passed in the preceding run.
