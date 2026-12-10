@@ -12,6 +12,7 @@ internal static class ObdJ1979Mode06PhysicalSelfTests
         internal readonly List<string> Requests=new();
         internal Action? OnReceive;
         internal int FlowControls;
+        internal readonly List<TimeSpan> ReceiveBudgets=new();
         public Task SendAsync(IsoTpCanFdSession.CanFrame frame,CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
@@ -26,6 +27,7 @@ internal static class ObdJ1979Mode06PhysicalSelfTests
         public Task<IsoTpCanFdSession.CanFrame> ReceiveAsync(TimeSpan remaining,CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
+            ReceiveBudgets.Add(remaining);
             if(Incoming.Count==0)throw new TimeoutException("No synthetic response.");
             var next=Incoming.Dequeue();
             OnReceive?.Invoke();
@@ -178,6 +180,15 @@ internal static class ObdJ1979Mode06PhysicalSelfTests
                 TimeSpan.FromSeconds(2),CancellationToken.None).GetAwaiter().GetResult(),
             "unrelated MID bitmap cannot satisfy exact-page discovery.");
         Check(malformed.Requests.SequenceEqual(["0600","0620"]),"no data read after bad page echo.");
+        var bounded=new Link();
+        bounded.Reply(0x7F,6,0x78);
+        bounded.Reply(0x46,0,0x80,0,0,0);
+        bounded.ReplySegmented(0x46,1,0x80,0x24,0,100,0,0,0,200);
+        var boundedResult=ObdJ1979Mode06Physical.ReadAsync(bounded,settings,1,
+            TimeSpan.FromSeconds(10),CancellationToken.None).GetAwaiter().GetResult();
+        Check(boundedResult.Tests.Count==1&&bounded.Requests.SequenceEqual(["0600","0601"])&&
+            bounded.ReceiveBudgets.Count>=3&&bounded.ReceiveBudgets.All(t=>t>TimeSpan.Zero&&t<=TimeSpan.FromMilliseconds(2500)),
+            "A long campaign never extends the per-exchange receive budget, including pending and segmented replies.");
         return checks;
     }
 }
