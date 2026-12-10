@@ -19,6 +19,11 @@ struct Msg{
 };
 #pragma pack(pop)
 static_assert(sizeof(Msg)==4152&&offsetof(Msg,Data)==24);
+// SCONFIG_LIST has native pointer alignment (unlike the packed message).
+struct Config { U32 Parameter,Value; };
+struct ConfigList { U32 NumOfParams; Config* ConfigPtr; };
+static_assert(sizeof(Config)==8);
+static_assert(offsetof(ConfigList,ConfigPtr)==sizeof(void*));
 }
 #if defined(_WIN32)
 #define CDPT_CALL __stdcall
