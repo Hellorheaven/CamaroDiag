@@ -145,6 +145,9 @@ internal object J1979FreezeCampaign {
         fun row(status: String, detail: String? = null, evidence: J1979FreezeEvidence? = null) =
             J1979FreezeStep(hex(request),read.response?.let(::hex),read.outcome,read.durationMs,
                 read.transmissionAttempted,status,detail,evidence,read.raw)
+        // A negative response can only be classified for a valid request in this recipe.
+        if (!request.contentEquals(byteArrayOf(9,2)) && (request.size != 3 || u(request[0]) != 2))
+            return row("FAILED","INVALID_FREEZE_REQUEST")
         if (read.outcome != "RECEIVED")
             return row(if (read.outcome == "TRANSPORT_ERROR") "FAILED" else "NOT_TESTED",read.outcome)
         val response = requireNotNull(read.response)
