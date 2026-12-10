@@ -2,6 +2,7 @@
 #include "j1979_maintenance_campaign.h"
 #include "j1979_maintenance_journal.h"
 #include "j1979_elm_can.hpp"
+#include <cstdint>
 #include <functional>
 #include <utility>
 #include <string>
