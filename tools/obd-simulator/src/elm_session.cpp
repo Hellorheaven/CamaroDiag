@@ -155,7 +155,7 @@ std::string ElmSession::process(const std::string& c,const Vehicle& v){
     if(ishex(c)&&c.size()%2!=0){
         const auto read=c.substr(0,c.size()-1);
         static const std::vector<std::string> single_frame_reads{"0100","0120","0140","0101","0104",
-            "0105","010B","010C","010D","010F","0110","0111","011C","0142","0151",
+            "0105","010B","010C","010D","010F","0110","0111","0113","011C","0142","0151",
             "03","07","0A","0600","0800","0900","0906"};
         if(c.back()!='0'&&(!legacy()||read!="0906")&&std::find(single_frame_reads.begin(),single_frame_reads.end(),read)!=single_frame_reads.end())
             return diagnostic(read,v,static_cast<unsigned>(std::stoul(c.substr(c.size()-1),nullptr,16)));
@@ -206,7 +206,12 @@ std::string ElmSession::engine_read(const std::string& c,const Vehicle& v)const{
         };
         if(c=="03")return format({0x43,static_cast<std::uint8_t>(v.engine_dtc?3:0),0,0,0,0,0});
         if(c=="07")return format({0x47,0,0,0,0,0,0});
-        if(c=="0A"||c=="0800"||c=="0600")return "NO DATA";
+        if(c=="0A"||c=="0800")return "NO DATA";
+        if(c=="0600")return format({0x46,0,0x80,0,0,0,0});
+        if(c=="0601")return format({0x46,1,1,0,1,0,2});
+        if(c=="050001"&&!v.research_diesel)return format({0x45,0,1,0x88,0,0,0});
+        if(c=="050101"&&!v.research_diesel)return format({0x45,1,1,0x5A});
+        if(c=="050501"&&!v.research_diesel)return format({0x45,5,1,40,50,100});
         if(c=="0900")return format({0x49,0,1,0xFC,0,0,0});
         if(c=="0901")return format({0x49,1,5});
         if(c=="0903")return format({0x49,3,4});
@@ -215,6 +220,14 @@ std::string ElmSession::engine_read(const std::string& c,const Vehicle& v)const{
         if(c=="0904"){const std::string id="CDSIM00000000001";return numbered(4,Bytes(id.begin(),id.end()));}
         if(c=="0906")return numbered(6,{0,0,0,0});
         if(c=="08000000000000")return format({0x48,0,0,static_cast<std::uint8_t>(v.research_diesel?0xE0:0),0,0,0});
+    }
+    // Fixed synthetic freeze frame. Never copies the current live values.
+    if(c=="020200")return format({0x42,2,0,static_cast<std::uint8_t>(v.engine_dtc?3:0),0});
+    if(v.engine_dtc){
+        if(c=="020000")return format({0x42,0,0,0x48,0x18,0,0});
+        if(c=="020500")return format({0x42,5,0,130});
+        if(c=="020C00")return format({0x42,12,0,12,128});
+        if(c=="020D00")return format({0x42,13,0,0});
     }
     // No dispatch, forwarding, real ECU identity, programming, or reset.
     // Mode 08 inventory in research mode is an intentionally synthetic
@@ -225,7 +238,8 @@ std::string ElmSession::engine_read(const std::string& c,const Vehicle& v)const{
     if(c=="03")return v.engine_dtc?format({0x43,1,3,0}):format({0x43,0});
     if(c=="07")return format({0x47,0});
     if(c=="0A")return format({0x4A,0});
-    if(c=="0600")return format(bitmap(6,0,{}));
+    if(c=="0600")return format(bitmap(6,0,v.research_diesel?std::vector<unsigned>{}:std::vector<unsigned>{1}));
+    if(c=="0601"&&!v.research_diesel)return format({0x46,1,1,0x24,0,100,0,0,0,200});
     if(c=="0900")return format(bitmap(9,0,{2,4,6}));
     if(c=="0902"){
         Bytes b{0x49,2,1};
@@ -239,7 +253,8 @@ std::string ElmSession::engine_read(const std::string& c,const Vehicle& v)const{
     if(c=="0906")return format({0x49,6,1,0,0,0,0});
     if(c.size()!=4||c.rfind("01",0)!=0)return "NO DATA";
     const auto pid=static_cast<unsigned>(std::stoul(c.substr(2),nullptr,16));
-    const std::vector<unsigned> supported{1,4,5,11,12,13,15,16,17,28,32};
+    std::vector<unsigned> supported{1,4,5,11,12,13,15,16,17,28,32};
+    if(!v.research_diesel)supported.push_back(19);
     if(pid==0)return format(bitmap(1,0,supported));
     if(pid==32)return format(bitmap(1,32,{64}));
     if(pid==64)return format(bitmap(1,64,{66,81}));
@@ -255,6 +270,7 @@ std::string ElmSession::engine_read(const std::string& c,const Vehicle& v)const{
         case 15:b.push_back(65);break;
         case 16:b.insert(b.end(),{1,244});break;
         case 17:b.push_back(25);break;
+        case 19:if(v.research_diesel)return "NO DATA";b.push_back(1);break;
         case 28:b.push_back(6);break;
         case 66:b.insert(b.end(),{0x35,0xE8});break;
         case 81:b.push_back(v.research_diesel?4:1);break;

@@ -33,7 +33,7 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
     private var filter=""
     private var previous=""
     private val singleFrameReads=setOf("0100","0120","0140","0101","0104","0105","010B",
-        "010C","010D","010F","0110","0111","011C","0142","0151","03","07","0A",
+        "010C","010D","010F","0110","0111","0113","011C","0142","0151","03","07","0A",
         "0600","0800","0900","0906")
     private fun reset(){
         echo=true;spaces=true;headers=false;lines=false;automatic=true
@@ -193,7 +193,13 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
         return when(c){
             "03"->format(listOf(0x43,if(p.engineDtc)3 else 0,0,0,0,0,0))
             "07"->format(listOf(0x47,0,0,0,0,0,0))
-            "0A","0800","0600","0906"->if(c=="0906")numbered(6,listOf(0,0,0,0)) else "NO DATA"
+            "0A","0800"->"NO DATA"
+            "0906"->numbered(6,listOf(0,0,0,0))
+            "0600"->format(listOf(0x46,0,0x80,0,0,0,0))
+            "0601"->format(listOf(0x46,1,1,0,1,0,2))
+            "050001"->if(diesel)"NO DATA" else format(listOf(0x45,0,1,0x88,0,0,0))
+            "050101"->if(diesel)"NO DATA" else format(listOf(0x45,1,1,0x5A))
+            "050501"->if(diesel)"NO DATA" else format(listOf(0x45,5,1,40,50,100))
             "0900"->format(listOf(0x49,0,1,0xFC,0,0,0))
             "0901"->format(listOf(0x49,1,5))
             "0902"->numbered(2,listOf(0,0,0)+"1G1ZZZZZ0C0000001".map{it.code})
@@ -202,6 +208,7 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
             "0905"->format(listOf(0x49,5,1))
             // Legacy Mode 08 inventory has six request data bytes.
             "08000000000000"->format(listOf(0x48,0,0,if(diesel)0xE0 else 0,0,0,0))
+            "020200","020000","020500","020C00","020D00"->freezeRead(c,p)
             // Legacy support deliberately limited to known read-only PIDs.
             in singleFrameReads->if(c.startsWith("01"))engineRead(c,p) else "NO DATA"
             else->"NO DATA"
@@ -219,12 +226,24 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
             else->"NO DATA"
         }
     }
+    private fun freezeRead(c:String,p:OwnerSimParameters):String {
+        // Fixed synthetic snapshot, not a reconstruction from current live data.
+        if(c=="020200")return format(listOf(0x42,2,0,if(p.engineDtc)3 else 0,0))
+        if(!p.engineDtc)return "NO DATA"
+        return when(c){
+            "020000"->format(listOf(0x42,0,0,0x48,0x18,0,0))
+            "020500"->format(listOf(0x42,5,0,130))
+            "020C00"->format(listOf(0x42,12,0,12,128))
+            "020D00"->format(listOf(0x42,13,0,0))
+            else->"NO DATA"
+        }
+    }
     private fun engineRead(c:String,p:OwnerSimParameters):String{
         // All active tests, resets, writes, security and unknown services fail closed.
         // The research inventory is synthetic, never proof of a real ECU contract.
         return when(c){
             "0800"->bitmap(8,0,if(diesel)listOf(1,2,3) else emptyList())
-            "0100"->bitmap(1,0,listOf(1,4,5,11,12,13,15,16,17,28,32))
+            "0100"->bitmap(1,0,listOf(1,4,5,11,12,13,15,16,17,28,32)+(if(diesel)emptyList() else listOf(19)))
             "0120"->bitmap(1,32,listOf(64))
             "0140"->bitmap(1,64,listOf(66,81))
             "0101"->format(listOf(0x41,1,if(p.engineDtc)0x81 else 0,if(diesel)8 else 0,0,0))
@@ -236,13 +255,16 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
             "010F"->format(listOf(0x41,15,65))
             "0110"->format(listOf(0x41,16,1,244))
             "0111"->format(listOf(0x41,17,25))
+            "0113"->if(diesel)"NO DATA" else format(listOf(0x41,19,1))
             "011C"->format(listOf(0x41,28,6))
             "0142"->format(listOf(0x41,66,0x35,0xE8))
             "0151"->format(listOf(0x41,81,if(diesel)4 else 1))
             "03"->format(if(p.engineDtc)listOf(0x43,1,0x03,0x00) else listOf(0x43,0))
             "07"->format(listOf(0x47,0))
             "0A"->format(listOf(0x4A,0))
-            "0600"->bitmap(6,0,emptyList())
+            "0600"->bitmap(6,0,if(diesel)emptyList() else listOf(1))
+            "0601"->if(diesel)"NO DATA" else format(listOf(0x46,1,1,0x24,0,100,0,0,0,200))
+            "020200","020000","020500","020C00","020D00"->freezeRead(c,p)
             "0900"->bitmap(9,0,listOf(2,4,6))
             "0902"->format(listOf(0x49,2,1)+"1G1ZZZZZ0C0000001".map{it.code})
             "0904"->format(listOf(0x49,4,1)+"CDSIM00000000001".map{it.code})

@@ -116,6 +116,38 @@ class OwnerObdSimulatorTest {
         assertTrue(e.exchange("010C").startsWith("7E8"))
     }
 
+    @Test fun historicalAndCanMonitoringAndFreezeFramesAreDistinct(){
+        val e=OwnerElmFixture(false)
+        e.exchange("ATE0");e.exchange("ATS0")
+        for(protocol in 1..9){
+            e.exchange("ATSP$protocol")
+            val p=OwnerSimParameters(engineDtc=true,rpm=2000,coolant=120,speed=100)
+            assertEquals("4202000300\r>",e.exchange("020200",p))
+            assertEquals("42000048180000\r>",e.exchange("020000",p))
+            assertEquals("42050082\r>",e.exchange("020500",p))
+            assertEquals("420C000C80\r>",e.exchange("020C00",p))
+            assertEquals("420D0000\r>",e.exchange("020D00",p))
+            assertEquals("NO DATA\r>",e.exchange("020501",p))
+            assertEquals("NO DATA\r>",e.exchange("020500",p.copy(engineDtc=false)))
+            assertEquals("411301\r>",e.exchange("0113",p))
+            if(protocol<=5){
+                assertEquals("45000188000000\r>",e.exchange("050001",p))
+                assertEquals("4501015A\r>",e.exchange("050101",p))
+                assertEquals("450501283264\r>",e.exchange("050501",p))
+                assertEquals("46008000000000\r>",e.exchange("0600",p))
+                assertEquals("46010100010002\r>",e.exchange("0601",p))
+            }else{
+                assertEquals("NO DATA\r>",e.exchange("050001",p))
+                assertEquals("460080000000\r>",e.exchange("0600",p))
+                assertEquals("00A\r0: 460101240064\r1: 000000C8\r>",e.exchange("0601",p))
+            }
+        }
+        val diesel=OwnerElmFixture(true)
+        diesel.exchange("ATE0");diesel.exchange("ATS0");diesel.exchange("ATSP3")
+        assertEquals("NO DATA\r>",diesel.exchange("0113"))
+        assertEquals("NO DATA\r>",diesel.exchange("050001"))
+    }
+
     private fun await(condition:()->Boolean){
         val deadline=System.nanoTime()+3_000_000_000L
         while(!condition()&&System.nanoTime()<deadline)Thread.sleep(10)
