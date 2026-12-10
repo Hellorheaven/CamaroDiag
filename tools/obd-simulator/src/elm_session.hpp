@@ -16,12 +16,14 @@ struct Vehicle {
 class ElmSession {
 public:
     // 0 = automatic selection, 1–9 = fixed synthetic ELM protocol.
-    explicit ElmSession(unsigned fixed_protocol=0);
+    explicit ElmSession(unsigned fixed_protocol=0,bool stn=false);
     // Complete ASCII command without CR/LF. No hardware transport exists.
     std::string exchange(const std::string& raw,const Vehicle& vehicle);
 private:
     bool echo_=true,spaces_=true,headers_=false,linefeeds_=false,automatic_=true;
     const unsigned fixed_protocol_;
+    const bool stn_;
+    std::string stn_command(const std::string& command);
     unsigned initial_protocol()const{return fixed_protocol_?fixed_protocol_:6;}
     bool accepts(unsigned n)const{return n>=1&&n<=9&&(!fixed_protocol_||n==fixed_protocol_);}
     unsigned protocol_=6,priority_=0x18;
