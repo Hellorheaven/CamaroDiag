@@ -83,4 +83,21 @@ int main(){
     check(session.exchange(std::string(513,'A'),v)=="?\r>");
     check(session.exchange("ATZ",v).find("ELM327")!=std::string::npos);
     check(session.exchange("ATDPN",v)=="ATDPN\rA6\r>");
+    for(unsigned protocol=1;protocol<=9;++protocol){
+        ElmSession fixed(protocol);
+        fixed.exchange("ATE0",v);
+        check(fixed.exchange("ATDPN",v)=="A"+std::to_string(protocol)+"\r>");
+        for(unsigned n=1;n<=9;++n){
+            const auto response=fixed.exchange("ATSP"+std::to_string(n),v);
+            check(response==(n==protocol?"OK\r>":"?\r>"));
+        }
+        check(fixed.exchange("ATSP0",v)=="OK\r>");
+        check(fixed.exchange("ATDPN",v)=="A"+std::to_string(protocol)+"\r>");
+        fixed.exchange("ATZ",v);fixed.exchange("ATE0",v);
+        check(fixed.exchange("ATDPN",v)=="A"+std::to_string(protocol)+"\r>");
+    }
+    bool invalid=false;
+    try{ElmSession unsupported(10);}catch(const std::invalid_argument&){invalid=true;}
+    check(invalid);
+
 }
