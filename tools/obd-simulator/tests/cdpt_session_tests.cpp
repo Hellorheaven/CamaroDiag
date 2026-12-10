@@ -65,6 +65,17 @@ int main(){
         check(cmd("WRITE 000007DF 010D")=="OK\r>");
         check(cmd("CLEAR")=="OK\r>");
         check(cmd("READ")=="ERR_BUFFER_EMPTY\r>");
+        check(cmd("WRITE 000007DF 010D")=="OK\r>");
+        check(cmd("CLEAR_FILTERS EXTRA")=="ERR_INVALID_COMMAND\r>");
+        check(cmd("CLEAR_FILTERS")=="OK\r>");
+        check(cmd("WRITE 000007DF 010D")=="ERR_NO_FLOW_CONTROL\r>");
+        check(cmd("READ")=="OK 000007E8 410D3C\r>");
+        check(cmd("READ")=="OK 000007E9 410D3C\r>");
+        check(cmd("READ")=="ERR_BUFFER_EMPTY\r>");
+        check(cmd("FILTER 000007E9")=="OK\r>");
+        check(cmd("WRITE 000007DF 010D")=="OK\r>");
+        check(cmd("READ")=="OK 000007E9 410D3C\r>");
+        check(cmd("READ")=="ERR_BUFFER_EMPTY\r>");
         for(auto c:{""," OPEN","OPEN ","WRITE  000007DF 010D","WRITE\t000007DF 010D"})check(cmd(c)=="ERR_INVALID_COMMAND\r>");
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
