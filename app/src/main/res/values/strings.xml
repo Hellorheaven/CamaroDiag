@@ -1748,4 +1748,6 @@
     <string name="owner_simulator_link_note">Delay applies to each reply. Silence and disconnect discard complete requests before dispatch; the listener stays active. Stop or revoke access to cancel pending work.</string>
     <string name="owner_simulator_dropped">Requests intentionally dropped: %1$d</string>
     <string name="owner_simulator_injected_disconnects">Injected client disconnects: %1$d</string>
+    <string name="owner_simulator_cdpt_note">Virtual J2534 bench using CamaroDiag CDPT/1, not a native PassThru driver. A compatible client is required; ordinary J2534 applications cannot connect directly.</string>
+    <string name="owner_simulator_cdpt_bus">Choose AUTO or an ISO15765 CAN profile (11/29 bit, 250/500 kbit/s). Other buses cannot be activated with CDPT/1.</string>
 </resources>
