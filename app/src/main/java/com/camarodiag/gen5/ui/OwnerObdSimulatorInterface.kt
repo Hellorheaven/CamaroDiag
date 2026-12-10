@@ -11,7 +11,7 @@ internal enum class OwnerSimInterface(val label:String,val implemented:Boolean=f
     D_PDU("MVCI / D-PDU API (ISO 22900-2)"),
     RP1210("TMC RP1210"),
     SOCKETCAN("SocketCAN / vCAN"),
-    SLCAN("SLCAN / LAWICEL"),
+    SLCAN("SLCAN / LAWICEL — virtual subset",true),
     PCAN("PEAK PCAN"),
     KVASER("Kvaser CANlib"),
     VECTOR("Vector XL API"),
@@ -38,7 +38,7 @@ internal enum class OwnerSimInterface(val label:String,val implemented:Boolean=f
 
     fun permits(mode:OwnerSimTransportMode,bus:OwnerSimBus)=implemented&&
         mode in OwnerSimTransportMode.entries&&bus.implemented&&
-        (this!=J2534||bus==OwnerSimBus.AUTO||bus.elmProtocol?.let{it in 6..9}==true)
+        (this !in setOf(J2534,SLCAN)||bus==OwnerSimBus.AUTO||bus.elmProtocol?.let{it in 6..9}==true)
 }
 internal enum class OwnerSimBus(val elmProtocol:Int?,val implemented:Boolean,val label:String){
     AUTO(null,true,"AUTO (ELM 1–9)"),
