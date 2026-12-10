@@ -69,8 +69,8 @@ data class ObdLegacyMode06Read(val tid: Int, val rawResponse: String?,
 
 data class ObdLegacyMode06Report(val supportedTids: Set<Int>, val supportComplete: Boolean,
     val pages: List<ObdLegacyMode06Read>, val reads: List<ObdLegacyMode06Read>,
-    val summary: String?) {
-    val complete: Boolean get() = supportComplete && reads.all { it.complete }
+    val summary: String?, val campaignDeadlineExpired: Boolean = false) {
+    val complete: Boolean get() = !campaignDeadlineExpired && supportComplete && reads.all { it.complete }
     val unqueriedTids: Set<Int> get() = reads.filterNot { it.queried }.map { it.tid }.toSet()
 }
 
@@ -203,8 +203,10 @@ internal object ObdLegacyOxygenTests {
                 queried.toSet(), results.toList(), incompleteResponses.toSet())
         }
         currentCoroutineContext().ensureActive()
-        return ObdMode05Report(protocol, complete && inventories.all { it.complete }, sensors.toSet(),
+        val result = ObdMode05Report(protocol, complete && inventories.all { it.complete }, sensors.toSet(),
             reads.toList(), presenceByPid.toMap(), inventories.toList())
+        val withinBudget = deadline.checkComplete()
+        return result.copy(complete = result.complete && withinBudget)
     }
 
     /** Legacy Mode 06 has TID, component/limit type and one limit per record.
@@ -266,7 +268,8 @@ internal object ObdLegacyOxygenTests {
                 break
             }
         }
-        if (!discovered) return ObdLegacyMode06Report(emptySet(),false,pages.toList(),emptyList(),null)
+        if (!discovered) return ObdLegacyMode06Report(emptySet(),false,pages.toList(),emptyList(),null,
+            campaignDeadlineExpired = !deadline.checkComplete())
         val output = mutableListOf<String>()
         val requested = tids.sorted()
         var budgetExhausted = false
@@ -294,7 +297,10 @@ internal object ObdLegacyOxygenTests {
         if (output.isEmpty()) output += "DISCOVERED_TIDS=0"
         if (partial || !supportComplete) output += "PARTIAL"
         currentCoroutineContext().ensureActive()
-        return ObdLegacyMode06Report(tids.toSet(),supportComplete,pages.toList(),reads.toList(),
+        val result = ObdLegacyMode06Report(tids.toSet(),supportComplete,pages.toList(),reads.toList(),
             output.joinToString("\n"))
+        if (deadline.checkComplete()) return result
+        val summary = result.summary?.let { if (it.endsWith("PARTIAL")) it else "$it\nPARTIAL" }
+        return result.copy(summary = summary, campaignDeadlineExpired = true)
     }
 }
