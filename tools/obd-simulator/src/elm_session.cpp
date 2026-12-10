@@ -59,6 +59,16 @@ Bytes name_record(bool tcm){
 }
 std::uint8_t u8(int n){return static_cast<std::uint8_t>(std::clamp(n,0,255));}
 }
+const char* fault_name(Fault fault){
+    switch(fault){
+        case Fault::None:return "NONE";
+        case Fault::NoData:return "NO_DATA";
+        case Fault::BusError:return "BUS_ERROR";
+        case Fault::UnableToConnect:return "UNABLE_TO_CONNECT";
+        case Fault::Stopped:return "STOPPED";
+    }
+    return "UNKNOWN";
+}
 ElmSession::ElmSession(unsigned fixed_protocol):fixed_protocol_(fixed_protocol){
     if(fixed_protocol_>9)throw std::invalid_argument("unsupported synthetic ELM protocol");
     defaults();
@@ -205,6 +215,14 @@ std::string ElmSession::process(const std::string& c,const Vehicle& v){
     return diagnostic(c,v);
 }
 std::string ElmSession::diagnostic(const std::string& c,const Vehicle& v,unsigned max_replies)const{
+    switch(v.fault){
+        case Fault::None:break;
+        case Fault::NoData:return "NO DATA";
+        case Fault::BusError:return "BUS ERROR";
+        case Fault::UnableToConnect:return "UNABLE TO CONNECT";
+        case Fault::Stopped:return "STOPPED";
+        default:return "?";
+    }
     const std::string functional=extended()?"18DB33F1":"7DF";
     const std::string physical=extended()?"18DA10F1":"7E0";
     const std::string responder=extended()?"18DAF110":"7E8";
