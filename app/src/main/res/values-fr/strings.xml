@@ -1682,7 +1682,7 @@
     <string name="tab_obd_simulator">Simulateur OBD</string>
     <string name="owner_simulator_notice">Banc fictif isolé. Aucun accès à un calculateur, véhicule ou adaptateur réel. Les routines actives ne renvoient jamais de succès.</string>
     <string name="owner_simulator_endpoint">Adresse ELM327 Wi-Fi : 127.0.0.1:%1$d</string>
-    <string name="owner_simulator_background">Essayer le mode écran partagé si Android suspend l’application en arrière-plan. Le serveur s’arrête au changement de compte ou de rôle propriétaire.</string>
+    <string name="owner_simulator_background">Le service temporaire fonctionne uniquement après activation, même si une autre application est ouverte. Arrêter ici ou depuis la notification ; retirer CamaroDiag des applications récentes ou changer de compte ou de rôle termine la session.</string>
     <string name="owner_simulator_stopped">Arrêté</string>
     <string name="owner_simulator_starting">Démarrage</string>
     <string name="owner_simulator_listening">En écoute sur ce téléphone</string>
@@ -1695,4 +1695,6 @@
     <string name="owner_simulator_stop">Arrêter le simulateur</string>
     <string name="owner_simulator_copy">Copier la capture complète (TSV)</string>
     <string name="owner_simulator_records">Enregistrements de capture : %1$d</string>
+    <string name="owner_simulator_notification_title">Simulateur OBD actif</string>
+    <string name="owner_simulator_notification_body">Banc local — arrêter après les essais.</string>
 </resources>

@@ -138,17 +138,35 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         runCatching{server?.close()};server=null
     }
     fun stop(clear:Boolean=false)=synchronized(lock){
-        generation++;closeLocked()
+        generation++;prepared=false;closeLocked()
         if(clear)captureChars=0
         mutable.value=if(clear)State(port=requestedPort) else mutable.value.copy(status=Status.STOPPED)
     }
-    fun start(diesel:Boolean,allowed:()->Boolean):Boolean=synchronized(lock){
+    private var prepared=false
+    fun prepare(diesel:Boolean,allowed:()->Boolean):Boolean=synchronized(lock){
         if(!allowed()||mutable.value.active)return@synchronized false
-        generation++;val token=generation
+        generation++;prepared=true
         captureChars=0;mutable.value=State(Status.STARTING,requestedPort,diesel)
+        true
+    }
+    fun isPrepared():Boolean=synchronized(lock){prepared}
+    fun startPrepared(diesel:Boolean,allowed:()->Boolean):Boolean=synchronized(lock){
+        if(!prepared||mutable.value.status!=Status.STARTING||
+            mutable.value.diesel!=diesel||!allowed())return@synchronized false
+        prepared=false
+        val token=generation
         Thread({serve(token,diesel,allowed)},"OwnerObdSimulator").apply{isDaemon=true;start()}
         true
     }
+    fun serviceStartFailed()=synchronized(lock){
+        if(mutable.value.status==Status.STARTING){
+            generation++;prepared=false;closeLocked()
+            mutable.value=mutable.value.copy(status=Status.ERROR)
+        }
+    }
+    // Host-only test convenience. Production goes through the foreground ticket.
+    fun start(diesel:Boolean,allowed:()->Boolean):Boolean=
+        prepare(diesel,allowed)&&startPrepared(diesel,allowed)
     private fun authorized(token:Long,allowed:()->Boolean):Boolean=synchronized(lock){
         if(generation!=token)return@synchronized false
         if(allowed())return@synchronized true

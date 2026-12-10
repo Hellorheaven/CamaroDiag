@@ -1679,7 +1679,7 @@
     <string name="tab_obd_simulator">OBD simulator</string>
     <string name="owner_simulator_notice">Isolated synthetic bench. No real ECU, vehicle or adapter access. Active routines never report success.</string>
     <string name="owner_simulator_endpoint">ELM327 Wi-Fi endpoint: 127.0.0.1:%1$d</string>
-    <string name="owner_simulator_background">Try split-screen mode if Android suspends the app in the background. The server stops on account or owner-role change.</string>
+    <string name="owner_simulator_background">The temporary service runs only after activation, including while another app is open. Stop here or from its notification; removing the CamaroDiag task or changing account or role ends the session.</string>
     <string name="owner_simulator_stopped">Stopped</string>
     <string name="owner_simulator_starting">Starting</string>
     <string name="owner_simulator_listening">Listening on this phone</string>
@@ -1692,4 +1692,6 @@
     <string name="owner_simulator_stop">Stop simulator</string>
     <string name="owner_simulator_copy">Copy complete capture (TSV)</string>
     <string name="owner_simulator_records">Capture records: %1$d</string>
+    <string name="owner_simulator_notification_title">OBD simulator active</string>
+    <string name="owner_simulator_notification_body">Local test bench — stop when finished.</string>
 </resources>

@@ -177,9 +177,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal fun startOwnerObdSimulator(diesel:Boolean){
         val uid=authenticatedAccountUid ?: return
         val generation=accountSessionGeneration
-        ownerObdSimulator.start(diesel){isCurrentAccountGeneration(generation)&&confirmFunctionalTestOwner(uid)}
+        OwnerObdServiceGate.request(getApplication<Application>(),ownerObdSimulator,diesel){
+            isCurrentAccountGeneration(generation)&&confirmFunctionalTestOwner(uid)
+        }
     }
-    internal fun stopOwnerObdSimulator(){ownerObdSimulator.stop()}
+    internal fun stopOwnerObdSimulator(){OwnerObdServiceGate.cancel(ownerObdSimulator,clear=false)}
     internal fun ownerObdSimulatorCapture():String? =
         ownerObdSimulator.exportText{currentAccess().permitsOwnerTests()}
 
@@ -200,7 +202,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val previous = accessSnapshot
         if (previous == next) return
         accessSnapshot = next
-        if (!next.permitsOwnerTests()) ownerObdSimulator.stop(clear=true)
+        if (!next.permitsOwnerTests()) OwnerObdServiceGate.cancel(ownerObdSimulator,clear=true)
         if (previous.level == next.level && previous.profile == next.profile && previous.uid == next.uid) return
         if (previous.permitsOwnerTests() && !next.permitsOwnerTests()) {
             functionalTestGeneration++
@@ -290,7 +292,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (authenticatedAccountUid == accountUid) return
         authenticatedAccountUid = accountUid
         accessSnapshot = AccountAccessSnapshot()
-        ownerObdSimulator.stop(clear=true)
+        OwnerObdServiceGate.cancel(ownerObdSimulator,clear=true)
         accountSessionGeneration++
         traceAnalysisJob?.cancel()
         functionalTestGeneration++
@@ -9014,7 +9016,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        ownerObdSimulator.stop(clear=true)
+        OwnerObdServiceGate.cancel(ownerObdSimulator,clear=true)
         nextConnectionGeneration()
         val activeJobs = listOfNotNull(
             canMonitorJob, canRequestJob, detachedCanMonitorJob,

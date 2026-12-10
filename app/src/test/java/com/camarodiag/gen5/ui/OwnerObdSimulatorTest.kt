@@ -28,6 +28,32 @@ class OwnerObdSimulatorTest {
         assertTrue(condition())
     }
 
+    @Test fun cancelledForegroundTicketCannotStart(){
+        val server=OwnerObdSimulator(0)
+        val allowed=AtomicBoolean(true)
+        try{
+            assertTrue(server.prepare(true,allowed::get))
+            assertTrue(server.isPrepared())
+            assertEquals(OwnerObdSimulator.Status.STARTING,server.state.value.status)
+            assertFalse(server.prepare(true,allowed::get))
+            server.stop()
+            assertFalse(server.startPrepared(true,allowed::get))
+            assertTrue(server.prepare(false,allowed::get))
+            allowed.set(false)
+            assertFalse(server.startPrepared(false,allowed::get))
+            server.stop(clear=true)
+            allowed.set(true)
+            assertTrue(server.prepare(false,allowed::get))
+            server.serviceStartFailed()
+            assertEquals(OwnerObdSimulator.Status.ERROR,server.state.value.status)
+            assertFalse(server.startPrepared(false,allowed::get))
+            assertTrue(server.prepare(false,allowed::get))
+            assertTrue(server.startPrepared(false,allowed::get))
+            assertFalse(server.startPrepared(false,allowed::get))
+            await{server.state.value.status==OwnerObdSimulator.Status.LISTENING}
+        }finally{server.stop(clear=true)}
+    }
+
     @Test fun loopbackRequiresOwnerAndRevokesIdleClient(){
         val allowed=AtomicBoolean(false)
         val server=OwnerObdSimulator(0)

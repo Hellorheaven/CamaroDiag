@@ -3,6 +3,12 @@ package com.camarodiag.gen5.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,6 +26,7 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
     val state by viewModel.ownerObdSimulatorState.collectAsState()
     var diesel by remember{mutableStateOf(state.diesel)}
     val context=LocalContext.current
+    val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.fillMaxSize()){
         item{
             Text(stringResource(R.string.tab_obd_simulator),style=MaterialTheme.typography.titleLarge)
@@ -46,7 +53,13 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                         RadioButton(selected=diesel,onClick={diesel=true},enabled=!state.active)
                         Text(stringResource(R.string.owner_simulator_diesel),Modifier.padding(top=12.dp))
                     }
-                    Button(onClick={viewModel.startOwnerObdSimulator(diesel)},enabled=!state.active,
+                    Button(onClick={
+                        viewModel.startOwnerObdSimulator(diesel)
+                        if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(context,
+                            Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },enabled=!state.active,
                         modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.owner_simulator_start))}
                     OutlinedButton(onClick=viewModel::stopOwnerObdSimulator,enabled=state.active,
                         modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.owner_simulator_stop))}
