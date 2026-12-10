@@ -1735,4 +1735,11 @@
     <string name="owner_simulator_bus_note">AUTO autorise la sélection ELM 1–9. Un bus fixe refuse les autres protocoles ; seule la communication logique est simulée.</string>
     <string name="owner_simulator_planned">à développer</string>
     <string name="owner_simulator_bus_pending">Ce bus n’est pas encore implémenté.</string>
+    <string name="owner_simulator_fault_title">Défaut de communication simulé</string>
+    <string name="owner_simulator_fault_none">Communication normale</string>
+    <string name="owner_simulator_fault_no_data">Aucune réponse (NO DATA)</string>
+    <string name="owner_simulator_fault_bus_error">Erreur de bus</string>
+    <string name="owner_simulator_fault_unable">Connexion impossible</string>
+    <string name="owner_simulator_fault_stopped">Requête interrompue (STOPPED)</string>
+    <string name="owner_simulator_fault_note">Le défaut sélectionné remplace uniquement les réponses de diagnostic. La configuration de l’interface reste disponible ; aucun véhicule réel ni déconnexion du socket.</string>
 </resources>
