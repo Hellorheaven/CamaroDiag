@@ -162,9 +162,9 @@ internal static class J1979UsbSelfTests
         Require(new J1979CampaignSemantics.Step(11,1,1,[9,6],fullCvn).Identification?.Values.Count==255);
         byte[] blankLast=fullCal.ToArray();Array.Fill(blankLast,(byte)' ',blankLast.Length-16,16);
         byte[] embeddedZero=fullCal.ToArray();embeddedZero[^2]=0;
-        foreach(byte[] bad in new[]{fullCal[..^1],fullCal.Concat(new byte[]{0}).ToArray(),blankLast,embeddedZero}){
+        foreach(byte[] malformedCal in new[]{fullCal[..^1],fullCal.Concat(new byte[]{0}).ToArray(),blankLast,embeddedZero}){
             bool rejected=false;
-            try{_ = new J1979CampaignSemantics.Step(11,1,1,[9,4],bad);}
+            try{_ = new J1979CampaignSemantics.Step(11,1,1,[9,4],malformedCal);}
             catch(IOException){rejected=true;}
             Require(rejected);
         }
