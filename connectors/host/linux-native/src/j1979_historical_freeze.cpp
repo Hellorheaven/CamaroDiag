@@ -277,6 +277,18 @@ HistoricalFreeze replay_historical_freeze(const Value& root,std::optional<std::s
     const auto& rows=root.at("steps").array();
     require(!rows.empty()&&rows.size()<=8*(8+2+247)+2,"Historical freeze step count");
     auto replayed=Replay(p,rows).run(bounded(root.at("duration_ms"),0,3600000),root.at("plan"));
+    // Historical v1 reports used completed for the end of the frame loop.
+    // Current hosts require every frame to be COMPLETE or ABSENT. Accept the
+    // exact stricter projection only when independent replay proves the
+    // older loop completed but frame stability did not.
+    if(!historical_value_equal(root,replayed)&&replayed.at("completed").boolean()&&
+        !replayed.at("all_frames_stable").boolean()){
+        auto strict=replayed.object();
+        strict["completed"]=flag(false);
+        strict["identity_rechecked"]=flag(false);
+        strict["stop_reason"]=str("FREEZE_FRAME_INCOMPLETE");
+        replayed=obj(std::move(strict));
+    }
     require(historical_value_equal(root,replayed),"Historical freeze report differs from application replay");
     const bool completed=replayed.at("completed").boolean(),stable=replayed.at("all_frames_stable").boolean();
     return {std::move(p),std::move(replayed),completed,stable};
