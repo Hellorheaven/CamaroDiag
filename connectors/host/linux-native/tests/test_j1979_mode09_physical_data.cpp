@@ -188,6 +188,20 @@ int main(){
     const auto full=discover_and_read_data(fullCalid,current,clock,1000,4);
     assert(sends==2&&full.data.values.size()==255);
     assert(!socket_data_report(full,0x7e0,0x7e8,500000,"can0").empty());
+    // A caller can construct a DataCapture from offline data. The live
+    // serializer must not turn a structurally valid blank into a success.
+    auto offline=full;
+    std::string blank_last=full.data.response_hex;
+    blank_last.replace(blank_last.size()-32,32,"20202020202020202020202020202020");
+    assert(decode_data("0904",blank_last,offline.data));
+    for(bool use_elm:{false,true}){
+        failed=false;
+        try{
+            if(use_elm)(void)elm_data_report(offline,0x7e0,0x7e8,6);
+            else (void)socket_data_report(offline,0x7e0,0x7e8,500000,"can0");
+        }catch(const std::invalid_argument&){failed=true;}
+        assert(failed);
+    }
     // The exchange contract is deliberately injectable. A broken provider
     // cannot force an unbounded hexadecimal conversion before validation.
     sends=0;tick=100;active=true;failed=false;
