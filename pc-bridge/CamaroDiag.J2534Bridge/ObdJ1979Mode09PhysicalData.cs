@@ -176,9 +176,11 @@ internal static class ObdJ1979Mode09PhysicalData
         IsoTpCanFdSession.Settings settings, uint baud, string adapter)
     {
         ArgumentNullException.ThrowIfNull(capture);
-        var canonical = ObdJ1979Mode09DataCli.Decode(
+        var canonical = ObdJ1979Mode09DataCli.DecodeLive(
             capture.Data.RequestHex, capture.Data.ResponseHex);
         if (capture.Data.InfoType != canonical.InfoType ||
+            capture.Data.RequestHex != canonical.RequestHex ||
+            capture.Data.ResponseHex != canonical.ResponseHex ||
             !capture.Data.Values.SequenceEqual(canonical.Values) ||
             !capture.Availability.SupportedInfoTypes.Contains(canonical.InfoType))
             throw new InvalidDataException("Data record is not supported by the selected ECU.");
