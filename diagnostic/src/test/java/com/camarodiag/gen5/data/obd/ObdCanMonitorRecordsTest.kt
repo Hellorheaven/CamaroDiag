@@ -1038,6 +1038,36 @@ class ObdCanMonitorRecordsTest {
         assertFalse("ECU=7E9" in report)
     }
 
+    @Test fun mode06RejectsForeignOrRepeatedCommandEchoes() {
+        val bitmap="460080000000"
+        val data="460101240064000000C8"
+        assertNotNull(ObdCanMonitorRecords.support("06 00\n$bitmap\n>",0))
+        assertEquals(100,ObdCanMonitorRecords.results("06 01\n$data\n>",1)?.single()?.value)
+        for(echo in listOf("0902","09 04","0906","090A","0100","0621")){
+            assertNull(ObdCanMonitorRecords.support("$echo\n$bitmap",0))
+            assertNull(ObdCanMonitorRecords.results("$echo\n$data",1))
+            assertNull(ObdCanMonitorRecords.support("$echo\n7E8 $bitmap",0,"7E8"))
+            assertNull(ObdCanMonitorRecords.results("$echo\n7E8 $data",1,"7E8"))
+            assertNull(ObdCanMonitorRecords.addressedSupport("$echo\n7E8 $bitmap",0))
+            assertNull(ObdCanMonitorRecords.addressedResults("$echo\n7E8 $data",1))
+        }
+        for(response in listOf("0601\n0601\n$data","$data\n0601\n$data")){
+            assertNull(ObdCanMonitorRecords.results(response,1))
+        }
+        assertNull(ObdCanMonitorRecords.addressedResults("0601\n7E8 $data\n0601\n7E8 $data",1))
+        assertEquals(100,ObdCanMonitorRecords.addressedResults("0601\n7E8 $data",1)?.get("7E8")?.single()?.value)
+    }
+
+    @Test fun mode06LiveAndOfflineShareClassicPduBound() {
+        val row="0101240064000000C8"
+        val largest="46"+row.repeat(454)
+        val oversized="46"+row.repeat(455)
+        assertEquals(454,ObdCanMonitorRecords.results(largest,1)?.size)
+        assertEquals(454,ObdCanMonitorRecords.project("0601",largest,"PASSED").size)
+        assertNull(ObdCanMonitorRecords.results(oversized,1))
+        assertTrue(ObdCanMonitorRecords.project("0601",oversized,"PASSED").isEmpty())
+    }
+
     @Test fun selectedProjectionRejectsConflictsButPreservesEvidenceIndices() {
         val a="2180240064000000C8"
         val b="2180240032000000C8"
