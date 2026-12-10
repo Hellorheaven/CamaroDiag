@@ -131,15 +131,26 @@ class J1979MaintenanceCampaign {
       }
       if(!sequence.admit(request.bytes,request.size,now,timeout))break;
       scratch.state=J1979CanReadExchange::State::Fault;scratch.responseSize=0;scratch.elapsedMs=0;
+      uint32_t dispatchTimeout=0;
       if(owner.approved(scope)&&link.active()&&link.matches(scope)){
-        if(request.stage==Stage::Command)link.command(scope,timeout,scratch);
-        else link.read(request.bytes,request.size,timeout,scratch);
+        // Interlock checks are part of the original deadline/freshness
+        // window. Never restart that allowance at transport invocation.
+        const uint32_t spent=uint32_t(link.monotonicMs()-now);
+        if(spent<timeout){
+          dispatchTimeout=timeout-spent;
+          if(request.stage==Stage::Command)link.command(scope,dispatchTimeout,scratch);
+          else link.read(request.bytes,request.size,dispatchTimeout,scratch);
+        }
       }
+      const bool stillCurrent=owner.approved(scope)&&link.active()&&link.matches(scope);
       const uint32_t end=link.monotonicMs();
+      const uint32_t total=uint32_t(end-now);
       Status status=toStatus(scratch.state);
       size_t n=scratch.responseSize;
-      if(n>MaxReply||scratch.elapsedMs>timeout||!owner.approved(scope)||!link.active()||
-         !link.matches(scope)||status==Status::Fault||(status==Status::Timeout&&n)){
+      const bool answered=status==Status::Positive||status==Status::Negative;
+      if(n>MaxReply||!dispatchTimeout||scratch.elapsedMs>dispatchTimeout||
+         (answered&&(scratch.elapsedMs>=dispatchTimeout||total>=timeout))||
+         !stillCurrent||status==Status::Fault||(status==Status::Timeout&&n)){
         n=0;status=Status::Fault;
       }
       if(!evidence.record(request,status,scratch.response,n,uint32_t(now-start),uint32_t(end-start),timeout)){
