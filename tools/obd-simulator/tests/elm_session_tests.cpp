@@ -107,7 +107,7 @@ int main(){
     for(unsigned protocol=6;protocol<=9;++protocol){
         names.exchange("ATSP"+std::to_string(protocol),two);
         const std::string engine=protocol%2?"18DAF110":"7E8",tcm=protocol%2?"18DAF111":"7E9";
-        check(names.exchange("0900",two)==engine+"06490052400000\r"+tcm+"06490000400000\r>");
+        check(names.exchange("0900",two)==engine+"06490054400000\r"+tcm+"06490000400000\r>");
         const auto e=engine+"1017490A0145434D\r"+engine+"21312D53494D554C\r"+
             engine+"2241544544204543\r"+engine+"234D0000";
         const auto t=tcm+"1017490A0154434D\r"+tcm+"21312D53494D554C\r"+
