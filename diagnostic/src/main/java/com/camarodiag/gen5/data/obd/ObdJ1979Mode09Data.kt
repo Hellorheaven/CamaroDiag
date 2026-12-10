@@ -65,6 +65,26 @@ object ObdJ1979Mode09Data {
         return Record(request[1], canonical(request), canonical(response), emptyList())
     }
 
+    /**
+     * Evidence-based candidate projection of the public paired Ford capture.
+     * Independent from the raw archive contract; not a normative/live decoder.
+     * Fixed decimal strings preserve all unsigned 32-bit precision.
+     */
+    fun decodeType17Candidate(requestHex: String, responseHex: String): List<String>? {
+        val record = decode(requestHex, responseHex) ?: return null
+        if (record.infoType != 0x17) return null
+        val names = listOf("recent_distance_km", "lifetime_distance_km",
+            "recent_fuel_l", "lifetime_fuel_l")
+        val fields = names.mapIndexed { i, name ->
+            val raw = record.responseHex.substring(6 + 8*i, 14 + 8*i).toLong(16)
+            val scale = if (i < 2) 10 else 100
+            val value = if (raw == 0xFFFFFFFFL) "UNAVAILABLE" else
+                (raw / scale).toString() + "." + (raw % scale).toString().padStart(if (i < 2) 1 else 2, '0')
+            "$name=$value"
+        }
+        return Collections.unmodifiableList(listOf("layout_status=UNVERIFIED") + fields)
+    }
+
     fun decode(requestHex: String, responseHex: String): Record? {
         val request = octets(requestHex, 2) ?: return null
         val response = octets(responseHex, 4095) ?: return null

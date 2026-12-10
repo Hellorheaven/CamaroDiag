@@ -135,13 +135,36 @@ bool decode_refusal(std::string_view request,std::string_view reply,DataRecord& 
     out={tx[1],as_hex(tx),as_hex(rx),{}};
     return true;
 }
+bool decode_type17_candidate(std::string_view request,std::string_view reply,std::vector<std::string>& out){
+    out.clear();
+    DataRecord record{};
+    if(!decode_data(request,reply,record)||record.info_type!=0x17)return false;
+    std::vector<std::uint8_t> bytes;
+    if(!octets(record.response_hex,bytes))return false;
+    constexpr const char* names[]={"recent_distance_km","lifetime_distance_km","recent_fuel_l","lifetime_fuel_l"};
+    std::vector<std::string> values{"layout_status=UNVERIFIED"};
+    for(unsigned i=0;i<4;++i){
+        std::uint32_t raw=0;
+        for(unsigned j=0;j<4;++j)raw=(raw<<8)|bytes[3+4*i+j];
+        std::string value="UNAVAILABLE";
+        if(raw!=0xffffffffu){
+            const unsigned scale=i<2?10:100;
+            const auto frac=raw%scale;
+            value=std::to_string(raw/scale)+".";
+            if(i>=2&&frac<10)value+='0';
+            value+=std::to_string(frac);
+        }
+        values.push_back(std::string(names[i])+"="+value);
+    }
+    out=std::move(values);return true;
+}
 std::string data_report(const DataRecord& record){
     DataRecord expected{};
     if(!decode_data(record.request_hex,record.response_hex,expected)||
        expected.info_type!=record.info_type||expected.values!=record.values)
         throw std::invalid_argument("Mode 09 decoded data disagrees with exact raw frames");
     std::ostringstream result;
-    result<<"{\"schema\":\"camarodiag-j1979-mode09-data-offline-v1\","
+    result<<"{\"schema\":\"camarodiag-j1979-mode09-data-offline-v"<<(expected.info_type==0x17?2:1)<<"\","
           <<"\"protocol\":\"SAE-J1979\","
           <<"\"source\":\"OFFLINE_RAW_APPLICATION_PAYLOADS\","
           <<"\"request_hex\":"<<json_string(expected.request_hex)<<","
@@ -152,7 +175,19 @@ std::string data_report(const DataRecord& record){
         if(i)result<<',';
         result<<json_string(expected.values[i]);
     }
-    result<<"],\"ecu_tx_can_id\":null,\"ecu_rx_can_id\":null,"
+    result<<']';
+    if(expected.info_type==0x17){
+        std::vector<std::string> candidate;
+        if(!decode_type17_candidate(expected.request_hex,expected.response_hex,candidate))
+            throw std::invalid_argument("Invalid candidate Type 17 projection");
+        result<<",\"candidate_projection\":[";
+        for(std::size_t i=0;i<candidate.size();++i){
+            if(i)result<<',';
+            result<<json_string(candidate[i]);
+        }
+        result<<']';
+    }
+    result<<",\"ecu_tx_can_id\":null,\"ecu_rx_can_id\":null,"
           <<"\"vin_observed\":null,"
           <<"\"physical_vehicle_verified\":false,"
           <<"\"ecu_identity_verified\":false,"

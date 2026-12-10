@@ -85,6 +85,27 @@ internal static class ObdJ1979Mode09DataCli
             Convert.ToHexString(response.AsSpan(3+4*i,4)))).ToArray();
     }
 
+    // Paired Ford capture and reported VCDS resolutions; not a normative layout.
+    // Keep historical raw values intact and make the candidate projection explicit.
+    internal static string[] DecodeType17Candidate(string requestHex,string responseHex)
+    {
+        var record=Decode(requestHex,responseHex);
+        if(record.InfoType!=0x17)throw new InvalidDataException("Expected InfoType 17.");
+        byte[] response=Convert.FromHexString(record.ResponseHex);
+        string[] names=["recent_distance_km","lifetime_distance_km","recent_fuel_l","lifetime_fuel_l"];
+        var result=new string[5];
+        result[0]="layout_status=UNVERIFIED";
+        var invariant=System.Globalization.CultureInfo.InvariantCulture;
+        for(int i=0;i<4;i++){
+            uint raw=System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(response.AsSpan(3+4*i,4));
+            uint scale=i<2?10u:100u;
+            string value=raw==uint.MaxValue?"UNAVAILABLE":
+                (raw/scale).ToString(invariant)+"."+(raw%scale).ToString(i<2?"D1":"D2",invariant);
+            result[i+1]=names[i]+"="+value;
+        }
+        return result;
+    }
+
     // Au Group Rev B table 4-13 gives data widths, not normative count or scaling.
     private static string[] ProvisionalHybridObfcm(byte type, byte[] response)
     {
@@ -157,10 +178,23 @@ internal static class ObdJ1979Mode09DataCli
             permits_programming = false,
             writes_executed = false
         };
-        var result = JsonSerializer.SerializeToUtf8Bytes(json);
+        // V1 remains unchanged for all other types. V2 carries only an
+        // explicitly unverified offline projection, with the original raw fields.
+        var result = verified.InfoType==0x17
+            ? EncodeType17Report(json,verified)
+            : JsonSerializer.SerializeToUtf8Bytes(json);
         if (result.Length > 64 * 1024)
             throw new InvalidDataException("Mode 09 report exceeds maximum evidence size.");
         return result;
+    }
+
+    private static byte[] EncodeType17Report<T>(T raw,Inspection verified)
+    {
+        var node=JsonSerializer.SerializeToNode(raw)!.AsObject();
+        node["schema"]="camarodiag-j1979-mode09-data-offline-v2";
+        node["candidate_projection"]=JsonSerializer.SerializeToNode(
+            DecodeType17Candidate(verified.RequestHex,verified.ResponseHex));
+        return JsonSerializer.SerializeToUtf8Bytes(node);
     }
 
     internal static int Run(string[] args)
