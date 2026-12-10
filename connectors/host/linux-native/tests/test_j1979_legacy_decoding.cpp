@@ -30,10 +30,24 @@ void monitor(){
             if(tid>4){r.push_back(10);r.push_back(100);}
             const auto m=decode_monitor(q,r);
             assert(m&&m->mode==5&&m->sensor_mask==mask&&m->value==50);
-            assert(bool(m->scaled)==(tid<=10));
+            // ISO 15031-5:2006 Annex C, table C.1: verify all defined
+            // ranges independently, including gaps and reserved identifiers.
+            double factor=0;
+            std::string_view unit;
+            if(tid<=4||(tid>=7&&tid<=8)){factor=.005;unit="V";}
+            else if(tid>=5&&tid<=6){factor=.004;unit="s";}
+            else if(tid<=10){factor=.04;unit="s";}
+            else if(tid>=0x21&&tid<=0x2f){factor=.004;unit="s";}
+            else if(tid>=0x30&&tid<=0x3f){factor=.04;unit="s";}
+            else if(tid>=0x41&&tid<=0x4f){factor=.005;unit="V";}
+            else if(tid>=0x50&&tid<=0x5f){factor=.05;unit="V";}
+            else if(tid>=0x61&&tid<=0x6f){factor=.1;unit="Hz";}
+            else if(tid>=0x70&&tid<=0x7f){factor=1.;unit="counts";}
+            assert(bool(m->scaled)==(factor>0));
             if(m->scaled){
                 const auto& s=*m->scaled;
-                const double factor=tid<=4||(tid>=7&&tid<=8)?.005:tid<=6?.004:.04;
+                assert(s.unit==unit);
+                if(tid>10)assert(s.name=="manufacturer-test");
                 assert(std::abs(s.factor-factor)<1e-12);
                 assert(s.relation==(tid<=4?"NOT_APPLICABLE":"WITHIN"));
                 assert(m->value==50);
