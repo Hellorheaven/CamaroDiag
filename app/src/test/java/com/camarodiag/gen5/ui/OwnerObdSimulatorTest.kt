@@ -718,6 +718,10 @@ class OwnerObdSimulatorTest {
             val capture=requireNotNull(sim.exportText{true})
             assertTrue(capture.contains("\tCLIENT_DISCONNECT_INJECTED\t"))
             assertTrue(capture.contains("\tRX_DROPPED\t"))
+            assertTrue(capture.contains("DROPPED_REQUESTS=1;INJECTED_DISCONNECTS=1"))
+            assertEquals(1,sim.state.value.commandSummary.droppedRequests)
+            assertEquals(1,sim.state.value.commandSummary.injectedDisconnects)
+            assertEquals(0,sim.state.value.commandSummary.unhandledResponses)
         }finally{sim.stop(clear=true)}
     }
 
