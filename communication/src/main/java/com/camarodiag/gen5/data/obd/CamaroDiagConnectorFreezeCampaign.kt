@@ -67,7 +67,7 @@ object CamaroDiagConnectorFreezeCampaign {
             val row = decoded.observations[position++]
             require(row.request().contentEquals(request)) { "Unexpected CF/1 request" }
             J1979FreezeCampaign.Read(row.outcome,row.response(),row.durationMs,row.attempted)
-        },elapsed={ terminal.durationMs })
+        },historicalWidths=true,elapsed={ terminal.durationMs })
         // CF/1 firmware v1 uses completed/identity to indicate that the
         // requested frame loop and final VIN exchange finished, even when a
         // frame is CHANGED, PARTIAL or UNAVAILABLE. Its terminal has no
