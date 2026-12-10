@@ -4,7 +4,7 @@
 namespace cd::virtual_pt {
 using U32=std::uint32_t;
 using Status=std::uint32_t;
-inline constexpr U32 Iso15765=6,Can29=0x100,FramePad=0x40;
+inline constexpr U32 J1850Vpw=1,J1850Pwm=2,Iso15765=6,Can29=0x100,FramePad=0x40;
 enum : Status { Ok=0,NotSupported=1,InvalidChannel=2,InvalidProtocol=3,
     NullParameter=4,InvalidIoctlValue=5,InvalidFlags=6,Failed=7,NotConnected=8,
     Timeout=9,InvalidMsg=0x0A,InvalidTime=0x0B,InvalidMsgId=0x0D,
