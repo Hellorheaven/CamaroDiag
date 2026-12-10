@@ -274,5 +274,25 @@ int main(){
         catch(const std::runtime_error&){failed=true;}
         assert(failed&&sends==(withData?2u:1u));
     }
+    // A context loss on the last positive or terminal negative reply
+    // invalidates publication, without dispatching another request.
+    for(bool refused:{false,true})for(bool campaign_mode:{false,true}){
+        sends=0;tick=100;active=true;failed=false;
+        const unsigned last=campaign_mode?3:2;
+        auto final_revoked=[&](std::span<const std::uint8_t> req,
+            std::vector<std::uint8_t>& response,unsigned timeout)->int{
+            const auto rc=campaign_mode?campaignExchange(req,response,timeout):reply(req,response,timeout);
+            if(sends==last){
+                if(refused)response={0x7f,9,0x22};
+                active=false;
+            }
+            return rc;
+        };
+        try{
+            if(campaign_mode)(void)discover_and_read_all_data(final_revoked,current,clock,1000);
+            else (void)discover_and_read_data(final_revoked,current,clock,1000,6);
+        }catch(const std::runtime_error&){failed=true;}
+        assert(failed&&sends==last);
+    }
     return 0;
 }
