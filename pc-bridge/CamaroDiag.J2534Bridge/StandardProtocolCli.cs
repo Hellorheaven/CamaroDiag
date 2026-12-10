@@ -136,6 +136,7 @@ internal static class StandardProtocolCli
             var discovery = await ObdJ1979PidDiscovery.DiscoverAsync(
                 link, o.Settings, mode, frame,
                 TimeSpan.FromMilliseconds(timeoutMs), CancellationToken.None);
+            driver.RequireLocalClose();
             if (o.OutputJson is string destination)
             {
                 var evidence = ObdJ1979PidEvidenceReport.Encode(discovery,
@@ -230,6 +231,7 @@ internal static class StandardProtocolCli
                 var found = await ObdJ1979VehicleInfoDiscovery.DiscoverAsync(
                     link, linkOptions.Settings,
                     TimeSpan.FromMilliseconds(linkOptions.TimeoutMs), cancellation.Token);
+                driver.RequireLocalClose();
                 cancellation.Token.ThrowIfCancellationRequested();
 
                 // Validate and serialize before writing any evidence to disk.
@@ -238,6 +240,7 @@ internal static class StandardProtocolCli
                     var evidence = ObdJ1979VehicleInfoDiscoveryReport.Encode(
                         found, linkOptions.Settings, linkOptions.Baud,
                         adapters[linkOptions.AdapterIndex].DisplayName);
+                    _=ObdJ1979Mode09EvidenceReview.Review(evidence);
                     cancellation.Token.ThrowIfCancellationRequested();
                     ObdJ1979VehicleInfoDiscoveryReport.WriteNew(destination, evidence);
                 }
