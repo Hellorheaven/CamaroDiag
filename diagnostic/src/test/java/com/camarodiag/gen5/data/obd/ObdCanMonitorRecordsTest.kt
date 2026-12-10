@@ -1269,6 +1269,33 @@ class ObdCanMonitorRecordsTest {
         assertTrue(terminal.supportedMidsByResponder.isEmpty())
     }
 
+    @Test fun finalMode06DeadlinePreservesAdmittedEvidenceWithoutCompletion() = runBlocking {
+        for (addressed in listOf(false,true)) for (regressed in listOf(false,true)) {
+            val requests = mutableListOf<String>()
+            var samples = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { cmd, _ ->
+                requests += cmd
+                when (cmd) {
+                    "0600" -> if (addressed) "7E8 06 46 00 80 00 00 00" else "460080000000"
+                    "0601" -> if (addressed) "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
+                        else "460101240064000000C8"
+                    else -> error("Unexpected request $cmd")
+                }
+            }, physicalElmHeaders = addressed)
+            val report = requireNotNull(engine.readCanMonitorEvidence(100L,null) {
+                if (++samples >= 6) (if (regressed) -1L else 100L) else 0L
+            })
+            assertEquals(listOf("0600","0601"),requests)
+            assertEquals(6,samples)
+            assertTrue(report.supportComplete)
+            assertTrue(report.reads.single().complete)
+            assertTrue(report.campaignDeadlineExpired)
+            assertFalse(report.complete)
+            assertTrue(report.summary.orEmpty().contains("RAW=0064"))
+            assertTrue(report.summary.orEmpty().endsWith("PARTIAL"))
+        }
+    }
+
     @Test fun budgetExhaustedDuringDiscoveryDoesNotStartAnotherPage() = runBlocking {
         var clock = 0L
         val commands = mutableListOf<String>()
