@@ -119,7 +119,7 @@ struct SimulatorTest{
         const auto slcan=dir.filePath("slcan.jsonl");
         open(gui,slcan);
         QTcpSocket fifth;connectClient(gui,fifth);
-        const QByteArray expected="\r\r\rt7E8504410C1F40\r\a";
+        const QByteArray expected="\r\rz\rt7E8504410C1F40\r\a";
         QByteArray received;
         send(fifth,"S6\rO\rt7DF302010C\rt7DF3020802\r");
         require(until([&]{received+=fifth.readAll();return received.size()>=expected.size();}),"SLCAN reply deadline");
