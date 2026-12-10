@@ -251,11 +251,13 @@ internal static class ObdJ1979Mode09PhysicalData
                 if(options.All){
                     var all=await CampaignAsync(link,linkOptions.Settings,TimeSpan.FromMilliseconds(linkOptions.TimeoutMs),cancellation.Token);
                     var evidence=EncodeCampaign(all,linkOptions.Settings,linkOptions.Baud,adapters[linkOptions.AdapterIndex].DisplayName);
+                    driver.RequireLocalClose();
                     _=ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(evidence);
                     cancellation.Token.ThrowIfCancellationRequested();
                     ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,evidence);
                     Console.WriteLine("Implemented Mode 09 InfoTypes observed: "+all.Observations.Count(x=>x.Values.Count>0)+
-                        "; refused: "+all.Observations.Count(x=>x.Values.Count==0));
+                        "; refused: "+all.Observations.Count(x=>x.Values.Count==0)+
+                        "; advertised without implemented decoder: "+all.Availability.SupportedInfoTypes.Count(x=>x%32!=0&&!ImplementedRead(x)));
                     return 0;
                 }
                 var capture = await ReadAsync(link, linkOptions.Settings,
@@ -265,6 +267,7 @@ internal static class ObdJ1979Mode09PhysicalData
                 var report = Encode(capture, linkOptions.Settings,
                     linkOptions.Baud, adapters[linkOptions.AdapterIndex].DisplayName);
                 cancellation.Token.ThrowIfCancellationRequested();
+                driver.RequireLocalClose();
                 _=ObdJ1979Mode09PhysicalDataReview.Review(report);
                 cancellation.Token.ThrowIfCancellationRequested();
                 ObdJ1979VehicleInfoDiscoveryReport.WriteNew(
