@@ -1753,6 +1753,6 @@
     <string name="owner_simulator_injected_disconnects">Déconnexions clientes injectées : %1$d</string>
     <string name="owner_simulator_cdpt_note">Banc J2534 virtuel utilisant CamaroDiag CDPT/1, et non un pilote PassThru natif. Un client compatible est nécessaire ; les logiciels J2534 ordinaires ne peuvent pas se connecter directement.</string>
     <string name="owner_simulator_cdpt_bus">Choisir AUTO ou un profil CAN ISO15765 (11/29 bits, 250/500 kbit/s). Les autres bus ne peuvent pas être activés avec CDPT/1.</string>
-    <string name="owner_simulator_slcan_note">Sous-ensemble ASCII SLCAN fictif sur la liaison sélectionnée. Aucun port série, périphérique USB ou CAN physique. Réponses CR ou BEL, sans prompt ELM.</string>
+    <string name="owner_simulator_slcan_note">Sous-ensemble ASCII SLCAN fictif sur la liaison sélectionnée. Aucun port série, périphérique USB ou CAN physique. Réponses de contrôle CR ; acquittements de trame z/Z ou BEL, sans prompt ELM.</string>
     <string name="owner_simulator_slcan_bus">Choisir AUTO ou un profil CAN classique. Seuls les débits 250/500 kbit/s et les identifiants 11/29 bits sont modélisés.</string>
 </resources>
