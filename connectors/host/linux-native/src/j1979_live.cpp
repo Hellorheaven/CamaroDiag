@@ -381,7 +381,9 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
     // Preflight both raw-only and numeric paths before reading payloads or
     // publishing any JSON. The public ABI is not a trusted record parser.
     size_t total_raw=0;
+    uint64_t previous_end=0;
     unsigned last_inventory_base=256;
+    if(r->duration_ms>3600000)return false;
     for (size_t i=0;i<r->step_count;++i) {
         const auto& step=r->steps[i];
         if (step.response_size>J1979_CAN_MAX_PAYLOAD ||
@@ -389,7 +391,11 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
             step.response_size>J1979_LIVE_MAX_RAW-total_raw ||
             !memchr(step.phase,0,sizeof(step.phase)) ||
             !memchr(step.status,0,sizeof(step.status)) ||
-            !memchr(step.detail,0,sizeof(step.detail))) return false;
+            !memchr(step.detail,0,sizeof(step.detail)) ||
+            step.started_ms<previous_end || step.started_ms>=p->channel.budget_ms ||
+            step.elapsed_ms<step.started_ms || step.elapsed_ms>r->duration_ms ||
+            step.elapsed_ms-step.started_ms!=step.duration_ms) return false;
+        previous_end=step.elapsed_ms;
         total_raw+=step.response_size;
         if(!strcmp(step.phase,"INVENTORY")&&!strcmp(step.status,"PASSED")&&step.request[0]==1&&
             step.request[1]%32==0&&step.response_size==6)
