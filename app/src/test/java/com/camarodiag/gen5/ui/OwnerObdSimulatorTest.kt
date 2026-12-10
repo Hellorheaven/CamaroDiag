@@ -91,7 +91,7 @@ class OwnerObdSimulatorTest {
             e.exchange("ATH0")
             assertEquals("410C0C80\r>",e.exchange("010C"))
             assertEquals("490105\r>",e.exchange("0901"))
-            assertEquals("490001FC000000\r>",e.exchange("0900"))
+            assertEquals("490001FEE00000\r>",e.exchange("0900"))
             val vin=e.exchange("0902").removeSuffix("\r>").split("\r")
             assertEquals(5,vin.size)
             assertEquals("49020100000031",vin.first())
@@ -424,7 +424,7 @@ class OwnerObdSimulatorTest {
             e.exchange("ATSP$protocol")
             val engine=if(protocol%2==0)"7E8" else "18DAF110"
             val tcm=if(protocol%2==0)"7E9" else "18DAF111"
-            assertEquals(engine+"06490054400000\r"+tcm+"06490000400000\r>",e.exchange("0900",p))
+            assertEquals(engine+"06490055400000\r"+tcm+"06490000400000\r>",e.exchange("0900",p))
             val engineRows=listOf("1017490A0145434D","21312D53494D554C","2241544544204543","234D0000")
             val tcmRows=listOf("1017490A0154434D","21312D53494D554C","2241544544205443","234D0000")
             val engineText=engineRows.joinToString("\r"){engine+it}
@@ -436,8 +436,41 @@ class OwnerObdSimulatorTest {
             assertEquals("?\r>",e.exchange("090A1",p))
         }
         e.exchange("ATSP3");e.exchange("ATH0")
-        assertEquals("490001FC000000\r>",e.exchange("0900",p))
-        assertEquals("NO DATA\r>",e.exchange("090A",p))
+        assertEquals("490001FFC00000\r>",e.exchange("0900",p))
+        assertEquals("490A0145434D31\r490A022D53494D\r490A03554C4154\r490A0445442045\r490A05434D0000\r>",e.exchange("090A",p))
+    }
+
+
+    @Test fun performanceFixturesExerciseRealMode09DecoderAcrossCanAndLegacy(){
+        for(diesel in listOf(false,true)){
+            val e=OwnerElmFixture(diesel)
+            e.exchange("ATE0");e.exchange("ATS0")
+            val type=if(diesel)11 else 8
+            val request=if(diesel)"090B" else "0908"
+            val other=if(diesel)"0908" else "090B"
+            val count=if(diesel)18 else 16
+            val decoder=com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfo
+            for(protocol in 1..9){
+                assertEquals("OK\r>",e.exchange("ATSP$protocol"))
+                val response=e.exchange(request).removeSuffix("\r>").split("\r")
+                val actual=if(protocol<=5){
+                    assertEquals(if(diesel)"490709\r>" else "490708\r>",e.exchange("0907"))
+                    decoder.legacy(type,count/2,response.map{row->row.chunked(2).map{it.toInt(16)}})
+                }else{
+                    assertEquals(if(diesel)"490054600000\r>" else "490055400000\r>",e.exchange("0900"))
+                    val hex=response.drop(1).joinToString(""){it.substringAfter(": ")}
+                    assertEquals(3+count*2,response.first().toInt(16))
+                    decoder.can(type,hex.chunked(2).map{it.toInt(16)})
+                }
+                val record=requireNotNull(actual)
+                assertEquals(count,record.counterCount)
+                assertEquals(40000,record.generalDenominator)
+                assertEquals(120,record.ignitionCycles)
+                assertEquals(2.0,requireNotNull(record.monitors.first().ratio),0.0)
+                assertNull(record.monitors[1].ratio)
+                assertEquals("NO DATA\r>",e.exchange(other))
+            }
+        }
     }
 
 }
