@@ -23,6 +23,11 @@ on:
         description: "Exact branch head for the final acceptance"
         required: true
         type: string
+      include_optional_simulator:
+        description: "Also qualify independent desktop simulator tools (required for simulator workstream, not shipped in protocol release)"
+        required: false
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
     types: [ready_for_review]
@@ -340,7 +345,8 @@ jobs:
           & '.\pc-bridge\CamaroDiag.J2534Bridge\bin\Debug\net8.0-windows\CamaroDiag.J2534Bridge.exe' --self-test
           if ($LASTEXITCODE -ne 0) { throw 'J2534 bridge self-tests failed' }
 
-      - name: Validate virtual PassThru native ABI on x86 and x64 (isolated)
+      - name: Validate virtual PassThru native ABI on x86 and x64 (isolated, optional desktop lab)
+        if: github.event_name == 'workflow_dispatch' && inputs.include_optional_simulator
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -503,7 +509,8 @@ jobs:
           make -C connectors/host/linux-native -j2 test-j1979-historical-can-network CXXFLAGS="-O0 -g0"
           connectors/host/linux-native/test-j1979-historical-can-network --verify-windows-fixtures j1979-windows-fixtures
 
-      - name: Validate synthetic Qt simulator and CDPT client
+      - name: Validate synthetic Qt simulator and CDPT client (optional desktop lab)
+        if: github.event_name == 'workflow_dispatch' && inputs.include_optional_simulator
         run: |
           set -euo pipefail
           cmake -S tools/obd-simulator -B build/simulator-linux -DCMAKE_BUILD_TYPE=Debug -DSIMULATOR_GUI=ON -DSIMULATOR_VCAN=ON -DBUILD_TESTING=ON
