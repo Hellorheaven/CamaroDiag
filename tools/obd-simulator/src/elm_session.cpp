@@ -69,7 +69,7 @@ const char* fault_name(Fault fault){
     }
     return "UNKNOWN";
 }
-ElmSession::ElmSession(unsigned fixed_protocol):fixed_protocol_(fixed_protocol){
+ElmSession::ElmSession(unsigned fixed_protocol,bool stn):fixed_protocol_(fixed_protocol),stn_(stn){
     if(fixed_protocol_>9)throw std::invalid_argument("unsupported synthetic ELM protocol");
     defaults();
 }
@@ -144,7 +144,26 @@ std::string ElmSession::format(const Bytes& pdu,bool tcm)const{
     }
     return out;
 }
+std::string ElmSession::stn_command(const std::string& c){
+    if(!stn_)return "?";
+    static const std::string presets[]={"11","12","22","24","25","33","34","35","36"};
+    static const char* rates[]={"41600","10400","10400","10400","10400","500000","500000","250000","250000"};
+    if(c=="STI")return "STN SIMULATION ONLY";
+    if(c=="STDI")return "CamaroDiag virtual STN interface";
+    if(c=="STMFR")return "CamaroDiag";
+    if(c=="STPR")return automatic_?"?":presets[protocol_-1];
+    if(c=="STPBRR")return automatic_?"?":rates[protocol_-1];
+    if(c.size()==5&&c.rfind("STP",0)==0){
+        for(unsigned n=1;n<=9;++n){
+            if(c.substr(3)!=presets[n-1])continue;
+            if(!accepts(n))return "?";
+            select_protocol(n,false);return "OK";
+        }
+    }
+    return "?";
+}
 std::string ElmSession::process(const std::string& c,const Vehicle& v){
+    if(c.rfind("ST",0)==0)return stn_command(c);
     if(c=="ATZ"||c=="ATWS"||c=="ATD"){defaults();return c=="ATD"?"OK":"ELM327 v1.5";}
     if(c=="ATI")return "ELM327 v1.5";
     if(c=="AT@1")return "CamaroDiag SIMULATOR";
