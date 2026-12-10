@@ -42,6 +42,20 @@ class ObdJ1979ExtendedVehicleInfoTest {
         }
         assertNull(ObdJ1979ExtendedVehicleInfo.trySelectedRaw("0911","4911014754525F4142432E303032","RAW"))
     }
+    @Test fun selectedProjectionRejectsBlankIdentificationWithoutRewritingHistory() {
+        for (type in listOf(0x0d,0x0f)) {
+            val request="09%02X".format(type)
+            val prefix="49%02X01".format(type)
+            for (blank in listOf("20".repeat(17),"00".repeat(16)+"20")) {
+                val response=prefix+blank
+                assertNotNull(ObdJ1979ExtendedVehicleInfo.tryRaw(request,response,"RAW"))
+                assertNull(ObdJ1979ExtendedVehicleInfo.trySelectedRaw(request,response,"RAW"))
+                assertNull(ObdJ1979Mode09Data.decodeLive(request,response))
+            }
+            val valid=prefix+"00".repeat(16)+"41"
+            assertEquals(listOf("A"),ObdJ1979ExtendedVehicleInfo.trySelectedRaw(request,valid,"RAW")?.values)
+        }
+    }
     @Test fun unsignedCountersAreDistinctFromCompliance() {
         val words=listOf(65535,40000,12,6,1,0)+List(10){0}
         val report=requireNotNull(ObdJ1979ExtendedVehicleInfo.can(8,can(8,words)))
