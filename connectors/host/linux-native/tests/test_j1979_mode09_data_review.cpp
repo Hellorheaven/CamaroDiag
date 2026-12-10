@@ -116,6 +116,29 @@ int main(){
     assert(campaignProof.find("\"observed_info_types\":[16,17,18]")!=std::string::npos);
     assert(replay_physical_data(extract_data_campaign(extended,0x12),review)&&review.info_type==0x12);
     assert(!replay_data_campaign(mutate(extended,"campaign-can-v2","campaign-can-v1"),campaignProof));
+    // V4 adds 14 only; an archived v1 with the same bitmap still lists it as unknown.
+    Page evapPage{};assert(decode("0900","4900C4001000",evapPage));
+    Capture evapInventory{{evapPage},{1,2,6,20}};
+    DataRecord evap{};
+    assert(decode_live_data("0914","491401007B",evap));
+    const auto current=socket_data_campaign_report({evapInventory,{vin,data,evap}},0x7e0,0x7e8,500000,"can0");
+    assert(current.find("campaign-can-v4")!=std::string::npos);
+    assert(replay_data_campaign(current,campaignProof));
+    assert(campaignProof.find("\"observed_info_types\":[2,6,20]")!=std::string::npos);
+    assert(replay_physical_data(extract_data_campaign(current,20),review)&&review.info_type==20);
+    assert(!replay_data_campaign(mutate(current,"campaign-can-v4","campaign-can-v1"),campaignProof));
+    const auto old=mutate(mutate(campaignJson,"4900C4000000","4900C4001000"),
+        "\"supported_info_types\":[1,2,6]","\"supported_info_types\":[1,2,6,20]");
+    const auto archived=mutate(old,"\"unimplemented_info_types\":[1]","\"unimplemented_info_types\":[1,20]");
+    assert(replay_data_campaign(archived,campaignProof));
+    assert(campaignProof.find("\"unimplemented_info_types\":[1,20]")!=std::string::npos);
+    DataRecord evapRefusal{};
+    assert(decode_refusal("0914","7F0922",evapRefusal));
+    const auto currentPartial=socket_data_campaign_report({evapInventory,{vin,data,evapRefusal}},0x7e0,0x7e8,500000,"can0");
+    assert(currentPartial.find("campaign-can-v4")!=std::string::npos);
+    assert(replay_data_campaign(currentPartial,campaignProof));
+    assert(campaignProof.find("\"refused_info_types\":[20]")!=std::string::npos);
+    assert(!replay_data_campaign(mutate(currentPartial,"PARTIAL_INFO_TYPES","OBSERVED_IMPLEMENTED_INFO_TYPES"),campaignProof));
     // A v3 campaign records each attempted type, but only positive data is extractable.
     for(const std::string nrc:{"7F0911","7F0922","7F0933"}){
         DataRecord refusal{};
