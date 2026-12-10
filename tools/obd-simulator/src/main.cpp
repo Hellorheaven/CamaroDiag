@@ -35,6 +35,7 @@ class Simulator final:public QWidget{
     QPlainTextEdit* log_;
     QComboBox* profile_;
     QComboBox* endpoint_;
+    QComboBox* bus_;
     QHostAddress boundAddress_;
     int boundPrefix_=0;
     QSpinBox *rpm_,*temp_,*speed_;
@@ -84,7 +85,8 @@ class Simulator final:public QWidget{
         QJsonObject row{{"utc",time},{"direction",direction},{"data_hex",QString::fromLatin1(data.toHex().toUpper())},
             {"text",QString::fromLatin1(data)},{"synthetic",true},
             {"sequence",QString::number(++sequence_)},{"elapsed_us",QString::number(clock_.isValid()?clock_.nsecsElapsed()/1000:0)},
-            {"profile",profile_->currentIndex()==1?"RESEARCH_DIESEL":"GASOLINE"}};
+            {"profile",profile_->currentIndex()==1?"RESEARCH_DIESEL":"GASOLINE"},
+            {"interface","ELM327"},{"bus_profile",bus_->currentIndex()}};
         const auto line=QJsonDocument(row).toJson(QJsonDocument::Compact);
         log_->appendPlainText(QString::fromUtf8(line));
         const auto record=line+"\n";
@@ -107,7 +109,7 @@ class Simulator final:public QWidget{
     }
     void stop(){
         server_.close();closeClient();file_.close();start_->setEnabled(true);stop_->setEnabled(false);
-        profile_->setEnabled(true);endpoint_->setEnabled(true);export_->setEnabled(true);
+        profile_->setEnabled(true);bus_->setEnabled(true);endpoint_->setEnabled(true);export_->setEnabled(true);
     }
     void start(){
         if(!file_.isOpen()){
@@ -121,7 +123,7 @@ class Simulator final:public QWidget{
             status_->setText(tr2("Liaison indisponible : ","Link unavailable: ")+server_.errorString());return;
         }
         status_->setText(tr2("Banc TCP port 35000 — IP : ","TCP bench port 35000 — IP: ")+boundAddress_.toString());
-        start_->setEnabled(false);stop_->setEnabled(true);profile_->setEnabled(false);endpoint_->setEnabled(false);export_->setEnabled(false);
+        start_->setEnabled(false);stop_->setEnabled(true);profile_->setEnabled(false);bus_->setEnabled(false);endpoint_->setEnabled(false);export_->setEnabled(false);
         clock_.start();
         fixtureEvent("FIXTURE_INITIAL");
         if(server_.isListening())event("EVENT","LISTENING_SIMULATION_ONLY");
@@ -130,7 +132,7 @@ class Simulator final:public QWidget{
         while(server_.hasPendingConnections()){
             auto* s=server_.nextPendingConnection();
             if(client_||!admits(s->peerAddress())){s->abort();s->deleteLater();continue;}
-            client_=s;session_=std::make_unique<cd::sim::ElmSession>();
+            client_=s;session_=std::make_unique<cd::sim::ElmSession>(static_cast<unsigned>(bus_->currentIndex()));
             pending_.clear();discard_=false;
             s->setReadBufferSize(8192);
             connect(s,&QTcpSocket::disconnected,this,[this,s]{
@@ -181,6 +183,12 @@ public:
         temp_=new QSpinBox;temp_->setRange(-40,215);temp_->setValue(90);
         speed_=new QSpinBox;speed_->setRange(0,255);
         form->addRow(tr2("Profil","Profile"),profile_);
+        bus_=new QComboBox;
+        bus_->addItems({"AUTO (ELM 1–9)","1 — SAE J1850 PWM","2 — SAE J1850 VPW",
+            "3 — ISO 9141-2","4 — ISO 14230-4 Slow Init","5 — ISO 14230-4 Fast Init",
+            "6 — CAN 11-bit / 500 kbit/s","7 — CAN 29-bit / 500 kbit/s",
+            "8 — CAN 11-bit / 250 kbit/s","9 — CAN 29-bit / 250 kbit/s"});
+        form->addRow(tr2("Bus simulé ELM327","ELM327 simulated bus"),bus_);
         endpoint_=new QComboBox;
         refreshEndpoints();
         auto* refresh=new QPushButton(tr2("Actualiser les adresses","Refresh addresses"));
