@@ -352,6 +352,8 @@ internal data class OwnerSimCommandSummary(val commands:Int=0,val repeats:Int=0,
         val next=copy(commands=commands+1)
         val command=if(interfaceProfile==OwnerSimInterface.J2534){
             Regex("WRITE [0-9A-F]{8} ([0-9A-F]{2,496})").matchEntire(raw)?.groupValues?.get(1)?:return next
+        }else if(interfaceProfile==OwnerSimInterface.VCI){
+            OwnerVciSimulator.observedPdu(raw)?:return next
         }else if(interfaceProfile==OwnerSimInterface.SLCAN){
             OwnerSlcanSimulator.observedPdu(raw)?:return next
         }else raw.filterNot{it==' '||it=='\t'}.uppercase(Locale.ROOT)
@@ -539,7 +541,8 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         val output=socket.output
         val j2534=if(interfaceProfile==OwnerSimInterface.J2534)OwnerJ2534Simulator(diesel,bus) else null
         val slcan=if(interfaceProfile==OwnerSimInterface.SLCAN)OwnerSlcanSimulator(diesel,bus) else null
-        val fixture=if(j2534==null&&slcan==null)OwnerElmFixture(diesel,bus,interfaceProfile) else null
+        val vci=if(interfaceProfile==OwnerSimInterface.VCI)OwnerVciSimulator(diesel,bus) else null
+        val fixture=if(j2534==null&&slcan==null&&vci==null)OwnerElmFixture(diesel,bus,interfaceProfile) else null
         val buffer=java.io.ByteArrayOutputStream()
         if(!capture(token,allowed,"CLIENT_CONNECTED",byteArrayOf()))return
         try{
@@ -581,7 +584,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                             ReplyPlan(null,0,true)
                         }
                         OwnerSimLinkFault.NONE->{
-                            val responseText=slcan?.exchange(command,p)?:j2534?.exchange(command,p)?:requireNotNull(fixture).exchange(command,p)
+                            val responseText=vci?.exchange(command,p)?:slcan?.exchange(command,p)?:j2534?.exchange(command,p)?:requireNotNull(fixture).exchange(command,p)
                             val response=responseText.toByteArray(Charsets.US_ASCII)
                             if(!capture(token,allowed,"TX_INTENT",response))return
                             mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.reply(responseText))
