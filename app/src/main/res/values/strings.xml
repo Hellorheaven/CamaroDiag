@@ -1700,4 +1700,11 @@
     <string name="owner_simulator_saved">Capture saved.</string>
     <string name="owner_simulator_save_failed">Capture could not be saved or authorization changed. A partial file may remain at the selected location.</string>
     <string name="owner_simulator_export_note">Stop the simulator to save the complete journal. Copying is limited to short captures. Starting again replaces the capture in memory.</string>
+    <string name="owner_simulator_parameters">Live fixture settings</string>
+    <string name="owner_simulator_parameters_note">Activate the bench first. Changes affect subsequent simulated reads and are recorded in the capture.</string>
+    <string name="owner_simulator_rpm">Engine speed: %1$d rpm</string>
+    <string name="owner_simulator_coolant">Coolant: %1$d °C</string>
+    <string name="owner_simulator_speed">Speed: %1$d km/h</string>
+    <string name="owner_simulator_dtc">Synthetic engine fault P0300</string>
+    <string name="owner_simulator_tcm">Second virtual ECU (transmission, 7E9)</string>
 </resources>

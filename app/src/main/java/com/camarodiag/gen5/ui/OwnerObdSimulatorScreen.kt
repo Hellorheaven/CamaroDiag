@@ -108,6 +108,40 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                 }
             }
         }
+        item{
+            val p=state.parameters
+            val editable=state.status in setOf(OwnerObdSimulator.Status.LISTENING,OwnerObdSimulator.Status.CONNECTED)
+            Card{
+                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text(stringResource(R.string.owner_simulator_parameters),style=MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.owner_simulator_parameters_note))
+                    Text(stringResource(R.string.owner_simulator_rpm,p.rpm))
+                    Slider(value=p.rpm.toFloat(),onValueChange={
+                        viewModel.updateOwnerSimulatorParameters(p.copy(rpm=(it.toInt()/50)*50))
+                    },valueRange=0f..8000f,enabled=editable)
+                    Text(stringResource(R.string.owner_simulator_coolant,p.coolant))
+                    Slider(value=p.coolant.toFloat(),onValueChange={
+                        viewModel.updateOwnerSimulatorParameters(p.copy(coolant=it.toInt()))
+                    },valueRange=-40f..215f,enabled=editable)
+                    Text(stringResource(R.string.owner_simulator_speed,p.speed))
+                    Slider(value=p.speed.toFloat(),onValueChange={
+                        viewModel.updateOwnerSimulatorParameters(p.copy(speed=it.toInt()))
+                    },valueRange=0f..255f,enabled=editable)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                        Text(stringResource(R.string.owner_simulator_dtc),Modifier.weight(1f).padding(top=12.dp))
+                        Switch(checked=p.engineDtc,onCheckedChange={
+                            viewModel.updateOwnerSimulatorParameters(p.copy(engineDtc=it))
+                        },enabled=editable)
+                    }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                        Text(stringResource(R.string.owner_simulator_tcm),Modifier.weight(1f).padding(top=12.dp))
+                        Switch(checked=p.transmission,onCheckedChange={
+                            viewModel.updateOwnerSimulatorParameters(p.copy(transmission=it))
+                        },enabled=editable)
+                    }
+                }
+            }
+        }
         items(state.rows.takeLast(40).asReversed()){row->
             Text(row,fontFamily=FontFamily.Monospace,style=MaterialTheme.typography.bodySmall)
         }

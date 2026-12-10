@@ -1703,4 +1703,11 @@
     <string name="owner_simulator_saved">Capture enregistrée.</string>
     <string name="owner_simulator_save_failed">Enregistrement impossible ou autorisation modifiée. Un fichier partiel peut subsister à l’emplacement choisi.</string>
     <string name="owner_simulator_export_note">Arrêter le simulateur pour enregistrer le journal complet. La copie est limitée aux captures courtes. Une nouvelle activation remplace la capture en mémoire.</string>
+    <string name="owner_simulator_parameters">Paramètres fictifs en direct</string>
+    <string name="owner_simulator_parameters_note">Activer le banc avant modification. Les changements affectent les lectures fictives suivantes et figurent dans la capture.</string>
+    <string name="owner_simulator_rpm">Régime : %1$d tr/min</string>
+    <string name="owner_simulator_coolant">Liquide de refroidissement : %1$d °C</string>
+    <string name="owner_simulator_speed">Vitesse : %1$d km/h</string>
+    <string name="owner_simulator_dtc">Défaut moteur fictif P0300</string>
+    <string name="owner_simulator_tcm">Second calculateur virtuel (transmission, 7E9)</string>
 </resources>

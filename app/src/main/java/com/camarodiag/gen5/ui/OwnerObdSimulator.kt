@@ -11,6 +11,13 @@ import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 
+/** All values and addresses below are fictional laboratory fixtures. */
+internal data class OwnerSimParameters(val rpm:Int=800,val coolant:Int=90,val speed:Int=0,
+    val engineDtc:Boolean=false,val transmission:Boolean=false){
+    fun valid()=rpm in 0..8000&&coolant in -40..215&&speed in 0..255
+    fun evidence()="RPM=$rpm;COOLANT_C=$coolant;SPEED_KMH=$speed;ENGINE_DTC=$engineDtc;TCM=$transmission"
+}
+
 /** Independent synthetic ELM bench. No physical adapter or ECU dependencies. */
 internal class OwnerElmFixture(private val diesel:Boolean) {
     private var echo=true
@@ -29,16 +36,16 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
         header="7DF";filter="";previous=""
     }
     private fun hex(n:Int,width:Int=2)="%0${width}X".format(Locale.ROOT,n)
-    private fun format(pdu:List<Int>):String {
+    private fun format(pdu:List<Int>,responder:String="7E8"):String {
         fun render(data:List<Int>)=data.joinToString(if(spaces)" " else ""){hex(it)}
-        if(pdu.size<=7)return if(headers)"7E8"+(if(spaces)" " else "")+
+        if(pdu.size<=7)return if(headers)responder+(if(spaces)" " else "")+
             render(listOf(pdu.size)+pdu) else render(pdu)
         val rows=mutableListOf<String>()
         if(!headers)rows+=hex(pdu.size,3)
         var offset=0;var sequence=0
         while(offset<pdu.size){
             val bytes=pdu.drop(offset).take(if(sequence==0)6 else 7)
-            rows+=if(headers)"7E8"+(if(spaces)" " else "")+
+            rows+=if(headers)responder+(if(spaces)" " else "")+
                 render((if(sequence==0)listOf(0x10 or (pdu.size shr 8),pdu.size and 255)
                     else listOf(0x20 or (sequence and 15)))+bytes)
             else hex(sequence and 15,1)+": "+render(bytes)
@@ -46,24 +53,24 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
         }
         return rows.joinToString("\r")
     }
-    private fun bitmap(mode:Int,base:Int,ids:List<Int>):String {
+    private fun bitmap(mode:Int,base:Int,ids:List<Int>,responder:String="7E8"):String {
         val b=mutableListOf(mode+64,base,0,0,0,0)
         for(id in ids)if(id in base+1..base+32){
             val i=id-base-1;b[2+i/8]=b[2+i/8] or (128 shr (i%8))
         }
-        return format(b)
+        return format(b,responder)
     }
-    fun exchange(raw:String):String {
+    fun exchange(raw:String,parameters:OwnerSimParameters=OwnerSimParameters()):String {
         if(raw.length>512||raw.any{it!='\t'&&it.code !in 32..126})return "?\r>"
         val c=raw.filterNot{it==' '||it=='\t'}.uppercase(Locale.ROOT).ifEmpty{previous}
         if(c.isEmpty())return "\r>"
         val hadEcho=echo
-        val reply=process(c)
+        val reply=if(parameters.valid())process(c,parameters) else "?"
         if(c !in setOf("ATZ","ATWS","ATD","ATPC"))previous=c
         val sep=if(lines)"\r\n" else "\r"
         return (if(hadEcho)c+sep else "")+reply.replace("\r",sep)+sep+">"
     }
-    private fun process(c:String):String {
+    private fun process(c:String,p:OwnerSimParameters):String {
         when(c){
             "ATZ","ATWS","ATD"->{reset();return if(c=="ATD")"OK" else "ELM327 v1.5"}
             "ATI"->return "ELM327 v1.5"
@@ -91,11 +98,37 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
         // reads; do not infer multi-frame truncation or any active routine.
         if(c.matches(Regex("[0-9A-F]+"))&&c.length%2==1){
             val read=c.dropLast(1)
-            if(c.last()!='0'&&read in singleFrameReads)return process(read)
+            if(c.last()!='0'&&read in singleFrameReads)return diagnostic(read,p,c.last().digitToInt(16))
             return "?"
         }
         if(!c.matches(Regex("(?:[0-9A-F]{2})+")))return "?"
-        if(header !in setOf("7DF","7E0")||(filter.isNotEmpty()&&filter!="7E8"))return "NO DATA"
+        return diagnostic(c,p,null)
+    }
+    private fun diagnostic(c:String,p:OwnerSimParameters,maxReplies:Int?):String {
+        val replies=mutableListOf<String>()
+        if(header in setOf("7DF","7E0")&&filter in setOf("","7E8")){
+            val reply=engineRead(c,p)
+            if(reply!="NO DATA")replies+=reply
+        }
+        if(p.transmission&&header in setOf("7DF","7E1")&&filter in setOf("","7E9")){
+            val reply=transmissionRead(c,p)
+            if(reply!="NO DATA")replies+=reply
+        }
+        return (if(maxReplies==null)replies else replies.take(maxReplies)).joinToString("\r").ifEmpty{"NO DATA"}
+    }
+    private fun transmissionRead(c:String,p:OwnerSimParameters):String{
+        val responder="7E9"
+        return when(c){
+            "0100"->bitmap(1,0,listOf(1,13),responder)
+            "0101"->format(listOf(0x41,1,0,0,0,0),responder)
+            "010D"->format(listOf(0x41,13,p.speed),responder)
+            "03"->format(listOf(0x43,0),responder)
+            "07"->format(listOf(0x47,0),responder)
+            "0A"->format(listOf(0x4A,0),responder)
+            else->"NO DATA"
+        }
+    }
+    private fun engineRead(c:String,p:OwnerSimParameters):String{
         // All active tests, resets, writes, security and unknown services fail closed.
         // The research inventory is synthetic, never proof of a real ECU contract.
         return when(c){
@@ -103,19 +136,19 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
             "0100"->bitmap(1,0,listOf(1,4,5,11,12,13,15,16,17,28,32))
             "0120"->bitmap(1,32,listOf(64))
             "0140"->bitmap(1,64,listOf(66,81))
-            "0101"->format(listOf(0x41,1,0,if(diesel)8 else 0,0,0))
+            "0101"->format(listOf(0x41,1,if(p.engineDtc)0x81 else 0,if(diesel)8 else 0,0,0))
             "0104"->format(listOf(0x41,4,50))
-            "0105"->format(listOf(0x41,5,130))
+            "0105"->format(listOf(0x41,5,p.coolant+40))
             "010B"->format(listOf(0x41,11,35))
-            "010C"->format(listOf(0x41,12,12,128))
-            "010D"->format(listOf(0x41,13,0))
+            "010C"->format(listOf(0x41,12,(p.rpm*4) shr 8,(p.rpm*4) and 255))
+            "010D"->format(listOf(0x41,13,p.speed))
             "010F"->format(listOf(0x41,15,65))
             "0110"->format(listOf(0x41,16,1,244))
             "0111"->format(listOf(0x41,17,25))
             "011C"->format(listOf(0x41,28,6))
             "0142"->format(listOf(0x41,66,0x35,0xE8))
             "0151"->format(listOf(0x41,81,if(diesel)4 else 1))
-            "03"->format(listOf(0x43,0))
+            "03"->format(if(p.engineDtc)listOf(0x43,1,0x03,0x00) else listOf(0x43,0))
             "07"->format(listOf(0x47,0))
             "0A"->format(listOf(0x4A,0))
             "0600"->bitmap(6,0,emptyList())
@@ -136,7 +169,8 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
     enum class Status { STOPPED, STARTING, LISTENING, CONNECTED, ERROR, LIMIT }
     data class State(val status:Status=Status.STOPPED,val port:Int=35000,
         val diesel:Boolean=false,val rows:List<String> = emptyList(),
-        val recordCount:Int=0,val captureChars:Int=0,val captureId:String?=null){
+        val recordCount:Int=0,val captureChars:Int=0,val captureId:String?=null,
+        val parameters:OwnerSimParameters=OwnerSimParameters()){
         val active get()=status in setOf(Status.STARTING,Status.LISTENING,Status.CONNECTED)
     }
     private val lock=Any()
@@ -206,6 +240,14 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
             recordCount=current.recordCount+1,captureChars=journal.length)
         true
     }
+    fun updateParameters(p:OwnerSimParameters,allowed:()->Boolean):Boolean=synchronized(lock){
+        val s=mutable.value
+        if(!allowed()||!p.valid()||s.status !in setOf(Status.LISTENING,Status.CONNECTED))return@synchronized false
+        if(p==s.parameters)return@synchronized true
+        if(!capture(generation,allowed,"FIXTURE_CHANGE",p.evidence().toByteArray(Charsets.US_ASCII)))return@synchronized false
+        mutable.value=mutable.value.copy(parameters=p)
+        true
+    }
     private fun serve(token:Long,diesel:Boolean,allowed:()->Boolean){
         try {
             val listener=ServerSocket()
@@ -214,6 +256,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                 server=listener
                 listener.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"),requestedPort),1)
                 listener.soTimeout=500
+                if(!capture(token,allowed,"FIXTURE_INITIAL",mutable.value.parameters.evidence().toByteArray(Charsets.US_ASCII)))return
                 mutable.value=mutable.value.copy(status=Status.LISTENING,port=listener.localPort)
             }
             while(authorized(token,allowed)){
@@ -265,9 +308,15 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                 buffer.write(b);continue
             }
             val raw=buffer.toByteArray();buffer.reset()
-            if(!capture(token,allowed,"RX_COMMAND",raw+13.toByte()))return
-            val reply=fixture.exchange(raw.toString(Charsets.ISO_8859_1)).toByteArray(Charsets.US_ASCII)
-            if(!capture(token,allowed,"TX_INTENT",reply))return
+            // Atomic request/fixture/response evidence: a UI change cannot
+            // occur between the recorded request and its response intent.
+            val reply=synchronized(lock){
+                if(!capture(token,allowed,"RX_COMMAND",raw+13.toByte()))return
+                val response=fixture.exchange(raw.toString(Charsets.ISO_8859_1),mutable.value.parameters)
+                    .toByteArray(Charsets.US_ASCII)
+                if(!capture(token,allowed,"TX_INTENT",response))return
+                response
+            }
             // Never block the state lock on a socket write. Revocation closes
             // the socket synchronously and invalidates the generation.
             if(!authorized(token,allowed))return
@@ -280,7 +329,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         val s=mutable.value
         if(!allowed()||journal.isEmpty()||s.captureId==null||
             (expectedCaptureId!=null&&expectedCaptureId!=s.captureId))return@synchronized null
-        "SYNTHETIC_LOOPBACK_ONLY\tSCHEMA=2\tPROFILE="+(if(s.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
+        "SYNTHETIC_LOOPBACK_ONLY\tSCHEMA=3\tPROFILE="+(if(s.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
             "\tCAPTURE_ID="+s.captureId+"\tSTATUS="+s.status.name+"\tRECORDED_EVENTS="+s.recordCount+
             "\nSEQUENCE\tUTC\tELAPSED_US\tDIRECTION\tHEX\n"+journal.toString()
     }

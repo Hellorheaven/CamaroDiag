@@ -181,6 +181,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isCurrentAccountGeneration(generation)&&confirmFunctionalTestOwner(uid)
         }
     }
+    internal fun updateOwnerSimulatorParameters(parameters:OwnerSimParameters):Boolean{
+        val uid=authenticatedAccountUid ?: return false
+        val generation=accountSessionGeneration
+        return ownerObdSimulator.updateParameters(parameters){
+            isCurrentAccountGeneration(generation)&&confirmFunctionalTestOwner(uid)
+        }
+    }
     internal fun stopOwnerObdSimulator(){OwnerObdServiceGate.cancel(ownerObdSimulator,clear=false)}
     internal fun ownerObdSimulatorCapture():String? =
         ownerObdSimulator.exportText{currentAccess().permitsOwnerTests()&&

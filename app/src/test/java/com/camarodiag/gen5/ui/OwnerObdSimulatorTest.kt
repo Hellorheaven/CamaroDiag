@@ -26,6 +26,26 @@ class OwnerObdSimulatorTest {
         assertEquals("?\r>",e.exchange("A".repeat(513)))
     }
 
+    @Test fun liveValuesAndTwoFictionalResponders(){
+        val e=OwnerElmFixture(false)
+        e.exchange("ATE0");e.exchange("ATS0");e.exchange("ATH1")
+        val p=OwnerSimParameters(rpm=1200,coolant=100,speed=60,engineDtc=true,transmission=true)
+        assertEquals("7E804410C12C0\r>",e.exchange("010C",p))
+        assertEquals("7E80341058C\r>",e.exchange("0105",p))
+        assertEquals("7E803410D3C\r7E903410D3C\r>",e.exchange("010D",p))
+        assertEquals("7E803410D3C\r>",e.exchange("010D1",p))
+        assertEquals("7E80443010300\r7E9024300\r>",e.exchange("03",p))
+        assertEquals("7E806410181000000\r7E906410100000000\r>",e.exchange("0101",p))
+        assertEquals("OK\r>",e.exchange("ATCRA7E9",p))
+        assertEquals("7E903410D3C\r>",e.exchange("010D",p))
+        assertEquals("NO DATA\r>",e.exchange("010C",p))
+        assertEquals("NO DATA\r>",e.exchange("0803",p))
+        e.exchange("ATCRA",p);e.exchange("ATSH7E1",p)
+        assertEquals("7E903410D3C\r>",e.exchange("010D",p))
+        assertEquals("NO DATA\r>",e.exchange("010D",p.copy(transmission=false)))
+        assertEquals("?\r>",e.exchange("010D",p.copy(speed=256)))
+    }
+
     private fun await(condition:()->Boolean){
         val deadline=System.nanoTime()+3_000_000_000L
         while(!condition()&&System.nanoTime()<deadline)Thread.sleep(10)
@@ -65,6 +85,9 @@ class OwnerObdSimulatorTest {
             assertTrue(server.start(true,allowed::get))
             await{server.state.value.status==OwnerObdSimulator.Status.LISTENING}
             val id=requireNotNull(server.state.value.captureId)
+            assertFalse(server.updateParameters(OwnerSimParameters(rpm=-1),allowed::get))
+            assertFalse(server.updateParameters(OwnerSimParameters(rpm=1500)){false})
+            assertTrue(server.updateParameters(OwnerSimParameters(rpm=1500),allowed::get))
             Socket("127.0.0.1",server.state.value.port).use{client->
                 client.soTimeout=3000
                 val out=client.getOutputStream()
@@ -83,6 +106,8 @@ class OwnerObdSimulatorTest {
             assertNull(server.exportText("different",allowed::get))
             val saved=requireNotNull(server.exportText(id,allowed::get))
             assertTrue(saved.contains("RECORDED_EVENTS="+state.recordCount))
+            assertTrue(saved.contains("FIXTURE_INITIAL"))
+            assertTrue(saved.contains("FIXTURE_CHANGE"))
             assertEquals(state.recordCount,saved.lineSequence().count{it.matches(Regex("[0-9]+\\t.*"))})
             assertTrue(server.start(false,allowed::get))
             assertNotEquals(id,server.state.value.captureId)
