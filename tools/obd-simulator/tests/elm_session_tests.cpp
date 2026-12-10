@@ -107,7 +107,7 @@ int main(){
     for(unsigned protocol=6;protocol<=9;++protocol){
         names.exchange("ATSP"+std::to_string(protocol),two);
         const std::string engine=protocol%2?"18DAF110":"7E8",tcm=protocol%2?"18DAF111":"7E9";
-        check(names.exchange("0900",two)==engine+"06490055400000\r"+tcm+"06490000400000\r>");
+        check(names.exchange("0900",two)==engine+"064900554BC000\r"+tcm+"06490000400000\r>");
         const auto e=engine+"1017490A0145434D\r"+engine+"21312D53494D554C\r"+
             engine+"2241544544204543\r"+engine+"234D0000";
         const auto t=tcm+"1017490A0154434D\r"+tcm+"21312D53494D554C\r"+
@@ -118,7 +118,7 @@ int main(){
         check(names.exchange("090A1",two)=="?\r>");
     }
     names.exchange("ATSP3",two);names.exchange("ATH0",two);
-    check(names.exchange("0900",two)=="490001FFC00000\r>");
+    check(names.exchange("0900",two)=="490001FFDE0000\r>");
     check(names.exchange("090A",two)=="490A0145434D31\r490A022D53494D\r490A03554C4154\r490A0445442045\r490A05434D0000\r>");
 
 
@@ -130,13 +130,13 @@ int main(){
             check(counters.exchange("ATSP"+std::to_string(protocol),fixture)=="OK\r>");
             auto result=counters.exchange("09"+type,fixture);
             if(protocol<=5){
-                check(counters.exchange("0900",fixture)==(diesel?"490001FEE00000\r>":"490001FFC00000\r>"));
+                check(counters.exchange("0900",fixture)==(diesel?"490001FEFE0000\r>":"490001FFDE0000\r>"));
                 check(counters.exchange("0907",fixture)==(diesel?"490709\r>":"490708\r>"));
                 std::string expected="49"+type+"019C400078\r49"+type+"02000C0006\r49"+type+"0300010000";
                 for(int i=4;i<=(diesel?9:8);++i)expected+="\r49"+type+"0"+std::to_string(i)+"00000000";
                 check(result==expected+"\r>");
             }else{
-                check(counters.exchange("0900",fixture)==(diesel?"490054600000\r>":"490055400000\r>"));
+                check(counters.exchange("0900",fixture)==(diesel?"4900546BC000\r>":"4900554BC000\r>"));
                 check(result==(diesel?
                     "027\r0: 490B129C4000\r1: 78000C00060001\r2: 00000000000000\r3: 00000000000000\r4: 00000000000000\r5: 0000000000\r>":
                     "023\r0: 4908109C4000\r1: 78000C00060001\r2: 00000000000000\r3: 00000000000000\r4: 00000000000000\r5: 00\r>"));
@@ -227,6 +227,30 @@ int main(){
         fixed.exchange("ATZ",v);fixed.exchange("ATE0",v);
         check(fixed.exchange("STP35",v)=="?\r>");
         check(fixed.exchange("ATDPN",v)=="A7\r>");
+    }
+
+
+    {
+        ElmSession info;Vehicle v;
+        info.exchange("ATE0",v);info.exchange("ATS0",v);
+        for(unsigned protocol=1;protocol<=9;++protocol){
+            check(info.exchange("ATSP"+std::to_string(protocol),v)=="OK\r>");
+            if(protocol<=5){
+                check(info.exchange("090C",v)=="490C05\r>");
+                check(info.exchange("090D",v)=="490D0100000000\r490D0200000000\r490D0353494D2D\r490D044543552D\r490D0530303031\r>");
+                check(info.exchange("090E",v)=="490E05\r>");
+                check(info.exchange("090F",v)=="490F0100000000\r490F0200000000\r490F0353494D2D\r490F045245472D\r490F0530303031\r>");
+                for(auto command:{"0910","0911","0912"})check(info.exchange(command,v)=="NO DATA\r>");
+            }else{
+                check(info.exchange("090D",v)=="014\r0: 490D01000000\r1: 000053494D2D45\r2: 43552D30303031\r>");
+                check(info.exchange("090F",v)=="014\r0: 490F01000000\r1: 000053494D2D52\r2: 45472D30303031\r>");
+                check(info.exchange("0910",v)=="49100102\r>");
+                check(info.exchange("0911",v)=="00E\r0: 491101475452\r1: 5F3030312E3030\r2: 32\r>");
+                check(info.exchange("0912",v)=="4912010956\r>");
+                check(info.exchange("090C",v)=="NO DATA\r>");
+                check(info.exchange("090E",v)=="NO DATA\r>");
+            }
+        }
     }
 
 }
