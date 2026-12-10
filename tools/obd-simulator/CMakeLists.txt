@@ -26,6 +26,8 @@ if(SIMULATOR_GUI)
   add_executable(CamaroDiagSimulator src/main.cpp)
   target_link_libraries(CamaroDiagSimulator PRIVATE simulator_core
     Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Widgets)
+  add_executable(CamaroDiagVciProbe src/vci_probe.cpp)
+  target_link_libraries(CamaroDiagVciProbe PRIVATE Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network)
   if(BUILD_TESTING)
     add_executable(simulator_widget_tests tests/widget_transport_tests.cpp)
     target_link_libraries(simulator_widget_tests PRIVATE simulator_core
