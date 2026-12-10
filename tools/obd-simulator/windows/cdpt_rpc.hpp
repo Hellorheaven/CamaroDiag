@@ -9,7 +9,9 @@ namespace cd::virtual_pt {
 class Rpc {
 public:
     Rpc()=default;
-    ~Rpc(){close();}
+    // Explicit PassThruClose is required before unloading the DLL. Do not
+    // call WinSock cleanup from a global destructor under the loader lock.
+    ~Rpc()=default;
     Rpc(const Rpc&)=delete;
     Rpc& operator=(const Rpc&)=delete;
     bool open(std::string& error);
