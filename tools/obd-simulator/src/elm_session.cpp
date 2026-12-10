@@ -49,6 +49,11 @@ Bytes performance_record(bool diesel){
     Bytes b{0x49,static_cast<std::uint8_t>(diesel?11:8),static_cast<std::uint8_t>(body.size()/2)};
     b.insert(b.end(),body.begin(),body.end());return b;
 }
+Bytes identifier_bytes(bool regulation){
+    const std::string text=regulation?"SIM-REG-0001":"SIM-ECU-0001";
+    Bytes b(17-text.size(),0);
+    b.insert(b.end(),text.begin(),text.end());return b;
+}
 Bytes name_record(bool tcm){
     Bytes b{0x49,10,1};
     const std::string acronym=tcm?"TCM1":"ECM1";
@@ -292,11 +297,16 @@ std::string ElmSession::engine_read(const std::string& c,const Vehicle& v)const{
         if(c=="050101"&&!v.research_diesel)return format({0x45,1,1,0x5A});
         if(c=="050501"&&!v.research_diesel)return format({0x45,5,1,40,50,100});
         if(c=="0900")return format({0x49,0,1,static_cast<std::uint8_t>(v.research_diesel?0xFE:0xFF),
-            static_cast<std::uint8_t>(v.research_diesel?0xE0:0xC0),0,0});
+            static_cast<std::uint8_t>(v.research_diesel?0xFE:0xDE),0,0});
         if(c=="0907")return format({0x49,7,static_cast<std::uint8_t>(v.research_diesel?9:8)});
         if(c=="0908"||c=="090B"){
             if((c=="090B")!=v.research_diesel)return "NO DATA";
             return numbered(v.research_diesel?11:8,performance_bytes(v.research_diesel));
+        }
+        if(c=="090C"||c=="090E")return format({0x49,static_cast<std::uint8_t>(c=="090C"?12:14),5});
+        if(c=="090D"||c=="090F"){
+            Bytes body{0,0,0};const auto id=identifier_bytes(c=="090F");
+            body.insert(body.end(),id.begin(),id.end());return numbered(c=="090F"?15:13,body);
         }
         if(c=="0909")return format({0x49,9,5});
         if(c=="090A"){const auto pdu=name_record(false);return numbered(10,Bytes(pdu.begin()+3,pdu.end()));}
@@ -327,7 +337,7 @@ std::string ElmSession::engine_read(const std::string& c,const Vehicle& v)const{
     if(c=="0A")return format({0x4A,0});
     if(c=="0600")return format(bitmap(6,0,v.research_diesel?std::vector<unsigned>{}:std::vector<unsigned>{1}));
     if(c=="0601"&&!v.research_diesel)return format({0x46,1,1,0x24,0,100,0,0,0,200});
-    if(c=="0900")return format(bitmap(9,0,{2,4,6,10,v.research_diesel?11u:8u}));
+    if(c=="0900")return format(bitmap(9,0,{2,4,6,10,13,15,16,17,18,v.research_diesel?11u:8u}));
     if(c=="0902"){
         Bytes b{0x49,2,1};
         const std::string vin="1G1ZZZZZ0C0000001";
@@ -339,6 +349,16 @@ std::string ElmSession::engine_read(const std::string& c,const Vehicle& v)const{
     }
     if(c=="0906")return format({0x49,6,1,0,0,0,0});
     if(!legacy()&&c=="090A")return format(name_record(false));
+    if(!legacy()&&(c=="090D"||c=="090F")){
+        Bytes b{0x49,static_cast<std::uint8_t>(c=="090F"?15:13),1};
+        const auto id=identifier_bytes(c=="090F");b.insert(b.end(),id.begin(),id.end());return format(b);
+    }
+    if(!legacy()&&c=="0910")return format({0x49,0x10,1,2});
+    if(!legacy()&&c=="0911"){
+        Bytes b{0x49,0x11,1};const std::string text="GTR_001.002";
+        b.insert(b.end(),text.begin(),text.end());return format(b);
+    }
+    if(!legacy()&&c=="0912")return format({0x49,0x12,1,0x09,0x56});
     if(!legacy()&&(c=="0908"||c=="090B"))return (c=="090B")==v.research_diesel?format(performance_record(v.research_diesel)):"NO DATA";
     if(c.size()!=4||c.rfind("01",0)!=0)return "NO DATA";
     const auto pid=static_cast<unsigned>(std::stoul(c.substr(2),nullptr,16));
