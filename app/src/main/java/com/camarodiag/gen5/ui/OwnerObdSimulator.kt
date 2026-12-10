@@ -238,10 +238,12 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             "050001"->if(diesel)"NO DATA" else format(listOf(0x45,0,1,0x88,0,0,0))
             "050101"->if(diesel)"NO DATA" else format(listOf(0x45,1,1,0x5A))
             "050501"->if(diesel)"NO DATA" else format(listOf(0x45,5,1,40,50,100))
-            "0900"->format(listOf(0x49,0,1,0xFE or (if(diesel)0 else 1),if(diesel)0xE0 else 0xC0,0,0))
+            "0900"->format(listOf(0x49,0,1,0xFE or (if(diesel)0 else 1),if(diesel)0xFE else 0xDE,0,0))
             "0907"->format(listOf(0x49,7,performanceWords().size/2))
             "0908"->if(diesel)"NO DATA" else numbered(8,performanceBytes())
             "090B"->if(diesel)numbered(11,performanceBytes()) else "NO DATA"
+            "090C","090E"->format(listOf(0x49,c.takeLast(2).toInt(16),5))
+            "090D","090F"->numbered(c.takeLast(2).toInt(16),listOf(0,0,0)+identifierBytes(c=="090F"))
             "0909"->format(listOf(0x49,9,5))
             "090A"->numbered(10,nameRecord(false).drop(3))
             "0901"->format(listOf(0x49,1,5))
@@ -262,6 +264,8 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
     private fun performanceWords()=listOf(40000,120,12,6,1,0)+List(if(diesel)12 else 10){0}
     private fun performanceBytes()=performanceWords().flatMap{listOf(it shr 8,it and 255)}
     private fun performanceRecord()=listOf(0x49,if(diesel)11 else 8,performanceWords().size)+performanceBytes()
+    // Synthetic 17-byte, left-NUL-padded identifiers, never hardware serials.
+    private fun identifierBytes(regulation:Boolean)=(if(regulation)"SIM-REG-0001" else "SIM-ECU-0001").padStart(17,'\u0000').map{it.code}
     private fun nameRecord(tcm:Boolean):List<Int>{
         val acronym=if(tcm)"TCM1" else "ECM1"
         val description=if(tcm)"SIMULATED TCM" else "SIMULATED ECM"
@@ -320,11 +324,15 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             "0600"->bitmap(6,0,if(diesel)emptyList() else listOf(1))
             "0601"->if(diesel)"NO DATA" else format(listOf(0x46,1,1,0x24,0,100,0,0,0,200))
             "020200","020000","020500","020C00","020D00"->freezeRead(c,p)
-            "0900"->bitmap(9,0,listOf(2,4,6,10,if(diesel)11 else 8))
+            "0900"->bitmap(9,0,listOf(2,4,6,10,13,15,16,17,18,if(diesel)11 else 8))
             "0902"->format(listOf(0x49,2,1)+"1G1ZZZZZ0C0000001".map{it.code})
             "0904"->format(listOf(0x49,4,1)+"CDSIM00000000001".map{it.code})
             "0906"->format(listOf(0x49,6,1,0,0,0,0))
             "090A"->format(nameRecord(false))
+            "090D","090F"->format(listOf(0x49,c.takeLast(2).toInt(16),1)+identifierBytes(c=="090F"))
+            "0910"->format(listOf(0x49,0x10,1,2))
+            "0911"->format(listOf(0x49,0x11,1)+"GTR_001.002".map{it.code})
+            "0912"->format(listOf(0x49,0x12,1,0x09,0x56))
             "0908"->if(diesel)"NO DATA" else format(performanceRecord())
             "090B"->if(diesel)format(performanceRecord()) else "NO DATA"
             else->"NO DATA"
