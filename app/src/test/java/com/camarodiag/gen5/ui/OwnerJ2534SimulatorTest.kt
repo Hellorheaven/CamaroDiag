@@ -76,6 +76,22 @@ class OwnerJ2534SimulatorTest {
         assertEquals("OK",cmd("CLEAR"))
         assertEquals("ERR_BUFFER_EMPTY",cmd("READ"))
     }
+    @Test fun clearFiltersIsAtomicAndDoesNotDiscardPreviouslyQueuedRecords(){
+        val s=OwnerJ2534Simulator(false,OwnerSimBus.AUTO)
+        fun cmd(c:String)=s.exchange(c,fixture).removeSuffix("\r>")
+        for(c in listOf("OPEN","CONNECT 6 11 500000","FILTER 000007E8","FILTER 000007E9","WRITE 000007DF 010D"))
+            assertEquals("OK",cmd(c))
+        assertEquals("ERR_INVALID_COMMAND",cmd("CLEAR_FILTERS EXTRA"))
+        assertEquals("OK",cmd("CLEAR_FILTERS"))
+        assertEquals("ERR_NO_FLOW_CONTROL",cmd("WRITE 000007DF 010D"))
+        assertEquals("OK 000007E8 410D3C",cmd("READ"))
+        assertEquals("OK 000007E9 410D3C",cmd("READ"))
+        assertEquals("ERR_BUFFER_EMPTY",cmd("READ"))
+        assertEquals("OK",cmd("FILTER 000007E9"))
+        assertEquals("OK",cmd("WRITE 000007DF 010D"))
+        assertEquals("OK 000007E9 410D3C",cmd("READ"))
+        assertEquals("ERR_BUFFER_EMPTY",cmd("READ"))
+    }
     @Test fun selectedProfileWorksOverLocalSocketAndCapturesMode08Prefix(){
         val sim=OwnerObdSimulator(0)
         try{
