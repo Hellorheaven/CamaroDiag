@@ -27,7 +27,7 @@ internal object J1979Mode09DataEvidenceExport {
             val replay = J1979Mode09PortableReview.review(support.toString().toByteArray(Charsets.UTF_8))
             val types = replay.supportedInfoTypes.filter { it % 32 != 0 }
             val legacy = J1979Mode09CampaignPortableReview.IMPLEMENTED
-            val catalogue = J1979Mode09CampaignPortableReview.IMPLEMENTED_V2
+            val catalogue = J1979Mode09CampaignPortableReview.IMPLEMENTED_V4
             val v2 = types.any { it in catalogue && it !in legacy }
             val implemented = types.filter { it in catalogue }
             val unknown = types.filterNot { it in catalogue }
@@ -68,6 +68,7 @@ internal object J1979Mode09DataEvidenceExport {
             }
             val candidate = JSONObject(support.toString())
                 .put("schema", when {
+                    0x14 in types -> J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V4
                     refused.isNotEmpty() -> J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V3
                     v2 -> J1979Mode09CampaignPortableReview.SOURCE_SCHEMA_V2
                     else -> J1979Mode09CampaignPortableReview.SOURCE_SCHEMA
@@ -94,7 +95,7 @@ internal object J1979Mode09DataEvidenceExport {
         adapter: String,
         infoType: Int
     ): JSONObject? {
-        if (infoType !in J1979Mode09CampaignPortableReview.IMPLEMENTED_V2) return null
+        if (infoType !in J1979Mode09CampaignPortableReview.IMPLEMENTED_V4) return null
         val support = J1979Mode09CanEvidenceExport.encode(report, ecu, adapter)
             ?: return null
         val supportReplay = try {

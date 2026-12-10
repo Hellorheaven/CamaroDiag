@@ -217,7 +217,7 @@ int read_elm(const Options& o,cd::evidenceio::ReservedOutput& output,
             [](const auto& row){return !row.values.empty();});
         refused_info_types=capture.observations.size()-observed_info_types;
         unimplemented_info_types=std::count_if(capture.availability.supported.begin(),capture.availability.supported.end(),
-            [](auto type){return type%32!=0&&!implemented_campaign_type(type);});
+            [](auto type){return type%32!=0&&!implemented_read_type(type);});
     }else if(o.readData){
         const auto capture=discover_and_read_data(exchange,active,now_ms,o.budget,o.infoType);
         report=elm_data_report(capture,o.tx,o.rx,o.profile);
@@ -372,7 +372,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             const auto observed=std::count_if(data.observations.begin(),data.observations.end(),
                 [](const auto& row){return !row.values.empty();});
             const auto unknown=std::count_if(data.availability.supported.begin(),data.availability.supported.end(),
-                [](auto type){return type%32!=0&&!implemented_campaign_type(type);});
+                [](auto type){return type%32!=0&&!implemented_read_type(type);});
             std::cout<<"Implemented Mode 09 InfoTypes observed: "<<observed
                 <<"; refused: "<<data.observations.size()-observed
                 <<"; advertised without implemented decoder: "<<unknown<<".\n";
