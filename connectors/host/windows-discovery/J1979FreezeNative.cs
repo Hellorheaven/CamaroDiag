@@ -234,7 +234,7 @@ internal static class J1979FreezeNative
             var saved=observations[index++];
             Check(request.AsSpan().SequenceEqual(saved.Request),"CF/1 prefix recipe mismatch");
             return saved.Read;
-        },()=>observations.Sum(item=>item.Read.DurationMs));
+        },()=>observations.Sum(item=>item.Read.DurationMs),historicalWidths:true);
         Check(index==observations.Count&&replay.Steps.Length>=observations.Count,
             "Unexpected CF/1 observations after deterministic recipe stop");
         // The recipe may have completed a frame before CF/1 was interrupted.
@@ -328,7 +328,7 @@ internal static class J1979FreezeNative
                     if(!request.AsSpan().SequenceEqual(saved.Request))
                         throw new InvalidDataException("Unexpected CF/1 request order");
                     return saved.Read;
-                },()=>final.DurationMs);
+                },()=>final.DurationMs,historicalWidths:true);
                 // CF/1 v1 flags indicate that the frame loop and final VIN exchange
                 // finished, not that every frame was acquired successfully. Match the
                 // original wire contract while preserving the stricter application result.
