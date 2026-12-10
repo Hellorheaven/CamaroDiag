@@ -28,7 +28,9 @@ class Simulator final:public QWidget{
     QTcpServer server_;
     QTcpSocket* client_=nullptr;
     std::unique_ptr<cd::sim::ElmSession> session_;
-    QByteArray pending_;
+    QByteArray pending_,queued_,scheduledReply_;
+    QTimer replyTimer_;
+    static constexpr int maxQueuedBytes=8192;
     QFile file_;
     QLabel* status_;
     QPlainTextEdit* log_;
@@ -37,6 +39,8 @@ class Simulator final:public QWidget{
     QComboBox* bus_;
     QComboBox* interface_;
     QComboBox* fault_;
+    QComboBox* linkFault_;
+    QSpinBox* delay_;
     QHostAddress boundAddress_;
     int boundPrefix_=0;
     QSpinBox *rpm_,*temp_,*speed_;
@@ -99,14 +103,24 @@ class Simulator final:public QWidget{
     cd::sim::Vehicle vehicle()const{
         return {profile_->currentIndex()==1,rpm_->value(),temp_->value(),speed_->value(),dtc_->isChecked(),tcm_->isChecked(),static_cast<cd::sim::Fault>(fault_->currentIndex())};
     }
+    const char* linkFaultName()const{
+        switch(linkFault_->currentIndex()){
+            case 1:return "SILENT";
+            case 2:return "DISCONNECT";
+            default:return "NONE";
+        }
+    }
     void fixtureEvent(const QString& kind){
         const auto v=vehicle();
-        event(kind,QString("RPM=%1;COOLANT_C=%2;SPEED_KMH=%3;ENGINE_DTC=%4;TCM=%5;FAULT=%6")
-            .arg(v.rpm).arg(v.coolant_c).arg(v.speed_kmh).arg(v.engine_dtc?"true":"false").arg(v.transmission?"true":"false").arg(cd::sim::fault_name(v.fault)).toLatin1());
+        event(kind,QString("RPM=%1;COOLANT_C=%2;SPEED_KMH=%3;ENGINE_DTC=%4;TCM=%5;FAULT=%6;DELAY_MS=%7;LINK_FAULT=%8")
+            .arg(v.rpm).arg(v.coolant_c).arg(v.speed_kmh).arg(v.engine_dtc?"true":"false").arg(v.transmission?"true":"false").arg(cd::sim::fault_name(v.fault)).arg(delay_->value()).arg(linkFaultName()).toLatin1());
+    }
+    void clearClientWork(){
+        replyTimer_.stop();scheduledReply_.clear();queued_.clear();pending_.clear();session_.reset();
     }
     void closeClient(){
         if(client_){auto* s=client_;client_=nullptr;s->disconnect(this);s->abort();s->deleteLater();}
-        session_.reset();pending_.clear();
+        clearClientWork();
     }
     void stop(){
         server_.close();closeClient();file_.close();start_->setEnabled(true);stop_->setEnabled(false);
@@ -129,52 +143,86 @@ class Simulator final:public QWidget{
         fixtureEvent("FIXTURE_INITIAL");
         if(server_.isListening())event("EVENT","LISTENING_SIMULATION_ONLY");
     }
+    bool writeReply(QTcpSocket* s,const QByteArray& reply){
+        if(client_!=s)return false;
+        if(!admits(s->peerAddress())){event("EVENT","LINK_LOST");stop();return false;}
+        if(s->bytesToWrite()>65536){event("EVENT","SOCKET_BACKPRESSURE_LIMIT");closeClient();return false;}
+        if(s->write(reply)!=reply.size()){
+            event("EVENT","SOCKET_WRITE_FAILED");closeClient();return false;
+        }
+        event("EVENT","SOCKET_WRITE_QUEUED");
+        return client_==s;
+    }
+    void pump(QTcpSocket* s){
+        if(client_!=s||replyTimer_.isActive())return;
+        while(client_==s&&!queued_.isEmpty()){
+            const auto cr=queued_.indexOf('\r');
+            const auto chunk=cr<0?queued_:queued_.left(cr+1);
+            queued_.remove(0,chunk.size());
+            bool complete=false;
+            for(char ch:chunk){
+                if(ch=='\n'&&pending_.isEmpty())continue;
+                if(ch=='\r'){complete=true;break;}
+                if(pending_.size()>=512){
+                    event("EVENT","RX_OVERSIZE_PREFIX_LIMIT");closeClient();return;
+                }
+                pending_+=ch;
+            }
+            if(!complete)continue;
+            const auto raw=pending_;
+            pending_.clear();
+            event("RX_COMMAND",raw+'\r');
+            if(client_!=s)return;
+            if(linkFault_->currentIndex()==1){
+                event("RX_DROPPED",QByteArray());continue;
+            }
+            if(linkFault_->currentIndex()==2){
+                event("CLIENT_DISCONNECT_INJECTED",QByteArray());
+                if(client_==s){event("EVENT","DISCONNECTED");closeClient();}
+                return;
+            }
+            const auto reply=QByteArray::fromStdString(session_->exchange(raw.toStdString(),vehicle()));
+            const int delay=delay_->value();
+            event("TX_QUEUED_INTENT",reply);
+            if(client_!=s)return;
+            if(delay>0){
+                event("TX_DELAY_MS",QByteArray::number(delay));
+                if(client_!=s)return;
+                scheduledReply_=reply;
+                replyTimer_.start(delay);
+                return;
+            }
+            if(!writeReply(s,reply))return;
+        }
+    }
+    void readAvailable(QTcpSocket* s){
+        if(client_!=s)return;
+        if(!admits(s->peerAddress())){stop();status_->setText(tr2("Liaison perdue","Link lost"));return;}
+        const auto data=s->readAll();
+        if(data.isEmpty())return;
+        event("RX_TCP",data);
+        if(client_!=s)return;
+        if(data.size()>maxQueuedBytes-queued_.size()){
+            event("EVENT","RX_QUEUE_LIMIT");closeClient();return;
+        }
+        queued_+=data;
+        pump(s);
+    }
     void accept(){
         while(server_.hasPendingConnections()){
             auto* s=server_.nextPendingConnection();
             if(client_||!admits(s->peerAddress())){s->abort();s->deleteLater();continue;}
+            clearClientWork();
             client_=s;session_=std::make_unique<cd::sim::ElmSession>(static_cast<unsigned>(bus_->currentIndex()),interface_->currentIndex()==1);
-            pending_.clear();
-            s->setReadBufferSize(8192);
+            s->setReadBufferSize(maxQueuedBytes);
             connect(s,&QTcpSocket::disconnected,this,[this,s]{
-                if(client_==s){client_=nullptr;session_.reset();pending_.clear();event("EVENT","DISCONNECTED");}
+                if(client_==s){client_=nullptr;clearClientWork();event("EVENT","DISCONNECTED");}
                 s->deleteLater();
             });
             event("EVENT","CONNECTED");
             if(client_!=s)return;
-            const auto readAvailable=[this,s]{
-                if(client_!=s)return;
-                if(!admits(s->peerAddress())){stop();status_->setText(tr2("Liaison perdue","Link lost"));return;}
-                const auto data=s->readAll();
-                event("RX_TCP",data);
-                if(client_!=s)return;
-                for(char ch:data){
-                    if(ch=='\n'&&pending_.isEmpty())continue;
-                    if(ch=='\r'){
-                        const auto reply=QByteArray::fromStdString(session_->exchange(pending_.toStdString(),vehicle()));
-                        pending_.clear();
-                        if(s->bytesToWrite()>65536){event("EVENT","SOCKET_BACKPRESSURE_LIMIT");closeClient();return;}
-                        event("TX_QUEUED_INTENT",reply);
-                        if(client_!=s)return;
-                        if(s->write(reply)!=reply.size()){
-                            event("EVENT","SOCKET_WRITE_FAILED");
-                            closeClient();return;
-                        }
-                        event("EVENT","SOCKET_WRITE_QUEUED");
-                        if(client_!=s)return;
-                    }else{
-                        if(pending_.size()>=512){
-                            // RX_TCP already preserves the original bytes.
-                            event("EVENT","RX_OVERSIZE_PREFIX_LIMIT");
-                            closeClient();return;
-                        }
-                        pending_+=ch;
-                    }
-                }
-            };
-            connect(s,&QTcpSocket::readyRead,this,readAvailable);
-            // Data may already have arrived before readyRead is connected.
-            if(s->bytesAvailable()>0)readAvailable();
+            connect(s,&QTcpSocket::readyRead,this,[this,s]{readAvailable(s);});
+            if(s->bytesAvailable()>0)readAvailable(s);
         }
     }
 public:
@@ -222,7 +270,24 @@ public:
         connect(fault_,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int){
             if(server_.isListening())fixtureEvent("FIXTURE_CHANGE");
         });
-        for(auto* spin:{rpm_,temp_,speed_})connect(spin,qOverload<int>(&QSpinBox::valueChanged),this,[this](int){if(server_.isListening())fixtureEvent("FIXTURE_CHANGE");});
+        delay_=new QSpinBox;delay_->setRange(0,10000);delay_->setSingleStep(100);delay_->setSuffix(" ms");
+        form->addRow(tr2("Délai de réponse","Reply delay"),delay_);
+        linkFault_=new QComboBox;
+        linkFault_->addItems({tr2("Liaison normale","Normal transport"),
+            tr2("Silence — aucun octet","Silence — no bytes"),tr2("Déconnexion à la requête","Disconnect on request")});
+        form->addRow(tr2("Interruption fictive","Synthetic interruption"),linkFault_);
+        connect(linkFault_,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int){
+            if(server_.isListening())fixtureEvent("FIXTURE_CHANGE");
+        });
+        replyTimer_.setSingleShot(true);
+        replyTimer_.setTimerType(Qt::PreciseTimer);
+        connect(&replyTimer_,&QTimer::timeout,this,[this]{
+            auto* s=client_;
+            if(!s)return;
+            const auto reply=scheduledReply_;scheduledReply_.clear();
+            if(writeReply(s,reply))pump(s);
+        });
+        for(auto* spin:{rpm_,temp_,speed_,delay_})connect(spin,qOverload<int>(&QSpinBox::valueChanged),this,[this](int){if(server_.isListening())fixtureEvent("FIXTURE_CHANGE");});
         for(auto* check:{dtc_,tcm_})connect(check,&QCheckBox::toggled,this,[this](bool){if(server_.isListening())fixtureEvent("FIXTURE_CHANGE");});
         layout->addLayout(form);
         auto* buttons=new QHBoxLayout;
