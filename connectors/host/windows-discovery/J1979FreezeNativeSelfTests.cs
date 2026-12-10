@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace CamaroDiagConnectors.Windows;
 
@@ -84,14 +85,22 @@ internal static class J1979FreezeNativeSelfTests
             new byte[]{(byte)'C',(byte)'U',2,3}.Concat(HMACSHA256.HashData(key,transcript))),"CU/2 proof");
         byte[] capture=Capture(profile);
         var report=J1979FreezeNative.Decode(new MemoryStream(capture),profile);
-        Require(report.CaptureIntegrityVerified&&report.Summary?.AllFramesStable==true,"complete replay");
+        Require(report.CaptureIntegrityVerified&&report.ExecutionCompleted&&report.Summary?.AllFramesStable==true,"complete replay");
+        using(var json=JsonDocument.Parse(J1979FreezeNative.EncodeReport(report)))
+            Require(json.RootElement.GetProperty("execution_completed").GetBoolean(),"completed report flag");
         Require(!report.PhysicalVehicleVerified&&!report.EvidenceAuthenticated&&!report.PermitsProgramming,"no provenance");
         var changed=J1979FreezeNative.Decode(new MemoryStream(Capture(profile,changedFrame:true)),profile);
         Require(changed.CaptureIntegrityVerified&&changed.Summary?.Completed==true&&
             changed.Summary.AllFramesStable==false&&changed.Result is {Completed:false,
                 IdentityRechecked:false,AllFramesStable:false,StopReason:"FREEZE_FRAME_INCOMPLETE"}&&
-            changed.Result.Frames.Single().Status=="CHANGED",
+            !changed.ExecutionCompleted&&changed.Result.Frames.Single().Status=="CHANGED",
             "legacy CF/1 terminal retains evidence but cannot qualify changed frame");
+        using(var json=JsonDocument.Parse(J1979FreezeNative.EncodeReport(changed)))
+            Require(!json.RootElement.GetProperty("execution_completed").GetBoolean()&&
+                json.RootElement.GetProperty("summary").GetProperty("completed").GetBoolean(),
+                "application completion differs from wire completion");
+        Require(!(report with {Cancelled=true}).ExecutionCompleted&&
+            !(report with {Error="local close failed"}).ExecutionCompleted,"host failure prevents completion");
         Require(!J1979FreezeNative.Decode(new MemoryStream(Capture(profile,changedFrame:true,
             forgedStable:true)),profile).CaptureIntegrityVerified,"forged stable flag rejected");
         foreach(byte[] bad in new[]{capture[..^1],capture.Concat(new byte[]{0}).ToArray(),
