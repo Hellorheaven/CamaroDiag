@@ -8,10 +8,12 @@
 #include <utility>
 #include <charconv>
 
-static constexpr std::array<const char *,9> spark={
+static constexpr std::array<const char *,13> spark={
     "catalyst-bank-1","catalyst-bank-2","oxygen-sensor-bank-1",
     "oxygen-sensor-bank-2","egr-vvt","secondary-air","evap",
-    "secondary-oxygen-bank-1","secondary-oxygen-bank-2"
+    "secondary-oxygen-bank-1","secondary-oxygen-bank-2",
+    "afr-imbalance-bank-1","afr-imbalance-bank-2",
+    "particulate-filter-bank-1","particulate-filter-bank-2"
 };
 static constexpr std::array<const char *,8> diesel={
     "nmhc-catalyst","nox-scr","nox-adsorber","particulate-filter",

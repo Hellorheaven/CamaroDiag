@@ -44,6 +44,10 @@ internal fun J1979ExtendedVehicleInfoContent(record: ObdJ1979ExtendedVehicleInfo
                 "egr-vvt" -> R.string.j1979_info_egr
                 "secondary-air" -> R.string.j1979_info_air
                 "evap" -> R.string.j1979_info_evap
+                "afr-imbalance-bank-1" -> R.string.j1979_info_afr1
+                "afr-imbalance-bank-2" -> R.string.j1979_info_afr2
+                "particulate-filter-bank-1" -> R.string.j1979_info_gpf1
+                "particulate-filter-bank-2" -> R.string.j1979_info_gpf2
                 "nmhc-catalyst" -> R.string.j1979_info_nmhc
                 "nox-scr" -> R.string.j1979_info_scr
                 "nox-adsorber" -> R.string.j1979_info_adsorber

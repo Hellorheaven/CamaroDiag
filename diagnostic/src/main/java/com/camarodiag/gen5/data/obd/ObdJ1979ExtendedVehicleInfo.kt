@@ -15,7 +15,7 @@ object ObdJ1979ExtendedVehicleInfo {
         val counterCount: Int? = null,
         val monitors: List<Monitor> = emptyList()
     )
-    private val spark = listOf("catalyst-bank-1", "catalyst-bank-2", "oxygen-sensor-bank-1", "oxygen-sensor-bank-2", "egr-vvt", "secondary-air", "evap", "secondary-oxygen-bank-1", "secondary-oxygen-bank-2")
+    private val spark = listOf("catalyst-bank-1", "catalyst-bank-2", "oxygen-sensor-bank-1", "oxygen-sensor-bank-2", "egr-vvt", "secondary-air", "evap", "secondary-oxygen-bank-1", "secondary-oxygen-bank-2", "afr-imbalance-bank-1", "afr-imbalance-bank-2", "particulate-filter-bank-1", "particulate-filter-bank-2")
     private val diesel = listOf("nmhc-catalyst", "nox-scr", "nox-adsorber", "particulate-filter", "exhaust-gas-sensor", "egr-vvt", "boost-pressure", "fuel-system")
     val extendedTypes = setOf(8, 11, 13, 15)
     // Additional CAN information records. Legacy replay retains its existing schema.
@@ -23,7 +23,7 @@ object ObdJ1979ExtendedVehicleInfo {
     val legacyCountTypes = setOf(1, 3, 5, 7, 9, 12, 14)
     fun countType(type: Int): Int = if (type == 11) 7 else type-1
     private fun words(type: Int, bytes: List<Int>): Result? {
-        if (type == 8 && bytes.size !in setOf(32,40) ||
+        if (type == 8 && bytes.size !in setOf(32,40,56) ||
             type == 11 && bytes.size !in setOf(32,36) ||
             type !in setOf(8,11)) return null
         val values = bytes.chunked(2).map { it[0]*256+it[1] }

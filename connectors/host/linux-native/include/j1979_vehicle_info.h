@@ -10,7 +10,7 @@ extern "C" {
 /* Strict CAN Mode 09 InfoTypes 08/0B/0D/0F/10/11/12.
  * Does not infer vehicle or ECU provenance.
  */
-enum {J1979_INFO_MAX_MONITORS=9};
+enum {J1979_INFO_MAX_MONITORS=13};
 typedef struct {
     const char *name;
     uint16_t numerator,denominator;
@@ -48,7 +48,7 @@ inline bool extended_vehicle_info_shape(unsigned kind,
     if(r.size()<3||r[0]!=0x49||r[1]!=kind)return false;
     const unsigned count=r[2];
     switch(kind){
-    case 8:return (count==16||count==20)&&r.size()==3u+2u*count;
+    case 8:return (count==16||count==20||count==28)&&r.size()==3u+2u*count;
     case 0x0b:return (count==16||count==18)&&r.size()==3u+2u*count;
     case 0x10:return count==1&&r.size()==4;
     case 0x12:case 0x14:return count==1&&r.size()==5;

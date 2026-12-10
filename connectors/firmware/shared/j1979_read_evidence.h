@@ -157,7 +157,7 @@ class J1979ReadEvidence {
     if(len<3)return false;
     const size_t count=reply[2];
     if(type==8||type==11){
-      if(type==8&&count!=16&&count!=20)return false;
+      if(type==8&&count!=16&&count!=20&&count!=28)return false;
       if(type==11&&count!=16&&count!=18)return false;
       return len==3+count*2;
     }

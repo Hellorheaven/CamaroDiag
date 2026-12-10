@@ -15,7 +15,7 @@ internal static class ObdJ1979ExtendedVehicleInfo
     internal sealed record Record(int InfoType,IReadOnlyList<string> Values,
         int? GeneralDenominator=null,int? IgnitionCycles=null,int? CounterCount=null,
         IReadOnlyList<Monitor>? Monitors=null);
-    private static readonly string[] Spark = ["catalyst-bank-1", "catalyst-bank-2", "oxygen-sensor-bank-1", "oxygen-sensor-bank-2", "egr-vvt", "secondary-air", "evap", "secondary-oxygen-bank-1", "secondary-oxygen-bank-2"];
+    private static readonly string[] Spark = ["catalyst-bank-1", "catalyst-bank-2", "oxygen-sensor-bank-1", "oxygen-sensor-bank-2", "egr-vvt", "secondary-air", "evap", "secondary-oxygen-bank-1", "secondary-oxygen-bank-2", "afr-imbalance-bank-1", "afr-imbalance-bank-2", "particulate-filter-bank-1", "particulate-filter-bank-2"];
     private static readonly string[] Diesel = ["nmhc-catalyst", "nox-scr", "nox-adsorber", "particulate-filter", "exhaust-gas-sensor", "egr-vvt", "boost-pressure", "fuel-system"];
     internal static bool IsExtended(int type)=>type is 8 or 11 or 13 or 15;
     internal static bool IsCanExtended(int type)=>IsExtended(type)||type is 0x10 or 0x11 or 0x12 or 0x14;
@@ -24,7 +24,7 @@ internal static class ObdJ1979ExtendedVehicleInfo
 
     private static Record Counters(int type,ReadOnlySpan<byte> bytes)
     {
-        if(type==8 && bytes.Length is not (32 or 40) ||
+        if(type==8 && bytes.Length is not (32 or 40 or 56) ||
             type==11 && bytes.Length is not (32 or 36) || type is not (8 or 11))
             throw new InvalidDataException("Incorrect IPT counter count for InfoType.");
         var counters=new int[bytes.Length/2];
