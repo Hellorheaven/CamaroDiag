@@ -51,4 +51,38 @@ class OwnerVciSimulatorTest {
         assertNull(OwnerVciSimulator.observedPdu("FRAME t7DF302080"))
         assertNull(OwnerVciSimulator.observedPdu("STATUS"))
     }
+
+    @Test fun selectedVciServiceHasIndependentSessionAndCapture(){
+        val sim=OwnerObdSimulator(0)
+        try{
+            assertFalse(sim.prepare(false,{true},interfaceProfile=OwnerSimInterface.VCI,bus=OwnerSimBus.KLINE_ISO9141))
+            assertTrue(sim.prepare(false,{true},interfaceProfile=OwnerSimInterface.VCI,bus=OwnerSimBus.CAN11_500))
+            assertTrue(sim.startPrepared(false){true})
+            val deadline=System.nanoTime()+3_000_000_000L
+            while(sim.state.value.status!=OwnerObdSimulator.Status.LISTENING&&System.nanoTime()<deadline)Thread.sleep(10)
+            assertEquals(OwnerObdSimulator.Status.LISTENING,sim.state.value.status)
+            java.net.Socket("127.0.0.1",sim.state.value.port).use{socket->
+                socket.soTimeout=2000
+                fun cmd(c:String):String{
+                    socket.getOutputStream().write((c+"\r").toByteArray())
+                    val result=StringBuilder()
+                    while(!result.endsWith(">")){
+                        val b=socket.getInputStream().read();assertTrue(b>=0);result.append(b.toChar())
+                    }
+                    return result.toString()
+                }
+                assertEquals("ERR_HELLO_REQUIRED\r>",cmd("OPEN 11 500000"))
+                assertEquals("OK CDVCI/1 SYNTHETIC CAN\r>",cmd("HELLO"))
+                assertEquals("OK\r>",cmd("OPEN 11 500000"))
+                assertEquals("OK FRAME 1 1 t7E8504410C0C80\r>",cmd("FRAME t7DF302010C"))
+                assertEquals("ERR_FRAME_REFUSED\r>",cmd("FRAME t7DF3020802"))
+                assertEquals("ERR_FRAME_REFUSED\r>",cmd("FRAME t7DF3020803"))
+            }
+            sim.stop()
+            val capture=requireNotNull(sim.exportText{true})
+            assertTrue(capture.contains("INTERFACE=VCI"))
+            assertTrue(capture.contains("TID02_PREFIX=1;TID03_PREFIX=1"))
+        }finally{sim.stop(clear=true)}
+    }
+
 }
