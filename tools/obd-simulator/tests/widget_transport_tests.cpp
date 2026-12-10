@@ -5,6 +5,7 @@
 #include <QEventLoop>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QProcess>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -46,7 +47,7 @@ struct SimulatorTest{
     static QByteArray saved(const QString& path){
         QFile file(path);require(file.open(QIODevice::ReadOnly),"read capture");return file.readAll();
     }
-    static void run(){
+    static void run(const QString& probe){
         QTemporaryDir dir;require(dir.isValid(),"temporary capture");
         Simulator gui(false,0);
         const auto first=dir.filePath("first.jsonl");
@@ -135,6 +136,23 @@ struct SimulatorTest{
         require(readPrompts(sixth,5)=="OK CDVCI/1 SYNTHETIC CAN\r>OK\r>OK FRAME 1 1 t7E8504410C1F40\r>ERR_FRAME_REFUSED\r>OK OPEN SEQUENCE=2\r>","VCI dispatch");
         gui.stop();
         require(saved(vci).contains("\"interface\":\"VCI\""),"VCI capture identity");
+        require(until([&]{return sixth.state()==QAbstractSocket::UnconnectedState;}),"VCI session closed");
+        for(int bits:{11,29}){
+            gui.bus_->setCurrentIndex(bits==11?6:7);
+            open(gui,dir.filePath(QString("probe-%1.jsonl").arg(bits)));
+            QProcess client;
+            client.start(probe,{"--host","127.0.0.1","--port",QString::number(gui.server_.serverPort()),
+                "--bits",QString::number(bits),"--rate","500000","--isolated"});
+            require(client.waitForStarted(3000),"native VCI probe process start");
+            if(!until([&]{return client.state()==QProcess::NotRunning;},12000)){
+                client.kill();client.waitForFinished(1000);
+                throw std::runtime_error("native VCI probe timed out");
+            }
+            if(client.exitStatus()!=QProcess::NormalExit||client.exitCode()!=0)
+                throw std::runtime_error("native VCI probe failed: "+client.readAllStandardError().toStdString());
+            require(client.readAllStandardOutput().contains("PASS SYNTHETIC ONLY"),"native probe result");
+            gui.stop();
+        }
 
 
 
@@ -143,6 +161,6 @@ struct SimulatorTest{
 
 int main(int argc,char** argv){
     QApplication app(argc,argv);
-    try{SimulatorTest::run();return 0;}
+    try{require(argc==2,"native probe path required");SimulatorTest::run(QString::fromLocal8Bit(argv[1]));return 0;}
     catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }
