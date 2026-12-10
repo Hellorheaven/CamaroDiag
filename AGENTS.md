@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire du 10/12/2026 — arrêt des extensions de simulateur avant FlexFuel
+
+- Ordre impératif : clôture J1979 classique et release v2.1.1 (TID 02/03 non bloquants), puis FlexFuel #52 et release v2.1.2, puis reprise et finition du simulateur OBD, avant retour au reste du train #108. Ne pas développer d'autre interface de simulateur, de driver, de paquetage ou d'évolution secondaire avant ces deux releases.
+- Avant v2.1.1, conserver et stabiliser uniquement le minimum déjà développé permettant au propriétaire d'observer les requêtes Mode 08 sur banc isolé après la release (service propriétaire temporaire, ELM327 Wi-Fi/Bluetooth, profil diesel, journal exportable, refus explicites ; accès CDPT déjà présent à préserver sans extension). Les autres développements déjà écrits sont conservés sans prétention de qualification. Les défauts de compilation ou de sécurité du code présent sont corrigés ; aucune extension de couverture du simulateur ne devient un critère bloquant J1979.
+- #124 reste ouvert, recherche documentaire non bloquante ; les TID 02/03 non qualifiés restent indisponibles sur véhicule. Aucune commande réelle non qualifiée, aucune neutralisation antipollution. Pas de deuxième PR, pas de test par commit, une campagne groupée à la clôture de chaque protocole, puis fusion et publication autorisées sur preuve exacte selon les règles existantes.
+- Cette décision prévaut sur toutes les anciennes séquences concernant le simulateur et GMLAN. Elle ne supprime aucun critère de sûreté ni de validation J1979/FlexFuel.
+
 ## Décision propriétaire du 10/12/2026 — TID 02/03 hors chemin critique
 
 - La qualification des TID 02 et 03 du Mode 08 ne bloque plus la clôture logicielle J1979 v2.1.1 ni les releases suivantes. Continuer tous les autres écarts J1979 et la campagne groupée exacte ; publier avec une limitation explicite si les TID restent non qualifiés. Ne pas déclarer leur implémentation complète ni supprimer leurs travaux existants.
