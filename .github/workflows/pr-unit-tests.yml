@@ -33,6 +33,7 @@ on:
       - 'connectors/**'
       - '.github/workflows/connectors-ci.yml'
       - 'tools/admin/**'
+      - 'tools/obd-simulator/**'
       - 'functions/**'
       - 'firebase.json'
       - 'firestore.rules'
@@ -339,6 +340,20 @@ jobs:
           & '.\pc-bridge\CamaroDiag.J2534Bridge\bin\Debug\net8.0-windows\CamaroDiag.J2534Bridge.exe' --self-test
           if ($LASTEXITCODE -ne 0) { throw 'J2534 bridge self-tests failed' }
 
+      - name: Validate virtual PassThru native ABI on x86 and x64 (isolated)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($architecture in @('Win32','x64')) {
+            $build = "build/simulator-$architecture"
+            cmake -S tools/obd-simulator -B $build -A $architecture -DSIMULATOR_GUI=OFF -DSIMULATOR_VIRTUAL_PASSTHRU=ON -DBUILD_TESTING=ON
+            if ($LASTEXITCODE -ne 0) { throw "Virtual simulator configure failed: $architecture" }
+            cmake --build $build --config Debug --parallel 2
+            if ($LASTEXITCODE -ne 0) { throw "Virtual simulator build failed: $architecture" }
+            ctest --test-dir $build -C Debug --output-on-failure --timeout 90
+            if ($LASTEXITCODE -ne 0) { throw "Virtual simulator tests failed: $architecture" }
+          }
+
       - name: Ensure Inno Setup is available
         shell: pwsh
         run: |
@@ -471,7 +486,7 @@ jobs:
   j1979-cross-host-replay:
     needs: windows-debug
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -487,6 +502,14 @@ jobs:
           set -euo pipefail
           make -C connectors/host/linux-native -j2 test-j1979-historical-can-network CXXFLAGS="-O0 -g0"
           connectors/host/linux-native/test-j1979-historical-can-network --verify-windows-fixtures j1979-windows-fixtures
+
+      - name: Validate synthetic Qt simulator and CDPT client
+        run: |
+          set -euo pipefail
+          cmake -S tools/obd-simulator -B build/simulator-linux -DCMAKE_BUILD_TYPE=Debug -DSIMULATOR_GUI=ON -DBUILD_TESTING=ON
+          cmake --build build/simulator-linux --parallel 2
+          ctest --test-dir build/simulator-linux --output-on-failure --timeout 90
+          python3 -m unittest discover -s tools/obd-simulator/tests -p test_cdpt_client.py
 
   review-gate:
     name: Review only after successful full Debug checkpoint at exact SHA
