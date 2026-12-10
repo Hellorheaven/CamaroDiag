@@ -145,4 +145,32 @@ int main(){
         }
     }
 
+
+    ElmSession filtering;
+    Vehicle pairs;pairs.transmission=true;pairs.speed_kmh=60;
+    filtering.exchange("ATE0",pairs);filtering.exchange("ATS0",pairs);filtering.exchange("ATH1",pairs);
+    for(unsigned protocol=6;protocol<=9;++protocol){
+        const bool extended=protocol%2!=0;
+        const std::string engine=extended?"18DAF110":"7E8",tcm=extended?"18DAF111":"7E9";
+        const std::string wildcard=extended?"18DAF11X":"7EX";
+        const auto all=engine+"03410D3C\r"+tcm+"03410D3C\r>";
+        filtering.exchange("ATSP"+std::to_string(protocol),pairs);
+        check(filtering.exchange("ATCS",pairs)=="T:00 R:00\r>");
+        check(filtering.exchange("ATCRA"+wildcard,pairs)=="OK\r>");
+        check(filtering.exchange("010D",pairs)==all);
+        check(filtering.exchange("ATCRA"+tcm,pairs)=="OK\r>");
+        check(filtering.exchange("010D",pairs)==tcm+"03410D3C\r>");
+        check(filtering.exchange(extended?"ATCRA28DAF11X":"ATCRA8EX",pairs)=="?\r>");
+        check(filtering.exchange("010D",pairs)==tcm+"03410D3C\r>");
+        check(filtering.exchange("ATAR",pairs)=="OK\r>");
+        check(filtering.exchange("010D",pairs)==all);
+        filtering.exchange(extended?"ATSH18DA10F1":"ATSH7E0",pairs);
+        check(filtering.exchange("ATCRA"+wildcard,pairs)=="OK\r>");
+        check(filtering.exchange("010D",pairs)==engine+"03410D3C\r>");
+    }
+    filtering.exchange("ATSP3",pairs);
+    check(filtering.exchange("ATCS",pairs)=="?\r>");
+    check(filtering.exchange("ATCRA7EX",pairs)=="?\r>");
+    check(filtering.exchange("ATAR",pairs)=="OK\r>");
+
 }
