@@ -1,0 +1,108 @@
+// Real loopback TCP and Qt timer integration. No adapter or vehicle access.
+#define CAMARODIAG_SIM_WIDGET_TEST
+#include "../src/main.cpp"
+#include <QCoreApplication>
+#include <QEventLoop>
+#include <QTemporaryDir>
+#include <QThread>
+#include <functional>
+#include <iostream>
+#include <stdexcept>
+
+namespace {
+void require(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
+bool until(const std::function<bool()>& condition,int limit=3000){
+    QElapsedTimer clock;clock.start();
+    while(!condition()&&clock.elapsed()<limit){
+        QCoreApplication::processEvents(QEventLoop::AllEvents,10);
+        QThread::msleep(1);
+    }
+    return condition();
+}
+void send(QTcpSocket& socket,const QByteArray& data){
+    require(socket.write(data)==data.size(),"client write");
+}
+QByteArray readPrompts(QTcpSocket& socket,int count){
+    QByteArray result;
+    require(until([&]{result+=socket.readAll();return result.count('>')>=count;}),
+        "reply timeout");
+    require(result.count('>')==count,"extra reply");
+    return result;
+}
+}
+
+struct SimulatorTest{
+    static void open(Simulator& gui,const QString& path){
+        gui.file_.setFileName(path);
+        require(gui.file_.open(QIODevice::WriteOnly|QIODevice::NewOnly),"open capture");
+        gui.start();
+        require(gui.server_.isListening(),"listener not started");
+    }
+    static void connectClient(Simulator& gui,QTcpSocket& socket){
+        socket.connectToHost(QHostAddress::LocalHost,gui.server_.serverPort());
+        require(until([&]{return socket.state()==QAbstractSocket::ConnectedState&&gui.client_;}),
+            "connection timeout");
+    }
+    static QByteArray saved(const QString& path){
+        QFile file(path);require(file.open(QIODevice::ReadOnly),"read capture");return file.readAll();
+    }
+    static void run(){
+        QTemporaryDir dir;require(dir.isValid(),"temporary capture");
+        Simulator gui(false,0);
+        const auto first=dir.filePath("first.jsonl");
+        open(gui,first);
+        QTcpSocket socket;
+        connectClient(gui,socket);
+        send(socket,"ATE0\rATS0\r");
+        require(readPrompts(socket,2)=="ATE0\rOK\r>OK\r>","setup");
+        gui.rpm_->setValue(1500);gui.delay_->setValue(600);
+        QElapsedTimer elapsed;elapsed.start();
+        send(socket,"010C\r");
+        require(until([&]{return gui.replyTimer_.isActive();}),"delay was not armed");
+        gui.rpm_->setValue(2000);gui.delay_->setValue(0);
+        send(socket,"010C\r");
+        require(readPrompts(socket,2)=="410C1770\r>410C1F40\r>","ordered snapshot replies");
+        require(elapsed.elapsed()>=550,"reply too early");
+        gui.linkFault_->setCurrentIndex(1);
+        send(socket,"ATE1\r");
+        require(until([&]{return gui.log_->toPlainText().contains("RX_DROPPED");}),"missing drop");
+        require(!until([&]{return socket.bytesAvailable()>0;},200),"silent drop emitted bytes");
+        gui.linkFault_->setCurrentIndex(0);
+        send(socket,"ATI\r");
+        require(readPrompts(socket,1)=="ELM327 v1.5\r>","drop changed echo state");
+        gui.linkFault_->setCurrentIndex(2);
+        send(socket,"010C\r");
+        require(until([&]{return socket.state()==QAbstractSocket::UnconnectedState&&!gui.client_;}),
+            "injected disconnect");
+        require(gui.server_.isListening(),"disconnect killed listener");
+        gui.linkFault_->setCurrentIndex(0);
+        QTcpSocket second;
+        connectClient(gui,second);
+        send(second,"ATI\r");
+        require(readPrompts(second,1)=="ATI\rELM327 v1.5\r>","new session state");
+        gui.delay_->setValue(10000);
+        send(second,"ATI\r");
+        require(until([&]{return gui.replyTimer_.isActive();}),"long delay not armed");
+        gui.stop();
+        require(!gui.replyTimer_.isActive()&&!gui.client_,"stop left pending reply");
+        require(until([&]{return second.state()==QAbstractSocket::UnconnectedState;}),"stop did not close socket");
+        require(second.readAll().isEmpty(),"cancelled reply was transmitted");
+        const auto log=saved(first);
+        require(log.contains("\"direction\":\"TX_DELAY_MS\""),"delay evidence");
+        require(log.contains("\"direction\":\"RX_DROPPED\""),"drop evidence");
+        require(log.contains("\"direction\":\"CLIENT_DISCONNECT_INJECTED\""),"disconnect evidence");
+        const auto next=dir.filePath("next.jsonl");
+        gui.delay_->setValue(0);
+        open(gui,next);
+        QTcpSocket third;connectClient(gui,third);
+        send(third,"ATI\r");
+        require(readPrompts(third,1)=="ATI\rELM327 v1.5\r>","restarted session");
+        gui.stop();
+    }
+};
+
+int main(int argc,char** argv){
+    QApplication app(argc,argv);
+    try{SimulatorTest::run();return 0;}
+    catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+}
