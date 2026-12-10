@@ -9,6 +9,7 @@ namespace cd::sim {
 namespace {
 using Bytes=std::vector<std::uint8_t>;
 const std::string bell(1,'\a');
+std::string ack(bool extended){return extended?"Z\r":"z\r";}
 int digit(char c){
     if(c>='0'&&c<='9')return c-'0';
     if(c>='A'&&c<='F')return c-'A'+10;
@@ -72,7 +73,7 @@ std::string SlcanSession::transfer(const Frame& f,const Vehicle& v){
         if(found==pending_.end())return bell;
         const auto record=found->second;pending_.erase(found);
         if(v.fault!=Fault::None)return bell;
-        std::string result="\r";unsigned sequence=1;
+        std::string result=ack(f.extended);unsigned sequence=1;
         for(std::size_t off=0;off<record.bytes.size();off+=7){
             const auto end=std::min(off+7,record.bytes.size());
             Bytes frame{static_cast<std::uint8_t>(0x20|(sequence++&15))};
@@ -95,7 +96,7 @@ std::string SlcanSession::transfer(const Frame& f,const Vehicle& v){
             "FILTER "+ecm,"FILTER "+tcm})
         if(cmd(command)!="OK")return bell;
     if(cmd("WRITE "+f.id+" "+pdu)!="OK")return bell;
-    std::string result="\r";
+    std::string result=ack(f.extended);
     for(unsigned i=0;i<2;++i){
         const auto reply=cmd("READ");
         if(reply=="ERR_BUFFER_EMPTY")return result;
@@ -119,8 +120,8 @@ std::string SlcanSession::exchange(const std::string& raw,const Vehicle& v){
     if(raw.empty()||raw.size()>26||std::any_of(raw.begin(),raw.end(),[](unsigned char c){return c<32||c>126;})||
        v.rpm<0||v.rpm>8000||v.coolant_c< -40||v.coolant_c>215||v.speed_kmh<0||v.speed_kmh>255)return bell;
     if(raw=="V")return "V0000\r";
-    if(raw=="F")return "F00\r";
-    if(raw=="C"){opened_=false;pending_.clear();return "\r";}
+    if(raw=="F")return opened_?"F00\r":bell;
+    if(raw=="C"){if(!opened_)return bell;opened_=false;pending_.clear();return "\r";}
     if(raw=="S5"||raw=="S6"){
         if(opened_)return bell;
         const unsigned candidate=raw=="S5"?250000:500000;
