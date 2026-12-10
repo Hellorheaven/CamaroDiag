@@ -348,9 +348,11 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
 internal data class OwnerSimCommandSummary(val commands:Int=0,val repeats:Int=0,
     val inventory:Int=0,val tid01:Int=0,val tid02:Int=0,val tid03:Int=0,val other08:Int=0,
     val unhandledResponses:Int=0,val droppedRequests:Int=0,val injectedDisconnects:Int=0){
-    fun observe(raw:String):OwnerSimCommandSummary{
-        val command=raw.filterNot{it==' '||it=='\t'}.uppercase(Locale.ROOT)
+    fun observe(raw:String,interfaceProfile:OwnerSimInterface=OwnerSimInterface.ELM327):OwnerSimCommandSummary{
         val next=copy(commands=commands+1)
+        val command=if(interfaceProfile==OwnerSimInterface.J2534){
+            Regex("WRITE [0-9A-F]{8} ([0-9A-F]{2,496})").matchEntire(raw)?.groupValues?.get(1)?:return next
+        }else raw.filterNot{it==' '||it=='\t'}.uppercase(Locale.ROOT)
         if(command.isEmpty())return next.copy(repeats=repeats+1)
         if(!command.matches(Regex("08[0-9A-F]{2,508}")))return next
         // Mode 08 selectors are just a prefix; trailing bytes or a count
@@ -365,7 +367,7 @@ internal data class OwnerSimCommandSummary(val commands:Int=0,val repeats:Int=0,
     }
     fun reply(text:String):OwnerSimCommandSummary{
         val last=text.split('\r','\n').map{it.trim()}.filter{it.isNotEmpty()&&it!=">"}.lastOrNull()
-        return if(last in setOf("NO DATA","?","BUS ERROR","UNABLE TO CONNECT","STOPPED"))copy(unhandledResponses=unhandledResponses+1) else this
+        return if((last in setOf("NO DATA","?","BUS ERROR","UNABLE TO CONNECT","STOPPED")||last?.startsWith("ERR_")==true))copy(unhandledResponses=unhandledResponses+1) else this
     }
     fun linkFault(fault:OwnerSimLinkFault)=when(fault){
         OwnerSimLinkFault.SILENT->copy(droppedRequests=droppedRequests+1)
@@ -532,7 +534,8 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
     private fun exchange(socket:OwnerSimClient,token:Long,diesel:Boolean,allowed:()->Boolean,bus:OwnerSimBus,interfaceProfile:OwnerSimInterface){
         val input=socket.input.buffered()
         val output=socket.output
-        val fixture=OwnerElmFixture(diesel,bus,interfaceProfile)
+        val j2534=if(interfaceProfile==OwnerSimInterface.J2534)OwnerJ2534Simulator(diesel,bus) else null
+        val fixture=if(j2534==null)OwnerElmFixture(diesel,bus,interfaceProfile) else null
         val buffer=java.io.ByteArrayOutputStream()
         if(!capture(token,allowed,"CLIENT_CONNECTED",byteArrayOf()))return
         try{
@@ -560,7 +563,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                 val reply=synchronized(lock){
                     if(!capture(token,allowed,"RX_COMMAND",raw+13.toByte()))return
                     val command=raw.toString(Charsets.ISO_8859_1)
-                    mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.observe(command))
+                    mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.observe(command,interfaceProfile))
                     val p=mutable.value.parameters
                     when(p.linkFault){
                         OwnerSimLinkFault.SILENT->{
@@ -574,7 +577,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                             ReplyPlan(null,0,true)
                         }
                         OwnerSimLinkFault.NONE->{
-                            val responseText=fixture.exchange(command,p)
+                            val responseText=j2534?.exchange(command,p)?:requireNotNull(fixture).exchange(command,p)
                             val response=responseText.toByteArray(Charsets.US_ASCII)
                             if(!capture(token,allowed,"TX_INTENT",response))return
                             mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.reply(responseText))
