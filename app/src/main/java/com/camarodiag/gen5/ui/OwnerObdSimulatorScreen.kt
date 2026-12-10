@@ -192,6 +192,29 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                 Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(stringResource(R.string.owner_simulator_parameters),style=MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.owner_simulator_parameters_note))
+                    var faultMenu by remember{mutableStateOf(false)}
+                    fun faultLabel(fault:OwnerSimFault):Int=when(fault){
+                        OwnerSimFault.NONE->R.string.owner_simulator_fault_none
+                        OwnerSimFault.NO_DATA->R.string.owner_simulator_fault_no_data
+                        OwnerSimFault.BUS_ERROR->R.string.owner_simulator_fault_bus_error
+                        OwnerSimFault.UNABLE_TO_CONNECT->R.string.owner_simulator_fault_unable
+                        OwnerSimFault.STOPPED->R.string.owner_simulator_fault_stopped
+                    }
+                    Text(stringResource(R.string.owner_simulator_fault_title))
+                    Box{
+                        OutlinedButton(onClick={faultMenu=true},enabled=editable,modifier=Modifier.fillMaxWidth()){
+                            Text(stringResource(faultLabel(p.fault)))
+                        }
+                        DropdownMenu(expanded=faultMenu&&editable,onDismissRequest={faultMenu=false}){
+                            for(fault in OwnerSimFault.entries){
+                                DropdownMenuItem(text={Text(stringResource(faultLabel(fault)))},onClick={
+                                    viewModel.updateOwnerSimulatorParameters(p.copy(fault=fault))
+                                    faultMenu=false
+                                })
+                            }
+                        }
+                    }
+                    Text(stringResource(R.string.owner_simulator_fault_note))
                     Text(stringResource(R.string.owner_simulator_rpm,p.rpm))
                     Slider(value=p.rpm.toFloat(),onValueChange={
                         viewModel.updateOwnerSimulatorParameters(p.copy(rpm=(it.toInt()/50)*50))
