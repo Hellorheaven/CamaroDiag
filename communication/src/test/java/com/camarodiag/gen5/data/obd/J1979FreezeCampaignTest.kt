@@ -24,6 +24,19 @@ class J1979FreezeCampaignTest {
     }
     private fun received(payload: ByteArray) = J1979FreezeCampaign.Read("RECEIVED",payload,5,true)
 
+    @Test fun malformedRequestsCannotBeClassifiedAsCorrelatedNrc(){
+        for(request in listOf(byteArrayOf(),bytes("02"),bytes("020D"),bytes("020D0000"),bytes("0904"),bytes("080200"))){
+            for(response in listOf(bytes("7F0278"),bytes("7F0822"),bytes("420D0050"))){
+                val row=J1979FreezeCampaign.classify(request,received(response))
+                assertEquals("FAILED",row.status)
+                assertEquals("INVALID_FREEZE_REQUEST",row.detail)
+                assertNull(row.evidence)
+            }
+        }
+        val pending=J1979FreezeCampaign.classify(bytes("020D00"),received(bytes("7F0278")))
+        assertEquals("PENDING_WITHOUT_FINAL_RESPONSE",pending.detail)
+    }
+
     @Test fun explicitFramesAndSelectedMeasurements() = runBlocking {
         val requests=mutableListOf<String>()
         val result=J1979FreezeCampaign.execute(plan,observe={ req ->
