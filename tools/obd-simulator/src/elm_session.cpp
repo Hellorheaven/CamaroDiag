@@ -116,6 +116,15 @@ std::string ElmSession::process(const std::string& c,const Vehicle& v){
         c=="ATAT0"||c=="ATAT1"||c=="ATAT2"||
         (c.size()==6&&c.rfind("ATST",0)==0&&ishex(c.substr(4))))return "OK";
     if(c.rfind("AT",0)==0||c.rfind("ST",0)==0)return "?";
+    if(ishex(c)&&c.size()%2!=0){
+        const auto read=c.substr(0,c.size()-1);
+        static const std::vector<std::string> single_frame_reads{"0100","0120","0140","0101","0104",
+            "0105","010B","010C","010D","010F","0110","0111","011C","0142","0151",
+            "03","07","0A","0600","0800","0900","0906"};
+        if(c.back()!='0'&&std::find(single_frame_reads.begin(),single_frame_reads.end(),read)!=single_frame_reads.end())
+            return process(read,v);
+        return "?";
+    }
     if(!ishex(c)||c.size()%2!=0||c.size()<2)return "?";
     if((header_!="7DF"&&header_!="7E0")||(!filter_.empty()&&filter_!="7E8"))return "NO DATA";
     // No dispatch, forwarding, real ECU identity, programming, or reset.

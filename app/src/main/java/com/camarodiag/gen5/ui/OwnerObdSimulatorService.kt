@@ -77,7 +77,7 @@ class OwnerObdSimulatorService:Service(){
         if(t==null){stopSelf(startId);return START_NOT_STICKY}
         ticket=t
         try{
-            val manager=getSystemService(NotificationManager::class.java)
+            val manager=checkNotNull(getSystemService(NotificationManager::class.java))
             manager.createNotificationChannel(NotificationChannel(CHANNEL,getString(R.string.tab_obd_simulator),NotificationManager.IMPORTANCE_LOW))
             val stop=PendingIntent.getService(this,0,Intent(this,OwnerObdSimulatorService::class.java)
                 .setAction(ACTION_STOP).setData(android.net.Uri.parse("camarodiag-simulator://stop/"+t.id))

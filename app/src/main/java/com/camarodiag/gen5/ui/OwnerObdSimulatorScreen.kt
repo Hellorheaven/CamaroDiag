@@ -68,10 +68,10 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                             val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.tab_obd_simulator),capture))
                         }
-                    },enabled=state.rows.isNotEmpty(),modifier=Modifier.fillMaxWidth()){
+                    },enabled=state.recordCount>0&&state.captureChars<=64*1024,modifier=Modifier.fillMaxWidth()){
                         Text(stringResource(R.string.owner_simulator_copy))
                     }
-                    Text(stringResource(R.string.owner_simulator_records,state.rows.size))
+                    Text(stringResource(R.string.owner_simulator_records,state.recordCount))
                 }
             }
         }

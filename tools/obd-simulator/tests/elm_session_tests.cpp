@@ -10,11 +10,15 @@ int main(){
     check(session.exchange("ATE0",v)=="ATE0\rOK\r>");
     check(session.exchange("ATS0",v)=="OK\r>");
     check(session.exchange("010C",v)=="410C0C80\r>");
+    check(session.exchange("01 0C 1",v)=="410C0C80\r>");
+    check(session.exchange("0105F",v)=="410582\r>");
+    for(auto c:{"010C0","09021","08021","08031","3101E0031"})check(session.exchange(c,v)=="?\r>");
     v.rpm=1200;check(session.exchange("010C",v)=="410C12C0\r>");
     check(session.exchange("0105",v)=="410582\r>");
     check(session.exchange("0800",v)=="480000000000\r>");
     v.research_diesel=true;
     check(session.exchange("0800",v)=="4800E0000000\r>");
+    check(session.exchange("08001",v)=="4800E0000000\r>");
     for(auto c:{"0802","0803","08030000000000","04","3101E003","2701","340000","3600"})
         check(session.exchange(c,v)=="NO DATA\r>");
     check(session.exchange("ATH1",v)=="OK\r>");

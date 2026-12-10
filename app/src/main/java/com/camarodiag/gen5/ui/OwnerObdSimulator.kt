@@ -9,6 +9,7 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.time.Instant
 import java.util.Locale
+import java.util.UUID
 
 /** Independent synthetic ELM bench. No physical adapter or ECU dependencies. */
 internal class OwnerElmFixture(private val diesel:Boolean) {
@@ -20,6 +21,9 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
     private var header="7DF"
     private var filter=""
     private var previous=""
+    private val singleFrameReads=setOf("0100","0120","0140","0101","0104","0105","010B",
+        "010C","010D","010F","0110","0111","011C","0142","0151","03","07","0A",
+        "0600","0800","0900","0906")
     private fun reset(){
         echo=true;spaces=true;headers=false;lines=false;automatic=true
         header="7DF";filter="";previous=""
@@ -82,6 +86,14 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
         if(c.matches(Regex("ATSH[0-9A-F]{3}"))){header=c.substring(4);return "OK"}
         if(c.matches(Regex("ATCRA[0-9A-F]{3}"))){filter=c.substring(5);return "OK"}
         if(c.matches(Regex("ATST[0-9A-F]{2}")))return "OK"
+        // The trailing single hexadecimal digit is an ELM response-count
+        // hint, not an OBD byte. Emulate it only for known single-frame
+        // reads; do not infer multi-frame truncation or any active routine.
+        if(c.matches(Regex("[0-9A-F]+"))&&c.length%2==1){
+            val read=c.dropLast(1)
+            if(c.last()!='0'&&read in singleFrameReads)return process(read)
+            return "?"
+        }
         if(!c.matches(Regex("(?:[0-9A-F]{2})+")))return "?"
         if(header !in setOf("7DF","7E0")||(filter.isNotEmpty()&&filter!="7E8"))return "NO DATA"
         // All active tests, resets, writes, security and unknown services fail closed.
@@ -123,14 +135,18 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
 internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
     enum class Status { STOPPED, STARTING, LISTENING, CONNECTED, ERROR, LIMIT }
     data class State(val status:Status=Status.STOPPED,val port:Int=35000,
-        val diesel:Boolean=false,val rows:List<String> = emptyList()){
+        val diesel:Boolean=false,val rows:List<String> = emptyList(),
+        val recordCount:Int=0,val captureChars:Int=0,val captureId:String?=null){
         val active get()=status in setOf(Status.STARTING,Status.LISTENING,Status.CONNECTED)
     }
     private val lock=Any()
     private var generation=0L
     private var server:ServerSocket?=null
     private var client:Socket?=null
-    private var captureChars=0
+    private val journal=StringBuilder()
+    private var captureStartNs=0L
+    private val maxRecords=20_000
+    private val maxCaptureChars=4*1024*1024
     private val mutable=MutableStateFlow(State(port=requestedPort))
     val state=mutable.asStateFlow()
     private fun closeLocked(){
@@ -139,14 +155,15 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
     }
     fun stop(clear:Boolean=false)=synchronized(lock){
         generation++;prepared=false;closeLocked()
-        if(clear)captureChars=0
+        if(clear)journal.clear()
         mutable.value=if(clear)State(port=requestedPort) else mutable.value.copy(status=Status.STOPPED)
     }
     private var prepared=false
     fun prepare(diesel:Boolean,allowed:()->Boolean):Boolean=synchronized(lock){
         if(!allowed()||mutable.value.active)return@synchronized false
         generation++;prepared=true
-        captureChars=0;mutable.value=State(Status.STARTING,requestedPort,diesel)
+        journal.clear();captureStartNs=System.nanoTime()
+        mutable.value=State(Status.STARTING,requestedPort,diesel,captureId=UUID.randomUUID().toString())
         true
     }
     fun isPrepared():Boolean=synchronized(lock){prepared}
@@ -175,14 +192,18 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
     private fun capture(token:Long,allowed:()->Boolean,direction:String,bytes:ByteArray):Boolean=synchronized(lock){
         if(!authorized(token,allowed))return@synchronized false
         val hex=bytes.joinToString(""){"%02X".format(Locale.ROOT,it.toInt() and 255)}
-        val row="${Instant.now()}\t$direction\t$hex"
-        // A bounded, complete capture. Stop rather than silently evict records.
-        if(captureChars+row.length+1>128*1024||mutable.value.rows.size>=512){
-            generation++;closeLocked();mutable.value=mutable.value.copy(status=Status.LIMIT)
+        val current=mutable.value
+        val elapsed=(System.nanoTime()-captureStartNs).coerceAtLeast(0L)/1000L
+        val row="${current.recordCount+1}\t${Instant.now()}\t$elapsed\t$direction\t$hex"
+        // The UI retains a rolling preview only; the journal keeps every
+        // recorded event until the explicit cap. A cap is not silent eviction.
+        if(journal.length+row.length+1>maxCaptureChars||current.recordCount>=maxRecords){
+            generation++;closeLocked();mutable.value=current.copy(status=Status.LIMIT)
             return@synchronized false
         }
-        captureChars+=row.length+1
-        mutable.value=mutable.value.copy(rows=mutable.value.rows+row)
+        journal.append(row).append('\n')
+        mutable.value=current.copy(rows=(current.rows+row).takeLast(40),
+            recordCount=current.recordCount+1,captureChars=journal.length)
         true
     }
     private fun serve(token:Long,diesel:Boolean,allowed:()->Boolean){
@@ -255,9 +276,12 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         if(buffer.size()>0)capture(token,allowed,"RX_INCOMPLETE",buffer.toByteArray())
         capture(token,allowed,"CLIENT_DISCONNECTED",byteArrayOf())
     }
-    fun exportText(allowed:()->Boolean):String?=synchronized(lock){
-        if(!allowed()||mutable.value.rows.isEmpty())return@synchronized null
-        "SYNTHETIC_LOOPBACK_ONLY\tPROFILE="+(if(mutable.value.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
-            "\nUTC\tDIRECTION\tHEX\n"+mutable.value.rows.joinToString("\n")
+    fun exportText(expectedCaptureId:String?=null,allowed:()->Boolean):String?=synchronized(lock){
+        val s=mutable.value
+        if(!allowed()||journal.isEmpty()||s.captureId==null||
+            (expectedCaptureId!=null&&expectedCaptureId!=s.captureId))return@synchronized null
+        "SYNTHETIC_LOOPBACK_ONLY\tSCHEMA=2\tPROFILE="+(if(s.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
+            "\tCAPTURE_ID="+s.captureId+"\tSTATUS="+s.status.name+"\tRECORDED_EVENTS="+s.recordCount+
+            "\nSEQUENCE\tUTC\tELAPSED_US\tDIRECTION\tHEX\n"+journal.toString()
     }
 }
