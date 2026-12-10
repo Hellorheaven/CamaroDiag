@@ -32,9 +32,10 @@ if(SIMULATOR_GUI)
     add_executable(simulator_widget_tests tests/widget_transport_tests.cpp)
     target_link_libraries(simulator_widget_tests PRIVATE simulator_core
       Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Widgets)
-    add_test(NAME simulator_widget_transport COMMAND simulator_widget_tests)
+    add_dependencies(simulator_widget_tests CamaroDiagVciProbe)
+    add_test(NAME simulator_widget_transport COMMAND simulator_widget_tests "$<TARGET_FILE:CamaroDiagVciProbe>")
     set_tests_properties(simulator_widget_transport PROPERTIES
-      ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+      ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
   endif()
 endif()
 
