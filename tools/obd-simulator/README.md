@@ -346,3 +346,14 @@ Le profil VCI générique est désormais sélectionnable sur Android et Qt PC. C
 | CLOSE | Ferme le canal, annule les réponses ISO-TP en attente |
 
 Exemple de réponse au régime 800, ECM seul : OK FRAME 1 1 t7E8504410C0C80. Une absence de données peut donner OK FRAME N 0 ; cela ne confirme pas une action ECU. Un refus est ERR_FRAME_REFUSED ; il compte dans la séquence si la commande a été dispatchée au moteur de trames. Les commandes malformées, la configuration incompatible et l'absence de canal ont des statuts distincts. La séquence ne repart pas à zéro lors de CLOSE/OPEN sur le même socket. Chaque lot de réponse est borné à 64 trames. Le contrôle de flux et la conservation de cinq secondes sont ceux du SLCAN ; aucun flux CAN spontané. Les défauts de liaison et délais des serveurs restent applicables. Les requêtes d'action non qualifiées restent refusées, les observations TID 02/03 dans les captures Android restent des préfixes et pas des contrats normatifs. Tests Android et C++ des quatre profils, session TCP, refus, séquences, réponses multi-ECU et ISO-TP préparés. Le CTest simulator_vci_core rejoint la campagne groupée existante. Aucune exécution de test ou compatibilité tierce démontrée dans ce lot.
+
+
+#### Client natif CDVCI/1
+
+Le build Qt (SIMULATOR_GUI=ON) fournit également CamaroDiagVciProbe, un client de recette C++/Qt Network utilisable sur Windows et Linux sans pilote PassThru, Python ni registre. Après activation du profil VCI générique sur Android ou PC, sélectionner un bus CAN correspondant et laisser les défauts de liaison désactivés pour la recette nominale. Utiliser l'adresse IPv4 privée indiquée par le banc (127.0.0.1 pour un serveur local) :
+
+~~~sh
+CamaroDiagVciProbe --host 127.0.0.1 --port 35000 --bits 11 --rate 500000 --isolated
+~~~
+
+Le client exige le HELLO exact avant toute commande supplémentaire, vérifie les capacités, le canal, la séquence des lots, les sources et longueurs des trames, la lecture RPM et la reconstruction VIN, puis ferme le canal. Délai RPC de trois secondes, aucun retry, découverte ou accès à une interface physique. Aucun argument de commande arbitraire. Le test Qt lance ce véritable client natif contre le serveur de banc en 11 et 29 bits sur des ports éphémères ; il n'établit pas à lui seul la compatibilité avec un VCI commercial. Le client et la recette sont écrits, non compilés ni exécutés dans ce lot.
