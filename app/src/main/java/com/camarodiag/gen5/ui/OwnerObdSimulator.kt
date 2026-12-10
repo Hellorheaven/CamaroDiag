@@ -21,8 +21,9 @@ internal data class OwnerSimParameters(val rpm:Int=800,val coolant:Int=90,val sp
 }
 
 /** Independent synthetic ELM bench. No physical adapter or ECU dependencies. */
-internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerSimBus=OwnerSimBus.AUTO) {
-    init { require(bus.implemented) }
+internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerSimBus=OwnerSimBus.AUTO,
+    private val interfaceProfile:OwnerSimInterface=OwnerSimInterface.ELM327) {
+    init { require(bus.implemented&&interfaceProfile in setOf(OwnerSimInterface.ELM327,OwnerSimInterface.STN)) }
     private var echo=true
     private var spaces=true
     private var headers=false
@@ -97,7 +98,29 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
         val sep=if(lines)"\r\n" else "\r"
         return (if(hadEcho)c+sep else "")+reply.replace("\r",sep)+sep+">"
     }
+    // OBDLink FRPM E pp.33–34: only the legislated presets matching
+    // our existing synthetic ELM buses. No raw CAN, power or vendor ID.
+    private val stnPresets=listOf(11,12,22,24,25,33,34,35,36)
+    private fun stnCommand(c:String):String{
+        if(interfaceProfile!=OwnerSimInterface.STN)return "?"
+        when(c){
+            "STI"->return "STN SIMULATION ONLY"
+            "STDI"->return "CamaroDiag virtual STN interface"
+            "STMFR"->return "CamaroDiag"
+            "STPR"->return if(automatic)"?" else stnPresets[protocol-1].toString()
+            "STPBRR"->return if(automatic)"?" else when(protocol){
+                1->"41600";2->"10400";3,4,5->"10400";6,7->"500000";else->"250000"
+            }
+        }
+        if(c.matches(Regex("STP[0-9]{2}"))){
+            val n=stnPresets.indexOf(c.substring(3).toInt())+1
+            if(!bus.accepts(n))return "?"
+            selectProtocol(n,false);return "OK"
+        }
+        return "?"
+    }
     private fun process(c:String,p:OwnerSimParameters):String {
+        if(c.startsWith("ST"))return stnCommand(c)
         when(c){
             "ATZ","ATWS","ATD"->{reset();return if(c=="ATD")"OK" else "ELM327 v1.5"}
             "ATI"->return "ELM327 v1.5"
@@ -391,7 +414,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         if(!configuration.interfaceProfile.permits(transport.mode,configuration.bus)||!transport.available())return@synchronized false
         prepared=false
         val token=generation
-        Thread({serve(token,diesel,allowed,transport,configuration.bus)},"OwnerObdSimulator").apply{isDaemon=true;start()}
+        Thread({serve(token,diesel,allowed,transport,configuration.bus,configuration.interfaceProfile)},"OwnerObdSimulator").apply{isDaemon=true;start()}
         true
     }
     fun serviceStartFailed()=synchronized(lock){
@@ -438,7 +461,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         generation++;prepared=false;closeLocked();activeTransport=null
         mutable.value=mutable.value.copy(status=Status.ERROR)
     }
-    private fun serve(token:Long,diesel:Boolean,allowed:()->Boolean,transport:OwnerSimTransport,bus:OwnerSimBus){
+    private fun serve(token:Long,diesel:Boolean,allowed:()->Boolean,transport:OwnerSimTransport,bus:OwnerSimBus,interfaceProfile:OwnerSimInterface){
         try {
             if(!authorized(token,allowed))return
             val listener=transport.open(requestedPort)
@@ -454,7 +477,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                     if(!authorized(token,allowed)){socket.close();return}
                     client=socket;mutable.value=mutable.value.copy(status=Status.CONNECTED)
                 }
-                try{exchange(socket,token,diesel,allowed,bus)}
+                try{exchange(socket,token,diesel,allowed,bus,interfaceProfile)}
                 catch(_:java.io.IOException){/* A client disconnect does not kill the listener. */}
                 finally{
                     synchronized(lock){
@@ -475,10 +498,10 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
             }
         }
     }
-    private fun exchange(socket:OwnerSimClient,token:Long,diesel:Boolean,allowed:()->Boolean,bus:OwnerSimBus){
+    private fun exchange(socket:OwnerSimClient,token:Long,diesel:Boolean,allowed:()->Boolean,bus:OwnerSimBus,interfaceProfile:OwnerSimInterface){
         val input=socket.input.buffered()
         val output=socket.output
-        val fixture=OwnerElmFixture(diesel,bus)
+        val fixture=OwnerElmFixture(diesel,bus,interfaceProfile)
         val buffer=java.io.ByteArrayOutputStream()
         if(!capture(token,allowed,"CLIENT_CONNECTED",byteArrayOf()))return
         try{
