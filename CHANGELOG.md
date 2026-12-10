@@ -1,5 +1,20 @@
 # Nouveautés — CamaroDiag
 
+## 2.1.1 — candidate PR #122 (non publiée / unreleased)
+
+### Français
+- SAE J1979 classique : extension des décodeurs, inventaires et parcours de lecture par calculateur sur Android, pont Windows, pont Linux et CamaroDiag Connecteur ; amélioration des contrôles de corrélation, longueurs, refus et budgets.
+- Mode 09 : lecture individuelle et campagne EVAP InfoType 14, compteurs IUPR essence modernes, rapports de campagne V4 et compatibilité des archives. OBFCM 17/1A–1C : projections candidates hors ligne, données brutes conservées. Autres InfoTypes non qualifiés : inspection brute seulement.
+- Simulateur OBD propriétaire temporaire : banc synthétique et export de journaux pour étudier les logiciels tiers ; aucune compatibilité externe ou qualification véhicule revendiquée.
+- Limitations explicites : TID 02/03 non qualifiés et non exécutables (#124) ; PID AD/DB et autres définitions normatives inaccessibles reportés (#125). J1979DA juillet 2026 et éditions suivantes hors périmètre. Ne pas assimiler cette livraison à une conformité exhaustive SAE.
+- Validation logicielle finale groupée en cours de préparation ; recette physique distincte. Aucune publication avant succès exact-SHA.
+
+### English
+- Classic SAE J1979: extended ECU-specific read decoders and discovery across Android, Windows, Linux and CamaroDiag Connector, with stricter correlation, length, refusal and time-budget checks.
+- Mode 09 EVAP InfoType 14, modern spark IUPR, V4 campaigns and archive compatibility. OBFCM 17/1A–1C candidate offline projections retain raw data; unqualified InfoTypes are raw inspection only.
+- Temporary owner-only synthetic OBD bench with journal export; third-party interoperability and physical qualification are not claimed.
+- Explicit limitations: unqualified Mode 08 TIDs 02/03 (#124), AD/DB and other inaccessible definitions (#125); July 2026 and later annex editions excluded. No claim of exhaustive SAE compliance. Final grouped software acceptance required before publication.
+
 ## En développement — PR #117 (non publié) / In development (unreleased)
 
 ### Français

@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire du 10/12/2026 — clôture J1979 avec reliquats documentaires non bloquants
+
+- Les définitions effectivement introuvables après recherche (annexes B/E/G, PID AD/DB, InfoTypes non qualifiés et autres écarts documentaires identifiés) sont suivies dans #125, sur le modèle de #124 pour TID 02/03. Elles ne bloquent plus v2.1.1 ni FlexFuel. Cette décision prévaut sur les exigences historiques d'exhaustivité documentaire avant publication.
+- Ne pas déclarer une couverture normative exhaustive. Garder les fonctions non qualifiées hors exécution réelle ; les projections candidates et captures brutes restent explicitement distinctes d'un décodage normatif. Ne pas confondre report documentaire et anomalie de compilation, test ou sécurité : ces dernières restent bloquantes.
+- Étudier les logiciels tiers autorisés sur banc isolé selon le protocole de recette utilisateur, sans extension du simulateur avant FlexFuel ni essai de commande inconnue sur véhicule. Les observations tierces seules ne prouvent pas la conformité universelle.
+- Geler la PR #122 pour la campagne finale groupée Debug. Corriger uniquement les échecs reproductibles bloquants et revalider la révision exacte. Fusion/publication v2.1.1 seulement après succès ; FlexFuel #52 ensuite, puis finition simulateur. Aucune seconde PR.
+
 ## Décision propriétaire du 10/12/2026 — arrêt des extensions de simulateur avant FlexFuel
 
 - Ordre impératif : clôture J1979 classique et release v2.1.1 (TID 02/03 non bloquants), puis FlexFuel #52 et release v2.1.2, puis reprise et finition du simulateur OBD, avant retour au reste du train #108. Ne pas développer d'autre interface de simulateur, de driver, de paquetage ou d'évolution secondaire avant ces deux releases.
