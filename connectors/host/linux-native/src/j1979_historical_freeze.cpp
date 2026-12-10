@@ -88,7 +88,7 @@ struct Row{
             {"detail",text_or_null(reason)},{"evidence",evidence}});
     }
 };
-Row classify(const Value& v,const Bytes& request,bool claimed,bool strict_legacy){
+Row classify(const Value& v,const Bytes& request,bool claimed,bool strict_legacy,bool current_host){
     if(claimed)json::fields(v,{"request_hex","response_hex","transport_outcome","duration_ms",
         "transmission_attempted","status","detail","evidence"});
     else json::fields(v,{"request_hex","response_hex","transport_outcome","duration_ms","transmission_attempted"});
@@ -106,10 +106,14 @@ Row classify(const Value& v,const Bytes& request,bool claimed,bool strict_legacy
     if(r.outcome=="BUDGET")require(!r.attempted,"Budget before transmission contradicted");
     if(r.outcome!="RECEIVED"){
         require(r.outcome=="TIMEOUT"||r.outcome=="TRANSPORT_ERROR"||r.outcome=="BUDGET"||
-            r.outcome=="CANCELLED"||r.outcome=="CONTEXT_CHANGED"||r.outcome=="LATE_RESPONSE","Invalid freeze transport outcome");
+            r.outcome=="CANCELLED"||r.outcome=="CONTEXT_CHANGED"||r.outcome=="LATE_RESPONSE"||
+            (current_host&&r.outcome=="CLOCK_REGRESSED"),"Invalid freeze transport outcome");
         r.reason=r.outcome;if(r.outcome=="TRANSPORT_ERROR")r.status="FAILED";return r;
     }
     const auto& b=r.response;
+    if(current_host&&b.size()==3&&b[0]==0x7f&&b[1]==request[0]&&b[2]==0x78){
+        r.reason="PENDING_WITHOUT_FINAL_RESPONSE";return r;
+    }
     if(b.size()==3&&b[0]==0x7f&&b[1]==request[0]&&b[2]&&b[2]!=0x78){
         r.reason="NRC_"+legacy::hex(std::span(b).last(1));return r;
     }
@@ -175,17 +179,22 @@ class Replay{
     Array steps_,frames_;
     std::string stop_;
     std::uint64_t elapsed_{};
-    bool claimed_{};
+    bool claimed_{},current_host_{};
     std::optional<Row> read(Bytes q){
         if(!stop_.empty())return {};
         require(steps_.size()<saved_.size(),"Missing historical freeze exchange");
         const auto& original=saved_[steps_.size()];
-        auto r=classify(original,q,claimed_,plan_.strict_frozen_widths);
+        auto r=classify(original,q,claimed_,plan_.strict_frozen_widths,current_host_);
         auto rebuilt=r.value();
         require(!claimed_||historical_value_equal(original,rebuilt),"Historical freeze step claim differs from raw evidence");
         elapsed_+=r.duration;steps_.push_back(std::move(rebuilt));
         if(r.outcome=="BUDGET"||r.outcome=="LATE_RESPONSE")stop_="BUDGET_EXHAUSTED";
         else if(r.outcome=="TRANSPORT_ERROR"||r.outcome=="CANCELLED"||r.outcome=="CONTEXT_CHANGED")stop_=r.outcome;
+        if(current_host_){
+            if(r.outcome=="CLOCK_REGRESSED")stop_=r.outcome;
+            if(r.reason=="PENDING_WITHOUT_FINAL_RESPONSE")stop_=r.reason;
+            else if(r.status=="FAILED"&&stop_.empty())stop_="INVALID_APPLICATION_RESPONSE";
+        }
         return r;
     }
     std::optional<Value> accepted(Bytes q){
@@ -246,7 +255,8 @@ class Replay{
         return result();
     }
 public:
-    Replay(const legacy::FreezePlan& p,const Array& saved,bool claimed=true):plan_(p),saved_(saved),claimed_(claimed){}
+    Replay(const legacy::FreezePlan& p,const Array& saved,bool claimed=true,bool current_host=false)
+        :plan_(p),saved_(saved),claimed_(claimed),current_host_(current_host){}
     Value run(unsigned duration,const Value& plan_json){
         Value initial,final;
         if(const auto r=accepted({9,2}))initial=r->at("vin");
@@ -257,10 +267,12 @@ public:
             if(stop_.empty()&&(final.null()||!historical_value_equal(initial,final)))stop_=final.null()?"FINAL_VIN_UNVERIFIED":"FINAL_VIN_MISMATCH";
         }
         require(steps_.size()==saved_.size()&&elapsed_<=duration+saved_.size(),"Extra freeze exchanges or inconsistent duration");
-        const bool complete=stop_.empty()&&frames_.size()==plan_.frames.size();
-        const bool stable=complete&&std::all_of(frames_.begin(),frames_.end(),[](const Value& f){
+        const bool loop_complete=stop_.empty()&&frames_.size()==plan_.frames.size();
+        const bool stable=loop_complete&&std::all_of(frames_.begin(),frames_.end(),[](const Value& f){
             const auto& s=f.at("status").string();return s=="COMPLETE"||s=="ABSENT";
         });
+        if(current_host_&&stop_.empty()&&!stable)stop_="FREEZE_FRAME_INCOMPLETE";
+        const bool complete=current_host_?stable:loop_complete;
         std::vector<unsigned> unvisited(plan_.frames.begin()+static_cast<std::ptrdiff_t>(frames_.size()),plan_.frames.end());
         return obj({{"plan",plan_json},{"initial_vin",initial},{"final_vin",final},{"completed",flag(complete)},
             {"stop_reason",text_or_null(stop_)},{"identity_rechecked",flag(complete&&historical_value_equal(initial,final))},
@@ -276,20 +288,17 @@ HistoricalFreeze replay_historical_freeze(const Value& root,std::optional<std::s
     require(!expected||p.vin==*expected,"Freeze VIN differs from independently selected vehicle");
     const auto& rows=root.at("steps").array();
     require(!rows.empty()&&rows.size()<=8*(8+2+247)+2,"Historical freeze step count");
-    auto replayed=Replay(p,rows).run(bounded(root.at("duration_ms"),0,3600000),root.at("plan"));
-    // Historical v1 reports used completed for the end of the frame loop.
-    // Current hosts require every frame to be COMPLETE or ABSENT. Accept the
-    // exact stricter projection only when independent replay proves the
-    // older loop completed but frame stability did not.
-    if(!historical_value_equal(root,replayed)&&replayed.at("completed").boolean()&&
-        !replayed.at("all_frames_stable").boolean()){
-        auto strict=replayed.object();
-        strict["completed"]=flag(false);
-        strict["identity_rechecked"]=flag(false);
-        strict["stop_reason"]=str("FREEZE_FRAME_INCOMPLETE");
-        replayed=obj(std::move(strict));
+    const auto duration=bounded(root.at("duration_ms"),0,3600000);
+    // Exact replay of either the historical or current host recipe. Do not
+    // rewrite individual step claims, invent observations or relax raw checks.
+    Value replayed;
+    try{
+        replayed=Replay(p,rows).run(duration,root.at("plan"));
+        require(historical_value_equal(root,replayed),"Historical freeze report differs from application replay");
+    }catch(const std::invalid_argument&){
+        replayed=Replay(p,rows,true,true).run(duration,root.at("plan"));
+        require(historical_value_equal(root,replayed),"Current freeze report differs from application replay");
     }
-    require(historical_value_equal(root,replayed),"Historical freeze report differs from application replay");
     const bool completed=replayed.at("completed").boolean(),stable=replayed.at("all_frames_stable").boolean();
     return {std::move(p),std::move(replayed),completed,stable};
 }
