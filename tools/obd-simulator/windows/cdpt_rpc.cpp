@@ -23,7 +23,10 @@ bool privateIp(IN_ADDR address){
 std::string env(const char* key){
     char value[128]{};
     const DWORD n=GetEnvironmentVariableA(key,value,static_cast<DWORD>(sizeof(value)));
-    return n>0&&n<sizeof(value)?std::string(value,n):std::string();
+    // A configured but oversized value must fail validation, not silently
+    // become the default port or endpoint.
+    if(n>=sizeof(value))return "INVALID_ENV_VALUE";
+    return n>0?std::string(value,n):std::string();
 }
 }
 void Rpc::close()noexcept{
