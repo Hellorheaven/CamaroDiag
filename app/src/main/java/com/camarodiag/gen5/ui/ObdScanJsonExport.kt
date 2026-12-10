@@ -291,6 +291,7 @@ internal object ObdScanJsonExport {
                 JSONObject().put("responderAttribution","ANONYMOUS")
                     .put("supportedTids",JSONArray(mode.supportedTids.sorted()))
                     .put("supportComplete",mode.supportComplete).put("complete",mode.complete)
+                    .put("campaignDeadlineExpired",mode.campaignDeadlineExpired)
                     .put("unqueriedTids",JSONArray(mode.unqueriedTids.sorted()))
                     .put("pages",JSONArray(mode.pages.map { row(it) }))
                     .put("reads",JSONArray(mode.reads.map { read ->
@@ -307,6 +308,7 @@ internal object ObdScanJsonExport {
                 JSONObject().put("supportedMids",JSONArray(mode.supportedMids.sorted()))
                     .put("supportedMidsByResponder",intSets(mode.supportedMidsByResponder))
                     .put("supportComplete",mode.supportComplete).put("complete",mode.complete)
+                    .put("campaignDeadlineExpired",mode.campaignDeadlineExpired)
                     .put("unqueriedMids",JSONArray(mode.unqueriedMids.sorted()))
                     .put("pages",JSONArray(mode.pages.map { page ->
                         JSONObject().put("baseMid",page.baseMid)
