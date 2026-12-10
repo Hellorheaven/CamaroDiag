@@ -6,7 +6,7 @@ package com.camarodiag.gen5.ui
 internal enum class OwnerSimInterface(val label:String,val implemented:Boolean=false){
     ELM327("ELM327",true),
     STN("STN / OBDLink — subset",true),
-    VCI("VCI — generic"),
+    VCI("VCI — CDVCI/1 virtual CAN",true),
     J2534("J2534 — CDPT/1 virtual ISO15765",true),
     D_PDU("MVCI / D-PDU API (ISO 22900-2)"),
     RP1210("TMC RP1210"),
@@ -38,7 +38,7 @@ internal enum class OwnerSimInterface(val label:String,val implemented:Boolean=f
 
     fun permits(mode:OwnerSimTransportMode,bus:OwnerSimBus)=implemented&&
         mode in OwnerSimTransportMode.entries&&bus.implemented&&
-        (this !in setOf(J2534,SLCAN)||bus==OwnerSimBus.AUTO||bus.elmProtocol?.let{it in 6..9}==true)
+        (this !in setOf(J2534,SLCAN,VCI)||bus==OwnerSimBus.AUTO||bus.elmProtocol?.let{it in 6..9}==true)
 }
 internal enum class OwnerSimBus(val elmProtocol:Int?,val implemented:Boolean,val label:String){
     AUTO(null,true,"AUTO (ELM 1–9)"),
