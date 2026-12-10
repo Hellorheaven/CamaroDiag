@@ -114,6 +114,19 @@ struct SimulatorTest{
         require(readPrompts(fourth,6)=="OK CDPT/1 SYNTHETIC ISO15765\r>OK\r>OK\r>OK\r>OK\r>OK 000007E8 410C1F40\r>","CDPT dispatch");
         gui.stop();
         require(saved(cdpt).contains("\"interface\":\"J2534\""),"CDPT capture identity");
+        require(until([&]{return fourth.state()==QAbstractSocket::UnconnectedState;}),"CDPT session closed");
+        gui.interface_->setCurrentIndex(3);
+        const auto slcan=dir.filePath("slcan.jsonl");
+        open(gui,slcan);
+        QTcpSocket fifth;connectClient(gui,fifth);
+        const QByteArray expected="\r\r\rt7E8504410C1F40\r\a";
+        QByteArray received;
+        send(fifth,"S6\rO\rt7DF302010C\rt7DF3020802\r");
+        require(until([&]{received+=fifth.readAll();return received.size()>=expected.size();}),"SLCAN reply deadline");
+        require(received==expected,"SLCAN dispatch without ELM prompt");
+        gui.stop();
+        require(saved(slcan).contains("\"interface\":\"SLCAN\""),"SLCAN capture identity");
+
 
     }
 };
