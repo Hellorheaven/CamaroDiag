@@ -1751,8 +1751,8 @@
     <string name="owner_simulator_link_note">Le délai s’applique à chaque réponse. Le silence et la déconnexion ignorent les requêtes complètes avant traitement ; le serveur reste actif. Arrêter ou révoquer l’accès annule les traitements en attente.</string>
     <string name="owner_simulator_dropped">Requêtes volontairement ignorées : %1$d</string>
     <string name="owner_simulator_injected_disconnects">Déconnexions clientes injectées : %1$d</string>
-    <string name="owner_simulator_cdpt_note">Banc J2534 virtuel utilisant CamaroDiag CDPT/1, et non un pilote PassThru natif. Un client compatible est nécessaire ; les logiciels J2534 ordinaires ne peuvent pas se connecter directement.</string>
-    <string name="owner_simulator_cdpt_bus">Choisir AUTO ou un profil CAN ISO15765 (11/29 bits, 250/500 kbit/s). Les autres bus ne peuvent pas être activés avec CDPT/1.</string>
+    <string name="owner_simulator_cdpt_note">Banc fictif CamaroDiag CDPT/1. Le pilote virtuel Windows optionnel couvre une API limitée, sans adaptateur physique ni programmation.</string>
+    <string name="owner_simulator_cdpt_bus">Choisir AUTO, J1850 PWM/VPW, ISO 9141, KWP lent/rapide ou CAN classique. Les profils historiques modélisent les messages logiques, sans initialisation électrique.</string>
     <string name="owner_simulator_slcan_note">Sous-ensemble ASCII SLCAN fictif sur la liaison sélectionnée. Aucun port série, périphérique USB ou CAN physique. Réponses de contrôle CR ; acquittements de trame z/Z ou BEL, sans prompt ELM.</string>
     <string name="owner_simulator_slcan_bus">Choisir AUTO ou un profil CAN classique. Seuls les débits 250/500 kbit/s et les identifiants 11/29 bits sont modélisés.</string>
     <string name="owner_simulator_vci_note">CDVCI/1 est un protocole CamaroDiag de trames CAN fictives. Un client compatible est nécessaire ; aucune compatibilité VCI constructeur n’est annoncée.</string>
