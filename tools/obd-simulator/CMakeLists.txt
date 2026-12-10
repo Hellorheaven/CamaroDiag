@@ -51,5 +51,8 @@ if(SIMULATOR_VCAN)
     add_executable(simulator_vcan_tests linux/vcan_codec_tests.cpp)
     target_link_libraries(simulator_vcan_tests PRIVATE simulator_vcan_core simulator_core)
     add_test(NAME simulator_vcan_codec COMMAND simulator_vcan_tests)
+    # Requires explicitly provisioned isolated kernel namespace; not automatic CTest.
+    add_executable(simulator_vcan_integration linux/vcan_integration_client.cpp)
+    target_link_libraries(simulator_vcan_integration PRIVATE simulator_vcan_core)
   endif()
 endif()
