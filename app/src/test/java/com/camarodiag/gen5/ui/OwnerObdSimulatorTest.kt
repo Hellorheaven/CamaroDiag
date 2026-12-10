@@ -187,7 +187,7 @@ class OwnerObdSimulatorTest {
             assertTrue(requireNotNull(simulator.exportText{true}).contains("INTERFACE=ELM327\tBUS=KLINE_KWP_FAST"))
             simulator.stop()
             val id=simulator.state.value.captureId
-            assertFalse(simulator.prepare(false,{true},interfaceProfile=OwnerSimInterface.J2534))
+            assertFalse(simulator.prepare(false,{true},interfaceProfile=OwnerSimInterface.J2534,bus=OwnerSimBus.KLINE_ISO9141))
             assertEquals(id,simulator.state.value.captureId)
         }finally{simulator.stop(clear=true)}
     }
