@@ -93,6 +93,24 @@ int main(){
         item.values[0]=="ABCDEFGHIJKLMNOPQ");
     assert(rejected("0908",spark_rx.substr(0,spark_rx.size()-2)));
     assert(rejected("090D",record15));
+    // The full count-byte limit is common to selected and archive paths.
+    // Blank strings must remain readable as old raw evidence, never as
+    // selected identity. A failed decode must clear the previous result.
+    assert(decode_live_data("0904",full_calid,item)&&item.values.size()==255);
+    assert(decode_live_data("0906",reply(6,std::string(255*4,'\0'),255),item)&&item.values.size()==255);
+    for(const auto& [req,rx]:std::vector<std::pair<std::string,std::string>>{
+        {"0904",reply(4,std::string(254*16,'A')+std::string(16,' '),255)},
+        {"090A",reply(10,"    -"+std::string(15,'A'))},
+        {"090A",reply(10,"ECM1-"+std::string(15,' '))},
+        {"090D",reply(13,std::string(17,' '))},
+        {"090F",reply(15,std::string(16,'\0')+" ")}}){
+        assert(decode_data(req,rx,item));
+        assert(!decode_live_data(req,rx,item));
+        assert(item.values.empty()&&item.request_hex.empty()&&item.response_hex.empty());
+    }
+    assert(decode_live_data("090D",record13,item));
+    assert(decode_live_data("090F",record15,item));
+    assert(decode_live_data("090A",name,item));
     const auto metachar=reply(4,std::string("A\\\"B")+std::string(12,'\0'));
     assert(decode_data("0904",metachar,item));
     assert(data_report(item).find("A\\\\\\\"B")!=std::string::npos);
