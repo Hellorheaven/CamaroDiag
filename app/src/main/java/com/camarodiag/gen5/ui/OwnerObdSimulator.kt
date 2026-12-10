@@ -368,6 +368,7 @@ internal data class OwnerSimCommandSummary(val commands:Int=0,val repeats:Int=0,
         }
     }
     fun reply(text:String):OwnerSimCommandSummary{
+        if(text=="\u0007")return copy(unhandledResponses=unhandledResponses+1)
         val last=text.split('\r','\n').map{it.trim()}.filter{it.isNotEmpty()&&it!=">"}.lastOrNull()
         return if((last in setOf("NO DATA","?","BUS ERROR","UNABLE TO CONNECT","STOPPED")||last?.startsWith("ERR_")==true))copy(unhandledResponses=unhandledResponses+1) else this
     }
