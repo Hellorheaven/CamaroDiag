@@ -218,6 +218,31 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                         }
                     }
                     Text(stringResource(R.string.owner_simulator_fault_note))
+                    Text(stringResource(R.string.owner_simulator_delay,p.delayMs))
+                    Slider(value=p.delayMs.toFloat(),onValueChange={
+                        viewModel.updateOwnerSimulatorParameters(p.copy(delayMs=(it.toInt()/100)*100))
+                    },valueRange=0f..10000f,enabled=editable)
+                    var linkMenu by remember{mutableStateOf(false)}
+                    fun linkLabel(fault:OwnerSimLinkFault):Int=when(fault){
+                        OwnerSimLinkFault.NONE->R.string.owner_simulator_link_none
+                        OwnerSimLinkFault.SILENT->R.string.owner_simulator_link_silent
+                        OwnerSimLinkFault.DISCONNECT->R.string.owner_simulator_link_disconnect
+                    }
+                    Text(stringResource(R.string.owner_simulator_link_title))
+                    Box{
+                        OutlinedButton(onClick={linkMenu=true},enabled=editable,modifier=Modifier.fillMaxWidth()){
+                            Text(stringResource(linkLabel(p.linkFault)))
+                        }
+                        DropdownMenu(expanded=linkMenu&&editable,onDismissRequest={linkMenu=false}){
+                            for(fault in OwnerSimLinkFault.entries){
+                                DropdownMenuItem(text={Text(stringResource(linkLabel(fault)))},onClick={
+                                    viewModel.updateOwnerSimulatorParameters(p.copy(linkFault=fault))
+                                    linkMenu=false
+                                })
+                            }
+                        }
+                    }
+                    Text(stringResource(R.string.owner_simulator_link_note))
                     Text(stringResource(R.string.owner_simulator_rpm,p.rpm))
                     Slider(value=p.rpm.toFloat(),onValueChange={
                         viewModel.updateOwnerSimulatorParameters(p.copy(rpm=(it.toInt()/50)*50))
