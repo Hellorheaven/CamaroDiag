@@ -137,21 +137,33 @@ bool decode_refusal(std::string_view request,std::string_view reply,DataRecord& 
 }
 bool decode_type17_candidate(std::string_view request,std::string_view reply,std::vector<std::string>& out){
     out.clear();
+    if(request!="0917")return false;
+    return decode_obfcm_candidate(request,reply,out);
+}
+bool decode_obfcm_candidate(std::string_view request,std::string_view reply,std::vector<std::string>& out){
+    out.clear();
     DataRecord record{};
-    if(!decode_data(request,reply,record)||record.info_type!=0x17)return false;
+    if(!decode_data(request,reply,record))return false;
     std::vector<std::uint8_t> bytes;
     if(!octets(record.response_hex,bytes))return false;
-    constexpr const char* names[]={"recent_distance_km","lifetime_distance_km","recent_fuel_l","lifetime_fuel_l"};
+    std::vector<std::string_view> names;
+    switch(record.info_type){
+    case 0x17: names={"recent_distance_km", "lifetime_distance_km", "recent_fuel_l", "lifetime_fuel_l"};break;
+    case 0x1A: names={"cd_engine_off_recent_distance_km", "cd_engine_off_lifetime_distance_km", "cd_engine_running_recent_distance_km", "cd_engine_running_lifetime_distance_km", "ci_recent_distance_km", "ci_lifetime_distance_km"};break;
+    case 0x1B: names={"cd_recent_fuel_l", "cd_lifetime_fuel_l", "ci_recent_fuel_l", "ci_lifetime_fuel_l"};break;
+    case 0x1C: names={"cd_engine_off_recent_grid_energy_kwh", "cd_engine_off_lifetime_grid_energy_kwh", "cd_engine_running_recent_grid_energy_kwh", "cd_engine_running_lifetime_grid_energy_kwh", "recent_grid_energy_into_battery_kwh", "lifetime_grid_energy_into_battery_kwh"};break;
+    default:return false;
+    }
     std::vector<std::string> values{"layout_status=UNVERIFIED"};
-    for(unsigned i=0;i<4;++i){
+    for(std::size_t i=0;i<names.size();++i){
         std::uint32_t raw=0;
         for(unsigned j=0;j<4;++j)raw=(raw<<8)|bytes[3+4*i+j];
         std::string value="UNAVAILABLE";
         if(raw!=0xffffffffu){
-            const unsigned scale=i<2?10:100;
+            const unsigned scale=names[i].ends_with("_l")?100:10;
             const auto frac=raw%scale;
             value=std::to_string(raw/scale)+".";
-            if(i>=2&&frac<10)value+='0';
+            if(scale==100&&frac<10)value+='0';
             value+=std::to_string(frac);
         }
         values.push_back(std::string(names[i])+"="+value);
@@ -163,8 +175,10 @@ std::string data_report(const DataRecord& record){
     if(!decode_data(record.request_hex,record.response_hex,expected)||
        expected.info_type!=record.info_type||expected.values!=record.values)
         throw std::invalid_argument("Mode 09 decoded data disagrees with exact raw frames");
+    const bool obfcm=expected.info_type==0x17||expected.info_type==0x1a||
+        expected.info_type==0x1b||expected.info_type==0x1c;
     std::ostringstream result;
-    result<<"{\"schema\":\"camarodiag-j1979-mode09-data-offline-v"<<(expected.info_type==0x17?2:1)<<"\","
+    result<<"{\"schema\":\"camarodiag-j1979-mode09-data-offline-v"<<(obfcm?2:1)<<"\","
           <<"\"protocol\":\"SAE-J1979\","
           <<"\"source\":\"OFFLINE_RAW_APPLICATION_PAYLOADS\","
           <<"\"request_hex\":"<<json_string(expected.request_hex)<<","
@@ -176,10 +190,10 @@ std::string data_report(const DataRecord& record){
         result<<json_string(expected.values[i]);
     }
     result<<']';
-    if(expected.info_type==0x17){
+    if(obfcm){
         std::vector<std::string> candidate;
-        if(!decode_type17_candidate(expected.request_hex,expected.response_hex,candidate))
-            throw std::invalid_argument("Invalid candidate Type 17 projection");
+        if(!decode_obfcm_candidate(expected.request_hex,expected.response_hex,candidate))
+            throw std::invalid_argument("Invalid candidate OBFCM projection");
         result<<",\"candidate_projection\":[";
         for(std::size_t i=0;i<candidate.size();++i){
             if(i)result<<',';

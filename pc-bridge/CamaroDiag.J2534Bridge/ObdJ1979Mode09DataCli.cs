@@ -89,18 +89,32 @@ internal static class ObdJ1979Mode09DataCli
     // Keep historical raw values intact and make the candidate projection explicit.
     internal static string[] DecodeType17Candidate(string requestHex,string responseHex)
     {
+        if(!string.Equals(requestHex,"0917",StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Expected InfoType 17.");
+        return DecodeObfcmCandidate(requestHex,responseHex);
+    }
+
+    // Hybrid ordering and aggregate lengths from Au Group 2025;
+    // individual offsets/scales/sentinels remain candidate assumptions.
+    internal static string[] DecodeObfcmCandidate(string requestHex,string responseHex)
+    {
         var record=Decode(requestHex,responseHex);
-        if(record.InfoType!=0x17)throw new InvalidDataException("Expected InfoType 17.");
         byte[] response=Convert.FromHexString(record.ResponseHex);
-        string[] names=["recent_distance_km","lifetime_distance_km","recent_fuel_l","lifetime_fuel_l"];
-        var result=new string[5];
+        string[] names=record.InfoType switch {
+            0x17 => ["recent_distance_km", "lifetime_distance_km", "recent_fuel_l", "lifetime_fuel_l"],
+            0x1A => ["cd_engine_off_recent_distance_km", "cd_engine_off_lifetime_distance_km", "cd_engine_running_recent_distance_km", "cd_engine_running_lifetime_distance_km", "ci_recent_distance_km", "ci_lifetime_distance_km"],
+            0x1B => ["cd_recent_fuel_l", "cd_lifetime_fuel_l", "ci_recent_fuel_l", "ci_lifetime_fuel_l"],
+            0x1C => ["cd_engine_off_recent_grid_energy_kwh", "cd_engine_off_lifetime_grid_energy_kwh", "cd_engine_running_recent_grid_energy_kwh", "cd_engine_running_lifetime_grid_energy_kwh", "recent_grid_energy_into_battery_kwh", "lifetime_grid_energy_into_battery_kwh"],
+            _ => throw new InvalidDataException("Expected OBFCM InfoType.")
+        };
+        var result=new string[names.Length+1];
         result[0]="layout_status=UNVERIFIED";
         var invariant=System.Globalization.CultureInfo.InvariantCulture;
-        for(int i=0;i<4;i++){
+        for(int i=0;i<names.Length;i++){
             uint raw=System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(response.AsSpan(3+4*i,4));
-            uint scale=i<2?10u:100u;
+            uint scale=names[i].EndsWith("_l",StringComparison.Ordinal)?100u:10u;
             string value=raw==uint.MaxValue?"UNAVAILABLE":
-                (raw/scale).ToString(invariant)+"."+(raw%scale).ToString(i<2?"D1":"D2",invariant);
+                (raw/scale).ToString(invariant)+"."+(raw%scale).ToString(scale==10?"D1":"D2",invariant);
             result[i+1]=names[i]+"="+value;
         }
         return result;
@@ -180,20 +194,20 @@ internal static class ObdJ1979Mode09DataCli
         };
         // V1 remains unchanged for all other types. V2 carries only an
         // explicitly unverified offline projection, with the original raw fields.
-        var result = verified.InfoType==0x17
-            ? EncodeType17Report(json,verified)
+        var result = verified.InfoType is 0x17 or 0x1A or 0x1B or 0x1C
+            ? EncodeObfcmReport(json,verified)
             : JsonSerializer.SerializeToUtf8Bytes(json);
         if (result.Length > 64 * 1024)
             throw new InvalidDataException("Mode 09 report exceeds maximum evidence size.");
         return result;
     }
 
-    private static byte[] EncodeType17Report<T>(T raw,Inspection verified)
+    private static byte[] EncodeObfcmReport<T>(T raw,Inspection verified)
     {
         var node=JsonSerializer.SerializeToNode(raw)!.AsObject();
         node["schema"]="camarodiag-j1979-mode09-data-offline-v2";
         node["candidate_projection"]=JsonSerializer.SerializeToNode(
-            DecodeType17Candidate(verified.RequestHex,verified.ResponseHex));
+            DecodeObfcmCandidate(verified.RequestHex,verified.ResponseHex));
         return JsonSerializer.SerializeToUtf8Bytes(node);
     }
 

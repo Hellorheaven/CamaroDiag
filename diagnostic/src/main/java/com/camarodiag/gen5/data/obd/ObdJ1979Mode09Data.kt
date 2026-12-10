@@ -71,15 +71,26 @@ object ObdJ1979Mode09Data {
      * Fixed decimal strings preserve all unsigned 32-bit precision.
      */
     fun decodeType17Candidate(requestHex: String, responseHex: String): List<String>? {
+        if (!requestHex.equals("0917",ignoreCase=true)) return null
+        return decodeObfcmCandidate(requestHex,responseHex)
+    }
+
+    /** Candidate hybrid layout: named field order and aggregate sizes from
+     * Au Group 2025, scale hypotheses from OBFCM literature. No live admission. */
+    fun decodeObfcmCandidate(requestHex: String, responseHex: String): List<String>? {
         val record = decode(requestHex, responseHex) ?: return null
-        if (record.infoType != 0x17) return null
-        val names = listOf("recent_distance_km", "lifetime_distance_km",
-            "recent_fuel_l", "lifetime_fuel_l")
+        val names = when(record.infoType) {
+            0x17 -> listOf("recent_distance_km", "lifetime_distance_km", "recent_fuel_l", "lifetime_fuel_l")
+            0x1A -> listOf("cd_engine_off_recent_distance_km", "cd_engine_off_lifetime_distance_km", "cd_engine_running_recent_distance_km", "cd_engine_running_lifetime_distance_km", "ci_recent_distance_km", "ci_lifetime_distance_km")
+            0x1B -> listOf("cd_recent_fuel_l", "cd_lifetime_fuel_l", "ci_recent_fuel_l", "ci_lifetime_fuel_l")
+            0x1C -> listOf("cd_engine_off_recent_grid_energy_kwh", "cd_engine_off_lifetime_grid_energy_kwh", "cd_engine_running_recent_grid_energy_kwh", "cd_engine_running_lifetime_grid_energy_kwh", "recent_grid_energy_into_battery_kwh", "lifetime_grid_energy_into_battery_kwh")
+            else -> return null
+        }
         val fields = names.mapIndexed { i, name ->
             val raw = record.responseHex.substring(6 + 8*i, 14 + 8*i).toLong(16)
-            val scale = if (i < 2) 10 else 100
+            val scale = if (name.endsWith("_l")) 100 else 10
             val value = if (raw == 0xFFFFFFFFL) "UNAVAILABLE" else
-                (raw / scale).toString() + "." + (raw % scale).toString().padStart(if (i < 2) 1 else 2, '0')
+                (raw / scale).toString() + "." + (raw % scale).toString().padStart(if (scale == 10) 1 else 2, '0')
             "$name=$value"
         }
         return Collections.unmodifiableList(listOf("layout_status=UNVERIFIED") + fields)
