@@ -52,7 +52,7 @@ std::string json_string(std::string_view value){
     return result;
 }
 }
-bool decode_data(std::string_view request,std::string_view reply,DataRecord& out){
+static bool decode_data_impl(std::string_view request,std::string_view reply,DataRecord& out,bool selected){
     out={};
     std::vector<std::uint8_t> tx,rx;
     if(request.size()!=4||reply.size()<6||!octets(request,tx)||
@@ -60,11 +60,14 @@ bool decode_data(std::string_view request,std::string_view reply,DataRecord& out
         rx[0]!=0x49||rx[1]!=tx[1])return false;
     DataRecord candidate{};
     candidate.info_type=tx[1];
+    if(selected&&(!implemented_read_type(candidate.info_type)||
+        !identity_fields_nonblank(candidate.info_type,rx)))return false;
     candidate.request_hex=as_hex(tx);
     candidate.response_hex=as_hex(rx);
     switch(tx[1]){
         case 2:case 4:case 6:case 10:{
-            auto decoded=basic_vehicle_info(tx[1],rx,IdentificationScope::historical);
+            auto decoded=basic_vehicle_info(tx[1],rx,selected?
+                IdentificationScope::selected:IdentificationScope::historical);
             if(!decoded)return false;
             candidate.values=std::move(*decoded);
             break;
@@ -107,21 +110,11 @@ bool decode_data(std::string_view request,std::string_view reply,DataRecord& out
     out=std::move(candidate);
     return true;
 }
+bool decode_data(std::string_view request,std::string_view reply,DataRecord& out){
+    return decode_data_impl(request,reply,out,false);
+}
 bool decode_live_data(std::string_view request,std::string_view reply,DataRecord& out){
-    out={};
-    DataRecord candidate{};
-    if(!decode_data(request,reply,candidate)||!implemented_read_type(candidate.info_type))return false;
-    for(const auto& value:candidate.values)
-        if(value.find_first_not_of(' ')==std::string::npos)return false;
-    if(candidate.info_type==10){
-        std::vector<std::uint8_t> bytes;
-        if(!octets(candidate.response_hex,bytes))return false;
-        const auto text=[](std::span<const std::uint8_t> field){
-            return std::any_of(field.begin(),field.end(),[](auto b){return b!=0&&b!=32;});
-        };
-        if(!text(std::span(bytes).subspan(3,4))||!text(std::span(bytes).subspan(8,15)))return false;
-    }
-    out=std::move(candidate);return true;
+    return decode_data_impl(request,reply,out,true);
 }
 bool decode_refusal(std::string_view request,std::string_view reply,DataRecord& out){
     out={};
