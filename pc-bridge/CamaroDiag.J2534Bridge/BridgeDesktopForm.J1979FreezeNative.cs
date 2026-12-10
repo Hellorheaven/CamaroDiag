@@ -187,7 +187,7 @@ internal sealed partial class BridgeDesktopForm
 
     private static string FormatNativeFreeze(J1979FreezeNative.Report report,string capture,string json)
     {
-        bool complete=report.CaptureIntegrityVerified&&!report.Cancelled&&report.Summary?.AllFramesStable==true;
+        bool complete=report.ExecutionCompleted;
         var text=new StringBuilder(J1979RecipeText(complete?"Completed":"Partial")).AppendLine();
         if(report.Source=="OFFLINE_CF1")text.AppendLine(J1979RecipeText("FreezeNativeOffline"));
         if(report.CaptureIntegrityVerified&&report.Result is {} result)
