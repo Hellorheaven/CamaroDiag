@@ -488,7 +488,7 @@ internal sealed class J2534StandardChannel : IDisposable
         channelOpened=deviceOpened=false;
         library=IntPtr.Zero;
         Func<uint>? stop=channel&&filter.HasValue
-            ? ()=>stopFilter?.Invoke(channelId,filter.Value)??uint.MaxValue : null;
+            ? ()=>stopFilter?.Invoke(channelId,filter.GetValueOrDefault())??uint.MaxValue : null;
         Func<uint>? detach=channel?()=>disconnect?.Invoke(channelId)??uint.MaxValue:null;
         Func<uint>? release=device?()=>close?.Invoke(deviceId)??uint.MaxValue:null;
         Action? unload=module!=IntPtr.Zero?()=>NativeLibrary.Free(module):null;
