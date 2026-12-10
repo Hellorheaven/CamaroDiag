@@ -677,6 +677,23 @@ static void historical_socket_checks(){
         assert(report.at("result").at("steps").array().size()==6);
         assert(report.at("started_at_utc").string()==host.started_at_utc);
         assert(!report.at("result").at("physical_vehicle_verified").boolean());
+        if(changed&&!wrong){
+            using cd::json::Value;
+            // Accept an exact historical loop-completion report without
+            // treating it as successful in a current inspection.
+            auto old=report.object();
+            auto result=old.at("result").object();
+            result["completed"]=Value{true};result["identity_rechecked"]=Value{true};
+            result["stop_reason"]=Value{};old["result"]=Value{result};
+            old["execution_completed"]=Value{true};
+            const auto checked_old=inspect_historical_can_freeze(Value{old},std::string(vin));
+            assert(checked_old.result.completed&&!checked_old.execution_completed&&!checked_old.all_frames_stable);
+            auto forged=report.object();forged["execution_completed"]=Value{true};
+            bool refused=false;
+            try{(void)inspect_historical_can_freeze(Value{forged},std::string(vin));}
+            catch(const std::invalid_argument&){refused=true;}
+            assert(refused);
+        }
         for(const auto problem:{"TRANSPORT_ERROR","CANCELLED"}){
             auto metadata=host;metadata.transport_problem=problem;
             const auto incomplete=historical_socket_freeze_prefix(bytes.first(prefix),{0x7e0,0x7e8},vin,metadata);
