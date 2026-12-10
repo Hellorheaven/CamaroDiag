@@ -261,7 +261,9 @@ int main(){
         sends=0;clockReads=0;active=true;failed=false;
         auto finalDeadline=[&]() -> std::uint64_t {
             ++clockReads;
-            return clockReads>=(withData?6u:4u)?200u:100u;
+            // The inventory has its own final check, before the enclosing
+            // campaign performs its final clock sample.
+            return clockReads>=(withData?7u:5u)?200u:100u;
         };
         auto finalExchange=[&](std::span<const std::uint8_t> req,
             std::vector<std::uint8_t>& response,unsigned)->int{
@@ -272,7 +274,7 @@ int main(){
         };
         try{(void)discover_and_read_all_data(finalExchange,current,finalDeadline,100);}
         catch(const std::runtime_error&){failed=true;}
-        assert(failed&&sends==(withData?2u:1u));
+        assert(failed&&sends==(withData?2u:1u)&&clockReads==(withData?7u:5u));
     }
     // A context loss on the last positive or terminal negative reply
     // invalidates publication, without dispatching another request.
