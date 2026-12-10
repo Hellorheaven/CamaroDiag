@@ -5,6 +5,7 @@
 #include <map>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 namespace cd::sim {
 namespace {
 using Bytes=std::vector<std::uint8_t>;
@@ -74,7 +75,7 @@ const char* fault_name(Fault fault){
     }
     return "UNKNOWN";
 }
-ElmSession::ElmSession(unsigned fixed_protocol,bool stn):fixed_protocol_(fixed_protocol),stn_(stn){
+ElmSession::ElmSession(unsigned fixed_protocol,bool stn,CanRecord record):fixed_protocol_(fixed_protocol),stn_(stn),can_record_(std::move(record)){
     if(fixed_protocol_>9)throw std::invalid_argument("unsupported synthetic ELM protocol");
     defaults();
 }
@@ -122,6 +123,7 @@ std::string ElmSession::format(const Bytes& pdu,bool tcm)const{
         frame.push_back(static_cast<std::uint8_t>(check));return render(frame,spaces_);
     }
     const std::string responder=extended()?(tcm?"18DAF111":"18DAF110"):(tcm?"7E9":"7E8");
+    if(can_record_)can_record_(responder,pdu);
     if(!headers_&&pdu.size()<=7)return render(pdu,spaces_);
     if(headers_&&pdu.size()<=7){
         Bytes frame{static_cast<std::uint8_t>(pdu.size())};
