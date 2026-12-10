@@ -51,14 +51,14 @@ DataCampaign acquire(Exchange exchange,std::function<bool()> current,
     }else for(auto type:result.availability.supported)
         if(implemented_read_type(type))targets.push_back(type);
     for(auto type:targets){
-        require(current(),"Mode 09 context revoked");
+        if(!current())throw std::runtime_error("Mode 09 context revoked");
         const auto before=anchored();
         if(before-start>=budget)throw std::runtime_error("Mode 09 campaign budget exhausted");
         const auto limit=std::min(2500u,budget-static_cast<unsigned>(before-start));
         const std::array<std::uint8_t,2> request{9,type};
         std::vector<std::uint8_t> response;
         const auto rc=exchange(request,response,limit);
-        require(current(),"Mode 09 context revoked during data read");
+        if(!current())throw std::runtime_error("Mode 09 context revoked during data read");
         const auto after=anchored();
         if(after-start>=budget||after-before>=limit)
             throw std::runtime_error("Late Mode 09 data response");
@@ -75,7 +75,7 @@ DataCampaign acquire(Exchange exchange,std::function<bool()> current,
     // Decoding and building the final result also consume the campaign budget.
     if(anchored()-start>=budget)
         throw std::runtime_error("Mode 09 campaign expired before publication");
-    require(current(),"Mode 09 context revoked before publication");
+    if(!current())throw std::runtime_error("Mode 09 context revoked before publication");
     return result;
 }
 }
