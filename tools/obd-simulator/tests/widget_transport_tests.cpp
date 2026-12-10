@@ -126,6 +126,16 @@ struct SimulatorTest{
         require(received==expected,"SLCAN dispatch without ELM prompt");
         gui.stop();
         require(saved(slcan).contains("\"interface\":\"SLCAN\""),"SLCAN capture identity");
+        require(until([&]{return fifth.state()==QAbstractSocket::UnconnectedState;}),"SLCAN session closed");
+        gui.interface_->setCurrentIndex(4);
+        const auto vci=dir.filePath("vci.jsonl");
+        open(gui,vci);
+        QTcpSocket sixth;connectClient(gui,sixth);
+        send(sixth,"HELLO\rOPEN 11 500000\rFRAME t7DF302010C\rFRAME t7DF3020803\rSTATUS\r");
+        require(readPrompts(sixth,5)=="OK CDVCI/1 SYNTHETIC CAN\r>OK\r>OK FRAME 1 1 t7E8504410C1F40\r>ERR_FRAME_REFUSED\r>OK OPEN SEQUENCE=2\r>","VCI dispatch");
+        gui.stop();
+        require(saved(vci).contains("\"interface\":\"VCI\""),"VCI capture identity");
+
 
 
     }
