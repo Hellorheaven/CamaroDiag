@@ -99,6 +99,7 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             "AT@2"->return "SIMULATION ONLY"
             "ATRV"->return "13.8V"
             "ATIGN"->return "ON"
+            "ATCS"->return if(legacy)"?" else "T:00 R:00"
             "ATDP"->return (if(automatic)"AUTO, " else "")+when(protocol){
                 1->"SAE J1850 PWM";2->"SAE J1850 VPW";3->"ISO 9141-2"
                 4->"ISO 14230-4 (KWP 5BAUD)";5->"ISO 14230-4 (KWP FAST)"
@@ -480,7 +481,11 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                 }
                 if(b!=13){
                     if(buffer.size()>=512){
-                        capture(token,allowed,"RX_OVERSIZE_PREFIX",buffer.toByteArray()+b.toByte())
+                        // This event owns the entire 513-byte prefix. Do not
+                        // report the first 512 bytes again as RX_INCOMPLETE.
+                        val prefix=buffer.toByteArray()+b.toByte()
+                        buffer.reset()
+                        capture(token,allowed,"RX_OVERSIZE_PREFIX",prefix)
                         break
                     }
                     buffer.write(b);continue
