@@ -114,7 +114,10 @@ Inventory discover(Exchange exchange,std::function<bool()> current,
         inventory.supported.insert(inventory.supported.end(),page.pids.begin(),page.pids.end());
         const bool more=page.next;
         inventory.pages.push_back(std::move(page));
-        if(!more)return inventory;
+        if(!more){
+            deadline.check_complete();
+            return inventory;
+        }
     }
     throw std::invalid_argument("Incomplete PID support inventory");
 }
