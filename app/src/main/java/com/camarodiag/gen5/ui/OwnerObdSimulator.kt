@@ -27,7 +27,8 @@ internal data class OwnerSimParameters(val rpm:Int=800,val coolant:Int=90,val sp
 /** Independent synthetic ELM bench. No physical adapter or ECU dependencies. */
 internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerSimBus=OwnerSimBus.AUTO,
     private val interfaceProfile:OwnerSimInterface=OwnerSimInterface.ELM327,
-    private val canRecord:((String,List<Int>)->Unit)?=null) {
+    private val canRecord:((String,List<Int>)->Unit)?=null,
+    private val legacyRecord:((List<Int>)->Unit)?=null) {
     init { require(bus.implemented&&interfaceProfile in setOf(OwnerSimInterface.ELM327,OwnerSimInterface.STN)) }
     private var echo=true
     private var spaces=true
@@ -59,11 +60,13 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
         fun render(data:List<Int>)=data.joinToString(if(spaces)" " else ""){hex(it)}
         if(legacy){
             if(pdu.size !in 1..7)return "NO DATA"
-            if(!headers)return render(pdu)
             val source=if(responder=="7E9")0x11 else 0x10
             val head=when(protocol){1->listOf(0x41,0x6B,source);2,3->listOf(0x48,0x6B,source)
                 else->listOf(0x80 or pdu.size,0xF1,source)}
             val bytes=head+pdu
+            // PassThru receives logical messages without physical checksum/CRC.
+            legacyRecord?.invoke(bytes)
+            if(!headers)return render(pdu)
             val check=if(protocol>=3)bytes.sum() and 255 else {
                 var crc=255
                 for(b in bytes){crc=crc xor b;repeat(8){crc=((crc shl 1) xor (if(crc and 128!=0)0x1D else 0)) and 255}}
