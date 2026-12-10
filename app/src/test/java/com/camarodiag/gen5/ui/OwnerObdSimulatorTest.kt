@@ -415,4 +415,29 @@ class OwnerObdSimulatorTest {
         }finally{simulator.stop(clear=true)}
     }
 
+
+    @Test fun canMode09NamesAreAdvertisedAndAttributedToTheCorrectSyntheticEcu(){
+        val e=OwnerElmFixture(false)
+        val p=OwnerSimParameters(transmission=true)
+        e.exchange("ATE0");e.exchange("ATS0");e.exchange("ATH1")
+        for(protocol in 6..9){
+            e.exchange("ATSP$protocol")
+            val engine=if(protocol%2==0)"7E8" else "18DAF110"
+            val tcm=if(protocol%2==0)"7E9" else "18DAF111"
+            assertEquals(engine+"06490052400000\r"+tcm+"06490000400000\r>",e.exchange("0900",p))
+            val engineRows=listOf("1017490A0145434D","21312D53494D554C","2241544544204543","234D0000")
+            val tcmRows=listOf("1017490A0154434D","21312D53494D554C","2241544544205443","234D0000")
+            val engineText=engineRows.joinToString("\r"){engine+it}
+            val tcmText=tcmRows.joinToString("\r"){tcm+it}
+            assertEquals(engineText+"\r"+tcmText+"\r>",e.exchange("090A",p))
+            assertEquals(engineText+"\r>",e.exchange("090A",p.copy(transmission=false)))
+            e.exchange("ATCRA$tcm")
+            assertEquals(tcmText+"\r>",e.exchange("090A",p))
+            assertEquals("?\r>",e.exchange("090A1",p))
+        }
+        e.exchange("ATSP3");e.exchange("ATH0")
+        assertEquals("490001FC000000\r>",e.exchange("0900",p))
+        assertEquals("NO DATA\r>",e.exchange("090A",p))
+    }
+
 }
