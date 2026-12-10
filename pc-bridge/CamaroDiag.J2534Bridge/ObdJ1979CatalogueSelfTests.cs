@@ -57,8 +57,9 @@ internal static class ObdJ1979CatalogueSelfTests
             completed=true,physicalVehicleVerified=false,wholeVehicleCoverageVerified=false,result=report
         },Camel);
     }
-    // Semantically corrupt a synthetic record but update both CRC and final
-    // verdict. A frame decoder must reject unsafe values independently of CRC.
+    // Mutate a synthetic observation and recompute its CRC. For the trigger
+    // case retain the original terminal to exercise contradictory evidence;
+    // for the VIN case encode the observed failed identity recheck.
     private static byte[] AlterFreeze(byte[] original,bool trigger)
     {
         byte[] bytes=(byte[])original.Clone();
@@ -103,8 +104,7 @@ internal static class ObdJ1979CatalogueSelfTests
             else if(kind==3)
             {
                 if(!changed||size!=20)throw new InvalidDataException("Invalid fixture terminal");
-                if(trigger){bytes[body+2]=3;bytes[body+12]=4;}
-                else{bytes[body]=7;bytes[body+2]=0;}
+                if(!trigger){bytes[body]=7;bytes[body+2]=0;}
                 Crc(offset,size);terminal=true;
             }
             offset=body+size+4;
