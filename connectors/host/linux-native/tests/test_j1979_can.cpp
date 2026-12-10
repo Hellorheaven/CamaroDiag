@@ -15,7 +15,8 @@
 
 static const char *vin = "1G1FA1RXXR0123456";
 typedef struct {
-    uint64_t now;
+    uint64_t now,clock_override;
+    unsigned clock_samples,override_at,last_timeout;
     bool current;
     unsigned count,current_checks_after_first;
     uint8_t emitted[24][3];
@@ -28,7 +29,11 @@ typedef struct {
     bool truncate_vin,truncate_dtc,pending_nrc,wrong_rpm_pid,cancel_after_vin;
     bool info_count_available,mode08_control_available,conflicting_monitor,mode08_continuation;
 } stub;
-static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
+static uint64_t clock_fake(void *ctx) {
+    auto* s=static_cast<stub *>(ctx);
+    if(++s->clock_samples==s->override_at)s->now=s->clock_override;
+    return s->now;
+}
 static bool current_fake(void *ctx) {
     auto* s=static_cast<stub *>(ctx);
     if(!s->current)return false;
@@ -42,6 +47,7 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
                         uint8_t *reply, size_t *length, unsigned timeout) {
     auto *s = static_cast<stub *>(ctx);
     assert(timeout > 0 && timeout <= 2500);
+    s->last_timeout=timeout;
     assert(j1979_can_allowed_read(req,n));
     if (s->count < 24) {
         memcpy(s->emitted[s->count], req, n);
@@ -179,7 +185,35 @@ static j1979_can_plan plan(stub *s) {
     p.context=s;p.tx=0x7e0;p.rx=0x7e8;p.budget_ms=30000;p.expected_vin=vin;
     return p;
 }
+static void scan_clock_boundaries(){
+    // Before TX, after the first response, between exchanges and after
+    // the final VIN: no clock reset or expiry can renew the scan.
+    for(const unsigned sample:{3u,5u,6u,46u})for(bool regressed:{false,true}){
+        stub s{};s.current=true;s.now=100;s.override_at=sample;
+        s.clock_override=regressed?99:200;
+        auto p=plan(&s);p.budget_ms=100;
+        j1979_can_result r{};
+        assert(j1979_can_scan(&p,&r)==0);
+        const unsigned expected=sample==3?0u:sample==46?11u:1u;
+        assert(s.count==expected&&r.step_count==expected);
+        assert(!r.completed&&!strcmp(r.stop_reason,"BUDGET_EXHAUSTED"));
+        if(sample==5)assert(!r.vin_valid&&r.steps[0].response_size==20);
+        if(sample==6||sample==46)assert(r.vin_valid);
+        if(sample==46)assert(r.final_vin_valid);
+        auto* output=tmpfile();assert(output);
+        assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+        fclose(output);j1979_can_result_free(&r);
+    }
+    // Time consumed after the first budget sample is not renewed.
+    stub s{};s.current=true;s.now=100;s.override_at=3;s.clock_override=170;
+    auto p=plan(&s);p.budget_ms=100;
+    j1979_can_result r{};
+    assert(j1979_can_scan(&p,&r)==0&&r.completed&&s.count==11);
+    assert(s.last_timeout==30&&r.duration_ms==70);
+    j1979_can_result_free(&r);
+}
 int main(void) {
+    scan_clock_boundaries();
     {
         using cd::j1979::mode08::audit_scr_history;
         const std::array<uint8_t,15> before{0x41,0x88,0x81,0x21,0x43,0,10,0x27,0x0e,0,20,0,30,0,40};
