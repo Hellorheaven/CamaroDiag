@@ -267,6 +267,27 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
         var allReport=ObdJ1979Mode09PhysicalData.EncodeCampaign(all,settings,500000,"SIMULATED");
         using(var review=JsonDocument.Parse(ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(allReport)))
             Check(review.RootElement.GetProperty("unimplemented_info_types")[0].GetInt32()==1,"unknown advertised type retained without transmission");
+        // Same eight-page synthetic inventory as Linux; the unknown
+        // IDs remain explicit gaps, not extra commands or decoded values.
+        var high=new FakeLink();
+        string[] pages=["490044001241","492000800001","494080000021","496080000401",
+            "498000000201","49A000020005","49C000000001","49E000000002"];
+        foreach(var page in pages)high.Reply(Convert.FromHexString(page));
+        high.ReplySegmented(new byte[]{0x49,2,1}.Concat(
+            System.Text.Encoding.ASCII.GetBytes("1G1FA1RXXR0123456")).ToArray());
+        high.Reply(0x49,6,1,1,0x23,0x45,0x67);
+        var highCampaign=ObdJ1979Mode09PhysicalData.CampaignAsync(high,settings,
+            TimeSpan.FromSeconds(2),CancellationToken.None).GetAwaiter().GetResult();
+        Check(high.Requests.SequenceEqual(Enumerable.Range(0,8).Select(i=>$"09{i*32:X2}")
+            .Concat(new[]{"0902","0906"})),"No request for an unknown advertised high InfoType");
+        var highReport=ObdJ1979Mode09PhysicalData.EncodeCampaign(highCampaign,settings,500000,"SIMULATED");
+        using(var proof=JsonDocument.Parse(ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(highReport))){
+            Check(proof.RootElement.GetProperty("unimplemented_info_types").EnumerateArray()
+                .Select(x=>x.GetInt32()).SequenceEqual(new[]{20,23,26,41,65,91,97,118,151,175,190,255}),
+                "All high advertised IDs are retained independently of decoded data");
+            Check(proof.RootElement.GetProperty("observed_info_types").EnumerateArray()
+                .Select(x=>x.GetInt32()).SequenceEqual(new[]{2,6}),"Only admitted VIN and CVN are decoded");
+        }
         foreach(var nrc in new byte[]{0x11,0x12,0x22,0x31,0x33}){
             var refusal=new FakeLink();refusal.Reply(0x49,0,0xC4,0,0,0);
             refusal.ReplySegmented(new byte[]{0x49,2,1}.Concat(System.Text.Encoding.ASCII.GetBytes("1G1FA1RXXR0123456")).ToArray());
