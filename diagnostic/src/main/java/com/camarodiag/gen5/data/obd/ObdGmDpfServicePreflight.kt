@@ -95,7 +95,7 @@ object ObdGmDpfServicePreflight {
             b.capturedAtMs<=a.capturedAtMs->"ORDER_UNVERIFIED"
             b.completedRegenerations!! < a.completedRegenerations!! ->"COUNTER_DECREASED"
             b.completedRegenerations==a.completedRegenerations->"UNCHANGED"
-            b.completedRegenerations!!-a.completedRegenerations!!==1L->"INCREASED_BY_ONE"
+            b.completedRegenerations!! - a.completedRegenerations!! == 1L ->"INCREASED_BY_ONE"
             else->"UNEXPECTED_INCREMENT"
         }
         // GM A-44 step 23: begin P2002 verification within ten minutes of completion.
