@@ -1,0 +1,100 @@
+package com.camarodiag.gen5.ui
+
+import java.util.ArrayDeque
+import java.util.Locale
+
+/**
+ * CDPT/1 is a CamaroDiag laboratory RPC, NOT a standardized J2534 wire
+ * protocol or Windows DLL. One virtual device/channel per socket.
+ * ISO15765 complete PDUs only; no physical frames or vendor identities.
+ */
+internal class OwnerJ2534Simulator(private val diesel:Boolean,private val bus:OwnerSimBus){
+    private var opened=false
+    private var protocol=0
+    private val filters=mutableSetOf<String>()
+    private val queue=ArrayDeque<String>()
+    private val capacity=32
+    private val readOnly=setOf("0100","0120","0140","0101","0104","0105","010B",
+        "010C","010D","010F","0110","0111","0113","011C","0142","0151",
+        "020000","020200","020500","020C00","020D00","03","07","0A",
+        "0600","0601","0800","0900","0902","0904","0906","0908","090A","090B",
+        "090D","090F","0910","0911","0912")
+    init{require(bus==OwnerSimBus.AUTO||bus.elmProtocol in 6..9)}
+    private val extended get()=protocol==7||protocol==9
+    private val ecm get()=if(extended)"18DAF110" else "000007E8"
+    private val tcm get()=if(extended)"18DAF111" else "000007E9"
+    private fun resetChannel(){protocol=0;filters.clear();queue.clear()}
+    private fun hex(bytes:List<Int>)=bytes.joinToString(""){"%02X".format(Locale.ROOT,it)}
+    private fun result(raw:String,p:OwnerSimParameters):String{
+        val tokens=raw.split(' ')
+        if(tokens.any{it.isEmpty()})return "ERR_INVALID_COMMAND"
+        val command=tokens.first()
+        if(command=="HELLO"&&tokens.size==1)return "OK CDPT/1 SYNTHETIC ISO15765"
+        if(command=="OPEN"&&tokens.size==1){
+            if(opened)return "ERR_DEVICE_IN_USE"
+            opened=true;return "OK"
+        }
+        if(!opened)return "ERR_DEVICE_NOT_OPEN"
+        if(command=="CLOSE"&&tokens.size==1){resetChannel();opened=false;return "OK"}
+        if(command=="CONNECT"&&tokens.size==4){
+            if(protocol!=0)return "ERR_CHANNEL_IN_USE"
+            if(tokens[1]!="6")return "ERR_NOT_SUPPORTED"
+            val selected=when(tokens[2]+" "+tokens[3]){
+                "11 500000"->6;"29 500000"->7;"11 250000"->8;"29 250000"->9
+                else->return "ERR_INVALID_CONFIGURATION"
+            }
+            if(!bus.accepts(selected))return "ERR_INVALID_CONFIGURATION"
+            protocol=selected;return "OK"
+        }
+        if(protocol==0)return "ERR_CHANNEL_NOT_OPEN"
+        when(command){
+            "DISCONNECT"->if(tokens.size==1){resetChannel();return "OK"}
+            "CLEAR"->if(tokens.size==1){queue.clear();return "OK"}
+            "FILTER"->if(tokens.size==2){
+                if(tokens[1] !in setOf(ecm,tcm))return "ERR_INVALID_FILTER"
+                filters+=tokens[1];return "OK"
+            }
+            "UNFILTER"->if(tokens.size==2){
+                return if(filters.remove(tokens[1]))"OK" else "ERR_INVALID_FILTER"
+            }
+            "READ"->if(tokens.size==1){
+                return if(queue.isEmpty())"ERR_BUFFER_EMPTY" else "OK "+queue.removeFirst()
+            }
+            "WRITE"->if(tokens.size==3)return write(tokens[1],tokens[2],p)
+        }
+        return "ERR_INVALID_COMMAND"
+    }
+    private fun write(id:String,pdu:String,p:OwnerSimParameters):String{
+        val functional=if(extended)"18DB33F1" else "000007DF"
+        val engine=if(extended)"18DA10F1" else "000007E0"
+        val transmission=if(extended)"18DA11F1" else "000007E1"
+        val addressed=when(id){
+            functional->setOf(ecm,tcm)
+            engine->setOf(ecm)
+            transmission->setOf(tcm)
+            else->return "ERR_INVALID_ADDRESS"
+        }
+        if(pdu !in readOnly)return "ERR_NOT_SUPPORTED"
+        if(addressed.none{it in filters})return "ERR_NO_FLOW_CONTROL"
+        when(p.fault){
+            OwnerSimFault.NONE,OwnerSimFault.NO_DATA->Unit
+            else->return "ERR_FAILED"
+        }
+        if(p.fault==OwnerSimFault.NO_DATA)return "OK"
+        val replies=mutableListOf<String>()
+        val selected=OwnerSimBus.entries.single{it.elmProtocol==protocol}
+        val fixture=OwnerElmFixture(diesel,selected,canRecord={source,bytes->
+            val sourceId=source.padStart(8,'0')
+            if(sourceId in filters&&sourceId in addressed)replies+=sourceId+" "+hex(bytes)
+        })
+        fixture.exchange("ATSH"+(if(extended)id else id.takeLast(3)),p)
+        fixture.exchange(pdu,p)
+        if(queue.size+replies.size>capacity)return "ERR_BUFFER_FULL"
+        replies.forEach{queue.addLast(it)}
+        return "OK"
+    }
+    fun exchange(raw:String,p:OwnerSimParameters):String{
+        if(raw.length !in 1..512||raw.any{it.code !in 32..126}||!p.valid())return "ERR_INVALID_COMMAND\r>"
+        return result(raw,p)+"\r>"
+    }
+}
