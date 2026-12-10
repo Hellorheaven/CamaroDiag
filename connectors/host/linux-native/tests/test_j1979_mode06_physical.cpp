@@ -175,5 +175,23 @@ int main() {
     try{(void)cd::j1979::mode06::discover_and_read_all(revoked,[&]{return current;},[&]{return now;},10000);}
     catch(const std::runtime_error&){rejected=true;}
     assert(rejected&&requests==3);current=true;
+    // The final successful-looking RX does not qualify if its route was
+    // revoked before the exchange returned. Exercise all three public paths.
+    for(unsigned operation=0;operation<3;++operation){
+        requests=0;now=10000;current=true;rejected=false;
+        const unsigned last=operation==0?2:operation==1?3:4;
+        auto final_revoked=[&](std::span<const std::uint8_t> request,
+            std::vector<std::uint8_t>& response,unsigned timeout){
+            const auto rc=operation==2?all(request,response,timeout):exchange(request,response,timeout);
+            if(requests==last)current=false;
+            return rc;
+        };
+        try{
+            if(operation==0)(void)cd::j1979::mode06::discover_physical(final_revoked,[&]{return current;},[&]{return now;},10000);
+            else if(operation==1)(void)discover_and_read(final_revoked,[&]{return current;},[&]{return now;},10000,0x21);
+            else (void)cd::j1979::mode06::discover_and_read_all(final_revoked,[&]{return current;},[&]{return now;},10000);
+        }catch(const std::runtime_error&){rejected=true;}
+        assert(rejected&&requests==last);
+    }
     return 0;
 }
