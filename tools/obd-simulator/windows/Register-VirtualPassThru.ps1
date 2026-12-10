@@ -64,6 +64,21 @@ function Get-TrustedDll([string]$Path) {
     if ((Get-DllMachine $full) -ne $expected) { throw 'DLL architecture does not match registry view.' }
     return $full
 }
+function Test-OwnedKey([Microsoft.Win32.RegistryKey]$Key) {
+    if ($Key.SubKeyCount -ne 0 -or $Key.GetValue('CamaroDiagOwner') -cne $marker) { return $false }
+    $expectedNames = @('CamaroDiagOwner','Name','Vendor','FunctionLibrary','ConfigApplication','ISO15765')
+    $names = @($Key.GetValueNames())
+    if ($names.Count -ne $expectedNames.Count -or @($names | Where-Object { $_ -cnotin $expectedNames }).Count -ne 0) { return $false }
+    foreach ($name in $expectedNames) {
+        $kind = if ($name -eq 'ISO15765') { [Microsoft.Win32.RegistryValueKind]::DWord } else { [Microsoft.Win32.RegistryValueKind]::String }
+        if ($Key.GetValueKind($name) -ne $kind) { return $false }
+    }
+    return ($Key.GetValue('Name') -ceq $displayName -and
+        $Key.GetValue('Vendor') -ceq 'CamaroDiag (virtual laboratory)' -and
+        $Key.GetValue('ConfigApplication') -ceq '' -and
+        $Key.GetValue('ISO15765') -eq 1 -and
+        -not [string]::IsNullOrWhiteSpace($Key.GetValue('FunctionLibrary')))
+}
 if ($Action -ne 'Register' -and $DllPath) { throw '-DllPath applies only to Register.' }
 $dll = if ($Action -eq 'Register') { Get-TrustedDll $DllPath } else { $null }
 $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,$view)
@@ -74,9 +89,8 @@ try {
     $existingPath = $null
     if ($present) {
         try {
-            $owned = ($existing.GetValue('CamaroDiagOwner') -ceq $marker)
+            $owned = Test-OwnedKey $existing
             $existingPath = $existing.GetValue('FunctionLibrary')
-            if ($existing.SubKeyCount -ne 0) { $owned = $false }
         } finally { $existing.Dispose() }
     }
     if ($Action -eq 'Status') {
@@ -97,26 +111,29 @@ try {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = [Security.Principal.WindowsPrincipal]::new($identity)
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run this explicit registry operation from an elevated PowerShell.' }
-    if ($Action -eq 'Unregister') {
-        $parent = $base.OpenSubKey($parentPath,$true)
-        if ($null -eq $parent) { throw 'Registry changed; retry Status.' }
-        try {
-            $check = $parent.OpenSubKey($keyName,$false)
-            if ($null -eq $check) { throw 'Registry changed; retry Status.' }
-            try {
-                if ($check.GetValue('CamaroDiagOwner') -cne $marker -or $check.SubKeyCount -ne 0) { throw 'Ownership changed; refusing deletion.' }
-            } finally { $check.Dispose() }
-            $parent.DeleteSubKey($keyName,$true)
-        } finally { $parent.Dispose() }
-        Write-Output "Unregistered $Architecture. DLL and other devices untouched."
-        return
-    }
-    # Recheck under an installer-specific mutex to serialize our own scripts.
+    # Serialize both registration and removal; never alter a foreign leaf.
     $mutex = [Threading.Mutex]::new($false,"Global\CamaroDiagVirtualPassThru-$Architecture")
     $locked = $false
     try {
-        $locked = $mutex.WaitOne(5000)
-        if (-not $locked) { throw 'Another registration is in progress.' }
+        try { $locked = $mutex.WaitOne(5000) }
+        catch [Threading.AbandonedMutexException] { $locked = $true }
+        if (-not $locked) { throw 'Another registration operation is in progress.' }
+        if ($Action -eq 'Unregister') {
+            $parent = $base.OpenSubKey($parentPath,$true)
+            if ($null -eq $parent) { throw 'Registry changed; retry Status.' }
+            try {
+                $check = $parent.OpenSubKey($keyName,$false)
+                if ($null -eq $check) { throw 'Registry changed; retry Status.' }
+                try {
+                    if (-not (Test-OwnedKey $check) -or $check.GetValue('FunctionLibrary') -ne $existingPath) {
+                        throw 'Ownership or path changed; refusing deletion.'
+                    }
+                } finally { $check.Dispose() }
+                $parent.DeleteSubKey($keyName,$true)
+            } finally { $parent.Dispose() }
+            Write-Output "Unregistered $Architecture. DLL and other devices untouched."
+            return
+        }
         $parent = $base.CreateSubKey($parentPath)
         try {
             $conflict = $parent.OpenSubKey($keyName,$false)
