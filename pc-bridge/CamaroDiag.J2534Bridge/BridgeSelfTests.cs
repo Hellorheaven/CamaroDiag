@@ -35,6 +35,15 @@ internal static class BridgeSelfTests
             if (!condition) throw new InvalidOperationException("Bridge self-test failed: " + name);
         }
 
+        Assert(J2534Registry.IsVirtualLabProvider("CamaroDiag - Virtual PassThru Laboratory", null, @"C:\Lab\other.dll"),
+            "Virtual registration excluded by key name");
+        Assert(J2534Registry.IsVirtualLabProvider("other", "CamaroDiag.CDPT1.VirtualLab.v1", @"C:\Lab\other.dll"),
+            "Virtual registration excluded by owner marker");
+        Assert(J2534Registry.IsVirtualLabProvider("other", null, @"C:\Lab\CAMARODIAGVIRTUALPASSTHRU.DLL"),
+            "Virtual registration excluded by DLL name");
+        Assert(!J2534Registry.IsVirtualLabProvider("Vendor adapter", null, @"C:\Vendor\adapter.dll"),
+            "Physical vendor DLL remains eligible for discovery");
+
         // One-click firmware uses only the official binary prototype with its digest.
         string firmwareCommit=new string('a',40), firmwareTag="connector-prototype-v0.1.0-"+new string('a',10);
         string firmwareName=BridgeUpdateManager.ConnectorBinaryName;
