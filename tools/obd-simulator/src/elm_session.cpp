@@ -33,7 +33,7 @@ void ElmSession::defaults(){
 }
 void ElmSession::select_protocol(unsigned number,bool automatic){
     protocol_=number;automatic_=automatic;priority_=0x18;
-    header_=extended()?"18DB33F1":"7DF";filter_.clear();
+    header_=number==1?"616AF1":number==2||number==3?"686AF1":number==4||number==5?"C233F1":extended()?"18DB33F1":"7DF";filter_.clear();
 }
 std::string ElmSession::exchange(const std::string& raw,const Vehicle& vehicle){
     if(raw.size()>512)return "?\r>";
@@ -57,9 +57,20 @@ std::string ElmSession::exchange(const std::string& raw,const Vehicle& vehicle){
     for(char c:reply){if(c=='\r')out+=sep;else out+=c;}
     return out+sep+">";
 }
-std::string ElmSession::format(const Bytes& pdu)const{
+std::string ElmSession::format(const Bytes& pdu,bool tcm)const{
     if(pdu.empty())return "NO DATA";
-    const std::string responder=extended()?"18DAF110":"7E8";
+    if(legacy()){
+        if(pdu.size()>7)return "NO DATA";
+        if(!headers_)return render(pdu,spaces_);
+        Bytes frame{static_cast<std::uint8_t>(protocol_==1?0x41:protocol_<=3?0x48:0x80|pdu.size()),
+            static_cast<std::uint8_t>(protocol_<=3?0x6B:0xF1),static_cast<std::uint8_t>(tcm?0x11:0x10)};
+        frame.insert(frame.end(),pdu.begin(),pdu.end());
+        unsigned check=0;
+        if(protocol_>=3){for(auto b:frame)check=(check+b)&255;}
+        else{check=255;for(auto b:frame){check^=b;for(int i=0;i<8;i++)check=((check<<1)^((check&128)?0x1D:0))&255;}check^=255;}
+        frame.push_back(static_cast<std::uint8_t>(check));return render(frame,spaces_);
+    }
+    const std::string responder=extended()?(tcm?"18DAF111":"18DAF110"):(tcm?"7E9":"7E8");
     if(!headers_&&pdu.size()<=7)return render(pdu,spaces_);
     if(headers_&&pdu.size()<=7){
         Bytes frame{static_cast<std::uint8_t>(pdu.size())};
@@ -93,18 +104,25 @@ std::string ElmSession::process(const std::string& c,const Vehicle& v){
     if(c=="AT@1")return "CamaroDiag SIMULATOR";
     if(c=="AT@2")return "SIMULATION ONLY";
     if(c=="ATRV")return "13.8V";
-    if(c=="ATDP")return std::string(automatic_?"AUTO, ":"")+"ISO 15765-4 (CAN "+(extended()?"29":"11")+"/"+(protocol_<=7?"500":"250")+")";
+    if(c=="ATDP"){
+        static const char* names[]={"","SAE J1850 PWM","SAE J1850 VPW","ISO 9141-2","ISO 14230-4 (KWP 5BAUD)","ISO 14230-4 (KWP FAST)"};
+        return std::string(automatic_?"AUTO, ":"")+(legacy()?std::string(names[protocol_]):
+            std::string("ISO 15765-4 (CAN ")+(extended()?"29":"11")+"/"+(protocol_<=7?"500":"250")+")");
+    }
     if(c=="ATDPN")return std::string(automatic_?"A":"")+std::to_string(protocol_);
     if(c=="ATSP0"||c=="ATTP0"){select_protocol(6,true);return "OK";}
     if((c.rfind("ATSP",0)==0||c.rfind("ATTP",0)==0)&&
-        (c.size()==5||(c.size()==6&&c[4]=='A'))&&c.back()>='6'&&c.back()<='9'){
+        (c.size()==5||(c.size()==6&&c[4]=='A'))&&c.back()>='1'&&c.back()<='9'){
         select_protocol(static_cast<unsigned>(c.back()-'0'),c.size()==6);return "OK";
     }
     if(c=="ATPC"){last_.clear();return "OK";}
     if(c=="ATIGN")return "ON";
     if(c=="ATCS")return "T:00 R:00";
-    if(c=="ATCRA"){filter_.clear();return "OK";}
-    if(!extended()&&c.size()==7&&c.rfind("ATSH",0)==0&&ishex(c.substr(4))&&c[4]<='7'){
+    if(c=="ATCRA"){if(legacy())return "?";filter_.clear();return "OK";}
+    if(c=="ATSI")return protocol_==3||protocol_==4?"OK":"?";
+    if(c=="ATFI")return protocol_==5?"OK":"?";
+    if(legacy()&&c.size()==10&&c.rfind("ATSH",0)==0&&ishex(c.substr(4))){header_=c.substr(4);return "OK";}
+    if(!legacy()&&!extended()&&c.size()==7&&c.rfind("ATSH",0)==0&&ishex(c.substr(4))&&c[4]<='7'){
         header_=c.substr(4);return "OK";
     }
     if(extended()&&c.size()==6&&c.rfind("ATCP",0)==0&&ishex(c.substr(4))&&c[4]<='1'){
@@ -118,7 +136,7 @@ std::string ElmSession::process(const std::string& c,const Vehicle& v){
         header_=c.substr(4);priority_=static_cast<unsigned>(std::stoul(header_.substr(0,2),nullptr,16));return "OK";
     }
     if(c.rfind("ATCRA",0)==0&&ishex(c.substr(5))&&
-        ((!extended()&&c.size()==8&&c[5]<='7')||(extended()&&c.size()==13&&c[5]<='1'))){
+        ((!legacy()&&!extended()&&c.size()==8&&c[5]<='7')||(extended()&&c.size()==13&&c[5]<='1'))){
         filter_=c.substr(5);return "OK";
     }
     if(c.size()==4&&(c.back()=='0'||c.back()=='1')){
@@ -139,22 +157,72 @@ std::string ElmSession::process(const std::string& c,const Vehicle& v){
         static const std::vector<std::string> single_frame_reads{"0100","0120","0140","0101","0104",
             "0105","010B","010C","010D","010F","0110","0111","011C","0142","0151",
             "03","07","0A","0600","0800","0900","0906"};
-        if(c.back()!='0'&&std::find(single_frame_reads.begin(),single_frame_reads.end(),read)!=single_frame_reads.end())
-            return process(read,v);
+        if(c.back()!='0'&&(!legacy()||read!="0906")&&std::find(single_frame_reads.begin(),single_frame_reads.end(),read)!=single_frame_reads.end())
+            return diagnostic(read,v,static_cast<unsigned>(std::stoul(c.substr(c.size()-1),nullptr,16)));
         return "?";
     }
     if(!ishex(c)||c.size()%2!=0||c.size()<2)return "?";
+    return diagnostic(c,v);
+}
+std::string ElmSession::diagnostic(const std::string& c,const Vehicle& v,unsigned max_replies)const{
     const std::string functional=extended()?"18DB33F1":"7DF";
     const std::string physical=extended()?"18DA10F1":"7E0";
     const std::string responder=extended()?"18DAF110":"7E8";
-    if((header_!=functional&&header_!=physical)||(!filter_.empty()&&filter_!=responder))return "NO DATA";
+    const std::string tcm_request=extended()?"18DA11F1":"7E1";
+    const std::string tcm_response=extended()?"18DAF111":"7E9";
+    bool admitted=legacy()?(protocol_==1?header_=="616AF1":protocol_<=3?header_=="686AF1":
+        header_.size()==6&&header_[0]=='C'&&header_[1]>='0'&&header_[1]<='7'&&header_.substr(2)=="33F1"):
+        (header_==functional||header_==physical)&&(filter_.empty()||filter_==responder);
+    std::vector<std::string> rows;
+    if(admitted){auto s=engine_read(c,v);if(s!="NO DATA")rows.push_back(s);}
+    if(v.transmission&&(legacy()?admitted:(header_==functional||header_==tcm_request)&&(filter_.empty()||filter_==tcm_response))){
+        auto s=transmission_read(c,v);if(s!="NO DATA")rows.push_back(s);
+    }
+    std::string out;
+    for(std::size_t i=0;i<rows.size()&&(!max_replies||i<max_replies);++i){if(!out.empty())out+='\r';out+=rows[i];}
+    return out.empty()?"NO DATA":out;
+}
+std::string ElmSession::transmission_read(const std::string& c,const Vehicle& v)const{
+    if(c=="0100")return format(bitmap(1,0,{1,13}),true);
+    if(c=="0101")return format({0x41,1,0,0,0,0},true);
+    if(c=="010D")return format({0x41,13,u8(v.speed_kmh)},true);
+    if(c=="03"||c=="07"||(!legacy()&&c=="0A")){
+        Bytes b{static_cast<std::uint8_t>(c=="03"?0x43:c=="07"?0x47:0x4A),0};
+        if(legacy())b.resize(7,0);
+        return format(b,true);
+    }
+    return "NO DATA";
+}
+std::string ElmSession::engine_read(const std::string& c,const Vehicle& v)const{
+    if(legacy()){
+        auto numbered=[&](unsigned type,const Bytes& data){
+            std::string out;
+            for(std::size_t i=0;i<data.size();i+=4){
+                Bytes b{0x49,static_cast<std::uint8_t>(type),static_cast<std::uint8_t>(i/4+1)};
+                b.insert(b.end(),data.begin()+i,data.begin()+std::min(data.size(),i+4));
+                if(!out.empty())out+='\r';out+=format(b);
+            }
+            return out;
+        };
+        if(c=="03")return format({0x43,static_cast<std::uint8_t>(v.engine_dtc?3:0),0,0,0,0,0});
+        if(c=="07")return format({0x47,0,0,0,0,0,0});
+        if(c=="0A"||c=="0800"||c=="0600")return "NO DATA";
+        if(c=="0900")return format({0x49,0,1,0xFC,0,0,0});
+        if(c=="0901")return format({0x49,1,5});
+        if(c=="0903")return format({0x49,3,4});
+        if(c=="0905")return format({0x49,5,1});
+        if(c=="0902"){Bytes b{0,0,0};const std::string vin="1G1ZZZZZ0C0000001";b.insert(b.end(),vin.begin(),vin.end());return numbered(2,b);}
+        if(c=="0904"){const std::string id="CDSIM00000000001";return numbered(4,Bytes(id.begin(),id.end()));}
+        if(c=="0906")return numbered(6,{0,0,0,0});
+        if(c=="08000000000000")return format({0x48,0,0,static_cast<std::uint8_t>(v.research_diesel?0xE0:0),0,0,0});
+    }
     // No dispatch, forwarding, real ECU identity, programming, or reset.
     // Mode 08 inventory in research mode is an intentionally synthetic
     // advertisement used to observe third-party commands. All actions
     // return NO DATA, including undocumented TIDs and OEM routines.
     if(c=="0800")return format(bitmap(8,0,v.research_diesel?std::vector<unsigned>{1,2,3}:std::vector<unsigned>{}));
     if(c.rfind("08",0)==0||c=="04")return "NO DATA";
-    if(c=="03")return format({0x43,0});
+    if(c=="03")return v.engine_dtc?format({0x43,1,3,0}):format({0x43,0});
     if(c=="07")return format({0x47,0});
     if(c=="0A")return format({0x4A,0});
     if(c=="0600")return format(bitmap(6,0,{}));
@@ -178,7 +246,7 @@ std::string ElmSession::process(const std::string& c,const Vehicle& v){
     Bytes b{0x41,static_cast<std::uint8_t>(pid)};
     const auto rpm=static_cast<unsigned>(std::clamp(v.rpm,0,16383))*4u;
     switch(pid){
-        case 1:b.insert(b.end(),{0,0,0,0});break;
+        case 1:b.insert(b.end(),{static_cast<std::uint8_t>(v.engine_dtc?0x81:0),static_cast<std::uint8_t>(v.research_diesel?8:0),0,0});break;
         case 4:b.push_back(50);break;
         case 5:b.push_back(u8(std::clamp(v.coolant_c,-40,215)+40));break;
         case 11:b.push_back(35);break;

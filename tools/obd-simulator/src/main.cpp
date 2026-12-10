@@ -1,6 +1,8 @@
 #include "elm_session.hpp"
 #include <QApplication>
 #include <QComboBox>
+#include <QCheckBox>
+#include <QElapsedTimer>
 #include <QDateTime>
 #include <QFile>
 #include <QFileDialog>
@@ -32,6 +34,8 @@ class Simulator final:public QWidget{
     QPlainTextEdit* log_;
     QComboBox* profile_;
     QSpinBox *rpm_,*temp_,*speed_;
+    QCheckBox *dtc_,*tcm_;
+    QElapsedTimer clock_;
     QPushButton *start_,*stop_,*export_;
     bool french_=true;
     static constexpr qint64 maxLogBytes=64*1024*1024;
@@ -41,7 +45,8 @@ class Simulator final:public QWidget{
         const auto time=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
         QJsonObject row{{"utc",time},{"direction",direction},{"data_hex",QString::fromLatin1(data.toHex().toUpper())},
             {"text",QString::fromLatin1(data)},{"synthetic",true},
-            {"sequence",QString::number(++sequence_)},{"profile",profile_->currentIndex()==1?"RESEARCH_DIESEL":"GASOLINE"}};
+            {"sequence",QString::number(++sequence_)},{"elapsed_us",QString::number(clock_.isValid()?clock_.nsecsElapsed()/1000:0)},
+            {"profile",profile_->currentIndex()==1?"RESEARCH_DIESEL":"GASOLINE"}};
         const auto line=QJsonDocument(row).toJson(QJsonDocument::Compact);
         log_->appendPlainText(QString::fromUtf8(line));
         const auto record=line+"\n";
@@ -51,7 +56,12 @@ class Simulator final:public QWidget{
         }
     }
     cd::sim::Vehicle vehicle()const{
-        return {profile_->currentIndex()==1,rpm_->value(),temp_->value(),speed_->value()};
+        return {profile_->currentIndex()==1,rpm_->value(),temp_->value(),speed_->value(),dtc_->isChecked(),tcm_->isChecked()};
+    }
+    void fixtureEvent(const QString& kind){
+        const auto v=vehicle();
+        event(kind,QString("RPM=%1;COOLANT_C=%2;SPEED_KMH=%3;ENGINE_DTC=%4;TCM=%5")
+            .arg(v.rpm).arg(v.coolant_c).arg(v.speed_kmh).arg(v.engine_dtc?"true":"false").arg(v.transmission?"true":"false").toLatin1());
     }
     void closeClient(){
         if(client_){auto* s=client_;client_=nullptr;s->disconnect(this);s->abort();s->deleteLater();}
@@ -74,7 +84,9 @@ class Simulator final:public QWidget{
             if(a.protocol()==QAbstractSocket::IPv4Protocol&&!a.isLoopback())addresses<<a.toString();
         status_->setText(tr2("Écoute Wi-Fi port 35000 — IP : ","Wi-Fi listening on port 35000 — IP: ")+addresses.join(", "));
         start_->setEnabled(false);stop_->setEnabled(true);profile_->setEnabled(false);export_->setEnabled(false);
-        event("EVENT","LISTENING_SIMULATION_ONLY");
+        clock_.start();
+        fixtureEvent("FIXTURE_INITIAL");
+        if(server_.isListening())event("EVENT","LISTENING_SIMULATION_ONLY");
     }
     void accept(){
         while(server_.hasPendingConnections()){
@@ -133,6 +145,11 @@ public:
         form->addRow(tr2("Régime (tr/min)","Engine speed (rpm)"),rpm_);
         form->addRow(tr2("Température (°C)","Temperature (°C)"),temp_);
         form->addRow(tr2("Vitesse (km/h)","Speed (km/h)"),speed_);
+        dtc_=new QCheckBox(tr2("Défaut fictif P0300","Synthetic fault P0300"));
+        tcm_=new QCheckBox(tr2("Second ECU fictif — transmission","Second synthetic ECU — transmission"));
+        form->addRow(dtc_);form->addRow(tcm_);
+        for(auto* spin:{rpm_,temp_,speed_})connect(spin,qOverload<int>(&QSpinBox::valueChanged),this,[this](int){if(server_.isListening())fixtureEvent("FIXTURE_CHANGE");});
+        for(auto* check:{dtc_,tcm_})connect(check,&QCheckBox::toggled,this,[this](bool){if(server_.isListening())fixtureEvent("FIXTURE_CHANGE");});
         layout->addLayout(form);
         auto* buttons=new QHBoxLayout;
         export_=new QPushButton(tr2("Choisir le journal JSONL","Choose JSONL log"));

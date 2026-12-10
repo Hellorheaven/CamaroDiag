@@ -41,7 +41,31 @@ int main(){
     check(session.exchange("ATTPA9",v)=="OK\r>");
     check(session.exchange("ATDPN",v)=="A9\r>");
     check(session.exchange("0803",v)=="NO DATA\r>");
-    check(session.exchange("ATSP5",v)=="?\r>");
+    for(int protocol=1;protocol<=5;++protocol){
+        check(session.exchange("ATSP"+std::to_string(protocol),v)=="OK\r>");
+        check(session.exchange("ATH0",v)=="OK\r>");
+        check(session.exchange("010C",v)=="410C12C0\r>");
+        check(session.exchange("0901",v)=="490105\r>");
+        check(session.exchange("0902",v).find("49020100000031\r490202") == 0);
+        check(session.exchange("08000000000000",v)=="480000E0000000\r>");
+        check(session.exchange("04",v)=="NO DATA\r>");
+        check(session.exchange("0803",v)=="NO DATA\r>");
+        v.engine_dtc=true;
+        check(session.exchange("03",v)=="43030000000000\r>");
+        check(session.exchange("ATH1",v)=="OK\r>");
+        const auto expected=protocol==1?"416B10410C12C0":protocol<=3?"486B10410C12C0":"84F110410C12C0";
+        check(session.exchange("010C",v).rfind(expected,0)==0);
+    }
+    check(session.exchange("ATSP6",v)=="OK\r>");
+    v.speed_kmh=60;v.transmission=true;
+    check(session.exchange("010D",v)=="7E803410D3C\r7E903410D3C\r>");
+    check(session.exchange("010D1",v)=="7E803410D3C\r>");
+    check(session.exchange("03",v)=="7E80443010300\r7E9024300\r>");
+    check(session.exchange("ATSP7",v)=="OK\r>");
+    check(session.exchange("010D",v)=="18DAF11003410D3C\r18DAF11103410D3C\r>");
+    check(session.exchange("ATCRA18DAF111",v)=="OK\r>");
+    check(session.exchange("010D",v)=="18DAF11103410D3C\r>");
+    check(session.exchange("0803",v)=="NO DATA\r>");
     check(session.exchange("ATCAF0",v)=="?\r>");
     check(session.exchange(std::string(513,'A'),v)=="?\r>");
     check(session.exchange("ATZ",v).find("ELM327")!=std::string::npos);
