@@ -174,11 +174,16 @@ Capture acquire(Exchange exchange,std::function<bool()> current,
     cd::j1979::MonitorDeadline deadline(current,clock,budget);
     const auto one=reader(exchange,deadline);
     const auto inventory=read_inventory(one);
-    if(!selected)return inventory;
+    if(!selected){
+        deadline.check_complete();
+        return inventory;
+    }
     const auto mids=actual_mids(inventory);
     require(std::find(mids.begin(),mids.end(),mid)!=mids.end(),
         "Mode 06 monitor not advertised by selected ECU");
-    return selected_capture(inventory,read_mid(one,mid));
+    auto result=selected_capture(inventory,read_mid(one,mid));
+    deadline.check_complete();
+    return result;
 }
 }
 Campaign discover_and_read_all(Exchange exchange,std::function<bool()> current,
@@ -191,7 +196,7 @@ Campaign discover_and_read_all(Exchange exchange,std::function<bool()> current,
     const auto mids=actual_mids(result.inventory);
     result.observations.reserve(mids.size());
     for(const auto mid:mids)result.observations.push_back(read_mid(one,mid));
-    if(!current())throw std::runtime_error("Mode 06 campaign context revoked");
+    deadline.check_complete();
     return result;
 }
 Capture select_observation(const Campaign& campaign,std::uint8_t mid){
