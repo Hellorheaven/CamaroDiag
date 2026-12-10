@@ -5,7 +5,7 @@ package com.camarodiag.gen5.ui
  */
 internal enum class OwnerSimInterface(val label:String,val implemented:Boolean=false){
     ELM327("ELM327",true),
-    STN("STN / OBDLink"),
+    STN("STN / OBDLink — subset",true),
     VCI("VCI — generic"),
     J2534("SAE J2534-1/-2 PassThru"),
     D_PDU("MVCI / D-PDU API (ISO 22900-2)"),
