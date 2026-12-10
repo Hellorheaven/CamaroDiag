@@ -274,6 +274,34 @@ internal class OwnerElmFixture(private val diesel:Boolean) {
     }
 }
 
+/** Counts directly observed ASCII request prefixes, never a normative
+ * decode or proof of a successful routine. Empty repeat commands are
+ * counted separately. No inferred RID equivalence, no replay. */
+internal data class OwnerSimCommandSummary(val commands:Int=0,val repeats:Int=0,
+    val inventory:Int=0,val tid01:Int=0,val tid02:Int=0,val tid03:Int=0,val other08:Int=0,
+    val unhandledResponses:Int=0){
+    fun observe(raw:String):OwnerSimCommandSummary{
+        val command=raw.filterNot{it==' '||it=='\t'}.uppercase(Locale.ROOT)
+        val next=copy(commands=commands+1)
+        if(command.isEmpty())return next.copy(repeats=repeats+1)
+        if(!command.matches(Regex("08[0-9A-F]{2,508}")))return next
+        // Mode 08 selectors are just a prefix; trailing bytes or a count
+        // suffix are intentionally not interpreted here.
+        return when(command.substring(2,4)){
+            "00"->next.copy(inventory=inventory+1)
+            "01"->next.copy(tid01=tid01+1)
+            "02"->next.copy(tid02=tid02+1)
+            "03"->next.copy(tid03=tid03+1)
+            else->next.copy(other08=other08+1)
+        }
+    }
+    fun reply(text:String):OwnerSimCommandSummary{
+        val last=text.split('\r','\n').map{it.trim()}.filter{it.isNotEmpty()&&it!=">"}.lastOrNull()
+        return if(last=="NO DATA"||last=="?")copy(unhandledResponses=unhandledResponses+1) else this
+    }
+    fun evidence()="COMMANDS=$commands;REPEATS=$repeats;TID00_PREFIX=$inventory;TID01_PREFIX=$tid01;TID02_PREFIX=$tid02;TID03_PREFIX=$tid03;OTHER08_PREFIX=$other08;UNHANDLED_REPLY_INTENTS=$unhandledResponses"
+}
+
 /** Loopback only. No service exported, no account information in capture.
  * The view model revokes on owner/session change; the worker also checks
  * the original entitlement on every I/O boundary, including idle clients.
@@ -283,7 +311,8 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
     data class State(val status:Status=Status.STOPPED,val port:Int=35000,
         val diesel:Boolean=false,val rows:List<String> = emptyList(),
         val recordCount:Int=0,val captureChars:Int=0,val captureId:String?=null,
-        val parameters:OwnerSimParameters=OwnerSimParameters()){
+        val parameters:OwnerSimParameters=OwnerSimParameters(),
+        val commandSummary:OwnerSimCommandSummary=OwnerSimCommandSummary()){
         val active get()=status in setOf(Status.STARTING,Status.LISTENING,Status.CONNECTED)
     }
     private val lock=Any()
@@ -425,9 +454,12 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
             // occur between the recorded request and its response intent.
             val reply=synchronized(lock){
                 if(!capture(token,allowed,"RX_COMMAND",raw+13.toByte()))return
-                val response=fixture.exchange(raw.toString(Charsets.ISO_8859_1),mutable.value.parameters)
-                    .toByteArray(Charsets.US_ASCII)
+                val command=raw.toString(Charsets.ISO_8859_1)
+                mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.observe(command))
+                val responseText=fixture.exchange(command,mutable.value.parameters)
+                val response=responseText.toByteArray(Charsets.US_ASCII)
                 if(!capture(token,allowed,"TX_INTENT",response))return
+                mutable.value=mutable.value.copy(commandSummary=mutable.value.commandSummary.reply(responseText))
                 response
             }
             // Never block the state lock on a socket write. Revocation closes
@@ -444,6 +476,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
             (expectedCaptureId!=null&&expectedCaptureId!=s.captureId))return@synchronized null
         "SYNTHETIC_LOOPBACK_ONLY\tSCHEMA=3\tPROFILE="+(if(s.diesel)"RESEARCH_DIESEL" else "GASOLINE")+
             "\tCAPTURE_ID="+s.captureId+"\tSTATUS="+s.status.name+"\tRECORDED_EVENTS="+s.recordCount+
+            "\tOBSERVED_SUMMARY="+s.commandSummary.evidence()+
             "\nSEQUENCE\tUTC\tELAPSED_US\tDIRECTION\tHEX\n"+journal.toString()
     }
 }

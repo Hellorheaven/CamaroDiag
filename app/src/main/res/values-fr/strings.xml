@@ -1710,4 +1710,10 @@
     <string name="owner_simulator_speed">Vitesse : %1$d km/h</string>
     <string name="owner_simulator_dtc">Défaut moteur fictif P0300</string>
     <string name="owner_simulator_tcm">Second calculateur virtuel (transmission, 7E9)</string>
+    <string name="owner_simulator_observed_title">Requêtes observées — Mode 08</string>
+    <string name="owner_simulator_observed_note">Compteurs des préfixes reçus uniquement. Aucune preuve de routine valide, de réponse positive ou de support sur véhicule.</string>
+    <string name="owner_simulator_commands">Commandes : %1$d (répétitions vides : %2$d)</string>
+    <string name="owner_simulator_tid_count">Préfixe TID %1$s : %2$d</string>
+    <string name="owner_simulator_other08">Autres préfixes Mode 08 : %1$d</string>
+    <string name="owner_simulator_unhandled">Intentions de réponse sans données ou refusées : %1$d</string>
 </resources>

@@ -148,6 +148,21 @@ class OwnerObdSimulatorTest {
         assertEquals("NO DATA\r>",diesel.exchange("050001"))
     }
 
+    @Test fun summaryCountsOnlyExplicitPrefixesNotInferredRoutines(){
+        var s=OwnerSimCommandSummary()
+        for(raw in listOf("08 00","08001","0802","0803","08030000000000","0801","0820","",
+            "3101E003","ATSH7E0","080Z","  ","080"))s=s.observe(raw)
+        assertEquals(13,s.commands)
+        assertEquals(2,s.repeats)
+        assertEquals(2,s.inventory)
+        assertEquals(1,s.tid01)
+        assertEquals(1,s.tid02)
+        assertEquals(2,s.tid03)
+        assertEquals(1,s.other08)
+        s=s.reply("0802\rNO DATA\r>").reply("?\r>").reply("4800E0000000\r>")
+        assertEquals(2,s.unhandledResponses)
+    }
+
     private fun await(condition:()->Boolean){
         val deadline=System.nanoTime()+3_000_000_000L
         while(!condition()&&System.nanoTime()<deadline)Thread.sleep(10)
@@ -210,6 +225,8 @@ class OwnerObdSimulatorTest {
             assertTrue(saved.contains("RECORDED_EVENTS="+state.recordCount))
             assertTrue(saved.contains("FIXTURE_INITIAL"))
             assertTrue(saved.contains("FIXTURE_CHANGE"))
+            assertEquals(300,state.commandSummary.commands)
+            assertTrue(saved.contains("COMMANDS=300;"))
             assertEquals(state.recordCount,saved.lineSequence().count{it.matches(Regex("[0-9]+\\t.*"))})
             assertTrue(server.start(false,allowed::get))
             assertNotEquals(id,server.state.value.captureId)

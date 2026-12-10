@@ -142,6 +142,22 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                 }
             }
         }
+        item{
+            val summary=state.commandSummary
+            Card{
+                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(stringResource(R.string.owner_simulator_observed_title),style=MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.owner_simulator_observed_note))
+                    Text(stringResource(R.string.owner_simulator_commands,summary.commands,summary.repeats))
+                    Text(stringResource(R.string.owner_simulator_tid_count,"00",summary.inventory))
+                    Text(stringResource(R.string.owner_simulator_tid_count,"01",summary.tid01))
+                    Text(stringResource(R.string.owner_simulator_tid_count,"02",summary.tid02))
+                    Text(stringResource(R.string.owner_simulator_tid_count,"03",summary.tid03))
+                    Text(stringResource(R.string.owner_simulator_other08,summary.other08))
+                    Text(stringResource(R.string.owner_simulator_unhandled,summary.unhandledResponses))
+                }
+            }
+        }
         items(state.rows.takeLast(40).asReversed()){row->
             Text(row,fontFamily=FontFamily.Monospace,style=MaterialTheme.typography.bodySmall)
         }
