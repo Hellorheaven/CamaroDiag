@@ -365,11 +365,29 @@ class CanConsolePrimaryActionsTest {
     @Test fun stoppingDuringSetupDoesNotCertifyAnEmptyArchive() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
             .substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
-        assertTrue(model.contains("onMonitorAttempt = { monitorAttempted.set(true) }"))
+        assertTrue(model.substringAfter("onMonitorAttempt = {").substringBefore("onMonitorFailure =").contains("monitorAttempted.set(true)"))
         val cancellation = model.substringAfter("catch (cancelled: CancellationException)")
             .substringBefore("catch (error: Exception)")
         assertTrue(cancellation.contains("captureArchive?.isComplete == true && monitorAttempted.get()"))
         assertTrue(cancellation.contains("!obdManager.passiveCanMonitorExplicitlyRefused"))
         assertTrue(cancellation.contains("rawArchiveFailed = archiveFailed"))
+    }
+
+    @Test fun capturePhasesAndRefusalSurviveCancellationUntilCleanupFinishes() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+            .substringAfter("suspend fun captureCanMonitor(")
+            .substringBefore("suspend fun sendRawCanFrameWithStatus(")
+        assertTrue(model.contains("capturePhase = CanCapturePhase.PREPARING"))
+        assertTrue(model.contains("setCapturePhase(CanCapturePhase.MONITORING)"))
+        assertTrue(model.contains("onRestoring = { setCapturePhase(CanCapturePhase.RESTORING) }"))
+        assertTrue(model.contains("!monitorFailed.get() && !obdManager.passiveCanMonitorExplicitlyRefused"))
+        val cleanup = manager.substringAfter("withContext(NonCancellable)")
+        assertTrue(cleanup.contains("refusedByReply || monitorErrors.explicitlyRefused"))
+        assertTrue(cleanup.contains("passiveMonitorRefused = true"))
+        assertTrue(cleanup.contains("onMonitorFailure()"))
+        assertTrue(source.contains("R.string.can_capture_preparing"))
+        assertTrue(source.contains("R.string.can_capture_restoring"))
+        assertTrue(source.contains("state.capturePhase != CanCapturePhase.RESTORING"))
     }
 }
