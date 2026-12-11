@@ -1098,7 +1098,32 @@ fun CamaroDiagApp(
                         currentTab = if (!premiumAllowed && target in premiumTabs) DiagTab.LICENSE else target
                     }
                 }
-                DiagTab.CONTROL -> VehicleControlsScreen(vehicle)
+                DiagTab.CONTROL -> key(accountUid) {
+                    val controlBusy = isBusy || isObdScanning || functionalTests.running ||
+                        mileageExploreBusy || mileageAuditBusy || liveCanMonitorState.isCapturing ||
+                        liveCanMonitorState.isSendingRequest
+                    VehicleControlsScreen(
+                        vehicle = vehicle,
+                        connectionGeneration = connectionGeneration,
+                        busy = controlBusy,
+                        standardReadAvailable = viewModel.canConsoleReadObd(),
+                        ownerAllowed = ownerTestsAllowed,
+                        evapAvailable = viewModel.canRunPilotageEvap(),
+                        testState = functionalTests,
+                        bodyRoute = viewModel.mileageRouteInventory().firstOrNull {
+                            it.route == MileageAuditEngine.Route.BCM
+                        },
+                        bodyProbe = mileageExploration,
+                        bodyProbeBusy = mileageExploreBusy,
+                        onOpenAdapter = { currentTab = DiagTab.ADAPTER },
+                        onOpenModules = { currentTab = DiagTab.MODULES },
+                        onOpenScan = { currentTab = DiagTab.OBD_SCAN },
+                        onScan = viewModel::runFullObdScan,
+                        onProbeBody = { viewModel.probeMileageRoute(MileageAuditEngine.Route.BCM, true) },
+                        onRunEvap = viewModel::runFunctionalEvapTest,
+                        onExportTest = { withExportFolder { viewModel.exportFunctionalTests() } }
+                    )
+                }
                 DiagTab.SETTINGS -> SettingsScreen(
                     lang = lang,
                     units = units,
@@ -1590,7 +1615,82 @@ private fun remoteStartBlockerResourceId(index: Int): Int = when (index) {
 }
 
 @Composable
-fun VehicleControlsScreen(vehicle: VehicleProfile) {
+fun VehicleControlsScreen(
+    vehicle: VehicleProfile,
+    connectionGeneration: Long,
+    busy: Boolean,
+    standardReadAvailable: Boolean,
+    ownerAllowed: Boolean,
+    evapAvailable: Boolean,
+    testState: FunctionalTestState,
+    bodyRoute: MileageAuditEngine.RouteInventoryEntry?,
+    bodyProbe: MileageAuditEngine.Exploration?,
+    bodyProbeBusy: Boolean,
+    onOpenAdapter: () -> Unit,
+    onOpenModules: () -> Unit,
+    onOpenScan: () -> Unit,
+    onScan: () -> Unit,
+    onProbeBody: () -> Unit,
+    onRunEvap: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit,
+    onExportTest: () -> Unit
+) {
+    val french = LocalConfiguration.current.locales[0].language == "fr"
+    val validVin = vehicle.vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))
+    val bodyAvailable = vehicle.modelYear == 2012 && validVin &&
+        bodyRoute?.availability == MileageAuditEngine.RouteAvailability.AVAILABLE
+    var pendingBodyProbe by remember(connectionGeneration, vehicle) { mutableStateOf(false) }
+    var bodyRequestedAt by remember(connectionGeneration, vehicle) { mutableStateOf<Long?>(null) }
+    var pendingEvap by remember(connectionGeneration, vehicle) {
+        mutableStateOf<EcuWriteConsentFlow.Step?>(null)
+    }
+    LaunchedEffect(evapAvailable, busy, ownerAllowed) {
+        if (!evapAvailable || busy || !ownerAllowed) pendingEvap = null
+    }
+    if (pendingBodyProbe) {
+        AlertDialog(
+            onDismissRequest = { pendingBodyProbe = false },
+            title = { Text(stringResource(R.string.control_bcm_probe)) },
+            text = { Text(stringResource(R.string.control_bcm_confirm)) },
+            confirmButton = { TextButton(onClick = {
+                pendingBodyProbe = false
+                if (bodyAvailable && !busy) {
+                    bodyRequestedAt = System.currentTimeMillis()
+                    onProbeBody()
+                }
+            }) { Text(stringResource(R.string.functional_evap_ok)) } },
+            dismissButton = { TextButton(onClick = { pendingBodyProbe = false }) {
+                Text(stringResource(R.string.functional_evap_cancel))
+            } }
+        )
+    }
+    pendingEvap?.let { step ->
+        val warning = step == EcuWriteConsentFlow.Step.WARNING
+        AlertDialog(
+            onDismissRequest = { pendingEvap = null },
+            title = { Text(stringResource(R.string.functional_evap_run)) },
+            text = { Text(if (warning) stringResource(R.string.functional_evap_warning)
+                else stringResource(R.string.functional_evap_confirm, vehicle.vin)) },
+            confirmButton = { TextButton(onClick = {
+                if (!evapAvailable || busy || !ownerAllowed || !validVin) pendingEvap = null
+                else if (warning) pendingEvap = EcuWriteConsentFlow.afterWarningOk(step)
+                else {
+                    pendingEvap = null
+                    EcuWriteConsentFlow.approvalForContext(step, true, connectionGeneration,
+                        connectionGeneration, true)?.let { onRunEvap(it, connectionGeneration, vehicle) }
+                }
+            }) { Text(stringResource(if (warning) R.string.functional_evap_ok else R.string.functional_evap_yes)) } },
+            dismissButton = { TextButton(onClick = { pendingEvap = null }) {
+                Text(stringResource(if (warning) R.string.functional_evap_cancel else R.string.functional_evap_no))
+            } }
+        )
+    }
+    val currentEvap = testState.takeIf { ownerAllowed && it.evapCampaign &&
+        it.context?.connectionGeneration == connectionGeneration && it.context.selectedVin == vehicle.vin }
+    val currentBody = bodyProbe?.takeIf { probe ->
+        bodyRequestedAt?.let { probe.startedAtMs >= it } == true &&
+            probe.plan.vin == vehicle.vin && probe.plan.route == MileageAuditEngine.Route.BCM &&
+            probe.plan.identityOnly
+    }
     val capabilities = remember(vehicle) { VehicleControlCatalog().forVehicle(vehicle) }
     val remoteStartAssessment = remember(vehicle) {
         RemoteStartSafetyGate.assess(
@@ -1611,6 +1711,71 @@ fun VehicleControlsScreen(vehicle: VehicleProfile) {
             SectionTitle(stringResource(R.string.control_vehicle_title))
             Text(stringResource(R.string.control_vehicle_label, vehicle.modelYear, localizedGenerationName(vehicle.generation), vehicle.engine.rpo), color = CamaroAmber)
             Text(stringResource(R.string.control_gm_body_notice), color = TextMuted, fontSize = 12.sp)
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.control_diagnostics_title), fontWeight = FontWeight.Bold)
+                    Text(stringResource(if (standardReadAvailable) R.string.control_read_channel_ready
+                        else R.string.control_read_channel_missing), fontSize = 12.sp)
+                    Button(onClick = onScan, enabled = standardReadAvailable && !busy,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.obd_run_full_scan))
+                    }
+                    OutlinedButton(onClick = onOpenScan, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.control_open_scan))
+                    }
+                    OutlinedButton(onClick = onOpenAdapter, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.control_open_adapter))
+                    }
+                    OutlinedButton(onClick = onOpenModules, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.control_open_modules))
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.control_bcm_probe), fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.control_bcm_probe_notice), fontSize = 12.sp, color = TextMuted)
+                    if (vehicle.modelYear != 2012) Text(stringResource(R.string.mileage_route_2012_only), fontSize = 12.sp)
+                    else bodyRoute?.let { Text(mileageRouteAvailabilityLabel(it.availability), fontSize = 12.sp) }
+                    Button(onClick = { pendingBodyProbe = true }, enabled = bodyAvailable && !busy,
+                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_bcm_probe)) }
+                    if (bodyProbeBusy && bodyRequestedAt != null) Text(stringResource(R.string.mileage_audit_running))
+                    currentBody?.let { probe ->
+                        Text(stringResource(if (probe.identityConflict) R.string.control_bcm_conflict
+                            else if (probe.vinRechecked) R.string.control_bcm_identity_rechecked
+                            else R.string.control_bcm_identity_unverified), fontSize = 12.sp)
+                        Text(probe.stopReason ?: if (probe.completed) "COMPLETE" else "RUNNING", fontSize = 12.sp)
+                        probe.context.forEach { row ->
+                            Text("${row.requestHex} · ${row.status} · ${row.responseHex.orEmpty().take(96)}",
+                                fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+        if (ownerAllowed) item {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.functional_evap_run), fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.control_evap_notice), fontSize = 12.sp, color = TextMuted)
+                    Button(onClick = { pendingEvap = EcuWriteConsentFlow.Step.WARNING },
+                        enabled = evapAvailable && validVin && !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.functional_evap_run))
+                    }
+                    if (currentEvap?.running == true) CircularProgressIndicator()
+                    currentEvap?.error?.let { Text(it, color = WarnRed, fontSize = 12.sp) }
+                    currentEvap?.checks?.forEach { check ->
+                        Text(if (french) check.labelFr else check.labelEn, fontWeight = FontWeight.SemiBold)
+                        Text(if (french) check.detailFr else check.detailEn, fontSize = 12.sp)
+                    }
+                    if (currentEvap?.canExport == true) OutlinedButton(onClick = onExportTest,
+                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_export_test)) }
+                }
+            }
         }
         items(capabilities) { capability ->
             Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
