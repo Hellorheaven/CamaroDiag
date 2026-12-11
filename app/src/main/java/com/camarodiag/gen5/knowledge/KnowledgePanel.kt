@@ -236,7 +236,7 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
         }
     }
     if (dialogueOpen) ui.corpus?.let { corpus ->
-        key(corpus.revision,ui.remoteActive,vehicle) {
+        key(corpus,ui.remoteActive,vehicle) {
             KnowledgeDialoguePanel(corpus,knowledgeContext(vehicle),french) { dialogueOpen = false }
         }
     }
