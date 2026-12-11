@@ -6892,7 +6892,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         Obd2FeatureEngine.StandardOdometerObservation(
                             physical.a6, physical.d3, physical.verifiedVin, km,
                             if (km != null) setOfNotNull(physical.responder) else emptySet(),
-                            physical.supportedPids, inventoryComplete = true)
+                            physical.supportedPids, inventoryComplete = true,
+                            a6Status=when {
+                                km!=null -> Obd2FeatureEngine.OdometerEvidenceStatus.VERIFIED
+                                0xA6 !in physical.supportedPids -> Obd2FeatureEngine.OdometerEvidenceStatus.NOT_ADVERTISED
+                                physical.verifiedVin==null -> Obd2FeatureEngine.OdometerEvidenceStatus.VIN_UNVERIFIED
+                                else -> Obd2FeatureEngine.OdometerEvidenceStatus.NO_VALID_RESPONSE
+                            },advertisedA6Responders=if(0xA6 in physical.supportedPids) setOfNotNull(physical.responder) else emptySet())
                     } else obdManager.withScopedObdCommandSession(::guard) { engine ->
                         engine.readStandardOdometerObservation(::guard)
                     }
@@ -6915,18 +6921,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             else -> "PID inventory incomplete"
                         }
                     }
+                    val evidenceReason=when {
+                        a6Km!=null && !vinMatchesSelection ->
+                            "The physically read VIN does not match the selected valid VIN." to
+                            "Le VIN lu ne correspond pas au VIN valide du véhicule sélectionné."
+                        else -> when(observation.a6Status) {
+                            Obd2FeatureEngine.OdometerEvidenceStatus.VERIFIED ->
+                                "ECU-reported value from VIN-corroborated, PID-advertising responder(s). Not an independent cross-module check." to
+                                "Valeur déclarée par le ou les répondants ayant annoncé le PID et corroboré le VIN. Pas de comparaison intermodules indépendante."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.NOT_ADVERTISED ->
+                                "The completed standard PID inventory does not advertise A6. No unadvertised PID was queried." to
+                                "L’inventaire complet des PID standard n’annonce pas A6. Aucun PID non annoncé n’a été interrogé."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.INVENTORY_INCOMPLETE ->
+                                "Incomplete PID inventory; A6 support could not be established." to
+                                "Inventaire des PID incomplet ; prise en charge d’A6 non établie."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.VIN_UNVERIFIED ->
+                                "The VIN could not be corroborated before and after the read." to
+                                "Le VIN n’a pas pu être corroboré avant et après la lecture."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.OTHER_RESPONDER ->
+                                "A6 was advertised by a different responder from the VIN-corroborated ECU." to
+                                "A6 a été annoncé par un autre répondant que le calculateur ayant corroboré le VIN."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.INCOMPLETE_RESPONSE ->
+                                "The A6 exchange was incomplete or contained unresolved responder evidence." to
+                                "L’échange A6 est incomplet ou contient des réponses dont la provenance reste incertaine."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.CONFLICTING_VALUES ->
+                                "Corroborated A6 replies contain conflicting mileage values." to
+                                "Les réponses A6 corroborées contiennent des valeurs kilométriques contradictoires."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.NO_VALID_RESPONSE ->
+                                "No valid A6 response could be decoded. Raw replies are retained." to
+                                "Aucune réponse A6 valide n’a pu être décodée. Les réponses brutes sont conservées."
+                        }
+                    }
+                    val advertising=observation.advertisedA6Responders.sorted().joinToString(", ")
+                    val unresolved=observation.firstUnresolvedPid?.let { "%02X".format(java.util.Locale.ROOT,it) }
                     readings += MileageSourceReading(
                         "OBD_A6", "OBD odometer (PID A6)", "Odomètre OBD (PID A6)",
                         "Mode 01 PID A6 • ${pidDetail(0xA6, observation.a6)}" +
-                            if (responderText.isNotEmpty()) " • CAN $responderText" else "",
+                            (if (responderText.isNotEmpty()) " • CAN $responderText" else "") +
+                            (if (advertising.isNotEmpty()) " • A6 support CAN $advertising" else "") +
+                            (unresolved?.let { " • PID $it ?" } ?: ""),
                         a6Km,
                         if (a6Km != null && vinMatchesSelection) ConfidenceLevel.MODERATE else ConfidenceLevel.UNAVAILABLE,
-                        if (a6Km != null && vinMatchesSelection)
-                            "ECU-reported value from VIN-corroborated, PID-advertising responder(s). Not an independent cross-module check."
-                        else "No usable odometer: missing or conflicting responder evidence, unsupported PID or unverified vehicle VIN. Raw replies are retained.",
-                        if (a6Km != null && vinMatchesSelection)
-                            "Valeur déclarée par le ou les répondants ayant annoncé le PID et corroboré le VIN. Pas de comparaison intermodules indépendante."
-                        else "Odomètre inexploitable : preuve du répondant absente ou contradictoire, PID non pris en charge ou VIN non vérifié. Réponses brutes conservées."
+                        evidenceReason.first,evidenceReason.second
                     )
                     // A four-byte D3 response alone does not establish a GM
                     // lifetime odometer definition or its scaling for this VIN.
