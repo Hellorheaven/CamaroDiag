@@ -1081,6 +1081,18 @@ class Obd2FeatureEngine(
         return VinRead(vins.first(), physical = physical)
     }
 
+    /** Retry only a single incomplete physical responder. A complete
+     * contradiction, NRC, adapter error or mixed-source partial response
+     * remains unresolved; never join frames from separate exchanges. */
+    private fun retryableIncompleteVinSource(raw: String, classified: VinRead): String? {
+        if (!classified.physical || classified.rejected || classified.value != null ||
+            SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw)) return null
+        val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(
+            mode09WithoutEcho(raw, 2), strictConsole = true) ?: return null
+        val entry = groups.entries.singleOrNull() ?: return null
+        return entry.key.takeIf { entry.value.isNullOrEmpty() }
+    }
+
     private suspend fun readVinRecord(timeoutMs: Long): VinRead {
         val raw = ask("0902", timeoutMs)
         val classified = classifyVinRead(raw)
@@ -1129,7 +1141,15 @@ class Obd2FeatureEngine(
             return first.value
         // Header-bearing confirmation cannot be replaced by an anonymous
         // repeat. Both complete observations must agree when available.
-        val confirmed = readVinRecord(5000L)
+        var confirmed = readVinRecord(5000L)
+        val incompleteSource = identityEvidence[2]?.physicalResponse?.let {
+            retryableIncompleteVinSource(it, confirmed)
+        }
+        if (incompleteSource != null) {
+            currentCoroutineContext().ensureActive()
+            confirmed = readVinRecord(5000L)
+            if (incompleteSource !in identityEvidence[2]?.recordsByResponder.orEmpty()) return null
+        }
         if (!confirmed.physical || confirmed.rejected || confirmed.value == null) return null
         if (first.value != null && first.value != confirmed.value) {
             log += "Mode 09 VIN: anonymous and physical observations disagree"
@@ -1167,9 +1187,15 @@ class Obd2FeatureEngine(
 
     private suspend fun readMileageVin(requireCurrent: () -> Unit): MileageVin {
         requireCurrent()
-        val raw = ask("0902", 5000L)
+        var raw = ask("0902", 5000L)
         requireCurrent()
-        val classified = classifyVinRead(raw)
+        var classified = classifyVinRead(raw)
+        val incompleteSource = retryableIncompleteVinSource(raw, classified)
+        if (incompleteSource != null) {
+            raw = ask("0902", 5000L)
+            requireCurrent()
+            classified = classifyVinRead(raw)
+        }
         val vin = classified.value
         if (!classified.physical || classified.rejected || vin == null)
             return MileageVin(null, emptySet())
@@ -1178,6 +1204,8 @@ class Obd2FeatureEngine(
             row.bytes.size == 20 && row.bytes.take(3) == listOf(0x49, 2, 1) &&
                 row.bytes.drop(3).map(Int::toChar).joinToString("") == vin
         }.map { it.responder }.toSet()
+        if (incompleteSource != null && incompleteSource !in responders)
+            return MileageVin(null, emptySet())
         return MileageVin(vin.takeIf { responders.isNotEmpty() }, responders)
     }
 
