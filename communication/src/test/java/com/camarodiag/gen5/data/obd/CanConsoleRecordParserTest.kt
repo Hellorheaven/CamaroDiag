@@ -442,6 +442,26 @@ class CanConsoleRecordParserTest {
             ).map { it.direction })
     }
 
+    @Test fun monitorRefusalIsImmediatelyTerminalWithoutPromptOrLineEnding() {
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("ATMA\r")
+        assertFalse(tracker.hasFailure())
+        tracker.append("?")
+        assertTrue(tracker.explicitlyRefused)
+        assertTrue(tracker.hasFailure())
+        assertTrue(tracker.hasFailureAtEnd())
+    }
+
+    @Test fun monitorTerminalErrorDoesNotNeedToWaitForCaptureEnd() {
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("7E8 03 41 0C 1A\r")
+        tracker.append("BUFFER ")
+        assertFalse(tracker.hasFailure())
+        tracker.append("FULL\r")
+        assertTrue(tracker.hasFailure())
+        assertFalse(tracker.explicitlyRefused)
+    }
+
     @Test fun monitorFailsClosedWhenOversizedLineWasDiscarded() {
         val terminated = CanMonitorErrorTracker()
         terminated.append("7E8 03 41 0C 1A\r\n" + "X".repeat(4_097) + "\r\n")
