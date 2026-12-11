@@ -232,7 +232,7 @@ object CamaroUdsProtocol {
      * Reject ambiguous or conflicting primary-channel observations.
      */
     fun parseLfxFuelPidBytes(response: String, pid: Int): IntArray? {
-        if (pid != 0x52 && pid !in 0x06..0x09) return null
+        if (pid !in 0x51..0x52 && pid !in 0x06..0x09) return null
         val observations = parsePidObservations(
             response, "%02X".format(Locale.ROOT, pid), primaryPowertrainResponderOnly = true
         )
