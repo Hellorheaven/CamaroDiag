@@ -362,6 +362,24 @@ class CanConsolePrimaryActionsTest {
         assertTrue(atomic >= 0 && epoch > atomic && disconnect > epoch)
     }
 
+    @Test fun captureAndHistoryWaitForCancelledTransportCleanup() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val admission = model.substringAfter("fun startCanMonitor(")
+            .substringBefore("val unavailable = when")
+        for (job in listOf("fullObdScanJob", "mileageAuditJob", "enhancedUdsJob",
+            "functionalTestJob", "nativeFunctionalCleanup", "connectionAttemptJob")) {
+            assertTrue(admission.contains("$job?.isCompleted == false"))
+        }
+        val request = model.substringAfter("fun sendSafeObdRequest(")
+            .substringBefore("val txEvent")
+        val clear = model.substringAfter("fun clearCanConsoleHistory()")
+            .substringBefore("activeCanCaptureFile?.delete()")
+        for (block in listOf(request, clear)) {
+            assertTrue(block.contains("detachedCanMonitorJob?.isCompleted == false"))
+            assertFalse(block.contains("detachedCanMonitorJob?.isActive == true"))
+        }
+    }
+
     @Test fun stoppingDuringSetupDoesNotCertifyAnEmptyArchive() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
             .substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
