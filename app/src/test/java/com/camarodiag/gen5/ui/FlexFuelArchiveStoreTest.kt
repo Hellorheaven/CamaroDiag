@@ -52,6 +52,24 @@ class FlexFuelArchiveStoreTest {
         }
     }
 
+    @Test fun invalidSizeEntryRemainsVisibleAndDeletableButNotComparable() {
+        val store = store()
+        val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3))
+        val other = add(store,firstScope,FlexFuelArchiveStore.Role.E85,byteArrayOf(1,4,3))
+        val archived = folder.root.walkTopDown().single { it.name == stock.id + ".bin" }
+        archived.writeBytes(byteArrayOf())
+        val damaged = store.list(firstScope).single { it.id == stock.id }
+        assertFalse(damaged.validSize)
+        assertThrows(IllegalStateException::class.java) {
+            store.compare(firstScope, damaged, other) {}
+        }
+        assertThrows(IllegalStateException::class.java) {
+            add(store,firstScope,stock.role,byteArrayOf(1,2,3))
+        }
+        store.delete(firstScope,damaged) {}
+        assertEquals(listOf(other),store.list(firstScope))
+    }
+
     @Test fun cancelledCommitAndInvalidFormatsDoNotLeavePublishedFiles() {
         val store = store()
         assertThrows(CancellationException::class.java) {
