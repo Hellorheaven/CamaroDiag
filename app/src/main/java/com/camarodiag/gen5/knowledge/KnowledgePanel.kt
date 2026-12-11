@@ -36,7 +36,7 @@ internal class PrivateKnowledgeUi(
     val corpus: KnowledgeCorpus?, val busy: Boolean, val error: Boolean,
     val importFile: () -> Unit, val remove: () -> Unit,
     val syncing: Boolean, val syncError: Boolean, val remoteActive: Boolean,
-    val refresh: () -> Unit
+    val refresh: () -> Unit, val autoSyncPaused: Boolean
 )
 
 /** Call only inside a real, confirmed owner session. Composition is keyed by account. */
@@ -136,7 +136,7 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
                 } else operation { store.deleteManual(); null }
             }
         },
-        syncing,syncError,remoteActive,{ refresh() })
+        syncing,syncError,remoteActive,{ refresh() },autoSyncPaused)
 }
 
 @Composable
@@ -174,7 +174,8 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
             val corpus = ui.corpus
             if (ui.busy || ui.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (ui.syncError) Text(if (french) "Synchronisation indisponible : les données locales restent utilisables." else "Sync unavailable: local data remains usable.",fontSize=12.sp)
-            Text(if(french) "Vérification automatique au premier plan (environ une minute)." else "Automatic foreground check (about one minute).",fontSize=11.sp)
+            Text(if(ui.autoSyncPaused) { if(french) "Synchronisation automatique suspendue. Utilisez le bouton Synchroniser." else "Automatic sync paused. Use the Sync button." }
+                else if(french) "Vérification automatique au premier plan (environ une minute)." else "Automatic foreground check (about one minute).",fontSize=11.sp)
             if (ui.remoteActive) Text(if (french) "Corpus signé synchronisé" else "Synced signed corpus",fontSize=12.sp)
             OutlinedButton(enabled = !ui.busy && !ui.syncing,onClick = ui.refresh) { Text(if (french) "Synchroniser Knowledge" else "Sync Knowledge") }
             if (ui.error) Text(stringResource(R.string.knowledge_import_error),color = MaterialTheme.colorScheme.error)
