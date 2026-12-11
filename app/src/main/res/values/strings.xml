@@ -1007,7 +1007,8 @@
     <string name="flexfuel_archive_e85">Declared E85</string>
     <string name="flexfuel_archive_intermediate">Declared intermediate blend</string>
     <string name="flexfuel_archive_other">Other / unknown</string>
-    <string name="flexfuel_archive_import">Import raw binary (max. 32 MiB)</string>
+    <string name="flexfuel_archive_import">Import BIN or PCM Hammer PHZ (32 MiB max.)</string>
+    <string name="flexfuel_archive_phz_notice">PHZ import requires the selected VIN and exactly one embedded E39/E39A main image. Only the extracted binary is archived; retain the original package separately.</string>
     <string name="flexfuel_archive_refresh">Refresh local archive</string>
     <string name="flexfuel_archive_select_reference">Select as comparison reference</string>
     <string name="flexfuel_archive_select_candidate">Select as comparison candidate</string>
