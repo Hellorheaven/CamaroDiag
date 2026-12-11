@@ -162,6 +162,8 @@ class Obd2FeatureEngineTest {
         assertEquals(vin,valid.verifiedVin)
         assertEquals(123456.7,requireNotNull(valid.a6Km),0.01)
         assertEquals(setOf("7E8"),valid.a6Responders)
+        assertEquals(Obd2FeatureEngine.OdometerEvidenceStatus.VERIFIED,valid.a6Status)
+        assertEquals(setOf("7E8"),valid.advertisedA6Responders)
 
         for (invalid in listOf(
             acquire(ecmVin,ecmVin,"7E9",tcmData),
@@ -173,7 +175,8 @@ class Obd2FeatureEngineTest {
             acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E8 03 41 0D 00"),
             acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E8 10 0A 41 A6 00 12 D6 87"),
             acquire(ecmVin,ecmVin,"7E8",ecmData + "\rCAN ERROR"),
-            acquire(ecmVin,ecmVin,"7E8",ecmData + "\rBUFFER FULL")
+            acquire(ecmVin,ecmVin,"7E8",ecmData + "\rBUFFER FULL"),
+            acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E9 03 7F 01 22")
         )) {
             assertNull(invalid.a6Km)
             assertTrue(invalid.a6Responders.isEmpty())
@@ -2672,6 +2675,36 @@ class Obd2FeatureEngineTest {
             assertEquals(listOf(anonymous, partial, complete),
                 engine.mode09IdentityEvidenceSnapshot().getValue(2).rawAttempts)
         }
+    }
+
+    @Test fun odometerReportDistinguishesUnsupportedIncompleteAndConflictingSources() = runBlocking {
+        val vin="1G1FA1RXXR0123456"
+        suspend fun read(bitmap:String, data:String=""):Obd2FeatureEngine.StandardOdometerObservation {
+            val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command) {
+                    "0902"->mileageVinFrames("7E8",vin)
+                    "0100"->bitmap
+                    "0120","0140","0160","0180"->"7E8 06 41 ${command.takeLast(2)} 00 00 00 01"
+                    "01A0"->"7E8 06 41 A0 04 00 00 00"
+                    "01A6"->data
+                    else->error("Unexpected $command")
+                }
+            },physicalElmHeaders=true)
+            return engine.readStandardOdometerObservation()
+        }
+        val absent=read("7E8 06 41 00 00 00 00 00")
+        assertEquals(Obd2FeatureEngine.OdometerEvidenceStatus.NOT_ADVERTISED,absent.a6Status)
+        assertNull(absent.a6)
+        assertTrue(absent.inventoryComplete)
+        val incomplete=read("NO DATA")
+        assertEquals(Obd2FeatureEngine.OdometerEvidenceStatus.INVENTORY_INCOMPLETE,incomplete.a6Status)
+        assertFalse(incomplete.inventoryComplete)
+        assertEquals(1,incomplete.firstUnresolvedPid)
+        val conflict=read("7E8 06 41 00 00 00 00 01",
+            "7E8 06 41 A6 00 12 D6 87\r7E8 06 41 A6 00 01 00 00")
+        assertEquals(Obd2FeatureEngine.OdometerEvidenceStatus.CONFLICTING_VALUES,conflict.a6Status)
+        assertNull(conflict.a6Km)
+        assertNotNull(conflict.rawPidAttempts[0xA6])
     }
 
     @Test fun odometerRetriesOnlyExplicitNoDataFromAdvertisedPid() = runBlocking {
