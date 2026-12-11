@@ -751,6 +751,13 @@ class BluetoothObdManager(context: Context) {
                     if (raw != null) CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)
                         ?.singleOrNull()?.let { verified[pid] = it }
                 }
+                val fuelTypePid = Lfx2012FuelReadOnly.FUEL_TYPE
+                guard()
+                val fuelTypeRaw = if (fuelTypePid in supported) bridge.readFuelSurveyPid(fuelTypePid, ::guard) else null
+                guard()
+                val fuelTypeByte = fuelTypeRaw?.let {
+                    CamaroUdsProtocol.parseLfxFuelPidBytes(it, fuelTypePid)?.singleOrNull()
+                }
                 val after = bridge.readStandardObdVin(::guard)
                 guard()
                 check(J2534StandardObd.stableOdometerVin(before, after) == expectedVin) {
@@ -758,7 +765,8 @@ class BluetoothObdManager(context: Context) {
                 }
                 Lfx2012FuelReadOnly.Survey(
                     Lfx2012FuelReadOnly.Source.J2534, supported, replies,
-                    verifiedVin = expectedVin, verifiedResponder = responder, verifiedBytes = verified
+                    verifiedVin = expectedVin, verifiedResponder = responder, verifiedBytes = verified,
+                    fuelTypeRequested = true, fuelTypeResponse = fuelTypeRaw, verifiedFuelTypeByte = fuelTypeByte
                 )
             }
         }
@@ -790,12 +798,18 @@ class BluetoothObdManager(context: Context) {
                 if (raw != null) engine.verifiedFuelPidByte(raw, pid, before)
                     ?.let { verified[pid] = it }
             }
+            val fuelTypePid = Lfx2012FuelReadOnly.FUEL_TYPE
+            guard()
+            val fuelTypeRaw = engine.readMode01PidIfSupported(fuelTypePid, supported)
+            guard()
+            val fuelTypeByte = fuelTypeRaw?.let { engine.verifiedFuelPidByte(it, fuelTypePid, before) }
             val after = engine.readPrimaryFuelIdentity(::guard)
             guard()
             check(after == before) { "Primary ECU VIN/address could not be matched after fuel acquisition." }
             Lfx2012FuelReadOnly.Survey(
                 Lfx2012FuelReadOnly.Source.ELM, supported, replies, unresolved,
-                verifiedVin = before.vin, verifiedResponder = before.responder, verifiedBytes = verified
+                verifiedVin = before.vin, verifiedResponder = before.responder, verifiedBytes = verified,
+                fuelTypeRequested = true, fuelTypeResponse = fuelTypeRaw, verifiedFuelTypeByte = fuelTypeByte
             )
         }
     }
