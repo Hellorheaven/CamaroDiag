@@ -1121,7 +1121,7 @@ fun CamaroDiagApp(
                         onScan = viewModel::runFullObdScan,
                         onProbeBody = { viewModel.probeMileageRoute(MileageAuditEngine.Route.BCM, true) },
                         onRunEvap = viewModel::runFunctionalEvapTest,
-                        onExportTest = { withExportFolder { viewModel.exportFunctionalTests() } }
+                        onExportTest = { withExportFolder { viewModel.exportFunctionalTests("CamaroDiag_pilotage_" + System.currentTimeMillis() + ".json") } }
                     )
                 }
                 DiagTab.SETTINGS -> SettingsScreen(
@@ -1685,7 +1685,8 @@ fun VehicleControlsScreen(
         )
     }
     val currentEvap = testState.takeIf { ownerAllowed && it.evapCampaign &&
-        it.context?.connectionGeneration == connectionGeneration && it.context.selectedVin == vehicle.vin }
+        it.context?.let { context -> context.connectionGeneration == connectionGeneration &&
+            context.selectedVin == vehicle.vin } == true }
     val currentBody = bodyProbe?.takeIf { probe ->
         bodyRequestedAt?.let { probe.startedAtMs >= it } == true &&
             probe.plan.vin == vehicle.vin && probe.plan.route == MileageAuditEngine.Route.BCM &&
