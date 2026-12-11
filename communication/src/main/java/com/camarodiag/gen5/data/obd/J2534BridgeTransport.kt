@@ -284,11 +284,29 @@ class J2534BridgeTransport(
         )
     }
 
-    suspend fun readStandardObdVin(): String? {
+    suspend fun readStandardObdVin(requireCurrent: () -> Unit = {}): String? {
+        requireCurrent()
         val scope=standardScope()
-        val reply = exchangeScoped(byteArrayOf(9, 2), 3500){requireStandardScope(scope)}
-        requireStandardScope(scope)
+        val current = { requireCurrent(); requireStandardScope(scope) }
+        val reply = exchangeScoped(byteArrayOf(9, 2), 3500, current)
+        current()
         return J2534StandardObd.vinData(reply)
+    }
+
+    /** Preserve a real ECU refusal for an advertised fuel PID without
+     * aborting the remaining independent read-only measurements. */
+    suspend fun readFuelSurveyPid(pid: Int, requireCurrent: () -> Unit): String {
+        require(pid in Lfx2012FuelReadOnly.PIDS)
+        requireCurrent()
+        val scope = standardScope()
+        val current = { requireCurrent(); requireStandardScope(scope) }
+        val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800, current)
+        current()
+        if (!(reply.size == 3 && reply[0] == 0x7F.toByte() && reply[1] == 1.toByte() &&
+                (reply[2].toInt() and 0xFF) !in setOf(0, 0x78))) {
+            J2534StandardObd.pidData(pid, reply)
+        }
+        return reply.toHex()
     }
 
     suspend fun readStandardObdPid(pid: Int): String {
