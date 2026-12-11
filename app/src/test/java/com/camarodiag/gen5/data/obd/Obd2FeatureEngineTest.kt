@@ -688,9 +688,10 @@ class Obd2FeatureEngineTest {
                 else -> "NO DATA"
             }
         }, physicalElmHeaders = true)
-        engine.readEcuIdentification()
+        val identity = engine.readEcuIdentification()
         assertEquals(3, reads)
-        val evidence = engine.mode09IdentityEvidenceSnapshot().getValue(6)
+        assertEquals(listOf("01020304"), identity.calibrationVerificationNumbers)
+        val evidence = identity.mode09IdentityEvidence.getValue(6)
         assertEquals(mapOf("7EB" to listOf("01020304")), evidence.recordsByResponder)
         assertEquals(setOf("7E8"), evidence.unresolvedResponders)
         assertEquals(listOf("NO DATA", partial), evidence.rawAttempts)
