@@ -42,12 +42,13 @@ function createDesktopCache(directory,{trustedPublicKey,signingKeyId,resolveKey,
   if(artifact&&(artifact.length!==head.artifactSize||sha(artifact)!==head.artifactHash))fail('invalid_cache_artifact');
   return {head,manifest,signature,artifact};
  }
- async function write(s){
+ async function write(s,guard=()=>{}){
+  guard();
   const temp=path.join(dir,'.knowledge-'+crypto.randomUUID()+'.tmp');
   let h;try{
    h=await fs.open(temp,'wx',0o600);await h.writeFile(JSON.stringify({schema:SCHEMA,manifest:s.manifest.toString('base64'),signature:s.signature.toString('base64'),artifact:s.artifact?.toString('base64')??null}));await h.sync();await h.close();h=null;
    // Same directory: readers see the previous complete file or the new file.
-   await fs.rename(temp,file);
+   guard();await fs.rename(temp,file);
   }finally{await h?.close();await fs.unlink(temp).catch(e=>{if(e.code!=='ENOENT')throw e;});}
  }
  async function locked(action){
@@ -58,17 +59,18 @@ function createDesktopCache(directory,{trustedPublicKey,signingKeyId,resolveKey,
  const publicState=s=>({sequence:s.head.sequence,manifestHash:s.head.manifestHash,hasArtifact:s.artifact!==null});
  return Object.freeze({
   async status(){const s=await state();if(!s)return null;floorCheck(s.head,minimumSequence,expectedManifestHash);return publicState(s);},
-  async install(files){return locked(async()=>{
+  async install(files,guard=()=>{}){return locked(async()=>{
+   guard();
    // Copy input so the caller cannot mutate bytes after verification.
    const copy={};for(const [name,max] of [['manifest.json',65536],['manifest.sig',256],['knowledge.enc',MAX_ARTIFACT]]){
     const value=files?.[name];if(!Buffer.isBuffer(value)||!value.length||value.length>max)fail('invalid_cache');copy[name]=Buffer.from(value);
    }
    const head=verifyHeader(copy['manifest.json'],copy['manifest.sig']);floorCheck(head,minimumSequence,expectedManifestHash);
    const old=await state();if(old)floorCheck(head,old.head.sequence,old.head.manifestHash);
-   const verified=await openOrchestrator(copy,opts);
+   guard();const verified=await openOrchestrator(copy,opts);guard();
    if(verified.sequence!==head.sequence||verified.manifestHash!==head.manifestHash)fail('invalid_cache');
    const next={head,manifest:copy['manifest.json'],signature:copy['manifest.sig'],artifact:copy['knowledge.enc']};
-   await write(next);return publicState(next);
+   await write(next,guard);return publicState(next);
   });},
   async open(){const s=await state();if(!s||!s.artifact)fail('cache_empty');floorCheck(s.head,minimumSequence,expectedManifestHash);
    return openOrchestrator({'manifest.json':s.manifest,'manifest.sig':s.signature,'knowledge.enc':s.artifact},opts);},
