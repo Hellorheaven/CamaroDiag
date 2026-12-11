@@ -1373,7 +1373,7 @@ class Obd2FeatureEngine(
             physicalResponse = firstRaw.takeIf { firstPhysical },
             unresolvedResponders = expectedResponders,
             physicalAttributionIncomplete = firstPhysical || physicalElmHeaders || expectedResponders.isNotEmpty(),
-            nonstandardHeaderlessEcuNames=anonymousCandidates)
+            nonstandardHeaderlessEcuNames=anonymousCandidates, rawAttempts = listOf(firstRaw))
         val attempts = mutableListOf(firstRaw)
         var physical = when {
             firstPhysical -> firstRaw
@@ -1432,7 +1432,7 @@ class Obd2FeatureEngine(
         val firstUnresolved = knownSources - firstAddressed.keys
         identityEvidence[type] = ObdMode09IdentityEvidence(firstAddressed, firstUnresolved,
             anonymous, physical, firstRaw.takeUnless { firstPhysical },
-            (physical != null || expectedResponders.isNotEmpty()) &&
+            (physicalElmHeaders || physical != null || expectedResponders.isNotEmpty()) &&
                 (!attempt.parsed || firstUnresolved.isNotEmpty()),
             attempt.candidates.filterKeys { it !in conflicts }, anonymousCandidates, attempts.toList())
         // Retry only once during a complete scan. Do not retry merely to
@@ -1461,7 +1461,7 @@ class Obd2FeatureEngine(
         }
         val addressed = attempt.addressed.filterKeys { it !in conflicts }
         val unresolved = knownSources - addressed.keys
-        val attributionIncomplete = (physical != null || expectedResponders.isNotEmpty()) &&
+        val attributionIncomplete = (physicalElmHeaders || physical != null || expectedResponders.isNotEmpty()) &&
             (!attempt.parsed || unresolved.isNotEmpty())
         if (physical != null && !attempt.parsed)
             log += "Mode 09 $command: physical response could not be separated safely"
@@ -2037,9 +2037,23 @@ class Obd2FeatureEngine(
         var expectedResponders: Set<String>? = null
         var addressedInventory: Boolean? = null
         var allPagesComplete = true
+        var continuationRetries = 2
         for (base in 0..0xE0 step 0x20) {
             currentCoroutineContext().ensureActive()
-            val response = ask("09%02X".format(Locale.ROOT, base), 2500L)
+            val command = "09%02X".format(Locale.ROOT, base)
+            var response = ask(command, 2500L)
+            val attempts = mutableListOf(response)
+            // Retry only an advertised continuation with explicit silence.
+            // The original exchange remains in evidence, and the next page
+            // is still admitted only for the ECU that advertised it.
+            if (!legacy && physicalElmHeaders && physicalResponder == null &&
+                base != 0 && !expectedResponders.isNullOrEmpty() && continuationRetries > 0 &&
+                isExplicitNoData(command, response)) {
+                continuationRetries--
+                currentCoroutineContext().ensureActive()
+                response = ask(command, 3500L)
+                attempts += response
+            }
             val messages = mode09Records(response, base)
             val offset = if (legacy) 3 else 2
             val addressed = if (legacy) null else addressedInfoPage(response, base,
@@ -2072,7 +2086,8 @@ class Obd2FeatureEngine(
                 responseComplete = if (scopeChanged || records.isEmpty()) false
                     else if (addressed != null) addressed.complete
                     else if (!legacy && physicalElmHeaders) false
-                    else messages.size == records.size && !anonymousAmbiguous)
+                    else messages.size == records.size && !anonymousAmbiguous,
+                rawAttempts = attempts.toList())
             if (records.isEmpty()) break
             for ((source, record) in admittedBySource) {
                 val types = supportedBySource.getOrPut(source) { linkedSetOf() }
