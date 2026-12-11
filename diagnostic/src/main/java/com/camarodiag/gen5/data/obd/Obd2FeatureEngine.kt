@@ -1958,18 +1958,26 @@ class Obd2FeatureEngine(
         if (responder == null) {
             // In a scan with addressed Mode 09 support, an anonymous VIN
             // cannot establish coverage of all ECUs advertising InfoType 02.
-            val vin = readVinInternal(requirePhysicalConfirmation =
-                physicalElmHeaders && expectedResponders.isNotEmpty())
+            val vin = try {
+                readVinInternal(requirePhysicalConfirmation =
+                    physicalElmHeaders && expectedResponders.isNotEmpty())
+            } finally {
+                // A failed exchange must not erase the fact that an ECU had
+                // advertised VIN support. Retain the expected source coverage
+                // even if the standalone caller handles the read exception.
+                if (expectedResponders.isNotEmpty()) {
+                    val evidence = identityEvidence[2] ?: ObdMode09IdentityEvidence()
+                    val missing = expectedResponders - evidence.recordsByResponder.keys
+                    val unresolved = evidence.unresolvedResponders + missing
+                    identityEvidence[2] = evidence.copy(
+                        unresolvedResponders = unresolved,
+                        physicalAttributionIncomplete = evidence.physicalAttributionIncomplete || unresolved.isNotEmpty())
+                }
+            }
             if (expectedResponders.isEmpty()) return vin
-            val evidence = identityEvidence[2] ?: ObdMode09IdentityEvidence()
-            val missing = expectedResponders - evidence.recordsByResponder.keys
-            val unresolved = evidence.unresolvedResponders + missing
-            identityEvidence[2] = evidence.copy(
-                unresolvedResponders = unresolved,
-                physicalAttributionIncomplete = evidence.physicalAttributionIncomplete || unresolved.isNotEmpty())
             // Independently complete source records remain in the report;
             // do not treat them as a complete vehicle-wide VIN observation.
-            return vin.takeIf { unresolved.isEmpty() }
+            return vin.takeIf { identityEvidence[2]?.unresolvedResponders.orEmpty().isEmpty() }
         }
         identityEvidence.remove(2)
         val raw = ask("0902", 3500L)
