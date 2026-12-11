@@ -57,8 +57,9 @@ internal object KnowledgeCommunity {
         }
         val parsed=records.map { row->
             require(row.keys().asSequence().toSet()==(candidateKeys+"id").toSet())
+            val kind=row.get("kind") as? String ?: error("Invalid community kind")
             require(row.get("schema")=="camarodiag-shared-technical-v1"&&row.get("executionAuthorized")==false&&
-                row.get("evidenceStatus")=="community_observation"&&(row.get("kind") as? String) in kinds)
+                row.get("evidenceStatus")=="community_observation"&&kind in kinds)
             val variant=row.id("variantId");row.id("findingId");row.id("resolutionId")
             val codes=row.codes("dtcs",dtcPattern,0)
             val refs=row.codes("referenceIds",idPattern,1).map { sources.getValue(it) }
