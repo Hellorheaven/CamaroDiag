@@ -103,11 +103,15 @@ internal object KnowledgeIndex {
     /** Exact DTC tokens are mandatory when a code is supplied. No invented cause or repair. */
     fun search(corpus: KnowledgeCorpus, query: String, context: KnowledgeContext,
                dtcOnly: Boolean = false, includeUnknown: Boolean = false, limit: Int = 12,
-               includeAnalogy: Boolean = false, observedInventory: Boolean = false): List<KnowledgeHit> {
+               includeAnalogy: Boolean = false, observedInventory: Boolean = false,
+               symptomRanking: String = ""): List<KnowledgeHit> {
         val q = query.trim().take(256); val tokens = words(q)
         if (tokens.isEmpty()) return emptyList()
         val codes = dtcPattern.findAll(q).map { it.value.uppercase(Locale.ROOT) }.toSet()
         if (dtcOnly && codes.isEmpty()) return emptyList()
+        // Symptoms can rank documented matches, but cannot add DTCs or satisfy
+        // a documented combination of codes from free text.
+        val symptomTokens=words(dtcPattern.replace(symptomRanking.take(256)," "))
         val candidates=corpus.entries.mapNotNull { entry ->
             val keyText = entry.keywords.joinToString(" ") + " " + entry.topic
             val text = keyText + " " + entry.summary.fr + " " + entry.summary.en
@@ -118,7 +122,7 @@ internal object KnowledgeIndex {
             val primaryCodes=dtcPattern.findAll(entry.topic).map { it.value.uppercase(Locale.ROOT) }.toSet()
             val principalCodes=primaryCodes + entry.requiredDtcs.map { it.uppercase(Locale.ROOT) }
             val relatedOnly=codes.isNotEmpty() && principalCodes.isNotEmpty() && matchedCodes.none { it in principalCodes }
-            val score = tokens.intersect(words(keyText)).size * 4 + tokens.intersect(words(text)).size + matchedCodes.size * 5
+            val score = tokens.intersect(words(keyText)).size * 4 + tokens.intersect(words(text)).size + matchedCodes.size * 5 + symptomTokens.intersect(words(text)).size
             if (score == 0) return@mapNotNull null
             val requiredCodes = entry.requiredDtcs.map { it.uppercase(Locale.ROOT) }.toSet()
             val fullCondition = requiredCodes.isEmpty() || codes.intersect(requiredCodes).size >= entry.minimumMatchingDtcs
@@ -143,9 +147,10 @@ internal object KnowledgeIndex {
     }
     /** A scan may contain unrelated DTCs. Match each documented record against
      * the inventory, preserving multi-code prerequisites and scope per hit. */
-    fun diagnose(corpus: KnowledgeCorpus, observedCodes: Set<String>, context: KnowledgeContext): List<KnowledgeHit> {
+    fun diagnose(corpus: KnowledgeCorpus, observedCodes: Set<String>, context: KnowledgeContext,
+        symptoms: String = ""): List<KnowledgeHit> {
         require(observedCodes.size in 1..32 && observedCodes.all { dtcPattern.matches(it) })
         return search(corpus,observedCodes.sorted().joinToString(" "),context,dtcOnly=true,
-            includeUnknown=true,includeAnalogy=true,limit=30,observedInventory=true)
+            includeUnknown=true,includeAnalogy=true,limit=30,observedInventory=true,symptomRanking=symptoms)
     }
 }
