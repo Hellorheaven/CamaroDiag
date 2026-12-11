@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire du 11/12/2026 — Knowledge Network public, données chiffrées
+
+- Dépôt effectif : `Hellorheaven/-CamaroDiag-Knowledge` (tiret initial). Les releases de connaissances doivent contenir exclusivement des paquets AES-256-GCM chiffrés, manifestes publics signés Ed25519 et métadonnées non sensibles ; aucun corpus en clair, aucune clé secrète, donnée privée, trace brute ou dump dans un dépôt public, son historique, les PR, issues, journaux ou assets. Ne pas enrichir en clair le corpus historique déjà exposé dans CamaroDiag. Préparer les futures fiches dans un espace privé contrôlé.
+- Les outils de publication JSON en clair sont retirés. Voir `knowledge/distribution/README.md` et le contrat du dépôt dédié. Une signature seule ou un hash Git ne protège pas la confidentialité. Ne jamais embarquer de clé de déchiffrement permanente dans le code ou les APK.
+- Délivrance de clés liée aux droits CamaroDiag, à concevoir et qualifier sans déploiement Firebase implicite ; fonctionnement local chiffré, révocation des futures clés, impossibilité de rappeler les données déjà déchiffrées. Ne pas déclarer la synchronisation opérationnelle avant tests et première release authentifiée. Ne pas modifier le train de releases #108 ni bloquer FlexFuel sur les extensions IA.
+
+
 ## Décision propriétaire du 10/12/2026 — clôture J1979 avec reliquats documentaires non bloquants
 
 - Les définitions effectivement introuvables après recherche (annexes B/E/G, PID AD/DB, InfoTypes non qualifiés et autres écarts documentaires identifiés) sont suivies dans #125, sur le modèle de #124 pour TID 02/03. Elles ne bloquent plus v2.1.1 ni FlexFuel. Cette décision prévaut sur les exigences historiques d'exhaustivité documentaire avant publication.
