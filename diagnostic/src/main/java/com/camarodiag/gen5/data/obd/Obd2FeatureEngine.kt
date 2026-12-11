@@ -1262,6 +1262,29 @@ class Obd2FeatureEngine(
         return MileageVin(vin.takeIf { responders.isNotEmpty() }, responders)
     }
 
+    /** A fuel survey must tie the VIN and every measurement to the same
+     * primary SAE powertrain responder, not merely the functional CAN bus. */
+    data class PrimaryFuelIdentity(val vin: String, val responder: String)
+
+    suspend fun readPrimaryFuelIdentity(requireCurrent: () -> Unit = {}): PrimaryFuelIdentity? {
+        val observation = readMileageVin(requireCurrent)
+        val vin = observation.value ?: return null
+        val primary = observation.responders.intersect(setOf("7E8", "18DAF110")).singleOrNull()
+            ?: return null
+        return PrimaryFuelIdentity(vin, primary)
+    }
+
+    /** Strict live envelope validation, including a refusal or malformed row
+     * from the same ECU. The tolerant historical PID parser is not enough. */
+    fun verifiedFuelPidByte(raw: String, pid: Int, identity: PrimaryFuelIdentity): Int? {
+        if (pid != 0x52 && pid !in 0x06..0x09) return null
+        if (identity.responder !in setOf("7E8", "18DAF110")) return null
+        if (!physicalElmHeaders || !ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)) return null
+        val envelope = mode01Envelope(raw, pid, null, primaryOnly = true)
+        if (envelope.incomplete || envelope.observations.any { it.responder != identity.responder }) return null
+        return envelope.observations.map { it.bytes }.distinct().singleOrNull()?.singleOrNull()
+    }
+
     suspend fun readStandardOdometerObservation(requireCurrent: () -> Unit = {}): StandardOdometerObservation {
         val before = readMileageVin(requireCurrent)
         val support = discoverPidAvailabilityScoped(requireCurrent = requireCurrent,
