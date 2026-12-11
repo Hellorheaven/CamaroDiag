@@ -2827,6 +2827,13 @@ internal fun Lfx2012FlexFuelCard(
                         color = TextMuted, fontSize = 11.sp
                     )
                 }
+            state.fuelHistorySummary?.endpoints?.let { comparison ->
+                // A failed/cancelled or ongoing read does not become a fresh endpoint.
+                if(!state.isFuelSnapshotReading && state.fuelSnapshotError.isBlank() &&
+                    state.fuelReadOnlySnapshot?.observedAtUtcMillis==comparison.afterAtUtcMillis) {
+                    LfxFuelEndpointComparison(comparison)
+                }
+            }
             if (state.fuelHistoryCount > 0) {
                 OutlinedButton(
                     onClick = onExportLfx2012FuelHistory,
@@ -3074,4 +3081,54 @@ internal fun Lfx2012FlexFuelCard(
             }
         }
     }
+}
+
+
+/** Exact first/latest retained survey in one physical session, not a calibration verdict. */
+@Composable
+private fun LfxFuelEndpointComparison(comparison:com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory.EndpointComparison) {
+    var expanded by remember(comparison.beforeAtUtcMillis) { mutableStateOf(false) }
+    OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()) {
+        Text(stringResource(if(expanded)R.string.flexfuel_endpoint_hide else R.string.flexfuel_endpoint_show))
+    }
+    if(!expanded)return
+    val date=java.text.DateFormat.getDateTimeInstance()
+    Text(stringResource(R.string.flexfuel_endpoint_dates,
+        date.format(java.util.Date(comparison.beforeAtUtcMillis)),
+        date.format(java.util.Date(comparison.afterAtUtcMillis))),fontSize=11.sp,color=TextMuted)
+    for(row in comparison.readings) {
+        val label=when(row.pid) {
+            Lfx2012FuelReadOnly.ETHANOL->R.string.flexfuel_lfx2012_pid_ethanol
+            Lfx2012FuelReadOnly.STFT_BANK_1->R.string.flexfuel_lfx2012_pid_stft_b1
+            Lfx2012FuelReadOnly.LTFT_BANK_1->R.string.flexfuel_lfx2012_pid_ltft_b1
+            Lfx2012FuelReadOnly.STFT_BANK_2->R.string.flexfuel_lfx2012_pid_stft_b2
+            else->R.string.flexfuel_lfx2012_pid_ltft_b2
+        }
+        val before=lfxEndpointValue(row.before)
+        val after=lfxEndpointValue(row.after)
+        Text(stringResource(label)+": "+before+" → "+after,fontSize=12.sp,color=TextPrimary)
+        row.deltaPercentagePoints?.let { delta->
+            Text(stringResource(R.string.flexfuel_endpoint_delta,delta),fontSize=11.sp,color=TextMuted)
+        }
+    }
+    val beforeType=lfxEndpointFuelType(comparison.beforeFuelType)
+    val afterType=lfxEndpointFuelType(comparison.afterFuelType)
+    Text("PID 51: "+beforeType+" → "+afterType,fontSize=12.sp,color=TextPrimary)
+    Text(stringResource(R.string.flexfuel_endpoint_notice),fontSize=11.sp,color=CamaroAmber)
+}
+
+@Composable
+private fun lfxEndpointValue(row:Lfx2012FuelReadOnly.Reading):String = when(row.availability) {
+    Lfx2012FuelReadOnly.Availability.REPORTED->stringResource(R.string.flexfuel_lfx2012_reported_percent,requireNotNull(row.percent))
+    Lfx2012FuelReadOnly.Availability.UNSUPPORTED->stringResource(R.string.flexfuel_lfx2012_pid_unsupported)
+    Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE->stringResource(R.string.flexfuel_lfx2012_pid_no_response)
+}
+
+@Composable
+private fun lfxEndpointFuelType(row:Lfx2012FuelReadOnly.FuelTypeReading?):String = when(row?.availability) {
+    Lfx2012FuelReadOnly.Availability.REPORTED->(row.mnemonic?:stringResource(R.string.flexfuel_fueltype_reserved))+
+        " (0x%02X)".format(java.util.Locale.ROOT,requireNotNull(row.raw))
+    Lfx2012FuelReadOnly.Availability.UNSUPPORTED->stringResource(R.string.flexfuel_lfx2012_pid_unsupported)
+    Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE->stringResource(R.string.flexfuel_lfx2012_pid_no_response)
+    null->stringResource(R.string.obd_not_available)
 }
