@@ -380,6 +380,33 @@ class CanConsolePrimaryActionsTest {
         }
     }
 
+    @Test fun consoleTransmissionCannotOvertakeOtherDiagnosticCampaigns() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val guard = model.substringAfter("private fun diagnosticCampaignPending()")
+            .substringBefore("private fun functionalCampaignBlocked()")
+        for (job in listOf("fullObdScanJob", "mileageAuditJob", "enhancedUdsJob",
+            "functionalTestJob", "nativeFunctionalCleanup", "connectionAttemptJob")) {
+            assertTrue(job, guard.contains("$job?.isCompleted == false"))
+        }
+        val confirm = model.substringAfter("fun confirmRawCanConsoleFrame(")
+            .substringBefore("private fun sendRawCanConsoleFrame(")
+        assertTrue(confirm.contains("busy = functionalCampaignBlocked()"))
+        val raw = model.substringAfter("private fun sendRawCanConsoleFrame(")
+            .substringBefore("val txEvent")
+        val obd = model.substringAfter("fun sendSafeObdRequest(")
+            .substringBefore("val txEvent")
+        for (path in listOf(raw, obd)) {
+            assertTrue(path.contains("diagnosticCampaignPending()"))
+            assertTrue(path.contains("reportConsoleBusy()"))
+            assertTrue(path.contains("detachedCanMonitorJob?.isCompleted == false"))
+        }
+        assertTrue(obd.contains("if (!requirePremiumLicense()) return"))
+        val profile = model.substringAfter("fun setCanConsoleMonitorProfile(")
+            .substringBefore("activeCanCaptureFile?.delete()")
+        assertTrue(profile.contains("canMonitorJob?.isCompleted == false"))
+        assertTrue(profile.contains("canRequestJob?.isCompleted == false"))
+    }
+
     @Test fun stoppingDuringSetupDoesNotCertifyAnEmptyArchive() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
             .substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
