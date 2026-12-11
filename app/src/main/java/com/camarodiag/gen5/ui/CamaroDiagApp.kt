@@ -109,6 +109,7 @@ enum class DiagTab(val labelEn: String, val labelFr: String, val labelResourceId
     DTCS("DTCs", "Défauts", R.string.tab_dtcs),
     MILEAGE("Mileage", "Odomètre", R.string.tab_mileage),
     CALIBRATION("ECU / Maps", "ECU / Cartographie", R.string.tab_calibration),
+    FLEXFUEL("FlexFuel", "FlexFuel", R.string.tab_flexfuel),
     OBD_SCAN("Full OBD Scan", "Scan OBD complet", R.string.tab_obd_scan),
     FUNCTIONAL_TESTS("Functional Tests", "Tests fonctionnels", R.string.tab_functional_tests),
     FIREBASE_TESTS("Firebase tests", "Tests Firebase", R.string.tab_firebase_tests),
@@ -130,7 +131,7 @@ internal fun actionMenuSections(ownerTestsAllowed: Boolean, licenseEnabled: Bool
         ActionMenuSection(R.string.menu_group_diagnostic,
             listOf(DiagTab.OBD_SCAN, DiagTab.MODULES, DiagTab.MILEAGE)),
         ActionMenuSection(R.string.menu_group_tools,
-            listOf(DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL)),
+            listOf(DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.FLEXFUEL, DiagTab.CONTROL)),
         ActionMenuSection(R.string.menu_group_owner,
             if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.OBD_SIMULATOR) else emptyList()),
         ActionMenuSection(R.string.menu_group_information,
@@ -203,7 +204,7 @@ fun CamaroDiagApp(
     val premiumTabs = remember {
         setOf(
             DiagTab.MODULES, DiagTab.CAN_SNIFFER, DiagTab.MILEAGE,
-            DiagTab.CALIBRATION, DiagTab.OBD_SCAN, DiagTab.CONTROL
+            DiagTab.CALIBRATION, DiagTab.FLEXFUEL, DiagTab.OBD_SCAN, DiagTab.CONTROL
         )
     }
     val lang by viewModel.language.collectAsState()
@@ -576,6 +577,7 @@ fun CamaroDiagApp(
                         DiagTab.MILEAGE,
                         DiagTab.CAN_SNIFFER,
                         DiagTab.CALIBRATION,
+                        DiagTab.FLEXFUEL,
                         DiagTab.OBD_SCAN,
                         DiagTab.FUNCTIONAL_TESTS,
                         DiagTab.FIREBASE_TESTS,
@@ -993,6 +995,40 @@ fun CamaroDiagApp(
                     onStopNativeScan = if(functionalTests.running && isObdScanning &&
                         functionalTests.context?.transport=="NATIVE_USB_CU1") viewModel::cancelFunctionalTests else null
                 )
+                DiagTab.FLEXFUEL -> key(accountUid, connectionGeneration, vehicle) {
+                    val fuelBusy = isBusy || isObdScanning || functionalTests.running || mileageAuditBusy ||
+                        mileageExploreBusy || liveCanMonitorState.isCapturing || liveCanMonitorState.isSendingRequest ||
+                        liveCanMonitorState.isDoIpActive || calibrationWorkspace.isUdsReading || calibrationWorkspace.doIpReading
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        item {
+                            SectionTitle(stringResource(R.string.tab_flexfuel))
+                            Text(stringResource(R.string.flexfuel_status_indeterminate), color = CamaroAmber,
+                                fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.flexfuel_status_unqualified), color = TextMuted, fontSize = 12.sp)
+                            if (fuelBusy) Text(stringResource(R.string.can_sniffer_busy), color = TextMuted)
+                        }
+                        if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") item {
+                            Lfx2012FlexFuelCard(calibrationWorkspace, vehicle,
+                                isConnected = viewModel.canConsoleReadObd() && !fuelBusy,
+                                onReadIdentification = { if (!fuelBusy) viewModel.readCalibrationIdentification() },
+                                onExportIdentification = { withExportFolder {
+                                    viewModel.exportEcuIdentification("CamaroDiag_ECU_identity_${System.currentTimeMillis()}.json")
+                                } },
+                                onReadLfx2012FuelSnapshot = { if (!fuelBusy) viewModel.readLfx2012FuelSnapshot() },
+                                onExportLfx2012FuelHistory = { withExportFolder {
+                                    viewModel.exportLfx2012FuelHistory("CamaroDiag_LFX_fuel_${System.currentTimeMillis()}.csv")
+                                } })
+                        } else item {
+                            Text(stringResource(R.string.flexfuel_vehicle_not_qualified), color = TextMuted)
+                        }
+                        item {
+                            OutlinedButton(onClick = { currentTab = DiagTab.CALIBRATION },
+                                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tab_calibration)) }
+                            OutlinedButton(onClick = { currentTab = DiagTab.ADAPTER },
+                                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tab_connect)) }
+                        }
+                    }
+                }
                 DiagTab.CALIBRATION -> CalibrationWorkspaceScreen(
                     state = calibrationWorkspace,
                     consoleBusy = liveCanMonitorState.isCapturing || liveCanMonitorState.isSendingRequest,
