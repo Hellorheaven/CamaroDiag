@@ -6,6 +6,9 @@ import com.camarodiag.gen5.data.obd.CalibrationBinaryComparer
 import com.camarodiag.gen5.data.obd.CalibrationComparison
 import com.camarodiag.gen5.data.obd.CalibrationFileFormat
 import com.camarodiag.gen5.data.obd.CalibrationFileInspector
+import com.camarodiag.gen5.data.obd.EcuBackupBinaryCorrelation
+import com.camarodiag.gen5.data.obd.EcuBackupCoverage
+import com.camarodiag.gen5.data.obd.EcuPhysicalBackupInspection
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -147,6 +150,16 @@ internal class FlexFuelArchiveStore(private val root: File) {
     }
 
     @Synchronized
+    fun correlate(scope: Scope, entry: Entry, baseAddress: Long, region: EcuBackupCoverage.Region,
+        report: EcuPhysicalBackupInspection.Report, guard: () -> Unit): FlexFuelArchiveOutcome.Recovery {
+        guard()
+        require(entry in list(scope))
+        val image = readVerified(scope, entry, guard)
+        val result = EcuBackupBinaryCorrelation.compare(image, baseAddress, region, report, guard)
+        return FlexFuelArchiveOutcome.Recovery(entry, result)
+    }
+
+    @Synchronized
     fun delete(scope: Scope, entry: Entry, guard: () -> Unit) {
         guard()
         require(entry in list(scope))
@@ -176,5 +189,12 @@ internal data class FlexFuelArchiveState(
     val busy: Boolean = false,
     val entries: List<FlexFuelArchiveStore.Entry> = emptyList(),
     val comparison: FlexFuelArchiveStore.Compared? = null,
-    val failed: Boolean = false
+    val failed: Boolean = false,
+    val recovery: FlexFuelArchiveOutcome.Recovery? = null
 )
+
+internal sealed interface FlexFuelArchiveOutcome {
+    data class Binary(val comparison: FlexFuelArchiveStore.Compared) : FlexFuelArchiveOutcome
+    data class Recovery(val entry: FlexFuelArchiveStore.Entry,
+        val result: EcuBackupBinaryCorrelation.Result) : FlexFuelArchiveOutcome
+}
