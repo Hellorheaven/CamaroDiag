@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {makeCandidate,digestCandidate,buildSharedKnowledge}=require("./publication-privacy.cjs");
+const {makeCandidate,digestCandidate,buildSharedKnowledge,validateSharedKnowledge}=require("./publication-privacy.cjs");
 const catalogue={
   variantIds:new Set(["fixture.vehicle"]),
   findingIds:new Set(["fixture.finding"]),
@@ -37,4 +37,13 @@ test("no publication when independent anonymity checks are incomplete or bound t
   }
   assert.throws(()=>buildSharedKnowledge({...input,dtcs:["P0301"]},catalogue,cleared()));
   assert.throws(()=>buildSharedKnowledge(input,catalogue,undefined));
+});
+
+test("published row validation checks complete shape, content digest and source links",()=>{
+ const row=buildSharedKnowledge(input,catalogue,cleared());
+ assert.deepEqual(validateSharedKnowledge(row,catalogue.referenceIds),row);
+ for(const bad of [{...row,uid:"private"},{...row,id:"community."+"0".repeat(64)},{...row,dtcs:["P0301"]},{...row,dtcs:["P0300","P0300"]},{...row,referenceIds:[]}])
+  assert.throws(()=>validateSharedKnowledge(bad,catalogue.referenceIds));
+ assert.throws(()=>validateSharedKnowledge(row,new Set()));
+ assert.throws(()=>makeCandidate({...input,referenceIds:[]},catalogue));
 });
