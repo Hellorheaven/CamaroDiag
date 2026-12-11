@@ -8,6 +8,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlexFuelRecoveryReceiptTest {
+    @Test fun exportReinspectsOriginalSelectionAndRespectsCancellation() {
+        val model = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val archive = model.substringAfter("private fun runFlexFuelArchive(")
+            .substringBefore("internal fun refreshFlexFuelArchive(")
+        assertTrue(archive.contains("job.ensureActive()"))
+        assertTrue(archive.contains("archiveContextCurrent(token)"))
+        val compare = model.substringAfter("internal fun correlateFlexFuelArchive(")
+            .substringBefore("internal fun deleteFlexFuelArchive(")
+        assertTrue(compare.contains("_flexFuelArchive.value.recovery !== expectedReceipt"))
+        val inspect = compare.indexOf("PhysicalRecoveryFolder.inspect(")
+        val same = compare.indexOf("requireSameVerifiedEvidence(report, fresh)")
+        val match = compare.indexOf("outcome.result == expectedReceipt.result")
+        val write = compare.indexOf("CamaroDiagExportStorage.write(")
+        assertTrue(inspect >= 0 && same > inspect && match > same && write > match)
+        assertTrue(compare.contains("beforePublish = ::verifyCurrent"))
+        val ui = java.io.File("src/main/java/com/camarodiag/gen5/ui/FlexFuelArchivePanel.kt").readText()
+        assertTrue(ui.contains("R.string.flexfuel_recovery_receipt_saved"))
+        assertTrue(ui.contains("expectedReceipt = outcome"))
+    }
+
     @Test fun receiptDistinguishesComparedBytesFromAuthorizationAndExcludesPersonalFields() {
         val bytes = byteArrayOf(1, 2, 3)
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes)

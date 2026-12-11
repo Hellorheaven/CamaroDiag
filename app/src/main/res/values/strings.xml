@@ -993,6 +993,7 @@
     <string name="flexfuel_recovery_image_match">Every image byte matches the inspected sector evidence at the declared address.</string>
     <string name="flexfuel_recovery_image_unconfirmed">The complete image is not confirmed by the inspected sector evidence.</string>
     <string name="flexfuel_recovery_no_restore">No restore authorization: the OEM memory map, image completeness and recovery procedure remain unverified.</string>
+    <string name="flexfuel_recovery_receipt_saved">Comparison report exported: %1$s</string>
     <string name="flexfuel_recovery_export_receipt">Recheck and export comparison report (JSON)</string>
     <string name="flexfuel_recovery_title">Compare against inspected ECU backup</string>
     <string name="flexfuel_recovery_notice">The memory region and base address are user declarations. A matching sector hash proves matching bytes only, not a valid ECU memory map, full backup or permission to restore.</string>

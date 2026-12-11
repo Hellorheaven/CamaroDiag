@@ -1254,10 +1254,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val previous = _flexFuelArchive.value.takeIf { it.context == token }
         _flexFuelArchive.value = FlexFuelArchiveState(token, busy = true, entries = previous?.entries.orEmpty(),
             workingSelection = previous?.workingSelection)
+        lateinit var job: Job
         fun guard() {
+            // Cancellation and account/vehicle invalidation are independent.
+            // A cancelled IO task must not publish files even if its token
+            // still happens to describe the currently selected vehicle.
+            job.ensureActive()
             if (!archiveContextCurrent(token)) throw CancellationException("Archive context changed")
         }
-        lateinit var job: Job
         job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -1268,11 +1272,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         comparison = (outcome as? FlexFuelArchiveOutcome.Binary)?.comparison,
                         recovery = outcome as? FlexFuelArchiveOutcome.Recovery,
                         workingSelection = flexFuelArchiveStore.selected(token.scope),
-                        exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path
-                            ?: (outcome as? FlexFuelArchiveOutcome.Recovery)?.receiptPath)
+                        exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path)
                 }
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
             } catch (cancelled: CancellationException) {
+                // Keep the reservation until cleanup; never restore a result
+                // to a replacement context. No successful export is claimed.
+                if (flexFuelArchiveJob === job && archiveContextCurrent(token))
+                    _flexFuelArchive.update { it.copy(busy = false, failed = true) }
                 throw cancelled
             } catch (_: Exception) {
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token))

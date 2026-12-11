@@ -218,6 +218,9 @@ private fun FlexFuelRecoveryCorrelationPanel(viewModel: MainViewModel, token: Fl
             it.result.snapshotSha256 == report.snapshotSha256
     }?.let { outcome ->
         val result = outcome.result
+        outcome.receiptPath?.let {
+            Text(stringResource(R.string.flexfuel_recovery_receipt_saved, it), color = OkGreen, fontSize = 12.sp)
+        }
         Text(stringResource(R.string.flexfuel_recovery_count, result.matched, result.rows.size))
         Text(stringResource(R.string.flexfuel_recovery_sector_counts,
             result.different, result.partial, result.outside), fontSize = 12.sp)
