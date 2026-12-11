@@ -1323,15 +1323,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal fun exportFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry) =
         runFlexFuelArchive(token) { scope, guard ->
             val bytes = flexFuelArchiveStore.exportBytes(scope, entry, guard)
-            val path = CamaroDiagExportStorage.write(getApplication<Application>(),
-                "CamaroDiag_local_${entry.id}.bin", "application/octet-stream",
-                category = CamaroDiagExportStorage.Category.CALIBRATIONS,
-                beforePublish = { guard() }) { target ->
-                guard()
-                target.write(bytes)
-                guard()
-            }
-            FlexFuelArchiveOutcome.Exported(path)
+            try {
+                val path = CamaroDiagExportStorage.write(getApplication<Application>(),
+                    "CamaroDiag_local_${entry.id}.bin", "application/octet-stream",
+                    category = CamaroDiagExportStorage.Category.CALIBRATIONS,
+                    beforePublish = { guard() }) { target ->
+                    guard()
+                    target.write(bytes)
+                    guard()
+                }
+                FlexFuelArchiveOutcome.Exported(path)
+            } finally { bytes.fill(0) }
         }
 
     internal fun compareFlexFuelArchive(token: FlexFuelArchiveContext,
