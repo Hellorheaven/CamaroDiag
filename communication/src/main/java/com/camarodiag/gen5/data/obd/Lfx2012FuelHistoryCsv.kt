@@ -34,7 +34,8 @@ object Lfx2012FuelHistoryCsv {
         )
         for (sample in frozen) {
             val identity = sample.identity
-            for (reading in sample.snapshot.readings) {
+            fun writeRow(pid: Int, availability: Lfx2012FuelReadOnly.Availability,
+                percent: Double?, raw: Int?) {
                 output.write(csv(identity.vin))
                 output.write(','.code)
                 output.write(csv(identity.sessionId))
@@ -45,16 +46,23 @@ object Lfx2012FuelHistoryCsv {
                 output.write(','.code)
                 output.write(identity.responder.orEmpty())
                 output.write(','.code)
-                output.write(String.format(Locale.ROOT, "%02X", reading.pid))
+                output.write(String.format(Locale.ROOT, "%02X", pid))
                 output.write(','.code)
-                output.write(reading.availability.name)
+                output.write(availability.name)
                 output.write(','.code)
-                if (reading.percent != null) {
-                    output.write(String.format(Locale.ROOT, "%.8f", reading.percent))
+                if (percent != null) {
+                    output.write(String.format(Locale.ROOT, "%.8f", percent))
                 }
                 output.write(','.code)
-                if (reading.raw != null) output.write(reading.raw.toString())
+                if (raw != null) output.write(raw.toString())
                 output.write('\n'.code)
+            }
+            for (reading in sample.snapshot.readings) {
+                writeRow(reading.pid, reading.availability, reading.percent, reading.raw)
+            }
+            // PID 51 is an enumeration, never an ethanol percentage.
+            sample.snapshot.fuelType?.let { type ->
+                writeRow(Lfx2012FuelReadOnly.FUEL_TYPE, type.availability, null, type.raw)
             }
         }
         output.flush()
