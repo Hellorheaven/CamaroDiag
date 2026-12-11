@@ -4769,7 +4769,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 require(bytes.isNotEmpty()) { "Le fichier sélectionné est vide." }
                 val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes)
                     .joinToString("") { "%02x".format(it) }
-                val inspection = CalibrationFileInspector.inspect(displayName, bytes)
+                val phz = if (displayName.endsWith(".phz", ignoreCase = true)) {
+                    val context = currentCoroutineContext()
+                    PcmHammerPackageInspection.inspect(bytes) { context.ensureActive(); check(current()) }
+                } else null
+                val inspection = if (phz != null) CalibrationFileInspection(
+                    CalibrationFileFormat.ZIP_ARCHIVE, true, "PHZ v1",
+                    phz.verifiedBytes, phz.images.size, emptyList(), "SHA-256", emptyList()
+                ) else CalibrationFileInspector.inspect(displayName, bytes)
+                val phzWarnings = phz?.let { packageReport ->
+                    buildList {
+                        add(localizedContext.getString(R.string.cal_phz_notice))
+                        add(localizedContext.getString(R.string.cal_phz_counts,
+                            packageReport.embeddedCount, packageReport.unresolvedReferences))
+                        packageReport.declaredVin?.let { vin ->
+                            if (vin != profile.vin.trim().uppercase(java.util.Locale.ROOT))
+                                add(localizedContext.getString(R.string.cal_phz_vin_unmatched))
+                        }
+                        packageReport.images.take(20).forEach { image ->
+                            val detail = listOfNotNull(image.moduleType, image.target,
+                                image.osid?.let { "OSID $it" }, image.partNumber?.let { "PN $it" },
+                                image.size?.let { "$it B" }).joinToString(" · ")
+                            add(detail + " · " + localizedContext.getString(
+                                if (image.embedded) R.string.cal_phz_embedded else R.string.cal_phz_reference))
+                        }
+                        if (packageReport.images.size > 20)
+                            add(localizedContext.getString(R.string.cal_phz_more, packageReport.images.size - 20))
+                    }
+                }
                 val storageDir = File(getApplication<Application>().filesDir, "calibrations")
                 check(storageDir.exists() || storageDir.mkdirs()) { "Impossible de créer le dossier local des cartographies." }
                 val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "calibration.bin" }
@@ -4806,12 +4833,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     mapDirty = false,
                     mapError = null,
                     inspectionFormat = inspection.format.name,
-                    inspectionSummary = localizedInspectionSummary(inspection, displayName),
+                    inspectionSummary = if (phz != null) localizedContext.getString(R.string.cal_phz_summary)
+                        else localizedInspectionSummary(inspection, displayName),
                     inspectionPayloadBytes = inspection.payloadBytes,
                     inspectionRecordCount = inspection.recordCount,
-                    inspectionChecksumStatus = localizedInspectionChecksum(inspection),
+                    inspectionChecksumStatus = if (phz != null) localizedContext.getString(R.string.cal_phz_checksum)
+                        else localizedInspectionChecksum(inspection),
                     inspectionAddressRanges = inspection.addressRanges.map { localizedContext.getString(R.string.cal_address_range, it.start.toString(16).uppercase(), it.endInclusive.toString(16).uppercase(), it.length) },
-                    inspectionWarnings = localizedInspectionWarnings(inspection),
+                    inspectionWarnings = phzWarnings ?: localizedInspectionWarnings(inspection),
                     comparisonFileName = null,
                     comparisonFilePath = null,
                     comparisonFileSize = null,
