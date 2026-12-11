@@ -77,6 +77,34 @@ class PilotageWiringTest {
         assertFalse(admission.contains("if (journalDoIp &&"))
     }
 
+    @Test fun pilotageRetainsOnlyScopedBodyObservationsAndLinksOwnerTests() {
+        assertTrue(app.contains("onOpenFunctionalTests = { currentTab = DiagTab.FUNCTIONAL_TESTS }"))
+        assertTrue(screen.contains("if (ownerAllowed) OutlinedButton(onClick = onOpenFunctionalTests"))
+        assertTrue(screen.contains("if (bodyProbeBusy && (currentBody != null || bodyRequestedAt != null))"))
+        assertTrue(screen.contains("Last retained observation — not a new read."))
+        val scoped = screen.substringAfter("val currentBody =").substringBefore("val capabilities =")
+        assertTrue(scoped.contains("probe.plan.identityOnly"))
+        assertTrue(scoped.contains("probe.plan.route == MileageAuditEngine.Route.BCM"))
+        assertTrue(scoped.contains("probe.plan.vin == vehicle.vin.trim()"))
+        assertFalse(scoped.contains("bodyRequestedAt"))
+    }
+
+    @Test fun allFunctionalCampaignsRespectConsoleAndDiagnosticCleanup() {
+        val gate = model.substringAfter("private fun functionalCampaignBlocked()")
+            .substringBefore("private fun reportConsoleBusy()")
+        assertTrue(gate.contains("diagnosticCampaignPending()"))
+        for (job in listOf("canMonitorJob", "canRequestJob", "detachedCanMonitorJob", "detachedCanRequestJob")) {
+            assertTrue(gate.contains("$job?.isCompleted == false"))
+        }
+        assertTrue(gate.contains("it.isDoIpActive"))
+        for (name in listOf("runFunctionalTests", "runFunctionalNetwork", "runFunctionalPhysicalScan",
+            "runFunctionalFreeze", "runFunctionalLive", "runFunctionalLegacyRead", "runFunctionalLegacyMutation")) {
+            val admission = model.substringAfter("fun $name(").substringBefore("val account")
+            assertTrue(name, admission.contains("if (functionalCampaignBlocked())"))
+            assertTrue(name, admission.contains("R.string.can_sniffer_busy"))
+        }
+    }
+
     @Test fun unavailableBodyCommandsAreNotPromotedByIdentityProbe() {
         assertTrue(screen.contains("VehicleControlCatalog().forVehicle(vehicle)"))
         assertTrue(screen.contains("ControlAvailability.NOT_IMPLEMENTED"))
