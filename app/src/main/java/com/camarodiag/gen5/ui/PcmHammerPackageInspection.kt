@@ -62,6 +62,65 @@ internal object PcmHammerPackageInspection {
     private fun array(obj: JSONObject, field: String): JSONArray =
         requireNotNull(obj.optJSONArray(field))
 
+    data class ExtractedMain(val image: Image, val bytes: ByteArray)
+
+    /**
+     * Import a single unambiguous E39/E39A main image for the selected VIN.
+     * The manifest VIN and OSID are declarations. The resulting image is
+     * an external binary, not a physical backup or a validated memory map.
+     */
+    fun extractLfxMain(bytes: ByteArray, expectedVin: String, guard: () -> Unit = {}): ExtractedMain {
+        require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) && expectedVin[9] == 'C')
+        val report = inspect(bytes, guard)
+        require(report.declaredVin == expectedVin) { "PHZ VIN is missing or differs from selected vehicle" }
+        val candidates = report.images.filter {
+            it.moduleType?.uppercase(Locale.ROOT) in setOf("E39", "E39A") &&
+                it.target.equals("main", ignoreCase = true)
+        }
+        val image = candidates.singleOrNull()?.takeIf { it.embedded }
+            ?: throw IllegalArgumentException("Expected one embedded E39/E39A main image")
+        val expectedSize = requireNotNull(image.size).toInt()
+        val path = "${image.controllerId}/${image.file}"
+        val extracted = ByteArray(expectedSize)
+        var found = false
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                guard()
+                val entry = zip.nextEntry ?: break
+                if (entry.name != path) {
+                    // Drain with cancellation checks; closeEntry itself may
+                    // decompress an entire preceding member without yielding.
+                    val skip = ByteArray(8192)
+                    while (true) {
+                        guard()
+                        val n = zip.read(skip)
+                        if (n < 0) break
+                        require(n > 0)
+                    }
+                    zip.closeEntry()
+                    continue
+                }
+                check(!found && !entry.isDirectory)
+                var offset = 0
+                while (offset < expectedSize) {
+                    guard()
+                    val n = zip.read(extracted, offset, minOf(8192, expectedSize - offset))
+                    check(n > 0) { "PHZ main image truncated" }
+                    offset += n
+                }
+                check(zip.read() == -1) { "PHZ main image size changed" }
+                zip.closeEntry()
+                found = true
+                break
+            }
+        }
+        guard()
+        check(found && MessageDigest.getInstance("SHA-256").digest(extracted).hex() == image.sha256) {
+            "PHZ main image integrity changed"
+        }
+        return ExtractedMain(image, extracted)
+    }
+
     fun inspect(bytes: ByteArray, guard: () -> Unit = {}): Report {
         require(bytes.size in 4..MAX_COMPRESSED)
         val members = linkedMapOf<String, Member>()
