@@ -5,7 +5,7 @@
 const LEVEL=Object.freeze({
   ACCEPT:"auto_accepted", REVIEW:"approval_required", REJECT:"rejected"
 });
-const SAFE_KINDS=new Set(["diagnostic_observation","documentary_correction","usability_improvement"]);
+const SAFE_KINDS=new Set(["diagnostic_observation","documentary_correction","usability_improvement","repair_confirmed","technical_improvement"]);
 const RISK=new Set(["ecu_write","calibration","actuation","security","immobilizer",
   "emissions","braking","airbag","steering","high_voltage","odometer","safety_critical","unknown"]);
 const requiredChecks=[
