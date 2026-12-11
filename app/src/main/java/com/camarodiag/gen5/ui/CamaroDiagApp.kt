@@ -1009,7 +1009,8 @@ fun CamaroDiagApp(
                         }
                         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") item {
                             Lfx2012FlexFuelCard(calibrationWorkspace, vehicle,
-                                isConnected = viewModel.canConsoleReadObd() && !fuelBusy,
+                                isConnected = viewModel.canConsoleReadObd(),
+                                busy = fuelBusy,
                                 onReadIdentification = { if (!fuelBusy) viewModel.readCalibrationIdentification() },
                                 onExportIdentification = { withExportFolder {
                                     viewModel.exportEcuIdentification("CamaroDiag_ECU_identity_${System.currentTimeMillis()}.json")
