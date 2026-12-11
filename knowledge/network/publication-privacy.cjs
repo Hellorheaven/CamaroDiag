@@ -3,6 +3,7 @@
 // record. Only codes from a separately maintained, trusted technical catalogue.
 // This is not a full anonymization engine or an operational publisher.
 const {createHash}=require("node:crypto");
+const {isDeepStrictEqual}=require("node:util");
 const ID=/^[a-z0-9][a-z0-9.-]{0,159}$/;
 const DTC=/^[PBCU][0-3][0-9A-F]{3}$/;
 const KINDS=new Set(["diagnostic_observation","documentary_correction","usability_improvement","repair_confirmed","technical_improvement"]);
@@ -57,4 +58,15 @@ function buildSharedKnowledge(input,catalog,assessment){
   // ID derives only from the generalized technical record, not from intake.
   return {id:"community."+digest,...candidate};
 }
-module.exports={makeCandidate,digestCandidate,buildSharedKnowledge};
+// Validate the entire already-published row before any consumer or new
+// publication can use it. Self-membership here validates structure only;
+// it is NOT an independent catalogue or anonymity attestation.
+function validateSharedKnowledge(row,sources){
+  if(!row||Object.getPrototypeOf(row)!==Object.prototype||Object.keys(row).sort().join(",")!=="dtcs,evidenceStatus,executionAuthorized,findingId,id,kind,referenceIds,resolutionId,schema,variantId")reject();
+  if(!Array.isArray(row.referenceIds)||!row.referenceIds.length||!(sources instanceof Set)||row.referenceIds.some(x=>!sources.has(x)))reject();
+  const input={kind:row.kind,variantId:row.variantId,dtcs:row.dtcs,findingId:row.findingId,resolutionId:row.resolutionId,referenceIds:row.referenceIds};
+  const candidate=makeCandidate(input,{variantIds:new Set([row.variantId]),findingIds:new Set([row.findingId]),resolutionIds:new Set([row.resolutionId]),referenceIds:sources});
+  if(!isDeepStrictEqual(row,{id:"community."+digestCandidate(candidate),...candidate}))reject();
+  return row;
+}
+module.exports={makeCandidate,digestCandidate,buildSharedKnowledge,validateSharedKnowledge};
