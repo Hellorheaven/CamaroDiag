@@ -2,6 +2,7 @@
 // Local, deterministic evidence tools. No ECU transport, publication, secrets,
 // arbitrary model-selected files, network access or model-provider dependency.
 const {validate}=require('./publication-engine.cjs');
+const {createHash}=require('node:crypto');
 const {normalize}=require('./diagnostic-standard.cjs');
 const {lookup,makeCandidate}=require('./ecu-reference.cjs');
 const {hierarchy}=require('./ecu-asset-library.cjs');
@@ -80,10 +81,12 @@ function createOrchestrator(verifiedCorpus){const corpus=structuredClone(validat
  const tools=Object.freeze(['diagnose','identify_ecu','list_assets','compare_local']);
  function run(name,args,localBuffers){let data;switch(name){case 'diagnose':data=diagnosticTool(corpus,args);break;case 'identify_ecu':data=identifyTool(corpus,args);break;case 'list_assets':data=listAssets(corpus,args);break;case 'compare_local':shape(args,[]);if(!localBuffers)fail('local_buffers_required');data=compareLocal(localBuffers.reference,localBuffers.observed);break;default:fail('unsupported_tool');}return {schema:SCHEMA,tool:name,corpusRevision:corpus.revision,evidenceOnly:true,executionAuthorized:false,data};}
  return Object.freeze({tools,run});}
-async function openOrchestrator(files,{trustedPublicKey,signingKeyId,resolveKey,minimumSequence=1}){
+async function openOrchestrator(files,{trustedPublicKey,signingKeyId,resolveKey,minimumSequence=1,expectedManifestHash}){
  if(!Number.isSafeInteger(minimumSequence)||minimumSequence<1)fail('invalid_minimum_sequence');
+ if(expectedManifestHash!==undefined&&(typeof expectedManifestHash!=='string'||! /^[a-f0-9]{64}$/.test(expectedManifestHash)))fail('invalid_release_floor');
  const {manifest,corpus}=await createReader({trustedPublicKey,signingKeyId,resolveKey}).open(files);
- if(manifest.sequence<minimumSequence)fail('rollback_detected');
- return {sequence:manifest.sequence,orchestrator:createOrchestrator(corpus)};
+ const manifestHash=createHash('sha256').update(files['manifest.json']).digest('hex');
+ if(manifest.sequence<minimumSequence||manifest.sequence===minimumSequence&&expectedManifestHash!==undefined&&manifestHash!==expectedManifestHash)fail('rollback_detected');
+ return {sequence:manifest.sequence,manifestHash,orchestrator:createOrchestrator(corpus)};
 }
 module.exports={SCHEMA,createOrchestrator,openOrchestrator,compareLocal};
