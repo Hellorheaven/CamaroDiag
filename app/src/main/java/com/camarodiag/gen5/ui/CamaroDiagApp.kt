@@ -2123,6 +2123,8 @@ fun CanSnifferScreen(
         else -> 500_000
     }
     val selectedMonitorProfile = profile(monitorCan29Bit, state.bitrate)
+    // Selection describes a network, not permission to start a passive monitor.
+    val selectableCanProfiles = availableRawCanProfiles + transmitRawCanProfiles
     val rawProfileAvailable = state.bitrate != 33_333 && parsedRawFrame?.let {
         profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
     } == true
@@ -2192,16 +2194,16 @@ fun CanSnifferScreen(
                     }
                     Box {
                         OutlinedButton(onClick = { monitorFormatMenuExpanded = true },
-                            enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest && availableRawCanProfiles.isNotEmpty(),
+                            enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest && selectableCanProfiles.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth()) {
-                            Text(if (selectedMonitorProfile in availableRawCanProfiles)
+                            Text(if (selectedMonitorProfile in selectableCanProfiles)
                                 if (state.bitrate == 33_333) stringResource(R.string.can_console_swcan_profile, if (monitorCan29Bit) 29 else 11)
                                 else stringResource(R.string.can_console_capture_profile, state.bitrate / 1000, if (monitorCan29Bit) 29 else 11)
                             else stringResource(R.string.cal_choose_compatible_profile))
                         }
                         DropdownMenu(expanded = monitorFormatMenuExpanded,
                             onDismissRequest = { monitorFormatMenuExpanded = false }) {
-                            availableRawCanProfiles.sorted().forEach { selected ->
+                            selectableCanProfiles.sorted().forEach { selected ->
                                 val extended = selected in setOf(7, 9, 62)
                                 val speed = speedForProfile(selected)
                                 DropdownMenuItem(text = {
@@ -2228,8 +2230,8 @@ fun CanSnifferScreen(
                             onClick = {
                                 showConsoleHistory = true
                                 selectedObservedCanId = null
+                                // Keep Start/Stop and the adapter status in view during setup.
                                 onStart()
-                                captureScope.launch { captureListState.scrollToItem(2) }
                             },
                             enabled = isAvailable && selectedMonitorProfile in availableRawCanProfiles && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
                             modifier = Modifier.weight(1f)
