@@ -584,7 +584,8 @@ class Obd2FeatureEngine(
 
     suspend fun discoverPidAvailability(primaryPowertrainResponderOnly: Boolean = false,
         requireCurrent: () -> Unit = {}): PidDiscovery =
-        discoverPidAvailabilityScoped(primaryPowertrainResponderOnly, null, requireCurrent)
+        discoverPidAvailabilityScoped(primaryPowertrainResponderOnly, null, requireCurrent,
+            retryContinuationNoData = physicalElmHeaders)
 
     private suspend fun discoverPidAvailabilityScoped(primaryPowertrainResponderOnly: Boolean = false,
         physicalResponder: String? = null, requireCurrent: () -> Unit = {},
@@ -1240,9 +1241,26 @@ class Obd2FeatureEngine(
         val support = discoverPidAvailabilityScoped(requireCurrent = requireCurrent,
             retryContinuationNoData = physicalElmHeaders)
         requireCurrent()
-        val a6 = readMode01PidIfSupported(0xA6, support.supported)
+        suspend fun readOdometerPid(pid: Int): String? {
+            requireCurrent()
+            val first = readMode01PidIfSupported(pid, support.supported) ?: return null
+            requireCurrent()
+            val command = "01%02X".format(Locale.US, pid)
+            // A retry is permitted only for an explicitly advertised PID
+            // and an actual NO DATA on a header-bearing ELM connection.
+            // Raw exchanges remain independent; do not retry an NRC or bus error.
+            if (physicalElmHeaders && support.byResponder.any { (source, pids) ->
+                    source in before.responders && pid in pids
+                } && isExplicitNoData(command, first)) {
+                val retry = ask(command, 2500L)
+                requireCurrent()
+                return retry
+            }
+            return first
+        }
+        val a6 = readOdometerPid(0xA6)
         requireCurrent()
-        val d3 = readMode01PidIfSupported(0xD3, support.supported)
+        val d3 = readOdometerPid(0xD3)
         requireCurrent()
         val after = readMileageVin(requireCurrent)
         check(before.value == null || after.value == null || before.value == after.value) {
