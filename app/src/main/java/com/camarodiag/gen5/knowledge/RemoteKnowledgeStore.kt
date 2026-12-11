@@ -54,21 +54,21 @@ internal class RemoteKnowledgeStore(context: Context, private val uid: String) {
             try{val corpus=if(length==0)null else KnowledgeParser.parse(data);requireAccount();Cached(sequence,hash,corpus)}finally{data.fill(0)}
         }}finally{clear.fill(0)}
     }
-    private fun write(sequence:Long,hash:String,bytes:ByteArray){
-        requireAccount()
+    private fun write(sequence:Long,hash:String,bytes:ByteArray,guard:()->Unit={}){
+        guard();requireAccount()
         val output=ByteArrayOutputStream()
         DataOutputStream(output).use{it.writeLong(sequence);it.writeUTF(hash);it.writeInt(bytes.size);it.write(bytes)}
         val clear=output.toByteArray();val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         val encrypted=try{cipher.init(Cipher.ENCRYPT_MODE,key(true));cipher.updateAAD(aad);cipher.doFinal(clear)}finally{clear.fill(0)}
-        try{requireAccount();require(cipher.iv.size==12);val stream=file.startWrite()
-            try{stream.write(1);stream.write(cipher.iv);stream.write(encrypted);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
+        try{guard();requireAccount();require(cipher.iv.size==12);val stream=file.startWrite()
+            try{stream.write(1);stream.write(cipher.iv);stream.write(encrypted);guard();requireAccount();file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
         }finally{encrypted.fill(0)}
     }
-    fun install(head:KnowledgeRelease,bytes:ByteArray):Cached=synchronized(LOCK){
-        val old=load();if(old!=null)KnowledgeReleaseVerifier.checkProgress(head,old.sequence,old.manifestHash)
+    fun install(head:KnowledgeRelease,bytes:ByteArray,guard:()->Unit={}):Cached=synchronized(LOCK){
+        guard();val old=load();if(old!=null)KnowledgeReleaseVerifier.checkProgress(head,old.sequence,old.manifestHash)
         val parsed=KnowledgeParser.parse(bytes);require(parsed.revision==head.revision)
         if(old?.corpus!=null)require(parsed.revision>=old.corpus.revision)
-        write(head.sequence,head.manifestHash,bytes);Cached(head.sequence,head.manifestHash,parsed)
+        write(head.sequence,head.manifestHash,bytes,guard);Cached(head.sequence,head.manifestHash,parsed)
     }
     // Explicit cache eviction preserves the rollback watermark.
     fun evict()=synchronized(LOCK){load()?.let{write(it.sequence,it.manifestHash,ByteArray(0))}}
