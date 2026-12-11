@@ -1023,8 +1023,13 @@ fun CamaroDiagApp(
                         } else item {
                             Text(stringResource(R.string.flexfuel_vehicle_not_qualified), color = TextMuted)
                         }
-                        if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") item {
-                            FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext())
+                        if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
+                            item {
+                                FlexFuelIdentityAuditPanel(calibrationWorkspace,
+                                    onPin = viewModel::pinFlexFuelIdentityBaseline,
+                                    onClear = viewModel::clearFlexFuelIdentityBaseline)
+                            }
+                            item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext()) }
                         }
                         item {
                             OutlinedButton(onClick = { currentTab = DiagTab.CALIBRATION },
