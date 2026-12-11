@@ -1,6 +1,6 @@
 {
   "schema": "camarodiag-knowledge-seed-v1",
-  "revision": 1,
+  "revision": 2,
   "reviewed_on": "2026-12-11",
   "purpose": "local RAG preparation; factual summaries, no executable commands or private vehicle observations",
   "distribution": "original summaries and citations only; no source documents; network sharing disabled pending rights and validation review",
@@ -111,6 +111,42 @@
       "url": "https://vpic.nhtsa.dot.gov/downloads/",
       "kind": "government",
       "rights": "Original factual summaries only",
+      "reviewed_on": "2026-12-11"
+    },
+    {
+      "id": "gm-12-06-01-009f",
+      "title": "12-06-01-009F (March 2015), high-feature V6 timing chain service kits",
+      "url": "https://static.nhtsa.gov/odi/tsbs/2015/MC-10113723-9999.pdf",
+      "publisher": "General Motors / NHTSA",
+      "kind": "manufacturer_bulletin",
+      "rights": "Original factual summaries only; bulletin not redistributed",
+      "reviewed_on": "2026-12-11"
+    },
+    {
+      "id": "gm-pip5029b",
+      "title": "PIP5029B (September 2012), intake/exhaust valve deposits and misfire",
+      "url": "https://static.nhtsa.gov/odi/tsbs/2012/SB-10073927-0699.pdf",
+      "publisher": "General Motors / NHTSA",
+      "kind": "manufacturer_bulletin",
+      "rights": "Original factual summaries only; bulletin not redistributed",
+      "reviewed_on": "2026-12-11"
+    },
+    {
+      "id": "gm-pip4959d",
+      "title": "PIP4959D (October 2013), cold-start misfires",
+      "url": "https://static.nhtsa.gov/odi/tsbs/2013/SB-10063406-2273.pdf",
+      "publisher": "General Motors / NHTSA",
+      "kind": "manufacturer_bulletin",
+      "rights": "Original factual summaries only; bulletin not redistributed",
+      "reviewed_on": "2026-12-11"
+    },
+    {
+      "id": "gm-09-06-04-026i",
+      "title": "09-06-04-026I (November 2014), identifying aftermarket engine calibrations",
+      "url": "https://static.nhtsa.gov/odi/tsbs/2014/MC-10114245-9999.pdf",
+      "publisher": "General Motors / NHTSA",
+      "kind": "manufacturer_bulletin",
+      "rights": "Original factual summaries only; bulletin not redistributed",
       "reviewed_on": "2026-12-11"
     }
   ],
@@ -593,6 +629,155 @@
       "limitations": {
         "fr": "Format et droits à vérifier avant intégration; ces fichiers ne sont ni téléchargés ni inclus dans ce lot.",
         "en": "Verify format and rights before integration; these databases are not downloaded or bundled in this change."
+      },
+      "evidence_status": "documented_reference",
+      "vehicle_verified": false,
+      "execution_authorized": false
+    },
+    {
+      "id": "gm.camaro.v6.timing.bulletin",
+      "topic": "diagnostic",
+      "scope": {
+        "make": "Chevrolet",
+        "model": "Camaro",
+        "year_from": 2010,
+        "year_to": 2012,
+        "engine": "3.6L LLT/LFX"
+      },
+      "keywords": [
+        "P0008",
+        "P0009",
+        "P0016",
+        "P0017",
+        "P0018",
+        "P0019",
+        "distribution",
+        "timing chain"
+      ],
+      "summary": {
+        "fr": "Le bulletin GM 12-06-01-009F couvre ces codes de corrélation moteur et la documentation de réparation de distribution sur les V6 LLT/LFX concernés, dont les Camaro 2010–2012.",
+        "en": "GM bulletin 12-06-01-009F covers these engine correlation DTCs and timing-chain service information for applicable LLT/LFX V6 engines, including 2010–2012 Camaro."
+      },
+      "references": [
+        {
+          "source_id": "gm-12-06-01-009f",
+          "locator": "PDF p. 1, subject and model list"
+        }
+      ],
+      "limitations": {
+        "fr": "Piste documentaire, pas preuve d'une chaîne usée. Identifier le RPO, confronter les mesures et suivre la procédure constructeur applicable à la version actuelle.",
+        "en": "Reference lead, not proof of chain wear. Confirm RPO, corroborating observations and the applicable current service procedure."
+      },
+      "evidence_status": "documented_reference",
+      "vehicle_verified": false,
+      "execution_authorized": false
+    },
+    {
+      "id": "gm.camaro.v6.misfire.valve.deposits",
+      "topic": "diagnostic",
+      "scope": {
+        "make": "Chevrolet",
+        "model": "Camaro",
+        "year_from": 2010,
+        "year_to": 2013,
+        "engine": "3.6L LLT/LFX"
+      },
+      "keywords": [
+        "P0300",
+        "P0301",
+        "P0302",
+        "P0303",
+        "P0304",
+        "P0305",
+        "P0306",
+        "ratés",
+        "calamine",
+        "cold start"
+      ],
+      "summary": {
+        "fr": "PIP5029B décrit les dépôts importants aux soupapes comme une cause possible de ratés sur les moteurs à injection directe concernés; ils peuvent être plus visibles au démarrage à froid.",
+        "en": "PIP5029B describes substantial valve deposits as a possible cause of misfires on applicable direct-injection engines, sometimes more apparent at cold start."
+      },
+      "references": [
+        {
+          "source_id": "gm-pip5029b",
+          "locator": "PDF p. 1, Condition/Concern"
+        }
+      ],
+      "limitations": {
+        "fr": "Information préliminaire historique. Ne pas prescrire de décalaminage sans diagnostic d'étanchéité et exclusion des autres causes. Vérifier les révisions; la procédure chimique n'est pas incluse.",
+        "en": "Historical preliminary information. Do not prescribe decarbonization without valve-sealing diagnosis and exclusion of other causes. Check revisions; chemical procedure not included."
+      },
+      "evidence_status": "documented_reference",
+      "vehicle_verified": false,
+      "execution_authorized": false
+    },
+    {
+      "id": "gm.camaro.lfx.cold.misfire.coolant",
+      "topic": "diagnostic",
+      "scope": {
+        "make": "Chevrolet",
+        "model": "Camaro",
+        "year_from": 2012,
+        "year_to": 2014,
+        "engine": "3.6L LFX"
+      },
+      "keywords": [
+        "P0300",
+        "cold start",
+        "ratés à froid",
+        "coolant",
+        "liquide de refroidissement"
+      ],
+      "summary": {
+        "fr": "PIP4959D signale une possible entrée de liquide de refroidissement dans un cylindre lorsque les ratés apparaissent uniquement au démarrage et restent concentrés sur un ou deux cylindres.",
+        "en": "PIP4959D identifies potential coolant ingress when startup-only misfires are concentrated in one or two cylinders."
+      },
+      "references": [
+        {
+          "source_id": "gm-pip4959d",
+          "locator": "PDF p. 1, Condition/Concern and Recommendation"
+        }
+      ],
+      "limitations": {
+        "fr": "Hypothèse à confirmer par un professionnel; ne pas confondre carburant résiduel et liquide de refroidissement. Ni remplacement moteur ni démontage automatique sur un code P0300.",
+        "en": "Requires professional confirmation; distinguish residual fuel from coolant. No automatic engine replacement or disassembly from P0300 alone."
+      },
+      "evidence_status": "documented_reference",
+      "vehicle_verified": false,
+      "execution_authorized": false
+    },
+    {
+      "id": "gm.camaro.lfx.calibration.history",
+      "topic": "calibration",
+      "scope": {
+        "make": "Chevrolet",
+        "model": "Camaro",
+        "year_from": 2012,
+        "year_to": 2015,
+        "engine": "3.6L LFX"
+      },
+      "keywords": [
+        "CALID",
+        "CVN",
+        "GDS2",
+        "Global A",
+        "calibration history",
+        "E39"
+      ],
+      "summary": {
+        "fr": "Le bulletin GM 09-06-04-026I décrit pour les véhicules Global A compatibles la lecture de l'historique de calibration dans GDS 2 et une comparaison des identifiants et CVN aux références GM.",
+        "en": "GM bulletin 09-06-04-026I describes calibration-history retrieval in compatible Global A vehicles and comparison of identifiers and CVNs against GM references."
+      },
+      "references": [
+        {
+          "source_id": "gm-09-06-04-026i",
+          "locator": "PDF pp. 1, 6, 13; sections 6 and 8B"
+        }
+      ],
+      "limitations": {
+        "fr": "L'historique OEM n'est pas le simple Mode 09. Aucun DID, adresse mémoire ou jeu de CALID/CVN certifié n'est fourni par cette fiche. Ne pas déclarer une calibration modifiée sur une lecture incomplète; vérifier les références actuelles.",
+        "en": "OEM history is not simply Mode 09. This entry supplies no DID, memory location or certified CALID/CVN set. Never classify calibration as modified from an incomplete read; check current references."
       },
       "evidence_status": "documented_reference",
       "vehicle_verified": false,
