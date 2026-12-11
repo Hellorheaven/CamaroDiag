@@ -152,14 +152,14 @@ object Lfx2012ControllerReferences {
      * identification as complete. A complete fingerprint is still informational;
      * it never establishes a safe firmware, memory layout or flash procedure.
      */
-    private fun isMeaningfulIdentifier(raw: String?): Boolean {
+    internal fun isMeaningfulIdentifier(raw: String?): Boolean {
         val value = raw?.trim()?.uppercase().orEmpty()
         if (value.isEmpty() || value in setOf("N/A", "NONE", "NULL", "-", "?")) return false
         // ELM and diagnostic placeholders must never count as observed ECU evidence.
         // Reject placeholder tokens even when the response prefixes them with "ECU:".
         val placeholder = Regex(
             "(?i)(?:^|[^A-Z0-9])(?:UNKNOWN|UNAVAILABLE|DEMO|SIMULATED|SAMPLE|" +
-                "INVALID|NOT AVAILABLE|NOT SUPPORTED|NO DATA|NO RESPONSE|PENDING|" +
+                "INVALID|MOCK|FAKE|PLACEHOLDER|NOT AVAILABLE|NOT SUPPORTED|NO DATA|NO RESPONSE|PENDING|" +
                 "TBD|TEST|ERROR|STOPPED)(?:$|[^A-Z0-9])"
         )
         if (placeholder.containsMatchIn(value)) return false
