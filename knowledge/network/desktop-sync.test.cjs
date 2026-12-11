@@ -11,11 +11,12 @@ function setup(){
   return {commit,sequence,manifestSha256:hash(manifest),manifestBase64:manifest.toString('base64'),signature:c.sign(null,manifest,kp.privateKey).toString('base64'),contentKeyId:keyId,releaseTag:m.release_tag,artifactUrl:'https://raw.githubusercontent.com/Hellorheaven/CamaroDiag-Knowledge/'+commit+'/knowledge.enc',artifactSha256:hash(bytes),artifactSize:bytes.length};
  }
  let current=head(),state=null,requests=0,installs=0,allowed=true,body=bytes;
- const cache={watermark:async()=>state,install:async(files,guard)=>{guard();assert.deepEqual(files['knowledge.enc'],bytes);installs++;state={sequence:current.sequence,manifestHash:current.manifestSha256,hasArtifact:true};return state;}};
+ let statusDenied=false;
+ const cache={watermark:async()=>state,status:async()=>{if(statusDenied)throw Error('rollback_detected');return state;},install:async(files,guard)=>{guard();assert.deepEqual(files['knowledge.enc'],bytes);installs++;state={sequence:current.sequence,manifestHash:current.manifestSha256,hasArtifact:true};return state;}};
  const sync=createDesktopSync({cache,readHead:async()=>current,assertAuthorized:()=>{if(!allowed)throw Error('not_authorized');},trustedPublicKey,signingKeyId,fetchImpl:async(url,options)=>{
   requests++;assert.equal(url,current.artifactUrl);assert.equal(options.redirect,'error');assert.deepEqual(options.headers,{Accept:'application/octet-stream'});return new Response(body);
  }});
- return {sync,head,setHead:x=>{current=x;},setState:x=>{state=x;},setAllowed:x=>{allowed=x;},setBody:x=>{body=x;},counts:()=>({requests,installs})};
+ return {sync,head,denyStatus:()=>{statusDenied=true;},setHead:x=>{current=x;},setState:x=>{state=x;},setAllowed:x=>{allowed=x;},setBody:x=>{body=x;},counts:()=>({requests,installs})};
 }
 test('uses pinned transport, does not download unchanged release, honors eviction pause',async()=>{
  const x=setup(),installed=await x.sync.sync();assert.equal(installed.action,'installed');
@@ -41,3 +42,5 @@ test('download corruption cannot reach cache installation',async()=>{
  const x=setup();x.setBody(Buffer.alloc(24,8));await assert.rejects(x.sync.sync(),/download_integrity_mismatch/);
  assert.deepEqual(x.counts(),{requests:1,installs:0});
 });
+
+test('unchanged release still passes protected external floor',async()=>{const x=setup();await x.sync.sync();x.denyStatus();await assert.rejects(x.sync.sync(),/rollback_detected/);assert.deepEqual(x.counts(),{requests:1,installs:1});});
