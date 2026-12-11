@@ -13,6 +13,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.domain.model.VehicleProfile
 import com.camarodiag.gen5.domain.model.MarketRegion
@@ -50,22 +54,23 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
     var error by remember(uid) { mutableStateOf(false) }
     var syncError by remember(uid) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var autoSyncPaused by remember(uid) { mutableStateOf(false) }
     fun requireAccount() { check(FirebaseAuth.getInstance().currentUser?.uid == uid) }
-    fun refresh() {
-        if (syncing || busy) return
+    suspend fun refreshNow(explicit: Boolean) {
+        if (syncing || busy || (!explicit && autoSyncPaused)) return
         syncing = true
         syncError = false
-        scope.launch {
-            try {
-                val loaded = withContext(Dispatchers.IO) { requireAccount(); client.refresh() }
-                requireAccount()
-                remoteCorpus = loaded.corpus
-                preferManual = false
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { syncError = true }
-            finally { syncing = false }
-        }
+        try {
+            val loaded = withContext(Dispatchers.IO) { requireAccount(); client.refresh() }
+            requireAccount()
+            remoteCorpus = loaded.corpus
+            if (explicit) { preferManual = false; autoSyncPaused = false }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { syncError = true }
+        finally { syncing = false }
     }
+    fun refresh() { scope.launch { refreshNow(explicit = true) } }
     fun operation(block: suspend () -> KnowledgeCorpus?) {
         if (busy || syncing) return
         busy = true
@@ -95,7 +100,16 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { syncError = true }
         finally { busy = false }
-        refresh()
+    }
+    // Foreground-only catch-up. No permanent service, background resource or
+    // remote diagnostic data. A manual import remains selected until explicit sync.
+    LaunchedEffect(uid,lifecycle,busy) {
+        if (!busy) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                refreshNow(explicit = false)
+                delay(60_000L)
+            }
+        }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) operation { store.importDocument(uri) }
@@ -113,6 +127,7 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
                             withContext(Dispatchers.IO) { requireAccount(); remote.evict() }
                             requireAccount()
                             remoteCorpus = null
+                            autoSyncPaused = true
                         } catch (e: CancellationException) { throw e }
                         catch (_: Exception) { error = true }
                         finally { busy = false }
@@ -192,7 +207,11 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
             Text(stringResource(android.R.string.cancel))
         } }
     )
-    if (searchOpen) ui.corpus?.let { KnowledgeSearchDialog(it,vehicle,french) { searchOpen = false } }
+    if (searchOpen) ui.corpus?.let { corpus ->
+        key(corpus.revision, ui.remoteActive) {
+            KnowledgeSearchDialog(corpus,vehicle,french) { searchOpen = false }
+        }
+    }
     if (assetOpen) ui.corpus?.let { corpus ->
         key(corpus.revision,ui.remoteActive) {
             KnowledgeAssetDialog(corpus,knowledgeContext(vehicle),ui.remoteActive,french) { assetOpen = false }
