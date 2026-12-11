@@ -16,7 +16,8 @@ internal data class KnowledgeEntry(
     val minimumMatchingDtcs: Int = 1, val requiredDtcs: Set<String> = emptySet(),
     val variants: List<Map<String,String>> = listOf(scope), val safetyCritical: Boolean = false
 )
-internal data class KnowledgeCorpus(val revision: Int, val entries: List<KnowledgeEntry>, val unresolvedCommunityCount: Int = 0, val assets: KnowledgeAssetCatalog = KnowledgeAssetCatalog())
+internal data class KnowledgeCorpus(val revision: Int, val entries: List<KnowledgeEntry>, val unresolvedCommunityCount: Int = 0, val assets: KnowledgeAssetCatalog = KnowledgeAssetCatalog(),
+    val community: List<KnowledgeCommunityRecord> = emptyList())
 internal data class KnowledgeContext(
     val make: String = "", val model: String = "", val year: Int? = null,
     val engine: String = "", val market: String = "", val module: String = "",
@@ -58,7 +59,7 @@ internal object KnowledgeIndex {
         if (region in setOf("us","canada") && wanted in setOf("us canada","north america")) return KnowledgeApplicability.MATCH
         return KnowledgeApplicability.CONFLICT
     }
-    private fun scopeApplicability(scope: Map<String,String>, context: KnowledgeContext): KnowledgeApplicability {
+    internal fun scopeApplicability(scope: Map<String,String>, context: KnowledgeContext): KnowledgeApplicability {
         val checks = mutableListOf<KnowledgeApplicability>()
         val from = scope["year_from"]?.toIntOrNull(); val to = scope["year_to"]?.toIntOrNull()
         if ("year_from" in scope || "year_to" in scope) checks += when {
