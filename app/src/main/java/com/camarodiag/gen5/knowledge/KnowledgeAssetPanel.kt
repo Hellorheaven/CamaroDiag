@@ -26,7 +26,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     fun tr(fr:String,en:String)=if(french)fr else en
     val context=LocalContext.current.applicationContext
     val uid=FirebaseAuth.getInstance().currentUser?.uid
-    val client=remember(uid,context){uid?.let{KnowledgeSyncClient(it,RemoteKnowledgeStore(context,it))}}
+    val client=remember(uid,context){uid?.let{KnowledgeSyncClient(FirebaseKnowledgeReleaseAccess(it),RemoteKnowledgeStore(context,it))}}
     var make by remember{mutableStateOf(initial.make)};var model by remember{mutableStateOf(initial.model)}
     var year by remember{mutableStateOf(initial.year?.toString().orEmpty())};var fuel by remember{mutableStateOf("")}
     var kind by remember{mutableStateOf<String?>(null)}
