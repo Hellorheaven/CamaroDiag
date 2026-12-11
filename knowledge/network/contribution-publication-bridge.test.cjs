@@ -23,3 +23,8 @@ test('doubt, stale review, unknown codes, modified DTC, missing rights cannot en
 test('withdrawal before or during evaluation blocks admission',async()=>{const h=fixture();h.revoke();const t=await reviewAndStage({record,store:h.store,evaluator:{evaluate:async()=>assert.fail('evaluation after withdrawal')},catalog});assert.equal(t.decision.decision,'rejected');const h2=fixture();const t2=await reviewAndStage({record,store:h2.store,evaluator:{evaluate:async()=>{h2.revoke();return review;}},catalog});assert.equal(t2.queuePublication,false);assert.equal(t2.publicationChange,null);});
 test('cancellation uses shared Git tombstone, delayed replay cannot publish',async()=>{const h=fixture();await reviewAndStage({record,store:h.store,evaluator:evaluator(review),catalog});await flushReviewed(h);assert.equal((await cancelReviewed(h)).status,'cancelled');assert.equal((await h.queue.processOne(h.queueId,h.codec)).status,'cancelled');await assert.rejects(flushReviewed(h));assert.equal(h.corpus().revision,9);});
 test('tampered private record never reaches evaluator or transition',async()=>{const h=fixture();await assert.rejects(reviewAndStage({record:{...record,payload:{...payload,resolution:'Changed'}},store:h.store,evaluator:{evaluate:async()=>assert.fail('tampered')},catalog}),/payload_changed/);assert.equal(h.transition(),undefined);});
+
+test('invalid catalogue mapping cannot enter user technical approval',async()=>{
+ const h=fixture();const t=await reviewAndStage({record,store:h.store,evaluator:evaluator({...review,mapping:{...mapping,findingId:'unknown'}}),catalog});
+ assert.equal(t.queuePublication,false);assert.equal(t.decision.reviewRoute,'privacy_remediation');assert.equal(t.decision.userApprovalCanResolve,false);
+});
