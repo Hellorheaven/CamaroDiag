@@ -22,6 +22,8 @@ and its matching content key via KNOWLEDGE_ENCRYPTION_KEY and KNOWLEDGE_CONTENT_
 Never pass secrets on the command line. No GitHub token or signing key needed.
 compare is local-only, bounded to 64 MiB per file, and prints aggregate differences.
 query and compare never send data over the network. advise is local by default.
+query and advise return the verified manifest hash and honor the host's optional
+KNOWLEDGE_MINIMUM_MANIFEST_SHA256 pin at the supplied release floor.
 asset-download verifies a signed library binding and stores ciphertext only,
 without overwriting an existing file. asset-compare downloads a verified
 reference (or reads a verified encrypted cache) and compares in memory.
@@ -49,12 +51,12 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   }
   const request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readFile(requestFile,65536)));
   if(!request||Object.keys(request).sort().join(',')!=='args,tool'||!['diagnose','identify_ecu','list_assets'].includes(request.tool))throw Error('invalid_request');
-  const {sequence,orchestrator}=await openOrchestrator(files,{trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(id!==keyId)throw Error('wrong_key');return key;},minimumSequence});
-  if(cmd==='query')console.log(JSON.stringify({sequence,...orchestrator.run(request.tool,request.args)}));
+  const {sequence,manifestHash,orchestrator}=await openOrchestrator(files,{trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(id!==keyId)throw Error('wrong_key');return key;},minimumSequence,expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256});
+  if(cmd==='query')console.log(JSON.stringify({sequence,manifestHash,...orchestrator.run(request.tool,request.args)}));
   else {
    const configured=process.env.CAMARODIAG_AI_PROVIDER;let provider;
    if(configured&&configured!=='local'){if(configured!=='openai')throw Error('unsupported_provider');provider=createOpenAIProvider({apiKey:process.env.OPENAI_API_KEY,model:process.env.CAMARODIAG_AI_MODEL});}
-   console.log(JSON.stringify({sequence,...await advise({orchestrator,tool:request.tool,args:request.args,provider,allowExternal:configured==='openai'})}));
+   console.log(JSON.stringify({sequence,manifestHash,...await advise({orchestrator,tool:request.tool,args:request.args,provider,allowExternal:configured==='openai'})}));
   }
  }finally{key.fill(0);}
 }
