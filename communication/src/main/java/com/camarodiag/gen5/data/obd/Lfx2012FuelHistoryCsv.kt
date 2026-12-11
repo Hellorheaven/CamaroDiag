@@ -17,6 +17,8 @@ object Lfx2012FuelHistoryCsv {
         samples: List<Lfx2012FuelSessionHistory.Sample>,
         output: Writer
     ) {
+        // Enforce the input bound before allocating a detached history.
+        require(samples.size in 1..MAX_ROWS) { "Invalid fuel history size" }
         // Freeze both the sample list and each nested readings list before
         // validation. The UI may append/clear observations while a slow Writer
         // is exporting; never mix validated rows with later mutations.
