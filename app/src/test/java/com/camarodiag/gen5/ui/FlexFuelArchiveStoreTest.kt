@@ -114,6 +114,22 @@ class FlexFuelArchiveStoreTest {
         assertNull(store.selected(firstScope))
     }
 
+    @Test fun comparisonCancellationLeavesBothArchiveEntriesAndSelectionIntact() {
+        val store = store()
+        val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,ByteArray(32768) { 1 })
+        val other = add(store,firstScope,FlexFuelArchiveStore.Role.E85,ByteArray(32768) { 2 })
+        store.select(firstScope, stock) {}
+        var calls = 0
+        assertThrows(CancellationException::class.java) {
+            store.compare(firstScope, stock, other) {
+                if (++calls == 14) throw CancellationException("Comparison context changed")
+            }
+        }
+        assertEquals(setOf(stock,other),store.list(firstScope).toSet())
+        assertEquals(stock,store.selected(firstScope))
+        assertEquals(32768L,store.compare(firstScope,stock,other) {}.result.changedBytes)
+    }
+
     @Test fun modifiedArchivedBytesCannotBeComparedOrAcceptedAsDuplicate() {
         val store = store()
         val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3))
