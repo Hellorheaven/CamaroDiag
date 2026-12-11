@@ -4,6 +4,10 @@ Statut : **corpus documentaire initial, pas encore connecté au moteur IA**.
 Rattachement : #126 (moteur local), #127 (diagnostic/réparation), #128 (Knowledge Network), #52 (FlexFuel), #137/#138 (recette physique).
 Le corpus est préparé pendant la PR #139 sur décision propriétaire du 11/12/2026, sans ajouter de dépendance à la livraison FlexFuel ni ouvrir une autre PR.
 
+## Décision de distribution — 11/12/2026
+
+Le propriétaire a validé le dépôt indépendant `Hellorheaven/CamaroDiag-Knowledge` comme future source de référence des connaissances partageables. La [préparation de migration](distribution/README.md), les règles de contribution, le format de manifeste et les outils hors réseau sont dans `distribution/`. Le corpus initial reste ici tant que le nouveau dépôt et sa première release signée ne sont pas vérifiés. Firebase reste réservé aux comptes/licences ; aucune donnée véhicule privée ni clé de signature ne doit être publiée. Le connecteur GitHub actuel ne permet pas de créer le dépôt : initialisation par le propriétaire puis accès explicite de l'intégration. Aucune synchronisation cliente ni publication signée n'est encore active.
+
 ## Corpus commun FR/EN
 
 [seed/automotive-reference-v1.json](seed/automotive-reference-v1.json) contient des synthèses originales courtes et vérifiables, pas des copies de manuels.
