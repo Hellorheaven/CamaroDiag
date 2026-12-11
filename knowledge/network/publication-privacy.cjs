@@ -6,10 +6,11 @@ const {createHash}=require("node:crypto");
 const {isDeepStrictEqual}=require("node:util");
 const ID=/^[a-z0-9][a-z0-9.-]{0,159}$/;
 const DTC=/^[PBCU][0-3][0-9A-F]{3}$/;
+const VIN=/\b[A-HJ-NPR-Z0-9]{17}\b/i;
 const KINDS=new Set(["diagnostic_observation","documentary_correction","usability_improvement","repair_confirmed","technical_improvement"]);
 function reject(){throw new Error("publication_privacy_not_cleared");}
 function member(value,allowed){
-  if(typeof value!=="string"||!ID.test(value)||!(allowed instanceof Set)||!allowed.has(value))reject();
+  if(typeof value!=="string"||!ID.test(value)||VIN.test(value)||!(allowed instanceof Set)||!allowed.has(value))reject();
   return value;
 }
 function makeCandidate(input,catalog){
