@@ -333,4 +333,17 @@ class CanConsolePrimaryActionsTest {
             assertTrue(cleanup > state)
         }
     }
+
+    @Test fun restoredCanProtocolIsCheckedBeforeReleasingAdapter() {
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+            .substringAfter("suspend fun captureCanMonitor(")
+            .substringBefore("suspend fun sendRawCanFrameWithStatus(")
+        val restore = manager.substringAfter("val commands = CanMonitorProtocolPolicy.restoreCommands(")
+        val verify = restore.indexOf("boundCommand(\"ATDPN\", 1_500L)")
+        val disconnect = restore.indexOf("disconnect()")
+        assertTrue(verify >= 0 && disconnect > verify)
+        assertTrue(restore.contains("originalProfile.protocol in 6..9"))
+        assertTrue(restore.contains("CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol, reply)"))
+        assertTrue(restore.contains("if (!restored)"))
+    }
 }
