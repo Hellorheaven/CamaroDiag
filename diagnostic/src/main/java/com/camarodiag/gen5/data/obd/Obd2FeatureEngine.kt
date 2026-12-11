@@ -1362,7 +1362,8 @@ class Obd2FeatureEngine(
         identityEvidence[type] = ObdMode09IdentityEvidence(headerlessValues = anonymous,
             headerlessResponse = firstRaw.takeUnless { firstPhysical },
             physicalResponse = firstRaw.takeIf { firstPhysical },
-            physicalAttributionIncomplete = firstPhysical || physicalElmHeaders,
+            unresolvedResponders = expectedResponders,
+            physicalAttributionIncomplete = firstPhysical || physicalElmHeaders || expectedResponders.isNotEmpty(),
             nonstandardHeaderlessEcuNames=anonymousCandidates)
         val attempts = mutableListOf(firstRaw)
         var physical = when {
@@ -1415,6 +1416,16 @@ class Obd2FeatureEngine(
         var attempt = inspect(physical)
         val knownSources = (expectedResponders + attempt.observed).toMutableSet()
         val conflicts = attempt.conflictingSources.toMutableSet()
+        // Publish the first independently parsed exchange before trying recovery.
+        // A timeout/disconnect/cancellation during the optional retry must not
+        // erase complete records from other responders in this same scan.
+        val firstAddressed = attempt.addressed.filterKeys { it !in conflicts }
+        val firstUnresolved = knownSources - firstAddressed.keys
+        identityEvidence[type] = ObdMode09IdentityEvidence(firstAddressed, firstUnresolved,
+            anonymous, physical, firstRaw.takeUnless { firstPhysical },
+            (physical != null || expectedResponders.isNotEmpty()) &&
+                (!attempt.parsed || firstUnresolved.isNotEmpty()),
+            attempt.candidates.filterKeys { it !in conflicts }, anonymousCandidates, attempts.toList())
         // Retry only once during a complete scan. Do not retry merely to
         // turn a documented nonstandard name into a standard one.
         if (retryIncomplete && physicalElmHeaders && !firstRefused &&
@@ -1451,7 +1462,7 @@ class Obd2FeatureEngine(
         }
         identityEvidence[type] = ObdMode09IdentityEvidence(addressed, unresolved,
             anonymous, physical, firstRaw.takeUnless { firstPhysical }, attributionIncomplete,
-            attempt.candidates,anonymousCandidates,attempts.toList())
+            attempt.candidates.filterKeys { it !in conflicts },anonymousCandidates,attempts.toList())
         // A successful addressed read must not discard other anonymous values.
         return addressed.values.flatten() + identityEvidence.getValue(type).unattributedValues
     }
