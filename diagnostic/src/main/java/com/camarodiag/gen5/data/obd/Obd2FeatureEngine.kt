@@ -1513,13 +1513,22 @@ class Obd2FeatureEngine(
         fun expected(type: Int): Set<String> =
             inventory?.supportedByResponder.orEmpty().filterValues { type in it }.keys
         val vin = readOrDefault<String?>(null) { readVinScoped(null, expected(2)) }
-        val calibrationIds = readOrDefault(emptyList()) {
+        // Standalone identification permits partial results when an optional
+        // read fails. Project only evidence from this invocation, not the
+        // previous scan, and keep unresolved responders in the report.
+        suspend fun identityValues(type: Int, read: suspend () -> List<String>): List<String> {
+            return readOrDefault<List<String>?>(null) { read() }
+                ?: identityEvidence[type]?.let {
+                    it.recordsByResponder.values.flatten() + it.unattributedValues
+                }.orEmpty()
+        }
+        val calibrationIds = identityValues(4) {
             readCalibrationIdsScoped(null, expected(4), retry = physicalElmHeaders)
         }
-        val cvns = readOrDefault(emptyList()) {
+        val cvns = identityValues(6) {
             readCalibrationVerificationNumbersScoped(null, expected(6), retry = physicalElmHeaders)
         }
-        val ecuNames = readOrDefault(emptyList()) {
+        val ecuNames = identityValues(10) {
             readEcuNameScoped(null, expected(10), retry = physicalElmHeaders)
         }
         return ObdEcuIdentification(vin, calibrationIds, cvns, ecuNames, responders, mode09IdentityEvidenceSnapshot())
