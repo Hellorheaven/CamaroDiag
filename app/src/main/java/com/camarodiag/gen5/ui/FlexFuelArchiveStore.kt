@@ -324,7 +324,9 @@ internal data class FlexFuelArchiveState(
     val failed: Boolean = false,
     val recovery: FlexFuelArchiveOutcome.Recovery? = null,
     val workingSelection: FlexFuelArchiveStore.Entry? = null,
-    val exportedPath: String? = null
+    val exportedPath: String? = null,
+    val canCancel: Boolean = false,
+    val cancelled: Boolean = false
 )
 
 internal sealed interface FlexFuelArchiveOutcome {
