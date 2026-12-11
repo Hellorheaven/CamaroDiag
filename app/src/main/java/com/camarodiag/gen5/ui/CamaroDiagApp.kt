@@ -2412,7 +2412,8 @@ fun CanSnifferScreen(
     var showDecodedObservations by remember { mutableStateOf(false) }
     val captureListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val captureScope = androidx.compose.runtime.rememberCoroutineScope()
-    val consoleScrollState = rememberScrollState()
+    val consoleJournalState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var followConsole by remember { mutableStateOf(true) }
     val monitorCan29Bit = state.monitorCan29Bit
     var monitorFormatMenuExpanded by remember { mutableStateOf(false) }
     // var bitrateMenuExpanded by remember { mutableStateOf(false) }
@@ -2590,6 +2591,7 @@ fun CanSnifferScreen(
                         Button(
                             onClick = {
                                 showConsoleHistory = true
+                                followConsole = true
                                 selectedObservedCanId = null
                                 // Keep Start/Stop and the adapter status in view during setup.
                                 onStart()
@@ -2824,43 +2826,58 @@ fun CanSnifferScreen(
                             selectedObservedCanId
                         )
                     }
-                    LaunchedEffect(visibleConsoleHistory.lastOrNull()?.id, state.isCapturing, state.isSendingRequest, consoleScrollState.maxValue) {
-                        if (showConsoleHistory || state.isCapturing || state.isSendingRequest)
-                            consoleScrollState.scrollTo(consoleScrollState.maxValue)
+                    // Keep the journal bounded and lazy: a fast bus must not
+                    // compose every retained row or restart a scroll on every RX chunk.
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        Checkbox(checked=followConsole,onCheckedChange={followConsole=it})
+                        Text(stringResource(R.string.can_console_follow_live),fontSize=12.sp)
                     }
-                    Column(
-                        Modifier.fillMaxWidth().height(320.dp).verticalScroll(consoleScrollState),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (visibleConsoleHistory.isEmpty()) {
-                            Text(stringResource(R.string.can_console_empty), color = TextMuted, fontSize = 11.sp)
-                        } else {
-                            visibleConsoleHistory.forEach { entry ->
-                                val time = java.text.DateFormat.getTimeInstance(
-                                    java.text.DateFormat.MEDIUM,
-                                    LocalConfiguration.current.locales[0]
-                                ).format(java.util.Date(entry.timestampMillis))
-                                val direction = when (entry.direction) {
-                                    "TX" -> stringResource(R.string.can_console_tx)
-                                    "RX" -> stringResource(R.string.can_console_rx)
-                                    else -> stringResource(R.string.can_console_system)
+                    val journalCount by rememberUpdatedState(visibleConsoleHistory.size)
+                    val journalLastId by rememberUpdatedState(visibleConsoleHistory.lastOrNull()?.id)
+                    LaunchedEffect(followConsole,state.consoleContextGeneration,consoleJournalState) {
+                        if(followConsole) {
+                            var followedId:Long?=null
+                            while(true) {
+                                val last=journalLastId
+                                val count=journalCount
+                                if(last!=null && last!=followedId && count>0 && !consoleJournalState.isScrollInProgress) {
+                                    consoleJournalState.scrollToItem(count-1)
+                                    followedId=last
                                 }
-                                Text(
-                                    "$time  $direction",
-                                    color = when (entry.direction) {
-                                        "TX" -> CamaroBlue
-                                        "RX" -> CamaroAmber
-                                        else -> WarnRed
-                                    },
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    entry.content.ifBlank { "—" },
-                                    color = if (entry.succeeded) TextPrimary else WarnRed,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp
-                                )
+                                kotlinx.coroutines.delay(250L)
+                            }
+                        }
+                    }
+                    val journalLocale=LocalConfiguration.current.locales[0]
+                    val journalClock=remember(journalLocale) {
+                        java.text.DateFormat.getTimeInstance(java.text.DateFormat.MEDIUM,journalLocale)
+                    }
+                    LazyColumn(
+                        state=consoleJournalState,
+                        modifier=Modifier.fillMaxWidth().height(320.dp),
+                        verticalArrangement=Arrangement.spacedBy(6.dp)
+                    ) {
+                        if(visibleConsoleHistory.isEmpty()) item {
+                            Text(stringResource(R.string.can_console_empty),color=TextMuted,fontSize=11.sp)
+                        }
+                        items(visibleConsoleHistory,key={it.id}) { entry ->
+                            Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                                val time=remember(entry.timestampMillis,journalClock) {
+                                    journalClock.format(java.util.Date(entry.timestampMillis))
+                                }
+                                val direction=when(entry.direction) {
+                                    "TX"->stringResource(R.string.can_console_tx)
+                                    "RX"->stringResource(R.string.can_console_rx)
+                                    else->stringResource(R.string.can_console_system)
+                                }
+                                Text("$time  $direction",color=when(entry.direction) {
+                                    "TX"->CamaroBlue
+                                    "RX"->CamaroAmber
+                                    else->if(entry.succeeded)TextMuted else WarnRed
+                                },fontSize=10.sp,fontWeight=FontWeight.Bold)
+                                Text(entry.content.ifBlank{"—"},color=if(entry.succeeded)TextPrimary else WarnRed,
+                                    fontFamily=FontFamily.Monospace,fontSize=11.sp)
                             }
                         }
                     }
@@ -2878,7 +2895,7 @@ fun CanSnifferScreen(
         }
         if (report == null || report.frames.isEmpty()) {
             item {
-                Text(stringResource(R.string.can_sniffer_empty), color = TextMuted, fontSize = 12.sp)
+                Text(stringResource(if(state.isCapturing) R.string.can_capture_live_report_pending else R.string.can_sniffer_empty), color = TextMuted, fontSize = 12.sp)
             }
         } else {
             item {
