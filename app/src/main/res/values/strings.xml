@@ -488,6 +488,7 @@
     <string name="mileage_attempt_incomplete">Incomplete read</string>
     <string name="mileage_attempt_status">Last attempt (%1$s): %2$s</string>
     <string name="mileage_attempt_unsupported_dids">DIDs explicitly rejected (NRC 31): %1$d</string>
+    <string name="mileage_bcm_storage_reference">GM bulletin 07-08-49-020I identifies the BCM as the odometer storage module for US/Canadian Camaro 2010–2015. The read DID and scale remain unverified.</string>
     <string name="mileage_route_inventory_title">ECU route inventory</string>
     <string name="mileage_route_inventory_hint">Reference addresses only. Adapter capability and past ECU evidence are shown separately; select a route before reading.</string>
     <string name="mileage_route_available">Current adapter: read route available (ECU not yet proven)</string>
