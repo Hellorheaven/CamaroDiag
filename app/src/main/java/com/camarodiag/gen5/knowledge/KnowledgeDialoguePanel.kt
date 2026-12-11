@@ -48,6 +48,7 @@ internal fun KnowledgeDialoguePanel(corpus: KnowledgeCorpus, context: KnowledgeC
                     // Keep the full evidence for the latest turn only in the visible UI.
                     if(turn==turns.last()) {
                         KnowledgeResults(turn.hits,french)
+                        KnowledgeCommunityResults(turn.communityLeads,french)
                         for(check in turn.checks) Text(when(check) {
                             KnowledgeDialogue.Check.SCOPE->tr("Vérifier le périmètre véhicule.","Verify vehicle scope.")
                             KnowledgeDialogue.Check.COMBINATION->tr("Vérifier la combinaison de défauts requise.","Verify required code combination.")
