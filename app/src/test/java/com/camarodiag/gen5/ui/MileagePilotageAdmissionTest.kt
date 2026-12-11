@@ -51,4 +51,13 @@ class MileagePilotageAdmissionTest {
         assertTrue(cleanup >= 0 && staleGuard > cleanup && publication > staleGuard)
         assertTrue(failure.substring(staleGuard, publication).contains("return@launch"))
     }
+
+    @Test fun odometerPrimaryDisplayUsesOnlyValidatedMileageAndCitesBcmReference() {
+        val screen=source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
+        assertTrue(screen.contains("val usableKm = item.usableKmValue"))
+        assertTrue(screen.contains("text = usableKm?.let"))
+        assertFalse(screen.contains("text = item.kmValue?.let"))
+        assertTrue(screen.contains("if (item.kmValue != null && usableKm == null)"))
+        assertTrue(screen.contains("R.string.mileage_bcm_storage_reference"))
+    }
 }
