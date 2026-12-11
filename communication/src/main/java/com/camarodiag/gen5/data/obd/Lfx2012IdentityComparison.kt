@@ -42,7 +42,7 @@ object Lfx2012IdentityComparison {
         simulated: Boolean, capturedAtUtcMillis: Long): Capture? {
         if (simulated || capturedAtUtcMillis <= 0 ||
             !expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) ||
-            expectedVin[9] != 'C' || identity.vin != expectedVin) return null
+            !Lfx2012FuelReadOnly.isTargetProfile(2012, "LFX", expectedVin) || identity.vin != expectedVin) return null
         val primary = setOf("7E8", "18DAF110")
         val responder: String
         val ids: List<String>
