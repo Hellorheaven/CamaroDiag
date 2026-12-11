@@ -1927,4 +1927,9 @@
     <string name="flexfuel_archive_integrity_size">Invalid archive size</string>
     <string name="flexfuel_archive_integrity_changed">Stored bytes have changed</string>
     <string name="flexfuel_archive_integrity_unreadable">File could not be read</string>
+    <string name="flexfuel_endpoint_show">Compare first and latest retained surveys</string>
+    <string name="flexfuel_endpoint_hide">Hide survey comparison</string>
+    <string name="flexfuel_endpoint_dates">First: %1$s — Latest: %2$s</string>
+    <string name="flexfuel_endpoint_delta">Difference: %1$+.2f percentage points</string>
+    <string name="flexfuel_endpoint_notice">These observations do not verify FlexFuel activation, a physical ethanol sensor or calibration changes.</string>
 </resources>
