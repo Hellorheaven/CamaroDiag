@@ -452,6 +452,14 @@ class CanConsoleRecordParserTest {
         assertTrue(tracker.hasFailureAtEnd())
     }
 
+    @Test fun monitorMixedQuestionMarkTerminatesWithoutRevokingAdapterCapability() {
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("7E8 3 41 0D 00\r")
+        tracker.append("?")
+        assertTrue(tracker.hasFailure())
+        assertFalse(tracker.explicitlyRefused)
+    }
+
     @Test fun monitorTerminalErrorDoesNotNeedToWaitForCaptureEnd() {
         val tracker = CanMonitorErrorTracker()
         tracker.append("7E8 03 41 0C 1A\r")
