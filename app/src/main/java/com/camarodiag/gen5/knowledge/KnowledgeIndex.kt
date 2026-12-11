@@ -23,7 +23,8 @@ internal data class KnowledgeContext(
     val transmission: String = "", val other: Map<String, String> = emptyMap()
 )
 internal enum class KnowledgeApplicability { MATCH, UNKNOWN, ANALOGY, CONFLICT }
-internal data class KnowledgeHit(val entry: KnowledgeEntry, val applicability: KnowledgeApplicability, val score: Int)
+internal data class KnowledgeHit(val entry: KnowledgeEntry, val applicability: KnowledgeApplicability, val score: Int,
+    val matchedDtcs: Set<String> = emptySet(), val conditionMet: Boolean = true)
 
 internal object KnowledgeIndex {
     private fun normalized(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD)
@@ -102,7 +103,7 @@ internal object KnowledgeIndex {
     /** Exact DTC tokens are mandatory when a code is supplied. No invented cause or repair. */
     fun search(corpus: KnowledgeCorpus, query: String, context: KnowledgeContext,
                dtcOnly: Boolean = false, includeUnknown: Boolean = false, limit: Int = 12,
-               includeAnalogy: Boolean = false): List<KnowledgeHit> {
+               includeAnalogy: Boolean = false, observedInventory: Boolean = false): List<KnowledgeHit> {
         val q = query.trim().take(256); val tokens = words(q)
         if (tokens.isEmpty()) return emptyList()
         val codes = dtcPattern.findAll(q).map { it.value.uppercase(Locale.ROOT) }.toSet()
@@ -112,17 +113,18 @@ internal object KnowledgeIndex {
             val text = keyText + " " + entry.summary.fr + " " + entry.summary.en
             val entryCodes = dtcPattern.findAll(keyText).map { it.value.uppercase(Locale.ROOT) }.toSet() +
                 entry.requiredDtcs.map { it.uppercase(Locale.ROOT) }
-            if (codes.isNotEmpty() && !entryCodes.containsAll(codes)) return@mapNotNull null
+            val matchedCodes = codes.intersect(entryCodes)
+            if (codes.isNotEmpty() && (matchedCodes.isEmpty() || !observedInventory && !entryCodes.containsAll(codes))) return@mapNotNull null
             val primaryCodes=dtcPattern.findAll(entry.topic).map { it.value.uppercase(Locale.ROOT) }.toSet()
             val principalCodes=primaryCodes + entry.requiredDtcs.map { it.uppercase(Locale.ROOT) }
-            val relatedOnly=codes.isNotEmpty() && principalCodes.isNotEmpty() && codes.none { it in principalCodes }
+            val relatedOnly=codes.isNotEmpty() && principalCodes.isNotEmpty() && matchedCodes.none { it in principalCodes }
             val score = tokens.intersect(words(keyText)).size * 4 + tokens.intersect(words(text)).size
             if (score == 0) return@mapNotNull null
             val requiredCodes = entry.requiredDtcs.map { it.uppercase(Locale.ROOT) }.toSet()
-            val fullCondition = entry.minimumMatchingDtcs <= 1 || codes.intersect(requiredCodes).size >= entry.minimumMatchingDtcs
+            val fullCondition = requiredCodes.isEmpty() || codes.intersect(requiredCodes).size >= entry.minimumMatchingDtcs
             val scope = applicability(entry,context)
             val applies = if (scope == KnowledgeApplicability.MATCH && (!fullCondition || relatedOnly)) KnowledgeApplicability.UNKNOWN else scope
-            if (applies == KnowledgeApplicability.MATCH || (applies == KnowledgeApplicability.UNKNOWN && includeUnknown)) return@mapNotNull KnowledgeHit(entry,applies,score)
+            if (applies == KnowledgeApplicability.MATCH || (applies == KnowledgeApplicability.UNKNOWN && includeUnknown)) return@mapNotNull KnowledgeHit(entry,applies,score,matchedCodes,fullCondition)
             // Only generic powertrain DTCs or exact same explicitly named engine +
             // a meaningful symptom match. Never transfer manufacturer-specific codes,
             // safety critical procedures, firmware IDs, pinouts or flash operations.
@@ -131,12 +133,19 @@ internal object KnowledgeIndex {
             val sameEngine=entry.variants.any { v -> v["engine"]?.let { normalized(it) !in setOf("all","all engines","all documented") && engine(it,context.engine)==KnowledgeApplicability.MATCH } == true && v["make"]?.let { compare(it,context.make)==KnowledgeApplicability.MATCH } == true }
             val sameModule=entry.variants.any { v -> v["module"]?.let { compare(it,context.module)==KnowledgeApplicability.MATCH }==true }
             if (codes.isEmpty() && (!sameEngine || tokens.intersect(words(text)).size<2)) return@mapNotNull null
-            KnowledgeHit(entry,KnowledgeApplicability.ANALOGY,score+(if(sameEngine) 8 else 0)+(if(sameModule) 4 else 0))
+            KnowledgeHit(entry,KnowledgeApplicability.ANALOGY,score+(if(sameEngine) 8 else 0)+(if(sameModule) 4 else 0),matchedCodes,fullCondition)
         }
         // Exact or uncertain documented matches first. Analogy is fallback only.
         val direct=candidates.filter { it.applicability != KnowledgeApplicability.ANALOGY }
         val selected=if (direct.any { it.applicability==KnowledgeApplicability.MATCH }) direct else candidates
         return selected.sortedWith(compareBy<KnowledgeHit> { it.applicability.ordinal }.thenByDescending { it.score }.thenBy { it.entry.id })
             .take(limit.coerceIn(1,30))
+    }
+    /** A scan may contain unrelated DTCs. Match each documented record against
+     * the inventory, preserving multi-code prerequisites and scope per hit. */
+    fun diagnose(corpus: KnowledgeCorpus, observedCodes: Set<String>, context: KnowledgeContext): List<KnowledgeHit> {
+        require(observedCodes.size in 1..32 && observedCodes.all { dtcPattern.matches(it) })
+        return search(corpus,observedCodes.sorted().joinToString(" "),context,dtcOnly=true,
+            includeUnknown=true,includeAnalogy=true,limit=30,observedInventory=true)
     }
 }
