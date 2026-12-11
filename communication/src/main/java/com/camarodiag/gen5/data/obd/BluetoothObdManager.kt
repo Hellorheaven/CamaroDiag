@@ -1673,7 +1673,14 @@ class BluetoothObdManager(context: Context) {
             "CAN monitor duration must be at least one second."
         }
 
-        commandSessionMutex.withLock {
+        // Bound admission even when a previous diagnostic still holds the session.
+        // A unique mutex owner makes timeout/cancellation at the lock boundary safe.
+        val monitorLockOwner = Any()
+        try {
+            check(withTimeoutOrNull(5_000L) {
+                commandSessionMutex.lock(monitorLockOwner)
+                true
+            } == true) { "CAN monitor could not acquire the diagnostic session within 5 seconds." }
             transportSessionEpoch.requireQueuedCurrent(requestedEpoch)
             check(DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) in availableMonitorCanProfiles()) {
                 "CAN monitor profile changed while waiting."
@@ -1785,15 +1792,19 @@ class BluetoothObdManager(context: Context) {
                     }
                     if (!restored) {
                         // An old operation cannot tear down a replacement adapter.
-                        if (!transportSessionEpoch.isCurrent(requestedEpoch))
-                            throw ObdSupersededSessionException(CanAdapterRestorationException())
-                        val transportKind = activeTransport
-                        disconnect()
+                        val transportKind = synchronized(adapterLifecycleLock) {
+                            if (!transportSessionEpoch.isCurrent(requestedEpoch))
+                                throw ObdSupersededSessionException(CanAdapterRestorationException())
+                            activeTransport.also { disconnect() }
+                        }
                         throw CanAdapterRestorationException(transportKind)
                     }
                 }
             }
             captured.snapshot()
+        } finally {
+            if (commandSessionMutex.holdsLock(monitorLockOwner))
+                commandSessionMutex.unlock(monitorLockOwner)
         }
     }
 
