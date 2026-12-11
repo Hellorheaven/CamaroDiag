@@ -14,7 +14,8 @@ import com.camarodiag.gen5.ui.theme.*
 
 @Composable
 internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, selectedVin: String,
-    busy: Boolean, onReadGmlan: () -> Unit, onPin: () -> Unit, onClear: () -> Unit) {
+    busy: Boolean, onReadGmlan: () -> Unit, onPin: () -> Unit, onClear: () -> Unit,
+    onPinOs: () -> Unit, onClearOs: () -> Unit) {
     val current = state.fuelIdentityCurrent
     val baseline = state.fuelIdentityBaseline
     Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
@@ -39,6 +40,34 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     Text(stringResource(R.string.cal_gmlan_osid, it.operatingSystemId), color = CamaroAmber)
                     Text(stringResource(R.string.cal_gmlan_vin_can, it.vin, it.responseCanId), fontSize = 11.sp)
                 }
+            }
+            val osBaseline = state.fuelOsIdentityBaseline
+            val osCurrent = state.fuelOsIdentityCurrent
+            if (osBaseline != null || osCurrent != null) {
+                HorizontalDivider()
+                Text(stringResource(R.string.flexfuel_os_audit_title), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.flexfuel_os_audit_notice), color = TextMuted, fontSize = 12.sp)
+                osBaseline?.let {
+                    OperatingSystemDetails(stringResource(R.string.flexfuel_identity_baseline), it)
+                    OutlinedButton(onClick = onClearOs, enabled = !busy && !state.isGmlanReading,
+                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_identity_clear)) }
+                }
+                osCurrent?.let {
+                    OperatingSystemDetails(stringResource(R.string.flexfuel_identity_latest), it)
+                    OutlinedButton(onClick = onPinOs, enabled = !busy && !state.isGmlanReading && it != osBaseline,
+                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_identity_pin)) }
+                }
+                if (osBaseline != null && osCurrent != null && osBaseline != osCurrent) {
+                    val status = Lfx2012IdentityComparison.compareOperatingSystem(osBaseline, osCurrent)
+                    Text(stringResource(when (status) {
+                        Lfx2012IdentityComparison.Status.MATCHED_IDENTIFIERS -> R.string.flexfuel_os_match
+                        Lfx2012IdentityComparison.Status.DIFFERENT_IDENTIFIERS -> R.string.flexfuel_os_changed
+                        Lfx2012IdentityComparison.Status.INCOMPARABLE -> R.string.flexfuel_os_incomparable
+                    }), color = CamaroAmber, fontWeight = FontWeight.Bold)
+                } else if (osBaseline != null) {
+                    Text(stringResource(R.string.flexfuel_os_read_again), color = TextMuted)
+                }
+                HorizontalDivider()
             }
             if (baseline != null) {
                 IdentityCaptureDetails(stringResource(R.string.flexfuel_identity_baseline), baseline)
@@ -73,6 +102,16 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             }
         }
     }
+}
+
+@Composable
+private fun OperatingSystemDetails(title: String, capture: Lfx2012IdentityComparison.OperatingSystemCapture) {
+    Text(title, fontWeight = FontWeight.SemiBold)
+    val identity = capture.identity
+    Text("OSID: ${identity.operatingSystemId} · DID %02X · CAN RX %s".format(
+        java.util.Locale.ROOT, identity.osDid, identity.responseCanId), fontSize = 12.sp)
+    Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis)),
+        color = TextMuted, fontSize = 11.sp)
 }
 
 @Composable

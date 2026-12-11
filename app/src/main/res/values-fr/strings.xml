@@ -979,6 +979,12 @@
     <string name="obd_sensor_cancel">Annuler</string>
     <string name="obd_sensor_not_measured">Non mesuré lors de ce diagnostic</string>
     <string name="live_selected_sensors">Capteurs affichés (%1$d/%2$d)</string>
+    <string name="flexfuel_os_audit_title">Comparaison du système d’exploitation GM</string>
+    <string name="flexfuel_os_audit_notice">Lectures GMLAN datées et indépendantes ; des OSID identiques ne déterminent pas la calibration active et n’autorisent pas la programmation.</string>
+    <string name="flexfuel_os_match">OSID déclaré inchangé</string>
+    <string name="flexfuel_os_changed">OSID déclaré modifié</string>
+    <string name="flexfuel_os_incomparable">Comparaison OSID impossible : identité, répondant, DID ou chronologie différents.</string>
+    <string name="flexfuel_os_read_again">Relisez l’identifiant du système GM pour effectuer la comparaison.</string>
     <string name="flexfuel_identity_audit_title">Identification ECU avant/après</string>
     <string name="flexfuel_identity_audit_notice">Seuls les identifiants physiques Mode 09 sont comparés. La référence est conservée pendant la session applicative et ne constitue pas une sauvegarde mémoire ECU. Des identifiants identiques ou différents ne prouvent ni l’activation FlexFuel, ni le succès de programmation, ni la récupération.</string>
     <string name="flexfuel_identity_baseline">Observation de référence conservée</string>

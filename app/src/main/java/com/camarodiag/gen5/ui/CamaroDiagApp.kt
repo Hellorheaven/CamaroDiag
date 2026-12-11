@@ -1033,7 +1033,9 @@ fun CamaroDiagApp(
                                 FlexFuelIdentityAuditPanel(calibrationWorkspace, selectedVin = vehicle.vin,
                                     busy = fuelBusy, onReadGmlan = viewModel::readGmlanIdentification,
                                     onPin = viewModel::pinFlexFuelIdentityBaseline,
-                                    onClear = viewModel::clearFlexFuelIdentityBaseline)
+                                    onClear = viewModel::clearFlexFuelIdentityBaseline,
+                                    onPinOs = viewModel::pinFlexFuelOperatingSystemBaseline,
+                                    onClearOs = viewModel::clearFlexFuelOperatingSystemBaseline)
                             }
                             item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext(), ::withExportFolder) }
                         }

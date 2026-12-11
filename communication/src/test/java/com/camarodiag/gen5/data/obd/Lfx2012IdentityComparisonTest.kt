@@ -33,6 +33,27 @@ class Lfx2012IdentityComparisonTest {
         assertNull(Lfx2012IdentityComparison.confirmStableCapture(null, vin, "7E8", vin, "7E8"))
     }
 
+    @Test fun operatingSystemComparisonRequiresSameVinResponderDidAndChronology() {
+        fun os(id: Long = 12664221, time: Long = 1L, did: Int = 0xC1,
+            responder: String = "7E8", target: String = vin) =
+            Lfx2012IdentityComparison.captureOperatingSystem(
+                GmlanIdentityEvidence.validate(target, id, did, responder, responder, true, true, false),
+                vin, time)
+        val before = requireNotNull(os())
+        assertEquals(Lfx2012IdentityComparison.Status.MATCHED_IDENTIFIERS,
+            Lfx2012IdentityComparison.compareOperatingSystem(before, requireNotNull(os(time = 2L))))
+        assertEquals(Lfx2012IdentityComparison.Status.DIFFERENT_IDENTIFIERS,
+            Lfx2012IdentityComparison.compareOperatingSystem(before, requireNotNull(os(id = 12664222, time = 2L))))
+        for (other in listOf(before, requireNotNull(os(time = 2L, did = 0xC9)),
+            requireNotNull(os(time = 2L, responder = "18DAF110"))))
+            assertEquals(Lfx2012IdentityComparison.Status.INCOMPARABLE,
+                Lfx2012IdentityComparison.compareOperatingSystem(before, other))
+        assertNull(os(time = 0L))
+        assertNull(os(responder = "7E9"))
+        assertNull(os(target = vin.dropLast(1) + "2"))
+        assertFalse(before.identity.flashQualified)
+    }
+
     @Test fun matchingPhysicalIdentifiersAreNotProofOfActivationOrFlash() {
         val first = requireNotNull(capture())
         val second = requireNotNull(capture(time = 2L))

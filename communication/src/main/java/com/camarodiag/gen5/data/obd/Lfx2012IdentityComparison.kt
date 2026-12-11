@@ -85,6 +85,30 @@ object Lfx2012IdentityComparison {
 
     data class Acquisition(val identity: ObdEcuIdentification, val fingerprint: Capture?)
 
+    /** GMLAN OSID is a separate, dated read, never merged into a Mode 09
+     * fingerprint as though both values were captured simultaneously. */
+    data class OperatingSystemCapture internal constructor(
+        val identity: GmlanIdentityEvidence,
+        val capturedAtUtcMillis: Long
+    )
+
+    fun captureOperatingSystem(evidence: GmlanIdentityEvidence, expectedVin: String,
+        capturedAtUtcMillis: Long): OperatingSystemCapture? =
+        if (capturedAtUtcMillis > 0L && evidence.vin == expectedVin &&
+            Lfx2012FuelReadOnly.isTargetProfile(2012, "LFX", expectedVin) &&
+            evidence.responseCanId in setOf("7E8", "18DAF110") && !evidence.flashQualified)
+            OperatingSystemCapture(evidence, capturedAtUtcMillis) else null
+
+    fun compareOperatingSystem(before: OperatingSystemCapture, after: OperatingSystemCapture): Status {
+        val first = before.identity
+        val second = after.identity
+        if (before.capturedAtUtcMillis >= after.capturedAtUtcMillis ||
+            first.vin != second.vin || first.responseCanId != second.responseCanId ||
+            first.osDid != second.osDid) return Status.INCOMPARABLE
+        return if (first.operatingSystemId == second.operatingSystemId)
+            Status.MATCHED_IDENTIFIERS else Status.DIFFERENT_IDENTIFIERS
+    }
+
     fun compare(before: Capture, after: Capture): Report {
         if (before.vin != after.vin || before.responder != after.responder ||
             before.source != after.source || before.capturedAtUtcMillis >= after.capturedAtUtcMillis)

@@ -279,7 +279,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _flexFuelArchive.value = FlexFuelArchiveState()
             _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                 isGmlanReading = false, gmlanIdentity = null, gmlanIdentityFailed = false,
-                isReading = false, isJ2534MemoryCapturing = false, fuelIdentityCurrent = null, fuelIdentityBaseline = null
+                isReading = false, isJ2534MemoryCapturing = false, fuelIdentityCurrent = null, fuelIdentityBaseline = null,
+                fuelOsIdentityCurrent = null, fuelOsIdentityBaseline = null
             )
             if (_liveRecordingState.value.isRecording) stopLiveRecording()
             discardCanMonitor()
@@ -1206,6 +1207,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fuelSnapshotError = "",
             fuelIdentityCurrent = null,
             fuelIdentityBaseline = if (preserveCanConsole) _calibrationWorkspace.value.fuelIdentityBaseline else null,
+            fuelOsIdentityCurrent = null,
+            fuelOsIdentityBaseline = if (preserveCanConsole) _calibrationWorkspace.value.fuelOsIdentityBaseline else null,
             gmlanIdentity = null,
             gmlanIdentityFailed = false,
             ecuVinResponse = "",
@@ -3090,7 +3093,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _vehicle.value == vehicle &&
                 hasPremiumLicense()
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-            isGmlanReading = true, gmlanIdentity = null, gmlanIdentityFailed = false
+            isGmlanReading = true, gmlanIdentity = null, gmlanIdentityFailed = false,
+            fuelOsIdentityCurrent = null
         )
         gmlanIdentityJob = viewModelScope.launch {
             try {
@@ -3104,7 +3108,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         "GMLAN identity differs from selected physical Camaro."
                     }
                     _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                        isGmlanReading = false, gmlanIdentity = identity
+                        isGmlanReading = false, gmlanIdentity = identity,
+                        fuelOsIdentityCurrent = if (Lfx2012FuelReadOnly.isTargetProfile(
+                            vehicle.modelYear, vehicle.engine.rpo, vehicle.vin))
+                            Lfx2012IdentityComparison.captureOperatingSystem(identity,
+                                vehicle.vin.trim().uppercase(java.util.Locale.ROOT), System.currentTimeMillis())
+                        else null
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -3247,6 +3256,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearFlexFuelIdentityBaseline() {
         _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = null) }
+    }
+
+    fun pinFlexFuelOperatingSystemBaseline() {
+        if (!requirePremiumLicense()) return
+        val selected = _vehicle.value
+        val state = _calibrationWorkspace.value
+        val current = state.fuelOsIdentityCurrent ?: return
+        if (state.isGmlanReading || !Lfx2012FuelReadOnly.isTargetProfile(
+                selected.modelYear, selected.engine.rpo, selected.vin) ||
+            current.identity.vin != selected.vin.trim().uppercase(java.util.Locale.ROOT)) return
+        _calibrationWorkspace.update { it.copy(fuelOsIdentityBaseline = current) }
+    }
+
+    fun clearFlexFuelOperatingSystemBaseline() {
+        _calibrationWorkspace.update { it.copy(fuelOsIdentityBaseline = null) }
     }
 
     /** Imports and analyzes a local Vector ASC or CSV CAN trace without connecting to a vehicle. */
@@ -5555,7 +5579,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         memoryCaptureGeneration++
         memoryCaptureJob?.cancel()
         _calibrationWorkspace.update { it.copy(fuelIdentityCurrent = null, isReading = false, isJ2534MemoryCapturing = false,
-            gmlanIdentity = null, isGmlanReading = false, gmlanIdentityFailed = false) }
+            gmlanIdentity = null, isGmlanReading = false, gmlanIdentityFailed = false,
+            fuelOsIdentityCurrent = null) }
         pendingUsbPermissionRetry = null
         _connectionGeneration.value = next
         return next

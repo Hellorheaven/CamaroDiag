@@ -114,6 +114,8 @@ data class CalibrationWorkspaceState(
     val fuelSnapshotError: String = "",
     val fuelIdentityCurrent: Lfx2012IdentityComparison.Capture? = null,
     val fuelIdentityBaseline: Lfx2012IdentityComparison.Capture? = null,
+    val fuelOsIdentityCurrent: Lfx2012IdentityComparison.OperatingSystemCapture? = null,
+    val fuelOsIdentityBaseline: Lfx2012IdentityComparison.OperatingSystemCapture? = null,
     val gmlanIdentity: GmlanIdentityEvidence? = null,
     val gmlanIdentityFailed: Boolean = false,
     val ecuVinResponse: String = "",
