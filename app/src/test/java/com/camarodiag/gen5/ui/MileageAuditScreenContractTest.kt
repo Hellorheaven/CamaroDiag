@@ -1,0 +1,26 @@
+package com.camarodiag.gen5.ui
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Regression guards for the Compose entry point and its visible admission error. */
+class MileageAuditScreenContractTest {
+    @Test fun initialAuditIsReconsideredWhenAccountRightsResolve() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val entry = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")
+        assertTrue(entry.contains("LaunchedEffect(accountUid, connectionGeneration, vehicle, readAvailable, auditBlocked,"))
+        assertTrue(entry.contains("licenseLevel, licenseConfirmed, simulationProfile)"))
+        assertTrue(entry.contains("autoAuditRequested = viewModel.runMileageAudit()"))
+        assertTrue(entry.contains("auditMessage = mileageAuditMessage"))
+    }
+
+    @Test fun deniedAuditPublishesItsErrorOnTheOdometerPage() {
+        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val admission = vm.substringAfter("fun runMileageAudit(): Boolean {")
+            .substringBefore("val generation=")
+        assertTrue(admission.contains("if (!requirePremiumLicense())"))
+        assertTrue(admission.contains("_mileageAuditMessage.value = _connectionMessage.value"))
+        assertTrue(admission.contains("return false"))
+    }
+}
