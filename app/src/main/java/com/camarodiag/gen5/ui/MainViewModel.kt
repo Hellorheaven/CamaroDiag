@@ -8981,11 +8981,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun canStopFullObdScan(): Boolean =
+        _isObdScanning.value && fullObdScanJob?.isActive == true
+
     /** Cancel only the standard OBD scan. Keep the job reservation until the
      * adapter/session cleanup has finished; never cancel a different campaign. */
     fun stopFullObdScan() {
         val job = fullObdScanJob ?: return
-        if (!_isObdScanning.value || job.isCompleted) return
+        if (!_isObdScanning.value || !job.isActive) return
         _obdScanMessage.value = localizedContext.getString(R.string.control_scan_cancelled)
         job.cancel()
     }

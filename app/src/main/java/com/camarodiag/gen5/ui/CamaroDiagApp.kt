@@ -996,7 +996,8 @@ fun CamaroDiagApp(
                             vehicle,viewModel::runNativeUsbObdScan,asScan=true) }
                     } else null,
                     onStopNativeScan = if(functionalTests.running && isObdScanning &&
-                        functionalTests.context?.transport=="NATIVE_USB_CU1") viewModel::cancelFunctionalTests else null
+                        functionalTests.context?.transport=="NATIVE_USB_CU1") viewModel::cancelFunctionalTests else null,
+                    onStopStandardScan = if (viewModel.canStopFullObdScan()) viewModel::stopFullObdScan else null
                 )
                 DiagTab.FLEXFUEL -> key(accountUid, connectionGeneration, vehicle) {
                     val fuelBusy = isBusy || isObdScanning || functionalTests.running || mileageAuditBusy ||
@@ -1208,7 +1209,12 @@ fun CamaroDiagApp(
                         scanReport = obdScanReport,
                         scanMessage = obdScanMessage,
                         scanRunning = isObdScanning,
-                        onStopScan = viewModel::stopFullObdScan,
+                        onStopScan = when {
+                            functionalTests.running && isObdScanning &&
+                                functionalTests.context?.transport == "NATIVE_USB_CU1" -> viewModel::cancelFunctionalTests
+                            viewModel.canStopFullObdScan() -> viewModel::stopFullObdScan
+                            else -> null
+                        },
                         onOpenDtcs = { currentTab = DiagTab.DTCS },
                         onProbeBody = viewModel::probePilotageBody,
                         onRunEvap = viewModel::runFunctionalEvapTest,
@@ -1728,7 +1734,7 @@ fun VehicleControlsScreen(
     scanReport: com.camarodiag.gen5.data.obd.ObdScanReport?,
     scanMessage: String?,
     scanRunning: Boolean,
-    onStopScan: () -> Unit,
+    onStopScan: (() -> Unit)?,
     onOpenDtcs: () -> Unit,
     onProbeBody: (Long, VehicleProfile) -> Unit,
     onRunEvap: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit,
@@ -1831,13 +1837,19 @@ fun VehicleControlsScreen(
                     }
                     if (scanRunning) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        OutlinedButton(onClick = onStopScan, modifier = Modifier.fillMaxWidth()) {
+                        if (onStopScan != null) OutlinedButton(onClick = onStopScan, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.can_sniffer_stop))
                         }
                     }
                     scanMessage?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
                     scanReport?.takeUnless { scanRunning }?.let { report ->
-                        Text(stringResource(R.string.obd_real_scan_scope), color = TextMuted, fontSize = 11.sp)
+                        val scopeNotice = when {
+                            report.nativeUsbEvidence != null -> stringResource(R.string.functional_native_usb_scan_scope)
+                            report.physicalCanResponder != null -> stringResource(R.string.obd_physical_can_scope,
+                                report.physicalCanResponder.orEmpty())
+                            else -> stringResource(R.string.obd_real_scan_scope)
+                        }
+                        Text(scopeNotice, color = TextMuted, fontSize = 11.sp)
                         if (report.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED", ignoreCase = true))
                             Text(stringResource(R.string.obd_offline_simulation_notice), color = CamaroAmber, fontSize = 12.sp)
                         Text(stringResource(R.string.control_scan_responders,
