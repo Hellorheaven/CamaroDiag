@@ -267,6 +267,8 @@ internal class FlexFuelArchiveStore(private val root: File) {
         return try {
             readVerified(scope, entry, guard).fill(0)
             entry
+        } catch (cancelled: java.util.concurrent.CancellationException) {
+            throw cancelled
         } catch (_: java.io.IOException) {
             null
         } catch (_: IllegalStateException) {
