@@ -659,6 +659,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         markAdapterDisconnected()
     }
 
+    // Observe the actual coroutine reservation, not merely its busy UI flag.
+    // Completion can occur after restoration and after the last visible result.
+    private val _diagnosticAdmissionRevision = MutableStateFlow(0L)
+    val diagnosticAdmissionRevision = _diagnosticAdmissionRevision.asStateFlow()
+    private fun admissionChanged(job:Job?) {
+        _diagnosticAdmissionRevision.update { it+1L }
+        if(job!=null) job.invokeOnCompletion { _diagnosticAdmissionRevision.update { it+1L } }
+    }
+
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
     private var activeBusyOperations = 0
@@ -675,9 +684,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _functionalTestState = MutableStateFlow(FunctionalTestState())
     val functionalTestState: StateFlow<FunctionalTestState> = _functionalTestState.asStateFlow()
-    private var functionalTestJob: Job? = null
+    @Volatile private var functionalTestJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     @Volatile private var functionalTestGeneration: Long = 0L
-    private var nativeFunctionalCleanup: Job? = null
+    @Volatile private var nativeFunctionalCleanup: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
 
     private val _modules = MutableStateFlow<List<EcuModule>>(emptyList())
     val modules: StateFlow<List<EcuModule>> = _modules.asStateFlow()
@@ -725,7 +744,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mileageAuditBusy=_mileageAuditBusy.asStateFlow()
     private val _mileageAuditMessage = MutableStateFlow<String?>(null)
     val mileageAuditMessage = _mileageAuditMessage.asStateFlow()
-    private var mileageAuditJob:Job?=null
+    @Volatile private var mileageAuditJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     @Volatile private var mileageAuditGeneration=0L
     private val _mileageExploration=MutableStateFlow<MileageAuditEngine.Exploration?>(null)
     val mileageExploration=_mileageExploration.asStateFlow()
@@ -751,7 +775,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isObdScanning = MutableStateFlow(false)
     val isObdScanning: StateFlow<Boolean> = _isObdScanning.asStateFlow()
-    private var fullObdScanJob:Job?=null
+    @Volatile private var fullObdScanJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     @Volatile private var fullObdScanGeneration=0L
 
     private val _savedSessions = MutableStateFlow<List<SavedSessionEntity>>(emptyList())
@@ -1126,11 +1155,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var traceAnalysisJob: Job? = null
     @Volatile private var calibrationIdentityGeneration = 0L
-    private var calibrationIdentityJob: Job? = null
+    @Volatile private var calibrationIdentityJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     @Volatile private var gmlanIdentityGeneration = 0L
-    private var gmlanIdentityJob: Job? = null
+    @Volatile private var gmlanIdentityJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     @Volatile private var fuelSnapshotGeneration = 0L
-    private var fuelSnapshotJob: Job? = null
+    @Volatile private var fuelSnapshotJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     private val fuelHistory = Lfx2012FuelHistoryWindow()
 
     /** Drop observations immediately when the authenticated/transport context changes. */
@@ -1413,7 +1457,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _liveCanMonitorState = MutableStateFlow(LiveCanMonitorState())
     private var canConsoleContextGeneration = 0L
     val liveCanMonitorState: StateFlow<LiveCanMonitorState> = _liveCanMonitorState.asStateFlow()
-    private var canMonitorJob: Job? = null
+    @Volatile private var canMonitorJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     /** Complete raw recording on private storage; rawText is only a bounded UI preview. */
     @Volatile private var activeCanCaptureFile: File? = null
     private val consoleEventJournal = CanConsoleEventJournalStore(application.cacheDir)
@@ -1433,7 +1482,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         consoleEventJournal.reset()
         consoleEventJournalFailed = false
     }
-    private var canRequestJob: Job? = null
+    @Volatile private var canRequestJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
 
     private fun loadNativeCamaroSignalCatalog() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -1511,7 +1565,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    private var enhancedUdsJob: Job? = null
+    @Volatile private var enhancedUdsJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     @Volatile private var enhancedUdsGeneration = 0L
 
     private fun invalidateEnhancedUdsReads() {
@@ -2544,7 +2603,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * must independently authorize the target VIN, channel and address map.
      */
     @Volatile private var memoryCaptureGeneration = 0L
-    private var memoryCaptureJob: Job? = null
+    @Volatile private var memoryCaptureJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
 
     fun captureJ2534Memory(fileName: String, request: J2534LiveMemoryBackup.Request) {
         if (!requirePremiumLicense()) return
@@ -3802,8 +3866,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     // Detached jobs no longer own the console UI, but their transport cleanup
     // must finish before a new adapter or CAN command can use the channel.
-    private var detachedCanMonitorJob: Job? = null
-    private var detachedCanRequestJob: Job? = null
+    @Volatile private var detachedCanMonitorJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
+    @Volatile private var detachedCanRequestJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
 
     private fun discardCanMonitor(deleteArchive: Boolean = true) {
         // Vehicle/VIN changes delete old evidence; link disconnects retain it.
@@ -3905,6 +3979,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
         detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
         _liveCanMonitorState.value.let { it.isCapturing || it.isSendingRequest || it.isDoIpActive }
+
+    /** UI-only snapshot, re-evaluated on diagnosticAdmissionRevision changes. */
+    fun diagnosticAdmissionBlocked():Boolean = functionalCampaignBlocked()
 
     private fun reportConsoleBusy() {
         val message = localizedContext.getString(R.string.can_sniffer_busy)
@@ -5604,7 +5681,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _connectionGeneration.value = next
         return next
     }
-    private var connectionAttemptJob: Job? = null
+    @Volatile private var connectionAttemptJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     private var bluetoothDiscoveryJob: Job? = null
 
     private fun connectWithResult(
