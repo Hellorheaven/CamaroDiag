@@ -1,0 +1,32 @@
+"use strict";
+// A local desktop adapter for a verified package obtained separately. This
+// does not implement Firebase desktop login or autonomous model execution.
+const fs=require('node:fs/promises'),path=require('node:path');
+const {openOrchestrator,compareLocal}=require('./knowledge-orchestrator.cjs');
+const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
+const LIMIT=64*1024*1024;
+async function readFile(file,max){const handle=await fs.open(file,'r');try{const st=await handle.stat();if(!st.isFile()||st.size<1||st.size>max)throw Error('invalid_file');const bytes=Buffer.alloc(st.size);let n=0;try{while(n<bytes.length){const r=await handle.read(bytes,n,bytes.length-n,n);if(!r.bytesRead)throw Error('changed_file');n+=r.bytesRead;}const tail=Buffer.alloc(1);if((await handle.read(tail,0,1,n)).bytesRead)throw Error('changed_file');return bytes;}catch(e){bytes.fill(0);throw e;}}finally{await handle.close();}}
+const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
+  node knowledge-cli.cjs query <package-directory> <request.json> [minimum-sequence]
+  node knowledge-cli.cjs compare <reference-file> <observed-file>
+
+query accepts JSON {"tool":"diagnose"|"identify_ecu"|"list_assets","args":{...}}.
+Requires an authorized local package (knowledge.enc, manifest.json, manifest.sig)
+and its matching content key via KNOWLEDGE_ENCRYPTION_KEY and KNOWLEDGE_CONTENT_KEY_ID.
+Never pass secrets on the command line. No GitHub token or signing key needed.
+compare is local-only, bounded to 64 MiB per file, and prints aggregate differences.
+Neither command authorizes ECU writes or sends data over the network.`;
+async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
+ if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
+ if(cmd!=='query'||![2,3].includes(args.length))throw Error('invalid_request');
+ const [dir,requestFile,min]=args,minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
+ if(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??''))throw Error('missing_key');
+ const key=Buffer.from(encoded,'base64');try{if(key.length!==32||key.toString('base64')!==encoded)throw Error('missing_key');
+  const files={};for(const [name,max] of [['knowledge.enc',16*1024*1024],['manifest.json',65536],['manifest.sig',256]])files[name]=await readFile(path.join(dir,name),max);
+  const request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readFile(requestFile,65536)));
+  if(!request||Object.keys(request).sort().join(',')!=='args,tool'||!['diagnose','identify_ecu','list_assets'].includes(request.tool))throw Error('invalid_request');
+  const {sequence,orchestrator}=await openOrchestrator(files,{trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(id!==keyId)throw Error('wrong_key');return key;},minimumSequence});
+  console.log(JSON.stringify({sequence,...orchestrator.run(request.tool,request.args)}));
+ }finally{key.fill(0);}
+}
+main().catch(()=>{console.error('Local knowledge operation failed. Check request, files, release sequence and authorized key. No payload or secret logged.');process.exitCode=1;});
