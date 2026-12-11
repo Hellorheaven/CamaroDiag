@@ -52,6 +52,27 @@ class FlexFuelArchiveStoreTest {
         }
     }
 
+    @Test fun recoveryCorrelationUsesActualVerifiedArchiveBytesAndRejectsChangedContent() {
+        val store = store()
+        val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3))
+        val region = com.camarodiag.gen5.data.obd.EcuBackupCoverage.Region.CALIBRATION
+        val sector = com.camarodiag.gen5.data.obd.EcuPhysicalBackupInspection.Sector(
+            region, 0x1000, stock.size, stock.sha256)
+        val report = com.camarodiag.gen5.data.obd.EcuPhysicalBackupInspection.Report(
+            true, 1, listOf(sector), stock.size, "",
+            snapshotSha256 = "a".repeat(64), journalSha256 = "b".repeat(64))
+        val comparison = store.correlate(firstScope, stock, 0x1000, region, report) {}
+        assertEquals(1, comparison.result.matched)
+        assertFalse(comparison.result.restoreAuthorized)
+        assertThrows(IllegalArgumentException::class.java) {
+            store.correlate(otherOwner, stock, 0x1000, region, report) {}
+        }
+        folder.root.walkTopDown().single { it.name == stock.id + ".bin" }.writeBytes(byteArrayOf(3,2,1))
+        assertThrows(IllegalStateException::class.java) {
+            store.correlate(firstScope, stock, 0x1000, region, report) {}
+        }
+    }
+
     @Test fun invalidSizeEntryRemainsVisibleAndDeletableButNotComparable() {
         val store = store()
         val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3))
