@@ -30,7 +30,9 @@ internal fun knowledgeContext(vehicle: VehicleProfile, module: String = "") = Kn
 
 internal class PrivateKnowledgeUi(
     val corpus: KnowledgeCorpus?, val busy: Boolean, val error: Boolean,
-    val importFile: () -> Unit, val remove: () -> Unit
+    val importFile: () -> Unit, val remove: () -> Unit,
+    val syncing: Boolean, val syncError: Boolean, val remoteActive: Boolean,
+    val refresh: () -> Unit
 )
 
 /** Call only inside a real, confirmed owner session. Composition is keyed by account. */
@@ -38,40 +40,87 @@ internal class PrivateKnowledgeUi(
 internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
     val context = LocalContext.current.applicationContext
     val store = remember(uid,context) { PrivateKnowledgeStore(context,uid) }
-    var corpus by remember(uid) { mutableStateOf<KnowledgeCorpus?>(null) }
+    val remote = remember(uid,context) { RemoteKnowledgeStore(context,uid) }
+    val client = remember(uid,remote) { KnowledgeSyncClient(uid,remote) }
+    var manualCorpus by remember(uid) { mutableStateOf<KnowledgeCorpus?>(null) }
+    var remoteCorpus by remember(uid) { mutableStateOf<KnowledgeCorpus?>(null) }
+    var preferManual by remember(uid) { mutableStateOf(false) }
     var busy by remember(uid) { mutableStateOf(true) }
+    var syncing by remember(uid) { mutableStateOf(false) }
     var error by remember(uid) { mutableStateOf(false) }
+    var syncError by remember(uid) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun requireAccount() { check(FirebaseAuth.getInstance().currentUser?.uid == uid) }
+    fun refresh() {
+        if (syncing || busy) return
+        syncing = true
+        syncError = false
+        scope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) { requireAccount(); client.refresh() }
+                requireAccount()
+                remoteCorpus = loaded.corpus
+                preferManual = false
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { syncError = true }
+            finally { syncing = false }
+        }
+    }
     fun operation(block: suspend () -> KnowledgeCorpus?) {
-        if (busy) return
+        if (busy || syncing) return
         busy = true
         error = false
         scope.launch {
             try {
                 val loaded = withContext(Dispatchers.IO) { requireAccount(); block() }
                 requireAccount()
-                corpus = loaded
+                manualCorpus = loaded
+                preferManual = true
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = true }
             finally { busy = false }
         }
     }
-    LaunchedEffect(uid,store) {
+    LaunchedEffect(uid,store,remote) {
         try {
             val loaded = withContext(Dispatchers.IO) { requireAccount(); store.load() }
             requireAccount()
-            corpus = loaded
+            manualCorpus = loaded
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = true }
+        try {
+            val cached = withContext(Dispatchers.IO) { requireAccount(); remote.load() }
+            requireAccount()
+            remoteCorpus = cached?.corpus
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { syncError = true }
         finally { busy = false }
+        refresh()
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) operation { store.importDocument(uri) }
     }
-    return PrivateKnowledgeUi(corpus,busy,error,
-        { if (!busy) picker.launch(arrayOf("application/json","text/plain","application/octet-stream")) },
-        { operation { store.delete(); null } })
+    val remoteActive = !preferManual && remoteCorpus != null
+    val activeCorpus = if (remoteActive) remoteCorpus else manualCorpus
+    return PrivateKnowledgeUi(activeCorpus,busy,error,
+        { if (!busy && !syncing) picker.launch(arrayOf("application/json","text/plain","application/octet-stream")) },
+        {
+            if (!busy && !syncing) {
+                if (remoteActive) {
+                    busy = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { requireAccount(); remote.evict() }
+                            requireAccount()
+                            remoteCorpus = null
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { error = true }
+                        finally { busy = false }
+                    }
+                } else operation { store.deleteManual(); null }
+            }
+        },
+        syncing,syncError,remoteActive,{ refresh() })
 }
 
 @Composable
@@ -80,7 +129,9 @@ internal fun KnowledgeResults(hits: List<KnowledgeHit>, french: Boolean) {
     hits.forEach { hit ->
         HorizontalDivider()
         Text(hit.entry.id,fontWeight = FontWeight.SemiBold,fontSize = 12.sp)
-        if (hit.applicability != KnowledgeApplicability.MATCH)
+        if (hit.applicability == KnowledgeApplicability.ANALOGY)
+            Text(if (french) "Piste par analogie : autre application. Ne pas transposer les valeurs, procédures ou compatibilités." else "Analogous lead: different application. Do not transfer values, procedures or compatibility.",fontWeight = FontWeight.Bold)
+        else if (hit.applicability != KnowledgeApplicability.MATCH)
             Text(stringResource(R.string.knowledge_scope_unknown),fontWeight = FontWeight.Bold)
         Text(hit.entry.summary.localized(french))
         Text(stringResource(R.string.knowledge_limitations,hit.entry.limitations.localized(french)),fontSize = 12.sp)
@@ -102,19 +153,22 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
             Text(stringResource(R.string.knowledge_title),fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.knowledge_private_notice),fontSize = 12.sp)
             val corpus = ui.corpus
-            if (ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (ui.busy || ui.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (ui.syncError) Text(if (french) "Synchronisation indisponible : les données locales restent utilisables." else "Sync unavailable: local data remains usable.",fontSize=12.sp)
+            if (ui.remoteActive) Text(if (french) "Corpus signé synchronisé" else "Synced signed corpus",fontSize=12.sp)
+            OutlinedButton(enabled = !ui.busy && !ui.syncing,onClick = ui.refresh) { Text(if (french) "Synchroniser Knowledge" else "Sync Knowledge") }
             if (ui.error) Text(stringResource(R.string.knowledge_import_error),color = MaterialTheme.colorScheme.error)
             Text(if (corpus == null) stringResource(R.string.knowledge_no_corpus)
                 else stringResource(R.string.knowledge_loaded,corpus.entries.size,corpus.revision))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(enabled = !ui.busy,onClick = {
+                OutlinedButton(enabled = !ui.busy && !ui.syncing,onClick = {
                     if (corpus == null) ui.importFile() else confirmReplace = true
                 }) { Text(stringResource(R.string.knowledge_import)) }
                 OutlinedButton(enabled = !ui.busy && corpus != null,onClick = { searchOpen = true }) {
                     Text(stringResource(R.string.knowledge_search))
                 }
             }
-            if (corpus != null) TextButton(enabled = !ui.busy,onClick = { confirmDelete = true }) {
+            if (corpus != null) TextButton(enabled = !ui.busy && !ui.syncing,onClick = { confirmDelete = true }) {
                 Text(stringResource(R.string.knowledge_remove))
             }
         }
@@ -167,7 +221,7 @@ private fun KnowledgeSearchDialog(corpus: KnowledgeCorpus, vehicle: VehicleProfi
                 busy=true
                 scope.launch {
                     try {
-                        val found=withContext(Dispatchers.Default) { KnowledgeIndex.search(corpus,requested,criteria,includeUnknown=true) }
+                        val found=withContext(Dispatchers.Default) { KnowledgeIndex.search(corpus,requested,criteria,includeUnknown=true,includeAnalogy=true) }
                         if (criteria == KnowledgeContext(make,model,year.toIntOrNull(),engine,market,module) && requested==query) hits=found
                     } finally { busy=false }
                 }
@@ -185,7 +239,7 @@ internal fun ContextualKnowledge(corpus: KnowledgeCorpus, vehicle: VehicleProfil
     var hits by remember(corpus,criteria,code) { mutableStateOf<List<KnowledgeHit>?>(null) }
     LaunchedEffect(corpus,criteria,code) {
         hits=withContext(Dispatchers.Default) {
-            KnowledgeIndex.search(corpus,code.substringBefore('-'),criteria,dtcOnly=true)
+            KnowledgeIndex.search(corpus,code.substringBefore('-'),criteria,dtcOnly=true,includeUnknown=true,includeAnalogy=true)
         }
     }
     HorizontalDivider()

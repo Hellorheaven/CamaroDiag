@@ -100,8 +100,12 @@ internal class PrivateKnowledgeStore(context: Context, private val uid: String) 
         try { KnowledgeParser.parse(clear).also { requireAccount() } } finally { clear.fill(0);stored.fill(0) }
     }
     // Remote account deletion also calls this after invalidating the session.
-    fun delete() = synchronized(LOCK) {
+    fun deleteManual() = synchronized(LOCK) {
         file.delete()
         KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }
+    }
+    fun delete() {
+        deleteManual()
+        RemoteKnowledgeStore(app,uid).delete()
     }
 }

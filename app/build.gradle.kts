@@ -143,6 +143,10 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-functions")
+    // Knowledge packages: bounded zstd + pinned Ed25519 on all supported Android API levels.
+    implementation("com.github.luben:zstd-jni:1.5.7-10@aar")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    testImplementation("com.github.luben:zstd-jni:1.5.7-10")
     implementation("com.google.firebase:firebase-appcheck")
     debugImplementation("com.google.firebase:firebase-appcheck-debug")
     releaseImplementation("com.google.firebase:firebase-appcheck-playintegrity")
