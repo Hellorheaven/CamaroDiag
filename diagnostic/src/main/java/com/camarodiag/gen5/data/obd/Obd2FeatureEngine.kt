@@ -1142,27 +1142,21 @@ class Obd2FeatureEngine(
         identityEvidence.remove(2)
         val first = withHeaderlessRecords {
             val observation = readVinRecord(3500L)
-            if (observation.value != null || observation.rejected || !physicalElmHeaders)
-                observation
+            if (observation.value != null || observation.rejected || observation.physical ||
+                !physicalElmHeaders) observation
             else readVinRecord(5000L)
         }
         if (first.rejected) return null
         if (!physicalElmHeaders) return first.value
         if (first.value != null && (!requirePhysicalConfirmation || first.physical))
             return first.value
-        // Header-bearing confirmation cannot be replaced by an anonymous
-        // repeat. Both complete observations must agree when available.
-        var confirmed = readVinRecord(5000L)
-        val incompleteSource = identityEvidence[2]?.physicalResponse?.let {
-            retryableIncompleteVinSource(it, confirmed)
-        }
-        if (incompleteSource != null) {
+        suspend fun recoverPhysicalPrefix(source: String): VinRead? {
             currentCoroutineContext().ensureActive()
             val incomplete = identityEvidence.getValue(2)
-            confirmed = readVinRecord(5000L)
+            val confirmed = readVinRecord(5000L)
             val retried = identityEvidence.getValue(2)
             if (!confirmed.physical || confirmed.rejected || confirmed.value == null ||
-                incompleteSource !in retried.recordsByResponder) {
+                source !in retried.recordsByResponder) {
                 // A failed/foreign retry must not erase the original addressed
                 // gap or promote the second source as verified evidence.
                 identityEvidence[2] = incomplete.copy(
@@ -1172,6 +1166,25 @@ class Obd2FeatureEngine(
                     physicalAttributionIncomplete = true)
                 return null
             }
+            return confirmed
+        }
+        // Some adapters ignore ATH0. An incomplete addressed first reply
+        // already establishes a source, even in the nominally anonymous
+        // phase. Do not retry it as anonymous or substitute another ECU.
+        if (first.physical) {
+            val source = identityEvidence[2]?.physicalResponse?.let {
+                retryableIncompleteVinSource(it, first)
+            } ?: return null
+            return recoverPhysicalPrefix(source)?.value
+        }
+        // Header-bearing confirmation cannot be replaced by an anonymous
+        // repeat. Both complete observations must agree when available.
+        var confirmed = readVinRecord(5000L)
+        val incompleteSource = identityEvidence[2]?.physicalResponse?.let {
+            retryableIncompleteVinSource(it, confirmed)
+        }
+        if (incompleteSource != null) {
+            confirmed = recoverPhysicalPrefix(incompleteSource) ?: return null
         }
         if (!confirmed.physical || confirmed.rejected || confirmed.value == null) return null
         if (first.value != null && first.value != confirmed.value) {
