@@ -6310,7 +6310,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             ?.takeIf { physical.verifiedVin != null && physical.responder != null }
                         Obd2FeatureEngine.StandardOdometerObservation(
                             physical.a6, physical.d3, physical.verifiedVin, km,
-                            if (km != null) setOfNotNull(physical.responder) else emptySet())
+                            if (km != null) setOfNotNull(physical.responder) else emptySet(),
+                            physical.supportedPids, inventoryComplete = true)
                     } else obdManager.withObdCommandSession { engine ->
                         engine.readStandardOdometerObservation(::guard)
                     }
@@ -6320,9 +6321,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         auditVin == selectedVin.trim().uppercase(java.util.Locale.ROOT)
                     val a6Km = observation.a6Km
                     val responderText = observation.a6Responders.sorted().joinToString(", ")
+                    // Keep the reason for an empty row distinct from a
+                    // supported PID with a missing response or incomplete inventory.
+                    fun pidDetail(pid: Int, raw: String?): String = raw ?: when {
+                        observation.notAdvertised(pid) -> "not advertised by ECU"
+                        pid in observation.supportedPids -> "advertised PID without response"
+                        else -> "PID inventory incomplete"
+                    }
                     readings += MileageSourceReading(
                         "OBD_A6", "OBD odometer (PID A6)", "Odomètre OBD (PID A6)",
-                        "Mode 01 PID A6 • ${observation.a6 ?: "—"}" +
+                        "Mode 01 PID A6 • ${pidDetail(0xA6, observation.a6)}" +
                             if (responderText.isNotEmpty()) " • CAN $responderText" else "",
                         a6Km,
                         if (a6Km != null && vinMatchesSelection) ConfidenceLevel.MODERATE else ConfidenceLevel.UNAVAILABLE,
@@ -6337,7 +6345,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // lifetime odometer definition or its scaling for this VIN.
                     readings += MileageSourceReading(
                         "OBD_D3", "PID D3 (raw observation)", "PID D3 (observation brute)",
-                        "Mode 01 PID D3 • ${observation.d3 ?: "—"}", null, ConfidenceLevel.UNAVAILABLE,
+                        "Mode 01 PID D3 • ${pidDetail(0xD3, observation.d3)}", null, ConfidenceLevel.UNAVAILABLE,
                         "Raw response only; no verified vehicle-specific lifetime odometer definition and scale.",
                         "Réponse brute uniquement ; définition et échelle kilométriques constructeur non vérifiées pour ce véhicule."
                     )
