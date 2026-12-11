@@ -182,7 +182,8 @@ node knowledge-cli.cjs cache-status /private/account-cache 9
 node knowledge-cli.cjs cache-evict /private/account-cache 9
 ```
 
-All commands currently use the existing key environment contract. The cache
+Installation, query, advice and dialogue use the existing key environment contract.
+Cache status and eviction verify signed metadata without a content key. The cache
 format is independent of the desktop bridge protocol. The existing final
 acceptance workflow includes the offline Knowledge Network tests; no new
 per-commit workflow is introduced. Actual platform and backend validation
@@ -199,3 +200,33 @@ versions, respects explicit eviction, and supports cancellation. No account
 token or content key is sent to GitHub. A GUI/foreground timer may invoke it;
 it is not yet connected to a production desktop sign-in flow or live event
 stream. Tests use synthetic signatures and injected transport, not production.
+
+## Local diagnostic dialogue
+
+`knowledge-dialogue.cjs` exposes a bounded in-memory session for native hosts.
+A start turn specifies the vehicle scope, observed DTCs and optional symptom
+text. A refine turn replaces supplied observations rather than joining
+unrelated captures. A changed scope requires a new start; a changed corpus
+requires a fresh context. Reset/close invalidates any pending result. The host
+must supply its current entitlement check and explicitly invalidate the
+session on account/vehicle change. No transcript or identifier is persisted.
+An optional provider receives only the existing minimized candidate packet,
+not the transcript, vehicle scope, source text or keys. Local mode works
+without an external model. This is structured follow-up, not a free-form
+language-model chat, and does not authorize publication or ECU operation.
+
+Example `turns.json` (synthetic context):
+
+```json
+{"turns":[{"action":"start","vehicle":{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX"},"dtcs":["P0300"],"symptoms":""},{"action":"refine","dtcs":["P0300","P0301"]}]}
+```
+
+```sh
+node knowledge-cli.cjs cache-dialogue /private/account-cache turns.json 9
+```
+
+The caller's input file and stdout remain local and may contain private
+observations. The CLI does not create transcript files. Native GUI wiring
+and live provider qualification remain separate. Firebase is not needed by
+the dialogue engine; authorization and release-key provisioning are host
+responsibilities.
