@@ -209,17 +209,9 @@ internal object KnowledgeParser {
             KnowledgeEntry(e.id(), e.text("topic",160), values, words, e.bilingual("summary"),e.bilingual("limitations"),refs)
         }
         require(entries.map { it.id }.toSet().size == entries.size)
-        // Community codes cannot be interpreted without the independently trusted
-        // catalogue. Do not mix them into documentary search or silently grant authority.
-        val community = if (root.has("community_entries")) root.getJSONArray("community_entries") else JSONArray()
-        require(community.length() <= 10000)
-        val communityIds = (0 until community.length()).map { i ->
-            val e = community.getJSONObject(i)
-            require(e.text("schema") == "camarodiag-shared-technical-v1" && e.get("executionAuthorized") == false &&
-                e.text("evidenceStatus") == "community_observation")
-            e.id().also { require(it.matches(Regex("community\\.[a-f0-9]{64}"))) }
-        }
-        require(communityIds.distinct().size == communityIds.size)
-        return KnowledgeCorpus(revision,entries,communityIds.size,KnowledgeAssetParser.parse(root,byId.keys))
+        // Community findings remain unresolved; only independently linked scope
+        // and source metadata may be retrieved by the local assistant.
+        val community=KnowledgeCommunity.parse(root,byId,entries)
+        return KnowledgeCorpus(revision,entries,community.size,KnowledgeAssetParser.parse(root,byId.keys),community)
     }
 }
