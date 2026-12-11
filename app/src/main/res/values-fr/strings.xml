@@ -992,6 +992,14 @@
     <string name="flexfuel_recovery_different">Octets différents</string>
     <string name="flexfuel_recovery_partial">Secteur partiellement couvert</string>
     <string name="flexfuel_recovery_outside">Secteur hors du fichier</string>
+    <string name="cal_phz_notice">Archive PCM Hammer externe, conservée sans modification. Les empreintes vérifient seulement la cohérence avec le manifeste, pas l’identité ECU, les adresses mémoire, la compatibilité ou la restauration.</string>
+    <string name="cal_phz_counts">%1$d images embarquées vérifiées · %2$d références externes non résolues</string>
+    <string name="cal_phz_vin_unmatched">Le VIN déclaré dans cette archive ne correspond pas au véhicule sélectionné.</string>
+    <string name="cal_phz_embedded">Octets embarqués conformes au manifeste</string>
+    <string name="cal_phz_reference">Référence externe ; aucun octet embarqué</string>
+    <string name="cal_phz_more">%1$d images supplémentaires</string>
+    <string name="cal_phz_summary">Archive PCM Hammer PHZ v1 — inventaire en lecture seule</string>
+    <string name="cal_phz_checksum">Tailles et SHA-256 des images embarquées vérifiés avec le manifeste</string>
     <string name="flexfuel_archive_title">Archives locales de calibration</string>
     <string name="flexfuel_archive_notice">Stockage privé sur cet appareil. Les catégories carburant sont de simples déclarations. Les fichiers importés ne constituent ni des sauvegardes ECU vérifiées, ni des calibrations compatibles, ni une preuve de FlexFuel actif. Aucune écriture ECU disponible.</string>
     <string name="flexfuel_archive_vin_required">Un VIN complet correspondant au profil Camaro LFX 2012 est requis.</string>
