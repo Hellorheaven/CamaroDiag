@@ -93,6 +93,20 @@ class ElmUdsPayloadTransportTest {
         }.isFailure)
     }
 
+    @Test fun terminalPromptDoesNotPermitFurtherFramesOrErrors() {
+        val valid = "7E8 04 62 12 34 55"
+        val expected = byteArrayOf(0x62, 0x12, 0x34, 0x55)
+        assertArrayEquals(expected, ElmUdsPayloadTransport.decode("$valid\r>", 0x7E8, false))
+        for (suffix in listOf(
+            "\rRX ERROR", "\rDATA ERROR", "\rLV RESET", "\rFB ERROR",
+            "\rFC: ERROR", ">?", ">7E9 04 62 12 34 56"
+        )) {
+            assertTrue(suffix, runCatching {
+                ElmUdsPayloadTransport.decode(valid + suffix, 0x7E8, false)
+            }.isFailure)
+        }
+    }
+
     @Test fun observationPreservesCompleteWrongServiceAndPendingButNotInvalidFraming() = runBlocking {
         for ((wire, expected) in listOf(
             "7E8 02 52 01" to byteArrayOf(0x52,1),
