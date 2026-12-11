@@ -62,6 +62,19 @@ class MileagePilotageAdmissionTest {
         assertTrue(failure.substring(staleGuard, publication).contains("return@launch"))
     }
 
+    @Test fun interruptedMileageEvidenceIsSavedBeforeConnectionInvalidation() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("private fun runMileageExploration(")
+            .substringBefore("fun stopMileageExploration()")
+        val deferred = model.indexOf("connectionFailure = error")
+        val save = model.indexOf("mileageHistoryStore.append(owner,report,next,::guard)")
+        val cleanup = model.indexOf("reportConnectionLoss(failure)")
+        assertTrue(deferred >= 0 && save > deferred && cleanup > save)
+        assertFalse(model.contains("reportConnectionLoss(error)"))
+        assertTrue(model.contains("authenticatedAccountUid == owner && _vehicle.value == selected"))
+        assertTrue(model.contains("if (current()) {"))
+    }
+
     @Test fun odometerPrimaryDisplayUsesOnlyValidatedMileageAndCitesBcmReference() {
         val screen=source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
         assertTrue(screen.contains("val usableKm = item.usableKmValue"))
