@@ -8,6 +8,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Lfx2012FuelReadOnlyTest {
+    @Test fun targetProfileRejectsContradictoryVinYearAndNonCamaro() {
+        val vin = "2G1FA1XX0C0000001"
+        org.junit.Assert.assertTrue(Lfx2012FuelReadOnly.isTargetProfile(2012, "LFX", vin))
+        org.junit.Assert.assertTrue(Lfx2012FuelReadOnly.isTargetProfile(2012, "lfx", " " + vin.lowercase() + " "))
+        org.junit.Assert.assertFalse(Lfx2012FuelReadOnly.isTargetProfile(2012, "LFX", vin.replace('C', 'D')))
+        org.junit.Assert.assertFalse(Lfx2012FuelReadOnly.isTargetProfile(2012, "LFX", "WF0TK3SS7PMA00001"))
+        org.junit.Assert.assertFalse(Lfx2012FuelReadOnly.isTargetProfile(2013, "LFX", vin))
+        org.junit.Assert.assertFalse(Lfx2012FuelReadOnly.isTargetProfile(2012, "LS3", vin))
+        org.junit.Assert.assertFalse(Lfx2012FuelReadOnly.isTargetProfile(2012, "LFX", null))
+    }
+
+    @Test fun fuelSurveyChannelNeverFallsBackFromUnqualifiedBridgeOrSimulation() {
+        fun admitted(simulated: Boolean = false, demo: Boolean = false, bridge: Boolean = true,
+            elm: Boolean = true, standard: Boolean = true, tx: Int? = 0x7E0, rx: Int? = 0x7E8,
+            protocol: Int? = 33) = Lfx2012FuelReadOnly.admitsPhysicalChannel(simulated, demo,
+            bridge, elm, standard, tx, rx, protocol)
+        org.junit.Assert.assertTrue(admitted())
+        org.junit.Assert.assertTrue(admitted(tx = 0x18DA10F1, rx = 0x18DAF110, protocol = 34))
+        org.junit.Assert.assertFalse(admitted(tx = 0x7E2, rx = 0x7EA))
+        org.junit.Assert.assertFalse(admitted(standard = false))
+        org.junit.Assert.assertFalse(admitted(tx = null))
+        org.junit.Assert.assertFalse(admitted(simulated = true))
+        org.junit.Assert.assertFalse(admitted(demo = true))
+        org.junit.Assert.assertTrue(admitted(bridge = false, standard = false, tx = null))
+        org.junit.Assert.assertFalse(admitted(bridge = false, elm = false))
+    }
+
     private val pids = Lfx2012FuelReadOnly.PIDS
     private fun responses(): Map<Int, String?> =
         pids.associateWith { "41%02X80".format(it) }

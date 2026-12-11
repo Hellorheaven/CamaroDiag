@@ -1042,6 +1042,8 @@
     <string name="flexfuel_status_indeterminate">ECU FlexFuel activation: indeterminate</string>
     <string name="flexfuel_status_unqualified">No verified activation-state definition is available for this ECU/calibration. A reported ethanol percentage is not an activation flag.</string>
     <string name="flexfuel_vehicle_not_qualified">This engine and model year do not yet have a qualified FlexFuel profile. The initial diagnostic profile targets the 2012 Camaro LFX.</string>
+    <string name="flexfuel_lfx2012_profile_required">Select the 2012 Camaro LFX profile with a matching model-year VIN before reading fuel data.</string>
+    <string name="flexfuel_lfx2012_channel_required">Connect a physical ELM/STN OBD interface or select the primary standard OBD ECU on the J2534 bridge. Simulation and other ECU channels cannot acquire this fuel survey.</string>
     <string name="flexfuel_lfx2012_title">2012 LFX FlexFuel: ECU identification (read-only)</string>
     <string name="flexfuel_lfx2012_read_fuel">Read ECU ethanol and fuel trims (read-only)</string>
     <string name="flexfuel_lfx2012_reading_fuel">Reading physical SAE Mode 01 PIDs…</string>

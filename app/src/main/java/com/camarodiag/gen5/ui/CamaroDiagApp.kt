@@ -1014,6 +1014,7 @@ fun CamaroDiagApp(
                         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") item {
                             Lfx2012FlexFuelCard(calibrationWorkspace, vehicle,
                                 isConnected = viewModel.canConsoleReadObd(),
+                                fuelSurveyAvailable = viewModel.canReadPhysicalFuelSurvey(),
                                 busy = fuelBusy,
                                 onReadIdentification = { if (!fuelBusy) viewModel.readCalibrationIdentification() },
                                 onExportIdentification = { withExportFolder {
@@ -1037,6 +1038,8 @@ fun CamaroDiagApp(
                             item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext()) }
                         }
                         item {
+                            if (calibrationWorkspace.message.isNotBlank())
+                                Text(calibrationWorkspace.message, color = CamaroAmber, fontSize = 12.sp)
                             OutlinedButton(onClick = { currentTab = DiagTab.CALIBRATION },
                                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tab_calibration)) }
                             OutlinedButton(onClick = { currentTab = DiagTab.ADAPTER },
@@ -1051,6 +1054,7 @@ fun CamaroDiagApp(
                     availableUdsReadProfiles = viewModel::availableUdsReadProfiles,
                     vehicleLabel = "${vehicle.modelYear} Camaro ${vehicle.engine.rpo} • ${localizedGenerationName(vehicle.generation)}",
                     ecmType = vehicle.engine.ecmType,
+                    fuelSurveyAvailable = viewModel.canReadPhysicalFuelSurvey(),
                     isConnected = !adapter.deviceName.contains("Demo", ignoreCase = true) &&
                         !adapter.deviceName.contains("Simulated", ignoreCase = true) &&
                         adapter.tier != AdapterTier.DISCONNECTED,

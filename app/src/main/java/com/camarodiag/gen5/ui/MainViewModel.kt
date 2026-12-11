@@ -2862,21 +2862,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * 2012 LFX. No changes to ECU calibration, adaptive fuel cells or VIN.
      * The UI never promotes this reading to proof of an installed sensor.
      */
+    fun canReadPhysicalFuelSurvey(): Boolean = obdManager.isPhysicalFuelSurveyAvailable()
+
     fun readLfx2012FuelSnapshot() {
-        if (!requirePremiumLicense()) return
+        if (!requirePremiumLicense()) {
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = _connectionMessage.value.orEmpty()) }
+            return
+        }
         val vehicle = _vehicle.value
         val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
-        if (!expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) ||
-            !VehicleVinMatcher.isCamaroCandidate(expectedVin)) {
-            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.msg_gm_identity_required)) }
+        if (!Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin)) {
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_profile_required)) }
             return
         }
         if (functionalCampaignBlocked() || _calibrationWorkspace.value.isReading) {
             _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
-        if (vehicle.modelYear != 2012 ||
-            !vehicle.engine.rpo.equals("LFX", ignoreCase = true)) return
+        if (!canReadPhysicalFuelSurvey()) {
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_channel_required)) }
+            return
+        }
         if (_calibrationWorkspace.value.isFuelSnapshotReading) return
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
@@ -2892,9 +2898,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fuelSnapshotJob = viewModelScope.launch {
             try {
                 if (!current()) return@launch
-                check(!obdManager.isDemoMode && !obdManager.isSimulationActive &&
-                    obdManager.isStandardObdReadAvailable()) {
-                    "A connected physical, read-only OBD channel is required."
+                check(canReadPhysicalFuelSurvey()) {
+                    localizedContext.getString(R.string.flexfuel_lfx2012_channel_required)
                 }
                 fun guard() { if (!current()) throw CancellationException("Fuel acquisition context changed") }
                 val survey = withContext(Dispatchers.IO) {

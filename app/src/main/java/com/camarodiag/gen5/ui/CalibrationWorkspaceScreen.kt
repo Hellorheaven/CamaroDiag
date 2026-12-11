@@ -285,6 +285,7 @@ fun CalibrationWorkspaceScreen(
     vehicleLabel: String,
     ecmType: String,
     isConnected: Boolean,
+    fuelSurveyAvailable: Boolean,
     canReadEnhancedUds: Boolean,
     availableUdsReadProfiles: (String, String) -> Set<Int>,
     onReadIdentification: () -> Unit,
@@ -1256,7 +1257,8 @@ fun CalibrationWorkspaceScreen(
             item(key = "lfx") {
                 Lfx2012FlexFuelCard(state, vehicle, isConnected, onReadIdentification,
                     onExportIdentification, onReadLfx2012FuelSnapshot, onStopLfx2012FuelSnapshot,
-                    onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading)
+                    onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading,
+                    fuelSurveyAvailable = fuelSurveyAvailable)
             }
         }
         item(key = "coverage") {
@@ -2715,8 +2717,10 @@ internal fun Lfx2012FlexFuelCard(
     onReadLfx2012FuelSnapshot: () -> Unit,
     onStopLfx2012FuelSnapshot: () -> Unit,
     onExportLfx2012FuelHistory: () -> Unit,
-    busy: Boolean = false
+    busy: Boolean = false,
+    fuelSurveyAvailable: Boolean
 ) {
+    val profileMatches = Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vehicle.vin)
     val unavailable = stringResource(R.string.obd_not_available)
     val recognizedEcuName = state.ecuNameResponse.trim()
         .takeIf { it != unavailable && Lfx2012ControllerReferences.hasCandidateE39FamilyLabel(it) }
@@ -2761,9 +2765,13 @@ internal fun Lfx2012FlexFuelCard(
             // Independent SAE fuel survey, never an ECU flash/
             // FlexFuel activation command. Values are only from
             // the physical ELM/STN or J2534 channel selected.
+            if (!profileMatches) Text(stringResource(R.string.flexfuel_lfx2012_profile_required),
+                color = CamaroAmber, fontSize = 12.sp)
+            if (!fuelSurveyAvailable) Text(stringResource(R.string.flexfuel_lfx2012_channel_required),
+                color = TextMuted, fontSize = 12.sp)
             OutlinedButton(
                 onClick = onReadLfx2012FuelSnapshot,
-                enabled = (isConnected || state.isJ2534BridgeConnected) && !busy &&
+                enabled = profileMatches && fuelSurveyAvailable && !busy &&
                     !state.isFuelSnapshotReading && !state.isReading
             ) {
                 Text(stringResource(R.string.flexfuel_lfx2012_read_fuel))

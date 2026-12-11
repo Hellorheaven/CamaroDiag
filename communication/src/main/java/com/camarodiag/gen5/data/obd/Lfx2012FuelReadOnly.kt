@@ -14,6 +14,27 @@ object Lfx2012FuelReadOnly {
     const val LTFT_BANK_2 = 0x09
     val PIDS = listOf(ETHANOL, STFT_BANK_1, LTFT_BANK_1, STFT_BANK_2, LTFT_BANK_2)
 
+    /** A selected profile is only the intended target, not proof of the
+     * fitted engine, ECU or active calibration. Reject contradictory model years. */
+    fun isTargetProfile(modelYear: Int, engineCode: String, vin: String?): Boolean {
+        val normalized = vin?.trim()?.uppercase(java.util.Locale.ROOT) ?: return false
+        return modelYear == 2012 && engineCode.equals("LFX", ignoreCase = true) &&
+            normalized.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
+            com.camarodiag.gen5.domain.model.VehicleVinMatcher.isCamaroCandidate(normalized) &&
+            com.camarodiag.gen5.domain.model.VehicleVinMatcher.modelYearFromVin(normalized) == 2012
+    }
+
+    /** ELM is an identification candidate only; the acquisition verifies the
+     * physical responder. J2534 must already select the primary OBD ECU. */
+    fun admitsPhysicalChannel(simulated: Boolean, demo: Boolean, bridgeSelected: Boolean,
+        elmAvailable: Boolean, bridgeStandardAvailable: Boolean, request: Int?,
+        response: Int?, protocol: Int?): Boolean {
+        if (simulated || demo) return false
+        if (!bridgeSelected) return elmAvailable
+        return bridgeStandardAvailable && request != null && response != null && protocol != null &&
+            J2534StandardObd.supportsPrimaryChannel(request, response, protocol)
+    }
+
     enum class Source { ELM, J2534 }
     enum class Availability { REPORTED, UNSUPPORTED, NO_VALID_RESPONSE }
 

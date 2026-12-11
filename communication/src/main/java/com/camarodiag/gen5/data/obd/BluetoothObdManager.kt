@@ -710,6 +710,13 @@ class BluetoothObdManager(context: Context) {
      * PIDs on the same connection epoch. An unsupported PID is NOT read.
      * No ELM fallback while a J2534 bridge is selected, and no simulator.
      */
+    fun isPhysicalFuelSurveyAvailable(): Boolean = Lfx2012FuelReadOnly.admitsPhysicalChannel(
+        simulated = isSimulationActive, demo = isDemoMode,
+        bridgeSelected = activeTransport == "J2534_BRIDGE", elmAvailable = isObdCommandChannelAvailable,
+        bridgeStandardAvailable = isJ2534StandardObdAvailable(), request = j2534BridgeRequestCanId,
+        response = j2534BridgeResponseCanId, protocol = j2534BridgeProtocolNumber
+    )
+
     suspend fun readPhysicalFuelSurvey(expectedVin: String, requireCurrent: () -> Unit = {}): Lfx2012FuelReadOnly.Survey {
         require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
         check(!isDemoMode && !isSimulationActive) {
