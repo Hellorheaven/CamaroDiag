@@ -19,7 +19,7 @@ internal object KnowledgeAssetParser {
     private fun JSONObject.list(key:String,max:Int):List<String>{val a=getJSONArray(key);require(a.length()<=max);return (0 until a.length()).map{(a.get(it) as? String ?: error("Invalid string")).also{v->require(v.isNotBlank()&&v.length<=512)}}.also{require(it.distinct().size==it.size)}}
     private fun JSONObject.exact(vararg keys:String){require(this.keys().asSequence().toSet()==keys.toSet())}
     private fun quoted(s:String):String=buildString {append('"');for(c in s)when(c){'"'->append("\\\"");'\\'->append("\\\\");'\b'->append("\\b");'\u000c'->append("\\f");'\n'->append("\\n");'\r'->append("\\r");'\t'->append("\\t");else->if(c.code<32)append("\\u"+c.code.toString(16).padStart(4,'0'))else append(c)};append('"')}
-    private fun canonical(x:Any?):String=when {
+    internal fun canonical(x:Any?):String=when {
         x==null||x===JSONObject.NULL->"null"
         x is String->quoted(x)
         x is Boolean->x.toString()
