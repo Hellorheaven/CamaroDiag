@@ -17,3 +17,18 @@ test('lost response after commit recovers without new revision',async()=>{const 
 test('admission revoked immediately before write prevents publication',async()=>{const h=harness();let n=0;h.store.assertPublicationAllowed=async()=>{if(++n===2)throw Error('revoked');};await assert.rejects(publishJob(A,h),/revoked/);assert.equal(h.state().sha,'initial');});
 test('codec roundtrip, fresh key and signed tamper rejection',async()=>{const kp=c.generateKeyPairSync('ed25519'),keys=new Map();const oldId='0'.repeat(32);const codec=createCodec({trustedPublicKey:kp.publicKey.export({format:'pem',type:'spki'}),signingPrivateKey:kp.privateKey.export({format:'pem',type:'pkcs8'}),signingKeyId:'fixture',resolveKey:async id=>keys.get(id),newKey:async()=>{const id=c.randomBytes(16).toString('hex'),key=c.randomBytes(32);keys.set(id,key);return {id,key};}});const prev={schema:'camarodiag-knowledge-encrypted-manifest-v1',sequence:6,release_tag:'v0.6.0',published_at:new Date().toISOString(),signing_key_id:'fixture',content_key_id:oldId,corpus_schema:root.schema,corpus_revision:6,compression:'zstd',cipher:'aes-256-gcm',nonce:Buffer.alloc(12).toString('base64'),plaintext_size_bytes:1,compressed_size_bytes:1};const files=await codec.seal(root,prev);const x=await codec.open(files);assert.deepEqual(x.corpus,root);assert.notEqual(x.manifest.content_key_id,oldId);const corrupt=Buffer.from(files['knowledge.enc']);corrupt[0]^=1;await assert.rejects(codec.open({...files,'knowledge.enc':corrupt}));await assert.rejects(codec.open({...files,'manifest.sig':Buffer.alloc(88)}));});
 test('Git adapter refuses stale head without any write',async()=>{const calls=[];const store=createGitHubPackageStore({token:'fixture',fetchImpl:async(url,opts)=>{calls.push(opts.method);return {ok:true,json:async()=>({object:{sha:'a'.repeat(40)}})};}});assert.equal(await store.publishCAS('b'.repeat(40),{}),null);assert.deepEqual(calls,['GET']);});
+
+test('new documentary records receive deterministic v2 projection and retries do not duplicate',()=>{
+ const raw={...row('fixture.new','synthetic'),make:'Fixture',model:'A',year:2012,topic:'dtc:P0299'};
+ const job=patch(raw);const r=applyReviewedChange(root,job).corpus;
+ const entry=r.entries.find(x=>x.id===raw.id);
+ assert.equal(entry.diagnostic_v2.schema,'camarodiag-diagnostic-record-v2');
+ assert.equal(entry.diagnostic_v2.applicability.variants[0].model_year.from,2012);
+ assert.equal(applyReviewedChange(r,job).changed,false);
+});
+test('a reviewed patch cannot smuggle a contradictory projection',()=>{
+ const raw={...row('fixture.new','synthetic'),make:'Fixture',model:'A',year:2012};
+ const r=applyReviewedChange(root,patch(raw)).corpus.entries.find(x=>x.id===raw.id);
+ r.diagnostic_v2.applicability.variants[0].model='B';
+ assert.throws(()=>applyReviewedChange(root,patch(r)),{code:'invalid_normalization'});
+});

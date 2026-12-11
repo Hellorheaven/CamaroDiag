@@ -31,6 +31,10 @@ and Git CAS apply. Existing readers may ignore the additive field during the
 transition. Readers must explicitly implement multi-variant/unknown semantics
 before using it for automatic applicability. Community records remain separately
 coded and require a trusted catalogue mapping; never infer scope from IDs.
-Future documentary imports should run the normalizer against the merged source
-index before independent review; enforcement in the normal contribution path
-remains an integration task.
+New reviewed documentary patches are normalized against the merged source
+index by the publication engine before idempotency comparison and commit. A
+supplied inconsistent projection is rejected, and existing normalized rows
+are checked when opening and before sealing a package. A source correction
+that affects a projection must explicitly update the dependent rows in the
+same reviewed patch; inconsistent projections are held for review. Legacy
+packages remain readable. Community codes still require catalogue resolution.

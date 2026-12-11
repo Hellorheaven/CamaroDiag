@@ -3,6 +3,7 @@ const {createHash}=require('node:crypto');
 const {isDeepStrictEqual}=require('node:util');
 const {buildSharedKnowledge}=require('./publication-privacy.cjs');
 const {validateReferences,mergeReference}=require('./ecu-reference-integration.cjs');
+const {normalize}=require('./diagnostic-standard.cjs');
 const ID=/^[a-z0-9][a-z0-9.-]{0,159}$/;
 // Published legacy IDs include uppercase and spaces. Preserve them verbatim.
 const LEGACY_ID=/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,159}$/;
@@ -15,7 +16,16 @@ function canonical(x){
 }
 const digest=x=>createHash('sha256').update(canonical(x)).digest('hex');
 function index(rows){if(!Array.isArray(rows))fail('invalid_corpus');const m=new Map();for(const r of rows){if(!r||typeof r.id!=='string'||!LEGACY_ID.test(r.id)||m.has(r.id))fail('invalid_corpus');m.set(r.id,r);}return m;}
-function validate(c){if(!c||c.schema!=='camarodiag-knowledge-seed-v1'||!Number.isSafeInteger(c.revision)||c.revision<1)fail('invalid_corpus');const sources=index(c.sources);for(const r of index(c.entries).values()){if(r.execution_authorized!==false)fail('invalid_corpus');const ids=r.source_ids??r.references?.map(x=>x.source_id);if(!Array.isArray(ids)||!ids.length||ids.some(x=>!sources.has(x)))fail('missing_source');}for(const r of index(c.community_entries??[]).values()){if(r.schema!=='camarodiag-shared-technical-v1'||r.executionAuthorized!==false||r.evidenceStatus!=='community_observation')fail('invalid_community');}validateReferences(c);return c;}
+// The structured record is a deterministic projection, never an independent
+// client-editable source of truth. Normalize reviewed patches before comparison
+// so exact retries are idempotent even when the submitted patch is legacy-shaped.
+function normalizedRecord(record,sources){
+  const {diagnostic_v2,...original}=record;
+  let normalized;try{normalized=normalize(original,sources);}catch{fail('invalid_normalization');}
+  if(diagnostic_v2!==undefined&&!isDeepStrictEqual(diagnostic_v2,normalized))fail('invalid_normalization');
+  return {...original,diagnostic_v2:normalized};
+}
+function validate(c){if(!c||c.schema!=='camarodiag-knowledge-seed-v1'||!Number.isSafeInteger(c.revision)||c.revision<1)fail('invalid_corpus');const sources=index(c.sources);for(const r of index(c.entries).values()){if(r.execution_authorized!==false)fail('invalid_corpus');const ids=r.source_ids??r.references?.map(x=>x.source_id);if(!Array.isArray(ids)||!ids.length||ids.some(x=>!sources.has(x)))fail('missing_source');if(Object.hasOwn(r,'diagnostic_v2'))normalizedRecord(r,sources);}for(const r of index(c.community_entries??[]).values()){if(r.schema!=='camarodiag-shared-technical-v1'||r.executionAuthorized!==false||r.evidenceStatus!=='community_observation')fail('invalid_community');}validateReferences(c);return c;}
 // All changes are technical records only. Job/account metadata is never copied.
 // A document correction must carry the digest of the exact prior row; a stale
 // edit is held for review, not silently merged. Community records are immutable.
@@ -36,7 +46,7 @@ function applyReviewedChange(corpus,change){
     let changed=false;
     for(const [table,patch] of [['sources',sources],['entries',entries]]){
       const rows=index(next[table]);const seen=new Set();
-      for(const op of patch){if(!op||Object.keys(op).sort().join(',')!=='expectedDigest,record'||!op.record||typeof op.record.id!=='string'||!LEGACY_ID.test(op.record.id)||seen.has(op.record.id))fail('invalid_patch');const r=op.record;seen.add(r.id);const old=rows.get(r.id);
+      for(const op of patch){if(!op||Object.keys(op).sort().join(',')!=='expectedDigest,record'||!op.record||typeof op.record.id!=='string'||!LEGACY_ID.test(op.record.id)||seen.has(op.record.id))fail('invalid_patch');const r=table==='entries'?normalizedRecord(op.record,index(next.sources)):op.record;seen.add(r.id);const old=rows.get(r.id);
         if(!old&&!ID.test(r.id))fail('invalid_new_id');
         if(old&&digest(old)===digest(r))continue;
         if((old?digest(old):null)!==op.expectedDigest)fail('record_conflict');

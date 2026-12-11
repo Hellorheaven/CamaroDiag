@@ -4,7 +4,7 @@ const {digest,applyReviewedChange}=require('./publication-engine.cjs');
 const {buildSharedKnowledge}=require('./publication-privacy.cjs');
 const {verifyReferenceChange}=require('./ecu-reference-integration.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const REVIEW=new Set(['record_conflict','missing_source','review_required','invalid_patch','invalid_new_id','publication_privacy_not_cleared','missing_ecu_variant','reference_review_required','invalid_ecu_patch','invalid_ecu_source','invalid_ecu_catalogue']);
+const REVIEW=new Set(['invalid_normalization','record_conflict','missing_source','review_required','invalid_patch','invalid_new_id','publication_privacy_not_cleared','missing_ecu_variant','reference_review_required','invalid_ecu_patch','invalid_ecu_source','invalid_ecu_catalogue']);
 const MAX=1024*1024;
 function fail(code){throw Object.assign(Error(code),{code});}
 const path=(state,id)=>`${state}/${id}.enc`;
