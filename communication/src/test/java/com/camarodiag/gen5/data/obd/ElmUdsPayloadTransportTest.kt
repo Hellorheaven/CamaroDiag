@@ -53,6 +53,33 @@ class ElmUdsPayloadTransportTest {
         }
     }
 
+    @Test fun compactElmFramesRetainAddressAndIsoTpSequence() {
+        val expected = byteArrayOf(0x62,0x12,0x34,1,2,3,4,5,6,7)
+        for ((header, responder, extended) in listOf(
+            Triple("7E8", 0x7E8, false),
+            Triple("18DAF110", 0x18DAF110, true)
+        )) {
+            for (separator in listOf("", " ")) {
+                val frames = "$header${separator}100A621234010203\r$header${separator}2104050607"
+                assertArrayEquals(expected, ElmUdsPayloadTransport.decode(frames, responder, extended))
+            }
+            for (bad in listOf(
+                "${header}100A621234010203\r${header}2204050607",
+                "${header}0462123",
+                "${header}04621234GG",
+                "${header}0462123455\r${header}0462123455",
+                "${header}100A621234010203"
+            )) {
+                assertTrue(bad, runCatching {
+                    ElmUdsPayloadTransport.decode(bad, responder, extended)
+                }.isFailure)
+            }
+        }
+        assertTrue(runCatching {
+            ElmUdsPayloadTransport.decode("7E90462123455", 0x7E8, false)
+        }.isFailure)
+    }
+
     @Test fun rejectsMissingWrongSequenceDuplicateOrWrongResponder() {
         for (input in listOf(
             "7E9 04 62 12 34 55",
