@@ -69,6 +69,20 @@ class FlexFuelArchiveStoreTest {
         assertNull(store.selected(firstScope))
     }
 
+    @Test fun restoredWorkingSelectionRejectsSameSizeTamperingButKeepsEntryDeletable() {
+        val store = store()
+        val entry = add(store, firstScope, FlexFuelArchiveStore.Role.E85, byteArrayOf(1,2,3))
+        store.select(firstScope, entry) {}
+        val archived = folder.root.walkTopDown().single { it.name == entry.id + ".bin" }
+        archived.writeBytes(byteArrayOf(3,2,1))
+        val reopened = store()
+        assertNull(reopened.selected(firstScope))
+        assertEquals(listOf(entry), reopened.list(firstScope))
+        reopened.delete(firstScope, entry) {}
+        assertTrue(reopened.list(firstScope).isEmpty())
+        assertNull(reopened.selected(firstScope))
+    }
+
     @Test fun legacyImportOriginRemainsUnknownWithoutInventingProvenance() {
         val store = store()
         val entry = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, byteArrayOf(1,2,3))
