@@ -1136,6 +1136,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 
     private fun clearVehicleEvidence(preserveCanConsole: Boolean = false) {
+        flexFuelArchiveContextGeneration++
+        flexFuelArchiveJob?.cancel()
+        _flexFuelArchive.value = FlexFuelArchiveState()
         resetLiveAndDtcEvidence()
         invalidateEnhancedUdsReads()
         calibrationIdentityGeneration++
@@ -1205,6 +1208,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _flexFuelArchive = MutableStateFlow(FlexFuelArchiveState())
     internal val flexFuelArchive = _flexFuelArchive.asStateFlow()
     private var flexFuelArchiveJob: Job? = null
+    @Volatile private var flexFuelArchiveContextGeneration = 0L
 
     internal fun flexFuelArchiveContext(): FlexFuelArchiveContext? {
         val owner = authenticatedAccountUid ?: return null
@@ -1215,7 +1219,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             vin[9] != 'C' || !VehicleVinMatcher.isCamaroCandidate(vin)) return null
         val key = listOf(vin, vehicle.modelYear.toString(), vehicle.engine.rpo,
             vehicle.transmission.name, vehicle.market.code).joinToString("|")
-        return FlexFuelArchiveContext(FlexFuelArchiveStore.Scope(owner, key), accountSessionGeneration, vehicle)
+        return FlexFuelArchiveContext(FlexFuelArchiveStore.Scope(owner, key), accountSessionGeneration, flexFuelArchiveContextGeneration, vehicle)
     }
 
     private fun archiveContextCurrent(token: FlexFuelArchiveContext): Boolean =
