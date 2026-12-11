@@ -21,3 +21,16 @@ Workflow becomes runnable on main after merge and configuration. Configure the i
 ## ECU technical reference jobs
 
 The same queue supports `kind: ecu_reference` with independently reviewed normalized reference metadata and a digest-bound optional source patch. See `ECU-REFERENCE.md`. Existing corpus releases without `ecu_references` remain readable. The publisher validates all links and canonical IDs and atomically adds metadata with the existing signed package. No raw image, unit identifier, user fingerprint or executable authority is accepted by this path. Client capture routing, independent evaluator and separate authorized binary asset distribution remain activation gates.
+
+## Binary catalogue jobs
+
+The publisher also accepts `ecu_artifact` metadata jobs produced by the trusted
+asset importer. The signed index uses one content object and separate vehicle
+bindings; filenames on the release are opaque. The same CAS/receipt mechanism
+applies to typed firmware/cartography/definition queues and review folders,
+with compatibility for older flat paths. Generic bytes must be independently
+inspected and redistribution-authorized before upload. The storage adapter
+checks a previously uploaded object by authenticated byte comparison before
+queueing, never overwrites or automatically deletes assets, and uses the
+existing GitHub token. The live transport and native download path still need
+qualification. See `ECU-REFERENCE.md`; do not use the CLI as a client upload API.

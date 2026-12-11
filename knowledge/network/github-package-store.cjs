@@ -2,7 +2,8 @@
 const NAMES=['knowledge.enc','manifest.json','manifest.sig'];
 const SHA=/^[a-f0-9]{40}$/;
 const UUID='[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
-const QUEUE_PATH=new RegExp('^(pending|review|receipts)/'+UUID+'\\.enc$');
+const QUEUE_PATH=new RegExp('^(?:(?:pending|review)/(?:firmware/|cartography/|definitions/)?|receipts/)'+UUID+'\\.enc$');
+const QUEUE_DIR=/^(?:(?:pending|review)(?:\/(?:firmware|cartography|definitions))?|receipts)$/;
 const allowed=p=>NAMES.includes(p)||QUEUE_PATH.test(p);
 const limit=p=>p==='knowledge.enc'?16*1024*1024:NAMES.includes(p)?65536:2*1024*1024;
 function createGitHubPackageStore({token,repository='Hellorheaven/CamaroDiag-Knowledge',fetchImpl=fetch}){
@@ -16,7 +17,7 @@ function createGitHubPackageStore({token,repository='Hellorheaven/CamaroDiag-Kno
     const t=await api('/git/trees/'+treeSha+'?recursive=1');
     if(t.truncated||!Array.isArray(t.tree))throw Error('unexpected_package_tree');
     const rows=new Map();
-    for(const row of t.tree){if(row.type==='tree'&&['pending','review','receipts'].includes(row.path))continue;
+    for(const row of t.tree){if(row.type==='tree'&&QUEUE_DIR.test(row.path))continue;
       if(!allowed(row.path)||row.type!=='blob'||row.mode!=='100644'||!Number.isSafeInteger(row.size)||row.size<1||row.size>limit(row.path)||rows.has(row.path))throw Error('unexpected_package_tree');
       sha(row.sha);rows.set(row.path,row);}
     if(!NAMES.every(n=>rows.has(n)))throw Error('missing_package_files');

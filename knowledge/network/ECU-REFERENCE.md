@@ -32,3 +32,42 @@ Reference formats: https://www.asam.net/standards/detail/mcd-2-mc/ and https://w
 ## Encrypted publication integration
 
 `ecu-reference-integration.cjs` validates the optional `ecu_references` array when opening a corpus, reconstructs each canonical ID, checks source and documented variant links, and rejects duplicate or malformed records. `ecu_reference` jobs have exactly `kind`, `input`, `assessment`, and `sources`. The independent review must also bind `sourcePatchDigest` to the canonical digest of the proposed new source rows; existing sources may be cited with an empty source patch. New sources are append-only and referenced by the candidate; conflicting changes are held for review. The same queue CAS and receipt semantics apply. This is server-side wiring only: no user uploads, native clients, binary asset store, production workflow activation or actual firmware collected.
+
+## Encrypted asset library and typed queues
+
+`ecu-asset-library.cjs` connects independently reviewed generic firmware,
+calibration and definitions to signed corpus tables `ecu_binary_objects` and
+`ecu_asset_bindings`. It derives a logical hierarchy
+`firmware|cartography|definitions/make/model/year/fuel/engine/controller/version`
+from documented variant references, preserving unknown fuel and distinct model
+years. One object (reviewed SHA-256 + size) may be referenced by multiple
+vehicles, versions or categories. Identical bytes are verified before reuse;
+changed bytes remain separate. This does not establish flash compatibility.
+
+`github-asset-store.cjs` implements a release-object transport. The trusted
+maintainer command `node knowledge/network/enqueue-asset.cjs UUID /private/review.json /private/generic.bin`
+requires the existing content, signing, queue and GitHub credentials and an
+independently reviewed descriptor and binding digest. It does not accept a
+raw user request. On first actual authorized upload it uses an opaque asset
+name in `technical-objects-v1` (not the latest release); objects are encrypted
+with domain-separated HKDF keys derived from the content key and random GCM
+nonces. No vehicle names or plaintext hash in GitHub asset names. Reuse an
+existing object only after reading it back, authenticating it and comparing
+its exact bytes. Cap individual plaintext objects at 64 MiB and the active
+release at 900 assets initially. No automatic release rollover, garbage
+collection, independent key rotation or destructive cleanup. A remotely
+uploaded authorized object not yet indexed can be reused on retry; an
+incomplete/starter asset requires operator reconciliation. The shared
+publisher atomically commits the signed metadata, removes the queued job and
+writes the receipt. Staging and index publication are separate remote operations.
+
+Queue metadata paths now distinguish `pending/firmware/`,
+`pending/cartography/`, `pending/definitions/` and matching `review/` paths;
+legacy flat UUID paths and common receipts remain valid. They are created by
+real jobs (Git cannot track empty directories). These paths contain only
+already privacy-cleared, reviewed metadata, never raw captures. Unknown raw
+firmware and cartography stay in the local private backup/validation workflow
+until generic bytes and redistribution rights have independently passed review.
+The server evaluator, local private intake UI, native client asset download,
+key rotation and real release qualification remain to be implemented/qualified.
+No physical release is created by the tests or by adding this code.
