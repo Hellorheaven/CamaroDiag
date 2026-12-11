@@ -56,6 +56,7 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.flexfuel_archive_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_archive_notice), color = TextMuted, fontSize = 12.sp)
+            Text(stringResource(R.string.flexfuel_archive_phz_notice), color = TextMuted, fontSize = 12.sp)
             if (token == null) {
                 Text(stringResource(R.string.flexfuel_archive_vin_required), color = CamaroAmber)
                 return@Column
