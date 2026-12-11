@@ -1,0 +1,33 @@
+name: Knowledge publisher
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [knowledge-queue-ready]
+  schedule:
+    - cron: '17,47 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: knowledge-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    # Never run code from an unreviewed PR or a user-selected ref.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Publish reviewed encrypted contributions
+        env:
+          KNOWLEDGE_REPO_TOKEN: ${{ secrets.KNOWLEDGE_REPO_TOKEN }}
+          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
+          KNOWLEDGE_SIGNING_PRIVATE_KEY: ${{ secrets.KNOWLEDGE_SIGNING_PRIVATE_KEY }}
+          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
+          KNOWLEDGE_QUEUE_KEY: ${{ secrets.KNOWLEDGE_QUEUE_KEY }}
+        run: node knowledge/network/run-publication.cjs
