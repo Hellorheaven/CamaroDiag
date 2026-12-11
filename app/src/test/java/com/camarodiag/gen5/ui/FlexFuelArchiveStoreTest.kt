@@ -225,4 +225,41 @@ class FlexFuelArchiveStoreTest {
         assertTrue(store.list(firstScope).isEmpty())
         assertEquals(listOf(elsewhere), store.list(otherOwner))
     }
+    @Test fun integrityAuditReportsDuplicateRolesAndTamperedFilesWithoutDeletingThem() {
+        val store=store()
+        val stock=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3))
+        val gas=add(store,firstScope,FlexFuelArchiveStore.Role.GASOLINE,byteArrayOf(1,2,3))
+        val e85=add(store,firstScope,FlexFuelArchiveStore.Role.E85,byteArrayOf(4,5,6))
+        val other=add(store,otherOwner,FlexFuelArchiveStore.Role.OTHER,byteArrayOf(1,2,3))
+        store.select(firstScope,stock) {}
+        val initial=store.audit(firstScope) {}
+        assertEquals(3,initial.verifiedCount)
+        assertEquals(setOf(stock,gas),initial.duplicateGroups.single().toSet())
+        folder.root.walkTopDown().single { it.name==e85.id+".bin" }.writeBytes(byteArrayOf(6,5,4))
+        val changed=store.audit(firstScope) {}
+        assertEquals(2,changed.verifiedCount)
+        assertEquals(FlexFuelArchiveStore.Integrity.CHANGED_BYTES,changed.rows.single { it.entry==e85 }.status)
+        assertEquals(setOf(stock,gas,e85),store.list(firstScope).toSet())
+        assertEquals(stock,store.selected(firstScope))
+        assertEquals(listOf(other),store.audit(otherOwner) {}.rows.map { it.entry })
+        folder.root.walkTopDown().single { it.name==e85.id+".bin" }.writeBytes(byteArrayOf())
+        assertEquals(FlexFuelArchiveStore.Integrity.INVALID_SIZE,
+            store.audit(firstScope) {}.rows.single { it.entry.id==e85.id }.status)
+    }
+
+    @Test fun cancelledIntegrityAuditAndSelectionRefreshDoNotChangeArchive() {
+        val store=store()
+        val stock=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,ByteArray(32768) { 1 })
+        store.select(firstScope,stock) {}
+        var calls=0
+        assertThrows(CancellationException::class.java) {
+            store.audit(firstScope) { if(++calls==5)throw CancellationException("Test cancelled") }
+        }
+        assertThrows(CancellationException::class.java) {
+            store.selected(firstScope) { throw CancellationException("Test cancelled") }
+        }
+        assertEquals(listOf(stock),store.list(firstScope))
+        assertEquals(stock,store.selected(firstScope))
+        assertEquals(1,store.audit(firstScope) {}.verifiedCount)
+    }
 }
