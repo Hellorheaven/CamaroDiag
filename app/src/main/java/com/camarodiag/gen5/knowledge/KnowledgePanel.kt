@@ -273,9 +273,10 @@ private fun KnowledgeSearchDialog(corpus: KnowledgeCorpus, vehicle: VehicleProfi
     var query by remember { mutableStateOf("") }
     var inventoryMode by remember { mutableStateOf(false) }
     var hits by remember { mutableStateOf<List<KnowledgeHit>?>(null) }
+    var communityLeads by remember { mutableStateOf<List<KnowledgeCommunityRecord>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val reset = { hits = null }
+    val reset = { hits = null; communityLeads=emptyList() }
     AlertDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.knowledge_search)) },
@@ -304,10 +305,10 @@ private fun KnowledgeSearchDialog(corpus: KnowledgeCorpus, vehicle: VehicleProfi
                 scope.launch {
                     try {
                         val found=withContext(Dispatchers.Default) {
-                            if(requestedInventory) KnowledgeIndex.diagnose(corpus,observed,criteria)
-                            else KnowledgeIndex.search(corpus,requested,criteria,includeUnknown=true,includeAnalogy=true)
+                            if(requestedInventory) KnowledgeIndex.diagnose(corpus,observed,criteria) to KnowledgeCommunity.leads(corpus,criteria,observed)
+                            else KnowledgeIndex.search(corpus,requested,criteria,includeUnknown=true,includeAnalogy=true) to emptyList<KnowledgeCommunityRecord>()
                         }
-                        if (criteria == KnowledgeContext(make,model,year.toIntOrNull(),engine,market,module) && requested==query && requestedInventory==inventoryMode) hits=found
+                        if (criteria == KnowledgeContext(make,model,year.toIntOrNull(),engine,market,module) && requested==query && requestedInventory==inventoryMode) { hits=found.first; communityLeads=found.second }
                     } finally { busy=false }
                 }
             }) { Text(stringResource(R.string.knowledge_search)) }
@@ -315,6 +316,7 @@ private fun KnowledgeSearchDialog(corpus: KnowledgeCorpus, vehicle: VehicleProfi
             hits?.let {
                 if(inventoryMode) Text(if(french) "Vérifier le périmètre, la combinaison des codes, les données figées et les références avant toute intervention." else "Verify scope, code combination, freeze-frame data and references before any intervention.",fontSize=12.sp)
                 KnowledgeResults(it,french)
+                KnowledgeCommunityResults(communityLeads,french)
             }
         } },
         confirmButton = { TextButton(onClick=close) { Text(stringResource(android.R.string.ok)) } }
