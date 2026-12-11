@@ -39,6 +39,34 @@ après migration. Jusqu'à création et vérification du dépôt cible, le corpu
 6. Tester téléchargement et import SQLite, refus d'un paquet altéré, obsolète ou
    mal signé, interruption de connexion, fonctionnement hors réseau et parité.
 
+## Outils disponibles (hors réseau)
+
+Depuis le dépôt application, préparer un nouveau répertoire autonome :
+
+```bash
+node knowledge/distribution/prepare-repository.mjs ../CamaroDiag-Knowledge-prepared
+```
+
+Le script refuse un répertoire existant et valide le corpus avant et après copie.
+Il prépare les fichiers, un reçu SHA-256 et les règles de contribution, mais ne
+crée aucun dépôt distant et ne pousse rien.
+
+Depuis le dépôt autonome, après revue documentaire et des droits :
+
+```bash
+node distribution/prepare-release.mjs ../knowledge-release-1 1 v0.1.0 knowledge-key-1
+```
+
+Le paquet reste **non signé et non publiable**. La signature Ed25519 doit être
+produite avec la clé de publication conservée hors dépôt, sous forme Base64
+canonique de 64 octets dans `manifest.sig`. Le module `verify-release.mjs`
+exporte `verifyRelease(dir, trustedPublicKeyPem, trustedKeyId, minimumSequence)`
+et vérifie la signature avant lecture du manifeste, puis la version, la taille
+et le SHA-256 du corpus. La clé publique fournie doit être une clé de confiance
+indépendante du paquet. Le contrôle structurel complet du corpus et la validation
+factuelle restent nécessaires. Cet outil de développement Node n'est pas le
+client de synchronisation Android/Windows/Linux.
+
 ## Contributions
 Export facultatif, prévisualisé et confirmé par l'utilisateur. Soumission par
 fork/PR avec son propre compte GitHub (ou transmission manuelle au mainteneur).
