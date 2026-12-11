@@ -13,6 +13,8 @@ internal object FlexFuelRecoveryReceipt {
         val result = outcome.result
         require(capturedAtMillis > 0 && report.verified &&
             report.snapshotSha256 == result.snapshotSha256 &&
+            report.journalSha256 == result.journalSha256 &&
+            entry.sha256 == result.imageSha256 &&
             report.journalSha256?.matches(Regex("[a-fA-F0-9]{64}")) == true &&
             result.imageSize.toLong() == entry.size &&
             result.rows.map { it.sector } == report.sectors.filter { it.region == result.region }.sortedBy { it.address })
@@ -20,12 +22,12 @@ internal object FlexFuelRecoveryReceipt {
             .put("schema", "camarodiag-flexfuel-recovery-comparison-v1")
             .put("capturedAtMillis", capturedAtMillis)
             .put("scope", "OFFLINE_DECLARED_ADDRESS_ONLY")
-            .put("imageSha256", entry.sha256)
+            .put("imageSha256", result.imageSha256)
             .put("imageSize", entry.size)
             .put("declaredRole", entry.role.name)
             .put("importMethod", entry.origin.name)
             .put("snapshotSha256", result.snapshotSha256)
-            .put("journalSha256", report.journalSha256)
+            .put("journalSha256", result.journalSha256)
             .put("region", result.region.name)
             .put("declaredBaseAddress", result.baseAddress)
             .put("matchedBytes", result.matchedBytes)
