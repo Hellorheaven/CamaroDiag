@@ -1152,6 +1152,7 @@ fun CamaroDiagApp(
                         onOpenAdapter = { currentTab = DiagTab.ADAPTER },
                         onOpenModules = { currentTab = DiagTab.MODULES },
                         onOpenScan = { currentTab = DiagTab.OBD_SCAN },
+                        onOpenFunctionalTests = { currentTab = DiagTab.FUNCTIONAL_TESTS },
                         onScan = viewModel::runFullObdScan,
                         onProbeBody = { viewModel.probeMileageRoute(MileageAuditEngine.Route.BCM, true) },
                         onRunEvap = viewModel::runFunctionalEvapTest,
@@ -1666,6 +1667,7 @@ fun VehicleControlsScreen(
     onOpenAdapter: () -> Unit,
     onOpenModules: () -> Unit,
     onOpenScan: () -> Unit,
+    onOpenFunctionalTests: () -> Unit,
     onScan: () -> Unit,
     onProbeBody: () -> Unit,
     onRunEvap: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit,
@@ -1729,8 +1731,7 @@ fun VehicleControlsScreen(
         it.context?.let { context -> context.connectionGeneration == connectionGeneration &&
             context.selectedVin == vehicle.vin } == true }
     val currentBody = bodyProbe?.takeIf { probe ->
-        bodyRequestedAt?.let { probe.startedAtMs >= it } == true &&
-            probe.plan.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT) && probe.plan.route == MileageAuditEngine.Route.BCM &&
+        probe.plan.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT) && probe.plan.route == MileageAuditEngine.Route.BCM &&
             probe.plan.identityOnly
     }
     val capabilities = remember(vehicle) { VehicleControlCatalog().forVehicle(vehicle) }
@@ -1773,6 +1774,10 @@ fun VehicleControlsScreen(
                     OutlinedButton(onClick = onOpenModules, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.control_open_modules))
                     }
+                    if (ownerAllowed) OutlinedButton(onClick = onOpenFunctionalTests,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.tab_functional_tests))
+                    }
                 }
             }
         }
@@ -1791,15 +1796,19 @@ fun VehicleControlsScreen(
                     if (busy) Text(stringResource(R.string.can_sniffer_busy), color = TextMuted, fontSize = 12.sp)
                     Button(onClick = { pendingBodyProbe = true }, enabled = bodyAvailable && !busy,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_bcm_probe)) }
-                    if (bodyRequestedAt != null && bodyProbeBusy) {
+                    if (bodyProbeBusy && (currentBody != null || bodyRequestedAt != null)) {
                         Text(stringResource(R.string.mileage_audit_running))
                         OutlinedButton(onClick = onStopBodyProbe, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.can_sniffer_stop))
                         }
                     }
-                    if (bodyRequestedAt != null && bodyProbeMessage.isNotBlank())
+                    if ((bodyRequestedAt != null || currentBody != null) && bodyProbeMessage.isNotBlank())
                         Text(bodyProbeMessage, color = TextMuted, fontSize = 12.sp)
                     currentBody?.let { probe ->
+                        if (!bodyProbeBusy && bodyRequestedAt?.let { probe.startedAtMs >= it } != true) {
+                            Text(if (french) "Dernière observation conservée — pas une nouvelle lecture." else
+                                "Last retained observation — not a new read.", color = TextMuted, fontSize = 12.sp)
+                        }
                         Text(stringResource(if (probe.identityConflict) R.string.control_bcm_conflict
                             else if (probe.vinRechecked) R.string.control_bcm_identity_rechecked
                             else R.string.control_bcm_identity_unverified), fontSize = 12.sp)
