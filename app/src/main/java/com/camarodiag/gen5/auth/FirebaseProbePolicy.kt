@@ -120,8 +120,8 @@ internal object FirebaseProbePolicy {
                     fail(probe,"Page de comptes invalide ou rôles non équivalents.",
                         "Invalid account page or unequal role flags.")
                 else {
-                    val firestoreRead = data["firestoreReadVerified"]
-                    if (data.containsKey("firestoreReadVerified") && firestoreRead != true)
+                    val firestoreRead = data?.get("firestoreReadVerified")
+                    if (data?.containsKey("firestoreReadVerified") == true && firestoreRead != true)
                         return fail(probe,"Contrôle explicite de lecture Firestore en échec.",
                             "Explicit Firestore read check failed.")
                     val unavailable = accounts.count { map(it["license"])?.get("source") == "unavailable" }
