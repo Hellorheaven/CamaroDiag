@@ -17,6 +17,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.domain.model.VehicleProfile
 import com.camarodiag.gen5.domain.model.MarketRegion
@@ -56,13 +58,17 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var autoSyncPaused by remember(uid) { mutableStateOf(false) }
+    var pickerPending by remember(uid) { mutableStateOf(false) }
     fun requireAccount() { check(FirebaseAuth.getInstance().currentUser?.uid == uid) }
     suspend fun refreshNow(explicit: Boolean) {
-        if (syncing || busy || (!explicit && autoSyncPaused)) return
+        if (syncing || busy || pickerPending || (!explicit && autoSyncPaused)) return
         syncing = true
         syncError = false
         try {
-            val loaded = withContext(Dispatchers.IO) { requireAccount(); client.refresh() }
+            val loaded = withContext(Dispatchers.IO) {
+                val ioContext=currentCoroutineContext()
+                requireAccount(); client.refresh { ioContext.ensureActive(); requireAccount() }
+            }
             requireAccount()
             remoteCorpus = loaded.corpus
             if (explicit) { preferManual = false; autoSyncPaused = false }
@@ -113,12 +119,17 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pickerPending = false
         if (uri != null) operation { store.importDocument(uri) }
     }
     val remoteActive = !preferManual && remoteCorpus != null
     val activeCorpus = if (remoteActive) remoteCorpus else manualCorpus
     return PrivateKnowledgeUi(activeCorpus,busy,error,
-        { if (!busy && !syncing) picker.launch(arrayOf("application/json","text/plain","application/octet-stream")) },
+        { if (!busy && !syncing && !pickerPending) {
+            pickerPending = true
+            try { picker.launch(arrayOf("application/json","text/plain","application/octet-stream")) }
+            catch (_: Exception) { pickerPending = false; error = true }
+        } },
         {
             if (!busy && !syncing) {
                 if (remoteActive) {
