@@ -32,4 +32,19 @@ class MileageRecoveryWiringTest {
         assertTrue(screen.contains("java.util.Date(rep.timestamp)"))
         assertTrue(screen.contains("!externalBusy"))
     }
+    @Test fun crossScreenStopIsExplicitAndBoundToTheCurrentConsole() {
+        assertTrue(ui.contains("viewModel.stopConsoleFromOtherScreen(expectedGeneration)"))
+        val stop = model.substringAfter("fun stopConsoleFromOtherScreen(")
+            .substringBefore("fun stopCanMonitor(")
+        assertTrue(stop.contains("state.consoleContextGeneration!=expectedGeneration"))
+        assertTrue(stop.contains("if(state.isDoIpActive) cancelDirectDoIp()"))
+        assertTrue(stop.contains("state.capturePhase!=CanCapturePhase.RESTORING"))
+        assertTrue(stop.contains("stopCanMonitor()"))
+        val screen = ui.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
+        assertTrue(screen.contains("R.string.can_stop_blocking_capture"))
+        for(locale in listOf("values", "values-fr")) {
+            assertTrue(File("src/main/res/$locale/strings.xml").readText()
+                .contains("name=\"can_stop_blocking_capture\""))
+        }
+    }
 }
