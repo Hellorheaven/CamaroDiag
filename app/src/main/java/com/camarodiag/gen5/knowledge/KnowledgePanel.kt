@@ -146,6 +146,7 @@ internal fun KnowledgeResults(hits: List<KnowledgeHit>, french: Boolean) {
 @Composable
 internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, french: Boolean) {
     var searchOpen by remember { mutableStateOf(false) }
+    var assetOpen by remember { mutableStateOf(false) }
     var confirmReplace by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     Card {
@@ -168,6 +169,12 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
                     Text(stringResource(R.string.knowledge_search))
                 }
             }
+            if (corpus != null) {
+                OutlinedButton(enabled = !ui.busy && !ui.syncing,onClick = { assetOpen = true }) {
+                    Text(if (french) "Firmwares et cartographies" else "Firmware and calibrations")
+                }
+                Text(if(french) "${corpus.assets.references.size} références ECU · ${corpus.assets.objects.size} fichiers uniques" else "${corpus.assets.references.size} ECU references · ${corpus.assets.objects.size} unique files",fontSize=12.sp)
+            }
             if (corpus != null) TextButton(enabled = !ui.busy && !ui.syncing,onClick = { confirmDelete = true }) {
                 Text(stringResource(R.string.knowledge_remove))
             }
@@ -186,6 +193,11 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
         } }
     )
     if (searchOpen) ui.corpus?.let { KnowledgeSearchDialog(it,vehicle,french) { searchOpen = false } }
+    if (assetOpen) ui.corpus?.let { corpus ->
+        key(corpus.revision,ui.remoteActive) {
+            KnowledgeAssetDialog(corpus,knowledgeContext(vehicle),ui.remoteActive,french) { assetOpen = false }
+        }
+    }
 }
 
 /** Manual context can also describe a non-Camaro GM vehicle; never changes the connected profile. */

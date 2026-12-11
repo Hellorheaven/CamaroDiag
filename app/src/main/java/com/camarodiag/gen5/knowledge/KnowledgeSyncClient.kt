@@ -36,4 +36,25 @@ internal class KnowledgeSyncClient(private val uid:String,private val store:Remo
             try{account();return store.install(head,plain)}finally{plain.fill(0)}
         }finally{key.fill(0)}
     }
+    /** A local selection is resolved again in the currently authenticated cache.
+     * Refuse a stale selection or key rotation instead of guessing compatibility. */
+    fun compareAsset(bindingId:String,revision:Int,observed:ByteArray):AssetComparison {
+        account();require(observed.size in 1..KnowledgeAssetDownload.MOBILE_MAX)
+        val cached=store.load()?:error("No signed cache")
+        val corpus=cached.corpus?:error("No signed corpus")
+        require(corpus.revision==revision)
+        val obj=corpus.assets.objectFor(bindingId)
+        require(obj.size<=KnowledgeAssetDownload.MOBILE_MAX)
+        val head=KnowledgeReleaseVerifier.parseHead(call("getKnowledgeHead",emptyMap()))
+        KnowledgeReleaseVerifier.checkProgress(head,cached.sequence,cached.manifestHash)
+        require(head.sequence==cached.sequence&&head.revision==revision&&head.keyId==obj.keyId)
+        val keyResponse=call("getKnowledgeReleaseKey",mapOf("sequence" to head.sequence,"contentKeyId" to head.keyId))
+        require((keyResponse["sequence"] as? Number)?.toLong()==head.sequence&&keyResponse["contentKeyId"]==head.keyId)
+        val key=KnowledgeReleaseVerifier.b64(keyResponse["key"] as? String?:error("Invalid key"),32)
+        try {
+            val encrypted=KnowledgeAssetDownload.download(obj)
+            val clear=try{KnowledgeAssetCrypto.open(obj,encrypted,key,head.keyId)}finally{encrypted.fill(0)}
+            try{account();return KnowledgeAssetCrypto.compare(clear,observed)}finally{clear.fill(0)}
+        }finally{key.fill(0)}
+    }
 }

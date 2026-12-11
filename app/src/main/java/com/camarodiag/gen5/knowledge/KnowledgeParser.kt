@@ -205,6 +205,6 @@ internal object KnowledgeParser {
             e.id().also { require(it.matches(Regex("community\\.[a-f0-9]{64}"))) }
         }
         require(communityIds.distinct().size == communityIds.size)
-        return KnowledgeCorpus(revision,entries,communityIds.size)
+        return KnowledgeCorpus(revision,entries,communityIds.size,KnowledgeAssetParser.parse(root,byId.keys))
     }
 }

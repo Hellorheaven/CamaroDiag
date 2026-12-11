@@ -16,7 +16,7 @@ internal data class KnowledgeEntry(
     val minimumMatchingDtcs: Int = 1, val requiredDtcs: Set<String> = emptySet(),
     val variants: List<Map<String,String>> = listOf(scope), val safetyCritical: Boolean = false
 )
-internal data class KnowledgeCorpus(val revision: Int, val entries: List<KnowledgeEntry>, val unresolvedCommunityCount: Int = 0)
+internal data class KnowledgeCorpus(val revision: Int, val entries: List<KnowledgeEntry>, val unresolvedCommunityCount: Int = 0, val assets: KnowledgeAssetCatalog = KnowledgeAssetCatalog())
 internal data class KnowledgeContext(
     val make: String = "", val model: String = "", val year: Int? = null,
     val engine: String = "", val market: String = "", val module: String = "",
