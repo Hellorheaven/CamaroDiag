@@ -32,6 +32,12 @@ object Lfx2012IdentityComparison {
         val calibrationDelta: InventoryDelta? = null,
         val cvnDelta: InventoryDelta? = null
     ) {
+        /** True only when a reported list order changed and no known value changed.
+         * An unavailable ECU name remains unknown, not equal. */
+        val inventoryOrderOnly: Boolean get() = status == Status.DIFFERENT_IDENTIFIERS &&
+            (calibrationDelta?.orderOnly == true || cvnDelta?.orderOnly == true) &&
+            listOfNotNull(calibrationDelta,cvnDelta).all { it.added.isEmpty() && it.removed.isEmpty() } &&
+            ecuNameChanged != true
         val flexFuelActivationVerified: Boolean get() = false
         val physicalProgrammingVerified: Boolean get() = false
     }
