@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {LEVEL,decideContribution}=require("./validation-policy.cjs");
 const proposal={schema:"camarodiag-contribution-v1",kind:"repair_confirmed",shareConsent:true,userConfirmed:true};
-const assessment={trustedEvaluator:true,risk:"low",uncertain:false,scopeEstablished:true,
+const assessment={trustedEvaluator:true,risk:"low",uncertain:false,conflict:false,scopeEstablished:true,
   evidenceCorroborated:true,consistentWithReferences:true,privacyCleared:true,
   rightsCleared:true,noExecutableInstructions:true,notDuplicateOrAbusive:true};
 test("clear low-risk confirmations are accepted automatically as community evidence",()=>{
@@ -25,6 +25,7 @@ test("missing independent evidence or uncertainty requires approval",()=>{
     assert.equal(decideContribution(proposal,{...assessment,[field]:false}).decision,LEVEL.REVIEW);
   assert.equal(decideContribution(proposal,{...assessment,uncertain:true}).decision,LEVEL.REVIEW);
   assert.equal(decideContribution(proposal,{...assessment,conflict:true}).decision,LEVEL.REVIEW);
+  assert.equal(decideContribution(proposal,{...assessment,conflict:undefined}).decision,LEVEL.REVIEW);
   assert.equal(decideContribution(proposal,{confidence:1}).decision,LEVEL.REVIEW);
   assert.equal(decideContribution(proposal,undefined).decision,LEVEL.REVIEW);
 });
