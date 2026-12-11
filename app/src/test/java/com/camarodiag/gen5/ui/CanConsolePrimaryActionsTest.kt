@@ -185,6 +185,18 @@ class CanConsolePrimaryActionsTest {
         assertFalse(source.contains("availableRawCanProfiles.size == 1"))
     }
 
+    @Test fun profileFallbackNeverDiscardsAnExistingCaptureAfterRefusal() {
+        val fallback = source.substringAfter("LaunchedEffect(selectableCanProfiles, state.bitrate, state.monitorCan29Bit,")
+            .substringBefore("val unsafeRawCanInput")
+        assertTrue(fallback.contains("state.isDoIpActive, state.captureArchiveRequired"))
+        assertTrue(fallback.contains("if (!state.captureArchiveRequired &&"))
+        assertTrue(fallback.contains("onProfileChange(selected in setOf(7, 9, 62), speedForProfile(selected))"))
+        // The operator can still explicitly choose an admitted profile.
+        assertTrue(source.contains("selectableCanProfiles.sorted().forEach"))
+        assertTrue(source.contains("onProfileChange(extended, speed)"))
+        assertTrue(source.contains("onExportRecent"))
+    }
+
     @Test fun monitorRefusalDoesNotRevokeTransmitProfileSelectionOrHideStop() {
         assertTrue(source.contains("val selectableCanProfiles = availableRawCanProfiles + transmitRawCanProfiles"))
         assertTrue(source.contains("selectableCanProfiles.sorted().forEach"))

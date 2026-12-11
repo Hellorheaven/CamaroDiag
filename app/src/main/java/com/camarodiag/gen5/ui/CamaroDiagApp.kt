@@ -2416,8 +2416,12 @@ fun CanSnifferScreen(
         profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
     } == true
     LaunchedEffect(selectableCanProfiles, state.bitrate, state.monitorCan29Bit,
-        state.isCapturing, state.isSendingRequest) {
-        if (!state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
+        state.isCapturing, state.isSendingRequest, state.isDoIpActive, state.captureArchiveRequired) {
+        // A refusal can remove the selected passive-only profile. Do not silently
+        // change buses and discard the captured archive or its failure evidence.
+        // Initial selection is automatic; changing an existing capture is explicit.
+        if (!state.captureArchiveRequired &&
+            !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
             selectedMonitorProfile !in selectableCanProfiles && selectableCanProfiles.isNotEmpty()) {
             val selected = selectableCanProfiles.minOrNull() ?: return@LaunchedEffect
             onProfileChange(selected in setOf(7, 9, 62), speedForProfile(selected))
