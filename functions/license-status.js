@@ -62,7 +62,7 @@ async function licenseStatus(uid, { autoGrant = false, authTime = null, allowOwn
 
 exports.licenseStatus = licenseStatus;
 exports.getMyLicenseStatus = onCall(
-  { region: REGION, enforceAppCheck: ENFORCE_APP_CHECK },
+  { region: REGION, enforceAppCheck: ENFORCE_APP_CHECK, minInstances: 0, maxInstances: 3 },
   async request => {
     if (!request.auth?.uid)
       throw new HttpsError("unauthenticated", "Connexion requise.");
