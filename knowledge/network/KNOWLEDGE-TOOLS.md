@@ -230,3 +230,10 @@ observations. The CLI does not create transcript files. Native GUI wiring
 and live provider qualification remain separate. Firebase is not needed by
 the dialogue engine; authorization and release-key provisioning are host
 responsibilities.
+
+The desktop diagnostic and dialogue results include separate `communityLeads`
+for exact linked documented variant scopes and full observed DTC combinations.
+Rows are validated against the shared technical schema, digest and source
+index; unresolved finding/resolution codes are never interpreted. The optional
+external ranking provider does not receive community leads. An independently
+reviewed catalogue is still required to interpret the actual observations.
