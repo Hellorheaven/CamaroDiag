@@ -503,6 +503,8 @@
     <string name="mileage_details_j2534">Mode 01 OBD-II indisponible sur ce transport</string>
     <string name="mileage_details_demo">Aucun calculateur véhicule interrogé</string>
     <string name="mileage_details_pid">Mode 01 PID %1$s • %2$s</string>
+    <string name="mileage_pid_no_response">PID annoncé, aucune réponse reçue</string>
+    <string name="mileage_pid_inventory_incomplete">Inventaire des PID pris en charge incomplet</string>
     <string name="mileage_pid_not_advertised">non annoncé par l\'ECU</string>
     <string name="mileage_details_module_not_read">Non lu : adressage/DID GM validé requis</string>
     <string name="confidence_high">Confiance élevée</string>
