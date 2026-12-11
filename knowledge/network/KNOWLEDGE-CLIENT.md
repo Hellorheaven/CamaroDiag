@@ -37,3 +37,12 @@ no Firebase or external model request is made by the dialogue, and no ECU
 operation or community publication is triggered. This is a guided local UI,
 not yet a free-form LLM chat. New tests are included in the existing final
 acceptance campaign; device compilation and validation remain pending.
+
+Published community rows now undergo exact field, canonical content digest,
+source link and DTC validation at Android load. For signed corpus data, the
+manual DTC inventory, scan assistant and guided dialogue can display separate
+community source references only when all linked documented scopes and the
+full observed code combination match. Finding and resolution IDs are still
+unresolved until the independent catalogue is qualified; no repair inference
+or automatic execution. Private unsigned imports do not expose community
+leads. No new Firebase calls or publication side effects.
