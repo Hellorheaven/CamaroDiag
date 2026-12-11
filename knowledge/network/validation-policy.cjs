@@ -29,7 +29,7 @@ function decideContribution(proposal,assessment) {
     return result(LEVEL.REJECT,"prohibited_content");
   if(RISK.has(assessment.risk)||assessment.risk!=="low"||!SAFE_KINDS.has(proposal.kind))
     return result(LEVEL.REVIEW,"sensitive_or_unclassified");
-  if(assessment.conflict===true||assessment.uncertain!==false)
+  if(assessment.conflict!==false||assessment.uncertain!==false)
     return result(LEVEL.REVIEW,"uncertain_or_conflicting");
   const missing=requiredChecks.find(k=>assessment[k]!==true);
   if(missing)return result(LEVEL.REVIEW,"missing_"+missing);
