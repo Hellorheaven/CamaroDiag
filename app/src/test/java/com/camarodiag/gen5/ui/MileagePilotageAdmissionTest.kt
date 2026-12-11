@@ -34,4 +34,21 @@ class MileagePilotageAdmissionTest {
         val route = source.substringAfter("DiagTab.CONTROL -> key(accountUid)").substringBefore("VehicleControlsScreen(")
         assertTrue(route.contains("liveCanMonitorState.isDoIpActive"))
     }
+
+    @Test fun automaticMileageAuditIsConsumedOnlyAfterAdmission() {
+        assertTrue(source.contains("autoAuditRequested = viewModel.runMileageAudit()"))
+        val screen = source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
+        assertTrue(screen.contains("auditMessage?.let { Text(it"))
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("fun runMileageAudit(): Boolean")
+            .substringBefore("/** Executes a complete, standards-based read-only OBD-II scan")
+        assertTrue(model.contains("return false"))
+        assertTrue(model.contains("return true"))
+        val failure = model.substringAfter("catch (error: Exception)")
+        val cleanup = failure.indexOf("reportConnectionLoss(error)")
+        val staleGuard = failure.indexOf("if (!current())", cleanup)
+        val publication = failure.indexOf("_mileageReport.value = MileageAuditEngine.evaluate", staleGuard)
+        assertTrue(cleanup >= 0 && staleGuard > cleanup && publication > staleGuard)
+        assertTrue(failure.substring(staleGuard, publication).contains("return@launch"))
+    }
 }
