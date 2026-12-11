@@ -148,7 +148,7 @@ private fun FlexFuelRecoveryCorrelationPanel(viewModel: MainViewModel, token: Fl
     val report = workspace.physicalRecoveryResult
     val vin = token.vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
     val available = report?.verified == true && workspace.physicalRecoveryFolderUri != null &&
-        identity?.vin == vin && identity.family.uppercase(java.util.Locale.ROOT) in setOf("E39", "E39A")
+        identity != null && identity.vin == vin && identity.family.uppercase(java.util.Locale.ROOT) in setOf("E39", "E39A")
     Text(stringResource(R.string.flexfuel_recovery_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
     Text(stringResource(R.string.flexfuel_recovery_notice), color = TextMuted, fontSize = 12.sp)
     if (!available || report == null) {
@@ -182,7 +182,7 @@ private fun FlexFuelRecoveryCorrelationPanel(viewModel: MainViewModel, token: Fl
         if (reference != null && address != null && activeRegion != null)
             viewModel.correlateFlexFuelArchive(token, reference, address, activeRegion)
     }, enabled = !state.busy && !workspace.physicalRecoveryReading && reference?.validSize == true &&
-        address != null && activeRegion in regions, modifier = Modifier.fillMaxWidth()) {
+        address != null && activeRegion != null && activeRegion in regions, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.flexfuel_recovery_compare))
     }
     state.recovery?.takeIf {
