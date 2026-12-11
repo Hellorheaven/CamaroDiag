@@ -40,6 +40,14 @@ class FlexFuelRecoveryReceiptTest {
         val result = EcuBackupBinaryCorrelation.compare(bytes, 100, region, report)
         val outcome = FlexFuelArchiveOutcome.Recovery(entry, result)
         val json = FlexFuelRecoveryReceipt.encode(outcome, report, 123)
+        assertEquals(hash, result.imageSha256)
+        assertEquals(report.journalSha256, result.journalSha256)
+        assertThrows(IllegalArgumentException::class.java) {
+            FlexFuelRecoveryReceipt.encode(outcome.copy(entry = entry.copy(sha256 = "d".repeat(64))), report, 123)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            FlexFuelRecoveryReceipt.encode(outcome, report.copy(journalSha256 = "e".repeat(64)), 123)
+        }
         assertEquals(hash, json.getString("imageSha256"))
         assertEquals(3L, json.getLong("matchedBytes"))
         assertEquals(0L, json.getLong("untestedImageBytes"))
