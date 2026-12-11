@@ -97,6 +97,7 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
             val cached = withContext(Dispatchers.IO) { requireAccount(); remote.load() }
             requireAccount()
             remoteCorpus = cached?.corpus
+            autoSyncPaused = cached != null && cached.corpus == null
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { syncError = true }
         finally { busy = false }
@@ -173,6 +174,7 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
             val corpus = ui.corpus
             if (ui.busy || ui.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (ui.syncError) Text(if (french) "Synchronisation indisponible : les données locales restent utilisables." else "Sync unavailable: local data remains usable.",fontSize=12.sp)
+            Text(if(french) "Vérification automatique au premier plan (environ une minute)." else "Automatic foreground check (about one minute).",fontSize=11.sp)
             if (ui.remoteActive) Text(if (french) "Corpus signé synchronisé" else "Synced signed corpus",fontSize=12.sp)
             OutlinedButton(enabled = !ui.busy && !ui.syncing,onClick = ui.refresh) { Text(if (french) "Synchroniser Knowledge" else "Sync Knowledge") }
             if (ui.error) Text(stringResource(R.string.knowledge_import_error),color = MaterialTheme.colorScheme.error)
