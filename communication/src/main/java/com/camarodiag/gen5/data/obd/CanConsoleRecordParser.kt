@@ -193,13 +193,24 @@ object CanMonitorCompletionPolicy {
 class CanMonitorErrorTracker {
     private val framer = CanConsoleStreamFramer()
     private var failed = false
+    var explicitlyRefused: Boolean = false
+        private set
 
+    /** A question mark cannot occur in a valid hexadecimal CAN frame.
+     * Some ELM clones send it without either a newline or the final prompt.
+     * Do not wait for an unbounded monitor to finish before noticing it. */
     fun append(chunk: String) {
+        if ('?' in chunk) {
+            explicitlyRefused = true
+            failed = true
+        }
         val batch = framer.append(chunk)
         // Unknown discarded monitor content cannot justify a valid capture.
         if (batch.discardedLines > 0) failed = true
         observe(batch.completeLines)
     }
+
+    fun hasFailure(): Boolean = failed
 
     fun hasFailureAtEnd(): Boolean {
         val trailing = framer.drainTrailing()
