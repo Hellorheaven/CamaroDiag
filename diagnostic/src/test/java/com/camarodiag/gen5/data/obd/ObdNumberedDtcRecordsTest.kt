@@ -91,4 +91,19 @@ class ObdNumberedDtcRecordsTest {
         assertTrue(SafeObdRequestPolicy.hasNegativeResponse(request, mixed))
         assertFalse(SafeObdRequestPolicy.hasUnambiguousPositiveResponse(request, mixed))
     }
+
+    @Test fun spacedExtendedHeadersPreserveIndependentDtcAndRefusalEvidence() {
+        val raw = "18 DA F1 10 04 43 01 03 00\n18 DA F1 11 02 43 00"
+        val rows = requireNotNull(ObdNumberedDtcRecords.parsePhysicalByResponder(raw, 0x43))
+        assertEquals(mapOf("18DAF110" to listOf(0x43,1,3,0),
+            "18DAF111" to listOf(0x43,0)), rows)
+        val mixed = "18 DA F1 10 03 7F 03 11\n18 DA F1 11 02 43 00"
+        assertTrue(ObdNumberedDtcRecords.hasPhysicalNegative(mixed,3,"18DAF110"))
+        assertFalse(ObdNumberedDtcRecords.hasPhysicalNegative(mixed,3,"18DAF111"))
+        assertFalse(ObdNumberedDtcRecords.hasPhysicalHeaders("43 02 18 DA F1 10"))
+        val partial = "18 DA F1 10 10 08 43 03 03 00 01 00\n18 DA F1 11 02 43 00"
+        val incomplete = requireNotNull(ObdNumberedDtcRecords.parsePhysicalByResponder(partial,0x43))
+        assertNull(incomplete["18DAF110"])
+        assertEquals(listOf(0x43,0),incomplete["18DAF111"])
+    }
 }
