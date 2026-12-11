@@ -84,10 +84,11 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 Text(archiveRoleLabel(entry.role), fontWeight = FontWeight.SemiBold)
                 Text("${entry.size} B", fontSize = 12.sp)
                 Text("SHA-256: ${entry.sha256}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                if (!entry.validSize) Text(stringResource(R.string.flexfuel_archive_failed), color = WarnRed)
                 FilterChip(selected = reference == entry, onClick = { reference = entry },
-                    enabled = !state.busy, label = { Text(stringResource(R.string.flexfuel_archive_select_reference)) })
+                    enabled = !state.busy && entry.validSize, label = { Text(stringResource(R.string.flexfuel_archive_select_reference)) })
                 FilterChip(selected = candidate == entry, onClick = { candidate = entry },
-                    enabled = !state.busy, label = { Text(stringResource(R.string.flexfuel_archive_select_candidate)) })
+                    enabled = !state.busy && entry.validSize, label = { Text(stringResource(R.string.flexfuel_archive_select_candidate)) })
                 TextButton(onClick = { pendingDelete = entry }, enabled = !state.busy) {
                     Text(stringResource(R.string.flexfuel_archive_delete), color = WarnRed)
                 }
