@@ -16,7 +16,9 @@ object EcuBackupBinaryCorrelation {
         val baseAddress: Long,
         val imageSize: Int,
         val snapshotSha256: String,
-        val rows: List<Row>
+        val rows: List<Row>,
+        val imageSha256: String,
+        val journalSha256: String
     ) {
         val matched: Int get() = rows.count { it.status == Status.MATCH }
         val different: Int get() = rows.count { it.status == Status.DIFFERENT }
@@ -40,9 +42,10 @@ object EcuBackupBinaryCorrelation {
         require(image.isNotEmpty() && image.size <= 32 * 1024 * 1024)
         require(baseAddress >= 0 && baseAddress <= Long.MAX_VALUE - image.size)
         val snapshot = requireNotNull(report.snapshotSha256)
+        val journal = requireNotNull(report.journalSha256)
         val hash = Regex("[0-9a-fA-F]{64}")
         require(report.verified && hash.matches(snapshot) &&
-            report.journalSha256?.let(hash::matches) == true &&
+            hash.matches(journal) &&
             report.expectedSectors == report.sectors.size)
         EcuPhysicalBackupInspection.validateRanges(report.sectors)
         require(report.sectors.all { hash.matches(it.sha256) })
@@ -80,7 +83,20 @@ object EcuBackupBinaryCorrelation {
             }
             Row(sector, status)
         }
+        // Bind the receipt to the entire image, including bytes outside the
+        // compared sectors, and to the exact inspected journal.
+        val imageDigest = MessageDigest.getInstance("SHA-256")
+        var imageOffset = 0
+        while (imageOffset < image.size) {
+            guard()
+            val count = minOf(8192, image.size - imageOffset)
+            imageDigest.update(image, imageOffset, count)
+            imageOffset += count
+        }
+        val imageHash = imageDigest.digest().joinToString("") {
+            "%02x".format(Locale.ROOT, it.toInt() and 255)
+        }
         guard()
-        return Result(region, baseAddress, image.size, snapshot, rows)
+        return Result(region, baseAddress, image.size, snapshot, rows, imageHash, journal)
     }
 }
