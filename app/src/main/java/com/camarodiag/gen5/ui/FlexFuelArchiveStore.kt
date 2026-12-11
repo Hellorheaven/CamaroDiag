@@ -192,7 +192,18 @@ internal class FlexFuelArchiveStore(private val root: File) {
     @Synchronized
     fun selected(scope: Scope): Entry? {
         val id = selectedId(scope) ?: return null
-        return list(scope).singleOrNull { it.id == id && it.validSize }
+        val entry = list(scope).singleOrNull { it.id == id && it.validSize } ?: return null
+        // A persisted work preference is not evidence that the file is intact.
+        // Leave damaged entries visible for explicit deletion, but do not
+        // restore their selection after a restart or archive refresh.
+        return try {
+            readVerified(scope, entry) {}
+            entry
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
     }
 
     @Synchronized
