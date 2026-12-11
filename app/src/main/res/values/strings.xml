@@ -1918,5 +1918,5 @@
     <string name="knowledge_no_match">No matching documentary reference. This does not establish that the fault or feature is absent.</string>
     <string name="knowledge_scope_unknown">Applicability not established — do not apply without verification.</string>
     <string name="knowledge_limitations">Limitations: %1$s</string>
-    <string name="can_stop_blocking_capture">Stop the blocking CAN capture</string>
+    <string name="can_stop_blocking_capture">Stop the blocking console operation</string>
 </resources>
