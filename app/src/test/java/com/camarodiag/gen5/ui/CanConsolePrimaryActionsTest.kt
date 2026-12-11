@@ -195,6 +195,26 @@ class CanConsolePrimaryActionsTest {
         assertFalse(start.contains("scrollToItem"))
     }
 
+    @Test fun transmitAdmissionDoesNotDependOnPassiveCapturePermission() {
+        val submit = source.substringAfter("enabled = CanConsoleCapabilityPolicy.canSubmit(")
+            .substringBefore("modifier = Modifier.fillMaxWidth()")
+        assertTrue(submit.contains("monitorAvailable = rawProfileAvailable"))
+        assertTrue(submit.contains("canTransmit = canTransmitAvailable"))
+        assertFalse(submit.contains("isAvailable"))
+        val confirm = source.substringAfter("val canConfirm = CanConsoleCapabilityPolicy.canConfirmPhysicalTx(")
+            .substringBefore("AlertDialog(")
+        assertTrue(confirm.contains("in transmitRawCanProfiles"))
+        assertTrue(confirm.contains("canTransmit = canTransmitAvailable"))
+        assertTrue(confirm.contains("currentContextGeneration = state.consoleContextGeneration"))
+        assertTrue(confirm.contains("state.bitrate != 33_333"))
+        assertFalse(confirm.contains("isAvailable"))
+        assertTrue(source.contains("R.string.can_console_tx_profile_unavailable"))
+        for (locale in listOf("values", "values-fr")) {
+            val strings = File("src/main/res/$locale/strings.xml").readText()
+            assertTrue(strings.contains("name=\"can_console_tx_profile_unavailable\""))
+        }
+    }
+
     @Test fun standardRequestOpensUnfilteredJournalAndFollowsTerminalResponse() {
         val send = source.substringAfter("pendingRawFrameInput =").substringBefore("enabled = CanConsoleCapabilityPolicy.canSubmit(")
         assertTrue(send.contains("showConsoleHistory = true"))

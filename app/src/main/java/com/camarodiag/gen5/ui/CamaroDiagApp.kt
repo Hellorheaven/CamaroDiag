@@ -2597,6 +2597,8 @@ fun CanSnifferScreen(
                     Text(stringResource(R.string.can_console_input_hint), color = TextMuted, fontSize = 11.sp)
                     if (rawCanFrameInput && !canTransmitAvailable) {
                         Text(stringResource(R.string.can_console_tx_unverified), color = WarnRed, fontSize = 11.sp)
+                    } else if (rawCanFrameInput && !rawProfileAvailable) {
+                        Text(stringResource(R.string.can_console_tx_profile_unavailable), color = WarnRed, fontSize = 11.sp)
                     }
                     if (unsafeRawCanInput) {
                         Text(stringResource(R.string.can_console_unsafe_can_payload),
@@ -2617,7 +2619,9 @@ fun CanSnifferScreen(
                         },
                         enabled = CanConsoleCapabilityPolicy.canSubmit(
                             rawCanFrame = rawCanFrameInput,
-                            monitorAvailable = isAvailable && rawProfileAvailable,
+                            // TX qualification is independent of passive monitoring.
+                            // The adapter and selected transmit profile must still be admitted.
+                            monitorAvailable = rawProfileAvailable,
                             canTransmit = canTransmitAvailable,
                             readObdAvailable = canReadObdAvailable,
                             inputPresent = requestInput.isNotBlank() && !unsafeRawCanInput,
@@ -3171,7 +3175,7 @@ fun CanSnifferScreen(
             frame = RawCanFrameParser.parse(frame),
             pendingContextGeneration = pendingEpoch,
             currentContextGeneration = state.consoleContextGeneration,
-            monitorAvailable = isAvailable && state.bitrate != 33_333 && RawCanFrameParser.parse(frame)?.let {
+            monitorAvailable = state.bitrate != 33_333 && RawCanFrameParser.parse(frame)?.let {
                 profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
             } == true,
             canTransmit = canTransmitAvailable,

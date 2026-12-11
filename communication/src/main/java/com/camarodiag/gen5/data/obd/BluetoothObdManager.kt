@@ -1836,7 +1836,7 @@ class BluetoothObdManager(context: Context) {
                         synchronized(adapterLifecycleLock) {
                             if (transportSessionEpoch.isCurrent(requestedEpoch)) passiveMonitorRefused = true
                         }
-                        onDiagnostic("Passive CAN monitor unsupported ($monitorCommand: ?); active OBD remains available", false)
+                        onDiagnostic("Passive CAN monitor refused ($monitorCommand: ?); OBD restoration pending", false)
                     }
                     onRestoring()
                     // Interrupt only a monitor that may still be streaming. A rejected
@@ -1882,6 +1882,10 @@ class BluetoothObdManager(context: Context) {
                         }
                         throw CanAdapterRestorationException(transportKind)
                     }
+                    // Do not announce a recovered OBD channel before every
+                    // restoration acknowledgement and applicable protocol check.
+                    transportSessionEpoch.requireQueuedCurrent(requestedEpoch)
+                    if (refused) onDiagnostic("OBD adapter configuration restored after passive monitor refusal", true)
                 }
             }
             captured.snapshot()
