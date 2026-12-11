@@ -968,6 +968,10 @@
     <string name="obd_sensor_cancel">Annuler</string>
     <string name="obd_sensor_not_measured">Non mesuré lors de ce diagnostic</string>
     <string name="live_selected_sensors">Capteurs affichés (%1$d/%2$d)</string>
+    <string name="tab_flexfuel">FlexFuel</string>
+    <string name="flexfuel_status_indeterminate">Activation FlexFuel du calculateur : indéterminée</string>
+    <string name="flexfuel_status_unqualified">Aucune définition vérifiée de l’état d’activation pour ce calculateur et cette calibration. Une teneur en éthanol déclarée ne constitue pas un indicateur d’activation.</string>
+    <string name="flexfuel_vehicle_not_qualified">Ce moteur et ce millésime ne disposent pas encore d’un profil FlexFuel qualifié. Le premier profil de diagnostic cible la Camaro LFX 2012.</string>
     <string name="flexfuel_lfx2012_title">FlexFuel LFX 2012 : identification du calculateur (lecture seule)</string>
     <string name="flexfuel_lfx2012_read_fuel">Lire l’éthanol ECU et les corrections carburant (lecture seule)</string>
     <string name="flexfuel_lfx2012_reading_fuel">Lecture physique des PID SAE Mode 01…</string>
