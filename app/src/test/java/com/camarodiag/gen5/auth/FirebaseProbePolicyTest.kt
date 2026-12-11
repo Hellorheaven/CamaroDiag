@@ -26,7 +26,8 @@ class FirebaseProbePolicyTest {
         assertEquals(FirebaseProbe.entries.filter{it!=FirebaseProbe.AUTH}.toSet(),results.keys)
         assertEquals(FirebaseProbeStatus.EXPECTED_DENIAL,results.getValue(FirebaseProbe.UPDATE_GUARD).status)
         assertTrue(results.filterKeys{it!=FirebaseProbe.UPDATE_GUARD}.values.all{it.status==FirebaseProbeStatus.PASS})
-        assertTrue(calls.filter{it.first!=FirebaseProbe.GET_ACCOUNT}.all{it.second.isEmpty()})
+        assertTrue(calls.filter{it.first!=FirebaseProbe.GET_ACCOUNT && it.first!=FirebaseProbe.LIST_ACCOUNTS}.all{it.second.isEmpty()})
+        assertEquals(mapOf("verifyFirestore" to true),calls.single{it.first==FirebaseProbe.LIST_ACCOUNTS}.second)
         assertTrue(calls.filter{it.first==FirebaseProbe.GET_ACCOUNT}.all{it.second==mapOf("email" to identity.email)})
         val license=calls.indexOfFirst{it.first==FirebaseProbe.LICENSE}
         assertEquals(FirebaseProbe.GET_ACCOUNT,calls[license-1].first)
@@ -68,6 +69,16 @@ class FirebaseProbePolicyTest {
             ordinary+("license" to mapOf("source" to "none","verified" to true)),
             ordinary+("license" to mapOf("source" to "unavailable","licensed" to null,"verified" to false))
         )) assertEquals(FirebaseProbeStatus.FAIL,evaluate(account,bad).status)
+    }
+
+    @Test fun explicitFirestoreReadDoesNotPretendOrdinaryLicenseOrWriteWasTested() {
+        for (verified in listOf(true,false)) {
+            val result=FirebaseProbePolicy.evaluate(FirebaseProbe.LIST_ACCOUNTS,
+                FirebaseProbeReply(mapOf("accounts" to listOf(account),"nextPageToken" to null,
+                    "firestoreReadVerified" to verified)),identity)
+            assertEquals(if(verified) FirebaseProbeStatus.PASS else FirebaseProbeStatus.FAIL,result.status)
+            if(verified) assertTrue(result.detailEn.contains("no write; ordinary license not tested"))
+        }
     }
 
     @Test fun incompatibleServerSkipsAutomaticLicenseLookup()=runBlocking {
