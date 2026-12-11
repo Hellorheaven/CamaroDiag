@@ -1,0 +1,15 @@
+"use strict";
+const NAMES=['knowledge.enc','manifest.json','manifest.sig'];const SHA=/^[a-f0-9]{40}$/;
+// GitHub ref update is fast-forward only. A single commit contains all 3 files.
+// The only mutable ref is main; immutable objects can be safely abandoned.
+function createGitHubPackageStore({token,repository='Hellorheaven/CamaroDiag-Knowledge',fetchImpl=fetch}){
+  if(!token||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository))throw Error('invalid_repository_config');
+  const base='https://api.github.com/repos/'+repository;
+  async function api(path,method='GET',body){let r;try{r=await fetchImpl(base+path,{method,headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(30000)});}catch{throw Object.assign(Error('github_transport'),{code:'github_transport'});}if(!r.ok)throw Object.assign(Error('github_http_'+r.status),{status:r.status});return r.json();}
+  const sha=x=>{if(typeof x!=='string'||!SHA.test(x))throw Error('invalid_git_sha');return x;};
+  async function head(){return sha((await api('/git/ref/heads/main')).object.sha);}
+  async function readHead(){const h=await head();const commit=await api('/git/commits/'+h);const t=await api('/git/trees/'+sha(commit.tree.sha));if(t.truncated||t.tree.length!==3||!NAMES.every(n=>t.tree.some(x=>x.path===n&&x.type==='blob')))throw Error('unexpected_package_tree');const files={};for(const n of NAMES){const row=t.tree.find(x=>x.path===n);if(row.size>(n==='knowledge.enc'?16*1024*1024:65536))throw Error('package_too_large');const b=await api('/git/blobs/'+sha(row.sha));if(b.encoding!=='base64')throw Error('unexpected_blob_encoding');files[n]=Buffer.from(b.content,'base64');if(files[n].length!==row.size)throw Error('invalid_blob_size');}return {sha:h,files};}
+  async function publishCAS(expected,files){sha(expected);if(await head()!==expected)return null;if(Object.keys(files).sort().join(',')!==NAMES.slice().sort().join(','))throw Error('unexpected_package_files');const tree=[];for(const path of NAMES){if(!Buffer.isBuffer(files[path]))throw Error('invalid_package_file');const blob=await api('/git/blobs','POST',{encoding:'base64',content:files[path].toString('base64')});tree.push({path,mode:'100644',type:'blob',sha:sha(blob.sha)});}const t=await api('/git/trees','POST',{tree});const commit=sha((await api('/git/commits','POST',{message:'Publish knowledge package',tree:sha(t.sha),parents:[expected]})).sha);try{const r=await api('/git/refs/heads/main','PATCH',{sha:commit,force:false});if(r.object?.sha!==commit)throw Error('unexpected_ref');return commit;}catch(e){let h;try{h=await head();}catch{throw Object.assign(Error('ambiguous_publish'),{code:'ambiguous_publish'});}if(h===commit)return commit;if(h!==expected)return null;if(e.status===409||e.status===422)return null;throw Object.assign(Error('ambiguous_publish'),{code:'ambiguous_publish'});}}
+  return {readHead,publishCAS};
+}
+module.exports={createGitHubPackageStore};
