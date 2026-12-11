@@ -1251,7 +1251,8 @@ fun CalibrationWorkspaceScreen(
         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
             item(key = "lfx") {
                 Lfx2012FlexFuelCard(state, vehicle, isConnected, onReadIdentification,
-                    onExportIdentification, onReadLfx2012FuelSnapshot, onExportLfx2012FuelHistory)
+                    onExportIdentification, onReadLfx2012FuelSnapshot, onExportLfx2012FuelHistory,
+                    busy = consoleBusy || state.isUdsReading || state.doIpReading)
             }
         }
         item(key = "coverage") {
@@ -2708,7 +2709,8 @@ internal fun Lfx2012FlexFuelCard(
     onReadIdentification: () -> Unit,
     onExportIdentification: () -> Unit,
     onReadLfx2012FuelSnapshot: () -> Unit,
-    onExportLfx2012FuelHistory: () -> Unit
+    onExportLfx2012FuelHistory: () -> Unit,
+    busy: Boolean = false
 ) {
     val unavailable = stringResource(R.string.obd_not_available)
     val recognizedEcuName = state.ecuNameResponse.trim()
@@ -2756,8 +2758,8 @@ internal fun Lfx2012FlexFuelCard(
             // the physical ELM/STN or J2534 channel selected.
             OutlinedButton(
                 onClick = onReadLfx2012FuelSnapshot,
-                enabled = (isConnected || state.isJ2534BridgeConnected) &&
-                    !state.isFuelSnapshotReading
+                enabled = (isConnected || state.isJ2534BridgeConnected) && !busy &&
+                    !state.isFuelSnapshotReading && !state.isReading
             ) {
                 Text(stringResource(R.string.flexfuel_lfx2012_read_fuel))
             }
@@ -2865,10 +2867,11 @@ internal fun Lfx2012FlexFuelCard(
                         color = TextPrimary, fontSize = 12.sp
                     )
                 }
-                val physicalVinMatched = !state.ecuIdentityFromSimulation &&
-                    state.vinComparison?.matches == true &&
-                    state.ecuVinResponse.trim().uppercase() == vehicle.vin.trim().uppercase() &&
-                    vehicle.vin.isNotBlank()
+                val physicalVinMatched = fuelSnapshot.verifiedVin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT) &&
+                    fuelSnapshot.verifiedResponder != null
+                fuelSnapshot.verifiedResponder?.let { responder ->
+                    Text("CAN RX: $responder", color = TextMuted, fontSize = 11.sp)
+                }
                 if (!physicalVinMatched) {
                     Text(stringResource(R.string.flexfuel_lfx2012_vin_unverified),
                         color = WarnRed, fontSize = 11.sp)
@@ -2896,7 +2899,7 @@ internal fun Lfx2012FlexFuelCard(
                         color = TextMuted, fontSize = 11.sp)
                 }
             }
-            var labelQuery by remember { mutableStateOf("") }
+            var labelQuery by remember(vehicle.vin, vehicle.modelYear, vehicle.engine) { mutableStateOf("") }
             OutlinedTextField(
                 value = labelQuery,
                 onValueChange = { labelQuery = it },
@@ -3010,7 +3013,8 @@ internal fun Lfx2012FlexFuelCard(
             // )
             OutlinedButton(
                 onClick = onReadIdentification,
-                enabled = (isConnected || state.isJ2534BridgeConnected) && !state.isReading,
+                enabled = (isConnected || state.isJ2534BridgeConnected) && !busy && !state.isReading &&
+                    !state.isFuelSnapshotReading,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.cal_read_ecu_ids))
