@@ -36,7 +36,7 @@ async function download(head,fetchImpl,signal,guard){
  }catch(e){bytes.fill(0);await reader.cancel().catch(()=>{});throw e;}finally{reader.releaseLock();}
 }
 function createDesktopSync({cache,readHead,assertAuthorized,trustedPublicKey,signingKeyId,fetchImpl=fetch}){
- if(!cache||typeof cache.watermark!=='function'||typeof cache.install!=='function'||typeof readHead!=='function'||typeof assertAuthorized!=='function')fail('invalid_host');
+ if(!cache||typeof cache.watermark!=='function'||typeof cache.status!=='function'||typeof cache.install!=='function'||typeof readHead!=='function'||typeof assertAuthorized!=='function')fail('invalid_host');
  let busy=false;
  return Object.freeze({async sync({signal,restoreEvicted=false}={}){
   if(busy)fail('sync_busy');busy=true;
@@ -45,7 +45,7 @@ function createDesktopSync({cache,readHead,assertAuthorized,trustedPublicKey,sig
    guard();const head=verifyHead(await readHead(),{trustedPublicKey,signingKeyId});guard();
    const local=await cache.watermark();guard();
    if(local&&(local.sequence>head.sequence||local.sequence===head.sequence&&local.manifestHash!==head.manifestHash))fail('rollback_detected');
-   if(local?.sequence===head.sequence&&local.hasArtifact)return {action:'unchanged',state:local};
+   if(local?.sequence===head.sequence&&local.hasArtifact){const state=await cache.status();guard();if(!state||state.sequence!==head.sequence||state.manifestHash!==head.manifestHash||!state.hasArtifact)fail('cache_changed');return {action:'unchanged',state};}
    // Explicit eviction is a persistent pause, even if a newer head appears.
    if(local&&!local.hasArtifact&&!restoreEvicted)return {action:'evicted',state:local};
    const timeout=AbortSignal.timeout(60000),combined=signal?AbortSignal.any([signal,timeout]):timeout;
