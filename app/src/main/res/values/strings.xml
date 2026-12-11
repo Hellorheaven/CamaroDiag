@@ -45,6 +45,8 @@
     <string name="guide_safety_body">Never use a bulk read-only test as permission for ECU writes. Confirm the vehicle, adapter, operation and backup first. Unsupported and NOT TESTED results must never be presented as PASSED.</string>
     <string name="can_console_transmit_heading">Send a CAN frame or OBD request</string>
     <string name="can_console_transmit_tip">Enter a CAN identifier and hex bytes, or a supported OBD request. Transmission is available only with a compatible interface; active capture may need to be stopped first.</string>
+    <string name="can_capture_preparing">Preparing CAN monitor…</string>
+    <string name="can_capture_restoring">Stopping and restoring OBD session…</string>
     <string name="can_capture_active">CAN capture in progress</string>
     <string name="can_capture_inactive">CAN capture stopped</string>
     <string name="tab_updates">Updates</string>
