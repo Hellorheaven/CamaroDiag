@@ -53,7 +53,12 @@ Set the matching content key and key ID in the local process environment
 host; never place them in a command, script, repository or issue. No publisher
 private signing key or GitHub token is necessary. CLI does not implement a
 Firebase sign-in flow or download releases. Native desktop clients must
-persist the greatest accepted release sequence and digest themselves.
+persist the greatest accepted release sequence and digest themselves. Both
+`query` and `advise` now accept `KNOWLEDGE_MINIMUM_MANIFEST_SHA256` at the
+supplied sequence floor, reject a different signed manifest at that sequence,
+and return the verified `manifestHash` alongside `sequence`. A newer verified
+sequence is accepted; the host must advance its persisted floor atomically.
+Omitting the digest provides sequence-only protection, not same-sequence pinning.
 
 Example `request.json` (public technical inputs, no actual user identifiers):
 
