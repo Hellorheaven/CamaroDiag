@@ -1,83 +1,28 @@
-# CamaroDiag-Knowledge — distribution indépendante
+# Distribution indépendante chiffrée — CamaroDiag Knowledge
 
-Décision propriétaire du 11/12/2026 : dépôt de connaissances séparé
-`Hellorheaven/CamaroDiag-Knowledge`. Le dépôt application conserve un corpus
-initial hors ligne et le contrat de lecture, pas un deuxième corpus à maintenir
-après migration. Jusqu'à création et vérification du dépôt cible, le corpus
-`../seed/automotive-reference-v1.json` reste la référence de préparation.
+Décision propriétaire du 11/12/2026 : **dépôt public, corpus exclusivement chiffré**, exploitable via les droits CamaroDiag.
 
-## Distribution
-- Le dépôt cible contient les fiches documentaires, leurs sources, les règles de
-  contribution et les outils de validation. Les données privées restent locales.
-- Publication versionnée via GitHub Releases uniquement après revue humaine des
-  sources, de l'applicabilité et des droits. Une branche ou un commit arbitraire
-  n'est pas une publication validée.
-- Les clients téléchargent un manifeste signé et le corpus JSON associé, avec
-  cache HTTP, contrôle de taille, SHA-256, version monotone, vérification de
-  signature avec une clé publique de confiance embarquée, et import transactionnel
-  SQLite/FTS5. Une erreur laisse la dernière base valide disponible hors ligne.
-- Vérification de signature AVANT interprétation du manifeste. La clé publique
-  ne provient jamais du manifeste téléchargé. Une clé privée n'est jamais stockée
-  dans le dépôt, ni dans l'application. Rotation/révocation des clés à qualifier.
-- Synchronisation manuelle ou à intervalle configurable, sans polling continu.
-  Premier format : instantané complet léger, transfert évité par cache et version;
-  mises à jour différentielles ultérieures si le volume le justifie.
-- Pas de cloud Firebase supplémentaire, ni jeton de mainteneur côté client.
-  Les quotas GitHub et droits de redistribution doivent être respectés.
+Dépôt effectivement créé : https://github.com/Hellorheaven/-CamaroDiag-Knowledge (le nom comporte un tiret initial).
+Ne pas utiliser l'ancien nom sans tiret tant qu'aucun renommage n'est confirmé.
 
-## Initialisation du dépôt dédié
-1. Créer le dépôt dans le compte Hellorheaven, privé pour la préparation.
-   Passer en public après revue des droits et des contenus publiables.
-2. Donner à l'intégration GitHub accès à ce nouveau dépôt.
-3. Copier les fichiers du corpus et outils (voir `prepare-repository.mjs`).
-   Conserver les identifiants de fiches et de sources.
-4. Mettre en place une protection de main, revue obligatoire selon les capacités
-   du plan GitHub, contrôle de validation et revue humaine; ne pas autoriser les
-   contributions brutes à entrer directement dans une release.
-5. Configurer une clé Ed25519 de publication hors dépôt, épingler la clé publique
-   dans les clients après revue, puis publier la première release signée.
-6. Tester téléchargement et import SQLite, refus d'un paquet altéré, obsolète ou
-   mal signé, interruption de connexion, fonctionnement hors réseau et parité.
+Les anciens outils de préparation et de vérification des releases JSON en clair sont volontairement désactivés. Leur historique ne constitue pas un format publiable.
 
-## Outils disponibles (hors réseau)
+Le nouveau dépôt contient le contrat de manifeste chiffré, les règles de confidentialité et un module Node de référence avec tests synthétiques :
+- corpus UTF-8 et compression Zstandard ;
+- AES-256-GCM, clé aléatoire par publication, nonce 96 bits et tag 128 bits ;
+- signature Ed25519 du manifeste et SHA-256 du fichier chiffré ;
+- vérification de signature avec une clé de confiance externe avant analyse du manifeste ;
+- contrôle de version monotone, taille bornée, authentification avant décompression.
 
-Depuis le dépôt application, préparer un nouveau répertoire autonome :
+Aucun corpus ni clé privée/de déchiffrement ne doit être publié, même temporairement, dans Git, les PR, issues, journaux ou releases publics. Les 19 premières fiches historiques sont déjà présentes en clair dans l'historique du dépôt application public ; leur confidentialité ne peut pas être rétablie rétroactivement. Ne pas alimenter ce corpus public avec de nouvelles données confidentielles. Les futures sources de préparation doivent rester dans un espace privé contrôlé.
 
-```bash
-node knowledge/distribution/prepare-repository.mjs ../CamaroDiag-Knowledge-prepared
-```
+## Restant à réaliser
 
-Le script refuse un répertoire existant et valide le corpus avant et après copie.
-Il prépare les fichiers, un reçu SHA-256 et les règles de contribution, mais ne
-crée aucun dépôt distant et ne pousse rien.
+1. Validation groupée des outils et revue cryptographique ; tests des limites Zstandard et formats sur les trois plateformes.
+2. Préparation privée de la source, revue des droits et de l'anonymisation.
+3. Gestion hors dépôt de la clé de signature et des clés de contenu ; aucun secret dans le code ou les APK.
+4. Contrat de délivrance de clés aux comptes autorisés après contrôle de licence, avec révocation des futures délivrances, cache et période hors connexion définie. Extension Firebase à concevoir et valider avant déploiement, sans coût présumé nul.
+5. Intégration cliente Android/Windows/Linux, stockage chiffré, clés de confiance, contrôle de version persistant, import transactionnel SQLite/FTS, conservation de la dernière base valide.
+6. Première release chiffrée et signée seulement après validation de toute la chaîne.
 
-Depuis le dépôt autonome, après revue documentaire et des droits :
-
-```bash
-node distribution/prepare-release.mjs ../knowledge-release-1 1 v0.1.0 knowledge-key-1
-```
-
-Le paquet reste **non signé et non publiable**. La signature Ed25519 doit être
-produite avec la clé de publication conservée hors dépôt, sous forme Base64
-canonique de 64 octets dans `manifest.sig`. Le module `verify-release.mjs`
-exporte `verifyRelease(dir, trustedPublicKeyPem, trustedKeyId, minimumSequence)`
-et vérifie la signature avant lecture du manifeste, puis la version, la taille
-et le SHA-256 du corpus. La clé publique fournie doit être une clé de confiance
-indépendante du paquet. Le contrôle structurel complet du corpus et la validation
-factuelle restent nécessaires. Cet outil de développement Node n'est pas le
-client de synchronisation Android/Windows/Linux.
-
-## Contributions
-Export facultatif, prévisualisé et confirmé par l'utilisateur. Soumission par
-fork/PR avec son propre compte GitHub (ou transmission manuelle au mainteneur).
-Ne pas exiger de compte GitHub pour consulter les releases publiques.
-Pas de publication automatique depuis un diagnostic, ni de jeton partagé.
-Une contribution non qualifiée reste dans la PR, hors corpus publié.
-Aucune donnée ne doit déclencher une commande ECU ou modifier une calibration.
-
-## État
-Ce dossier prépare le dépôt externe et son format de distribution. Il ne prouve
-ni l'existence du dépôt cible, ni l'activation d'une release, ni la présence
-d'un client SQLite, ni d'une infrastructure de signature en production.
-Le paquet initial doit rester non publié tant que la revue et la clé de confiance
-ne sont pas établies. Ne pas supprimer le corpus de secours de l'application.
+Un client local autorisé peut potentiellement extraire le contenu qu'il déchiffre ; la protection absolue contre l'utilisateur de l'appareil n'est pas possible. Aucun service de clés, synchronisation ou première release n'est actuellement actif.
