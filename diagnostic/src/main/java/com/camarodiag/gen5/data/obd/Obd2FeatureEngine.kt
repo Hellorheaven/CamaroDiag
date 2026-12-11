@@ -1277,7 +1277,7 @@ class Obd2FeatureEngine(
     /** Strict live envelope validation, including a refusal or malformed row
      * from the same ECU. The tolerant historical PID parser is not enough. */
     fun verifiedFuelPidByte(raw: String, pid: Int, identity: PrimaryFuelIdentity): Int? {
-        if (pid != 0x52 && pid !in 0x06..0x09) return null
+        if (pid !in 0x51..0x52 && pid !in 0x06..0x09) return null
         if (identity.responder !in setOf("7E8", "18DAF110")) return null
         if (!physicalElmHeaders || !ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)) return null
         val envelope = mode01Envelope(raw, pid, null, primaryOnly = true)
