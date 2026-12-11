@@ -88,7 +88,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
     }
 
     @Synchronized
-    fun import(scope: Scope, role: Role, displayName: String, input: InputStream, guard: () -> Unit): Entry {
+    fun importBinary(scope: Scope, role: Role, displayName: String, input: InputStream, guard: () -> Unit): Entry {
         guard()
         val bytes = readBounded(input, guard)
         val inspection = CalibrationFileInspector.inspect(displayName, bytes)
