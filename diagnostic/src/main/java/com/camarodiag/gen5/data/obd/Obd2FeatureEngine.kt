@@ -1157,8 +1157,20 @@ class Obd2FeatureEngine(
         }
         if (incompleteSource != null) {
             currentCoroutineContext().ensureActive()
+            val incomplete = identityEvidence.getValue(2)
             confirmed = readVinRecord(5000L)
-            if (incompleteSource !in identityEvidence[2]?.recordsByResponder.orEmpty()) return null
+            val retried = identityEvidence.getValue(2)
+            if (!confirmed.physical || confirmed.rejected || confirmed.value == null ||
+                incompleteSource !in retried.recordsByResponder) {
+                // A failed/foreign retry must not erase the original addressed
+                // gap or promote the second source as verified evidence.
+                identityEvidence[2] = incomplete.copy(
+                    unresolvedResponders = incomplete.unresolvedResponders +
+                        retried.unresolvedResponders + retried.recordsByResponder.keys,
+                    rawAttempts = retried.rawAttempts,
+                    physicalAttributionIncomplete = true)
+                return null
+            }
         }
         if (!confirmed.physical || confirmed.rejected || confirmed.value == null) return null
         if (first.value != null && first.value != confirmed.value) {
@@ -2168,7 +2180,12 @@ class Obd2FeatureEngine(
             ObdLegacyOxygenTests.scan(protocolNumber, { command, timeout -> ask(command, timeout) })
         } else null
         // Distinct legacy TID/CID records and CAN MID/TID/UASID records.
-        val canMode06 = if (!legacy && canEvidence) readCanMonitorEvidenceWithRetry(20_000L, physicalCanResponder,
+        // Functional ELM acquisition may need a full inventory and several
+        // independently retried multi-frame records. Keep one bounded campaign
+        // but do not starve late MIDs with the former 20-second budget.
+        val monitorBudget = if (physicalElmHeaders && physicalCanResponder == null &&
+            protocolNumber != null && protocolNumber in 6..9) 60_000L else 20_000L
+        val canMode06 = if (!legacy && canEvidence) readCanMonitorEvidenceWithRetry(monitorBudget, physicalCanResponder,
             protocolNumber != null && protocolNumber in 6..9) {
             System.nanoTime() / 1_000_000L
         } else null
