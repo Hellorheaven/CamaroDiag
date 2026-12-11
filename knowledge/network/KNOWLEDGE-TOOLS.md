@@ -80,3 +80,42 @@ key retrieval, Android ECU asset browsing, provider invocation, contribution
 admission/independent evaluation, and live Firebase deployment remain separate
 work. No workflow, server resource, new branch, release or user capture is
 created by this implementation.
+
+## Optional model-assisted advice
+
+`knowledge-advice.cjs` runs a host-selected read-only operation and retains the
+local evidence, source links and original applicability status. An optional
+provider receives only a closed schema of ephemeral candidate tokens,
+standardized DTCs, status flags, counts and predefined verification categories.
+No free text, original source content, vehicle scope, ECU identity, binary
+metadata, raw capture, hash, user ID or key is sent to the model. The adapter
+validates the outbound packet a second time. No external call for comparison
+or an empty candidate set. This intentionally limits model reasoning to ranking
+and selecting verification categories; it is not a full generative diagnosis.
+
+The provider must return every candidate token exactly once and only permitted
+check categories. The host enforces documentary strength before model ordering;
+invalid output, refusal or network failure falls back to local advice. Neither
+model output nor a check category authorizes execution or publication. There is
+no autonomous tool-call loop. The UI/host must present the original evidence
+and restrictions, and keep all proposed checks subject to its own capability
+and safety policy.
+
+The first optional provider is OpenAI Responses, with a fixed HTTPS endpoint,
+strict structured output, `store:false`, a bounded response, timeout and no
+automatic retries. `store:false` is not a guarantee of zero provider retention.
+External access is disabled by default; configure a provider only after rights,
+privacy and cost review. Other providers can implement the same `select(packet)`
+contract. A live API credential is not included; automated tests use a mocked
+HTTP transport. API usage is billed separately from ChatGPT.
+
+```sh
+node knowledge-cli.cjs advise /path/to/authorized-package request.json 9
+```
+
+This works locally without a provider. To opt in to external ranking for the
+CLI process, configure `CAMARODIAG_AI_PROVIDER=openai`, a supported
+`CAMARODIAG_AI_MODEL`, and `OPENAI_API_KEY` through the trusted environment.
+Never pass secrets as command arguments, write them to a repository, or embed
+a shared service key in an application. Native GUI, authenticated server
+invocation, usage quota and actual model integration tests remain pending.

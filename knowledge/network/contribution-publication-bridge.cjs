@@ -1,0 +1,65 @@
+"use strict";
+// Trusted worker only. This module is not a callable client endpoint and does
+// not implement the private durable store, evaluator, or consent UI. The model
+// advice API cannot call it. Never persist raw proposals or user IDs in GitHub.
+const {createHash}=require('node:crypto');
+const {validateProposal,finalizeEvaluation}=require('./contribution-flow.cjs');
+const {participationAllowed}=require('./participation-policy.cjs');
+const {LEVEL,decideContribution}=require('./validation-policy.cjs');
+const {makeCandidate,buildSharedKnowledge,digestCandidate}=require('./publication-privacy.cjs');
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const fail=code=>{throw Object.assign(Error(code),{code});};
+const digest=p=>createHash('sha256').update(JSON.stringify(p)).digest('hex');
+const REVIEW_FLAGS=['trustedEvaluator','noPersonalData','reidentificationRiskCleared','catalogueDescriptionsCleared','technicalScopeCleared','rightsCleared','noExecutableInstructions'];
+function exact(x,keys){if(!x||Object.getPrototypeOf(x)!==Object.prototype||Object.keys(x).sort().join(',')!==keys.slice().sort().join(','))fail('invalid_review_mapping');}
+function minimalChange(payload,review,catalog){
+ const input=review.mapping;const candidate=makeCandidate(input,catalog);
+ if(candidate.kind!==payload.kind||JSON.stringify(candidate.dtcs)!==JSON.stringify(payload.dtcs)||!candidate.referenceIds.length)fail('invalid_review_mapping');
+ const assessment=review.publicationAssessment;
+ if(!assessment||assessment.candidateDigest!==digestCandidate(candidate))fail('invalid_review_mapping');
+ const projected={candidateDigest:assessment.candidateDigest};for(const flag of REVIEW_FLAGS){if(assessment[flag]!==true)fail('invalid_review_mapping');projected[flag]=true;}
+ // Only the catalogue memberships actually used by the generalized record are
+ // carried to the queue. No raw text, participant ID, proposal ID or digest.
+ const minimal={variantIds:[candidate.variantId],findingIds:[candidate.findingId],resolutionIds:[candidate.resolutionId],referenceIds:candidate.referenceIds};
+ const mapped={kind:candidate.kind,variantId:candidate.variantId,dtcs:candidate.dtcs,findingId:candidate.findingId,resolutionId:candidate.resolutionId,referenceIds:candidate.referenceIds};
+ buildSharedKnowledge(mapped,Object.fromEntries(Object.entries(minimal).map(([k,v])=>[k,new Set(v)])),projected);
+ return {kind:'community',input:mapped,catalog:minimal,assessment:projected};
+}
+// The independently configured evaluator must bind its result to the exact
+// private proposal digest. A failed or doubtful mapping never enters GitHub.
+// The store MUST CAS the private record and participation revision and persist
+// the accepted change + a new random unrelated queue UUID in ONE transaction.
+async function reviewAndStage({record,store,evaluator,catalog}){
+ if(record?.status!=='pending_validation'||!UUID.test(record.id)||typeof record.subject!=='string'||!Number.isSafeInteger(record.revision)||record.revision<1||!Number.isSafeInteger(record.participationRevision)||record.participationRevision<1)fail('invalid_record');
+ const payload=validateProposal(record.payload);if(digest(payload)!==record.digest)fail('payload_changed');
+ const p=await store.readParticipation(record.subject);const allowed=participationAllowed(p,record.subject)&&p.revision===record.participationRevision;
+ let assessment,change=null;
+ if(allowed){
+  try{const review=await evaluator.evaluate({payload:structuredClone(payload),payloadDigest:record.digest});
+   if(review?.payloadDigest===record.digest){assessment=review.assessment;if(decideContribution(payload,assessment,true).decision===LEVEL.ACCEPT){try{change=minimalChange(payload,review,catalog);}catch{assessment={...assessment,uncertain:true};}}}
+  }catch{assessment=undefined;}
+ }
+ return finalizeEvaluation(record,assessment,{readParticipation:subject=>store.readParticipation(subject),transitionEvaluation:transition=>{
+  if(transition.queuePublication&&!change)fail('missing_publication_mapping');
+  return store.transitionEvaluation({...transition,publicationChange:transition.queuePublication?change:null});
+ }});
+}
+// The private store owns the durable outbox. withPublicationAdmission MUST
+// serialize against withdrawal, verify current entitlement and participation,
+// retain the same random queue UUID on retry, and record the queue result.
+// A withdrawal must cancel/tombstone that UUID on the shared Git ref before
+// acknowledging revocation. A previously published receipt cannot be recalled.
+async function flushReviewed({outboxId,store,queue}){
+ if(!UUID.test(outboxId))fail('invalid_outbox');
+ return store.withPublicationAdmission(outboxId,async ticket=>{
+  exact(ticket,['queueId','change']);if(!UUID.test(ticket.queueId)||ticket.queueId===outboxId||ticket.change?.kind!=='community')fail('invalid_outbox');
+  // This ticket must originate exclusively from the above reviewed outbox,
+  // never from an HTTP body; the queue validates its publication assessment.
+  return queue.enqueueReviewed(ticket.queueId,ticket.change);
+ });
+}
+async function cancelReviewed({outboxId,store,queue}){
+ if(!UUID.test(outboxId))fail('invalid_outbox');
+ return store.withCancellationAdmission(outboxId,async queueId=>{if(!UUID.test(queueId)||queueId===outboxId)fail('invalid_outbox');return queue.cancel(queueId);});
+}
+module.exports={reviewAndStage,flushReviewed,cancelReviewed};
