@@ -240,7 +240,7 @@ class J2534BridgeTransport(
                 15_000
             )
             requireCurrent()
-            requireStandardScope(scope)
+            scope.requireCurrent(socket, connectedResponseCanId, isConnected)
             if (response.opt("identityAvailable") == false) {
                 check(response.opt("readOnly") == true &&
                     response.opt("flashQualified") == false &&
@@ -268,7 +268,7 @@ class J2534BridgeTransport(
                 physicalRead = data.opt("PhysicalRead") == true,
                 readOnly = response.opt("readOnly") == true,
                 flashQualified = response.opt("flashQualified") != false
-            ).also { requireStandardScope(scope); requireCurrent() }
+            ).also { scope.requireCurrent(socket, connectedResponseCanId, isConnected); requireCurrent() }
         }
     }
 
