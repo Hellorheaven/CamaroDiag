@@ -906,11 +906,22 @@ fun CamaroDiagApp(
                     // Entering the odometer screen performs one read-only audit
                     // when the current physical session has no result. It never
                     // launches an exploratory GM DID scan automatically.
-                    LaunchedEffect(accountUid, connectionGeneration, vehicle) {
-                        if (mileageReport == null && !isBusy && !mileageAuditBusy &&
-                            !isObdScanning && !functionalTests.running && !mileageExploreBusy &&
-                            !liveCanMonitorState.isCapturing && !liveCanMonitorState.isSendingRequest &&
-                            viewModel.canConsoleReadObd()) viewModel.runMileageAudit()
+                    val readAvailable = viewModel.canConsoleReadObd()
+                    val auditBlocked = isBusy || mileageAuditBusy || isObdScanning ||
+                        functionalTests.running || mileageExploreBusy || liveCanMonitorState.isCapturing ||
+                        liveCanMonitorState.isSendingRequest || liveCanMonitorState.isDoIpActive
+                    var autoAuditRequested by remember(accountUid, connectionGeneration, vehicle) {
+                        mutableStateOf(false)
+                    }
+                    LaunchedEffect(accountUid, vehicle) {
+                        if (mileageHistory.isEmpty() && mileageExploration == null)
+                            viewModel.restoreMileageExploration()
+                    }
+                    LaunchedEffect(accountUid, connectionGeneration, vehicle, readAvailable, auditBlocked) {
+                        if (!autoAuditRequested && mileageReport == null && readAvailable && !auditBlocked) {
+                            autoAuditRequested = true
+                            viewModel.runMileageAudit()
+                        }
                     }
                     MileageScreen(mileageReport,
                     { viewModel.runMileageAudit() }, { withExportFolder { viewModel.saveCurrentSession() } },
