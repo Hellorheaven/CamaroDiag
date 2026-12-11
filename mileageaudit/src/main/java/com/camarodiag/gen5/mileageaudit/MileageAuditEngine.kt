@@ -57,16 +57,47 @@ object MileageAuditEngine {
 
     enum class RouteAvailability { AVAILABLE, DISCONNECTED, SIMULATION, HARDWARE_UNSUPPORTED, RECONFIGURE_BRIDGE }
     enum class RouteEvidence { NOT_OBSERVED, RESPONSE_OBSERVED, VIN_MATCHED, VIN_RECHECKED, IDENTITY_CONFLICT }
+    enum class RouteAttemptOutcome { IN_PROGRESS, COMPLETE, TIMEOUT, UNAVAILABLE, IDENTITY_UNVERIFIED,
+        IDENTITY_CONFLICT, CANCELLED, TRANSPORT_ERROR, INCOMPLETE }
+    data class RouteAttemptSummary(val vin:String,val route:Route,val startedAtMs:Long,
+        val outcome:RouteAttemptOutcome,val stopReason:String?,val identityOnly:Boolean,
+        val unsupportedDids:Int)
     data class RouteInventoryEntry(val route:Route,val availability:RouteAvailability,
         val evidence:RouteEvidence,val captureStartedAtMs:Long?,val observedVin:String?,
         val positiveDids:Int,val candidateDids:Int,val remainingDids:Int,
-        val measurementStartedAtMs:Long?=null)
+        val measurementStartedAtMs:Long?=null,
+        val lastAttempt:RouteAttemptSummary?=null)
+
+    /** Status of an attempted read is not proof of a physical ECU reply.
+     * Keep a timeout or software refusal visible without replacing historical evidence. */
+    fun summarizeRouteAttempt(pass:Exploration,running:Boolean=false):RouteAttemptSummary {
+        val reason=pass.stopReason
+        val outcome=when {
+            pass.identityConflict->RouteAttemptOutcome.IDENTITY_CONFLICT
+            running && !pass.completed && reason==null->RouteAttemptOutcome.IN_PROGRESS
+            reason=="CANCELLED"->RouteAttemptOutcome.CANCELLED
+            reason in setOf("UNSUPPORTED_HARDWARE","NO_PHYSICAL_CONNECTION","ROUTE_RECONFIGURATION_REQUIRED")->RouteAttemptOutcome.UNAVAILABLE
+            reason?.contains("TIMEOUT")==true->RouteAttemptOutcome.TIMEOUT
+            reason?.contains("TRANSPORT_ERROR")==true->RouteAttemptOutcome.TRANSPORT_ERROR
+            reason?.contains("VIN_UNVERIFIED")==true->RouteAttemptOutcome.IDENTITY_UNVERIFIED
+            pass.completed && pass.vinRechecked->RouteAttemptOutcome.COMPLETE
+            pass.completed->RouteAttemptOutcome.IDENTITY_UNVERIFIED
+            else->RouteAttemptOutcome.INCOMPLETE
+        }
+        val unsupported=pass.attempts.filter {
+            it.did in pass.plan.dids && it.status==ReplyStatus.NEGATIVE_7F &&
+                it.nrc==0x31 && corroboratedAttempt(it)!=null
+        }.map { it.did }.distinct().size
+        return RouteAttemptSummary(pass.plan.vin,pass.plan.route,pass.startedAtMs,outcome,reason,
+            pass.plan.identityOnly,unsupported)
+    }
 
     /** Separate the current connector capability from historical ECU evidence.
      * A route label or a previously responding module never proves that the
      * currently attached hardware supports the corresponding bus. */
     fun routeInventory(vin:String,history:List<Exploration>,
-        availability:Map<Route,RouteAvailability>):List<RouteInventoryEntry> {
+        availability:Map<Route,RouteAvailability>,
+        recentAttempts:Map<Route,RouteAttemptSummary> = emptyMap()):List<RouteInventoryEntry> {
         val scoped=history.filter { it.plan.valid && it.plan.vin==vin }
         return Route.entries.map { route->
             // A software-only refusal is not a newer ECU observation.
@@ -77,6 +108,13 @@ object MileageAuditEngine {
                     pass.attempts.any { it.rawHex!=null || it.wireEvidence!=null })
             }
             val last=actual.maxByOrNull { it.startedAtMs }
+            val historicalAttempt=scoped.filter { it.plan.route==route }.maxByOrNull { it.startedAtMs }
+                ?.let { summarizeRouteAttempt(it) }
+            val recent=recentAttempts[route]?.takeIf { it.vin==vin && it.route==route }
+            // Prefer a live attempt at equal timestamps; historical captures
+            // never turn an active read into a terminal outcome.
+            val latestAttempt=if(recent!=null && (historicalAttempt==null ||
+                recent.startedAtMs>=historicalAttempt.startedAtMs))recent else historicalAttempt
             val measurement=actual.filterNot { it.plan.identityOnly }.maxByOrNull { it.startedAtMs }
             val evidence=when {
                 last==null->RouteEvidence.NOT_OBSERVED
@@ -94,7 +132,7 @@ object MileageAuditEngine {
                         .map { it.did }.distinct().size
                 }?:0,
                 measurement?.capture?.observations?.size?:0,measurement?.remainingDids?.size?:0,
-                measurement?.startedAtMs)
+                measurement?.startedAtMs,latestAttempt)
         }
     }
 
@@ -855,6 +893,11 @@ object MileageAuditEngine {
                     "measurement_timestamp_ms" to entry.measurementStartedAtMs,
                     "positive_dids" to entry.positiveDids,"candidate_dids" to entry.candidateDids,
                     "remaining_dids" to entry.remainingDids,
+                    "last_attempt_timestamp_ms" to entry.lastAttempt?.startedAtMs,
+                    "last_attempt_outcome" to entry.lastAttempt?.outcome?.name,
+                    "last_attempt_stop_reason" to entry.lastAttempt?.stopReason,
+                    "last_attempt_identity_only" to entry.lastAttempt?.identityOnly,
+                    "last_attempt_unsupported_dids" to entry.lastAttempt?.unsupportedDids,
                     "independent_storage_verified" to false))
             }+"]}"
     }
