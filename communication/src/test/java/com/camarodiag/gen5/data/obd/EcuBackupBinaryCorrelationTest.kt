@@ -54,6 +54,21 @@ class EcuBackupBinaryCorrelationTest {
         assertFalse(result.entireImageMatchesInspectedBytes)
     }
 
+    @Test fun wholeImageAndJournalDigestsDistinguishOtherwiseIdenticalSectorResults() {
+        val evidence = report(sector(100, byteArrayOf(1)))
+        val original = EcuBackupBinaryCorrelation.compare(byteArrayOf(1,2),100,region,evidence)
+        val changed = EcuBackupBinaryCorrelation.compare(byteArrayOf(1,3),100,region,evidence)
+        assertEquals(original.rows, changed.rows)
+        assertEquals(hash(byteArrayOf(1,2)), original.imageSha256)
+        assertEquals(hash(byteArrayOf(1,3)), changed.imageSha256)
+        assertNotEquals(original, changed)
+        val newJournal = EcuBackupBinaryCorrelation.compare(byteArrayOf(1,2),100,region,
+            evidence.copy(journalSha256 = "c".repeat(64)))
+        assertEquals(original.rows, newJournal.rows)
+        assertNotEquals(original, newJournal)
+        assertFalse(newJournal.restoreAuthorized)
+    }
+
     @Test fun fullByteMatchStillDoesNotAuthorizeRecovery() {
         val image = byteArrayOf(1,2,3,4)
         val result = EcuBackupBinaryCorrelation.compare(image,100,region,
