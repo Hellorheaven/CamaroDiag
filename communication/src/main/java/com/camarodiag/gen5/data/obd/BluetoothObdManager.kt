@@ -638,12 +638,8 @@ class BluetoothObdManager(context: Context) {
             val engine = Obd2FeatureEngine(channel, physicalElmHeaders = true)
             return try {
                 block(engine, channel)
-            } catch (formatting: ObdElmFormattingException) {
-                if (!transportSessionEpoch.isCurrent(requestedEpoch))
-                    throw ObdSupersededSessionException(formatting)
-                val transportKind = activeTransport
-                disconnectIfCurrent(requestedEpoch)
-                throw CanAdapterRestorationException(transportKind)
+            } catch (_: ObdElmFormattingException) {
+                failUnrestorableSession(requestedEpoch)
             }
         } finally {
             commandSessionMutex.unlock()
