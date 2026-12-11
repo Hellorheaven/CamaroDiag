@@ -1231,7 +1231,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun runFlexFuelArchive(
         token: FlexFuelArchiveContext,
-        action: (FlexFuelArchiveStore.Scope, () -> Unit) -> FlexFuelArchiveStore.Compared?
+        action: suspend (FlexFuelArchiveStore.Scope, () -> Unit) -> FlexFuelArchiveOutcome?
     ) {
         if (!requirePremiumLicense() || !archiveContextCurrent(token)) return
         if (flexFuelArchiveJob?.isCompleted == false && _flexFuelArchive.value.context == token) return
@@ -1246,9 +1246,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val result = withContext(Dispatchers.IO) {
                     guard()
-                    val comparison = action(token.scope, ::guard)
+                    val outcome = action(token.scope, ::guard)
                     guard()
-                    FlexFuelArchiveState(token, entries = flexFuelArchiveStore.list(token.scope), comparison = comparison)
+                    FlexFuelArchiveState(token, entries = flexFuelArchiveStore.list(token.scope),
+                        comparison = (outcome as? FlexFuelArchiveOutcome.Binary)?.comparison,
+                        recovery = outcome as? FlexFuelArchiveOutcome.Recovery)
                 }
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
             } catch (cancelled: CancellationException) {
@@ -1283,7 +1285,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     internal fun compareFlexFuelArchive(token: FlexFuelArchiveContext,
         reference: FlexFuelArchiveStore.Entry, candidate: FlexFuelArchiveStore.Entry) =
-        runFlexFuelArchive(token) { scope, guard -> flexFuelArchiveStore.compare(scope, reference, candidate, guard) }
+        runFlexFuelArchive(token) { scope, guard -> FlexFuelArchiveOutcome.Binary(flexFuelArchiveStore.compare(scope, reference, candidate, guard)) }
+
+    internal fun correlateFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry,
+        baseAddress: Long, region: com.camarodiag.gen5.data.obd.EcuBackupCoverage.Region) {
+        val state = _calibrationWorkspace.value
+        val identity = state.physicalRecoveryIdentity ?: return
+        val source = state.physicalRecoveryFolderUri ?: return
+        val report = state.physicalRecoveryResult ?: return
+        val vin = token.vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        if (!report.verified || identity.vin != vin ||
+            identity.family.uppercase(java.util.Locale.ROOT) !in setOf("E39", "E39A")) return
+        fun evidenceCurrent(): Boolean {
+            val current = _calibrationWorkspace.value
+            return archiveContextCurrent(token) && current.physicalRecoveryIdentity == identity &&
+                current.physicalRecoveryFolderUri == source && current.physicalRecoveryResult === report &&
+                !current.physicalRecoveryReading
+        }
+        runFlexFuelArchive(token) { scope, guard ->
+            guard()
+            check(evidenceCurrent())
+            val app = getApplication<Application>()
+            val fresh = PhysicalRecoveryFolder.inspect(app.contentResolver, source, app.cacheDir, identity, ::evidenceCurrent)
+            com.camarodiag.gen5.data.obd.EcuPhysicalBackupInspection.requireSameVerifiedEvidence(report, fresh)
+            fun verifyCurrent() { guard(); check(evidenceCurrent()) }
+            flexFuelArchiveStore.correlate(scope, entry, baseAddress, region, fresh, ::verifyCurrent)
+        }
+    }
 
     internal fun deleteFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry) =
         runFlexFuelArchive(token) { scope, guard -> flexFuelArchiveStore.delete(scope, entry, guard); null }
