@@ -13,6 +13,7 @@ internal data class KnowledgeCommunityRecord(
 internal object KnowledgeCommunity {
     private val idPattern=Regex("[a-z0-9][a-z0-9.-]{0,159}")
     private val dtcPattern=Regex("[PBCU][0-3][0-9A-F]{3}")
+    private val vinPattern=Regex("\\b[A-HJ-NPR-Z0-9]{17}\\b",RegexOption.IGNORE_CASE)
     private val kinds=setOf("diagnostic_observation","documentary_correction","usability_improvement",
         "repair_confirmed","technical_improvement")
     private val candidateKeys=listOf("schema","kind","variantId","dtcs","findingId","resolutionId",
@@ -23,11 +24,11 @@ internal object KnowledgeCommunity {
         return (0 until a.length()).map { a.getJSONObject(it) }
     }
     private fun JSONObject.id(key:String):String=(get(key) as? String ?: error("Invalid identifier"))
-        .also { require(idPattern.matches(it)) }
+        .also { require(idPattern.matches(it)&&!vinPattern.containsMatchIn(it)) }
     private fun JSONObject.codes(key:String,pattern:Regex,min:Int):List<String>{
         val a=getJSONArray(key);require(a.length() in min..8)
         return (0 until a.length()).map { (a.get(it) as? String ?: error("Invalid code"))
-            .also { require(pattern.matches(it)) } }.also { require(it==it.distinct().sorted()) }
+            .also { require(pattern.matches(it)&&!vinPattern.containsMatchIn(it)) } }.also { require(it==it.distinct().sorted()) }
     }
     fun parse(root:JSONObject,sources:Map<String,KnowledgeSource>,entries:List<KnowledgeEntry>):List<KnowledgeCommunityRecord>{
         val records=root.rows("community_entries",10000)
