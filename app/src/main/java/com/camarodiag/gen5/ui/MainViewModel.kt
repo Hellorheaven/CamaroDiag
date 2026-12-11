@@ -1109,12 +1109,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var traceAnalysisJob: Job? = null
     private var calibrationIdentityGeneration = 0L
     private var gmlanIdentityGeneration = 0L
-    private var fuelSnapshotGeneration = 0L
+    @Volatile private var fuelSnapshotGeneration = 0L
+    private var fuelSnapshotJob: Job? = null
     private val fuelHistory = Lfx2012FuelHistoryWindow()
 
     /** Drop observations immediately when the authenticated/transport context changes. */
     private fun invalidateFuelHistoryForConnectionChange() {
         fuelSnapshotGeneration++
+        fuelSnapshotJob?.cancel()
         fuelHistory.clear()
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
             isFuelSnapshotReading = false,
@@ -1132,6 +1134,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         calibrationIdentityGeneration++
         gmlanIdentityGeneration++
         fuelSnapshotGeneration++
+        fuelSnapshotJob?.cancel()
         fuelHistory.clear()
         val newCanContext = ++canConsoleContextGeneration
         val interruptedCapture = canMonitorJob != null || _liveCanMonitorState.value.isCapturing
@@ -1335,7 +1338,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun launchEnhancedUdsRead(journalDoIp: Boolean = false, block: suspend (() -> Boolean) -> Unit) {
         if (enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             mileageAuditJob?.isCompleted == false || fullObdScanJob?.isCompleted==false ||
-            nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false) return
+            fuelSnapshotJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false) return
         if (_liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
                 canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
                 detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
@@ -2694,8 +2697,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * The UI never promotes this reading to proof of an installed sensor.
      */
     fun readLfx2012FuelSnapshot() {
-        if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro()) return
+        if (!requirePremiumLicense()) return
         val vehicle = _vehicle.value
+        val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        if (!expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) ||
+            !VehicleVinMatcher.isCamaroCandidate(expectedVin)) {
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.msg_gm_identity_required)) }
+            return
+        }
+        if (functionalCampaignBlocked() || _calibrationWorkspace.value.isReading) {
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.can_sniffer_busy)) }
+            return
+        }
         if (vehicle.modelYear != 2012 ||
             !vehicle.engine.rpo.equals("LFX", ignoreCase = true)) return
         if (_calibrationWorkspace.value.isFuelSnapshotReading) return
@@ -2710,34 +2723,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isFuelSnapshotReading = true, fuelReadOnlySnapshot = null,
             fuelSnapshotError = ""
         )
-        viewModelScope.launch(Dispatchers.IO) {
+        fuelSnapshotJob = viewModelScope.launch {
             try {
                 if (!current()) return@launch
                 check(!obdManager.isDemoMode && !obdManager.isSimulationActive &&
                     obdManager.isStandardObdReadAvailable()) {
                     "A connected physical, read-only OBD channel is required."
                 }
-                check(hasMatchingPhysicalCamaro()) { "Physical Camaro identity required." }
-                val survey = obdManager.readPhysicalFuelSurvey()
-                if (!current()) return@launch
-                val raw = Lfx2012FuelReadOnly.PIDS.associateWith { pid ->
-                    survey.responses[pid]?.let { response ->
-                        // Some adapters return NO DATA or malformed text while
-                        // still advertising the PID. Show 'no valid response',
-                        // never 0% or a simulated measurement in that case.
-                        runCatching {
-                            CamaroUdsProtocol.parseLfxFuelPidBytes(response, pid)
-                        }.getOrNull()
-                    }
+                fun guard() { if (!current()) throw CancellationException("Fuel acquisition context changed") }
+                val survey = withContext(Dispatchers.IO) {
+                    obdManager.readPhysicalFuelSurvey(expectedVin, ::guard)
                 }
-                val captured = Lfx2012FuelReadOnly.inspect(
-                    survey, raw, System.currentTimeMillis()
-                )
+                guard()
+                val captured = Lfx2012FuelReadOnly.inspectVerified(survey, expectedVin, System.currentTimeMillis())
                 // Serialize publishing a completed physical read with vehicle/
                 // connection changes on the UI dispatcher. Otherwise the VIN
                 // could change between the IO-thread guard and history append.
                 withContext(Dispatchers.Main) {
-                    if (current() && hasMatchingPhysicalCamaro()) {
+                    if (current() && captured.verifiedVin == expectedVin) {
+                        _observedStandardVin.value = expectedVin
                         val validVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
                             .takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
                         val historySummary = if (validVin != null) {
@@ -3206,7 +3210,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_liveCanMonitorState.value.isDoIpActive ||
             canMonitorJob != null || detachedCanMonitorJob?.isCompleted == false ||
             canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
-            fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
+            fuelSnapshotJob?.isCompleted == false || fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false
         ) {
@@ -3574,7 +3578,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun diagnosticCampaignPending(): Boolean =
         fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
-            nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false
+            nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false ||
+            fuelSnapshotJob?.isCompleted == false
 
     private fun functionalCampaignBlocked(): Boolean = diagnosticCampaignPending() ||
         canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
@@ -6371,7 +6376,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runMileageAudit(): Boolean {
         if (!requirePremiumLicense()) return false
-        if (mileageAuditJob?.isCompleted == false ||
+        if (fuelSnapshotJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             fullObdScanJob?.isCompleted==false || nativeFunctionalCleanup?.isCompleted == false ||
             connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
@@ -7329,7 +7334,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             obdManager.isElmEvapCandidate && !_isBusy.value && !_isObdScanning.value &&
             functionalTestJob?.isCompleted != false && nativeFunctionalCleanup?.isCompleted != false &&
             fullObdScanJob?.isCompleted != false && mileageAuditJob?.isCompleted != false &&
-            enhancedUdsJob?.isCompleted != false &&
+            enhancedUdsJob?.isCompleted != false && fuelSnapshotJob?.isCompleted != false &&
             connectionAttemptJob?.isCompleted != false &&
             canMonitorJob?.isCompleted != false && canRequestJob?.isCompleted != false &&
             detachedCanMonitorJob?.isCompleted != false && detachedCanRequestJob?.isCompleted != false &&
@@ -8693,7 +8698,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFullObdScan() {
         if (!requirePremiumLicense()) return
-        if (_isObdScanning.value || fullObdScanJob?.isCompleted==false ||
+        if (fuelSnapshotJob?.isCompleted == false || _isObdScanning.value || fullObdScanJob?.isCompleted==false ||
             nativeFunctionalCleanup?.isCompleted==false || functionalTestJob?.isCompleted==false ||
             enhancedUdsJob?.isCompleted==false || mileageAuditJob?.isCompleted==false ||
             connectionAttemptJob?.isCompleted==false || canMonitorJob?.isCompleted==false ||
