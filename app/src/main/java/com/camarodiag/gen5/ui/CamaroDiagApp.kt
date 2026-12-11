@@ -938,7 +938,8 @@ fun CamaroDiagApp(
                     onStopAudit = viewModel::stopMileageAudit,
                     externalBusy = auditBlocked && !mileageAuditBusy && !mileageExploreBusy,
                     standardReadAvailable = readAvailable,
-                    selectedVin = vehicle.vin)
+                    selectedVin = vehicle.vin,
+                    connectionGeneration = connectionGeneration)
                 }
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
@@ -3596,7 +3597,8 @@ fun MileageScreen(
     onStopAudit:()->Unit={},
     externalBusy:Boolean=false,
     standardReadAvailable:Boolean=true,
-    selectedVin:String=""
+    selectedVin:String="",
+    connectionGeneration:Long=0L
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3608,7 +3610,7 @@ fun MileageScreen(
     var interval by remember { mutableStateOf("100") }
     var includeFaultHistory by remember { mutableStateOf(true) }
     var historyMenu by remember { mutableStateOf(false) }
-    var confirmed by remember(selectedVin, supportedVehicle) { mutableStateOf(false) }
+    var confirmed by remember(selectedVin, supportedVehicle, connectionGeneration) { mutableStateOf(false) }
     val validRouteVin = selectedVin.trim().uppercase(java.util.Locale.ROOT).matches(Regex("[A-HJ-NPR-Z0-9]{17}"))
     val list=remember(dids){runCatching { MileageAuditEngine.parseDidList(dids) }.getOrNull()}
     val validKm=km.replace(',','.').toDoubleOrNull()?.let { it.isFinite()&&it in 0.0..10_000_000.0 }==true
