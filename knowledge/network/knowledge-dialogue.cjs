@@ -44,6 +44,7 @@ function createDiagnosticDialogue({orchestrator,provider,allowExternal=false,ass
     context=next;revision=evidence.corpusRevision;turns=input.action==='start'?1:turns+1;
     return {schema:'camarodiag-dialogue-v1',turn:turns,corpusRevision:revision,
      mode:result.mode,reason:result.reason,evidence:result.selectedEvidence,
+     communityLeads:evidence.data.communityLeads??[],
      suggestedChecks:result.suggestedChecks,requiresIndependentVerification:true,
      executionAuthorized:false,publicationAuthorized:false};
    }finally{busy=false;}
