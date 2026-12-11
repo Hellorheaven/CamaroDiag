@@ -713,6 +713,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mileageExploreMessage=_mileageExploreMessage.asStateFlow()
     private val _mileageExploreHistory=MutableStateFlow<List<MileageAuditEngine.Exploration>>(emptyList())
     val mileageExploreHistory=_mileageExploreHistory.asStateFlow()
+    // Bounded to one lightweight status per route in the current session.
+    // No-reply attempts are not stored as historical physical evidence.
+    private var mileageRouteAttempts=emptyMap<MileageAuditEngine.Route,MileageAuditEngine.RouteAttemptSummary>()
     private val mileageHistoryStore=MileageHistoryStore(application)
     private var mileageHistoryRestoreJob:Job?=null
     private val _mileageCandidates=MutableStateFlow<List<MileageAuditEngine.Candidate>>(emptyList())
@@ -1309,6 +1312,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _mileageCandidates.value=emptyList()
         _mileageExploreMessage.value=""
         _mileageExploreHistory.value=emptyList()
+        mileageRouteAttempts=emptyMap()
         mileageHistoryRestoreJob?.cancel()
         mileageHistoryRestoreJob=null
         _calibrationWorkspace.update {
@@ -3093,7 +3097,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val observations=(listOfNotNull(_mileageExploration.value)+_mileageExploreHistory.value)
             .distinctBy { it.startedAtMs to it.plan.route }
         return MileageAuditEngine.routeInventory(vin,observations,
-            MileageAuditEngine.Route.entries.associateWith(::mileageRouteAvailability))
+            MileageAuditEngine.Route.entries.associateWith(::mileageRouteAvailability),mileageRouteAttempts)
     }
 
     /** Read-only UDS transport candidates; physical target responses remain authoritative. */
@@ -6029,9 +6033,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fun guard(){if(!current())throw CancellationException("Diagnostic context changed")}
             val started=System.currentTimeMillis()
             var contextRows=emptyList<MileageAuditEngine.ContextObservation>()
-            fun retain(report:MileageAuditEngine.Exploration){
-                if(current())_mileageExploration.value=report.copy(plan=plan,context=contextRows,startedAtMs=started)
+            fun retain(report:MileageAuditEngine.Exploration,running:Boolean=true){
+                if(current()){
+                    val scoped=report.copy(plan=plan,context=contextRows,startedAtMs=started)
+                    mileageRouteAttempts=mileageRouteAttempts+
+                        (route to MileageAuditEngine.summarizeRouteAttempt(scoped,running))
+                    _mileageExploration.value=scoped
+                }
             }
+            retain(MileageAuditEngine.Exploration(plan,started,emptyList(),false,null))
             val deadline=System.nanoTime()/1000000+plan.budgetMs
             fun remainingPlan():MileageAuditEngine.ExplorePlan? {
                 val left=deadline-System.nanoTime()/1000000
@@ -6044,7 +6054,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if(scoped==null)return MileageAuditEngine.Exploration(plan,started,emptyList(),false,"BUDGET_EXHAUSTED")
                 return MileageAuditEngine.explore(scoped,available,read,wait={delay(it)},requireCurrent=::guard,
                     clock={System.nanoTime()/1000000},wallClock={System.currentTimeMillis()},
-                    onUpdate=::retain,unavailableStatus=unavailable)
+                    onUpdate={retain(it)},unavailableStatus=unavailable)
             }
             try{
                 guard()
@@ -6129,14 +6139,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 guard()
-                retain(result)
+                retain(result,running=false)
                 _mileageExploreMessage.value=result.stopReason?:"COMPLETE"
             }catch(cancelled:CancellationException){
                 if(current()){
                     val prefix=_mileageExploration.value
                     val reason=if(cancelled is kotlinx.coroutines.TimeoutCancellationException)"TIMEOUT"else "CANCELLED"
                     retain(prefix?.copy(completed=false,stopReason=reason)
-                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,reason))
+                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,reason),running=false)
                     _mileageExploreMessage.value=reason
                 }
                 throw cancelled
@@ -6144,7 +6154,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if(current()){
                     val prefix=_mileageExploration.value
                     retain(prefix?.copy(completed=false,stopReason=prefix.stopReason?:"TRANSPORT_ERROR")
-                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,"TRANSPORT_ERROR"))
+                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,"TRANSPORT_ERROR"),running=false)
                     _mileageExploreMessage.value=error.javaClass.simpleName
                 }
             }finally{
