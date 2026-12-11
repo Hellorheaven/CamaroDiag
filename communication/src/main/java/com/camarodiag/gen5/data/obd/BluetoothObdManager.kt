@@ -1773,6 +1773,16 @@ class BluetoothObdManager(context: Context) {
                         onDiagnostic("< $command: " + (answer ?: result.exceptionOrNull()?.message.orEmpty()).trim().take(256), accepted)
                         if (!accepted) restored = false
                     }
+                    // ATSP OK does not prove that a clone restored its previous bus.
+                    // Independently verify the previously observed classical CAN profile
+                    // before making the ordinary OBD command channel available again.
+                    if (restored && originalProfile.protocol in 6..9) {
+                        onDiagnostic("> ATDPN (verify restored OBD profile)", true)
+                        val result = runCatching { boundCommand("ATDPN", 1_500L) }
+                        val reply = result.getOrNull()
+                        restored = reply != null && CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol, reply)
+                        onDiagnostic("< ATDPN: " + (reply ?: result.exceptionOrNull()?.message.orEmpty()).trim().take(256), restored)
+                    }
                     if (!restored) {
                         // An old operation cannot tear down a replacement adapter.
                         if (!transportSessionEpoch.isCurrent(requestedEpoch))
