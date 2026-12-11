@@ -1,20 +1,12 @@
 package com.camarodiag.gen5.knowledge
 
 import com.github.luben.zstd.Zstd
-import com.google.android.gms.tasks.Tasks
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.functions.FirebaseFunctions
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.TimeUnit
 
 /** Called on Dispatchers.IO only. No account data or diagnostic capture sent to GitHub. */
-internal class KnowledgeSyncClient(private val uid:String,private val store:RemoteKnowledgeStore) {
-    private fun account(){check(FirebaseAuth.getInstance().currentUser?.uid==uid)}
-    private fun call(name:String,data:Map<String,Any>):Map<*,*>{
-        account();val result=Tasks.await(FirebaseFunctions.getInstance("europe-west1").getHttpsCallable(name).call(data),35,TimeUnit.SECONDS)
-        account();return result.data as? Map<*,*> ?: error("Invalid response")
-    }
+internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,private val store:RemoteKnowledgeStore) {
+    private fun account()=access.assertAccount()
     private fun download(head:KnowledgeRelease,guard:()->Unit):ByteArray{
         guard()
         val c=URL(head.artifactUrl).openConnection() as HttpURLConnection
@@ -28,13 +20,11 @@ internal class KnowledgeSyncClient(private val uid:String,private val store:Remo
     }
     fun refresh(guard:()->Unit={}):RemoteKnowledgeStore.Cached{
         guard();account();val previous=store.load()
-        val head=KnowledgeReleaseVerifier.parseHead(call("getKnowledgeHead",emptyMap()))
+        val head=access.readHead()
         guard()
         if(previous!=null){KnowledgeReleaseVerifier.checkProgress(head,previous.sequence,previous.manifestHash)
             if(head.sequence==previous.sequence&&previous.corpus!=null)return previous}
-        val keyResponse=call("getKnowledgeReleaseKey",mapOf("sequence" to head.sequence,"contentKeyId" to head.keyId))
-        require((keyResponse["sequence"] as? Number)?.toLong()==head.sequence&&keyResponse["contentKeyId"]==head.keyId)
-        val key=KnowledgeReleaseVerifier.b64(keyResponse["key"] as? String?:error("Invalid key"),32)
+        val key=access.readKey(head)
         try{guard();val artifact=download(head,guard)
             val plain=try{KnowledgeReleaseVerifier.open(head,artifact,key){compressed,size->Zstd.decompress(compressed,size)}}finally{artifact.fill(0)}
             try{guard();account();return store.install(head,plain,guard)}finally{plain.fill(0)}
@@ -49,12 +39,10 @@ internal class KnowledgeSyncClient(private val uid:String,private val store:Remo
         require(corpus.revision==revision)
         val obj=corpus.assets.objectFor(bindingId)
         require(obj.size<=KnowledgeAssetDownload.MOBILE_MAX)
-        val head=KnowledgeReleaseVerifier.parseHead(call("getKnowledgeHead",emptyMap()))
+        val head=access.readHead()
         guard();KnowledgeReleaseVerifier.checkProgress(head,cached.sequence,cached.manifestHash)
         require(head.sequence==cached.sequence&&head.revision==revision&&head.keyId==obj.keyId)
-        val keyResponse=call("getKnowledgeReleaseKey",mapOf("sequence" to head.sequence,"contentKeyId" to head.keyId))
-        require((keyResponse["sequence"] as? Number)?.toLong()==head.sequence&&keyResponse["contentKeyId"]==head.keyId)
-        val key=KnowledgeReleaseVerifier.b64(keyResponse["key"] as? String?:error("Invalid key"),32)
+        val key=access.readKey(head)
         try {
             guard();val encrypted=KnowledgeAssetDownload.download(obj,guard)
             val clear=try{KnowledgeAssetCrypto.open(obj,encrypted,key,head.keyId)}finally{encrypted.fill(0)}
