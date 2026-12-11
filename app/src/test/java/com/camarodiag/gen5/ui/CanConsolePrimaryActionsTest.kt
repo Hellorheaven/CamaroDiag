@@ -189,7 +189,7 @@ class CanConsolePrimaryActionsTest {
         assertTrue(source.contains("val selectableCanProfiles = availableRawCanProfiles + transmitRawCanProfiles"))
         assertTrue(source.contains("selectableCanProfiles.sorted().forEach"))
         assertTrue(source.contains("isAvailable && selectedMonitorProfile in availableRawCanProfiles"))
-        assertTrue(source.contains("enabled = state.isCapturing || state.isDoIpActive"))
+        assertTrue(source.contains("enabled = state.isDoIpActive || (state.isCapturing && state.capturePhase != CanCapturePhase.RESTORING)"))
         val start = source.substringAfter("showConsoleHistory = true\n                                selectedObservedCanId = null")
             .substringBefore("enabled = isAvailable && selectedMonitorProfile")
         assertFalse(start.contains("scrollToItem"))
