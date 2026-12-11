@@ -40,3 +40,27 @@ production activation. Do not substitute an in-memory production store or use
 Firestore for diagnostic data. Tests use an in-memory fixture only, with the
 real encrypted queue logic and a simulated atomic Git repository; no live
 community contribution is published. Only the server-side glue is implemented.
+
+## Automatic validation and technical follow-up
+
+`catalogue-evaluator.cjs` implements a deterministic automatic evaluator for
+exact matches against an independently authenticated, current private rule
+catalogue. Each rule binds the normalized technical template and generalized
+candidate digests to an independently reviewed low-risk attestation. Before
+returning acceptance, it invokes a fresh candidate-only publication privacy
+review (including linkage and catalogue descriptions) and duplicate check.
+Unknown templates, unavailable checks and uncertain mappings never inherit
+approval from similar records. The configured rule source and both checkers
+must be qualified independently; fixture rules are not production evidence.
+The worker must never load rules or assessment flags from client inputs.
+
+`validation-policy.cjs` now separates technical review from privacy
+remediation, rights review and independent assessment. The existing
+`approval_required` status does not by itself permit participant approval.
+`contribution-review-response.cjs` accepts only an authenticated owner's
+confirm/withdraw response to an exact private record revision and digest.
+A technical confirmation queues a fresh independent evaluation, never a
+publication job. Privacy and rights cannot be waived. Withdrawal remains
+available for private review records; production store CAS and outbox
+cancellation still need implementation and qualification. No endpoint,
+production store, catalogue data or Firebase deployment is introduced.
