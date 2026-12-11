@@ -1,43 +1,8 @@
 {
-  "schema": "camarodiag-knowledge-manifest-contract-v1",
-  "status": "design_only_not_a_release",
-  "repository": "Hellorheaven/CamaroDiag-Knowledge",
-  "release_channel": "stable",
-  "required_manifest_fields": [
-    "schema",
-    "sequence",
-    "release_tag",
-    "published_at",
-    "key_id",
-    "artifacts"
-  ],
-  "artifact_fields": [
-    "name",
-    "sha256",
-    "size_bytes",
-    "schema",
-    "revision"
-  ],
-  "artifact_name": "automotive-reference-v1.json",
-  "max_artifact_bytes": 16777216,
-  "signature": {
-    "algorithm": "Ed25519",
-    "encoding": "base64",
-    "file": "manifest.sig",
-    "signed_bytes": "exact UTF-8 bytes of manifest.json",
-    "trust": "public key pinned in application; never trust key supplied by manifest"
-  },
-  "client_policy": {
-    "require_valid_signature": true,
-    "require_pinned_key": true,
-    "reject_rollback": true,
-    "require_sha256": true,
-    "require_size_match": true,
-    "require_supported_schema": true,
-    "atomic_local_import": true,
-    "keep_last_valid_on_failure": true,
-    "allow_unsigned_network_data": false,
-    "upload_private_data": false
-  },
-  "notes": "Contract only; not a signed manifest or a working client. Initial snapshot, delta updates deferred."
+  "schema": "camarodiag-knowledge-legacy-distribution-retirement-v1",
+  "status": "retired_do_not_publish",
+  "repository": "Hellorheaven/-CamaroDiag-Knowledge",
+  "active_contract": "https://github.com/Hellorheaven/-CamaroDiag-Knowledge/blob/main/format/manifest-contract.json",
+  "allow_plaintext_release": false,
+  "note": "The old plaintext asset contract is retired. Use encrypted packages only; key service and production signing are not active."
 }
