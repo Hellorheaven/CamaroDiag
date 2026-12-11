@@ -54,6 +54,15 @@ class Lfx2012IdentityComparisonTest {
         assertFalse(before.identity.flashQualified)
     }
 
+    @Test fun rejectsOtherVehicleEvenWithConsistentPhysicalIdentity() {
+        val otherVin = "1HGFA1E3XC0000001"
+        val original = identity().copy(vin = otherVin, mode09IdentityEvidence =
+            identity().mode09IdentityEvidence + (2 to record("7E8" to listOf(otherVin))))
+        for (source in Lfx2012IdentityComparison.Source.values()) {
+            assertNull(Lfx2012IdentityComparison.capture(original, otherVin, source, false, 1L))
+        }
+    }
+
     @Test fun matchingPhysicalIdentifiersAreNotProofOfActivationOrFlash() {
         val first = requireNotNull(capture())
         val second = requireNotNull(capture(time = 2L))
