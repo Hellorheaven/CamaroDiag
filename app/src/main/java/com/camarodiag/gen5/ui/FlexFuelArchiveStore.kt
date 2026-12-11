@@ -42,6 +42,14 @@ internal class FlexFuelArchiveStore(private val root: File) {
     }
 
     data class Compared(val reference: Entry, val candidate: Entry, val result: CalibrationComparison)
+    enum class Integrity { VERIFIED_BYTES, INVALID_SIZE, CHANGED_BYTES, UNREADABLE }
+    data class IntegrityRow(val entry:Entry,val status:Integrity)
+    data class Audit(val rows:List<IntegrityRow>) {
+        val verifiedCount get()=rows.count { it.status==Integrity.VERIFIED_BYTES }
+        // Equal content may have multiple operator-assigned roles; never delete automatically.
+        val duplicateGroups get()=rows.filter { it.status==Integrity.VERIFIED_BYTES }
+            .groupBy { it.entry.sha256 }.values.filter { it.size>1 }.map { group->group.map { it.entry } }
+    }
 
     companion object {
         const val MAX_FILE_BYTES = 32 * 1024 * 1024
@@ -196,6 +204,47 @@ internal class FlexFuelArchiveStore(private val root: File) {
         return entry
     }
 
+    /** Read-only audit: hash each file with a fixed-size buffer and never
+     * infer ECU authenticity from matching local bytes. Cancellation escapes
+     * the audit; no partially verified report or file mutation is returned. */
+    @Synchronized
+    fun audit(scope:Scope,guard:()->Unit):Audit {
+        guard()
+        val entries=list(scope)
+        val rows=entries.map { entry ->
+            guard()
+            val status=if(!entry.validSize) Integrity.INVALID_SIZE else {
+                val source=file(scope,entry)
+                val digest=MessageDigest.getInstance("SHA-256")
+                val buffer=ByteArray(8192)
+                try {
+                    var total=0L
+                    source.inputStream().use { input ->
+                        while(true) {
+                            guard()
+                            val n=input.read(buffer)
+                            if(n<0)break
+                            check(n>0) {"Invalid archive stream"}
+                            total+=n
+                            if(total>entry.size)break
+                            digest.update(buffer,0,n)
+                        }
+                    }
+                    guard()
+                    val hash=digest.digest().joinToString("") { "%02x".format(Locale.ROOT,it.toInt() and 0xff) }
+                    if(total==entry.size && source.isFile && source.length()==entry.size &&
+                        hash==entry.sha256) Integrity.VERIFIED_BYTES else Integrity.CHANGED_BYTES
+                } catch (_:java.io.IOException) { Integrity.UNREADABLE }
+                catch (_:SecurityException) { Integrity.UNREADABLE }
+                finally { buffer.fill(0) }
+            }
+            IntegrityRow(entry,status)
+        }
+        guard()
+        check(list(scope)==entries) {"Archive inventory changed during audit"}
+        return Audit(rows)
+    }
+
     private fun selectionFile(scope: Scope) = File(folder(scope), "working-selection.txt")
 
     /** A local work preference only. The ECU is never consulted or changed.
@@ -208,14 +257,15 @@ internal class FlexFuelArchiveStore(private val root: File) {
     }
 
     @Synchronized
-    fun selected(scope: Scope): Entry? {
+    fun selected(scope: Scope, guard:()->Unit = {}): Entry? {
+        guard()
         val id = selectedId(scope) ?: return null
         val entry = list(scope).singleOrNull { it.id == id && it.validSize } ?: return null
         // A persisted work preference is not evidence that the file is intact.
         // Leave damaged entries visible for explicit deletion, but do not
         // restore their selection after a restart or archive refresh.
         return try {
-            readVerified(scope, entry) {}.fill(0)
+            readVerified(scope, entry, guard).fill(0)
             entry
         } catch (_: java.io.IOException) {
             null
@@ -326,11 +376,13 @@ internal data class FlexFuelArchiveState(
     val workingSelection: FlexFuelArchiveStore.Entry? = null,
     val exportedPath: String? = null,
     val canCancel: Boolean = false,
-    val cancelled: Boolean = false
+    val cancelled: Boolean = false,
+    val integrityAudit: FlexFuelArchiveStore.Audit? = null
 )
 
 internal sealed interface FlexFuelArchiveOutcome {
     data class Binary(val comparison: FlexFuelArchiveStore.Compared) : FlexFuelArchiveOutcome
+    data class Integrity(val audit: FlexFuelArchiveStore.Audit) : FlexFuelArchiveOutcome
     data class Exported(val path: String) : FlexFuelArchiveOutcome
     data class Recovery(val entry: FlexFuelArchiveStore.Entry,
         val result: EcuBackupBinaryCorrelation.Result, val receiptPath: String? = null) : FlexFuelArchiveOutcome
