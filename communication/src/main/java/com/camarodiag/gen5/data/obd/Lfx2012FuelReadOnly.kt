@@ -6,6 +6,7 @@ package com.camarodiag.gen5.data.obd
  * sensor, a conversion, an enabled calibration or any programming capability.
  */
 object Lfx2012FuelReadOnly {
+    const val FUEL_TYPE = 0x51
     const val ETHANOL = 0x52
     const val STFT_BANK_1 = 0x06
     const val LTFT_BANK_1 = 0x07
@@ -24,7 +25,10 @@ object Lfx2012FuelReadOnly {
         val firstUnresolvedPid: Int? = null,
         val verifiedVin: String? = null,
         val verifiedResponder: String? = null,
-        val verifiedBytes: Map<Int, Int> = emptyMap()
+        val verifiedBytes: Map<Int, Int> = emptyMap(),
+        val fuelTypeRequested: Boolean = false,
+        val fuelTypeResponse: String? = null,
+        val verifiedFuelTypeByte: Int? = null
     ) {
         init {
             require(responses.keys == PIDS.toSet()) {
@@ -39,6 +43,10 @@ object Lfx2012FuelReadOnly {
             require(verifiedBytes.isEmpty() || verifiedVin != null)
             require(verifiedBytes.all { (pid, value) -> pid in PIDS && pid in supportedPids &&
                 !responses[pid].isNullOrBlank() && value in 0..255 })
+            require(fuelTypeRequested || (fuelTypeResponse == null && verifiedFuelTypeByte == null))
+            require(fuelTypeResponse == null || FUEL_TYPE in supportedPids)
+            require(verifiedFuelTypeByte == null || (verifiedVin != null && fuelTypeRequested &&
+                !fuelTypeResponse.isNullOrBlank() && verifiedFuelTypeByte in 0..255))
         }
     }
 
@@ -57,12 +65,29 @@ object Lfx2012FuelReadOnly {
         }
     }
 
+    /** SAE J1979-DA (2011) Table B62. Codes 0 and reserved values
+     * are not a recognized fuel type, but the wire byte remains evidence. */
+    data class FuelTypeReading(val availability: Availability, val raw: Int? = null) {
+        init {
+            require((availability == Availability.REPORTED) == (raw != null))
+            require(raw == null || raw in 0..255)
+        }
+        val mnemonic: String? get() = raw?.let { code -> FUEL_TYPE_CODES.getOrNull(code) }
+    }
+
+    private val FUEL_TYPE_CODES = listOf(
+        "NONE", "GAS", "METH", "ETH", "DSL", "LPG", "CNG", "PROP", "ELEC",
+        "BI_GAS", "BI_METH", "BI_ETH", "BI_LPG", "BI_CNG", "BI_PROP", "BI_ELEC",
+        "BI_MIX", "HYB_GAS", "HYB_ETH", "HYB_DSL", "HYB_ELEC", "HYB_MIX", "HYB_REG", "BI_DSL"
+    )
+
     data class Snapshot(
         val source: Source,
         val observedAtUtcMillis: Long,
         val readings: List<Reading>,
         val verifiedVin: String? = null,
-        val verifiedResponder: String? = null
+        val verifiedResponder: String? = null,
+        val fuelType: FuelTypeReading? = null
     ) {
         init {
             require(observedAtUtcMillis > 0L)
@@ -86,8 +111,17 @@ object Lfx2012FuelReadOnly {
             "Physical primary ECU VIN was not verified for this fuel survey."
         }
         val rawData = PIDS.associateWith { pid -> survey.verifiedBytes[pid]?.let { intArrayOf(it) } }
+        val fuelType = if (survey.fuelTypeRequested) {
+            when {
+                survey.firstUnresolvedPid != null && FUEL_TYPE >= survey.firstUnresolvedPid ->
+                    FuelTypeReading(Availability.NO_VALID_RESPONSE)
+                FUEL_TYPE !in survey.supportedPids -> FuelTypeReading(Availability.UNSUPPORTED)
+                survey.verifiedFuelTypeByte == null -> FuelTypeReading(Availability.NO_VALID_RESPONSE)
+                else -> FuelTypeReading(Availability.REPORTED, survey.verifiedFuelTypeByte)
+            }
+        } else null
         return inspect(survey, rawData, observedAtUtcMillis).copy(
-            verifiedVin = survey.verifiedVin, verifiedResponder = survey.verifiedResponder)
+            verifiedVin = survey.verifiedVin, verifiedResponder = survey.verifiedResponder, fuelType = fuelType)
     }
 
     /** Invalid raw payload is explicitly unavailable, never 0%. */
