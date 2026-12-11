@@ -29,8 +29,21 @@ class PilotageWiringTest {
         assertTrue(admission.contains("!obdManager.isSimulationActive"))
         assertTrue(admission.contains("canMonitorJob?.isCompleted != false"))
         assertTrue(admission.contains("fullObdScanJob?.isCompleted != false"))
+        assertTrue(admission.contains("!_liveCanMonitorState.value.isDoIpActive"))
         assertTrue(model.substringAfter("private fun runFunctionalObdMutation(")
             .substringBefore("fun cancelFunctionalTests()").contains("!canRunPilotageEvap()) return"))
+    }
+
+    @Test fun pilotageCanStopAnActiveTestAndDisplayNormalizedBodyIdentity() {
+        assertTrue(app.contains("onStopEvap = viewModel::cancelFunctionalTests"))
+        assertTrue(screen.contains("if (currentEvap?.running == true) {"))
+        assertTrue(screen.contains("OutlinedButton(onClick = onStopEvap"))
+        assertTrue(screen.contains("probe.plan.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT)"))
+    }
+
+    @Test fun scanErrorDoesNotOverwriteReplacementSession() {
+        val scan = model.substringAfter("fun runFullObdScan()")
+        assertTrue(scan.contains("if (current()) _obdScanMessage.value = localizedContext.getString(R.string.msg_full_scan_failed)"))
     }
 
     @Test fun unavailableBodyCommandsAreNotPromotedByIdentityProbe() {
