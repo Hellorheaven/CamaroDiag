@@ -5,6 +5,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlexFuelSnapshotWiringTest {
+    @Test fun identityBaselineActionsRequirePhysicalMatchingTarget() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        for ((start, end) in listOf(
+            "fun pinFlexFuelIdentityBaseline()" to "fun clearFlexFuelIdentityBaseline()",
+            "fun pinFlexFuelOperatingSystemBaseline()" to "fun clearFlexFuelOperatingSystemBaseline()"
+        )) {
+            assertTrue(model.contains(start))
+            assertTrue(model.contains(end))
+            val action = model.substringAfter(start).substringBefore(end)
+            assertTrue(action.contains("requirePremiumLicense()"))
+            assertTrue(action.contains("state.ecuIdentityFromSimulation"))
+            assertTrue(action.contains("obdManager.isSimulationActive"))
+            assertTrue(action.contains("obdManager.isDemoMode"))
+            assertTrue(action.contains("Lfx2012FuelReadOnly.isTargetProfile("))
+            assertTrue(action.contains("selected.vin.trim().uppercase(java.util.Locale.ROOT)"))
+            assertTrue(action.indexOf("isTargetProfile(") < action.indexOf("_calibrationWorkspace.update"))
+        }
+    }
+
     @Test fun cancellationRetainsOnlyThePreviousScopedObservationAndNotAFailedNewRead() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val acquisition = model.substringAfter("fun readLfx2012FuelSnapshot()")
