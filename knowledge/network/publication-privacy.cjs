@@ -17,7 +17,7 @@ function makeCandidate(input,catalog){
     Object.keys(input).sort().join(",")!=="dtcs,findingId,kind,referenceIds,resolutionId,variantId")reject();
   if(!KINDS.has(input.kind)||!catalog)reject();
   if(!Array.isArray(input.dtcs)||input.dtcs.length>8||input.dtcs.some(x=>typeof x!=="string"||!DTC.test(x)))reject();
-  if(!Array.isArray(input.referenceIds)||input.referenceIds.length>8)reject();
+  if(!Array.isArray(input.referenceIds)||!input.referenceIds.length||input.referenceIds.length>8)reject();
   return {
     schema:"camarodiag-shared-technical-v1",
     kind:input.kind,
