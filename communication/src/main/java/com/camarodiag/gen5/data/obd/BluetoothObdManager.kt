@@ -1600,6 +1600,12 @@ class BluetoothObdManager(context: Context) {
                         "ELM rejected physical diagnostic configuration."
                     }
                 }
+                requireCurrent()
+                val selected = sendAtCommandInternal("ATDPN", 1500L, expectedEpoch = epoch)
+                check(CanMonitorProtocolPolicy.verifiedElmProtocol(protocol, selected)) {
+                    "Physical diagnostic protocol does not match the selected profile."
+                }
+                requireCurrent()
                 var mutationAttempted = false
                 recipe(protocol, ::requireCurrent) { payload ->
                     val request = ElmJ1979EvapTest.hex(payload)
@@ -1628,10 +1634,14 @@ class BluetoothObdManager(context: Context) {
                             if (reply == null || !CanConsoleAdapterRestorationPolicy.accepted(reply))
                                 restored = false
                         }
-                        if (!restored) {
-                            disconnectIfCurrent(epoch)
-                            throw CanAdapterRestorationException(activeTransport)
+                        if (restored) {
+                            val observed = runCatching {
+                                sendAtCommandInternal("ATDPN", 1500L, expectedEpoch = epoch)
+                            }.getOrNull()
+                            restored = observed != null &&
+                                CanMonitorProtocolPolicy.verifiedElmProtocol(original.protocol, observed)
                         }
+                        if (!restored) failUnrestorableSession(epoch)
                     }
                 }
             }
