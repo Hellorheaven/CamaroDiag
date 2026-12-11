@@ -52,7 +52,11 @@ class CanConsolePrimaryActionsTest {
 
     @Test fun liveCaptureOpensAndFollowsTheActualAdapterJournal() {
         assertTrue(source.contains("captureListState.scrollToItem(2)"))
-        assertTrue(source.contains("consoleScrollState.scrollTo(consoleScrollState.maxValue)"))
+        assertTrue(source.contains("consoleJournalState.scrollToItem(count-1)"))
+        assertTrue(source.contains("items(visibleConsoleHistory,key={it.id})"))
+        assertTrue(source.contains("kotlinx.coroutines.delay(250L)"))
+        assertTrue(source.contains("Checkbox(checked=followConsole"))
+        assertFalse(source.contains("visibleConsoleHistory.forEach"))
         assertTrue(source.contains("state.isCapturing && state.rawText.isNotBlank()"))
         assertTrue(source.contains("state.rawText.takeLast(1200)"))
         assertTrue(source.contains("profile(it.isExtended, state.bitrate) in transmitRawCanProfiles"))
