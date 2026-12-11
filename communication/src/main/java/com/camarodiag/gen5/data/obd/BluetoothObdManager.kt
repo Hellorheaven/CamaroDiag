@@ -146,7 +146,7 @@ class BluetoothObdManager(context: Context) {
                 else if (isElmUdsReadCandidate && profile in setOf(33, 34, 35, 36)) {
                     val elm = DiagnosticRouteSelector.elmCanProtocol(profile in setOf(34, 36),
                         if (profile in setOf(35, 36)) 250_000 else 500_000)
-                    elm in adapter.acceptedElmProtocols
+                    elm in standardElmProfile.addressedReadProfiles(adapter.acceptedElmProtocols)
                 } else false
             }
         }
