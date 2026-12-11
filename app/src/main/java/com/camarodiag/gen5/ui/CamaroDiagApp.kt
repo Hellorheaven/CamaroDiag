@@ -1776,7 +1776,10 @@ fun VehicleControlsScreen(
                     Text(stringResource(R.string.control_bcm_probe), fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.control_bcm_probe_notice), fontSize = 12.sp, color = TextMuted)
                     if (vehicle.modelYear != 2012) Text(stringResource(R.string.mileage_route_2012_only), fontSize = 12.sp)
-                    else bodyRoute?.let { Text(mileageRouteAvailabilityLabel(it.availability), fontSize = 12.sp) }
+                    else bodyRoute?.let {
+                        Text(mileageRouteAvailabilityLabel(it.availability), fontSize = 12.sp)
+                        MileageRouteAttemptDetails(it.lastAttempt)
+                    }
                     if (!validVin) Text(if (french) "VIN complet requis dans la configuration du véhicule." else "Full VIN required in vehicle setup.",
                         color = CamaroAmber, fontSize = 12.sp)
                     if (busy) Text(stringResource(R.string.can_sniffer_busy), color = TextMuted, fontSize = 12.sp)
@@ -3572,6 +3575,35 @@ private fun mileageRouteEvidenceLabel(value:MileageAuditEngine.RouteEvidence):St
 })
 
 @Composable
+private fun mileageRouteAttemptLabel(value:MileageAuditEngine.RouteAttemptOutcome):String = stringResource(when(value){
+    MileageAuditEngine.RouteAttemptOutcome.IN_PROGRESS->R.string.mileage_attempt_running
+    MileageAuditEngine.RouteAttemptOutcome.COMPLETE->R.string.mileage_attempt_complete
+    MileageAuditEngine.RouteAttemptOutcome.TIMEOUT->R.string.mileage_attempt_timeout
+    MileageAuditEngine.RouteAttemptOutcome.UNAVAILABLE->R.string.mileage_attempt_unavailable
+    MileageAuditEngine.RouteAttemptOutcome.IDENTITY_UNVERIFIED->R.string.mileage_attempt_identity_unverified
+    MileageAuditEngine.RouteAttemptOutcome.IDENTITY_CONFLICT->R.string.mileage_route_conflict
+    MileageAuditEngine.RouteAttemptOutcome.CANCELLED->R.string.mileage_attempt_cancelled
+    MileageAuditEngine.RouteAttemptOutcome.TRANSPORT_ERROR->R.string.mileage_attempt_transport_error
+    MileageAuditEngine.RouteAttemptOutcome.INCOMPLETE->R.string.mileage_attempt_incomplete
+})
+
+@Composable
+private fun MileageRouteAttemptDetails(attempt:MileageAuditEngine.RouteAttemptSummary?) {
+    if(attempt==null) {
+        Text(stringResource(R.string.mileage_attempt_not_tested),fontSize=11.sp,color=TextMuted)
+        return
+    }
+    val stamp=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,
+        java.text.DateFormat.SHORT).format(java.util.Date(attempt.startedAtMs))
+    Text(stringResource(R.string.mileage_attempt_status,stamp,mileageRouteAttemptLabel(attempt.outcome)),
+        fontSize=11.sp,color=if(attempt.outcome==MileageAuditEngine.RouteAttemptOutcome.IDENTITY_CONFLICT)WarnRed else TextMuted)
+    if(attempt.identityOnly) Text(stringResource(R.string.mileage_route_probe_only),fontSize=10.sp,color=TextMuted)
+    if(attempt.unsupportedDids>0) Text(stringResource(R.string.mileage_attempt_unsupported_dids,
+        attempt.unsupportedDids),fontSize=10.sp,color=TextMuted)
+    attempt.stopReason?.let { Text(it,fontSize=10.sp,color=TextMuted,fontFamily=FontFamily.Monospace) }
+}
+
+@Composable
 private fun mileageComparisonLabel(value:MileageAuditEngine.ComparisonOutcome):String = stringResource(when(value){
     MileageAuditEngine.ComparisonOutcome.NO_BASELINE->R.string.mileage_comparison_no_baseline
     MileageAuditEngine.ComparisonOutcome.WIDTH_CHANGED->R.string.mileage_comparison_width_changed
@@ -3736,6 +3768,7 @@ fun MileageScreen(
                                         color=if(entry.evidence==MileageAuditEngine.RouteEvidence.IDENTITY_CONFLICT)WarnRed else TextMuted)
                                     val stampFormat=java.text.DateFormat.getDateTimeInstance(
                                         java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
+                                    MileageRouteAttemptDetails(entry.lastAttempt)
                                     entry.captureStartedAtMs?.let { time ->
                                         Text(stringResource(R.string.mileage_route_evidence_time,
                                             stampFormat.format(java.util.Date(time))),fontSize=10.sp,color=TextMuted)
