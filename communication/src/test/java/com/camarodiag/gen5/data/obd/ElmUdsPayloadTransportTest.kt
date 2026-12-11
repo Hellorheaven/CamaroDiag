@@ -23,11 +23,26 @@ class ElmUdsPayloadTransportTest {
             commands += command
             if (command == "03221234")
                 "7E9 04 62 12 34 FF\r7E8 10 0A 62 12 34 01 02 03\r7E8 21 04 05 06 07"
-            else "OK"
+            else if (command == "ATDPN") "8" else "OK"
         }
         assertArrayEquals(byteArrayOf(0x62,0x12,0x34,1,2,3,4,5,6,7),
             transport.exchange(byteArrayOf(0x22,0x12,0x34), 3000))
         assertTrue(commands.containsAll(listOf("ATSP8", "ATSH 7E0", "ATCRA 7E8", "ATFCSH 7E0", "ATCFC1")))
+    }
+
+    @Test fun wrongOrUnconfirmedNetworkPreventsAnyAddressedRead() = runBlocking {
+        for (reply in listOf("8", "?", "OK", "6\r8", "NO DATA")) {
+            val commands = mutableListOf<String>()
+            val transport = ElmUdsPayloadTransport(0x241, 0x641, 33) { command, _ ->
+                commands += command
+                if (command == "ATDPN") reply else "OK"
+            }
+            assertTrue(runCatching {
+                transport.exchange(byteArrayOf(0x22, 0xF1.toByte(), 0x90.toByte()), 3000)
+            }.isFailure)
+            assertTrue(commands.contains("ATDPN"))
+            assertFalse(commands.any { !it.startsWith("AT") })
+        }
     }
 
     @Test fun supportsSplitAndCompact29BitHeaders() {
@@ -58,7 +73,7 @@ class ElmUdsPayloadTransportTest {
         )) {
             var requests=0
             val transport=ElmUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
-                if(command=="03221234"){requests++;wire}else "OK"
+                if(command=="03221234"){requests++;wire}else if(command=="ATDPN")"6" else "OK"
             }
             val q=byteArrayOf(0x22,0x12,0x34)
             assertArrayEquals(expected,transport.observeRead(q,1000))
@@ -68,7 +83,7 @@ class ElmUdsPayloadTransportTest {
             assertEquals(2,requests)
         }
         val invalid=ElmUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
-            if(command=="03221234")"7E8 04 62 12" else "OK"
+            if(command=="03221234")"7E8 04 62 12" else if(command=="ATDPN")"6" else "OK"
         }
         val failure=runCatching { invalid.observeRead(byteArrayOf(0x22,0x12,0x34),1000) }.exceptionOrNull()
         assertTrue(failure is com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException)
