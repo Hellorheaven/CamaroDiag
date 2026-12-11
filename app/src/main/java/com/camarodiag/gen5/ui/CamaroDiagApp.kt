@@ -998,9 +998,9 @@ fun CamaroDiagApp(
                     onStopNativeScan = if(functionalTests.running && isObdScanning &&
                         functionalTests.context?.transport=="NATIVE_USB_CU1") viewModel::cancelFunctionalTests else null,
                     onStopStandardScan = if (viewModel.canStopFullObdScan()) viewModel::stopFullObdScan else null,
-                    knowledgeAssistant = privateKnowledge?.corpus?.let { corpus ->
-                        { report -> com.camarodiag.gen5.knowledge.KnowledgeScanAssistant(corpus, report, vehicle, LocalConfiguration.current.locales[0].language == "fr") }
-                    }
+                    knowledgeAssistant = if (privateKnowledge?.corpus != null) {
+                        { report -> com.camarodiag.gen5.knowledge.KnowledgeScanAssistant(privateKnowledge.corpus, report, vehicle, LocalConfiguration.current.locales[0].language == "fr") }
+                    } else null
                 )
                 DiagTab.FLEXFUEL -> key(accountUid, connectionGeneration, vehicle) {
                     val fuelBusy = isBusy || isObdScanning || functionalTests.running || mileageAuditBusy ||
