@@ -79,6 +79,58 @@ class Lfx2012FuelReadOnlyTest {
         }
     }
 
+    @Test fun verifiedSurveyPublishesOnlyValidatedBytesAndKeepsPrimaryIdentity() {
+        val vin = "1G1FA1RXXR0123456"
+        val survey = Lfx2012FuelReadOnly.Survey(
+            Lfx2012FuelReadOnly.Source.ELM, pids.toSet(), responses(),
+            verifiedVin = vin, verifiedResponder = "7E8",
+            verifiedBytes = mapOf(0x52 to 0, 0x06 to 128)
+        )
+        val snapshot = Lfx2012FuelReadOnly.inspectVerified(survey, vin, 1L)
+        assertEquals(vin, snapshot.verifiedVin)
+        assertEquals("7E8", snapshot.verifiedResponder)
+        assertEquals(0.0, snapshot.ethanolPercent!!, 0.0)
+        assertEquals(0.0, snapshot.reading(0x06).percent!!, 0.0)
+        assertEquals(Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE, snapshot.reading(0x07).availability)
+        assertFalse(snapshot.flexFuelCalibratedOrSensorVerified)
+        assertThrows(IllegalArgumentException::class.java) {
+            Lfx2012FuelReadOnly.inspectVerified(survey, "2G1FA1RXXR0123456", 1L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Lfx2012FuelReadOnly.inspectVerified(survey.copy(verifiedVin = null, verifiedResponder = null,
+                verifiedBytes = emptyMap()), vin, 1L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            survey.copy(verifiedBytes = mapOf(0x52 to 256))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            survey.copy(verifiedResponder = "7EB")
+        }
+    }
+
+    @Test fun fuelHistoryCannotMixVerifiedVinOrResponderAndRestartsOnNewSource() {
+        val vin = "1G1FA1RXXR0123456"
+        val survey = Lfx2012FuelReadOnly.Survey(
+            Lfx2012FuelReadOnly.Source.ELM, pids.toSet(), responses(),
+            verifiedVin = vin, verifiedResponder = "7E8", verifiedBytes = mapOf(0x52 to 128)
+        )
+        val first = Lfx2012FuelReadOnly.inspectVerified(survey, vin, 100L)
+        val second = Lfx2012FuelReadOnly.inspectVerified(survey.copy(verifiedResponder = "18DAF110"), vin, 200L)
+        val identity = Lfx2012FuelSessionHistory.SessionIdentity(vin, "session", first.source, "7E8")
+        val window = Lfx2012FuelHistoryWindow()
+        assertEquals(1, window.append(identity, first).count)
+        assertThrows(IllegalArgumentException::class.java) { window.append(identity, second) }
+        assertThrows(IllegalArgumentException::class.java) {
+            window.append(identity.copy(vin = "2G1FA1RXXR0123456"), first)
+        }
+        assertEquals(1, window.append(identity.copy(responder = "18DAF110"), second).count)
+        assertEquals("18DAF110", window.copySamples().single().identity.responder)
+        val csv = java.io.StringWriter()
+        Lfx2012FuelHistoryCsv.export(window.copySamples(), csv)
+        assertTrue(csv.toString().startsWith("vin,session_id,source,utc_millis,verified_responder,"))
+        assertTrue(csv.toString().contains(",18DAF110,52,REPORTED,"))
+    }
+
     @Test fun explicitZeroEthanolIsDifferentFromUnsupportedEthanol() {
         val p = setOf(0x52)
         val survey = Lfx2012FuelReadOnly.Survey(
