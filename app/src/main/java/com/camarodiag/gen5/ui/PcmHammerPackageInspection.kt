@@ -1,5 +1,6 @@
 package com.camarodiag.gen5.ui
 
+import com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -70,7 +71,8 @@ internal object PcmHammerPackageInspection {
      * an external binary, not a physical backup or a validated memory map.
      */
     fun extractLfxMain(bytes: ByteArray, expectedVin: String, guard: () -> Unit = {}): ExtractedMain {
-        require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) && expectedVin[9] == 'C')
+        require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
+            Lfx2012FuelReadOnly.isTargetProfile(2012, "LFX", expectedVin))
         val report = inspect(bytes, guard)
         require(report.declaredVin == expectedVin) { "PHZ VIN is missing or differs from selected vehicle" }
         val candidates = report.images.filter {
@@ -83,6 +85,7 @@ internal object PcmHammerPackageInspection {
         val path = "${image.controllerId}/${image.file}"
         val extracted = ByteArray(expectedSize)
         var found = false
+        try {
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {
                 guard()
@@ -119,6 +122,7 @@ internal object PcmHammerPackageInspection {
             "PHZ main image integrity changed"
         }
         return ExtractedMain(image, extracted)
+        } catch (e: Throwable) { extracted.fill(0); throw e }
     }
 
     fun inspect(bytes: ByteArray, guard: () -> Unit = {}): Report {
