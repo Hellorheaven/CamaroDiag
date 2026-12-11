@@ -906,20 +906,20 @@ class BluetoothObdManager(context: Context) {
             guard()
             check(isJ2534StandardObdAvailable())
             val bridge = checkNotNull(j2534BridgeTransport)
-            val before = bridge.readStandardObdVin()
+            val before = bridge.readStandardObdVin(::guard)
             guard()
             val supported = bridge.discoverStandardObdPids(::guard)
             guard()
             suspend fun read(pid: Int): String? {
                 guard()
-                val value = if (pid in supported) bridge.readStandardObdPid(pid) else null
+                val value = if (pid in supported) bridge.readOdometerPidEvidence(pid, ::guard) else null
                 guard()
                 return value
             }
             val a6 = read(0xA6)
             val d3 = read(0xD3)
             guard()
-            val after = bridge.readStandardObdVin()
+            val after = bridge.readStandardObdVin(::guard)
             guard()
             val responseId = checkNotNull(j2534BridgeResponseCanId)
             val width = if (checkNotNull(j2534BridgeProtocolNumber) in setOf(34, 36)) 8 else 3

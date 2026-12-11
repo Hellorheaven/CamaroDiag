@@ -318,6 +318,19 @@ class J2534BridgeTransport(
         return reply.toHex()
     }
 
+    /** Read one advertised odometer PID on the pinned physical channel.
+     * A terminal NRC is evidence, not a transport failure or a numeric value. */
+    suspend fun readOdometerPidEvidence(pid: Int, requireCurrent: () -> Unit): String {
+        require(pid == 0xA6 || pid == 0xD3)
+        requireCurrent()
+        val scope = standardScope()
+        val current = { requireCurrent(); requireStandardScope(scope) }
+        val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800, current)
+        current()
+        J2534StandardObd.validateOdometerPidEvidence(pid, reply)
+        return reply.toHex()
+    }
+
     suspend fun readStandardObdPid(pid: Int): String {
         require(pid in 1..255)
         val scope=standardScope()
