@@ -110,19 +110,23 @@ internal object KnowledgeIndex {
         val candidates=corpus.entries.mapNotNull { entry ->
             val keyText = entry.keywords.joinToString(" ") + " " + entry.topic
             val text = keyText + " " + entry.summary.fr + " " + entry.summary.en
-            val entryCodes = dtcPattern.findAll(text).map { it.value.uppercase(Locale.ROOT) }.toSet()
+            val entryCodes = dtcPattern.findAll(keyText).map { it.value.uppercase(Locale.ROOT) }.toSet() +
+                entry.requiredDtcs.map { it.uppercase(Locale.ROOT) }
             if (codes.isNotEmpty() && !entryCodes.containsAll(codes)) return@mapNotNull null
+            val primaryCodes=dtcPattern.findAll(entry.topic).map { it.value.uppercase(Locale.ROOT) }.toSet()
+            val principalCodes=primaryCodes + entry.requiredDtcs.map { it.uppercase(Locale.ROOT) }
+            val relatedOnly=codes.isNotEmpty() && principalCodes.isNotEmpty() && codes.none { it in principalCodes }
             val score = tokens.intersect(words(keyText)).size * 4 + tokens.intersect(words(text)).size
             if (score == 0) return@mapNotNull null
             val requiredCodes = entry.requiredDtcs.map { it.uppercase(Locale.ROOT) }.toSet()
             val fullCondition = entry.minimumMatchingDtcs <= 1 || codes.intersect(requiredCodes).size >= entry.minimumMatchingDtcs
             val scope = applicability(entry,context)
-            val applies = if (scope == KnowledgeApplicability.MATCH && !fullCondition) KnowledgeApplicability.UNKNOWN else scope
+            val applies = if (scope == KnowledgeApplicability.MATCH && (!fullCondition || relatedOnly)) KnowledgeApplicability.UNKNOWN else scope
             if (applies == KnowledgeApplicability.MATCH || (applies == KnowledgeApplicability.UNKNOWN && includeUnknown)) return@mapNotNull KnowledgeHit(entry,applies,score)
             // Only generic powertrain DTCs or exact same explicitly named engine +
             // a meaningful symptom match. Never transfer manufacturer-specific codes,
             // safety critical procedures, firmware IDs, pinouts or flash operations.
-            if (!includeAnalogy || entry.safetyCritical || !fullCondition || codes.any { !it.matches(Regex("P0[0-9A-F]{3}")) }) return@mapNotNull null
+            if (!includeAnalogy || entry.safetyCritical || !fullCondition || relatedOnly || codes.any { !it.matches(Regex("P0[0-9A-F]{3}")) }) return@mapNotNull null
             if (!entry.topic.startsWith("dtc:",ignoreCase=true) && entry.requiredDtcs.isEmpty()) return@mapNotNull null
             val sameEngine=entry.variants.any { v -> v["engine"]?.let { normalized(it) !in setOf("all","all engines","all documented") && engine(it,context.engine)==KnowledgeApplicability.MATCH } == true && v["make"]?.let { compare(it,context.make)==KnowledgeApplicability.MATCH } == true }
             val sameModule=entry.variants.any { v -> v["module"]?.let { compare(it,context.module)==KnowledgeApplicability.MATCH }==true }
