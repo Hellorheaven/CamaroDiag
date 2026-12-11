@@ -477,6 +477,17 @@
     <string name="mileage_history_unverified">Identity incomplete or unverified</string>
     <string name="mileage_history_selected">Past capture selected. No ECU was queried.</string>
     <string name="mileage_audit_running">Reading odometer…</string>
+    <string name="mileage_attempt_not_tested">No read attempted for this route</string>
+    <string name="mileage_attempt_running">Read in progress</string>
+    <string name="mileage_attempt_complete">Read completed, VIN rechecked; mileage not certified</string>
+    <string name="mileage_attempt_timeout">Response missing or too late</string>
+    <string name="mileage_attempt_unavailable">Read unavailable on this connection</string>
+    <string name="mileage_attempt_identity_unverified">ECU identity could not be verified</string>
+    <string name="mileage_attempt_cancelled">Read cancelled</string>
+    <string name="mileage_attempt_transport_error">Diagnostic transport error</string>
+    <string name="mileage_attempt_incomplete">Incomplete read</string>
+    <string name="mileage_attempt_status">Last attempt (%1$s): %2$s</string>
+    <string name="mileage_attempt_unsupported_dids">DIDs explicitly rejected (NRC 31): %1$d</string>
     <string name="mileage_route_inventory_title">ECU route inventory</string>
     <string name="mileage_route_inventory_hint">Reference addresses only. Adapter capability and past ECU evidence are shown separately; select a route before reading.</string>
     <string name="mileage_route_available">Current adapter: read route available (ECU not yet proven)</string>
