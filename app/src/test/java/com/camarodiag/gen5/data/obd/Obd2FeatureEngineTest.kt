@@ -672,6 +672,33 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun failedOptionalIdentityRecoveryRetainsOnlyCurrentCompleteResponderEvidence() = runBlocking {
+        val partial = "7E8100B490602112233\n7EB0749060101020304"
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E806410080000000\n7EB06410080000000"
+                "0900" -> "7E806490004000000\n7EB06490004000000"
+                "0906" -> when (++reads) {
+                    1 -> "NO DATA"
+                    2 -> partial
+                    else -> throw IllegalStateException("synthetic transport failure")
+                }
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                else -> "NO DATA"
+            }
+        }, physicalElmHeaders = true)
+        engine.readEcuIdentification()
+        assertEquals(3, reads)
+        val evidence = engine.mode09IdentityEvidenceSnapshot().getValue(6)
+        assertEquals(mapOf("7EB" to listOf("01020304")), evidence.recordsByResponder)
+        assertEquals(setOf("7E8"), evidence.unresolvedResponders)
+        assertEquals(listOf("NO DATA", partial), evidence.rawAttempts)
+        assertEquals(partial, evidence.physicalResponse)
+        assertTrue(evidence.physicalAttributionIncomplete)
+    }
+
+    @Test
     fun successfulHeaderlessIdentityDoesNotBecomeAResponderGuess() = runBlocking {
         var reads = 0
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
