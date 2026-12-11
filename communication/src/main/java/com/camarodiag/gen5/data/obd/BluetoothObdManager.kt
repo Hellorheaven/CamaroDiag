@@ -2150,7 +2150,10 @@ class BluetoothObdManager(context: Context) {
             // Check the operator's account, vehicle and connection consent
             // at the physical command boundary, not only at queue admission.
             // Read-only commands use the default no-op callback.
-            beforeTransmit()
+            // RFCOMM performs the actual boundary check in its bounded write
+            // worker, after any residual stream drain. Do not mark monitor TX
+            // as attempted twice or before a byte can reach that socket.
+            if(sessionTransport != "BLUETOOTH") beforeTransmit()
             ensureSameSession()
             try {
             if (sessionTransport == "USB") {
@@ -2270,31 +2273,30 @@ class BluetoothObdManager(context: Context) {
                     out.flush()
                 }, close = { ownedSocket.close() })
                 val buffer = StringBuilder()
-                val callbackBuffer = StringBuilder()
                 val budget = ElmCommandReadBudget(timeoutMs)
+                val bytes=ByteArray(256)
                 var promptReceived = false
                 while (budget.remainingMs() > 0 && !stopReading()) {
                     ensureSameSession()
-                    if (inp.available() > 0) {
-                        val received = inp.read()
+                    val queued=inp.available()
+                    if(queued>0) {
+                        // Read at most the bytes already reported ready. This
+                        // avoids one available()/read() call per CAN character.
+                        val n=inp.read(bytes,0,minOf(queued,bytes.size))
                         ensureSameSession()
-                        if (received < 0) throw java.io.EOFException("Bluetooth OBD adapter disconnected")
-                        val char = received.toChar()
-                        if (char == '>') {
-                            promptReceived = true; onPrompt()
-                            // The common flush below delivers the final fragment exactly once.
-                            break
+                        if(n<0)throw java.io.EOFException("Bluetooth OBD adapter disconnected")
+                        if(n==0){delay(minOf(10L,budget.remainingMs()));continue}
+                        val chunk=String(bytes,0,n,Charsets.US_ASCII)
+                        val payloadChunk=chunk.substringBefore('>')
+                        if(!interruptingMonitor && (buffer.length<1024 || onChunk==null)) {
+                            buffer.append(if(onChunk==null)payloadChunk else payloadChunk.take(1024-buffer.length))
                         }
-                        if (!interruptingMonitor && (buffer.length < 1024 || onChunk == null)) buffer.append(char)
-                        callbackBuffer.append(char)
-                        if (char == '\r' || char == '\n' || callbackBuffer.length >= 128 ||
-                            (char == '?' && ElmResponseCompletion.isUnterminatedMonitorCommand(command, onChunk != null))) {
-                            onChunk?.invoke(callbackBuffer.toString())
-                            callbackBuffer.clear()
-                        }
-                    } else delay(minOf(15L, budget.remainingMs()))
+                        // Preserve the actual chunk, including incomplete lines.
+                        // The caller's bounded framer handles arbitrary splits.
+                        if(payloadChunk.isNotEmpty())onChunk?.invoke(payloadChunk)
+                        if(chunk.contains('>')){promptReceived=true;onPrompt();break}
+                    } else delay(minOf(15L,budget.remainingMs()))
                 }
-                if (callbackBuffer.isNotEmpty()) onChunk?.invoke(callbackBuffer.toString())
                 ensureSameSession()
                 ElmResponseCompletion.requirePrompt(
                     command,
