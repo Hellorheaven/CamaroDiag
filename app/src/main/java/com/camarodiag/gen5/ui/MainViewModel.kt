@@ -5970,8 +5970,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun runMileageExploration(route:MileageAuditEngine.Route,didText:String,
         displayedKm:String,notes:String,intervalText:String,confirmed:Boolean,
         includeFaultHistory:Boolean,identityOnly:Boolean) {
-        if(!requirePremiumLicense()||!confirmed||_mileageExploreBusy.value||
-            mileageAuditJob?.isCompleted==false)return
+        if(!requirePremiumLicense()||!confirmed)return
+        if (_mileageExploreBusy.value || mileageAuditJob?.isCompleted == false ||
+            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
+            fullObdScanJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false ||
+            connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
+            canRequestJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
+            detachedCanRequestJob?.isCompleted == false || _liveCanMonitorState.value.isDoIpActive) {
+            _mileageExploreMessage.value=localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         val selected=_vehicle.value
         val plan=runCatching {
             MileageAuditEngine.ExplorePlan(selected.vin.trim().uppercase(),route,
@@ -6315,7 +6323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             physical.a6, physical.d3, physical.verifiedVin, km,
                             if (km != null) setOfNotNull(physical.responder) else emptySet(),
                             physical.supportedPids, inventoryComplete = true)
-                    } else obdManager.withObdCommandSession { engine ->
+                    } else obdManager.withScopedObdCommandSession(::guard) { engine ->
                         engine.readStandardOdometerObservation(::guard)
                     }
                     guard()
@@ -8544,7 +8552,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!requirePremiumLicense()) return
         if (_isObdScanning.value || fullObdScanJob?.isCompleted==false ||
             nativeFunctionalCleanup?.isCompleted==false || functionalTestJob?.isCompleted==false ||
-            enhancedUdsJob?.isCompleted==false || mileageAuditJob?.isCompleted==false) return
+            enhancedUdsJob?.isCompleted==false || mileageAuditJob?.isCompleted==false ||
+            connectionAttemptJob?.isCompleted==false || canMonitorJob?.isCompleted==false ||
+            canRequestJob?.isCompleted==false || detachedCanMonitorJob?.isCompleted==false ||
+            detachedCanRequestJob?.isCompleted==false || _liveCanMonitorState.value.isDoIpActive) {
+            _obdScanMessage.value=localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         val generation=++fullObdScanGeneration
         val startedGeneration = accountSessionGeneration
         val connection = connectionAttemptGeneration
