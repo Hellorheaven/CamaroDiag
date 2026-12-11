@@ -2,8 +2,8 @@
 
 Décision propriétaire du 11/12/2026 : **dépôt public, corpus exclusivement chiffré**, exploitable via les droits CamaroDiag.
 
-Dépôt effectivement créé : https://github.com/Hellorheaven/-CamaroDiag-Knowledge (le nom comporte un tiret initial).
-Ne pas utiliser l'ancien nom sans tiret tant qu'aucun renommage n'est confirmé.
+Dépôt effectivement créé : https://github.com/Hellorheaven/CamaroDiag-Knowledge.
+Renommage sans tiret initial confirmé le 11/12/2026. Utiliser uniquement le nom canonique ci-dessus.
 
 Les anciens outils de préparation et de vérification des releases JSON en clair sont volontairement désactivés. Leur historique ne constitue pas un format publiable.
 
