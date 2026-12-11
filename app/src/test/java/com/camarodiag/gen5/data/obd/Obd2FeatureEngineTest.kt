@@ -2497,6 +2497,47 @@ class Obd2FeatureEngineTest {
         }
     }
 
+    @Test fun physicalVinConfirmationRetriesOnlyAnIncompleteSingleSource() = runBlocking {
+        val expected = "1G1FA1RXXR0123456"
+        val anonymous = "490201" + expected.map { "%02X".format(it.code) }.joinToString("")
+        val partial = physicalVinFrames(expected, "7E8").take(2).joinToString("\n")
+        for (responder in listOf("7E8", "7E9")) {
+            var reads = 0
+            val complete = physicalVinFrames(expected, responder).joinToString("\n")
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command != "0902") "OK" else when (++reads) {
+                    1 -> anonymous
+                    2 -> partial
+                    else -> complete
+                }
+            }, physicalElmHeaders = true)
+            assertEquals(expected.takeIf { responder == "7E8" }, engine.readVinForVerification())
+            assertEquals(3, reads)
+            assertEquals(listOf(anonymous, partial, complete),
+                engine.mode09IdentityEvidenceSnapshot().getValue(2).rawAttempts)
+        }
+    }
+
+    @Test fun mileageRetriesAnIncompleteVinWithoutBorrowingAnotherSource() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        val complete = mileageVinFrames("7E8", vin)
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0902" -> if (++reads == 1) complete.substringBeforeLast("\r") else complete
+                "0100", "0120", "0140", "0160", "0180" ->
+                    "7E8 06 41 ${command.takeLast(2)} 00 00 00 01"
+                "01A0" -> "7E8 06 41 A0 04 00 00 00"
+                "01A6" -> "7E8 06 41 A6 00 12 D6 87"
+                else -> error("Unexpected command $command")
+            }
+        }, physicalElmHeaders = true)
+        val observation = engine.readStandardOdometerObservation()
+        assertEquals(3, reads)
+        assertEquals(vin, observation.verifiedVin)
+        assertEquals(123456.7, requireNotNull(observation.a6Km), 0.01)
+    }
+
     @Test
     fun mode09CompleteButConflictingHeaderlessVinsDoNotTriggerARetry() = runBlocking {
         val first = "1G1FA1RXXR0123456"
