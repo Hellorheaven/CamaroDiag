@@ -3205,7 +3205,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (_liveCanMonitorState.value.isDoIpActive ||
             canMonitorJob != null || detachedCanMonitorJob?.isCompleted == false ||
-            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false
+            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
+            fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
+            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
+            nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false
         ) {
             appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
             return
@@ -3504,7 +3507,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = _liveCanMonitorState.value
         // Keep an in-flight TX paired with its eventual RX/SYSTEM result.
         // The UI disables Clear while sending; this guard protects other callers too.
-        if (current.isDoIpActive || current.isSendingRequest || current.isCapturing) return
+        if (current.isDoIpActive || current.isSendingRequest || current.isCapturing ||
+            canMonitorJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
+            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
         activeCanCaptureFile?.delete()
         activeCanCaptureFile = null
         resetConsoleEventJournal()
@@ -3871,8 +3876,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (!obdManager.isStandardObdReadAvailable() ||
             currentState.isCapturing ||
-            canMonitorJob?.isActive == true ||
-            detachedCanMonitorJob?.isActive == true
+            canMonitorJob?.isCompleted == false ||
+            detachedCanMonitorJob?.isCompleted == false
         ) {
             val message = localizedContext.getString(R.string.can_sniffer_unavailable)
             appendCanConsoleSystemEvent(message, succeeded = false)
