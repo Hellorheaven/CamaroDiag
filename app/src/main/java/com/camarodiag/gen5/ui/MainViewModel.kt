@@ -377,6 +377,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         obdManager.disconnect()
         clearVehicleEvidence()
         _calibrationWorkspace.value = CalibrationWorkspaceState()
+        flexFuelArchiveJob?.cancel()
+        _flexFuelArchive.value = FlexFuelArchiveState()
         _savedVehicles.value = loadSavedVehicleProfiles()
         _selectedSavedVehicleId.value = selectedVehiclePreference()
         _legacyVehicleImportAvailable.value = canImportLegacyVehicles()
@@ -421,7 +423,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     mileageHistoryStore.deleteOwner(deletedUid)
                 } finally {
-                    com.camarodiag.gen5.knowledge.PrivateKnowledgeStore(getApplication<Application>(), deletedUid).delete()
+                    try {
+                        flexFuelArchiveStore.deleteOwner(deletedUid)
+                    } finally {
+                        com.camarodiag.gen5.knowledge.PrivateKnowledgeStore(getApplication<Application>(), deletedUid).delete()
+                    }
                 }
             }
         }
@@ -1194,6 +1200,86 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             udsMessage = ""
         )
     }
+
+    private val flexFuelArchiveStore = FlexFuelArchiveStore(File(application.noBackupFilesDir, "flexfuel-archive-v1"))
+    private val _flexFuelArchive = MutableStateFlow(FlexFuelArchiveState())
+    internal val flexFuelArchive = _flexFuelArchive.asStateFlow()
+    private var flexFuelArchiveJob: Job? = null
+
+    internal fun flexFuelArchiveContext(): FlexFuelArchiveContext? {
+        val owner = authenticatedAccountUid ?: return null
+        val vehicle = _vehicle.value
+        val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        if (vehicle.modelYear != 2012 || vehicle.engine.rpo != "LFX" ||
+            !vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) ||
+            vin[9] != 'C' || !VehicleVinMatcher.isCamaroCandidate(vin)) return null
+        val key = listOf(vin, vehicle.modelYear.toString(), vehicle.engine.rpo,
+            vehicle.transmission.name, vehicle.market.code).joinToString("|")
+        return FlexFuelArchiveContext(FlexFuelArchiveStore.Scope(owner, key), accountSessionGeneration, vehicle)
+    }
+
+    private fun archiveContextCurrent(token: FlexFuelArchiveContext): Boolean =
+        flexFuelArchiveContext() == token &&
+            canResumeExport(token.accountGeneration, token.scope.owner) && hasPremiumLicense()
+
+    private fun runFlexFuelArchive(
+        token: FlexFuelArchiveContext,
+        action: (FlexFuelArchiveStore.Scope, () -> Unit) -> FlexFuelArchiveStore.Compared?
+    ) {
+        if (!requirePremiumLicense() || !archiveContextCurrent(token)) return
+        if (flexFuelArchiveJob?.isCompleted == false && _flexFuelArchive.value.context == token) return
+        flexFuelArchiveJob?.cancel()
+        val previous = _flexFuelArchive.value.takeIf { it.context == token }
+        _flexFuelArchive.value = FlexFuelArchiveState(token, busy = true, entries = previous?.entries.orEmpty())
+        fun guard() {
+            if (!archiveContextCurrent(token)) throw CancellationException("Archive context changed")
+        }
+        lateinit var job: Job
+        job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    guard()
+                    val comparison = action(token.scope, ::guard)
+                    guard()
+                    FlexFuelArchiveState(token, entries = flexFuelArchiveStore.list(token.scope), comparison = comparison)
+                }
+                if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (flexFuelArchiveJob === job && archiveContextCurrent(token))
+                    _flexFuelArchive.value = FlexFuelArchiveState(token, entries = previous?.entries.orEmpty(), failed = true)
+            } finally {
+                if (flexFuelArchiveJob === job && archiveContextCurrent(token))
+                    _flexFuelArchive.update { it.copy(busy = false) }
+            }
+        }
+        flexFuelArchiveJob = job
+        job.start()
+    }
+
+    internal fun refreshFlexFuelArchive(token: FlexFuelArchiveContext) =
+        runFlexFuelArchive(token) { _, _ -> null }
+
+    internal fun importFlexFuelArchive(token: FlexFuelArchiveContext, role: FlexFuelArchiveStore.Role, uri: Uri) {
+        if (uri.scheme != "content") return
+        runFlexFuelArchive(token) { scope, guard ->
+            val resolver = getApplication<Application>().contentResolver
+            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                ?: error("No binary filename")
+            resolver.openInputStream(uri)?.use { flexFuelArchiveStore.import(scope, role, name, it, guard) }
+                ?: error("Cannot open local binary")
+            null
+        }
+    }
+
+    internal fun compareFlexFuelArchive(token: FlexFuelArchiveContext,
+        reference: FlexFuelArchiveStore.Entry, candidate: FlexFuelArchiveStore.Entry) =
+        runFlexFuelArchive(token) { scope, guard -> flexFuelArchiveStore.compare(scope, reference, candidate, guard) }
+
+    internal fun deleteFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry) =
+        runFlexFuelArchive(token) { scope, guard -> flexFuelArchiveStore.delete(scope, entry, guard); null }
 
     private val _calibrationWorkspace = MutableStateFlow(CalibrationWorkspaceState())
     val calibrationWorkspace: StateFlow<CalibrationWorkspaceState> = _calibrationWorkspace.asStateFlow()
