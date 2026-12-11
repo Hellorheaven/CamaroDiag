@@ -1465,6 +1465,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     /** Complete raw recording on private storage; rawText is only a bounded UI preview. */
     @Volatile private var activeCanCaptureFile: File? = null
+    private val consoleEventIds = java.util.concurrent.atomic.AtomicLong()
+    private fun nextCanConsoleEventId():Long = consoleEventIds.incrementAndGet()
     private val consoleEventJournal = CanConsoleEventJournalStore(application.cacheDir)
     @Volatile private var consoleEventJournalFailed = false
 
@@ -1879,7 +1881,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val destination = if (trace.direction == "TX") target.ecu else target.tester
             val content = "DoIP " + (if (target.tls) "TLS" else "TCP") +
                 " ${target.address.hostAddress} %04X>%04X ".format(source, destination) + trace.payloadHex
-            val event = CanConsoleHistoryEntry(System.nanoTime(), trace.direction,
+            val event = CanConsoleHistoryEntry(nextCanConsoleEventId(), trace.direction,
                 trace.observedAtUtcMillis, content)
             recordConsoleEvents(listOf(event))
             _liveCanMonitorState.update { it.copy(consoleHistory = (it.consoleHistory + event).takeLast(300)) }
@@ -1891,7 +1893,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         synchronized(consoleEventJournal) {
             check(current() && _liveCanMonitorState.value.isDoIpActive)
             val content = "DoIP " + trace.transport + " " + trace.host + " PDU " + trace.payloadHex
-            val event = CanConsoleHistoryEntry(System.nanoTime(), trace.direction,
+            val event = CanConsoleHistoryEntry(nextCanConsoleEventId(), trace.direction,
                 trace.observedAtUtcMillis, content)
             recordConsoleEvents(listOf(event))
             _liveCanMonitorState.update { it.copy(consoleHistory = (it.consoleHistory + event).takeLast(300)) }
@@ -3506,7 +3508,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun appendCanConsoleSystemEvent(message: String, succeeded: Boolean = true) {
         val event = CanConsoleHistoryEntry(
-            id = System.nanoTime(),
+            id = nextCanConsoleEventId(),
             direction = "SYSTEM",
             timestampMillis = System.currentTimeMillis(),
             content = message,
@@ -3530,7 +3532,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ): List<CanConsoleHistoryEntry> =
         CanConsoleRecordParser.parse(output, dlcVerified = dlcVerified).map { record ->
             CanConsoleHistoryEntry(
-                id = System.nanoTime(),
+                id = nextCanConsoleEventId(),
                 direction = record.direction,
                 timestampMillis = System.currentTimeMillis(),
                 content = record.content,
@@ -3622,7 +3624,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         activeCanCaptureFile = null
         val previousState = _liveCanMonitorState.value
         val startEvent = CanConsoleHistoryEntry(
-            id = System.nanoTime(),
+            id = nextCanConsoleEventId(),
             direction = "SYSTEM",
             timestampMillis = System.currentTimeMillis(),
             content = if (previousState.bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
@@ -3651,6 +3653,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         lateinit var monitorJob: Job
         monitorJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val framer = CanConsoleStreamFramer()
+            val preview = CanConsolePreviewAccumulator()
+            fun publishPreview(batch:CanConsolePreviewAccumulator.Batch) {
+                _liveCanMonitorState.update { live ->
+                    if (canMonitorJob !== monitorJob || !live.isCapturing ||
+                        live.consoleContextGeneration != captureGeneration) live
+                    else live.copy(
+                        rawText = (live.rawText + batch.rawText).takeLast(131_072),
+                        consoleHistory = (live.consoleHistory + batch.events).takeLast(300),
+                        receivedFrameCount = live.receivedFrameCount + batch.received,
+                        observedCanIds = (live.observedCanIds.asSequence()+batch.observedIds.asSequence())
+                            .distinct().take(4_096).toSet()
+                    )
+                }
+            }
+            val previewPublisher=launch {
+                while(isActive) {
+                    delay(100L)
+                    preview.drain(::publishPreview)
+                }
+            }
+            fun finishPreview() {
+                previewPublisher.cancel()
+                preview.close(::publishPreview)
+            }
             val unparsedDlc = java.util.concurrent.atomic.AtomicBoolean(false)
             val monitorAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
             val monitorFailed = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -3666,7 +3692,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val frames = parseCanConsoleReceiveEvents(batch.completeLines, dlcVerified = !unparsedDlc.get())
                 if (batch.discardedLines == 0) return frames
                 return frames + CanConsoleHistoryEntry(
-                    id = System.nanoTime(),
+                    id = nextCanConsoleEventId(),
                     direction = "SYSTEM",
                     timestampMillis = System.currentTimeMillis(),
                     content = localizedContext.getString(
@@ -3696,10 +3722,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val captured = archiveStream.use { writer ->
                     obdManager.captureCanMonitor(durationMs, can29Bit, previousState.bitrate,
                         onDiagnostic = { message, accepted ->
+                            preview.drain(::publishPreview)
                             if (canMonitorJob === monitorJob)
                                 appendCanConsoleSystemEvent(message, succeeded = accepted)
                         },
                         onUnparsedMonitor = {
+                            preview.drain(::publishPreview)
                             unparsedDlc.set(true)
                             if (canMonitorJob === monitorJob)
                                 appendCanConsoleSystemEvent(
@@ -3719,22 +3747,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         // The raw archive always receives the original unmodified chunk.
                         val receiveEvents = framedEvents(framer.append(chunk))
                         recordConsoleEvents(receiveEvents)
-                        val received = receiveEvents.count { it.direction == "RX" }
-                        _liveCanMonitorState.update { live ->
-                            // A detached or restarted monitor must never republish stale RX
-                            // over the new vehicle / adapter console state.
-                            if (canMonitorJob !== monitorJob || !live.isCapturing ||
-                                live.consoleContextGeneration != captureGeneration) live
-                            else live.copy(
-                                rawText = (live.rawText + chunk).takeLast(131_072),
-                                consoleHistory = (live.consoleHistory + receiveEvents).takeLast(300),
-                                receivedFrameCount = live.receivedFrameCount + received,
-                                observedCanIds = retainObservedCanIds(live.observedCanIds, receiveEvents)
-                            )
-                        }
+                        preview.append(chunk,receiveEvents)
                     }
                     }
                 }
+                finishPreview()
                 // Publication of a complete CAN capture requires successful
                 // final flush and close, not merely a returned transport string.
                 check(archiveStream.isComplete) {
@@ -3758,7 +3775,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     )
                     val completeEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = localizedContext.getString(R.string.can_sniffer_capture_complete)
@@ -3775,6 +3792,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } catch (cancelled: CancellationException) {
+                finishPreview()
                 if (canMonitorJob === monitorJob) {
                     val current = _liveCanMonitorState.value
                     // Raw chunks were archived before parsing. Drain only the
@@ -3787,7 +3805,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             !monitorFailed.get() && !obdManager.passiveCanMonitorExplicitlyRefused
                     )
                     val stoppedEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = localizedContext.getString(
@@ -3818,6 +3836,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 throw cancelled
             } catch (error: Exception) {
+                finishPreview()
                 if (canMonitorJob === monitorJob) {
                     val current = _liveCanMonitorState.value
                     // Raw chunks were archived before parsing. Drain only the
@@ -3827,7 +3846,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val failureMessage = localizedContext.getString(R.string.can_sniffer_capture_failed) +
                         (error.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(256) } ?: "")
                     val failureEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = failureMessage,
@@ -3852,6 +3871,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     reportConnectionLoss(error)
                 }
             } finally {
+                finishPreview()
                 if (canMonitorJob === monitorJob) canMonitorJob = null
             }
         }
@@ -3945,7 +3965,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val current = _liveCanMonitorState.value
                 val failureMessage = localizedContext.getString(R.string.can_sniffer_capture_failed)
                 val event = CanConsoleHistoryEntry(
-                    id = System.nanoTime(),
+                    id = nextCanConsoleEventId(),
                     direction = "SYSTEM",
                     timestampMillis = System.currentTimeMillis(),
                     content = failureMessage,
@@ -4073,7 +4093,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val confirmedAdapterGeneration = connectionAttemptGeneration
         val confirmedVehicle = _vehicle.value
         val txEvent = CanConsoleHistoryEntry(
-            id = System.nanoTime(),
+            id = nextCanConsoleEventId(),
             direction = "TX",
             timestampMillis = System.currentTimeMillis(),
             content = input.trim(),
@@ -4098,7 +4118,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ) return
                 val records = batch.records.map { received ->
                     CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = received.direction,
                         timestampMillis = batch.receivedAtMillis,
                         content = received.content,
@@ -4107,7 +4127,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val discarded = if (batch.discardedOversizedLines > 0) {
                     listOf(CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = batch.receivedAtMillis,
                         content = localizedContext.getString(
@@ -4162,7 +4182,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // text; never reconstruct ECU RX from that fallback string.
                     val receivedEvents = streamedRecords.map { timed ->
                         CanConsoleHistoryEntry(
-                            id = System.nanoTime(),
+                            id = nextCanConsoleEventId(),
                             direction = timed.record.direction,
                             timestampMillis = timed.timestampMillis,
                             content = timed.record.content,
@@ -4171,7 +4191,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val displayedReceivedEvents = receivedEvents.ifEmpty {
                         listOf(CanConsoleHistoryEntry(
-                            id = System.nanoTime(),
+                            id = nextCanConsoleEventId(),
                             direction = "SYSTEM",
                             timestampMillis = System.currentTimeMillis(),
                             content = localizedContext.getString(
@@ -4207,7 +4227,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val receivedEvents = (cancelled as? CanConsolePhysicalExchangeCancelled)
                         ?.receivedRecords.orEmpty().map { timed ->
                             CanConsoleHistoryEntry(
-                                id = System.nanoTime(),
+                                id = nextCanConsoleEventId(),
                                 direction = timed.record.direction,
                                 timestampMillis = timed.timestampMillis,
                                 content = timed.record.content,
@@ -4232,7 +4252,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val receivedEvents = (error as? CanConsolePhysicalExchangeException)
                         ?.receivedRecords.orEmpty().map { timed ->
                             CanConsoleHistoryEntry(
-                                id = System.nanoTime(),
+                                id = nextCanConsoleEventId(),
                                 direction = timed.record.direction,
                                 timestampMillis = timed.timestampMillis,
                                 content = timed.record.content,
@@ -4246,7 +4266,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         else R.string.can_sniffer_request_failed
                     ) + (error.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(256) } ?: "")
                     val errorEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = errorMessage,
@@ -4314,7 +4334,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // us install its identity before it can complete, preventing duplicate sends and
         // stale results from a request cancelled during vehicle/adapter changes.
         val txEvent = CanConsoleHistoryEntry(
-            id = System.nanoTime(),
+            id = nextCanConsoleEventId(),
             direction = "TX",
             timestampMillis = System.currentTimeMillis(),
             content = request.elmCommand,
@@ -4338,7 +4358,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // although the requested diagnostic read was refused.
                     val isEcuTraffic = kind != SafeObdRequestPolicy.ReadResponseKind.UNMATCHED_OR_ADAPTER
                     val responseEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = if (isEcuTraffic) "RX" else "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = if (isEcuTraffic) {
@@ -4373,7 +4393,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (canRequestJob === requestJob) {
                     val current = _liveCanMonitorState.value
                     val errorEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = localizedContext.getString(R.string.can_sniffer_request_failed) +
