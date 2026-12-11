@@ -3149,7 +3149,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setCanConsoleMonitorProfile(can29Bit: Boolean, bitrate: Int) {
         if (bitrate !in setOf(250_000, 500_000, DiagnosticRouteSelector.SW_CAN_BITRATE) ||
-            DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) !in availableMonitorCanProfiles()) return
+            DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) !in
+                (availableMonitorCanProfiles() + availableRawCanProfiles())) return
         val state = _liveCanMonitorState.value
         if (state.isDoIpActive || state.isCapturing || state.isSendingRequest ||
             (state.bitrate == bitrate && state.monitorCan29Bit == can29Bit) ||
