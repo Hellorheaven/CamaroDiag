@@ -6394,10 +6394,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val responderText = observation.a6Responders.sorted().joinToString(", ")
                     // Keep the reason for an empty row distinct from a
                     // supported PID with a missing response or incomplete inventory.
-                    fun pidDetail(pid: Int, raw: String?): String = raw ?: when {
-                        observation.notAdvertised(pid) -> "not advertised by ECU"
-                        pid in observation.supportedPids -> "advertised PID without response"
-                        else -> "PID inventory incomplete"
+                    fun pidDetail(pid: Int, raw: String?): String {
+                        val attempts = observation.rawPidAttempts[pid].orEmpty()
+                        if (attempts.size > 1) return attempts.mapIndexed { index, reply ->
+                            "${index + 1}: $reply"
+                        }.joinToString("\n")
+                        return raw ?: when {
+                            observation.notAdvertised(pid) -> "not advertised by ECU"
+                            pid in observation.supportedPids -> "advertised PID without response"
+                            else -> "PID inventory incomplete"
+                        }
                     }
                     readings += MileageSourceReading(
                         "OBD_A6", "OBD odometer (PID A6)", "Odomètre OBD (PID A6)",
