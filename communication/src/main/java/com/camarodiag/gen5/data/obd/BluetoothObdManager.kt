@@ -2605,14 +2605,20 @@ class BluetoothObdManager(context: Context) {
         }
     }
 
-    suspend fun readCalibrationIdentification(): ObdEcuIdentification {
-        if (!isJ2534BridgeConnected()) return withObdCommandSession { it.readEcuIdentification() }
+    suspend fun readCalibrationIdentification(requireCurrent: () -> Unit = {}): ObdEcuIdentification {
+        requireCurrent()
+        if (!isJ2534BridgeConnected()) return withScopedObdCommandSession(requireCurrent) { it.readEcuIdentification() }
         val epoch = transportSessionEpoch.capture()
         return commandSessionMutex.withLock {
             transportSessionEpoch.requireQueuedCurrent(epoch)
+            requireCurrent()
             val bridge = checkNotNull(j2534BridgeTransport)
-            val identity = bridge.readCalibrationIdentification()
+            val identity = bridge.readCalibrationIdentification {
+                transportSessionEpoch.requireQueuedCurrent(epoch)
+                requireCurrent()
+            }
             transportSessionEpoch.requireQueuedCurrent(epoch)
+            requireCurrent()
             identity
         }
     }
