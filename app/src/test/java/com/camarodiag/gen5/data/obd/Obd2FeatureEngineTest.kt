@@ -3020,6 +3020,54 @@ class Obd2FeatureEngineTest {
         assertTrue(commands.containsAll(listOf("ATH0", "ATS0")))
     }
 
+    @Test fun standaloneIdentityKeepsInitialCalibrationWhenPhysicalConfirmationThrows() = runBlocking {
+        val anonymous = "49040141424344454647483132333435363738"
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E806410080000000"
+                "0900" -> "7E806490010000000"
+                "0904" -> if (++reads == 1) anonymous else throw IllegalStateException("test failure")
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                else -> "NO DATA"
+            }
+        }, physicalElmHeaders = true)
+        val identity = engine.readEcuIdentification()
+        val field = engine.mode09IdentityEvidenceSnapshot().getValue(4)
+        assertEquals(2, reads)
+        assertEquals(listOf(anonymous), field.rawAttempts)
+        assertEquals(listOf("ABCDEFGH12345678"), identity.calibrationIds)
+        assertEquals(setOf("7E8"), field.unresolvedResponders)
+        assertTrue(field.physicalAttributionIncomplete)
+    }
+
+    @Test fun mode09AdvertisedContinuationRetriesSilenceButNotRefusalOrForeignSource() = runBlocking {
+        for (first in listOf("NO DATA", "7E8 03 7F 09 22")) {
+            for (source in listOf("7E8", "7EB")) {
+                var reads = 0
+                val page = "${source}06492000000000"
+                val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                    when (command) {
+                        "0100" -> "7E806410080000000"
+                        "0101" -> "7E80641010027E524"
+                        "0900" -> "7E806490000000001"
+                        "0920" -> if (++reads == 1) first else page
+                        "ATDPN" -> "6"
+                        "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                        else -> "NO DATA"
+                    }
+                }, physicalElmHeaders = true)
+                val report = engine.fullReadOnlyScan()
+                val observed = report.vehicleInfoReads.single { it.infoType == 0x20 }
+                val retried = first == "NO DATA"
+                assertEquals(if (retried) 2 else 1, reads)
+                assertEquals(if (retried) listOf(first, page) else listOf(first), observed.rawAttempts)
+                assertEquals(retried && source == "7E8", report.vehicleInfoSupportComplete)
+                if (retried && source == "7EB") assertEquals(setOf("7EB"), observed.unexpectedResponders)
+            }
+        }
+    }
+
     @Test fun standaloneIdentityRecoversTruncatedAddressedCalibrationWithoutSplicing() = runBlocking {
         val calId = "ABCDEFGH12345678"
         val payload = listOf(0x49, 0x04, 0x01) + calId.map(Char::code)
