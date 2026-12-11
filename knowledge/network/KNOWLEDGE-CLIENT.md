@@ -23,3 +23,17 @@ Firebase SDK or accept arbitrary callable names. The local search, scan
 assistant and comparison algorithms do not call Firebase. The existing
 owner-only authorization and App Check policy remain unchanged. No new
 Firebase function, collection, deployment or diagnostic data flow is added.
+
+## Guided diagnostic dialogue
+
+The owner Knowledge panel exposes a local diagnostic dialogue with a fixed
+vehicle context, up to 16 turns, current observed DTCs and optional symptom
+text. Code and symptom inputs remain separate: symptoms rank existing DTC
+matches but cannot satisfy an observed-code condition. Each new turn replaces
+the previous observations, never silently joins scans. Source evidence and
+bounded follow-up checks are displayed. Closing, resetting, vehicle change
+or corpus replacement discards the in-memory session. No transcript is saved,
+no Firebase or external model request is made by the dialogue, and no ECU
+operation or community publication is triggered. This is a guided local UI,
+not yet a free-form LLM chat. New tests are included in the existing final
+acceptance campaign; device compilation and validation remain pending.
