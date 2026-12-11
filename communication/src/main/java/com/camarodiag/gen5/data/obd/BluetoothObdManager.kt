@@ -2624,15 +2624,20 @@ class BluetoothObdManager(context: Context) {
     }
 
     /** Read GM legacy VIN/OSID on the exact active physical J2534 channel. */
-    suspend fun readGmlanIdentification(): GmlanIdentityEvidence {
+    suspend fun readGmlanIdentification(requireCurrent: () -> Unit = {}): GmlanIdentityEvidence {
+        requireCurrent()
         val epoch = transportSessionEpoch.capture()
         check(isJ2534BridgeConnected())
         return commandSessionMutex.withLock {
-            transportSessionEpoch.requireQueuedCurrent(epoch)
-            check(isJ2534BridgeConnected())
+            fun guard() {
+                transportSessionEpoch.requireQueuedCurrent(epoch)
+                requireCurrent()
+                check(isJ2534BridgeConnected())
+            }
+            guard()
             val bridge = checkNotNull(j2534BridgeTransport)
-            val identity = bridge.readGmlanIdentification()
-            transportSessionEpoch.requireQueuedCurrent(epoch)
+            val identity = bridge.readGmlanIdentification(::guard)
+            guard()
             identity
         }
     }
