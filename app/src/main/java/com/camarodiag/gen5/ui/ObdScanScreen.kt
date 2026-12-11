@@ -70,7 +70,8 @@ fun ObdScanScreen(
     onExport: ((ObdScanReport) -> Unit)? = null,
     nativeUsbPanel: (@Composable () -> Unit)? = null,
     onStopNativeScan: (() -> Unit)? = null,
-    onStopStandardScan: (() -> Unit)? = null
+    onStopStandardScan: (() -> Unit)? = null,
+    knowledgeAssistant: (@Composable (ObdScanReport) -> Unit)? = null
 ) {
     val unavailable = stringResource(R.string.obd_not_available)
     val nativeSnapshot=report?.nativeUsbEvidence!=null
@@ -451,6 +452,7 @@ fun ObdScanScreen(
             item {
                 SectionTitle(stringResource(R.string.obd_dtc_title))
             }
+            if (knowledgeAssistant != null && !isScanning) item { knowledgeAssistant(report) }
             val allCodes = report.confirmedDtcs + report.pendingDtcs + report.permanentDtcs
             val unknownDtcModes = report.unverifiedDtcModes
             if (unknownDtcModes.isNotEmpty()) {
