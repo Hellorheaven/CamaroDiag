@@ -32,6 +32,7 @@ internal object KnowledgeCommunity {
     fun parse(root:JSONObject,sources:Map<String,KnowledgeSource>,entries:List<KnowledgeEntry>):List<KnowledgeCommunityRecord>{
         val records=root.rows("community_entries",10000)
         if(records.isEmpty())return emptyList()
+        val wantedVariants=records.map { it.id("variantId") }.toSet()
         val scopes=mutableMapOf<String,MutableList<Map<String,String>>>()
         val byEntry=entries.associateBy { it.id }
         for(raw in root.rows("entries",10000)){
@@ -46,6 +47,7 @@ internal object KnowledgeCommunity {
                 val year=variant.getJSONObject("model_year")
                 if(year.isNull("from")||year.isNull("to"))continue
                 val key="variant."+KnowledgeAssetCrypto.hash(KnowledgeAssetParser.canonical(variant).toByteArray(Charsets.UTF_8))
+                if(key !in wantedVariants)continue
                 val scope=entry.variants[i].toMutableMap()
                 if(module.isNotBlank()&&module!="null") {
                     if(scope["module"]!=null&&scope["module"]!=module) scope["unverified_scope"]="true"
