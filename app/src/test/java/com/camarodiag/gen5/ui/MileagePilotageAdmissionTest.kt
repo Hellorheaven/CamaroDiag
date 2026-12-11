@@ -24,6 +24,16 @@ class MileagePilotageAdmissionTest {
         assertTrue(source.contains("selectedVin = vehicle.vin"))
     }
 
+    @Test fun odometerInputsAreVinScopedAndRouteConsentIsRevokedWhenBusy() {
+        val screen = source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
+        for (field in listOf("route", "dids", "km", "notes", "interval", "includeFaultHistory")) {
+            assertTrue(screen.contains("var $field by remember(selectedVin)"))
+        }
+        assertTrue(screen.contains("LaunchedEffect(selectedAvailability, externalBusy, standardAuditBusy, exploring)"))
+        assertTrue(screen.contains("selectedAvailability != MileageAuditEngine.RouteAvailability.AVAILABLE"))
+        assertTrue(screen.contains("externalBusy || standardAuditBusy || exploring) confirmed = false"))
+    }
+
     @Test fun pilotageDoesNotKeepConfirmationAfterRouteOrSessionBecomesUnavailable() {
         val screen = source.substringAfter("fun VehicleControlsScreen(").substringBefore("\n@Composable")
         assertTrue(screen.contains("remember(connectionGeneration, vehicle)"))
