@@ -178,6 +178,7 @@ internal fun KnowledgeResults(hits: List<KnowledgeHit>, french: Boolean) {
 @Composable
 internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, french: Boolean) {
     var searchOpen by remember { mutableStateOf(false) }
+    var dialogueOpen by remember(vehicle) { mutableStateOf(false) }
     var assetOpen by remember { mutableStateOf(false) }
     var confirmReplace by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -204,6 +205,9 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
                 }
             }
             if (corpus != null) {
+                OutlinedButton(enabled = !ui.busy,onClick = { dialogueOpen = true }) {
+                    Text(if (french) "Dialogue diagnostic" else "Diagnostic dialogue")
+                }
                 OutlinedButton(enabled = !ui.busy && !ui.syncing,onClick = { assetOpen = true }) {
                     Text(if (french) "Firmwares et cartographies" else "Firmware and calibrations")
                 }
@@ -229,6 +233,11 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
     if (searchOpen) ui.corpus?.let { corpus ->
         key(corpus.revision, ui.remoteActive) {
             KnowledgeSearchDialog(corpus,vehicle,french) { searchOpen = false }
+        }
+    }
+    if (dialogueOpen) ui.corpus?.let { corpus ->
+        key(corpus.revision,ui.remoteActive,vehicle) {
+            KnowledgeDialoguePanel(corpus,knowledgeContext(vehicle),french) { dialogueOpen = false }
         }
     }
     if (assetOpen) ui.corpus?.let { corpus ->
