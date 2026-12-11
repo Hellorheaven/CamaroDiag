@@ -148,6 +148,8 @@ internal fun KnowledgeResults(hits: List<KnowledgeHit>, french: Boolean) {
             Text(if (french) "Piste par analogie : autre application. Ne pas transposer les valeurs, procédures ou compatibilités." else "Analogous lead: different application. Do not transfer values, procedures or compatibility.",fontWeight = FontWeight.Bold)
         else if (hit.applicability != KnowledgeApplicability.MATCH)
             Text(stringResource(R.string.knowledge_scope_unknown),fontWeight = FontWeight.Bold)
+        if (hit.matchedDtcs.isNotEmpty()) Text((if(french) "Codes documentés : " else "Documented codes: ")+hit.matchedDtcs.sorted().joinToString(),fontSize=12.sp)
+        if (!hit.conditionMet) Text(if(french) "Combinaison de codes requise non établie." else "Required code combination not established.",fontWeight=FontWeight.Bold,fontSize=12.sp)
         Text(hit.entry.summary.localized(french))
         Text(stringResource(R.string.knowledge_limitations,hit.entry.limitations.localized(french)),fontSize = 12.sp)
         Text(hit.entry.scope.entries.joinToString(" · ") { it.key + ": " + it.value },fontSize = 11.sp)
@@ -230,6 +232,7 @@ private fun KnowledgeSearchDialog(corpus: KnowledgeCorpus, vehicle: VehicleProfi
     var market by remember { mutableStateOf(initial.market) }
     var module by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
+    var inventoryMode by remember { mutableStateOf(false) }
     var hits by remember { mutableStateOf<List<KnowledgeHit>?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -245,20 +248,35 @@ private fun KnowledgeSearchDialog(corpus: KnowledgeCorpus, vehicle: VehicleProfi
             OutlinedTextField(engine,{engine=it.take(100);reset()},label={Text(stringResource(R.string.knowledge_engine))},singleLine=true)
             OutlinedTextField(market,{market=it.take(80);reset()},label={Text(stringResource(R.string.knowledge_market))},singleLine=true)
             OutlinedTextField(module,{module=it.take(50);reset()},label={Text(stringResource(R.string.knowledge_module))},singleLine=true)
-            OutlinedTextField(query,{query=it.take(256);reset()},label={Text(stringResource(R.string.knowledge_query))})
-            Button(enabled=!busy && query.isNotBlank() && (year.toIntOrNull()?.let { it in 1886..2100 } == true),onClick={
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Checkbox(checked=inventoryMode,onCheckedChange={inventoryMode=it;reset()},enabled=!busy)
+                Text(if(french) "Assistant diagnostic : plusieurs codes relevés" else "Diagnostic assistant: multiple observed codes")
+            }
+            Text(if(french) "Analyse documentaire locale, sans IA distante ni intervention ECU." else "Local documentary analysis, no remote AI or ECU operation.",fontSize=12.sp)
+            OutlinedTextField(query,{query=it.take(256);reset()},label={Text(stringResource(R.string.knowledge_query))},enabled=!busy)
+            val observed=query.trim().split(Regex("[\\s,;]+" )).map { it.uppercase(java.util.Locale.ROOT) }.toSet()
+            val inventoryValid=observed.size in 1..32 && observed.all { it.matches(Regex("[PBCU][0-3][0-9A-F]{3}")) }
+            if(inventoryMode && query.isNotBlank() && !inventoryValid) Text(if(french) "Saisir uniquement les codes séparés par des espaces ou virgules." else "Enter only codes separated by spaces or commas.",fontSize=12.sp)
+            Button(enabled=!busy && query.isNotBlank() && (!inventoryMode || inventoryValid) && (year.toIntOrNull()?.let { it in 1886..2100 } == true),onClick={
                 val criteria=KnowledgeContext(make,model,year.toIntOrNull(),engine,market,module)
                 val requested=query
+                val requestedInventory=inventoryMode
                 busy=true
                 scope.launch {
                     try {
-                        val found=withContext(Dispatchers.Default) { KnowledgeIndex.search(corpus,requested,criteria,includeUnknown=true,includeAnalogy=true) }
-                        if (criteria == KnowledgeContext(make,model,year.toIntOrNull(),engine,market,module) && requested==query) hits=found
+                        val found=withContext(Dispatchers.Default) {
+                            if(requestedInventory) KnowledgeIndex.diagnose(corpus,observed,criteria)
+                            else KnowledgeIndex.search(corpus,requested,criteria,includeUnknown=true,includeAnalogy=true)
+                        }
+                        if (criteria == KnowledgeContext(make,model,year.toIntOrNull(),engine,market,module) && requested==query && requestedInventory==inventoryMode) hits=found
                     } finally { busy=false }
                 }
             }) { Text(stringResource(R.string.knowledge_search)) }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            hits?.let { KnowledgeResults(it,french) }
+            hits?.let {
+                if(inventoryMode) Text(if(french) "Vérifier le périmètre, la combinaison des codes, les données figées et les références avant toute intervention." else "Verify scope, code combination, freeze-frame data and references before any intervention.",fontSize=12.sp)
+                KnowledgeResults(it,french)
+            }
         } },
         confirmButton = { TextButton(onClick=close) { Text(stringResource(android.R.string.ok)) } }
     )
