@@ -69,6 +69,35 @@ class Lfx2012FuelHistoryWindowTest {
         assertEquals(1, snapshot.size)
         assertTrue(window.copySamples().isEmpty())
     }
+    @Test fun mutableAcquisitionAndExportBuffersCannotRewriteRetainedMeasurements() {
+        val window = Lfx2012FuelHistoryWindow()
+        val original = observation(1L, 0)
+        val mutableReadings = original.readings.toMutableList()
+        window.append(identity, original.copy(readings = mutableReadings))
+        mutableReadings[0] = observation(2L, 255).readings[0]
+        val exported = window.copySamples().single().snapshot.readings
+        (exported as? MutableList<Lfx2012FuelReadOnly.Reading>)?.let {
+            it[0] = observation(3L, 128).readings[0]
+        }
+        assertEquals(0.0, window.copySamples().single().snapshot.ethanolPercent!!, 0.0)
+        assertEquals(0.0, window.reportOrNull()!!.readings.first {
+            it.pid == Lfx2012FuelReadOnly.ETHANOL
+        }.currentSnapshotPercent!!, 0.0)
+    }
+
+    @Test fun invalidatedAcquisitionBufferIsRejectedBeforeReplacingHistory() {
+        val window = Lfx2012FuelHistoryWindow()
+        window.append(identity, observation(1L, 0))
+        val readings = observation(2L, 255).readings.toMutableList()
+        val invalidated = observation(2L, 255).copy(readings = readings)
+        readings.clear()
+        assertTrue(runCatching {
+            window.append(identity.copy(sessionId = "new-session"), invalidated)
+        }.isFailure)
+        assertEquals(identity, window.reportOrNull()!!.session)
+        assertEquals(0.0, window.copySamples().single().snapshot.ethanolPercent!!, 0.0)
+    }
+
     @Test fun differentAdapterSourceIsRejectedWithoutCorruptingPriorHistory() {
         val window = Lfx2012FuelHistoryWindow()
         window.append(identity, observation(1L, 0))
