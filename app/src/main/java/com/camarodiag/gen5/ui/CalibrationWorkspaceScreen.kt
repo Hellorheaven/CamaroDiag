@@ -82,6 +82,7 @@ import com.camarodiag.gen5.data.obd.J2534BridgePairingCodeFormat
 import com.camarodiag.gen5.data.obd.Lfx2012ControllerReferences
 import com.camarodiag.gen5.data.obd.Lfx2012FlexFuelPreflight
 import com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly
+import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
 import com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory
 import com.camarodiag.gen5.data.obd.Lfx2012ProgrammingAudit
 import com.camarodiag.gen5.data.obd.EcuBenchExpertPlan
@@ -111,6 +112,8 @@ data class CalibrationWorkspaceState(
     val fuelHistoryCount: Int = 0,
     val fuelHistorySummary: Lfx2012FuelSessionHistory.Report? = null,
     val fuelSnapshotError: String = "",
+    val fuelIdentityCurrent: Lfx2012IdentityComparison.Capture? = null,
+    val fuelIdentityBaseline: Lfx2012IdentityComparison.Capture? = null,
     val gmlanIdentity: GmlanIdentityEvidence? = null,
     val gmlanIdentityFailed: Boolean = false,
     val ecuVinResponse: String = "",
