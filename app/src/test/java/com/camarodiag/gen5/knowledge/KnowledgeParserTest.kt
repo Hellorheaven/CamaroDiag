@@ -24,6 +24,32 @@ class KnowledgeParserTest {
         assertEquals("fixture",c.entries.single().references.single().source.id)
         assertEquals("2012",c.entries.single().scope["year_from"])
     }
+    @Test fun standardizedNumericAndBooleanRestrictionsNeverBecomeConfirmedByOmission() {
+        val root=JSONObject("""{"schema":"camarodiag-knowledge-seed-v1","revision":2,
+          "sources":[{"id":"fixture","url":"https://example.invalid/ref"}],
+          "entries":[{"id":"fixture.entry","make":"Chevrolet","model":"Camaro","year":2012,
+            "engine":"LFX","topic":"dtc:P0300","text":"Synthetic check","source_ids":["fixture"],
+            "execution_authorized":false,"diagnostic_v2":{
+              "schema":"camarodiag-diagnostic-record-v2","record_id":"fixture.entry",
+              "evidence":{"execution_authorized":false},
+              "applicability":{"requires_individual_verification":false,"variants":[{
+                "make":"Chevrolet","model":"Camaro","scope_status":"documented_scope",
+                "model_year":{"from":2012,"to":2012},"powertrain":{
+                  "engine_descriptor":"LFX","flex_fuel":false,"ethanol_max_percent":0,
+                  "displacement_cm3":3600,"cylinders":6,"transmission_codes":["TEST"]
+                }
+              }]}
+            }}]}""")
+        val item=parse(root).entries.single()
+        val variant=item.variants.single()
+        assertEquals("false",variant["flex_fuel"])
+        assertEquals("0",variant["ethanol_max_percent"])
+        assertEquals("3600",variant["displacement_cm3"])
+        assertEquals("6",variant["cylinders"])
+        assertEquals("TEST",variant["transmission_codes"])
+        assertEquals(KnowledgeApplicability.UNKNOWN,KnowledgeIndex.applicability(item,
+            KnowledgeContext("Chevrolet","Camaro",2012,"LFX")))
+    }
     @Test fun rejectsWrongSchemaAndUnsafeMetadata() {
         for (root in listOf(
             fixture().put("schema","camarodiag-knowledge-coverage-v1"),
