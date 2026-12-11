@@ -30,7 +30,7 @@ object Lfx2012FuelHistoryCsv {
         Lfx2012FuelSessionHistory.summarize(frozen)
         require(frozen.size <= MAX_ROWS)
         output.write(
-            "vin,session_id,source,utc_millis,pid_hex,availability,reported_percent,raw_byte\n"
+            "vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,reported_percent,raw_byte\n"
         )
         for (sample in frozen) {
             val identity = sample.identity
@@ -42,6 +42,8 @@ object Lfx2012FuelHistoryCsv {
                 output.write(identity.source.name)
                 output.write(','.code)
                 output.write(sample.snapshot.observedAtUtcMillis.toString())
+                output.write(','.code)
+                output.write(identity.responder.orEmpty())
                 output.write(','.code)
                 output.write(String.format(Locale.ROOT, "%02X", reading.pid))
                 output.write(','.code)
