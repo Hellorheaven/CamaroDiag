@@ -2666,7 +2666,32 @@ class Obd2FeatureEngineTest {
             }, physicalElmHeaders = true)
             val observation = engine.readStandardOdometerObservation()
             assertEquals(if (first == "NO DATA") 2 else 1, a6Reads)
+            assertEquals(if (first == "NO DATA") listOf(first, "7E80641A60012D687")
+                else listOf(first), observation.rawPidAttempts[0xA6])
             assertEquals(vin, observation.verifiedVin)
+            if (first == "NO DATA")
+                assertEquals(123456.7, requireNotNull(observation.a6Km), 0.01)
+            else assertNull(observation.a6Km)
+        }
+    }
+
+    @Test fun odometerRecoversVinSilenceWithoutRetryingRefusal() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        for (first in listOf("NO DATA", "7E8037F0922", "CAN ERROR")) {
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0902" -> if (++reads == 1) first else mileageVinFrames("7E8", vin)
+                    "0100", "0120", "0140", "0160", "0180" ->
+                        "7E80641${command.takeLast(2)}00000001"
+                    "01A0" -> "7E80641A004000000"
+                    "01A6" -> "7E80641A60012D687"
+                    else -> error("Unexpected command $command")
+                }
+            }, physicalElmHeaders = true)
+            val observation = engine.readStandardOdometerObservation()
+            assertEquals(if (first == "NO DATA") 3 else 2, reads)
+            assertEquals(vin.takeIf { first == "NO DATA" }, observation.verifiedVin)
             if (first == "NO DATA")
                 assertEquals(123456.7, requireNotNull(observation.a6Km), 0.01)
             else assertNull(observation.a6Km)
