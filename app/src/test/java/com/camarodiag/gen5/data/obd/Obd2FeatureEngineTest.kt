@@ -892,6 +892,32 @@ class Obd2FeatureEngineTest {
         assertFalse("0604" in calls)
     }
 
+    @Test fun fullScanRetriesSingleSourceIncompleteMode06WithoutSplicingFrames() = runBlocking {
+        val partial = "7E810134635B0240000"
+        val complete = partial + "\n7E8210000003235B124\n7E822000000000064"
+        for (retry in listOf(complete, complete.replace("7E8", "7EB"),
+            "7E8210000003235B124\n7E822000000000064", "7E8037F0631")) {
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0100" -> "7E806410000000000"
+                    "0600" -> "7E806460000000001"
+                    "0620" -> "7E806462000000800"
+                    "0635" -> if (++reads == 1) partial else retry
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            }, physicalElmHeaders = true)
+            val mode = requireNotNull(engine.fullReadOnlyScan().canMode06)
+            val record = mode.reads.single { it.mid == 0x35 }
+            assertEquals(2, reads)
+            assertEquals(listOf(partial, retry), record.rawAttempts)
+            assertEquals(if (retry == complete) complete else partial, record.rawResponse)
+            assertEquals(retry == complete, record.complete)
+        }
+    }
+
     @Test
     fun fullScanRetriesOnlyExplicitNoDataForAdvertisedCanPids() = runBlocking {
         val calls = mutableMapOf<String,Int>()
