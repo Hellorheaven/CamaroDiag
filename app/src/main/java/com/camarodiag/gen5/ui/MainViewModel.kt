@@ -6275,7 +6275,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun runMileageAudit() {
         if (!requirePremiumLicense() || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
-            fullObdScanJob?.isCompleted==false) return
+            fullObdScanJob?.isCompleted==false || nativeFunctionalCleanup?.isCompleted == false ||
+            connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
+            canRequestJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
+            detachedCanRequestJob?.isCompleted == false) return
         val generation=++mileageAuditGeneration
         val startedGeneration = accountSessionGeneration
         val connection = connectionAttemptGeneration
@@ -6381,6 +6384,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 if (current()) {
                     reportConnectionLoss(error)
+                    if (readings.isEmpty()) readings += MileageSourceReading(
+                        "AUDIT_FAILED", "Odometer read failed", "Lecture kilométrique en échec",
+                        "No verified odometer observation", null, ConfidenceLevel.UNAVAILABLE,
+                        "The diagnostic exchange failed before a mileage result could be established. Check the adapter and try again.",
+                        "L'échange diagnostique a échoué avant l'établissement d'une valeur kilométrique. Vérifiez l'adaptateur puis relancez la lecture."
+                    )
                     _mileageReport.value = MileageAuditEngine.evaluate(auditVin.orEmpty(), readings)
                     _connectionMessage.value = localizedContext.getString(R.string.msg_mileage_audit_failed)
                 }
