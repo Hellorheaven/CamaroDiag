@@ -1227,7 +1227,8 @@ class Obd2FeatureEngine(
         val a6: String?, val d3: String?, val verifiedVin: String?,
         val a6Km: Double?, val a6Responders: Set<String>,
         val supportedPids: Set<Int> = emptySet(),
-        val inventoryComplete: Boolean = false
+        val inventoryComplete: Boolean = false,
+        val rawPidAttempts: Map<Int, List<String>> = emptyMap()
     ) {
         fun notAdvertised(pid: Int): Boolean = inventoryComplete && pid !in supportedPids
     }
@@ -1240,7 +1241,10 @@ class Obd2FeatureEngine(
         requireCurrent()
         var classified = classifyVinRead(raw)
         val incompleteSource = retryableIncompleteVinSource(raw, classified)
-        if (incompleteSource != null) {
+        if (incompleteSource != null ||
+            (physicalElmHeaders && isExplicitNoData("0902", raw))) {
+            // No source was established by explicit silence. A partial reply,
+            // in contrast, must be recovered from its original responder.
             raw = ask("0902", 5000L)
             requireCurrent()
             classified = classifyVinRead(raw)
@@ -1263,10 +1267,12 @@ class Obd2FeatureEngine(
         val support = discoverPidAvailabilityScoped(requireCurrent = requireCurrent,
             retryContinuationNoData = physicalElmHeaders)
         requireCurrent()
+        val rawPidAttempts = linkedMapOf<Int, List<String>>()
         suspend fun readOdometerPid(pid: Int): String? {
             requireCurrent()
             val first = readMode01PidIfSupported(pid, support.supported) ?: return null
             requireCurrent()
+            rawPidAttempts[pid] = listOf(first)
             val command = "01%02X".format(Locale.US, pid)
             // A retry is permitted only for an explicitly advertised PID
             // and an actual NO DATA on a header-bearing ELM connection.
@@ -1276,6 +1282,7 @@ class Obd2FeatureEngine(
                 } && isExplicitNoData(command, first)) {
                 val retry = ask(command, 2500L)
                 requireCurrent()
+                rawPidAttempts[pid] = listOf(first, retry)
                 return retry
             }
             return first
@@ -1314,7 +1321,8 @@ class Obd2FeatureEngine(
         requireCurrent()
         return StandardOdometerObservation(a6, d3, vin, count?.div(10.0),
             if (count != null) values.keys.filterNotNull().toSet() else emptySet(),
-            support.supported, support.firstUnresolvedPid == null && !support.attributionIncomplete)
+            support.supported, support.firstUnresolvedPid == null && !support.attributionIncomplete,
+            rawPidAttempts.toMap())
     }
 
     // Prefer physically addressed evidence for ECU attribution. A successful
