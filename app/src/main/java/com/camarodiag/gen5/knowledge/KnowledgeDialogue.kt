@@ -11,7 +11,8 @@ internal object KnowledgeDialogue {
     private val privateText = Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     data class Observation(val codes: Set<String>, val symptoms: String)
     data class Turn(val number: Int, val observation: Observation, val hits: List<KnowledgeHit>,
-        val checks: List<Check>, val corpusRevision: Int)
+        val checks: List<Check>, val corpusRevision: Int,
+        val communityLeads: List<KnowledgeCommunityRecord> = emptyList())
     enum class Check { SCOPE, COMBINATION, FREEZE_FRAME, LIVE_DATA, SOURCES, INSUFFICIENT }
 
     fun parse(codes: String, symptoms: String): Observation {
@@ -42,6 +43,6 @@ internal object KnowledgeDialogue {
                 add(Check.LIVE_DATA)
                 add(Check.SOURCES)
             }
-        return Turn(n,clean,hits,checks,corpus.revision)
+        return Turn(n,clean,hits,checks,corpus.revision,KnowledgeCommunity.leads(corpus,context,clean.codes))
     }
 }
