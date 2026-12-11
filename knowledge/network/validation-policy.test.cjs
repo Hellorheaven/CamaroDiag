@@ -35,3 +35,17 @@ test("sensitive changes cannot pass automatic approval",()=>{
   for(const risk of ["ecu_write","calibration","actuation","security","immobilizer","emissions","braking","airbag","steering","high_voltage","odometer","safety_critical","unknown","new_unclassified_risk"])
     assert.equal(decideContribution(proposal,{...assessment,risk},true).decision,LEVEL.REVIEW);
 });
+
+test("only technical uncertainty may be presented for user confirmation",()=>{
+  for(const field of ["privacyCleared","rightsCleared","noExecutableInstructions","notDuplicateOrAbusive","trustedEvaluator"]){
+    const r=decideContribution(proposal,{...assessment,[field]:false},true);
+    assert.equal(r.decision,LEVEL.REVIEW);assert.equal(r.userApprovalCanResolve,false);
+  }
+  for(const extra of [{publicationMappingUnverified:true},{risk:"calibration"},{privacyViolation:true}]){
+    const r=decideContribution(proposal,{...assessment,...extra},true);
+    assert.equal(r.userApprovalCanResolve,false);
+  }
+  const r=decideContribution(proposal,{...assessment,uncertain:true},true);
+  assert.equal(r.reviewRoute,"technical");assert.equal(r.userApprovalCanResolve,true);
+  assert.equal(r.executionAuthorized,false);
+});
