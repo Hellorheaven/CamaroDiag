@@ -58,6 +58,9 @@ function createDesktopCache(directory,{trustedPublicKey,signingKeyId,resolveKey,
  }
  const publicState=s=>({sequence:s.head.sequence,manifestHash:s.head.manifestHash,hasArtifact:s.artifact!==null});
  return Object.freeze({
+  // Sync may need to advance a valid older cache to a newer external floor.
+  // Watermark is metadata only; open/status still enforce the external floor.
+  async watermark(){const s=await state();return s?publicState(s):null;},
   async status(){const s=await state();if(!s)return null;floorCheck(s.head,minimumSequence,expectedManifestHash);return publicState(s);},
   async install(files,guard=()=>{}){return locked(async()=>{
    guard();
