@@ -34,6 +34,7 @@ Never pass secrets on the command line. No GitHub token or signing key needed.
 Cache commands retain only the signed manifest and encrypted package, with
 atomic replacement and rollback checks; eviction keeps the signed watermark.
 Use a separate private host directory per account. No automatic network sync.
+cache-status and cache-evict inspect signed metadata only and need no content key.
 compare is local-only, bounded to 64 MiB per file, and prints aggregate differences.
 query and compare never send data over the network. advise is local by default.
 query and advise return the verified manifest hash and honor the host's optional
@@ -54,9 +55,9 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
  if(assetCommand?!(cmd==='asset-download'?[4]:[4,5]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
  const [dir,requestFile]=args,min=assetCommand?args[3]:cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
- if(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??''))throw Error('missing_key');
- const key=Buffer.from(encoded,'base64');try{if(key.length!==32||key.toString('base64')!==encoded)throw Error('missing_key');
-  const opts={trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(id!==keyId)throw Error('wrong_key');return key;},minimumSequence,expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256};
+ if(!cacheOnly&&(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??'')))throw Error('missing_key');
+ const key=cacheOnly?null:Buffer.from(encoded,'base64');try{if(key&&(key.length!==32||key.toString('base64')!==encoded))throw Error('missing_key');
+  const opts={trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(!key||id!==keyId)throw Error('wrong_key');return key;},minimumSequence,expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256};
   async function readPackage(directory){const files={};for(const [name,max] of [['knowledge.enc',16*1024*1024],['manifest.json',65536],['manifest.sig',256]])files[name]=await readFile(path.join(directory,name),max);return files;}
   const cache=cacheCommand?createDesktopCache(dir,opts):null;
   if(cmd==='cache-status'||cmd==='cache-evict'||cmd==='cache-install'){
@@ -87,6 +88,6 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
     finally{dialogue.close();}
    }else console.log(JSON.stringify({sequence,manifestHash,...await advise({orchestrator,tool:request.tool,args:request.args,provider,allowExternal:configured==='openai'})}));
   }
- }finally{key.fill(0);}
+ }finally{key?.fill(0);}
 }
 main().catch(()=>{console.error('Local knowledge operation failed. Check request, files, release sequence and authorized key. No payload or secret logged.');process.exitCode=1;});
