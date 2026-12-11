@@ -12,12 +12,12 @@ const requiredChecks=[
   "scopeEstablished","evidenceCorroborated","consistentWithReferences",
   "privacyCleared","rightsCleared","noExecutableInstructions","notDuplicateOrAbusive"
 ];
-function decideContribution(proposal,assessment) {
+function decideContribution(proposal,assessment,participationAuthorized=false) {
   const result=(decision,reason)=>Object.freeze({decision,reason,
     evidenceStatus:"community_observation",executionAuthorized:false});
-  if(!proposal||proposal.shareConsent!==true||proposal.userConfirmed!==true)
+  if(!proposal||participationAuthorized!==true||proposal.userConfirmed!==true)
     return result(LEVEL.REJECT,"consent_or_confirmation_missing");
-  if(proposal.schema!=="camarodiag-contribution-v1"||
+  if(proposal.schema!=="camarodiag-contribution-v2"||
       !["diagnostic_observation","documentary_correction","usability_improvement","repair_confirmed","technical_improvement"].includes(proposal.kind))
     return result(LEVEL.REJECT,"invalid_contract");
   // No confidence number or client assertion can bypass independently checked facts.
