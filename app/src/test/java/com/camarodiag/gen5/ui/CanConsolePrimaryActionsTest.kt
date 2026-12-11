@@ -346,4 +346,19 @@ class CanConsolePrimaryActionsTest {
         assertTrue(restore.contains("CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol, reply)"))
         assertTrue(restore.contains("if (!restored)"))
     }
+
+    @Test fun monitorAdmissionIsBoundedAndDisconnectIsScopedToCurrentTransport() {
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+            .substringAfter("suspend fun captureCanMonitor(")
+            .substringBefore("suspend fun sendRawCanFrameWithStatus(")
+        assertTrue(manager.contains("withTimeoutOrNull(5_000L)"))
+        assertTrue(manager.contains("commandSessionMutex.lock(monitorLockOwner)"))
+        assertTrue(manager.contains("commandSessionMutex.holdsLock(monitorLockOwner)"))
+        assertTrue(manager.contains("commandSessionMutex.unlock(monitorLockOwner)"))
+        val restore = manager.substringAfter("if (!restored) {")
+        val atomic = restore.indexOf("synchronized(adapterLifecycleLock)")
+        val epoch = restore.indexOf("transportSessionEpoch.isCurrent(requestedEpoch)")
+        val disconnect = restore.indexOf("disconnect()")
+        assertTrue(atomic >= 0 && epoch > atomic && disconnect > epoch)
+    }
 }
