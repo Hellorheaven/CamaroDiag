@@ -28,6 +28,35 @@ possible qu'après anonymisation effectivement contrôlée. Les expressions
 régulières d'admission ne sont pas une preuve d'anonymisation. La base légale,
 les durées et l'information complète doivent être qualifiées avant production.
 
+## Interdiction stricte des données personnelles dans la base
+
+La base de connaissances, y compris les paquets chiffrés GitHub, les deltas,
+les index locaux collectifs et les sauvegardes de ces paquets, ne contient
+aucun renseignement personnel ou pseudonyme d'utilisateur. Un hash de VIN,
+d'UID ou d'identifiant d'appareil est également interdit. Le chiffrement
+n'autorise pas la conservation de données personnelles dans cette base.
+Le compte et le choix de participation relèvent d'un traitement distinct ;
+ils ne sont jamais indexés ni exportés vers les connaissances.
+
+Le module `publication-privacy.cjs` construit un nouvel enregistrement à
+partir de codes techniques d'un catalogue de confiance, sans copier le texte
+libre ni les métadonnées des propositions privées. Il refuse les champs
+supplémentaires et les codes inconnus. La publication exige une évaluation
+indépendante de l'anonymisation réelle, incluant la réidentification par
+recoupement, les descriptions du catalogue et les variantes rares, liée au
+digest du candidat exact. Les nouveaux concepts techniques sont d'abord
+généralisés et qualifiés dans le catalogue. Le catalogue lui-même devra
+respecter la même interdiction. Aucun modèle ou client ne décide seul qu'un
+contenu est anonyme. Une approbation manuelle ne peut jamais lever cette
+interdiction. En cas de doute sur la présence d'une donnée personnelle, ne
+pas intégrer la fiche ; la rejeter ou la généraliser puis la réévaluer.
+
+Ce contrôle est un module de politique non encore raccordé au service de
+publication. Il ne prouve pas l'anonymisation de toutes les futures données.
+Le stockage de réception, l'évaluateur indépendant, le catalogue de confiance,
+la suppression des données refusées et la vérification finale du paquet
+complet restent à implémenter et tester avant toute mise en production.
+
 ## Validation automatique par défaut
 
 1. Réception privée authentifiée, dédoublonnée, limitée en volume, sans VIN,
