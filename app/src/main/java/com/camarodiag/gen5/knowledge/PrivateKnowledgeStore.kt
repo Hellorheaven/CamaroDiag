@@ -85,7 +85,7 @@ internal class PrivateKnowledgeStore(context: Context, private val uid: String) 
                 file.failWrite(stream)
                 throw e
             } finally { encrypted.fill(0) }
-            parsed
+            parsed.copy(community=emptyList())
         } finally { bytes.fill(0) }
     }
     fun load(): KnowledgeCorpus? = synchronized(LOCK) {
@@ -97,7 +97,7 @@ internal class PrivateKnowledgeStore(context: Context, private val uid: String) 
         cipher.init(Cipher.DECRYPT_MODE,key(false),GCMParameterSpec(128,stored.copyOfRange(1,13)))
         cipher.updateAAD(aad)
         val clear = cipher.doFinal(stored,13,stored.size-13)
-        try { KnowledgeParser.parse(clear).also { requireAccount() } } finally { clear.fill(0);stored.fill(0) }
+        try { KnowledgeParser.parse(clear).copy(community=emptyList()).also { requireAccount() } } finally { clear.fill(0);stored.fill(0) }
     }
     // Remote account deletion also calls this after invalidating the session.
     fun deleteManual() = synchronized(LOCK) {
