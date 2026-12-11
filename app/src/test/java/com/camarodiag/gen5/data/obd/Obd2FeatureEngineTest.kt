@@ -2912,6 +2912,37 @@ class Obd2FeatureEngineTest {
         assertTrue(commands.containsAll(listOf("ATH0", "ATS0")))
     }
 
+    @Test fun standaloneIdentityRecoversTruncatedAddressedCalibrationWithoutSplicing() = runBlocking {
+        val calId = "ABCDEFGH12345678"
+        val payload = listOf(0x49, 0x04, 0x01) + calId.map(Char::code)
+        val frames = listOf(listOf(0x10, payload.size) + payload.take(6)) +
+            payload.drop(6).chunked(7).mapIndexed { index, bytes -> listOf(0x21 + index) + bytes }
+        val complete = frames.joinToString("\r") { frame ->
+            "7E8 " + frame.joinToString(" ") { "%02X".format(java.util.Locale.ROOT, it) }
+        }
+        val partial = complete.substringBeforeLast("\r")
+        var calReads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E806410080000000"
+                "0900" -> "7E806490010000000"
+                "0904" -> when (++calReads) {
+                    1 -> "NO DATA"
+                    2 -> partial
+                    else -> complete
+                }
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                else -> "NO DATA"
+            }
+        }, physicalElmHeaders = true)
+        val identity = engine.readEcuIdentification()
+        assertEquals(3, calReads)
+        assertEquals(listOf(calId), identity.calibrationIds)
+        val evidence = engine.mode09IdentityEvidenceSnapshot().getValue(4)
+        assertEquals(mapOf("7E8" to listOf(calId)), evidence.recordsByResponder)
+        assertEquals(listOf("NO DATA", partial, complete), evidence.rawAttempts)
+    }
+
     @Test
     fun retainsAvailableIdentityFieldsWhenOptionalMode09EcuNameIsUnsupported() = runBlocking {
         val vin = "1G1FA1RXXR0123456"
