@@ -2797,6 +2797,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // Mode 09 aggregated fields do not prove that each identifier
                     // was returned by the same ECU, even with one responder address.
                     put("calibrationIdCvnAttributionVerified", false)
+                    // Separate attributed subset; flattened Mode 09 fields above
+                    // remain unqualified, including positional CALID/CVN association.
+                    observation.fuelIdentityCurrent?.takeIf {
+                        !observation.ecuIdentityFromSimulation &&
+                            it.vin == profile.vin.trim().uppercase(java.util.Locale.ROOT)
+                    }?.let { captured ->
+                        put("primaryMode09Evidence", JSONObject().apply {
+                            put("source", captured.source.name)
+                            put("vin", captured.vin)
+                            put("responseCanId", captured.responder)
+                            put("capturedAtUtcMillis", captured.capturedAtUtcMillis)
+                            put("calibrationIds", JSONArray(captured.calibrationIds))
+                            put("calibrationVerificationNumbers", JSONArray(captured.cvns))
+                            put("ecuName", captured.ecuName ?: JSONObject.NULL)
+                            put("readOnly", true)
+                            put("firmwareCompatibilityValidated", false)
+                        })
+                    }
                     put(
                         "observedFingerprintComplete",
                         Lfx2012ControllerReferences.hasCompleteReadOnlyFingerprint(
