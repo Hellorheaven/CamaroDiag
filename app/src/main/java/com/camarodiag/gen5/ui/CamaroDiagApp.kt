@@ -924,7 +924,10 @@ fun CamaroDiagApp(
                         if (mileageHistory.isEmpty() && mileageExploration == null)
                             viewModel.restoreMileageExploration()
                     }
-                    LaunchedEffect(accountUid, connectionGeneration, vehicle, readAvailable, auditBlocked) {
+                    // Rights can resolve asynchronously while the screen stays open.
+                    // A previously denied audit must be reconsidered when they change.
+                    LaunchedEffect(accountUid, connectionGeneration, vehicle, readAvailable, auditBlocked,
+                        licenseLevel, licenseConfirmed, simulationProfile) {
                         if (!autoAuditRequested && mileageReport == null && readAvailable && !auditBlocked) {
                             autoAuditRequested = viewModel.runMileageAudit()
                         }
