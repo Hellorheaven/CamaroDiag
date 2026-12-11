@@ -63,6 +63,10 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 return@Column
             }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.canCancel && state.busy) OutlinedButton(onClick={viewModel.cancelFlexFuelArchiveComparison(token)},modifier=Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.functional_evap_cancel))
+            }
+            if (state.cancelled) Text(stringResource(R.string.flexfuel_archive_comparison_cancelled),color=TextMuted)
             if (state.failed) Text(stringResource(R.string.flexfuel_archive_failed), color = WarnRed)
             Text(stringResource(R.string.flexfuel_archive_count, state.entries.size, FlexFuelArchiveStore.MAX_ENTRIES))
             Text(stringResource(R.string.flexfuel_archive_working_notice), color = TextMuted, fontSize = 12.sp)
