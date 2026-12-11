@@ -123,6 +123,39 @@ internal object ObdNumberedIdentityFrames {
         return completed.takeIf { seen && pending.isEmpty() && it.isNotEmpty() }
     }
 
+    /** Admit a retry only for one syntactically valid, incomplete positive
+     * ISO-TP prefix, not a sequence gap, foreign ECU, negative response,
+     * complete conflicting record or malformed CAN frame. No data are decoded
+     * from this prefix and no bytes may be carried into the next exchange. */
+    fun incompletePositiveSource(response: String, service: Int, type: Int): String? {
+        var source: String? = null
+        var declared = 0
+        var captured = 0
+        var sequence = 1
+        for (line in physicalLines(response)) {
+            if (line == "SEARCHING...") continue
+            val match = canHeader.find(line) ?: return null
+            val frame = physicalFrame(line.drop(match.value.length).trim().split(Regex("\\s+")))
+                ?: return null
+            // An unfinished prefix can contain only full non-final frames.
+            if (frame.size != 8) return null
+            val address = match.groupValues[1]
+            if (source == null) {
+                if (frame[0] ushr 4 != 1 || frame[2] != service || frame[3] != type) return null
+                declared = ((frame[0] and 15) shl 8) or frame[1]
+                if (declared !in 8..MAX_PDU_BYTES) return null
+                source = address
+                captured = 6
+            } else {
+                if (address != source || frame[0] != (0x20 or sequence)) return null
+                captured += 7
+                sequence = (sequence + 1) and 15
+            }
+            if (captured >= declared) return null
+        }
+        return source
+    }
+
     /** A separated one-nibble token is explicitly a DLC, not a PCI.
      * Reject inconsistent lengths instead of treating the DLC as payload. */
     private fun physicalFrame(body: List<String>): List<Int>? {
