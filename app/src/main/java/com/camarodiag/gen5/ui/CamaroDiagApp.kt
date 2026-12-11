@@ -936,7 +936,9 @@ fun CamaroDiagApp(
                     vehicle.modelYear==2012,viewModel::probeMileageRoute,
                     { withExportFolder { viewModel.exportMileageRouteInventory() } },
                     onStopAudit = viewModel::stopMileageAudit,
-                    externalBusy = auditBlocked && !mileageAuditBusy && !mileageExploreBusy)
+                    externalBusy = auditBlocked && !mileageAuditBusy && !mileageExploreBusy,
+                    standardReadAvailable = readAvailable,
+                    selectedVin = vehicle.vin)
                 }
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
@@ -1125,7 +1127,7 @@ fun CamaroDiagApp(
                 DiagTab.CONTROL -> key(accountUid) {
                     val controlBusy = isBusy || isObdScanning || functionalTests.running ||
                         mileageExploreBusy || mileageAuditBusy || liveCanMonitorState.isCapturing ||
-                        liveCanMonitorState.isSendingRequest
+                        liveCanMonitorState.isSendingRequest || liveCanMonitorState.isDoIpActive
                     VehicleControlsScreen(
                         vehicle = vehicle,
                         connectionGeneration = connectionGeneration,
@@ -1663,13 +1665,16 @@ fun VehicleControlsScreen(
     onExportTest: () -> Unit
 ) {
     val french = LocalConfiguration.current.locales[0].language == "fr"
-    val validVin = vehicle.vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))
+    val validVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT).matches(Regex("[A-HJ-NPR-Z0-9]{17}"))
     val bodyAvailable = vehicle.modelYear == 2012 && validVin &&
         bodyRoute?.availability == MileageAuditEngine.RouteAvailability.AVAILABLE
     var pendingBodyProbe by remember(connectionGeneration, vehicle) { mutableStateOf(false) }
     var bodyRequestedAt by remember(connectionGeneration, vehicle) { mutableStateOf<Long?>(null) }
     var pendingEvap by remember(connectionGeneration, vehicle) {
         mutableStateOf<EcuWriteConsentFlow.Step?>(null)
+    }
+    LaunchedEffect(bodyAvailable, busy) {
+        if (!bodyAvailable || busy) pendingBodyProbe = false
     }
     LaunchedEffect(evapAvailable, busy, ownerAllowed) {
         if (!evapAvailable || busy || !ownerAllowed) pendingEvap = null
@@ -1770,6 +1775,9 @@ fun VehicleControlsScreen(
                     Text(stringResource(R.string.control_bcm_probe_notice), fontSize = 12.sp, color = TextMuted)
                     if (vehicle.modelYear != 2012) Text(stringResource(R.string.mileage_route_2012_only), fontSize = 12.sp)
                     else bodyRoute?.let { Text(mileageRouteAvailabilityLabel(it.availability), fontSize = 12.sp) }
+                    if (!validVin) Text(if (french) "VIN complet requis dans la configuration du véhicule." else "Full VIN required in vehicle setup.",
+                        color = CamaroAmber, fontSize = 12.sp)
+                    if (busy) Text(stringResource(R.string.can_sniffer_busy), color = TextMuted, fontSize = 12.sp)
                     Button(onClick = { pendingBodyProbe = true }, enabled = bodyAvailable && !busy,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_bcm_probe)) }
                     if (bodyRequestedAt != null && bodyProbeBusy) {
@@ -1798,6 +1806,8 @@ fun VehicleControlsScreen(
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.functional_evap_run), fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.control_evap_notice), fontSize = 12.sp, color = TextMuted)
+                    if (!evapAvailable) Text(if (french) "Test indisponible : vérifiez la liaison compatible et l'absence d'une autre opération." else "Test unavailable: check the compatible connection and that no other operation is running.",
+                        color = CamaroAmber, fontSize = 12.sp)
                     Button(onClick = { pendingEvap = EcuWriteConsentFlow.Step.WARNING },
                         enabled = evapAvailable && validVin && !busy, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.functional_evap_run))
@@ -3584,7 +3594,9 @@ fun MileageScreen(
     onProbeRoute:(MileageAuditEngine.Route,Boolean)->Unit={_,_->},
     onExportRouteInventory:()->Unit={},
     onStopAudit:()->Unit={},
-    externalBusy:Boolean=false
+    externalBusy:Boolean=false,
+    standardReadAvailable:Boolean=true,
+    selectedVin:String=""
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3596,7 +3608,8 @@ fun MileageScreen(
     var interval by remember { mutableStateOf("100") }
     var includeFaultHistory by remember { mutableStateOf(true) }
     var historyMenu by remember { mutableStateOf(false) }
-    var confirmed by remember { mutableStateOf(false) }
+    var confirmed by remember(selectedVin, supportedVehicle) { mutableStateOf(false) }
+    val validRouteVin = selectedVin.trim().uppercase(java.util.Locale.ROOT).matches(Regex("[A-HJ-NPR-Z0-9]{17}"))
     val list=remember(dids){runCatching { MileageAuditEngine.parseDidList(dids) }.getOrNull()}
     val validKm=km.replace(',','.').toDoubleOrNull()?.let { it.isFinite()&&it in 0.0..10_000_000.0 }==true
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3605,6 +3618,8 @@ fun MileageScreen(
                 SectionTitle(stringResource(R.string.mileage_consistency))
                 if (externalBusy) Text(stringResource(R.string.can_sniffer_busy),
                     color = TextMuted, fontSize = 12.sp)
+                if (!standardReadAvailable) Text(stringResource(R.string.control_read_channel_missing),
+                    color = CamaroAmber, fontSize = 12.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (standardAuditBusy) {
                         OutlinedButton(onClick = onStopAudit, modifier = Modifier.weight(1f)) {
@@ -3767,8 +3782,10 @@ fun MileageScreen(
                         Text(tr("Je confirme le calculateur, le véhicule et le bus sélectionnés.",
                             "I confirm the selected ECU, vehicle and bus."),fontSize=12.sp)
                     }
-                    val canReadRoute=!exploring&&!standardAuditBusy&&!externalBusy&&supportedVehicle&&
-                        (selectedAvailability==null||selectedAvailability==MileageAuditEngine.RouteAvailability.AVAILABLE)
+                    if (!validRouteVin) Text(tr("Renseignez le VIN complet du véhicule dans sa configuration avant de sonder un calculateur.",
+                        "Set the full vehicle VIN in vehicle setup before probing an ECU."), color=CamaroAmber,fontSize=12.sp)
+                    val canReadRoute=!exploring&&!standardAuditBusy&&!externalBusy&&supportedVehicle&&validRouteVin&&
+                        selectedAvailability==MileageAuditEngine.RouteAvailability.AVAILABLE
                     OutlinedButton(onClick={onProbeRoute(route,confirmed);confirmed=false},
                         enabled=canReadRoute&&confirmed,modifier=Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.mileage_route_probe))
