@@ -685,8 +685,8 @@ class BluetoothObdManager(context: Context) {
                     ?: engine.discoverPidAvailability().let { discovery ->
                         transportSessionEpoch.requireQueuedCurrent(epoch)
                         mode01SupportCache.publish(generation, discovery.supported,
-                            discovery.firstUnresolvedPid == null, android.os.SystemClock.elapsedRealtime(),
-                            discovery.byResponder)
+                            discovery.firstUnresolvedPid == null && !discovery.attributionIncomplete,
+                            android.os.SystemClock.elapsedRealtime(), discovery.byResponder)
                         checkNotNull(mode01SupportCache.getInventory(generation, android.os.SystemClock.elapsedRealtime()))
                     }
                 mode01SupportCache.requireCurrent(generation)
