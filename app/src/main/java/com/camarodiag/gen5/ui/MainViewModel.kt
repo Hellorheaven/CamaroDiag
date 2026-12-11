@@ -3944,6 +3944,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /** Explicit cross-screen stop, bound to the exact console generation.
+     * Never stop a replacement capture or an unrelated diagnostic job. */
+    fun stopConsoleFromOtherScreen(expectedGeneration:Long) {
+        val state=_liveCanMonitorState.value
+        if(state.consoleContextGeneration!=expectedGeneration)return
+        if(state.isDoIpActive) cancelDirectDoIp()
+        else if(state.isCapturing && state.capturePhase!=CanCapturePhase.RESTORING) stopCanMonitor()
+    }
+
     /** Cancels monitor capture; the transport sends ESC in a non-cancellable cleanup block. */
     fun stopCanMonitor() {
         val activeJob = canMonitorJob ?: return
