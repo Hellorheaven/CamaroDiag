@@ -1087,10 +1087,7 @@ class Obd2FeatureEngine(
     private fun retryableIncompleteVinSource(raw: String, classified: VinRead): String? {
         if (!classified.physical || classified.rejected || classified.value != null ||
             SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw)) return null
-        val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(
-            mode09WithoutEcho(raw, 2), strictConsole = true) ?: return null
-        val entry = groups.entries.singleOrNull() ?: return null
-        return entry.key.takeIf { entry.value.isNullOrEmpty() }
+        return ObdNumberedIdentityFrames.incompletePositiveSource(mode09WithoutEcho(raw, 2), 0x49, 2)
     }
 
     private suspend fun readVinRecord(timeoutMs: Long): VinRead {
@@ -1500,6 +1497,10 @@ class Obd2FeatureEngine(
         require(budgetMs > 0)
         val deadline = J1979ScanDeadline(budgetMs,monotonicMs)
         var retriesRemaining = 4
+        // Separate budgets: repeatedly truncated long replies must not use
+        // every opportunity to recover a missing short reply. The common
+        // deadline still limits the whole acquisition.
+        var incompleteRetriesRemaining = 12
         suspend fun finalizeReport(report: ObdCanMode06Report): ObdCanMode06Report {
             currentCoroutineContext().ensureActive()
             if (deadline.checkComplete()) return report
@@ -1525,6 +1526,26 @@ class Obd2FeatureEngine(
                 retriesRemaining--
                 val retry = exchange()
                 if (retry != null) return retry.copy(rawAttempts=listOf(first.raw,retry.raw))
+            }
+            if (retryNoData && physicalElmHeaders && physicalResponder == null &&
+                first.admitted && mid % 0x20 != 0 && incompleteRetriesRemaining > 0) {
+                val source = ObdNumberedIdentityFrames.incompletePositiveSource(
+                    first.raw, 0x46, mid)
+                if (source != null) {
+                    incompleteRetriesRemaining--
+                    val retry = exchange()
+                    if (retry != null) {
+                        val decoded = retry.raw.takeIf { retry.admitted }?.let {
+                            ObdCanMonitorRecords.addressedResults(it, mid)
+                        }
+                        // A retry can recover a complete independent response
+                        // from the original ECU, never a different ECU or a
+                        // combination of fragments from the two exchanges.
+                        val selected = if (decoded?.keys == setOf(source) &&
+                            !decoded[source].isNullOrEmpty()) retry else first
+                        return selected.copy(rawAttempts=listOf(first.raw,retry.raw))
+                    }
+                }
             }
             return first
         }
