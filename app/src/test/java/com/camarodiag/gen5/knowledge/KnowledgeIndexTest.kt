@@ -29,6 +29,16 @@ class KnowledgeIndexTest {
         assertEquals(listOf("unknown"),KnowledgeIndex.search(corpus,"P0300",profile,true).map{it.entry.id})
         assertEquals(KnowledgeApplicability.UNKNOWN,KnowledgeIndex.applicability(entry("regional",market="US/Canada"),profile.copy(market="North America")))
     }
+    @Test fun onlyExplicitCodesCanMatchAndRelatedOnlyRemainsUnconfirmed() {
+        val primary=entry("primary").copy(topic="dtc:P0300",keywords=listOf("P0300","P0301"),
+            summary=KnowledgeText("Mention P0302","Mention P0302"))
+        val corpus=KnowledgeCorpus(1,listOf(primary))
+        assertTrue(KnowledgeIndex.search(corpus,"P0302",profile,true,includeUnknown=true).isEmpty())
+        assertTrue(KnowledgeIndex.search(corpus,"P0301",profile,true).isEmpty())
+        assertEquals(KnowledgeApplicability.UNKNOWN,KnowledgeIndex.search(corpus,"P0301",profile,true,includeUnknown=true).single().applicability)
+        assertEquals(KnowledgeApplicability.MATCH,KnowledgeIndex.search(corpus,"P0300",profile,true).single().applicability)
+        assertTrue(KnowledgeIndex.search(corpus,"P0301",profile.copy(model="Other"),true,includeUnknown=true,includeAnalogy=true).isEmpty())
+    }
     @Test fun accentInsensitiveSearchAndUnknownScope() {
         val corpus=KnowledgeCorpus(1,listOf(entry("valid")))
         assertEquals(1,KnowledgeIndex.search(corpus,"préssion",profile).size)
