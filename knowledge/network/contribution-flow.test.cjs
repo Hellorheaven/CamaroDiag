@@ -1,6 +1,7 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const {createHash}=require("node:crypto");
 const {validateProposal,submitProposal,finalizeEvaluation}=require("./contribution-flow.cjs");
 const proposal={schema:"camarodiag-contribution-v1",requestId:"e028bbfd-2779-4ad8-b933-ef84ab4c4123",
   kind:"repair_confirmed",shareConsent:true,userConfirmed:true,vehicle:{make:"Chevrolet",model:"Camaro",year:2012,engine:"LFX",market:"Europe",module:"ECM"},
@@ -29,7 +30,7 @@ test("private admission uses deterministic idempotency digest; unentitled actor 
 });
 test("only conclusive evaluation queues publication; doubtful contributions remain private",async()=>{
   const store={transitionEvaluation:async r=>r};
-  const record={id:proposal.requestId,status:"pending_validation",revision:1,digest:"fixture",payload:proposal};
+  const record={id:proposal.requestId,status:"pending_validation",revision:1,digest:createHash("sha256").update(JSON.stringify(validateProposal(proposal))).digest("hex"),payload:proposal};
   const accepted=await finalizeEvaluation(record,checks,store);
   assert.equal(accepted.queuePublication,true);
   assert.equal(accepted.decision.executionAuthorized,false);
@@ -37,4 +38,5 @@ test("only conclusive evaluation queues publication; doubtful contributions rema
   assert.equal(review.queuePublication,false);
   assert.equal(review.decision.decision,"approval_required");
   await assert.rejects(finalizeEvaluation({...record,status:"auto_accepted"},checks,store));
+  await assert.rejects(finalizeEvaluation({...record,payload:{...proposal,resolution:"Changed"}},checks,store),{code:"payload_changed"});
 });
