@@ -1056,6 +1056,8 @@
     <string name="flexfuel_vehicle_not_qualified">Ce moteur et ce millésime ne disposent pas encore d’un profil FlexFuel qualifié. Le premier profil de diagnostic cible la Camaro LFX 2012.</string>
     <string name="flexfuel_lfx2012_profile_required">Sélectionnez le profil Camaro LFX 2012 avec un VIN correspondant à cette année modèle avant de lire les données carburant.</string>
     <string name="flexfuel_lfx2012_channel_required">Connectez une interface OBD ELM/STN physique ou sélectionnez le calculateur OBD principal sur le pont J2534. La simulation et les autres calculateurs ne permettent pas cette acquisition carburant.</string>
+    <string name="flexfuel_lfx2012_cancelled">Acquisition carburant annulée.</string>
+    <string name="flexfuel_lfx2012_retained_sample">Observation antérieure datée conservée ; la dernière acquisition n’a pas abouti.</string>
     <string name="flexfuel_lfx2012_title">FlexFuel LFX 2012 : identification du calculateur (lecture seule)</string>
     <string name="flexfuel_lfx2012_read_fuel">Lire l’éthanol ECU et les corrections carburant (lecture seule)</string>
     <string name="flexfuel_lfx2012_reading_fuel">Lecture physique des PID SAE Mode 01…</string>

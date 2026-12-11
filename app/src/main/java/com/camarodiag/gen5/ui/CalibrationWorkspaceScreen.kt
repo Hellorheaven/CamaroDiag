@@ -2847,6 +2847,9 @@ internal fun Lfx2012FlexFuelCard(
             }
             val fuelSnapshot = state.fuelReadOnlySnapshot
             if (fuelSnapshot != null) {
+                if (state.fuelSnapshotError.isNotBlank())
+                    Text(stringResource(R.string.flexfuel_lfx2012_retained_sample),
+                        color = CamaroAmber, fontSize = 12.sp)
                 val source = if (fuelSnapshot.source == Lfx2012FuelReadOnly.Source.J2534)
                     stringResource(R.string.flexfuel_lfx2012_source_j2534)
                 else stringResource(R.string.flexfuel_lfx2012_source_elm)

@@ -2912,6 +2912,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             generation == fuelSnapshotGeneration &&
             connection == connectionAttemptGeneration &&
             _vehicle.value == vehicle && hasPremiumLicense()
+        // Retain only the prior verified sample from this context for a
+        // manual cancellation. Never publish it after identity or link loss.
+        val previousSnapshot = _calibrationWorkspace.value.fuelReadOnlySnapshot
+            ?.takeIf { it.verifiedVin == expectedVin && it.verifiedResponder != null }
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
             isFuelSnapshotReading = true, fuelReadOnlySnapshot = null,
             fuelSnapshotError = ""
@@ -2955,7 +2959,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (cancelled: CancellationException) {
                 if (current()) _calibrationWorkspace.update {
-                    it.copy(fuelSnapshotError = localizedContext.getString(R.string.functional_tests_cancelled))
+                    it.copy(fuelReadOnlySnapshot = previousSnapshot,
+                        fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_cancelled))
                 }
                 throw cancelled
             } catch (error: Exception) {
