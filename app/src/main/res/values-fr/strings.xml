@@ -488,6 +488,7 @@
     <string name="mileage_attempt_incomplete">Lecture incomplète</string>
     <string name="mileage_attempt_status">Dernière tentative (%1$s) : %2$s</string>
     <string name="mileage_attempt_unsupported_dids">DID explicitement refusés (NRC 31) : %1$d</string>
+    <string name="mileage_bcm_storage_reference">Le bulletin GM 07-08-49-020I identifie le BCM comme module de stockage du kilométrage des Camaro 2010–2015 vendues aux États-Unis et au Canada. Le DID de lecture et son échelle restent non vérifiés.</string>
     <string name="mileage_route_inventory_title">Inventaire des routes calculateurs</string>
     <string name="mileage_route_inventory_hint">Adresses de référence uniquement. Les capacités du connecteur et les preuves ECU antérieures sont distinctes ; sélectionnez une route avant la lecture.</string>
     <string name="mileage_route_available">Connecteur actuel : route de lecture disponible (ECU non prouvé)</string>
