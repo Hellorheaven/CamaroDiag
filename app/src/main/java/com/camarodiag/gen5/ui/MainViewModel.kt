@@ -3249,6 +3249,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         monitorJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val framer = CanConsoleStreamFramer()
             val unparsedDlc = java.util.concurrent.atomic.AtomicBoolean(false)
+            val monitorAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
             fun framedEvents(batch: CanConsoleStreamFramer.Batch): List<CanConsoleHistoryEntry> {
                 val frames = parseCanConsoleReceiveEvents(batch.completeLines, dlcVerified = !unparsedDlc.get())
                 if (batch.discardedLines == 0) return frames
@@ -3293,7 +3294,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     localizedContext.getString(R.string.can_sniffer_dlc_unavailable),
                                     succeeded = false
                                 )
-                        }) { chunk ->
+                        }, onMonitorAttempt = { monitorAttempted.set(true) }) { chunk ->
                     if (canMonitorJob === monitorJob) {
                         writer.append(chunk)
                         // Keep the raw stream unchanged, but decode only complete lines:
@@ -3366,7 +3367,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val trailingEvents = framedEvents(framer.drainTrailing())
                     val archiveFailed = CanConsoleExportPolicy.archiveFailedAfterStop(
                         current.rawArchiveFailed,
-                        captureArchive?.isComplete == true
+                        captureArchive?.isComplete == true && monitorAttempted.get() &&
+                            !obdManager.passiveCanMonitorExplicitlyRefused
                     )
                     val stoppedEvent = CanConsoleHistoryEntry(
                         id = System.nanoTime(),
