@@ -947,6 +947,8 @@
     <string name="cal_ecu_response_addresses_label">Adresses de réponse OBD fonctionnelles observées (non associées à un calculateur)</string>
     <string name="cal_ecu_identity_limits">Le RPO, la transmission, la référence matérielle du calculateur et l’OS GM ne sont pas confirmés par ces réponses OBD standard. Une adresse de réponse ne permet pas d’identifier un calculateur. Les identifiants GM nécessitent une documentation vérifiée propre au véhicule.</string>
     <string name="dtc_vehicle_identity_required">Les détails propres au véhicule sont masqués car le VIN du calculateur connecté n’a pas été lu ou ne correspond pas au véhicule sélectionné. Lisez et vérifiez le VIN ECU avant d’utiliser ces interprétations.</string>
+    <string name="can_console_follow_live">Suivre le journal en direct</string>
+    <string name="can_capture_live_report_pending">Capture en cours. Les messages sont visibles dans le journal ; la trace filtrée est préparée après l’arrêt.</string>
     <string name="can_console_history">Historique unique de la console CAN</string>
     <string name="can_console_clear">Effacer l’historique</string>
     <string name="can_console_empty">Aucun trafic pour le moment. Les données reçues et envoyées apparaîtront ici.</string>
