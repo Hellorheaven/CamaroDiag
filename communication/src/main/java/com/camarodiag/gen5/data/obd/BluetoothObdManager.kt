@@ -1656,6 +1656,8 @@ class BluetoothObdManager(context: Context) {
         onDiagnostic: (String, Boolean) -> Unit,
         onUnparsedMonitor: () -> Unit = {},
         onMonitorAttempt: () -> Unit = {},
+        onMonitorFailure: () -> Unit = {},
+        onRestoring: () -> Unit = {},
         onChunk: (String) -> Unit
     ): String = withContext(Dispatchers.IO) {
         val requestedEpoch = transportSessionEpoch.capture()
@@ -1701,6 +1703,7 @@ class BluetoothObdManager(context: Context) {
             val captured = CanCaptureTextBuffer()
             val monitorErrors = CanMonitorErrorTracker()
             var monitorMayBeStreaming = false
+            var refusedByReply = false
             var dlcConfirmed = false
             try {
                 // Configure one physical CAN format and clear STN receive filters.
@@ -1745,13 +1748,7 @@ class BluetoothObdManager(context: Context) {
                     monitorErrors.append(chunk)
                     onChunk(chunk)
                 }
-                if (monitorErrors.explicitlyRefused ||
-                    ElmObdSessionProfile.monitorCommandExplicitlyRejected(monitorResponse, monitorCommand)) {
-                    synchronized(adapterLifecycleLock) {
-                        if (transportSessionEpoch.isCurrent(requestedEpoch)) passiveMonitorRefused = true
-                    }
-                    onDiagnostic("Passive CAN monitor unsupported ($monitorCommand: ?); active OBD remains available", false)
-                }
+                refusedByReply = ElmObdSessionProfile.monitorCommandExplicitlyRejected(monitorResponse, monitorCommand)
                 check(CanMonitorCompletionPolicy.accepted(monitorResponse) &&
                     !monitorErrors.hasFailureAtEnd()) {
                     "The connected adapter failed or rejected CAN monitor command: $monitorCommand"
@@ -1760,6 +1757,17 @@ class BluetoothObdManager(context: Context) {
                 // ELM/STN monitor mode has no normal prompt; ESC returns the adapter
                 // to command mode even when the caller cancels the capture.
                 withContext(NonCancellable) {
+                    // Refusals/errors may arrive just before Stop cancels the command.
+                    // Preserve them even when the normal return path never runs.
+                    val refused = refusedByReply || monitorErrors.explicitlyRefused
+                    if (refused || monitorErrors.hasFailureAtEnd()) onMonitorFailure()
+                    if (refused) {
+                        synchronized(adapterLifecycleLock) {
+                            if (transportSessionEpoch.isCurrent(requestedEpoch)) passiveMonitorRefused = true
+                        }
+                        onDiagnostic("Passive CAN monitor unsupported ($monitorCommand: ?); active OBD remains available", false)
+                    }
+                    onRestoring()
                     // Interrupt only a monitor that may still be streaming. A rejected
                     // setup or a monitor that already returned its prompt needs no ESC.
                     // A failed necessary interrupt still requires fail-closed restoration.
