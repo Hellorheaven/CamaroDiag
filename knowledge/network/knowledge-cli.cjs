@@ -6,11 +6,17 @@ const {openOrchestrator,compareLocal}=require('./knowledge-orchestrator.cjs');
 const {advise}=require('./knowledge-advice.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {createOpenAIProvider}=require('./knowledge-model-provider.cjs');
+const {createDesktopCache}=require('./desktop-package-cache.cjs');
 const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
 const LIMIT=64*1024*1024;
 async function readFile(file,max){const handle=await fs.open(file,'r');try{const st=await handle.stat();if(!st.isFile()||st.size<1||st.size>max)throw Error('invalid_file');const bytes=Buffer.alloc(st.size);let n=0;try{while(n<bytes.length){const r=await handle.read(bytes,n,bytes.length-n,n);if(!r.bytesRead)throw Error('changed_file');n+=r.bytesRead;}const tail=Buffer.alloc(1);if((await handle.read(tail,0,1,n)).bytesRead)throw Error('changed_file');return bytes;}catch(e){bytes.fill(0);throw e;}}finally{await handle.close();}}
 const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs query <package-directory> <request.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-install <cache-directory> <package-directory> [minimum-sequence]
+  node knowledge-cli.cjs cache-query <cache-directory> <request.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-advise <cache-directory> <request.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-status <cache-directory> [minimum-sequence]
+  node knowledge-cli.cjs cache-evict <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs compare <reference-file> <observed-file>
   node knowledge-cli.cjs advise <package-directory> <request.json> [minimum-sequence]
   node knowledge-cli.cjs asset-download <package-directory> <binding-id> <new-encrypted-file> <minimum-sequence>
@@ -20,6 +26,9 @@ query accepts JSON {"tool":"diagnose"|"identify_ecu"|"list_assets","args":{...}}
 Requires an authorized local package (knowledge.enc, manifest.json, manifest.sig)
 and its matching content key via KNOWLEDGE_ENCRYPTION_KEY and KNOWLEDGE_CONTENT_KEY_ID.
 Never pass secrets on the command line. No GitHub token or signing key needed.
+Cache commands retain only the signed manifest and encrypted package, with
+atomic replacement and rollback checks; eviction keeps the signed watermark.
+Use a separate private host directory per account. No automatic network sync.
 compare is local-only, bounded to 64 MiB per file, and prints aggregate differences.
 query and compare never send data over the network. advise is local by default.
 query and advise return the verified manifest hash and honor the host's optional
@@ -36,13 +45,22 @@ vehicle IDs. External API usage may be billed. No command authorizes ECU writes.
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
  const assetCommand=['asset-download','asset-compare'].includes(cmd);
- if(assetCommand?!(cmd==='asset-download'?[4]:[4,5]).includes(args.length):!['query','advise'].includes(cmd)||![2,3].includes(args.length))throw Error('invalid_request');
- const [dir,requestFile]=args,min=assetCommand?args[3]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
+ const cacheCommand=['cache-install','cache-query','cache-advise','cache-status','cache-evict'].includes(cmd);
+ const cacheOnly=['cache-status','cache-evict'].includes(cmd);
+ if(assetCommand?!(cmd==='asset-download'?[4]:[4,5]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
+ const [dir,requestFile]=args,min=assetCommand?args[3]:cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
  if(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??''))throw Error('missing_key');
  const key=Buffer.from(encoded,'base64');try{if(key.length!==32||key.toString('base64')!==encoded)throw Error('missing_key');
-  const files={};for(const [name,max] of [['knowledge.enc',16*1024*1024],['manifest.json',65536],['manifest.sig',256]])files[name]=await readFile(path.join(dir,name),max);
+  const opts={trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(id!==keyId)throw Error('wrong_key');return key;},minimumSequence,expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256};
+  async function readPackage(directory){const files={};for(const [name,max] of [['knowledge.enc',16*1024*1024],['manifest.json',65536],['manifest.sig',256]])files[name]=await readFile(path.join(directory,name),max);return files;}
+  const cache=cacheCommand?createDesktopCache(dir,opts):null;
+  if(cmd==='cache-status'||cmd==='cache-evict'||cmd==='cache-install'){
+   const state=cmd==='cache-status'?await cache.status():cmd==='cache-evict'?await cache.evict():await cache.install(await readPackage(requestFile));
+   console.log(JSON.stringify({schema:'camarodiag-desktop-cache-status-v1',state}));return;
+  }
+  const files=cacheCommand?null:await readPackage(dir);
   if(assetCommand){
-   const reader=await openAssetReader(files,{trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(id!==keyId)throw Error('wrong_key');return key;},minimumSequence,expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256});
+   const reader=await openAssetReader(files,opts);
    if(cmd==='asset-download'){
     const result=await reader.withAsset(requestFile,undefined,async({metadata,cipher})=>{const target=await fs.open(args[2],'wx',0o600);try{await target.writeFile(cipher);await target.sync();}finally{await target.close();}return metadata;});
     console.log(JSON.stringify({metadata:result,encryptedCache:true,manifestHash:reader.manifestHash}));
@@ -51,8 +69,8 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   }
   const request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readFile(requestFile,65536)));
   if(!request||Object.keys(request).sort().join(',')!=='args,tool'||!['diagnose','identify_ecu','list_assets'].includes(request.tool))throw Error('invalid_request');
-  const {sequence,manifestHash,orchestrator}=await openOrchestrator(files,{trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(id!==keyId)throw Error('wrong_key');return key;},minimumSequence,expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256});
-  if(cmd==='query')console.log(JSON.stringify({sequence,manifestHash,...orchestrator.run(request.tool,request.args)}));
+  const {sequence,manifestHash,orchestrator}=cacheCommand?await cache.open():await openOrchestrator(files,opts);
+  if(cmd==='query'||cmd==='cache-query')console.log(JSON.stringify({sequence,manifestHash,...orchestrator.run(request.tool,request.args)}));
   else {
    const configured=process.env.CAMARODIAG_AI_PROVIDER;let provider;
    if(configured&&configured!=='local'){if(configured!=='openai')throw Error('unsupported_provider');provider=createOpenAIProvider({apiKey:process.env.OPENAI_API_KEY,model:process.env.CAMARODIAG_AI_MODEL});}
