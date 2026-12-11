@@ -94,14 +94,29 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     Lfx2012IdentityComparison.Status.DIFFERENT_IDENTIFIERS -> R.string.flexfuel_identity_changed
                     Lfx2012IdentityComparison.Status.INCOMPARABLE -> R.string.flexfuel_identity_incomparable
                 }), color = CamaroAmber, fontWeight = FontWeight.Bold)
-                if (report.calibrationIdsChanged == true) Text("CALID: " + stringResource(R.string.flexfuel_identity_value_changed))
-                if (report.cvnsChanged == true) Text("CVN: " + stringResource(R.string.flexfuel_identity_value_changed))
+                report.calibrationDelta?.let { IdentityInventoryDelta("CALID", it) }
+                report.cvnDelta?.let { IdentityInventoryDelta("CVN", it) }
                 if (report.ecuNameChanged == true) Text("ECU: " + stringResource(R.string.flexfuel_identity_value_changed))
+                else if (report.status != Lfx2012IdentityComparison.Status.INCOMPARABLE &&
+                    report.ecuNameChanged == null)
+                    Text(stringResource(R.string.flexfuel_identity_name_unavailable), color = TextMuted, fontSize = 12.sp)
+                if (report.calibrationDelta != null || report.cvnDelta != null)
+                    Text(stringResource(R.string.flexfuel_identity_delta_notice), color = TextMuted, fontSize = 11.sp)
             } else if (baseline != null) {
                 Text(stringResource(R.string.flexfuel_identity_wait_for_read), color = TextMuted)
             }
         }
     }
+}
+
+@Composable
+private fun IdentityInventoryDelta(label: String, delta: Lfx2012IdentityComparison.InventoryDelta) {
+    if (delta.orderOnly) Text("$label: " + stringResource(R.string.flexfuel_identity_order_only),
+        color = CamaroAmber, fontSize = 12.sp)
+    if (delta.added.isNotEmpty())
+        Text("$label · " + stringResource(R.string.flexfuel_identity_added, delta.added.joinToString(", ")), fontSize = 12.sp)
+    if (delta.removed.isNotEmpty())
+        Text("$label · " + stringResource(R.string.flexfuel_identity_removed, delta.removed.joinToString(", ")), fontSize = 12.sp)
 }
 
 @Composable

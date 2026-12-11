@@ -993,6 +993,11 @@
     <string name="flexfuel_identity_match">Reported CALID/CVN identifiers match</string>
     <string name="flexfuel_identity_changed">Reported identity changed</string>
     <string name="flexfuel_identity_incomparable">Observations cannot be compared: source, vehicle, responder or chronology differs.</string>
+    <string name="flexfuel_identity_order_only">Same reported values and counts, different order</string>
+    <string name="flexfuel_identity_added">Added: %1$s</string>
+    <string name="flexfuel_identity_removed">Removed: %1$s</string>
+    <string name="flexfuel_identity_name_unavailable">ECU name not comparable: one observation has no verified name.</string>
+    <string name="flexfuel_identity_delta_notice">CALID and CVN inventories are compared separately; no segment mapping or activation state is inferred.</string>
     <string name="flexfuel_identity_value_changed">changed</string>
     <string name="flexfuel_identity_wait_for_read">Perform a new ECU identity read to compare with the pinned reference.</string>
     <string name="flexfuel_recovery_sector_counts">Different sectors: %1$d · partial: %2$d · outside image: %3$d</string>

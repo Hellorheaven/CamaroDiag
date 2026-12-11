@@ -996,6 +996,11 @@
     <string name="flexfuel_identity_match">Identifiants CALID/CVN déclarés identiques</string>
     <string name="flexfuel_identity_changed">Identifiants déclarés différents</string>
     <string name="flexfuel_identity_incomparable">Observations non comparables : source, véhicule, répondant ou chronologie différents.</string>
+    <string name="flexfuel_identity_order_only">Mêmes valeurs et occurrences déclarées, ordre différent</string>
+    <string name="flexfuel_identity_added">Ajoutés : %1$s</string>
+    <string name="flexfuel_identity_removed">Retirés : %1$s</string>
+    <string name="flexfuel_identity_name_unavailable">Nom du calculateur non comparable : une observation ne comporte pas de nom vérifié.</string>
+    <string name="flexfuel_identity_delta_notice">Les listes CALID et CVN sont comparées séparément ; aucune correspondance de segment ni aucun état d’activation ne sont déduits.</string>
     <string name="flexfuel_identity_value_changed">modifié</string>
     <string name="flexfuel_identity_wait_for_read">Effectuez une nouvelle lecture ECU pour la comparer à la référence.</string>
     <string name="flexfuel_recovery_sector_counts">Secteurs différents : %1$d · partiels : %2$d · hors image : %3$d</string>

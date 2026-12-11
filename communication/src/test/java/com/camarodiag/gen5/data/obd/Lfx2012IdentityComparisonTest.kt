@@ -102,6 +102,30 @@ class Lfx2012IdentityComparisonTest {
         }
     }
 
+    @Test fun comparisonReportsMultisetChangesSeparatelyFromOrderAndNeverPairsSegments() {
+        val first = requireNotNull(capture()).copy(
+            calibrationIds = listOf("CAL_A", "CAL_B", "CAL_A"),
+            cvns = listOf("1234ABCD", "1234ABCE", "1234ABCD"))
+        val second = first.copy(capturedAtUtcMillis = 2L,
+            calibrationIds = listOf("CAL_B", "CAL_A", "CAL_A"),
+            cvns = listOf("1234ABCD", "1234ABCE", "1234ABCF"), ecuName = null)
+        val result = Lfx2012IdentityComparison.compare(first, second)
+        assertEquals(Lfx2012IdentityComparison.Status.DIFFERENT_IDENTIFIERS, result.status)
+        val cal = requireNotNull(result.calibrationDelta)
+        assertTrue(cal.orderOnly)
+        assertTrue(cal.added.isEmpty())
+        assertTrue(cal.removed.isEmpty())
+        val cvn = requireNotNull(result.cvnDelta)
+        assertFalse(cvn.orderOnly)
+        assertEquals(listOf("1234ABCF"), cvn.added)
+        assertEquals(listOf("1234ABCD"), cvn.removed)
+        assertNull(result.ecuNameChanged)
+        assertFalse(result.flexFuelActivationVerified)
+        val incompatible = Lfx2012IdentityComparison.compare(first, first)
+        assertNull(incompatible.calibrationDelta)
+        assertNull(incompatible.cvnDelta)
+    }
+
     @Test fun rejectsSimulatedMismatchedIncompleteOrUnqualifiedIdentifiers() {
         val original = identity()
         assertNull(capture(simulated = true))

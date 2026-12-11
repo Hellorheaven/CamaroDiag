@@ -18,11 +18,19 @@ object Lfx2012IdentityComparison {
         val ecuName: String?
     )
 
+    /** Independent list deltas. Duplicate values retain their multiplicity;
+     * never pair CALID and CVN by index to infer a memory segment. */
+    data class InventoryDelta(
+        val added: List<String>, val removed: List<String>, val orderOnly: Boolean
+    )
+
     data class Report(
         val status: Status,
         val calibrationIdsChanged: Boolean? = null,
         val cvnsChanged: Boolean? = null,
-        val ecuNameChanged: Boolean? = null
+        val ecuNameChanged: Boolean? = null,
+        val calibrationDelta: InventoryDelta? = null,
+        val cvnDelta: InventoryDelta? = null
     ) {
         val flexFuelActivationVerified: Boolean get() = false
         val physicalProgrammingVerified: Boolean get() = false
@@ -109,6 +117,22 @@ object Lfx2012IdentityComparison {
             Status.MATCHED_IDENTIFIERS else Status.DIFFERENT_IDENTIFIERS
     }
 
+    private fun inventoryDelta(before: List<String>, after: List<String>): InventoryDelta {
+        fun excess(values: List<String>, other: List<String>): List<String> {
+            val remaining = other.groupingBy { it }.eachCount().toMutableMap()
+            return values.filter { value ->
+                val available = remaining[value] ?: 0
+                if (available == 0) true else {
+                    remaining[value] = available - 1
+                    false
+                }
+            }
+        }
+        val added = excess(after, before)
+        val removed = excess(before, after)
+        return InventoryDelta(added, removed, before != after && added.isEmpty() && removed.isEmpty())
+    }
+
     fun compare(before: Capture, after: Capture): Report {
         if (before.vin != after.vin || before.responder != after.responder ||
             before.source != after.source || before.capturedAtUtcMillis >= after.capturedAtUtcMillis)
@@ -118,6 +142,8 @@ object Lfx2012IdentityComparison {
         val nameChanged = if (before.ecuName != null && after.ecuName != null)
             before.ecuName != after.ecuName else null
         return Report(if (idsChanged || cvnsChanged || nameChanged == true) Status.DIFFERENT_IDENTIFIERS
-            else Status.MATCHED_IDENTIFIERS, idsChanged, cvnsChanged, nameChanged)
+            else Status.MATCHED_IDENTIFIERS, idsChanged, cvnsChanged, nameChanged,
+            inventoryDelta(before.calibrationIds, after.calibrationIds),
+            inventoryDelta(before.cvns, after.cvns))
     }
 }
