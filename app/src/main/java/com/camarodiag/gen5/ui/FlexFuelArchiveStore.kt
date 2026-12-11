@@ -296,5 +296,5 @@ internal sealed interface FlexFuelArchiveOutcome {
     data class Binary(val comparison: FlexFuelArchiveStore.Compared) : FlexFuelArchiveOutcome
     data class Exported(val path: String) : FlexFuelArchiveOutcome
     data class Recovery(val entry: FlexFuelArchiveStore.Entry,
-        val result: EcuBackupBinaryCorrelation.Result) : FlexFuelArchiveOutcome
+        val result: EcuBackupBinaryCorrelation.Result, val receiptPath: String? = null) : FlexFuelArchiveOutcome
 }

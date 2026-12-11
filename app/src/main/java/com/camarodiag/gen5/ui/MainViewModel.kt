@@ -1268,7 +1268,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         comparison = (outcome as? FlexFuelArchiveOutcome.Binary)?.comparison,
                         recovery = outcome as? FlexFuelArchiveOutcome.Recovery,
                         workingSelection = flexFuelArchiveStore.selected(token.scope),
-                        exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path)
+                        exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path
+                            ?: (outcome as? FlexFuelArchiveOutcome.Recovery)?.receiptPath)
                 }
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
             } catch (cancelled: CancellationException) {
@@ -1328,7 +1329,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runFlexFuelArchive(token) { scope, guard -> FlexFuelArchiveOutcome.Binary(flexFuelArchiveStore.compare(scope, reference, candidate, guard)) }
 
     internal fun correlateFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry,
-        baseAddress: Long, region: com.camarodiag.gen5.data.obd.EcuBackupCoverage.Region) {
+        baseAddress: Long, region: com.camarodiag.gen5.data.obd.EcuBackupCoverage.Region,
+        expectedReceipt: FlexFuelArchiveOutcome.Recovery? = null) {
+        if (expectedReceipt != null && (_flexFuelArchive.value.context != token ||
+                _flexFuelArchive.value.recovery !== expectedReceipt ||
+                expectedReceipt.entry != entry || expectedReceipt.result.baseAddress != baseAddress ||
+                expectedReceipt.result.region != region)) return
         val state = _calibrationWorkspace.value
         val identity = state.physicalRecoveryIdentity ?: return
         val source = state.physicalRecoveryFolderUri ?: return
@@ -1349,7 +1355,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val fresh = PhysicalRecoveryFolder.inspect(app.contentResolver, source, app.cacheDir, identity, ::evidenceCurrent)
             com.camarodiag.gen5.data.obd.EcuPhysicalBackupInspection.requireSameVerifiedEvidence(report, fresh)
             fun verifyCurrent() { guard(); check(evidenceCurrent()) }
-            flexFuelArchiveStore.correlate(scope, entry, baseAddress, region, fresh, ::verifyCurrent)
+            val outcome = flexFuelArchiveStore.correlate(scope, entry, baseAddress, region, fresh, ::verifyCurrent)
+            if (expectedReceipt == null) outcome else {
+                // A delayed export dialog must not substitute newer evidence
+                // for the report the operator originally selected.
+                check(outcome.entry == expectedReceipt.entry && outcome.result == expectedReceipt.result)
+                val bytes = FlexFuelRecoveryReceipt.encode(outcome, fresh, System.currentTimeMillis())
+                    .toString(2).toByteArray(Charsets.UTF_8)
+                val path = CamaroDiagExportStorage.write(app,
+                    "CamaroDiag_FlexFuel_recovery_comparison.json", "application/json",
+                    category = CamaroDiagExportStorage.Category.REPORTS,
+                    beforePublish = ::verifyCurrent) { output ->
+                    verifyCurrent()
+                    output.write(bytes)
+                    verifyCurrent()
+                }
+                outcome.copy(receiptPath = path)
+            }
         }
     }
 

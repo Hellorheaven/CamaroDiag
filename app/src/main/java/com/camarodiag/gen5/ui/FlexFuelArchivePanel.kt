@@ -147,7 +147,7 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 Text(stringResource(R.string.flexfuel_archive_comparison_notice), color = TextMuted, fontSize = 12.sp)
             }
             HorizontalDivider()
-            FlexFuelRecoveryCorrelationPanel(viewModel, token, state, workspace, reference)
+            FlexFuelRecoveryCorrelationPanel(viewModel, token, state, workspace, reference, withExportFolder)
 
         }
     }
@@ -170,7 +170,8 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
 
 @Composable
 private fun FlexFuelRecoveryCorrelationPanel(viewModel: MainViewModel, token: FlexFuelArchiveContext,
-    state: FlexFuelArchiveState, workspace: CalibrationWorkspaceState, reference: FlexFuelArchiveStore.Entry?) {
+    state: FlexFuelArchiveState, workspace: CalibrationWorkspaceState, reference: FlexFuelArchiveStore.Entry?,
+    withExportFolder: (() -> Unit) -> Unit) {
     val identity = workspace.physicalRecoveryIdentity
     val report = workspace.physicalRecoveryResult
     val vin = token.vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
@@ -237,6 +238,15 @@ private fun FlexFuelRecoveryCorrelationPanel(viewModel: MainViewModel, token: Fl
                 color = if (row.status == EcuBackupBinaryCorrelation.Status.MATCH) OkGreen else TextMuted, fontSize = 12.sp)
         }
         if (result.rows.size > 40) Text(stringResource(R.string.cal_comparison_more_ranges, result.rows.size - 40))
+        OutlinedButton(onClick = {
+            withExportFolder {
+                viewModel.correlateFlexFuelArchive(token, outcome.entry, result.baseAddress,
+                    result.region, expectedReceipt = outcome)
+            }
+        }, enabled = !state.busy && !workspace.physicalRecoveryReading,
+            modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.flexfuel_recovery_export_receipt))
+        }
         Text(stringResource(R.string.flexfuel_recovery_notice), color = TextMuted, fontSize = 12.sp)
     }
 }
