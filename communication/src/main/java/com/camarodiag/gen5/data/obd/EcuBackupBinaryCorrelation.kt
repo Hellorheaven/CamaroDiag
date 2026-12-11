@@ -19,7 +19,19 @@ object EcuBackupBinaryCorrelation {
         val rows: List<Row>
     ) {
         val matched: Int get() = rows.count { it.status == Status.MATCH }
+        val different: Int get() = rows.count { it.status == Status.DIFFERENT }
+        val partial: Int get() = rows.count { it.status == Status.PARTIAL }
+        val outside: Int get() = rows.count { it.status == Status.OUTSIDE_IMAGE }
+        // Only complete sectors can be compared by their recorded digest.
+        // Partial overlaps never count as verified or compared bytes.
+        val matchedBytes: Long get() = rows.filter { it.status == Status.MATCH }.sumOf { it.sector.length }
+        val differentBytes: Long get() = rows.filter { it.status == Status.DIFFERENT }.sumOf { it.sector.length }
+        val comparedBytes: Long get() = matchedBytes + differentBytes
+        val untestedImageBytes: Long get() = imageSize.toLong() - comparedBytes
         val allInspectedRegionSectorsMatch: Boolean get() = rows.isNotEmpty() && matched == rows.size
+        val entireImageMatchesInspectedBytes: Boolean get() = comparedBytes == imageSize.toLong() &&
+            differentBytes == 0L && matchedBytes == imageSize.toLong()
+        // Byte coverage does not prove a complete ECU image or valid base address.
         val restoreAuthorized: Boolean get() = false
     }
 
@@ -34,6 +46,12 @@ object EcuBackupBinaryCorrelation {
             report.expectedSectors == report.sectors.size)
         EcuPhysicalBackupInspection.validateRanges(report.sectors)
         require(report.sectors.all { hash.matches(it.sha256) })
+        // Reconcile the inspector's recorded byte total with the complete
+        // sector inventory before attributing any match.
+        require(report.verifiedBytes > 0L && report.sectors.fold(0L) { total, sector ->
+            require(sector.length <= Long.MAX_VALUE - total) { "Inspected byte total overflow" }
+            total + sector.length
+        } == report.verifiedBytes) { "Inspected byte total differs from sector inventory" }
         val end = baseAddress + image.size
         val sectors = report.sectors.filter { it.region == region }.sortedBy { it.address }
         require(sectors.isNotEmpty()) { "No inspected sectors in selected region" }

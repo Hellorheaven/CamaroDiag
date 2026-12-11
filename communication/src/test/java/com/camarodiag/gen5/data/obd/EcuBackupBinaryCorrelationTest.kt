@@ -32,6 +32,14 @@ class EcuBackupBinaryCorrelationTest {
             EcuBackupBinaryCorrelation.Status.PARTIAL,
             EcuBackupBinaryCorrelation.Status.OUTSIDE_IMAGE),result.rows.map { it.status })
         assertEquals(1,result.matched)
+        assertEquals(1,result.different)
+        assertEquals(1,result.partial)
+        assertEquals(2,result.outside)
+        assertEquals(2L,result.matchedBytes)
+        assertEquals(2L,result.differentBytes)
+        assertEquals(4L,result.comparedBytes)
+        assertEquals(2L,result.untestedImageBytes)
+        assertFalse(result.entireImageMatchesInspectedBytes)
         assertFalse(result.allInspectedRegionSectorsMatch)
         assertFalse(result.restoreAuthorized)
     }
@@ -42,12 +50,25 @@ class EcuBackupBinaryCorrelationTest {
         assertTrue(result.allInspectedRegionSectorsMatch)
         assertFalse(result.restoreAuthorized)
         assertEquals(2,result.matched)
+        assertEquals(2L,result.untestedImageBytes)
+        assertFalse(result.entireImageMatchesInspectedBytes)
+    }
+
+    @Test fun fullByteMatchStillDoesNotAuthorizeRecovery() {
+        val image = byteArrayOf(1,2,3,4)
+        val result = EcuBackupBinaryCorrelation.compare(image,100,region,
+            report(sector(100,byteArrayOf(1,2)),sector(102,byteArrayOf(3,4))))
+        assertTrue(result.entireImageMatchesInspectedBytes)
+        assertEquals(4L,result.matchedBytes)
+        assertEquals(0L,result.untestedImageBytes)
+        assertFalse(result.restoreAuthorized)
     }
 
     @Test fun rejectsUnverifiedIncompleteOrMalformedEvidenceAndInvalidAddress() {
         val original = report(sector(100,byteArrayOf(1)))
         for (invalid in listOf(original.copy(verified=false),original.copy(snapshotSha256=null),
             original.copy(journalSha256="bad"),original.copy(expectedSectors=2),
+            original.copy(verifiedBytes=2),original.copy(verifiedBytes=0),
             original.copy(sectors=listOf(sector(100,byteArrayOf(1)).copy(sha256="invalid"))))) {
             assertThrows(IllegalArgumentException::class.java) {
                 EcuBackupBinaryCorrelation.compare(byteArrayOf(1),100,region,invalid)

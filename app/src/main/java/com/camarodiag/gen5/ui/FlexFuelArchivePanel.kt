@@ -218,6 +218,14 @@ private fun FlexFuelRecoveryCorrelationPanel(viewModel: MainViewModel, token: Fl
     }?.let { outcome ->
         val result = outcome.result
         Text(stringResource(R.string.flexfuel_recovery_count, result.matched, result.rows.size))
+        Text(stringResource(R.string.flexfuel_recovery_sector_counts,
+            result.different, result.partial, result.outside), fontSize = 12.sp)
+        Text(stringResource(R.string.flexfuel_recovery_byte_counts,
+            result.matchedBytes, result.differentBytes, result.untestedImageBytes), fontSize = 12.sp)
+        Text(stringResource(if (result.entireImageMatchesInspectedBytes)
+            R.string.flexfuel_recovery_image_match else R.string.flexfuel_recovery_image_unconfirmed),
+            color = if (result.entireImageMatchesInspectedBytes) OkGreen else CamaroAmber, fontSize = 12.sp)
+        Text(stringResource(R.string.flexfuel_recovery_no_restore), color = CamaroAmber, fontSize = 12.sp)
         for (row in result.rows.take(40)) {
             val label = when (row.status) {
                 EcuBackupBinaryCorrelation.Status.MATCH -> R.string.flexfuel_recovery_match

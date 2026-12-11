@@ -988,6 +988,11 @@
     <string name="flexfuel_identity_incomparable">Observations cannot be compared: source, vehicle, responder or chronology differs.</string>
     <string name="flexfuel_identity_value_changed">changed</string>
     <string name="flexfuel_identity_wait_for_read">Perform a new ECU identity read to compare with the pinned reference.</string>
+    <string name="flexfuel_recovery_sector_counts">Different sectors: %1$d · partial: %2$d · outside image: %3$d</string>
+    <string name="flexfuel_recovery_byte_counts">Matching bytes: %1$d · different bytes: %2$d · untested image bytes: %3$d</string>
+    <string name="flexfuel_recovery_image_match">Every image byte matches the inspected sector evidence at the declared address.</string>
+    <string name="flexfuel_recovery_image_unconfirmed">The complete image is not confirmed by the inspected sector evidence.</string>
+    <string name="flexfuel_recovery_no_restore">No restore authorization: the OEM memory map, image completeness and recovery procedure remain unverified.</string>
     <string name="flexfuel_recovery_title">Compare against inspected ECU backup</string>
     <string name="flexfuel_recovery_notice">The memory region and base address are user declarations. A matching sector hash proves matching bytes only, not a valid ECU memory map, full backup or permission to restore.</string>
     <string name="flexfuel_recovery_required">Inspect an E39/E39A recovery journal for this VIN in ECU / Maps first.</string>

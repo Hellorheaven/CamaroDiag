@@ -991,6 +991,11 @@
     <string name="flexfuel_identity_incomparable">Observations non comparables : source, véhicule, répondant ou chronologie différents.</string>
     <string name="flexfuel_identity_value_changed">modifié</string>
     <string name="flexfuel_identity_wait_for_read">Effectuez une nouvelle lecture ECU pour la comparer à la référence.</string>
+    <string name="flexfuel_recovery_sector_counts">Secteurs différents : %1$d · partiels : %2$d · hors image : %3$d</string>
+    <string name="flexfuel_recovery_byte_counts">Octets concordants : %1$d · différents : %2$d · non comparés dans l’image : %3$d</string>
+    <string name="flexfuel_recovery_image_match">Tous les octets de l’image concordent avec les secteurs inspectés à l’adresse déclarée.</string>
+    <string name="flexfuel_recovery_image_unconfirmed">L’image complète n’est pas confirmée par les secteurs inspectés.</string>
+    <string name="flexfuel_recovery_no_restore">Restauration non autorisée : plan mémoire constructeur, exhaustivité de l’image et procédure de récupération non vérifiés.</string>
     <string name="flexfuel_recovery_title">Comparer à une sauvegarde ECU inspectée</string>
     <string name="flexfuel_recovery_notice">La région mémoire et l’adresse de départ sont déclarées par l’utilisateur. Une empreinte identique prouve uniquement la correspondance des octets, pas une cartographie mémoire valide, une sauvegarde complète ou une autorisation de restauration.</string>
     <string name="flexfuel_recovery_required">Inspectez d’abord un journal de récupération E39/E39A de ce VIN dans ECU / Cartographie.</string>
