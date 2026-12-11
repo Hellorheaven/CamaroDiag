@@ -16,6 +16,8 @@ class MileageRecoveryWiringTest {
         assertTrue(page.contains("viewModel.runMileageAudit()"))
         assertFalse(page.contains("viewModel.probeMileageRoute("))
         assertTrue(page.contains("onStopAudit = viewModel::stopMileageAudit"))
+        assertTrue(page.contains("val auditBlocked = diagnosticAdmissionBlocked ||"))
+        assertTrue(page.contains("diagnosticAdmissionRevision, licenseLevel"))
     }
 
     @Test fun auditCancellationRestoresOnlyCurrentScopedPreviousReport() {
