@@ -229,14 +229,18 @@ class J2534BridgeTransport(
         }
     }
 
-    suspend fun readGmlanIdentification(): GmlanIdentityEvidence = withContext(Dispatchers.IO) {
+    suspend fun readGmlanIdentification(requireCurrent: () -> Unit = {}): GmlanIdentityEvidence = withContext(Dispatchers.IO) {
         mutex.withLock {
+            requireCurrent()
             ensureOpen()
             val expected = checkNotNull(connectedResponseCanId)
+            val scope = J2534PhysicalReadScope(checkNotNull(socket), expected)
             val response = request(
                 JSONObject().put("op", "identifyGmlan").put("token", tlsPairing.token),
                 15_000
             )
+            requireCurrent()
+            requireStandardScope(scope)
             if (response.opt("identityAvailable") == false) {
                 check(response.opt("readOnly") == true &&
                     response.opt("flashQualified") == false &&
@@ -264,7 +268,7 @@ class J2534BridgeTransport(
                 physicalRead = data.opt("PhysicalRead") == true,
                 readOnly = response.opt("readOnly") == true,
                 flashQualified = response.opt("flashQualified") != false
-            )
+            ).also { requireStandardScope(scope); requireCurrent() }
         }
     }
 
