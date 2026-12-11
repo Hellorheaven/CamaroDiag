@@ -16,6 +16,24 @@ class MileageAuditEngineTest {
         id, id, id, "test response", km, confidence, "test", "test", profileEvidenceReference
     )
 
+    @Test fun standardOdometerIdentityRequiresMatchingValidVin() {
+        val vin = "WF0TK3SS7PMA00001"
+        val other = "WF0TK3SS7PMA00002"
+        val matched = MileageAuditEngine.StandardVinStatus.MATCHED
+        assertEquals(matched, MileageAuditEngine.standardVinStatus(vin, vin))
+        assertEquals(matched, MileageAuditEngine.standardVinStatus("  " + vin.lowercase() + "  ", vin))
+        assertEquals(MileageAuditEngine.StandardVinStatus.SELECTION_MISSING,
+            MileageAuditEngine.standardVinStatus("", vin))
+        assertEquals(MileageAuditEngine.StandardVinStatus.SELECTION_MISSING,
+            MileageAuditEngine.standardVinStatus("INVALID", "INVALID"))
+        assertEquals(MileageAuditEngine.StandardVinStatus.ECU_UNVERIFIED,
+            MileageAuditEngine.standardVinStatus(vin, null))
+        assertEquals(MileageAuditEngine.StandardVinStatus.ECU_UNVERIFIED,
+            MileageAuditEngine.standardVinStatus(vin, vin.dropLast(1) + "I"))
+        assertEquals(MileageAuditEngine.StandardVinStatus.MISMATCH,
+            MileageAuditEngine.standardVinStatus(vin, other))
+    }
+
     @Test fun actualMileageAuditDistinguishesDisconnectedSimulationAndPhysicalChannels() {
         for (standard in listOf(false, true)) {
             for (bridge in listOf(false, true)) {

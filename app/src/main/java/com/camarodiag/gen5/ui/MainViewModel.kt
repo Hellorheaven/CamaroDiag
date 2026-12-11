@@ -6688,8 +6688,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     guard()
                     auditVin = observation.verifiedVin
-                    val vinMatchesSelection = auditVin != null &&
-                        auditVin == selectedVin.trim().uppercase(java.util.Locale.ROOT)
+                    val vinMatchesSelection = MileageAuditEngine.standardVinStatus(selectedVin, auditVin) ==
+                        MileageAuditEngine.StandardVinStatus.MATCHED
                     val a6Km = observation.a6Km
                     val responderText = observation.a6Responders.sorted().joinToString(", ")
                     // Keep the reason for an empty row distinct from a

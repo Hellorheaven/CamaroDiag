@@ -17,6 +17,18 @@ object MileageAuditEngine {
 
     /** A disconnected adapter is not a simulation; neither can produce actual mileage.
      * Return null only for an available physical standard diagnostic channel. */
+    enum class StandardVinStatus { SELECTION_MISSING, ECU_UNVERIFIED, MISMATCH, MATCHED }
+
+    /** Strict admission for an already corroborated physical standard VIN.
+     * A value can be attributed only to the selected, valid vehicle identity. */
+    fun standardVinStatus(selectedVin: String?, verifiedEcuVin: String?): StandardVinStatus {
+        fun valid(value: String?): String? = value?.trim()?.uppercase(java.util.Locale.ROOT)
+            ?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
+        val selected = valid(selectedVin) ?: return StandardVinStatus.SELECTION_MISSING
+        val observed = valid(verifiedEcuVin) ?: return StandardVinStatus.ECU_UNVERIFIED
+        return if (selected == observed) StandardVinStatus.MATCHED else StandardVinStatus.MISMATCH
+    }
+
     fun unavailableStandardReading(simulationActive: Boolean, standardAvailable: Boolean,
         bridgeConnected: Boolean): MileageSourceReading? = when {
         simulationActive -> MileageSourceReading(

@@ -3796,6 +3796,17 @@ fun MileageScreen(
                         Text(java.text.DateFormat.getDateTimeInstance(
                             java.text.DateFormat.SHORT, java.text.DateFormat.SHORT
                         ).format(java.util.Date(rep.timestamp)), fontSize = 11.sp, color = TextMuted)
+                        // A missing VIN and a mismatched physical VIN require different
+                        // recovery steps; do not hide them in a generic unavailable row.
+                        if (rep.readings.any { it.moduleId == "OBD_A6" }) {
+                            val vinWarning = when (MileageAuditEngine.standardVinStatus(selectedVin, rep.vin)) {
+                                MileageAuditEngine.StandardVinStatus.SELECTION_MISSING -> R.string.mileage_audit_vin_selection_missing
+                                MileageAuditEngine.StandardVinStatus.ECU_UNVERIFIED -> R.string.mileage_audit_vin_ecu_unverified
+                                MileageAuditEngine.StandardVinStatus.MISMATCH -> R.string.mileage_audit_vin_mismatch
+                                MileageAuditEngine.StandardVinStatus.MATCHED -> null
+                            }
+                            vinWarning?.let { Text(stringResource(it), color = CamaroAmber, fontSize = 12.sp) }
+                        }
                         Text(localizedMileageSummary(rep), fontSize = 13.sp)
                     }
                 }

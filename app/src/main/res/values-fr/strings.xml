@@ -455,6 +455,9 @@
     <string name="mileage_source_ecm_d3">Odomètre moteur (PID D3)</string>
     <string name="mileage_source_obd_d3_raw">PID D3 (observation brute)</string>
     <string name="mileage_source_no_physical_connection">Connexion OBD indisponible</string>
+    <string name="mileage_audit_vin_selection_missing">Renseignez le VIN complet dans le profil du véhicule sélectionné, puis relancez la lecture kilométrique.</string>
+    <string name="mileage_audit_vin_ecu_unverified">Le VIN du calculateur connecté n’a pas pu être corroboré. Vérifiez la connexion puis relancez la lecture ; aucun kilométrage n’est attribué.</string>
+    <string name="mileage_audit_vin_mismatch">Le VIN du calculateur diffère du véhicule sélectionné. Vérifiez le profil avant de relancer la lecture.</string>
     <string name="mileage_caveat_obd_a6_verified">Le calculateur répondant a annoncé ce PID et corroboré le VIN avant et après la lecture. Ce n’est pas une comparaison intermodules indépendante.</string>
     <string name="mileage_caveat_obd_a6_unresolved">Odomètre inexploitable : preuve du répondant absente ou contradictoire, PID non pris en charge ou VIN non vérifié. Réponses brutes conservées.</string>
     <string name="mileage_caveat_obd_d3_raw">Réponse brute uniquement ; définition et échelle kilométriques constructeur non vérifiées pour ce véhicule.</string>

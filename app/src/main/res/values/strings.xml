@@ -455,6 +455,9 @@
     <string name="mileage_source_ecm_d3">Engine odometer (PID D3)</string>
     <string name="mileage_source_obd_d3_raw">PID D3 (raw observation)</string>
     <string name="mileage_source_no_physical_connection">OBD connection unavailable</string>
+    <string name="mileage_audit_vin_selection_missing">Enter the complete VIN in the selected vehicle profile, then read the odometer again.</string>
+    <string name="mileage_audit_vin_ecu_unverified">The connected ECU VIN could not be corroborated. Check the connection and read again; no mileage is attributed.</string>
+    <string name="mileage_audit_vin_mismatch">The ECU VIN differs from the selected vehicle. Verify the selected profile before reading again.</string>
     <string name="mileage_caveat_obd_a6_verified">The responding ECU advertised this PID and corroborated the VIN before and after the read. This is not an independent cross-module check.</string>
     <string name="mileage_caveat_obd_a6_unresolved">No usable odometer: responder evidence is missing or conflicting, the PID is unsupported, or the VIN is unverified. Raw replies are retained.</string>
     <string name="mileage_caveat_obd_d3_raw">Raw response only; no verified vehicle-specific lifetime odometer definition or scale.</string>
