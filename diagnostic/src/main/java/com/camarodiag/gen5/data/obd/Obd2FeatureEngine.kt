@@ -587,7 +587,8 @@ class Obd2FeatureEngine(
         discoverPidAvailabilityScoped(primaryPowertrainResponderOnly, null, requireCurrent)
 
     private suspend fun discoverPidAvailabilityScoped(primaryPowertrainResponderOnly: Boolean = false,
-        physicalResponder: String? = null, requireCurrent: () -> Unit = {}): PidDiscovery {
+        physicalResponder: String? = null, requireCurrent: () -> Unit = {},
+        retryContinuationNoData: Boolean = false): PidDiscovery {
         val supported = linkedSetOf<Int>()
         val byResponder = linkedMapOf<String, MutableSet<Int>>()
         var attributionIncomplete = false
@@ -596,11 +597,23 @@ class Obd2FeatureEngine(
         var expectedResponders: Set<String?>? = null
         var firstUnresolved: Int? = null
         var basePid = 0x00
+        var continuationRetries = 4
         repeat(8) {
             requireCurrent()
             val pidHex = "%02X".format(Locale.US, basePid)
-            val response = ask("01$pidHex")
+            val command = "01$pidHex"
+            var response = ask(command)
             requireCurrent()
+            // The previous verified bitmap advertised this page. A single
+            // explicit NO DATA can be transient (observed on physical ELM).
+            // Preserve both exchanges in the raw log; never retry a refusal.
+            if (retryContinuationNoData && physicalElmHeaders && physicalResponder == null &&
+                expectedResponders?.let { it.isNotEmpty() && null !in it } == true &&
+                continuationRetries > 0 && isExplicitNoData(command, response)) {
+                continuationRetries--
+                response = ask(command, 1800L)
+                requireCurrent()
+            }
             val envelope = mode01Envelope(response, basePid, physicalResponder, primaryPowertrainResponderOnly)
             val observations = envelope.observations
             if (envelope.incomplete) {
@@ -1208,7 +1221,8 @@ class Obd2FeatureEngine(
 
     suspend fun readStandardOdometerObservation(requireCurrent: () -> Unit = {}): StandardOdometerObservation {
         val before = readMileageVin(requireCurrent)
-        val support = discoverPidAvailability(requireCurrent = requireCurrent)
+        val support = discoverPidAvailabilityScoped(requireCurrent = requireCurrent,
+            retryContinuationNoData = physicalElmHeaders)
         requireCurrent()
         val a6 = readMode01PidIfSupported(0xA6, support.supported)
         requireCurrent()
@@ -2107,7 +2121,8 @@ class Obd2FeatureEngine(
         readDtcRecords: suspend (Set<String>) -> PhysicalObdDtcSnapshot
     ): ObdScanReport {
         identityEvidence.clear()
-        val discovery = discoverPidAvailabilityScoped(physicalResponder = physicalCanResponder)
+        val discovery = discoverPidAvailabilityScoped(physicalResponder = physicalCanResponder,
+            retryContinuationNoData = negotiatedProtocol != null && negotiatedProtocol in 6..9)
         val supported = discovery.supported
         val (live, mode01Reads) = collectMode01Reads(supported, discovery.byResponder, physicalCanResponder,
             discovery.firstUnresolvedPid==null && !discovery.attributionIncomplete,
