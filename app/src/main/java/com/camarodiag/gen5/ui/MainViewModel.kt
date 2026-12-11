@@ -6630,7 +6630,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun runMileageAudit(): Boolean {
-        if (!requirePremiumLicense()) return false
+        if (!requirePremiumLicense()) {
+            // The odometer page owns its error presentation. Do not leave it
+            // empty when account rights are still loading or unavailable.
+            _mileageAuditMessage.value = _connectionMessage.value
+            return false
+        }
         if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             fullObdScanJob?.isCompleted==false || nativeFunctionalCleanup?.isCompleted == false ||
