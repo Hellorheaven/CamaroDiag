@@ -34,7 +34,7 @@ test('external floor and exclusive writer lock fail closed',async t=>{
  const {dir,cache,options,v2,v3}=await setup(t);
  await cache.install(v2);
  const advanced=createDesktopCache(dir,{...options,minimumSequence:3});
- await assert.rejects(advanced.open(),/rollback_detected/);assert.equal((await advanced.install(v3)).sequence,3);
+ await assert.rejects(advanced.open(),/rollback_detected/);assert.equal((await advanced.watermark()).sequence,2);assert.equal((await advanced.install(v3)).sequence,3);
  const conflict=createDesktopCache(dir,{...options,minimumSequence:3,expectedManifestHash:'0'.repeat(64)});
  await assert.rejects(conflict.status(),/rollback_detected/);
  const lock=path.join(dir,'knowledge-cache-v1.lock');await fs.writeFile(lock,'',{flag:'wx'});
