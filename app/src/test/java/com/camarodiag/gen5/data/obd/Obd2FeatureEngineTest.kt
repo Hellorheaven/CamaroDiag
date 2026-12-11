@@ -108,6 +108,30 @@ class Obd2FeatureEngineTest {
         }
     }
 
+    @Test fun fuelIdentityAndPidMustBelongToOnePrimaryPhysicalResponder() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        val primary = mileageVinFrames("7E8", vin)
+        val otherPrimary = mileageVinFrames("18DAF110", vin)
+        suspend fun identity(raw: String): Obd2FeatureEngine.PrimaryFuelIdentity? =
+            Obd2FeatureEngine(ObdCommandChannel { _, _ -> raw }, physicalElmHeaders = true)
+                .readPrimaryFuelIdentity()
+        assertEquals(Obd2FeatureEngine.PrimaryFuelIdentity(vin, "7E8"), identity(primary))
+        assertNull(identity(mileageVinFrames("7E9", vin)))
+        assertNull(identity(primary + "\r" + otherPrimary))
+        val engine = Obd2FeatureEngine(ObdCommandChannel { _, _ -> error("no exchange") },
+            physicalElmHeaders = true)
+        val selected = requireNotNull(identity(primary))
+        assertEquals(128, engine.verifiedFuelPidByte("7E8 03 41 52 80", 0x52, selected))
+        assertEquals(0, engine.verifiedFuelPidByte("7E803415200", 0x52, selected))
+        for (invalid in listOf(
+            "41 52 80", "7E9 03 41 52 80", "18DAF110 03 41 52 80",
+            "7E8 03 41 52 80\r18DAF110 03 41 52 80",
+            "7E8 03 41 52 80\r7E8 03 7F 01 22",
+            "7E8 03 41 52 80\r7E8 03 41 52 81",
+            "7E8 03 41 52 80\rBUFFER FULL"
+        )) assertNull(invalid, engine.verifiedFuelPidByte(invalid, 0x52, selected))
+    }
+
     @Test fun odometerRequiresSamePhysicalResponderAcrossVinSupportAndData() = runBlocking {
         val vin = "1G1FA1RXXR0123456"
         suspend fun acquire(before: String, after: String, advertisedBy: String,
