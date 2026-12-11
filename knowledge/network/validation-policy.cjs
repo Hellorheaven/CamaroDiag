@@ -1,0 +1,38 @@
+"use strict";
+// Server-side decision policy; not a deployed service. A client/LLM cannot
+// supply the trusted assessment. Its adapter must derive it independently.
+// Auto-accepted contributions are community evidence, never ECU authority.
+const LEVEL=Object.freeze({
+  ACCEPT:"auto_accepted", REVIEW:"approval_required", REJECT:"rejected"
+});
+const SAFE_KINDS=new Set(["diagnostic_observation","documentary_correction","usability_improvement"]);
+const RISK=new Set(["ecu_write","calibration","actuation","security","immobilizer",
+  "emissions","braking","airbag","steering","high_voltage","odometer","safety_critical","unknown"]);
+const requiredChecks=[
+  "scopeEstablished","evidenceCorroborated","consistentWithReferences",
+  "privacyCleared","rightsCleared","noExecutableInstructions","notDuplicateOrAbusive"
+];
+function decideContribution(proposal,assessment) {
+  const result=(decision,reason)=>Object.freeze({decision,reason,
+    evidenceStatus:"community_observation",executionAuthorized:false});
+  if(!proposal||proposal.shareConsent!==true||proposal.userConfirmed!==true)
+    return result(LEVEL.REJECT,"consent_or_confirmation_missing");
+  if(proposal.schema!=="camarodiag-contribution-v1"||
+      !["diagnostic_observation","documentary_correction","usability_improvement","repair_confirmed","technical_improvement"].includes(proposal.kind))
+    return result(LEVEL.REJECT,"invalid_contract");
+  // No confidence number or client assertion can bypass independently checked facts.
+  if(!assessment||assessment.trustedEvaluator!==true||
+      typeof assessment.risk!=="string")
+    return result(LEVEL.REVIEW,"assessment_missing");
+  if(assessment.privacyViolation===true||assessment.rightsViolation===true||
+      assessment.abusive===true)
+    return result(LEVEL.REJECT,"prohibited_content");
+  if(RISK.has(assessment.risk)||assessment.risk!=="low"||!SAFE_KINDS.has(proposal.kind))
+    return result(LEVEL.REVIEW,"sensitive_or_unclassified");
+  if(assessment.conflict===true||assessment.uncertain!==false)
+    return result(LEVEL.REVIEW,"uncertain_or_conflicting");
+  const missing=requiredChecks.find(k=>assessment[k]!==true);
+  if(missing)return result(LEVEL.REVIEW,"missing_"+missing);
+  return result(LEVEL.ACCEPT,"corroborated_low_risk");
+}
+module.exports={LEVEL,decideContribution};
