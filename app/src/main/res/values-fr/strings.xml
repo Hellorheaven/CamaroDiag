@@ -1020,6 +1020,12 @@
     <string name="flexfuel_fueltype_reserved">Code inconnu ou réservé</string>
     <string name="flexfuel_fueltype_reported">Type de carburant déclaré (PID 51) : %1$s</string>
     <string name="flexfuel_fueltype_notice">Le type déclaré ne prouve ni la présence d’un capteur FlexFuel, ni une conversion, ni une calibration activée.</string>
+    <string name="flexfuel_archive_working_notice">La sélection de travail est une préférence de fichier locale, pas la calibration active du calculateur.</string>
+    <string name="flexfuel_archive_working_current">Fichier de travail local : %1$s</string>
+    <string name="flexfuel_archive_working_clear">Effacer la sélection de travail</string>
+    <string name="flexfuel_archive_working_select">Sélectionner pour le travail local</string>
+    <string name="flexfuel_archive_export_copy">Exporter une copie binaire avec contrôle d’intégrité</string>
+    <string name="flexfuel_archive_exported">Copie binaire locale exportée : %1$s</string>
     <string name="flexfuel_archive_title">Archives locales de calibration</string>
     <string name="flexfuel_archive_notice">Stockage privé sur cet appareil. Les catégories carburant sont de simples déclarations. Les fichiers importés ne constituent ni des sauvegardes ECU vérifiées, ni des calibrations compatibles, ni une preuve de FlexFuel actif. Aucune écriture ECU disponible.</string>
     <string name="flexfuel_archive_vin_required">Un VIN complet correspondant au profil Camaro LFX 2012 est requis.</string>

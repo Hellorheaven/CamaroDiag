@@ -1035,7 +1035,7 @@ fun CamaroDiagApp(
                                     onPin = viewModel::pinFlexFuelIdentityBaseline,
                                     onClear = viewModel::clearFlexFuelIdentityBaseline)
                             }
-                            item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext()) }
+                            item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext(), ::withExportFolder) }
                         }
                         item {
                             if (calibrationWorkspace.message.isNotBlank())

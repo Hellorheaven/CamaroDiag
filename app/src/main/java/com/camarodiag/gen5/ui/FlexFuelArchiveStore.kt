@@ -153,6 +153,54 @@ internal class FlexFuelArchiveStore(private val root: File) {
         return entry
     }
 
+    private fun selectionFile(scope: Scope) = File(folder(scope), "working-selection.txt")
+
+    /** A local work preference only. The ECU is never consulted or changed.
+     * An absent/deleted file cannot remain selected. Integrity is checked again
+     * before selection, export, comparison or recovery correlation. */
+    @Synchronized
+    fun selected(scope: Scope): Entry? {
+        val marker = selectionFile(scope)
+        if (!marker.exists()) return null
+        check(marker.isFile && marker.length() in 1L..128L) { "Invalid local selection" }
+        val id = marker.readText(Charsets.UTF_8)
+        return list(scope).singleOrNull { it.id == id && it.validSize }
+    }
+
+    @Synchronized
+    fun select(scope: Scope, entry: Entry?, guard: () -> Unit) {
+        guard()
+        val marker = selectionFile(scope)
+        if (entry == null) {
+            check(!marker.exists() || marker.delete()) { "Cannot clear local selection" }
+            return
+        }
+        require(entry in list(scope))
+        readVerified(scope, entry, guard)
+        val staged = File.createTempFile("selection_", ".tmp", folder(scope))
+        try {
+            staged.outputStream().use { output ->
+                output.write(entry.id.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            guard()
+            java.nio.file.Files.move(staged.toPath(), marker.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            staged.delete()
+        }
+    }
+
+    /** Return a detached, hash-verified copy; callers stage the destination
+     * and recheck the account/vehicle scope before publishing it. */
+    @Synchronized
+    fun exportBytes(scope: Scope, entry: Entry, guard: () -> Unit): ByteArray {
+        guard()
+        require(entry in list(scope))
+        return readVerified(scope, entry, guard)
+    }
+
     @Synchronized
     fun compare(scope: Scope, reference: Entry, candidate: Entry, guard: () -> Unit): Compared {
         require(reference != candidate) { "Select two different archive entries" }
@@ -181,6 +229,9 @@ internal class FlexFuelArchiveStore(private val root: File) {
         guard()
         require(entry in list(scope))
         guard()
+        // Clear the preference before deleting its target. A failed deletion
+        // leaves an unselected file, never a dangling active work selection.
+        if (selected(scope)?.id == entry.id) select(scope, null, guard)
         check(file(scope, entry).delete()) { "Cannot delete local archive file" }
     }
 
@@ -207,11 +258,14 @@ internal data class FlexFuelArchiveState(
     val entries: List<FlexFuelArchiveStore.Entry> = emptyList(),
     val comparison: FlexFuelArchiveStore.Compared? = null,
     val failed: Boolean = false,
-    val recovery: FlexFuelArchiveOutcome.Recovery? = null
+    val recovery: FlexFuelArchiveOutcome.Recovery? = null,
+    val workingSelection: FlexFuelArchiveStore.Entry? = null,
+    val exportedPath: String? = null
 )
 
 internal sealed interface FlexFuelArchiveOutcome {
     data class Binary(val comparison: FlexFuelArchiveStore.Compared) : FlexFuelArchiveOutcome
+    data class Exported(val path: String) : FlexFuelArchiveOutcome
     data class Recovery(val entry: FlexFuelArchiveStore.Entry,
         val result: EcuBackupBinaryCorrelation.Result) : FlexFuelArchiveOutcome
 }

@@ -38,6 +38,37 @@ class FlexFuelArchiveStoreTest {
         }
     }
 
+    @Test fun localSelectionPersistsAndIsScopedWithoutClaimingEcuActivation() {
+        val store = store()
+        val first = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, byteArrayOf(1,2,3))
+        val second = add(store, firstScope, FlexFuelArchiveStore.Role.E85, byteArrayOf(3,2,1))
+        assertNull(store.selected(firstScope))
+        store.select(firstScope, first) {}
+        assertEquals(first, store().selected(firstScope))
+        assertNull(store.selected(secondScope))
+        assertNull(store.selected(otherOwner))
+        assertThrows(IllegalArgumentException::class.java) { store.select(otherOwner, first) {} }
+        store.select(firstScope, second) {}
+        assertEquals(second, store().selected(firstScope))
+        store.delete(firstScope, second) {}
+        assertNull(store().selected(firstScope))
+        store.select(firstScope, first) {}
+        store.select(firstScope, null) {}
+        assertNull(store().selected(firstScope))
+    }
+
+    @Test fun copyAndSelectionRejectTamperedBytesAndOtherVehicleScope() {
+        val store = store()
+        val bytes = byteArrayOf(1,2,3)
+        val entry = add(store, firstScope, FlexFuelArchiveStore.Role.E85, bytes)
+        assertArrayEquals(bytes, store.exportBytes(firstScope, entry) {})
+        assertThrows(IllegalArgumentException::class.java) { store.exportBytes(secondScope, entry) {} }
+        folder.root.walkTopDown().single { it.name == entry.id + ".bin" }.writeBytes(byteArrayOf(3,2,1))
+        assertThrows(IllegalStateException::class.java) { store.exportBytes(firstScope, entry) {} }
+        assertThrows(IllegalStateException::class.java) { store.select(firstScope, entry) {} }
+        assertNull(store.selected(firstScope))
+    }
+
     @Test fun modifiedArchivedBytesCannotBeComparedOrAcceptedAsDuplicate() {
         val store = store()
         val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3))

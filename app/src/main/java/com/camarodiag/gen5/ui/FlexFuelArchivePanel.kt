@@ -27,7 +27,8 @@ private fun archiveRoleLabel(role: FlexFuelArchiveStore.Role): String = stringRe
 
 /** Local file selection is deliberately distinct from active ECU calibration. */
 @Composable
-internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchiveContext?) {
+internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchiveContext?,
+    withExportFolder: (() -> Unit) -> Unit) {
     val observed by viewModel.flexFuelArchive.collectAsState()
     val workspace by viewModel.calibrationWorkspace.collectAsState()
     val state = observed.takeIf { it.context == token } ?: FlexFuelArchiveState()
@@ -64,6 +65,18 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.failed) Text(stringResource(R.string.flexfuel_archive_failed), color = WarnRed)
             Text(stringResource(R.string.flexfuel_archive_count, state.entries.size, FlexFuelArchiveStore.MAX_ENTRIES))
+            Text(stringResource(R.string.flexfuel_archive_working_notice), color = TextMuted, fontSize = 12.sp)
+            val working = state.workingSelection
+            Text(stringResource(R.string.flexfuel_archive_working_current,
+                working?.let { archiveRoleLabel(it.role) + " · " + it.sha256.take(12) }
+                    ?: stringResource(R.string.obd_not_available)), color = CamaroAmber, fontSize = 12.sp)
+            if (working != null) OutlinedButton(onClick = { viewModel.selectFlexFuelArchive(token, null) },
+                enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.flexfuel_archive_working_clear))
+            }
+            state.exportedPath?.let {
+                Text(stringResource(R.string.flexfuel_archive_exported, it), color = OkGreen, fontSize = 12.sp)
+            }
             Box {
                 OutlinedButton(onClick = { menu = true }, enabled = !state.busy && pendingImport == null,
                     modifier = Modifier.fillMaxWidth()) { Text(archiveRoleLabel(role)) }
@@ -93,6 +106,14 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                     enabled = !state.busy && entry.validSize, label = { Text(stringResource(R.string.flexfuel_archive_select_reference)) })
                 FilterChip(selected = candidate == entry, onClick = { candidate = entry },
                     enabled = !state.busy && entry.validSize, label = { Text(stringResource(R.string.flexfuel_archive_select_candidate)) })
+                FilterChip(selected = state.workingSelection == entry,
+                    onClick = { viewModel.selectFlexFuelArchive(token, entry) },
+                    enabled = !state.busy && entry.validSize,
+                    label = { Text(stringResource(R.string.flexfuel_archive_working_select)) })
+                OutlinedButton(onClick = { withExportFolder { viewModel.exportFlexFuelArchive(token, entry) } },
+                    enabled = !state.busy && entry.validSize, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.flexfuel_archive_export_copy))
+                }
                 TextButton(onClick = { pendingDelete = entry }, enabled = !state.busy) {
                     Text(stringResource(R.string.flexfuel_archive_delete), color = WarnRed)
                 }

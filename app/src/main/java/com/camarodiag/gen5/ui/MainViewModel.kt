@@ -1252,7 +1252,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (flexFuelArchiveJob?.isCompleted == false && _flexFuelArchive.value.context == token) return
         flexFuelArchiveJob?.cancel()
         val previous = _flexFuelArchive.value.takeIf { it.context == token }
-        _flexFuelArchive.value = FlexFuelArchiveState(token, busy = true, entries = previous?.entries.orEmpty())
+        _flexFuelArchive.value = FlexFuelArchiveState(token, busy = true, entries = previous?.entries.orEmpty(),
+            workingSelection = previous?.workingSelection)
         fun guard() {
             if (!archiveContextCurrent(token)) throw CancellationException("Archive context changed")
         }
@@ -1265,14 +1266,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     guard()
                     FlexFuelArchiveState(token, entries = flexFuelArchiveStore.list(token.scope),
                         comparison = (outcome as? FlexFuelArchiveOutcome.Binary)?.comparison,
-                        recovery = outcome as? FlexFuelArchiveOutcome.Recovery)
+                        recovery = outcome as? FlexFuelArchiveOutcome.Recovery,
+                        workingSelection = flexFuelArchiveStore.selected(token.scope),
+                        exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path)
                 }
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token))
-                    _flexFuelArchive.value = FlexFuelArchiveState(token, entries = previous?.entries.orEmpty(), failed = true)
+                    _flexFuelArchive.value = FlexFuelArchiveState(token, entries = previous?.entries.orEmpty(),
+                        failed = true, workingSelection = previous?.workingSelection)
             } finally {
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token))
                     _flexFuelArchive.update { it.copy(busy = false) }
@@ -1301,6 +1305,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             null
         }
     }
+
+    internal fun selectFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry?) =
+        runFlexFuelArchive(token) { scope, guard -> flexFuelArchiveStore.select(scope, entry, guard); null }
+
+    internal fun exportFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry) =
+        runFlexFuelArchive(token) { scope, guard ->
+            val bytes = flexFuelArchiveStore.exportBytes(scope, entry, guard)
+            val path = CamaroDiagExportStorage.write(getApplication<Application>(),
+                "CamaroDiag_local_${entry.id}.bin", "application/octet-stream",
+                category = CamaroDiagExportStorage.Category.CALIBRATIONS,
+                beforePublish = { guard() }) { target ->
+                guard()
+                target.write(bytes)
+                guard()
+            }
+            FlexFuelArchiveOutcome.Exported(path)
+        }
 
     internal fun compareFlexFuelArchive(token: FlexFuelArchiveContext,
         reference: FlexFuelArchiveStore.Entry, candidate: FlexFuelArchiveStore.Entry) =
