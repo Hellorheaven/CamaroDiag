@@ -710,52 +710,92 @@ class BluetoothObdManager(context: Context) {
      * PIDs on the same connection epoch. An unsupported PID is NOT read.
      * No ELM fallback while a J2534 bridge is selected, and no simulator.
      */
-    suspend fun readPhysicalFuelSurvey(): Lfx2012FuelReadOnly.Survey {
+    suspend fun readPhysicalFuelSurvey(expectedVin: String, requireCurrent: () -> Unit = {}): Lfx2012FuelReadOnly.Survey {
+        require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
         check(!isDemoMode && !isSimulationActive) {
             "FlexFuel observations require a physical ECU connection, never demo data."
         }
         val epoch = transportSessionEpoch.capture()
+        fun guard() {
+            transportSessionEpoch.requireQueuedCurrent(epoch)
+            requireCurrent()
+        }
+        guard()
         if (activeTransport == "J2534_BRIDGE") {
             check(isJ2534BridgeConnected()) {
                 "The selected J2534 physical fuel channel disconnected; no ELM fallback."
             }
             return commandSessionMutex.withLock {
-                transportSessionEpoch.requireQueuedCurrent(epoch)
+                guard()
+                val requestId = checkNotNull(j2534BridgeRequestCanId)
+                val responseId = checkNotNull(j2534BridgeResponseCanId)
+                val protocol = checkNotNull(j2534BridgeProtocolNumber)
                 check(isJ2534StandardObdAvailable() && J2534StandardObd.supportsPrimaryChannel(
-                    checkNotNull(j2534BridgeRequestCanId), checkNotNull(j2534BridgeResponseCanId),
-                    checkNotNull(j2534BridgeProtocolNumber))) {
+                    requestId, responseId, protocol)) {
                     "The connected J2534 channel is not the primary powertrain fuel channel."
                 }
+                val responder = responseId.toString(16).uppercase(java.util.Locale.ROOT)
+                    .padStart(if (protocol in setOf(34, 36)) 8 else 3, '0')
                 val bridge = checkNotNull(j2534BridgeTransport)
-                val supported = bridge.discoverStandardObdPids()
-                transportSessionEpoch.requireQueuedCurrent(epoch)
+                val before = bridge.readStandardObdVin(::guard)
+                guard()
+                check(before == expectedVin) { "Primary ECU VIN could not be matched before fuel acquisition." }
+                val supported = bridge.discoverStandardObdPids(::guard)
                 val replies = linkedMapOf<Int, String?>()
+                val verified = linkedMapOf<Int, Int>()
                 for (pid in Lfx2012FuelReadOnly.PIDS) {
-                    transportSessionEpoch.requireQueuedCurrent(epoch)
-                    replies[pid] = if (pid in supported)
-                        bridge.readStandardObdPid(pid) else null
-                    transportSessionEpoch.requireQueuedCurrent(epoch)
+                    guard()
+                    val raw = if (pid in supported) bridge.readFuelSurveyPid(pid, ::guard) else null
+                    guard()
+                    replies[pid] = raw
+                    if (raw != null) CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)
+                        ?.singleOrNull()?.let { verified[pid] = it }
+                }
+                val after = bridge.readStandardObdVin(::guard)
+                guard()
+                check(J2534StandardObd.stableOdometerVin(before, after) == expectedVin) {
+                    "Primary ECU VIN could not be matched after fuel acquisition."
                 }
                 Lfx2012FuelReadOnly.Survey(
-                    Lfx2012FuelReadOnly.Source.J2534, supported, replies
+                    Lfx2012FuelReadOnly.Source.J2534, supported, replies,
+                    verifiedVin = expectedVin, verifiedResponder = responder, verifiedBytes = verified
                 )
             }
         }
         check(isObdCommandChannelAvailable) {
             "No physical ELM/STN OBD channel is connected for the fuel survey."
         }
-        return withObdCommandSession { engine ->
-            transportSessionEpoch.requireQueuedCurrent(epoch)
-            val discovery = engine.discoverPidAvailability(primaryPowertrainResponderOnly = true)
-            transportSessionEpoch.requireQueuedCurrent(epoch)
-            val replies = linkedMapOf<Int, String?>()
-            for (pid in Lfx2012FuelReadOnly.PIDS) {
-                transportSessionEpoch.requireQueuedCurrent(epoch)
-                replies[pid] = engine.readMode01PidIfSupported(pid, discovery.supported)
-                transportSessionEpoch.requireQueuedCurrent(epoch)
+        return withScopedObdCommandSession(::guard) { engine ->
+            guard()
+            val before = checkNotNull(engine.readPrimaryFuelIdentity(::guard)) {
+                "Primary ECU VIN/address could not be verified before fuel acquisition."
             }
+            check(before.vin == expectedVin) { "Primary ECU VIN does not match the selected Camaro." }
+            val discovery = engine.discoverPidAvailability(primaryPowertrainResponderOnly = true,
+                requireCurrent = ::guard)
+            guard()
+            val supported = discovery.byResponder[before.responder].orEmpty()
+            // If a primary responder could not even establish its bitmap,
+            // absence is unknown rather than proof of unsupported PIDs.
+            val unresolved = if (before.responder !in discovery.byResponder ||
+                discovery.byResponder.keys.any { it != before.responder }) 1
+                else discovery.firstUnresolvedPid ?: if (discovery.attributionIncomplete) 1 else null
+            val replies = linkedMapOf<Int, String?>()
+            val verified = linkedMapOf<Int, Int>()
+            for (pid in Lfx2012FuelReadOnly.PIDS) {
+                guard()
+                val raw = engine.readMode01PidIfSupported(pid, supported)
+                guard()
+                replies[pid] = raw
+                if (raw != null) engine.verifiedFuelPidByte(raw, pid, before)
+                    ?.let { verified[pid] = it }
+            }
+            val after = engine.readPrimaryFuelIdentity(::guard)
+            guard()
+            check(after == before) { "Primary ECU VIN/address could not be matched after fuel acquisition." }
             Lfx2012FuelReadOnly.Survey(
-                Lfx2012FuelReadOnly.Source.ELM, discovery.supported, replies, discovery.firstUnresolvedPid
+                Lfx2012FuelReadOnly.Source.ELM, supported, replies, unresolved,
+                verifiedVin = before.vin, verifiedResponder = before.responder, verifiedBytes = verified
             )
         }
     }
