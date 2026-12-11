@@ -2748,7 +2748,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             fuelHistory.append(
                                 Lfx2012FuelSessionHistory.SessionIdentity(
                                     validVin, "account-$account-connection-$connection",
-                                    captured.source
+                                    captured.source, captured.verifiedResponder
                                 ), captured
                             )
                         } else null
@@ -2887,6 +2887,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun readCalibrationIdentification() {
         if (!requirePremiumLicense()) return
+        if (functionalCampaignBlocked() || _calibrationWorkspace.value.isReading) {
+            _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
+            return
+        }
         val startedGeneration = accountSessionGeneration
         val requestId = ++calibrationIdentityGeneration
         val startedConnection = connectionAttemptGeneration
@@ -2956,6 +2960,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!isCurrentAccountGeneration(startedGeneration) || startedConnection != connectionAttemptGeneration ||
                 requestId != calibrationIdentityGeneration) return@launch
                 reportConnectionLoss(error)
+                if (!isCurrentAccountGeneration(startedGeneration) || startedConnection != connectionAttemptGeneration ||
+                    requestId != calibrationIdentityGeneration) return@launch
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
                     ecuVinResponse = "",
