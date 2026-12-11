@@ -129,6 +129,16 @@ class PcmHammerPackageInspectionTest {
         }
     }
 
+    @Test fun rejectsNonCamaroEvenWhenManifestVinMatches() {
+        val otherVin = "1HGFA1E3XC0000001"
+        val description = manifest(image()).put("vehicle",JSONObject().put("vin",otherVin))
+        val bytes = zip(description,mapOf("1/main.bin" to payload))
+        assertEquals(otherVin,PcmHammerPackageInspection.inspect(bytes).declaredVin)
+        assertThrows(IllegalArgumentException::class.java) {
+            PcmHammerPackageInspection.extractLfxMain(bytes,otherVin)
+        }
+    }
+
     @Test fun cancellationInterruptsReadOnlyInspection() {
         var calls = 0
         assertThrows(CancellationException::class.java) {
