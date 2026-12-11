@@ -47,7 +47,8 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
     val context = LocalContext.current.applicationContext
     val store = remember(uid,context) { PrivateKnowledgeStore(context,uid) }
     val remote = remember(uid,context) { RemoteKnowledgeStore(context,uid) }
-    val client = remember(uid,remote) { KnowledgeSyncClient(uid,remote) }
+    val access = remember(uid) { FirebaseKnowledgeReleaseAccess(uid) }
+    val client = remember(access,remote) { KnowledgeSyncClient(access,remote) }
     var manualCorpus by remember(uid) { mutableStateOf<KnowledgeCorpus?>(null) }
     var remoteCorpus by remember(uid) { mutableStateOf<KnowledgeCorpus?>(null) }
     var preferManual by remember(uid) { mutableStateOf(false) }
@@ -59,6 +60,7 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var autoSyncPaused by remember(uid) { mutableStateOf(false) }
     var pickerPending by remember(uid) { mutableStateOf(false) }
+    var consecutiveSyncFailures by remember(uid) { mutableIntStateOf(0) }
     fun requireAccount() { check(FirebaseAuth.getInstance().currentUser?.uid == uid) }
     suspend fun refreshNow(explicit: Boolean) {
         if (syncing || busy || pickerPending || (!explicit && autoSyncPaused)) return
@@ -71,9 +73,10 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
             }
             requireAccount()
             remoteCorpus = loaded.corpus
+            consecutiveSyncFailures = 0
             if (explicit) { preferManual = false; autoSyncPaused = false }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { syncError = true }
+        catch (_: Exception) { syncError = true; consecutiveSyncFailures = (consecutiveSyncFailures + 1).coerceAtMost(3) }
         finally { syncing = false }
     }
     fun refresh() { scope.launch { refreshNow(explicit = true) } }
@@ -114,7 +117,7 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
         if (!busy) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 refreshNow(explicit = false)
-                delay(60_000L)
+                delay(KnowledgeRefreshPolicy.intervalMillis(consecutiveSyncFailures))
             }
         }
     }
@@ -186,7 +189,7 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
             if (ui.busy || ui.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (ui.syncError) Text(if (french) "Synchronisation indisponible : les données locales restent utilisables." else "Sync unavailable: local data remains usable.",fontSize=12.sp)
             Text(if(ui.autoSyncPaused) { if(french) "Synchronisation automatique suspendue. Utilisez le bouton Synchroniser." else "Automatic sync paused. Use the Sync button." }
-                else if(french) "Vérification automatique au premier plan (environ une minute)." else "Automatic foreground check (about one minute).",fontSize=11.sp)
+                else if(french) "Vérification automatique au premier plan (1 min, jusqu’à 5 min en cas d’échec)." else "Automatic foreground check (1 min, up to 5 min on failure).",fontSize=11.sp)
             if (ui.remoteActive) Text(if (french) "Corpus signé synchronisé" else "Synced signed corpus",fontSize=12.sp)
             OutlinedButton(enabled = !ui.busy && !ui.syncing,onClick = ui.refresh) { Text(if (french) "Synchroniser Knowledge" else "Sync Knowledge") }
             if (ui.error) Text(stringResource(R.string.knowledge_import_error),color = MaterialTheme.colorScheme.error)
