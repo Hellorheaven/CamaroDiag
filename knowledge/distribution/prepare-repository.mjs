@@ -29,6 +29,7 @@ const copied = new Map([
     ['distribution/README.md', readFileSync(join(here, 'README.md'))],
     ['distribution/manifest-contract.json', readFileSync(join(here, 'manifest-contract.json'))],
     ['distribution/prepare-release.mjs', readFileSync(join(here, 'prepare-release.mjs'))],
+    ['distribution/verify-release.mjs', readFileSync(join(here, 'verify-release.mjs'))],
     ['README.md', '# CamaroDiag-Knowledge\n\nIndependent FR/EN automotive knowledge corpus for CamaroDiag AI.\n\nSee [seed](seed/automotive-reference-v1.json), [contribution rules](CONTRIBUTING.md) and [distribution contract](distribution/README.md).\n\nInitial preparation only. No signed release or client integration is implied. Review sources, applicability and rights before public distribution. Never upload private vehicle observations or keys.\n\nValidate locally: `node validate-seed.mjs`.\n'],
     ['migration-receipt.json', JSON.stringify({
         schema:'camarodiag-knowledge-migration-receipt-v1',
