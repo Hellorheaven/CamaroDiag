@@ -503,6 +503,8 @@
     <string name="mileage_details_j2534">Mode 01 OBD-II unavailable on this transport</string>
     <string name="mileage_details_demo">No vehicle ECU queried</string>
     <string name="mileage_details_pid">Mode 01 PID %1$s • %2$s</string>
+    <string name="mileage_pid_no_response">Advertised PID, no response received</string>
+    <string name="mileage_pid_inventory_incomplete">PID support inventory incomplete</string>
     <string name="mileage_pid_not_advertised">not advertised by ECU</string>
     <string name="mileage_details_module_not_read">Not read: verified GM addressing/DID profile required</string>
     <string name="confidence_high">High confidence</string>
