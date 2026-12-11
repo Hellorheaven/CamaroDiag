@@ -59,6 +59,12 @@ internal class ElmUdsPayloadTransport(
                     "ELM adapter rejected diagnostic configuration: $command"
                 }
             }
+            // An acknowledged ATSP is not evidence that the controller
+            // switched networks. Verify the selected profile before the
+            // first diagnostic payload, including on trial-command clones.
+            check(CanMonitorProtocolPolicy.verifiedElmProtocol(elmProtocol.toInt(), commandWithinBudget("ATDPN"))) {
+                "ELM diagnostic protocol does not match the selected network."
+            }
             configured = true
         }
         val frame = byteArrayOf(payload.size.toByte()) + payload
