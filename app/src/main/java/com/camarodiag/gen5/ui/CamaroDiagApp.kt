@@ -3452,6 +3452,7 @@ private fun localizedMileageSummary(report: MileageAuditReport): String {
 
 @Composable
 private fun localizedMileageSourceName(item: MileageSourceReading): String = when (item.moduleId) {
+    "AUDIT_FAILED" -> stringResource(R.string.msg_mileage_audit_failed)
     "J2534" -> stringResource(R.string.mileage_source_j2534)
     "DEMO" -> stringResource(R.string.mileage_source_demo)
     "ECM_A6", "OBD_A6" -> stringResource(R.string.mileage_source_ecm_a6)
@@ -3502,6 +3503,7 @@ private fun localizedMileageConfidence(confidence: ConfidenceLevel): String = wh
 
 @Composable
 private fun localizedMileageCaveat(item: MileageSourceReading): String = when (item.moduleId) {
+    "AUDIT_FAILED" -> stringResource(R.string.msg_mileage_audit_failed)
     "J2534" -> stringResource(R.string.mileage_caveat_j2534)
     "DEMO" -> stringResource(R.string.mileage_caveat_demo)
     "ECM_A6" -> stringResource(if (item.kmValue != null) R.string.mileage_caveat_ecm_a6_valid else R.string.mileage_caveat_ecm_a6_missing)
