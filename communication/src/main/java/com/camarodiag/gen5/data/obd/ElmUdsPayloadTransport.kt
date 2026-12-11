@@ -117,8 +117,29 @@ internal class ElmUdsPayloadTransport(
                 val headerCount = if (extended && tokens.take(4).size == 4 &&
                     tokens.take(4).all { it.length == 2 && it.all { c -> c.digitToIntOrNull(16) != null } }) 4 else 1
                 val header = tokens.take(headerCount).joinToString("")
-                if (header.length != width || header.toLongOrNull(16) != responder.toLong()) continue
-                val data = tokens.drop(headerCount)
+                val expectedHeader = responder.toString(16).uppercase(Locale.ROOT).padStart(width, '0')
+                val data = when {
+                    // Some ELM clones ignore ATS1 and return contiguous hex.
+                    // Accept only an explicit, exact selected CAN header.
+                    tokens.size == 1 && clean.startsWith(expectedHeader, ignoreCase = true) -> {
+                        val body = clean.drop(width)
+                        check(body.length in 2..16 && body.length % 2 == 0) {
+                            "Malformed compact ELM frame from selected ECU."
+                        }
+                        body.chunked(2)
+                    }
+                    header.length == width && header.equals(expectedHeader, ignoreCase = true) -> {
+                        val tail = tokens.drop(headerCount)
+                        if (tail.size == 1 && tail.single().length > 2) {
+                            val body = tail.single()
+                            check(body.length in 2..16 && body.length % 2 == 0) {
+                                "Malformed compact ELM payload from selected ECU."
+                            }
+                            body.chunked(2)
+                        } else tail
+                    }
+                    else -> continue
+                }
                 check(data.size in 1..8 && data.all { it.length == 2 && it.all { c -> c.digitToIntOrNull(16) != null } }) {
                     "Malformed ELM CAN frame from selected ECU."
                 }
