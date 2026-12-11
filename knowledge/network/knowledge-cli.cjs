@@ -4,6 +4,7 @@
 const fs=require('node:fs/promises'),path=require('node:path');
 const {openOrchestrator,compareLocal}=require('./knowledge-orchestrator.cjs');
 const {advise}=require('./knowledge-advice.cjs');
+const {createDiagnosticDialogue,MAX_TURNS}=require('./knowledge-dialogue.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {createOpenAIProvider}=require('./knowledge-model-provider.cjs');
 const {createDesktopCache}=require('./desktop-package-cache.cjs');
@@ -15,6 +16,8 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs cache-install <cache-directory> <package-directory> [minimum-sequence]
   node knowledge-cli.cjs cache-query <cache-directory> <request.json> [minimum-sequence]
   node knowledge-cli.cjs cache-advise <cache-directory> <request.json> [minimum-sequence]
+  node knowledge-cli.cjs dialogue <package-directory> <turns.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-dialogue <cache-directory> <turns.json> [minimum-sequence]
   node knowledge-cli.cjs cache-status <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs cache-evict <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs compare <reference-file> <observed-file>
@@ -23,6 +26,8 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs asset-compare <package-directory> <binding-id> <local-file> <minimum-sequence> [cached-encrypted-file]
 
 query accepts JSON {"tool":"diagnose"|"identify_ecu"|"list_assets","args":{...}}.
+dialogue accepts {"turns":[{"action":"start","vehicle":{},"dtcs":["P0300"],"symptoms":""},
+{"action":"refine","dtcs":["P0301"]}]}; up to 16 turns, local memory only.
 Requires an authorized local package (knowledge.enc, manifest.json, manifest.sig)
 and its matching content key via KNOWLEDGE_ENCRYPTION_KEY and KNOWLEDGE_CONTENT_KEY_ID.
 Never pass secrets on the command line. No GitHub token or signing key needed.
@@ -45,9 +50,9 @@ vehicle IDs. External API usage may be billed. No command authorizes ECU writes.
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
  const assetCommand=['asset-download','asset-compare'].includes(cmd);
- const cacheCommand=['cache-install','cache-query','cache-advise','cache-status','cache-evict'].includes(cmd);
+ const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
- if(assetCommand?!(cmd==='asset-download'?[4]:[4,5]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
+ if(assetCommand?!(cmd==='asset-download'?[4]:[4,5]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
  const [dir,requestFile]=args,min=assetCommand?args[3]:cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
  if(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??''))throw Error('missing_key');
  const key=Buffer.from(encoded,'base64');try{if(key.length!==32||key.toString('base64')!==encoded)throw Error('missing_key');
@@ -68,13 +73,19 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
    return;
   }
   const request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readFile(requestFile,65536)));
-  if(!request||Object.keys(request).sort().join(',')!=='args,tool'||!['diagnose','identify_ecu','list_assets'].includes(request.tool))throw Error('invalid_request');
+  const dialogueCommand=['dialogue','cache-dialogue'].includes(cmd);
+  if(dialogueCommand){if(!request||Object.keys(request).join(',')!=='turns'||!Array.isArray(request.turns)||!request.turns.length||request.turns.length>MAX_TURNS)throw Error('invalid_request');}
+  else if(!request||Object.keys(request).sort().join(',')!=='args,tool'||!['diagnose','identify_ecu','list_assets'].includes(request.tool))throw Error('invalid_request');
   const {sequence,manifestHash,orchestrator}=cacheCommand?await cache.open():await openOrchestrator(files,opts);
   if(cmd==='query'||cmd==='cache-query')console.log(JSON.stringify({sequence,manifestHash,...orchestrator.run(request.tool,request.args)}));
   else {
    const configured=process.env.CAMARODIAG_AI_PROVIDER;let provider;
    if(configured&&configured!=='local'){if(configured!=='openai')throw Error('unsupported_provider');provider=createOpenAIProvider({apiKey:process.env.OPENAI_API_KEY,model:process.env.CAMARODIAG_AI_MODEL});}
-   console.log(JSON.stringify({sequence,manifestHash,...await advise({orchestrator,tool:request.tool,args:request.args,provider,allowExternal:configured==='openai'})}));
+   if(dialogueCommand){
+    const dialogue=createDiagnosticDialogue({orchestrator,provider,allowExternal:configured==='openai'}),results=[];
+    try{for(const turn of request.turns)results.push(await dialogue.turn(turn));console.log(JSON.stringify({sequence,manifestHash,results}));}
+    finally{dialogue.close();}
+   }else console.log(JSON.stringify({sequence,manifestHash,...await advise({orchestrator,tool:request.tool,args:request.args,provider,allowExternal:configured==='openai'})}));
   }
  }finally{key.fill(0);}
 }
