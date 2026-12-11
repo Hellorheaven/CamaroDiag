@@ -1,0 +1,40 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {validateProposal,submitProposal,finalizeEvaluation}=require("./contribution-flow.cjs");
+const proposal={schema:"camarodiag-contribution-v1",requestId:"e028bbfd-2779-4ad8-b933-ef84ab4c4123",
+  kind:"repair_confirmed",shareConsent:true,userConfirmed:true,vehicle:{make:"Chevrolet",model:"Camaro",year:2012,engine:"LFX",market:"Europe",module:"ECM"},
+  dtcs:["P0300"],referenceIds:["fixture.reference"],observation:"Synthetic observation",resolution:"Synthetic resolution"};
+const actor={subject:"fixture",verified:true,enabled:true,entitled:true};
+const checks={trustedEvaluator:true,risk:"low",uncertain:false,conflict:false,scopeEstablished:true,
+  evidenceCorroborated:true,consistentWithReferences:true,privacyCleared:true,
+  rightsCleared:true,noExecutableInstructions:true,notDuplicateOrAbusive:true};
+test("intake rejects additional private fields, identifiers, absent consent and client approvals",()=>{
+  assert.throws(()=>validateProposal({...proposal,vehicle:{...proposal.vehicle,vin:"fixture"}}));
+  assert.throws(()=>validateProposal({...proposal,observation:"VIN 1G1ABCDEFG1234567"}));
+  assert.throws(()=>validateProposal({...proposal,observation:"test@example.invalid"}));
+  assert.throws(()=>validateProposal({...proposal,shareConsent:false}));
+  assert.throws(()=>validateProposal({...proposal,assessment:checks}));
+});
+test("private admission uses deterministic idempotency digest; unentitled actor cannot reach store",async()=>{
+  const calls=[];
+  const store={acceptOnce:async r=>{calls.push(r);return {status:r.status};}};
+  await assert.rejects(submitProposal(proposal,{...actor,entitled:false},store,1));
+  assert.equal(calls.length,0);
+  await submitProposal(proposal,actor,store,1);
+  await submitProposal(proposal,actor,store,2);
+  assert.equal(calls[0].digest,calls[1].digest);
+  assert.equal(calls[0].status,"pending_validation");
+  assert.equal(calls[0].dailyLimit,20);
+});
+test("only conclusive evaluation queues publication; doubtful contributions remain private",async()=>{
+  const store={transitionEvaluation:async r=>r};
+  const record={id:proposal.requestId,status:"pending_validation",revision:1,digest:"fixture",payload:proposal};
+  const accepted=await finalizeEvaluation(record,checks,store);
+  assert.equal(accepted.queuePublication,true);
+  assert.equal(accepted.decision.executionAuthorized,false);
+  const review=await finalizeEvaluation(record,{...checks,uncertain:true},store);
+  assert.equal(review.queuePublication,false);
+  assert.equal(review.decision.decision,"approval_required");
+  await assert.rejects(finalizeEvaluation({...record,status:"auto_accepted"},checks,store));
+});
