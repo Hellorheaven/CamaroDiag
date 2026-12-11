@@ -844,6 +844,27 @@ class Obd2FeatureEngineTest {
         }
     }
 
+    @Test fun fullScanRetriesAdvertisedContinuationOnlyOnExplicitNoData() = runBlocking {
+        for (first in listOf("NO DATA", "CAN ERROR", "7E8037F0131")) {
+            var continuationReads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0100" -> "7E806410080000001"
+                    "0120" -> if (++continuationReads == 1) first else "7E806412080000000"
+                    "0101" -> "7E80641010027E524"
+                    "0121" -> "7E80441210000"
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            }, physicalElmHeaders = true)
+            val report = engine.fullReadOnlyScan()
+            assertEquals(if (first == "NO DATA") 2 else 1, continuationReads)
+            assertEquals(first == "NO DATA", 0x21 in report.supportedPids)
+            assertEquals(first == "NO DATA", report.firstUnresolvedPid == null)
+        }
+    }
+
     @Test
     fun successfulPidInventoryRecoversRespondersMissingFromInitialProbe() = runBlocking {
         var probes = 0
