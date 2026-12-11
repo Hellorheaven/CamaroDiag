@@ -157,3 +157,32 @@ verification; remove that file locally before retrying. No firmware is fetched
 from an unreviewed capture or from arbitrary URLs. Tests use synthetic signed
 packages and mocked public download responses. Real release asset download,
 Android/native desktop GUI integration and Firebase deployment remain pending.
+
+## Persistent desktop package cache (Windows/Linux)
+
+The local CLI now offers an account-separated directory containing only the
+signed manifest, detached signature and encrypted corpus. Install verifies
+signature, ciphertext size and hash, authenticated decryption, schema and the
+previous signed release floor before atomically replacing the cache file.
+A same-sequence conflicting manifest is refused. Eviction removes ciphertext
+but preserves the signed watermark. Offline query and advice reverify the
+package; the caller must supply the authorized key each time. The host should
+provide a separately protected sequence/hash floor and OS access control.
+The cache is not protection against an OS user who can delete or replay the
+entire directory. An abandoned writer lock after a process crash requires
+explicit operator cleanup after checking no writer remains. No automatic
+Firebase login, App Check integration, package fetch or key persistence.
+
+```sh
+node knowledge-cli.cjs cache-install /private/account-cache /authorized/package 9
+node knowledge-cli.cjs cache-query /private/account-cache request.json 9
+node knowledge-cli.cjs cache-advise /private/account-cache request.json 9
+node knowledge-cli.cjs cache-status /private/account-cache 9
+node knowledge-cli.cjs cache-evict /private/account-cache 9
+```
+
+All commands currently use the existing key environment contract. The cache
+format is independent of the desktop bridge protocol. The existing final
+acceptance workflow includes the offline Knowledge Network tests; no new
+per-commit workflow is introduced. Actual platform and backend validation
+remain pending.
