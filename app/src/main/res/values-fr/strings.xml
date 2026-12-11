@@ -1930,4 +1930,9 @@
     <string name="flexfuel_archive_integrity_size">Taille de fichier invalide</string>
     <string name="flexfuel_archive_integrity_changed">Contenu du fichier modifié</string>
     <string name="flexfuel_archive_integrity_unreadable">Fichier illisible</string>
+    <string name="flexfuel_endpoint_show">Comparer le premier et le dernier relevé conservé</string>
+    <string name="flexfuel_endpoint_hide">Masquer la comparaison des relevés</string>
+    <string name="flexfuel_endpoint_dates">Premier : %1$s — Dernier : %2$s</string>
+    <string name="flexfuel_endpoint_delta">Écart : %1$+.2f points de pourcentage</string>
+    <string name="flexfuel_endpoint_notice">Ces observations ne prouvent ni l’activation FlexFuel, ni la présence d’un capteur d’éthanol, ni une modification de calibration.</string>
 </resources>
