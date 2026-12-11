@@ -3382,14 +3382,74 @@ fun MileageScreen(
     val validKm=km.replace(',','.').toDoubleOrNull()?.let { it.isFinite()&&it in 0.0..10_000_000.0 }==true
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.mileage_consistency))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = onRefreshAudit,enabled=!exploring&&!standardAuditBusy) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = onRefreshAudit,enabled=!exploring&&!standardAuditBusy,
+                        modifier = Modifier.weight(1f)) {
                         Text(stringResource(if(standardAuditBusy)R.string.mileage_audit_running else R.string.mileage_reread))
                     }
-                    Button(onClick = onSaveReport,enabled=!standardAuditBusy&&!exploring) {
+                    Button(onClick = onSaveReport,enabled=report!=null&&!standardAuditBusy&&!exploring,
+                        modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.common_save))
+                    }
+                }
+            }
+        }
+        if (report == null) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(if (standardAuditBusy) R.string.mileage_audit_running
+                            else R.string.mileage_audit_no_result), color = TextMuted, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+        report?.let { rep ->
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = if (rep.hasDiscrepancy) Color(0xFF3B1518) else SurfaceElevated)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.mileage_engineering_summary,
+                                rep.vin.ifBlank { stringResource(R.string.obd_not_available) }),
+                            fontWeight = FontWeight.Bold,
+                            color = if (rep.hasDiscrepancy) WarnRed else if (rep.readings.any {
+                                it.confidence != ConfidenceLevel.UNAVAILABLE && it.kmValue != null
+                            }) TextPrimary else CamaroAmber
+                        )
+                        Text(localizedMileageSummary(rep), fontSize = 13.sp)
+                    }
+                }
+            }
+            // A successful A6 read must not hide a missing BCM/IPC or raw D3.
+            // Every source in the exported report must remain visible here.
+            items(rep.readings) { item ->
+                val confColor = when (item.confidence) {
+                    ConfidenceLevel.HIGH -> OkGreen
+                    ConfidenceLevel.MODERATE -> CamaroAmber
+                    ConfidenceLevel.UNAVAILABLE -> TextMuted
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(localizedMileageSourceName(item), fontWeight = FontWeight.Bold)
+                            Text(
+                                text = item.kmValue?.let { "${String.format(Locale.getDefault(), "%,.1f", it)} km" } ?: stringResource(R.string.obd_not_available),
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = if (item.kmValue != null) CamaroBlue else TextMuted
+                            )
+                        }
+                        Text(localizedMileageDetails(item), fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = TextMuted)
+                        Text(if (item.moduleId in setOf("ECM_A6", "OBD_A6") && item.kmValue != null &&
+                            item.confidence != ConfidenceLevel.UNAVAILABLE)
+                            stringResource(R.string.mileage_reported_odometer_confidence)
+                        else localizedMileageConfidence(item.confidence),
+                            color = confColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if(item.kmValue!=null && item.confidence==ConfidenceLevel.UNAVAILABLE)
+                            tr("Valeur brute non vérifiée ; exclue du bilan.","Unverified raw value; excluded from summary.")
+                            else localizedMileageCaveat(item), fontSize = 12.sp, color = TextMuted)
                     }
                 }
             }
@@ -3691,52 +3751,7 @@ fun MileageScreen(
                 }
             }
         }
-        report?.let { rep ->
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = if (rep.hasDiscrepancy) Color(0xFF3B1518) else SurfaceElevated)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = stringResource(R.string.mileage_engineering_summary,
-                                rep.vin.ifBlank { stringResource(R.string.obd_not_available) }),
-                            fontWeight = FontWeight.Bold,
-                            color = if (rep.hasDiscrepancy) WarnRed else OkGreen
-                        )
-                        Text(localizedMileageSummary(rep), fontSize = 13.sp)
-                    }
-                }
-            }
-            // A successful A6 read must not hide a missing BCM/IPC or raw D3.
-            // Every source in the exported report must remain visible here.
-            items(rep.readings) { item ->
-                val confColor = when (item.confidence) {
-                    ConfidenceLevel.HIGH -> OkGreen
-                    ConfidenceLevel.MODERATE -> CamaroAmber
-                    ConfidenceLevel.UNAVAILABLE -> TextMuted
-                }
-                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(localizedMileageSourceName(item), fontWeight = FontWeight.Bold)
-                            Text(
-                                text = item.kmValue?.let { "${String.format(Locale.getDefault(), "%,.1f", it)} km" } ?: stringResource(R.string.obd_not_available),
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = if (item.kmValue != null) CamaroBlue else TextMuted
-                            )
-                        }
-                        Text(localizedMileageDetails(item), fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = TextMuted)
-                        Text(if (item.moduleId in setOf("ECM_A6", "OBD_A6") && item.kmValue != null &&
-                            item.confidence != ConfidenceLevel.UNAVAILABLE)
-                            stringResource(R.string.mileage_reported_odometer_confidence)
-                        else localizedMileageConfidence(item.confidence),
-                            color = confColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if(item.kmValue!=null && item.confidence==ConfidenceLevel.UNAVAILABLE)
-                            tr("Valeur brute non vérifiée ; exclue du bilan.","Unverified raw value; excluded from summary.")
-                            else localizedMileageCaveat(item), fontSize = 12.sp, color = TextMuted)
-                    }
-                }
-            }
-        }
+
     }
 }
 
