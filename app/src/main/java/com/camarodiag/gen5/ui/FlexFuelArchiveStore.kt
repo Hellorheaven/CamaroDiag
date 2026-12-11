@@ -109,6 +109,23 @@ internal class FlexFuelArchiveStore(private val root: File) {
         require(inspection.valid && inspection.format == CalibrationFileFormat.RAW_BINARY) {
             "Only raw binary files are accepted in this archive"
         }
+        return publish(scope, role, bytes, guard)
+    }
+
+    /** Explicit import of an external E39/E39A main image only. No addresses,
+     * programming permission or physical origin are inferred from the PHZ. */
+    @Synchronized
+    fun importPhzMain(scope: Scope, role: Role, expectedVin: String, input: InputStream,
+        guard: () -> Unit): Entry {
+        guard()
+        val packageBytes = readBounded(input, guard)
+        val extracted = PcmHammerPackageInspection.extractLfxMain(packageBytes, expectedVin, guard)
+        return publish(scope, role, extracted.bytes, guard)
+    }
+
+    private fun publish(scope: Scope, role: Role, bytes: ByteArray, guard: () -> Unit): Entry {
+        guard()
+        require(bytes.isNotEmpty() && bytes.size <= MAX_FILE_BYTES)
         val entry = Entry(role, sha(bytes), bytes.size.toLong())
         val existing = list(scope)
         val duplicate = existing.firstOrNull { it.id == entry.id }
