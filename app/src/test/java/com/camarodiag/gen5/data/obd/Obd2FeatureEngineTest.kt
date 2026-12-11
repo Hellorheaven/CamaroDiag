@@ -2544,6 +2544,27 @@ class Obd2FeatureEngineTest {
         }
     }
 
+    @Test fun adapterIgnoringHeaderlessModeCannotReplaceIncompleteVinWithForeignSource() = runBlocking {
+        val expected = "1G1FA1RXXR0123456"
+        val prefix = physicalVinFrames(expected, "7E8").take(2).joinToString("\n")
+        for (responder in listOf("7E8", "7E9")) {
+            var reads = 0
+            val complete = physicalVinFrames(expected, responder).joinToString("\n")
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command != "0902") "OK" else if (++reads == 1) prefix else complete
+            }, physicalElmHeaders = true)
+            assertEquals(expected.takeIf { responder == "7E8" }, engine.readVinForVerification())
+            assertEquals(2, reads)
+            val evidence = engine.mode09IdentityEvidenceSnapshot().getValue(2)
+            assertEquals(listOf(prefix, complete), evidence.rawAttempts)
+            if (responder != "7E8") {
+                assertTrue(evidence.physicalAttributionIncomplete)
+                assertTrue("7E8" in evidence.unresolvedResponders)
+                assertTrue(evidence.recordsByResponder.isEmpty())
+            }
+        }
+    }
+
     @Test fun physicalVinConfirmationRetriesOnlyAnIncompleteSingleSource() = runBlocking {
         val expected = "1G1FA1RXXR0123456"
         val anonymous = "490201" + expected.map { "%02X".format(it.code) }.joinToString("")
