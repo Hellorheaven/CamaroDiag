@@ -1155,6 +1155,7 @@ fun CamaroDiagApp(
                         onScan = viewModel::runFullObdScan,
                         onProbeBody = { viewModel.probeMileageRoute(MileageAuditEngine.Route.BCM, true) },
                         onRunEvap = viewModel::runFunctionalEvapTest,
+                        onStopEvap = viewModel::cancelFunctionalTests,
                         onExportTest = { withExportFolder { viewModel.exportFunctionalTests("CamaroDiag_pilotage_" + System.currentTimeMillis() + ".json") } }
                     )
                 }
@@ -1668,6 +1669,7 @@ fun VehicleControlsScreen(
     onScan: () -> Unit,
     onProbeBody: () -> Unit,
     onRunEvap: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit,
+    onStopEvap: () -> Unit,
     onExportTest: () -> Unit
 ) {
     val french = LocalConfiguration.current.locales[0].language == "fr"
@@ -1728,7 +1730,7 @@ fun VehicleControlsScreen(
             context.selectedVin == vehicle.vin } == true }
     val currentBody = bodyProbe?.takeIf { probe ->
         bodyRequestedAt?.let { probe.startedAtMs >= it } == true &&
-            probe.plan.vin == vehicle.vin && probe.plan.route == MileageAuditEngine.Route.BCM &&
+            probe.plan.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT) && probe.plan.route == MileageAuditEngine.Route.BCM &&
             probe.plan.identityOnly
     }
     val capabilities = remember(vehicle) { VehicleControlCatalog().forVehicle(vehicle) }
@@ -1821,7 +1823,12 @@ fun VehicleControlsScreen(
                         enabled = evapAvailable && validVin && !busy, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.functional_evap_run))
                     }
-                    if (currentEvap?.running == true) CircularProgressIndicator()
+                    if (currentEvap?.running == true) {
+                        CircularProgressIndicator()
+                        OutlinedButton(onClick = onStopEvap, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.can_sniffer_stop))
+                        }
+                    }
                     currentEvap?.error?.let { Text(it, color = WarnRed, fontSize = 12.sp) }
                     currentEvap?.checks?.forEach { check ->
                         Text(if (french) check.labelFr else check.labelEn, fontWeight = FontWeight.SemiBold)
