@@ -348,6 +348,40 @@ class MileageAuditEngineTest {
             inventory(row,conflict).single { it.route==bcm }.evidence)
     }
 
+    @Test fun latestRouteAttemptDoesNotReplaceHistoricalWireEvidence() {
+        val p=plan(0x1234)
+        val old=MileageAuditEngine.Exploration(p,1,listOf(
+            MileageAuditEngine.classifyAttempt(0x1234,1,1,data(0x62,0x12,0x34,0,1,0))),false,null)
+        val timeout=MileageAuditEngine.Exploration(p,2,emptyList(),false,"CONTEXT_TIMEOUT")
+        val recent=MileageAuditEngine.summarizeRouteAttempt(timeout)
+        val inventory=MileageAuditEngine.routeInventory(p.vin,listOf(old),emptyMap(),mapOf(bcm to recent))
+        val entry=inventory.single { it.route==bcm }
+        assertEquals(MileageAuditEngine.RouteEvidence.RESPONSE_OBSERVED,entry.evidence)
+        assertEquals(1L,entry.captureStartedAtMs)
+        assertEquals(2L,entry.lastAttempt?.startedAtMs)
+        assertEquals(MileageAuditEngine.RouteAttemptOutcome.TIMEOUT,entry.lastAttempt?.outcome)
+        val other=inventory.single { it.route==ipc }
+        assertNull(other.lastAttempt)
+        val foreign=recent.copy(vin="1G1FA1RXXR0123456")
+        assertEquals(1L,MileageAuditEngine.routeInventory(p.vin,listOf(old),emptyMap(),
+            mapOf(bcm to foreign)).single { it.route==bcm }.lastAttempt?.startedAtMs)
+        val running=MileageAuditEngine.summarizeRouteAttempt(timeout.copy(stopReason=null),running=true)
+        assertEquals(MileageAuditEngine.RouteAttemptOutcome.IN_PROGRESS,running.outcome)
+        val export=MileageAuditEngine.routeInventoryJson(p.vin,3,inventory)
+        assertTrue(export.contains("\"last_attempt_outcome\":\"TIMEOUT\""))
+        assertTrue(export.contains("\"evidence_timestamp_ms\":1"))
+    }
+
+    @Test fun routeRejectionCountsOnlyCorroboratedRequestedDids() {
+        val p=plan(0x1234,0x1235)
+        val nrc=MileageAuditEngine.classifyAttempt(0x1234,1,1,data(0x7F,0x22,0x31))
+        val falseNrc=nrc.copy(did=0x1235,rawHex="7F2211")
+        val summary=MileageAuditEngine.summarizeRouteAttempt(
+            MileageAuditEngine.Exploration(p,1,listOf(nrc,nrc.copy(attempt=2),falseNrc),false,"CANCELLED"))
+        assertEquals(1,summary.unsupportedDids)
+        assertEquals(MileageAuditEngine.RouteAttemptOutcome.CANCELLED,summary.outcome)
+    }
+
     @Test fun inventoryPreservesMeasurementWhenLaterProbeOnlyReadsVinAndExportsAllRoutes() {
         val p=plan(0x1234)
         val attempt=MileageAuditEngine.classifyAttempt(0x1234,1,1,data(0x62,0x12,0x34,0,1,0))
