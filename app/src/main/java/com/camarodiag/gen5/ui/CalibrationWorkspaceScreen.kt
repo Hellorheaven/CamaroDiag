@@ -287,6 +287,7 @@ fun CalibrationWorkspaceScreen(
     onReadIdentification: () -> Unit,
     onReadGmlanIdentification: () -> Unit,
     onReadLfx2012FuelSnapshot: () -> Unit,
+    onStopLfx2012FuelSnapshot: () -> Unit,
     onExportLfx2012FuelHistory: () -> Unit,
     onExportIdentification: () -> Unit,
     onCreateVehicleFromEcuVin: (String) -> Unit,
@@ -1251,8 +1252,8 @@ fun CalibrationWorkspaceScreen(
         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
             item(key = "lfx") {
                 Lfx2012FlexFuelCard(state, vehicle, isConnected, onReadIdentification,
-                    onExportIdentification, onReadLfx2012FuelSnapshot, onExportLfx2012FuelHistory,
-                    busy = consoleBusy || state.isUdsReading || state.doIpReading)
+                    onExportIdentification, onReadLfx2012FuelSnapshot, onStopLfx2012FuelSnapshot,
+                    onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading)
             }
         }
         item(key = "coverage") {
@@ -2709,6 +2710,7 @@ internal fun Lfx2012FlexFuelCard(
     onReadIdentification: () -> Unit,
     onExportIdentification: () -> Unit,
     onReadLfx2012FuelSnapshot: () -> Unit,
+    onStopLfx2012FuelSnapshot: () -> Unit,
     onExportLfx2012FuelHistory: () -> Unit,
     busy: Boolean = false
 ) {
@@ -2827,6 +2829,10 @@ internal fun Lfx2012FlexFuelCard(
                 CircularProgressIndicator()
                 Text(stringResource(R.string.flexfuel_lfx2012_reading_fuel),
                     color = TextMuted, fontSize = 11.sp)
+                OutlinedButton(onClick = onStopLfx2012FuelSnapshot,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.can_sniffer_stop))
+                }
             }
             val fuelSnapshot = state.fuelReadOnlySnapshot
             if (fuelSnapshot != null) {
