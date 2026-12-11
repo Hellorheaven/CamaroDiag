@@ -3277,18 +3277,29 @@ private fun localizedMileageSourceName(item: MileageSourceReading): String = whe
 }
 
 @Composable
+private fun localizedMileagePidDetail(item: MileageSourceReading): String {
+    val detail = item.didInfo.substringAfter("•", item.didInfo).trim()
+    return when (detail) {
+        "not advertised by ECU" -> stringResource(R.string.mileage_pid_not_advertised)
+        "advertised PID without response" -> stringResource(R.string.mileage_pid_no_response)
+        "PID inventory incomplete" -> stringResource(R.string.mileage_pid_inventory_incomplete)
+        else -> detail
+    }
+}
+
+@Composable
 private fun localizedMileageDetails(item: MileageSourceReading): String = when (item.moduleId) {
     "J2534" -> stringResource(R.string.mileage_details_j2534)
     "DEMO" -> stringResource(R.string.mileage_details_demo)
     "ECM_A6", "OBD_A6" -> stringResource(
         R.string.mileage_details_pid,
         "A6",
-        if (item.didInfo.contains("not advertised by ECU")) stringResource(R.string.mileage_pid_not_advertised) else item.didInfo.substringAfter("•", item.didInfo).trim()
+        localizedMileagePidDetail(item)
     )
     "ECM_D3", "OBD_D3" -> stringResource(
         R.string.mileage_details_pid,
         "D3",
-        if (item.didInfo.contains("not advertised by ECU")) stringResource(R.string.mileage_pid_not_advertised) else item.didInfo.substringAfter("•", item.didInfo).trim()
+        localizedMileagePidDetail(item)
     )
     "BCM", "IPC" -> stringResource(R.string.mileage_details_module_not_read)
     else -> stringResource(R.string.mileage_details_unavailable)
