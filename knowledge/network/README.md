@@ -2,8 +2,31 @@
 
 Les clients Android, Windows et Linux doivent synchroniser automatiquement les
 connaissances dès leur publication lorsqu'ils sont connectés. L'utilisateur
-confirme le résultat (réparation, correction documentaire, évolution) et consent
-au partage de la fiche minimale prévisualisée. Aucun partage de télémétrie brute.
+confirme le résultat (réparation, correction documentaire, évolution). Le partage
+s'effectue automatiquement si la participation a été activée lors du premier
+usage ou dans les réglages, sans nouveau consentement par fiche. Aucun partage
+de télémétrie brute.
+
+## Participation et anonymisation
+
+Voir [texte de première utilisation FR/EN](participation-notice.md).
+Le choix est explicite et distinct de l'accès à l'IA. Le serveur vérifie la
+participation actuelle par compte et révision lors de l'admission et de la
+publication ; le retrait invalide les contributions en attente. Un ancien
+consentement, une réactivation ou un booléen du client ne suffisent pas.
+Le contrat contribution-v2 remplace contribution-v1 et rejette son ancien
+champ shareConsent. La preuve du résultat technique reste requise.
+
+La base distribuée ne doit contenir que des connaissances réellement
+anonymisées et généralisées, sans identité de compte, identifiant de requête,
+VIN, plaque, localisation, horodatage individuel, données brutes ou texte
+identifiant. Les métadonnées d'authentification et de participation nécessaires
+au traitement restent distinctes et protégées. Ne pas considérer les fiches
+comme anonymes uniquement parce que VIN et nom sont absents : les recoupements
+et variantes rares doivent également être évalués. Une publication n'est
+possible qu'après anonymisation effectivement contrôlée. Les expressions
+régulières d'admission ne sont pas une preuve d'anonymisation. La base légale,
+les durées et l'information complète doivent être qualifiées avant production.
 
 ## Validation automatique par défaut
 
@@ -54,7 +77,7 @@ l'identité du contributeur ou les données en clair sur GitHub.
 
 ## État réel
 
-Les modules contribution-flow.cjs, validation-policy.cjs et sync-policy.cjs
+Les modules participation-policy.cjs, contribution-flow.cjs, validation-policy.cjs et sync-policy.cjs
 implémentent la logique de décision et des contrats de service indépendants
 de la plateforme. Tests unitaires Node écrits, non exécutés dans cette session.
 Restent à implémenter et qualifier : adaptateur authentifié, stockage durable,
