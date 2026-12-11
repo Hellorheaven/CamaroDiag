@@ -8,6 +8,13 @@ internal data class ElmObdSessionProfile(val protocol: Int) {
     fun passiveMonitorProfiles(accepted: Set<Int>): Set<Int> =
         accepted + setOf(protocol).intersect(setOf(6, 7, 8, 9))
 
+    /** Read-only addressed diagnostics may use the positively negotiated
+     * classical CAN network even when an optional ATTP trial was rejected.
+     * The diagnostic transport still verifies ATSP, ATDPN and ECU replies.
+     * This is not authorization for raw transmission or active tests. */
+    fun addressedReadProfiles(accepted: Set<Int>): Set<Int> =
+        (accepted + protocol).intersect(setOf(6, 7, 8, 9))
+
     fun restoreCommands(): List<String> = buildList {
         // Unknown or non-CAN protocol: reset custom CAN headers/settings before
         // restoring automatic or the selected legacy protocol. Never send a
