@@ -3468,12 +3468,15 @@ private fun localizedMileageSourceName(item: MileageSourceReading): String = whe
 @Composable
 private fun localizedMileagePidDetail(item: MileageSourceReading): String {
     val detail = item.didInfo.substringAfter("•", item.didInfo).trim()
-    return when (detail) {
+    val reason = detail.substringBefore("•").trim()
+    val suffix = detail.substringAfter("•", "").trim()
+    val localized = when (reason) {
         "not advertised by ECU" -> stringResource(R.string.mileage_pid_not_advertised)
         "advertised PID without response" -> stringResource(R.string.mileage_pid_no_response)
         "PID inventory incomplete" -> stringResource(R.string.mileage_pid_inventory_incomplete)
-        else -> detail
+        else -> return detail
     }
+    return if (suffix.isBlank()) localized else "$localized • $suffix"
 }
 
 @Composable
