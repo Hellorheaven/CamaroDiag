@@ -1,0 +1,96 @@
+package com.camarodiag.gen5.data.obd
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class Lfx2012IdentityComparisonTest {
+    private val vin = "2G1FA1E3XC0000001"
+    private val cal = "12612345"
+    private val cvn = "1234ABCD"
+    private fun record(vararg entries: Pair<String, List<String>>) =
+        ObdMode09IdentityEvidence(recordsByResponder = mapOf(*entries))
+    private fun identity(responder: String = "7E8") = ObdEcuIdentification(
+        vin, listOf(cal), listOf(cvn), listOf("ECM"), listOf(responder),
+        mapOf(2 to record(responder to listOf(vin)),
+            4 to record(responder to listOf(cal)),
+            6 to record(responder to listOf(cvn)),
+            10 to record(responder to listOf("ECM")))
+    )
+    private fun capture(identity: ObdEcuIdentification = identity(), time: Long = 1L,
+        source: Lfx2012IdentityComparison.Source = Lfx2012IdentityComparison.Source.ELM,
+        simulated: Boolean = false) =
+        Lfx2012IdentityComparison.capture(identity, vin, source, simulated, time)
+
+    @Test fun matchingPhysicalIdentifiersAreNotProofOfActivationOrFlash() {
+        val first = requireNotNull(capture())
+        val second = requireNotNull(capture(time = 2L))
+        val report = Lfx2012IdentityComparison.compare(first, second)
+        assertEquals(Lfx2012IdentityComparison.Status.MATCHED_IDENTIFIERS,report.status)
+        assertEquals(false,report.calibrationIdsChanged)
+        assertEquals(false,report.cvnsChanged)
+        assertFalse(report.flexFuelActivationVerified)
+        assertFalse(report.physicalProgrammingVerified)
+    }
+
+    @Test fun usesOnlyRecordsAttributedToVinResponderNotFlattenedFields() {
+        val original = identity()
+        val mixed = original.copy(
+            calibrationIds = listOf("FOREIGN",cal),
+            calibrationVerificationNumbers = listOf("FFFF1234",cvn),
+            respondingEcuAddresses = listOf("7E9","7E8"),
+            mode09IdentityEvidence = original.mode09IdentityEvidence +
+                (4 to record("7E8" to listOf(cal), "7E9" to listOf("FOREIGN"))) +
+                (6 to record("7E8" to listOf(cvn), "7E9" to listOf("FFFF1234")))
+        )
+        val observation = requireNotNull(capture(mixed))
+        assertEquals(listOf(cal),observation.calibrationIds)
+        assertEquals(listOf(cvn),observation.cvns)
+        val foreign = mixed.copy(mode09IdentityEvidence = mixed.mode09IdentityEvidence +
+            (4 to record("7E9" to listOf(cal))))
+        assertNull(capture(foreign))
+        assertNull(capture(original.copy(mode09IdentityEvidence = emptyMap())))
+        assertNull(capture(original.copy(mode09IdentityEvidence = original.mode09IdentityEvidence +
+            (6 to record("7E8" to listOf(cvn)).copy(unresolvedResponders = setOf("7E9"))))))
+        assertNull(capture(original.copy(mode09IdentityEvidence = original.mode09IdentityEvidence +
+            (6 to record("7E8" to listOf(cvn)).copy(headerlessValues = listOf("FFFF1234"))))))
+    }
+
+    @Test fun changedCvnOrCalibrationIdIsReportedButNeverClassifiedAsE85() {
+        val first = requireNotNull(capture())
+        for ((type, value) in listOf(4 to "12612346", 6 to "1234ABCE")) {
+            val original = identity()
+            val changed = original.copy(mode09IdentityEvidence = original.mode09IdentityEvidence +
+                (type to record("7E8" to listOf(value))))
+            val report = Lfx2012IdentityComparison.compare(first, requireNotNull(capture(changed,2)))
+            assertEquals(Lfx2012IdentityComparison.Status.DIFFERENT_IDENTIFIERS,report.status)
+            assertEquals(type == 4, report.calibrationIdsChanged)
+            assertEquals(type == 6, report.cvnsChanged)
+            assertFalse(report.flexFuelActivationVerified)
+        }
+    }
+
+    @Test fun rejectsSimulatedMismatchedIncompleteOrUnqualifiedIdentifiers() {
+        val original = identity()
+        assertNull(capture(simulated = true))
+        assertNull(capture(time = 0))
+        assertNull(capture(original.copy(vin = "2G1FA1E3XC0000002")))
+        for ((type, values) in listOf(
+            4 to listOf("MOCK"), 4 to listOf(cal,"N/A"),
+            6 to listOf("FFFFFFFF"), 6 to listOf("00000000"), 6 to listOf("1234")
+        )) assertNull(capture(original.copy(mode09IdentityEvidence = original.mode09IdentityEvidence +
+            (type to record("7E8" to values)))))
+    }
+
+    @Test fun bridgeRequiresOnePrimaryChannelAndComparisonCannotBorrowOtherTransport() {
+        val original = identity().copy(mode09IdentityEvidence = emptyMap())
+        val source = Lfx2012IdentityComparison.Source.J2534
+        val bridge = requireNotNull(capture(original,2,source))
+        assertNull(capture(original.copy(respondingEcuAddresses = listOf("7E8","7E9")),2,source))
+        assertNull(capture(original.copy(respondingEcuAddresses = listOf("7E9")),2,source))
+        val first = requireNotNull(capture())
+        for (other in listOf(bridge, requireNotNull(capture(identity("18DAF110"),2)), first)) {
+            assertEquals(Lfx2012IdentityComparison.Status.INCOMPARABLE,
+                Lfx2012IdentityComparison.compare(first,other).status)
+        }
+    }
+}
