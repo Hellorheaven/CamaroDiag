@@ -63,6 +63,17 @@ class BluetoothObdManager(context: Context) {
         }
     }
 
+    /** A failed restoration retires only the transport that was modified.
+     * Report the same typed failure to the UI for ELM and STN sessions. */
+    private fun failUnrestorableSession(expectedEpoch:Long):Nothing {
+        val kind=synchronized(adapterLifecycleLock) {
+            if (!transportSessionEpoch.isCurrent(expectedEpoch))
+                throw ObdSupersededSessionException(CanAdapterRestorationException())
+            activeTransport.also { disconnect() }
+        }
+        throw CanAdapterRestorationException(kind)
+    }
+
     private val supportedMode01PidsMutex = Mutex()
     private val mode01SupportCache = ObdPidSupportCache()
     private val usbTransport = ElmUsbTransport(context)
@@ -2375,10 +2386,14 @@ class BluetoothObdManager(context: Context) {
                         if (response == null || !CanConsoleAdapterRestorationPolicy.accepted(response))
                             restored = false
                     }
-                    if (!restored) {
-                        disconnectIfCurrent(epoch)
-                        error("ELM diagnostic session cleanup failed; reconnect the adapter.")
+                    if (restored && originalProfile.protocol in 6..9) {
+                        val observed=runCatching {
+                            sendAtCommandInternal("ATDPN",1_500L,expectedEpoch=epoch)
+                        }.getOrNull()
+                        restored=observed!=null &&
+                            CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol,observed)
                     }
+                    if (!restored) failUnrestorableSession(epoch)
                 }
             }
         }
@@ -2637,13 +2652,15 @@ class BluetoothObdManager(context: Context) {
                         val restore = StnUdsAdapterRestoration.restore(originalProfile.protocol) { command ->
                             sendAtCommandInternal(command, 1_500L, expectedEpoch = requestedEpoch)
                         }
-                        if (!restore.succeeded && transportSessionEpoch.isCurrent(requestedEpoch)) {
-                            // A partially restored adapter cannot safely serve
-                            // normal PID reads. Never disconnect a newer session
-                            // that replaced this adapter while cleanup ran.
-                            disconnectIfCurrent(requestedEpoch)
-                            error("STN diagnostic session cleanup failed; reconnect the OBD adapter.")
+                        var restored=restore.succeeded
+                        if (restored && originalProfile.protocol in 6..9) {
+                            val observed=runCatching {
+                                sendAtCommandInternal("ATDPN",1_500L,expectedEpoch=requestedEpoch)
+                            }.getOrNull()
+                            restored=observed!=null &&
+                                CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol,observed)
                         }
+                        if (!restored) failUnrestorableSession(requestedEpoch)
                     }
                 }
             }
