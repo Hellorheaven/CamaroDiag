@@ -1922,4 +1922,12 @@
     <string name="knowledge_scope_unknown">Applicabilité non établie — ne pas appliquer sans vérification.</string>
     <string name="knowledge_limitations">Limites : %1$s</string>
     <string name="can_stop_blocking_capture">Arrêter l’opération bloquante de la console</string>
+    <string name="flexfuel_archive_integrity_check">Vérifier l’intégrité des fichiers archivés</string>
+    <string name="flexfuel_archive_integrity_summary">%1$d / %2$d fichiers correspondent à leur SHA-256 enregistré</string>
+    <string name="flexfuel_archive_integrity_notice">Intégrité locale des octets uniquement. Ne prouve ni l’authenticité du firmware, ni la compatibilité ECU, ni la calibration active.</string>
+    <string name="flexfuel_archive_duplicate_roles">Octets identiques vérifiés, associés à plusieurs rôles : %1$s. Aucun fichier supprimé.</string>
+    <string name="flexfuel_archive_integrity_verified">SHA-256 local vérifié</string>
+    <string name="flexfuel_archive_integrity_size">Taille de fichier invalide</string>
+    <string name="flexfuel_archive_integrity_changed">Contenu du fichier modifié</string>
+    <string name="flexfuel_archive_integrity_unreadable">Fichier illisible</string>
 </resources>
