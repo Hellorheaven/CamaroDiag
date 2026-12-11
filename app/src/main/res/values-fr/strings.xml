@@ -1921,4 +1921,5 @@
     <string name="knowledge_no_match">Aucune référence documentaire correspondante. Cela ne prouve pas l’absence du défaut ou de la fonction.</string>
     <string name="knowledge_scope_unknown">Applicabilité non établie — ne pas appliquer sans vérification.</string>
     <string name="knowledge_limitations">Limites : %1$s</string>
+    <string name="can_stop_blocking_capture">Arrêter la capture CAN bloquante</string>
 </resources>
