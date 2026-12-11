@@ -6,7 +6,7 @@ Le corpus est préparé pendant la PR #139 sur décision propriétaire du 11/12/
 
 ## Décision de distribution — 11/12/2026
 
-Le propriétaire a validé le dépôt public indépendant [Hellorheaven/-CamaroDiag-Knowledge](https://github.com/Hellorheaven/-CamaroDiag-Knowledge), avec **publication exclusivement chiffrée** et contrôle des accès CamaroDiag. Voir [distribution](distribution/README.md). Les outils historiques de publication en clair sont désactivés. Aucun nouveau contenu confidentiel en clair dans ce dépôt public. Les 19 fiches existantes restent un historique de préparation déjà exposé ; la future source doit être privée. Aucune release chiffrée ni délivrance de clés Firebase ni synchronisation cliente active.
+Le propriétaire a validé le dépôt public indépendant [Hellorheaven/CamaroDiag-Knowledge](https://github.com/Hellorheaven/CamaroDiag-Knowledge), avec **publication exclusivement chiffrée** et contrôle des accès CamaroDiag. Voir [distribution](distribution/README.md). Les outils historiques de publication en clair sont désactivés. Aucun nouveau contenu confidentiel en clair dans ce dépôt public. Les 19 fiches existantes restent un historique de préparation déjà exposé ; la future source doit être privée. Aucune release chiffrée ni délivrance de clés Firebase ni synchronisation cliente active.
 
 ## Corpus commun FR/EN
 
