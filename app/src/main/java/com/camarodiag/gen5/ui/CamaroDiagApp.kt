@@ -934,7 +934,9 @@ fun CamaroDiagApp(
                     // never from a saved topology alone.
                     viewModel.mileageRouteInventory(),
                     vehicle.modelYear==2012,viewModel::probeMileageRoute,
-                    { withExportFolder { viewModel.exportMileageRouteInventory() } })
+                    { withExportFolder { viewModel.exportMileageRouteInventory() } },
+                    onStopAudit = viewModel::stopMileageAudit,
+                    externalBusy = auditBlocked && !mileageAuditBusy && !mileageExploreBusy)
                 }
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
@@ -3580,7 +3582,9 @@ fun MileageScreen(
     routeInventory:List<MileageAuditEngine.RouteInventoryEntry> = emptyList(),
     supportedVehicle:Boolean=true,
     onProbeRoute:(MileageAuditEngine.Route,Boolean)->Unit={_,_->},
-    onExportRouteInventory:()->Unit={}
+    onExportRouteInventory:()->Unit={},
+    onStopAudit:()->Unit={},
+    externalBusy:Boolean=false
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3599,10 +3603,18 @@ fun MileageScreen(
         item {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.mileage_consistency))
+                if (externalBusy) Text(stringResource(R.string.can_sniffer_busy),
+                    color = TextMuted, fontSize = 12.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = onRefreshAudit,enabled=!exploring&&!standardAuditBusy,
-                        modifier = Modifier.weight(1f)) {
-                        Text(stringResource(if(standardAuditBusy)R.string.mileage_audit_running else R.string.mileage_reread))
+                    if (standardAuditBusy) {
+                        OutlinedButton(onClick = onStopAudit, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.can_sniffer_stop))
+                        }
+                    } else {
+                        OutlinedButton(onClick = onRefreshAudit,enabled=!exploring&&!externalBusy,
+                            modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.mileage_reread))
+                        }
                     }
                     Button(onClick = onSaveReport,enabled=report!=null&&!standardAuditBusy&&!exploring,
                         modifier = Modifier.weight(1f)) {
@@ -3633,6 +3645,9 @@ fun MileageScreen(
                                 it.confidence != ConfidenceLevel.UNAVAILABLE && it.kmValue != null
                             }) TextPrimary else CamaroAmber
                         )
+                        Text(java.text.DateFormat.getDateTimeInstance(
+                            java.text.DateFormat.SHORT, java.text.DateFormat.SHORT
+                        ).format(java.util.Date(rep.timestamp)), fontSize = 11.sp, color = TextMuted)
                         Text(localizedMileageSummary(rep), fontSize = 13.sp)
                     }
                 }
@@ -3752,7 +3767,7 @@ fun MileageScreen(
                         Text(tr("Je confirme le calculateur, le véhicule et le bus sélectionnés.",
                             "I confirm the selected ECU, vehicle and bus."),fontSize=12.sp)
                     }
-                    val canReadRoute=!exploring&&!standardAuditBusy&&supportedVehicle&&
+                    val canReadRoute=!exploring&&!standardAuditBusy&&!externalBusy&&supportedVehicle&&
                         (selectedAvailability==null||selectedAvailability==MileageAuditEngine.RouteAvailability.AVAILABLE)
                     OutlinedButton(onClick={onProbeRoute(route,confirmed);confirmed=false},
                         enabled=canReadRoute&&confirmed,modifier=Modifier.fillMaxWidth()) {
