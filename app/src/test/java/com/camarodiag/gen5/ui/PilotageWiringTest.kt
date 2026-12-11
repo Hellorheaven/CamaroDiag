@@ -10,12 +10,36 @@ class PilotageWiringTest {
     private val screen = app.substringAfter("fun VehicleControlsScreen(").substringBefore("fun ModulesScreen(")
 
     @Test fun pilotageCallsExistingPhysicalDiagnosticPaths() {
-        assertTrue(app.contains("onProbeBody = { viewModel.probeMileageRoute(MileageAuditEngine.Route.BCM, true) }"))
+        assertTrue(app.contains("onProbeBody = viewModel::probePilotageBody"))
+        assertTrue(screen.contains("onProbeBody(connectionGeneration, vehicle)"))
+        val body = model.substringAfter("fun probePilotageBody(").substringBefore("fun probeMileageRoute(")
+        assertTrue(body.contains("confirmedConnection != connectionAttemptGeneration"))
+        assertTrue(body.contains("confirmedVehicle != _vehicle.value"))
+        assertTrue(body.contains("VehicleVinMatcher.isCamaroCandidate(confirmedVehicle.vin)"))
+        assertTrue(body.contains("functionalCampaignBlocked()"))
+        assertTrue(body.contains("mileageRouteAvailability(MileageAuditEngine.Route.BCM)"))
+        assertTrue(body.contains("probeMileageRoute(MileageAuditEngine.Route.BCM, true)"))
         assertTrue(app.contains("onRunEvap = viewModel::runFunctionalEvapTest"))
         assertTrue(screen.contains("Button(onClick = onScan"))
         assertTrue(screen.contains("probe.plan.identityOnly"))
         assertTrue(screen.contains("probe.plan.route == MileageAuditEngine.Route.BCM"))
         assertTrue(screen.contains("bodyRoute?.availability == MileageAuditEngine.RouteAvailability.AVAILABLE"))
+    }
+
+    @Test fun pilotageShowsActualScanEvidenceAndCanCancelOnlyStandardScan() {
+        assertTrue(app.contains("scanReport = obdScanReport"))
+        assertTrue(app.contains("scanMessage = obdScanMessage"))
+        assertTrue(app.contains("onStopScan = viewModel::stopFullObdScan"))
+        assertTrue(screen.contains("report.unverifiedDtcModes"))
+        assertTrue(screen.contains("R.string.obd_not_available"))
+        assertTrue(screen.contains("R.string.obd_real_scan_scope"))
+        assertTrue(screen.contains("R.string.obd_offline_simulation_notice"))
+        assertTrue(screen.contains("onClick = onOpenDtcs"))
+        val cancel = model.substringAfter("fun stopFullObdScan()").substringBefore("fun runFullObdScan()")
+        assertTrue(cancel.contains("val job = fullObdScanJob ?: return"))
+        assertTrue(cancel.contains("job.cancel()"))
+        assertFalse(cancel.contains("functionalTestJob"))
+        assertFalse(cancel.contains("fullObdScanJob = null"))
     }
 
     @Test fun activeTestRequiresTwoConfirmationsAndCurrentOwnerScope() {

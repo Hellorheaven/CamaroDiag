@@ -6277,6 +6277,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _dtcScanNotice.value = message
     }
 
+    /** Pilotage may use only the existing read-only 2012 Camaro BCM identity path.
+     * Recheck the selection and transport after the confirmation dialog. */
+    fun probePilotageBody(confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (!requirePremiumLicense()) {
+            _mileageExploreMessage.value = _connectionMessage.value.orEmpty()
+            return
+        }
+        if (confirmedConnection != connectionAttemptGeneration || confirmedVehicle != _vehicle.value ||
+            confirmedVehicle.modelYear != 2012 ||
+            !VehicleVinMatcher.isCamaroCandidate(confirmedVehicle.vin) ||
+            VehicleVinMatcher.modelYearFromVin(confirmedVehicle.vin) != 2012) {
+            _mileageExploreMessage.value = localizedContext.getString(R.string.control_body_profile_mismatch)
+            return
+        }
+        if (functionalCampaignBlocked()) {
+            _mileageExploreMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
+        if (mileageRouteAvailability(MileageAuditEngine.Route.BCM) != MileageAuditEngine.RouteAvailability.AVAILABLE) {
+            _mileageExploreMessage.value = localizedContext.getString(R.string.control_body_route_unavailable)
+            return
+        }
+        probeMileageRoute(MileageAuditEngine.Route.BCM, true)
+    }
+
     /** Explicit single-route identity probe. Only the already implemented
      * VIN services may run, with no arbitrary DID or fault-history request. */
     fun probeMileageRoute(route:MileageAuditEngine.Route,confirmed:Boolean) {
@@ -8956,8 +8981,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Cancel only the standard OBD scan. Keep the job reservation until the
+     * adapter/session cleanup has finished; never cancel a different campaign. */
+    fun stopFullObdScan() {
+        val job = fullObdScanJob ?: return
+        if (!_isObdScanning.value || job.isCompleted) return
+        _obdScanMessage.value = localizedContext.getString(R.string.control_scan_cancelled)
+        job.cancel()
+    }
+
     fun runFullObdScan() {
-        if (!requirePremiumLicense()) return
+        if (!requirePremiumLicense()) {
+            _obdScanMessage.value = _connectionMessage.value
+            return
+        }
         if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || _isObdScanning.value || fullObdScanJob?.isCompleted==false ||
             nativeFunctionalCleanup?.isCompleted==false || functionalTestJob?.isCompleted==false ||
             enhancedUdsJob?.isCompleted==false || mileageAuditJob?.isCompleted==false ||

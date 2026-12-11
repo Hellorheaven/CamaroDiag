@@ -161,6 +161,13 @@
     <string name="adapter_vxdiag_profiles_hint">Ces profils distinguent les modèles et liaisons physiques. Ils ne signifient pas qu\'un pilote Android ou une communication véhicule est disponible.</string>
     <string name="adapter_discovery_only">DÉCOUVERTE SEULE</string>
     <string name="adapter_simulation_profiles">Profils de Simulation (Test sans véhicule)</string>
+    <string name="control_scan_responders">Répondants CAN OBD observés : %1$s</string>
+    <string name="control_scan_pids">PID OBD annoncés : %1$d</string>
+    <string name="control_scan_dtc_count">DTC %1$s : %2$s</string>
+    <string name="control_scan_cancelled">Scan annulé. Aucun résultat complet publié.</string>
+    <string name="control_body_vin_required">Renseignez le VIN complet dans la configuration du véhicule.</string>
+    <string name="control_body_profile_mismatch">Le profil sélectionné ne correspond pas à une Camaro 2012 ou a changé. Vérifiez la configuration puis confirmez à nouveau.</string>
+    <string name="control_body_route_unavailable">La route BCM en lecture seule n’est pas admise sur cette interface. Vérifiez l’adaptateur et la route sélectionnée.</string>
     <string name="control_diagnostics_title">Diagnostic du véhicule</string>
     <string name="control_read_channel_ready">Canal de lecture OBD standard disponible.</string>
     <string name="control_read_channel_missing">Aucun canal de lecture OBD standard compatible. Vérifiez la connexion de l’adaptateur.</string>

@@ -1205,7 +1205,12 @@ fun CamaroDiagApp(
                         onOpenScan = { currentTab = DiagTab.OBD_SCAN },
                         onOpenFunctionalTests = { currentTab = DiagTab.FUNCTIONAL_TESTS },
                         onScan = viewModel::runFullObdScan,
-                        onProbeBody = { viewModel.probeMileageRoute(MileageAuditEngine.Route.BCM, true) },
+                        scanReport = obdScanReport,
+                        scanMessage = obdScanMessage,
+                        scanRunning = isObdScanning,
+                        onStopScan = viewModel::stopFullObdScan,
+                        onOpenDtcs = { currentTab = DiagTab.DTCS },
+                        onProbeBody = viewModel::probePilotageBody,
                         onRunEvap = viewModel::runFunctionalEvapTest,
                         onStopEvap = viewModel::cancelFunctionalTests,
                         onExportTest = { withExportFolder { viewModel.exportFunctionalTests("CamaroDiag_pilotage_" + System.currentTimeMillis() + ".json") } }
@@ -1720,14 +1725,22 @@ fun VehicleControlsScreen(
     onOpenScan: () -> Unit,
     onOpenFunctionalTests: () -> Unit,
     onScan: () -> Unit,
-    onProbeBody: () -> Unit,
+    scanReport: com.camarodiag.gen5.data.obd.ObdScanReport?,
+    scanMessage: String?,
+    scanRunning: Boolean,
+    onStopScan: () -> Unit,
+    onOpenDtcs: () -> Unit,
+    onProbeBody: (Long, VehicleProfile) -> Unit,
     onRunEvap: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit,
     onStopEvap: () -> Unit,
     onExportTest: () -> Unit
 ) {
     val french = LocalConfiguration.current.locales[0].language == "fr"
     val validVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT).matches(Regex("[A-HJ-NPR-Z0-9]{17}"))
-    val bodyAvailable = vehicle.modelYear == 2012 && validVin &&
+    val camaro2012Body = vehicle.modelYear == 2012 &&
+        com.camarodiag.gen5.domain.model.VehicleVinMatcher.isCamaroCandidate(vehicle.vin) &&
+        com.camarodiag.gen5.domain.model.VehicleVinMatcher.modelYearFromVin(vehicle.vin) == 2012
+    val bodyAvailable = camaro2012Body && validVin &&
         bodyRoute?.availability == MileageAuditEngine.RouteAvailability.AVAILABLE
     var pendingBodyProbe by remember(connectionGeneration, vehicle) { mutableStateOf(false) }
     var bodyRequestedAt by remember(connectionGeneration, vehicle) { mutableStateOf<Long?>(null) }
@@ -1749,7 +1762,7 @@ fun VehicleControlsScreen(
                 pendingBodyProbe = false
                 if (bodyAvailable && !busy) {
                     bodyRequestedAt = System.currentTimeMillis()
-                    onProbeBody()
+                    onProbeBody(connectionGeneration, vehicle)
                 }
             }) { Text(stringResource(R.string.functional_evap_ok)) } },
             dismissButton = { TextButton(onClick = { pendingBodyProbe = false }) {
@@ -1816,6 +1829,32 @@ fun VehicleControlsScreen(
                         modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.obd_run_full_scan))
                     }
+                    if (scanRunning) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = onStopScan, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.can_sniffer_stop))
+                        }
+                    }
+                    scanMessage?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
+                    scanReport?.takeUnless { scanRunning }?.let { report ->
+                        Text(stringResource(R.string.obd_real_scan_scope), color = TextMuted, fontSize = 11.sp)
+                        if (report.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED", ignoreCase = true))
+                            Text(stringResource(R.string.obd_offline_simulation_notice), color = CamaroAmber, fontSize = 12.sp)
+                        Text(stringResource(R.string.control_scan_responders,
+                            report.respondingEcuAddresses.distinct().sorted().joinToString(", ").ifBlank { "—" }), fontSize = 12.sp)
+                        Text(stringResource(R.string.control_scan_pids, report.supportedPids.size), fontSize = 12.sp)
+                        for ((mode, label, count) in listOf(
+                            Triple(3, R.string.obd_confirmed, report.confirmedDtcs.size),
+                            Triple(7, R.string.obd_pending, report.pendingDtcs.size),
+                            Triple(10, R.string.obd_permanent, report.permanentDtcs.size))) {
+                            val value = if (mode in report.unverifiedDtcModes)
+                                stringResource(R.string.obd_not_available) else count.toString()
+                            Text(stringResource(R.string.control_scan_dtc_count, stringResource(label), value), fontSize = 12.sp)
+                        }
+                        OutlinedButton(onClick = onOpenDtcs, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.tab_dtcs))
+                        }
+                    }
                     OutlinedButton(onClick = onOpenScan, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.control_open_scan))
                     }
@@ -1842,7 +1881,9 @@ fun VehicleControlsScreen(
                         Text(mileageRouteAvailabilityLabel(it.availability), fontSize = 12.sp)
                         MileageRouteAttemptDetails(it.lastAttempt)
                     }
-                    if (!validVin) Text(if (french) "VIN complet requis dans la configuration du véhicule." else "Full VIN required in vehicle setup.",
+                    if (!validVin) Text(stringResource(R.string.control_body_vin_required),
+                        color = CamaroAmber, fontSize = 12.sp)
+                    else if (!camaro2012Body) Text(stringResource(R.string.control_body_profile_mismatch),
                         color = CamaroAmber, fontSize = 12.sp)
                     if (busy) Text(stringResource(R.string.can_sniffer_busy), color = TextMuted, fontSize = 12.sp)
                     Button(onClick = { pendingBodyProbe = true }, enabled = bodyAvailable && !busy,
