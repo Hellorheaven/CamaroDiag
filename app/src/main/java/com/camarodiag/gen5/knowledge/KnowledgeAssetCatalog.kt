@@ -52,12 +52,13 @@ internal object KnowledgeAssetCrypto {
             try{require(bytes.size==obj.size&&hash(bytes)==obj.sha256);return bytes}catch(e:Exception){bytes.fill(0);throw e}
         }finally{key.fill(0)}
     }
-    fun compare(reference:ByteArray,observed:ByteArray):AssetComparison {
-        require(reference.size in 1..MAX&&observed.size in 1..MAX)
+    fun compare(reference:ByteArray,observed:ByteArray,guard:()->Unit={}):AssetComparison {
+        guard();require(reference.size in 1..MAX&&observed.size in 1..MAX)
         var changed=0;var ranges=0;var active=false
         for(i in 0 until minOf(reference.size,observed.size)) {
+            if(i%8192==0)guard()
             if(reference[i]!=observed[i]){changed++;if(!active)ranges++;active=true}else active=false
         }
-        return AssetComparison(reference.size,observed.size,changed,ranges,changed==0&&reference.size==observed.size)
+        guard();return AssetComparison(reference.size,observed.size,changed,ranges,changed==0&&reference.size==observed.size)
     }
 }
