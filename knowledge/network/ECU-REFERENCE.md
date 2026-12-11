@@ -1,0 +1,30 @@
+# ECU firmware, calibration and technical assets
+
+This contract extends the multi-make knowledge model beyond diagnostic sheets. It does not enable binary reading, flashing, security access, or automatic firmware uploads. Existing capture/inspection tools remain local until their own ECU-specific qualification is complete.
+
+## First observation
+
+1. Read supported technical identification fields without assuming the nominal controller family is correct. Keep raw captures and hashes of raw captures in the user's private local backup. A complete capture can contain VIN, immobilizer/security material, serial numbers, learned values or proprietary software; encrypted Git history is not a suitable repository for it.
+2. Compare manufacturer/controller family/module, hardware part number, software and OS IDs, and paired calibration IDs/CVNs. An incomplete identity is not an exact match. An exact identity is not proof of byte-for-byte equality, stock status, or write compatibility.
+3. For an unknown identity, propose only generalized technical metadata. An independent trusted evaluator must verify references, provenance, scope, rights and actual anonymization, including rare combinations. Never accept a client-supplied assessment. Missing source or unclear identity remains local pending review. Keep observations distinct from OEM documentation.
+4. After admission, submit the reviewed reference to the same encrypted GitHub queue and atomic publisher, not a second writer. That integration is still to be implemented. Use exact prior-record digests for corrections. A separate firmware/asset index must resolve source IDs and vehicle variant IDs against trusted catalogues. Deduplicate reference identities independently of their supporting evidence.
+5. A binary may be considered for shared storage only when the exact bytes have independently passed inspection, provenance, redistribution permission and privacy/secret checks. Do not copy raw user dumps, unit-specific fingerprints, EEPROM/NVRAM or unknown regions into shared storage. An authorized generic program/calibration or definition can be indexed by its own SHA-256, size and format. The artifact gate is policy only; no binary store is active. Never infer authorization from a matching CAL ID/CVN or a checkbox.
+
+## Planned catalogue families
+
+- ECU software references and hardware compatibility: hardware and software IDs, OS, paired CAL ID/CVN, software revisions, supersessions, read/write compatibility (separate qualified evidence).
+- Firmware images: generic program vs calibration vs bootloader; binary/HEX/S-record import; provenance, exact version, segment completeness, cryptographic integrity; no automatic execution.
+- Calibration definitions: A2L/ASAP2, CDF, XDF, supported technical formats; table semantics, units, scaling, axes, layout and exact software-version qualification. Modified maps remain separate from verified factory references.
+- Diagnostic definitions: ODX, PID/DID/MID/TID, data types, units, scaling, supported modes, session and ECU applicability, diagnostic subcodes and read-only tests.
+- Network/topology and electrical information: protocol, module addresses, documented message definitions, connectors and pinouts; never treat recordings as universally portable. No raw vehicle traffic or private identifiers in shared data.
+- Technical documents and software updates: manufacturer bulletins, recall applicability, hardware revisions, official firmware release references, authorized repair procedures, and source/rights status.
+
+## Storage decision
+
+Retain compact encrypted metadata in the signed knowledge corpus and distribute independently verified, redistributable binary assets separately (e.g. encrypted GitHub Release assets if repository permissions, policy and scale allow). Do not grow the corpus or clone history by embedding firmware files. A separate signed index should bind asset ID, byte size, hash, format, provenance and authorized download location. Uploads and index publication must reconcile atomic Git state and orphan assets; use one publication queue. No new server or repository is provisioned by this module. For large-scale storage assess quotas/retention before activation. GitHub public storage exposes sizes/activity and historical copies even for encrypted files. No raw captures in public Git or releases.
+
+Reference formats: https://www.asam.net/standards/detail/mcd-2-mc/ and https://www.asam.net/standards/detail/mcd-2-d/. GitHub storage constraints: https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github and https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases.
+
+## Current implementation
+
+`ecu-reference.cjs` defines a read-only technical reference, deterministic digest, exact paired identification, local routing and independent-review gate for redistributable artifacts. `node --test knowledge/network/ecu-reference.test.cjs` covers seven synthetic tests. No real firmware collected, no new corpus release, no native-client integration, no independent evaluator or artifact upload service implemented by this commit. No client secrets are included. Unknown identities are suggestions for enrichment, not authorization to flash.
