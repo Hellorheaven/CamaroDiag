@@ -1,0 +1,51 @@
+"use strict";
+// Trusted host only. No model-selected URLs, arbitrary files, uploads or ECU I/O.
+const crypto=require('node:crypto');
+const {createReader}=require('./encrypted-codec.cjs');
+const {MAX,createObjectCodec}=require('./ecu-asset-library.cjs');
+const {compareLocal}=require('./knowledge-orchestrator.cjs');
+const ROOT='https://api.github.com/repos/Hellorheaven/CamaroDiag-Knowledge';
+const SHA=/^[a-f0-9]{64}$/;
+const fail=code=>{throw Object.assign(Error(code),{code});};
+const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+function publicAssetTransport(fetchImpl=fetch){
+  async function get(url,signal){try{return await fetchImpl(url,{method:'GET',headers:{Accept:'application/octet-stream','X-GitHub-Api-Version':'2022-11-28'},redirect:'manual',signal});}catch{fail('asset_download_failure');}}
+  return async s=>{
+    if(!Number.isSafeInteger(s.assetId)||s.assetId<1||!Number.isSafeInteger(s.encryptedSize)||s.encryptedSize<30||s.encryptedSize>MAX+29||!SHA.test(s.encryptedSha256))fail('invalid_asset_storage');
+    const signal=AbortSignal.timeout(120000);
+    let r=await get(ROOT+'/releases/assets/'+s.assetId,signal);
+    if([301,302,303,307,308].includes(r.status)){
+      let u;try{u=new URL(r.headers.get('location'));}catch{fail('invalid_asset_redirect');}
+      if(u.protocol!=='https:'||u.username||u.password||u.port||!['release-assets.githubusercontent.com','objects.githubusercontent.com'].includes(u.hostname))fail('invalid_asset_redirect');
+      await r.body?.cancel();r=await get(u.href,signal);
+    }
+    if(!r.ok||!r.body)fail('asset_download_failure');
+    const length=r.headers.get('content-length');if(length!==null&&Number(length)!==s.encryptedSize){await r.body.cancel();fail('asset_size_mismatch');}
+    const out=Buffer.alloc(s.encryptedSize),reader=r.body.getReader();let offset=0;
+    try{while(true){const {done,value}=await reader.read();if(done)break;if(offset+value.length>out.length){await reader.cancel();fail('asset_size_mismatch');}out.set(value,offset);offset+=value.length;}if(offset!==out.length)fail('asset_size_mismatch');if(hash(out)!==s.encryptedSha256)fail('asset_hash_mismatch');return out;}
+    catch(e){out.fill(0);throw e;}finally{reader.releaseLock();}
+  };
+}
+// Signed package is the allowlist. Resolve a binding, not a bare URL or an
+// opaque physical object ID. Offline ciphertext must pass identical checks.
+async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,minimumSequence,expectedManifestHash,fetchImpl=fetch}){
+  if(!Number.isSafeInteger(minimumSequence)||minimumSequence<1||expectedManifestHash!==undefined&&!SHA.test(expectedManifestHash))fail('invalid_release_floor');
+  const {manifest,corpus}=await createReader({trustedPublicKey,signingKeyId,resolveKey}).open(files);
+  if(manifest.sequence<minimumSequence||manifest.sequence===minimumSequence&&expectedManifestHash!==undefined&&hash(files['manifest.json'])!==expectedManifestHash)fail('rollback_detected');
+  const bindings=new Map((corpus.ecu_asset_bindings??[]).map(b=>[b.id,b])),objects=new Map((corpus.ecu_binary_objects??[]).map(o=>[o.id,o]));
+  const download=publicAssetTransport(fetchImpl);
+  function select(bindingId){if(typeof bindingId!=='string'||!/^asset-ref\.[a-f0-9]{64}$/.test(bindingId))fail('invalid_asset_reference');const b=bindings.get(bindingId),o=b&&objects.get(b.objectId);if(!b||!o)fail('unknown_asset_reference');return {b,o,descriptor:{kind:b.kind,format:b.format,origin:b.origin,regionClass:b.regionClass,sha256:o.sha256,sizeBytes:o.sizeBytes}};}
+  async function withAsset(bindingId,cachedCipher,consume){const {b,o,descriptor}=select(bindingId);if(typeof consume!=='function')fail('invalid_consumer');if(o.storage.keyId!==manifest.content_key_id)fail('asset_key_unavailable');
+    let key,cipher,plain;try{key=Buffer.from(await resolveKey(o.storage.keyId,manifest.sequence));if(key.length!==32)fail('asset_key_unavailable');const codec=createObjectCodec(key,o.storage.keyId);if(codec.nameFor(descriptor)!==o.storage.name)fail('asset_hash_mismatch');
+      if(cachedCipher!==undefined){if(!Buffer.isBuffer(cachedCipher)||cachedCipher.length!==o.storage.encryptedSize)fail('asset_size_mismatch');cipher=Buffer.from(cachedCipher);}else cipher=await download(o.storage);
+      if(cipher.length!==o.storage.encryptedSize||hash(cipher)!==o.storage.encryptedSha256)fail('asset_hash_mismatch');plain=codec.open(cipher,descriptor);
+      const metadata=Object.freeze({schema:'camarodiag-verified-asset-v1',sequence:manifest.sequence,bindingId:b.id,kind:b.kind,format:b.format,sizeBytes:o.sizeBytes,referenceIds:b.referenceIds.slice(),compatibilityConfirmed:false,executionAuthorized:false});
+      return await consume({metadata,plain,cipher});
+    }finally{key?.fill(0);plain?.fill(0);cipher?.fill(0);}}
+  return Object.freeze({sequence:manifest.sequence,manifestHash:hash(files['manifest.json']),
+    // Callback belongs to the trusted native host. Neither buffer is a model tool.
+    withAsset,
+    compare:async(bindingId,local,cachedCipher)=>{if(!Buffer.isBuffer(local)||!local.length||local.length>MAX)fail('invalid_local_buffers');return withAsset(bindingId,cachedCipher,({metadata,plain})=>({metadata,data:compareLocal(plain,local)}));}
+  });
+}
+module.exports={openAssetReader,publicAssetTransport};

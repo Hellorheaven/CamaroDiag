@@ -119,3 +119,36 @@ CLI process, configure `CAMARODIAG_AI_PROVIDER=openai`, a supported
 Never pass secrets as command arguments, write them to a repository, or embed
 a shared service key in an application. Native GUI, authenticated server
 invocation, usage quota and actual model integration tests remain pending.
+
+## On-demand approved technical objects (desktop host)
+
+`knowledge-asset-reader.cjs` connects the signed corpus's asset bindings to the
+public encrypted GitHub Release objects. It takes an explicit release floor
+and optionally the manifest hash at that floor, verifies the package signature,
+then resolves an `asset-ref.*` ID to its signed object and reference links.
+Only the fixed knowledge repository asset endpoint and one allowlisted HTTPS
+GitHub object redirect are used; no token, content key, or local capture is
+transmitted. Encrypted size, SHA-256, opaque object name, AEAD authentication and
+plaintext hash are checked. Objects using another content key ID are rejected
+until key rotation/delivery is supported. A trusted host callback receives
+verified bytes temporarily; buffers are zeroed on completion or failure. No
+asset acquisition is exposed to model tools or grants ECU write compatibility.
+
+```sh
+node knowledge-cli.cjs asset-download /path/to/authorized-package asset-ref.<id> new-reference.enc 9
+node knowledge-cli.cjs asset-compare /path/to/authorized-package asset-ref.<id> local-capture.bin 9
+node knowledge-cli.cjs asset-compare /path/to/authorized-package asset-ref.<id> local-capture.bin 9 new-reference.enc
+```
+
+The first command stores only authenticated ciphertext and refuses overwrite;
+the last compares offline after re-verifying the cache. Local capture bytes and
+fingerprints are not published or sent to the model. The output is an aggregate
+comparison, not a calibration interpretation or a write authorization. Native
+host must maintain a persistent high-water mark, authorize the account and
+provide the content key; `KNOWLEDGE_MINIMUM_MANIFEST_SHA256` may pin the floor
+hash. Cache files are explicit host-selected local paths, not model input.
+An interrupted cache write may leave an unusable partial file, which will fail
+verification; remove that file locally before retrying. No firmware is fetched
+from an unreviewed capture or from arbitrary URLs. Tests use synthetic signed
+packages and mocked public download responses. Real release asset download,
+Android/native desktop GUI integration and Firebase deployment remain pending.
