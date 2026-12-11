@@ -11,6 +11,8 @@ class PilotageWiringTest {
 
     @Test fun pilotageCallsExistingPhysicalDiagnosticPaths() {
         assertTrue(app.contains("onProbeBody = viewModel::probePilotageBody"))
+        assertTrue(app.contains("val controlBusy = diagnosticAdmissionBlocked ||"))
+        assertTrue(app.contains("viewModel.diagnosticAdmissionRevision.collectAsState()"))
         assertTrue(screen.contains("onProbeBody(connectionGeneration, vehicle)"))
         val body = model.substringAfter("fun probePilotageBody(").substringBefore("fun probeMileageRoute(")
         assertTrue(body.contains("confirmedConnection != connectionAttemptGeneration"))
