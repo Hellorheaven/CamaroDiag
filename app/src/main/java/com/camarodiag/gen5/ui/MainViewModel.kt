@@ -352,7 +352,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         functionalTestGeneration++
         functionalTestJob?.cancel()
         functionalCatalogueJob?.cancel()
-        functionalTestJob = null
+        // Keep the cancelled operation reserved until its transport cleanup finishes.
         _functionalTestState.value = FunctionalTestState()
         // A connection started under another Firebase account must never
         // complete after the garage and session ownership have changed.
@@ -1302,8 +1302,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             enhancedUdsGeneration++
             _liveCanMonitorState.update { it.copy(isDoIpActive = false) }
         }
+        // The generation invalidates publication, not the cleanup reservation.
         enhancedUdsJob?.cancel()
-        enhancedUdsJob = null
         fullObdScanGeneration++
         fullObdScanJob?.cancel()
         _isObdScanning.value=false
@@ -1334,10 +1334,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // work or returned bytes from being attached to a replacement vehicle.
     private fun launchEnhancedUdsRead(journalDoIp: Boolean = false, block: suspend (() -> Boolean) -> Unit) {
         if (enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
-            mileageAuditJob?.isCompleted == false || fullObdScanJob?.isCompleted==false) return
-        if (journalDoIp && (_liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
+            mileageAuditJob?.isCompleted == false || fullObdScanJob?.isCompleted==false ||
+            nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false) return
+        if (_liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
                 canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
-                detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false)) return
+                detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
         val generation = ++enhancedUdsGeneration
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
@@ -1371,7 +1372,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         enhancedUdsJob?.cancel()
-        enhancedUdsJob = null
         _calibrationWorkspace.update {
             val message = localizedContext.getString(R.string.cal_doip_cancel)
             if (it.doIpGatewayReading) it.copy(doIpReading = false, doIpGatewayReading = false,
@@ -7748,8 +7748,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (current()) _functionalTestState.update {
-                    it.copy(error = localizedContext.getString(uncertainMessage))
+                if (current()) {
+                    _functionalTestState.update { it.copy(error = localizedContext.getString(uncertainMessage)) }
+                    reportConnectionLoss(error)
                 }
             } finally {
                 if (execution == functionalTestGeneration && isCurrentAccountGeneration(accountGeneration)) {
