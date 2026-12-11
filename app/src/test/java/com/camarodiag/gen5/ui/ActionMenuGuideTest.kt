@@ -40,6 +40,28 @@ class ActionMenuGuideTest {
         }
     }
 
+    @Test fun physicalFuelSurveyAndIdentificationKeepSessionReservedUntilCleanup() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val card = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+            .substringAfter("internal fun Lfx2012FlexFuelCard(")
+        assertEquals(2, Regex("onStopLfx2012FuelSnapshot = viewModel::stopLfx2012FuelSnapshot").findAll(ui).count())
+        assertTrue(card.contains("OutlinedButton(onClick = onStopLfx2012FuelSnapshot"))
+        assertTrue(card.contains("fuelSnapshot.verifiedVin == vehicle.vin.trim()"))
+        assertTrue(card.contains("fuelSnapshot.verifiedResponder != null"))
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val fuel = model.substringAfter("fun readLfx2012FuelSnapshot()").substringBefore("fun exportLfx2012FuelHistory(")
+        assertTrue(fuel.contains("obdManager.readPhysicalFuelSurvey(expectedVin, ::guard)"))
+        assertTrue(fuel.contains("Lfx2012FuelReadOnly.inspectVerified(survey, expectedVin"))
+        assertTrue(fuel.contains("fuelSnapshotJob?.cancel()"))
+        assertFalse(fuel.contains("fuelSnapshotJob = null"))
+        val gate = model.substringAfter("private fun diagnosticCampaignPending()").substringBefore("private fun functionalCampaignBlocked()")
+        assertTrue(gate.contains("fuelSnapshotJob?.isCompleted == false"))
+        assertTrue(gate.contains("calibrationIdentityJob?.isCompleted == false"))
+        val identity = model.substringAfter("fun readCalibrationIdentification()").substringBefore("/** Imports and analyzes")
+        assertTrue(identity.contains("calibrationIdentityJob = viewModelScope.launch"))
+        assertTrue(identity.contains("if (!current()) throw CancellationException"))
+    }
+
     @Test fun nonOwnerAndDisabledRolloutKeepValidInformationSection() {
         for (licenseEnabled in listOf(true, false)) {
             val sections = actionMenuSections(ownerTestsAllowed = false, licenseEnabled = licenseEnabled)
