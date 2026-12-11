@@ -1115,6 +1115,8 @@ fun CamaroDiagApp(
                         },
                         bodyProbe = mileageExploration,
                         bodyProbeBusy = mileageExploreBusy,
+                        bodyProbeMessage = mileageExploreMessage,
+                        onStopBodyProbe = viewModel::stopMileageExploration,
                         onOpenAdapter = { currentTab = DiagTab.ADAPTER },
                         onOpenModules = { currentTab = DiagTab.MODULES },
                         onOpenScan = { currentTab = DiagTab.OBD_SCAN },
@@ -1626,6 +1628,8 @@ fun VehicleControlsScreen(
     bodyRoute: MileageAuditEngine.RouteInventoryEntry?,
     bodyProbe: MileageAuditEngine.Exploration?,
     bodyProbeBusy: Boolean,
+    bodyProbeMessage: String,
+    onStopBodyProbe: () -> Unit,
     onOpenAdapter: () -> Unit,
     onOpenModules: () -> Unit,
     onOpenScan: () -> Unit,
@@ -1744,7 +1748,14 @@ fun VehicleControlsScreen(
                     else bodyRoute?.let { Text(mileageRouteAvailabilityLabel(it.availability), fontSize = 12.sp) }
                     Button(onClick = { pendingBodyProbe = true }, enabled = bodyAvailable && !busy,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_bcm_probe)) }
-                    if (bodyProbeBusy && bodyRequestedAt != null) Text(stringResource(R.string.mileage_audit_running))
+                    if (bodyRequestedAt != null && bodyProbeBusy) {
+                        Text(stringResource(R.string.mileage_audit_running))
+                        OutlinedButton(onClick = onStopBodyProbe, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.can_sniffer_stop))
+                        }
+                    }
+                    if (bodyRequestedAt != null && bodyProbeMessage.isNotBlank())
+                        Text(bodyProbeMessage, color = TextMuted, fontSize = 12.sp)
                     currentBody?.let { probe ->
                         Text(stringResource(if (probe.identityConflict) R.string.control_bcm_conflict
                             else if (probe.vinRechecked) R.string.control_bcm_identity_rechecked
