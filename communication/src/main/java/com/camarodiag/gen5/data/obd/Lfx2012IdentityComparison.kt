@@ -73,6 +73,18 @@ object Lfx2012IdentityComparison {
         return Capture(expectedVin, responder, source, capturedAtUtcMillis, ids.toList(), cvns.toList(), meaningfulName)
     }
 
+    /** Independent physical VIN checks bracket the complete identifier read.
+     * A partial generic identity is still displayable, but it is not a
+     * reference fingerprint if either check is missing or disagrees. */
+    fun confirmStableCapture(candidate: Capture?, beforeVin: String?, beforeResponder: String?,
+        afterVin: String?, afterResponder: String?): Capture? =
+        candidate?.takeIf {
+            beforeVin == it.vin && afterVin == it.vin &&
+                beforeResponder == it.responder && afterResponder == it.responder
+        }
+
+    data class Acquisition(val identity: ObdEcuIdentification, val fingerprint: Capture?)
+
     fun compare(before: Capture, after: Capture): Report {
         if (before.vin != after.vin || before.responder != after.responder ||
             before.source != after.source || before.capturedAtUtcMillis >= after.capturedAtUtcMillis)

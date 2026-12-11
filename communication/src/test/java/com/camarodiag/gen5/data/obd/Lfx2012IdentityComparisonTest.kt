@@ -21,6 +21,18 @@ class Lfx2012IdentityComparisonTest {
         simulated: Boolean = false) =
         Lfx2012IdentityComparison.capture(identity, vin, source, simulated, time)
 
+    @Test fun independentlyBracketedFingerprintRejectsMissingOrChangedVinAndResponder() {
+        val candidate = requireNotNull(capture())
+        assertEquals(candidate, Lfx2012IdentityComparison.confirmStableCapture(candidate,
+            vin, "7E8", vin, "7E8"))
+        assertNull(Lfx2012IdentityComparison.confirmStableCapture(candidate, null, null, vin, "7E8"))
+        assertNull(Lfx2012IdentityComparison.confirmStableCapture(candidate, vin, "7E8", null, null))
+        assertNull(Lfx2012IdentityComparison.confirmStableCapture(candidate, vin, "7E8", vin.dropLast(1) + "2", "7E8"))
+        assertNull(Lfx2012IdentityComparison.confirmStableCapture(candidate, vin, "7E8", vin, "18DAF110"))
+        assertNull(Lfx2012IdentityComparison.confirmStableCapture(candidate, vin, "18DAF110", vin, "18DAF110"))
+        assertNull(Lfx2012IdentityComparison.confirmStableCapture(null, vin, "7E8", vin, "7E8"))
+    }
+
     @Test fun matchingPhysicalIdentifiersAreNotProofOfActivationOrFlash() {
         val first = requireNotNull(capture())
         val second = requireNotNull(capture(time = 2L))

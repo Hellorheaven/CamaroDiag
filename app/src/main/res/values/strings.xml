@@ -982,6 +982,7 @@
     <string name="flexfuel_identity_latest">Latest physical observation</string>
     <string name="flexfuel_identity_clear">Clear reference observation</string>
     <string name="flexfuel_identity_pin">Pin latest observation as reference</string>
+    <string name="flexfuel_identity_bracket_required">A generic identity is not a reference: the primary ECU VIN and responder must agree before and after the identifier read.</string>
     <string name="flexfuel_identity_missing">Read the ECU identity again to obtain an attributed VIN, CALID and CVN.</string>
     <string name="flexfuel_identity_match">Reported CALID/CVN identifiers match</string>
     <string name="flexfuel_identity_changed">Reported identity changed</string>

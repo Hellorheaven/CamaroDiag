@@ -3169,10 +3169,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             try {
                 val sourceWasSimulated = obdManager.isSimulationActive || obdManager.isDemoMode
-                val sourceWasJ2534 = obdManager.isJ2534BridgeConnected()
-                val identity = obdManager.readCalibrationIdentification {
+                val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
+                fun guard() {
                     if (!current()) throw CancellationException("Calibration identity context changed")
                 }
+                val flexFuelObservation = if (Lfx2012FuelReadOnly.isTargetProfile(
+                        selected.modelYear, selected.engine.rpo, expectedVin) &&
+                    obdManager.isPhysicalFuelSurveyAvailable())
+                    obdManager.readLfx2012CalibrationIdentity(expectedVin, ::guard)
+                else null
+                val identity = flexFuelObservation?.identity ?: obdManager.readCalibrationIdentification(::guard)
                 if (!current()) return@launch
                 val ecuVin = identity.vin
                 if (!sourceWasSimulated && !obdManager.isSimulationActive && !obdManager.isDemoMode) {
@@ -3183,16 +3189,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val validCal = identity.calibrationIds.isNotEmpty()
                 val validCvn = identity.calibrationVerificationNumbers.isNotEmpty()
                 val vinComparison = VehicleVinMatcher.compare(_vehicle.value.vin, ecuVin)
-                val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
-                val fingerprint = if (selected.modelYear == 2012 && selected.engine.rpo == "LFX" &&
-                    VehicleVinMatcher.isCamaroCandidate(expectedVin) &&
-                    sourceWasJ2534 == obdManager.isJ2534BridgeConnected())
-                    Lfx2012IdentityComparison.capture(identity, expectedVin,
-                        if (sourceWasJ2534) Lfx2012IdentityComparison.Source.J2534
-                        else Lfx2012IdentityComparison.Source.ELM,
-                        sourceWasSimulated || obdManager.isSimulationActive || obdManager.isDemoMode,
-                        System.currentTimeMillis())
-                else null
+                // Only the bracketed physical path can publish a FlexFuel
+                // fingerprint. Ordinary identification remains informational.
+                val fingerprint = flexFuelObservation?.fingerprint
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
                     fuelIdentityCurrent = fingerprint,

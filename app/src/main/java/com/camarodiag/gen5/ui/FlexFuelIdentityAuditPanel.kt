@@ -54,6 +54,9 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 }
             } else {
                 Text(stringResource(R.string.flexfuel_identity_missing), color = TextMuted)
+                if (!state.isReading && state.hasMode09Identification)
+                    Text(stringResource(R.string.flexfuel_identity_bracket_required),
+                        color = CamaroAmber, fontSize = 12.sp)
             }
             if (baseline != null && current != null && baseline != current) {
                 val report = Lfx2012IdentityComparison.compare(baseline, current)

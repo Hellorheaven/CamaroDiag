@@ -2648,6 +2648,58 @@ class BluetoothObdManager(context: Context) {
         }
     }
 
+    /** LFX identity baseline: keep the generic observation even if VIN
+     * corroboration is incomplete, but admit no reference fingerprint.
+     * All three reads share one exclusive, epoch-guarded transport session. */
+    suspend fun readLfx2012CalibrationIdentity(expectedVin: String,
+        requireCurrent: () -> Unit): Lfx2012IdentityComparison.Acquisition {
+        require(Lfx2012FuelReadOnly.isTargetProfile(2012, "LFX", expectedVin))
+        check(isPhysicalFuelSurveyAvailable())
+        val epoch = transportSessionEpoch.capture()
+        fun guard() {
+            transportSessionEpoch.requireQueuedCurrent(epoch)
+            requireCurrent()
+        }
+        fun result(identity: ObdEcuIdentification, source: Lfx2012IdentityComparison.Source,
+            beforeVin: String?, beforeResponder: String?, afterVin: String?, afterResponder: String?):
+            Lfx2012IdentityComparison.Acquisition {
+            guard()
+            val candidate = Lfx2012IdentityComparison.capture(identity, expectedVin, source,
+                isDemoMode || isSimulationActive, System.currentTimeMillis())
+            return Lfx2012IdentityComparison.Acquisition(identity,
+                Lfx2012IdentityComparison.confirmStableCapture(candidate,
+                    beforeVin, beforeResponder, afterVin, afterResponder))
+        }
+        if (activeTransport == "J2534_BRIDGE") {
+            return commandSessionMutex.withLock {
+                guard()
+                check(isPhysicalFuelSurveyAvailable() && isJ2534BridgeConnected())
+                val bridge = checkNotNull(j2534BridgeTransport)
+                val responseId = checkNotNull(j2534BridgeResponseCanId)
+                val protocol = checkNotNull(j2534BridgeProtocolNumber)
+                val responder = responseId.toString(16).uppercase(java.util.Locale.ROOT)
+                    .padStart(if (protocol in setOf(34, 36)) 8 else 3, '0')
+                val before = bridge.readStandardObdVin(::guard)
+                guard()
+                val identity = bridge.readCalibrationIdentification(::guard)
+                guard()
+                val after = bridge.readStandardObdVin(::guard)
+                result(identity, Lfx2012IdentityComparison.Source.J2534,
+                    before, responder, after, responder)
+            }
+        }
+        return withScopedObdCommandSession(::guard) { engine ->
+            guard()
+            val before = engine.readPrimaryFuelIdentity(::guard)
+            guard()
+            val identity = engine.readEcuIdentification()
+            guard()
+            val after = engine.readPrimaryFuelIdentity(::guard)
+            result(identity, Lfx2012IdentityComparison.Source.ELM,
+                before?.vin, before?.responder, after?.vin, after?.responder)
+        }
+    }
+
     /** Read GM legacy VIN/OSID on the exact active physical J2534 channel. */
     suspend fun readGmlanIdentification(requireCurrent: () -> Unit = {}): GmlanIdentityEvidence {
         requireCurrent()

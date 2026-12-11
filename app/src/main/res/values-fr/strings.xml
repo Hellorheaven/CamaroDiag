@@ -985,6 +985,7 @@
     <string name="flexfuel_identity_latest">Dernière observation physique</string>
     <string name="flexfuel_identity_clear">Effacer la référence</string>
     <string name="flexfuel_identity_pin">Conserver la dernière observation comme référence</string>
+    <string name="flexfuel_identity_bracket_required">Une identification générique ne constitue pas une référence : le VIN et le répondant du calculateur principal doivent concorder avant et après la lecture des identifiants.</string>
     <string name="flexfuel_identity_missing">Relisez l’identité ECU pour obtenir VIN, CALID et CVN attribués.</string>
     <string name="flexfuel_identity_match">Identifiants CALID/CVN déclarés identiques</string>
     <string name="flexfuel_identity_changed">Identifiants déclarés différents</string>
