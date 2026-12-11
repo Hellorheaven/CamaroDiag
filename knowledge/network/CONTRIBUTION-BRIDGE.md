@@ -64,3 +64,10 @@ publication job. Privacy and rights cannot be waived. Withdrawal remains
 available for private review records; production store CAS and outbox
 cancellation still need implementation and qualification. No endpoint,
 production store, catalogue data or Firebase deployment is introduced.
+
+Before encrypted corpus publication or local consumption, every community row
+must have the exact generalized technical schema, content-derived identifier,
+sorted unique codes and nonempty references to existing documentary sources.
+Unexpected private fields, detached references and tampered content reject the
+package. These structural checks are additional to, not a replacement for,
+independent anonymity and catalogue review.
