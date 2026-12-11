@@ -102,4 +102,29 @@ class Lfx2012FuelSessionHistoryTest {
             Lfx2012FuelSessionHistory.summarize(repeated)
         }.isFailure)
     }
+    @Test fun endpointComparisonRequiresPhysicalIdentityAndNeverSubstitutesMissingValues() {
+        val scope=identity.copy(responder="7E8")
+        fun physical(time:Long,ethanol:Int?):Lfx2012FuelSessionHistory.Sample {
+            val s=sample(time,ethanol)
+            return Lfx2012FuelSessionHistory.Sample(scope,s.snapshot.copy(
+                verifiedVin=vin,verifiedResponder="7E8"))
+        }
+        val first=physical(100L,0)
+        val middle=physical(200L,128)
+        val last=physical(300L,null)
+        val report=Lfx2012FuelSessionHistory.summarize(listOf(first,middle,last))
+        val endpoints=requireNotNull(report.endpoints)
+        val ethanol=endpoints.readings.single { it.pid==Lfx2012FuelReadOnly.ETHANOL }
+        assertEquals(0.0,requireNotNull(ethanol.before.percent),0.0)
+        assertNull(ethanol.after.percent)
+        assertNull(ethanol.deltaPercentagePoints)
+        assertEquals(100L,endpoints.beforeAtUtcMillis)
+        assertEquals(300L,endpoints.afterAtUtcMillis)
+        assertFalse(endpoints.activationVerified)
+        val changed=requireNotNull(Lfx2012FuelSessionHistory.compareEndpoints(first,middle))
+        assertTrue(requireNotNull(changed.readings.single { it.pid==0x52 }.deltaPercentagePoints)>0)
+        assertNull(Lfx2012FuelSessionHistory.compareEndpoints(middle,first))
+        assertNull(Lfx2012FuelSessionHistory.compareEndpoints(first,last.copy(identity=scope.copy(sessionId="different"))))
+        assertNull(Lfx2012FuelSessionHistory.compareEndpoints(sample(1L,0),sample(2L,128)))
+    }
 }
