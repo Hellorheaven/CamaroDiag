@@ -64,10 +64,13 @@ object Lfx2012IdentityComparison {
         // CALID/CVN association if the inventories are incomplete.
         if (ids.isEmpty() || ids.size != cvns.size || ids.size > 255 ||
             ids.any { it.length !in 1..16 || it.any { c -> c !in ' '..'~' } ||
-                !Lfx2012ControllerReferences.hasCompleteReadOnlyFingerprint(
-                    Lfx2012ControllerReferences.ObservedIdentity("ECM", listOf(it), listOf("1234ABCD"))) } ||
+                !Lfx2012ControllerReferences.isMeaningfulIdentifier(it) } ||
             cvns.any { !it.matches(Regex("[0-9A-F]{8}")) || it == "00000000" || it == "FFFFFFFF" }) return null
-        return Capture(expectedVin, responder, source, capturedAtUtcMillis, ids.toList(), cvns.toList(), name)
+        val meaningfulName = name?.takeIf {
+            it.length in 1..20 && it.all { c -> c in ' '..'~' } &&
+                Lfx2012ControllerReferences.isMeaningfulIdentifier(it)
+        }
+        return Capture(expectedVin, responder, source, capturedAtUtcMillis, ids.toList(), cvns.toList(), meaningfulName)
     }
 
     fun compare(before: Capture, after: Capture): Report {
