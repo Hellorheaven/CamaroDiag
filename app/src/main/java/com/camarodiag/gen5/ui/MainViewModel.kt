@@ -698,6 +698,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mileageReport: StateFlow<MileageAuditReport?> = _mileageReport.asStateFlow()
     private val _mileageAuditBusy=MutableStateFlow(false)
     val mileageAuditBusy=_mileageAuditBusy.asStateFlow()
+    private val _mileageAuditMessage = MutableStateFlow<String?>(null)
+    val mileageAuditMessage = _mileageAuditMessage.asStateFlow()
     private var mileageAuditJob:Job?=null
     @Volatile private var mileageAuditGeneration=0L
     private val _mileageExploration=MutableStateFlow<MileageAuditEngine.Exploration?>(null)
@@ -1298,6 +1300,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mileageAuditGeneration++
         mileageAuditJob?.cancel()
         _mileageAuditBusy.value=false
+        _mileageAuditMessage.value=null
         _mileageExploreBusy.value=false
         _mileageExploration.value=null
         _mileageCandidates.value=emptyList()
@@ -6284,13 +6287,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_mileageAuditBusy.value) mileageAuditJob?.cancel()
     }
 
-    fun runMileageAudit() {
-        if (!requirePremiumLicense() || mileageAuditJob?.isCompleted == false ||
+    fun runMileageAudit(): Boolean {
+        if (!requirePremiumLicense()) return false
+        if (mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             fullObdScanJob?.isCompleted==false || nativeFunctionalCleanup?.isCompleted == false ||
             connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
             canRequestJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
-            detachedCanRequestJob?.isCompleted == false || _liveCanMonitorState.value.isDoIpActive) return
+            detachedCanRequestJob?.isCompleted == false || _liveCanMonitorState.value.isDoIpActive) {
+            _mileageAuditMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return false
+        }
         val generation=++mileageAuditGeneration
         val startedGeneration = accountSessionGeneration
         val connection = connectionAttemptGeneration
@@ -6307,6 +6314,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mileageAuditJob=viewModelScope.launch {
             if (!current()) return@launch
             _mileageAuditBusy.value=true
+            _mileageAuditMessage.value=null
             beginBusyOperation()
             val previousReport = _mileageReport.value
             _mileageReport.value = null
@@ -6400,6 +6408,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 if (current()) {
                     reportConnectionLoss(error)
+                    // Connection-loss cleanup invalidates this generation and clears
+                    // evidence. Never publish an old report into that replacement context.
+                    if (!current()) {
+                        if (isCurrentAccountGeneration(startedGeneration) && selectedVehicle == _vehicle.value)
+                            _mileageAuditMessage.value = localizedContext.getString(R.string.msg_mileage_audit_failed)
+                        return@launch
+                    }
                     if (readings.isEmpty()) readings += MileageSourceReading(
                         "AUDIT_FAILED", "Odometer read failed", "Lecture kilométrique en échec",
                         "No verified odometer observation", null, ConfidenceLevel.UNAVAILABLE,
@@ -6407,13 +6422,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         "L'échange diagnostique a échoué avant l'établissement d'une valeur kilométrique. Vérifiez l'adaptateur puis relancez la lecture."
                     )
                     _mileageReport.value = MileageAuditEngine.evaluate(auditVin.orEmpty(), readings)
-                    _connectionMessage.value = localizedContext.getString(R.string.msg_mileage_audit_failed)
+                    _mileageAuditMessage.value = localizedContext.getString(R.string.msg_mileage_audit_failed)
+                    _connectionMessage.value = _mileageAuditMessage.value
                 }
             } finally {
                 if(generation==mileageAuditGeneration)_mileageAuditBusy.value=false
                 endBusyOperation()
             }
         }
+        return true
     }
 
     /** Executes a complete, standards-based read-only OBD-II scan on the connected Camaro. */
