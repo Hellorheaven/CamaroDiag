@@ -696,6 +696,7 @@ class Obd2FeatureEngineTest {
         assertEquals(listOf("NO DATA", partial), evidence.rawAttempts)
         assertEquals(partial, evidence.physicalResponse)
         assertTrue(evidence.physicalAttributionIncomplete)
+        assertTrue(engine.rawExchangeLog().any { it.contains("0906 -> [EXCHANGE_FAILED:IllegalStateException]") })
     }
 
     @Test
@@ -2203,6 +2204,22 @@ class Obd2FeatureEngineTest {
         assertEquals(listOf("7E8","18DAF110"),
             discover("7E806410008000000 18DAF11006410000000000").first.sortedDescending())
         assertEquals(listOf("7E9"),discover("410008000000\n$peer").first)
+    }
+
+    @Test
+    fun extendedHeadersPrintedAsBytesKeepTheirPhysicalResponderIdentity() = runBlocking {
+        val raw = "18 DA F1 10 06 41 00 80 00 00 00"
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0100") raw else "OK"
+        }, physicalElmHeaders = true)
+        assertEquals(listOf("18DAF110"), engine.discoverFunctionalObdResponders())
+        val inventory = engine.discoverPidAvailability()
+        assertEquals(setOf(1), inventory.byResponder["18DAF110"])
+        assertFalse(inventory.attributionIncomplete)
+        val invalid = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0100") "41 00 18 DA F1 10" else "OK"
+        }, physicalElmHeaders = true)
+        assertTrue(invalid.discoverFunctionalObdResponders().isEmpty())
     }
 
     @Test
