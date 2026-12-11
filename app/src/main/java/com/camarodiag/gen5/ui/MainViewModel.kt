@@ -418,7 +418,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 sessionDao.deleteAllForOwner(deletedUid)
             } finally {
-                mileageHistoryStore.deleteOwner(deletedUid)
+                try {
+                    mileageHistoryStore.deleteOwner(deletedUid)
+                } finally {
+                    com.camarodiag.gen5.knowledge.PrivateKnowledgeStore(getApplication<Application>(), deletedUid).delete()
+                }
             }
         }
     }
