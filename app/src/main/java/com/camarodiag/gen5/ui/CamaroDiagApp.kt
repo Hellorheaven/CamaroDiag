@@ -1,5 +1,6 @@
 package com.camarodiag.gen5.ui
 
+import com.camarodiag.gen5.knowledge.*
 import com.camarodiag.gen5.auth.LicenseLevel
 import com.camarodiag.gen5.auth.LicenseRolloutConfig
 
@@ -211,6 +212,9 @@ fun CamaroDiagApp(
     val vehicle by viewModel.vehicle.collectAsState()
     val savedVehicles by viewModel.savedVehicles.collectAsState()
     val accountUid by viewModel.activeAccountUid.collectAsState()
+    val privateKnowledge = if (ownerTestsAllowed && licenseConfirmed == true && !accountUid.isNullOrBlank()) {
+        key(accountUid) { rememberPrivateKnowledge(accountUid.orEmpty()) }
+    } else null
     val legacyVehicleImportAvailable by viewModel.legacyVehicleImportAvailable.collectAsState()
     val selectedSavedVehicleId by viewModel.selectedSavedVehicleId.collectAsState()
     val adapter by viewModel.adapter.collectAsState()
@@ -902,7 +906,7 @@ fun CamaroDiagApp(
                         withExportFolder { viewModel.exportRecentCanDiagnostics(snapshot, epoch) }
                     }
                 )
-                DiagTab.DTCS -> DtcScreen(dtcs, vehicle, calibrationWorkspace.vinComparison, connectionGeneration, dtcScanNotice, { viewModel.scanDtcs() }, { approval, epoch, confirmedVehicle -> viewModel.clearDtcs(approval, epoch, confirmedVehicle) })
+                DiagTab.DTCS -> DtcScreen(dtcs, vehicle, calibrationWorkspace.vinComparison, connectionGeneration, dtcScanNotice, { viewModel.scanDtcs() }, { approval, epoch, confirmedVehicle -> viewModel.clearDtcs(approval, epoch, confirmedVehicle) }, privateKnowledge)
                 DiagTab.MILEAGE -> {
                     // Entering the odometer screen performs one read-only audit
                     // when the current physical session has no result. It never
@@ -3261,7 +3265,7 @@ private fun localizedDtcDescription(dtc: DiagnosticDtc): String {
 }
 
 @Composable
-fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparison: VehicleVinComparison?, connectionGeneration: Long, scanNotice: String?, onScan: () -> Unit, onClear: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit) {
+internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparison: VehicleVinComparison?, connectionGeneration: Long, scanNotice: String?, onScan: () -> Unit, onClear: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit, privateKnowledge: PrivateKnowledgeUi? = null) {
     var confirmClear by remember { mutableStateOf(false) }
     var pendingClearGeneration by remember { mutableStateOf<Long?>(null) }
     var pendingClearVehicle by remember { mutableStateOf<VehicleProfile?>(null) }
@@ -3327,6 +3331,9 @@ fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparis
                         Text(stringResource(R.string.dtc_gm_monitor_source, gmSourceLabel, gmMonitor.sourcePage),
                             color = TextMuted, fontSize = 10.sp)
                     }
+                    if (mayApply) privateKnowledge?.corpus?.let { corpus ->
+                        ContextualKnowledge(corpus, vehicle, selected.module, selected.code, isFrench)
+                    }
                 }
             },
             confirmButton = {
@@ -3375,6 +3382,7 @@ fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparis
                 )
             }
         }
+        if (privateKnowledge != null) item { KnowledgePanel(privateKnowledge, vehicle, isFrench) }
         if (scanNotice != null && scanNotice.isNotEmpty()) {
             item { Text(scanNotice, color = CamaroAmber) }
         }
