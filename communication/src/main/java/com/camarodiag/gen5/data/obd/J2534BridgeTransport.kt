@@ -212,15 +212,20 @@ class J2534BridgeTransport(
         return scope.constrain(request)
     }
 
-    suspend fun readCalibrationIdentification(): ObdEcuIdentification = withContext(Dispatchers.IO) {
+    suspend fun readCalibrationIdentification(requireCurrent: () -> Unit = {}): ObdEcuIdentification = withContext(Dispatchers.IO) {
         mutex.withLock {
+            requireCurrent()
             ensureOpen()
             check(isStandardObdPhysicalReadEnabled)
             val scope=J2534PhysicalReadScope(checkNotNull(socket),checkNotNull(connectedResponseCanId))
             val data = request(JSONObject().put("op", "identify").put("token", tlsPairing.token), 15_000)
                 .getJSONObject("identity")
             requireStandardScope(scope)
-            J2534BridgeProtocol.decodeIdentity(data,scope.responder).also { requireStandardScope(scope) }
+            requireCurrent()
+            J2534BridgeProtocol.decodeIdentity(data,scope.responder).also {
+                requireStandardScope(scope)
+                requireCurrent()
+            }
         }
     }
 
