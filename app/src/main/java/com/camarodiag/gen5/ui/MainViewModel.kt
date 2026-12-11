@@ -1319,8 +1319,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     FlexFuelArchiveState(token, entries = flexFuelArchiveStore.list(token.scope),
                         comparison = (outcome as? FlexFuelArchiveOutcome.Binary)?.comparison,
                         recovery = outcome as? FlexFuelArchiveOutcome.Recovery,
-                        workingSelection = flexFuelArchiveStore.selected(token.scope),
-                        exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path)
+                        workingSelection = flexFuelArchiveStore.selected(token.scope, ::guard),
+                        exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path,
+                        integrityAudit = (outcome as? FlexFuelArchiveOutcome.Integrity)?.audit)
                 }
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
             } catch (cancelled: CancellationException) {
@@ -1352,6 +1353,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     internal fun refreshFlexFuelArchive(token: FlexFuelArchiveContext) =
         runFlexFuelArchive(token) { _, _ -> null }
+
+    internal fun auditFlexFuelArchive(token: FlexFuelArchiveContext) =
+        runFlexFuelArchive(token, cancellable = true) { scope, guard ->
+            FlexFuelArchiveOutcome.Integrity(flexFuelArchiveStore.audit(scope,guard))
+        }
 
     internal fun importFlexFuelArchive(token: FlexFuelArchiveContext, role: FlexFuelArchiveStore.Role, uri: Uri) {
         if (uri.scheme != "content") return
