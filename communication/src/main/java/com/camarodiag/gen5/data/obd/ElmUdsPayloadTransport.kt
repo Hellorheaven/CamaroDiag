@@ -108,11 +108,20 @@ internal class ElmUdsPayloadTransport(
             var seq = 1
             var complete = false
             val width = if (extended) 8 else 3
-            for (line in output.replace('\r', '\n').replace('>', '\n').lines()) {
+            var terminal = false
+            for (line in output.replace('\r', '\n').replace(">", "\n>\n").lines()) {
                 val clean = line.trim()
-                if (clean.isEmpty() || clean.startsWith("FC:", true)) continue
-                check(!listOf("NO DATA", "CAN ERROR", "BUS ERROR", "BUFFER FULL", "STOPPED", "UNABLE TO CONNECT", "?")
-                    .any { clean.contains(it, true) }) { "ELM diagnostic exchange failed: $clean" }
+                if (clean.isEmpty()) continue
+                if (clean == ">") {
+                    terminal = true
+                    continue
+                }
+                check(!terminal) { "Unexpected ELM data after terminal response." }
+                check(!CanConsoleAdapterReplyPolicy.isFailure(clean) &&
+                    !listOf("LV RESET", "FB ERROR").any { clean.contains(it, true) }) {
+                    "ELM diagnostic exchange failed: $clean"
+                }
+                if (clean.startsWith("FC:", true)) continue
                 val tokens = clean.split(Regex("\\s+"))
                 val headerCount = if (extended && tokens.take(4).size == 4 &&
                     tokens.take(4).all { it.length == 2 && it.all { c -> c.digitToIntOrNull(16) != null } }) 4 else 1
