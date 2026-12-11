@@ -6280,13 +6280,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun stopMileageAudit() {
+        if (_mileageAuditBusy.value) mileageAuditJob?.cancel()
+    }
+
     fun runMileageAudit() {
         if (!requirePremiumLicense() || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             fullObdScanJob?.isCompleted==false || nativeFunctionalCleanup?.isCompleted == false ||
             connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
             canRequestJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
-            detachedCanRequestJob?.isCompleted == false) return
+            detachedCanRequestJob?.isCompleted == false || _liveCanMonitorState.value.isDoIpActive) return
         val generation=++mileageAuditGeneration
         val startedGeneration = accountSessionGeneration
         val connection = connectionAttemptGeneration
@@ -6304,6 +6308,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!current()) return@launch
             _mileageAuditBusy.value=true
             beginBusyOperation()
+            val previousReport = _mileageReport.value
             _mileageReport.value = null
             val readings = mutableListOf<MileageSourceReading>()
             var auditVin: String? = null
@@ -6388,6 +6393,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _connectionMessage.value = null
             } catch (cancelled: CancellationException) {
+                // A manual stop may retain the prior dated result, but never
+                // republish it into a replacement account or vehicle session.
+                if (current()) _mileageReport.value = previousReport
                 throw cancelled
             } catch (error: Exception) {
                 if (current()) {
