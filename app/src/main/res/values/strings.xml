@@ -188,6 +188,7 @@
     <string name="dtc_clear_action">Clear codes</string>
     <string name="common_cancel">Cancel</string>
     <string name="mileage_consistency">Mileage consistency check</string>
+    <string name="mileage_audit_no_result">No odometer audit result yet. Select Re-read to query the available sources. An unsupported ECU or PID will not be replaced by an estimated mileage.</string>
     <string name="mileage_reread">Re-read</string>
     <string name="common_save">Save</string>
     <string name="obd_connected_other_vehicle">Connected vehicle: VIN %1$s</string>
