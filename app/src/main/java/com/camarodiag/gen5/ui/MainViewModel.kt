@@ -139,6 +139,8 @@ data class DoIpMonitorValue(val did: Int, val payloadHex: String)
 data class DoIpMonitorRow(val index: Int, val elapsedMs: Long, val payloadHex: String,
     val values: List<DoIpMonitorValue> = emptyList())
 
+enum class CanCapturePhase { PREPARING, MONITORING, RESTORING }
+
 data class LiveCanMonitorState(
     val isCapturing: Boolean = false,
     val isDoIpActive: Boolean = false,
@@ -159,7 +161,8 @@ data class LiveCanMonitorState(
     val passiveMonitorCommandRejected: Boolean = false,
     /** Invalidates any CAN TX confirmation opened under an older adapter or vehicle. */
     val consoleContextGeneration: Long = 0L,
-    val message: String? = null
+    val message: String? = null,
+    val capturePhase: CanCapturePhase = CanCapturePhase.PREPARING
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -3230,6 +3233,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _liveCanMonitorState.value = previousState.copy(
             consoleContextGeneration = ++canConsoleContextGeneration,
             isCapturing = true,
+            capturePhase = CanCapturePhase.PREPARING,
             rawArchiveFailed = false,
             passiveMonitorCommandRejected = false,
             captureArchiveRequired = true,
@@ -3250,6 +3254,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val framer = CanConsoleStreamFramer()
             val unparsedDlc = java.util.concurrent.atomic.AtomicBoolean(false)
             val monitorAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
+            val monitorFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun setCapturePhase(phase: CanCapturePhase) {
+                _liveCanMonitorState.update { live ->
+                    if (canMonitorJob !== monitorJob || !live.isCapturing ||
+                        live.consoleContextGeneration != captureGeneration ||
+                        (live.capturePhase == CanCapturePhase.RESTORING && phase != CanCapturePhase.RESTORING)) live
+                    else live.copy(capturePhase = phase)
+                }
+            }
             fun framedEvents(batch: CanConsoleStreamFramer.Batch): List<CanConsoleHistoryEntry> {
                 val frames = parseCanConsoleReceiveEvents(batch.completeLines, dlcVerified = !unparsedDlc.get())
                 if (batch.discardedLines == 0) return frames
@@ -3294,7 +3307,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     localizedContext.getString(R.string.can_sniffer_dlc_unavailable),
                                     succeeded = false
                                 )
-                        }, onMonitorAttempt = { monitorAttempted.set(true) }) { chunk ->
+                        }, onMonitorAttempt = {
+                            monitorAttempted.set(true)
+                            setCapturePhase(CanCapturePhase.MONITORING)
+                        }, onMonitorFailure = { monitorFailed.set(true) },
+                        onRestoring = { setCapturePhase(CanCapturePhase.RESTORING) }) { chunk ->
                     if (canMonitorJob === monitorJob) {
                         writer.append(chunk)
                         // Keep the raw stream unchanged, but decode only complete lines:
@@ -3368,7 +3385,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val archiveFailed = CanConsoleExportPolicy.archiveFailedAfterStop(
                         current.rawArchiveFailed,
                         captureArchive?.isComplete == true && monitorAttempted.get() &&
-                            !obdManager.passiveCanMonitorExplicitlyRefused
+                            !monitorFailed.get() && !obdManager.passiveCanMonitorExplicitlyRefused
                     )
                     val stoppedEvent = CanConsoleHistoryEntry(
                         id = System.nanoTime(),
@@ -3395,6 +3412,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             trailingEvents.count { it.direction == "RX" },
                         message = stoppedEvent.content,
                         rawArchiveFailed = archiveFailed,
+                        passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
                         consoleHistory = (current.consoleHistory + trailingEvents + stoppedEvent).takeLast(300),
                         observedCanIds = retainObservedCanIds(current.observedCanIds, trailingEvents)
                     )
@@ -3498,6 +3516,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Cancels monitor capture; the transport sends ESC in a non-cancellable cleanup block. */
     fun stopCanMonitor() {
         val activeJob = canMonitorJob ?: return
+        _liveCanMonitorState.update { live ->
+            if (live.isCapturing && canMonitorJob === activeJob)
+                live.copy(capturePhase = CanCapturePhase.RESTORING) else live
+        }
         activeJob.cancel()
         // Leave capture marked active until ESC cleanup and the file writer have closed.
         // If the lazy job was cancelled before entering its body, no finally block runs:
