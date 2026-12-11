@@ -17,8 +17,18 @@ internal object ObdNumberedIdentityFrames {
     private const val MAX_PDU_BYTES = 4095
     private val canHeader = Regex("^(7E[8-F]|18DAF1[0-9A-F]{2})(?=\\s|[0-9A-F]{4,})")
 
+    // Some header-enabled adapters render an extended identifier as four
+    // separate bytes. Normalize only the beginning of a physical line:
+    // never search for an identifier inside an application payload.
+    private val separatedExtendedHeader = Regex("^(18)\\s+(DA)\\s+(F1)\\s+([0-9A-F]{2})(?=\\s|$)")
+    internal fun normalizePhysicalHeader(line: String): String {
+        val normalized = line.trim().uppercase(Locale.ROOT)
+        val match = separatedExtendedHeader.find(normalized) ?: return normalized
+        return match.groupValues.drop(1).joinToString("") + normalized.substring(match.range.last + 1)
+    }
+
     internal fun physicalLines(response: String): List<String> =
-        response.uppercase(Locale.ROOT).lineSequence().flatMap { line ->
+        response.uppercase(Locale.ROOT).lineSequence().map(::normalizePhysicalHeader).flatMap { line ->
             line.split(Regex("\\s+(?=(?:7E[8-F]|18DAF1[0-9A-F]{2})(?:\\s|[0-9A-F]{4,}))")).asSequence()
         }.map { it.trim().removeSuffix(">").trim() }.filter { it.isNotEmpty() }.toList()
 
