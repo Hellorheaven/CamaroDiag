@@ -477,6 +477,17 @@
     <string name="mileage_history_unverified">Identité incomplète ou non vérifiée</string>
     <string name="mileage_history_selected">Relevé antérieur sélectionné. Aucun calculateur interrogé.</string>
     <string name="mileage_audit_running">Lecture kilométrique…</string>
+    <string name="mileage_attempt_not_tested">Aucune tentative de lecture sur cette route</string>
+    <string name="mileage_attempt_running">Lecture en cours</string>
+    <string name="mileage_attempt_complete">Lecture terminée, VIN revérifié ; kilométrage non certifié</string>
+    <string name="mileage_attempt_timeout">Réponse absente ou trop tardive</string>
+    <string name="mileage_attempt_unavailable">Lecture indisponible sur cette connexion</string>
+    <string name="mileage_attempt_identity_unverified">Identité du calculateur non vérifiée</string>
+    <string name="mileage_attempt_cancelled">Lecture annulée</string>
+    <string name="mileage_attempt_transport_error">Erreur de transport diagnostic</string>
+    <string name="mileage_attempt_incomplete">Lecture incomplète</string>
+    <string name="mileage_attempt_status">Dernière tentative (%1$s) : %2$s</string>
+    <string name="mileage_attempt_unsupported_dids">DID explicitement refusés (NRC 31) : %1$d</string>
     <string name="mileage_route_inventory_title">Inventaire des routes calculateurs</string>
     <string name="mileage_route_inventory_hint">Adresses de référence uniquement. Les capacités du connecteur et les preuves ECU antérieures sont distinctes ; sélectionnez une route avant la lecture.</string>
     <string name="mileage_route_available">Connecteur actuel : route de lecture disponible (ECU non prouvé)</string>
