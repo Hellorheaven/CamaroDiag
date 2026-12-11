@@ -171,7 +171,8 @@ provide a separately protected sequence/hash floor and OS access control.
 The cache is not protection against an OS user who can delete or replay the
 entire directory. An abandoned writer lock after a process crash requires
 explicit operator cleanup after checking no writer remains. No automatic
-Firebase login, App Check integration, package fetch or key persistence.
+Firebase login, App Check integration or key persistence. The CLI cache-install
+uses an already acquired local package.
 
 ```sh
 node knowledge-cli.cjs cache-install /private/account-cache /authorized/package 9
@@ -186,3 +187,15 @@ format is independent of the desktop bridge protocol. The existing final
 acceptance workflow includes the offline Knowledge Network tests; no new
 per-commit workflow is introduced. Actual platform and backend validation
 remain pending.
+
+The shared `desktop-sync.cjs` adapter now connects a native host's authenticated
+head reader to that cache. The caller must implement `readHead` through the
+existing authorized callable and provide a synchronous `assertAuthorized`
+check (throw on inactive entitlement, changed account or session), plus the
+cache's authorized content-key resolver. The adapter verifies the manifest
+signature, exact head metadata and immutable commit URL before downloading
+only ciphertext. It rejects stale/conflicting sequences, skips unchanged
+versions, respects explicit eviction, and supports cancellation. No account
+token or content key is sent to GitHub. A GUI/foreground timer may invoke it;
+it is not yet connected to a production desktop sign-in flow or live event
+stream. Tests use synthetic signatures and injected transport, not production.
