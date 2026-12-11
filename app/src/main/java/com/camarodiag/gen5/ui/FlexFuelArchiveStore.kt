@@ -154,6 +154,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
 internal data class FlexFuelArchiveContext(
     val scope: FlexFuelArchiveStore.Scope,
     val accountGeneration: Long,
+    val contextGeneration: Long,
     val vehicle: VehicleProfile
 )
 
