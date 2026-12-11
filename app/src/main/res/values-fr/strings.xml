@@ -1787,4 +1787,26 @@
     <string name="owner_simulator_slcan_note">Sous-ensemble ASCII SLCAN fictif sur la liaison sélectionnée. Aucun port série, périphérique USB ou CAN physique. Réponses de contrôle CR ; acquittements de trame z/Z ou BEL, sans prompt ELM.</string>
     <string name="owner_simulator_slcan_bus">Choisir AUTO ou un profil CAN classique. Seuls les débits 250/500 kbit/s et les identifiants 11/29 bits sont modélisés.</string>
     <string name="owner_simulator_vci_note">CDVCI/1 est un protocole CamaroDiag de trames CAN fictives. Un client compatible est nécessaire ; aucune compatibilité VCI constructeur n’est annoncée.</string>
+    <string name="knowledge_title">IA — références documentaires</string>
+    <string name="knowledge_private_notice">Import privé local : références documentaires, ni preuves véhicule vérifiées ni autorisations de commande. Aucune action automatique sur calculateur.</string>
+    <string name="knowledge_no_corpus">Aucun fichier de connaissances privé importé.</string>
+    <string name="knowledge_loaded">%1$d fiches · révision %2$d</string>
+    <string name="knowledge_import">Importer JSON</string>
+    <string name="knowledge_search">Rechercher</string>
+    <string name="knowledge_remove">Supprimer l’import local</string>
+    <string name="knowledge_replace">Remplacer l’import local</string>
+    <string name="knowledge_replace_confirm">Le nouveau fichier doit être valide. Il remplace le corpus privé existant, pas le fichier d’origine sur ton appareil.</string>
+    <string name="knowledge_remove_confirm">Supprimer la copie locale chiffrée et sa clé ? Le document d’origine n’est pas supprimé.</string>
+    <string name="knowledge_import_error">Fichier de connaissances indisponible ou invalide. Aucun envoi ni aucune réparation automatique.</string>
+    <string name="knowledge_manual_context">Saisis la variante exacte et le marché documentés par la source. Ces champs ne modifient pas le véhicule connecté. Les correspondances incomplètes sont signalées.</string>
+    <string name="knowledge_make">Marque</string>
+    <string name="knowledge_model">Modèle</string>
+    <string name="knowledge_year">Millésime</string>
+    <string name="knowledge_engine">Moteur / RPO</string>
+    <string name="knowledge_market">Marché</string>
+    <string name="knowledge_module">Calculateur (facultatif)</string>
+    <string name="knowledge_query">DTC ou mots-clés</string>
+    <string name="knowledge_no_match">Aucune référence documentaire correspondante. Cela ne prouve pas l’absence du défaut ou de la fonction.</string>
+    <string name="knowledge_scope_unknown">Applicabilité non établie — ne pas appliquer sans vérification.</string>
+    <string name="knowledge_limitations">Limites : %1$s</string>
 </resources>
