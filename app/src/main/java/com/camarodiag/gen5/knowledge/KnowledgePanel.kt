@@ -176,6 +176,18 @@ internal fun KnowledgeResults(hits: List<KnowledgeHit>, french: Boolean) {
 }
 
 @Composable
+internal fun KnowledgeCommunityResults(leads:List<KnowledgeCommunityRecord>,french:Boolean) {
+    if(leads.isEmpty())return
+    HorizontalDivider()
+    Text(if(french) "Références communautaires associées" else "Related community references",fontWeight=FontWeight.Bold)
+    Text(if(french) "Pistes documentaires : constat et réparation non interprétés, aucune compatibilité ou réparation confirmée." else "Documentary leads: unresolved finding and repair; no confirmed compatibility or repair.",fontSize=12.sp)
+    for(lead in leads) {
+        Text(lead.dtcs.sorted().joinToString(" · "),fontWeight=FontWeight.SemiBold)
+        for(ref in lead.references){Text(ref.publisher+" — "+ref.title,fontSize=11.sp);Text(ref.url,fontSize=10.sp)}
+    }
+}
+
+@Composable
 internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, french: Boolean) {
     var searchOpen by remember { mutableStateOf(false) }
     var dialogueOpen by remember(vehicle) { mutableStateOf(false) }
@@ -205,6 +217,7 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
                 }
             }
             if (corpus != null) {
+                if(corpus.unresolvedCommunityCount>0) Text(if(french) "${corpus.unresolvedCommunityCount} observations communautaires : constats et solutions à interpréter." else "${corpus.unresolvedCommunityCount} community observations: findings and resolutions unresolved.",fontSize=12.sp)
                 OutlinedButton(enabled = !ui.busy,onClick = { dialogueOpen = true }) {
                     Text(if (french) "Dialogue diagnostic" else "Diagnostic dialogue")
                 }
