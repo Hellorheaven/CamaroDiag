@@ -361,4 +361,15 @@ class CanConsolePrimaryActionsTest {
         val disconnect = restore.indexOf("disconnect()")
         assertTrue(atomic >= 0 && epoch > atomic && disconnect > epoch)
     }
+
+    @Test fun stoppingDuringSetupDoesNotCertifyAnEmptyArchive() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
+        assertTrue(model.contains("onMonitorAttempt = { monitorAttempted.set(true) }"))
+        val cancellation = model.substringAfter("catch (cancelled: CancellationException)")
+            .substringBefore("catch (error: Exception)")
+        assertTrue(cancellation.contains("captureArchive?.isComplete == true && monitorAttempted.get()"))
+        assertTrue(cancellation.contains("!obdManager.passiveCanMonitorExplicitlyRefused"))
+        assertTrue(cancellation.contains("rawArchiveFailed = archiveFailed"))
+    }
 }
