@@ -1295,6 +1295,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         flexFuelArchiveJob = job
+        job.invokeOnCompletion { cause ->
+            if (cause is CancellationException && flexFuelArchiveJob === job && archiveContextCurrent(token)) {
+                _flexFuelArchive.update { state ->
+                    if (state.context==token && state.busy) state.copy(busy=false,canCancel=false,
+                        failed=!cancellable,cancelled=cancellable) else state
+                }
+            }
+        }
         job.start()
     }
 
