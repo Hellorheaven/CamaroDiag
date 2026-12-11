@@ -13,14 +13,33 @@ import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
 import com.camarodiag.gen5.ui.theme.*
 
 @Composable
-internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState,
-    onPin: () -> Unit, onClear: () -> Unit) {
+internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, selectedVin: String,
+    busy: Boolean, onReadGmlan: () -> Unit, onPin: () -> Unit, onClear: () -> Unit) {
     val current = state.fuelIdentityCurrent
     val baseline = state.fuelIdentityBaseline
     Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.flexfuel_identity_audit_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_identity_audit_notice), color = TextMuted, fontSize = 12.sp)
+            if (state.isJ2534BridgeConnected) {
+                val physicalMatch = !state.ecuIdentityFromSimulation &&
+                    state.ecuVinResponse == selectedVin.trim().uppercase(java.util.Locale.ROOT) &&
+                    state.vinComparison?.matches == true
+                OutlinedButton(onClick = onReadGmlan,
+                    enabled = physicalMatch && !busy && !state.isGmlanReading && !state.isReading &&
+                        !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing,
+                    modifier = Modifier.fillMaxWidth()) {
+                    if (state.isGmlanReading) CircularProgressIndicator()
+                    else Text(stringResource(R.string.cal_gmlan_read_identity))
+                }
+                Text(stringResource(R.string.cal_gmlan_identity_notice), color = TextMuted, fontSize = 11.sp)
+                if (!physicalMatch) Text(stringResource(R.string.msg_gm_identity_required), color = TextMuted)
+                if (state.gmlanIdentityFailed) Text(stringResource(R.string.cal_gmlan_identity_failed), color = WarnRed)
+                state.gmlanIdentity?.takeIf { it.vin == selectedVin.trim().uppercase(java.util.Locale.ROOT) }?.let {
+                    Text(stringResource(R.string.cal_gmlan_osid, it.operatingSystemId), color = CamaroAmber)
+                    Text(stringResource(R.string.cal_gmlan_vin_can, it.vin, it.responseCanId), fontSize = 11.sp)
+                }
+            }
             if (baseline != null) {
                 IdentityCaptureDetails(stringResource(R.string.flexfuel_identity_baseline), baseline)
                 OutlinedButton(onClick = onClear, modifier = Modifier.fillMaxWidth()) {
