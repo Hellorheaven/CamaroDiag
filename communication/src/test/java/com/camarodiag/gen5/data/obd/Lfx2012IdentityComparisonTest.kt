@@ -122,6 +122,7 @@ class Lfx2012IdentityComparisonTest {
         assertEquals(Lfx2012IdentityComparison.Status.DIFFERENT_IDENTIFIERS, result.status)
         val cal = requireNotNull(result.calibrationDelta)
         assertTrue(cal.orderOnly)
+        assertFalse(result.inventoryOrderOnly)
         assertTrue(cal.added.isEmpty())
         assertTrue(cal.removed.isEmpty())
         val cvn = requireNotNull(result.cvnDelta)
@@ -133,6 +134,19 @@ class Lfx2012IdentityComparisonTest {
         val incompatible = Lfx2012IdentityComparison.compare(first, first)
         assertNull(incompatible.calibrationDelta)
         assertNull(incompatible.cvnDelta)
+    }
+
+    @Test fun reorderedInventoriesDoNotEstablishChangedValuesOrFlash() {
+        val first = requireNotNull(capture()).copy(calibrationIds=listOf("CAL_A","CAL_B"),
+            cvns=listOf("1234ABCD","1234ABCE"))
+        val second=first.copy(capturedAtUtcMillis=2L,calibrationIds=first.calibrationIds.reversed(),
+            cvns=first.cvns.reversed())
+        val r=Lfx2012IdentityComparison.compare(first,second)
+        assertTrue(r.inventoryOrderOnly)
+        assertFalse(r.flexFuelActivationVerified)
+        assertFalse(r.physicalProgrammingVerified)
+        assertFalse(Lfx2012IdentityComparison.compare(first,second.copy(ecuName="OTHER")).inventoryOrderOnly)
+        assertFalse(Lfx2012IdentityComparison.compare(first,first).inventoryOrderOnly)
     }
 
     @Test fun rejectsSimulatedMismatchedIncompleteOrUnqualifiedIdentifiers() {
