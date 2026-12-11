@@ -1223,12 +1223,20 @@ class Obd2FeatureEngine(
     /** A Mode 01 response is an odometer observation only for a responder
      * that advertised A6 and returned the same VIN on both sides of the read.
      * Raw functional replies are retained even when attribution is incomplete. */
+    enum class OdometerEvidenceStatus {
+        VERIFIED, NOT_ADVERTISED, INVENTORY_INCOMPLETE, VIN_UNVERIFIED,
+        OTHER_RESPONDER, INCOMPLETE_RESPONSE, CONFLICTING_VALUES, NO_VALID_RESPONSE
+    }
+
     data class StandardOdometerObservation(
         val a6: String?, val d3: String?, val verifiedVin: String?,
         val a6Km: Double?, val a6Responders: Set<String>,
         val supportedPids: Set<Int> = emptySet(),
         val inventoryComplete: Boolean = false,
-        val rawPidAttempts: Map<Int, List<String>> = emptyMap()
+        val rawPidAttempts: Map<Int, List<String>> = emptyMap(),
+        val a6Status: OdometerEvidenceStatus = OdometerEvidenceStatus.NO_VALID_RESPONSE,
+        val advertisedA6Responders: Set<String> = emptySet(),
+        val firstUnresolvedPid: Int? = null
     ) {
         fun notAdvertised(pid: Int): Boolean = inventoryComplete && pid !in supportedPids
     }
@@ -1323,13 +1331,14 @@ class Obd2FeatureEngine(
         // Reuse strict addressed envelope admission. A valid-looking A6
         // cannot hide a contradictory NRC, another PID or malformed
         // transport frame from the same VIN-corroborated ECU.
-        val observations = a6?.let { mode01Envelope(it,0xA6,null).observations }.orEmpty()
+        val envelope = a6?.let { mode01Envelope(it,0xA6,null) }
+        val observations = envelope?.observations.orEmpty()
         val expected = common.filterTo(linkedSetOf()) {
             0xA6 in support.byResponder[it].orEmpty()
         }
         // Retain every raw reply, but a mixed adapter failure or a missing
         // corroborated source cannot certify a numerical odometer result.
-        val eligible = if (vin == null || a6 == null ||
+        val eligible = if (vin == null || a6 == null || envelope?.incomplete != false ||
             SafeObdRequestPolicy.hasDiagnosticAdapterFailure(a6)) emptyMap()
         else observations.groupBy { it.responder }
             .filter { (responder, _) -> responder != null && responder in expected }
@@ -1341,11 +1350,24 @@ class Obd2FeatureEngine(
         // returned a different or conflicting value.
         val count = if (expected.isEmpty() || values.keys != expected ||
             values.values.any { it == null }) null else values.values.distinct().singleOrNull()
+        val inventoryComplete=support.firstUnresolvedPid == null && !support.attributionIncomplete
+        val advertised=support.byResponder.filterValues { 0xA6 in it }.keys
+        val status=when {
+            count!=null -> OdometerEvidenceStatus.VERIFIED
+            0xA6 !in support.supported -> if(inventoryComplete) OdometerEvidenceStatus.NOT_ADVERTISED
+                else OdometerEvidenceStatus.INVENTORY_INCOMPLETE
+            vin==null -> OdometerEvidenceStatus.VIN_UNVERIFIED
+            expected.isEmpty() -> if(advertised.isEmpty()) OdometerEvidenceStatus.INVENTORY_INCOMPLETE
+                else OdometerEvidenceStatus.OTHER_RESPONDER
+            a6==null || observations.isEmpty() -> OdometerEvidenceStatus.NO_VALID_RESPONSE
+            envelope?.incomplete != false || values.keys!=expected -> OdometerEvidenceStatus.INCOMPLETE_RESPONSE
+            values.values.any { it==null } || values.values.distinct().size!=1 -> OdometerEvidenceStatus.CONFLICTING_VALUES
+            else -> OdometerEvidenceStatus.NO_VALID_RESPONSE
+        }
         requireCurrent()
         return StandardOdometerObservation(a6, d3, vin, count?.div(10.0),
             if (count != null) values.keys.filterNotNull().toSet() else emptySet(),
-            support.supported, support.firstUnresolvedPid == null && !support.attributionIncomplete,
-            rawPidAttempts.toMap())
+            support.supported, inventoryComplete, rawPidAttempts.toMap(),status,advertised,support.firstUnresolvedPid)
     }
 
     // Prefer physically addressed evidence for ECU attribution. A successful
