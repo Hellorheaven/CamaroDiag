@@ -11,7 +11,7 @@ function setup(){
   return {commit,sequence,manifestSha256:hash(manifest),manifestBase64:manifest.toString('base64'),signature:c.sign(null,manifest,kp.privateKey).toString('base64'),contentKeyId:keyId,releaseTag:m.release_tag,artifactUrl:'https://raw.githubusercontent.com/Hellorheaven/CamaroDiag-Knowledge/'+commit+'/knowledge.enc',artifactSha256:hash(bytes),artifactSize:bytes.length};
  }
  let current=head(),state=null,requests=0,installs=0,allowed=true,body=bytes;
- const cache={status:async()=>state,install:async(files,guard)=>{guard();assert.deepEqual(files['knowledge.enc'],bytes);installs++;state={sequence:current.sequence,manifestHash:current.manifestSha256,hasArtifact:true};return state;}};
+ const cache={watermark:async()=>state,install:async(files,guard)=>{guard();assert.deepEqual(files['knowledge.enc'],bytes);installs++;state={sequence:current.sequence,manifestHash:current.manifestSha256,hasArtifact:true};return state;}};
  const sync=createDesktopSync({cache,readHead:async()=>current,assertAuthorized:()=>{if(!allowed)throw Error('not_authorized');},trustedPublicKey,signingKeyId,fetchImpl:async(url,options)=>{
   requests++;assert.equal(url,current.artifactUrl);assert.equal(options.redirect,'error');assert.deepEqual(options.headers,{Accept:'application/octet-stream'});return new Response(body);
  }});
