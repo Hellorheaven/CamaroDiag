@@ -180,9 +180,19 @@ class CanConsolePrimaryActionsTest {
     }
 
     @Test fun unsupportedDefaultProfileSelectsAnAvailableCaptureProfile() {
-        assertTrue(source.contains("selectedMonitorProfile !in availableRawCanProfiles && availableRawCanProfiles.isNotEmpty()"))
-        assertTrue(source.contains("availableRawCanProfiles.minOrNull()"))
+        assertTrue(source.contains("selectedMonitorProfile !in selectableCanProfiles && selectableCanProfiles.isNotEmpty()"))
+        assertTrue(source.contains("selectableCanProfiles.minOrNull()"))
         assertFalse(source.contains("availableRawCanProfiles.size == 1"))
+    }
+
+    @Test fun monitorRefusalDoesNotRevokeTransmitProfileSelectionOrHideStop() {
+        assertTrue(source.contains("val selectableCanProfiles = availableRawCanProfiles + transmitRawCanProfiles"))
+        assertTrue(source.contains("selectableCanProfiles.sorted().forEach"))
+        assertTrue(source.contains("isAvailable && selectedMonitorProfile in availableRawCanProfiles"))
+        assertTrue(source.contains("enabled = state.isCapturing || state.isDoIpActive"))
+        val start = source.substringAfter("showConsoleHistory = true\n                                selectedObservedCanId = null")
+            .substringBefore("enabled = isAvailable && selectedMonitorProfile")
+        assertFalse(start.contains("scrollToItem"))
     }
 
     @Test fun standardRequestOpensUnfilteredJournalAndFollowsTerminalResponse() {
