@@ -17,6 +17,26 @@ class ElmObdSessionProfileTest {
             .passiveMonitorProfiles(emptySet()).isEmpty())
     }
 
+    @Test fun addressedReadCanReuseObservedClassicalCanWithoutRevokingTxRestrictions() {
+        for (protocol in 6..9) {
+            assertEquals(setOf(protocol), ElmObdSessionProfile.fromObservation(protocol, true)
+                .addressedReadProfiles(emptySet()))
+            assertTrue(ElmObdSessionProfile.fromObservation(protocol, false)
+                .addressedReadProfiles(emptySet()).isEmpty())
+        }
+        assertEquals(setOf(6, 8), ElmObdSessionProfile.fromObservation(6, true)
+            .addressedReadProfiles(setOf(8, 61, 62)))
+        for (protocol in listOf(1, 2, 3, 4, 5, 10))
+            assertTrue(ElmObdSessionProfile.fromObservation(protocol, true)
+                .addressedReadProfiles(emptySet()).isEmpty())
+        val manager = java.io.File("src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val raw = manager.substringAfter("fun availableRawCanProfiles()")
+            .substringBefore("fun availableMonitorCanProfiles()")
+        assertFalse(raw.contains("addressedReadProfiles"))
+        assertTrue(manager.substringAfter("fun availableUdsReadProfiles(")
+            .substringBefore("val isEnhancedUdsReadAvailable").contains("standardElmProfile.addressedReadProfiles"))
+    }
+
     @Test fun realElmUnknownCommandRefusalIsNotABusTimeoutOrObdFailure() {
         for (profile in 6..9) {
             assertTrue("ATSP$profile accepted does not prove ATMA support",
