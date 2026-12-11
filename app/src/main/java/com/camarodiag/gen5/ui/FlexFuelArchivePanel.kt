@@ -100,6 +100,18 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
             }
             OutlinedButton(onClick = { viewModel.refreshFlexFuelArchive(token) }, enabled = !state.busy,
                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_archive_refresh)) }
+            OutlinedButton(onClick={viewModel.auditFlexFuelArchive(token)},enabled=!state.busy && state.entries.isNotEmpty(),
+                modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_archive_integrity_check)) }
+            val audit=state.integrityAudit
+            if(audit!=null) {
+                Text(stringResource(R.string.flexfuel_archive_integrity_summary,audit.verifiedCount,audit.rows.size),
+                    color=if(audit.verifiedCount==audit.rows.size)OkGreen else CamaroAmber,fontSize=12.sp)
+                Text(stringResource(R.string.flexfuel_archive_integrity_notice),color=TextMuted,fontSize=11.sp)
+                audit.duplicateGroups.forEach { group ->
+                    Text(stringResource(R.string.flexfuel_archive_duplicate_roles,group.joinToString(" / ") { it.role.name }),
+                        color=CamaroAmber,fontSize=12.sp)
+                }
+            }
             for (entry in state.entries) {
                 HorizontalDivider()
                 Text(archiveRoleLabel(entry.role), fontWeight = FontWeight.SemiBold)
@@ -110,17 +122,25 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                     FlexFuelArchiveStore.Origin.LEGACY_UNKNOWN -> R.string.flexfuel_archive_origin_unknown
                 }), fontSize = 11.sp, color = TextMuted)
                 Text("SHA-256: ${entry.sha256}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                val integrity=audit?.rows?.singleOrNull { it.entry==entry }?.status
+                if(integrity!=null) Text(stringResource(when(integrity) {
+                    FlexFuelArchiveStore.Integrity.VERIFIED_BYTES -> R.string.flexfuel_archive_integrity_verified
+                    FlexFuelArchiveStore.Integrity.INVALID_SIZE -> R.string.flexfuel_archive_integrity_size
+                    FlexFuelArchiveStore.Integrity.CHANGED_BYTES -> R.string.flexfuel_archive_integrity_changed
+                    FlexFuelArchiveStore.Integrity.UNREADABLE -> R.string.flexfuel_archive_integrity_unreadable
+                }),color=if(integrity==FlexFuelArchiveStore.Integrity.VERIFIED_BYTES)OkGreen else WarnRed,fontSize=12.sp)
+                val usable=entry.validSize && (integrity==null || integrity==FlexFuelArchiveStore.Integrity.VERIFIED_BYTES)
                 if (!entry.validSize) Text(stringResource(R.string.flexfuel_archive_failed), color = WarnRed)
                 FilterChip(selected = reference == entry, onClick = { reference = entry },
-                    enabled = !state.busy && entry.validSize, label = { Text(stringResource(R.string.flexfuel_archive_select_reference)) })
+                    enabled = !state.busy && usable, label = { Text(stringResource(R.string.flexfuel_archive_select_reference)) })
                 FilterChip(selected = candidate == entry, onClick = { candidate = entry },
-                    enabled = !state.busy && entry.validSize, label = { Text(stringResource(R.string.flexfuel_archive_select_candidate)) })
+                    enabled = !state.busy && usable, label = { Text(stringResource(R.string.flexfuel_archive_select_candidate)) })
                 FilterChip(selected = state.workingSelection == entry,
                     onClick = { viewModel.selectFlexFuelArchive(token, entry) },
-                    enabled = !state.busy && entry.validSize,
+                    enabled = !state.busy && usable,
                     label = { Text(stringResource(R.string.flexfuel_archive_working_select)) })
                 OutlinedButton(onClick = { withExportFolder { viewModel.exportFlexFuelArchive(token, entry) } },
-                    enabled = !state.busy && entry.validSize, modifier = Modifier.fillMaxWidth()) {
+                    enabled = !state.busy && usable, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.flexfuel_archive_export_copy))
                 }
                 TextButton(onClick = { pendingDelete = entry }, enabled = !state.busy) {
@@ -129,10 +149,11 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
             }
             val first = reference
             val second = candidate
+            val rejected=audit?.rows.orEmpty().filter { it.status!=FlexFuelArchiveStore.Integrity.VERIFIED_BYTES }.map { it.entry }.toSet()
             Button(onClick = {
-                if (first != null && second != null && first != second)
+                if (first != null && second != null && first != second && first !in rejected && second !in rejected)
                     viewModel.compareFlexFuelArchive(token, first, second)
-            }, enabled = !state.busy && first != null && second != null && first != second,
+            }, enabled = !state.busy && first != null && second != null && first != second && first !in rejected && second !in rejected,
                 modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.flexfuel_archive_compare))
             }
