@@ -7188,6 +7188,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Pilotage and owner recipes share one exclusive, consent-bound active test path.
+     * An adapter candidate is not proof that the ECU implements the EVAP routine. */
+    fun canRunPilotageEvap(): Boolean =
+        authenticatedAccountUid?.let(::confirmFunctionalTestOwner) == true &&
+            obdManager.isElmEvapCandidate && !_isBusy.value && !_isObdScanning.value &&
+            functionalTestJob?.isCompleted != false && nativeFunctionalCleanup?.isCompleted != false &&
+            fullObdScanJob?.isCompleted != false && mileageAuditJob?.isCompleted != false &&
+            enhancedUdsJob?.isCompleted != false &&
+            connectionAttemptJob?.isCompleted != false &&
+            canMonitorJob?.isCompleted != false && canRequestJob?.isCompleted != false &&
+            detachedCanMonitorJob?.isCompleted != false && detachedCanRequestJob?.isCompleted != false &&
+            !_liveCanMonitorState.value.isCapturing && !_liveCanMonitorState.value.isSendingRequest &&
+            !obdManager.isSimulationActive && !obdManager.isDemoMode
+
     fun canRunFunctionalEvapTest(): Boolean = obdManager.isElmEvapCandidate
 
     fun functionalLegacyMutationProtocol(): Int? = obdManager.legacyMutationProtocol
@@ -7584,9 +7598,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         confirmedVehicle: VehicleProfile, clear: Boolean) {
         if (confirmedConnection != connectionAttemptGeneration || confirmedVehicle != _vehicle.value ||
             !confirmedVehicle.vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) ||
-            functionalTestJob?.isCompleted == false || enhancedUdsJob?.isCompleted == false ||
-            _liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
-            !obdManager.isElmEvapCandidate) return
+            !canRunPilotageEvap()) return
         val account = authenticatedAccountUid ?: return
         if (!confirmFunctionalTestOwner(account)) return
         val accountGeneration = accountSessionGeneration
