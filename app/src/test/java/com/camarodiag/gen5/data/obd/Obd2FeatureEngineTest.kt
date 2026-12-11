@@ -672,6 +672,25 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun failedVinExchangeRetainsAdvertisedSourcesAsUnresolved() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E806410080000000\n7EB06410080000000"
+                "0900" -> "7E806490040000000\n7EB06490040000000"
+                "0902" -> throw IllegalStateException("synthetic VIN exchange failure")
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                else -> "NO DATA"
+            }
+        }, physicalElmHeaders = true)
+        val report = engine.readEcuIdentification()
+        assertNull(report.vin)
+        val evidence = report.mode09IdentityEvidence.getValue(2)
+        assertEquals(setOf("7E8","7EB"), evidence.unresolvedResponders)
+        assertTrue(evidence.recordsByResponder.isEmpty())
+        assertTrue(evidence.physicalAttributionIncomplete)
+    }
+
+    @Test
     fun failedOptionalIdentityRecoveryRetainsOnlyCurrentCompleteResponderEvidence() = runBlocking {
         val partial = "7E8100B490602112233\n7EB0749060101020304"
         var reads = 0
