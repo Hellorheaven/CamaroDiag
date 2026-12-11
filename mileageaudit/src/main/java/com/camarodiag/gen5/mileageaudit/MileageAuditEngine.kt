@@ -915,10 +915,7 @@ object MileageAuditEngine {
     }
 
     fun evaluate(vin: String, readings: List<MileageSourceReading>): MileageAuditReport {
-        val valid = readings.filter { reading ->
-            reading.confidence != ConfidenceLevel.UNAVAILABLE &&
-                reading.kmValue?.let { it.isFinite() && it >= 0.0 } == true
-        }
+        val valid = readings.filter { it.usableKmValue != null }
 
         val eligible = valid.filter {
             !it.profileEvidenceReference.isNullOrBlank() &&
