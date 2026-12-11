@@ -1378,7 +1378,8 @@ class Obd2FeatureEngine(
             physical?.let { hasMode09NonRetryableResponse(it,type) } != true &&
             (knownSources - attempt.addressed.keys - attempt.candidates.keys - conflicts).isNotEmpty()) {
             currentCoroutineContext().ensureActive()
-            val retry = ask(command,3500L)
+            // Long CALID/CVN responses may need more time than the initial read.
+            val retry = ask(command,5000L)
             attempts += retry
             val next = inspect(retry)
             knownSources += next.observed
@@ -1560,7 +1561,7 @@ class Obd2FeatureEngine(
                         // A retry can recover a complete independent response
                         // from the original ECU, never a different ECU or a
                         // combination of fragments from the two exchanges.
-                        val selected = if (decoded?.keys == setOf(source) &&
+                        val selected = if (decoded != null && decoded.keys == setOf(source) &&
                             !decoded[source].isNullOrEmpty()) retry else first
                         return selected.copy(rawAttempts=listOf(first.raw,retry.raw))
                     }
