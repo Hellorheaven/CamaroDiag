@@ -118,7 +118,7 @@ internal object KnowledgeIndex {
             val primaryCodes=dtcPattern.findAll(entry.topic).map { it.value.uppercase(Locale.ROOT) }.toSet()
             val principalCodes=primaryCodes + entry.requiredDtcs.map { it.uppercase(Locale.ROOT) }
             val relatedOnly=codes.isNotEmpty() && principalCodes.isNotEmpty() && matchedCodes.none { it in principalCodes }
-            val score = tokens.intersect(words(keyText)).size * 4 + tokens.intersect(words(text)).size
+            val score = tokens.intersect(words(keyText)).size * 4 + tokens.intersect(words(text)).size + matchedCodes.size * 5
             if (score == 0) return@mapNotNull null
             val requiredCodes = entry.requiredDtcs.map { it.uppercase(Locale.ROOT) }.toSet()
             val fullCondition = requiredCodes.isEmpty() || codes.intersect(requiredCodes).size >= entry.minimumMatchingDtcs
