@@ -3659,16 +3659,23 @@ fun MileageScreen(
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
-    var route by remember { mutableStateOf(MileageAuditEngine.Route.BCM) }
-    var menu by remember { mutableStateOf(false) }
-    var dids by remember { mutableStateOf("") }
-    var km by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-    var interval by remember { mutableStateOf("100") }
-    var includeFaultHistory by remember { mutableStateOf(true) }
-    var historyMenu by remember { mutableStateOf(false) }
+    // Never carry another vehicle's odometer baseline or exploratory plan
+    // into the newly selected VIN. Reconnects for the same VIN retain inputs.
+    var route by remember(selectedVin) { mutableStateOf(MileageAuditEngine.Route.BCM) }
+    var menu by remember(selectedVin, connectionGeneration) { mutableStateOf(false) }
+    var dids by remember(selectedVin) { mutableStateOf("") }
+    var km by remember(selectedVin) { mutableStateOf("") }
+    var notes by remember(selectedVin) { mutableStateOf("") }
+    var interval by remember(selectedVin) { mutableStateOf("100") }
+    var includeFaultHistory by remember(selectedVin) { mutableStateOf(true) }
+    var historyMenu by remember(selectedVin, connectionGeneration) { mutableStateOf(false) }
     var confirmed by remember(selectedVin, supportedVehicle, connectionGeneration) { mutableStateOf(false) }
     val validRouteVin = selectedVin.trim().uppercase(java.util.Locale.ROOT).matches(Regex("[A-HJ-NPR-Z0-9]{17}"))
+    val selectedAvailability=routeInventory.firstOrNull { it.route==route }?.availability
+    LaunchedEffect(selectedAvailability, externalBusy, standardAuditBusy, exploring) {
+        if (selectedAvailability != MileageAuditEngine.RouteAvailability.AVAILABLE ||
+            externalBusy || standardAuditBusy || exploring) confirmed = false
+    }
     val list=remember(dids){runCatching { MileageAuditEngine.parseDidList(dids) }.getOrNull()}
     val validKm=km.replace(',','.').toDoubleOrNull()?.let { it.isFinite()&&it in 0.0..10_000_000.0 }==true
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3807,7 +3814,6 @@ fun MileageScreen(
                         }
                     }
                     if(!supportedVehicle)Text(stringResource(R.string.mileage_route_2012_only),fontSize=12.sp,color=CamaroAmber)
-                    val selectedAvailability=routeInventory.firstOrNull { it.route==route }?.availability
                     Box{
                         OutlinedButton(onClick={menu=true},enabled=!exploring&&!standardAuditBusy&&supportedVehicle){
                             Text("${route.name} • %03X / %03X • %s".format(route.tx,route.rx,route.bus.name))
