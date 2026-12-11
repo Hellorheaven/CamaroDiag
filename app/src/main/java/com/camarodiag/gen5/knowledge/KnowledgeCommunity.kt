@@ -42,7 +42,8 @@ internal object KnowledgeCommunity {
             val app=standard.getJSONObject("applicability")
             val variants=app.rows("variants",128)
             require(variants.size==entry.variants.size)
-            val module=standard.optJSONObject("diagnostic")?.optString("module_descriptor","").orEmpty()
+            val diagnostic=standard.optJSONObject("diagnostic")
+            val module=diagnostic?.optString("module_descriptor","").orEmpty()
             for((i,variant) in variants.withIndex()){
                 if(variant.optString("scope_status")!="documented_scope"||variant.isNull("make")||variant.isNull("model"))continue
                 val year=variant.getJSONObject("model_year")
@@ -54,7 +55,9 @@ internal object KnowledgeCommunity {
                     if(scope["module"]!=null&&scope["module"]!=module) scope["unverified_scope"]="true"
                     scope["module"]=module
                 }
-                if(app.optBoolean("requires_individual_verification",true)) scope["unverified_scope"]="true"
+                if(app.optBoolean("requires_individual_verification",true)||
+                    diagnostic?.let { !it.isNull("protocol_status") || (it.optJSONArray("symptom_bytes")?.length() ?: 0)>0 }==true)
+                    scope["unverified_scope"]="true"
                 scopes.getOrPut(key){mutableListOf()}.add(scope)
             }
         }
