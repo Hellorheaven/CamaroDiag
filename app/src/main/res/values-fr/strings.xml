@@ -1010,7 +1010,8 @@
     <string name="flexfuel_archive_e85">E85 déclaré</string>
     <string name="flexfuel_archive_intermediate">Mélange intermédiaire déclaré</string>
     <string name="flexfuel_archive_other">Autre / inconnu</string>
-    <string name="flexfuel_archive_import">Importer un binaire brut (32 Mio max.)</string>
+    <string name="flexfuel_archive_import">Importer BIN ou PCM Hammer PHZ (32 Mio max.)</string>
+    <string name="flexfuel_archive_phz_notice">L’import PHZ exige le VIN sélectionné et une unique image principale E39/E39A embarquée. Seul le binaire extrait est archivé ; conservez séparément le fichier PHZ original.</string>
     <string name="flexfuel_archive_refresh">Actualiser les archives locales</string>
     <string name="flexfuel_archive_select_reference">Choisir comme référence de comparaison</string>
     <string name="flexfuel_archive_select_candidate">Choisir comme candidat de comparaison</string>
