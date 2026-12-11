@@ -269,8 +269,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             invalidateEnhancedUdsReads()
             gmlanIdentityGeneration++
             gmlanIdentityJob?.cancel()
+            memoryCaptureGeneration++
+            memoryCaptureJob?.cancel()
+            calibrationIdentityGeneration++
+            calibrationIdentityJob?.cancel()
+            invalidateFuelHistoryForConnectionChange()
+            flexFuelArchiveContextGeneration++
+            flexFuelArchiveJob?.cancel()
+            _flexFuelArchive.value = FlexFuelArchiveState()
             _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                isGmlanReading = false, gmlanIdentity = null, gmlanIdentityFailed = false
+                isGmlanReading = false, gmlanIdentity = null, gmlanIdentityFailed = false,
+                isReading = false, isJ2534MemoryCapturing = false, fuelIdentityCurrent = null, fuelIdentityBaseline = null
             )
             if (_liveRecordingState.value.isRecording) stopLiveRecording()
             discardCanMonitor()
@@ -1148,6 +1157,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         calibrationIdentityJob?.cancel()
         gmlanIdentityGeneration++
         gmlanIdentityJob?.cancel()
+        memoryCaptureGeneration++
+        memoryCaptureJob?.cancel()
         fuelSnapshotGeneration++
         fuelSnapshotJob?.cancel()
         fuelHistory.clear()
@@ -1187,6 +1198,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
             isReading = false,
             isGmlanReading = false,
+            isJ2534MemoryCapturing = false,
             isFuelSnapshotReading = false,
             fuelReadOnlySnapshot = null,
             fuelHistoryCount = 0,
@@ -1464,7 +1476,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun launchEnhancedUdsRead(journalDoIp: Boolean = false, block: suspend (() -> Boolean) -> Unit) {
         if (enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             mileageAuditJob?.isCompleted == false || fullObdScanJob?.isCompleted==false ||
-            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false) return
+            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false) return
         if (_liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
                 canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
                 detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
@@ -2456,24 +2468,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * must independently authorize the target VIN, channel and address map.
      */
     @Volatile private var memoryCaptureGeneration = 0L
+    private var memoryCaptureJob: Job? = null
 
     fun captureJ2534Memory(fileName: String, request: J2534LiveMemoryBackup.Request) {
         if (!requirePremiumLicense()) return
-        if (_calibrationWorkspace.value.isJ2534MemoryCapturing) return
+        if (functionalCampaignBlocked() || _calibrationWorkspace.value.isJ2534MemoryCapturing) {
+            _calibrationWorkspace.update { it.copy(j2534MemoryCaptureMessage = localizedContext.getString(R.string.can_sniffer_busy)) }
+            return
+        }
         val captureGeneration = ++memoryCaptureGeneration
         val accountGeneration = accountSessionGeneration
         val connectionGeneration = connectionAttemptGeneration
+        val selected = _vehicle.value
         fun current() = captureGeneration == memoryCaptureGeneration &&
             isCurrentAccountGeneration(accountGeneration) &&
             connectionGeneration == connectionAttemptGeneration &&
-            request.expectedVin == _vehicle.value.vin.uppercase() && hasPremiumLicense()
+            _vehicle.value == selected && request.expectedVin == selected.vin.uppercase(java.util.Locale.ROOT) && hasPremiumLicense()
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
             isJ2534MemoryCapturing = true,
             j2534MemoryCaptureBytesRead = 0L,
             j2534MemoryCaptureTotalBytes = request.lengthBytes.toLong() * 2,
             j2534MemoryCaptureMessage = ""
         )
-        viewModelScope.launch(Dispatchers.IO) {
+        memoryCaptureJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 check(current()) {
                     "Selected vehicle VIN has changed."
@@ -2536,6 +2553,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!current()) return@launch
                 // A full folder/revoked grant is not an ECU disconnection.
                 if (error !is CamaroDiagExportStorage.ExportStorageException) reportConnectionLoss(error)
+                if (!current()) return@launch
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isJ2534MemoryCapturing = false,
                     j2534MemoryCaptureMessage =
@@ -3388,7 +3406,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_liveCanMonitorState.value.isDoIpActive ||
             canMonitorJob != null || detachedCanMonitorJob?.isCompleted == false ||
             canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
-            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
+            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false
         ) {
@@ -3757,7 +3775,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false ||
-            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false
+            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false
 
     private fun functionalCampaignBlocked(): Boolean = diagnosticCampaignPending() ||
         canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
@@ -5424,7 +5442,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         calibrationIdentityJob?.cancel()
         gmlanIdentityGeneration++
         gmlanIdentityJob?.cancel()
-        _calibrationWorkspace.update { it.copy(fuelIdentityCurrent = null, isReading = false,
+        memoryCaptureGeneration++
+        memoryCaptureJob?.cancel()
+        _calibrationWorkspace.update { it.copy(fuelIdentityCurrent = null, isReading = false, isJ2534MemoryCapturing = false,
             gmlanIdentity = null, isGmlanReading = false, gmlanIdentityFailed = false) }
         pendingUsbPermissionRetry = null
         _connectionGeneration.value = next
@@ -6224,7 +6244,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         displayedKm:String,notes:String,intervalText:String,confirmed:Boolean,
         includeFaultHistory:Boolean,identityOnly:Boolean) {
         if(!requirePremiumLicense()||!confirmed)return
-        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || _mileageExploreBusy.value || mileageAuditJob?.isCompleted == false ||
+        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || _mileageExploreBusy.value || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             fullObdScanJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false ||
             connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
@@ -6560,7 +6580,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runMileageAudit(): Boolean {
         if (!requirePremiumLicense()) return false
-        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
+        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             fullObdScanJob?.isCompleted==false || nativeFunctionalCleanup?.isCompleted == false ||
             connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
@@ -7518,7 +7538,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             obdManager.isElmEvapCandidate && !_isBusy.value && !_isObdScanning.value &&
             functionalTestJob?.isCompleted != false && nativeFunctionalCleanup?.isCompleted != false &&
             fullObdScanJob?.isCompleted != false && mileageAuditJob?.isCompleted != false &&
-            enhancedUdsJob?.isCompleted != false && fuelSnapshotJob?.isCompleted != false && calibrationIdentityJob?.isCompleted != false && gmlanIdentityJob?.isCompleted != false &&
+            enhancedUdsJob?.isCompleted != false && fuelSnapshotJob?.isCompleted != false && calibrationIdentityJob?.isCompleted != false && gmlanIdentityJob?.isCompleted != false && memoryCaptureJob?.isCompleted != false &&
             connectionAttemptJob?.isCompleted != false &&
             canMonitorJob?.isCompleted != false && canRequestJob?.isCompleted != false &&
             detachedCanMonitorJob?.isCompleted != false && detachedCanRequestJob?.isCompleted != false &&
@@ -8882,7 +8902,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFullObdScan() {
         if (!requirePremiumLicense()) return
-        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || _isObdScanning.value || fullObdScanJob?.isCompleted==false ||
+        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || _isObdScanning.value || fullObdScanJob?.isCompleted==false ||
             nativeFunctionalCleanup?.isCompleted==false || functionalTestJob?.isCompleted==false ||
             enhancedUdsJob?.isCompleted==false || mileageAuditJob?.isCompleted==false ||
             connectionAttemptJob?.isCompleted==false || canMonitorJob?.isCompleted==false ||
