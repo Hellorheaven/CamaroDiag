@@ -1107,7 +1107,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private var traceAnalysisJob: Job? = null
-    private var calibrationIdentityGeneration = 0L
+    @Volatile private var calibrationIdentityGeneration = 0L
+    private var calibrationIdentityJob: Job? = null
     private var gmlanIdentityGeneration = 0L
     @Volatile private var fuelSnapshotGeneration = 0L
     private var fuelSnapshotJob: Job? = null
@@ -1132,6 +1133,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         resetLiveAndDtcEvidence()
         invalidateEnhancedUdsReads()
         calibrationIdentityGeneration++
+        calibrationIdentityJob?.cancel()
         gmlanIdentityGeneration++
         fuelSnapshotGeneration++
         fuelSnapshotJob?.cancel()
@@ -1338,7 +1340,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun launchEnhancedUdsRead(journalDoIp: Boolean = false, block: suspend (() -> Boolean) -> Unit) {
         if (enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             mileageAuditJob?.isCompleted == false || fullObdScanJob?.isCompleted==false ||
-            fuelSnapshotJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false) return
+            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false) return
         if (_liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
                 canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
                 detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
@@ -2894,9 +2896,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val startedGeneration = accountSessionGeneration
         val requestId = ++calibrationIdentityGeneration
         val startedConnection = connectionAttemptGeneration
-        viewModelScope.launch {
-            if (!isCurrentAccountGeneration(startedGeneration) || startedConnection != connectionAttemptGeneration ||
-                requestId != calibrationIdentityGeneration) return@launch
+        val selected = _vehicle.value
+        fun current() = isCurrentAccountGeneration(startedGeneration) && startedConnection == connectionAttemptGeneration &&
+            requestId == calibrationIdentityGeneration && selected == _vehicle.value && hasPremiumLicense()
+        calibrationIdentityJob = viewModelScope.launch {
+            if (!current()) return@launch
             if (!obdManager.isObdCommandChannelAvailable && !obdManager.isJ2534BridgeConnected()) {
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
@@ -2926,9 +2930,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             try {
                 val sourceWasSimulated = obdManager.isSimulationActive || obdManager.isDemoMode
-                val identity = obdManager.readCalibrationIdentification()
-                if (!isCurrentAccountGeneration(startedGeneration) || startedConnection != connectionAttemptGeneration ||
-                requestId != calibrationIdentityGeneration) return@launch
+                val identity = obdManager.readCalibrationIdentification {
+                    if (!current()) throw CancellationException("Calibration identity context changed")
+                }
+                if (!current()) return@launch
                 val ecuVin = identity.vin
                 if (!sourceWasSimulated && !obdManager.isSimulationActive && !obdManager.isDemoMode) {
                     _observedStandardVin.value = VehicleVinMatcher.normalize(ecuVin)
@@ -2957,11 +2962,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (!isCurrentAccountGeneration(startedGeneration) || startedConnection != connectionAttemptGeneration ||
-                requestId != calibrationIdentityGeneration) return@launch
+                if (!current()) return@launch
                 reportConnectionLoss(error)
-                if (!isCurrentAccountGeneration(startedGeneration) || startedConnection != connectionAttemptGeneration ||
-                    requestId != calibrationIdentityGeneration) return@launch
+                if (!current()) return@launch
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
                     ecuVinResponse = "",
@@ -2974,6 +2977,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     cvnResponse = "",
                     message = localizedContext.getString(R.string.msg_cal_identifiers_failed)
                 )
+            } finally {
+                if (current()) _calibrationWorkspace.update { it.copy(isReading = false) }
             }
         }
     }
@@ -3216,7 +3221,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_liveCanMonitorState.value.isDoIpActive ||
             canMonitorJob != null || detachedCanMonitorJob?.isCompleted == false ||
             canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
-            fuelSnapshotJob?.isCompleted == false || fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
+            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false
         ) {
@@ -3585,7 +3590,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false ||
-            fuelSnapshotJob?.isCompleted == false
+            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false
 
     private fun functionalCampaignBlocked(): Boolean = diagnosticCampaignPending() ||
         canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
@@ -6046,7 +6051,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         displayedKm:String,notes:String,intervalText:String,confirmed:Boolean,
         includeFaultHistory:Boolean,identityOnly:Boolean) {
         if(!requirePremiumLicense()||!confirmed)return
-        if (_mileageExploreBusy.value || mileageAuditJob?.isCompleted == false ||
+        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || _mileageExploreBusy.value || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             fullObdScanJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false ||
             connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
@@ -6382,7 +6387,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runMileageAudit(): Boolean {
         if (!requirePremiumLicense()) return false
-        if (fuelSnapshotJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
+        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             fullObdScanJob?.isCompleted==false || nativeFunctionalCleanup?.isCompleted == false ||
             connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
@@ -7340,7 +7345,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             obdManager.isElmEvapCandidate && !_isBusy.value && !_isObdScanning.value &&
             functionalTestJob?.isCompleted != false && nativeFunctionalCleanup?.isCompleted != false &&
             fullObdScanJob?.isCompleted != false && mileageAuditJob?.isCompleted != false &&
-            enhancedUdsJob?.isCompleted != false && fuelSnapshotJob?.isCompleted != false &&
+            enhancedUdsJob?.isCompleted != false && fuelSnapshotJob?.isCompleted != false && calibrationIdentityJob?.isCompleted != false &&
             connectionAttemptJob?.isCompleted != false &&
             canMonitorJob?.isCompleted != false && canRequestJob?.isCompleted != false &&
             detachedCanMonitorJob?.isCompleted != false && detachedCanRequestJob?.isCompleted != false &&
@@ -8704,7 +8709,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFullObdScan() {
         if (!requirePremiumLicense()) return
-        if (fuelSnapshotJob?.isCompleted == false || _isObdScanning.value || fullObdScanJob?.isCompleted==false ||
+        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || _isObdScanning.value || fullObdScanJob?.isCompleted==false ||
             nativeFunctionalCleanup?.isCompleted==false || functionalTestJob?.isCompleted==false ||
             enhancedUdsJob?.isCompleted==false || mileageAuditJob?.isCompleted==false ||
             connectionAttemptJob?.isCompleted==false || canMonitorJob?.isCompleted==false ||
