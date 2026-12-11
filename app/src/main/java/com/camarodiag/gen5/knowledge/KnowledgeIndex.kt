@@ -53,8 +53,8 @@ internal object KnowledgeIndex {
         // The application's US_CA profile doesn't establish a US-only or Canadian-only market.
         val region = normalized(actual)
         val wanted = normalized(required)
-        if (region == "us canada" && wanted == "north america" ||
-            region == "north america" && wanted == "us canada") return KnowledgeApplicability.MATCH
+        if (region == "us canada" && wanted == "north america") return KnowledgeApplicability.MATCH
+        if (region == "north america" && wanted == "us canada") return KnowledgeApplicability.UNKNOWN
         if (region in setOf("us canada","north america") && wanted in setOf("us","canada")) return KnowledgeApplicability.UNKNOWN
         if (region in setOf("us","canada") && wanted in setOf("us canada","north america")) return KnowledgeApplicability.MATCH
         return KnowledgeApplicability.CONFLICT
