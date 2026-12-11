@@ -1000,6 +1000,15 @@
     <string name="cal_phz_more">%1$d images supplémentaires</string>
     <string name="cal_phz_summary">Archive PCM Hammer PHZ v1 — inventaire en lecture seule</string>
     <string name="cal_phz_checksum">Tailles et SHA-256 des images embarquées vérifiés avec le manifeste</string>
+    <string name="flexfuel_fueltype_none">Non disponible</string>
+    <string name="flexfuel_fueltype_gasoline">Essence</string>
+    <string name="flexfuel_fueltype_methanol">Méthanol</string>
+    <string name="flexfuel_fueltype_ethanol">Éthanol</string>
+    <string name="flexfuel_fueltype_bi_gas">Bicarburation utilisant l’essence</string>
+    <string name="flexfuel_fueltype_bi_eth">Bicarburation utilisant l’éthanol</string>
+    <string name="flexfuel_fueltype_reserved">Code inconnu ou réservé</string>
+    <string name="flexfuel_fueltype_reported">Type de carburant déclaré (PID 51) : %1$s</string>
+    <string name="flexfuel_fueltype_notice">Le type déclaré ne prouve ni la présence d’un capteur FlexFuel, ni une conversion, ni une calibration activée.</string>
     <string name="flexfuel_archive_title">Archives locales de calibration</string>
     <string name="flexfuel_archive_notice">Stockage privé sur cet appareil. Les catégories carburant sont de simples déclarations. Les fichiers importés ne constituent ni des sauvegardes ECU vérifiées, ni des calibrations compatibles, ni une preuve de FlexFuel actif. Aucune écriture ECU disponible.</string>
     <string name="flexfuel_archive_vin_required">Un VIN complet correspondant au profil Camaro LFX 2012 est requis.</string>
