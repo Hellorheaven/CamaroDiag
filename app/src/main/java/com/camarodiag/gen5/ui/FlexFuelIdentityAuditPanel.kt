@@ -91,7 +91,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 val report = Lfx2012IdentityComparison.compare(baseline, current)
                 Text(stringResource(when (report.status) {
                     Lfx2012IdentityComparison.Status.MATCHED_IDENTIFIERS -> R.string.flexfuel_identity_match
-                    Lfx2012IdentityComparison.Status.DIFFERENT_IDENTIFIERS -> R.string.flexfuel_identity_changed
+                    Lfx2012IdentityComparison.Status.DIFFERENT_IDENTIFIERS -> if (report.inventoryOrderOnly)
+                        R.string.flexfuel_identity_order_only else R.string.flexfuel_identity_changed
                     Lfx2012IdentityComparison.Status.INCOMPARABLE -> R.string.flexfuel_identity_incomparable
                 }), color = CamaroAmber, fontWeight = FontWeight.Bold)
                 report.calibrationDelta?.let { IdentityInventoryDelta("CALID", it) }
