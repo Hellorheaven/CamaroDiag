@@ -1190,8 +1190,12 @@ class Obd2FeatureEngine(
      * Raw functional replies are retained even when attribution is incomplete. */
     data class StandardOdometerObservation(
         val a6: String?, val d3: String?, val verifiedVin: String?,
-        val a6Km: Double?, val a6Responders: Set<String>
-    )
+        val a6Km: Double?, val a6Responders: Set<String>,
+        val supportedPids: Set<Int> = emptySet(),
+        val inventoryComplete: Boolean = false
+    ) {
+        fun notAdvertised(pid: Int): Boolean = inventoryComplete && pid !in supportedPids
+    }
 
     private data class MileageVin(val value: String?, val responders: Set<String>)
 
@@ -1257,7 +1261,8 @@ class Obd2FeatureEngine(
             values.values.any { it == null }) null else values.values.distinct().singleOrNull()
         requireCurrent()
         return StandardOdometerObservation(a6, d3, vin, count?.div(10.0),
-            if (count != null) values.keys.filterNotNull().toSet() else emptySet())
+            if (count != null) values.keys.filterNotNull().toSet() else emptySet(),
+            support.supported, support.firstUnresolvedPid == null && !support.attributionIncomplete)
     }
 
     // Prefer physically addressed evidence for ECU attribution. A successful
