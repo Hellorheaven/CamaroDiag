@@ -1453,10 +1453,24 @@ class Obd2FeatureEngine(
     suspend fun readEcuIdentification(): ObdEcuIdentification {
         identityEvidence.clear()
         val responders = readOrDefault(emptyList()) { discoverFunctionalObdResponders() }
-        val vin = readOrDefault<String?>(null) { readVin() }
-        val calibrationIds = readOrDefault(emptyList()) { readCalibrationIds() }
-        val cvns = readOrDefault(emptyList()) { readCalibrationVerificationNumbers() }
-        val ecuNames = readOrDefault(emptyList()) { readEcuName() }
+        // Standalone ECU identification must use the same advertised-source
+        // recovery as the complete scan. Do not treat every PID 00 responder
+        // as a source of every optional Mode 09 record.
+        val inventory = if (physicalElmHeaders) readOrDefault<VehicleInfoInventory?>(null) {
+            discoverVehicleInfo()
+        } else null
+        fun expected(type: Int): Set<String> =
+            inventory?.supportedByResponder.orEmpty().filterValues { type in it }.keys
+        val vin = readOrDefault<String?>(null) { readVinScoped(null, expected(2)) }
+        val calibrationIds = readOrDefault(emptyList()) {
+            readCalibrationIdsScoped(null, expected(4), retry = physicalElmHeaders)
+        }
+        val cvns = readOrDefault(emptyList()) {
+            readCalibrationVerificationNumbersScoped(null, expected(6), retry = physicalElmHeaders)
+        }
+        val ecuNames = readOrDefault(emptyList()) {
+            readEcuNameScoped(null, expected(10), retry = physicalElmHeaders)
+        }
         return ObdEcuIdentification(vin, calibrationIds, cvns, ecuNames, responders, mode09IdentityEvidenceSnapshot())
     }
 
