@@ -17,6 +17,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** Bibliographic browsing and explicitly selected local comparison only. */
 @Composable
@@ -38,8 +40,10 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             scope.launch{
                 try{result=withContext(Dispatchers.IO){
                     check(FirebaseAuth.getInstance().currentUser?.uid==uid)
-                    val observed=context.contentResolver.openInputStream(uri)?.use(KnowledgeAssetDownload::readLocal)?:error("File unavailable")
-                    try{client.compareAsset(binding.id,corpus.revision,observed)}finally{observed.fill(0)}
+                    val ioContext=currentCoroutineContext()
+                    val guard:()->Unit={ioContext.ensureActive();check(FirebaseAuth.getInstance().currentUser?.uid==uid)}
+                    val observed=context.contentResolver.openInputStream(uri)?.use{KnowledgeAssetDownload.readLocal(it,guard)}?:error("File unavailable")
+                    try{client.compareAsset(binding.id,corpus.revision,observed,guard)}finally{observed.fill(0)}
                 }}catch(e:CancellationException){throw e}catch(_:Exception){failed=true}finally{busy=false}
             }
         }else selected=null
