@@ -28,7 +28,8 @@ object CalibrationBinaryComparer {
 
     private const val MAX_REPORTED_RANGES = 500
 
-    fun compare(reference: ByteArray, modified: ByteArray): CalibrationComparison {
+    fun compare(reference: ByteArray, modified: ByteArray, guard: () -> Unit = {}): CalibrationComparison {
+        guard()
         val compared = minOf(reference.size, modified.size)
         var changedBytes = 0L
         val ranges = mutableListOf<CalibrationDiffRange>()
@@ -44,6 +45,7 @@ object CalibrationBinaryComparer {
         }
 
         for (index in 0 until compared) {
+            if (index % 8192 == 0) guard()
             val changed = reference[index] != modified[index]
             if (changed) {
                 changedBytes++
@@ -58,6 +60,7 @@ object CalibrationBinaryComparer {
 
         val appended = (modified.size - compared).coerceAtLeast(0).toLong()
         val missing = (reference.size - compared).coerceAtLeast(0).toLong()
+        guard()
         return CalibrationComparison(
             referenceSize = reference.size.toLong(),
             modifiedSize = modified.size.toLong(),
