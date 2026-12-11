@@ -616,6 +616,20 @@ class MileageAuditEngineTest {
         }
     }
 
+    @Test fun usableMileageEligibilityRejectsUnverifiedNonFiniteAndNegativeValues() {
+        val valid=reading("ECM_A6",100000.0,ConfidenceLevel.MODERATE)
+        assertEquals(100000.0,requireNotNull(valid.usableKmValue),0.0)
+        assertEquals(0.0,requireNotNull(valid.copy(kmValue=0.0).usableKmValue),0.0)
+        for (invalid in listOf(valid.copy(confidence=ConfidenceLevel.UNAVAILABLE),
+            valid.copy(kmValue=null),valid.copy(kmValue=Double.NaN),
+            valid.copy(kmValue=Double.POSITIVE_INFINITY),valid.copy(kmValue=-1.0))) {
+            assertNull(invalid.usableKmValue)
+            val report=MileageAuditEngine.evaluate("",listOf(invalid))
+            assertTrue(report.summaryEn.contains("No reliable total-odometer"))
+            assertEquals(listOf(invalid),report.readings)
+        }
+    }
+
     @Test fun unverifiedRawOdometerDoesNotCountAsUsableMileage() {
         val raw = reading("ECM_A6", 100000.0, ConfidenceLevel.UNAVAILABLE)
         val report = MileageAuditEngine.evaluate("", listOf(raw))
