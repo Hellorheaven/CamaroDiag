@@ -231,6 +231,7 @@ fun CamaroDiagApp(
     val liveTelemetryMessage by viewModel.liveTelemetryMessage.collectAsState()
     val mileageReport by viewModel.mileageReport.collectAsState()
     val mileageAuditBusy by viewModel.mileageAuditBusy.collectAsState()
+    val mileageAuditMessage by viewModel.mileageAuditMessage.collectAsState()
     val mileageExploration by viewModel.mileageExploration.collectAsState()
     val mileageHistory by viewModel.mileageExploreHistory.collectAsState()
     val mileageExploreBusy by viewModel.mileageExploreBusy.collectAsState()
@@ -919,8 +920,7 @@ fun CamaroDiagApp(
                     }
                     LaunchedEffect(accountUid, connectionGeneration, vehicle, readAvailable, auditBlocked) {
                         if (!autoAuditRequested && mileageReport == null && readAvailable && !auditBlocked) {
-                            autoAuditRequested = true
-                            viewModel.runMileageAudit()
+                            autoAuditRequested = viewModel.runMileageAudit()
                         }
                     }
                     MileageScreen(mileageReport,
@@ -939,7 +939,8 @@ fun CamaroDiagApp(
                     externalBusy = auditBlocked && !mileageAuditBusy && !mileageExploreBusy,
                     standardReadAvailable = readAvailable,
                     selectedVin = vehicle.vin,
-                    connectionGeneration = connectionGeneration)
+                    connectionGeneration = connectionGeneration,
+                    auditMessage = mileageAuditMessage)
                 }
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
@@ -3598,7 +3599,8 @@ fun MileageScreen(
     externalBusy:Boolean=false,
     standardReadAvailable:Boolean=true,
     selectedVin:String="",
-    connectionGeneration:Long=0L
+    connectionGeneration:Long=0L,
+    auditMessage:String?=null
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3622,6 +3624,7 @@ fun MileageScreen(
                     color = TextMuted, fontSize = 12.sp)
                 if (!standardReadAvailable) Text(stringResource(R.string.control_read_channel_missing),
                     color = CamaroAmber, fontSize = 12.sp)
+                auditMessage?.let { Text(it, color = CamaroAmber, fontSize = 12.sp) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (standardAuditBusy) {
                         OutlinedButton(onClick = onStopAudit, modifier = Modifier.weight(1f)) {
