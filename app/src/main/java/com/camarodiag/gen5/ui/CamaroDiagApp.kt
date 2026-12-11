@@ -248,6 +248,11 @@ fun CamaroDiagApp(
     val calibrationWorkspace by viewModel.calibrationWorkspace.collectAsState()
     val liveCanMonitorState by viewModel.liveCanMonitorState.collectAsState()
     val diagnosticAdmissionRevision by viewModel.diagnosticAdmissionRevision.collectAsState()
+    val stopBlockingConsole: (() -> Unit)? = if(liveCanMonitorState.isDoIpActive ||
+        liveCanMonitorState.isCapturing && liveCanMonitorState.capturePhase!=CanCapturePhase.RESTORING) {
+        val expectedGeneration=liveCanMonitorState.consoleContextGeneration
+        ({ viewModel.stopConsoleFromOtherScreen(expectedGeneration) })
+    } else null
     val diagnosticAdmissionBlocked = remember(diagnosticAdmissionRevision,liveCanMonitorState.isCapturing,
         liveCanMonitorState.isSendingRequest,liveCanMonitorState.isDoIpActive) {
         viewModel.diagnosticAdmissionBlocked()
@@ -955,7 +960,9 @@ fun CamaroDiagApp(
                     standardReadAvailable = readAvailable,
                     selectedVin = vehicle.vin,
                     connectionGeneration = connectionGeneration,
-                    auditMessage = mileageAuditMessage)
+                    auditMessage = mileageAuditMessage,
+                    onStopBlockingConsole=stopBlockingConsole,
+                    onOpenAdapter={currentTab=DiagTab.ADAPTER})
                 }
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
@@ -1009,7 +1016,7 @@ fun CamaroDiagApp(
                     } else null
                 )
                 DiagTab.FLEXFUEL -> key(accountUid, connectionGeneration, vehicle) {
-                    val fuelBusy = isBusy || isObdScanning || functionalTests.running || mileageAuditBusy ||
+                    val fuelBusy = diagnosticAdmissionBlocked || isBusy || isObdScanning || functionalTests.running || mileageAuditBusy ||
                         mileageExploreBusy || liveCanMonitorState.isCapturing || liveCanMonitorState.isSendingRequest ||
                         liveCanMonitorState.isDoIpActive || calibrationWorkspace.isUdsReading || calibrationWorkspace.doIpReading
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1019,6 +1026,11 @@ fun CamaroDiagApp(
                                 fontWeight = FontWeight.Bold)
                             Text(stringResource(R.string.flexfuel_status_unqualified), color = TextMuted, fontSize = 12.sp)
                             if (fuelBusy) Text(stringResource(R.string.can_sniffer_busy), color = TextMuted)
+                            stopBlockingConsole?.let { stop ->
+                                OutlinedButton(onClick=stop,modifier=Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.can_stop_blocking_capture))
+                                }
+                            }
                         }
                         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") item {
                             Lfx2012FlexFuelCard(calibrationWorkspace, vehicle,
@@ -1216,6 +1228,7 @@ fun CamaroDiagApp(
                         bodyProbeBusy = mileageExploreBusy,
                         bodyProbeMessage = mileageExploreMessage,
                         onStopBodyProbe = viewModel::stopMileageExploration,
+                        onStopBlockingConsole=stopBlockingConsole,
                         onOpenAdapter = { currentTab = DiagTab.ADAPTER },
                         onOpenModules = { currentTab = DiagTab.MODULES },
                         onOpenScan = { currentTab = DiagTab.OBD_SCAN },
@@ -1754,7 +1767,8 @@ fun VehicleControlsScreen(
     onProbeBody: (Long, VehicleProfile) -> Unit,
     onRunEvap: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit,
     onStopEvap: () -> Unit,
-    onExportTest: () -> Unit
+    onExportTest: () -> Unit,
+    onStopBlockingConsole:(()->Unit)?=null
 ) {
     val french = LocalConfiguration.current.locales[0].language == "fr"
     val validVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT).matches(Regex("[A-HJ-NPR-Z0-9]{17}"))
@@ -1839,6 +1853,12 @@ fun VehicleControlsScreen(
             SectionTitle(stringResource(R.string.control_vehicle_title))
             Text(stringResource(R.string.control_vehicle_label, vehicle.modelYear, localizedGenerationName(vehicle.generation), vehicle.engine.rpo), color = CamaroAmber)
             Text(stringResource(R.string.control_gm_body_notice), color = TextMuted, fontSize = 12.sp)
+            if(busy) Text(stringResource(R.string.can_sniffer_busy),color=TextMuted,fontSize=12.sp)
+            onStopBlockingConsole?.let { stop ->
+                OutlinedButton(onClick=stop,modifier=Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.can_stop_blocking_capture))
+                }
+            }
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
@@ -3811,7 +3831,9 @@ fun MileageScreen(
     standardReadAvailable:Boolean=true,
     selectedVin:String="",
     connectionGeneration:Long=0L,
-    auditMessage:String?=null
+    auditMessage:String?=null,
+    onStopBlockingConsole:(()->Unit)?=null,
+    onOpenAdapter:(()->Unit)?=null
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3842,6 +3864,13 @@ fun MileageScreen(
                     color = TextMuted, fontSize = 12.sp)
                 if (!standardReadAvailable) Text(stringResource(R.string.control_read_channel_missing),
                     color = CamaroAmber, fontSize = 12.sp)
+                onStopBlockingConsole?.let { stop ->
+                    OutlinedButton(onClick=stop,modifier=Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.can_stop_blocking_capture))
+                    }
+                }
+                if(!standardReadAvailable && onOpenAdapter!=null) OutlinedButton(onClick=onOpenAdapter,
+                    modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_open_adapter)) }
                 auditMessage?.let { Text(it, color = CamaroAmber, fontSize = 12.sp) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (standardAuditBusy) {
