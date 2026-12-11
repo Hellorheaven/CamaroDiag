@@ -21,7 +21,10 @@ object Lfx2012FuelReadOnly {
         val source: Source,
         val supportedPids: Set<Int>,
         val responses: Map<Int, String?>,
-        val firstUnresolvedPid: Int? = null
+        val firstUnresolvedPid: Int? = null,
+        val verifiedVin: String? = null,
+        val verifiedResponder: String? = null,
+        val verifiedBytes: Map<Int, Int> = emptyMap()
     ) {
         init {
             require(responses.keys == PIDS.toSet()) {
@@ -30,6 +33,12 @@ object Lfx2012FuelReadOnly {
             require(responses.all { (pid, reply) -> pid in supportedPids || reply == null }) {
                 "An unadvertised PID cannot be claimed as measured."
             }
+            require((verifiedVin == null) == (verifiedResponder == null))
+            require(verifiedVin == null || verifiedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+            require(verifiedResponder == null || verifiedResponder in setOf("7E8", "18DAF110"))
+            require(verifiedBytes.isEmpty() || verifiedVin != null)
+            require(verifiedBytes.all { (pid, value) -> pid in PIDS && pid in supportedPids &&
+                !responses[pid].isNullOrBlank() && value in 0..255 })
         }
     }
 
@@ -51,10 +60,15 @@ object Lfx2012FuelReadOnly {
     data class Snapshot(
         val source: Source,
         val observedAtUtcMillis: Long,
-        val readings: List<Reading>
+        val readings: List<Reading>,
+        val verifiedVin: String? = null,
+        val verifiedResponder: String? = null
     ) {
         init {
             require(observedAtUtcMillis > 0L)
+            require((verifiedVin == null) == (verifiedResponder == null))
+            require(verifiedVin == null || verifiedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+            require(verifiedResponder == null || verifiedResponder in setOf("7E8", "18DAF110"))
             require(readings.map { it.pid } == PIDS) {
                 "Missing or reordered physical fuel readings."
             }
@@ -63,6 +77,17 @@ object Lfx2012FuelReadOnly {
         val ethanolPercent: Double? get() = reading(ETHANOL).percent
         /** Always false: physical PID support is not evidence of FlexFuel activation. */
         val flexFuelCalibratedOrSensorVerified: Boolean get() = false
+    }
+
+    /** Production entrypoint: only bytes validated against a fresh, stable
+     * primary VIN and the responder's own PID support bitmap are decoded. */
+    fun inspectVerified(survey: Survey, expectedVin: String, observedAtUtcMillis: Long): Snapshot {
+        require(survey.verifiedVin == expectedVin && survey.verifiedResponder != null) {
+            "Physical primary ECU VIN was not verified for this fuel survey."
+        }
+        val rawData = PIDS.associateWith { pid -> survey.verifiedBytes[pid]?.let { intArrayOf(it) } }
+        return inspect(survey, rawData, observedAtUtcMillis).copy(
+            verifiedVin = survey.verifiedVin, verifiedResponder = survey.verifiedResponder)
     }
 
     /** Invalid raw payload is explicitly unavailable, never 0%. */
