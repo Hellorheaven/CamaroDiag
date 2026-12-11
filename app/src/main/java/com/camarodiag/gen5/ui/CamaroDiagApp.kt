@@ -3545,12 +3545,12 @@ private fun localizedMileageCaveat(item: MileageSourceReading): String = when (i
     "AUDIT_FAILED" -> stringResource(R.string.msg_mileage_audit_failed)
     "J2534" -> stringResource(R.string.mileage_caveat_j2534)
     "DEMO" -> stringResource(R.string.mileage_caveat_demo)
-    "ECM_A6" -> stringResource(if (item.kmValue != null) R.string.mileage_caveat_ecm_a6_valid else R.string.mileage_caveat_ecm_a6_missing)
-    "OBD_A6" -> stringResource(if (item.confidence != ConfidenceLevel.UNAVAILABLE && item.kmValue != null)
+    "ECM_A6" -> stringResource(if (item.usableKmValue != null) R.string.mileage_caveat_ecm_a6_valid else R.string.mileage_caveat_ecm_a6_missing)
+    "OBD_A6" -> stringResource(if (item.usableKmValue != null)
         R.string.mileage_caveat_obd_a6_verified else R.string.mileage_caveat_obd_a6_unresolved)
     "OBD_D3" -> stringResource(R.string.mileage_caveat_obd_d3_raw)
     "NO_PHYSICAL_CONNECTION" -> stringResource(R.string.mileage_caveat_no_physical_connection)
-    "ECM_D3" -> stringResource(if (item.kmValue != null) R.string.mileage_caveat_ecm_d3_valid else R.string.mileage_caveat_ecm_d3_missing)
+    "ECM_D3" -> stringResource(if (item.usableKmValue != null) R.string.mileage_caveat_ecm_d3_valid else R.string.mileage_caveat_ecm_d3_missing)
     "BCM" -> stringResource(R.string.mileage_caveat_bcm)
     "IPC" -> stringResource(R.string.mileage_caveat_ipc)
     else -> stringResource(R.string.mileage_caveat_unavailable)
@@ -3701,9 +3701,7 @@ fun MileageScreen(
                             text = stringResource(R.string.mileage_engineering_summary,
                                 rep.vin.ifBlank { stringResource(R.string.obd_not_available) }),
                             fontWeight = FontWeight.Bold,
-                            color = if (rep.hasDiscrepancy) WarnRed else if (rep.readings.any {
-                                it.confidence != ConfidenceLevel.UNAVAILABLE && it.kmValue != null
-                            }) TextPrimary else CamaroAmber
+                            color = if (rep.hasDiscrepancy) WarnRed else if (rep.readings.any { it.usableKmValue != null }) TextPrimary else CamaroAmber
                         )
                         Text(java.text.DateFormat.getDateTimeInstance(
                             java.text.DateFormat.SHORT, java.text.DateFormat.SHORT
@@ -3715,7 +3713,8 @@ fun MileageScreen(
             // A successful A6 read must not hide a missing BCM/IPC or raw D3.
             // Every source in the exported report must remain visible here.
             items(rep.readings) { item ->
-                val confColor = when (item.confidence) {
+                val usableKm = item.usableKmValue
+                val confColor = when (if (usableKm == null) ConfidenceLevel.UNAVAILABLE else item.confidence) {
                     ConfidenceLevel.HIGH -> OkGreen
                     ConfidenceLevel.MODERATE -> CamaroAmber
                     ConfidenceLevel.UNAVAILABLE -> TextMuted
@@ -3725,21 +3724,22 @@ fun MileageScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(localizedMileageSourceName(item), fontWeight = FontWeight.Bold)
                             Text(
-                                text = item.kmValue?.let { "${String.format(Locale.getDefault(), "%,.1f", it)} km" } ?: stringResource(R.string.obd_not_available),
+                                text = usableKm?.let { "${String.format(Locale.getDefault(), "%,.1f", it)} km" } ?: stringResource(R.string.obd_not_available),
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
-                                color = if (item.kmValue != null) CamaroBlue else TextMuted
+                                color = if (usableKm != null) CamaroBlue else TextMuted
                             )
                         }
                         Text(localizedMileageDetails(item), fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = TextMuted)
-                        Text(if (item.moduleId in setOf("ECM_A6", "OBD_A6") && item.kmValue != null &&
-                            item.confidence != ConfidenceLevel.UNAVAILABLE)
+                        Text(if (item.moduleId in setOf("ECM_A6", "OBD_A6") && usableKm != null)
                             stringResource(R.string.mileage_reported_odometer_confidence)
-                        else localizedMileageConfidence(item.confidence),
+                        else localizedMileageConfidence(if (usableKm == null) ConfidenceLevel.UNAVAILABLE else item.confidence),
                             color = confColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if(item.kmValue!=null && item.confidence==ConfidenceLevel.UNAVAILABLE)
-                            tr("Valeur brute non vérifiée ; exclue du bilan.","Unverified raw value; excluded from summary.")
-                            else localizedMileageCaveat(item), fontSize = 12.sp, color = TextMuted)
+                        if (item.kmValue != null && usableKm == null) {
+                            Text(tr("Valeur brute non vérifiée ; exclue du bilan.","Unverified raw value; excluded from summary."),
+                                fontSize = 12.sp, color = TextMuted)
+                        }
+                        Text(localizedMileageCaveat(item), fontSize = 12.sp, color = TextMuted)
                     }
                 }
             }
@@ -3751,6 +3751,8 @@ fun MileageScreen(
                     Text(tr("Lecture seule, véhicule immobilisé. Adresses candidates ; aucun DID kilométrique présumé.",
                         "Read only, vehicle stationary. Candidate routes; no assumed odometer DID."),fontSize=12.sp)
                     if(routeInventory.isNotEmpty()){
+                        if(supportedVehicle) Text(stringResource(R.string.mileage_bcm_storage_reference),
+                            color=TextMuted,fontSize=11.sp)
                         Text(stringResource(R.string.mileage_route_inventory_title),fontWeight=FontWeight.Bold)
                         Text(stringResource(R.string.mileage_route_inventory_hint),fontSize=11.sp,color=TextMuted)
                         routeInventory.forEach { entry ->
