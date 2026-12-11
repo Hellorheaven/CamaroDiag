@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.auth.AccountStorageKeys
+import com.camarodiag.gen5.domain.model.VehicleProfile
 import com.camarodiag.gen5.data.obd.CalibrationBinaryComparer
 import com.camarodiag.gen5.data.obd.CalibrationComparison
 import com.camarodiag.gen5.data.obd.CalibrationFileFormat
@@ -147,3 +148,19 @@ internal class FlexFuelArchiveStore(private val root: File) {
         check(!dir.exists() || dir.deleteRecursively()) { "Cannot delete private calibration archive" }
     }
 }
+
+
+/** UI token, never serialized or shared. The picker may outlive its originating screen. */
+internal data class FlexFuelArchiveContext(
+    val scope: FlexFuelArchiveStore.Scope,
+    val accountGeneration: Long,
+    val vehicle: VehicleProfile
+)
+
+internal data class FlexFuelArchiveState(
+    val context: FlexFuelArchiveContext? = null,
+    val busy: Boolean = false,
+    val entries: List<FlexFuelArchiveStore.Entry> = emptyList(),
+    val comparison: FlexFuelArchiveStore.Compared? = null,
+    val failed: Boolean = false
+)
