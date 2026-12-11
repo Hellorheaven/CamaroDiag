@@ -247,6 +247,11 @@ fun CamaroDiagApp(
     val savedSessions by viewModel.savedSessions.collectAsState()
     val calibrationWorkspace by viewModel.calibrationWorkspace.collectAsState()
     val liveCanMonitorState by viewModel.liveCanMonitorState.collectAsState()
+    val diagnosticAdmissionRevision by viewModel.diagnosticAdmissionRevision.collectAsState()
+    val diagnosticAdmissionBlocked = remember(diagnosticAdmissionRevision,liveCanMonitorState.isCapturing,
+        liveCanMonitorState.isSendingRequest,liveCanMonitorState.isDoIpActive) {
+        viewModel.diagnosticAdmissionBlocked()
+    }
     val obdScanReport by viewModel.obdScanReport.collectAsState()
     val obdScanMessage by viewModel.obdScanMessage.collectAsState()
     val isObdScanning by viewModel.isObdScanning.collectAsState()
@@ -892,6 +897,7 @@ fun CamaroDiagApp(
                     canTransmitAvailable = adapter.supportsCanTransmit,
                     canExportAvailable = viewModel.canExportCanCapture(),
                     knownModules = modules,
+                    externalBusy = diagnosticAdmissionBlocked,
                     onStart = { viewModel.startSelectedCanMonitor() },
                     onInspectConnection = { viewModel.inspectCanConsoleConnection() },
                     onProfileChange = viewModel::setCanConsoleMonitorProfile,
@@ -914,7 +920,7 @@ fun CamaroDiagApp(
                     // when the current physical session has no result. It never
                     // launches an exploratory GM DID scan automatically.
                     val readAvailable = viewModel.canConsoleReadObd()
-                    val auditBlocked = isBusy || mileageAuditBusy || isObdScanning ||
+                    val auditBlocked = diagnosticAdmissionBlocked || isBusy || mileageAuditBusy || isObdScanning ||
                         functionalTests.running || mileageExploreBusy || liveCanMonitorState.isCapturing ||
                         liveCanMonitorState.isSendingRequest || liveCanMonitorState.isDoIpActive
                     var autoAuditRequested by remember(accountUid, connectionGeneration, vehicle) {
@@ -927,7 +933,7 @@ fun CamaroDiagApp(
                     // Rights can resolve asynchronously while the screen stays open.
                     // A previously denied audit must be reconsidered when they change.
                     LaunchedEffect(accountUid, connectionGeneration, vehicle, readAvailable, auditBlocked,
-                        licenseLevel, licenseConfirmed, simulationProfile) {
+                        diagnosticAdmissionRevision, licenseLevel, licenseConfirmed, simulationProfile) {
                         if (!autoAuditRequested && mileageReport == null && readAvailable && !auditBlocked) {
                             autoAuditRequested = viewModel.runMileageAudit()
                         }
@@ -1192,7 +1198,7 @@ fun CamaroDiagApp(
                     }
                 }
                 DiagTab.CONTROL -> key(accountUid) {
-                    val controlBusy = isBusy || isObdScanning || functionalTests.running ||
+                    val controlBusy = diagnosticAdmissionBlocked || isBusy || isObdScanning || functionalTests.running ||
                         mileageExploreBusy || mileageAuditBusy || liveCanMonitorState.isCapturing ||
                         liveCanMonitorState.isSendingRequest || liveCanMonitorState.isDoIpActive
                     VehicleControlsScreen(
@@ -2403,7 +2409,8 @@ fun CanSnifferScreen(
     onConfirmRawFrame: (String, Long, EcuWriteConsentFlow.Approval) -> Unit,
     onClearHistory: () -> Unit,
     onExport: () -> Unit,
-    onExportRecent: (() -> Unit)? = null
+    onExportRecent: (() -> Unit)? = null,
+    externalBusy: Boolean = false
 ) {
     var requestInput by remember { mutableStateOf("") }
     var showCaptureDetails by remember { mutableStateOf(false) }
@@ -2479,11 +2486,11 @@ fun CanSnifferScreen(
         profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
     } == true
     LaunchedEffect(selectableCanProfiles, state.bitrate, state.monitorCan29Bit,
-        state.isCapturing, state.isSendingRequest, state.isDoIpActive, state.captureArchiveRequired) {
+        state.isCapturing, state.isSendingRequest, state.isDoIpActive, state.captureArchiveRequired,externalBusy) {
         // A refusal can remove the selected passive-only profile. Do not silently
         // change buses and discard the captured archive or its failure evidence.
         // Initial selection is automatic; changing an existing capture is explicit.
-        if (!state.captureArchiveRequired &&
+        if (!externalBusy && !state.captureArchiveRequired &&
             !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
             selectedMonitorProfile !in selectableCanProfiles && selectableCanProfiles.isNotEmpty()) {
             val selected = selectableCanProfiles.minOrNull() ?: return@LaunchedEffect
@@ -2556,7 +2563,7 @@ fun CanSnifferScreen(
                     }
                     Box {
                         OutlinedButton(onClick = { monitorFormatMenuExpanded = true },
-                            enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest && selectableCanProfiles.isNotEmpty(),
+                            enabled = !externalBusy && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest && selectableCanProfiles.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth()) {
                             Text(if (selectedMonitorProfile in selectableCanProfiles)
                                 if (state.bitrate == 33_333) stringResource(R.string.can_console_swcan_profile, if (monitorCan29Bit) 29 else 11)
@@ -2596,7 +2603,7 @@ fun CanSnifferScreen(
                                 // Keep Start/Stop and the adapter status in view during setup.
                                 onStart()
                             },
-                            enabled = isAvailable && selectedMonitorProfile in availableRawCanProfiles && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
+                            enabled = !externalBusy && isAvailable && selectedMonitorProfile in availableRawCanProfiles && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null)
@@ -2625,6 +2632,8 @@ fun CanSnifferScreen(
                     ) {
                         Text(stringResource(R.string.can_console_inspect_connection))
                     }
+                    if(externalBusy && !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive)
+                        Text(stringResource(R.string.can_sniffer_busy),color=TextMuted,fontSize=11.sp)
                     if (!isAvailable) {
                         Text(stringResource(monitorUnavailableReason ?: R.string.can_sniffer_unavailable),
                             color = WarnRed, fontSize = 11.sp)
@@ -2693,7 +2702,7 @@ fun CanSnifferScreen(
                             canTransmit = canTransmitAvailable,
                             readObdAvailable = canReadObdAvailable,
                             inputPresent = requestInput.isNotBlank() && !unsafeRawCanInput,
-                            busy = state.isDoIpActive || state.isCapturing || state.isSendingRequest
+                            busy = externalBusy || state.isDoIpActive || state.isCapturing || state.isSendingRequest
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -2721,7 +2730,7 @@ fun CanSnifferScreen(
                     }
                     OutlinedButton(
                         onClick = onClearHistory,
-                        enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
+                        enabled = !externalBusy && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
                             (state.consoleHistory.isNotEmpty() || state.rawText.isNotBlank()),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -3262,7 +3271,7 @@ fun CanSnifferScreen(
                 profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
             } == true,
             canTransmit = canTransmitAvailable,
-            busy = state.isDoIpActive || state.isCapturing || state.isSendingRequest
+            busy = externalBusy || state.isDoIpActive || state.isCapturing || state.isSendingRequest
         )
         AlertDialog(
             onDismissRequest = {
