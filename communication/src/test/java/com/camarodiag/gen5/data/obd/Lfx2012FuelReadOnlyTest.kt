@@ -131,6 +131,40 @@ class Lfx2012FuelReadOnlyTest {
         assertTrue(csv.toString().contains(",18DAF110,52,REPORTED,"))
     }
 
+    @Test fun fuelTypeIsAnIndependentPhysicalEnumerationNotAnActivationFlag() {
+        val vin = "2G1FA1E3XC0000001"
+        val pid = Lfx2012FuelReadOnly.FUEL_TYPE
+        val base = Lfx2012FuelReadOnly.Survey(
+            Lfx2012FuelReadOnly.Source.ELM, pids.toSet() + pid, responses(),
+            verifiedVin = vin, verifiedResponder = "7E8", fuelTypeRequested = true)
+        for ((raw, mnemonic) in listOf(0 to "NONE", 1 to "GAS", 3 to "ETH",
+            9 to "BI_GAS", 11 to "BI_ETH", 23 to "BI_DSL", 255 to null)) {
+            val snapshot = Lfx2012FuelReadOnly.inspectVerified(base.copy(
+                fuelTypeResponse = "7E8034151%02X".format(raw), verifiedFuelTypeByte = raw),vin,1L)
+            assertEquals(Lfx2012FuelReadOnly.Availability.REPORTED,snapshot.fuelType?.availability)
+            assertEquals(raw,snapshot.fuelType?.raw)
+            assertEquals(mnemonic,snapshot.fuelType?.mnemonic)
+            assertNull(snapshot.ethanolPercent)
+            assertFalse(snapshot.flexFuelCalibratedOrSensorVerified)
+            val sample = Lfx2012FuelSessionHistory.Sample(
+                Lfx2012FuelSessionHistory.SessionIdentity(vin, "session", snapshot.source, "7E8"),snapshot)
+            val csv = java.io.StringWriter()
+            Lfx2012FuelHistoryCsv.export(listOf(sample),csv)
+            assertTrue(csv.toString().contains(",51,REPORTED,,$raw\n"))
+        }
+        assertEquals(Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE,
+            Lfx2012FuelReadOnly.inspectVerified(base,vin,1L).fuelType?.availability)
+        val unsupported = base.copy(supportedPids = pids.toSet())
+        assertEquals(Lfx2012FuelReadOnly.Availability.UNSUPPORTED,
+            Lfx2012FuelReadOnly.inspectVerified(unsupported,vin,1L).fuelType?.availability)
+        assertEquals(Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE,
+            Lfx2012FuelReadOnly.inspectVerified(unsupported.copy(firstUnresolvedPid = 0x41),vin,1L)
+                .fuelType?.availability)
+        assertThrows(IllegalArgumentException::class.java) {
+            base.copy(verifiedFuelTypeByte = 3)
+        }
+    }
+
     @Test fun explicitZeroEthanolIsDifferentFromUnsupportedEthanol() {
         val p = setOf(0x52)
         val survey = Lfx2012FuelReadOnly.Survey(
