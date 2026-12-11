@@ -67,7 +67,7 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
         finally { busy = false }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) operation { store.import(uri) }
+        if (uri != null) operation { store.importDocument(uri) }
     }
     return PrivateKnowledgeUi(corpus,busy,error,
         { if (!busy) picker.launch(arrayOf("application/json","text/plain","application/octet-stream")) },
@@ -161,7 +161,7 @@ private fun KnowledgeSearchDialog(corpus: KnowledgeCorpus, vehicle: VehicleProfi
             OutlinedTextField(market,{market=it.take(80);reset()},label={Text(stringResource(R.string.knowledge_market))},singleLine=true)
             OutlinedTextField(module,{module=it.take(50);reset()},label={Text(stringResource(R.string.knowledge_module))},singleLine=true)
             OutlinedTextField(query,{query=it.take(256);reset()},label={Text(stringResource(R.string.knowledge_query))})
-            Button(enabled=!busy && query.isNotBlank() && year.toIntOrNull() in 1886..2100,onClick={
+            Button(enabled=!busy && query.isNotBlank() && (year.toIntOrNull()?.let { it in 1886..2100 } == true),onClick={
                 val criteria=KnowledgeContext(make,model,year.toIntOrNull(),engine,market,module)
                 val requested=query
                 busy=true
