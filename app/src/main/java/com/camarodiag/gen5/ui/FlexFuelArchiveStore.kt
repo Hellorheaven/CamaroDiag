@@ -80,18 +80,23 @@ internal class FlexFuelArchiveStore(private val root: File) {
     }
 
     private fun readBounded(input: InputStream, guard: () -> Unit): ByteArray {
-        val output = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            guard()
-            val n = input.read(buffer)
-            if (n < 0) break
-            check(n > 0) { "Invalid binary stream" }
-            require(output.size() <= MAX_FILE_BYTES - n) { "File exceeds 32 MiB" }
-            output.write(buffer, 0, n)
+        val output = object:java.io.ByteArrayOutputStream() {
+            fun erase() { buf.fill(0); reset() }
         }
-        guard()
-        return output.toByteArray().also { require(it.isNotEmpty()) { "Empty binary" } }
+        val buffer = ByteArray(8192)
+        try {
+            while (true) {
+                guard()
+                val n = input.read(buffer)
+                if (n < 0) break
+                check(n > 0) { "Invalid binary stream" }
+                require(output.size() <= MAX_FILE_BYTES - n) { "File exceeds 32 MiB" }
+                output.write(buffer, 0, n)
+            }
+            guard()
+            require(output.size()>0) { "Empty binary" }
+            return output.toByteArray()
+        } finally { buffer.fill(0); output.erase() }
     }
 
     private fun readVerified(scope: Scope, entry: Entry, guard: () -> Unit): ByteArray {
@@ -165,7 +170,13 @@ internal class FlexFuelArchiveStore(private val root: File) {
         var published = false
         try {
             staged.outputStream().use { output ->
-                output.write(bytes)
+                var offset=0
+                while(offset<bytes.size) {
+                    guard()
+                    val count=minOf(8192,bytes.size-offset)
+                    output.write(bytes,offset,count)
+                    offset+=count
+                }
                 output.fd.sync()
             }
             guard()
