@@ -1784,4 +1784,26 @@
     <string name="owner_simulator_slcan_note">Synthetic SLCAN ASCII subset over the selected connection. No serial or USB device and no physical CAN. Control replies use CR; frame acknowledgements use z/Z or BEL, not an ELM prompt.</string>
     <string name="owner_simulator_slcan_bus">Select AUTO or a classic CAN profile. Only 250/500 kbit/s and 11/29-bit IDs are modeled.</string>
     <string name="owner_simulator_vci_note">CDVCI/1 is a CamaroDiag synthetic CAN-frame protocol. A compatible client is required; no OEM VCI compatibility is claimed.</string>
+    <string name="knowledge_title">AI — documentary references</string>
+    <string name="knowledge_private_notice">Private local import: documentary references, not verified vehicle evidence or a command authorization. No automatic ECU action.</string>
+    <string name="knowledge_no_corpus">No private knowledge file imported.</string>
+    <string name="knowledge_loaded">%1$d references · revision %2$d</string>
+    <string name="knowledge_import">Import JSON</string>
+    <string name="knowledge_search">Search knowledge</string>
+    <string name="knowledge_remove">Remove local import</string>
+    <string name="knowledge_replace">Replace local import</string>
+    <string name="knowledge_replace_confirm">The new file must pass validation. It replaces the existing private corpus, not the original file on your device.</string>
+    <string name="knowledge_remove_confirm">Delete the encrypted local copy and its key? Your original document is not deleted.</string>
+    <string name="knowledge_import_error">Knowledge file unavailable or invalid. No automatic upload or repair attempted.</string>
+    <string name="knowledge_manual_context">Enter the exact variant and market documented by the source. These fields do not change the connected vehicle. Incomplete matches are labelled.</string>
+    <string name="knowledge_make">Make</string>
+    <string name="knowledge_model">Model</string>
+    <string name="knowledge_year">Model year</string>
+    <string name="knowledge_engine">Engine / RPO</string>
+    <string name="knowledge_market">Market</string>
+    <string name="knowledge_module">Module (optional)</string>
+    <string name="knowledge_query">DTC or search keywords</string>
+    <string name="knowledge_no_match">No matching documentary reference. This does not establish that the fault or feature is absent.</string>
+    <string name="knowledge_scope_unknown">Applicability not established — do not apply without verification.</string>
+    <string name="knowledge_limitations">Limitations: %1$s</string>
 </resources>
