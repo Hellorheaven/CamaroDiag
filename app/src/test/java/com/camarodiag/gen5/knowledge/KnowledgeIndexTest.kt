@@ -29,6 +29,19 @@ class KnowledgeIndexTest {
         assertEquals(listOf("unknown"),KnowledgeIndex.search(corpus,"P0300",profile,true).map{it.entry.id})
         assertEquals(KnowledgeApplicability.UNKNOWN,KnowledgeIndex.applicability(entry("regional",market="US/Canada"),profile.copy(market="North America")))
     }
+    @Test fun diagnosticInventoryRetainsIndependentAndCombinedCodeEvidence() {
+        val first=entry("first").copy(topic="dtc:P0300")
+        val second=entry("second",code="P0301").copy(topic="dtc:P0301")
+        val combination=entry("combo").copy(topic="dtc:P0300",requiredDtcs=setOf("P0300","P0302"),minimumMatchingDtcs=2)
+        val corpus=KnowledgeCorpus(1,listOf(first,second,combination))
+        val hits=KnowledgeIndex.diagnose(corpus,setOf("P0300","P0301"),profile).associateBy { it.entry.id }
+        assertEquals(setOf("first","second","combo"),hits.keys)
+        assertEquals(setOf("P0301"),hits.getValue("second").matchedDtcs)
+        assertEquals(KnowledgeApplicability.UNKNOWN,hits.getValue("combo").applicability)
+        assertFalse(hits.getValue("combo").conditionMet)
+        assertEquals(KnowledgeApplicability.MATCH,KnowledgeIndex.diagnose(corpus,setOf("P0300","P0302"),profile).single { it.entry.id=="combo" }.applicability)
+        assertThrows(IllegalArgumentException::class.java) { KnowledgeIndex.diagnose(corpus,setOf("INVALID"),profile) }
+    }
     @Test fun onlyExplicitCodesCanMatchAndRelatedOnlyRemainsUnconfirmed() {
         val primary=entry("primary").copy(topic="dtc:P0300",keywords=listOf("P0300","P0301"),
             summary=KnowledgeText("Mention P0302","Mention P0302"))
