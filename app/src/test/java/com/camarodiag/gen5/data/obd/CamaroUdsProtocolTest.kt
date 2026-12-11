@@ -125,6 +125,22 @@ class CamaroUdsProtocolTest {
     }
 
     @Test
+    fun lfxFuelSurveyRejectsMixedProvenanceEvenWhenValuesAgree() {
+        for (pid in listOf(0x52, 0x06, 0x07, 0x08, 0x09)) {
+            val hex = "%02X".format(pid)
+            val primary11 = "7E8 03 41 $hex 80"
+            val primary29 = "18DAF110 03 41 $hex 80"
+            val anonymous = "41${hex}80"
+            assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes("$primary11\n$primary29", pid))
+            assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes("$primary11\n$anonymous", pid))
+            assertArrayEquals(intArrayOf(128),
+                CamaroUdsProtocol.parseLfxFuelPidBytes("$primary29\n$primary29", pid))
+            assertArrayEquals(intArrayOf(128),
+                CamaroUdsProtocol.parseLfxFuelPidBytes(anonymous, pid))
+        }
+    }
+
+    @Test
     fun parsesOdometerPidsWithTenthKilometreResolution() {
         val pidA6 = requireNotNull(CamaroUdsProtocol.parseOdometerPidA6("41 A6 00 12 D6 87"))
         val pidD3 = requireNotNull(CamaroUdsProtocol.parseOdometerPidD3("41 D3 00 12 D6 87"))
