@@ -45,6 +45,8 @@
     <string name="guide_safety_body">Un test global en lecture seule n’autorise aucune écriture. Vérifiez d’abord le véhicule, l’interface, l’opération et la sauvegarde. Un résultat NON TESTÉ ou non pris en charge ne doit jamais être affiché comme RÉUSSI.</string>
     <string name="can_console_transmit_heading">Envoyer une trame CAN ou une requête OBD</string>
     <string name="can_console_transmit_tip">Saisissez un identifiant CAN et des octets hexadécimaux, ou une requête OBD prise en charge. L’émission nécessite une interface compatible ; il peut être nécessaire d’arrêter d’abord l’écoute.</string>
+    <string name="can_capture_preparing">Préparation de l’écoute CAN…</string>
+    <string name="can_capture_restoring">Arrêt et restauration de la session OBD…</string>
     <string name="can_capture_active">Écoute CAN en cours</string>
     <string name="can_capture_inactive">Écoute CAN arrêtée</string>
     <string name="tab_updates">Mises à jour</string>
