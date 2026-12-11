@@ -6042,6 +6042,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fun guard(){if(!current())throw CancellationException("Diagnostic context changed")}
             val started=System.currentTimeMillis()
             var contextRows=emptyList<MileageAuditEngine.ContextObservation>()
+            var connectionFailure: Exception? = null
             fun retain(report:MileageAuditEngine.Exploration,running:Boolean=true){
                 if(current()){
                     val scoped=report.copy(plan=plan,context=contextRows,startedAtMs=started)
@@ -6165,10 +6166,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     retain(prefix?.copy(completed=false,stopReason=prefix.stopReason?:"TRANSPORT_ERROR")
                         ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,"TRANSPORT_ERROR"),running=false)
                     _mileageExploreMessage.value=error.javaClass.simpleName
-                    // An addressed ELM/STN session that could not restore OBD
-                    // is a real connection loss, not an unsupported DID.
+                    // Save already captured wire evidence before connection-loss
+                    // cleanup invalidates the session and clears live reports.
                     if (ObdTransportFailurePolicy.isConnectionLoss(error))
-                        reportConnectionLoss(error)
+                        connectionFailure = error
                 }
             }finally{
                 try {
@@ -6206,6 +6207,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } finally {
                     if(current())_mileageExploreBusy.value=false
                     endBusyOperation()
+                    connectionFailure?.let { failure ->
+                        if (current()) {
+                            val message = _mileageExploreMessage.value
+                            reportConnectionLoss(failure)
+                            // Retain the diagnostic explanation, not a stale live
+                            // measurement. Saved captures are recoverable as history.
+                            if (authenticatedAccountUid == owner && _vehicle.value == selected)
+                                _mileageExploreMessage.value = message
+                        }
+                    }
                 }
             }
         }
