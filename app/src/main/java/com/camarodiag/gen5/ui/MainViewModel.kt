@@ -6156,6 +6156,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     retain(prefix?.copy(completed=false,stopReason=prefix.stopReason?:"TRANSPORT_ERROR")
                         ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,"TRANSPORT_ERROR"),running=false)
                     _mileageExploreMessage.value=error.javaClass.simpleName
+                    // An addressed ELM/STN session that could not restore OBD
+                    // is a real connection loss, not an unsupported DID.
+                    if (ObdTransportFailurePolicy.isConnectionLoss(error))
+                        reportConnectionLoss(error)
                 }
             }finally{
                 try {
