@@ -16,9 +16,28 @@ class ActionMenuGuideTest {
         assertEquals(tabs.size, tabs.toSet().size)
         assertEquals(
             listOf(DiagTab.OBD_SCAN, DiagTab.MODULES, DiagTab.MILEAGE,
-                DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL,
+                DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.FLEXFUEL, DiagTab.CONTROL,
                 DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.OBD_SIMULATOR,
                 DiagTab.GUIDE, DiagTab.UPDATES, DiagTab.LICENSE, DiagTab.ABOUT), tabs)
+    }
+
+    @Test fun flexFuelHasDedicatedPremiumScreenWithExplicitUnqualifiedStatus() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val premium = ui.substringAfter("val premiumTabs = remember").substringBefore("val lang by")
+        assertTrue(premium.contains("DiagTab.FLEXFUEL"))
+        val screen = ui.substringAfter("DiagTab.FLEXFUEL -> key(").substringBefore("DiagTab.CALIBRATION -> CalibrationWorkspaceScreen(")
+        assertTrue(screen.contains("R.string.flexfuel_status_indeterminate"))
+        assertTrue(screen.contains("R.string.flexfuel_vehicle_not_qualified"))
+        assertTrue(screen.contains("Lfx2012FlexFuelCard"))
+        assertTrue(screen.contains("viewModel.readLfx2012FuelSnapshot()"))
+        assertTrue(screen.contains("busy = fuelBusy"))
+        for (locale in listOf("values", "values-fr")) {
+            val strings = File("src/main/res/$locale/strings.xml").readText()
+            for (name in listOf("tab_flexfuel", "flexfuel_status_indeterminate",
+                "flexfuel_status_unqualified", "flexfuel_vehicle_not_qualified")) {
+                assertTrue(strings.contains("name=\"$name\""))
+            }
+        }
     }
 
     @Test fun nonOwnerAndDisabledRolloutKeepValidInformationSection() {
