@@ -7284,6 +7284,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             canMonitorJob?.isCompleted != false && canRequestJob?.isCompleted != false &&
             detachedCanMonitorJob?.isCompleted != false && detachedCanRequestJob?.isCompleted != false &&
             !_liveCanMonitorState.value.isCapturing && !_liveCanMonitorState.value.isSendingRequest &&
+            !_liveCanMonitorState.value.isDoIpActive &&
             !obdManager.isSimulationActive && !obdManager.isDemoMode
 
     fun canRunFunctionalEvapTest(): Boolean = obdManager.isElmEvapCandidate
@@ -8704,7 +8705,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 if (current()) {
                     reportConnectionLoss(error)
-                    _obdScanMessage.value = localizedContext.getString(R.string.msg_full_scan_failed)
+                    // A transport failure may replace the diagnostic context itself.
+                    // Do not publish a stale scan error in the replacement session.
+                    if (current()) _obdScanMessage.value = localizedContext.getString(R.string.msg_full_scan_failed)
                 }
             } finally {
                 // An old scan finishing after account switch must not reset
