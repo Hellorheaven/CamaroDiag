@@ -58,7 +58,10 @@ async function submitProposal(input,actor,store,now){
 async function finalizeEvaluation(record,assessment,store){
   if(record?.status!=="pending_validation"||!Number.isSafeInteger(record.revision)||record.revision<1||
       typeof record.id!=="string"||!UUID.test(record.id)||!record.payload)fail("invalid_record");
-  const decision=decideContribution(validateProposal(record.payload),assessment);
+  const payload=validateProposal(record.payload);
+  const digest=createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+  if(record.digest!==digest)fail("payload_changed");
+  const decision=decideContribution(payload,assessment);
   return store.transitionEvaluation({id:record.id,expectedRevision:record.revision,
     expectedDigest:record.digest,decision,queuePublication:decision.decision===LEVEL.ACCEPT});
 }
