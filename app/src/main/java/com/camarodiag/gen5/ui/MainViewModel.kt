@@ -3168,7 +3168,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state = _liveCanMonitorState.value
         if (state.isDoIpActive || state.isCapturing || state.isSendingRequest ||
             (state.bitrate == bitrate && state.monitorCan29Bit == can29Bit) ||
-            canMonitorJob?.isActive == true || canRequestJob?.isActive == true ||
+            canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
             detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
         // An archive or RAW preview from the previous CAN bus must not be
         // offered as evidence for the newly selected 11/29-bit network.
@@ -3570,6 +3570,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Standard OBD read availability is distinct from raw CAN monitor/transmit support. */
     fun canConsoleReadObd(): Boolean = obdManager.isStandardObdReadAvailable()
 
+    /** Cancellation is not completion: session restoration may still own the bus. */
+    private fun diagnosticCampaignPending(): Boolean =
+        fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
+            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
+            nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false
+
+    private fun functionalCampaignBlocked(): Boolean = diagnosticCampaignPending() ||
+        canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
+        detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
+        _liveCanMonitorState.value.let { it.isCapturing || it.isSendingRequest || it.isDoIpActive }
+
+    private fun reportConsoleBusy() {
+        val message = localizedContext.getString(R.string.can_sniffer_busy)
+        appendCanConsoleSystemEvent(message, succeeded = false)
+        _liveCanMonitorState.update { it.copy(message = message) }
+    }
+
     /**
      * Public console input accepts read-only OBD directly. A raw CAN frame is
      * never transmitted here: it must pass through the session-bound explicit
@@ -3612,8 +3629,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 monitorAvailable = frame != null && state.bitrate in setOf(250_000, 500_000) &&
                     DiagnosticRouteSelector.rawCanProfile(frame.isExtended, state.bitrate) in availableRawCanProfiles(),
                 canTransmit = _adapter.value.supportsCanTransmit,
-                busy = state.isDoIpActive || state.isCapturing || state.isSendingRequest
-            )) return
+                busy = functionalCampaignBlocked()
+            )) {
+            if (functionalCampaignBlocked()) reportConsoleBusy()
+            return
+        }
         sendRawCanConsoleFrame(input, requireNotNull(frame), expectedContextGeneration, approval)
     }
 
@@ -3630,17 +3650,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val currentState = _liveCanMonitorState.value
-        if (currentState.isSendingRequest || canRequestJob?.isCompleted == false ||
-            detachedCanRequestJob?.isCompleted == false
+        if (diagnosticCampaignPending() || currentState.isDoIpActive || currentState.isSendingRequest ||
+            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false
         ) {
-            appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
+            reportConsoleBusy()
             return
         }
         // Raw CAN transmission requires a verified header-capable adapter, not
         // merely an open OBD command channel (which may support OBD only).
         if (!obdManager.isObdCommandChannelAvailable || !_adapter.value.supportsCanHeaders ||
-            currentState.isCapturing || canMonitorJob?.isActive == true ||
-            detachedCanMonitorJob?.isActive == true
+            currentState.isCapturing || canMonitorJob?.isCompleted == false ||
+            detachedCanMonitorJob?.isCompleted == false
         ) {
             val message = localizedContext.getString(R.string.can_sniffer_unavailable)
             appendCanConsoleSystemEvent(message, succeeded = false)
@@ -3857,7 +3877,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Sends only a whitelisted, read-only SAE J1979 request; arbitrary CAN/UDS payloads are rejected. */
     fun sendSafeObdRequest(input: String) {
-        if (_liveCanMonitorState.value.isDoIpActive) return
+        if (!requirePremiumLicense()) return
+        if (_liveCanMonitorState.value.isDoIpActive) {
+            reportConsoleBusy()
+            return
+        }
         val request = SafeObdRequestPolicy.parse(input)
         if (request == null) {
             val message = localizedContext.getString(R.string.can_sniffer_invalid_request)
@@ -3868,10 +3892,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val currentState = _liveCanMonitorState.value
-        if (currentState.isSendingRequest || canRequestJob?.isCompleted == false ||
-            detachedCanRequestJob?.isCompleted == false
+        if (diagnosticCampaignPending() || currentState.isDoIpActive || currentState.isSendingRequest ||
+            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false
         ) {
-            appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
+            reportConsoleBusy()
             return
         }
         if (!obdManager.isStandardObdReadAvailable() ||
@@ -6914,6 +6938,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun runFunctionalTests(protocol: FunctionalProtocol? = null, doIpTarget: DoIpFunctionalTarget? = null) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         if (protocol != null && !protocol.implemented) return
         if (protocol == FunctionalProtocol.DOIP && doIpTarget?.valid != true) return
         if (functionalTestJob?.isCompleted == false || enhancedUdsJob?.isCompleted == false ||
@@ -7317,6 +7345,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFunctionalNetwork(requested: com.camarodiag.gen5.data.obd.J1979NetworkPlan,
         confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         val plan=requested.copy(selectedResponseIds=requested.selectedResponseIds.toList())
         if(!plan.valid||plan.vin!=confirmedVehicle.vin||
             confirmedConnection!=connectionAttemptGeneration||confirmedVehicle!=_vehicle.value||
@@ -7380,6 +7412,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * The existing Android driver owns the exclusive transport and receipt. */
     fun runFunctionalPhysicalScan(target:com.camarodiag.gen5.data.obd.J1979LiveTarget,
         budgetMs:Long,confirmedConnection:Long,confirmedVehicle:VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         val previous=_functionalTestState.value
         if(!target.valid||target.legacy||budgetMs !in 1..600000||
             target.vin!=confirmedVehicle.vin||confirmedVehicle!=_vehicle.value||
@@ -7456,6 +7492,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFunctionalFreeze(requested: com.camarodiag.gen5.data.obd.J1979FreezePlan,
         confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         if (!requested.valid) return
         val plan = requested.pinned()
         if (plan.target.vin != confirmedVehicle.vin || confirmedConnection != connectionAttemptGeneration ||
@@ -7513,6 +7553,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFunctionalLive(requested: com.camarodiag.gen5.data.obd.J1979LivePlan,
         confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         val plan=requested.copy(pids=requested.pids.toList())
         if(!plan.valid||plan.target.vin!=confirmedVehicle.vin||
             confirmedConnection!=connectionAttemptGeneration||confirmedVehicle!=_vehicle.value||
@@ -7572,6 +7616,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFunctionalLegacyRead(target: com.camarodiag.gen5.data.obd.LegacyReadTarget,
         confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         if(!target.valid || confirmedConnection!=connectionAttemptGeneration ||
             confirmedVehicle!=_vehicle.value || target.expectedVin!=confirmedVehicle.vin ||
             functionalTestJob?.isCompleted==false || enhancedUdsJob?.isCompleted==false ||
@@ -7622,6 +7670,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFunctionalLegacyMutation(target: com.camarodiag.gen5.data.obd.LegacyMutationTarget,
         approval: EcuWriteConsentFlow.Approval, confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         if (!target.valid || !approval.warningAcknowledged || !approval.confirmedYes ||
             confirmedConnection != connectionAttemptGeneration || confirmedVehicle != _vehicle.value ||
             !confirmedVehicle.vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) ||
