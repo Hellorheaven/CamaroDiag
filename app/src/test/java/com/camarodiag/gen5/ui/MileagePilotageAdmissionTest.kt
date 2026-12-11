@@ -14,7 +14,7 @@ class MileagePilotageAdmissionTest {
         val screen = source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
         assertTrue(screen.contains("if (!standardReadAvailable) Text"))
         assertTrue(screen.contains("if (!validRouteVin) Text"))
-        assertTrue(screen.contains("remember(selectedVin, supportedVehicle)"))
+        assertTrue(screen.contains("remember(selectedVin, supportedVehicle, connectionGeneration)"))
         val admission = screen.substringAfter("val canReadRoute=").substringBefore("OutlinedButton")
         assertTrue(admission.contains("!externalBusy"))
         assertTrue(admission.contains("validRouteVin"))
