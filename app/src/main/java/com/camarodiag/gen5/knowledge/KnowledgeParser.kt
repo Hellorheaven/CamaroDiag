@@ -135,6 +135,21 @@ internal object KnowledgeParser {
             if (engineCodes.isNotEmpty()) values["engine"]=engineCodes.joinToString(" / ")
             for (k in listOf("propulsion","fuel_system","injection_type","aspiration","transmission_type","conversion_status")) copyText(power,k)
             val fuels=power.strings("fuels"); if (fuels.isNotEmpty()) values["fuels"]=fuels.joinToString(" / ")
+            // No connected-profile evidence for these qualifiers. Preserve them
+            // even when a boolean is false or the numeric limit is zero.
+            for (k in listOf("flex_fuel","displacement_cm3","cylinders","ethanol_max_percent")) {
+                if (power.has(k) && !power.isNull(k)) {
+                    val raw=power.get(k)
+                    require(if (k == "flex_fuel") raw is Boolean else raw is Number)
+                    values[k]=raw.toString()
+                    values["unverified_scope"]="true"
+                }
+            }
+            val transmissionCodes=power.strings("transmission_codes")
+            if (transmissionCodes.isNotEmpty()) {
+                values["transmission_codes"]=transmissionCodes.joinToString(" / ")
+                values["unverified_scope"]="true"
+            }
             for(k in listOf("equipment","option_codes","restrictions")) {
                 val parts=row.strings(k); if(parts.isNotEmpty()) values[k]=parts.joinToString(" · ")
             }
