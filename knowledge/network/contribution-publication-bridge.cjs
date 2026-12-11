@@ -36,7 +36,7 @@ async function reviewAndStage({record,store,evaluator,catalog}){
  let assessment,change=null;
  if(allowed){
   try{const review=await evaluator.evaluate({payload:structuredClone(payload),payloadDigest:record.digest});
-   if(review?.payloadDigest===record.digest){assessment=review.assessment;if(decideContribution(payload,assessment,true).decision===LEVEL.ACCEPT){try{change=minimalChange(payload,review,catalog);}catch{assessment={...assessment,uncertain:true};}}}
+   if(review?.payloadDigest===record.digest){assessment=review.assessment;if(decideContribution(payload,assessment,true).decision===LEVEL.ACCEPT){try{change=minimalChange(payload,review,catalog);}catch{assessment={...assessment,uncertain:true,publicationMappingUnverified:true};}}}
   }catch{assessment=undefined;}
  }
  return finalizeEvaluation(record,assessment,{readParticipation:subject=>store.readParticipation(subject),transitionEvaluation:transition=>{
