@@ -902,7 +902,17 @@ fun CamaroDiagApp(
                     }
                 )
                 DiagTab.DTCS -> DtcScreen(dtcs, vehicle, calibrationWorkspace.vinComparison, connectionGeneration, dtcScanNotice, { viewModel.scanDtcs() }, { approval, epoch, confirmedVehicle -> viewModel.clearDtcs(approval, epoch, confirmedVehicle) })
-                DiagTab.MILEAGE -> MileageScreen(mileageReport,
+                DiagTab.MILEAGE -> {
+                    // Entering the odometer screen performs one read-only audit
+                    // when the current physical session has no result. It never
+                    // launches an exploratory GM DID scan automatically.
+                    LaunchedEffect(accountUid, connectionGeneration, vehicle) {
+                        if (mileageReport == null && !isBusy && !mileageAuditBusy &&
+                            !isObdScanning && !functionalTests.running && !mileageExploreBusy &&
+                            !liveCanMonitorState.isCapturing && !liveCanMonitorState.isSendingRequest &&
+                            viewModel.canConsoleReadObd()) viewModel.runMileageAudit()
+                    }
+                    MileageScreen(mileageReport,
                     { viewModel.runMileageAudit() }, { withExportFolder { viewModel.saveCurrentSession() } },
                     mileageExploration,mileageExploreBusy,mileageExploreMessage,mileageCandidates,
                     viewModel::exploreMileageDids,viewModel::stopMileageExploration,
@@ -914,6 +924,7 @@ fun CamaroDiagApp(
                     viewModel.mileageRouteInventory(),
                     vehicle.modelYear==2012,viewModel::probeMileageRoute,
                     { withExportFolder { viewModel.exportMileageRouteInventory() } })
+                }
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
                         AboutUpdateCard(ownerTestsAllowed)
