@@ -2387,9 +2387,17 @@ fun CanSnifferScreen(
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle(stringResource(R.string.can_sniffer_title))
                     Text(
-                        stringResource(if (state.isCapturing) R.string.can_capture_active
-                            else R.string.can_capture_inactive),
-                        color = if (state.isCapturing) OkGreen else TextPrimary,
+                        stringResource(when {
+                            !state.isCapturing -> R.string.can_capture_inactive
+                            state.capturePhase == CanCapturePhase.PREPARING -> R.string.can_capture_preparing
+                            state.capturePhase == CanCapturePhase.RESTORING -> R.string.can_capture_restoring
+                            else -> R.string.can_capture_active
+                        }),
+                        color = when {
+                            !state.isCapturing -> TextPrimary
+                            state.capturePhase == CanCapturePhase.MONITORING -> OkGreen
+                            else -> CamaroAmber
+                        },
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -2455,7 +2463,7 @@ fun CanSnifferScreen(
                         }
                         OutlinedButton(
                             onClick = onStop,
-                            enabled = state.isCapturing || state.isDoIpActive,
+                            enabled = state.isDoIpActive || (state.isCapturing && state.capturePhase != CanCapturePhase.RESTORING),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.Stop, contentDescription = null)
