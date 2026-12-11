@@ -1680,9 +1680,10 @@ class BluetoothObdManager(context: Context) {
             }
             suspend fun boundCommand(command: String, timeoutMs: Long,
                 beforeTransmit: () -> Unit = {}, onPrompt: () -> Unit = {},
+                stopReading: () -> Boolean = { false },
                 onChunk: ((String) -> Unit)? = null): String =
                 sendAtCommandInternal(command, timeoutMs, expectedEpoch = requestedEpoch, onChunk = onChunk,
-                    beforeTransmit = beforeTransmit, onPrompt = onPrompt)
+                    beforeTransmit = beforeTransmit, onPrompt = onPrompt, stopReading = stopReading)
             val isStnAdapter = capabilities.tier == AdapterTier.PRO_STN
             val originalProfile = standardElmProfile
             // STMA emits ISO-15765 OBD messages on STN devices; STM is required for raw CAN frames.
@@ -1727,12 +1728,14 @@ class BluetoothObdManager(context: Context) {
                 onDiagnostic("> $monitorCommand", true)
                 val monitorResponse = boundCommand(monitorCommand, durationMs,
                     beforeTransmit = { monitorMayBeStreaming = true },
-                    onPrompt = { monitorMayBeStreaming = false }) { chunk ->
+                    onPrompt = { monitorMayBeStreaming = false },
+                    stopReading = monitorErrors::hasFailure) { chunk ->
                     captured.append(chunk)
                     monitorErrors.append(chunk)
                     onChunk(chunk)
                 }
-                if (ElmObdSessionProfile.monitorCommandExplicitlyRejected(monitorResponse, monitorCommand)) {
+                if (monitorErrors.explicitlyRefused ||
+                    ElmObdSessionProfile.monitorCommandExplicitlyRejected(monitorResponse, monitorCommand)) {
                     synchronized(adapterLifecycleLock) {
                         if (transportSessionEpoch.isCurrent(requestedEpoch)) passiveMonitorRefused = true
                     }
@@ -2010,7 +2013,8 @@ class BluetoothObdManager(context: Context) {
         onChunk: ((String) -> Unit)? = null,
         beforeTransmit: () -> Unit = {},
         preserveLines: Boolean = false,
-        onPrompt: () -> Unit = {}
+        onPrompt: () -> Unit = {},
+        stopReading: () -> Boolean = { false }
     ): String = withContext(Dispatchers.IO) {
         commandMutex.withLock {
             // The operation may have waited on the command mutex across a reconnect.
@@ -2038,7 +2042,7 @@ class BluetoothObdManager(context: Context) {
                 usbTransport.write(payload)
                 val buffer = StringBuilder(); val bytes = ByteArray(256); val budget = ElmCommandReadBudget(timeoutMs)
                 var promptReceived = false
-                while (budget.remainingMs() > 0) {
+                while (budget.remainingMs() > 0 && !stopReading()) {
                     ensureSameSession()
                     val n = usbTransport.read(bytes, budget.pollTimeoutMs(100) ?: break)
                     ensureSameSession()
@@ -2066,7 +2070,7 @@ class BluetoothObdManager(context: Context) {
                 bleTransport.write(payload)
                 val buffer = StringBuilder(); val bytes = ByteArray(512); val budget = ElmCommandReadBudget(timeoutMs)
                 var promptReceived = false
-                while (budget.remainingMs() > 0) {
+                while (budget.remainingMs() > 0 && !stopReading()) {
                     ensureSameSession()
                     val n = bleTransport.read(bytes, budget.pollTimeoutMs(100) ?: break)
                     ensureSameSession()
@@ -2092,7 +2096,7 @@ class BluetoothObdManager(context: Context) {
                 wifiTransport.write(payload)
                 val buffer = StringBuilder(); val bytes = ByteArray(256); val budget = ElmCommandReadBudget(timeoutMs)
                 var promptReceived = false
-                while (budget.remainingMs() > 0) {
+                while (budget.remainingMs() > 0 && !stopReading()) {
                     ensureSameSession()
                     try {
                         val n = wifiTransport.read(bytes, budget.pollTimeoutMs(100) ?: break)
@@ -2154,7 +2158,7 @@ class BluetoothObdManager(context: Context) {
                 val callbackBuffer = StringBuilder()
                 val budget = ElmCommandReadBudget(timeoutMs)
                 var promptReceived = false
-                while (budget.remainingMs() > 0) {
+                while (budget.remainingMs() > 0 && !stopReading()) {
                     ensureSameSession()
                     if (inp.available() > 0) {
                         val received = inp.read()
@@ -2168,7 +2172,8 @@ class BluetoothObdManager(context: Context) {
                         }
                         if (!interruptingMonitor && (buffer.length < 1024 || onChunk == null)) buffer.append(char)
                         callbackBuffer.append(char)
-                        if (char == '\r' || char == '\n' || callbackBuffer.length >= 128) {
+                        if (char == '\r' || char == '\n' || callbackBuffer.length >= 128 ||
+                            (char == '?' && ElmResponseCompletion.isUnterminatedMonitorCommand(command, onChunk != null))) {
                             onChunk?.invoke(callbackBuffer.toString())
                             callbackBuffer.clear()
                         }
