@@ -188,6 +188,7 @@
     <string name="dtc_clear_action">Effacer les défauts</string>
     <string name="common_cancel">Annuler</string>
     <string name="mileage_consistency">Contrôle de cohérence kilométrique</string>
+    <string name="mileage_audit_no_result">Aucun résultat d’audit kilométrique pour le moment. Sélectionnez Relire pour interroger les sources disponibles. Aucun kilométrage estimé ne remplace un calculateur ou PID non pris en charge.</string>
     <string name="mileage_reread">Relire</string>
     <string name="common_save">Sauver</string>
     <string name="obd_connected_other_vehicle">Véhicule connecté : VIN %1$s</string>
