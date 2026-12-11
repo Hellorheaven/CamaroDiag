@@ -1249,6 +1249,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun runFlexFuelArchive(
         token: FlexFuelArchiveContext,
+        cancellable: Boolean = false,
         action: suspend (FlexFuelArchiveStore.Scope, () -> Unit) -> FlexFuelArchiveOutcome?
     ) {
         if (!requirePremiumLicense() || !archiveContextCurrent(token)) return
@@ -1256,7 +1257,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         flexFuelArchiveJob?.cancel()
         val previous = _flexFuelArchive.value.takeIf { it.context == token }
         _flexFuelArchive.value = FlexFuelArchiveState(token, busy = true, entries = previous?.entries.orEmpty(),
-            workingSelection = previous?.workingSelection)
+            workingSelection = previous?.workingSelection, canCancel = cancellable)
         lateinit var job: Job
         fun guard() {
             // Cancellation and account/vehicle invalidation are independent.
@@ -1282,7 +1283,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // Keep the reservation until cleanup; never restore a result
                 // to a replacement context. No successful export is claimed.
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token))
-                    _flexFuelArchive.update { it.copy(busy = false, failed = true) }
+                    _flexFuelArchive.update { it.copy(busy = false, failed = !cancellable, cancelled = cancellable, canCancel = false) }
                 throw cancelled
             } catch (_: Exception) {
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token))
@@ -1290,7 +1291,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         failed = true, workingSelection = previous?.workingSelection)
             } finally {
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token))
-                    _flexFuelArchive.update { it.copy(busy = false) }
+                    _flexFuelArchive.update { it.copy(busy = false, canCancel = false) }
             }
         }
         flexFuelArchiveJob = job
@@ -1338,7 +1339,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     internal fun compareFlexFuelArchive(token: FlexFuelArchiveContext,
         reference: FlexFuelArchiveStore.Entry, candidate: FlexFuelArchiveStore.Entry) =
-        runFlexFuelArchive(token) { scope, guard -> FlexFuelArchiveOutcome.Binary(flexFuelArchiveStore.compare(scope, reference, candidate, guard)) }
+        runFlexFuelArchive(token, cancellable = true) { scope, guard -> FlexFuelArchiveOutcome.Binary(flexFuelArchiveStore.compare(scope, reference, candidate, guard)) }
+
+    internal fun cancelFlexFuelArchiveComparison(token: FlexFuelArchiveContext) {
+        val current=_flexFuelArchive.value
+        if(current.context==token && current.busy && current.canCancel && archiveContextCurrent(token)) {
+            _flexFuelArchive.update { it.copy(canCancel=false) }
+            flexFuelArchiveJob?.cancel()
+        }
+    }
 
     internal fun correlateFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry,
         baseAddress: Long, region: com.camarodiag.gen5.data.obd.EcuBackupCoverage.Region,
