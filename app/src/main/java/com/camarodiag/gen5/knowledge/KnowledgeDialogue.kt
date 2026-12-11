@@ -19,6 +19,8 @@ internal object KnowledgeDialogue {
             ?.map { it.uppercase(Locale.ROOT) }?.toSet().orEmpty()
         require(codes.length <= 256 && normalized.size <= 32 && normalized.all { code.matches(it) })
         require(symptoms.length <= 256 && !privateText.containsMatchIn(symptoms))
+        // A DTC written in prose is not proof of an observed diagnostic code.
+        require(!Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE).containsMatchIn(symptoms))
         require(normalized.isNotEmpty() || symptoms.trim().isNotEmpty())
         return Observation(normalized, symptoms.trim())
     }
@@ -30,7 +32,7 @@ internal object KnowledgeDialogue {
         val n=(previous?.number ?: 0)+1
         require(n in 1..MAX_TURNS)
         val clean=parse(observation.codes.joinToString(" "),observation.symptoms)
-        val hits=if(clean.codes.isNotEmpty()) KnowledgeIndex.diagnose(corpus,clean.codes,context)
+        val hits=if(clean.codes.isNotEmpty()) KnowledgeIndex.diagnose(corpus,clean.codes,context,clean.symptoms)
             else KnowledgeIndex.search(corpus,clean.symptoms,context,includeUnknown=true,includeAnalogy=true)
         val checks=if(hits.isEmpty()) listOf(Check.INSUFFICIENT,Check.SCOPE)
             else buildList {
