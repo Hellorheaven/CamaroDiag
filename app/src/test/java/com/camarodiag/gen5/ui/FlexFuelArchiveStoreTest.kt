@@ -69,6 +69,37 @@ class FlexFuelArchiveStoreTest {
         assertNull(store.selected(firstScope))
     }
 
+    @Test fun legacyImportOriginRemainsUnknownWithoutInventingProvenance() {
+        val store = store()
+        val entry = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, byteArrayOf(1,2,3))
+        assertEquals(FlexFuelArchiveStore.Origin.RAW_IMPORT, entry.origin)
+        assertEquals(entry, store().list(firstScope).single())
+        folder.root.walkTopDown().single { it.name == entry.id + ".origin" }.delete()
+        val legacy = store().list(firstScope).single()
+        assertEquals(FlexFuelArchiveStore.Origin.LEGACY_UNKNOWN, legacy.origin)
+        assertEquals(legacy, add(store, firstScope, entry.role, byteArrayOf(1,2,3)))
+    }
+
+    @Test fun cancelledSelectionKeepsPreviousAndDeletingDamagedTargetClearsPointer() {
+        val store = store()
+        val first = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, byteArrayOf(1,2,3))
+        val second = add(store, firstScope, FlexFuelArchiveStore.Role.E85, byteArrayOf(3,2,1))
+        store.select(firstScope, first) {}
+        assertThrows(CancellationException::class.java) {
+            store.select(firstScope, second) {
+                if (folder.root.walkTopDown().any { it.name.startsWith("selection_") })
+                    throw CancellationException("Test context replaced")
+            }
+        }
+        assertEquals(first, store.selected(firstScope))
+        folder.root.walkTopDown().single { it.name == first.id + ".bin" }.writeBytes(byteArrayOf())
+        val damaged = store.list(firstScope).single { it.id == first.id }
+        assertNull(store.selected(firstScope))
+        store.delete(firstScope, damaged) {}
+        add(store, firstScope, first.role, byteArrayOf(1,2,3))
+        assertNull(store.selected(firstScope))
+    }
+
     @Test fun modifiedArchivedBytesCannotBeComparedOrAcceptedAsDuplicate() {
         val store = store()
         val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3))

@@ -1023,6 +1023,9 @@
     <string name="flexfuel_archive_working_select">Select for local work</string>
     <string name="flexfuel_archive_export_copy">Export integrity-checked binary copy</string>
     <string name="flexfuel_archive_exported">Local binary copy exported: %1$s</string>
+    <string name="flexfuel_archive_origin_raw">Import method: raw binary file (ECU origin unverified).</string>
+    <string name="flexfuel_archive_origin_phz">Import method: main image extracted from PHZ (ECU origin unverified).</string>
+    <string name="flexfuel_archive_origin_unknown">Import method unknown (existing archive without metadata).</string>
     <string name="flexfuel_archive_title">Local calibration archive</string>
     <string name="flexfuel_archive_notice">Private device storage. Fuel labels are user declarations only. Imported files are not verified ECU backups, compatible calibrations or evidence of active FlexFuel. No write operation is available.</string>
     <string name="flexfuel_archive_vin_required">A complete VIN matching the 2012 Camaro LFX profile is required for this archive.</string>

@@ -21,6 +21,8 @@ import java.util.Locale
  */
 internal class FlexFuelArchiveStore(private val root: File) {
     enum class Role { REFERENCE, GASOLINE, E85, INTERMEDIATE, OTHER }
+    /** Import method only, never proof of ECU origin or calibration authenticity. */
+    enum class Origin { RAW_IMPORT, PHZ_MAIN_IMPORT, LEGACY_UNKNOWN }
 
     data class Scope(val owner: String, val vehicleKey: String) {
         init {
@@ -29,7 +31,8 @@ internal class FlexFuelArchiveStore(private val root: File) {
         }
     }
 
-    data class Entry(val role: Role, val sha256: String, val size: Long) {
+    data class Entry(val role: Role, val sha256: String, val size: Long,
+        val origin: Origin = Origin.LEGACY_UNKNOWN) {
         init {
             require(sha256.matches(Regex("[a-f0-9]{64}")))
             require(size >= 0L)
@@ -51,6 +54,14 @@ internal class FlexFuelArchiveStore(private val root: File) {
     private fun ownerFolder(owner: String) = File(root, AccountStorageKeys.garageName(owner))
     private fun folder(scope: Scope) = File(ownerFolder(scope.owner), sha(scope.vehicleKey.toByteArray(Charsets.UTF_8)))
     private fun file(scope: Scope, entry: Entry) = File(folder(scope), entry.id + ".bin")
+    private fun originFile(scope: Scope, entry: Entry) = File(folder(scope), entry.id + ".origin")
+
+    private fun readOrigin(scope: Scope, entry: Entry): Origin {
+        val marker = originFile(scope, entry)
+        if (!marker.isFile || marker.length() !in 1L..32L) return Origin.LEGACY_UNKNOWN
+        val value = runCatching { marker.readText(Charsets.UTF_8) }.getOrNull()
+        return Origin.entries.firstOrNull { it.name == value } ?: Origin.LEGACY_UNKNOWN
+    }
 
     @Synchronized
     fun list(scope: Scope): List<Entry> {
@@ -61,7 +72,8 @@ internal class FlexFuelArchiveStore(private val root: File) {
             val match = filename.matchEntire(item.name) ?: return@mapNotNull null
             check(item.isFile)
             val role = Role.entries.firstOrNull { it.name == match.groupValues[1] } ?: return@mapNotNull null
-            Entry(role, match.groupValues[2], item.length())
+            val entry = Entry(role, match.groupValues[2], item.length())
+            entry.copy(origin = readOrigin(scope, entry))
         }.sortedWith(compareBy({ it.role.ordinal }, { it.sha256 })).also {
             check(it.size <= MAX_ENTRIES) { "Archive entry limit exceeded" }
         }
@@ -109,7 +121,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
         require(inspection.valid && inspection.format == CalibrationFileFormat.RAW_BINARY) {
             "Only raw binary files are accepted in this archive"
         }
-        return publish(scope, role, bytes, guard)
+        return publish(scope, role, bytes, Origin.RAW_IMPORT, guard)
     }
 
     /** Explicit import of an external E39/E39A main image only. No addresses,
@@ -120,17 +132,19 @@ internal class FlexFuelArchiveStore(private val root: File) {
         guard()
         val packageBytes = readBounded(input, guard)
         val extracted = PcmHammerPackageInspection.extractLfxMain(packageBytes, expectedVin, guard)
-        return publish(scope, role, extracted.bytes, guard)
+        return publish(scope, role, extracted.bytes, Origin.PHZ_MAIN_IMPORT, guard)
     }
 
-    private fun publish(scope: Scope, role: Role, bytes: ByteArray, guard: () -> Unit): Entry {
+    private fun publish(scope: Scope, role: Role, bytes: ByteArray, origin: Origin, guard: () -> Unit): Entry {
         guard()
         require(bytes.isNotEmpty() && bytes.size <= MAX_FILE_BYTES)
-        val entry = Entry(role, sha(bytes), bytes.size.toLong())
+        val entry = Entry(role, sha(bytes), bytes.size.toLong(), origin)
         val existing = list(scope)
         val duplicate = existing.firstOrNull { it.id == entry.id }
         if (duplicate != null) {
-            check(duplicate == entry) { "Archived duplicate has changed size" }
+            // Keep the first known import method. A later duplicate cannot
+            // retroactively give a legacy file an asserted provenance.
+            check(duplicate.size == entry.size) { "Archived duplicate has changed size" }
             readVerified(scope, duplicate, guard)
             return duplicate
         }
@@ -140,15 +154,26 @@ internal class FlexFuelArchiveStore(private val root: File) {
         val destination = file(scope, entry)
         check(!destination.exists()) { "Archive file collision or corruption" }
         val staged = File.createTempFile("staged_", ".tmp", dir)
+        val marker = originFile(scope, entry)
+        var published = false
         try {
             staged.outputStream().use { output ->
                 output.write(bytes)
                 output.fd.sync()
             }
             guard()
+            // Write the small import-method marker first. A crash before binary
+            // publication leaves only an ignored sidecar, replaced on next import.
+            marker.outputStream().use { output ->
+                output.write(origin.name.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            guard()
             check(staged.renameTo(destination)) { "Cannot publish local archive file" }
+            published = true
         } finally {
             staged.delete()
+            if (!published) marker.delete()
         }
         return entry
     }
@@ -158,12 +183,15 @@ internal class FlexFuelArchiveStore(private val root: File) {
     /** A local work preference only. The ECU is never consulted or changed.
      * An absent/deleted file cannot remain selected. Integrity is checked again
      * before selection, export, comparison or recovery correlation. */
+    private fun selectedId(scope: Scope): String? {
+        val marker = selectionFile(scope)
+        if (!marker.isFile || marker.length() !in 1L..128L) return null
+        return runCatching { marker.readText(Charsets.UTF_8) }.getOrNull()
+    }
+
     @Synchronized
     fun selected(scope: Scope): Entry? {
-        val marker = selectionFile(scope)
-        if (!marker.exists()) return null
-        check(marker.isFile && marker.length() in 1L..128L) { "Invalid local selection" }
-        val id = marker.readText(Charsets.UTF_8)
+        val id = selectedId(scope) ?: return null
         return list(scope).singleOrNull { it.id == id && it.validSize }
     }
 
@@ -231,8 +259,9 @@ internal class FlexFuelArchiveStore(private val root: File) {
         guard()
         // Clear the preference before deleting its target. A failed deletion
         // leaves an unselected file, never a dangling active work selection.
-        if (selected(scope)?.id == entry.id) select(scope, null, guard)
+        if (selectedId(scope) == entry.id) select(scope, null, guard)
         check(file(scope, entry).delete()) { "Cannot delete local archive file" }
+        originFile(scope, entry).delete()
     }
 
     @Synchronized

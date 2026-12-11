@@ -100,6 +100,11 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 HorizontalDivider()
                 Text(archiveRoleLabel(entry.role), fontWeight = FontWeight.SemiBold)
                 Text("${entry.size} B", fontSize = 12.sp)
+                Text(stringResource(when (entry.origin) {
+                    FlexFuelArchiveStore.Origin.RAW_IMPORT -> R.string.flexfuel_archive_origin_raw
+                    FlexFuelArchiveStore.Origin.PHZ_MAIN_IMPORT -> R.string.flexfuel_archive_origin_phz
+                    FlexFuelArchiveStore.Origin.LEGACY_UNKNOWN -> R.string.flexfuel_archive_origin_unknown
+                }), fontSize = 11.sp, color = TextMuted)
                 Text("SHA-256: ${entry.sha256}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 if (!entry.validSize) Text(stringResource(R.string.flexfuel_archive_failed), color = WarnRed)
                 FilterChip(selected = reference == entry, onClick = { reference = entry },

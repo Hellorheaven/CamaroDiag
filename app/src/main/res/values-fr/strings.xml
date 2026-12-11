@@ -1026,6 +1026,9 @@
     <string name="flexfuel_archive_working_select">Sélectionner pour le travail local</string>
     <string name="flexfuel_archive_export_copy">Exporter une copie binaire avec contrôle d’intégrité</string>
     <string name="flexfuel_archive_exported">Copie binaire locale exportée : %1$s</string>
+    <string name="flexfuel_archive_origin_raw">Mode d’import : binaire brut (origine ECU non vérifiée).</string>
+    <string name="flexfuel_archive_origin_phz">Mode d’import : image principale extraite du PHZ (origine ECU non vérifiée).</string>
+    <string name="flexfuel_archive_origin_unknown">Mode d’import inconnu (archive existante sans métadonnées).</string>
     <string name="flexfuel_archive_title">Archives locales de calibration</string>
     <string name="flexfuel_archive_notice">Stockage privé sur cet appareil. Les catégories carburant sont de simples déclarations. Les fichiers importés ne constituent ni des sauvegardes ECU vérifiées, ni des calibrations compatibles, ni une preuve de FlexFuel actif. Aucune écriture ECU disponible.</string>
     <string name="flexfuel_archive_vin_required">Un VIN complet correspondant au profil Camaro LFX 2012 est requis.</string>
