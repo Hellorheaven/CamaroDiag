@@ -29,8 +29,9 @@ internal class FlexFuelArchiveStore(private val root: File) {
     data class Entry(val role: Role, val sha256: String, val size: Long) {
         init {
             require(sha256.matches(Regex("[a-f0-9]{64}")))
-            require(size in 1L..MAX_FILE_BYTES.toLong())
+            require(size >= 0L)
         }
+        val validSize: Boolean get() = size in 1L..MAX_FILE_BYTES.toLong()
         val id: String get() = "${role.name}_$sha256"
     }
 
@@ -56,7 +57,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
         return checkNotNull(dir.listFiles()).mapNotNull { item ->
             val match = filename.matchEntire(item.name) ?: return@mapNotNull null
             check(item.isFile)
-            val role = Role.valueOf(match.groupValues[1])
+            val role = Role.entries.firstOrNull { it.name == match.groupValues[1] } ?: return@mapNotNull null
             Entry(role, match.groupValues[2], item.length())
         }.sortedWith(compareBy({ it.role.ordinal }, { it.sha256 })).also {
             check(it.size <= MAX_ENTRIES) { "Archive entry limit exceeded" }
@@ -80,9 +81,19 @@ internal class FlexFuelArchiveStore(private val root: File) {
 
     private fun readVerified(scope: Scope, entry: Entry, guard: () -> Unit): ByteArray {
         val source = file(scope, entry)
-        check(source.isFile && source.length() == entry.size) { "Archived file missing or changed" }
-        val bytes = source.inputStream().use { readBounded(it, guard) }
-        check(bytes.size.toLong() == entry.size && sha(bytes) == entry.sha256) { "Archived file integrity mismatch" }
+        check(entry.validSize && source.isFile && source.length() == entry.size) { "Archived file missing or changed" }
+        val bytes = ByteArray(entry.size.toInt())
+        source.inputStream().use { input ->
+            var offset = 0
+            while (offset < bytes.size) {
+                guard()
+                val n = input.read(bytes, offset, minOf(8192, bytes.size - offset))
+                check(n > 0) { "Truncated archived file" }
+                offset += n
+            }
+            check(input.read() == -1) { "Archived file grew during read" }
+        }
+        check(sha(bytes) == entry.sha256) { "Archived file integrity mismatch" }
         guard()
         return bytes
     }
@@ -97,9 +108,11 @@ internal class FlexFuelArchiveStore(private val root: File) {
         }
         val entry = Entry(role, sha(bytes), bytes.size.toLong())
         val existing = list(scope)
-        if (entry in existing) {
-            readVerified(scope, entry, guard)
-            return entry
+        val duplicate = existing.firstOrNull { it.id == entry.id }
+        if (duplicate != null) {
+            check(duplicate == entry) { "Archived duplicate has changed size" }
+            readVerified(scope, duplicate, guard)
+            return duplicate
         }
         require(existing.size < MAX_ENTRIES) { "Archive is full" }
         val dir = folder(scope)
