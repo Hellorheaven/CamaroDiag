@@ -98,6 +98,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
         val source = file(scope, entry)
         check(entry.validSize && source.isFile && source.length() == entry.size) { "Archived file missing or changed" }
         val bytes = ByteArray(entry.size.toInt())
+        try {
         source.inputStream().use { input ->
             var offset = 0
             while (offset < bytes.size) {
@@ -111,17 +112,20 @@ internal class FlexFuelArchiveStore(private val root: File) {
         check(sha(bytes) == entry.sha256) { "Archived file integrity mismatch" }
         guard()
         return bytes
+        } catch (e: Throwable) { bytes.fill(0); throw e }
     }
 
     @Synchronized
     fun importBinary(scope: Scope, role: Role, displayName: String, input: InputStream, guard: () -> Unit): Entry {
         guard()
         val bytes = readBounded(input, guard)
-        val inspection = CalibrationFileInspector.inspect(displayName, bytes)
-        require(inspection.valid && inspection.format == CalibrationFileFormat.RAW_BINARY) {
-            "Only raw binary files are accepted in this archive"
-        }
-        return publish(scope, role, bytes, Origin.RAW_IMPORT, guard)
+        try {
+            val inspection = CalibrationFileInspector.inspect(displayName, bytes)
+            require(inspection.valid && inspection.format == CalibrationFileFormat.RAW_BINARY) {
+                "Only raw binary files are accepted in this archive"
+            }
+            return publish(scope, role, bytes, Origin.RAW_IMPORT, guard)
+        } finally { bytes.fill(0) }
     }
 
     /** Explicit import of an external E39/E39A main image only. No addresses,
@@ -131,8 +135,11 @@ internal class FlexFuelArchiveStore(private val root: File) {
         guard: () -> Unit): Entry {
         guard()
         val packageBytes = readBounded(input, guard)
-        val extracted = PcmHammerPackageInspection.extractLfxMain(packageBytes, expectedVin, guard)
-        return publish(scope, role, extracted.bytes, Origin.PHZ_MAIN_IMPORT, guard)
+        try {
+            val extracted = PcmHammerPackageInspection.extractLfxMain(packageBytes, expectedVin, guard)
+            try { return publish(scope, role, extracted.bytes, Origin.PHZ_MAIN_IMPORT, guard) }
+            finally { extracted.bytes.fill(0) }
+        } finally { packageBytes.fill(0) }
     }
 
     private fun publish(scope: Scope, role: Role, bytes: ByteArray, origin: Origin, guard: () -> Unit): Entry {
@@ -145,7 +152,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
             // Keep the first known import method. A later duplicate cannot
             // retroactively give a legacy file an asserted provenance.
             check(duplicate.size == entry.size) { "Archived duplicate has changed size" }
-            readVerified(scope, duplicate, guard)
+            readVerified(scope, duplicate, guard).fill(0)
             return duplicate
         }
         require(existing.size < MAX_ENTRIES) { "Archive is full" }
@@ -197,7 +204,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
         // Leave damaged entries visible for explicit deletion, but do not
         // restore their selection after a restart or archive refresh.
         return try {
-            readVerified(scope, entry) {}
+            readVerified(scope, entry) {}.fill(0)
             entry
         } catch (_: java.io.IOException) {
             null
@@ -215,7 +222,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
             return
         }
         require(entry in list(scope))
-        readVerified(scope, entry, guard)
+        readVerified(scope, entry, guard).fill(0)
         val staged = File.createTempFile("selection_", ".tmp", folder(scope))
         try {
             staged.outputStream().use { output ->
@@ -247,10 +254,14 @@ internal class FlexFuelArchiveStore(private val root: File) {
         val entries = list(scope)
         require(reference in entries && candidate in entries)
         val first = readVerified(scope, reference, guard)
-        val second = readVerified(scope, candidate, guard)
-        val result = CalibrationBinaryComparer.compare(first, second)
-        guard()
-        return Compared(reference, candidate, result)
+        try {
+            val second = readVerified(scope, candidate, guard)
+            try {
+                val result = CalibrationBinaryComparer.compare(first, second, guard)
+                guard()
+                return Compared(reference, candidate, result)
+            } finally { second.fill(0) }
+        } finally { first.fill(0) }
     }
 
     @Synchronized
@@ -259,8 +270,10 @@ internal class FlexFuelArchiveStore(private val root: File) {
         guard()
         require(entry in list(scope))
         val image = readVerified(scope, entry, guard)
-        val result = EcuBackupBinaryCorrelation.compare(image, baseAddress, region, report, guard)
-        return FlexFuelArchiveOutcome.Recovery(entry, result)
+        try {
+            val result = EcuBackupBinaryCorrelation.compare(image, baseAddress, region, report, guard)
+            return FlexFuelArchiveOutcome.Recovery(entry, result)
+        } finally { image.fill(0) }
     }
 
     @Synchronized
