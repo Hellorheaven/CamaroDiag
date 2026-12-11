@@ -30,6 +30,7 @@ import com.camarodiag.gen5.data.obd.EcuBackupArchive
 import com.camarodiag.gen5.data.obd.EcuBackupCoverage
 import com.camarodiag.gen5.data.obd.EcuBackupManifest
 import com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly
+import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
 import com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory
 import com.camarodiag.gen5.data.obd.Lfx2012FuelHistoryWindow
 import com.camarodiag.gen5.data.obd.Lfx2012FuelHistoryCsv
@@ -1188,6 +1189,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fuelHistoryCount = 0,
             fuelHistorySummary = null,
             fuelSnapshotError = "",
+            fuelIdentityCurrent = null,
+            fuelIdentityBaseline = if (preserveCanConsole) _calibrationWorkspace.value.fuelIdentityBaseline else null,
             gmlanIdentity = null,
             gmlanIdentityFailed = false,
             ecuVinResponse = "",
@@ -3002,6 +3005,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!obdManager.isObdCommandChannelAvailable && !obdManager.isJ2534BridgeConnected()) {
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
+                    fuelIdentityCurrent = null,
                     ecuVinResponse = "",
                     ecuIdentityFromSimulation = false,
                     vinComparison = null,
@@ -3016,6 +3020,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                 isReading = true,
+                fuelIdentityCurrent = null,
                 ecuVinResponse = "",
                 ecuIdentityFromSimulation = false,
                 vinComparison = null,
@@ -3028,6 +3033,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             try {
                 val sourceWasSimulated = obdManager.isSimulationActive || obdManager.isDemoMode
+                val sourceWasJ2534 = obdManager.isJ2534BridgeConnected()
                 val identity = obdManager.readCalibrationIdentification {
                     if (!current()) throw CancellationException("Calibration identity context changed")
                 }
@@ -3041,8 +3047,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val validCal = identity.calibrationIds.isNotEmpty()
                 val validCvn = identity.calibrationVerificationNumbers.isNotEmpty()
                 val vinComparison = VehicleVinMatcher.compare(_vehicle.value.vin, ecuVin)
+                val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
+                val fingerprint = if (selected.modelYear == 2012 && selected.engine.rpo == "LFX" &&
+                    VehicleVinMatcher.isCamaroCandidate(expectedVin) &&
+                    sourceWasJ2534 == obdManager.isJ2534BridgeConnected())
+                    Lfx2012IdentityComparison.capture(identity, expectedVin,
+                        if (sourceWasJ2534) Lfx2012IdentityComparison.Source.J2534
+                        else Lfx2012IdentityComparison.Source.ELM,
+                        sourceWasSimulated || obdManager.isSimulationActive || obdManager.isDemoMode,
+                        System.currentTimeMillis())
+                else null
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
+                    fuelIdentityCurrent = fingerprint,
                     ecuVinResponse = ecuVin.orEmpty(),
                     ecuIdentityFromSimulation = sourceWasSimulated ||
                         obdManager.isSimulationActive || obdManager.isDemoMode,
@@ -3065,6 +3082,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!current()) return@launch
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
+                    fuelIdentityCurrent = null,
                     ecuVinResponse = "",
                     ecuIdentityFromSimulation = false,
                     vinComparison = null,
@@ -3079,6 +3097,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (current()) _calibrationWorkspace.update { it.copy(isReading = false) }
             }
         }
+    }
+
+    /** Pin only a fresh, attributed observation, not a local file or a simulation. */
+    fun pinFlexFuelIdentityBaseline() {
+        if (!requirePremiumLicense()) return
+        val selected = _vehicle.value
+        val state = _calibrationWorkspace.value
+        val current = state.fuelIdentityCurrent ?: return
+        if (state.isReading || selected.modelYear != 2012 || selected.engine.rpo != "LFX" ||
+            current.vin != selected.vin.trim().uppercase(java.util.Locale.ROOT)) return
+        _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = current) }
+    }
+
+    fun clearFlexFuelIdentityBaseline() {
+        _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = null) }
     }
 
     /** Imports and analyzes a local Vector ASC or CSV CAN trace without connecting to a vehicle. */
@@ -5351,6 +5384,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         resetLiveAndDtcEvidence()
         invalidateEnhancedUdsReads()
         val next = ++connectionAttemptGeneration
+        calibrationIdentityGeneration++
+        calibrationIdentityJob?.cancel()
+        _calibrationWorkspace.update { it.copy(fuelIdentityCurrent = null, isReading = false) }
         pendingUsbPermissionRetry = null
         _connectionGeneration.value = next
         return next
