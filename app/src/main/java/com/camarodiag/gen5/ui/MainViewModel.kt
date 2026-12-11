@@ -2764,6 +2764,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             } catch (cancelled: CancellationException) {
+                if (current()) _calibrationWorkspace.update {
+                    it.copy(fuelSnapshotError = localizedContext.getString(R.string.functional_tests_cancelled))
+                }
                 throw cancelled
             } catch (error: Exception) {
                 if (current()) {
@@ -2783,6 +2786,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    /** Stop only the pending survey; retain exclusive ownership until cleanup. */
+    fun stopLfx2012FuelSnapshot() {
+        fuelSnapshotJob?.cancel()
     }
 
     /**
