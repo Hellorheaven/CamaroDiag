@@ -154,4 +154,23 @@ class ElmObdSessionProfileTest {
         assertTrue(auto.restoreCommands().containsAll(listOf("ATD", "ATSP0")))
         assertFalse(auto.restoreCommands().any { it.startsWith("ATSH") })
     }
+
+    @Test fun addressedSessionsVerifyRestoredBusAndRetireOnlyTheirOwnEpoch() {
+        val manager=java.io.File("src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val elm=manager.substringAfter("private suspend fun <T> withElmUdsReadSession(")
+            .substringBefore("suspend fun <T> withJ2534BridgeUdsSession(")
+        val stn=manager.substringAfter("private suspend fun <T> withStnUdsSessionAtEpoch(")
+            .substringBefore("fun createStnUdsClient(")
+        for (session in listOf(elm,stn)) {
+            assertTrue(session.contains("sendAtCommandInternal(\"ATDPN\",1_500L"))
+            assertTrue(session.contains("CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol,observed)"))
+            assertTrue(session.contains("if (!restored) failUnrestorableSession("))
+        }
+        val failure=manager.substringAfter("private fun failUnrestorableSession(")
+            .substringBefore("private val supportedMode01PidsMutex")
+        assertTrue(failure.contains("synchronized(adapterLifecycleLock)"))
+        assertTrue(failure.indexOf("transportSessionEpoch.isCurrent(expectedEpoch)") <
+            failure.indexOf("disconnect()"))
+        assertTrue(failure.contains("throw CanAdapterRestorationException(kind)"))
+    }
 }
