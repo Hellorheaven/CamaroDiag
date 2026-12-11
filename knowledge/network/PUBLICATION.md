@@ -17,3 +17,7 @@ The server-side authenticated evaluator must independently check entitlement, pa
 ## Activation gates
 
 Workflow becomes runnable on main after merge and configuration. Configure the independent queue secret and private intake, qualify live GitHub transport and branch rules, deploy entitlement/key delivery, and align Android/Windows/Linux readers with actual corpus schema. The currently published legacy records and community collection are not compatible with all current readers. Full package sync only; deltas and notification transport remain separate. The existing corpus and keys are unchanged by this code commit. No production queue write is made by unit tests. Run `node --test knowledge/network/publication-engine.test.cjs knowledge/network/github-publication-queue.test.cjs`.
+
+## ECU technical reference jobs
+
+The same queue supports `kind: ecu_reference` with independently reviewed normalized reference metadata and a digest-bound optional source patch. See `ECU-REFERENCE.md`. Existing corpus releases without `ecu_references` remain readable. The publisher validates all links and canonical IDs and atomically adds metadata with the existing signed package. No raw image, unit identifier, user fingerprint or executable authority is accepted by this path. Client capture routing, independent evaluator and separate authorized binary asset distribution remain activation gates.

@@ -2,8 +2,9 @@
 const c=require('node:crypto');
 const {digest,applyReviewedChange}=require('./publication-engine.cjs');
 const {buildSharedKnowledge}=require('./publication-privacy.cjs');
+const {verifyReferenceChange}=require('./ecu-reference-integration.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const REVIEW=new Set(['record_conflict','missing_source','review_required','invalid_patch','invalid_new_id','publication_privacy_not_cleared']);
+const REVIEW=new Set(['record_conflict','missing_source','review_required','invalid_patch','invalid_new_id','publication_privacy_not_cleared','missing_ecu_variant','reference_review_required','invalid_ecu_patch','invalid_ecu_source','invalid_ecu_catalogue']);
 const MAX=1024*1024;
 function fail(code){throw Object.assign(Error(code),{code});}
 const path=(state,id)=>`${state}/${id}.enc`;
@@ -15,12 +16,13 @@ function envelopeCodec(key){if(!Buffer.isBuffer(key)||key.length!==32)fail('inva
   return {seal,open};
 }
 const CATALOG=['variantIds','findingIds','resolutionIds','referenceIds'];
-function restore(change){if(change.kind==='documentary')return change;if(change.kind!=='community')fail('invalid_patch');const catalog={};for(const name of CATALOG){if(!Array.isArray(change.catalog?.[name])||change.catalog[name].length>10000)fail('invalid_catalogue');catalog[name]=new Set(change.catalog[name]);}return {...change,catalog};}
+function restore(change){if(change.kind==='documentary'||change.kind==='ecu_reference')return change;if(change.kind!=='community')fail('invalid_patch');const catalog={};for(const name of CATALOG){if(!Array.isArray(change.catalog?.[name])||change.catalog[name].length>10000)fail('invalid_catalogue');catalog[name]=new Set(change.catalog[name]);}return {...change,catalog};}
 // TRUST BOUNDARY: this module is server-only. Never pass a request body or a
 // client/model-supplied assessment here. Only independently reviewed technical
 // records, never raw proposals, account IDs, VINs, consent receipts or telemetry.
 function verifyChange(change){if(!change||typeof change!=='object')fail('invalid_patch');
   if(change.kind==='documentary'){if(Object.keys(change).sort().join(',')!=='assessment,entries,kind,sources'||!Array.isArray(change.entries)||!Array.isArray(change.sources)||!change.entries.length||change.entries.length>500||change.sources.length>500)fail('invalid_patch');const a=change.assessment;if(!a||Object.keys(a).sort().join(',')!=='noExecutableInstructions,patchDigest,privacyCleared,rightsCleared,scopeCleared,trustedEvaluator'||a.trustedEvaluator!==true||a.privacyCleared!==true||a.rightsCleared!==true||a.scopeCleared!==true||a.noExecutableInstructions!==true||a.patchDigest!==digest({entries:change.entries,sources:change.sources}))fail('review_required');}
+  else if(change.kind==='ecu_reference'){verifyReferenceChange(change);}
   else if(change.kind==='community'){if(Object.keys(change).sort().join(',')!=='assessment,catalog,input,kind'||Object.keys(change.catalog??{}).sort().join(',')!==CATALOG.slice().sort().join(','))fail('invalid_patch');const restored=restore(change);buildSharedKnowledge(restored.input,restored.catalog,restored.assessment);}
   else fail('invalid_patch');return change;
 }

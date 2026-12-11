@@ -2,6 +2,7 @@
 const {createHash}=require('node:crypto');
 const {isDeepStrictEqual}=require('node:util');
 const {buildSharedKnowledge}=require('./publication-privacy.cjs');
+const {validateReferences,mergeReference}=require('./ecu-reference-integration.cjs');
 const ID=/^[a-z0-9][a-z0-9.-]{0,159}$/;
 // Published legacy IDs include uppercase and spaces. Preserve them verbatim.
 const LEGACY_ID=/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,159}$/;
@@ -14,18 +15,20 @@ function canonical(x){
 }
 const digest=x=>createHash('sha256').update(canonical(x)).digest('hex');
 function index(rows){if(!Array.isArray(rows))fail('invalid_corpus');const m=new Map();for(const r of rows){if(!r||typeof r.id!=='string'||!LEGACY_ID.test(r.id)||m.has(r.id))fail('invalid_corpus');m.set(r.id,r);}return m;}
-function validate(c){if(!c||c.schema!=='camarodiag-knowledge-seed-v1'||!Number.isSafeInteger(c.revision)||c.revision<1)fail('invalid_corpus');const sources=index(c.sources);for(const r of index(c.entries).values()){if(r.execution_authorized!==false)fail('invalid_corpus');const ids=r.source_ids??r.references?.map(x=>x.source_id);if(!Array.isArray(ids)||!ids.length||ids.some(x=>!sources.has(x)))fail('missing_source');}for(const r of index(c.community_entries??[]).values()){if(r.schema!=='camarodiag-shared-technical-v1'||r.executionAuthorized!==false||r.evidenceStatus!=='community_observation')fail('invalid_community');}return c;}
+function validate(c){if(!c||c.schema!=='camarodiag-knowledge-seed-v1'||!Number.isSafeInteger(c.revision)||c.revision<1)fail('invalid_corpus');const sources=index(c.sources);for(const r of index(c.entries).values()){if(r.execution_authorized!==false)fail('invalid_corpus');const ids=r.source_ids??r.references?.map(x=>x.source_id);if(!Array.isArray(ids)||!ids.length||ids.some(x=>!sources.has(x)))fail('missing_source');}for(const r of index(c.community_entries??[]).values()){if(r.schema!=='camarodiag-shared-technical-v1'||r.executionAuthorized!==false||r.evidenceStatus!=='community_observation')fail('invalid_community');}validateReferences(c);return c;}
 // All changes are technical records only. Job/account metadata is never copied.
 // A document correction must carry the digest of the exact prior row; a stale
 // edit is held for review, not silently merged. Community records are immutable.
 function applyReviewedChange(corpus,change){
-  validate(corpus);const next=structuredClone(corpus);
+  validate(corpus);let next=structuredClone(corpus);
   if(change.kind==='community'){
     const r=buildSharedKnowledge(change.input,change.catalog,change.assessment);
     if(r.referenceIds.some(x=>!corpus.sources.some(s=>s.id===x)))fail('missing_source');
     const rows=next.community_entries??[];const old=index(rows).get(r.id);
     if(old){if(!isDeepStrictEqual(old,r))fail('record_conflict');return {changed:false,corpus};}
     next.community_entries=[...rows,r].sort((a,b)=>a.id.localeCompare(b.id));
+  }else if(change.kind==='ecu_reference'){
+    const result=mergeReference(next,change);if(!result.changed)return {changed:false,corpus};next=result.corpus;
   }else if(change.kind==='documentary'){
     const {entries,sources,assessment}=change;
     if(!Array.isArray(entries)||!Array.isArray(sources)||!entries.length||entries.length>500||sources.length>500)fail('invalid_patch');
