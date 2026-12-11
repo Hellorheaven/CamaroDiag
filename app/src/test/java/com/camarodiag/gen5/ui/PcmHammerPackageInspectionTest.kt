@@ -84,6 +84,51 @@ class PcmHammerPackageInspectionTest {
         }
     }
 
+    @Test fun extractsAndArchivesOnlyUniqueMatchingE39MainImage() {
+        val vin = "2G1FA1E3XC0000001"
+        val bytes = zip(manifest(image(), reference()), mapOf("1/main.bin" to payload))
+        val extracted = PcmHammerPackageInspection.extractLfxMain(bytes, vin)
+        assertArrayEquals(payload, extracted.bytes)
+        assertEquals(hash(payload), extracted.image.sha256)
+        val root = java.nio.file.Files.createTempDirectory("flexfuel-phz-test").toFile()
+        try {
+            val store = FlexFuelArchiveStore(root)
+            val scope = FlexFuelArchiveStore.Scope("test-owner", "test-vehicle")
+            val entry = store.importPhzMain(scope, FlexFuelArchiveStore.Role.REFERENCE,
+                vin, bytes.inputStream()) {}
+            assertEquals(hash(payload), entry.sha256)
+            assertEquals(payload.size.toLong(), entry.size)
+            assertEquals(listOf(entry), store.list(scope))
+            assertThrows(IllegalArgumentException::class.java) {
+                store.importPhzMain(scope, FlexFuelArchiveStore.Role.E85,
+                    "2G1FA1E3XC0000002", bytes.inputStream()) {}
+            }
+            assertEquals(listOf(entry), store.list(scope))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun rejectsMissingForeignOrAmbiguousMainImages() {
+        val vin = "2G1FA1E3XC0000001"
+        val file = mapOf("1/main.bin" to payload)
+        val missingVin = manifest(image()).also { it.remove("vehicle") }
+        val foreignModule = manifest(image()).also {
+            it.getJSONArray("controllers").getJSONObject(0).put("moduleType", "E38")
+        }
+        val ambiguous = manifest(image()).also {
+            it.getJSONArray("controllers").put(JSONObject().put("id",2)
+                .put("moduleType","E39A").put("images",JSONArray().put(image())))
+        }
+        val unresolved = manifest(reference().put("target","main"))
+        for ((description, members) in listOf(
+            missingVin to file, foreignModule to file,
+            ambiguous to (file + ("2/main.bin" to payload)), unresolved to emptyMap()
+        )) assertThrows(IllegalArgumentException::class.java) {
+            PcmHammerPackageInspection.extractLfxMain(zip(description, members), vin)
+        }
+    }
+
     @Test fun cancellationInterruptsReadOnlyInspection() {
         var calls = 0
         assertThrows(CancellationException::class.java) {
