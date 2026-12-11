@@ -1655,6 +1655,7 @@ class BluetoothObdManager(context: Context) {
         bitrate: Int,
         onDiagnostic: (String, Boolean) -> Unit,
         onUnparsedMonitor: () -> Unit = {},
+        onMonitorAttempt: () -> Unit = {},
         onChunk: (String) -> Unit
     ): String = withContext(Dispatchers.IO) {
         val requestedEpoch = transportSessionEpoch.capture()
@@ -1734,7 +1735,10 @@ class BluetoothObdManager(context: Context) {
                 }
                 onDiagnostic("> $monitorCommand", true)
                 val monitorResponse = boundCommand(monitorCommand, durationMs,
-                    beforeTransmit = { monitorMayBeStreaming = true },
+                    beforeTransmit = {
+                        monitorMayBeStreaming = true
+                        onMonitorAttempt()
+                    },
                     onPrompt = { monitorMayBeStreaming = false },
                     stopReading = monitorErrors::hasFailure) { chunk ->
                     captured.append(chunk)
