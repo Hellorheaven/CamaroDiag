@@ -47,10 +47,13 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
         else emptyList()
     }
     var selected by remember(report,vehicle,corpus) { mutableStateOf<KnowledgeScanGroup?>(null) }
-    var hits by remember(report,vehicle,corpus,selected) { mutableStateOf<List<KnowledgeHit>?>(null) }
+    var result by remember(report,vehicle,corpus,selected) { mutableStateOf<Pair<List<KnowledgeHit>,List<KnowledgeCommunityRecord>>?>(null) }
     LaunchedEffect(report,vehicle,corpus,selected) {
         selected?.let { g ->
-            hits=withContext(Dispatchers.Default) { KnowledgeIndex.diagnose(corpus,g.codes,knowledgeContext(vehicle)) }
+            result=withContext(Dispatchers.Default) {
+                val context=knowledgeContext(vehicle)
+                KnowledgeIndex.diagnose(corpus,g.codes,context) to KnowledgeCommunity.leads(corpus,context,g.codes)
+            }
         }
     }
     Card {
@@ -69,7 +72,7 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
             if(selected!=null) {
                 Text(tr("Vérifiez les conditions d’apparition, les données figées et la documentation. Les codes ne prouvent pas une panne.",
                     "Verify occurrence conditions, freeze-frame data and documentation. Codes do not prove a fault."),fontSize=12.sp)
-                hits?.let { KnowledgeResults(it,french) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
+                result?.let { KnowledgeResults(it.first,french); KnowledgeCommunityResults(it.second,french) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
     }
