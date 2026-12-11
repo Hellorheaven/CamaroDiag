@@ -19,7 +19,11 @@ class Lfx2012FuelHistoryWindow {
         identity: Lfx2012FuelSessionHistory.SessionIdentity,
         snapshot: Lfx2012FuelReadOnly.Snapshot
     ): Lfx2012FuelSessionHistory.Report {
-        val sample = Lfx2012FuelSessionHistory.Sample(identity, snapshot)
+        // Detach nested readings before admission; callers may reuse their
+        // mutable acquisition buffer. Snapshot.copy also revalidates PID order.
+        val sample = Lfx2012FuelSessionHistory.Sample(identity, snapshot.copy(
+            readings = snapshot.readings.toList()
+        ))
         if (samples.isNotEmpty() &&
             (samples.last().identity != identity ||
                 samples.last().snapshot.observedAtUtcMillis >= snapshot.observedAtUtcMillis)
@@ -34,7 +38,9 @@ class Lfx2012FuelHistoryWindow {
     }
 
     @Synchronized
-    fun copySamples(): List<Lfx2012FuelSessionHistory.Sample> = samples.toList()
+    fun copySamples(): List<Lfx2012FuelSessionHistory.Sample> = samples.map { sample ->
+        sample.copy(snapshot = sample.snapshot.copy(readings = sample.snapshot.readings.toList()))
+    }
 
     @Synchronized
     fun reportOrNull(): Lfx2012FuelSessionHistory.Report? =
