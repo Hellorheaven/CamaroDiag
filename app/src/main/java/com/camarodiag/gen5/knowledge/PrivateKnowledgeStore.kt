@@ -58,7 +58,7 @@ internal class PrivateKnowledgeStore(context: Context, uid: String) {
     }
     /** Validate before replacing an older working import. Source file remains the user's responsibility. */
     @Synchronized
-    fun import(uri: Uri): KnowledgeCorpus {
+    fun importDocument(uri: Uri): KnowledgeCorpus {
         require(uri.scheme == "content")
         val bytes = bounded(app.contentResolver.openInputStream(uri) ?: error("No document"),KnowledgeParser.MAX_BYTES)
         try {
