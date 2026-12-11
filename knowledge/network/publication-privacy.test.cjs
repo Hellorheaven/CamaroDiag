@@ -47,3 +47,8 @@ test("published row validation checks complete shape, content digest and source 
  assert.throws(()=>validateSharedKnowledge(row,new Set()));
  assert.throws(()=>makeCandidate({...input,referenceIds:[]},catalogue));
 });
+
+test("obvious vehicle identifiers are rejected even if present in a configured catalogue",()=>{
+ const vin="2g1fa1e3xc0000001";
+ assert.throws(()=>makeCandidate({...input,variantId:vin},{...catalogue,variantIds:new Set([vin])}));
+});
