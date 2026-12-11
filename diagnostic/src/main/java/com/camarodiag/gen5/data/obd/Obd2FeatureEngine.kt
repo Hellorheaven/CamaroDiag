@@ -415,7 +415,16 @@ class Obd2FeatureEngine(
     fun rawExchangeLog(): List<String> = log.toList()
 
     private suspend fun ask(command: String, timeoutMs: Long = 1800L): String {
-        val response = channel.command(command, timeoutMs).trim()
+        val response = try {
+            channel.command(command, timeoutMs).trim()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // Retain the failed exchange in the diagnostic journal, without
+            // disclosing exception messages that may contain transport details.
+            log += "> $command -> [EXCHANGE_FAILED:${error.javaClass.simpleName}]"
+            throw error
+        }
         log += "> $command -> $response"
         return response
     }
@@ -502,7 +511,7 @@ class Obd2FeatureEngine(
             // good line when another line from that source contradicts it.
             // Ignore request IDs and anonymous lines, never infer addresses.
             val header = Regex("^(7E[8-F]|18DAF1[0-9A-F]{2})(?=\\s|[0-9A-F]{4,}|$)")
-            val groups = response.lineSequence().flatMap { line ->
+            val groups = response.lineSequence().map(ObdNumberedIdentityFrames::normalizePhysicalHeader).flatMap { line ->
                 line.split(Regex("(?i)\\s+(?=(?:7E[0-9A-F]|7DF|18DAF1[0-9A-F]{2})(?:\\s|[0-9A-F]{4,}|$))")).asSequence()
             }.mapNotNull { raw ->
                 val line = raw.trim().removeSuffix(">").trim().uppercase(Locale.ROOT)
