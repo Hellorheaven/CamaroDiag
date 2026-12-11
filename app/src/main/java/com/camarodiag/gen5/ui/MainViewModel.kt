@@ -3334,7 +3334,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val selected = _vehicle.value
         val state = _calibrationWorkspace.value
         val current = state.fuelIdentityCurrent ?: return
-        if (state.isReading || selected.modelYear != 2012 || selected.engine.rpo != "LFX" ||
+        if (state.isReading || state.ecuIdentityFromSimulation ||
+            obdManager.isSimulationActive || obdManager.isDemoMode ||
+            !Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear, selected.engine.rpo, selected.vin) ||
             current.vin != selected.vin.trim().uppercase(java.util.Locale.ROOT)) return
         _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = current) }
     }
@@ -3348,7 +3350,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val selected = _vehicle.value
         val state = _calibrationWorkspace.value
         val current = state.fuelOsIdentityCurrent ?: return
-        if (state.isGmlanReading || !Lfx2012FuelReadOnly.isTargetProfile(
+        if (state.isGmlanReading || state.isReading || state.ecuIdentityFromSimulation ||
+            obdManager.isSimulationActive || obdManager.isDemoMode ||
+            !Lfx2012FuelReadOnly.isTargetProfile(
                 selected.modelYear, selected.engine.rpo, selected.vin) ||
             current.identity.vin != selected.vin.trim().uppercase(java.util.Locale.ROOT)) return
         _calibrationWorkspace.update { it.copy(fuelOsIdentityBaseline = current) }
