@@ -20,7 +20,7 @@ function label(s,max){if(typeof s!=='string'||s.length<1||s.length>max||s.trim()
 // canonical JSON in JS and Kotlin; denominator is positive.
 function encoding(x,count,size){
  exact(x,['offset','type','endian','scaleNumerator','biasNumerator','denominator']);
- if(!Object.hasOwn(widths,x.type)||!['LE','BE'].includes(x.endian))fail('invalid_table_pair');
+ if(typeof x.type!=='string'||!Object.hasOwn(widths,x.type)||!['LE','BE'].includes(x.endian))fail('invalid_table_pair');
  const offset=integer(x.offset,0,size-1),scaleNumerator=integer(x.scaleNumerator,-1000000000,1000000000);
  if(!scaleNumerator||offset+count*widths[x.type]>size)fail('invalid_table_pair');
  return {offset,type:x.type,endian:x.endian,scaleNumerator,biasNumerator:integer(x.biasNumerator,-1000000000,1000000000),denominator:integer(x.denominator,1,1000000000)};
