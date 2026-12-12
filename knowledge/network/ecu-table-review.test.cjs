@@ -76,3 +76,36 @@ test('intake routes only independently reviewed changes and exact replay needs n
  assert.deepEqual(await submit(mergeTablePairExtension(initial,extension).corpus,extension),{status:'already_integrated'});
  assert.equal(calls,2);
 });
+
+test('coverage is satisfied only by a newer signed release containing the requested pair',()=>{
+ const {captureBaseline,createCoverageResolver}=require('./table-review-coverage.cjs');
+ const {corpus,create}=fixture(),baseline=captureBaseline(corpus,10,request);
+ assert.equal(baseline.pairId,null);assert.deepEqual(baseline.tableIds,[]);
+ const next=mergeTablePair(corpus,create).corpus;
+ assert.equal(createCoverageResolver(next,10)(baseline,request),null);
+ assert.equal(createCoverageResolver(next,9)(baseline,request),null);
+ assert.equal(createCoverageResolver(corpus,11)(baseline,request),null);
+ assert.deepEqual(createCoverageResolver(next,11)(baseline,request),{sequence:11,addedTableCount:1});
+ assert.equal(createCoverageResolver(next,11)(null,request),null);
+ assert.throws(()=>createCoverageResolver(next,11)(baseline,{...request,candidateBindingId:'asset-ref.'+'c'.repeat(64)}),/invalid_table_review_baseline/);
+});
+test('existing coverage baseline requires an additive extension preserving the exact prior definitions and sources',()=>{
+ const {captureBaseline,createCoverageResolver}=require('./table-review-coverage.cjs');
+ const {corpus,create}=fixture(),initial=mergeTablePair(corpus,create).corpus;
+ const baseline=captureBaseline(initial,10,request),change=extend(initial),next=mergeTablePairExtension(initial,change).corpus;
+ assert.equal(createCoverageResolver(initial,11)(baseline,request),null);
+ assert.deepEqual(createCoverageResolver(next,11)(baseline,request),{sequence:11,addedTableCount:1});
+ const replacement=structuredClone(change.input);replacement.tables[0].name.fr='Autre définition';
+ const changed={...initial,ecu_table_pairs:[makePair(replacement,initial)]};
+ assert.equal(createCoverageResolver(changed,11)(baseline,request),null);
+ const removed=structuredClone(change.input);removed.tables.shift();
+ assert.equal(createCoverageResolver({...initial,ecu_table_pairs:[makePair(removed,initial)]},11)(baseline,request),null);
+ const {referenceBindingId,candidateBindingId,referenceSize,candidateSize,sourceIds,tables}=change.input;
+ const swap=f=>f===null?null:{unit:f.unit,reference:f.candidate,candidate:f.reference};
+ const reversed=makePair({referenceBindingId:candidateBindingId,candidateBindingId:referenceBindingId,referenceSize:candidateSize,candidateSize:referenceSize,
+  sourceIds,tables:tables.map(t=>({...t,values:swap(t.values),xAxis:swap(t.xAxis),yAxis:swap(t.yAxis)}))},initial);
+ assert.deepEqual(createCoverageResolver({...initial,ecu_table_pairs:[reversed]},11)(baseline,request),{sequence:11,addedTableCount:1});
+ const ambiguous={...next,ecu_table_pairs:[...next.ecu_table_pairs,reversed]};
+ assert.equal(createCoverageResolver(ambiguous,11)(baseline,request),null);
+ assert.equal(captureBaseline(ambiguous,11,request),null);
+});
