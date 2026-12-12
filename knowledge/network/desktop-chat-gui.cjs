@@ -73,12 +73,12 @@ async function startChatGui({chat,language,sequence,scopeLabel,modelConfigured=f
    if(req.url==='/api/ask'?!exact(data,['question'])||typeof data.question!=='string'||data.question.length>512:!exact(data,[]))fail('invalid_request');
    touch();
    if(req.url==='/api/close'){
-    json(res,200,{closed:true});res.once('finish',close);if(res.writableFinished)close();return;
+    res.once('finish',()=>setImmediate(close));json(res,200,{closed:true});return;
    }
    if(busy)return json(res,409,{error:'busy'});
    busy=true;
    try{
-    await assertCurrent();if(closed)fail('session_closed');
+    try{await assertCurrent();}catch{fail('context_changed');}if(closed)fail('session_closed');
     if(req.url==='/api/status')return json(res,200,{language,sequence,scopeLabel,modelConfigured:!!modelConfigured,maxTurns:16});
     if(req.url==='/api/reset'){chat.reset();return json(res,200,{reset:true});}
     const answer=await chat.ask(data.question);
@@ -88,7 +88,7 @@ async function startChatGui({chat,language,sequence,scopeLabel,modelConfigured=f
     // metadata; no model inputs, keys, host paths or command parameters.
     return json(res,200,{text:text.length>120000?text.slice(0,120000)+'\n[truncated]':text,turn:answer.turn,executionAuthorized:false,publicationAuthorized:false});
    }catch(e){
-    if(e?.code==='session_closed'||e?.code==='context_changed'){json(res,409,{error:'context_changed'});setImmediate(close);return;}
+    if(e?.code==='session_closed'||e?.code==='context_changed'){res.once('finish',()=>setImmediate(close));json(res,409,{error:'context_changed'});return;}
     if(e?.code==='chat_limit')return json(res,409,{error:'chat_limit'});
     if(e?.code==='chat_busy')return json(res,409,{error:'busy'});
     return json(res,400,{error:'question_unavailable'});
