@@ -36,7 +36,10 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
     var submitted by remember{mutableStateOf<CommunityReview?>(null)}
     var pendingChoice by remember{mutableStateOf<Boolean?>(null)}
     var pendingWithdraw by remember{mutableStateOf<CommunityReview?>(null)}
-    val tableTargets=remember(corpus,context){corpus?.let{KnowledgeTableReviewTargets.options(it.assets,context)}.orEmpty()}
+    var tableTargets by remember(corpus,context){mutableStateOf<List<KnowledgeTableReviewTargets.Target>>(emptyList())}
+    LaunchedEffect(corpus,context){
+        tableTargets=corpus?.let{withContext(Dispatchers.Default){KnowledgeTableReviewTargets.options(it.assets,context)}}.orEmpty()
+    }
     var tableSelection by remember(tableTargets){mutableStateOf<KnowledgeTableReviewTargets.Target?>(null)}
     var tableRequestId by remember(tableTargets){mutableStateOf(CommunityContributionContract.newRequestId())}
     var tableSubmitted by remember(tableTargets){mutableStateOf<CommunityReview?>(null)}
