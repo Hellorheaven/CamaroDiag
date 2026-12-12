@@ -182,6 +182,9 @@ internal fun KnowledgeCommunityResults(leads:List<KnowledgeCommunityRecord>,fren
     HorizontalDivider()
     Text(if(french) "Références communautaires associées" else "Related community references",fontWeight=FontWeight.Bold)
     Text(if(french) "Observations communautaires : pistes à vérifier sur ce véhicule, aucune réparation ni compatibilité confirmée." else "Community observations: leads to verify on this vehicle, no confirmed compatibility or repair.",fontSize=12.sp)
+    if(leads.any{it.alternativeOutcome})Text(if(french)
+        "Plusieurs résolutions sont rapportées pour un même constat et périmètre. Il s’agit de pistes alternatives, pas d’un consensus ni d’une contradiction établie."
+        else "Several outcomes are reported for the same finding and scope. They are alternatives, not a consensus or an established contradiction.",fontSize=12.sp)
     for(lead in leads) {
         Text(lead.dtcs.sorted().joinToString(" · "),fontWeight=FontWeight.SemiBold)
         if(lead.definitionsResolved){
