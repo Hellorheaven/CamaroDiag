@@ -53,16 +53,12 @@ function applyReviewedChange(corpus,change){
         const left=existingDefinitions.get(a),right=incomingById.get(b);
         return !!left&&!!right&&left.kind===right.kind&&isDeepStrictEqual(left.text,right.text);
       };
-      for(const row of rows){
-        if(row.kind!==r.kind||row.variantId!==r.variantId||!isDeepStrictEqual(row.dtcs,r.dtcs)||
-           !sameConcept(row.findingId,r.findingId))continue;
-        if(!sameConcept(row.resolutionId,r.resolutionId))continue;
-        // Already integrated when no new reference is supplied. New references
-        // require explicit reconciliation; never drop them or create a second
-        // apparent independent observation solely from a reference difference.
-        if(r.referenceIds.every(ref=>row.referenceIds.includes(ref)))return {changed:false,corpus};
-        fail('community_reference_reconciliation_required');
-      }
+      const equivalent=rows.filter(row=>row.kind===r.kind&&row.variantId===r.variantId&&
+        isDeepStrictEqual(row.dtcs,r.dtcs)&&sameConcept(row.findingId,r.findingId)&&sameConcept(row.resolutionId,r.resolutionId));
+      // Older packages may already contain equivalent rows. Check every
+      // match before holding an update; result must not depend on row order.
+      if(equivalent.some(row=>r.referenceIds.every(ref=>row.referenceIds.includes(ref))))return {changed:false,corpus};
+      if(equivalent.length)fail('community_reference_reconciliation_required');
     }
     let changed=!old;
     if(Object.hasOwn(change,'definitions')||Object.hasOwn(change,'definitionAssessment')){
