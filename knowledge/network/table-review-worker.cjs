@@ -1,0 +1,60 @@
+"use strict";
+// Optional trusted host tick. The resolver is an independent documentary
+// review provider, not an LLM given permission to attest its own guesses.
+// It sees signed catalogue targets only, never private proposal records.
+const {inspectReviewTarget,preflightTableReview,enqueueTableReview}=require('./ecu-table-review.cjs');
+const {verifyAttestation,reviewJobId}=require('./table-review-attestation.cjs');
+const {isDeepStrictEqual}=require('node:util');
+const fail=code=>{throw Object.assign(Error(code),{code});};
+function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue}){
+ if(typeof loadSnapshot!=='function'||typeof openReader!=='function'||typeof resolveReview!=='function'||
+    !(trustedReviewers instanceof Map)||!trustedReviewers.size||typeof queue?.enqueueReviewed!=='function')fail('invalid_documentary_worker');
+ const keys=new Map(trustedReviewers);
+ let busy=false;
+ return Object.freeze({async run(targets,{limit=4,signal}={}){
+  if(busy)fail('documentary_worker_busy');
+  if(!Array.isArray(targets)||targets.length>100||!Number.isInteger(limit)||limit<1||limit>4)fail('invalid_documentary_batch');
+  busy=true;
+  const counts={attempted:0,waiting:0,held:0,queued:0,alreadyIntegrated:0,failed:0};
+  try{
+   signal?.throwIfAborted();
+   if(!targets.length)return counts;
+   const snapshot=await loadSnapshot();
+   const {corpus,sequence}=snapshot;
+   const seen=new Set();
+   let reader;
+   for(const request of targets){
+    signal?.throwIfAborted();
+    if(counts.attempted>=limit)break;
+    const key=JSON.stringify([request.referenceBindingId,request.candidateBindingId].sort());
+    if(seen.has(key))continue;
+    seen.add(key);counts.attempted++;
+    try{
+     const target=inspectReviewTarget(corpus,request);
+     if(target.status==='ambiguous_existing_pair'){counts.held++;continue;}
+     // The resolver receives no binary data, local analysis, request UUID,
+     // participant details, scores or model credentials.
+     const bundle=await resolveReview(structuredClone(target),{sequence,signal});
+     signal?.throwIfAborted();
+     if(bundle==null){counts.waiting++;continue;}
+     const reviewed=verifyAttestation({corpus,sequence,request,bundle,trustedReviewers:keys});
+     reader??=await openReader(snapshot);
+     const preflight=await preflightTableReview({corpus,request,change:reviewed.change,reader,signal});
+     signal?.throwIfAborted();
+     if(preflight.status==='already_integrated'){counts.alreadyIntegrated++;continue;}
+     if(preflight.status!=='numeric_preflight_passed'){counts.held++;continue;}
+     // Do not admit a signature against a stale source catalogue.
+     const latest=await loadSnapshot();
+     signal?.throwIfAborted();
+     if(latest.sequence!==sequence||!isDeepStrictEqual(latest.corpus,corpus)){counts.held++;continue;}
+     const result=await enqueueTableReview({corpus,request,change:reviewed.change,queue,jobId:reviewJobId(reviewed.changeDigest)});
+     if(result.status==='pending')counts.queued++;
+     else if(result.status==='published'||result.status==='already_integrated')counts.alreadyIntegrated++;
+     else counts.held++;
+    }catch(e){signal?.throwIfAborted();counts.failed++;}
+   }
+   return counts;
+  }finally{busy=false;}
+ }});
+}
+module.exports={createTableReviewWorker};
