@@ -29,3 +29,21 @@ test('empty or invalid inputs and cancelled analysis produce no report',()=>{
  let calls=0;
  assert.throws(()=>inspectBinary(Buffer.alloc(8192),{guard(){if(++calls===2)throw Error('cancelled');}}),/cancelled/);
 });
+
+test('chat detaches aggregate statistics, rejects inconsistent reports and attributes no documentary source',()=>{
+ const {structureEvidence,explainAssetEvidence}=require('./asset-chat-evidence.cjs');
+ const bytes=Buffer.alloc(4097,255),report=inspectBinary(bytes);
+ const evidence=structureEvidence({...report,localFilename:'private.bin',raw:bytes});
+ assert.equal(evidence.kind,'binary_structure');
+ assert.deepEqual(evidence.sources,[]);assert.equal(evidence.counts.uniformFF,1);
+ assert.equal(evidence.counts.shortTail,1);assert.equal(evidence.ffBytes,4097);
+ assert(!JSON.stringify(evidence).includes('private.bin'));
+ assert(!Object.hasOwn(evidence,'raw'));
+ const explanation=explainAssetEvidence(evidence,'fr');
+ assert(explanation.message.includes('Entropie élevée : 0'));
+ assert.equal(explanation.executionAuthorized,false);assert.equal(explanation.publicationAuthorized,false);
+ for(const bad of [{...report,blockCount:3},{...report,zeroBytes:1},{...report,layoutVerified:true},
+  {...report,counts:{...report.counts,shortTail:0}}]){
+   assert.throws(()=>structureEvidence(bad),/invalid_asset_report/);
+ }
+});
