@@ -74,4 +74,29 @@ class KnowledgeScanComparisonTest {
         assertEquals(750.0,row.current,0.001);assertEquals(-50.0,row.delta,0.001)
     }
 
+    @Test fun contributionDraftContainsOnlyNonReobservedConfirmedCodesAndNoIdentifiers(){
+        val key=KnowledgeScanComparison.Key(3,source)
+        val change=KnowledgeScanComparison.Change(key,emptySet(),emptySet(),setOf("P0301","P0300"))
+        val result=KnowledgeScanComparison.Result(listOf(change),emptySet())
+        val draft=KnowledgeScanComparison.contributionDrafts(result).single()
+        assertEquals(listOf("P0300","P0301"),draft.codes)
+        assertTrue(draft.observation.fr.contains("non retrouvés"))
+        assertTrue(draft.observation.en.contains("not reobserved"))
+        for(text in listOf(draft.observation.fr,draft.observation.en)){
+            assertFalse(text.contains(vin));assertFalse(text.contains(source))
+        }
+        for(invalid in listOf(change.copy(persistent=setOf("P0302")),
+            change.copy(newlyObserved=setOf("P0302")),
+            change.copy(key=key.copy(mode=7)),
+            change.copy(noLongerObserved=emptySet()),
+            change.copy(noLongerObserved=(0..8).map{"P030"+it}.toSet()))){
+            assertTrue(KnowledgeScanComparison.contributionDrafts(result.copy(changes=listOf(invalid))).isEmpty())
+        }
+        assertTrue(KnowledgeScanComparison.contributionDrafts(result.copy(
+            unavailable=setOf(KnowledgeScanComparison.Key(7,source)))).isEmpty())
+        val peer=change.copy(key=key.copy(responder="7E9"),noLongerObserved=setOf("P0420"))
+        assertEquals(listOf(listOf("P0300","P0301"),listOf("P0420")),
+            KnowledgeScanComparison.contributionDrafts(result.copy(changes=listOf(change,peer))).map{it.codes})
+    }
+
 }
