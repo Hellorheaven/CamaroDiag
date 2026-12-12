@@ -6,6 +6,7 @@ const {validateDefinitionPatch,validateCommunityDefinitions}=require('./communit
 const {validateReferences,mergeReference}=require('./ecu-reference-integration.cjs');
 const {normalize}=require('./diagnostic-standard.cjs');
 const {validateAssets,mergeAsset}=require('./ecu-asset-library.cjs');
+const {validateLayouts,mergeLayout}=require('./ecu-comparison-layout.cjs');
 const ID=/^[a-z0-9][a-z0-9.-]{0,159}$/;
 // Published legacy IDs include uppercase and spaces. Preserve them verbatim.
 const LEGACY_ID=/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,159}$/;
@@ -27,7 +28,7 @@ function normalizedRecord(record,sources){
   if(diagnostic_v2!==undefined&&!isDeepStrictEqual(diagnostic_v2,normalized))fail('invalid_normalization');
   return {...original,diagnostic_v2:normalized};
 }
-function validate(c){if(!c||c.schema!=='camarodiag-knowledge-seed-v1'||!Number.isSafeInteger(c.revision)||c.revision<1)fail('invalid_corpus');const sources=index(c.sources);for(const r of index(c.entries).values()){if(r.execution_authorized!==false)fail('invalid_corpus');const ids=r.source_ids??r.references?.map(x=>x.source_id);if(!Array.isArray(ids)||!ids.length||ids.some(x=>!sources.has(x)))fail('missing_source');if(Object.hasOwn(r,'diagnostic_v2'))normalizedRecord(r,sources);}const community=c.community_entries??[];if(!Array.isArray(community)||community.length>10000)fail('invalid_community');const sourceIds=new Set(sources.keys());for(const r of index(community).values()){try{validateSharedKnowledge(r,sourceIds);}catch{fail('invalid_community');}}validateCommunityDefinitions(c);validateReferences(c);validateAssets(c);return c;}
+function validate(c){if(!c||c.schema!=='camarodiag-knowledge-seed-v1'||!Number.isSafeInteger(c.revision)||c.revision<1)fail('invalid_corpus');const sources=index(c.sources);for(const r of index(c.entries).values()){if(r.execution_authorized!==false)fail('invalid_corpus');const ids=r.source_ids??r.references?.map(x=>x.source_id);if(!Array.isArray(ids)||!ids.length||ids.some(x=>!sources.has(x)))fail('missing_source');if(Object.hasOwn(r,'diagnostic_v2'))normalizedRecord(r,sources);}const community=c.community_entries??[];if(!Array.isArray(community)||community.length>10000)fail('invalid_community');const sourceIds=new Set(sources.keys());for(const r of index(community).values()){try{validateSharedKnowledge(r,sourceIds);}catch{fail('invalid_community');}}validateCommunityDefinitions(c);validateReferences(c);validateAssets(c);validateLayouts(c);return c;}
 // All changes are technical records only. Job/account metadata is never copied.
 // A document correction must carry the digest of the exact prior row; a stale
 // edit is held for review, not silently merged. Community records are immutable.
@@ -56,6 +57,8 @@ function applyReviewedChange(corpus,change){
     const result=mergeReference(next,change);if(!result.changed)return {changed:false,corpus};next=result.corpus;
   }else if(change.kind==='ecu_artifact'){
     const result=mergeAsset(next,change);if(!result.changed)return {changed:false,corpus};next=result.corpus;
+  }else if(change.kind==='ecu_comparison_layout'){
+    const result=mergeLayout(next,change);if(!result.changed)return {changed:false,corpus};next=result.corpus;
   }else if(change.kind==='documentary'){
     const {entries,sources,assessment}=change;
     if(!Array.isArray(entries)||!Array.isArray(sources)||!entries.length||entries.length>500||sources.length>500)fail('invalid_patch');
