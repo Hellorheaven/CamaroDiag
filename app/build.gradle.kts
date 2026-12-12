@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 import java.util.Base64
 import com.android.build.gradle.internal.api.BaseVariantOutputImpl
@@ -25,7 +26,7 @@ require(releasePatch >= 0) { "releasePatch must be non-negative" }
 // for a bearer-authenticated request. Empty means feature disabled.
 val communityOrigin = providers.gradleProperty("communityOrigin").orElse("").get()
 if (communityOrigin.isNotBlank()) {
-    val origin = java.net.URI(communityOrigin)
+    val origin = URI(communityOrigin)
     require(origin.scheme == "https" && !origin.host.isNullOrBlank() && origin.userInfo == null &&
         origin.rawQuery == null && origin.rawFragment == null && origin.rawPath in listOf("", "/") &&
         origin.port in listOf(-1, 443) && communityOrigin.matches(Regex("https://[A-Za-z0-9.-]+(?::443)?/?"))) {
