@@ -18,6 +18,8 @@ const {prepareReviewDossier}=require('./table-review-dossier.cjs');
 const {createDirectoryReviewProvider,createDirectoryDossierSink}=require('./table-review-directory.cjs');
 const {normalizeTrustedReviewers}=require('./table-review-attestation.cjs');
 const {createDocumentEvidenceVerifier}=require('./table-review-documents.cjs');
+const {createLocalDocumentaryAdvisor}=require('./knowledge-local-model.cjs');
+const {annotateDossier}=require('./table-review-semantic.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 async function openContributionRuntime({directory,privateKey,queueKey,contentKey,create=false,authenticate,assertEntitled,
  evaluator,catalog,repository,repositoryToken,codec,signingPrivateKey,trustedPublicKey,contentKeyId,clock=Date.now,maxConcurrent=16,documentaryReview}){
@@ -56,8 +58,10 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
   if(documentaryReview?.deliverDossier&&documentaryReview.prepareDossiers!==true)throw Error('invalid_documentary_provider');
   const dossierSink=documentaryReview?.prepareDossiers===true?(documentaryReview.deliverDossier??await createDirectoryDossierSink(documentaryReview.directory)):undefined;
   const verifyDocuments=documentaryReview?.documentsDirectory===undefined?undefined:await createDocumentEvidenceVerifier(documentaryReview.documentsDirectory);
+  const semanticAdvisor=documentaryReview?.localAdvisor===undefined?undefined:createLocalDocumentaryAdvisor(documentaryReview.localAdvisor);
   const documentaryWorker=documentaryReview===undefined?null:createTableReviewWorker({
    resolveReview:documentaryProvider,trustedReviewers:reviewers,queue,deliverDossier:dossierSink,verifyDocuments,dossierCacheLimit:documentaryReview.dossierCacheLimit,
+   semanticAdvisor:dossierSink?semanticAdvisor:undefined,
    loadSnapshot:async()=>{
     const files=(await repo.readHead()).files;
     const {corpus,manifest}=await actualCodec.open(files);
@@ -109,7 +113,8 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
       trustedPublicKey,signingKeyId:'seed-01',minimumSequence:manifest.sequence,
       resolveKey:async id=>{if(id!==contentKeyId)throw Error('unknown_content_key');return content;}
      }));
-     const result=await prepareReviewDossier({corpus,sequence:manifest.sequence,request,reader,signal});
+     let result=await prepareReviewDossier({corpus,sequence:manifest.sequence,request,reader,signal});
+     if(semanticAdvisor)result=await annotateDossier(corpus,result,semanticAdvisor,{signal});
      if(closed)throw Error('runtime_closed');
      signal?.throwIfAborted();return result;
     }finally{dossierBusy=false;}
