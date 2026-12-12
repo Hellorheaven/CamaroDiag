@@ -23,6 +23,14 @@ function validatePacket(p){
   }else if(!exact(c,['token','status','referenceCount'])||c.status!=='indexed_asset'||!count(c.referenceCount,128))fail();
  });
 }
+// Keep the same response contract for every provider, including direct callers
+// that do not pass through the ranking router.
+function validateSelection(raw,packet){
+ if(typeof raw!=='string'||raw.length>4096)fail();
+ const result=JSON.parse(raw),tokens=packet.candidates.map(c=>c.token);
+ if(!result||Object.getPrototypeOf(result)!==Object.prototype||Object.keys(result).sort().join(',')!=='checks,selected'||!Array.isArray(result.selected)||result.selected.length!==tokens.length||new Set(result.selected).size!==tokens.length||result.selected.some(t=>!tokens.includes(t))||!Array.isArray(result.checks)||result.checks.length<1||result.checks.length>4||new Set(result.checks).size!==result.checks.length||result.checks.some(c=>!packet.allowedChecks.includes(c)))fail();
+ return result;
+}
 function createOpenAIProvider({apiKey,model,fetchImpl=fetch,timeoutMs=15000}){
  if(typeof apiKey!=='string'||apiKey.length<16||apiKey.length>512||/\s/.test(apiKey)||typeof model!=='string'||! /^[A-Za-z0-9_.:-]{1,128}$/.test(model)||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>30000)fail();
  return Object.freeze({external:true,async select(packet){
@@ -33,7 +41,7 @@ function createOpenAIProvider({apiKey,model,fetchImpl=fetch,timeoutMs=15000}){
   const body={model,store:false,instructions:INSTRUCTIONS,input:JSON.stringify(packet),max_output_tokens:1024,text:{format:{type:'json_schema',name:'camarodiag_advice',strict:true,schema}}};
   const r=await fetchImpl(URL,{method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(timeoutMs)});
   const data=await boundedJSON(r);if(data.status!=='completed'||!Array.isArray(data.output))fail();const messages=data.output.filter(o=>o.type==='message');if(messages.length!==1||messages[0].role!=='assistant'||!Array.isArray(messages[0].content)||messages[0].content.length!==1||messages[0].content[0].type!=='output_text')fail();
-  const result=messages[0].content[0].text;if(typeof result!=='string'||result.length>4096)fail();return JSON.parse(result);
+  return validateSelection(messages[0].content[0].text,packet);
  }});
 }
 // The cloud adapter is intentionally not a general chat or file-upload API.
@@ -56,9 +64,7 @@ function createGeminiProvider({apiKey,model,fetchImpl=fetch,timeoutMs=15000}){
   if(parts.some(p=>!p||typeof p.text!=='string'||Object.keys(p).some(k=>!['text','thought','thoughtSignature'].includes(k))||('thought' in p&&typeof p.thought!=='boolean')))fail();
   const answer=parts.filter(p=>p.thought!==true);
   if(answer.length!==1||answer[0].text.length>4096)fail();
-  const result=JSON.parse(answer[0].text);
-  if(!result||Object.getPrototypeOf(result)!==Object.prototype||Object.keys(result).sort().join(',')!=='checks,selected'||!Array.isArray(result.selected)||result.selected.length!==tokens.length||new Set(result.selected).size!==tokens.length||result.selected.some(t=>!tokens.includes(t))||!Array.isArray(result.checks)||result.checks.length<1||result.checks.length>4||new Set(result.checks).size!==result.checks.length||result.checks.some(c=>!packet.allowedChecks.includes(c)))fail();
-  return result;
+  return validateSelection(answer[0].text,packet);
  }});
 }
 // Ollama ranking is separate from prose generation. Only the same minimized
@@ -73,7 +79,7 @@ function createOllamaProvider({model,localOnlyAcknowledged=false,fetchImpl=fetch
   const r=await fetchImpl('http://127.0.0.1:11434/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(timeoutMs)});
   const data=await boundedJSON(r);
   if(data.done!==true||data.done_reason!=='stop'||data.message?.role!=='assistant'||data.message.tool_calls?.length||typeof data.message.content!=='string'||data.message.content.length>4096)fail();
-  return JSON.parse(data.message.content);
+  return validateSelection(data.message.content,packet);
  }});
 }
 // Only explicit host configuration enables network access. No model-selected
