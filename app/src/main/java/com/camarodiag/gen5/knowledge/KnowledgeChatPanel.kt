@@ -24,6 +24,7 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
     var question by remember(corpus,context,fileEvidence){mutableStateOf(if(fileEvidence!=null)tr("Expliquer l’analyse du fichier","Explain file analysis")else "")}
     var busy by remember(corpus,context){mutableStateOf(false)}
     var failed by remember(corpus,context){mutableStateOf(false)}
+    var attachedFile by remember(corpus,context,fileEvidence){mutableStateOf(fileEvidence)}
     val scope=rememberCoroutineScope()
     val scroll=rememberScrollState()
     val parsed=remember(question){runCatching{KnowledgeChat.parse(question)}.getOrNull()}
@@ -35,7 +36,7 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
         busy=true;failed=false
         scope.launch {
             try {
-                val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous,identity,fileEvidence)}
+                val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous,identity,attachedFile)}
                 if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity)
                     lastEvidence=answer
                 exchanges=exchanges+Exchange(asked,answer)
@@ -79,7 +80,7 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
             if(exchanges.size==KnowledgeDialogue.MAX_TURNS)Text(tr("Limite atteinte : réinitialisez la session.","Limit reached: reset the session."),fontSize=12.sp)
         }
     },confirmButton={TextButton(onClick=close){Text(tr("Fermer","Close"))}},
-    dismissButton={TextButton(enabled=!busy,onClick={exchanges=emptyList();lastEvidence=null;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
+    dismissButton={TextButton(enabled=!busy,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
 }
 
 @Composable
