@@ -254,3 +254,34 @@ the report dimensions, status and file-size bounds before interpretation.
 A raw match is not a calibrated probability or a verified local table
 definition. If both values and axes differ, no identity is established.
 No address, physical value, scale or publication permission is provided.
+
+### Cross-reference corroboration and local chat
+
+The explicit Android operation "Corroborate tables across references" and
+desktop command `asset-corroborate-tables` examine at most four distinct
+calibration binaries from the existing twelve-object exact-scope shortlist.
+Only authenticated bindings with reviewed table definitions and an
+unambiguous controller/OS/variant scope are eligible. Each reference is
+processed sequentially against the same local snapshot.
+
+The matcher emits unique-match geometry only to a trusted in-process
+aggregator. Identical reviewed table identity, dimensions, controller
+scope and role-aware local field ranges are required for corroboration.
+A binary is counted once per geometry regardless of repeated definitions.
+Competing geometries remain visible; absence of a match is not a
+contradiction. Complete raw matches are distinguished from partial
+axis-only or payload-only observations. Distinct binaries do not establish
+independent documentary sources.
+
+The detached report exposes documentary labels, dimensions, counts and
+coverage only. It never contains offsets, object IDs, local digests or raw
+bytes. Desktop commands `asset-corroboration-chat-live` and
+`asset-corroboration-chat-gui` use the same arguments as
+`asset-candidates-chat-live`; Android offers an explicit local-chat button
+for the matching vehicle context. Both validate report bounds and
+consistency before explanation. No model provider receives the report,
+and no result is eligible for automatic publication or programming.
+
+The reference cap, shortlist cap and per-reference scan budget can leave
+unexamined definitions; a report is not an exhaustive catalogue search.
+The Android operation refuses a signed-release change during the batch.
