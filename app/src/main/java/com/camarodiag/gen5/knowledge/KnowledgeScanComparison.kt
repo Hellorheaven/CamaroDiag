@@ -16,6 +16,20 @@ internal object KnowledgeScanComparison {
     }
     data class Result(val changes:List<Change>,val unavailable:Set<Key>,
         val measurements:List<MeasurementChange> = emptyList())
+    data class ContributionDraft(val key:Key,val codes:List<String>,val observation:KnowledgeText)
+    /** Pre-fill a technical observation only. Never infer a repair or combine
+     * independent ECU inventories. The user must supply the actual resolution. */
+    fun contributionDrafts(result:Result):List<ContributionDraft> =
+        result.changes.filter{it.key.mode==3&&it.noLongerObserved.size in 1..8&&
+            it.persistent.isEmpty()&&it.newlyObserved.isEmpty()&&
+            it.noLongerObserved.all{code.matches(it)}&&
+            result.unavailable.none{k->k.responder==it.key.responder}}
+            .map{change->
+                val codes=change.noLongerObserved.sorted()
+                ContributionDraft(change.key,codes,KnowledgeText(
+                    "DTC confirmés observés dans le scan de référence et non retrouvés lors du second scan : "+codes.joinToString(", ")+".",
+                    "Confirmed DTCs observed in the reference scan and not reobserved in the second scan: "+codes.joinToString(", ")+"."))
+            }
     private val vinPattern=Regex("[A-HJ-NPR-Z0-9]{17}")
     private val address=Regex("(?:[0-7][0-9A-F]{2}|[01][0-9A-F]{7})")
     private val code=Regex("[PBCU][0-3][0-9A-F]{3}")
