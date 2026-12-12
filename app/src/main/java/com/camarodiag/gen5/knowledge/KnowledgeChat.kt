@@ -44,10 +44,10 @@ internal object KnowledgeChat {
             Intent.FIRMWARE,Intent.CALIBRATION->{
                 require(context.make.isNotBlank()&&context.model.isNotBlank()&&context.year!=null)
                 val kind=if(input.intent==Intent.FIRMWARE)"firmware" else "calibration"
-                val assets=corpus.assets.browse(context.make,context.model,context.year,context.other["fuel"].orEmpty(),kind)
-                    .filter { row-> context.engine.isBlank()||row.variant.engine==null||
-                        row.variant.engine.equals(context.engine,ignoreCase=true) }.take(30)
-                Result(input.intent,assets=assets,checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
+                val assets=corpus.assets.browse(context.make,context.model,context.year,context.other["fuel"].orEmpty(),kind,30,context.engine)
+                Result(input.intent,assets=assets,sources=assets.flatMap { it.reference.sourceIds }
+                    .distinct().mapNotNull { corpus.sourceIndex[it] }.take(64),
+                    checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             }
             Intent.DIAGNOSE->{
                 val hits=if(input.queryCodes.isNotEmpty())KnowledgeIndex.diagnose(corpus,input.queryCodes,context,input.terms)
