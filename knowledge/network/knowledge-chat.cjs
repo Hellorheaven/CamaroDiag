@@ -55,10 +55,14 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
      const hits=advice.selectedEvidence.map(h=>({...h,queryCodes:h.matchedDtcs,matchedDtcs:[],conditionMet:false,
       status:h.status==='documented_scope'?'scope_unconfirmed':h.status,
       limitations:'Question-only documentary lead. Observed codes and prerequisites are unverified.'}));
-     next={sources:sourceList(hits),checks:advice.suggestedChecks};
-     answer=base('diagnose',hits.length?l.diagnose+(parsed.codes.length?' '+l.mentioned:''):l.missing,{queryCodes:parsed.codes,evidence:hits,sources:next.sources,checks:next.checks,communityLeads:[],observationConfirmed:false});
+     // A complete query combination is a retrieval filter only, not a scan.
+     const communityLeads=(evidence.data.communityLeads??[]).map(h=>({...h,queryCodes:h.matchedDtcs,matchedDtcs:[],
+      status:'community_question_lead',observationConfirmed:false,conditionMet:false}));
+     const checks=hits.length||!communityLeads.length?advice.suggestedChecks:['verify_vehicle_scope','confirm_dtc_conditions','consult_documented_sources'];
+     next={sources:sourceList([...hits,...communityLeads]),checks};
+     answer=base('diagnose',hits.length||communityLeads.length?l.diagnose+(parsed.codes.length?' '+l.mentioned:''):l.missing,{queryCodes:parsed.codes,evidence:hits,sources:next.sources,checks:next.checks,communityLeads,observationConfirmed:false});
      if(localModel&&hits.length){
-      try{const draft=await localModel.draft(structuredClone(answer),language);if(draft)answer={...answer,modelDraft:draft};}
+      try{const draft=await localModel.draft(structuredClone({...answer,communityLeads:[]}),language);if(draft)answer={...answer,modelDraft:draft};}
       catch{answer={...answer,modelFallback:'local_model_unavailable_or_invalid'};}
      }
     }else if(tool==='identify_ecu'){
