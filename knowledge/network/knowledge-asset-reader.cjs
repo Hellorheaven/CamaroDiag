@@ -13,9 +13,11 @@ const fail=code=>{throw Object.assign(Error(code),{code});};
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 function publicAssetTransport(fetchImpl=fetch){
   async function get(url,signal){try{return await fetchImpl(url,{method:'GET',headers:{Accept:'application/octet-stream','X-GitHub-Api-Version':'2022-11-28'},redirect:'manual',signal});}catch{fail('asset_download_failure');}}
-  return async s=>{
+  return async (s,outerSignal)=>{
     if(!Number.isSafeInteger(s.assetId)||s.assetId<1||!Number.isSafeInteger(s.encryptedSize)||s.encryptedSize<30||s.encryptedSize>MAX+29||!SHA.test(s.encryptedSha256))fail('invalid_asset_storage');
-    const signal=AbortSignal.timeout(120000);
+    const timeout=AbortSignal.timeout(120000);
+    const signal=outerSignal?AbortSignal.any([outerSignal,timeout]):timeout;
+    signal.throwIfAborted();
     let r=await get(ROOT+'/releases/assets/'+s.assetId,signal);
     if([301,302,303,307,308].includes(r.status)){
       let u;try{u=new URL(r.headers.get('location'));}catch{fail('invalid_asset_redirect');}
@@ -39,9 +41,10 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
   const download=publicAssetTransport(fetchImpl),identify=createAssetIdentifier(corpus),layouts=validateLayouts(corpus),tablePairs=validateTablePairs(corpus);
   const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r])),sources=new Map(corpus.sources.map(s=>[s.id,s]));
   function select(bindingId){if(typeof bindingId!=='string'||!/^asset-ref\.[a-f0-9]{64}$/.test(bindingId))fail('invalid_asset_reference');const b=bindings.get(bindingId),o=b&&objects.get(b.objectId);if(!b||!o)fail('unknown_asset_reference');return {b,o,descriptor:{kind:b.kind,format:b.format,origin:b.origin,regionClass:b.regionClass,sha256:o.sha256,sizeBytes:o.sizeBytes}};}
-  async function withAsset(bindingId,cachedCipher,consume){const {b,o,descriptor}=select(bindingId);if(typeof consume!=='function')fail('invalid_consumer');if(o.storage.keyId!==manifest.content_key_id)fail('asset_key_unavailable');
-    let key,cipher,plain;try{key=Buffer.from(await resolveKey(o.storage.keyId,manifest.sequence));if(key.length!==32)fail('asset_key_unavailable');const codec=createObjectCodec(key,o.storage.keyId);if(codec.nameFor(descriptor)!==o.storage.name)fail('asset_hash_mismatch');
-      if(cachedCipher!==undefined){if(!Buffer.isBuffer(cachedCipher)||cachedCipher.length!==o.storage.encryptedSize)fail('asset_size_mismatch');cipher=Buffer.from(cachedCipher);}else cipher=await download(o.storage);
+  async function withAsset(bindingId,cachedCipher,consume,signal){const {b,o,descriptor}=select(bindingId);if(typeof consume!=='function')fail('invalid_consumer');if(o.storage.keyId!==manifest.content_key_id)fail('asset_key_unavailable');
+    let key,cipher,plain;try{signal?.throwIfAborted();key=Buffer.from(await resolveKey(o.storage.keyId,manifest.sequence));if(key.length!==32)fail('asset_key_unavailable');const codec=createObjectCodec(key,o.storage.keyId);if(codec.nameFor(descriptor)!==o.storage.name)fail('asset_hash_mismatch');
+      if(cachedCipher!==undefined){if(!Buffer.isBuffer(cachedCipher)||cachedCipher.length!==o.storage.encryptedSize)fail('asset_size_mismatch');cipher=Buffer.from(cachedCipher);}else cipher=await download(o.storage,signal);
+      signal?.throwIfAborted();
       if(cipher.length!==o.storage.encryptedSize||hash(cipher)!==o.storage.encryptedSha256)fail('asset_hash_mismatch');plain=codec.open(cipher,descriptor);
       const metadata=Object.freeze({schema:'camarodiag-verified-asset-v1',sequence:manifest.sequence,bindingId:b.id,kind:b.kind,format:b.format,sizeBytes:o.sizeBytes,referenceIds:b.referenceIds.slice(),sourceReferences:[...new Set(b.referenceIds.flatMap(id=>refs.get(id).sourceIds))].map(id=>{const s=sources.get(id);return {id,url:s.url??null,locator:s.locator??null};}),compatibilityConfirmed:false,executionAuthorized:false});
       return await consume({metadata,plain,cipher});
@@ -59,13 +62,15 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
       signal?.throwIfAborted();
       const identification=identify(snapshot,vehicle);
       const candidates=identification.comparisonCandidates.slice(0,limit);
-      const rows=[];
+      const rows=[],verifiedSources=new Map();
       for(const lead of candidates){
         signal?.throwIfAborted();
         try{
-          const report=await compare(lead.bindingId,snapshot);
+          // Only positional distance is needed for ranking. Detailed region
+          // and table interpretation remains a separate explicit operation.
+          const {data:d,sourceReferences}=await withAsset(lead.bindingId,undefined,({metadata,plain})=>({data:compareLocal(plain,snapshot),sourceReferences:metadata.sourceReferences}),signal);
           signal?.throwIfAborted();
-          const d=report.data;
+          for(const s of sourceReferences)if(verifiedSources.size<64)verifiedSources.set(s.id,s);
           rows.push({bindingId:lead.bindingId,kind:lead.kind,status:'compared',referenceSize:d.referenceSize,
             commonBytes:d.comparedBytes,changedBytes:d.changedBytes,changedRanges:d.changedRanges,
             sameSize:d.referenceSize===snapshot.length,identical:d.identical});
@@ -85,7 +90,7 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
       });
       return {schema:'camarodiag-local-candidate-comparison-v1',localSizeBytes:snapshot.length,
         candidateCount:identification.comparisonCandidateCount,attemptedCount:rows.length,
-        comparedCount:rows.filter(x=>x.status==='compared').length,groups,
+        comparedCount:rows.filter(x=>x.status==='compared').length,groups,sources:[...verifiedSources.values()],
         compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
     }finally{snapshot.fill(0);}
   }
