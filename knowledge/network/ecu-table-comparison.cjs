@@ -36,11 +36,16 @@ function resolve(i,id,size){
  if(!b||!o||b.kind!=='calibration'||b.format!=='bin'||b.executionAuthorized!==false||o.sizeBytes!==size)fail('missing_table_reference');
  return {b,o,refs:b.referenceIds.map(id=>i.refs.get(id))};
 }
-function scope(a,b){
+function commonSources(a,b){
  // Require at least one exact documented common variant and controller
  // identity. No compatibility or interchangeability claim is made.
  const key=r=>JSON.stringify([r.controller.manufacturer,r.controller.family,r.controller.module,r.controller.hardwarePartNumber,r.software.osId]);
- return a.refs.some(x=>x?.controller.hardwarePartNumber&&x.software.osId&&b.refs.some(y=>y&&key(x)===key(y)&&x.variantIds.some(v=>y.variantIds.includes(v))));
+ const sources=new Set();
+ for(const x of a.refs)for(const y of b.refs){
+  if(x?.controller.hardwarePartNumber&&x.software.osId&&y&&key(x)===key(y)&&x.variantIds.some(v=>y.variantIds.includes(v)))
+   for(const s of x.sourceIds)if(y.sourceIds.includes(s))sources.add(s);
+ }
+ return sources;
 }
 function makePair(input,corpus,i=corpus?index(corpus):null){
  exact(input,['referenceBindingId','candidateBindingId','referenceSize','candidateSize','sourceIds','tables']);
@@ -50,9 +55,8 @@ function makePair(input,corpus,i=corpus?index(corpus):null){
  let permitted;
  if(i){
   const left=resolve(i,referenceBindingId,a),right=resolve(i,candidateBindingId,b);
-  if(left.o.id===right.o.id||!scope(left,right))fail('missing_table_reference');
-  const ls=new Set(left.refs.flatMap(r=>r.sourceIds)),rs=new Set(right.refs.flatMap(r=>r.sourceIds));
-  permitted=new Set([...ls].filter(s=>rs.has(s)));
+  permitted=commonSources(left,right);
+  if(left.o.id===right.o.id||!permitted.size)fail('missing_table_reference');
  }
  if(!Array.isArray(input.sourceIds)||!input.sourceIds.length||input.sourceIds.length>8||input.sourceIds.some(s=>typeof s!=='string'||!SOURCE.test(s)||/\b[A-HJ-NPR-Z0-9]{17}\b/i.test(s)||permitted&&!permitted.has(s))||!isDeepStrictEqual(input.sourceIds,[...new Set(input.sourceIds)].sort()))fail('invalid_table_pair');
  if(!Array.isArray(input.tables)||!input.tables.length||input.tables.length>128)fail('invalid_table_pair');
@@ -100,11 +104,17 @@ function read(buffer,e,i){
  const v=raw*(e.scaleNumerator/e.denominator)+e.biasNumerator/e.denominator;
  if(!Number.isFinite(v))fail('invalid_table_value');return v;
 }
-function compareField(a,b,f,n){
- let changed=0,lo=Infinity,hi=-Infinity,minDelta=Infinity,maxDelta=-Infinity;
+function compareField(a,b,f,n,axis=false){
+ let changed=0,lo=Infinity,hi=-Infinity,minDelta=Infinity,maxDelta=-Infinity,previousLeft,previousRight,leftDirection=0,rightDirection=0;
  for(let i=0;i<n;i++){
   const left=read(a,f.reference,i),right=read(b,f.candidate,i),delta=right-left;
   if(!Number.isFinite(delta))fail('invalid_table_value');
+  if(axis&&i>0){
+   const ld=Math.sign(left-previousLeft),rd=Math.sign(right-previousRight);
+   if(!ld||!rd||i>1&&(ld!==leftDirection||rd!==rightDirection))fail('invalid_table_value');
+   leftDirection=ld;rightDirection=rd;
+  }
+  previousLeft=left;previousRight=right;
   if(left!==right)changed++;
   lo=Math.min(lo,right);hi=Math.max(hi,right);minDelta=Math.min(minDelta,delta);maxDelta=Math.max(maxDelta,delta);
  }
@@ -127,7 +137,7 @@ function compareTablePairs(corpus,pairs,bindingId,reference,local){
  const pair=matches[0];
  const tables=pair.tables.map(t=>{
   try{
-   const x=t.xAxis?compareField(reference,local,t.xAxis,t.columns):null,y=t.yAxis?compareField(reference,local,t.yAxis,t.rows):null;
+   const x=t.xAxis?compareField(reference,local,t.xAxis,t.columns,true):null,y=t.yAxis?compareField(reference,local,t.yAxis,t.rows,true):null;
    // Cell-by-cell deltas are not comparable when either coordinate grid
    // changes or an axis for a multi-cell dimension is absent.
    const aligned=(t.columns===1||x!==null&&x.changedCount===0)&&(t.rows===1||y!==null&&y.changedCount===0)&&
