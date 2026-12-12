@@ -8,6 +8,8 @@ const {keyBytes,envelopeCodec,createGitHubPublicationQueue}=require('./github-pu
 const {inspectReviewTarget,preflightTableReview,enqueueTableReview}=require('./ecu-table-review.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {deriveTableReviewDraft}=require('./table-review-draft.cjs');
+const {prepareReviewDossier}=require('./table-review-dossier.cjs');
+const {parseTrustedReviewers,verifyAttestation,reviewJobId}=require('./table-review-attestation.cjs');
 const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 async function readReview(file){
@@ -26,16 +28,16 @@ async function readReview(file){
 async function main(args=process.argv.slice(2)){
  const [cmd,a,b]=args;
  if(cmd==='--help'){
-  console.log('inspect <reference-binding-id> <candidate-binding-id>\ndraft <reference-binding-id> <candidate-binding-id>\npreflight <independently-reviewed-change.json>\nenqueue <job-uuid> <independently-reviewed-change.json>\nUses protected KNOWLEDGE_REPO_TOKEN, KNOWLEDGE_CONTENT_KEY_ID, KNOWLEDGE_ENCRYPTION_KEY and (enqueue only) KNOWLEDGE_QUEUE_KEY.');
+  console.log('inspect <reference-binding-id> <candidate-binding-id>\ndraft <reference-binding-id> <candidate-binding-id>\ndossier <reference-binding-id> <candidate-binding-id>\nverify-signed <signed-dossier.json>\nenqueue-signed <signed-dossier.json>\npreflight <independently-reviewed-change.json>\nenqueue <job-uuid> <independently-reviewed-change.json>\nUses protected KNOWLEDGE_REPO_TOKEN, KNOWLEDGE_CONTENT_KEY_ID, KNOWLEDGE_ENCRYPTION_KEY and (enqueue or enqueue-signed) KNOWLEDGE_QUEUE_KEY. Signed commands also require KNOWLEDGE_DOCUMENTARY_REVIEWERS.');
   return;
  }
- if(!['inspect','draft','preflight','enqueue'].includes(cmd)||!a||args.length!==(cmd==='preflight'?2:3)||cmd==='enqueue'&&!UUID.test(a))throw Error('usage');
+ if(!['inspect','draft','dossier','preflight','enqueue','verify-signed','enqueue-signed'].includes(cmd)||!a||args.length!==(['preflight','verify-signed','enqueue-signed'].includes(cmd)?2:3)||cmd==='enqueue'&&!UUID.test(a))throw Error('usage');
  let content,queueKey;
  try{
   content=keyBytes(process.env.KNOWLEDGE_ENCRYPTION_KEY);
   const idKey=process.env.KNOWLEDGE_CONTENT_KEY_ID;
   if(!/^[a-f0-9]{32}$/.test(idKey??''))throw Error('invalid_key');
-  if(cmd==='enqueue'){
+  if(cmd==='enqueue'||cmd==='enqueue-signed'){
    queueKey=keyBytes(process.env.KNOWLEDGE_QUEUE_KEY);
    if(crypto.timingSafeEqual(content,queueKey))throw Error('invalid_keys');
   }
@@ -48,10 +50,27 @@ async function main(args=process.argv.slice(2)){
    const request={referenceBindingId:a,candidateBindingId:b};
    console.log(JSON.stringify(cmd==='inspect'?inspectReviewTarget(corpus,request):deriveTableReviewDraft(corpus,request)));return;
   }
+  const openReader=()=>openAssetReader(files,{trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',
+   minimumSequence:manifest.sequence,resolveKey:async id=>{if(id!==idKey)throw Error('unknown_key');return content;}});
+  if(cmd==='dossier'){
+   const reader=await openReader();
+   console.log(JSON.stringify(await prepareReviewDossier({corpus,sequence:manifest.sequence,request:{referenceBindingId:a,candidateBindingId:b},reader,signal:AbortSignal.timeout(240000)})));return;
+  }
+  if(cmd==='verify-signed'||cmd==='enqueue-signed'){
+   const bundle=await readReview(a),request={referenceBindingId:bundle?.change?.input?.referenceBindingId,candidateBindingId:bundle?.change?.input?.candidateBindingId};
+   const reviewers=parseTrustedReviewers(process.env.KNOWLEDGE_DOCUMENTARY_REVIEWERS,{releasePublicKey:PUBLIC_KEY});
+   const reviewed=verifyAttestation({corpus,sequence:manifest.sequence,request,bundle,trustedReviewers:reviewers});
+   const preflight=await preflightTableReview({corpus,request,change:reviewed.change,reader:await openReader(),signal:AbortSignal.timeout(240000)});
+   if(cmd==='verify-signed'||preflight.status!=='numeric_preflight_passed'){
+    console.log(JSON.stringify({signatureVerified:true,...preflight}));if(preflight.status==='review_required')process.exitCode=2;return;
+   }
+   const queue=createGitHubPublicationQueue({repository,envelopes:envelopeCodec(queueKey),trustedReviewers:reviewers,documentaryAdmissionCodec:codec});
+   const result=await queue.enqueueAttestedTableReview(reviewJobId(reviewed.changeDigest),bundle);
+   console.log(JSON.stringify(result));if(!['pending','published'].includes(result.status))process.exitCode=2;return;
+  }
   const change=await readReview(cmd==='preflight'?a:b);
   const request={referenceBindingId:change?.input?.referenceBindingId,candidateBindingId:change?.input?.candidateBindingId};
-  const reader=await openAssetReader(files,{trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',
-   minimumSequence:manifest.sequence,resolveKey:async id=>{if(id!==idKey)throw Error('unknown_key');return content;}});
+  const reader=await openReader();
   const preflight=await preflightTableReview({corpus,request,change,reader,signal:AbortSignal.timeout(240000)});
   if(cmd==='preflight'){console.log(JSON.stringify(preflight));if(preflight.status==='review_required')process.exitCode=2;return;}
   if(preflight.status!=='numeric_preflight_passed'){console.log(preflight.status);if(preflight.status==='review_required')process.exitCode=2;return;}
