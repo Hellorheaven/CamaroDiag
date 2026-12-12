@@ -36,9 +36,16 @@ function summarizeCorroboration(references){
   const locations=[...g.locations.values()];
   const bestLocationReferenceCount=Math.max(...locations.map(x=>x.size));
   const exactCorroborated=locations.some(x=>[...x.values()].filter(k=>k.has('exact')).length>=2);
+  const complementaryPartial=locations.some(location=>{
+   const axes=[...location].filter(([,kinds])=>kinds.has('axes')).map(([id])=>id);
+   const payload=[...location].filter(([,kinds])=>kinds.has('values')).map(([id])=>id);
+   return axes.some(a=>payload.some(b=>a!==b));
+  });
   const status=locations.length>1?'multiple_locations':bestLocationReferenceCount>=2?'concordant':'single_reference';
+  const supportLevel=status==='multiple_locations'?'competing':status==='single_reference'?'isolated':
+   exactCorroborated?'repeated_full':complementaryPartial?'complementary_partial':'concordant_geometry';
   return {name:g.name,rows:g.rows,columns:g.columns,status,locationCount:locations.length,referenceCount:g.references.size,
-   bestLocationReferenceCount,exactCorroborated};
+   bestLocationReferenceCount,exactCorroborated,complementaryPartial,supportLevel};
  }).sort((a,b)=>b.bestLocationReferenceCount-a.bestLocationReferenceCount||a.name.en.localeCompare(b.name.en)||a.rows-b.rows||a.columns-b.columns);
  return {analyzedReferenceCount:analyzed,partialReferenceCount:partial,unavailableReferenceCount:unavailable,rows,
   independentSourcesVerified:false,tableDefinitionsVerified:false,compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
