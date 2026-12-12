@@ -236,4 +236,6 @@ private fun TableFieldReport(label:String,row:KnowledgeTableComparison.FieldRepo
     fun number(n:Double)=String.format(locale,"%.6g",n)
     Text(label+" : "+row.changedCount+" / "+row.count+" · "+(if(french)"écarts" else "deltas")+
         " ["+number(row.minDelta)+" ; "+number(row.maxDelta)+"] "+row.unit,fontSize=11.sp)
+    Text((if(french)"Référence " else "Reference ")+"["+number(row.referenceMin)+" ; "+number(row.referenceMax)+"] · "+
+        (if(french)"Fichier local " else "Local file ")+"["+number(row.candidateMin)+" ; "+number(row.candidateMax)+"] "+row.unit,fontSize=11.sp)
 }
