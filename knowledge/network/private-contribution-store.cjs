@@ -126,6 +126,7 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
  }
  return Object.freeze({
   readParticipation(subject){return serial(()=>clone(current(state,subject)));},
+  participationStatus(subject){return serial(()=>({record:clone(current(state,subject)),cancellationPending:pendingCancellation(state,subject).length}));},
   changeParticipation(input){return serial(async()=>{
    if(!subjectOk(input.subject)||input.noticeVersion!==NOTICE_VERSION||input.purpose!==PURPOSE||typeof input.enabled!=='boolean'||!timeOk(input.changedAt))fail('invalid_participation');
    if(input.enabled&&(!await entitlement(input.subject)||pendingCancellation(state,input.subject).length))fail('participation_not_admitted');
