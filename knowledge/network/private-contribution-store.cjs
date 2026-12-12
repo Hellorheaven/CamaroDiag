@@ -50,16 +50,17 @@ function validateChange(change){
  for(const k of keys)if(JSON.stringify(expected[k])!==JSON.stringify(catalog[k]))fail('invalid_publication_mapping');
  const flags=['trustedEvaluator','noPersonalData','reidentificationRiskCleared','catalogueDescriptionsCleared','technicalScopeCleared','rightsCleared','noExecutableInstructions'];
  if(Object.keys(assessment).sort().join(',')!==['candidateDigest',...flags].sort().join(','))fail('invalid_publication_mapping');
- return clone(change);
+ const mapped={kind:row.kind,variantId:row.variantId,dtcs:row.dtcs,findingId:row.findingId,resolutionId:row.resolutionId,referenceIds:row.referenceIds};
+ return {kind:'community',input:mapped,catalog:expected,assessment:clone(assessment)};
 }
 /** The host MUST supply a private absolute directory, distinct 32-byte key,
  * current entitlement verifier and real Git CAS cancellation callback.
  * One process owns the lock for its lifetime. A crash leaves the lock in
  * place; an operator must establish that no other process is alive before
  * recovery. Do not automatically delete a stale lock or restore a backup. */
-async function openPrivateContributionStore({directory,key,create=false,assertEntitled,cancelQueue,clock=Date.now}){
+async function openPrivateContributionStore({directory,key,create=false,assertEntitled,cancelQueue}){
  if(typeof directory!=='string'||!path.isAbsolute(directory)||!Buffer.isBuffer(key)||key.length!==32||
-    typeof assertEntitled!=='function'||typeof cancelQueue!=='function'||typeof clock!=='function')fail('invalid_private_store_config');
+    typeof assertEntitled!=='function'||typeof cancelQueue!=='function')fail('invalid_private_store_config');
  // Deliberately require an existing operator-provisioned private directory.
  const stat=await fs.lstat(directory);if(!stat.isDirectory()||stat.isSymbolicLink()||(process.platform!=='win32'&&(stat.mode&0o077)!==0))fail('private_directory_required');
  const file=path.join(directory,'contributions.enc'),lock=path.join(directory,'contributions.lock');
@@ -120,6 +121,11 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
   changeParticipation(input){return serial(async()=>{
    if(!subjectOk(input.subject)||input.noticeVersion!==NOTICE_VERSION||input.purpose!==PURPOSE||typeof input.enabled!=='boolean'||!timeOk(input.changedAt))fail('invalid_participation');
    if(input.enabled&&(!await entitlement(input.subject)||pendingCancellation(state,input.subject).length))fail('participation_not_admitted');
+   const existing=current(state,input.subject);
+   // Idempotent retry of an identical choice, including lost cancellation acknowledgement.
+   if(existing?.enabled===input.enabled&&existing.noticeVersion===NOTICE_VERSION&&existing.purpose===PURPOSE){
+    const cancellation=await flushCancellations(input.subject);return {...existing,cancellation};
+   }
    const next=clone(state),old=current(next,input.subject);
    const p={subject:input.subject,noticeVersion:NOTICE_VERSION,purpose:PURPOSE,enabled:input.enabled,
     revision:(old?.revision??0)+1,acceptedAt:input.enabled?input.changedAt:old?.acceptedAt??null};
@@ -170,7 +176,10 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
    }else if(input.choice==='withdraw')markWithdrawn(next,r);else fail('invalid_review_response');
    await persist(next);return statusOf(r);
   });},
-  listOutbox(limit=50){return serial(()=>{if(!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_limit');return state.outbox.filter(t=>!['published','cancelled'].includes(t.status)).slice(0,limit).map(t=>({id:t.id,status:t.status}));});},
+  listOutbox(limit=50,statuses=['ready','pending','review','cancel_required']){return serial(()=>{
+   if(!Number.isInteger(limit)||limit<1||limit>100||!Array.isArray(statuses)||!statuses.length||statuses.some(s=>!['ready','pending','review','cancel_required'].includes(s)))fail('invalid_limit');
+   return state.outbox.filter(t=>statuses.includes(t.status)).slice(0,limit).map(t=>({id:t.id,status:t.status}));
+  });},
   withPublicationAdmission(id,fn){return serial(async()=>{
    const t=ticket(state,id),r=t&&proposal(state,t.proposalId);
    if(!t||!r||!['ready','pending','review'].includes(t.status)||r.status!=='auto_accepted'||!allowed(state,r)||!await entitlement(r.subject))fail('publication_not_admitted');
@@ -195,8 +204,9 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
   withCancellationAdmission(id,fn){return serial(()=>cancelTicket(id,fn));},
   withdraw(subject,id,revision){return serial(async()=>{
    const next=clone(state),r=proposal(next,id);
-   if(!r||r.subject!==subject||r.revision!==revision)fail('stale_private_record');
-   if(r.status==='published')return statusOf(r);
+   if(!r||r.subject!==subject)fail('stale_private_record');
+   if(['published','withdrawn'].includes(r.status))return statusOf(r);
+   if(r.revision!==revision&&r.status!=='withdrawal_pending')fail('stale_private_record');
    if(!['withdrawn','withdrawal_pending'].includes(r.status)){markWithdrawn(next,r);await persist(next);}
    await flushCancellations(subject);return statusOf(proposal(state,id));
   });},
