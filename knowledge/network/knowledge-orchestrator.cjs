@@ -32,6 +32,14 @@ function matchScope(v,q,module){const checks=[];function add(a,b){if(a!==null&&a
  if(v.scope_status!=='documented_scope'||!v.make||!v.model||v.body_descriptor||v.vehicle_category||v.build_until||v.equipment?.length||v.option_codes?.length||v.restrictions?.length||p.flex_fuel!==null&&p.flex_fuel!==undefined||p.displacement_cm3||p.cylinders||p.conversion_status||p.ethanol_max_percent!==null&&p.ethanol_max_percent!==undefined||p.transmission_codes?.length||p.transmission_type)checks.push('unknown');
  return checks.includes('conflict')?'conflict':checks.length&&!checks.includes('unknown')?'match':'unknown';}
 function evidenceSource(s){return {id:s.id,url:s.url??null,locator:s.locator??null,verification:s.verification??null};}
+function traceability(evidence,recordVerification){
+ const grouped=new Map();
+ for(const ref of evidence){const rows=grouped.get(ref.id)??[];rows.push(ref);grouped.set(ref.id,rows);}
+ return {uniqueSources:grouped.size,
+  sourcesWithLocator:[...grouped.values()].filter(rows=>rows.some(r=>typeof r.locator==='string'&&r.locator.trim()!==''&&r.locator!=='—')).length,
+  sourcesWithReviewDeclared:[...grouped.values()].filter(rows=>rows.every(r=>r.verification==='document_reviewed')).length,
+  recordVerification:recordVerification??null,vehicleVerified:false};
+}
 function excerpt(r){const c=r.content;return typeof c.original_text==='string'?c.original_text:typeof c.summary?.fr==='string'?c.summary.fr:typeof c.summary?.en==='string'?c.summary.en:'';}
 function diagnosticTool(corpus,input,definitions){shape(input,['vehicle','dtcs','symptoms','limit'],['vehicle','dtcs','symptoms']);const q=vehicle(input.vehicle),codes=queryCodes(input.dtcs),symptoms=text(input.symptoms,512),terms=words(symptoms),limit=input.limit??12;if(!Number.isInteger(limit)||limit<1||limit>30||!codes.length&&!terms.size)fail('invalid_tool_request');
  const sourceMap=new Map(corpus.sources.map(s=>[s.id,s]));const result=[];const communityScopes=new Map();const communityRows=corpus.community_entries??[];const wantedVariants=new Set(communityRows.map(x=>x.variantId));
@@ -57,7 +65,7 @@ function diagnosticTool(corpus,input,definitions){shape(input,['vehicle','dtcs',
    status='analogy';
   }
   const evidence=r.evidence.references.map(ref=>({...evidenceSource(sourceMap.get(ref.source_id)),locator:ref.locator??sourceMap.get(ref.source_id).locator??null}));
-  result.push({recordId:row.id,status,score:matched.length*10+(primaryOrCondition?5:0)+symptomScore,matchedDtcs:matched,conditionMet,topic:r.topic,originalText:content.slice(0,2500),safetyCritical:d.safety_critical===true,modelExcerptEligible:content.length<=2500,scope:variants,sourceReferences:evidence,evidenceStatus:r.evidence.record_verification,vehicleVerified:false,executionAuthorized:false,limitations:status==='analogy'?'Hypothesis only: do not transfer thresholds, addresses, pinouts, calibration values or procedures.':status==='scope_unconfirmed'?'Applicability or code prerequisites unconfirmed. Verify on this vehicle.':'Documented scope is not a diagnosis confirmed on this vehicle.'});
+  result.push({recordId:row.id,status,score:matched.length*10+(primaryOrCondition?5:0)+symptomScore,matchedDtcs:matched,conditionMet,topic:r.topic,originalText:content.slice(0,2500),safetyCritical:d.safety_critical===true,modelExcerptEligible:content.length<=2500,scope:variants,sourceReferences:evidence,evidenceStatus:r.evidence.record_verification,traceability:traceability(evidence,r.evidence.record_verification),vehicleVerified:false,executionAuthorized:false,limitations:status==='analogy'?'Hypothesis only: do not transfer thresholds, addresses, pinouts, calibration values or procedures.':status==='scope_unconfirmed'?'Applicability or code prerequisites unconfirmed. Verify on this vehicle.':'Documented scope is not a diagnosis confirmed on this vehicle.'});
  }
  const rank={documented_scope:0,scope_unconfirmed:1,analogy:2};result.sort((a,b)=>rank[a.status]-rank[b.status]||b.score-a.score||a.recordId.localeCompare(b.recordId));
  const communityLeads=[],outcomes=new Map(),findingKeys=new Map();for(const row of communityRows){const scopes=communityScopes.get(row.variantId);if(!scopes?.length||!scopes.every(x=>x==='match')||!row.dtcs.length||!row.dtcs.every(x=>codes.includes(x)))continue;const finding=definitions.get(row.findingId),resolution=definitions.get(row.resolutionId);
