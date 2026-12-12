@@ -34,13 +34,24 @@ internal object KnowledgeAssetParser {
     }
     fun parse(root:JSONObject,sourceIds:Set<String>):KnowledgeAssetCatalog {
         val refs=root.rows("ecu_references",100000);val objects=root.rows("ecu_binary_objects",100000);val bindings=root.rows("ecu_asset_bindings",200000)
-        if(refs.isEmpty()&&objects.isEmpty()&&bindings.isEmpty())return KnowledgeAssetCatalog()
+        if(refs.isEmpty()&&objects.isEmpty()&&bindings.isEmpty())return KnowledgeAssetCatalog().also { KnowledgeAssetAnalysis.parseLayouts(root,it) }
         val variants=mutableMapOf<String,AssetVariant>()
         for(e in root.rows("entries",10000))for(v in e.optJSONObject("diagnostic_v2")?.getJSONObject("applicability")?.rows("variants",128).orEmpty()){
             if(v.str("scope_status")!="documented_scope"||v.isNull("make")||v.isNull("model"))continue
             val y=v.getJSONObject("model_year");if(y.isNull("from")||y.isNull("to"))continue
             val from=y.num("from",2100).toInt();val to=y.num("to",2100).toInt();require(from in 1886..to)
-            val p=v.getJSONObject("powertrain");variants["variant."+KnowledgeAssetCrypto.hash(canonical(v).toByteArray(Charsets.UTF_8))]=AssetVariant(v.str("make"),v.str("model"),from,to,p.list("fuels",64),p.optional("engine_descriptor"))
+            val p=v.getJSONObject("powertrain")
+            val std=e.getJSONObject("diagnostic_v2");val app=std.getJSONObject("applicability");val diag=std.optJSONObject("diagnostic")
+            val id="variant."+KnowledgeAssetCrypto.hash(canonical(v).toByteArray(Charsets.UTF_8))
+            val restricted=app.optBoolean("requires_individual_verification",true)||
+                diag?.let{!it.isNull("protocol_status")||(it.optJSONArray("symptom_bytes")?.length()?:0)>0}==true||
+                listOf("market","generation","vehicle_category","body_descriptor","build_until").any{!v.isNull(it)}||
+                listOf("option_codes","equipment","restrictions").any{(v.optJSONArray(it)?.length()?:0)>0}||
+                listOf("transmission_descriptor","transmission_type","flex_fuel","conversion_status","ethanol_max_percent","displacement_cm3","cylinders","fuel_system","injection_type","aspiration").any{!p.isNull(it)}||
+                (p.optJSONArray("transmission_codes")?.length()?:0)>0||(!p.isNull("propulsion")&&p.optString("propulsion")!="combustion")||
+                variants[id]?.scopeRestricted==true
+            val engines=if(p.has("engine_codes"))p.list("engine_codes",128)else emptyList()
+            variants[id]=AssetVariant(v.str("make"),v.str("model"),from,to,p.list("fuels",64),p.optional("engine_descriptor"),engines,restricted)
         }
         val referenceRows=refs.map { r->
             r.exact("id","schema","kind","format","controller","software","variantIds","sourceIds","origin","executionAuthorized")
@@ -69,6 +80,7 @@ internal object KnowledgeAssetParser {
             AssetBinding(id(b,"asset-ref."),objectId,kind,format,origin,ids)
         }
         require(bindingRows.map{it.id}.distinct().size==bindingRows.size&&bindingRows.map{it.objectId}.toSet()==byObject.keys)
-        return KnowledgeAssetCatalog(referenceRows,objectRows,bindingRows)
+        val catalog=KnowledgeAssetCatalog(referenceRows,objectRows,bindingRows)
+        return catalog.copy(layouts=KnowledgeAssetAnalysis.parseLayouts(root,catalog))
     }
 }
