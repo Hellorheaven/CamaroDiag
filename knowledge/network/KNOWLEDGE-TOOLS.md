@@ -348,3 +348,50 @@ editing is applied. The existing `asset-chat-live` route explains a
 bounded selection of these summaries and retains source references;
 the full structured report remains in `asset-compare`. The chat does
 not send these summaries to any generative model or the community service.
+
+
+## Graphical desktop chat
+
+The verified-package CLI now opens a standalone responsive graphical
+interface in a local browser on Windows/Linux (Node.js 22.16+):
+
+```sh
+node knowledge-cli.cjs chat-gui /path/to/authorized-package vehicle.json 9
+node knowledge-cli.cjs cache-chat-gui /path/to/private-cache vehicle.json 9
+node knowledge-cli.cjs asset-chat-gui /path/to/authorized-package local.bin chat-scope.json 9
+```
+
+The scope JSON uses the same `{"vehicle":{...},"language":"fr"}` format
+as chat-live. The asset route optionally takes a signed binding ID and
+cached encrypted reference exactly as asset-chat-live; the local file is
+released before chat starts. Ask "Expliquer l’analyse du fichier".
+Open the printed private session URL in a trusted local browser. Do not
+share the URL or run in a captured/shared terminal; its fragment is an
+ephemeral session credential, not a corpus key. The page removes that
+fragment from its address bar and keeps it only in page memory. A reload
+requires the original still-valid session URL. Close the session from
+the page or Ctrl+C; the local host also closes after 15 minutes without
+an authenticated request.
+
+The host binds only to 127.0.0.1 on an ephemeral port. It requires exact
+Host/Origin and a random 256-bit bearer credential for every API request,
+strict request bounds and fixed paths. No CORS, network-accessible
+listener, arbitrary file route, browser keys, external assets, browser
+storage or transcript file. Plain-text output is rendered with text nodes,
+not markup. Cache mode checks the signed cache identity before/after each
+request and closes if it changes or is evicted. Direct package mode uses
+a fixed verified in-memory snapshot. Existing local Ollama opt-in works
+for documentary GUI chat; it now excludes safety-critical, truncated,
+obviously private/operational excerpts and question DTC fields from the
+generation packet. Model output remains an unverified draft. File
+analysis GUI does not use a model.
+
+The browser interface is a separate local tool, not yet integrated into
+the native Windows bridge form, Linux launcher or release installers.
+It requires the pre-authorized package/key or encrypted cache and the
+existing CLI runtime configuration. No desktop entitlement exchange,
+live sync or production deployment is added here. The local service does
+not isolate against a compromised browser or privileged local process;
+browser extensions and terminal scrollback are outside its control.
+Regression tests are written against synthetic corpora and the local
+loopback host; they have not been executed in this development batch.
