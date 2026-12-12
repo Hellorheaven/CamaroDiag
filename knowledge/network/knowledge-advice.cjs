@@ -49,7 +49,7 @@ function validateSelection(result,prepared){exact(result,['selected','checks']);
 async function advise({orchestrator,tool,args,localBuffers,provider,allowExternal=false,assertActive=()=>{}}){
   if(typeof assertActive!=='function')fail('invalid_advice_host');
   await assertActive();
-  const evidence=orchestrator.run(tool,args,localBuffers),prepared=prepare(evidence);let result=fallback(prepared),mode='local',reason=null,routing;
+  const evidence=orchestrator.run(tool,args,localBuffers),prepared=prepare(evidence);const documentary=fallback(prepared);let result=documentary,mode='local',reason=null,routing;
   // Local comparison results never cross a model boundary. No provider call on
   // an empty candidate set. Host opt-in is separate from sharing contributions.
   await assertActive();
@@ -74,6 +74,6 @@ async function advise({orchestrator,tool,args,localBuffers,provider,allowExterna
   }
   await assertActive();
   const byToken=new Map(prepared.rows.map(r=>[r.token,r.item]));
-  return {schema:'camarodiag-advice-v1',mode,reason,...(routing?{routing}:{}),corpusRevision:evidence.corpusRevision,operation:tool,selectedEvidence:result.selected.map(t=>byToken.get(t)),suggestedChecks:result.checks,localEvidence:evidence,requiresIndependentVerification:true,executionAuthorized:false,publicationAuthorized:false};
+  return {schema:'camarodiag-advice-v1',mode,reason,...(routing?{routing}:{}),corpusRevision:evidence.corpusRevision,operation:tool,selectedEvidence:result.selected.map(t=>byToken.get(t)),suggestedChecks:result.checks,documentaryChecks:documentary.checks.slice(),localEvidence:evidence,requiresIndependentVerification:true,executionAuthorized:false,publicationAuthorized:false};
 }
 module.exports={CHECKS,advise};
