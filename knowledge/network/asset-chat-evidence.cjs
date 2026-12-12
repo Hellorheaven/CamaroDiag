@@ -16,6 +16,22 @@ function identificationEvidence(report){
   displayedReferenceCount:report.matches.length,scopeCounts:counts,sameSizeObjects:report.exactScopeSameSizeObjects,
   otherSizeObjects:report.exactScopeOtherSizeObjects,sources:sources(report.matches.flatMap(m=>m.sources)),executionAuthorized:false};
 }
+function tableEvidence(t){
+ if(t===undefined)return {status:'no_reviewed_pair',tables:[]};
+ if(t?.executionAuthorized!==false||!['no_reviewed_pair','unknown_candidate','ambiguous_candidate','reviewed_pair'].includes(t.status)||!Array.isArray(t.tables)||t.tables.length>128||t.status!=='reviewed_pair'&&t.tables.length)fail();
+ const field=f=>{
+  if(f===null)return null;
+  if(typeof f?.unit!=='string'||f.unit.length>32||!int(f.count)||!int(f.changedCount)||f.changedCount>f.count||![f.candidateMin,f.candidateMax,f.minDelta,f.maxDelta].every(Number.isFinite)||f.candidateMin>f.candidateMax||f.minDelta>f.maxDelta)fail();
+  return {unit:f.unit,count:f.count,changedCount:f.changedCount,minDelta:f.minDelta,maxDelta:f.maxDelta};
+ };
+ const tables=t.tables.map(row=>{
+  if(!['aligned','axes_unaligned','invalid_numeric_data'].includes(row.status)||typeof row.name?.fr!=='string'||typeof row.name?.en!=='string'||row.name.fr.length>100||row.name.en.length>100||!int(row.rows)||!int(row.columns)||row.rows*row.columns>4096)fail();
+  const values=field(row.values),xAxis=field(row.xAxis),yAxis=field(row.yAxis);
+  if((row.status==='aligned')!==(values!==null)||values&&values.count!==row.rows*row.columns||xAxis&&xAxis.count!==row.columns||yAxis&&yAxis.count!==row.rows)fail();
+  return {name:{fr:row.name.fr,en:row.name.en},rows:row.rows,columns:row.columns,status:row.status,values,xAxis,yAxis};
+ });
+ return {status:t.status,tables};
+}
 function comparisonEvidence(report){
  const d=report?.data,r=report?.referenceRegions,m=report?.metadata;
  if(m?.executionAuthorized!==false||d?.executionAuthorized!==false||r?.executionAuthorized!==false||
@@ -32,7 +48,7 @@ function comparisonEvidence(report){
  return {kind:'comparison',referenceSize:d.referenceSize,localSizeBytes:d.observedSize,changedBytes:d.changedBytes,
   changedRanges:d.changedRanges,identical:d.identical===true,regionStatus:r.status,regions,
   unclassifiedChangedBytes:r.unclassifiedChangedBytes,unclassifiedComparedBytes:r.unclassifiedComparedBytes,
-  sources:sources(m.sourceReferences??[]),executionAuthorized:false};
+  tables:tableEvidence(report.tableComparison),sources:sources(m.sourceReferences??[]),executionAuthorized:false};
 }
 function explainAssetEvidence(evidence,language){
  if(!['fr','en'].includes(language)||evidence?.executionAuthorized!==false)fail();
@@ -53,8 +69,20 @@ function explainAssetEvidence(evidence,language){
    lines.push(tr('Les zones décrivent uniquement la référence, pas le fichier local.','Regions describe the reference only, not the local file.'));
   }else if(evidence.regionStatus==='different_length')lines.push(tr('Longueurs différentes : attribution aux zones refusée.','Different lengths: region attribution unavailable.'));
   else lines.push(tr('Aucune définition de zones vérifiée : comparaison binaire seulement.','No reviewed region layout: binary comparison only.'));
+  const t=evidence.tables??{status:'no_reviewed_pair',tables:[]};
+  if(t.status==='reviewed_pair'){
+   lines.push(tr('Tables documentées alignées : ','Aligned reviewed tables: ')+t.tables.filter(x=>x.status==='aligned').length+' / '+t.tables.length);
+   for(const row of t.tables.slice(0,8)){
+    const fields=[['X',row.xAxis],['Y',row.yAxis],[tr('valeurs','values'),row.values]].filter(x=>x[1]!==null);
+    const summary=fields.map(([name,f])=>name+' '+f.changedCount+'/'+f.count+' ('+f.unit+')').join(' · ');
+    lines.push(row.name[language]+': '+(row.status==='aligned'?summary:row.status==='axes_unaligned'?tr('axes différents ou incomplets','different or incomplete axes')+(summary?' · '+summary:''):tr('données numériques invalides','invalid numeric data')));
+   }
+   if(t.tables.length>8)lines.push(tr('Autres tables dans le rapport local complet.','Other tables in the full local report.'));
+  }else if(t.status==='unknown_candidate')lines.push(tr('Fichier local absent des paires vérifiées : tables non interprétées.','Local file absent from reviewed pairs: no table interpretation.'));
+  else if(t.status==='ambiguous_candidate')lines.push(tr('Paires ambiguës : tables non interprétées.','Ambiguous pairs: no table interpretation.'));
+  else lines.push(tr('Aucune paire de tables vérifiée.','No reviewed table pair.'));
  }else fail();
- lines.push(tr('Origine physique, activation E85, paramètres, checksums ECU et compatibilité non établis.','Physical origin, E85 activation, parameters, ECU checksums and compatibility are unverified.'));
+ lines.push(tr('Origine physique, activation E85, stratégie moteur, checksums ECU et compatibilité non établis.','Physical origin, E85 activation, engine strategy, ECU checksums and compatibility are unverified.'));
  return {message:lines.join('\n'),sources:evidence.sources,executionAuthorized:false,publicationAuthorized:false,vehicleVerified:false};
 }
 module.exports={identificationEvidence,comparisonEvidence,explainAssetEvidence};
