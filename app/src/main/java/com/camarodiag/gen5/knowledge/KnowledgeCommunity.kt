@@ -3,8 +3,8 @@ package com.camarodiag.gen5.knowledge
 import org.json.JSONObject
 import java.util.Locale
 
-/** Published generalized metadata only. Finding and resolution codes remain
- * uninterpreted until an independently reviewed catalogue is installed. */
+/** Published generalized metadata and optional independently reviewed definitions.
+ * Missing definitions remain unresolved; none establish vehicle-specific repair. */
 internal data class KnowledgeCommunityRecord(
     val id:String,val dtcs:Set<String>,val scopes:List<Map<String,String>>,
     val references:List<KnowledgeSource>,
@@ -122,7 +122,7 @@ internal object KnowledgeCommunity {
         return parsed
     }
     /** Only full code combinations and all exact linked scopes may be shown.
-     * No analogies, model inference, instructions or claimed repair. */
+     * No analogies, model inference, executable instructions or claimed repair. */
     fun leads(corpus:KnowledgeCorpus,context:KnowledgeContext,codes:Set<String>):List<KnowledgeCommunityRecord>{
         val observed=codes.map{it.uppercase(Locale.ROOT)}.toSet()
         require(observed.size<=32&&observed.all{dtcPattern.matches(it)})
