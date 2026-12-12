@@ -21,6 +21,29 @@ class J2534StandardObdTest {
         }
     }
 
+    @Test fun odometerEvidenceKeepsTerminalRefusalSeparateFromMalformedOrPendingReply() {
+        for (pid in listOf(0xA6, 0xD3)) {
+            J2534StandardObd.validateOdometerPidEvidence(pid, bytes(0x41, pid, 1, 2, 3, 4))
+            for (nrc in listOf(0x11, 0x12, 0x22, 0x31)) {
+                val refused = bytes(0x7F, 1, nrc)
+                J2534StandardObd.validateOdometerPidEvidence(pid, refused)
+                assertThrows(IllegalArgumentException::class.java) {
+                    J2534StandardObd.pidData(pid, refused)
+                }
+            }
+            for (bad in listOf(bytes(0x7F, 1, 0x78), bytes(0x7F, 1, 0),
+                bytes(0x7F, 9, 0x12), bytes(0x7F, 1, 0x22, 0),
+                bytes(0x41, pid, 1, 2, 3), bytes(0x41, 0x0C, 1, 2))) {
+                assertThrows(IllegalArgumentException::class.java) {
+                    J2534StandardObd.validateOdometerPidEvidence(pid, bad)
+                }
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            J2534StandardObd.validateOdometerPidEvidence(0x31, bytes(0x41, 0x31, 0, 1))
+        }
+    }
+
     @Test fun identityMustBelongToNegotiatedPhysicalResponder() {
         val vin = "1G1FA1RXXR0123456"
         fun identity(response: String = "7E8", expected: String = "7E8",

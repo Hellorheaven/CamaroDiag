@@ -1,0 +1,216 @@
+"use strict";
+// A local desktop adapter for a verified package obtained separately. This
+// does not implement Firebase desktop login or autonomous model execution.
+const fs=require('node:fs/promises'),path=require('node:path');
+const {openOrchestrator,compareLocal}=require('./knowledge-orchestrator.cjs');
+const {advise}=require('./knowledge-advice.cjs');
+const {createDiagnosticDialogue,MAX_TURNS}=require('./knowledge-dialogue.cjs');
+const {createKnowledgeChat}=require('./knowledge-chat.cjs');
+const {createLocalModel}=require('./knowledge-local-model.cjs');
+const {runChatConsole}=require('./knowledge-chat-console.cjs');
+const {startChatGui}=require('./desktop-chat-gui.cjs');
+const {identificationEvidence,comparisonEvidence,candidateEvidence,structureEvidence}=require('./asset-chat-evidence.cjs');
+const {analyzeComparison}=require('./asset-comparison-insights.cjs');
+const {openAssetReader}=require('./knowledge-asset-reader.cjs');
+const {inspectBinary}=require('./binary-structure.cjs');
+const {configuredProvider}=require('./knowledge-model-provider.cjs');
+const {createDesktopCache}=require('./desktop-package-cache.cjs');
+const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
+const LIMIT=64*1024*1024;
+async function readFile(file,max){const handle=await fs.open(file,'r');try{const st=await handle.stat();if(!st.isFile()||st.size<1||st.size>max)throw Error('invalid_file');const bytes=Buffer.alloc(st.size);let n=0;try{while(n<bytes.length){const r=await handle.read(bytes,n,bytes.length-n,n);if(!r.bytesRead)throw Error('changed_file');n+=r.bytesRead;}const tail=Buffer.alloc(1);if((await handle.read(tail,0,1,n)).bytesRead)throw Error('changed_file');return bytes;}catch(e){bytes.fill(0);throw e;}}finally{await handle.close();}}
+const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
+  node knowledge-cli.cjs query <package-directory> <request.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-install <cache-directory> <package-directory> [minimum-sequence]
+  node knowledge-cli.cjs cache-query <cache-directory> <request.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-advise <cache-directory> <request.json> [minimum-sequence]
+  node knowledge-cli.cjs dialogue <package-directory> <turns.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-dialogue <cache-directory> <turns.json> [minimum-sequence]
+  node knowledge-cli.cjs chat <package-directory> <questions.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-chat <cache-directory> <questions.json> [minimum-sequence]
+  node knowledge-cli.cjs chat-live <package-directory> <vehicle.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-chat-live <cache-directory> <vehicle.json> [minimum-sequence]
+  node knowledge-cli.cjs chat-gui <package-directory> <vehicle.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-chat-gui <cache-directory> <vehicle.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-status <cache-directory> [minimum-sequence]
+  node knowledge-cli.cjs cache-evict <cache-directory> [minimum-sequence]
+  node knowledge-cli.cjs compare <reference-file> <observed-file>
+  node knowledge-cli.cjs asset-inspect-local <local-file>
+  node knowledge-cli.cjs asset-inspect-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
+  node knowledge-cli.cjs asset-inspect-chat-gui <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
+  node knowledge-cli.cjs advise <package-directory> <request.json> [minimum-sequence]
+  node knowledge-cli.cjs asset-identify <package-directory> <local-file> <vehicle.json> <minimum-sequence>
+  node knowledge-cli.cjs asset-compare-candidates <package-directory> <local-file> <vehicle.json> <minimum-sequence>
+  node knowledge-cli.cjs asset-candidates-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
+  node knowledge-cli.cjs asset-candidates-chat-gui <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
+  node knowledge-cli.cjs asset-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence> [binding-id] [cached-encrypted-file]
+  node knowledge-cli.cjs asset-chat-gui <package-directory> <local-file> <chat-scope.json> <minimum-sequence> [binding-id] [cached-encrypted-file]
+  node knowledge-cli.cjs asset-download <package-directory> <binding-id> <new-encrypted-file> <minimum-sequence>
+  node knowledge-cli.cjs asset-compare <package-directory> <binding-id> <local-file> <minimum-sequence> [cached-encrypted-file]
+
+query accepts JSON {"tool":"diagnose"|"identify_ecu"|"list_assets","args":{...}}.
+dialogue accepts {"turns":[{"action":"start","vehicle":{},"dtcs":["P0300"],"symptoms":""},
+{"action":"refine","dtcs":["P0301"]}]}; up to 16 turns, local memory only.
+chat accepts {"vehicle":{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX"},"language":"fr","questions":["Que signifie P0300 ?","Sources","Quels contrôles"]}.
+chat-live accepts the same vehicle and language fields without questions, then reads
+one question per line on stdin. /reset clears the session, /quit exits.
+chat-gui and cache-chat-gui open a temporary local graphical session on 127.0.0.1.
+Open the printed session URL in a trusted local browser; close the session from
+its interface or Ctrl+C. Do not share the URL. No browser storage or remote server.
+Chat is local by default; question codes are not physical observations.
+Optional chat ranking: CAMARODIAG_CHAT_RANKING=1 with auto or crosscheck mode.
+Only minimized documentary ranking data is sent, never raw questions or files.
+Cloud requires separate explicit permission and a routed call limit.
+Ranking replaces the local prose draft for that session; asset chat stays local.
+Optional Ollama: configure a separately installed local-only service (cloud disabled),
+CAMARODIAG_LOCAL_MODEL=<installed-model> and CAMARODIAG_LOCAL_ONLY_ACK=1.
+Only bounded documentary excerpts and code tokens go to the local service, not the question.
+Generated drafts are unverified and never used for publication or vehicle operations.
+Requires an authorized local package (knowledge.enc, manifest.json, manifest.sig)
+and its matching content key via KNOWLEDGE_ENCRYPTION_KEY and KNOWLEDGE_CONTENT_KEY_ID.
+Never pass secrets on the command line. No GitHub token or signing key needed.
+Cache commands retain only the signed manifest and encrypted package, with
+atomic replacement and rollback checks; eviction keeps the signed watermark.
+Use a separate private host directory per account. No automatic network sync.
+cache-status and cache-evict inspect signed metadata only and need no content key.
+compare is local-only, bounded to 64 MiB per file, and prints aggregate differences.
+asset-inspect-local requires no catalogue or credentials; it reports block entropy bands
+and uniform-byte counts without inferring ECU layouts or calibration tables.
+asset-inspect-chat-live and asset-inspect-chat-gui attach these statistics to the
+local chat using the signed package; no file content or digest is passed to chat.
+query and compare never send data over the network. advise is local by default.
+query and advise return the verified manifest hash and honor the host's optional
+KNOWLEDGE_MINIMUM_MANIFEST_SHA256 pin at the supplied release floor.
+asset-download verifies a signed library binding and stores ciphertext only,
+without overwriting an existing file. asset-compare downloads a verified
+reference (or reads a verified encrypted cache) and compares in memory.
+asset-identify performs local catalogue digest matching; no local digest, filename or bytes in output.
+asset-compare-candidates downloads up to 12 signed candidate references sequentially,
+compares a single local snapshot, ranks equal-size results by kind and byte distance,
+and reports failures and ties without inferring ECU compatibility.
+asset-candidates-chat-live and asset-candidates-chat-gui open local chat with only
+aggregate comparison counts, minimum distances, ties and verified source links.
+asset-chat-live and asset-chat-gui accept {vehicle,language}, opens an explicit local file and optionally
+compares a selected signed binding. The file is released before chat starts; only a
+bounded aggregate report is attached. Ask 'Explain file analysis'; /reset clears it.
+A match is a catalogue lead, not physical identity or compatibility. No local capture or key is sent to GitHub. Asset commands require a release floor
+from the trusted host; optional KNOWLEDGE_MINIMUM_MANIFEST_SHA256 binds that floor.
+Optional ranking for advise/cache-advise/dialogue/cache-dialogue:
+CAMARODIAG_AI_PROVIDER=local (default), ollama, openai, gemini, auto or crosscheck.
+Ollama requires CAMARODIAG_LOCAL_MODEL and CAMARODIAG_LOCAL_ONLY_ACK=1.
+Direct OpenAI/Gemini require CAMARODIAG_AI_MODEL and OPENAI_API_KEY/GEMINI_API_KEY.
+Auto tries the configured local model first; crosscheck requires local and cloud.
+Both routed modes allow a single explicitly configured cloud:
+CAMARODIAG_AI_CLOUD_PROVIDER=openai or gemini, CAMARODIAG_AI_ALLOW_CLOUD=1,
+CAMARODIAG_AI_MODEL, corresponding API key and CAMARODIAG_AI_MAX_CLOUD_CALLS
+(0-16 per CLI process, default 3). Without consent or quota, no routed cloud call.
+Crosscheck disagreement returns documentary advice, not a model verdict.
+No automatic fallback to a second paid provider. Models receive only minimized
+candidate status/code/count data, not source text or vehicle IDs. External API
+usage may be billed and subject to provider data handling terms. No command authorizes ECU writes.`;
+async function graphicalChat({chat,request,sequence,modelConfigured=false,rankingMode='local',rankingCloud=false,assertCurrent=async()=>{}}){
+ const scopeLabel=[request.vehicle.make,request.vehicle.model,request.vehicle.year,request.vehicle.engine].filter(x=>x!==undefined&&x!=='').join(' · ');
+ const session=await startChatGui({chat,language:request.language,sequence,scopeLabel,modelConfigured,rankingMode,rankingCloud,assertCurrent});
+ const stop=()=>session.close();
+ process.once('SIGINT',stop);process.once('SIGTERM',stop);
+ try{
+  process.stderr.write((request.language==='fr'?'Ouvrez cette adresse locale privée (ne la partagez pas) : ':'Open this private local address (do not share it): ')+session.url+'\n');
+  await session.done;
+ }finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);session.close();}
+}
+async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
+ if(cmd==='asset-inspect-local'&&args.length===1){let local;try{local=await readFile(args[0],LIMIT);console.log(JSON.stringify(inspectBinary(local)));}finally{local?.fill(0);}return;}
+ if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
+ const assetCommand=['asset-download','asset-compare','asset-identify','asset-compare-candidates','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
+ const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-chat-gui','cache-status','cache-evict'].includes(cmd);
+ const cacheOnly=['cache-status','cache-evict'].includes(cmd);
+ if(assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
+ const [dir,requestFile]=args,min=assetCommand?args[3]:cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
+ if(!cacheOnly&&(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??'')))throw Error('missing_key');
+ const key=cacheOnly?null:Buffer.from(encoded,'base64');try{if(key&&(key.length!==32||key.toString('base64')!==encoded))throw Error('missing_key');
+  const opts={trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(!key||id!==keyId)throw Error('wrong_key');return key;},minimumSequence,expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256};
+  async function readPackage(directory){const files={};for(const [name,max] of [['knowledge.enc',16*1024*1024],['manifest.json',65536],['manifest.sig',256]])files[name]=await readFile(path.join(directory,name),max);return files;}
+  const cache=cacheCommand?createDesktopCache(dir,opts):null;
+  if(cmd==='cache-status'||cmd==='cache-evict'||cmd==='cache-install'){
+   const state=cmd==='cache-status'?await cache.status():cmd==='cache-evict'?await cache.evict():await cache.install(await readPackage(requestFile));
+   console.log(JSON.stringify({schema:'camarodiag-desktop-cache-status-v1',state}));return;
+  }
+  const files=cacheCommand?null:await readPackage(dir);
+  if(assetCommand){
+   const reader=await openAssetReader(files,opts);
+   if(['asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd)){
+    let local,scopeBytes,cached,request,fileEvidence;
+    try{
+     scopeBytes=await readFile(args[2],8192);request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));
+     if(!request||Object.keys(request).sort().join(',')!=='language,vehicle'||!['fr','en'].includes(request.language)||!request.vehicle||Object.getPrototypeOf(request.vehicle)!==Object.prototype)throw Error('invalid_request');
+     const v=Object.fromEntries(Object.entries(request.vehicle).filter(([k])=>['make','model','year','engine','fuel'].includes(k)));
+     local=await readFile(requestFile,LIMIT);
+     // Always validate the file/scope locally first. No remote lookup uses its digest.
+     if(cmd.startsWith('asset-inspect-'))fileEvidence=structureEvidence(inspectBinary(local));
+     else{
+      const identified=reader.identifyLocal(local,v);
+      if(cmd.startsWith('asset-candidates-'))fileEvidence=candidateEvidence(await reader.compareCandidates(local,v));
+      else if(args[4]){if(args[5])cached=await readFile(args[5],LIMIT+29);fileEvidence=comparisonEvidence(await reader.compare(args[4],local,cached));}
+      else fileEvidence=identificationEvidence(identified);
+     }
+    }finally{local?.fill(0);scopeBytes?.fill(0);cached?.fill(0);}
+    const {orchestrator,sequence}=await openOrchestrator(files,opts);
+    const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language,fileEvidence});
+    process.stderr.write(request.language==='fr'?"Rapport local joint. Demandez : Expliquer l’analyse du fichier.\n":"Local report attached. Ask: Explain file analysis.\n");
+    try{if(cmd.endsWith('-gui'))await graphicalChat({chat,request,sequence});else await runChatConsole({chat,language:request.language});}finally{chat.close();}
+   }else if(cmd==='asset-identify'||cmd==='asset-compare-candidates'){
+    let local,scopeBytes;try{local=await readFile(requestFile,LIMIT);scopeBytes=await readFile(args[2],8192);const vehicle=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));console.log(JSON.stringify(cmd==='asset-identify'?reader.identifyLocal(local,vehicle):await reader.compareCandidates(local,vehicle)));}finally{local?.fill(0);scopeBytes?.fill(0);}
+   }else if(cmd==='asset-download'){
+    const result=await reader.withAsset(requestFile,undefined,async({metadata,cipher})=>{const target=await fs.open(args[2],'wx',0o600);try{await target.writeFile(cipher);await target.sync();}finally{await target.close();}return metadata;});
+    console.log(JSON.stringify({metadata:result,encryptedCache:true,manifestHash:reader.manifestHash}));
+   }else{let local,cached;try{local=await readFile(args[2],LIMIT);if(args[4])cached=await readFile(args[4],LIMIT+29);const report=await reader.compare(requestFile,local,cached);console.log(JSON.stringify({...report,insights:analyzeComparison(comparisonEvidence(report)),manifestHash:reader.manifestHash}));}finally{local?.fill(0);cached?.fill(0);}}
+   return;
+  }
+  const request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readFile(requestFile,65536)));
+  const dialogueCommand=['dialogue','cache-dialogue'].includes(cmd);
+  const guiChat=['chat-gui','cache-chat-gui'].includes(cmd);
+  const liveChat=guiChat||['chat-live','cache-chat-live'].includes(cmd);
+  const chatCommand=liveChat||['chat','cache-chat'].includes(cmd);
+  if(liveChat){if(!request||Object.keys(request).sort().join(',')!=='language,vehicle')throw Error('invalid_request');}
+  else if(chatCommand){if(!request||Object.keys(request).sort().join(',')!=='language,questions,vehicle'||!Array.isArray(request.questions)||!request.questions.length||request.questions.length>MAX_TURNS)throw Error('invalid_request');}
+  else if(dialogueCommand){if(!request||Object.keys(request).join(',')!=='turns'||!Array.isArray(request.turns)||!request.turns.length||request.turns.length>MAX_TURNS)throw Error('invalid_request');}
+  else if(!request||Object.keys(request).sort().join(',')!=='args,tool'||!['diagnose','identify_ecu','list_assets'].includes(request.tool))throw Error('invalid_request');
+  const {sequence,manifestHash,orchestrator}=cacheCommand?await cache.open():await openOrchestrator(files,opts);
+  if(chatCommand){
+   const configuredLocal=process.env.CAMARODIAG_LOCAL_MODEL;
+   const rankingEnabled=process.env.CAMARODIAG_CHAT_RANKING==='1';
+   const rankingMode=rankingEnabled?process.env.CAMARODIAG_AI_PROVIDER:'local';
+   // Explicit chat opt-in is separate from the existing diagnostic CLI.
+   // Always require a routed budget for cloud calls in an interactive chat.
+   if(rankingEnabled&&!['auto','crosscheck'].includes(rankingMode))throw Error('invalid_chat_ranking');
+   const rankingProvider=rankingEnabled?configuredProvider():null;
+   const allowExternalRanking=rankingEnabled&&process.env.CAMARODIAG_AI_ALLOW_CLOUD==='1'&&rankingProvider?.external===true;
+   // Avoid paying twice in local inference latency. The existing draft mode
+   // remains available by default; ranking mode is a separate choice.
+   const localModel=configuredLocal&&!rankingEnabled?createLocalModel({model:configuredLocal,localOnlyAcknowledged:process.env.CAMARODIAG_LOCAL_ONLY_ACK==='1'}):null;
+   const assertCurrent=async()=>{
+    if(!cacheCommand)return; // direct package mode is a fixed verified snapshot
+    try{
+     const state=await cache.status();
+     if(!state?.hasArtifact||state.sequence!==sequence||state.manifestHash!==manifestHash)throw Error('changed');
+    }catch{throw Object.assign(Error('context_changed'),{code:'context_changed'});}
+   };
+   const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language,localModel,rankingProvider,allowExternalRanking,assertActive:assertCurrent}),results=[];
+   try{
+    if(guiChat){
+     await graphicalChat({chat,request,sequence,modelConfigured:!!localModel,rankingMode,rankingCloud:allowExternalRanking,assertCurrent});
+    }else if(liveChat){process.stderr.write('Verified corpus sequence '+sequence+' — '+manifestHash+'\n');await runChatConsole({chat,language:request.language});}
+    else{for(const question of request.questions)results.push(await chat.ask(question));console.log(JSON.stringify({sequence,manifestHash,results}));}
+   }finally{chat.close();}
+  }else if(cmd==='query'||cmd==='cache-query')console.log(JSON.stringify({sequence,manifestHash,...orchestrator.run(request.tool,request.args)}));
+  else {
+   const provider=configuredProvider();
+   const allowExternal=provider?.external===true;
+   if(dialogueCommand){
+    const dialogue=createDiagnosticDialogue({orchestrator,provider,allowExternal}),results=[];
+    try{for(const turn of request.turns)results.push(await dialogue.turn(turn));console.log(JSON.stringify({sequence,manifestHash,results}));}
+    finally{dialogue.close();}
+   }else console.log(JSON.stringify({sequence,manifestHash,...await advise({orchestrator,tool:request.tool,args:request.args,provider,allowExternal})}));
+  }
+ }finally{key?.fill(0);}
+}
+main().catch(()=>{console.error('Local knowledge operation failed. Check request, files, release sequence and authorized key. No payload or secret logged.');process.exitCode=1;});

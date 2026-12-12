@@ -108,6 +108,30 @@ class Obd2FeatureEngineTest {
         }
     }
 
+    @Test fun fuelIdentityAndPidMustBelongToOnePrimaryPhysicalResponder() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        val primary = mileageVinFrames("7E8", vin)
+        val otherPrimary = mileageVinFrames("18DAF110", vin)
+        suspend fun identity(raw: String): Obd2FeatureEngine.PrimaryFuelIdentity? =
+            Obd2FeatureEngine(ObdCommandChannel { _, _ -> raw }, physicalElmHeaders = true)
+                .readPrimaryFuelIdentity()
+        assertEquals(Obd2FeatureEngine.PrimaryFuelIdentity(vin, "7E8"), identity(primary))
+        assertNull(identity(mileageVinFrames("7E9", vin)))
+        assertNull(identity(primary + "\r" + otherPrimary))
+        val engine = Obd2FeatureEngine(ObdCommandChannel { _, _ -> error("no exchange") },
+            physicalElmHeaders = true)
+        val selected = requireNotNull(identity(primary))
+        assertEquals(128, engine.verifiedFuelPidByte("7E8 03 41 52 80", 0x52, selected))
+        assertEquals(0, engine.verifiedFuelPidByte("7E803415200", 0x52, selected))
+        for (invalid in listOf(
+            "41 52 80", "7E9 03 41 52 80", "18DAF110 03 41 52 80",
+            "7E8 03 41 52 80\r18DAF110 03 41 52 80",
+            "7E8 03 41 52 80\r7E8 03 7F 01 22",
+            "7E8 03 41 52 80\r7E8 03 41 52 81",
+            "7E8 03 41 52 80\rBUFFER FULL"
+        )) assertNull(invalid, engine.verifiedFuelPidByte(invalid, 0x52, selected))
+    }
+
     @Test fun odometerRequiresSamePhysicalResponderAcrossVinSupportAndData() = runBlocking {
         val vin = "1G1FA1RXXR0123456"
         suspend fun acquire(before: String, after: String, advertisedBy: String,
@@ -138,6 +162,8 @@ class Obd2FeatureEngineTest {
         assertEquals(vin,valid.verifiedVin)
         assertEquals(123456.7,requireNotNull(valid.a6Km),0.01)
         assertEquals(setOf("7E8"),valid.a6Responders)
+        assertEquals(Obd2FeatureEngine.OdometerEvidenceStatus.VERIFIED,valid.a6Status)
+        assertEquals(setOf("7E8"),valid.advertisedA6Responders)
 
         for (invalid in listOf(
             acquire(ecmVin,ecmVin,"7E9",tcmData),
@@ -149,7 +175,8 @@ class Obd2FeatureEngineTest {
             acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E8 03 41 0D 00"),
             acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E8 10 0A 41 A6 00 12 D6 87"),
             acquire(ecmVin,ecmVin,"7E8",ecmData + "\rCAN ERROR"),
-            acquire(ecmVin,ecmVin,"7E8",ecmData + "\rBUFFER FULL")
+            acquire(ecmVin,ecmVin,"7E8",ecmData + "\rBUFFER FULL"),
+            acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E9 03 7F 01 22")
         )) {
             assertNull(invalid.a6Km)
             assertTrue(invalid.a6Responders.isEmpty())
@@ -672,6 +699,54 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun failedVinExchangeRetainsAdvertisedSourcesAsUnresolved() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E806410080000000\n7EB06410080000000"
+                "0900" -> "7E806490040000000\n7EB06490040000000"
+                "0902" -> throw IllegalStateException("synthetic VIN exchange failure")
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                else -> "NO DATA"
+            }
+        }, physicalElmHeaders = true)
+        val report = engine.readEcuIdentification()
+        assertNull(report.vin)
+        val evidence = report.mode09IdentityEvidence.getValue(2)
+        assertEquals(setOf("7E8","7EB"), evidence.unresolvedResponders)
+        assertTrue(evidence.recordsByResponder.isEmpty())
+        assertTrue(evidence.physicalAttributionIncomplete)
+    }
+
+    @Test
+    fun failedOptionalIdentityRecoveryRetainsOnlyCurrentCompleteResponderEvidence() = runBlocking {
+        val partial = "7E8100B490602112233\n7EB0749060101020304"
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E806410080000000\n7EB06410080000000"
+                "0900" -> "7E806490004000000\n7EB06490004000000"
+                "0906" -> when (++reads) {
+                    1 -> "NO DATA"
+                    2 -> partial
+                    else -> throw IllegalStateException("synthetic transport failure")
+                }
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                else -> "NO DATA"
+            }
+        }, physicalElmHeaders = true)
+        val identity = engine.readEcuIdentification()
+        assertEquals(3, reads)
+        assertEquals(listOf("01020304"), identity.calibrationVerificationNumbers)
+        val evidence = identity.mode09IdentityEvidence.getValue(6)
+        assertEquals(mapOf("7EB" to listOf("01020304")), evidence.recordsByResponder)
+        assertEquals(setOf("7E8"), evidence.unresolvedResponders)
+        assertEquals(listOf("NO DATA", partial), evidence.rawAttempts)
+        assertEquals(partial, evidence.physicalResponse)
+        assertTrue(evidence.physicalAttributionIncomplete)
+        assertTrue(engine.rawExchangeLog().any { it.contains("0906 -> [EXCHANGE_FAILED:IllegalStateException]") })
+    }
+
+    @Test
     fun successfulHeaderlessIdentityDoesNotBecomeAResponderGuess() = runBlocking {
         var reads = 0
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
@@ -844,6 +919,27 @@ class Obd2FeatureEngineTest {
         }
     }
 
+    @Test fun fullScanRetriesAdvertisedContinuationOnlyOnExplicitNoData() = runBlocking {
+        for (first in listOf("NO DATA", "CAN ERROR", "7E8037F0131")) {
+            var continuationReads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0100" -> "7E806410080000001"
+                    "0120" -> if (++continuationReads == 1) first else "7E806412080000000"
+                    "0101" -> "7E80641010027E524"
+                    "0121" -> "7E80441210000"
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            }, physicalElmHeaders = true)
+            val report = engine.fullReadOnlyScan()
+            assertEquals(if (first == "NO DATA") 2 else 1, continuationReads)
+            assertEquals(first == "NO DATA", 0x21 in report.supportedPids)
+            assertEquals(first == "NO DATA", report.firstUnresolvedPid == null)
+        }
+    }
+
     @Test
     fun successfulPidInventoryRecoversRespondersMissingFromInitialProbe() = runBlocking {
         var probes = 0
@@ -890,6 +986,32 @@ class Obd2FeatureEngineTest {
         assertEquals(1,calls["0602"])
         assertEquals(1,calls["0603"])
         assertFalse("0604" in calls)
+    }
+
+    @Test fun fullScanRetriesSingleSourceIncompleteMode06WithoutSplicingFrames() = runBlocking {
+        val partial = "7E810134635B0240000"
+        val complete = partial + "\n7E8210000003235B124\n7E822000000000064"
+        for (retry in listOf(complete, complete.replace("7E8", "7EB"),
+            "7E8210000003235B124\n7E822000000000064", "7E8037F0631")) {
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0100" -> "7E806410000000000"
+                    "0600" -> "7E806460000000001"
+                    "0620" -> "7E806462000000800"
+                    "0635" -> if (++reads == 1) partial else retry
+                    "ATDPN" -> "6"
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    else -> "NO DATA"
+                }
+            }, physicalElmHeaders = true)
+            val mode = requireNotNull(engine.fullReadOnlyScan().canMode06)
+            val record = mode.reads.single { it.mid == 0x35 }
+            assertEquals(2, reads)
+            assertEquals(listOf(partial, retry), record.rawAttempts)
+            assertEquals(if (retry == complete) complete else partial, record.rawResponse)
+            assertEquals(retry == complete, record.complete)
+        }
     }
 
     @Test
@@ -2132,6 +2254,22 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun extendedHeadersPrintedAsBytesKeepTheirPhysicalResponderIdentity() = runBlocking {
+        val raw = "18 DA F1 10 06 41 00 80 00 00 00"
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0100") raw else "OK"
+        }, physicalElmHeaders = true)
+        assertEquals(listOf("18DAF110"), engine.discoverFunctionalObdResponders())
+        val inventory = engine.discoverPidAvailability()
+        assertEquals(setOf(1), inventory.byResponder["18DAF110"])
+        assertFalse(inventory.attributionIncomplete)
+        val invalid = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0100") "41 00 18 DA F1 10" else "OK"
+        }, physicalElmHeaders = true)
+        assertTrue(invalid.discoverFunctionalObdResponders().isEmpty())
+    }
+
+    @Test
     fun physicalElmRecordsRestoreHeadersAndRetainIndependentReplies() = runBlocking {
         val commands = mutableListOf<String>()
         val vin = "3FMTK3SU0PMA00001"
@@ -2497,6 +2635,146 @@ class Obd2FeatureEngineTest {
         }
     }
 
+    @Test fun adapterIgnoringHeaderlessModeCannotReplaceIncompleteVinWithForeignSource() = runBlocking {
+        val expected = "1G1FA1RXXR0123456"
+        val prefix = physicalVinFrames(expected, "7E8").take(2).joinToString("\n")
+        for (responder in listOf("7E8", "7E9")) {
+            var reads = 0
+            val complete = physicalVinFrames(expected, responder).joinToString("\n")
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command != "0902") "OK" else if (++reads == 1) prefix else complete
+            }, physicalElmHeaders = true)
+            assertEquals(expected.takeIf { responder == "7E8" }, engine.readVinForVerification())
+            assertEquals(2, reads)
+            val evidence = engine.mode09IdentityEvidenceSnapshot().getValue(2)
+            assertEquals(listOf(prefix, complete), evidence.rawAttempts)
+            if (responder != "7E8") {
+                assertTrue(evidence.physicalAttributionIncomplete)
+                assertTrue("7E8" in evidence.unresolvedResponders)
+                assertTrue(evidence.recordsByResponder.isEmpty())
+            }
+        }
+    }
+
+    @Test fun physicalVinConfirmationRetriesOnlyAnIncompleteSingleSource() = runBlocking {
+        val expected = "1G1FA1RXXR0123456"
+        val anonymous = "490201" + expected.map { "%02X".format(it.code) }.joinToString("")
+        val partial = physicalVinFrames(expected, "7E8").take(2).joinToString("\n")
+        for (responder in listOf("7E8", "7E9")) {
+            var reads = 0
+            val complete = physicalVinFrames(expected, responder).joinToString("\n")
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command != "0902") "OK" else when (++reads) {
+                    1 -> anonymous
+                    2 -> partial
+                    else -> complete
+                }
+            }, physicalElmHeaders = true)
+            assertEquals(expected.takeIf { responder == "7E8" }, engine.readVinForVerification())
+            assertEquals(3, reads)
+            assertEquals(listOf(anonymous, partial, complete),
+                engine.mode09IdentityEvidenceSnapshot().getValue(2).rawAttempts)
+        }
+    }
+
+    @Test fun odometerReportDistinguishesUnsupportedIncompleteAndConflictingSources() = runBlocking {
+        val vin="1G1FA1RXXR0123456"
+        suspend fun read(bitmap:String, data:String=""):Obd2FeatureEngine.StandardOdometerObservation {
+            val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command) {
+                    "0902"->mileageVinFrames("7E8",vin)
+                    "0100"->bitmap
+                    "0120","0140","0160","0180"->"7E8 06 41 ${command.takeLast(2)} 00 00 00 01"
+                    "01A0"->"7E8 06 41 A0 04 00 00 00"
+                    "01A6"->data
+                    else->error("Unexpected $command")
+                }
+            },physicalElmHeaders=true)
+            return engine.readStandardOdometerObservation()
+        }
+        val absent=read("7E8 06 41 00 00 00 00 00")
+        assertEquals(Obd2FeatureEngine.OdometerEvidenceStatus.NOT_ADVERTISED,absent.a6Status)
+        assertNull(absent.a6)
+        assertTrue(absent.inventoryComplete)
+        val incomplete=read("NO DATA")
+        assertEquals(Obd2FeatureEngine.OdometerEvidenceStatus.INVENTORY_INCOMPLETE,incomplete.a6Status)
+        assertFalse(incomplete.inventoryComplete)
+        assertEquals(1,incomplete.firstUnresolvedPid)
+        val conflict=read("7E8 06 41 00 00 00 00 01",
+            "7E8 06 41 A6 00 12 D6 87\r7E8 06 41 A6 00 01 00 00")
+        assertEquals(Obd2FeatureEngine.OdometerEvidenceStatus.CONFLICTING_VALUES,conflict.a6Status)
+        assertNull(conflict.a6Km)
+        assertNotNull(conflict.rawPidAttempts[0xA6])
+    }
+
+    @Test fun odometerRetriesOnlyExplicitNoDataFromAdvertisedPid() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        for (first in listOf("NO DATA", "CAN ERROR", "7E8037F0131")) {
+            var a6Reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0902" -> mileageVinFrames("7E8", vin)
+                    "0100", "0120", "0140", "0160", "0180" ->
+                        "7E80641${command.takeLast(2)}00000001"
+                    "01A0" -> "7E80641A004000000"
+                    "01A6" -> if (++a6Reads == 1) first else "7E80641A60012D687"
+                    else -> error("Unexpected command $command")
+                }
+            }, physicalElmHeaders = true)
+            val observation = engine.readStandardOdometerObservation()
+            assertEquals(if (first == "NO DATA") 2 else 1, a6Reads)
+            assertEquals(if (first == "NO DATA") listOf(first, "7E80641A60012D687")
+                else listOf(first), observation.rawPidAttempts[0xA6])
+            assertEquals(vin, observation.verifiedVin)
+            if (first == "NO DATA")
+                assertEquals(123456.7, requireNotNull(observation.a6Km), 0.01)
+            else assertNull(observation.a6Km)
+        }
+    }
+
+    @Test fun odometerRecoversVinSilenceWithoutRetryingRefusal() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        for (first in listOf("NO DATA", "7E8037F0922", "CAN ERROR")) {
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0902" -> if (++reads == 1) first else mileageVinFrames("7E8", vin)
+                    "0100", "0120", "0140", "0160", "0180" ->
+                        "7E80641${command.takeLast(2)}00000001"
+                    "01A0" -> "7E80641A004000000"
+                    "01A6" -> "7E80641A60012D687"
+                    else -> error("Unexpected command $command")
+                }
+            }, physicalElmHeaders = true)
+            val observation = engine.readStandardOdometerObservation()
+            assertEquals(if (first == "NO DATA") 3 else 2, reads)
+            assertEquals(vin.takeIf { first == "NO DATA" }, observation.verifiedVin)
+            if (first == "NO DATA")
+                assertEquals(123456.7, requireNotNull(observation.a6Km), 0.01)
+            else assertNull(observation.a6Km)
+        }
+    }
+
+    @Test fun mileageRetriesAnIncompleteVinWithoutBorrowingAnotherSource() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        val complete = mileageVinFrames("7E8", vin)
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0902" -> if (++reads == 1) complete.substringBeforeLast("\r") else complete
+                "0100", "0120", "0140", "0160", "0180" ->
+                    "7E8 06 41 ${command.takeLast(2)} 00 00 00 01"
+                "01A0" -> "7E8 06 41 A0 04 00 00 00"
+                "01A6" -> "7E8 06 41 A6 00 12 D6 87"
+                else -> error("Unexpected command $command")
+            }
+        }, physicalElmHeaders = true)
+        val observation = engine.readStandardOdometerObservation()
+        assertEquals(3, reads)
+        assertEquals(vin, observation.verifiedVin)
+        assertEquals(123456.7, requireNotNull(observation.a6Km), 0.01)
+    }
+
     @Test
     fun mode09CompleteButConflictingHeaderlessVinsDoNotTriggerARetry() = runBlocking {
         val first = "1G1FA1RXXR0123456"
@@ -2822,6 +3100,85 @@ class Obd2FeatureEngineTest {
         assertEquals(listOf("7E8"), identity.respondingEcuAddresses)
         assertTrue(commands.containsAll(listOf("0100", "0902", "0904", "0906", "090A")))
         assertTrue(commands.containsAll(listOf("ATH0", "ATS0")))
+    }
+
+    @Test fun standaloneIdentityKeepsInitialCalibrationWhenPhysicalConfirmationThrows() = runBlocking {
+        val anonymous = "49040141424344454647483132333435363738"
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E806410080000000"
+                "0900" -> "7E806490010000000"
+                "0904" -> if (++reads == 1) anonymous else throw IllegalStateException("test failure")
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                else -> "NO DATA"
+            }
+        }, physicalElmHeaders = true)
+        val identity = engine.readEcuIdentification()
+        val field = engine.mode09IdentityEvidenceSnapshot().getValue(4)
+        assertEquals(2, reads)
+        assertEquals(listOf(anonymous), field.rawAttempts)
+        assertEquals(listOf("ABCDEFGH12345678"), identity.calibrationIds)
+        assertEquals(setOf("7E8"), field.unresolvedResponders)
+        assertTrue(field.physicalAttributionIncomplete)
+    }
+
+    @Test fun mode09AdvertisedContinuationRetriesSilenceButNotRefusalOrForeignSource() = runBlocking {
+        for (first in listOf("NO DATA", "7E8 03 7F 09 22")) {
+            for (source in listOf("7E8", "7EB")) {
+                var reads = 0
+                val page = "${source}06492000000000"
+                val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                    when (command) {
+                        "0100" -> "7E806410080000000"
+                        "0101" -> "7E80641010027E524"
+                        "0900" -> "7E806490000000001"
+                        "0920" -> if (++reads == 1) first else page
+                        "ATDPN" -> "6"
+                        "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                        else -> "NO DATA"
+                    }
+                }, physicalElmHeaders = true)
+                val report = engine.fullReadOnlyScan()
+                val observed = report.vehicleInfoReads.single { it.infoType == 0x20 }
+                val retried = first == "NO DATA"
+                assertEquals(if (retried) 2 else 1, reads)
+                assertEquals(if (retried) listOf(first, page) else listOf(first), observed.rawAttempts)
+                assertEquals(retried && source == "7E8", report.vehicleInfoSupportComplete)
+                if (retried && source == "7EB") assertEquals(setOf("7EB"), observed.unexpectedResponders)
+            }
+        }
+    }
+
+    @Test fun standaloneIdentityRecoversTruncatedAddressedCalibrationWithoutSplicing() = runBlocking {
+        val calId = "ABCDEFGH12345678"
+        val payload = listOf(0x49, 0x04, 0x01) + calId.map(Char::code)
+        val frames = listOf(listOf(0x10, payload.size) + payload.take(6)) +
+            payload.drop(6).chunked(7).mapIndexed { index, bytes -> listOf(0x21 + index) + bytes }
+        val complete = frames.joinToString("\r") { frame ->
+            "7E8 " + frame.joinToString(" ") { "%02X".format(java.util.Locale.ROOT, it) }
+        }
+        val partial = complete.substringBeforeLast("\r")
+        var calReads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E806410080000000"
+                "0900" -> "7E806490010000000"
+                "0904" -> when (++calReads) {
+                    1 -> "NO DATA"
+                    2 -> partial
+                    else -> complete
+                }
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                else -> "NO DATA"
+            }
+        }, physicalElmHeaders = true)
+        val identity = engine.readEcuIdentification()
+        assertEquals(3, calReads)
+        assertEquals(listOf(calId), identity.calibrationIds)
+        val evidence = engine.mode09IdentityEvidenceSnapshot().getValue(4)
+        assertEquals(mapOf("7E8" to listOf(calId)), evidence.recordsByResponder)
+        assertEquals(listOf("NO DATA", partial, complete), evidence.rawAttempts)
     }
 
     @Test

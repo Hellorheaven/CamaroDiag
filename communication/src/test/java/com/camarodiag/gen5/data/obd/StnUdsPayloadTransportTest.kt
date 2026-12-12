@@ -243,6 +243,47 @@ class StnUdsPayloadTransportTest {
             commands.any { it.startsWith("STPX") })
     }
 
+    @Test fun rejectsMixedPositiveAndErrorAcknowledgements() = runBlocking {
+        for (reply in listOf("OK\r?", "OK\rCAN ERROR", "OK\rBUFFER FULL")) {
+            for (duringSetup in listOf(true, false)) {
+                val commands = mutableListOf<String>()
+                val transport = StnUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
+                    commands += command
+                    when {
+                        command == "STI" -> "STN2255"
+                        command == "STDI" -> "OBDLink MX+"
+                        duringSetup && command == "STP 33" -> reply
+                        command.startsWith("STPX") -> reply
+                        else -> "OK"
+                    }
+                }
+                assertTrue(runCatching {
+                    transport.sendOnly(byteArrayOf(0x3E, 0x80.toByte()), 1000)
+                }.isFailure)
+                assertEquals(!duringSetup, commands.any { it.startsWith("STPX") })
+            }
+        }
+    }
+
+    @Test fun malformedNegativeResponseCannotStartPendingMonitor() = runBlocking {
+        for (reply in listOf("7E8 7F 22 78 00", "7E8 7F 22 31 00")) {
+            val commands = mutableListOf<String>()
+            val transport = StnUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
+                commands += command
+                when {
+                    command == "STI" -> "STN2255"
+                    command == "STDI" -> "OBDLink MX+"
+                    command.startsWith("STPX") -> reply
+                    else -> "OK"
+                }
+            }
+            assertTrue(runCatching {
+                transport.exchange(byteArrayOf(0x22, 0x12, 0x34), 1000)
+            }.isFailure)
+            assertFalse(commands.contains("STMA 1"))
+        }
+    }
+
     @Test fun requiresAdapterAckForSuppressedTesterPresent() = runBlocking {
         val transport = StnUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
             when {

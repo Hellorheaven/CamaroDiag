@@ -1,0 +1,90 @@
+"use strict";
+const test=require('node:test'),assert=require('node:assert/strict');
+const {createKnowledgeChat,parseQuestion,MAX_TURNS}=require('./knowledge-chat.cjs');
+const {createRankingRouter}=require('./knowledge-model-router.cjs');
+const {createOrchestrator}=require('./knowledge-orchestrator.cjs');
+const {standardize}=require('./diagnostic-standard.cjs');
+const source={id:'fixture.source',url:'https://example.invalid/ref'};
+const vehicle={make:'Fixture A',model:'Model X',year:2013,engine:'LFX'};
+const corpus={schema:'camarodiag-knowledge-seed-v1',revision:7,sources:[source],entries:['P0300','P0301'].map(code=>({id:'fixture.'+code.toLowerCase(),make:vehicle.make,model:vehicle.model,year:2013,engine:'LFX',topic:'dtc:'+code,text:'Synthetic diagnostic record',source_ids:[source.id],execution_authorized:false}))};
+corpus.entries=standardize(corpus);
+const orchestrator=createOrchestrator(corpus);
+test('question DTCs never establish physical observation, combination or community evidence',async()=>{
+ const chat=createKnowledgeChat({orchestrator,vehicle});
+ const a=await chat.ask('Que signifie p0300 ?');
+ assert.equal(a.intent,'diagnose');assert.deepEqual(a.queryCodes,['P0300']);assert.equal(a.evidence.length,1);
+ assert.deepEqual(a.evidence[0].matchedDtcs,[]);assert.equal(a.evidence[0].conditionMet,false);
+ assert.equal(a.observationConfirmed,false);assert.deepEqual(a.communityLeads,[]);
+ assert.equal(a.executionAuthorized,false);assert.equal(a.publicationAuthorized,false);
+ const b=await chat.ask('Sources');assert.equal(b.sources[0].id,source.id);
+ const c=await chat.ask('Que vérifier ?');assert(c.checks.includes('confirm_dtc_conditions'));
+ const d=await chat.ask('Et P0301 ?');assert.deepEqual(d.queryCodes,['P0301']);assert.equal(d.evidence.length,1);
+ chat.reset();assert.equal((await chat.ask('Sources')).sources,undefined);
+});
+test('fixed vehicle, read-only catalogue intents and bounded session',async()=>{
+ const chat=createKnowledgeChat({orchestrator,vehicle,language:'en'});
+ assert.equal((await chat.ask('Which firmware files?')).kind,'firmware');
+ assert.equal((await chat.ask('Which calibrations?')).kind,'calibration');
+ assert.equal((await chat.ask('ECU identity')).requiresIdentity,true);
+ assert.equal((await chat.ask('Clear P0300')).intent,'execution_unavailable');
+ for(let i=4;i<MAX_TURNS;i++)await chat.ask('hello');
+ await assert.rejects(chat.ask('hello'),/chat_limit/);
+ chat.close();await assert.rejects(chat.ask('hello'),/chat_closed/);
+ assert.throws(()=>createKnowledgeChat({orchestrator,vehicle:{...vehicle,vin:'fixture'}}),/invalid_chat_host/);
+ for(const q of ['','x'.repeat(513),'email@example.invalid','https://example.invalid','2G1FA1E3XC0000001'])assert.throws(()=>parseQuestion(q));
+});
+test('local model failure cannot erase documentary results; reset invalidates an in-flight model turn',async()=>{
+ let release,entered;
+ const ready=new Promise(r=>{entered=r;});
+ const model={draft:async()=>{entered();return new Promise(r=>{release=r;});}};
+ const chat=createKnowledgeChat({orchestrator,vehicle,localModel:model});
+ const work=chat.ask('P0300');await ready;
+ await assert.rejects(chat.ask('P0301'),/chat_busy/);chat.reset();release(null);
+ await assert.rejects(work,/chat_invalidated/);
+ const offline=createKnowledgeChat({orchestrator,vehicle,localModel:{draft:async()=>{throw Error('offline');}}});
+ const result=await offline.ask('P0300');assert.equal(result.evidence.length,1);assert.equal(result.modelFallback,'local_model_unavailable_or_invalid');
+});
+test('no change in revision can be silently added to a conversation',async()=>{
+ let revision=7;const proxy={run(...args){return {...orchestrator.run(...args),corpusRevision:revision};}};
+ const chat=createKnowledgeChat({orchestrator:proxy,vehicle});await chat.ask('P0300');revision++;
+ await assert.rejects(chat.ask('P0301'),/corpus_changed/);
+});
+
+test('optional ranking sends question codes as unconfirmed technical leads only',async()=>{
+ let calls=0;
+ const provider=createRankingRouter({cloud:{name:'gemini',provider:{external:true,select:async p=>{
+  calls++;assert.equal(p.operation,'diagnose');assert.equal(p.candidates[0].conditionMet,false);
+  assert.equal(p.candidates[0].status,'scope_unconfirmed');assert.deepEqual(p.candidates[0].dtcs,['P0300']);
+  for(const s of ['Fixture','private symptom','Synthetic diagnostic record','fixture.source'])assert(!JSON.stringify(p).includes(s));
+  return {selected:p.candidates.map(c=>c.token),checks:['consult_documented_sources']};
+ }}}});
+ const chat=createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider,allowExternalRanking:true});
+ const result=await chat.ask('P0300 private symptom');
+ assert.equal(result.routing.status,'cloud_model');assert.equal(result.observationConfirmed,false);
+ assert.equal(result.evidence[0].conditionMet,false);assert.deepEqual(result.evidence[0].matchedDtcs,[]);
+ assert.equal(result.executionAuthorized,false);assert.equal(result.publicationAuthorized,false);
+ for(const q of ['Sources','Que vérifier','Which firmware files?','ECU identity','Clear P0300','Explain file analysis','P0123'])await chat.ask(q);
+ assert.equal(calls,1);
+});
+test('chat ranking preserves local results without cloud permission or when quota is exhausted',async()=>{
+ let calls=0;
+ const provider=createRankingRouter({maxCloudCalls:1,cloud:{name:'gemini',provider:{external:true,select:async p=>{calls++;return {selected:p.candidates.map(c=>c.token),checks:['consult_documented_sources']};}}}});
+ const offline=createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider});
+ const a=await offline.ask('P0300');assert.equal(a.routing.status,'documentary_fallback');assert.equal(a.routing.attempts[0].outcome,'not_enabled');assert.equal(calls,0);
+ const chat=createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider,allowExternalRanking:true});
+ assert.equal((await chat.ask('P0300')).routing.status,'cloud_model');
+ chat.reset();const b=await chat.ask('P0300');assert.equal(b.routing.attempts[0].outcome,'budget_exhausted');assert.equal(b.evidence.length,1);assert.equal(calls,1);
+});
+test('asynchronous cache invalidation between local and cloud ranking prevents cloud egress',async()=>{
+ let finish,entered,calls=0,active=true;const ready=new Promise(r=>{entered=r;});
+ const provider=createRankingRouter({
+  local:{name:'ollama',provider:{external:false,select:async()=>{entered();return new Promise(r=>{finish=r;});}}},
+  cloud:{name:'gemini',provider:{external:true,select:async()=>{calls++;return {selected:['E1'],checks:['consult_documented_sources']};}}}});
+ const chat=createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider,allowExternalRanking:true,assertActive:async()=>{if(!active)throw Object.assign(Error('context_changed'),{code:'context_changed'});}});
+ const work=chat.ask('P0300');await ready;active=false;finish({selected:['E9'],checks:['consult_documented_sources']});
+ await assert.rejects(work,/context_changed/);assert.equal(calls,0);
+});
+test('file-attached sessions reject a ranking provider at construction',()=>{
+ const provider=createRankingRouter();
+ assert.throws(()=>createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider,fileEvidence:{}}),/invalid_chat_host/);
+});

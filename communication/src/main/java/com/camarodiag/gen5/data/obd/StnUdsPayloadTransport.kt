@@ -82,7 +82,7 @@ class StnUdsPayloadTransport(
         ensureConfigured(timeoutMs)
         val command = "STPX h:${formatId(requestCanId)}, d:${payload.toHex()}, t:${timeoutMs.coerceIn(1L, 65535L)}, r:0"
         val result = sendCommand(command, timeoutMs)
-        check(result.lines().any { it.trim().equals("OK", ignoreCase = true) }) {
+        check(CanConsoleAdapterRestorationPolicy.accepted(result)) {
             "STN did not acknowledge the UDS no-response transmission: $result"
         }
     }
@@ -133,7 +133,7 @@ class StnUdsPayloadTransport(
     }
 
     private fun requireOk(response: String, operation: String) {
-        require(response.replace('\r', '\n').lines().any { it.trim().equals("OK", ignoreCase = true) }) {
+        require(CanConsoleAdapterRestorationPolicy.accepted(response)) {
             "STN adapter failed to $operation: $response"
         }
     }
@@ -142,12 +142,12 @@ class StnUdsPayloadTransport(
         val requestSid = requestedService.toInt() and 0xFF
         val positiveSid = (requestSid + 0x40) and 0xFF
         return (response.isNotEmpty() && (response[0].toInt() and 0xFF) == positiveSid) ||
-            (response.size >= 3 && (response[0].toInt() and 0xFF) == 0x7F &&
+            (response.size == 3 && (response[0].toInt() and 0xFF) == 0x7F &&
                 response[1] == requestedService)
     }
 
     private fun isResponsePending(response: ByteArray, requestedService: Byte): Boolean =
-        response.size >= 3 &&
+        response.size == 3 &&
             (response[0].toInt() and 0xFF) == 0x7F &&
             (response[1] == requestedService) &&
             (response[2].toInt() and 0xFF) == 0x78
@@ -165,7 +165,7 @@ class StnUdsPayloadTransport(
             "STOPPED", "UNABLE TO CONNECT", "RX ERROR", "DATA ERROR", "LV RESET")
         require(output.lineSequence().none { line ->
             val clean = line.trim()
-            clean == "?" || errors.any { clean.contains(it, ignoreCase = true) }
+            clean.contains('?') || errors.any { clean.contains(it, ignoreCase = true) }
         }) { "STN adapter reported a failed diagnostic exchange." }
         val buffer = ArrayList<Byte>()
         var accepting = false

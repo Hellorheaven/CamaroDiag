@@ -1,0 +1,265 @@
+package com.camarodiag.gen5.ui
+
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.util.concurrent.CancellationException
+
+class FlexFuelArchiveStoreTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val firstScope = FlexFuelArchiveStore.Scope("account-one", "vehicle-one")
+    private val secondScope = FlexFuelArchiveStore.Scope("account-one", "vehicle-two")
+    private val otherOwner = FlexFuelArchiveStore.Scope("account-two", "vehicle-one")
+    private fun store() = FlexFuelArchiveStore(folder.root)
+    private fun add(store: FlexFuelArchiveStore, scope: FlexFuelArchiveStore.Scope,
+        role: FlexFuelArchiveStore.Role, bytes: ByteArray,
+        name: String = "fixture.bin", guard: () -> Unit = {}): FlexFuelArchiveStore.Entry =
+        ByteArrayInputStream(bytes).use { store.importBinary(scope, role, name, it, guard) }
+
+    @Test fun archivePersistsMultipleDeclaredFilesWithoutMixingAccountsOrVehicles() {
+        val store = store()
+        val stock = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, byteArrayOf(1,2,3))
+        val e85 = add(store, firstScope, FlexFuelArchiveStore.Role.E85, byteArrayOf(1,4,3))
+        val gasoline = add(store, firstScope, FlexFuelArchiveStore.Role.GASOLINE, byteArrayOf(1,2,3))
+        assertEquals(stock.sha256, gasoline.sha256)
+        assertNotEquals(stock.id, gasoline.id)
+        assertEquals(stock, add(store, firstScope, stock.role, byteArrayOf(1,2,3)))
+        assertEquals(setOf(stock,e85,gasoline), store().list(firstScope).toSet())
+        assertTrue(store.list(secondScope).isEmpty())
+        assertTrue(store.list(otherOwner).isEmpty())
+        val result = store.compare(firstScope, stock, e85) {}.result
+        assertEquals(1L,result.changedBytes)
+        assertEquals(1L,result.changedRanges.single().startOffset)
+        assertTrue(store.compare(firstScope, stock, gasoline) {}.result.identical)
+        assertThrows(IllegalArgumentException::class.java) {
+            store.compare(otherOwner, stock, e85) {}
+        }
+    }
+
+    @Test fun localSelectionPersistsAndIsScopedWithoutClaimingEcuActivation() {
+        val store = store()
+        val first = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, byteArrayOf(1,2,3))
+        val second = add(store, firstScope, FlexFuelArchiveStore.Role.E85, byteArrayOf(3,2,1))
+        assertNull(store.selected(firstScope))
+        store.select(firstScope, first) {}
+        assertEquals(first, store().selected(firstScope))
+        assertNull(store.selected(secondScope))
+        assertNull(store.selected(otherOwner))
+        assertThrows(IllegalArgumentException::class.java) { store.select(otherOwner, first) {} }
+        store.select(firstScope, second) {}
+        assertEquals(second, store().selected(firstScope))
+        store.delete(firstScope, second) {}
+        assertNull(store().selected(firstScope))
+        store.select(firstScope, first) {}
+        store.select(firstScope, null) {}
+        assertNull(store().selected(firstScope))
+    }
+
+    @Test fun copyAndSelectionRejectTamperedBytesAndOtherVehicleScope() {
+        val store = store()
+        val bytes = byteArrayOf(1,2,3)
+        val entry = add(store, firstScope, FlexFuelArchiveStore.Role.E85, bytes)
+        assertArrayEquals(bytes, store.exportBytes(firstScope, entry) {})
+        assertThrows(IllegalArgumentException::class.java) { store.exportBytes(secondScope, entry) {} }
+        folder.root.walkTopDown().single { it.name == entry.id + ".bin" }.writeBytes(byteArrayOf(3,2,1))
+        assertThrows(IllegalStateException::class.java) { store.exportBytes(firstScope, entry) {} }
+        assertThrows(IllegalStateException::class.java) { store.select(firstScope, entry) {} }
+        assertNull(store.selected(firstScope))
+    }
+
+    @Test fun restoredWorkingSelectionRejectsSameSizeTamperingButKeepsEntryDeletable() {
+        val store = store()
+        val entry = add(store, firstScope, FlexFuelArchiveStore.Role.E85, byteArrayOf(1,2,3))
+        store.select(firstScope, entry) {}
+        val archived = folder.root.walkTopDown().single { it.name == entry.id + ".bin" }
+        archived.writeBytes(byteArrayOf(3,2,1))
+        val reopened = store()
+        assertNull(reopened.selected(firstScope))
+        assertEquals(listOf(entry), reopened.list(firstScope))
+        reopened.delete(firstScope, entry) {}
+        assertTrue(reopened.list(firstScope).isEmpty())
+        assertNull(reopened.selected(firstScope))
+    }
+
+    @Test fun legacyImportOriginRemainsUnknownWithoutInventingProvenance() {
+        val store = store()
+        val entry = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, byteArrayOf(1,2,3))
+        assertEquals(FlexFuelArchiveStore.Origin.RAW_IMPORT, entry.origin)
+        assertEquals(entry, store().list(firstScope).single())
+        folder.root.walkTopDown().single { it.name == entry.id + ".origin" }.delete()
+        val legacy = store().list(firstScope).single()
+        assertEquals(FlexFuelArchiveStore.Origin.LEGACY_UNKNOWN, legacy.origin)
+        assertEquals(legacy, add(store, firstScope, entry.role, byteArrayOf(1,2,3)))
+    }
+
+    @Test fun cancelledSelectionKeepsPreviousAndDeletingDamagedTargetClearsPointer() {
+        val store = store()
+        val first = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, byteArrayOf(1,2,3))
+        val second = add(store, firstScope, FlexFuelArchiveStore.Role.E85, byteArrayOf(3,2,1))
+        store.select(firstScope, first) {}
+        assertThrows(CancellationException::class.java) {
+            store.select(firstScope, second) {
+                if (folder.root.walkTopDown().any { it.name.startsWith("selection_") })
+                    throw CancellationException("Test context replaced")
+            }
+        }
+        assertEquals(first, store.selected(firstScope))
+        folder.root.walkTopDown().single { it.name == first.id + ".bin" }.writeBytes(byteArrayOf())
+        val damaged = store.list(firstScope).single { it.id == first.id }
+        assertNull(store.selected(firstScope))
+        store.delete(firstScope, damaged) {}
+        add(store, firstScope, first.role, byteArrayOf(1,2,3))
+        assertNull(store.selected(firstScope))
+    }
+
+    @Test fun comparisonCancellationLeavesBothArchiveEntriesAndSelectionIntact() {
+        val store = store()
+        val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,ByteArray(32768) { 1 })
+        val other = add(store,firstScope,FlexFuelArchiveStore.Role.E85,ByteArray(32768) { 2 })
+        store.select(firstScope, stock) {}
+        var calls = 0
+        assertThrows(CancellationException::class.java) {
+            store.compare(firstScope, stock, other) {
+                if (++calls == 14) throw CancellationException("Comparison context changed")
+            }
+        }
+        assertEquals(setOf(stock,other),store.list(firstScope).toSet())
+        assertEquals(stock,store.selected(firstScope))
+        assertEquals(32768L,store.compare(firstScope,stock,other) {}.result.changedBytes)
+    }
+
+    @Test fun modifiedArchivedBytesCannotBeComparedOrAcceptedAsDuplicate() {
+        val store = store()
+        val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3))
+        val other = add(store,firstScope,FlexFuelArchiveStore.Role.E85,byteArrayOf(1,4,3))
+        val archived = folder.root.walkTopDown().single { it.name == stock.id + ".bin" }
+        archived.writeBytes(byteArrayOf(3,2,1))
+        assertThrows(IllegalStateException::class.java) {
+            store.compare(firstScope, stock, other) {}
+        }
+        assertThrows(IllegalStateException::class.java) {
+            add(store,firstScope,stock.role,byteArrayOf(1,2,3))
+        }
+    }
+
+    @Test fun recoveryCorrelationUsesActualVerifiedArchiveBytesAndRejectsChangedContent() {
+        val store = store()
+        val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3))
+        val region = com.camarodiag.gen5.data.obd.EcuBackupCoverage.Region.CALIBRATION
+        val sector = com.camarodiag.gen5.data.obd.EcuPhysicalBackupInspection.Sector(
+            region, 0x1000, stock.size, stock.sha256)
+        val report = com.camarodiag.gen5.data.obd.EcuPhysicalBackupInspection.Report(
+            true, 1, listOf(sector), stock.size, "",
+            snapshotSha256 = "a".repeat(64), journalSha256 = "b".repeat(64))
+        val comparison = store.correlate(firstScope, stock, 0x1000, region, report) {}
+        assertEquals(1, comparison.result.matched)
+        assertFalse(comparison.result.restoreAuthorized)
+        assertThrows(IllegalArgumentException::class.java) {
+            store.correlate(otherOwner, stock, 0x1000, region, report) {}
+        }
+        folder.root.walkTopDown().single { it.name == stock.id + ".bin" }.writeBytes(byteArrayOf(3,2,1))
+        assertThrows(IllegalStateException::class.java) {
+            store.correlate(firstScope, stock, 0x1000, region, report) {}
+        }
+    }
+
+    @Test fun invalidSizeEntryRemainsVisibleAndDeletableButNotComparable() {
+        val store = store()
+        val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3))
+        val other = add(store,firstScope,FlexFuelArchiveStore.Role.E85,byteArrayOf(1,4,3))
+        val archived = folder.root.walkTopDown().single { it.name == stock.id + ".bin" }
+        archived.writeBytes(byteArrayOf())
+        val damaged = store.list(firstScope).single { it.id == stock.id }
+        assertFalse(damaged.validSize)
+        assertThrows(IllegalStateException::class.java) {
+            store.compare(firstScope, damaged, other) {}
+        }
+        assertThrows(IllegalStateException::class.java) {
+            add(store,firstScope,stock.role,byteArrayOf(1,2,3))
+        }
+        store.delete(firstScope,damaged) {}
+        assertEquals(listOf(other),store.list(firstScope))
+    }
+
+    @Test fun cancelledCommitAndInvalidFormatsDoNotLeavePublishedFiles() {
+        val store = store()
+        assertThrows(CancellationException::class.java) {
+            add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3)) {
+                if (folder.root.walkTopDown().any { it.name.startsWith("staged_") })
+                    throw CancellationException("Test context replaced")
+            }
+        }
+        assertTrue(store.list(firstScope).isEmpty())
+        assertFalse(folder.root.walkTopDown().any { it.name.endsWith(".tmp") })
+        for ((name, bytes) in listOf(
+            "empty.bin" to byteArrayOf(),
+            "external.ctz" to byteArrayOf(1,2,3),
+            "archive.bin" to byteArrayOf(0x50,0x4B,0x05,0x06)
+        )) {
+            assertThrows(IllegalArgumentException::class.java) {
+                add(store,firstScope,FlexFuelArchiveStore.Role.OTHER,bytes,name)
+            }
+        }
+        assertTrue(store.list(firstScope).isEmpty())
+    }
+
+    @Test fun boundedArchiveRejectsNewEntriesButAllowsDuplicatesAndScopedDeletion() {
+        val store = store()
+        val role = FlexFuelArchiveStore.Role.REFERENCE
+        val entries = (0 until FlexFuelArchiveStore.MAX_ENTRIES).map {
+            add(store,firstScope,role,byteArrayOf(it.toByte()))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            add(store,firstScope,role,byteArrayOf(100))
+        }
+        assertEquals(entries.first(),add(store,firstScope,role,byteArrayOf(0)))
+        val elsewhere = add(store,otherOwner,role,byteArrayOf(0))
+        assertThrows(IllegalArgumentException::class.java) {
+            store.delete(secondScope,entries.first()) {}
+        }
+        store.delete(firstScope, entries.first()) {}
+        assertEquals(FlexFuelArchiveStore.MAX_ENTRIES-1,store.list(firstScope).size)
+        store.deleteOwner(firstScope.owner)
+        assertTrue(store.list(firstScope).isEmpty())
+        assertEquals(listOf(elsewhere), store.list(otherOwner))
+    }
+    @Test fun integrityAuditReportsDuplicateRolesAndTamperedFilesWithoutDeletingThem() {
+        val store=store()
+        val stock=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(1,2,3))
+        val gas=add(store,firstScope,FlexFuelArchiveStore.Role.GASOLINE,byteArrayOf(1,2,3))
+        val e85=add(store,firstScope,FlexFuelArchiveStore.Role.E85,byteArrayOf(4,5,6))
+        val other=add(store,otherOwner,FlexFuelArchiveStore.Role.OTHER,byteArrayOf(1,2,3))
+        store.select(firstScope,stock) {}
+        val initial=store.audit(firstScope) {}
+        assertEquals(3,initial.verifiedCount)
+        assertEquals(setOf(stock,gas),initial.duplicateGroups.single().toSet())
+        folder.root.walkTopDown().single { it.name==e85.id+".bin" }.writeBytes(byteArrayOf(6,5,4))
+        val changed=store.audit(firstScope) {}
+        assertEquals(2,changed.verifiedCount)
+        assertEquals(FlexFuelArchiveStore.Integrity.CHANGED_BYTES,changed.rows.single { it.entry==e85 }.status)
+        assertEquals(setOf(stock,gas,e85),store.list(firstScope).toSet())
+        assertEquals(stock,store.selected(firstScope))
+        assertEquals(listOf(other),store.audit(otherOwner) {}.rows.map { it.entry })
+        folder.root.walkTopDown().single { it.name==e85.id+".bin" }.writeBytes(byteArrayOf())
+        assertEquals(FlexFuelArchiveStore.Integrity.INVALID_SIZE,
+            store.audit(firstScope) {}.rows.single { it.entry.id==e85.id }.status)
+    }
+
+    @Test fun cancelledIntegrityAuditAndSelectionRefreshDoNotChangeArchive() {
+        val store=store()
+        val stock=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,ByteArray(32768) { 1 })
+        store.select(firstScope,stock) {}
+        var calls=0
+        assertThrows(CancellationException::class.java) {
+            store.audit(firstScope) { if(++calls==5)throw CancellationException("Test cancelled") }
+        }
+        assertThrows(CancellationException::class.java) {
+            store.selected(firstScope) { throw CancellationException("Test cancelled") }
+        }
+        assertEquals(listOf(stock),store.list(firstScope))
+        assertEquals(stock,store.selected(firstScope))
+        assertEquals(1,store.audit(firstScope) {}.verifiedCount)
+    }
+}

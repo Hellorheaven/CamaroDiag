@@ -30,6 +30,7 @@ import com.camarodiag.gen5.data.obd.EcuBackupArchive
 import com.camarodiag.gen5.data.obd.EcuBackupCoverage
 import com.camarodiag.gen5.data.obd.EcuBackupManifest
 import com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly
+import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
 import com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory
 import com.camarodiag.gen5.data.obd.Lfx2012FuelHistoryWindow
 import com.camarodiag.gen5.data.obd.Lfx2012FuelHistoryCsv
@@ -139,6 +140,8 @@ data class DoIpMonitorValue(val did: Int, val payloadHex: String)
 data class DoIpMonitorRow(val index: Int, val elapsedMs: Long, val payloadHex: String,
     val values: List<DoIpMonitorValue> = emptyList())
 
+enum class CanCapturePhase { PREPARING, MONITORING, RESTORING }
+
 data class LiveCanMonitorState(
     val isCapturing: Boolean = false,
     val isDoIpActive: Boolean = false,
@@ -159,7 +162,8 @@ data class LiveCanMonitorState(
     val passiveMonitorCommandRejected: Boolean = false,
     /** Invalidates any CAN TX confirmation opened under an older adapter or vehicle. */
     val consoleContextGeneration: Long = 0L,
-    val message: String? = null
+    val message: String? = null,
+    val capturePhase: CanCapturePhase = CanCapturePhase.PREPARING
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -264,8 +268,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!next.permitsPremium(LicenseRolloutConfig.ENABLED)) {
             invalidateEnhancedUdsReads()
             gmlanIdentityGeneration++
+            gmlanIdentityJob?.cancel()
+            memoryCaptureGeneration++
+            memoryCaptureJob?.cancel()
+            calibrationIdentityGeneration++
+            calibrationIdentityJob?.cancel()
+            invalidateFuelHistoryForConnectionChange()
+            flexFuelArchiveContextGeneration++
+            flexFuelArchiveJob?.cancel()
+            _flexFuelArchive.value = FlexFuelArchiveState()
             _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                isGmlanReading = false, gmlanIdentity = null, gmlanIdentityFailed = false
+                isGmlanReading = false, gmlanIdentity = null, gmlanIdentityFailed = false,
+                isReading = false, isJ2534MemoryCapturing = false, fuelIdentityCurrent = null, fuelIdentityBaseline = null,
+                fuelOsIdentityCurrent = null, fuelOsIdentityBaseline = null
             )
             if (_liveRecordingState.value.isRecording) stopLiveRecording()
             discardCanMonitor()
@@ -349,7 +364,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         functionalTestGeneration++
         functionalTestJob?.cancel()
         functionalCatalogueJob?.cancel()
-        functionalTestJob = null
+        // Keep the cancelled operation reserved until its transport cleanup finishes.
         _functionalTestState.value = FunctionalTestState()
         // A connection started under another Firebase account must never
         // complete after the garage and session ownership have changed.
@@ -374,6 +389,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         obdManager.disconnect()
         clearVehicleEvidence()
         _calibrationWorkspace.value = CalibrationWorkspaceState()
+        flexFuelArchiveJob?.cancel()
+        _flexFuelArchive.value = FlexFuelArchiveState()
         _savedVehicles.value = loadSavedVehicleProfiles()
         _selectedSavedVehicleId.value = selectedVehiclePreference()
         _legacyVehicleImportAvailable.value = canImportLegacyVehicles()
@@ -415,7 +432,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 sessionDao.deleteAllForOwner(deletedUid)
             } finally {
-                mileageHistoryStore.deleteOwner(deletedUid)
+                try {
+                    mileageHistoryStore.deleteOwner(deletedUid)
+                } finally {
+                    try {
+                        flexFuelArchiveStore.deleteOwner(deletedUid)
+                    } finally {
+                        com.camarodiag.gen5.knowledge.PrivateKnowledgeStore(getApplication<Application>(), deletedUid).delete()
+                    }
+                }
             }
         }
     }
@@ -634,6 +659,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         markAdapterDisconnected()
     }
 
+    // Observe the actual coroutine reservation, not merely its busy UI flag.
+    // Completion can occur after restoration and after the last visible result.
+    private val _diagnosticAdmissionRevision = MutableStateFlow(0L)
+    val diagnosticAdmissionRevision = _diagnosticAdmissionRevision.asStateFlow()
+    private fun admissionChanged(job:Job?) {
+        _diagnosticAdmissionRevision.update { it+1L }
+        if(job!=null) job.invokeOnCompletion { _diagnosticAdmissionRevision.update { it+1L } }
+    }
+
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
     private var activeBusyOperations = 0
@@ -650,9 +684,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _functionalTestState = MutableStateFlow(FunctionalTestState())
     val functionalTestState: StateFlow<FunctionalTestState> = _functionalTestState.asStateFlow()
-    private var functionalTestJob: Job? = null
+    @Volatile private var functionalTestJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     @Volatile private var functionalTestGeneration: Long = 0L
-    private var nativeFunctionalCleanup: Job? = null
+    @Volatile private var nativeFunctionalCleanup: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
 
     private val _modules = MutableStateFlow<List<EcuModule>>(emptyList())
     val modules: StateFlow<List<EcuModule>> = _modules.asStateFlow()
@@ -698,7 +742,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mileageReport: StateFlow<MileageAuditReport?> = _mileageReport.asStateFlow()
     private val _mileageAuditBusy=MutableStateFlow(false)
     val mileageAuditBusy=_mileageAuditBusy.asStateFlow()
-    private var mileageAuditJob:Job?=null
+    private val _mileageAuditMessage = MutableStateFlow<String?>(null)
+    val mileageAuditMessage = _mileageAuditMessage.asStateFlow()
+    @Volatile private var mileageAuditJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     @Volatile private var mileageAuditGeneration=0L
     private val _mileageExploration=MutableStateFlow<MileageAuditEngine.Exploration?>(null)
     val mileageExploration=_mileageExploration.asStateFlow()
@@ -708,6 +759,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mileageExploreMessage=_mileageExploreMessage.asStateFlow()
     private val _mileageExploreHistory=MutableStateFlow<List<MileageAuditEngine.Exploration>>(emptyList())
     val mileageExploreHistory=_mileageExploreHistory.asStateFlow()
+    // Bounded to one lightweight status per route in the current session.
+    // No-reply attempts are not stored as historical physical evidence.
+    private var mileageRouteAttempts=emptyMap<MileageAuditEngine.Route,MileageAuditEngine.RouteAttemptSummary>()
     private val mileageHistoryStore=MileageHistoryStore(application)
     private var mileageHistoryRestoreJob:Job?=null
     private val _mileageCandidates=MutableStateFlow<List<MileageAuditEngine.Candidate>>(emptyList())
@@ -721,7 +775,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isObdScanning = MutableStateFlow(false)
     val isObdScanning: StateFlow<Boolean> = _isObdScanning.asStateFlow()
-    private var fullObdScanJob:Job?=null
+    @Volatile private var fullObdScanJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     @Volatile private var fullObdScanGeneration=0L
 
     private val _savedSessions = MutableStateFlow<List<SavedSessionEntity>>(emptyList())
@@ -1095,14 +1154,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private var traceAnalysisJob: Job? = null
-    private var calibrationIdentityGeneration = 0L
-    private var gmlanIdentityGeneration = 0L
-    private var fuelSnapshotGeneration = 0L
+    @Volatile private var calibrationIdentityGeneration = 0L
+    @Volatile private var calibrationIdentityJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
+    @Volatile private var gmlanIdentityGeneration = 0L
+    @Volatile private var gmlanIdentityJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
+    @Volatile private var fuelSnapshotGeneration = 0L
+    @Volatile private var fuelSnapshotJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     private val fuelHistory = Lfx2012FuelHistoryWindow()
 
     /** Drop observations immediately when the authenticated/transport context changes. */
     private fun invalidateFuelHistoryForConnectionChange() {
         fuelSnapshotGeneration++
+        fuelSnapshotJob?.cancel()
         fuelHistory.clear()
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
             isFuelSnapshotReading = false,
@@ -1115,11 +1193,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 
     private fun clearVehicleEvidence(preserveCanConsole: Boolean = false) {
+        flexFuelArchiveContextGeneration++
+        flexFuelArchiveJob?.cancel()
+        _flexFuelArchive.value = FlexFuelArchiveState()
         resetLiveAndDtcEvidence()
         invalidateEnhancedUdsReads()
         calibrationIdentityGeneration++
+        calibrationIdentityJob?.cancel()
         gmlanIdentityGeneration++
+        gmlanIdentityJob?.cancel()
+        memoryCaptureGeneration++
+        memoryCaptureJob?.cancel()
         fuelSnapshotGeneration++
+        fuelSnapshotJob?.cancel()
         fuelHistory.clear()
         val newCanContext = ++canConsoleContextGeneration
         val interruptedCapture = canMonitorJob != null || _liveCanMonitorState.value.isCapturing
@@ -1157,11 +1243,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
             isReading = false,
             isGmlanReading = false,
+            isJ2534MemoryCapturing = false,
             isFuelSnapshotReading = false,
             fuelReadOnlySnapshot = null,
             fuelHistoryCount = 0,
             fuelHistorySummary = null,
             fuelSnapshotError = "",
+            fuelIdentityCurrent = null,
+            fuelIdentityBaseline = if (preserveCanConsole) _calibrationWorkspace.value.fuelIdentityBaseline else null,
+            fuelOsIdentityCurrent = null,
+            fuelOsIdentityBaseline = if (preserveCanConsole) _calibrationWorkspace.value.fuelOsIdentityBaseline else null,
             gmlanIdentity = null,
             gmlanIdentityFailed = false,
             ecuVinResponse = "",
@@ -1178,15 +1269,210 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    private val flexFuelArchiveStore = FlexFuelArchiveStore(File(application.noBackupFilesDir, "flexfuel-archive-v1"))
+    private val _flexFuelArchive = MutableStateFlow(FlexFuelArchiveState())
+    internal val flexFuelArchive = _flexFuelArchive.asStateFlow()
+    private var flexFuelArchiveJob: Job? = null
+    @Volatile private var flexFuelArchiveContextGeneration = 0L
+
+    internal fun flexFuelArchiveContext(): FlexFuelArchiveContext? {
+        val owner = authenticatedAccountUid ?: return null
+        val vehicle = _vehicle.value
+        val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        if (vehicle.modelYear != 2012 || vehicle.engine.rpo != "LFX" ||
+            !vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) ||
+            vin[9] != 'C' || !VehicleVinMatcher.isCamaroCandidate(vin)) return null
+        val key = listOf(vin, vehicle.modelYear.toString(), vehicle.engine.rpo,
+            vehicle.transmission.name, vehicle.market.code).joinToString("|")
+        return FlexFuelArchiveContext(FlexFuelArchiveStore.Scope(owner, key), accountSessionGeneration, flexFuelArchiveContextGeneration, vehicle)
+    }
+
+    private fun archiveContextCurrent(token: FlexFuelArchiveContext): Boolean =
+        flexFuelArchiveContext() == token &&
+            canResumeExport(token.accountGeneration, token.scope.owner) && hasPremiumLicense()
+
+    private fun runFlexFuelArchive(
+        token: FlexFuelArchiveContext,
+        cancellable: Boolean = false,
+        action: suspend (FlexFuelArchiveStore.Scope, () -> Unit) -> FlexFuelArchiveOutcome?
+    ) {
+        if (!requirePremiumLicense() || !archiveContextCurrent(token)) return
+        if (flexFuelArchiveJob?.isCompleted == false && _flexFuelArchive.value.context == token) return
+        flexFuelArchiveJob?.cancel()
+        val previous = _flexFuelArchive.value.takeIf { it.context == token }
+        _flexFuelArchive.value = FlexFuelArchiveState(token, busy = true, entries = previous?.entries.orEmpty(),
+            workingSelection = previous?.workingSelection, canCancel = cancellable)
+        lateinit var job: Job
+        fun guard() {
+            // Cancellation and account/vehicle invalidation are independent.
+            // A cancelled IO task must not publish files even if its token
+            // still happens to describe the currently selected vehicle.
+            job.ensureActive()
+            if (!archiveContextCurrent(token)) throw CancellationException("Archive context changed")
+        }
+        job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    guard()
+                    val outcome = action(token.scope, ::guard)
+                    guard()
+                    FlexFuelArchiveState(token, entries = flexFuelArchiveStore.list(token.scope),
+                        comparison = (outcome as? FlexFuelArchiveOutcome.Binary)?.comparison,
+                        recovery = outcome as? FlexFuelArchiveOutcome.Recovery,
+                        workingSelection = flexFuelArchiveStore.selected(token.scope, ::guard),
+                        exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path,
+                        integrityAudit = (outcome as? FlexFuelArchiveOutcome.Integrity)?.audit)
+                }
+                if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
+            } catch (cancelled: CancellationException) {
+                // Keep the reservation until cleanup; never restore a result
+                // to a replacement context. No successful export is claimed.
+                if (flexFuelArchiveJob === job && archiveContextCurrent(token))
+                    _flexFuelArchive.update { it.copy(busy = false, failed = !cancellable, cancelled = cancellable, canCancel = false) }
+                throw cancelled
+            } catch (_: Exception) {
+                if (flexFuelArchiveJob === job && archiveContextCurrent(token))
+                    _flexFuelArchive.value = FlexFuelArchiveState(token, entries = previous?.entries.orEmpty(),
+                        failed = true, workingSelection = previous?.workingSelection)
+            } finally {
+                if (flexFuelArchiveJob === job && archiveContextCurrent(token))
+                    _flexFuelArchive.update { it.copy(busy = false, canCancel = false) }
+            }
+        }
+        flexFuelArchiveJob = job
+        job.invokeOnCompletion { cause ->
+            if (cause is CancellationException && flexFuelArchiveJob === job && archiveContextCurrent(token)) {
+                _flexFuelArchive.update { state ->
+                    if (state.context==token && state.busy) state.copy(busy=false,canCancel=false,
+                        failed=!cancellable,cancelled=cancellable) else state
+                }
+            }
+        }
+        job.start()
+    }
+
+    internal fun refreshFlexFuelArchive(token: FlexFuelArchiveContext) =
+        runFlexFuelArchive(token) { _, _ -> null }
+
+    internal fun auditFlexFuelArchive(token: FlexFuelArchiveContext) =
+        runFlexFuelArchive(token, cancellable = true) { scope, guard ->
+            FlexFuelArchiveOutcome.Integrity(flexFuelArchiveStore.audit(scope,guard))
+        }
+
+    internal fun importFlexFuelArchive(token: FlexFuelArchiveContext, role: FlexFuelArchiveStore.Role, uri: Uri) {
+        if (uri.scheme != "content") return
+        runFlexFuelArchive(token) { scope, guard ->
+            val resolver = getApplication<Application>().contentResolver
+            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                ?: error("No binary filename")
+            resolver.openInputStream(uri)?.use { input ->
+                if (name.endsWith(".phz", ignoreCase = true)) {
+                    flexFuelArchiveStore.importPhzMain(scope, role,
+                        token.vehicle.vin.trim().uppercase(java.util.Locale.ROOT), input, guard)
+                } else flexFuelArchiveStore.importBinary(scope, role, name, input, guard)
+            } ?: error("Cannot open local binary or PHZ package")
+            null
+        }
+    }
+
+    internal fun selectFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry?) =
+        runFlexFuelArchive(token) { scope, guard -> flexFuelArchiveStore.select(scope, entry, guard); null }
+
+    internal fun exportFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry) =
+        runFlexFuelArchive(token) { scope, guard ->
+            val bytes = flexFuelArchiveStore.exportBytes(scope, entry, guard)
+            try {
+                val path = CamaroDiagExportStorage.write(getApplication<Application>(),
+                    "CamaroDiag_local_${entry.id}.bin", "application/octet-stream",
+                    category = CamaroDiagExportStorage.Category.CALIBRATIONS,
+                    beforePublish = { guard() }) { target ->
+                    guard()
+                    target.write(bytes)
+                    guard()
+                }
+                FlexFuelArchiveOutcome.Exported(path)
+            } finally { bytes.fill(0) }
+        }
+
+    internal fun compareFlexFuelArchive(token: FlexFuelArchiveContext,
+        reference: FlexFuelArchiveStore.Entry, candidate: FlexFuelArchiveStore.Entry) =
+        runFlexFuelArchive(token, cancellable = true) { scope, guard -> FlexFuelArchiveOutcome.Binary(flexFuelArchiveStore.compare(scope, reference, candidate, guard)) }
+
+    internal fun cancelFlexFuelArchiveComparison(token: FlexFuelArchiveContext) {
+        val current=_flexFuelArchive.value
+        if(current.context==token && current.busy && current.canCancel && archiveContextCurrent(token)) {
+            _flexFuelArchive.update { it.copy(canCancel=false) }
+            flexFuelArchiveJob?.cancel()
+        }
+    }
+
+    internal fun correlateFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry,
+        baseAddress: Long, region: com.camarodiag.gen5.data.obd.EcuBackupCoverage.Region,
+        expectedReceipt: FlexFuelArchiveOutcome.Recovery? = null) {
+        if (expectedReceipt != null && (_flexFuelArchive.value.context != token ||
+                _flexFuelArchive.value.recovery !== expectedReceipt ||
+                expectedReceipt.entry != entry || expectedReceipt.result.baseAddress != baseAddress ||
+                expectedReceipt.result.region != region)) return
+        val state = _calibrationWorkspace.value
+        val identity = state.physicalRecoveryIdentity ?: return
+        val source = state.physicalRecoveryFolderUri ?: return
+        val report = state.physicalRecoveryResult ?: return
+        val vin = token.vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        if (!report.verified || identity.vin != vin ||
+            identity.family.uppercase(java.util.Locale.ROOT) !in setOf("E39", "E39A")) return
+        fun evidenceCurrent(): Boolean {
+            val current = _calibrationWorkspace.value
+            return archiveContextCurrent(token) && current.physicalRecoveryIdentity == identity &&
+                current.physicalRecoveryFolderUri == source && current.physicalRecoveryResult === report &&
+                !current.physicalRecoveryReading
+        }
+        runFlexFuelArchive(token) { scope, guard ->
+            guard()
+            check(evidenceCurrent())
+            val app = getApplication<Application>()
+            val fresh = PhysicalRecoveryFolder.inspect(app.contentResolver, source, app.cacheDir, identity, ::evidenceCurrent)
+            com.camarodiag.gen5.data.obd.EcuPhysicalBackupInspection.requireSameVerifiedEvidence(report, fresh)
+            fun verifyCurrent() { guard(); check(evidenceCurrent()) }
+            val outcome = flexFuelArchiveStore.correlate(scope, entry, baseAddress, region, fresh, ::verifyCurrent)
+            if (expectedReceipt == null) outcome else {
+                // A delayed export dialog must not substitute newer evidence
+                // for the report the operator originally selected.
+                check(outcome.entry == expectedReceipt.entry && outcome.result == expectedReceipt.result)
+                val bytes = FlexFuelRecoveryReceipt.encode(outcome, fresh, System.currentTimeMillis())
+                    .toString(2).toByteArray(Charsets.UTF_8)
+                val path = CamaroDiagExportStorage.write(app,
+                    "CamaroDiag_FlexFuel_recovery_comparison.json", "application/json",
+                    category = CamaroDiagExportStorage.Category.REPORTS,
+                    beforePublish = ::verifyCurrent) { output ->
+                    verifyCurrent()
+                    output.write(bytes)
+                    verifyCurrent()
+                }
+                outcome.copy(receiptPath = path)
+            }
+        }
+    }
+
+    internal fun deleteFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry) =
+        runFlexFuelArchive(token) { scope, guard -> flexFuelArchiveStore.delete(scope, entry, guard); null }
+
     private val _calibrationWorkspace = MutableStateFlow(CalibrationWorkspaceState())
     val calibrationWorkspace: StateFlow<CalibrationWorkspaceState> = _calibrationWorkspace.asStateFlow()
 
     private val _liveCanMonitorState = MutableStateFlow(LiveCanMonitorState())
     private var canConsoleContextGeneration = 0L
     val liveCanMonitorState: StateFlow<LiveCanMonitorState> = _liveCanMonitorState.asStateFlow()
-    private var canMonitorJob: Job? = null
+    @Volatile private var canMonitorJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     /** Complete raw recording on private storage; rawText is only a bounded UI preview. */
     @Volatile private var activeCanCaptureFile: File? = null
+    private val consoleEventIds = java.util.concurrent.atomic.AtomicLong()
+    private fun nextCanConsoleEventId():Long = consoleEventIds.incrementAndGet()
     private val consoleEventJournal = CanConsoleEventJournalStore(application.cacheDir)
     @Volatile private var consoleEventJournalFailed = false
 
@@ -1204,7 +1490,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         consoleEventJournal.reset()
         consoleEventJournalFailed = false
     }
-    private var canRequestJob: Job? = null
+    @Volatile private var canRequestJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
 
     private fun loadNativeCamaroSignalCatalog() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -1282,7 +1573,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    private var enhancedUdsJob: Job? = null
+    @Volatile private var enhancedUdsJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     @Volatile private var enhancedUdsGeneration = 0L
 
     private fun invalidateEnhancedUdsReads() {
@@ -1290,19 +1586,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             enhancedUdsGeneration++
             _liveCanMonitorState.update { it.copy(isDoIpActive = false) }
         }
+        // The generation invalidates publication, not the cleanup reservation.
         enhancedUdsJob?.cancel()
-        enhancedUdsJob = null
         fullObdScanGeneration++
         fullObdScanJob?.cancel()
         _isObdScanning.value=false
         mileageAuditGeneration++
         mileageAuditJob?.cancel()
         _mileageAuditBusy.value=false
+        _mileageAuditMessage.value=null
         _mileageExploreBusy.value=false
         _mileageExploration.value=null
         _mileageCandidates.value=emptyList()
         _mileageExploreMessage.value=""
         _mileageExploreHistory.value=emptyList()
+        mileageRouteAttempts=emptyMap()
         mileageHistoryRestoreJob?.cancel()
         mileageHistoryRestoreJob=null
         _calibrationWorkspace.update {
@@ -1320,10 +1618,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // work or returned bytes from being attached to a replacement vehicle.
     private fun launchEnhancedUdsRead(journalDoIp: Boolean = false, block: suspend (() -> Boolean) -> Unit) {
         if (enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
-            mileageAuditJob?.isCompleted == false || fullObdScanJob?.isCompleted==false) return
-        if (journalDoIp && (_liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
+            mileageAuditJob?.isCompleted == false || fullObdScanJob?.isCompleted==false ||
+            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false) return
+        if (_liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
                 canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
-                detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false)) return
+                detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
         val generation = ++enhancedUdsGeneration
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
@@ -1357,7 +1656,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         enhancedUdsJob?.cancel()
-        enhancedUdsJob = null
         _calibrationWorkspace.update {
             val message = localizedContext.getString(R.string.cal_doip_cancel)
             if (it.doIpGatewayReading) it.copy(doIpReading = false, doIpGatewayReading = false,
@@ -1589,7 +1887,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val destination = if (trace.direction == "TX") target.ecu else target.tester
             val content = "DoIP " + (if (target.tls) "TLS" else "TCP") +
                 " ${target.address.hostAddress} %04X>%04X ".format(source, destination) + trace.payloadHex
-            val event = CanConsoleHistoryEntry(System.nanoTime(), trace.direction,
+            val event = CanConsoleHistoryEntry(nextCanConsoleEventId(), trace.direction,
                 trace.observedAtUtcMillis, content)
             recordConsoleEvents(listOf(event))
             _liveCanMonitorState.update { it.copy(consoleHistory = (it.consoleHistory + event).takeLast(300)) }
@@ -1601,7 +1899,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         synchronized(consoleEventJournal) {
             check(current() && _liveCanMonitorState.value.isDoIpActive)
             val content = "DoIP " + trace.transport + " " + trace.host + " PDU " + trace.payloadHex
-            val event = CanConsoleHistoryEntry(System.nanoTime(), trace.direction,
+            val event = CanConsoleHistoryEntry(nextCanConsoleEventId(), trace.direction,
                 trace.observedAtUtcMillis, content)
             recordConsoleEvents(listOf(event))
             _liveCanMonitorState.update { it.copy(consoleHistory = (it.consoleHistory + event).takeLast(300)) }
@@ -2313,24 +2611,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * must independently authorize the target VIN, channel and address map.
      */
     @Volatile private var memoryCaptureGeneration = 0L
+    @Volatile private var memoryCaptureJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
 
     fun captureJ2534Memory(fileName: String, request: J2534LiveMemoryBackup.Request) {
         if (!requirePremiumLicense()) return
-        if (_calibrationWorkspace.value.isJ2534MemoryCapturing) return
+        if (functionalCampaignBlocked() || _calibrationWorkspace.value.isJ2534MemoryCapturing) {
+            _calibrationWorkspace.update { it.copy(j2534MemoryCaptureMessage = localizedContext.getString(R.string.can_sniffer_busy)) }
+            return
+        }
         val captureGeneration = ++memoryCaptureGeneration
         val accountGeneration = accountSessionGeneration
         val connectionGeneration = connectionAttemptGeneration
+        val selected = _vehicle.value
         fun current() = captureGeneration == memoryCaptureGeneration &&
             isCurrentAccountGeneration(accountGeneration) &&
             connectionGeneration == connectionAttemptGeneration &&
-            request.expectedVin == _vehicle.value.vin.uppercase() && hasPremiumLicense()
+            _vehicle.value == selected && request.expectedVin == selected.vin.uppercase(java.util.Locale.ROOT) && hasPremiumLicense()
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
             isJ2534MemoryCapturing = true,
             j2534MemoryCaptureBytesRead = 0L,
             j2534MemoryCaptureTotalBytes = request.lengthBytes.toLong() * 2,
             j2534MemoryCaptureMessage = ""
         )
-        viewModelScope.launch(Dispatchers.IO) {
+        memoryCaptureJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 check(current()) {
                     "Selected vehicle VIN has changed."
@@ -2393,6 +2701,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!current()) return@launch
                 // A full folder/revoked grant is not an ECU disconnection.
                 if (error !is CamaroDiagExportStorage.ExportStorageException) reportConnectionLoss(error)
+                if (!current()) return@launch
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isJ2534MemoryCapturing = false,
                     j2534MemoryCaptureMessage =
@@ -2636,6 +2945,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // Mode 09 aggregated fields do not prove that each identifier
                     // was returned by the same ECU, even with one responder address.
                     put("calibrationIdCvnAttributionVerified", false)
+                    // Separate attributed subset; flattened Mode 09 fields above
+                    // remain unqualified, including positional CALID/CVN association.
+                    observation.fuelIdentityCurrent?.takeIf {
+                        !observation.ecuIdentityFromSimulation &&
+                            it.vin == profile.vin.trim().uppercase(java.util.Locale.ROOT)
+                    }?.let { captured ->
+                        put("primaryMode09Evidence", JSONObject().apply {
+                            put("source", captured.source.name)
+                            put("vin", captured.vin)
+                            put("responseCanId", captured.responder)
+                            put("capturedAtUtcMillis", captured.capturedAtUtcMillis)
+                            put("calibrationIds", JSONArray(captured.calibrationIds))
+                            put("calibrationVerificationNumbers", JSONArray(captured.cvns))
+                            put("ecuName", captured.ecuName ?: JSONObject.NULL)
+                            put("readOnly", true)
+                            put("firmwareCompatibilityValidated", false)
+                        })
+                    }
                     put(
                         "observedFingerprintComplete",
                         Lfx2012ControllerReferences.hasCompleteReadOnlyFingerprint(
@@ -2679,11 +3006,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * 2012 LFX. No changes to ECU calibration, adaptive fuel cells or VIN.
      * The UI never promotes this reading to proof of an installed sensor.
      */
+    fun canReadPhysicalFuelSurvey(): Boolean = obdManager.isPhysicalFuelSurveyAvailable()
+
     fun readLfx2012FuelSnapshot() {
-        if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro()) return
+        if (!requirePremiumLicense()) {
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = _connectionMessage.value.orEmpty()) }
+            return
+        }
         val vehicle = _vehicle.value
-        if (vehicle.modelYear != 2012 ||
-            !vehicle.engine.rpo.equals("LFX", ignoreCase = true)) return
+        val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        if (!Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin)) {
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_profile_required)) }
+            return
+        }
+        if (functionalCampaignBlocked() || _calibrationWorkspace.value.isReading) {
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.can_sniffer_busy)) }
+            return
+        }
+        if (!canReadPhysicalFuelSurvey()) {
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_channel_required)) }
+            return
+        }
         if (_calibrationWorkspace.value.isFuelSnapshotReading) return
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
@@ -2692,45 +3035,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             generation == fuelSnapshotGeneration &&
             connection == connectionAttemptGeneration &&
             _vehicle.value == vehicle && hasPremiumLicense()
+        // Retain only the prior verified sample from this context for a
+        // manual cancellation. Never publish it after identity or link loss.
+        val previousSnapshot = _calibrationWorkspace.value.fuelReadOnlySnapshot
+            ?.takeIf { it.verifiedVin == expectedVin && it.verifiedResponder != null }
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
             isFuelSnapshotReading = true, fuelReadOnlySnapshot = null,
             fuelSnapshotError = ""
         )
-        viewModelScope.launch(Dispatchers.IO) {
+        fuelSnapshotJob = viewModelScope.launch {
             try {
                 if (!current()) return@launch
-                check(!obdManager.isDemoMode && !obdManager.isSimulationActive &&
-                    obdManager.isStandardObdReadAvailable()) {
-                    "A connected physical, read-only OBD channel is required."
+                check(canReadPhysicalFuelSurvey()) {
+                    localizedContext.getString(R.string.flexfuel_lfx2012_channel_required)
                 }
-                check(hasMatchingPhysicalCamaro()) { "Physical Camaro identity required." }
-                val survey = obdManager.readPhysicalFuelSurvey()
-                if (!current()) return@launch
-                val raw = Lfx2012FuelReadOnly.PIDS.associateWith { pid ->
-                    survey.responses[pid]?.let { response ->
-                        // Some adapters return NO DATA or malformed text while
-                        // still advertising the PID. Show 'no valid response',
-                        // never 0% or a simulated measurement in that case.
-                        runCatching {
-                            CamaroUdsProtocol.parseLfxFuelPidBytes(response, pid)
-                        }.getOrNull()
-                    }
+                fun guard() { if (!current()) throw CancellationException("Fuel acquisition context changed") }
+                val survey = withContext(Dispatchers.IO) {
+                    obdManager.readPhysicalFuelSurvey(expectedVin, ::guard)
                 }
-                val captured = Lfx2012FuelReadOnly.inspect(
-                    survey, raw, System.currentTimeMillis()
-                )
+                guard()
+                val captured = Lfx2012FuelReadOnly.inspectVerified(survey, expectedVin, System.currentTimeMillis())
                 // Serialize publishing a completed physical read with vehicle/
                 // connection changes on the UI dispatcher. Otherwise the VIN
                 // could change between the IO-thread guard and history append.
                 withContext(Dispatchers.Main) {
-                    if (current() && hasMatchingPhysicalCamaro()) {
+                    if (current() && captured.verifiedVin == expectedVin) {
+                        _observedStandardVin.value = expectedVin
                         val validVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
                             .takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
                         val historySummary = if (validVin != null) {
                             fuelHistory.append(
                                 Lfx2012FuelSessionHistory.SessionIdentity(
                                     validVin, "account-$account-connection-$connection",
-                                    captured.source
+                                    captured.source, captured.verifiedResponder
                                 ), captured
                             )
                         } else null
@@ -2744,6 +3081,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             } catch (cancelled: CancellationException) {
+                if (current()) _calibrationWorkspace.update {
+                    it.copy(fuelReadOnlySnapshot = previousSnapshot,
+                        fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_cancelled))
+                }
                 throw cancelled
             } catch (error: Exception) {
                 if (current()) {
@@ -2763,6 +3104,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    /** Stop only the pending survey; retain exclusive ownership until cleanup. */
+    fun stopLfx2012FuelSnapshot() {
+        fuelSnapshotJob?.cancel()
     }
 
     /**
@@ -2823,7 +3169,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Keep the legacy GM observation separate from generic OBD Mode 09. */
     fun readGmlanIdentification() {
         if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro()) return
-        if (_calibrationWorkspace.value.isGmlanReading) return
+        if (functionalCampaignBlocked() || _calibrationWorkspace.value.isGmlanReading) {
+            _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
+            return
+        }
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val vehicle = _vehicle.value
@@ -2835,19 +3184,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _vehicle.value == vehicle &&
                 hasPremiumLicense()
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-            isGmlanReading = true, gmlanIdentity = null, gmlanIdentityFailed = false
+            isGmlanReading = true, gmlanIdentity = null, gmlanIdentityFailed = false,
+            fuelOsIdentityCurrent = null
         )
-        viewModelScope.launch {
+        gmlanIdentityJob = viewModelScope.launch {
             try {
                 if (!current()) return@launch
                 check(obdManager.isJ2534BridgeConnected() && hasMatchingPhysicalCamaro())
-                val identity = obdManager.readGmlanIdentification()
+                val identity = obdManager.readGmlanIdentification {
+                    if (!current()) throw CancellationException("GMLAN identity context changed")
+                }
                 if (current() && obdManager.isJ2534BridgeConnected() && hasMatchingPhysicalCamaro()) {
                     check(VehicleVinMatcher.admitsCamaroSpecificRead(vehicle.vin, identity.vin)) {
                         "GMLAN identity differs from selected physical Camaro."
                     }
                     _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                        isGmlanReading = false, gmlanIdentity = identity
+                        isGmlanReading = false, gmlanIdentity = identity,
+                        fuelOsIdentityCurrent = if (Lfx2012FuelReadOnly.isTargetProfile(
+                            vehicle.modelYear, vehicle.engine.rpo, vehicle.vin))
+                            Lfx2012IdentityComparison.captureOperatingSystem(identity,
+                                vehicle.vin.trim().uppercase(java.util.Locale.ROOT), System.currentTimeMillis())
+                        else null
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -2869,15 +3226,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun readCalibrationIdentification() {
         if (!requirePremiumLicense()) return
+        if (functionalCampaignBlocked() || _calibrationWorkspace.value.isReading) {
+            _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
+            return
+        }
         val startedGeneration = accountSessionGeneration
         val requestId = ++calibrationIdentityGeneration
         val startedConnection = connectionAttemptGeneration
-        viewModelScope.launch {
-            if (!isCurrentAccountGeneration(startedGeneration) || startedConnection != connectionAttemptGeneration ||
-                requestId != calibrationIdentityGeneration) return@launch
+        val selected = _vehicle.value
+        fun current() = isCurrentAccountGeneration(startedGeneration) && startedConnection == connectionAttemptGeneration &&
+            requestId == calibrationIdentityGeneration && selected == _vehicle.value && hasPremiumLicense()
+        calibrationIdentityJob = viewModelScope.launch {
+            if (!current()) return@launch
             if (!obdManager.isObdCommandChannelAvailable && !obdManager.isJ2534BridgeConnected()) {
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
+                    fuelIdentityCurrent = null,
                     ecuVinResponse = "",
                     ecuIdentityFromSimulation = false,
                     vinComparison = null,
@@ -2892,6 +3256,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                 isReading = true,
+                fuelIdentityCurrent = null,
                 ecuVinResponse = "",
                 ecuIdentityFromSimulation = false,
                 vinComparison = null,
@@ -2904,9 +3269,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             try {
                 val sourceWasSimulated = obdManager.isSimulationActive || obdManager.isDemoMode
-                val identity = obdManager.readCalibrationIdentification()
-                if (!isCurrentAccountGeneration(startedGeneration) || startedConnection != connectionAttemptGeneration ||
-                requestId != calibrationIdentityGeneration) return@launch
+                val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
+                fun guard() {
+                    if (!current()) throw CancellationException("Calibration identity context changed")
+                }
+                val flexFuelObservation = if (Lfx2012FuelReadOnly.isTargetProfile(
+                        selected.modelYear, selected.engine.rpo, expectedVin) &&
+                    obdManager.isPhysicalFuelSurveyAvailable())
+                    obdManager.readLfx2012CalibrationIdentity(expectedVin, ::guard)
+                else null
+                val identity = flexFuelObservation?.identity ?: obdManager.readCalibrationIdentification(::guard)
+                if (!current()) return@launch
                 val ecuVin = identity.vin
                 if (!sourceWasSimulated && !obdManager.isSimulationActive && !obdManager.isDemoMode) {
                     _observedStandardVin.value = VehicleVinMatcher.normalize(ecuVin)
@@ -2916,8 +3289,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val validCal = identity.calibrationIds.isNotEmpty()
                 val validCvn = identity.calibrationVerificationNumbers.isNotEmpty()
                 val vinComparison = VehicleVinMatcher.compare(_vehicle.value.vin, ecuVin)
+                // Only the bracketed physical path can publish a FlexFuel
+                // fingerprint. Ordinary identification remains informational.
+                val fingerprint = flexFuelObservation?.fingerprint
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
+                    fuelIdentityCurrent = fingerprint,
                     ecuVinResponse = ecuVin.orEmpty(),
                     ecuIdentityFromSimulation = sourceWasSimulated ||
                         obdManager.isSimulationActive || obdManager.isDemoMode,
@@ -2935,11 +3312,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (!isCurrentAccountGeneration(startedGeneration) || startedConnection != connectionAttemptGeneration ||
-                requestId != calibrationIdentityGeneration) return@launch
+                if (!current()) return@launch
                 reportConnectionLoss(error)
+                if (!current()) return@launch
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
+                    fuelIdentityCurrent = null,
                     ecuVinResponse = "",
                     ecuIdentityFromSimulation = false,
                     vinComparison = null,
@@ -2950,8 +3328,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     cvnResponse = "",
                     message = localizedContext.getString(R.string.msg_cal_identifiers_failed)
                 )
+            } finally {
+                if (current()) _calibrationWorkspace.update { it.copy(isReading = false) }
             }
         }
+    }
+
+    /** Pin only a fresh, attributed observation, not a local file or a simulation. */
+    fun pinFlexFuelIdentityBaseline() {
+        if (!requirePremiumLicense()) return
+        val selected = _vehicle.value
+        val state = _calibrationWorkspace.value
+        val current = state.fuelIdentityCurrent ?: return
+        if (state.isReading || state.ecuIdentityFromSimulation ||
+            obdManager.isSimulationActive || obdManager.isDemoMode ||
+            !Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear, selected.engine.rpo, selected.vin) ||
+            current.vin != selected.vin.trim().uppercase(java.util.Locale.ROOT)) return
+        _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = current) }
+    }
+
+    fun clearFlexFuelIdentityBaseline() {
+        _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = null) }
+    }
+
+    fun pinFlexFuelOperatingSystemBaseline() {
+        if (!requirePremiumLicense()) return
+        val selected = _vehicle.value
+        val state = _calibrationWorkspace.value
+        val current = state.fuelOsIdentityCurrent ?: return
+        if (state.isGmlanReading || state.isReading || state.ecuIdentityFromSimulation ||
+            obdManager.isSimulationActive || obdManager.isDemoMode ||
+            !Lfx2012FuelReadOnly.isTargetProfile(
+                selected.modelYear, selected.engine.rpo, selected.vin) ||
+            current.identity.vin != selected.vin.trim().uppercase(java.util.Locale.ROOT)) return
+        _calibrationWorkspace.update { it.copy(fuelOsIdentityBaseline = current) }
+    }
+
+    fun clearFlexFuelOperatingSystemBaseline() {
+        _calibrationWorkspace.update { it.copy(fuelOsIdentityBaseline = null) }
     }
 
     /** Imports and analyzes a local Vector ASC or CSV CAN trace without connecting to a vehicle. */
@@ -3087,7 +3501,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val observations=(listOfNotNull(_mileageExploration.value)+_mileageExploreHistory.value)
             .distinctBy { it.startedAtMs to it.plan.route }
         return MileageAuditEngine.routeInventory(vin,observations,
-            MileageAuditEngine.Route.entries.associateWith(::mileageRouteAvailability))
+            MileageAuditEngine.Route.entries.associateWith(::mileageRouteAvailability),mileageRouteAttempts)
     }
 
     /** Read-only UDS transport candidates; physical target responses remain authoritative. */
@@ -3104,7 +3518,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun appendCanConsoleSystemEvent(message: String, succeeded: Boolean = true) {
         val event = CanConsoleHistoryEntry(
-            id = System.nanoTime(),
+            id = nextCanConsoleEventId(),
             direction = "SYSTEM",
             timestampMillis = System.currentTimeMillis(),
             content = message,
@@ -3128,7 +3542,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ): List<CanConsoleHistoryEntry> =
         CanConsoleRecordParser.parse(output, dlcVerified = dlcVerified).map { record ->
             CanConsoleHistoryEntry(
-                id = System.nanoTime(),
+                id = nextCanConsoleEventId(),
                 direction = record.direction,
                 timestampMillis = System.currentTimeMillis(),
                 content = record.content,
@@ -3149,11 +3563,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setCanConsoleMonitorProfile(can29Bit: Boolean, bitrate: Int) {
         if (bitrate !in setOf(250_000, 500_000, DiagnosticRouteSelector.SW_CAN_BITRATE) ||
-            DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) !in availableMonitorCanProfiles()) return
+            DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) !in
+                (availableMonitorCanProfiles() + availableRawCanProfiles())) return
         val state = _liveCanMonitorState.value
         if (state.isDoIpActive || state.isCapturing || state.isSendingRequest ||
             (state.bitrate == bitrate && state.monitorCan29Bit == can29Bit) ||
-            canMonitorJob?.isActive == true || canRequestJob?.isActive == true ||
+            canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
             detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
         // An archive or RAW preview from the previous CAN bus must not be
         // offered as evidence for the newly selected 11/29-bit network.
@@ -3190,7 +3605,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (_liveCanMonitorState.value.isDoIpActive ||
             canMonitorJob != null || detachedCanMonitorJob?.isCompleted == false ||
-            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false
+            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
+            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
+            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
+            nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false
         ) {
             appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
             return
@@ -3216,7 +3634,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         activeCanCaptureFile = null
         val previousState = _liveCanMonitorState.value
         val startEvent = CanConsoleHistoryEntry(
-            id = System.nanoTime(),
+            id = nextCanConsoleEventId(),
             direction = "SYSTEM",
             timestampMillis = System.currentTimeMillis(),
             content = if (previousState.bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
@@ -3226,6 +3644,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _liveCanMonitorState.value = previousState.copy(
             consoleContextGeneration = ++canConsoleContextGeneration,
             isCapturing = true,
+            capturePhase = CanCapturePhase.PREPARING,
             rawArchiveFailed = false,
             passiveMonitorCommandRejected = false,
             captureArchiveRequired = true,
@@ -3244,12 +3663,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         lateinit var monitorJob: Job
         monitorJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val framer = CanConsoleStreamFramer()
+            val preview = CanConsolePreviewAccumulator()
+            fun publishPreview(batch:CanConsolePreviewAccumulator.Batch) {
+                _liveCanMonitorState.update { live ->
+                    if (canMonitorJob !== monitorJob || !live.isCapturing ||
+                        live.consoleContextGeneration != captureGeneration) live
+                    else live.copy(
+                        rawText = (live.rawText + batch.rawText).takeLast(131_072),
+                        consoleHistory = (live.consoleHistory + batch.events).takeLast(300),
+                        receivedFrameCount = live.receivedFrameCount + batch.received,
+                        observedCanIds = (live.observedCanIds.asSequence()+batch.observedIds.asSequence())
+                            .distinct().take(4_096).toSet()
+                    )
+                }
+            }
+            val previewPublisher=launch {
+                while(isActive) {
+                    delay(100L)
+                    preview.drain(::publishPreview)
+                }
+            }
+            fun finishPreview() {
+                previewPublisher.cancel()
+                preview.close(::publishPreview)
+            }
             val unparsedDlc = java.util.concurrent.atomic.AtomicBoolean(false)
+            val monitorAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
+            val monitorFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun setCapturePhase(phase: CanCapturePhase) {
+                _liveCanMonitorState.update { live ->
+                    if (canMonitorJob !== monitorJob || !live.isCapturing ||
+                        live.consoleContextGeneration != captureGeneration ||
+                        (live.capturePhase == CanCapturePhase.RESTORING && phase != CanCapturePhase.RESTORING)) live
+                    else live.copy(capturePhase = phase)
+                }
+            }
             fun framedEvents(batch: CanConsoleStreamFramer.Batch): List<CanConsoleHistoryEntry> {
                 val frames = parseCanConsoleReceiveEvents(batch.completeLines, dlcVerified = !unparsedDlc.get())
                 if (batch.discardedLines == 0) return frames
                 return frames + CanConsoleHistoryEntry(
-                    id = System.nanoTime(),
+                    id = nextCanConsoleEventId(),
                     direction = "SYSTEM",
                     timestampMillis = System.currentTimeMillis(),
                     content = localizedContext.getString(
@@ -3279,17 +3732,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val captured = archiveStream.use { writer ->
                     obdManager.captureCanMonitor(durationMs, can29Bit, previousState.bitrate,
                         onDiagnostic = { message, accepted ->
+                            preview.drain(::publishPreview)
                             if (canMonitorJob === monitorJob)
                                 appendCanConsoleSystemEvent(message, succeeded = accepted)
                         },
                         onUnparsedMonitor = {
+                            preview.drain(::publishPreview)
                             unparsedDlc.set(true)
                             if (canMonitorJob === monitorJob)
                                 appendCanConsoleSystemEvent(
                                     localizedContext.getString(R.string.can_sniffer_dlc_unavailable),
                                     succeeded = false
                                 )
-                        }) { chunk ->
+                        }, onMonitorAttempt = {
+                            monitorAttempted.set(true)
+                            setCapturePhase(CanCapturePhase.MONITORING)
+                        }, onMonitorFailure = { monitorFailed.set(true) },
+                        onRestoring = { setCapturePhase(CanCapturePhase.RESTORING) }) { chunk ->
                     if (canMonitorJob === monitorJob) {
                         writer.append(chunk)
                         // Keep the raw stream unchanged, but decode only complete lines:
@@ -3298,22 +3757,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         // The raw archive always receives the original unmodified chunk.
                         val receiveEvents = framedEvents(framer.append(chunk))
                         recordConsoleEvents(receiveEvents)
-                        val received = receiveEvents.count { it.direction == "RX" }
-                        _liveCanMonitorState.update { live ->
-                            // A detached or restarted monitor must never republish stale RX
-                            // over the new vehicle / adapter console state.
-                            if (canMonitorJob !== monitorJob || !live.isCapturing ||
-                                live.consoleContextGeneration != captureGeneration) live
-                            else live.copy(
-                                rawText = (live.rawText + chunk).takeLast(131_072),
-                                consoleHistory = (live.consoleHistory + receiveEvents).takeLast(300),
-                                receivedFrameCount = live.receivedFrameCount + received,
-                                observedCanIds = retainObservedCanIds(live.observedCanIds, receiveEvents)
-                            )
-                        }
+                        preview.append(chunk,receiveEvents)
                     }
                     }
                 }
+                finishPreview()
                 // Publication of a complete CAN capture requires successful
                 // final flush and close, not merely a returned transport string.
                 check(archiveStream.isComplete) {
@@ -3337,7 +3785,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     )
                     val completeEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = localizedContext.getString(R.string.can_sniffer_capture_complete)
@@ -3354,6 +3802,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } catch (cancelled: CancellationException) {
+                finishPreview()
                 if (canMonitorJob === monitorJob) {
                     val current = _liveCanMonitorState.value
                     // Raw chunks were archived before parsing. Drain only the
@@ -3362,10 +3811,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val trailingEvents = framedEvents(framer.drainTrailing())
                     val archiveFailed = CanConsoleExportPolicy.archiveFailedAfterStop(
                         current.rawArchiveFailed,
-                        captureArchive?.isComplete == true
+                        captureArchive?.isComplete == true && monitorAttempted.get() &&
+                            !monitorFailed.get() && !obdManager.passiveCanMonitorExplicitlyRefused
                     )
                     val stoppedEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = localizedContext.getString(
@@ -3389,12 +3839,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             trailingEvents.count { it.direction == "RX" },
                         message = stoppedEvent.content,
                         rawArchiveFailed = archiveFailed,
+                        passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
                         consoleHistory = (current.consoleHistory + trailingEvents + stoppedEvent).takeLast(300),
                         observedCanIds = retainObservedCanIds(current.observedCanIds, trailingEvents)
                     )
                 }
                 throw cancelled
             } catch (error: Exception) {
+                finishPreview()
                 if (canMonitorJob === monitorJob) {
                     val current = _liveCanMonitorState.value
                     // Raw chunks were archived before parsing. Drain only the
@@ -3404,7 +3856,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val failureMessage = localizedContext.getString(R.string.can_sniffer_capture_failed) +
                         (error.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(256) } ?: "")
                     val failureEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = failureMessage,
@@ -3429,6 +3881,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     reportConnectionLoss(error)
                 }
             } finally {
+                finishPreview()
                 if (canMonitorJob === monitorJob) canMonitorJob = null
             }
         }
@@ -3443,8 +3896,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     // Detached jobs no longer own the console UI, but their transport cleanup
     // must finish before a new adapter or CAN command can use the channel.
-    private var detachedCanMonitorJob: Job? = null
-    private var detachedCanRequestJob: Job? = null
+    @Volatile private var detachedCanMonitorJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
+    @Volatile private var detachedCanRequestJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
 
     private fun discardCanMonitor(deleteArchive: Boolean = true) {
         // Vehicle/VIN changes delete old evidence; link disconnects retain it.
@@ -3472,7 +3935,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = _liveCanMonitorState.value
         // Keep an in-flight TX paired with its eventual RX/SYSTEM result.
         // The UI disables Clear while sending; this guard protects other callers too.
-        if (current.isDoIpActive || current.isSendingRequest || current.isCapturing) return
+        if (current.isDoIpActive || current.isSendingRequest || current.isCapturing ||
+            canMonitorJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
+            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
         activeCanCaptureFile?.delete()
         activeCanCaptureFile = null
         resetConsoleEventJournal()
@@ -3489,9 +3954,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /** Explicit cross-screen stop, bound to the exact console generation.
+     * Never stop a replacement capture or an unrelated diagnostic job. */
+    fun stopConsoleFromOtherScreen(expectedGeneration:Long) {
+        val state=_liveCanMonitorState.value
+        if(state.consoleContextGeneration!=expectedGeneration)return
+        if(state.isDoIpActive) cancelDirectDoIp()
+        else if(state.isCapturing && state.capturePhase!=CanCapturePhase.RESTORING) stopCanMonitor()
+    }
+
     /** Cancels monitor capture; the transport sends ESC in a non-cancellable cleanup block. */
     fun stopCanMonitor() {
         val activeJob = canMonitorJob ?: return
+        _liveCanMonitorState.update { live ->
+            if (live.isCapturing && canMonitorJob === activeJob)
+                live.copy(capturePhase = CanCapturePhase.RESTORING) else live
+        }
         activeJob.cancel()
         // Leave capture marked active until ESC cleanup and the file writer have closed.
         // If the lazy job was cancelled before entering its body, no finally block runs:
@@ -3506,7 +3984,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val current = _liveCanMonitorState.value
                 val failureMessage = localizedContext.getString(R.string.can_sniffer_capture_failed)
                 val event = CanConsoleHistoryEntry(
-                    id = System.nanoTime(),
+                    id = nextCanConsoleEventId(),
                     direction = "SYSTEM",
                     timestampMillis = System.currentTimeMillis(),
                     content = failureMessage,
@@ -3528,6 +4006,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Standard OBD read availability is distinct from raw CAN monitor/transmit support. */
     fun canConsoleReadObd(): Boolean = obdManager.isStandardObdReadAvailable()
+
+    /** Cancellation is not completion: session restoration may still own the bus. */
+    private fun diagnosticCampaignPending(): Boolean =
+        fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
+            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
+            nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false ||
+            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false
+
+    private fun functionalCampaignBlocked(): Boolean = diagnosticCampaignPending() ||
+        canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
+        detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
+        _liveCanMonitorState.value.let { it.isCapturing || it.isSendingRequest || it.isDoIpActive }
+
+    /** UI-only snapshot, re-evaluated on diagnosticAdmissionRevision changes. */
+    fun diagnosticAdmissionBlocked():Boolean = functionalCampaignBlocked()
+
+    private fun reportConsoleBusy() {
+        val message = localizedContext.getString(R.string.can_sniffer_busy)
+        appendCanConsoleSystemEvent(message, succeeded = false)
+        _liveCanMonitorState.update { it.copy(message = message) }
+    }
 
     /**
      * Public console input accepts read-only OBD directly. A raw CAN frame is
@@ -3571,8 +4070,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 monitorAvailable = frame != null && state.bitrate in setOf(250_000, 500_000) &&
                     DiagnosticRouteSelector.rawCanProfile(frame.isExtended, state.bitrate) in availableRawCanProfiles(),
                 canTransmit = _adapter.value.supportsCanTransmit,
-                busy = state.isDoIpActive || state.isCapturing || state.isSendingRequest
-            )) return
+                busy = functionalCampaignBlocked()
+            )) {
+            if (functionalCampaignBlocked()) reportConsoleBusy()
+            return
+        }
         sendRawCanConsoleFrame(input, requireNotNull(frame), expectedContextGeneration, approval)
     }
 
@@ -3589,17 +4091,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val currentState = _liveCanMonitorState.value
-        if (currentState.isSendingRequest || canRequestJob?.isCompleted == false ||
-            detachedCanRequestJob?.isCompleted == false
+        if (diagnosticCampaignPending() || currentState.isDoIpActive || currentState.isSendingRequest ||
+            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false
         ) {
-            appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
+            reportConsoleBusy()
             return
         }
         // Raw CAN transmission requires a verified header-capable adapter, not
         // merely an open OBD command channel (which may support OBD only).
         if (!obdManager.isObdCommandChannelAvailable || !_adapter.value.supportsCanHeaders ||
-            currentState.isCapturing || canMonitorJob?.isActive == true ||
-            detachedCanMonitorJob?.isActive == true
+            currentState.isCapturing || canMonitorJob?.isCompleted == false ||
+            detachedCanMonitorJob?.isCompleted == false
         ) {
             val message = localizedContext.getString(R.string.can_sniffer_unavailable)
             appendCanConsoleSystemEvent(message, succeeded = false)
@@ -3610,7 +4112,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val confirmedAdapterGeneration = connectionAttemptGeneration
         val confirmedVehicle = _vehicle.value
         val txEvent = CanConsoleHistoryEntry(
-            id = System.nanoTime(),
+            id = nextCanConsoleEventId(),
             direction = "TX",
             timestampMillis = System.currentTimeMillis(),
             content = input.trim(),
@@ -3635,7 +4137,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ) return
                 val records = batch.records.map { received ->
                     CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = received.direction,
                         timestampMillis = batch.receivedAtMillis,
                         content = received.content,
@@ -3644,7 +4146,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val discarded = if (batch.discardedOversizedLines > 0) {
                     listOf(CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = batch.receivedAtMillis,
                         content = localizedContext.getString(
@@ -3699,7 +4201,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // text; never reconstruct ECU RX from that fallback string.
                     val receivedEvents = streamedRecords.map { timed ->
                         CanConsoleHistoryEntry(
-                            id = System.nanoTime(),
+                            id = nextCanConsoleEventId(),
                             direction = timed.record.direction,
                             timestampMillis = timed.timestampMillis,
                             content = timed.record.content,
@@ -3708,7 +4210,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val displayedReceivedEvents = receivedEvents.ifEmpty {
                         listOf(CanConsoleHistoryEntry(
-                            id = System.nanoTime(),
+                            id = nextCanConsoleEventId(),
                             direction = "SYSTEM",
                             timestampMillis = System.currentTimeMillis(),
                             content = localizedContext.getString(
@@ -3744,7 +4246,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val receivedEvents = (cancelled as? CanConsolePhysicalExchangeCancelled)
                         ?.receivedRecords.orEmpty().map { timed ->
                             CanConsoleHistoryEntry(
-                                id = System.nanoTime(),
+                                id = nextCanConsoleEventId(),
                                 direction = timed.record.direction,
                                 timestampMillis = timed.timestampMillis,
                                 content = timed.record.content,
@@ -3769,7 +4271,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val receivedEvents = (error as? CanConsolePhysicalExchangeException)
                         ?.receivedRecords.orEmpty().map { timed ->
                             CanConsoleHistoryEntry(
-                                id = System.nanoTime(),
+                                id = nextCanConsoleEventId(),
                                 direction = timed.record.direction,
                                 timestampMillis = timed.timestampMillis,
                                 content = timed.record.content,
@@ -3783,7 +4285,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         else R.string.can_sniffer_request_failed
                     ) + (error.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(256) } ?: "")
                     val errorEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = errorMessage,
@@ -3816,7 +4318,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Sends only a whitelisted, read-only SAE J1979 request; arbitrary CAN/UDS payloads are rejected. */
     fun sendSafeObdRequest(input: String) {
-        if (_liveCanMonitorState.value.isDoIpActive) return
+        if (!requirePremiumLicense()) return
+        if (_liveCanMonitorState.value.isDoIpActive) {
+            reportConsoleBusy()
+            return
+        }
         val request = SafeObdRequestPolicy.parse(input)
         if (request == null) {
             val message = localizedContext.getString(R.string.can_sniffer_invalid_request)
@@ -3827,16 +4333,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val currentState = _liveCanMonitorState.value
-        if (currentState.isSendingRequest || canRequestJob?.isCompleted == false ||
-            detachedCanRequestJob?.isCompleted == false
+        if (diagnosticCampaignPending() || currentState.isDoIpActive || currentState.isSendingRequest ||
+            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false
         ) {
-            appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
+            reportConsoleBusy()
             return
         }
         if (!obdManager.isStandardObdReadAvailable() ||
             currentState.isCapturing ||
-            canMonitorJob?.isActive == true ||
-            detachedCanMonitorJob?.isActive == true
+            canMonitorJob?.isCompleted == false ||
+            detachedCanMonitorJob?.isCompleted == false
         ) {
             val message = localizedContext.getString(R.string.can_sniffer_unavailable)
             appendCanConsoleSystemEvent(message, succeeded = false)
@@ -3847,7 +4353,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // us install its identity before it can complete, preventing duplicate sends and
         // stale results from a request cancelled during vehicle/adapter changes.
         val txEvent = CanConsoleHistoryEntry(
-            id = System.nanoTime(),
+            id = nextCanConsoleEventId(),
             direction = "TX",
             timestampMillis = System.currentTimeMillis(),
             content = request.elmCommand,
@@ -3871,7 +4377,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // although the requested diagnostic read was refused.
                     val isEcuTraffic = kind != SafeObdRequestPolicy.ReadResponseKind.UNMATCHED_OR_ADAPTER
                     val responseEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = if (isEcuTraffic) "RX" else "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = if (isEcuTraffic) {
@@ -3906,7 +4412,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (canRequestJob === requestJob) {
                     val current = _liveCanMonitorState.value
                     val errorEvent = CanConsoleHistoryEntry(
-                        id = System.nanoTime(),
+                        id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = localizedContext.getString(R.string.can_sniffer_request_failed) +
@@ -4503,7 +5009,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 require(bytes.isNotEmpty()) { "Le fichier sélectionné est vide." }
                 val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes)
                     .joinToString("") { "%02x".format(it) }
-                val inspection = CalibrationFileInspector.inspect(displayName, bytes)
+                val phz = if (displayName.endsWith(".phz", ignoreCase = true)) {
+                    val context = currentCoroutineContext()
+                    PcmHammerPackageInspection.inspect(bytes) { context.ensureActive(); check(current()) }
+                } else null
+                val inspection = if (phz != null) CalibrationFileInspection(
+                    CalibrationFileFormat.ZIP_ARCHIVE, true, "PHZ v1",
+                    phz.verifiedBytes, phz.images.size, emptyList(), "SHA-256", emptyList()
+                ) else CalibrationFileInspector.inspect(displayName, bytes)
+                val phzWarnings = phz?.let { packageReport ->
+                    buildList {
+                        add(localizedContext.getString(R.string.cal_phz_notice))
+                        add(localizedContext.getString(R.string.cal_phz_counts,
+                            packageReport.embeddedCount, packageReport.unresolvedReferences))
+                        packageReport.declaredVin?.let { vin ->
+                            if (vin != profile.vin.trim().uppercase(java.util.Locale.ROOT))
+                                add(localizedContext.getString(R.string.cal_phz_vin_unmatched))
+                        }
+                        packageReport.images.take(20).forEach { image ->
+                            val detail = listOfNotNull(image.moduleType, image.target,
+                                image.osid?.let { "OSID $it" }, image.partNumber?.let { "PN $it" },
+                                image.size?.let { "$it B" }).joinToString(" · ")
+                            add(detail + " · " + localizedContext.getString(
+                                if (image.embedded) R.string.cal_phz_embedded else R.string.cal_phz_reference))
+                        }
+                        if (packageReport.images.size > 20)
+                            add(localizedContext.getString(R.string.cal_phz_more, packageReport.images.size - 20))
+                    }
+                }
                 val storageDir = File(getApplication<Application>().filesDir, "calibrations")
                 check(storageDir.exists() || storageDir.mkdirs()) { "Impossible de créer le dossier local des cartographies." }
                 val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "calibration.bin" }
@@ -4540,12 +5073,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     mapDirty = false,
                     mapError = null,
                     inspectionFormat = inspection.format.name,
-                    inspectionSummary = localizedInspectionSummary(inspection, displayName),
+                    inspectionSummary = if (phz != null) localizedContext.getString(R.string.cal_phz_summary)
+                        else localizedInspectionSummary(inspection, displayName),
                     inspectionPayloadBytes = inspection.payloadBytes,
                     inspectionRecordCount = inspection.recordCount,
-                    inspectionChecksumStatus = localizedInspectionChecksum(inspection),
+                    inspectionChecksumStatus = if (phz != null) localizedContext.getString(R.string.cal_phz_checksum)
+                        else localizedInspectionChecksum(inspection),
                     inspectionAddressRanges = inspection.addressRanges.map { localizedContext.getString(R.string.cal_address_range, it.start.toString(16).uppercase(), it.endInclusive.toString(16).uppercase(), it.length) },
-                    inspectionWarnings = localizedInspectionWarnings(inspection),
+                    inspectionWarnings = phzWarnings ?: localizedInspectionWarnings(inspection),
                     comparisonFileName = null,
                     comparisonFilePath = null,
                     comparisonFileSize = null,
@@ -5172,11 +5707,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         resetLiveAndDtcEvidence()
         invalidateEnhancedUdsReads()
         val next = ++connectionAttemptGeneration
+        calibrationIdentityGeneration++
+        calibrationIdentityJob?.cancel()
+        gmlanIdentityGeneration++
+        gmlanIdentityJob?.cancel()
+        memoryCaptureGeneration++
+        memoryCaptureJob?.cancel()
+        _calibrationWorkspace.update { it.copy(fuelIdentityCurrent = null, isReading = false, isJ2534MemoryCapturing = false,
+            gmlanIdentity = null, isGmlanReading = false, gmlanIdentityFailed = false,
+            fuelOsIdentityCurrent = null) }
         pendingUsbPermissionRetry = null
         _connectionGeneration.value = next
         return next
     }
-    private var connectionAttemptJob: Job? = null
+    @Volatile private var connectionAttemptJob: Job? = null
+        set(value) {
+            if(field===value)return
+            field=value
+            admissionChanged(value)
+        }
     private var bluetoothDiscoveryJob: Job? = null
 
     private fun connectWithResult(
@@ -5952,6 +6501,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _dtcScanNotice.value = message
     }
 
+    /** Pilotage may use only the existing read-only 2012 Camaro BCM identity path.
+     * Recheck the selection and transport after the confirmation dialog. */
+    fun probePilotageBody(confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (!requirePremiumLicense()) {
+            _mileageExploreMessage.value = _connectionMessage.value.orEmpty()
+            return
+        }
+        if (confirmedConnection != connectionAttemptGeneration || confirmedVehicle != _vehicle.value ||
+            confirmedVehicle.modelYear != 2012 ||
+            !VehicleVinMatcher.isCamaroCandidate(confirmedVehicle.vin) ||
+            VehicleVinMatcher.modelYearFromVin(confirmedVehicle.vin) != 2012) {
+            _mileageExploreMessage.value = localizedContext.getString(R.string.control_body_profile_mismatch)
+            return
+        }
+        if (functionalCampaignBlocked()) {
+            _mileageExploreMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
+        if (mileageRouteAvailability(MileageAuditEngine.Route.BCM) != MileageAuditEngine.RouteAvailability.AVAILABLE) {
+            _mileageExploreMessage.value = localizedContext.getString(R.string.control_body_route_unavailable)
+            return
+        }
+        probeMileageRoute(MileageAuditEngine.Route.BCM, true)
+    }
+
     /** Explicit single-route identity probe. Only the already implemented
      * VIN services may run, with no arbitrary DID or fault-history request. */
     fun probeMileageRoute(route:MileageAuditEngine.Route,confirmed:Boolean) {
@@ -5969,8 +6543,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun runMileageExploration(route:MileageAuditEngine.Route,didText:String,
         displayedKm:String,notes:String,intervalText:String,confirmed:Boolean,
         includeFaultHistory:Boolean,identityOnly:Boolean) {
-        if(!requirePremiumLicense()||!confirmed||_mileageExploreBusy.value||
-            mileageAuditJob?.isCompleted==false)return
+        if(!requirePremiumLicense()||!confirmed)return
+        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || _mileageExploreBusy.value || mileageAuditJob?.isCompleted == false ||
+            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
+            fullObdScanJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false ||
+            connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
+            canRequestJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
+            detachedCanRequestJob?.isCompleted == false || _liveCanMonitorState.value.isDoIpActive) {
+            _mileageExploreMessage.value=localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         val selected=_vehicle.value
         val plan=runCatching {
             MileageAuditEngine.ExplorePlan(selected.vin.trim().uppercase(),route,
@@ -5993,9 +6575,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fun guard(){if(!current())throw CancellationException("Diagnostic context changed")}
             val started=System.currentTimeMillis()
             var contextRows=emptyList<MileageAuditEngine.ContextObservation>()
-            fun retain(report:MileageAuditEngine.Exploration){
-                if(current())_mileageExploration.value=report.copy(plan=plan,context=contextRows,startedAtMs=started)
+            var connectionFailure: Exception? = null
+            fun retain(report:MileageAuditEngine.Exploration,running:Boolean=true){
+                if(current()){
+                    val scoped=report.copy(plan=plan,context=contextRows,startedAtMs=started)
+                    mileageRouteAttempts=mileageRouteAttempts+
+                        (route to MileageAuditEngine.summarizeRouteAttempt(scoped,running))
+                    _mileageExploration.value=scoped
+                }
             }
+            retain(MileageAuditEngine.Exploration(plan,started,emptyList(),false,null))
             val deadline=System.nanoTime()/1000000+plan.budgetMs
             fun remainingPlan():MileageAuditEngine.ExplorePlan? {
                 val left=deadline-System.nanoTime()/1000000
@@ -6008,7 +6597,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if(scoped==null)return MileageAuditEngine.Exploration(plan,started,emptyList(),false,"BUDGET_EXHAUSTED")
                 return MileageAuditEngine.explore(scoped,available,read,wait={delay(it)},requireCurrent=::guard,
                     clock={System.nanoTime()/1000000},wallClock={System.currentTimeMillis()},
-                    onUpdate=::retain,unavailableStatus=unavailable)
+                    onUpdate={retain(it)},unavailableStatus=unavailable)
             }
             try{
                 guard()
@@ -6093,14 +6682,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 guard()
-                retain(result)
+                retain(result,running=false)
                 _mileageExploreMessage.value=result.stopReason?:"COMPLETE"
             }catch(cancelled:CancellationException){
                 if(current()){
                     val prefix=_mileageExploration.value
                     val reason=if(cancelled is kotlinx.coroutines.TimeoutCancellationException)"TIMEOUT"else "CANCELLED"
                     retain(prefix?.copy(completed=false,stopReason=reason)
-                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,reason))
+                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,reason),running=false)
                     _mileageExploreMessage.value=reason
                 }
                 throw cancelled
@@ -6108,8 +6697,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if(current()){
                     val prefix=_mileageExploration.value
                     retain(prefix?.copy(completed=false,stopReason=prefix.stopReason?:"TRANSPORT_ERROR")
-                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,"TRANSPORT_ERROR"))
+                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,"TRANSPORT_ERROR"),running=false)
                     _mileageExploreMessage.value=error.javaClass.simpleName
+                    // Save already captured wire evidence before connection-loss
+                    // cleanup invalidates the session and clears live reports.
+                    if (ObdTransportFailurePolicy.isConnectionLoss(error))
+                        connectionFailure = error
                 }
             }finally{
                 try {
@@ -6147,6 +6740,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } finally {
                     if(current())_mileageExploreBusy.value=false
                     endBusyOperation()
+                    connectionFailure?.let { failure ->
+                        if (current()) {
+                            val message = _mileageExploreMessage.value
+                            reportConnectionLoss(failure)
+                            // Retain the diagnostic explanation, not a stale live
+                            // measurement. Saved captures are recoverable as history.
+                            if (authenticatedAccountUid == owner && _vehicle.value == selected)
+                                _mileageExploreMessage.value = message
+                        }
+                    }
                 }
             }
         }
@@ -6271,10 +6874,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun runMileageAudit() {
-        if (!requirePremiumLicense() || mileageAuditJob?.isCompleted == false ||
+    fun stopMileageAudit() {
+        if (_mileageAuditBusy.value) mileageAuditJob?.cancel()
+    }
+
+    fun runMileageAudit(): Boolean {
+        if (!requirePremiumLicense()) {
+            // The odometer page owns its error presentation. Do not leave it
+            // empty when account rights are still loading or unavailable.
+            _mileageAuditMessage.value = _connectionMessage.value
+            return false
+        }
+        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
-            fullObdScanJob?.isCompleted==false) return
+            fullObdScanJob?.isCompleted==false || nativeFunctionalCleanup?.isCompleted == false ||
+            connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
+            canRequestJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
+            detachedCanRequestJob?.isCompleted == false || _liveCanMonitorState.value.isDoIpActive) {
+            _mileageAuditMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return false
+        }
         val generation=++mileageAuditGeneration
         val startedGeneration = accountSessionGeneration
         val connection = connectionAttemptGeneration
@@ -6291,7 +6910,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mileageAuditJob=viewModelScope.launch {
             if (!current()) return@launch
             _mileageAuditBusy.value=true
+            _mileageAuditMessage.value=null
             beginBusyOperation()
+            val previousReport = _mileageReport.value
             _mileageReport.value = null
             val readings = mutableListOf<MileageSourceReading>()
             var auditVin: String? = null
@@ -6309,34 +6930,84 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             ?.takeIf { physical.verifiedVin != null && physical.responder != null }
                         Obd2FeatureEngine.StandardOdometerObservation(
                             physical.a6, physical.d3, physical.verifiedVin, km,
-                            if (km != null) setOfNotNull(physical.responder) else emptySet())
-                    } else obdManager.withObdCommandSession { engine ->
+                            if (km != null) setOfNotNull(physical.responder) else emptySet(),
+                            physical.supportedPids, inventoryComplete = true,
+                            a6Status=when {
+                                km!=null -> Obd2FeatureEngine.OdometerEvidenceStatus.VERIFIED
+                                0xA6 !in physical.supportedPids -> Obd2FeatureEngine.OdometerEvidenceStatus.NOT_ADVERTISED
+                                physical.verifiedVin==null -> Obd2FeatureEngine.OdometerEvidenceStatus.VIN_UNVERIFIED
+                                else -> Obd2FeatureEngine.OdometerEvidenceStatus.NO_VALID_RESPONSE
+                            },advertisedA6Responders=if(0xA6 in physical.supportedPids) setOfNotNull(physical.responder) else emptySet())
+                    } else obdManager.withScopedObdCommandSession(::guard) { engine ->
                         engine.readStandardOdometerObservation(::guard)
                     }
                     guard()
                     auditVin = observation.verifiedVin
-                    val vinMatchesSelection = auditVin != null &&
-                        auditVin == selectedVin.trim().uppercase(java.util.Locale.ROOT)
+                    val vinMatchesSelection = MileageAuditEngine.standardVinStatus(selectedVin, auditVin) ==
+                        MileageAuditEngine.StandardVinStatus.MATCHED
                     val a6Km = observation.a6Km
                     val responderText = observation.a6Responders.sorted().joinToString(", ")
+                    // Keep the reason for an empty row distinct from a
+                    // supported PID with a missing response or incomplete inventory.
+                    fun pidDetail(pid: Int, raw: String?): String {
+                        val attempts = observation.rawPidAttempts[pid].orEmpty()
+                        if (attempts.size > 1) return attempts.mapIndexed { index, reply ->
+                            "${index + 1}: $reply"
+                        }.joinToString("\n")
+                        return raw ?: when {
+                            observation.notAdvertised(pid) -> "not advertised by ECU"
+                            pid in observation.supportedPids -> "advertised PID without response"
+                            else -> "PID inventory incomplete"
+                        }
+                    }
+                    val evidenceReason=when {
+                        a6Km!=null && !vinMatchesSelection ->
+                            "The physically read VIN does not match the selected valid VIN." to
+                            "Le VIN lu ne correspond pas au VIN valide du véhicule sélectionné."
+                        else -> when(observation.a6Status) {
+                            Obd2FeatureEngine.OdometerEvidenceStatus.VERIFIED ->
+                                "ECU-reported value from VIN-corroborated, PID-advertising responder(s). Not an independent cross-module check." to
+                                "Valeur déclarée par le ou les répondants ayant annoncé le PID et corroboré le VIN. Pas de comparaison intermodules indépendante."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.NOT_ADVERTISED ->
+                                "The completed standard PID inventory does not advertise A6. No unadvertised PID was queried." to
+                                "L’inventaire complet des PID standard n’annonce pas A6. Aucun PID non annoncé n’a été interrogé."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.INVENTORY_INCOMPLETE ->
+                                "Incomplete PID inventory; A6 support could not be established." to
+                                "Inventaire des PID incomplet ; prise en charge d’A6 non établie."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.VIN_UNVERIFIED ->
+                                "The VIN could not be corroborated before and after the read." to
+                                "Le VIN n’a pas pu être corroboré avant et après la lecture."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.OTHER_RESPONDER ->
+                                "A6 was advertised by a different responder from the VIN-corroborated ECU." to
+                                "A6 a été annoncé par un autre répondant que le calculateur ayant corroboré le VIN."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.INCOMPLETE_RESPONSE ->
+                                "The A6 exchange was incomplete or contained unresolved responder evidence." to
+                                "L’échange A6 est incomplet ou contient des réponses dont la provenance reste incertaine."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.CONFLICTING_VALUES ->
+                                "Corroborated A6 replies contain conflicting mileage values." to
+                                "Les réponses A6 corroborées contiennent des valeurs kilométriques contradictoires."
+                            Obd2FeatureEngine.OdometerEvidenceStatus.NO_VALID_RESPONSE ->
+                                "No valid A6 response could be decoded. Raw replies are retained." to
+                                "Aucune réponse A6 valide n’a pu être décodée. Les réponses brutes sont conservées."
+                        }
+                    }
+                    val advertising=observation.advertisedA6Responders.sorted().joinToString(", ")
+                    val unresolved=observation.firstUnresolvedPid?.let { "%02X".format(java.util.Locale.ROOT,it) }
                     readings += MileageSourceReading(
                         "OBD_A6", "OBD odometer (PID A6)", "Odomètre OBD (PID A6)",
-                        "Mode 01 PID A6 • ${observation.a6 ?: "—"}" +
-                            if (responderText.isNotEmpty()) " • CAN $responderText" else "",
+                        "Mode 01 PID A6 • ${pidDetail(0xA6, observation.a6)}" +
+                            (if (responderText.isNotEmpty()) " • CAN $responderText" else "") +
+                            (if (advertising.isNotEmpty()) " • A6 support CAN $advertising" else "") +
+                            (unresolved?.let { " • PID $it ?" } ?: ""),
                         a6Km,
                         if (a6Km != null && vinMatchesSelection) ConfidenceLevel.MODERATE else ConfidenceLevel.UNAVAILABLE,
-                        if (a6Km != null && vinMatchesSelection)
-                            "ECU-reported value from VIN-corroborated, PID-advertising responder(s). Not an independent cross-module check."
-                        else "No usable odometer: missing or conflicting responder evidence, unsupported PID or unverified vehicle VIN. Raw replies are retained.",
-                        if (a6Km != null && vinMatchesSelection)
-                            "Valeur déclarée par le ou les répondants ayant annoncé le PID et corroboré le VIN. Pas de comparaison intermodules indépendante."
-                        else "Odomètre inexploitable : preuve du répondant absente ou contradictoire, PID non pris en charge ou VIN non vérifié. Réponses brutes conservées."
+                        evidenceReason.first,evidenceReason.second
                     )
                     // A four-byte D3 response alone does not establish a GM
                     // lifetime odometer definition or its scaling for this VIN.
                     readings += MileageSourceReading(
                         "OBD_D3", "PID D3 (raw observation)", "PID D3 (observation brute)",
-                        "Mode 01 PID D3 • ${observation.d3 ?: "—"}", null, ConfidenceLevel.UNAVAILABLE,
+                        "Mode 01 PID D3 • ${pidDetail(0xD3, observation.d3)}", null, ConfidenceLevel.UNAVAILABLE,
                         "Raw response only; no verified vehicle-specific lifetime odometer definition and scale.",
                         "Réponse brute uniquement ; définition et échelle kilométriques constructeur non vérifiées pour ce véhicule."
                     )
@@ -6368,18 +7039,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _connectionMessage.value = null
             } catch (cancelled: CancellationException) {
+                // A manual stop may retain the prior dated result, but never
+                // republish it into a replacement account or vehicle session.
+                if (current()) _mileageReport.value = previousReport
                 throw cancelled
             } catch (error: Exception) {
                 if (current()) {
                     reportConnectionLoss(error)
+                    // Connection-loss cleanup invalidates this generation and clears
+                    // evidence. Never publish an old report into that replacement context.
+                    if (!current()) {
+                        if (isCurrentAccountGeneration(startedGeneration) && selectedVehicle == _vehicle.value)
+                            _mileageAuditMessage.value = localizedContext.getString(R.string.msg_mileage_audit_failed)
+                        return@launch
+                    }
+                    if (readings.isEmpty()) readings += MileageSourceReading(
+                        "AUDIT_FAILED", "Odometer read failed", "Lecture kilométrique en échec",
+                        "No verified odometer observation", null, ConfidenceLevel.UNAVAILABLE,
+                        "The diagnostic exchange failed before a mileage result could be established. Check the adapter and try again.",
+                        "L'échange diagnostique a échoué avant l'établissement d'une valeur kilométrique. Vérifiez l'adaptateur puis relancez la lecture."
+                    )
                     _mileageReport.value = MileageAuditEngine.evaluate(auditVin.orEmpty(), readings)
-                    _connectionMessage.value = localizedContext.getString(R.string.msg_mileage_audit_failed)
+                    _mileageAuditMessage.value = localizedContext.getString(R.string.msg_mileage_audit_failed)
+                    _connectionMessage.value = _mileageAuditMessage.value
                 }
             } finally {
                 if(generation==mileageAuditGeneration)_mileageAuditBusy.value=false
                 endBusyOperation()
             }
         }
+        return true
     }
 
     /** Executes a complete, standards-based read-only OBD-II scan on the connected Camaro. */
@@ -6799,6 +7488,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun runFunctionalTests(protocol: FunctionalProtocol? = null, doIpTarget: DoIpFunctionalTarget? = null) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         if (protocol != null && !protocol.implemented) return
         if (protocol == FunctionalProtocol.DOIP && doIpTarget?.valid != true) return
         if (functionalTestJob?.isCompleted == false || enhancedUdsJob?.isCompleted == false ||
@@ -7179,6 +7872,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Pilotage and owner recipes share one exclusive, consent-bound active test path.
+     * An adapter candidate is not proof that the ECU implements the EVAP routine. */
+    fun canRunPilotageEvap(): Boolean =
+        authenticatedAccountUid?.let(::confirmFunctionalTestOwner) == true &&
+            obdManager.isElmEvapCandidate && !_isBusy.value && !_isObdScanning.value &&
+            functionalTestJob?.isCompleted != false && nativeFunctionalCleanup?.isCompleted != false &&
+            fullObdScanJob?.isCompleted != false && mileageAuditJob?.isCompleted != false &&
+            enhancedUdsJob?.isCompleted != false && fuelSnapshotJob?.isCompleted != false && calibrationIdentityJob?.isCompleted != false && gmlanIdentityJob?.isCompleted != false && memoryCaptureJob?.isCompleted != false &&
+            connectionAttemptJob?.isCompleted != false &&
+            canMonitorJob?.isCompleted != false && canRequestJob?.isCompleted != false &&
+            detachedCanMonitorJob?.isCompleted != false && detachedCanRequestJob?.isCompleted != false &&
+            !_liveCanMonitorState.value.isCapturing && !_liveCanMonitorState.value.isSendingRequest &&
+            !_liveCanMonitorState.value.isDoIpActive &&
+            !obdManager.isSimulationActive && !obdManager.isDemoMode
+
     fun canRunFunctionalEvapTest(): Boolean = obdManager.isElmEvapCandidate
 
     fun functionalLegacyMutationProtocol(): Int? = obdManager.legacyMutationProtocol
@@ -7187,6 +7895,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFunctionalNetwork(requested: com.camarodiag.gen5.data.obd.J1979NetworkPlan,
         confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         val plan=requested.copy(selectedResponseIds=requested.selectedResponseIds.toList())
         if(!plan.valid||plan.vin!=confirmedVehicle.vin||
             confirmedConnection!=connectionAttemptGeneration||confirmedVehicle!=_vehicle.value||
@@ -7250,6 +7962,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * The existing Android driver owns the exclusive transport and receipt. */
     fun runFunctionalPhysicalScan(target:com.camarodiag.gen5.data.obd.J1979LiveTarget,
         budgetMs:Long,confirmedConnection:Long,confirmedVehicle:VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         val previous=_functionalTestState.value
         if(!target.valid||target.legacy||budgetMs !in 1..600000||
             target.vin!=confirmedVehicle.vin||confirmedVehicle!=_vehicle.value||
@@ -7326,6 +8042,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFunctionalFreeze(requested: com.camarodiag.gen5.data.obd.J1979FreezePlan,
         confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         if (!requested.valid) return
         val plan = requested.pinned()
         if (plan.target.vin != confirmedVehicle.vin || confirmedConnection != connectionAttemptGeneration ||
@@ -7383,6 +8103,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFunctionalLive(requested: com.camarodiag.gen5.data.obd.J1979LivePlan,
         confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         val plan=requested.copy(pids=requested.pids.toList())
         if(!plan.valid||plan.target.vin!=confirmedVehicle.vin||
             confirmedConnection!=connectionAttemptGeneration||confirmedVehicle!=_vehicle.value||
@@ -7442,6 +8166,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFunctionalLegacyRead(target: com.camarodiag.gen5.data.obd.LegacyReadTarget,
         confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         if(!target.valid || confirmedConnection!=connectionAttemptGeneration ||
             confirmedVehicle!=_vehicle.value || target.expectedVin!=confirmedVehicle.vin ||
             functionalTestJob?.isCompleted==false || enhancedUdsJob?.isCompleted==false ||
@@ -7492,6 +8220,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFunctionalLegacyMutation(target: com.camarodiag.gen5.data.obd.LegacyMutationTarget,
         approval: EcuWriteConsentFlow.Approval, confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+        if (functionalCampaignBlocked()) {
+            _connectionMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         if (!target.valid || !approval.warningAcknowledged || !approval.confirmedYes ||
             confirmedConnection != connectionAttemptGeneration || confirmedVehicle != _vehicle.value ||
             !confirmedVehicle.vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) ||
@@ -7575,9 +8307,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         confirmedVehicle: VehicleProfile, clear: Boolean) {
         if (confirmedConnection != connectionAttemptGeneration || confirmedVehicle != _vehicle.value ||
             !confirmedVehicle.vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) ||
-            functionalTestJob?.isCompleted == false || enhancedUdsJob?.isCompleted == false ||
-            _liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
-            !obdManager.isElmEvapCandidate) return
+            !canRunPilotageEvap()) return
         val account = authenticatedAccountUid ?: return
         if (!confirmFunctionalTestOwner(account)) return
         val accountGeneration = accountSessionGeneration
@@ -7631,8 +8361,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (current()) _functionalTestState.update {
-                    it.copy(error = localizedContext.getString(uncertainMessage))
+                if (current()) {
+                    _functionalTestState.update { it.copy(error = localizedContext.getString(uncertainMessage)) }
+                    reportConnectionLoss(error)
                 }
             } finally {
                 if (execution == functionalTestGeneration && isCurrentAccountGeneration(accountGeneration)) {
@@ -8510,11 +9241,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun canStopFullObdScan(): Boolean =
+        _isObdScanning.value && fullObdScanJob?.isActive == true
+
+    /** Cancel only the standard OBD scan. Keep the job reservation until the
+     * adapter/session cleanup has finished; never cancel a different campaign. */
+    fun stopFullObdScan() {
+        val job = fullObdScanJob ?: return
+        if (!_isObdScanning.value || !job.isActive) return
+        _obdScanMessage.value = localizedContext.getString(R.string.control_scan_cancelled)
+        job.cancel()
+    }
+
     fun runFullObdScan() {
-        if (!requirePremiumLicense()) return
-        if (_isObdScanning.value || fullObdScanJob?.isCompleted==false ||
+        if (!requirePremiumLicense()) {
+            _obdScanMessage.value = _connectionMessage.value
+            return
+        }
+        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || _isObdScanning.value || fullObdScanJob?.isCompleted==false ||
             nativeFunctionalCleanup?.isCompleted==false || functionalTestJob?.isCompleted==false ||
-            enhancedUdsJob?.isCompleted==false || mileageAuditJob?.isCompleted==false) return
+            enhancedUdsJob?.isCompleted==false || mileageAuditJob?.isCompleted==false ||
+            connectionAttemptJob?.isCompleted==false || canMonitorJob?.isCompleted==false ||
+            canRequestJob?.isCompleted==false || detachedCanMonitorJob?.isCompleted==false ||
+            detachedCanRequestJob?.isCompleted==false || _liveCanMonitorState.value.isDoIpActive) {
+            _obdScanMessage.value=localizedContext.getString(R.string.can_sniffer_busy)
+            return
+        }
         val generation=++fullObdScanGeneration
         val startedGeneration = accountSessionGeneration
         val connection = connectionAttemptGeneration
@@ -8593,7 +9345,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 if (current()) {
                     reportConnectionLoss(error)
-                    _obdScanMessage.value = localizedContext.getString(R.string.msg_full_scan_failed)
+                    // A transport failure may replace the diagnostic context itself.
+                    // Do not publish a stale scan error in the replacement session.
+                    if (current()) _obdScanMessage.value = localizedContext.getString(R.string.msg_full_scan_failed)
                 }
             } finally {
                 // An old scan finishing after account switch must not reset

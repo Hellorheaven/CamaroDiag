@@ -1,0 +1,52 @@
+package com.camarodiag.gen5.knowledge
+
+import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
+import com.camarodiag.gen5.data.obd.ObdEcuIdentification
+import com.camarodiag.gen5.data.obd.ObdMode09IdentityEvidence
+import org.junit.Assert.*
+import org.junit.Test
+
+class KnowledgeIdentityLookupTest {
+    private val vin="2G1FA1E3XC0000001"
+    private val context=KnowledgeContext("Chevrolet","Camaro",2012,"LFX")
+    private val source=KnowledgeSource("fixture","Fixture","Fixture","https://example.invalid/ref")
+    private val ids=listOf("12612345","12612346")
+    private val cvns=listOf("1234ABCD","5678ABCD")
+    private fun capture():Lfx2012IdentityComparison.Capture {
+        fun record(values:List<String>)=ObdMode09IdentityEvidence(recordsByResponder=mapOf("7E8" to values))
+        val observed=ObdEcuIdentification(vin,ids,cvns,listOf("ECM E39"),listOf("7E8"),
+            mapOf(2 to record(listOf(vin)),4 to record(ids),6 to record(cvns),10 to record(listOf("ECM E39"))))
+        val candidate=Lfx2012IdentityComparison.capture(observed,vin,Lfx2012IdentityComparison.Source.ELM,false,1L)
+        return requireNotNull(Lfx2012IdentityComparison.confirmStableCapture(candidate,vin,"7E8",vin,"7E8"))
+    }
+    private fun reference(id:String,calibrations:List<Pair<String,String?>>,engine:String="LFX",family:String="E39")=
+        AssetReference(id,"firmware","bin","GM",family,"ECM",null,null,null,calibrations,
+            listOf(AssetVariant("Chevrolet","Camaro",2012,2012,emptyList(),engine)),listOf(source.id),"manufacturer")
+    @Test fun independentInventoryMatchNeverBecomesPairedIdentityOrBinaryMatch(){
+        val observed=requireNotNull(KnowledgeIdentityObservation.fromCapture(capture(),vin,true))
+        val swapped=reference("fixture.swapped",listOf(ids[0] to cvns[1],ids[1] to cvns[0]))
+        val partial=reference("fixture.partial",listOf(ids[0] to "11111111"))
+        val unrelated=reference("fixture.unrelated",listOf(ids[0] to cvns[0]),engine="LS3")
+        val other=reference("fixture.family",listOf(ids[0] to cvns[0]),family="E39A")
+        val c=KnowledgeCorpus(1,emptyList(),assets=KnowledgeAssetCatalog(references=listOf(partial,swapped,unrelated,other)),
+            sourceIndex=mapOf(source.id to KnowledgeReference(source,"Fixture")))
+        val results=KnowledgeIdentityLookup.find(c,context,observed)
+        assertEquals(listOf(swapped.id,partial.id),results.map{it.reference.id})
+        assertTrue(results.first().sameIndependentInventories)
+        assertFalse(results.first().pairedIdentityVerified)
+        assertFalse(results.first().binaryIdentical)
+        assertFalse(results.first().flashAuthorized)
+        assertFalse(results.last().sameIndependentInventories)
+        assertTrue(KnowledgeIdentityLookup.find(c,context.copy(year=2013),observed).isEmpty())
+        val chat=KnowledgeChat.answer(c,context,KnowledgeChat.parse("CALID connu ?"),null,observed)
+        assertEquals(results,chat.identityLeads)
+        assertFalse(chat.requiresIdentity)
+        assertEquals(source,chat.sources.single().source)
+        assertFalse(observed.toString().contains(vin))
+    }
+    @Test fun staleOrWrongVehicleCaptureNeverReachesChat(){
+        assertNull(KnowledgeIdentityObservation.fromCapture(null,vin,true))
+        assertNull(KnowledgeIdentityObservation.fromCapture(capture(),vin,false))
+        assertNull(KnowledgeIdentityObservation.fromCapture(capture(),vin.dropLast(1)+"2",true))
+    }
+}

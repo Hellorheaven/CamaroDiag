@@ -1,0 +1,137 @@
+"use strict";
+const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const {standardize}=require('./diagnostic-standard.cjs');
+const {digest,makeCandidate,buildReference}=require('./ecu-reference.cjs');
+const {applyReviewedChange,validate}=require('./publication-engine.cjs');
+const {createObjectCodec,stageReviewedAsset}=require('./ecu-asset-library.cjs');
+const {makePair,verifyTablePairChange,validateTablePairs,compareTablePairs}=require('./ecu-table-comparison.cjs');
+const {createCodec}=require('./encrypted-codec.cjs');
+const {openAssetReader}=require('./knowledge-asset-reader.cjs');
+const {createGitHubPublicationQueue,envelopeCodec}=require('./github-publication-queue.cjs');
+const {comparisonEvidence,explainAssetEvidence}=require('./asset-chat-evidence.cjs');
+const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+const source={id:'fixture.source',url:'https://example.invalid/ref'};
+function enc(offset,type='U8',endian='LE',scaleNumerator=1,biasNumerator=0,denominator=1){return {offset,type,endian,scaleNumerator,biasNumerator,denominator};}
+const field=(unit,reference,candidate)=>({unit,reference,candidate});
+async function fixture({changedAxis=false,invalidAxis=false,invalidValue=false,missingAxis=false}={}){
+ const key=crypto.randomBytes(32),keyId='a'.repeat(32),kp=crypto.generateKeyPairSync('ed25519');
+ let corpus={schema:'camarodiag-knowledge-seed-v1',revision:8,sources:[source],entries:[{id:'fixture.a',make:'Fixture',model:'Model',year:2013,engine:'diesel',topic:'dtc:P0299',text:'Synthetic',source_ids:[source.id],execution_authorized:false}]};corpus.entries=standardize(corpus);
+ const variantId='variant.'+digest(corpus.entries[0].diagnostic_v2.applicability.variants[0]);
+ const input={kind:'calibration',format:'bin',controller:{manufacturer:'Fixture',family:'ECU-A',module:'ECM',hardwarePartNumber:'HW-100'},software:{softwareId:'SW-200',osId:'OS-300',calibrations:[{calId:'CAL-1',cvn:'12345678'}]},variantIds:[variantId],sourceIds:[source.id],origin:'manufacturer'};
+ const ref=buildReference(input,{trustedEvaluator:true,candidateDigest:digest(makeCandidate(input)),privacyCleared:true,reidentificationCleared:true,technicalIdentityCleared:true,sourcesCleared:true,rightsCleared:true});corpus.ecu_references=[ref];
+ // Toy arrays, not automotive tables or real values. The candidate uses a
+ // different file offset and encoding; independent review binds both layouts.
+ const a=Buffer.alloc(24),b=Buffer.alloc(28);
+ [10,20,30,40].forEach((v,i)=>a.writeUInt16LE(v,i*2));
+ [22,40,64,80].forEach((v,i)=>b.writeUInt16BE(v,2+i*2));
+ a.set([1,2],10);b.set([1,invalidAxis?1:changedAxis?3:2],12);
+ a.set([3,4],14);b.set([3,4],16);
+ a.writeFloatLE(1.5,20);b.writeFloatBE(invalidValue?NaN:2.5,24);
+ const ciphertext=new Map();
+ for(const bytes of [a,b]){
+  const descriptor={kind:'calibration',format:'bin',sha256:hash(bytes),sizeBytes:bytes.length,origin:'open_licensed',regionClass:'generic_calibration'},referenceIds=[ref.id];
+  const assessment={trustedEvaluator:true,artifactDigest:digest(descriptor),bytesInspected:true,noPersonalData:true,noSecrets:true,reidentificationCleared:true,redistributionAuthorized:true,provenanceCleared:true,bindingDigest:digest({descriptor,referenceIds})};
+  const storage={ensure:async(name,encrypted,verify)=>{const assetId=ciphertext.size+1;ciphertext.set(assetId,Buffer.from(encrypted));return {releaseId:11,assetId,...verify(encrypted)};}};
+  corpus=applyReviewedChange(corpus,await stageReviewedAsset({bytes,descriptor,assessment,referenceIds,corpus,objectCodec:createObjectCodec(key,keyId),storage})).corpus;
+ }
+ const binding=bytes=>corpus.ecu_asset_bindings.find(x=>x.objectId==='object.'+hash(bytes)).id;
+ const referenceBindingId=binding(a),candidateBindingId=binding(b);
+ const pairInput={referenceBindingId,candidateBindingId,referenceSize:a.length,candidateSize:b.length,sourceIds:[source.id],tables:[
+  {id:'fixture.grid',name:{fr:'Matrice fictive',en:'Synthetic grid'},rows:2,columns:2,
+   values:field('unit',enc(0,'U16'),enc(2,'U16','BE',1,0,2)),
+   xAxis:missingAxis?null:field('x',enc(10),enc(12)),yAxis:field('y',enc(14),enc(16))},
+  {id:'fixture.scalar',name:{fr:'Scalaire fictif',en:'Synthetic scalar'},rows:1,columns:1,
+   values:field('unit',enc(20,'F32'),enc(24,'F32','BE')),xAxis:null,yAxis:null}
+ ]};
+ const row=makePair(pairInput,corpus),change={kind:'ecu_table_pair',input:pairInput,assessment:{pairDigest:row.id.slice(11),
+  trustedEvaluator:true,bothImagesInspected:true,definitionsDocumented:true,axesAndUnitsVerified:true,scopeVerified:true,
+  privacyCleared:true,rightsCleared:true,noExecutableInstructions:true}};
+ const options={trustedPublicKey:kp.publicKey.export({format:'pem',type:'spki'}),signingKeyId:'fixture',resolveKey:async id=>{assert.equal(id,keyId);return key;},minimumSequence:corpus.revision};
+ const codec=createCodec({...options,signingPrivateKey:kp.privateKey.export({format:'pem',type:'pkcs8'}),allowExistingContentKey:true,newKey:async()=>({id:keyId,key})});
+ const previous={schema:'camarodiag-knowledge-encrypted-manifest-v1',sequence:corpus.revision-1,release_tag:'v0.'+(corpus.revision-1)+'.0',published_at:new Date().toISOString(),signing_key_id:'fixture',content_key_id:keyId,corpus_schema:corpus.schema,corpus_revision:corpus.revision-1,compression:'zstd',cipher:'aes-256-gcm',nonce:Buffer.alloc(12).toString('base64'),plaintext_size_bytes:1,compressed_size_bytes:1};
+ return {a,b,corpus,change,referenceBindingId,candidateBindingId,codec,options,previous,ciphertext};
+}
+function run(f,local=f.b){
+ const corpus=applyReviewedChange(f.corpus,f.change).corpus;
+ return compareTablePairs(corpus,validateTablePairs(corpus),f.referenceBindingId,f.a,local);
+}
+test('exact reviewed images with different encodings and lengths yield aligned numeric summaries',async()=>{
+ const f=await fixture(),a=Buffer.from(f.a),b=Buffer.from(f.b),result=run(f);
+ assert.equal(result.status,'reviewed_pair');assert.equal(result.candidateDigestMatched,true);
+ assert.equal(result.physicalOriginVerified,false);assert.equal(result.executionAuthorized,false);
+ const [grid,scalar]=result.tables;
+ assert.equal(grid.status,'aligned');assert.equal(grid.xAxis.changedCount,0);assert.equal(grid.yAxis.changedCount,0);
+ assert.deepEqual(grid.values,{unit:'unit',count:4,changedCount:2,referenceMin:10,referenceMax:40,candidateMin:11,candidateMax:40,minDelta:0,maxDelta:2});
+ assert.equal(scalar.values.maxDelta,1);assert.deepEqual(f.a,a);assert.deepEqual(f.b,b);
+ assert(!JSON.stringify(result).includes('"offset"'));assert(!JSON.stringify(result).includes(hash(b)));
+ const altered=Buffer.from(b);altered[0]^=1;
+ assert.equal(run(f,altered).status,'unknown_candidate');assert.deepEqual(run(f,altered).tables,[]);
+ assert.equal(run(f,f.a).status,'unknown_candidate');
+ assert.equal(compareTablePairs(f.corpus,validateTablePairs(f.corpus),f.referenceBindingId,f.a,f.b).status,'no_reviewed_pair');
+});
+test('axes changed or missing suppress value comparison, invalid numbers and repeated axes are distinct',async()=>{
+ for(const option of [{changedAxis:true},{missingAxis:true}]){
+  const result=run(await fixture(option));assert.equal(result.tables[0].status,'axes_unaligned');assert.equal(result.tables[0].values,null);
+ }
+ assert.equal(run(await fixture({invalidAxis:true})).tables[0].status,'invalid_numeric_data');
+ const invalid=run(await fixture({invalidValue:true}));assert.equal(invalid.tables[0].status,'aligned');assert.equal(invalid.tables[1].status,'invalid_numeric_data');
+});
+test('review attestation and exact signed references are required; replay and tampering are checked',async()=>{
+ const f=await fixture(),first=applyReviewedChange(f.corpus,f.change);
+ assert.equal(first.corpus.revision,f.corpus.revision+1);
+ assert.equal(applyReviewedChange(first.corpus,f.change).changed,false);
+ assert.throws(()=>verifyTablePairChange({...f.change,assessment:{...f.change.assessment,axesAndUnitsVerified:false}}),/table_pair_review_required/);
+ const conflict=structuredClone(f.change);conflict.input.tables[0].name.fr='Autre matrice';conflict.assessment.pairDigest=makePair(conflict.input,f.corpus).id.slice(11);
+ assert.throws(()=>applyReviewedChange(first.corpus,conflict),/record_conflict/);
+ for(const modify of [
+  c=>{c.ecu_table_pairs[0].tables[0].values.reference.offset=99;},
+  c=>{c.ecu_table_pairs[0].tables[0].values.reference.denominator=0;},
+  c=>{c.ecu_table_pairs[0].sourceIds=['unknown'];},
+  c=>{c.ecu_table_pairs[0].candidateBindingId=c.ecu_table_pairs[0].referenceBindingId;},
+  c=>{c.ecu_table_pairs[0].tables[0].name.fr='test@example.invalid';}
+ ]){
+  const c=structuredClone(first.corpus);modify(c);assert.throws(()=>validate(c));
+ }
+});
+test('encrypted publication queue carries reviewed pair and authenticated reader projects local chat evidence',async()=>{
+ const f=await fixture();let head=1;
+ const files=new Map(Object.entries(await f.codec.seal(f.corpus,f.previous)));
+ const repo={readSnapshot:async()=>({sha:head,rows:new Map(files)}),readFile:async(s,p)=>s.rows.get(p),readPackage:async s=>Object.fromEntries(['knowledge.enc','manifest.json','manifest.sig'].map(k=>[k,s.rows.get(k)])),
+  commitCAS:async(s,edits)=>{if(s.sha!==head)return null;for(const [p,b] of Object.entries(edits)){if(b===null)files.delete(p);else files.set(p,b);}return String(++head);}};
+ const queue=createGitHubPublicationQueue({repository:repo,envelopes:envelopeCodec(crypto.randomBytes(32))}),id=crypto.randomUUID();
+ assert.equal((await queue.enqueueReviewed(id,f.change)).status,'pending');
+ assert(files.has('pending/definitions/'+id+'.enc'));
+ assert.equal((await queue.processOne(id,f.codec)).status,'published');
+ const published=await repo.readPackage(await repo.readSnapshot());
+ let calls=0;
+ const reader=await openAssetReader(published,{...f.options,fetchImpl:async()=>{calls++;throw Error('offline');}});
+ const object=f.corpus.ecu_binary_objects.find(x=>x.id==='object.'+hash(f.a));
+ const report=await reader.compare(f.referenceBindingId,f.b,f.ciphertext.get(object.storage.assetId));
+ assert.equal(report.referenceRegions.status,'no_reviewed_layout');
+ assert.equal(report.tableComparison.status,'reviewed_pair');
+ const evidence=comparisonEvidence(report);
+ assert.equal(evidence.tables.status,'reviewed_pair');assert.equal(evidence.tables.tables[0].values.changedCount,2);
+ const answer=explainAssetEvidence(evidence,'fr');assert(answer.message.includes('Matrice fictive'));assert.equal(answer.sources[0].id,source.id);
+ assert(!JSON.stringify(evidence).includes('"offset"'));assert(!JSON.stringify(evidence).includes(hash(f.b)));
+ assert.equal(answer.executionAuthorized,false);assert.equal(calls,0);
+});
+
+test('reviewed pair is reversible without redefining axes, scales or units',async()=>{
+ const f=await fixture(),corpus=applyReviewedChange(f.corpus,f.change).corpus,pairs=validateTablePairs(corpus);
+ const result=compareTablePairs(corpus,pairs,f.candidateBindingId,f.b,f.a);
+ assert.equal(result.status,'reviewed_pair');assert.equal(result.tables[0].status,'aligned');
+ assert.deepEqual(result.tables[0].values,{unit:'unit',count:4,changedCount:2,referenceMin:11,referenceMax:40,candidateMin:10,candidateMax:40,minDelta:-2,maxDelta:0});
+ assert.equal(result.tables[1].values.minDelta,-1);
+ assert.deepEqual(result.sourceIds,[source.id]);
+ const altered=Buffer.from(f.a);altered[0]^=1;
+ assert.equal(compareTablePairs(corpus,pairs,f.candidateBindingId,f.b,altered).status,'unknown_candidate');
+ const input={...f.change.input,referenceBindingId:f.candidateBindingId,candidateBindingId:f.referenceBindingId,
+  referenceSize:f.b.length,candidateSize:f.a.length,tables:f.change.input.tables.map(t=>{
+   const swap=x=>x===null?null:field(x.unit,x.candidate,x.reference);
+   return {...t,values:swap(t.values),xAxis:swap(t.xAxis),yAxis:swap(t.yAxis)};
+  })};
+ const reviewed=makePair(input,corpus);
+ const reverseChange={...f.change,input,assessment:{...f.change.assessment,pairDigest:reviewed.id.slice(11)}};
+ const both=applyReviewedChange(corpus,reverseChange).corpus;
+ assert.equal(compareTablePairs(both,validateTablePairs(both),f.candidateBindingId,f.b,f.a).status,'ambiguous_candidate');
+});

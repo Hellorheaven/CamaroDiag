@@ -63,6 +63,17 @@ class BluetoothObdManager(context: Context) {
         }
     }
 
+    /** A failed restoration retires only the transport that was modified.
+     * Report the same typed failure to the UI for ELM and STN sessions. */
+    private fun failUnrestorableSession(expectedEpoch:Long):Nothing {
+        val kind=synchronized(adapterLifecycleLock) {
+            if (!transportSessionEpoch.isCurrent(expectedEpoch))
+                throw ObdSupersededSessionException(CanAdapterRestorationException())
+            activeTransport.also { disconnect() }
+        }
+        throw CanAdapterRestorationException(kind)
+    }
+
     private val supportedMode01PidsMutex = Mutex()
     private val mode01SupportCache = ObdPidSupportCache()
     private val usbTransport = ElmUsbTransport(context)
@@ -146,7 +157,7 @@ class BluetoothObdManager(context: Context) {
                 else if (isElmUdsReadCandidate && profile in setOf(33, 34, 35, 36)) {
                     val elm = DiagnosticRouteSelector.elmCanProtocol(profile in setOf(34, 36),
                         if (profile in setOf(35, 36)) 250_000 else 500_000)
-                    elm in adapter.acceptedElmProtocols
+                    elm in standardElmProfile.addressedReadProfiles(adapter.acceptedElmProtocols)
                 } else false
             }
         }
@@ -627,12 +638,8 @@ class BluetoothObdManager(context: Context) {
             val engine = Obd2FeatureEngine(channel, physicalElmHeaders = true)
             return try {
                 block(engine, channel)
-            } catch (formatting: ObdElmFormattingException) {
-                if (!transportSessionEpoch.isCurrent(requestedEpoch))
-                    throw ObdSupersededSessionException(formatting)
-                val transportKind = activeTransport
-                disconnectIfCurrent(requestedEpoch)
-                throw CanAdapterRestorationException(transportKind)
+            } catch (_: ObdElmFormattingException) {
+                failUnrestorableSession(requestedEpoch)
             }
         } finally {
             commandSessionMutex.unlock()
@@ -685,8 +692,8 @@ class BluetoothObdManager(context: Context) {
                     ?: engine.discoverPidAvailability().let { discovery ->
                         transportSessionEpoch.requireQueuedCurrent(epoch)
                         mode01SupportCache.publish(generation, discovery.supported,
-                            discovery.firstUnresolvedPid == null, android.os.SystemClock.elapsedRealtime(),
-                            discovery.byResponder)
+                            discovery.firstUnresolvedPid == null && !discovery.attributionIncomplete,
+                            android.os.SystemClock.elapsedRealtime(), discovery.byResponder)
                         checkNotNull(mode01SupportCache.getInventory(generation, android.os.SystemClock.elapsedRealtime()))
                     }
                 mode01SupportCache.requireCurrent(generation)
@@ -703,52 +710,113 @@ class BluetoothObdManager(context: Context) {
      * PIDs on the same connection epoch. An unsupported PID is NOT read.
      * No ELM fallback while a J2534 bridge is selected, and no simulator.
      */
-    suspend fun readPhysicalFuelSurvey(): Lfx2012FuelReadOnly.Survey {
+    fun isPhysicalFuelSurveyAvailable(): Boolean = Lfx2012FuelReadOnly.admitsPhysicalChannel(
+        simulated = isSimulationActive, demo = isDemoMode,
+        bridgeSelected = activeTransport == "J2534_BRIDGE", elmAvailable = isObdCommandChannelAvailable,
+        bridgeStandardAvailable = isJ2534StandardObdAvailable(), request = j2534BridgeRequestCanId,
+        response = j2534BridgeResponseCanId, protocol = j2534BridgeProtocolNumber
+    )
+
+    suspend fun readPhysicalFuelSurvey(expectedVin: String, requireCurrent: () -> Unit = {}): Lfx2012FuelReadOnly.Survey {
+        require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
         check(!isDemoMode && !isSimulationActive) {
             "FlexFuel observations require a physical ECU connection, never demo data."
         }
         val epoch = transportSessionEpoch.capture()
+        fun guard() {
+            transportSessionEpoch.requireQueuedCurrent(epoch)
+            requireCurrent()
+        }
+        guard()
         if (activeTransport == "J2534_BRIDGE") {
             check(isJ2534BridgeConnected()) {
                 "The selected J2534 physical fuel channel disconnected; no ELM fallback."
             }
             return commandSessionMutex.withLock {
-                transportSessionEpoch.requireQueuedCurrent(epoch)
+                guard()
+                val requestId = checkNotNull(j2534BridgeRequestCanId)
+                val responseId = checkNotNull(j2534BridgeResponseCanId)
+                val protocol = checkNotNull(j2534BridgeProtocolNumber)
                 check(isJ2534StandardObdAvailable() && J2534StandardObd.supportsPrimaryChannel(
-                    checkNotNull(j2534BridgeRequestCanId), checkNotNull(j2534BridgeResponseCanId),
-                    checkNotNull(j2534BridgeProtocolNumber))) {
+                    requestId, responseId, protocol)) {
                     "The connected J2534 channel is not the primary powertrain fuel channel."
                 }
+                val responder = responseId.toString(16).uppercase(java.util.Locale.ROOT)
+                    .padStart(if (protocol in setOf(34, 36)) 8 else 3, '0')
                 val bridge = checkNotNull(j2534BridgeTransport)
-                val supported = bridge.discoverStandardObdPids()
-                transportSessionEpoch.requireQueuedCurrent(epoch)
+                val before = bridge.readStandardObdVin(::guard)
+                guard()
+                check(before == expectedVin) { "Primary ECU VIN could not be matched before fuel acquisition." }
+                val supported = bridge.discoverStandardObdPids(::guard)
                 val replies = linkedMapOf<Int, String?>()
+                val verified = linkedMapOf<Int, Int>()
                 for (pid in Lfx2012FuelReadOnly.PIDS) {
-                    transportSessionEpoch.requireQueuedCurrent(epoch)
-                    replies[pid] = if (pid in supported)
-                        bridge.readStandardObdPid(pid) else null
-                    transportSessionEpoch.requireQueuedCurrent(epoch)
+                    guard()
+                    val raw = if (pid in supported) bridge.readFuelSurveyPid(pid, ::guard) else null
+                    guard()
+                    replies[pid] = raw
+                    if (raw != null) CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)
+                        ?.singleOrNull()?.let { verified[pid] = it }
+                }
+                val fuelTypePid = Lfx2012FuelReadOnly.FUEL_TYPE
+                guard()
+                val fuelTypeRaw = if (fuelTypePid in supported) bridge.readFuelSurveyPid(fuelTypePid, ::guard) else null
+                guard()
+                val fuelTypeByte = fuelTypeRaw?.let {
+                    CamaroUdsProtocol.parseLfxFuelPidBytes(it, fuelTypePid)?.singleOrNull()
+                }
+                val after = bridge.readStandardObdVin(::guard)
+                guard()
+                check(J2534StandardObd.stableOdometerVin(before, after) == expectedVin) {
+                    "Primary ECU VIN could not be matched after fuel acquisition."
                 }
                 Lfx2012FuelReadOnly.Survey(
-                    Lfx2012FuelReadOnly.Source.J2534, supported, replies
+                    Lfx2012FuelReadOnly.Source.J2534, supported, replies,
+                    verifiedVin = expectedVin, verifiedResponder = responder, verifiedBytes = verified,
+                    fuelTypeRequested = true, fuelTypeResponse = fuelTypeRaw, verifiedFuelTypeByte = fuelTypeByte
                 )
             }
         }
         check(isObdCommandChannelAvailable) {
             "No physical ELM/STN OBD channel is connected for the fuel survey."
         }
-        return withObdCommandSession { engine ->
-            transportSessionEpoch.requireQueuedCurrent(epoch)
-            val discovery = engine.discoverPidAvailability(primaryPowertrainResponderOnly = true)
-            transportSessionEpoch.requireQueuedCurrent(epoch)
-            val replies = linkedMapOf<Int, String?>()
-            for (pid in Lfx2012FuelReadOnly.PIDS) {
-                transportSessionEpoch.requireQueuedCurrent(epoch)
-                replies[pid] = engine.readMode01PidIfSupported(pid, discovery.supported)
-                transportSessionEpoch.requireQueuedCurrent(epoch)
+        return withScopedObdCommandSession(::guard) { engine ->
+            guard()
+            val before = checkNotNull(engine.readPrimaryFuelIdentity(::guard)) {
+                "Primary ECU VIN/address could not be verified before fuel acquisition."
             }
+            check(before.vin == expectedVin) { "Primary ECU VIN does not match the selected Camaro." }
+            val discovery = engine.discoverPidAvailability(primaryPowertrainResponderOnly = true,
+                requireCurrent = ::guard)
+            guard()
+            val supported = discovery.byResponder[before.responder].orEmpty()
+            // If a primary responder could not even establish its bitmap,
+            // absence is unknown rather than proof of unsupported PIDs.
+            val unresolved = if (before.responder !in discovery.byResponder ||
+                discovery.byResponder.keys.any { it != before.responder }) 1
+                else discovery.firstUnresolvedPid ?: if (discovery.attributionIncomplete) 1 else null
+            val replies = linkedMapOf<Int, String?>()
+            val verified = linkedMapOf<Int, Int>()
+            for (pid in Lfx2012FuelReadOnly.PIDS) {
+                guard()
+                val raw = engine.readMode01PidIfSupported(pid, supported)
+                guard()
+                replies[pid] = raw
+                if (raw != null) engine.verifiedFuelPidByte(raw, pid, before)
+                    ?.let { verified[pid] = it }
+            }
+            val fuelTypePid = Lfx2012FuelReadOnly.FUEL_TYPE
+            guard()
+            val fuelTypeRaw = engine.readMode01PidIfSupported(fuelTypePid, supported)
+            guard()
+            val fuelTypeByte = fuelTypeRaw?.let { engine.verifiedFuelPidByte(it, fuelTypePid, before) }
+            val after = engine.readPrimaryFuelIdentity(::guard)
+            guard()
+            check(after == before) { "Primary ECU VIN/address could not be matched after fuel acquisition." }
             Lfx2012FuelReadOnly.Survey(
-                Lfx2012FuelReadOnly.Source.ELM, discovery.supported, replies, discovery.firstUnresolvedPid
+                Lfx2012FuelReadOnly.Source.ELM, supported, replies, unresolved,
+                verifiedVin = before.vin, verifiedResponder = before.responder, verifiedBytes = verified,
+                fuelTypeRequested = true, fuelTypeResponse = fuelTypeRaw, verifiedFuelTypeByte = fuelTypeByte
             )
         }
     }
@@ -828,7 +896,7 @@ class BluetoothObdManager(context: Context) {
     }
 
     data class J2534OdometerObservation(val a6: String?, val d3: String?, val verifiedVin: String?,
-        val responder: String? = null)
+        val responder: String? = null, val supportedPids: Set<Int> = emptySet())
 
     /** Compatibility accessor; acquisition also verifies the physical VIN. */
     suspend fun readJ2534OdometerPids(): Pair<String?, String?> =
@@ -845,25 +913,25 @@ class BluetoothObdManager(context: Context) {
             guard()
             check(isJ2534StandardObdAvailable())
             val bridge = checkNotNull(j2534BridgeTransport)
-            val before = bridge.readStandardObdVin()
+            val before = bridge.readStandardObdVin(::guard)
             guard()
             val supported = bridge.discoverStandardObdPids(::guard)
             guard()
             suspend fun read(pid: Int): String? {
                 guard()
-                val value = if (pid in supported) bridge.readStandardObdPid(pid) else null
+                val value = if (pid in supported) bridge.readOdometerPidEvidence(pid, ::guard) else null
                 guard()
                 return value
             }
             val a6 = read(0xA6)
             val d3 = read(0xD3)
             guard()
-            val after = bridge.readStandardObdVin()
+            val after = bridge.readStandardObdVin(::guard)
             guard()
             val responseId = checkNotNull(j2534BridgeResponseCanId)
             val width = if (checkNotNull(j2534BridgeProtocolNumber) in setOf(34, 36)) 8 else 3
             val responder = responseId.toString(16).uppercase(java.util.Locale.ROOT).padStart(width, '0')
-            J2534OdometerObservation(a6, d3, J2534StandardObd.stableOdometerVin(before, after), responder)
+            J2534OdometerObservation(a6, d3, J2534StandardObd.stableOdometerVin(before, after), responder, supported)
         }
     }
 
@@ -1593,6 +1661,12 @@ class BluetoothObdManager(context: Context) {
                         "ELM rejected physical diagnostic configuration."
                     }
                 }
+                requireCurrent()
+                val selected = sendAtCommandInternal("ATDPN", 1500L, expectedEpoch = epoch)
+                check(CanMonitorProtocolPolicy.verifiedElmProtocol(protocol, selected)) {
+                    "Physical diagnostic protocol does not match the selected profile."
+                }
+                requireCurrent()
                 var mutationAttempted = false
                 recipe(protocol, ::requireCurrent) { payload ->
                     val request = ElmJ1979EvapTest.hex(payload)
@@ -1621,10 +1695,14 @@ class BluetoothObdManager(context: Context) {
                             if (reply == null || !CanConsoleAdapterRestorationPolicy.accepted(reply))
                                 restored = false
                         }
-                        if (!restored) {
-                            disconnectIfCurrent(epoch)
-                            throw CanAdapterRestorationException(activeTransport)
+                        if (restored) {
+                            val observed = runCatching {
+                                sendAtCommandInternal("ATDPN", 1500L, expectedEpoch = epoch)
+                            }.getOrNull()
+                            restored = observed != null &&
+                                CanMonitorProtocolPolicy.verifiedElmProtocol(original.protocol, observed)
                         }
+                        if (!restored) failUnrestorableSession(epoch)
                     }
                 }
             }
@@ -1655,6 +1733,9 @@ class BluetoothObdManager(context: Context) {
         bitrate: Int,
         onDiagnostic: (String, Boolean) -> Unit,
         onUnparsedMonitor: () -> Unit = {},
+        onMonitorAttempt: () -> Unit = {},
+        onMonitorFailure: () -> Unit = {},
+        onRestoring: () -> Unit = {},
         onChunk: (String) -> Unit
     ): String = withContext(Dispatchers.IO) {
         val requestedEpoch = transportSessionEpoch.capture()
@@ -1673,16 +1754,24 @@ class BluetoothObdManager(context: Context) {
             "CAN monitor duration must be at least one second."
         }
 
-        commandSessionMutex.withLock {
+        // Bound admission even when a previous diagnostic still holds the session.
+        // A unique mutex owner makes timeout/cancellation at the lock boundary safe.
+        val monitorLockOwner = Any()
+        try {
+            check(withTimeoutOrNull(5_000L) {
+                commandSessionMutex.lock(monitorLockOwner)
+                true
+            } == true) { "CAN monitor could not acquire the diagnostic session within 5 seconds." }
             transportSessionEpoch.requireQueuedCurrent(requestedEpoch)
             check(DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) in availableMonitorCanProfiles()) {
                 "CAN monitor profile changed while waiting."
             }
             suspend fun boundCommand(command: String, timeoutMs: Long,
                 beforeTransmit: () -> Unit = {}, onPrompt: () -> Unit = {},
+                stopReading: () -> Boolean = { false },
                 onChunk: ((String) -> Unit)? = null): String =
                 sendAtCommandInternal(command, timeoutMs, expectedEpoch = requestedEpoch, onChunk = onChunk,
-                    beforeTransmit = beforeTransmit, onPrompt = onPrompt)
+                    beforeTransmit = beforeTransmit, onPrompt = onPrompt, stopReading = stopReading)
             val isStnAdapter = capabilities.tier == AdapterTier.PRO_STN
             val originalProfile = standardElmProfile
             // STMA emits ISO-15765 OBD messages on STN devices; STM is required for raw CAN frames.
@@ -1692,6 +1781,7 @@ class BluetoothObdManager(context: Context) {
             val captured = CanCaptureTextBuffer()
             val monitorErrors = CanMonitorErrorTracker()
             var monitorMayBeStreaming = false
+            var refusedByReply = false
             var dlcConfirmed = false
             try {
                 // Configure one physical CAN format and clear STN receive filters.
@@ -1726,18 +1816,17 @@ class BluetoothObdManager(context: Context) {
                 }
                 onDiagnostic("> $monitorCommand", true)
                 val monitorResponse = boundCommand(monitorCommand, durationMs,
-                    beforeTransmit = { monitorMayBeStreaming = true },
-                    onPrompt = { monitorMayBeStreaming = false }) { chunk ->
+                    beforeTransmit = {
+                        monitorMayBeStreaming = true
+                        onMonitorAttempt()
+                    },
+                    onPrompt = { monitorMayBeStreaming = false },
+                    stopReading = monitorErrors::hasFailure) { chunk ->
                     captured.append(chunk)
                     monitorErrors.append(chunk)
                     onChunk(chunk)
                 }
-                if (ElmObdSessionProfile.monitorCommandExplicitlyRejected(monitorResponse, monitorCommand)) {
-                    synchronized(adapterLifecycleLock) {
-                        if (transportSessionEpoch.isCurrent(requestedEpoch)) passiveMonitorRefused = true
-                    }
-                    onDiagnostic("Passive CAN monitor unsupported ($monitorCommand: ?); active OBD remains available", false)
-                }
+                refusedByReply = ElmObdSessionProfile.monitorCommandExplicitlyRejected(monitorResponse, monitorCommand)
                 check(CanMonitorCompletionPolicy.accepted(monitorResponse) &&
                     !monitorErrors.hasFailureAtEnd()) {
                     "The connected adapter failed or rejected CAN monitor command: $monitorCommand"
@@ -1746,6 +1835,17 @@ class BluetoothObdManager(context: Context) {
                 // ELM/STN monitor mode has no normal prompt; ESC returns the adapter
                 // to command mode even when the caller cancels the capture.
                 withContext(NonCancellable) {
+                    // Refusals/errors may arrive just before Stop cancels the command.
+                    // Preserve them even when the normal return path never runs.
+                    val refused = refusedByReply || monitorErrors.explicitlyRefused
+                    if (refused || monitorErrors.hasFailureAtEnd()) onMonitorFailure()
+                    if (refused) {
+                        synchronized(adapterLifecycleLock) {
+                            if (transportSessionEpoch.isCurrent(requestedEpoch)) passiveMonitorRefused = true
+                        }
+                        onDiagnostic("Passive CAN monitor refused ($monitorCommand: ?); OBD restoration pending", false)
+                    }
+                    onRestoring()
                     // Interrupt only a monitor that may still be streaming. A rejected
                     // setup or a monitor that already returned its prompt needs no ESC.
                     // A failed necessary interrupt still requires fail-closed restoration.
@@ -1770,17 +1870,35 @@ class BluetoothObdManager(context: Context) {
                         onDiagnostic("< $command: " + (answer ?: result.exceptionOrNull()?.message.orEmpty()).trim().take(256), accepted)
                         if (!accepted) restored = false
                     }
+                    // ATSP OK does not prove that a clone restored its previous bus.
+                    // Independently verify the previously observed classical CAN profile
+                    // before making the ordinary OBD command channel available again.
+                    if (restored && originalProfile.protocol in 6..9) {
+                        onDiagnostic("> ATDPN (verify restored OBD profile)", true)
+                        val result = runCatching { boundCommand("ATDPN", 1_500L) }
+                        val reply = result.getOrNull()
+                        restored = reply != null && CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol, reply)
+                        onDiagnostic("< ATDPN: " + (reply ?: result.exceptionOrNull()?.message.orEmpty()).trim().take(256), restored)
+                    }
                     if (!restored) {
                         // An old operation cannot tear down a replacement adapter.
-                        if (!transportSessionEpoch.isCurrent(requestedEpoch))
-                            throw ObdSupersededSessionException(CanAdapterRestorationException())
-                        val transportKind = activeTransport
-                        disconnect()
+                        val transportKind = synchronized(adapterLifecycleLock) {
+                            if (!transportSessionEpoch.isCurrent(requestedEpoch))
+                                throw ObdSupersededSessionException(CanAdapterRestorationException())
+                            activeTransport.also { disconnect() }
+                        }
                         throw CanAdapterRestorationException(transportKind)
                     }
+                    // Do not announce a recovered OBD channel before every
+                    // restoration acknowledgement and applicable protocol check.
+                    transportSessionEpoch.requireQueuedCurrent(requestedEpoch)
+                    if (refused) onDiagnostic("OBD adapter configuration restored after passive monitor refusal", true)
                 }
             }
             captured.snapshot()
+        } finally {
+            if (commandSessionMutex.holdsLock(monitorLockOwner))
+                commandSessionMutex.unlock(monitorLockOwner)
         }
     }
 
@@ -2010,7 +2128,8 @@ class BluetoothObdManager(context: Context) {
         onChunk: ((String) -> Unit)? = null,
         beforeTransmit: () -> Unit = {},
         preserveLines: Boolean = false,
-        onPrompt: () -> Unit = {}
+        onPrompt: () -> Unit = {},
+        stopReading: () -> Boolean = { false }
     ): String = withContext(Dispatchers.IO) {
         commandMutex.withLock {
             // The operation may have waited on the command mutex across a reconnect.
@@ -2031,14 +2150,17 @@ class BluetoothObdManager(context: Context) {
             // Check the operator's account, vehicle and connection consent
             // at the physical command boundary, not only at queue admission.
             // Read-only commands use the default no-op callback.
-            beforeTransmit()
+            // RFCOMM performs the actual boundary check in its bounded write
+            // worker, after any residual stream drain. Do not mark monitor TX
+            // as attempted twice or before a byte can reach that socket.
+            if(sessionTransport != "BLUETOOTH") beforeTransmit()
             ensureSameSession()
             try {
             if (sessionTransport == "USB") {
                 usbTransport.write(payload)
                 val buffer = StringBuilder(); val bytes = ByteArray(256); val budget = ElmCommandReadBudget(timeoutMs)
                 var promptReceived = false
-                while (budget.remainingMs() > 0) {
+                while (budget.remainingMs() > 0 && !stopReading()) {
                     ensureSameSession()
                     val n = usbTransport.read(bytes, budget.pollTimeoutMs(100) ?: break)
                     ensureSameSession()
@@ -2066,7 +2188,7 @@ class BluetoothObdManager(context: Context) {
                 bleTransport.write(payload)
                 val buffer = StringBuilder(); val bytes = ByteArray(512); val budget = ElmCommandReadBudget(timeoutMs)
                 var promptReceived = false
-                while (budget.remainingMs() > 0) {
+                while (budget.remainingMs() > 0 && !stopReading()) {
                     ensureSameSession()
                     val n = bleTransport.read(bytes, budget.pollTimeoutMs(100) ?: break)
                     ensureSameSession()
@@ -2092,7 +2214,7 @@ class BluetoothObdManager(context: Context) {
                 wifiTransport.write(payload)
                 val buffer = StringBuilder(); val bytes = ByteArray(256); val budget = ElmCommandReadBudget(timeoutMs)
                 var promptReceived = false
-                while (budget.remainingMs() > 0) {
+                while (budget.remainingMs() > 0 && !stopReading()) {
                     ensureSameSession()
                     try {
                         val n = wifiTransport.read(bytes, budget.pollTimeoutMs(100) ?: break)
@@ -2151,30 +2273,30 @@ class BluetoothObdManager(context: Context) {
                     out.flush()
                 }, close = { ownedSocket.close() })
                 val buffer = StringBuilder()
-                val callbackBuffer = StringBuilder()
                 val budget = ElmCommandReadBudget(timeoutMs)
+                val bytes=ByteArray(256)
                 var promptReceived = false
-                while (budget.remainingMs() > 0) {
+                while (budget.remainingMs() > 0 && !stopReading()) {
                     ensureSameSession()
-                    if (inp.available() > 0) {
-                        val received = inp.read()
+                    val queued=inp.available()
+                    if(queued>0) {
+                        // Read at most the bytes already reported ready. This
+                        // avoids one available()/read() call per CAN character.
+                        val n=inp.read(bytes,0,minOf(queued,bytes.size))
                         ensureSameSession()
-                        if (received < 0) throw java.io.EOFException("Bluetooth OBD adapter disconnected")
-                        val char = received.toChar()
-                        if (char == '>') {
-                            promptReceived = true; onPrompt()
-                            // The common flush below delivers the final fragment exactly once.
-                            break
+                        if(n<0)throw java.io.EOFException("Bluetooth OBD adapter disconnected")
+                        if(n==0){delay(minOf(10L,budget.remainingMs()));continue}
+                        val chunk=String(bytes,0,n,Charsets.US_ASCII)
+                        val payloadChunk=chunk.substringBefore('>')
+                        if(!interruptingMonitor && (buffer.length<1024 || onChunk==null)) {
+                            buffer.append(if(onChunk==null)payloadChunk else payloadChunk.take(1024-buffer.length))
                         }
-                        if (!interruptingMonitor && (buffer.length < 1024 || onChunk == null)) buffer.append(char)
-                        callbackBuffer.append(char)
-                        if (char == '\r' || char == '\n' || callbackBuffer.length >= 128) {
-                            onChunk?.invoke(callbackBuffer.toString())
-                            callbackBuffer.clear()
-                        }
-                    } else delay(minOf(15L, budget.remainingMs()))
+                        // Preserve the actual chunk, including incomplete lines.
+                        // The caller's bounded framer handles arbitrary splits.
+                        if(payloadChunk.isNotEmpty())onChunk?.invoke(payloadChunk)
+                        if(chunk.contains('>')){promptReceived=true;onPrompt();break}
+                    } else delay(minOf(15L,budget.remainingMs()))
                 }
-                if (callbackBuffer.isNotEmpty()) onChunk?.invoke(callbackBuffer.toString())
                 ensureSameSession()
                 ElmResponseCompletion.requirePrompt(
                     command,
@@ -2337,10 +2459,14 @@ class BluetoothObdManager(context: Context) {
                         if (response == null || !CanConsoleAdapterRestorationPolicy.accepted(response))
                             restored = false
                     }
-                    if (!restored) {
-                        disconnectIfCurrent(epoch)
-                        error("ELM diagnostic session cleanup failed; reconnect the adapter.")
+                    if (restored && originalProfile.protocol in 6..9) {
+                        val observed=runCatching {
+                            sendAtCommandInternal("ATDPN",1_500L,expectedEpoch=epoch)
+                        }.getOrNull()
+                        restored=observed!=null &&
+                            CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol,observed)
                     }
+                    if (!restored) failUnrestorableSession(epoch)
                 }
             }
         }
@@ -2506,28 +2632,91 @@ class BluetoothObdManager(context: Context) {
         }
     }
 
-    suspend fun readCalibrationIdentification(): ObdEcuIdentification {
-        if (!isJ2534BridgeConnected()) return withObdCommandSession { it.readEcuIdentification() }
+    suspend fun readCalibrationIdentification(requireCurrent: () -> Unit = {}): ObdEcuIdentification {
+        requireCurrent()
+        if (!isJ2534BridgeConnected()) return withScopedObdCommandSession(requireCurrent) { it.readEcuIdentification() }
         val epoch = transportSessionEpoch.capture()
         return commandSessionMutex.withLock {
             transportSessionEpoch.requireQueuedCurrent(epoch)
+            requireCurrent()
             val bridge = checkNotNull(j2534BridgeTransport)
-            val identity = bridge.readCalibrationIdentification()
+            val identity = bridge.readCalibrationIdentification {
+                transportSessionEpoch.requireQueuedCurrent(epoch)
+                requireCurrent()
+            }
             transportSessionEpoch.requireQueuedCurrent(epoch)
+            requireCurrent()
             identity
         }
     }
 
+    /** LFX identity baseline: keep the generic observation even if VIN
+     * corroboration is incomplete, but admit no reference fingerprint.
+     * All three reads share one exclusive, epoch-guarded transport session. */
+    suspend fun readLfx2012CalibrationIdentity(expectedVin: String,
+        requireCurrent: () -> Unit): Lfx2012IdentityComparison.Acquisition {
+        require(Lfx2012FuelReadOnly.isTargetProfile(2012, "LFX", expectedVin))
+        check(isPhysicalFuelSurveyAvailable())
+        val epoch = transportSessionEpoch.capture()
+        fun guard() {
+            transportSessionEpoch.requireQueuedCurrent(epoch)
+            requireCurrent()
+        }
+        fun result(identity: ObdEcuIdentification, source: Lfx2012IdentityComparison.Source,
+            beforeVin: String?, beforeResponder: String?, afterVin: String?, afterResponder: String?):
+            Lfx2012IdentityComparison.Acquisition {
+            guard()
+            val candidate = Lfx2012IdentityComparison.capture(identity, expectedVin, source,
+                isDemoMode || isSimulationActive, System.currentTimeMillis())
+            return Lfx2012IdentityComparison.Acquisition(identity,
+                Lfx2012IdentityComparison.confirmStableCapture(candidate,
+                    beforeVin, beforeResponder, afterVin, afterResponder))
+        }
+        if (activeTransport == "J2534_BRIDGE") {
+            return commandSessionMutex.withLock {
+                guard()
+                check(isPhysicalFuelSurveyAvailable() && isJ2534BridgeConnected())
+                val bridge = checkNotNull(j2534BridgeTransport)
+                val responseId = checkNotNull(j2534BridgeResponseCanId)
+                val protocol = checkNotNull(j2534BridgeProtocolNumber)
+                val responder = responseId.toString(16).uppercase(java.util.Locale.ROOT)
+                    .padStart(if (protocol in setOf(34, 36)) 8 else 3, '0')
+                val before = bridge.readStandardObdVin(::guard)
+                guard()
+                val identity = bridge.readCalibrationIdentification(::guard)
+                guard()
+                val after = bridge.readStandardObdVin(::guard)
+                result(identity, Lfx2012IdentityComparison.Source.J2534,
+                    before, responder, after, responder)
+            }
+        }
+        return withScopedObdCommandSession(::guard) { engine ->
+            guard()
+            val before = engine.readPrimaryFuelIdentity(::guard)
+            guard()
+            val identity = engine.readEcuIdentification()
+            guard()
+            val after = engine.readPrimaryFuelIdentity(::guard)
+            result(identity, Lfx2012IdentityComparison.Source.ELM,
+                before?.vin, before?.responder, after?.vin, after?.responder)
+        }
+    }
+
     /** Read GM legacy VIN/OSID on the exact active physical J2534 channel. */
-    suspend fun readGmlanIdentification(): GmlanIdentityEvidence {
+    suspend fun readGmlanIdentification(requireCurrent: () -> Unit = {}): GmlanIdentityEvidence {
+        requireCurrent()
         val epoch = transportSessionEpoch.capture()
         check(isJ2534BridgeConnected())
         return commandSessionMutex.withLock {
-            transportSessionEpoch.requireQueuedCurrent(epoch)
-            check(isJ2534BridgeConnected())
+            fun guard() {
+                transportSessionEpoch.requireQueuedCurrent(epoch)
+                requireCurrent()
+                check(isJ2534BridgeConnected())
+            }
+            guard()
             val bridge = checkNotNull(j2534BridgeTransport)
-            val identity = bridge.readGmlanIdentification()
-            transportSessionEpoch.requireQueuedCurrent(epoch)
+            val identity = bridge.readGmlanIdentification(::guard)
+            guard()
             identity
         }
     }
@@ -2599,13 +2788,15 @@ class BluetoothObdManager(context: Context) {
                         val restore = StnUdsAdapterRestoration.restore(originalProfile.protocol) { command ->
                             sendAtCommandInternal(command, 1_500L, expectedEpoch = requestedEpoch)
                         }
-                        if (!restore.succeeded && transportSessionEpoch.isCurrent(requestedEpoch)) {
-                            // A partially restored adapter cannot safely serve
-                            // normal PID reads. Never disconnect a newer session
-                            // that replaced this adapter while cleanup ran.
-                            disconnectIfCurrent(requestedEpoch)
-                            error("STN diagnostic session cleanup failed; reconnect the OBD adapter.")
+                        var restored=restore.succeeded
+                        if (restored && originalProfile.protocol in 6..9) {
+                            val observed=runCatching {
+                                sendAtCommandInternal("ATDPN",1_500L,expectedEpoch=requestedEpoch)
+                            }.getOrNull()
+                            restored=observed!=null &&
+                                CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol,observed)
                         }
+                        if (!restored) failUnrestorableSession(requestedEpoch)
                     }
                 }
             }

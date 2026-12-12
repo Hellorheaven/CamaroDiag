@@ -13,10 +13,12 @@ object Lfx2012FuelSessionHistory {
     data class SessionIdentity(
         val vin: String,
         val sessionId: String,
-        val source: Lfx2012FuelReadOnly.Source
+        val source: Lfx2012FuelReadOnly.Source,
+        val responder: String? = null
     ) {
         init {
             require(vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+            require(responder == null || responder in setOf("7E8", "18DAF110"))
             require(sessionId.isNotBlank() && sessionId.length <= 128 &&
                 sessionId.none(Char::isISOControl)) {
                 "Fuel session identifier is not a valid single-line value"
@@ -31,6 +33,12 @@ object Lfx2012FuelSessionHistory {
         init {
             require(identity.source == snapshot.source) {
                 "Fuel observation source must match its physical session"
+            }
+            require(snapshot.verifiedResponder == identity.responder) {
+                "Fuel observation responder must match its physical session"
+            }
+            require(snapshot.verifiedVin == null || snapshot.verifiedVin == identity.vin) {
+                "Fuel observation VIN must match its physical session"
             }
         }
     }
@@ -51,12 +59,35 @@ object Lfx2012FuelSessionHistory {
         val lastReportedAtUtcMillis: Long?
     )
 
+    /** Exact endpoints, never substitute a stale measurement from the middle of the session. */
+    data class EndpointReading(val pid:Int,val before:Lfx2012FuelReadOnly.Reading,
+        val after:Lfx2012FuelReadOnly.Reading) {
+        val deltaPercentagePoints:Double? get()=before.percent?.let { a->after.percent?.let { b->b-a } }
+    }
+
+    data class EndpointComparison(val beforeAtUtcMillis:Long,val afterAtUtcMillis:Long,
+        val readings:List<EndpointReading>,val beforeFuelType:Lfx2012FuelReadOnly.FuelTypeReading?,
+        val afterFuelType:Lfx2012FuelReadOnly.FuelTypeReading?) {
+        val reportedFuelTypeChanged:Boolean? get()=beforeFuelType?.raw?.let { a->afterFuelType?.raw?.let { b->a!=b } }
+        val activationVerified get()=false
+    }
+
+    fun compareEndpoints(before:Sample,after:Sample):EndpointComparison? {
+        if(before.identity!=after.identity || before.identity.responder==null ||
+            before.snapshot.verifiedVin!=before.identity.vin || after.snapshot.verifiedVin!=after.identity.vin ||
+            before.snapshot.observedAtUtcMillis>=after.snapshot.observedAtUtcMillis)return null
+        return EndpointComparison(before.snapshot.observedAtUtcMillis,after.snapshot.observedAtUtcMillis,
+            Lfx2012FuelReadOnly.PIDS.map { pid->EndpointReading(pid,before.snapshot.reading(pid),after.snapshot.reading(pid)) },
+            before.snapshot.fuelType,after.snapshot.fuelType)
+    }
+
     data class Report(
         val session: SessionIdentity,
         val count: Int,
         val startedAtUtcMillis: Long,
         val endedAtUtcMillis: Long,
-        val readings: List<PidSummary>
+        val readings: List<PidSummary>,
+        val endpoints: EndpointComparison? = null
     ) {
         /** PID readings alone cannot verify a physical sensor or E85 calibration. */
         val sensorOrFlexFuelCalibrationVerified: Boolean get() = false
@@ -107,7 +138,7 @@ object Lfx2012FuelSessionHistory {
             first.identity, samples.size,
             first.snapshot.observedAtUtcMillis,
             samples.last().snapshot.observedAtUtcMillis,
-            readings
+            readings,compareEndpoints(first,samples.last())
         )
     }
 }

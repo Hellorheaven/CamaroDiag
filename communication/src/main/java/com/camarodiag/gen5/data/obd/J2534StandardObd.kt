@@ -107,6 +107,18 @@ internal object J2534StandardObd {
         return supported.toSet()
     }
 
+    /**
+     * Preserve an exact terminal ECU refusal as raw odometer evidence.
+     * A pending or malformed acknowledgement is not a completed observation.
+     * This does not relax validation for ordinary telemetry.
+     */
+    fun validateOdometerPidEvidence(pid: Int, reply: ByteArray) {
+        require(pid == 0xA6 || pid == 0xD3) { "Not an odometer observation PID." }
+        if (reply.size == 3 && reply.u(0) == 0x7F && reply.u(1) == 0x01 &&
+            reply.u(2) !in setOf(0, 0x78)) return
+        pidData(pid, reply)
+    }
+
     /** Bit 31 announces another support bitmap, not a sensor PID. */
     fun supportPage(base: Int, reply: ByteArray): Pair<Set<Int>, Boolean> {
         require(base in 0..0xE0 && base % 32 == 0)

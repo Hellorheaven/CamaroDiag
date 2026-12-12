@@ -1,0 +1,394 @@
+package com.camarodiag.gen5.knowledge
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Separate free-text mode. Existing scan-derived dialogue remains available. */
+@Composable
+internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,signed:Boolean=false,accountUid:String?=null,close:()->Unit) {
+    // Dispose the old coroutine scope and every exchange when evidence, vehicle,
+    // authorization or attached file changes. Never render a stale model result.
+    key(corpus,context,identity,fileEvidence,signed,accountUid,french){
+        KnowledgeChatSession(corpus,context,french,identity,fileEvidence,signed,accountUid,close)
+    }
+}
+
+@Composable
+private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?,fileEvidence:KnowledgeAssetChatEvidence?,signed:Boolean,accountUid:String?,close:()->Unit) {
+    fun tr(fr:String,en:String)=if(french)fr else en
+    data class Exchange(val question:String,val answer:KnowledgeChat.Result,val model:AndroidKnowledgeModel.Result?=null,val ranking:AndroidKnowledgeModel.RankingResult?=null)
+    var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
+    var lastEvidence by remember(corpus,context){mutableStateOf<KnowledgeChat.Result?>(null)}
+    var question by remember(corpus,context,fileEvidence){mutableStateOf(if(fileEvidence!=null)tr("Expliquer l’analyse du fichier","Explain file analysis")else "")}
+    var busy by remember(corpus,context){mutableStateOf(false)}
+    var failed by remember(corpus,context){mutableStateOf(false)}
+    var attachedFile by remember(corpus,context,fileEvidence){mutableStateOf(fileEvidence)}
+    val scope=rememberCoroutineScope()
+    var modelStatus by remember(signed,accountUid){mutableStateOf<AndroidKnowledgeModel.Availability?>(null)}
+    var modelEnabled by remember(signed,accountUid){mutableStateOf(false)}
+    var rankMode by remember(signed,accountUid){mutableStateOf(false)}
+    var modelProgress by remember{mutableStateOf<Long?>(null)}
+    var checkingModel by remember{mutableStateOf(false)}
+    var activeJob by remember{mutableStateOf<Job?>(null)}
+    val modelAllowed=signed&&accountUid!=null
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    val locked=busy||checkingModel
+    DisposableEffect(accountUid){
+        val auth=FirebaseAuth.getInstance()
+        val listener=FirebaseAuth.AuthStateListener{current->
+            if(accountUid!=null&&current.currentUser?.uid!=accountUid){
+                activeJob?.cancel();exchanges=emptyList();lastEvidence=null;attachedFile=null;question="";modelEnabled=false;modelStatus=null;close()
+            }
+        }
+        auth.addAuthStateListener(listener)
+        onDispose{auth.removeAuthStateListener(listener)}
+    }
+    fun assertCurrent(){
+        if(!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)||modelAllowed&&FirebaseAuth.getInstance().currentUser?.uid!=accountUid)
+            throw CancellationException("Knowledge context changed")
+    }
+    fun checkModel(download:Boolean=false){
+        if(!modelAllowed||busy||checkingModel)return
+        checkingModel=true;modelProgress=null;modelEnabled=false;modelStatus=null
+        activeJob=scope.launch{
+            try{
+                assertCurrent()
+                val status=if(download)AndroidKnowledgeModel.download(::assertCurrent){modelProgress=it}
+                    else AndroidKnowledgeModel.status(::assertCurrent)
+                assertCurrent()
+                modelStatus=status
+            }catch(e:CancellationException){throw e}
+            finally{checkingModel=false;modelProgress=null;activeJob=null}
+        }
+    }
+    // ON_START also fires when an observer is registered on a started lifecycle.
+    // Probe only; downloading and inference still require explicit user actions.
+    DisposableEffect(lifecycle,modelAllowed){
+        val observer=LifecycleEventObserver{_,event->
+            when(event){
+                Lifecycle.Event.ON_START->if(modelAllowed&&modelStatus==null)checkModel()
+                Lifecycle.Event.ON_STOP->{activeJob?.cancel();modelEnabled=false;modelStatus=null}
+                else->Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose{lifecycle.removeObserver(observer);activeJob?.cancel()}
+    }
+    val scroll=rememberScrollState()
+    val parsed=remember(question){runCatching{KnowledgeChat.parse(question)}.getOrNull()}
+    fun send(){
+        val query=parsed?:return
+        if(busy||checkingModel||exchanges.size>=KnowledgeDialogue.MAX_TURNS)return
+        val asked=question
+        val previous=lastEvidence
+        val useModel=modelAllowed&&modelEnabled&&modelStatus==AndroidKnowledgeModel.Availability.AVAILABLE&&fileEvidence==null
+        val useRanking=useModel&&rankMode
+        val attachment=attachedFile
+        busy=true;failed=false
+        activeJob=scope.launch {
+            try {
+                assertCurrent()
+                val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous,identity,attachment)}
+                assertCurrent()
+                if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity)
+                    lastEvidence=answer
+                exchanges=exchanges+Exchange(asked,answer)
+                question=""
+                // Documentary results are visible immediately and retained even
+                // if the optional model fails, times out or is cancelled.
+                if(useRanking&&answer.intent==KnowledgeChat.Intent.DIAGNOSE){
+                    val ranking=AndroidKnowledgeModel.rank(answer,::assertCurrent)
+                    assertCurrent()
+                    val ranked=ranking.selection?.let{KnowledgeModelRanking.apply(answer,it)}?:answer
+                    lastEvidence=ranked
+                    exchanges=exchanges.dropLast(1)+Exchange(asked,ranked,ranking=ranking)
+                    if(ranking.outcome==AndroidKnowledgeModel.Outcome.UNAVAILABLE){modelEnabled=false;modelStatus=null}
+                }else if(useModel&&answer.intent==KnowledgeChat.Intent.DIAGNOSE){
+                    val draft=AndroidKnowledgeModel.draft(answer,french,::assertCurrent)
+                    assertCurrent()
+                    exchanges=exchanges.dropLast(1)+Exchange(asked,answer,draft)
+                    if(draft.outcome==AndroidKnowledgeModel.Outcome.UNAVAILABLE){modelEnabled=false;modelStatus=null}
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failed=true}
+            finally{busy=false;activeJob=null}
+        }
+    }
+    LaunchedEffect(exchanges.size,exchanges.lastOrNull()?.model,exchanges.lastOrNull()?.ranking){if(exchanges.isNotEmpty())scroll.animateScrollTo(scroll.maxValue)}
+    AlertDialog(onDismissRequest={activeJob?.cancel();close()},title={Text(tr("Chat technique local","Local technical chat"))},text={
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(listOf(context.make,context.model,context.year?.toString().orEmpty(),context.engine)
+                .filter{it.isNotBlank()}.joinToString(" · "),fontWeight=FontWeight.Bold)
+            Text(tr("Recherche documentaire locale. Modèle génératif facultatif sur appareil compatible, sans recours au cloud. Aucun historique enregistré.",
+                "Local documentary search. Optional on-device model on compatible hardware, with no cloud fallback. No saved history."),fontSize=12.sp)
+            if(modelAllowed&&fileEvidence==null){
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    Switch(checked=modelEnabled,onCheckedChange={modelEnabled=it},enabled=!locked&&modelStatus==AndroidKnowledgeModel.Availability.AVAILABLE)
+                    Text(tr("Gemini Nano local","Local Gemini Nano"),fontSize=12.sp)
+                }
+                if(modelEnabled){
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        FilterChip(selected=!rankMode,onClick={rankMode=false},enabled=!locked,
+                            label={Text(tr("Synthèse","Summary"))})
+                        FilterChip(selected=rankMode,onClick={rankMode=true},enabled=!locked,
+                            label={Text(tr("Classement","Ranking"))})
+                    }
+                    Text(if(rankMode)tr("Classe les pistes documentaires, sans supprimer les preuves ni les contrôles requis.","Ranks documentary leads without removing evidence or required checks.")
+                        else tr("Reformulation non vérifiée des sources.","Unverified reformulation of sources."),fontSize=11.sp)
+                }
+                Text(when(modelStatus){
+                    AndroidKnowledgeModel.Availability.AVAILABLE->tr("Gemini Nano disponible sur cet appareil.","Gemini Nano available on this device.")
+                    AndroidKnowledgeModel.Availability.DOWNLOADABLE->tr("Modèle système à télécharger.","System model needs downloading.")
+                    AndroidKnowledgeModel.Availability.DOWNLOADING->tr("Téléchargement système en cours.","System download in progress.")
+                    AndroidKnowledgeModel.Availability.UNAVAILABLE->tr("Modèle non disponible sur cet appareil. Recherche documentaire maintenue.","Model unavailable on this device. Documentary search remains available.")
+                    AndroidKnowledgeModel.Availability.ERROR->tr("Modèle temporairement indisponible.","Model temporarily unavailable.")
+                    null->tr("Disponibilité du modèle non vérifiée.","Model availability not checked.")
+                },fontSize=11.sp)
+                TextButton(enabled=!locked,onClick={checkModel()}){Text(tr("Revérifier le modèle local","Recheck local model"))}
+                if(modelStatus==AndroidKnowledgeModel.Availability.DOWNLOADABLE){
+                    Text(tr("Le téléchargement du modèle système peut utiliser Internet et de l’espace disque. Aucune question n’est envoyée.","System model download may use Internet and storage. No question is sent."),fontSize=11.sp)
+                    OutlinedButton(enabled=!locked,onClick={checkModel(true)}){Text(tr("Télécharger le modèle système","Download system model"))}
+                }
+            }else Text(if(fileEvidence!=null)tr("Analyse de fichier : mode documentaire local uniquement.","File analysis: local documentary mode only.") else tr("IA désactivée : corpus signé et session autorisée nécessaires.","AI disabled: signed corpus and authorized session required."),fontSize=11.sp)
+            Column(Modifier.weight(1f,fill=false).heightIn(max=360.dp).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                for((index,exchange) in exchanges.withIndex()){
+                    HorizontalDivider()
+                    Text(tr("Vous","You")+": "+exchange.question,fontWeight=FontWeight.SemiBold)
+                    if(index==exchanges.lastIndex){
+                        KnowledgeChatAnswer(exchange.answer,french)
+                        exchange.model?.let{ModelDraftAnswer(it,exchange.answer,french)}
+                        exchange.ranking?.let{ModelRankingAnswer(it,french)}
+                    }
+                    else Text(tr("Réponse précédente — "+exchange.answer.intent.name,"Previous answer — "+exchange.answer.intent.name),fontSize=11.sp)
+                }
+                if(exchanges.isEmpty())Text(tr("Exemples : Que signifie P0300 ? Quels firmwares ? Quelles cartographies ? Sources.",
+                    "Examples: What does P0300 mean? Which firmware files? Which calibrations? Sources."),fontSize=12.sp)
+            }
+            if(lastEvidence!=null&&exchanges.size<KnowledgeDialogue.MAX_TURNS)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                AssistChip(onClick={question=tr("Sources","Sources")},enabled=!locked,label={Text(tr("Sources","Sources"))})
+                AssistChip(onClick={question=tr("Que vérifier","What should I check")},enabled=!locked,label={Text(tr("Contrôles","Checks"))})
+            }
+            OutlinedTextField(question,{question=it.replace('\n',' ').replace('\r',' ').take(512);failed=false},
+                label={Text(tr("Question technique","Technical question"))},enabled=!locked,
+                modifier=Modifier.fillMaxWidth(),maxLines=3,
+                isError=question.isNotBlank()&&parsed==null)
+            if(question.isNotBlank()&&parsed==null)Text(tr("Question non admise : retirez les identifiants personnels et les liens.",
+                "Question not admitted: remove personal identifiers and links."),fontSize=11.sp,color=MaterialTheme.colorScheme.error)
+            if(failed)Text(tr("Recherche indisponible.","Search unavailable."),color=MaterialTheme.colorScheme.error)
+            if(locked){
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                modelProgress?.let{Text(tr("Téléchargé : ","Downloaded: ")+(it/1048576)+" MiB",fontSize=11.sp)}
+                TextButton(onClick={activeJob?.cancel()}){Text(tr("Annuler","Cancel"))}
+            }
+            Button(onClick=::send,enabled=!locked&&parsed!=null&&exchanges.size<KnowledgeDialogue.MAX_TURNS,
+                modifier=Modifier.fillMaxWidth()){Text(tr("Envoyer","Send"))}
+            if(exchanges.size==KnowledgeDialogue.MAX_TURNS)Text(tr("Limite atteinte : réinitialisez la session.","Limit reached: reset the session."),fontSize=12.sp)
+        }
+    },confirmButton={TextButton(onClick={activeJob?.cancel();close()}){Text(tr("Fermer","Close"))}},
+    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;modelEnabled=false;rankMode=false;modelStatus=null;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
+}
+
+@Composable
+private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
+    fun tr(fr:String,en:String)=if(french)fr else en
+    when(answer.intent){
+        KnowledgeChat.Intent.FILE_ANALYSIS->{
+            val report=answer.fileEvidence
+            if(report==null)Text(tr("Effectuez une identification ou comparaison locale et transmettez explicitement son rapport au chat.","Run local identification or comparison and explicitly share its report with the chat."))
+            else FileEvidenceAnswer(report,french)
+            if(report!=null)KnowledgeChatChecks(answer.checks,french)
+        }
+        KnowledgeChat.Intent.HELP->Text(tr("Décrivez un symptôme, un DTC ou une référence ECU à rechercher.","Describe a symptom, DTC or ECU reference to look up."))
+        KnowledgeChat.Intent.EXECUTION_UNAVAILABLE->Text(tr("Ce chat ne peut pas envoyer de commande ECU, programmer ou activer une calibration.",
+            "This chat cannot send ECU commands, program or activate a calibration."))
+        KnowledgeChat.Intent.IDENTITY->{
+            if(answer.requiresIdentity)Text(tr("Effectuez une identification ECU physique en lecture seule dans FlexFuel.",
+                "Perform physical read-only ECU identification in FlexFuel."))
+            else{
+                Text(tr("Comparaison des inventaires CALID et CVN indépendants. Aucun appariement par position, aucune preuve d’égalité binaire ni de compatibilité.",
+                    "Independent CALID and CVN inventories. No positional pairing, byte equality or compatibility established."),fontSize=12.sp)
+                if(answer.identityLeads.isEmpty())Text(tr("Aucune correspondance documentaire dans ce périmètre.","No documentary match in this scope."))
+                for(lead in answer.identityLeads){
+                    Text(lead.reference.family+" · "+lead.reference.id,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                    Text("CALID: "+lead.matchingCalIds+" · CVN: "+lead.matchingCvns,fontSize=12.sp)
+                    if(lead.sameIndependentInventories)Text(tr("Inventaires indépendants identiques ; association CALID/CVN non établie.",
+                        "Independent inventories match; CALID/CVN pairing not established."),fontSize=11.sp)
+                }
+                KnowledgeChatChecks(answer.checks,french)
+            }
+        }
+        KnowledgeChat.Intent.SOURCES,KnowledgeChat.Intent.CHECKS->{
+            if(answer.noPriorContext)Text(tr("Effectuez d’abord une recherche documentaire.","Run a documentary search first."))
+            else if(answer.intent==KnowledgeChat.Intent.SOURCES){
+                if(answer.sources.isEmpty())Text(tr("Aucune source associée au résultat précédent.","No sources attached to the previous result."))
+                for(ref in answer.sources){Text(ref.source.title+" — "+ref.locator,fontSize=12.sp);Text(ref.source.url,fontSize=11.sp)}
+            }else KnowledgeChatChecks(answer.checks,french)
+        }
+        KnowledgeChat.Intent.DIAGNOSE->{
+            if(answer.queryCodes.isNotEmpty())Text(tr("Codes cités, non constatés par une lecture physique : ","Question codes, not physically observed: ")+answer.queryCodes.sorted().joinToString(),fontWeight=FontWeight.Bold)
+            if(answer.hits.isNotEmpty()||answer.communityQuestionLeads.isEmpty())KnowledgeResults(answer.hits,french)
+            if(answer.communityQuestionLeads.isNotEmpty()){
+                Text(tr("Correspondance avec les codes de la question uniquement ; aucune lecture physique confirmée.","Question-code match only; no physical read confirmed."),fontSize=12.sp)
+                KnowledgeCommunityResults(answer.communityQuestionLeads,french)
+            }
+            KnowledgeChatChecks(answer.checks,french)
+        }
+        KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION->{
+            Text(tr("Références disponibles, sans garantie de compatibilité ou d’activation.","Available references, without compatibility or activation guarantees."),fontSize=12.sp)
+            if(answer.assets.isEmpty())Text(tr("Aucune référence pour le véhicule sélectionné.","No reference for the selected vehicle."))
+            for(row in answer.assets){
+                Text(row.reference.family+" · "+row.reference.module,fontWeight=FontWeight.SemiBold)
+                Text(listOfNotNull(row.reference.hardware,row.reference.software,row.reference.os).joinToString(" · "),fontSize=12.sp)
+                Text(tr("Fichiers référencés : ","Referenced files: ")+row.bindings.size,fontSize=11.sp)
+            }
+            Text(tr("Utilisez la bibliothèque ECU pour une comparaison locale explicite.","Use the ECU library for an explicit local comparison."),fontSize=11.sp)
+        }
+    }
+}
+
+@Composable
+private fun KnowledgeChatChecks(checks:List<KnowledgeDialogue.Check>,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    for(check in checks)Text(when(check){
+        KnowledgeDialogue.Check.SCOPE->tr("Vérifier le périmètre du véhicule.","Verify vehicle scope.")
+        KnowledgeDialogue.Check.COMBINATION->tr("Confirmer les DTC réellement relevés et leurs conditions.","Confirm physically observed DTCs and their conditions.")
+        KnowledgeDialogue.Check.FREEZE_FRAME->tr("Examiner les données figées disponibles.","Review available freeze-frame data.")
+        KnowledgeDialogue.Check.LIVE_DATA->tr("Examiner les mesures disponibles.","Review available measurements.")
+        KnowledgeDialogue.Check.SOURCES->tr("Vérifier la documentation avant toute intervention.","Verify documentation before intervention.")
+        KnowledgeDialogue.Check.INSUFFICIENT->tr("Éléments documentaires insuffisants.","Insufficient documentary evidence.")
+    },fontSize=12.sp)
+}
+
+
+@Composable
+private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    when(report){
+        is KnowledgeAssetChatEvidence.Identification->{
+            Text(if(report.matchedCount>0)tr("Le fichier correspond à une empreinte générique indexée.","The file matches an indexed generic digest.")
+                else tr("Le fichier n’est pas identifié dans l’index. Cela ne prouve pas qu’il soit modifié.","The file is not identified in the index. This does not prove that it is modified."))
+            Text(tr("Références : ","References: ")+report.matchedCount+" · "+tr("affichées : ","shown: ")+report.shownCount)
+            Text(tr("Périmètre exact / incomplet / autre : ","Exact / incomplete / other scope: ")+
+                report.matchingScope+" / "+report.incompleteScope+" / "+report.otherScope)
+            if(report.comparisonCandidateCount>0)Text(tr("Références binaires à comparer, sans mesure de similitude : ","Binary references to compare, without similarity measurement: ")+
+                report.displayedComparisonCandidates+" / "+report.comparisonCandidateCount+" · "+tr("même taille : ","same size: ")+report.sameSizeComparisonCandidates,fontSize=12.sp)
+            Text(tr("Le nombre de fichiers de même taille n’est pas une mesure de similarité.","The number of same-size files is not a similarity measure."),fontSize=12.sp)
+        }
+        is KnowledgeAssetChatEvidence.Structure->{
+            BinaryStructureSummary(report.report,french)
+            Text(tr("Analyse locale sans source documentaire associée.","Local inspection without associated documentary sources."),fontSize=12.sp)
+        }
+        is KnowledgeAssetChatEvidence.Candidates->{
+            Text(tr("Références comparées / tentées / recensées : ","References compared / attempted / indexed: ")+
+                report.comparedCount+" / "+report.attemptedCount+" / "+report.candidateCount)
+            for(g in report.groups){
+                Text(if(g.kind=="firmware")"Firmware" else tr("Cartographie","Calibration"),fontWeight=FontWeight.Bold)
+                Text(g.rankedCount.toString()+tr(" classées, "," ranked, ")+g.differentSizeCount+
+                    tr(" de taille différente, "," of different size, ")+g.unavailableCount+tr(" indisponibles."," unavailable."))
+                g.minimumChangedBytes?.let{minimum->
+                    Text(tr("Distance minimale : ","Minimum distance: ")+minimum+" / "+report.localSize+
+                        " B · "+tr("références ex æquo : ","tied references: ")+g.closestCount,fontSize=12.sp)
+                }
+            }
+            Text(tr("Distance positionnelle entre fichiers de même type et taille, sans interprétation des zones inconnues.",
+                "Positional distance between equal-kind and equal-size files, without interpreting unknown regions."),fontSize=12.sp)
+        }
+        is KnowledgeAssetChatEvidence.Comparison->{
+            val insight=remember(report){runCatching{KnowledgeAssetInsights.analyze(report)}.getOrNull()}
+            if(insight==null){
+                Text(tr("Rapport incohérent : interprétation refusée.","Inconsistent report: interpretation refused."),color=MaterialTheme.colorScheme.error)
+                return
+            }
+            Text(if(report.identical)tr("Les deux fichiers comparés sont identiques octet par octet.","Both compared files are byte-for-byte identical.")
+                else tr("Les deux fichiers comparés présentent des différences.","The compared files differ."))
+            Text(tr("Octets modifiés dans la partie commune : ","Changed bytes in common length: ")+report.changedBytes+" · "+tr("plages : ","ranges: ")+report.changedRanges)
+            if(report.referenceSize!=report.localSize)Text(tr("Longueurs différentes : une attribution aux zones serait trompeuse.","Different lengths: attributing differences to reference regions would be misleading."))
+            else if(report.regions.status==KnowledgeAssetAnalysis.RegionStatus.REFERENCE_REGIONS_ONLY){
+                for(row in report.regions.regions)Text(row.kind+" : "+row.changedBytes+" / "+row.comparedBytes+" B")
+                Text(tr("Octets différents non classifiés : ","Unclassified changed bytes: ")+report.regions.unclassifiedChangedBytes)
+                Text(tr("Ces catégories décrivent la référence, pas la structure validée du fichier local.","These categories describe the reference, not a validated local file layout."),fontSize=12.sp)
+            }else Text(tr("Aucune définition de zones vérifiée : pas de classification par zones.","No verified region definition: no region classification."),fontSize=12.sp)
+            AssetInsightsSummary(insight,french)
+            ReviewedTableReport(report.tables,french)
+        }
+    }
+    Text(tr("Ce rapport ne prouve ni l’origine physique, ni une activation E85, ni la compatibilité ou la sûreté d’une programmation.","This report does not establish physical origin, E85 activation, compatibility or programming safety."),fontSize=12.sp)
+}
+
+
+@Composable
+private fun ModelDraftAnswer(result:AndroidKnowledgeModel.Result,evidence:KnowledgeChat.Result,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    when(result.outcome){
+        AndroidKnowledgeModel.Outcome.NO_EVIDENCE->Text(tr("Aucune source admissible pour une synthèse générative.","No admissible source for generative synthesis."),fontSize=11.sp)
+        AndroidKnowledgeModel.Outcome.UNAVAILABLE,AndroidKnowledgeModel.Outcome.FAILED->Text(tr("Synthèse locale indisponible ; résultat documentaire conservé.","Local synthesis unavailable; documentary result retained."),fontSize=11.sp)
+        AndroidKnowledgeModel.Outcome.GENERATED->{
+            val draft=result.draft?:return
+            HorizontalDivider()
+            Text(tr("Brouillon IA non vérifié","Unverified AI draft"),fontWeight=FontWeight.Bold)
+            Text(tr("Hypothèses reformulées à partir des sources, à vérifier indépendamment. Les références ne garantissent pas la justesse de la reformulation.",
+                "Hypotheses reformulated from sources, requiring independent verification. References do not guarantee the accuracy of the reformulation."),fontSize=11.sp)
+            for(claim in draft.claims){
+                Text(claim.text,fontSize=12.sp)
+                val refs=evidence.hits.filter{it.entry.id in claim.recordIds}.flatMap{it.entry.references}.distinct()
+                for(ref in refs.take(8)){
+                    Text(ref.source.title+" — "+ref.locator,fontSize=11.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelRankingAnswer(result:AndroidKnowledgeModel.RankingResult,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    when(result.outcome){
+        AndroidKnowledgeModel.Outcome.GENERATED->{
+            Text(tr("Classement Gemini Nano — non vérifié","Gemini Nano ranking — unverified"),fontWeight=FontWeight.Bold,fontSize=12.sp)
+            Text(tr("Les pistes et contrôles d’origine restent disponibles. Les suggestions ne prouvent pas le diagnostic.","Original leads and checks remain available. Suggestions do not establish a diagnosis."),fontSize=11.sp)
+            result.selection?.let{
+                Text(tr("Contrôles suggérés par le modèle :","Model-suggested checks:"),fontSize=11.sp)
+                KnowledgeChatChecks(it.suggestedChecks,french)
+            }
+        }
+        AndroidKnowledgeModel.Outcome.NO_EVIDENCE->Text(tr("Aucune piste admissible au classement IA.","No lead eligible for AI ranking."),fontSize=11.sp)
+        else->Text(tr("Classement IA indisponible ; résultat documentaire conservé.","AI ranking unavailable; documentary result retained."),fontSize=11.sp)
+    }
+}
+
+@Composable
+internal fun AssetInsightsSummary(insight:KnowledgeAssetInsights.Report,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    Text(tr("Partie commune : ","Common length: ")+insight.commonBytes+" B · "+
+        tr("écarts : ","differences: ")+String.format(if(french)java.util.Locale.FRANCE else java.util.Locale.ROOT,"%.2f",insight.differencePercent)+" %",fontSize=12.sp)
+    if(insight.appendedBytes>0||insight.missingBytes>0)Text(tr("Octets supplémentaires / manquants : ","Appended / missing bytes: ")+
+        insight.appendedBytes+" / "+insight.missingBytes,fontSize=12.sp)
+    insight.coverage?.let{coverage->
+        Text(tr("Couverture des zones de référence : ","Reference region coverage: ")+coverage.classifiedBytes+"/"+coverage.totalBytes+" B",fontSize=12.sp)
+        Text(tr("Écarts classifiés : ","Classified differences: ")+coverage.classifiedChangedBytes+"/"+insight.changedBytes,fontSize=12.sp)
+        if(coverage.unclassifiedChangedBytes>0)Text(tr("Une partie des écarts reste sans interprétation documentaire.","Some differences lack documentary interpretation."),fontSize=11.sp)
+        if(insight.affectedRegions.isNotEmpty())Text(tr("Zones de référence touchées : ","Affected reference regions: ")+insight.affectedRegions.joinToString(),fontSize=12.sp)
+    }
+    if(insight.tableStatus==KnowledgeTableComparison.Status.REVIEWED_PAIR){
+        val t=insight.tables
+        Text(tr("Tables alignées modifiées / inchangées : ","Aligned changed / unchanged tables: ")+t.alignedChanged+" / "+t.alignedUnchanged,fontSize=12.sp)
+        Text(tr("Axes non alignés / données invalides : ","Unaligned axes / invalid data: ")+t.axesUnaligned+" / "+t.invalidNumeric,fontSize=12.sp)
+    }
+    Text(tr("Le pourcentage d’écarts binaires ne mesure ni la compatibilité ni un changement de comportement.","Binary difference percentage measures neither compatibility nor behavioral change."),fontSize=11.sp)
+}

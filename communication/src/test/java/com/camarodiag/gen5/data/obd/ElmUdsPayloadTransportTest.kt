@@ -23,11 +23,26 @@ class ElmUdsPayloadTransportTest {
             commands += command
             if (command == "03221234")
                 "7E9 04 62 12 34 FF\r7E8 10 0A 62 12 34 01 02 03\r7E8 21 04 05 06 07"
-            else "OK"
+            else if (command == "ATDPN") "8" else "OK"
         }
         assertArrayEquals(byteArrayOf(0x62,0x12,0x34,1,2,3,4,5,6,7),
             transport.exchange(byteArrayOf(0x22,0x12,0x34), 3000))
         assertTrue(commands.containsAll(listOf("ATSP8", "ATSH 7E0", "ATCRA 7E8", "ATFCSH 7E0", "ATCFC1")))
+    }
+
+    @Test fun wrongOrUnconfirmedNetworkPreventsAnyAddressedRead() = runBlocking {
+        for (reply in listOf("8", "?", "OK", "6\r8", "NO DATA")) {
+            val commands = mutableListOf<String>()
+            val transport = ElmUdsPayloadTransport(0x241, 0x641, 33) { command, _ ->
+                commands += command
+                if (command == "ATDPN") reply else "OK"
+            }
+            assertTrue(runCatching {
+                transport.exchange(byteArrayOf(0x22, 0xF1.toByte(), 0x90.toByte()), 3000)
+            }.isFailure)
+            assertTrue(commands.contains("ATDPN"))
+            assertFalse(commands.any { !it.startsWith("AT") })
+        }
     }
 
     @Test fun supportsSplitAndCompact29BitHeaders() {
@@ -36,6 +51,33 @@ class ElmUdsPayloadTransportTest {
             assertArrayEquals(expected, ElmUdsPayloadTransport.decode(
                 "$header 04 62 12 34 55", 0x18DAF110, true))
         }
+    }
+
+    @Test fun compactElmFramesRetainAddressAndIsoTpSequence() {
+        val expected = byteArrayOf(0x62,0x12,0x34,1,2,3,4,5,6,7)
+        for ((header, responder, extended) in listOf(
+            Triple("7E8", 0x7E8, false),
+            Triple("18DAF110", 0x18DAF110, true)
+        )) {
+            for (separator in listOf("", " ")) {
+                val frames = "$header${separator}100A621234010203\r$header${separator}2104050607"
+                assertArrayEquals(expected, ElmUdsPayloadTransport.decode(frames, responder, extended))
+            }
+            for (bad in listOf(
+                "${header}100A621234010203\r${header}2204050607",
+                "${header}0462123",
+                "${header}04621234GG",
+                "${header}0462123455\r${header}0462123455",
+                "${header}100A621234010203"
+            )) {
+                assertTrue(bad, runCatching {
+                    ElmUdsPayloadTransport.decode(bad, responder, extended)
+                }.isFailure)
+            }
+        }
+        assertTrue(runCatching {
+            ElmUdsPayloadTransport.decode("7E90462123455", 0x7E8, false)
+        }.isFailure)
     }
 
     @Test fun rejectsMissingWrongSequenceDuplicateOrWrongResponder() {
@@ -51,6 +93,20 @@ class ElmUdsPayloadTransportTest {
         }.isFailure)
     }
 
+    @Test fun terminalPromptDoesNotPermitFurtherFramesOrErrors() {
+        val valid = "7E8 04 62 12 34 55"
+        val expected = byteArrayOf(0x62, 0x12, 0x34, 0x55)
+        assertArrayEquals(expected, ElmUdsPayloadTransport.decode("$valid\r>", 0x7E8, false))
+        for (suffix in listOf(
+            "\rRX ERROR", "\rDATA ERROR", "\rLV RESET", "\rFB ERROR",
+            "\rFC: ERROR", ">?", ">7E9 04 62 12 34 56"
+        )) {
+            assertTrue(suffix, runCatching {
+                ElmUdsPayloadTransport.decode(valid + suffix, 0x7E8, false)
+            }.isFailure)
+        }
+    }
+
     @Test fun observationPreservesCompleteWrongServiceAndPendingButNotInvalidFraming() = runBlocking {
         for ((wire, expected) in listOf(
             "7E8 02 52 01" to byteArrayOf(0x52,1),
@@ -58,7 +114,7 @@ class ElmUdsPayloadTransportTest {
         )) {
             var requests=0
             val transport=ElmUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
-                if(command=="03221234"){requests++;wire}else "OK"
+                if(command=="03221234"){requests++;wire}else if(command=="ATDPN")"6" else "OK"
             }
             val q=byteArrayOf(0x22,0x12,0x34)
             assertArrayEquals(expected,transport.observeRead(q,1000))
@@ -68,7 +124,7 @@ class ElmUdsPayloadTransportTest {
             assertEquals(2,requests)
         }
         val invalid=ElmUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
-            if(command=="03221234")"7E8 04 62 12" else "OK"
+            if(command=="03221234")"7E8 04 62 12" else if(command=="ATDPN")"6" else "OK"
         }
         val failure=runCatching { invalid.observeRead(byteArrayOf(0x22,0x12,0x34),1000) }.exceptionOrNull()
         assertTrue(failure is com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException)

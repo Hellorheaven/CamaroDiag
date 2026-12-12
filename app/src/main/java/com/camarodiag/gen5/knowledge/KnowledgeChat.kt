@@ -1,0 +1,87 @@
+package com.camarodiag.gen5.knowledge
+
+import java.text.Normalizer
+import java.util.Locale
+
+/** Local free-text routing, distinct from physically observed diagnostics.
+ * No model, network, ECU command, publication or persisted transcript here. */
+internal object KnowledgeChat {
+    enum class Intent { DIAGNOSE, SOURCES, CHECKS, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, HELP, EXECUTION_UNAVAILABLE }
+    data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="")
+    data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
+        val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
+        val sources:List<KnowledgeReference> = emptyList(),val checks:List<KnowledgeDialogue.Check> = emptyList(),
+        val requiresIdentity:Boolean=false,val noPriorContext:Boolean=false,
+        val identityLeads:List<KnowledgeIdentityLookup.Lead> = emptyList(),
+        val communityQuestionLeads:List<KnowledgeCommunityRecord> = emptyList(),
+        val fileEvidence:KnowledgeAssetChatEvidence?=null)
+    private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
+    private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
+    private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
+    private val identity=Regex("\\b(firmware|micrologiciel|osid|calid|cvn|identification ecu|ecu identity|identite ecu)\\b")
+    private val identityIntent=Regex("\\b(identification|identite|identity|osid|calid|cvn|connu|known|reconnu)\\b")
+    private val stop="bonjour salut hello hi merci thanks pourquoi comment quoi quel quelle quels quelles est ce que je mon ma mes le la les des de du un une et ou sur pour avec dans au aux what why how is are the a an my of to in on for with please peux tu peut vous me expliquer explain tell moi probleme problem".split(" ").toSet()
+    private fun normalize(s:String)=Normalizer.normalize(s,Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+")," ").trim()
+    fun parse(input:String):Question {
+        require(input.isNotBlank()&&input.length<=512&&!privateText.containsMatchIn(input))
+        val q=normalize(input)
+        val mentioned=codes.findAll(input).map { it.value.uppercase(Locale.ROOT) }.toSet()
+        require(mentioned.size<=32)
+        if(operation.containsMatchIn(q))return Question(Intent.EXECUTION_UNAVAILABLE)
+        if(q in setOf("expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known"))return Question(Intent.FILE_ANALYSIS)
+        if(mentioned.isNotEmpty())return Question(Intent.DIAGNOSE,mentioned,codes.replace(input," ").trim().take(256))
+        if(q in setOf("source","sources","reference","references","quelle source","quelles sources","what sources","show sources","d ou viennent ces informations"))return Question(Intent.SOURCES)
+        if(q in setOf("quoi verifier","que verifier","quels controles","what should i check","what next","next steps","et ensuite","que faire ensuite"))return Question(Intent.CHECKS)
+        if(identity.containsMatchIn(q)&&identityIntent.containsMatchIn(q))return Question(Intent.IDENTITY)
+        if(Regex("\\b(cartographies?|calibrations?|maps?)\\b").containsMatchIn(q))return Question(Intent.CALIBRATION)
+        if(Regex("\\b(firmwares?|micrologiciels?)\\b").containsMatchIn(q))return Question(Intent.FIRMWARE)
+        val terms=q.split(" ").filter{it.length>=3&&it !in stop}.joinToString(" ").take(256)
+        return Question(if(terms.isBlank())Intent.HELP else Intent.DIAGNOSE,terms=terms)
+    }
+    fun answer(corpus:KnowledgeCorpus,context:KnowledgeContext,input:Question,previous:Result?,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null):Result {
+        return when(input.intent) {
+            Intent.HELP,Intent.EXECUTION_UNAVAILABLE->Result(input.intent)
+            Intent.SOURCES,Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
+                checks=previous?.checks.orEmpty(),noPriorContext=previous==null)
+            Intent.FILE_ANALYSIS->Result(input.intent,fileEvidence=fileEvidence,
+                sources=fileEvidence?.sourceIds.orEmpty().mapNotNull{corpus.sourceIndex[it]}.take(64),
+                checks=if(fileEvidence==null)listOf(KnowledgeDialogue.Check.INSUFFICIENT)else listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
+            Intent.IDENTITY->{
+                if(identity==null)Result(input.intent,requiresIdentity=true)
+                else {
+                    val leads=KnowledgeIdentityLookup.find(corpus,context,identity)
+                    Result(input.intent,identityLeads=leads,sources=leads.flatMap { it.reference.sourceIds }
+                        .distinct().mapNotNull{corpus.sourceIndex[it]}.take(64),
+                        checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
+                }
+            }
+            Intent.FIRMWARE,Intent.CALIBRATION->{
+                require(context.make.isNotBlank()&&context.model.isNotBlank()&&context.year!=null)
+                val kind=if(input.intent==Intent.FIRMWARE)"firmware" else "calibration"
+                val assets=corpus.assets.browse(context.make,context.model,context.year,context.other["fuel"].orEmpty(),kind,30,context.engine)
+                Result(input.intent,assets=assets,sources=assets.flatMap { it.reference.sourceIds }
+                    .distinct().mapNotNull { corpus.sourceIndex[it] }.take(64),
+                    checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
+            }
+            Intent.DIAGNOSE->{
+                val hits=if(input.queryCodes.isNotEmpty())KnowledgeIndex.diagnose(corpus,input.queryCodes,context,input.terms)
+                    else KnowledgeIndex.search(corpus,input.terms,context,includeUnknown=true,includeAnalogy=true)
+                // Never promote prose to an observed code or a matched combination.
+                val leads=hits.map { it.copy(applicability=if(it.applicability==KnowledgeApplicability.MATCH)
+                    KnowledgeApplicability.UNKNOWN else it.applicability,matchedDtcs=emptySet(),conditionMet=false) }
+                val community=KnowledgeCommunity.leads(corpus,context,input.queryCodes)
+                val sources=(leads.flatMap { it.entry.references }+community.flatMap{r->r.references.map{source->
+                    corpus.sourceIndex[source.id]?:KnowledgeReference(source,"—") }}).distinct().take(64)
+                Result(input.intent,leads,input.queryCodes,
+                    sources=sources,communityQuestionLeads=community,
+                    checks=if(leads.isEmpty()&&community.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
+                    else buildList {
+                        add(KnowledgeDialogue.Check.SCOPE)
+                        if(input.queryCodes.isNotEmpty()){add(KnowledgeDialogue.Check.COMBINATION);add(KnowledgeDialogue.Check.FREEZE_FRAME)}
+                        add(KnowledgeDialogue.Check.LIVE_DATA);add(KnowledgeDialogue.Check.SOURCES)
+                    })
+            }
+        }
+    }
+}

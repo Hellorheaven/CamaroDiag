@@ -85,7 +85,7 @@ class CamaroUdsProtocolTest {
 
     @Test
     fun lfxFuelSurveyRequiresRealSingleBytePidRepliesFromPrimaryEcu() {
-        for ((pid, raw) in listOf("52" to 0x00, "06" to 0x80, "07" to 0x40,
+        for ((pid, raw) in listOf("51" to 0x03, "52" to 0x00, "06" to 0x80, "07" to 0x40,
             "08" to 0x00, "09" to 0xFF)) {
             val headerless = "41$pid%02X".format(raw)
             assertArrayEquals(intArrayOf(raw),
@@ -122,6 +122,22 @@ class CamaroUdsProtocolTest {
                 CamaroUdsProtocol.parseLfxFuelPidBytes("7E9 03 41 $hex 40\n$one", pid))
         }
         assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes("410D20", 0x0D))
+    }
+
+    @Test
+    fun lfxFuelSurveyRejectsMixedProvenanceEvenWhenValuesAgree() {
+        for (pid in listOf(0x51, 0x52, 0x06, 0x07, 0x08, 0x09)) {
+            val hex = "%02X".format(pid)
+            val primary11 = "7E8 03 41 $hex 80"
+            val primary29 = "18DAF110 03 41 $hex 80"
+            val anonymous = "41${hex}80"
+            assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes("$primary11\n$primary29", pid))
+            assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes("$primary11\n$anonymous", pid))
+            assertArrayEquals(intArrayOf(128),
+                CamaroUdsProtocol.parseLfxFuelPidBytes("$primary29\n$primary29", pid))
+            assertArrayEquals(intArrayOf(128),
+                CamaroUdsProtocol.parseLfxFuelPidBytes(anonymous, pid))
+        }
     }
 
     @Test

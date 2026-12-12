@@ -1,0 +1,122 @@
+package com.camarodiag.gen5.knowledge
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.concurrent.CancellationException
+
+class KnowledgeAssetAnalysisTest {
+    private val bytes=ByteArray(16){it.toByte()}
+    private val source=KnowledgeSource("fixture.source","Fixture","Synthetic source","https://example.invalid/ref")
+    private val context=KnowledgeContext("Fixture","Model",2013,"Engine")
+    private val bindingId="asset-ref."+"a".repeat(64)
+    private fun catalog():KnowledgeAssetCatalog {
+        val hash=KnowledgeAssetCrypto.hash(bytes)
+        val obj=AssetObject("object."+hash,hash,bytes.size,1,2,"object-"+"b".repeat(64)+".enc","c".repeat(64),bytes.size+29,"d".repeat(32))
+        val variant=AssetVariant("Fixture","Model",2012,2013,listOf("gasoline"),"Engine",scopeRestricted=false)
+        val ref=AssetReference("fixture.reference","calibration","bin","Fixture","ECU-A","ECM",null,null,null,emptyList(),
+            listOf(variant),listOf(source.id),"open_licensed")
+        return KnowledgeAssetCatalog(listOf(ref),listOf(obj),listOf(AssetBinding(bindingId,obj.id,"calibration","bin","open_licensed",listOf(ref.id))))
+    }
+    private fun layoutRoot():JSONObject{
+        val body=JSONObject().put("schema","camarodiag-reference-layout-v1").put("bindingId",bindingId)
+            .put("referenceSize",bytes.size).put("executionAuthorized",false)
+            .put("sourceIds",JSONArray().put(source.id))
+            .put("regions",JSONArray()
+                .put(JSONObject().put("kind","program").put("offset",0).put("length",4))
+                .put(JSONObject().put("kind","calibration").put("offset",4).put("length",4))
+                .put(JSONObject().put("kind","metadata").put("offset",12).put("length",2)))
+        body.put("id","layout."+KnowledgeAssetCrypto.hash(KnowledgeAssetParser.canonical(body).toByteArray(Charsets.UTF_8)))
+        return JSONObject().put("ecu_comparison_layouts",JSONArray().put(body))
+    }
+    @Test fun exactLocalDigestIsNotPhysicalOriginOrCompatibility(){
+        val c=catalog()
+        val r=KnowledgeAssetAnalysis.identify(c,bytes,context,"gasoline")
+        assertTrue(r.digestMatched)
+        assertEquals(1,r.exactScopeSameSizeObjects)
+        assertEquals(KnowledgeAssetAnalysis.Scope.MATCH,r.matches.single().scope)
+        assertFalse(r.physicalOriginVerified)
+        assertFalse(r.compatibilityConfirmed)
+        assertEquals(KnowledgeAssetAnalysis.Scope.OTHER,KnowledgeAssetAnalysis.identify(c,bytes,context.copy(year=2014),"gasoline").matches.single().scope)
+        assertEquals(KnowledgeAssetAnalysis.Scope.UNKNOWN,KnowledgeAssetAnalysis.identify(c,bytes,context,"").matches.single().scope)
+        val restricted=c.copy(references=c.references.map{it.copy(variants=it.variants.map{v->v.copy(scopeRestricted=true)})})
+        assertEquals(KnowledgeAssetAnalysis.Scope.UNKNOWN,KnowledgeAssetAnalysis.identify(restricted,bytes,context,"gasoline").matches.single().scope)
+        val different=bytes.copyOf().also{it[5]=0}
+        val unknown=KnowledgeAssetAnalysis.identify(c,different,context,"gasoline")
+        assertFalse(unknown.digestMatched)
+        assertEquals(1,unknown.exactScopeSameSizeObjects)
+        assertFalse(unknown.toString().contains(KnowledgeAssetCrypto.hash(different)))
+        assertEquals(0,r.comparisonCandidateCount)
+        assertEquals(1,unknown.comparisonCandidateCount)
+        assertEquals(bindingId,unknown.comparisonCandidates.single().bindingId)
+        assertTrue(unknown.comparisonCandidates.single().sameSize)
+        assertFalse(unknown.comparisonCandidates.single().compatibilityConfirmed)
+        assertEquals(0,KnowledgeAssetAnalysis.identify(c,different,context.copy(year=2014),"gasoline").comparisonCandidateCount)
+        assertEquals(0,KnowledgeAssetAnalysis.identify(c,different,context,"").comparisonCandidateCount)
+        assertFalse(KnowledgeAssetAnalysis.identify(c,different.copyOf(15),context,"gasoline").comparisonCandidates.single().sameSize)
+        val detached=KnowledgeAssetChatEvidence.identification(unknown)
+        assertEquals(1,detached.comparisonCandidateCount)
+        assertEquals(1,detached.sameSizeComparisonCandidates)
+        assertFalse(detached.toString().contains(bindingId))
+        val duplicate=c.copy(bindings=c.bindings+c.bindings.single().copy(id="asset-ref."+"e".repeat(64)))
+        assertEquals(1,KnowledgeAssetAnalysis.identify(duplicate,different,context,"gasoline").comparisonCandidateCount)
+    }
+
+    @Test fun reviewedReferenceRegionsDoNotInterpretCandidateLayout(){
+        val layout=KnowledgeAssetAnalysis.parseLayouts(layoutRoot(),catalog()).single()
+        val changed=bytes.copyOf().also{for(i in listOf(0,5,9,13))it[i]=(it[i].toInt() xor 1).toByte()}
+        val report=KnowledgeAssetAnalysis.compare(bytes,changed,layout)
+        assertEquals(KnowledgeAssetAnalysis.RegionStatus.REFERENCE_REGIONS_ONLY,report.status)
+        assertEquals(3,report.regions.sumOf{it.changedBytes})
+        assertEquals(1,report.unclassifiedChangedBytes)
+        assertEquals(6,report.unclassifiedComparedBytes)
+        assertFalse(report.candidateLayoutVerified)
+        assertFalse(report.executionAuthorized)
+        assertEquals(KnowledgeAssetAnalysis.RegionStatus.DIFFERENT_LENGTH,KnowledgeAssetAnalysis.compare(bytes,changed.copyOf(15),layout).status)
+        assertEquals(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT,KnowledgeAssetAnalysis.compare(bytes,changed,null).status)
+        assertEquals(0,KnowledgeAssetAnalysis.compare(bytes,bytes,layout).regions.sumOf{it.changedBytes})
+    }
+
+    @Test fun tamperedOverlappingOrDetachedLayoutsReject(){
+        for(root in listOf(
+            layoutRoot().also{it.getJSONArray("ecu_comparison_layouts").getJSONObject(0).put("id","layout."+"0".repeat(64))},
+            layoutRoot().also{it.getJSONArray("ecu_comparison_layouts").getJSONObject(0).getJSONArray("regions").getJSONObject(1).put("offset",1)},
+            layoutRoot().also{it.getJSONArray("ecu_comparison_layouts").getJSONObject(0).put("sourceIds",JSONArray().put("unknown"))},
+            layoutRoot().also{it.getJSONArray("ecu_comparison_layouts").getJSONObject(0).put("bindingId","asset-ref."+"0".repeat(64))},
+            layoutRoot().also{it.getJSONArray("ecu_comparison_layouts").put(it.getJSONArray("ecu_comparison_layouts").getJSONObject(0))}
+        )) assertThrows(Exception::class.java){KnowledgeAssetAnalysis.parseLayouts(root,catalog())}
+    }
+
+    @Test fun explicitChatAttachmentKeepsOnlyAggregateEvidenceAndReferences(){
+        val c=catalog()
+        val corpus=KnowledgeCorpus(1,emptyList(),assets=c,sourceIndex=mapOf(source.id to KnowledgeReference(source,"Fixture")))
+        val report=KnowledgeAssetAnalysis.identify(c,bytes,context,"gasoline")
+        val detached=KnowledgeAssetChatEvidence.identification(report)
+        assertEquals(1,detached.matchingScope)
+        assertFalse(detached.toString().contains(KnowledgeAssetCrypto.hash(bytes)))
+        val question=KnowledgeChat.parse("Expliquer l’analyse du fichier")
+        assertNull(KnowledgeChat.answer(corpus,context,question,null).fileEvidence)
+        val answer=KnowledgeChat.answer(corpus,context,question,null,fileEvidence=detached)
+        assertEquals(detached,answer.fileEvidence)
+        assertEquals(source,answer.sources.single().source)
+        assertTrue(answer.hits.isEmpty())
+        assertTrue(answer.queryCodes.isEmpty())
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Flasher ce fichier").intent)
+    }
+    @Test fun cancellationProducesNoIdentificationOrRegionResult(){
+        var calls=0
+        assertThrows(CancellationException::class.java){
+            KnowledgeAssetAnalysis.identify(catalog(),ByteArray(32768),context,"gasoline"){
+                if(++calls==3)throw CancellationException("Test cancelled")
+            }
+        }
+        val layout=KnowledgeAssetAnalysis.Layout("synthetic",bindingId,32768,listOf(KnowledgeAssetAnalysis.Region("program",0,32768)),listOf(source.id))
+        calls=0
+        assertThrows(CancellationException::class.java){
+            KnowledgeAssetAnalysis.compare(ByteArray(32768),ByteArray(32768){1},layout){
+                if(++calls==3)throw CancellationException("Test cancelled")
+            }
+        }
+    }
+}

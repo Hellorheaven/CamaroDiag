@@ -1,0 +1,112 @@
+package com.camarodiag.gen5.knowledge
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class AndroidKnowledgeModelTest {
+    private val source=KnowledgeReference(KnowledgeSource("fixture","Fixture","Fixture","https://example.invalid"),"Fixture")
+    private val hit=KnowledgeHit(KnowledgeEntry("fixture.record","dtc:P0300",emptyMap(),emptyList(),
+        KnowledgeText("Hypothèse documentaire","Documentary hypothesis"),KnowledgeText("Fixture","Fixture"),listOf(source)),
+        KnowledgeApplicability.UNKNOWN,1,conditionMet=false)
+    private val evidence=KnowledgeChat.Result(KnowledgeChat.Intent.DIAGNOSE,listOf(hit))
+    private class Fake:AndroidKnowledgeModel.Backend{
+        var generated=0;var downloaded=0;var checked=0
+        var output:String?="""{"claims":[{"text":"A documentary hypothesis.","references":["E1"]}]}"""
+        var availability=AndroidKnowledgeModel.Availability.AVAILABLE
+        var operation:suspend ()->Unit={}
+        var lastPrompt=""
+        override suspend fun status(guard:suspend ()->Unit):AndroidKnowledgeModel.Availability{
+            guard();checked++;return availability
+        }
+        override suspend fun download(guard:suspend ()->Unit,onProgress:(Long?)->Unit):AndroidKnowledgeModel.Availability{
+            guard();downloaded++;onProgress(1024);guard();return availability
+        }
+        override suspend fun generate(prompt:String,guard:suspend ()->Unit):String?{
+            guard();generated++;lastPrompt=prompt;operation();guard();return output
+        }
+    }
+    @Test fun contextBudgetReservesOutputAndRejectsInvalidCounts(){
+        assertTrue(AndroidKnowledgeModel.fitsContext(3488,4000))
+        assertFalse(AndroidKnowledgeModel.fitsContext(3489,4000))
+        assertFalse(AndroidKnowledgeModel.fitsContext(0,4000))
+        assertFalse(AndroidKnowledgeModel.fitsContext(-1,4000))
+        assertFalse(AndroidKnowledgeModel.fitsContext(1,512))
+        assertFalse(AndroidKnowledgeModel.fitsContext(Int.MAX_VALUE,4000))
+        assertFalse(AndroidKnowledgeModel.fitsContext(1,Int.MIN_VALUE))
+    }
+    @Test fun explicitStatusAndDownloadNeverGenerateAndNoEvidenceNeverCallsModel()=runBlocking{
+        val fake=Fake();val runner=AndroidKnowledgeModel.Runner(fake)
+        assertEquals(AndroidKnowledgeModel.Availability.AVAILABLE,runner.status{})
+        assertEquals(1,fake.checked);assertEquals(0,fake.downloaded)
+        val progress=mutableListOf<Long?>()
+        runner.download({}){progress.add(it)}
+        assertEquals(listOf(1024L),progress)
+        assertEquals(1,fake.downloaded);assertEquals(0,fake.generated)
+        val empty=runner.draft(evidence.copy(hits=emptyList()),false){}
+        assertEquals(AndroidKnowledgeModel.Outcome.NO_EVIDENCE,empty.outcome)
+        assertEquals(0,fake.generated)
+    }
+    @Test fun validDraftAndInvalidModelFailuresPreserveDocumentaryResult()=runBlocking{
+        val fake=Fake();val runner=AndroidKnowledgeModel.Runner(fake)
+        val generated=runner.draft(evidence,false){}
+        assertEquals(AndroidKnowledgeModel.Outcome.GENERATED,generated.outcome)
+        assertEquals(listOf("fixture.record"),generated.draft!!.claims.single().recordIds)
+        assertFalse(fake.lastPrompt.contains("fixture.record"))
+        fake.output="""{"claims":[{"text":"Invented","references":["E9"]}]}"""
+        assertEquals(AndroidKnowledgeModel.Outcome.FAILED,runner.draft(evidence,false){}.outcome)
+        fake.output=null
+        assertEquals(AndroidKnowledgeModel.Outcome.UNAVAILABLE,runner.draft(evidence,false){}.outcome)
+        fake.operation={error("Backend failure")}
+        assertEquals(AndroidKnowledgeModel.Outcome.FAILED,runner.draft(evidence,false){}.outcome)
+        assertEquals(listOf(hit),evidence.hits)
+    }
+    @Test fun rankingUsesClosedOutputAndPreservesFallback()=runBlocking{
+        val fake=Fake()
+        val runner=AndroidKnowledgeModel.Runner(fake)
+        val a=evidence.copy(checks=listOf(KnowledgeDialogue.Check.SOURCES))
+        fake.output="""{"selected":["E1"],"checks":["consult_documented_sources"]}"""
+        val r=runner.rank(a){}
+        assertEquals(AndroidKnowledgeModel.Outcome.GENERATED,r.outcome)
+        assertEquals(listOf(0),r.selection!!.orderedIndices)
+        assertEquals(a.hits,KnowledgeModelRanking.apply(a,r.selection!!).hits)
+        assertFalse(fake.lastPrompt.contains("fixture.record"))
+        assertFalse(fake.lastPrompt.contains("Documentary hypothesis"))
+        fake.output="""{"selected":["E9"],"checks":["consult_documented_sources"]}"""
+        assertEquals(AndroidKnowledgeModel.Outcome.FAILED,runner.rank(a){}.outcome)
+        fake.output=null
+        assertEquals(AndroidKnowledgeModel.Outcome.UNAVAILABLE,runner.rank(a){}.outcome)
+        val n=fake.generated
+        assertEquals(AndroidKnowledgeModel.Outcome.NO_EVIDENCE,runner.rank(a.copy(hits=emptyList())){}.outcome)
+        assertEquals(n,fake.generated)
+    }
+    @Test fun rankingCancellationAndTimeoutNeverReturnSelection()=runBlocking{
+        val fake=Fake()
+        val a=evidence.copy(checks=listOf(KnowledgeDialogue.Check.SOURCES))
+        fake.output="""{"selected":["E1"],"checks":["consult_documented_sources"]}"""
+        fake.operation={delay(500)}
+        assertEquals(AndroidKnowledgeModel.Outcome.FAILED,AndroidKnowledgeModel.Runner(fake,20).rank(a){}.outcome)
+        var current=true
+        fake.operation={current=false}
+        try{
+            AndroidKnowledgeModel.Runner(fake).rank(a){if(!current)throw CancellationException("Context changed")}
+            fail("Expected cancellation")
+        }catch(_:CancellationException){}
+    }
+    @Test fun timeoutAndChangedContextNeverReturnDraft()=runBlocking{
+        val fake=Fake();val runner=AndroidKnowledgeModel.Runner(fake,generationTimeoutMs=20)
+        fake.operation={delay(500)}
+        assertEquals(AndroidKnowledgeModel.Outcome.FAILED,runner.draft(evidence,false){}.outcome)
+        val normal=AndroidKnowledgeModel.Runner(fake)
+        var current=true
+        fake.operation={current=false}
+        try{
+            normal.draft(evidence,false){if(!current)throw CancellationException("Account changed")}
+            fail("Expected cancellation")
+        }catch(_:CancellationException){}
+        current=true;fake.operation={}
+        assertEquals(AndroidKnowledgeModel.Outcome.GENERATED,normal.draft(evidence,false){}.outcome)
+    }
+}

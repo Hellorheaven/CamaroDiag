@@ -16,9 +16,50 @@ class ActionMenuGuideTest {
         assertEquals(tabs.size, tabs.toSet().size)
         assertEquals(
             listOf(DiagTab.OBD_SCAN, DiagTab.MODULES, DiagTab.MILEAGE,
-                DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL,
+                DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.FLEXFUEL, DiagTab.CONTROL,
                 DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.OBD_SIMULATOR,
                 DiagTab.GUIDE, DiagTab.UPDATES, DiagTab.LICENSE, DiagTab.ABOUT), tabs)
+    }
+
+    @Test fun flexFuelHasDedicatedPremiumScreenWithExplicitUnqualifiedStatus() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val premium = ui.substringAfter("val premiumTabs = remember").substringBefore("val lang by")
+        assertTrue(premium.contains("DiagTab.FLEXFUEL"))
+        val screen = ui.substringAfter("DiagTab.FLEXFUEL -> key(").substringBefore("DiagTab.CALIBRATION -> CalibrationWorkspaceScreen(")
+        assertTrue(screen.contains("R.string.flexfuel_status_indeterminate"))
+        assertTrue(screen.contains("R.string.flexfuel_vehicle_not_qualified"))
+        assertTrue(screen.contains("Lfx2012FlexFuelCard"))
+        assertTrue(screen.contains("viewModel.readLfx2012FuelSnapshot()"))
+        assertTrue(screen.contains("busy = fuelBusy"))
+        for (locale in listOf("values", "values-fr")) {
+            val strings = File("src/main/res/$locale/strings.xml").readText()
+            for (name in listOf("tab_flexfuel", "flexfuel_status_indeterminate",
+                "flexfuel_status_unqualified", "flexfuel_vehicle_not_qualified")) {
+                assertTrue(strings.contains("name=\"$name\""))
+            }
+        }
+    }
+
+    @Test fun physicalFuelSurveyAndIdentificationKeepSessionReservedUntilCleanup() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val card = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+            .substringAfter("internal fun Lfx2012FlexFuelCard(")
+        assertEquals(2, Regex("onStopLfx2012FuelSnapshot = viewModel::stopLfx2012FuelSnapshot").findAll(ui).count())
+        assertTrue(card.contains("OutlinedButton(onClick = onStopLfx2012FuelSnapshot"))
+        assertTrue(card.contains("fuelSnapshot.verifiedVin == vehicle.vin.trim()"))
+        assertTrue(card.contains("fuelSnapshot.verifiedResponder != null"))
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val fuel = model.substringAfter("fun readLfx2012FuelSnapshot()").substringBefore("fun exportLfx2012FuelHistory(")
+        assertTrue(fuel.contains("obdManager.readPhysicalFuelSurvey(expectedVin, ::guard)"))
+        assertTrue(fuel.contains("Lfx2012FuelReadOnly.inspectVerified(survey, expectedVin"))
+        assertTrue(fuel.contains("fuelSnapshotJob?.cancel()"))
+        assertFalse(fuel.contains("fuelSnapshotJob = null"))
+        val gate = model.substringAfter("private fun diagnosticCampaignPending()").substringBefore("private fun functionalCampaignBlocked()")
+        assertTrue(gate.contains("fuelSnapshotJob?.isCompleted == false"))
+        assertTrue(gate.contains("calibrationIdentityJob?.isCompleted == false"))
+        val identity = model.substringAfter("fun readCalibrationIdentification()").substringBefore("/** Imports and analyzes")
+        assertTrue(identity.contains("calibrationIdentityJob = viewModelScope.launch"))
+        assertTrue(identity.contains("if (!current()) throw CancellationException"))
     }
 
     @Test fun nonOwnerAndDisabledRolloutKeepValidInformationSection() {

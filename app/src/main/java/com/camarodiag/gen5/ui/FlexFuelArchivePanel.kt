@@ -1,0 +1,280 @@
+package com.camarodiag.gen5.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.camarodiag.gen5.R
+import com.camarodiag.gen5.data.obd.EcuBackupBinaryCorrelation
+import com.camarodiag.gen5.data.obd.EcuBackupCoverage
+import com.camarodiag.gen5.ui.theme.*
+
+@Composable
+private fun archiveRoleLabel(role: FlexFuelArchiveStore.Role): String = stringResource(when (role) {
+    FlexFuelArchiveStore.Role.REFERENCE -> R.string.flexfuel_archive_reference
+    FlexFuelArchiveStore.Role.GASOLINE -> R.string.flexfuel_archive_gasoline
+    FlexFuelArchiveStore.Role.E85 -> R.string.flexfuel_archive_e85
+    FlexFuelArchiveStore.Role.INTERMEDIATE -> R.string.flexfuel_archive_intermediate
+    FlexFuelArchiveStore.Role.OTHER -> R.string.flexfuel_archive_other
+})
+
+/** Local file selection is deliberately distinct from active ECU calibration. */
+@Composable
+internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchiveContext?,
+    withExportFolder: (() -> Unit) -> Unit) {
+    val observed by viewModel.flexFuelArchive.collectAsState()
+    val workspace by viewModel.calibrationWorkspace.collectAsState()
+    val state = observed.takeIf { it.context == token } ?: FlexFuelArchiveState()
+    var role by remember(token) { mutableStateOf(FlexFuelArchiveStore.Role.REFERENCE) }
+    var menu by remember(token) { mutableStateOf(false) }
+    var reference by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
+    var candidate by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
+    var pendingDelete by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
+    // Preserve the actual originating account/vehicle, never rebind a returned URI.
+    var pendingImport by remember { mutableStateOf<Pair<FlexFuelArchiveContext, FlexFuelArchiveStore.Role>?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val request = pendingImport
+        pendingImport = null
+        if (uri != null && request != null && request.first == token)
+            viewModel.importFlexFuelArchive(request.first, request.second, uri)
+    }
+    LaunchedEffect(token) {
+        token?.let(viewModel::refreshFlexFuelArchive)
+    }
+    LaunchedEffect(state.entries) {
+        if (reference !in state.entries) reference = null
+        if (candidate !in state.entries) candidate = null
+        if (pendingDelete !in state.entries) pendingDelete = null
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.flexfuel_archive_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.flexfuel_archive_notice), color = TextMuted, fontSize = 12.sp)
+            Text(stringResource(R.string.flexfuel_archive_phz_notice), color = TextMuted, fontSize = 12.sp)
+            if (token == null) {
+                Text(stringResource(R.string.flexfuel_archive_vin_required), color = CamaroAmber)
+                return@Column
+            }
+            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.canCancel && state.busy) OutlinedButton(onClick={viewModel.cancelFlexFuelArchiveComparison(token)},modifier=Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.functional_evap_cancel))
+            }
+            if (state.cancelled) Text(stringResource(R.string.flexfuel_archive_comparison_cancelled),color=TextMuted)
+            if (state.failed) Text(stringResource(R.string.flexfuel_archive_failed), color = WarnRed)
+            Text(stringResource(R.string.flexfuel_archive_count, state.entries.size, FlexFuelArchiveStore.MAX_ENTRIES))
+            Text(stringResource(R.string.flexfuel_archive_working_notice), color = TextMuted, fontSize = 12.sp)
+            val working = state.workingSelection
+            Text(stringResource(R.string.flexfuel_archive_working_current,
+                working?.let { archiveRoleLabel(it.role) + " · " + it.sha256.take(12) }
+                    ?: stringResource(R.string.obd_not_available)), color = CamaroAmber, fontSize = 12.sp)
+            if (working != null) OutlinedButton(onClick = { viewModel.selectFlexFuelArchive(token, null) },
+                enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.flexfuel_archive_working_clear))
+            }
+            state.exportedPath?.let {
+                Text(stringResource(R.string.flexfuel_archive_exported, it), color = OkGreen, fontSize = 12.sp)
+            }
+            Box {
+                OutlinedButton(onClick = { menu = true }, enabled = !state.busy && pendingImport == null,
+                    modifier = Modifier.fillMaxWidth()) { Text(archiveRoleLabel(role)) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    FlexFuelArchiveStore.Role.entries.forEach { option ->
+                        DropdownMenuItem(text = { Text(archiveRoleLabel(option)) },
+                            onClick = { role = option; menu = false })
+                    }
+                }
+            }
+            Button(onClick = {
+                pendingImport = token to role
+                picker.launch(arrayOf("*/*"))
+            }, enabled = !state.busy && pendingImport == null && state.entries.size < FlexFuelArchiveStore.MAX_ENTRIES,
+                modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.flexfuel_archive_import))
+            }
+            OutlinedButton(onClick = { viewModel.refreshFlexFuelArchive(token) }, enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_archive_refresh)) }
+            OutlinedButton(onClick={viewModel.auditFlexFuelArchive(token)},enabled=!state.busy && state.entries.isNotEmpty(),
+                modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_archive_integrity_check)) }
+            val audit=state.integrityAudit
+            if(audit!=null) {
+                Text(stringResource(R.string.flexfuel_archive_integrity_summary,audit.verifiedCount,audit.rows.size),
+                    color=if(audit.verifiedCount==audit.rows.size)OkGreen else CamaroAmber,fontSize=12.sp)
+                Text(stringResource(R.string.flexfuel_archive_integrity_notice),color=TextMuted,fontSize=11.sp)
+                audit.duplicateGroups.forEach { group ->
+                    Text(stringResource(R.string.flexfuel_archive_duplicate_roles,group.joinToString(" / ") { it.role.name }),
+                        color=CamaroAmber,fontSize=12.sp)
+                }
+            }
+            for (entry in state.entries) {
+                HorizontalDivider()
+                Text(archiveRoleLabel(entry.role), fontWeight = FontWeight.SemiBold)
+                Text("${entry.size} B", fontSize = 12.sp)
+                Text(stringResource(when (entry.origin) {
+                    FlexFuelArchiveStore.Origin.RAW_IMPORT -> R.string.flexfuel_archive_origin_raw
+                    FlexFuelArchiveStore.Origin.PHZ_MAIN_IMPORT -> R.string.flexfuel_archive_origin_phz
+                    FlexFuelArchiveStore.Origin.LEGACY_UNKNOWN -> R.string.flexfuel_archive_origin_unknown
+                }), fontSize = 11.sp, color = TextMuted)
+                Text("SHA-256: ${entry.sha256}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                val integrity=audit?.rows?.singleOrNull { it.entry==entry }?.status
+                if(integrity!=null) Text(stringResource(when(integrity) {
+                    FlexFuelArchiveStore.Integrity.VERIFIED_BYTES -> R.string.flexfuel_archive_integrity_verified
+                    FlexFuelArchiveStore.Integrity.INVALID_SIZE -> R.string.flexfuel_archive_integrity_size
+                    FlexFuelArchiveStore.Integrity.CHANGED_BYTES -> R.string.flexfuel_archive_integrity_changed
+                    FlexFuelArchiveStore.Integrity.UNREADABLE -> R.string.flexfuel_archive_integrity_unreadable
+                }),color=if(integrity==FlexFuelArchiveStore.Integrity.VERIFIED_BYTES)OkGreen else WarnRed,fontSize=12.sp)
+                val usable=entry.validSize && (integrity==null || integrity==FlexFuelArchiveStore.Integrity.VERIFIED_BYTES)
+                if (!entry.validSize) Text(stringResource(R.string.flexfuel_archive_failed), color = WarnRed)
+                FilterChip(selected = reference == entry, onClick = { reference = entry },
+                    enabled = !state.busy && usable, label = { Text(stringResource(R.string.flexfuel_archive_select_reference)) })
+                FilterChip(selected = candidate == entry, onClick = { candidate = entry },
+                    enabled = !state.busy && usable, label = { Text(stringResource(R.string.flexfuel_archive_select_candidate)) })
+                FilterChip(selected = state.workingSelection == entry,
+                    onClick = { viewModel.selectFlexFuelArchive(token, entry) },
+                    enabled = !state.busy && usable,
+                    label = { Text(stringResource(R.string.flexfuel_archive_working_select)) })
+                OutlinedButton(onClick = { withExportFolder { viewModel.exportFlexFuelArchive(token, entry) } },
+                    enabled = !state.busy && usable, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.flexfuel_archive_export_copy))
+                }
+                TextButton(onClick = { pendingDelete = entry }, enabled = !state.busy) {
+                    Text(stringResource(R.string.flexfuel_archive_delete), color = WarnRed)
+                }
+            }
+            val first = reference
+            val second = candidate
+            val rejected=audit?.rows.orEmpty().filter { it.status!=FlexFuelArchiveStore.Integrity.VERIFIED_BYTES }.map { it.entry }.toSet()
+            Button(onClick = {
+                if (first != null && second != null && first != second && first !in rejected && second !in rejected)
+                    viewModel.compareFlexFuelArchive(token, first, second)
+            }, enabled = !state.busy && first != null && second != null && first != second && first !in rejected && second !in rejected,
+                modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.flexfuel_archive_compare))
+            }
+            state.comparison?.takeIf { it.reference == first && it.candidate == second }?.let { comparison ->
+                val result = comparison.result
+                Text(stringResource(if (result.identical) R.string.cal_comparison_identical
+                    else R.string.flexfuel_archive_difference), color = CamaroAmber)
+                Text(stringResource(R.string.flexfuel_archive_counts, result.changedBytes,
+                    result.appendedBytes, result.missingBytes))
+                for (range in result.changedRanges.take(20)) {
+                    Text("0x${range.startOffset.toString(16)} – 0x${range.endOffsetInclusive.toString(16)}",
+                        fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                }
+                val more = result.omittedRangeCount + (result.changedRanges.size - 20).coerceAtLeast(0)
+                if (more > 0) Text(stringResource(R.string.cal_comparison_more_ranges, more))
+                Text(stringResource(R.string.flexfuel_archive_comparison_notice), color = TextMuted, fontSize = 12.sp)
+            }
+            HorizontalDivider()
+            FlexFuelRecoveryCorrelationPanel(viewModel, token, state, workspace, reference, withExportFolder)
+
+        }
+    }
+    pendingDelete?.let { entry ->
+        if (token != null) AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.flexfuel_archive_delete)) },
+            text = { Text(stringResource(R.string.flexfuel_archive_delete_confirm, entry.sha256.take(12))) },
+            confirmButton = { TextButton(onClick = {
+                pendingDelete = null
+                viewModel.deleteFlexFuelArchive(token, entry)
+            }, enabled = !state.busy) { Text(stringResource(R.string.flexfuel_archive_delete)) } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) {
+                Text(stringResource(R.string.functional_evap_cancel))
+            } }
+        )
+    }
+}
+
+
+@Composable
+private fun FlexFuelRecoveryCorrelationPanel(viewModel: MainViewModel, token: FlexFuelArchiveContext,
+    state: FlexFuelArchiveState, workspace: CalibrationWorkspaceState, reference: FlexFuelArchiveStore.Entry?,
+    withExportFolder: (() -> Unit) -> Unit) {
+    val identity = workspace.physicalRecoveryIdentity
+    val report = workspace.physicalRecoveryResult
+    val vin = token.vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+    val available = report?.verified == true && workspace.physicalRecoveryFolderUri != null &&
+        identity != null && identity.vin == vin && identity.family.uppercase(java.util.Locale.ROOT) in setOf("E39", "E39A")
+    Text(stringResource(R.string.flexfuel_recovery_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
+    Text(stringResource(R.string.flexfuel_recovery_notice), color = TextMuted, fontSize = 12.sp)
+    if (!available || report == null) {
+        Text(stringResource(R.string.flexfuel_recovery_required), color = TextMuted)
+        return
+    }
+    val regions = report.sectors.map { it.region }.distinct().sortedBy { it.ordinal }
+    var selected by remember(token, report.snapshotSha256) { mutableStateOf<EcuBackupCoverage.Region?>(null) }
+    var expanded by remember(token, report.snapshotSha256) { mutableStateOf(false) }
+    var base by remember(token, report.snapshotSha256, reference, selected) { mutableStateOf("") }
+    val address = base.trim().removePrefix("0x").removePrefix("0X")
+        .takeIf { it.matches(Regex("[0-9a-fA-F]{1,16}")) }?.toLongOrNull(16)
+    val activeRegion = selected
+    Text(stringResource(R.string.flexfuel_recovery_identity, identity?.family.orEmpty(),
+        identity?.controller.orEmpty(), identity?.firmware.orEmpty()), fontSize = 12.sp)
+    Box {
+        OutlinedButton(onClick = { expanded = true }, enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth()) {
+            Text(activeRegion?.name ?: stringResource(R.string.flexfuel_recovery_region))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            regions.forEach { region ->
+                DropdownMenuItem(text = { Text(region.name) }, onClick = { selected = region; expanded = false })
+            }
+        }
+    }
+    OutlinedTextField(value = base, onValueChange = { base = it.take(18) },
+        label = { Text(stringResource(R.string.flexfuel_recovery_base)) },
+        enabled = !state.busy, singleLine = true, modifier = Modifier.fillMaxWidth())
+    Button(onClick = {
+        if (reference != null && address != null && activeRegion != null)
+            viewModel.correlateFlexFuelArchive(token, reference, address, activeRegion)
+    }, enabled = !state.busy && !workspace.physicalRecoveryReading && reference?.validSize == true &&
+        address != null && activeRegion != null && activeRegion in regions, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.flexfuel_recovery_compare))
+    }
+    state.recovery?.takeIf {
+        it.entry == reference && it.result.region == activeRegion && it.result.baseAddress == address &&
+            it.result.snapshotSha256 == report.snapshotSha256
+    }?.let { outcome ->
+        val result = outcome.result
+        outcome.receiptPath?.let {
+            Text(stringResource(R.string.flexfuel_recovery_receipt_saved, it), color = OkGreen, fontSize = 12.sp)
+        }
+        Text(stringResource(R.string.flexfuel_recovery_count, result.matched, result.rows.size))
+        Text(stringResource(R.string.flexfuel_recovery_sector_counts,
+            result.different, result.partial, result.outside), fontSize = 12.sp)
+        Text(stringResource(R.string.flexfuel_recovery_byte_counts,
+            result.matchedBytes, result.differentBytes, result.untestedImageBytes), fontSize = 12.sp)
+        Text(stringResource(if (result.entireImageMatchesInspectedBytes)
+            R.string.flexfuel_recovery_image_match else R.string.flexfuel_recovery_image_unconfirmed),
+            color = if (result.entireImageMatchesInspectedBytes) OkGreen else CamaroAmber, fontSize = 12.sp)
+        Text(stringResource(R.string.flexfuel_recovery_no_restore), color = CamaroAmber, fontSize = 12.sp)
+        for (row in result.rows.take(40)) {
+            val label = when (row.status) {
+                EcuBackupBinaryCorrelation.Status.MATCH -> R.string.flexfuel_recovery_match
+                EcuBackupBinaryCorrelation.Status.DIFFERENT -> R.string.flexfuel_recovery_different
+                EcuBackupBinaryCorrelation.Status.PARTIAL -> R.string.flexfuel_recovery_partial
+                EcuBackupBinaryCorrelation.Status.OUTSIDE_IMAGE -> R.string.flexfuel_recovery_outside
+            }
+            Text("0x${row.sector.address.toString(16)} · ${row.sector.length} B · " + stringResource(label),
+                color = if (row.status == EcuBackupBinaryCorrelation.Status.MATCH) OkGreen else TextMuted, fontSize = 12.sp)
+        }
+        if (result.rows.size > 40) Text(stringResource(R.string.cal_comparison_more_ranges, result.rows.size - 40))
+        OutlinedButton(onClick = {
+            withExportFolder {
+                viewModel.correlateFlexFuelArchive(token, outcome.entry, result.baseAddress,
+                    result.region, expectedReceipt = outcome)
+            }
+        }, enabled = !state.busy && !workspace.physicalRecoveryReading,
+            modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.flexfuel_recovery_export_receipt))
+        }
+        Text(stringResource(R.string.flexfuel_recovery_notice), color = TextMuted, fontSize = 12.sp)
+    }
+}

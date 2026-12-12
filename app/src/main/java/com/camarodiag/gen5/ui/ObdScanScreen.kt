@@ -69,7 +69,9 @@ fun ObdScanScreen(
     onRunScan: () -> Unit,
     onExport: ((ObdScanReport) -> Unit)? = null,
     nativeUsbPanel: (@Composable () -> Unit)? = null,
-    onStopNativeScan: (() -> Unit)? = null
+    onStopNativeScan: (() -> Unit)? = null,
+    onStopStandardScan: (() -> Unit)? = null,
+    knowledgeAssistant: (@Composable (ObdScanReport) -> Unit)? = null
 ) {
     val unavailable = stringResource(R.string.obd_not_available)
     val nativeSnapshot=report?.nativeUsbEvidence!=null
@@ -238,6 +240,10 @@ fun ObdScanScreen(
                 if (isScanning && onStopNativeScan!=null) {
                     Button(onClick=onStopNativeScan,modifier=Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.functional_native_usb_scan_stop))
+                    }
+                } else if (isScanning && onStopStandardScan != null) {
+                    OutlinedButton(onClick = onStopStandardScan, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.can_sniffer_stop))
                     }
                 }
                 if (!isConnected && nativeUsbPanel==null && !nativeSnapshot) Text(
@@ -446,6 +452,7 @@ fun ObdScanScreen(
             item {
                 SectionTitle(stringResource(R.string.obd_dtc_title))
             }
+            if (knowledgeAssistant != null && !isScanning) item { knowledgeAssistant(report) }
             val allCodes = report.confirmedDtcs + report.pendingDtcs + report.permanentDtcs
             val unknownDtcModes = report.unverifiedDtcModes
             if (unknownDtcModes.isNotEmpty()) {

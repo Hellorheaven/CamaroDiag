@@ -1,0 +1,364 @@
+package com.camarodiag.gen5.knowledge
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+/** Bibliographic browsing and explicitly selected local comparison only. */
+@Composable
+internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContext,signed:Boolean,french:Boolean,onExplain:(KnowledgeAssetChatEvidence)->Unit={},close:()->Unit){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    val context=LocalContext.current.applicationContext
+    val uid=FirebaseAuth.getInstance().currentUser?.uid
+    val client=remember(uid,context){uid?.let{KnowledgeSyncClient(FirebaseKnowledgeReleaseAccess(it),RemoteKnowledgeStore(context,it))}}
+    var make by remember{mutableStateOf(initial.make)}
+    var model by remember{mutableStateOf(initial.model)}
+    var year by remember{mutableStateOf(initial.year?.toString().orEmpty())}
+    var fuel by remember{mutableStateOf(initial.other["fuel"].orEmpty())}
+    var engine by remember{mutableStateOf(initial.engine)}
+    var kind by remember{mutableStateOf<String?>(null)}
+    var selected by remember{mutableStateOf<AssetBinding?>(null)}
+    var result by remember{mutableStateOf<AssetComparison?>(null)}
+    var identification by remember{mutableStateOf<KnowledgeAssetAnalysis.Identification?>(null)}
+    var batch by remember{mutableStateOf<KnowledgeAssetCandidates.Report?>(null)}
+    var pendingBatch by remember{mutableStateOf(false)}
+    var pendingInspect by remember{mutableStateOf(false)}
+    var structure by remember{mutableStateOf<KnowledgeBinaryStructure.Report?>(null)}
+    var failed by remember{mutableStateOf(false)}
+    var busy by remember{mutableStateOf(false)}
+    var pending by remember{mutableStateOf(false)}
+    var pendingIdentify by remember{mutableStateOf(false)}
+    var job by remember{mutableStateOf<Job?>(null)}
+    val scope=rememberCoroutineScope()
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        val binding=selected
+        val identify=pendingIdentify
+        val compareBatch=pendingBatch
+        val inspect=pendingInspect
+        val expected=pending
+        pending=false;pendingIdentify=false;pendingBatch=false;pendingInspect=false
+        if(expected&&uri!=null&&!busy&&(inspect||signed&&uid!=null&&(identify||client!=null&&(compareBatch||binding!=null)))){
+            val criteria=KnowledgeContext(make,model,year.toIntOrNull(),engine)
+            val requestedFuel=fuel
+            busy=true;result=null;identification=null;batch=null;structure=null;failed=false
+            job=scope.launch{
+                try{
+                    withContext(Dispatchers.IO){
+                        val ioContext=currentCoroutineContext()
+                        val guard:()->Unit={ioContext.ensureActive();if(!inspect)check(FirebaseAuth.getInstance().currentUser?.uid==uid)}
+                        guard()
+                        val observed=context.contentResolver.openInputStream(uri)?.use{KnowledgeAssetDownload.readLocal(it,guard)}?:error("File unavailable")
+                        try{
+                            if(inspect){
+                                val report=KnowledgeBinaryStructure.inspect(observed,guard)
+                                return@withContext Triple(null,null,null) to report
+                            }
+                            val id=if(identify||compareBatch)KnowledgeAssetAnalysis.identify(corpus.assets,observed,criteria,requestedFuel,guard)else null
+                            val comparison=if(identify||compareBatch)null else requireNotNull(client).compareAsset(requireNotNull(binding).id,corpus.revision,observed,guard)
+                            val compared=if(compareBatch)KnowledgeAssetCandidates.compare(requireNotNull(id),guard){lead->
+                                requireNotNull(client).compareAsset(lead.bindingId,corpus.revision,observed,guard)
+                            }else null
+                            guard()
+                            Triple(id,comparison,compared) to null
+                        }finally{observed.fill(0)}
+                    }.let{(results,report)->
+                        val (id,comparison,compared)=results
+                        identification=id;result=comparison;batch=compared;structure=report
+                    }
+                }catch(e:CancellationException){throw e}
+                catch(_:Exception){failed=true}
+                finally{busy=false;job=null}
+            }
+        }else selected=null
+    }
+    val validYear=year.isBlank()||year.toIntOrNull()?.let{it in 1886..2100}==true
+    val canIdentify=validYear&&year.isNotBlank()&&make.isNotBlank()&&model.isNotBlank()
+    val locked=busy||pending
+    val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
+        year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
+    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;failed=false}
+    val rows=remember(corpus,make,model,year,fuel,kind,engine){
+        if(validYear)corpus.assets.browse(make,model,year.toIntOrNull(),fuel,kind,30,engine)else emptyList()
+    }
+    AlertDialog(onDismissRequest={if(!locked)close()},title={Text(tr("Bibliothèque et analyse ECU","ECU library and analysis"))},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Text(tr("Références documentaires uniquement : aucune compatibilité d’écriture garantie.",
+                "Documentary references only: no write compatibility guarantee."),fontSize=12.sp)
+            OutlinedTextField(make,{make=it.take(80);clearResults()},label={Text(tr("Marque","Make"))},singleLine=true,enabled=!locked)
+            OutlinedTextField(model,{model=it.take(100);clearResults()},label={Text(tr("Modèle","Model"))},singleLine=true,enabled=!locked)
+            OutlinedTextField(year,{year=it.take(4);clearResults()},label={Text(tr("Année (facultative)","Year (optional)"))},singleLine=true,enabled=!locked,isError=!validYear)
+            OutlinedTextField(engine,{engine=it.take(80);clearResults()},label={Text(tr("Moteur","Engine"))},singleLine=true,enabled=!locked)
+            OutlinedTextField(fuel,{fuel=it.take(60);clearResults()},label={Text(tr("Carburant (ex. gasoline)","Fuel (e.g. gasoline)"))},singleLine=true,enabled=!locked)
+            OutlinedButton(enabled=!locked,onClick={
+                clearResults();pendingInspect=true;pending=true
+                picker.launch(arrayOf("application/octet-stream","*/*"))
+            },modifier=Modifier.fillMaxWidth()){Text(tr("Inspecter la structure du fichier local","Inspect local binary structure"))}
+            OutlinedButton(enabled=signed&&uid!=null&&!locked&&canIdentify,onClick={
+                clearResults();pendingIdentify=true;pending=true
+                picker.launch(arrayOf("application/octet-stream","*/*"))
+            },modifier=Modifier.fillMaxWidth()){Text(tr("Identifier un fichier local hors ligne","Identify a local file offline"))}
+            OutlinedButton(enabled=signed&&uid!=null&&client!=null&&!locked&&canIdentify,onClick={
+                clearResults();pendingBatch=true;pending=true
+                picker.launch(arrayOf("application/octet-stream","*/*"))
+            },modifier=Modifier.fillMaxWidth()){Text(tr("Comparer automatiquement les références","Compare candidate references automatically"))}
+            Text(tr("Jusqu’à 12 références téléchargées successivement. La capture reste locale.","Up to 12 references downloaded sequentially. The capture remains local."),fontSize=11.sp)
+            Text(tr("Recherche exacte dans le catalogue signé. Aucun fichier ni empreinte locale transmis. La taille seule n’établit pas une ressemblance.",
+                "Exact lookup in the signed catalogue. No local file or digest sent. Size alone does not establish similarity."),fontSize=11.sp)
+            if(!signed)Text(tr("Import privé : identification signée et comparaison distante désactivées.",
+                "Private import: signed identification and remote comparison disabled."),fontSize=12.sp)
+            if(busy){
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                TextButton(onClick={job?.cancel()}){Text(tr("Annuler l’analyse","Cancel analysis"))}
+            }
+            if(failed)Text(tr("Analyse indisponible : vérifiez la session, la version du corpus et la taille du fichier.",
+                "Analysis unavailable: check session, corpus version and file size."),color=MaterialTheme.colorScheme.error)
+            structure?.let{report->
+                HorizontalDivider()
+                Text(tr("Inspection statistique locale","Local statistical inspection"),fontWeight=FontWeight.Bold)
+                BinaryStructureSummary(report,french)
+                if(sameContext)OutlinedButton(enabled=!locked,onClick={
+                    onExplain(KnowledgeAssetChatEvidence.Structure(report))
+                }){Text(tr("Expliquer les statistiques dans le chat local","Explain statistics in local chat"))}
+            }
+            identification?.let{r->
+                HorizontalDivider()
+                Text(if(r.digestMatched)tr("Correspondance d’empreinte au catalogue","Catalogue digest match")
+                    else tr("Fichier absent de l’index binaire","File not in binary index"),fontWeight=FontWeight.Bold)
+                Text(tr("Taille locale : ","Local size: ")+r.localSize+" B")
+                Text(tr("Objets du périmètre exact de même taille : ","Exact-scope objects of same size: ")+r.exactScopeSameSizeObjects,fontSize=12.sp)
+                Text(tr("Objets du périmètre exact de taille différente : ","Exact-scope objects of other size: ")+r.exactScopeOtherSizeObjects,fontSize=12.sp)
+                if(r.matchedReferenceCount>r.matches.size)Text(tr("Résultats affichés : ","Displayed matches: ")+r.matches.size+" / "+r.matchedReferenceCount,fontSize=12.sp)
+                for(match in r.matches){
+                    val label=when(match.scope){
+                        KnowledgeAssetAnalysis.Scope.MATCH->tr("Périmètre documentaire exact","Exact documented scope")
+                        KnowledgeAssetAnalysis.Scope.UNKNOWN->tr("Périmètre incomplet ou restrictions non vérifiées","Incomplete scope or unverified restrictions")
+                        KnowledgeAssetAnalysis.Scope.OTHER->tr("Autre périmètre","Other scope")
+                    }
+                    Text(match.reference.family+" · "+match.reference.module+" · "+match.reference.kind,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                    Text(label,fontSize=12.sp)
+                    Text("OS: "+(match.reference.os?:"?")+" · SW: "+(match.reference.software?:"?"),fontSize=11.sp)
+                    for(id in match.reference.sourceIds){corpus.sourceIndex[id]?.let{ref->Text(ref.source.title,fontSize=11.sp);Text(ref.source.url,fontSize=10.sp)}}
+                }
+                if(!r.digestMatched&&r.comparisonCandidates.isNotEmpty()){
+                    Text(tr("Références à comparer (non vérifiées)","References to compare (unverified)"),fontWeight=FontWeight.Bold)
+                    Text(tr("Objets uniques affichés : ","Unique objects displayed: ")+r.comparisonCandidates.size+" / "+r.comparisonCandidateCount,fontSize=12.sp)
+                    Text(tr("Périmètre documentaire exact, même taille en priorité. Aucune mesure de similarité avant comparaison.",
+                        "Exact documentary scope, same size first. No similarity measurement before comparison."),fontSize=11.sp)
+                    for(lead in r.comparisonCandidates){
+                        val binding=corpus.assets.bindings.find{it.id==lead.bindingId}
+                        val ref=corpus.assets.references.find{it.id==lead.referenceId}
+                        if(binding!=null&&ref!=null){
+                            Text(ref.family+" · "+ref.module+" · "+lead.kind+" · "+lead.referenceSize+" B",fontSize=12.sp)
+                            Text(if(lead.sameSize)tr("Même taille","Same size")else tr("Taille différente","Different size"),fontSize=11.sp)
+                            OutlinedButton(enabled=!locked&&signed&&uid!=null&&client!=null,onClick={
+                                selected=binding;pendingIdentify=false;pending=true
+                                picker.launch(arrayOf("application/octet-stream","*/*"))
+                            }){Text(tr("Choisir un fichier à comparer","Choose file to compare"))}
+                        }
+                    }
+                }
+                if(sameContext)OutlinedButton(enabled=!locked,onClick={onExplain(KnowledgeAssetChatEvidence.identification(r))}){Text(tr("Expliquer dans le chat local","Explain in local chat"))}
+                Text(tr("Une empreinte correspondante n’est pas une comparaison octet par octet avec le fichier distant. Origine physique, compatibilité et calibration active non établies.",
+                    "A matching digest is not a byte-for-byte comparison with the remote file. Physical origin, compatibility and active calibration are unverified."),fontSize=11.sp)
+            }
+            batch?.let{report->
+                HorizontalDivider()
+                Text(tr("Comparaison multicandidat","Multi-candidate comparison"),fontWeight=FontWeight.Bold)
+                Text(tr("Comparées / tentées / recensées : ","Compared / attempted / indexed: ")+report.comparedCount+" / "+report.attemptedCount+" / "+report.identification.comparisonCandidateCount)
+                for(group in report.groups){
+                    if(group.ranked.isEmpty()&&group.unranked.isEmpty())continue
+                    Text(if(group.kind=="firmware")"Firmware" else tr("Cartographie","Calibration"),fontWeight=FontWeight.SemiBold)
+                    if(group.closestCount>1)Text(tr("Égalité en tête : ","Closest-distance tie: ")+group.closestCount,fontSize=12.sp)
+                    for(row in group.ranked+group.unranked){
+                        val reference=corpus.assets.references.find{it.id==row.lead.referenceId}
+                        Text(listOfNotNull(reference?.family,reference?.module,reference?.software,row.lead.bindingId.takeLast(12)).joinToString(" · "),fontSize=12.sp)
+                        val compared=row.comparison
+                        Text(if(compared==null)tr("Référence indisponible ou trop grande","Reference unavailable or too large") else {
+                            val detail=compared.changedBytes.toString()+" / "+minOf(compared.referenceSize,compared.observedSize)+" B"
+                            if(row.lead.sameSize)detail else detail+" · "+tr("Taille différente, non classée","Different size, unranked")
+                        },fontSize=11.sp)
+                    }
+                }
+                Text(tr("Classement par distance binaire positionnelle seulement, à taille et type identiques. Aucune compatibilité ECU établie.","Positional byte distance only, within the same size and type. No ECU compatibility established."),fontSize=11.sp)
+                if(sameContext)OutlinedButton(enabled=!locked,onClick={
+                    onExplain(KnowledgeAssetChatEvidence.candidates(report,corpus.assets))
+                }){Text(tr("Expliquer le classement dans le chat local","Explain candidate ranking in local chat"))}
+            }
+            result?.let{r->
+                HorizontalDivider()
+                Text(tr("Comparaison locale","Local comparison"),fontWeight=FontWeight.Bold)
+                Text(selected?.id.orEmpty(),fontSize=10.sp)
+                Text(tr("Référence : ","Reference: ")+r.referenceSize+" B · "+tr("Capture : ","Capture: ")+r.observedSize+" B")
+                Text(tr("Octets différents sur la partie commune : ","Different bytes in common length: ")+r.changedBytes+
+                    " · "+tr("plages : ","ranges: ")+r.changedRanges)
+                Text(if(r.identical)tr("Identiques octet par octet.","Byte-for-byte identical.")else tr("Fichiers différents.","Different files."))
+                val evidence=remember(r,selected,corpus){runCatching{
+                    val refs=corpus.assets.references.filter{it.id in selected?.references.orEmpty()}.flatMap{it.sourceIds}
+                    KnowledgeAssetChatEvidence.comparison(r,refs)
+                }.getOrNull()}
+                val insight=remember(evidence){evidence?.let{KnowledgeAssetInsights.analyze(it)}}
+                if(insight!=null)AssetInsightsSummary(insight,french)
+                else Text(tr("Rapport incohérent : interprétation refusée.","Inconsistent report: interpretation refused."),color=MaterialTheme.colorScheme.error)
+                ReferenceRegionReport(r.referenceRegions,corpus,french)
+                ReviewedTableReport(r.tableComparison,french)
+                for(id in r.tableComparison.sourceIds)corpus.sourceIndex[id]?.let{Text(it.source.title,fontSize=11.sp);Text(it.source.url,fontSize=10.sp)}
+                if(sameContext&&evidence!=null)OutlinedButton(enabled=!locked,onClick={onExplain(evidence)}){Text(tr("Expliquer dans le chat local","Explain in local chat"))}
+            }
+            HorizontalDivider()
+            for((value,label) in listOf(null to tr("Tous","All"),"firmware" to "Firmware","calibration" to tr("Cartographie","Calibration"),"calibration_definition" to tr("Définitions de cartographie","Calibration definitions"),"diagnostic_definition" to tr("Définitions diagnostic","Diagnostic definitions"),"memory_layout" to tr("Organisation mémoire","Memory layout"))){
+                FilterChip(selected=kind==value,onClick={kind=value;clearResults()},label={Text(label)},enabled=!locked)
+            }
+            if(rows.isEmpty())Text(tr("Aucune référence dans ce périmètre.","No reference in this scope."))
+            if(rows.size==30)Text(tr("30 premiers résultats : affinez les filtres.","First 30 results: refine filters."),fontSize=12.sp)
+            for(row in rows){val r=row.reference;val v=row.variant
+                HorizontalDivider()
+                Text(listOf(v.make,v.model,v.from.toString()+"–"+v.to,v.fuels.joinToString().ifBlank{tr("inconnu","unknown")}).joinToString(" / "),fontWeight=FontWeight.SemiBold)
+                Text(r.manufacturer+" "+r.family+" · "+r.module+" · "+r.kind+" · "+r.format)
+                Text("HW: "+(r.hardware?:"?")+" · SW: "+(r.software?:"?")+" · OS: "+(r.os?:"?"),fontSize=12.sp)
+                Text(r.calibrations.joinToString(" · "){"CAL "+it.first+" / CVN "+(it.second?:"?")},fontSize=11.sp)
+                Text(r.origin+" · "+r.sourceIds.joinToString(),fontSize=11.sp)
+                if(row.bindings.isEmpty())Text(tr("Référence seule, aucun binaire disponible.","Reference only, no binary available."),fontSize=12.sp)
+                for(b in row.bindings){
+                    val obj=corpus.assets.objectFor(b.id)
+                    Text(obj.size.toString()+" B · "+obj.sha256.take(16)+"…",fontSize=11.sp)
+                    if(corpus.assets.tablePairs.any{it.referenceBindingId==b.id||it.candidateBindingId==b.id})Text(tr("Comparaisons de tables documentées disponibles","Reviewed table comparisons available"),fontSize=11.sp)
+                    if(corpus.assets.layouts.any{it.bindingId==b.id})Text(tr("Zones de référence documentées disponibles","Reviewed reference regions available"),fontSize=11.sp)
+                    OutlinedButton(enabled=signed&&client!=null&&!locked&&obj.size<=KnowledgeAssetDownload.MOBILE_MAX,onClick={
+                        clearResults();selected=b;pending=true;pendingIdentify=false
+                        picker.launch(arrayOf("application/octet-stream","application/zip","*/*"))
+                    }){Text(tr("Comparer avec un fichier local","Compare with local file"))}
+                    if(obj.size>KnowledgeAssetDownload.MOBILE_MAX)Text(tr("Fichier supérieur à 16 Mio : utiliser le client PC.","File exceeds 16 MiB: use the desktop client."),fontSize=12.sp)
+                }
+            }
+        }
+    },confirmButton={TextButton(enabled=!locked,onClick=close){Text(tr("Fermer","Close"))}})
+}
+
+@Composable
+internal fun ReferenceRegionReport(report:KnowledgeAssetAnalysis.RegionComparison,corpus:KnowledgeCorpus,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    when(report.status){
+        KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT->Text(tr("Aucune définition de zones vérifiée : pas de classification par zones.","No reviewed region layout: no region classification."),fontSize=12.sp)
+        KnowledgeAssetAnalysis.RegionStatus.DIFFERENT_LENGTH->Text(tr("Longueurs différentes : attribution aux zones refusée.","Different lengths: region attribution unavailable."),fontSize=12.sp)
+        KnowledgeAssetAnalysis.RegionStatus.REFERENCE_REGIONS_ONLY->{
+            Text(tr("Différences par zones du fichier de référence","Differences by reference-file regions"),fontWeight=FontWeight.Bold)
+            for(row in report.regions){
+                val label=when(row.kind){
+                    "program"->tr("Programme","Program")
+                    "calibration"->tr("Calibration","Calibration")
+                    "metadata"->tr("Métadonnées","Metadata")
+                    "padding"->tr("Remplissage","Padding")
+                    else->tr("Autre zone documentée","Other documented region")
+                }
+                Text(label+" : "+row.changedBytes+" / "+row.comparedBytes+" B · "+row.regionCount+" "+tr("zone(s)","region(s)"),fontSize=12.sp)
+            }
+            Text(tr("Non classifiés : ","Unclassified: ")+report.unclassifiedChangedBytes+" / "+report.unclassifiedComparedBytes+" B",fontSize=12.sp)
+            for(id in report.sourceIds)corpus.sourceIndex[id]?.let{Text(it.source.title,fontSize=11.sp);Text(it.source.url,fontSize=10.sp)}
+            Text(tr("Classification relative à la référence uniquement. Ce rapport de zones ne vérifie pas le plan du fichier local, les checksums ECU ni la compatibilité.",
+                "Reference-relative classification only. This region report does not verify local layout, ECU checksums or compatibility."),fontSize=11.sp)
+        }
+    }
+}
+
+
+@Composable
+internal fun ReviewedTableReport(report:KnowledgeTableComparison.Report,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    when(report.status){
+        KnowledgeTableComparison.Status.NO_REVIEWED_PAIR->Text(tr("Aucune paire de cartographies documentée pour cette référence.","No reviewed calibration pair for this reference."),fontSize=12.sp)
+        KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE->Text(tr("Fichier local non reconnu dans les paires vérifiées : aucune interprétation des tables.","Local file not recognized in reviewed pairs: no table interpretation."),fontSize=12.sp)
+        KnowledgeTableComparison.Status.AMBIGUOUS_CANDIDATE->Text(tr("Plusieurs définitions possibles : interprétation suspendue.","Multiple possible definitions: interpretation withheld."),fontSize=12.sp)
+        KnowledgeTableComparison.Status.REVIEWED_PAIR->{
+            Text(tr("Tables documentées des deux images","Reviewed tables of both images"),fontWeight=FontWeight.Bold)
+            Text(tr("Tables alignées : ","Aligned tables: ")+report.tables.count{it.status==KnowledgeTableComparison.TableStatus.ALIGNED}+" / "+report.tables.size,fontSize=12.sp)
+            var showAll by remember(report){mutableStateOf(false)}
+            for(t in if(showAll)report.tables else report.tables.take(12)){
+                Text(t.name.localized(french)+" · "+t.rows+" × "+t.columns,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                t.xAxis?.let{TableFieldReport("X",it,french)}
+                t.yAxis?.let{TableFieldReport("Y",it,french)}
+                when(t.status){
+                    KnowledgeTableComparison.TableStatus.ALIGNED->t.values?.let{TableFieldReport(tr("Valeurs","Values"),it,french)}
+                    KnowledgeTableComparison.TableStatus.AXES_UNALIGNED->Text(tr("Axes différents ou incomplets : comparaison des cellules non interprétable.","Different or incomplete axes: no cell-wise interpretation."),fontSize=11.sp)
+                    KnowledgeTableComparison.TableStatus.INVALID_NUMERIC_DATA->Text(tr("Données numériques non valides.","Invalid numeric data."),fontSize=11.sp)
+                }
+            }
+            if(report.tables.size>12)TextButton(onClick={showAll=!showAll}){
+                Text(if(showAll)tr("Réduire","Show less")else tr("Afficher toutes les tables","Show all tables"))
+            }
+            Text(tr("Écarts numériques documentés uniquement. Aucune conclusion sur la stratégie moteur, la sécurité, les émissions ou la programmation.",
+                "Documented numerical differences only. No conclusion about engine strategy, safety, emissions or programming."),fontSize=11.sp)
+        }
+    }
+}
+
+@Composable
+private fun TableFieldReport(label:String,row:KnowledgeTableComparison.FieldReport,french:Boolean){
+    val locale=if(french)java.util.Locale.FRANCE else java.util.Locale.ROOT
+    fun number(n:Double)=String.format(locale,"%.6g",n)
+    Text(label+" : "+row.changedCount+" / "+row.count+" · "+(if(french)"écarts" else "deltas")+
+        " ["+number(row.minDelta)+" ; "+number(row.maxDelta)+"] "+row.unit,fontSize=11.sp)
+    Text((if(french)"Référence " else "Reference ")+"["+number(row.referenceMin)+" ; "+number(row.referenceMax)+"] · "+
+        (if(french)"Fichier local " else "Local file ")+"["+number(row.candidateMin)+" ; "+number(row.candidateMax)+"] "+row.unit,fontSize=11.sp)
+}
+
+@Composable
+internal fun BinaryStructureSummary(report:KnowledgeBinaryStructure.Report,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    Text(report.localSizeBytes.toString()+" B · "+report.blockCount+tr(" blocs de 4 Kio maximum"," blocks up to 4 KiB"),fontSize=12.sp)
+    Text(tr("Octets 00 / FF : ","00 / FF bytes: ")+report.zeroBytes+" / "+report.ffBytes,fontSize=12.sp)
+    val counts=report.counts
+    for((label,n) in listOf(tr("Uniformes 00","Uniform 00") to counts.uniformZero,
+        tr("Uniformes FF","Uniform FF") to counts.uniformFF,tr("Autres uniformes","Other uniform") to counts.uniformOther,
+        tr("Entropie faible","Low entropy") to counts.lowEntropy,tr("Entropie moyenne","Medium entropy") to counts.mediumEntropy,
+        tr("Entropie élevée","High entropy") to counts.highEntropy,tr("Fin trop courte","Short tail") to counts.shortTail)){
+        Text(label+" : "+n,fontSize=12.sp)
+    }
+    val patterns=report.numericPatterns
+    Text(tr("Motifs numériques (16 mots alignés)","Numeric motifs (16 aligned words)"),fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+    Text(tr("Fenêtres examinées : ","Windows inspected: ")+patterns.windowCount+" · "+tr("octets restants : ","tail bytes: ")+patterns.tailBytes,fontSize=11.sp)
+    for(row in patterns.rows){
+        Text(row.encoding+" · "+tr("croissantes / décroissantes : ","increasing / decreasing: ")+row.increasing+" / "+row.decreasing,fontSize=12.sp)
+        Text(tr("Pas constant / variable : ","Constant / variable step: ")+row.constantStep+" / "+row.variableStep,fontSize=11.sp)
+    }
+    Text(tr("Les encodages interprètent les mêmes octets. Ne pas additionner les résultats : aucun axe ni unité vérifiés.",
+        "Encodings interpret the same bytes. Do not sum results: no verified axis or unit."),fontSize=11.sp)
+    val runs=report.numericRuns
+    Text(tr("Suites monotones maximales (tous alignements)","Maximal monotone runs (all alignments)"),fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+    Text(tr("Longueur minimale : ","Minimum length: ")+runs.minimumWords,fontSize=11.sp)
+    for(row in runs.rows){
+        Text(row.encoding+" · "+tr("croissantes / décroissantes : ","increasing / decreasing: ")+row.increasing+" / "+row.decreasing,fontSize=12.sp)
+        Text(tr("Pas constant / variable : ","Constant / variable step: ")+row.constantStep+" / "+row.variableStep+
+            " · "+tr("plus longue : ","longest: ")+row.longestWords,fontSize=11.sp)
+    }
+    Text(tr("Les alignements et encodages peuvent se recouvrir. Aucun axe ni dimension de table validés.",
+        "Alignments and encodings may overlap. No verified axis or table dimensions."),fontSize=11.sp)
+    Text(tr("Hypothèses de grilles à deux axes","Two-axis grid hypotheses"),fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+    for(row in report.tableShapes.rows){
+        Text(row.encoding+" · "+tr("candidats examinés / recensés : ","candidates evaluated / eligible: ")+row.evaluated+" / "+row.eligible,fontSize=12.sp)
+        val top=row.shapes.sortedWith(compareByDescending<KnowledgeTableShapes.Shape>{it.count}.thenBy{it.firstAxisWords}.thenBy{it.secondAxisWords})
+        for(s in top.take(8))Text(s.firstAxisWords.toString()+" × "+s.secondAxisWords+" : "+s.count,fontSize=11.sp)
+        if(top.size>8)Text(tr("Autres dimensions dans le rapport local.","Other dimensions in the local report."),fontSize=11.sp)
+        if(row.truncated)Text(tr("Échantillonnage limité : résultats partiels.","Sampling limit reached: partial results."),fontSize=11.sp)
+    }
+    Text(tr("Les dimensions sont des indices statistiques, sans fonction ni unité validées.",
+        "Dimensions are statistical hints, with no verified function or unit."),fontSize=11.sp)
+    Text(tr("Statistiques seulement : ni compression, ni chiffrement, ni tables, ni organisation ECU ne sont établis.",
+        "Statistics only: compression, encryption, tables and ECU layout are not established."),fontSize=11.sp)
+}

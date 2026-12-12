@@ -10,6 +10,8 @@ const { eligibleFirebaseOwner } = require("./connector-first-install-owner-polic
 const checkConnectorFirstInstallOwner = onCall(
   {
     region: "europe-west1",
+    minInstances: 0,
+    maxInstances: 3,
     // Desktop Linux and Windows clients may not carry Android App Check.
     // Authenticated Firebase ID tokens and freshly read owner claims are mandatory.
     enforceAppCheck: false

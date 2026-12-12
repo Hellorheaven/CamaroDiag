@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 import java.util.Base64
 import com.android.build.gradle.internal.api.BaseVariantOutputImpl
@@ -20,6 +21,19 @@ val appVersionCodeBase = appVersionProperties.getProperty("VERSION_CODE_BASE")?.
 val releasePatch = providers.gradleProperty("releasePatch").orElse("0").get().toIntOrNull()
     ?: error("releasePatch must be a non-negative integer")
 require(releasePatch >= 0) { "releasePatch must be non-negative" }
+
+// Optional trusted service origin. Never accept a runtime/model-selected URL
+// for a bearer-authenticated request. Empty means feature disabled.
+val communityOrigin = providers.gradleProperty("communityOrigin").orElse("").get()
+if (communityOrigin.isNotBlank()) {
+    val origin = URI(communityOrigin)
+    require(origin.scheme == "https" && !origin.host.isNullOrBlank() && origin.userInfo == null &&
+        origin.rawQuery == null && origin.rawFragment == null && origin.rawPath in listOf("", "/") &&
+        origin.port in listOf(-1, 443) && communityOrigin.matches(Regex("https://[A-Za-z0-9.-]+(?::443)?/?"))) {
+        "communityOrigin must be a reviewed HTTPS origin"
+    }
+}
+
 
 // The generated artwork is stored as base64 so the repository remains text-only;
 // Gradle materializes the original WebP into the Android resource tree at build time.
@@ -49,6 +63,7 @@ android {
         targetSdk = 36
         versionCode = appVersionCodeBase + releasePatch
         versionName = "$appVersionPrefix.$releasePatch"
+        buildConfigField("String", "COMMUNITY_ORIGIN", "\"$communityOrigin\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -143,6 +158,10 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-functions")
+    // Knowledge packages: bounded zstd + pinned Ed25519 on all supported Android API levels.
+    implementation("com.github.luben:zstd-jni:1.5.7-10@aar")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    testImplementation("com.github.luben:zstd-jni:1.5.7-10")
     implementation("com.google.firebase:firebase-appcheck")
     debugImplementation("com.google.firebase:firebase-appcheck-debug")
     releaseImplementation("com.google.firebase:firebase-appcheck-playintegrity")
@@ -154,6 +173,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Optional on-device inference, no Firebase model or cloud fallback.
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.2")
     
     // Material Components remains compatible with the project Android Gradle Plugin baseline.

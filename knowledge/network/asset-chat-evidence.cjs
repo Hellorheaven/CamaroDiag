@@ -1,0 +1,230 @@
+"use strict";
+// Only called by the trusted local file-operation host. Detached aggregate
+// evidence never includes a file name, path, local hash, raw bytes or offsets.
+const fail=()=>{throw Error('invalid_asset_report');};
+const {analyzeComparison,explainComparisonInsights}=require('./asset-comparison-insights.cjs');
+function sources(rows){
+ const out=new Map();for(const s of rows){if(typeof s?.id!=='string')fail();if(!out.has(s.id))out.set(s.id,{id:s.id,url:s.url??null,locator:s.locator??null});}
+ return [...out.values()].slice(0,64);
+}
+const int=x=>Number.isSafeInteger(x)&&x>=0;
+function identificationEvidence(report){
+ if(report?.schema!=='camarodiag-local-asset-identification-v1'||report.executionAuthorized!==false||
+   ![report.localSizeBytes,report.matchedReferenceCount,report.exactScopeSameSizeObjects,report.exactScopeOtherSizeObjects].every(int)||!Array.isArray(report.matches)||report.matches.length>30)fail();
+ const leads=report.comparisonCandidates??[],leadCount=report.comparisonCandidateCount??0;
+ if(!Array.isArray(leads)||leads.length>12||!int(leadCount)||leadCount<leads.length||report.matchedReferenceCount&&(leadCount||leads.length)||leads.some(x=>x.scopeStatus!=='match'||!['firmware','calibration'].includes(x.kind)||typeof x.sameSize!=='boolean'||!int(x.referenceSizeBytes)||x.sameSize!==(x.referenceSizeBytes===report.localSizeBytes)||x.referenceBytesCompared!==false||x.compatibilityConfirmed!==false||x.executionAuthorized!==false))fail();
+ const counts={match:0,unknown:0,other:0};
+ for(const m of report.matches){if(!Object.hasOwn(counts,m.scopeStatus))fail();counts[m.scopeStatus]++;}
+ return {kind:'identification',localSizeBytes:report.localSizeBytes,matchedReferenceCount:report.matchedReferenceCount,
+  displayedReferenceCount:report.matches.length,scopeCounts:counts,sameSizeObjects:report.exactScopeSameSizeObjects,
+  otherSizeObjects:report.exactScopeOtherSizeObjects,comparisonCandidateCount:leadCount,displayedComparisonCandidates:leads.length,sameSizeComparisonCandidates:leads.filter(x=>x.sameSize).length,sources:sources(report.matches.flatMap(m=>m.sources)),executionAuthorized:false};
+}
+function tableEvidence(t){
+ if(t===undefined)return {status:'no_reviewed_pair',tables:[]};
+ if(t?.executionAuthorized!==false||!['no_reviewed_pair','unknown_candidate','ambiguous_candidate','reviewed_pair'].includes(t.status)||!Array.isArray(t.tables)||t.tables.length>128||t.status!=='reviewed_pair'&&t.tables.length)fail();
+ const field=f=>{
+  if(f===null)return null;
+  if(typeof f?.unit!=='string'||f.unit.length>32||!int(f.count)||!int(f.changedCount)||f.changedCount>f.count||![f.referenceMin,f.referenceMax,f.candidateMin,f.candidateMax,f.minDelta,f.maxDelta].every(Number.isFinite)||f.referenceMin>f.referenceMax||f.candidateMin>f.candidateMax||f.minDelta>f.maxDelta)fail();
+  return {unit:f.unit,count:f.count,changedCount:f.changedCount,referenceMin:f.referenceMin,referenceMax:f.referenceMax,candidateMin:f.candidateMin,candidateMax:f.candidateMax,minDelta:f.minDelta,maxDelta:f.maxDelta};
+ };
+ const tables=t.tables.map(row=>{
+  if(!['aligned','axes_unaligned','invalid_numeric_data'].includes(row.status)||typeof row.name?.fr!=='string'||typeof row.name?.en!=='string'||row.name.fr.length>100||row.name.en.length>100||!int(row.rows)||!int(row.columns)||row.rows<1||row.columns<1||row.rows>256||row.columns>256||row.rows*row.columns>4096)fail();
+  const values=field(row.values),xAxis=field(row.xAxis),yAxis=field(row.yAxis);
+  if((row.status==='aligned')!==(values!==null)||values&&values.count!==row.rows*row.columns||xAxis&&xAxis.count!==row.columns||yAxis&&yAxis.count!==row.rows)fail();
+  return {name:{fr:row.name.fr,en:row.name.en},rows:row.rows,columns:row.columns,status:row.status,values,xAxis,yAxis};
+ });
+ return {status:t.status,tables};
+}
+function comparisonEvidence(report){
+ const d=report?.data,r=report?.referenceRegions,m=report?.metadata;
+ if(m?.executionAuthorized!==false||d?.executionAuthorized!==false||r?.executionAuthorized!==false||
+   ![d.referenceSize,d.observedSize,d.changedBytes,d.changedRanges,d.comparedBytes].every(int)||
+   !['no_reviewed_layout','different_length','reference_regions_only'].includes(r.status)||!Array.isArray(r.regions)||r.regions.length>5)fail();
+ const regions=r.regions.map(x=>{
+  if(!['program','calibration','metadata','padding','other'].includes(x.kind)||![x.regionCount,x.comparedBytes,x.changedBytes].every(int)||x.changedBytes>x.comparedBytes)fail();
+  return {kind:x.kind,regionCount:x.regionCount,comparedBytes:x.comparedBytes,changedBytes:x.changedBytes};
+ });
+ if(r.status==='reference_regions_only'&&(!int(r.unclassifiedComparedBytes)||!int(r.unclassifiedChangedBytes)||
+  r.unclassifiedChangedBytes>r.unclassifiedComparedBytes||regions.reduce((a,x)=>a+x.comparedBytes,0)+r.unclassifiedComparedBytes!==d.comparedBytes||
+  regions.reduce((a,x)=>a+x.changedBytes,0)+r.unclassifiedChangedBytes!==d.changedBytes))fail();
+ if(r.status!=='reference_regions_only'&&(regions.length||r.unclassifiedComparedBytes!==null||r.unclassifiedChangedBytes!==null))fail();
+ if(d.comparedBytes!==Math.min(d.referenceSize,d.observedSize)||typeof d.identical!=='boolean')fail();
+ const evidence={kind:'comparison',referenceSize:d.referenceSize,localSizeBytes:d.observedSize,changedBytes:d.changedBytes,
+  changedRanges:d.changedRanges,identical:d.identical===true,regionStatus:r.status,regions,
+  unclassifiedChangedBytes:r.unclassifiedChangedBytes,unclassifiedComparedBytes:r.unclassifiedComparedBytes,
+  tables:tableEvidence(report.tableComparison),sources:sources(m.sourceReferences??[]),executionAuthorized:false};
+ analyzeComparison(evidence);return evidence;
+}
+function candidateEvidence(report){
+ if(report?.schema!=='camarodiag-local-candidate-comparison-v1'||report.compatibilityConfirmed!==false||report.executionAuthorized!==false||report.publicationAuthorized!==false||
+   ![report.localSizeBytes,report.candidateCount,report.attemptedCount,report.comparedCount].every(int)||report.localSizeBytes<1||report.localSizeBytes>64*1024*1024||
+   report.comparedCount>report.attemptedCount||report.attemptedCount>12||report.attemptedCount>report.candidateCount||
+   !Array.isArray(report.groups)||report.groups.length!==2||!Array.isArray(report.sources)||report.sources.length>64)fail();
+ const seen=new Set(),groups=[];
+ for(const kind of ['firmware','calibration']){
+  const g=report.groups.find(x=>x.kind===kind);
+  if(!g||!Array.isArray(g.ranked)||!Array.isArray(g.unranked)||g.ranked.length+g.unranked.length>12||!int(g.closestCount))fail();
+  for(const [ranked,rows] of [[true,g.ranked],[false,g.unranked]])for(const row of rows){
+   if(row?.kind!==kind||typeof row.bindingId!=='string'||seen.has(row.bindingId)||!int(row.referenceSize)||row.referenceSize<1||row.referenceSize>64*1024*1024||
+    row.sameSize!==(row.referenceSize===report.localSizeBytes)||!['compared','unavailable'].includes(row.status)||ranked!==(row.status==='compared'&&row.sameSize))fail();
+   seen.add(row.bindingId);
+   if(row.status==='compared'&&(!int(row.changedBytes)||row.commonBytes!==Math.min(report.localSizeBytes,row.referenceSize)||row.changedBytes>row.commonBytes||
+     !int(row.changedRanges)||row.changedRanges>Math.min(row.changedBytes,row.commonBytes-row.changedBytes+1)||(row.changedBytes===0)!==(row.changedRanges===0)||
+     row.identical!==(row.sameSize&&row.changedBytes===0)))fail();
+  }
+  const min=g.ranked.length?Math.min(...g.ranked.map(x=>x.changedBytes)):null;
+  if(g.closestCount!==(min===null?0:g.ranked.filter(x=>x.changedBytes===min).length))fail();
+  groups.push({kind,rankedCount:g.ranked.length,closestCount:g.closestCount,minimumChangedBytes:min,
+   differentSizeCount:g.unranked.filter(x=>x.status==='compared').length,unavailableCount:g.unranked.filter(x=>x.status==='unavailable').length});
+ }
+ if(seen.size!==report.attemptedCount||groups.reduce((n,g)=>n+g.rankedCount+g.differentSizeCount,0)!==report.comparedCount)fail();
+ return {kind:'candidate_comparison',localSizeBytes:report.localSizeBytes,candidateCount:report.candidateCount,attemptedCount:report.attemptedCount,
+  comparedCount:report.comparedCount,groups,sources:sources(report.sources),executionAuthorized:false};
+}
+const structureKeys=['uniformZero','uniformFF','uniformOther','lowEntropy','mediumEntropy','highEntropy','shortTail'];
+const numericEncodings=['U16LE','U16BE','S16LE','S16BE'];
+function numericPatternEvidence(patterns,size){
+ if(patterns?.windowWords!==16||patterns.windowCount!==Math.floor(size/32)||patterns.tailBytes!==size%32||
+   patterns.axisDefinitionsVerified!==false||!Array.isArray(patterns.rows)||patterns.rows.length!==4)fail();
+ const rows=numericEncodings.map((encoding,i)=>{
+  const row=patterns.rows[i];
+  if(row?.encoding!==encoding||![row.increasing,row.decreasing,row.constantStep,row.variableStep].every(int)||
+    row.increasing+row.decreasing>patterns.windowCount||row.constantStep+row.variableStep!==row.increasing+row.decreasing)fail();
+  return {encoding,increasing:row.increasing,decreasing:row.decreasing,constantStep:row.constantStep,variableStep:row.variableStep};
+ });
+ return {windowWords:16,windowCount:patterns.windowCount,tailBytes:patterns.tailBytes,rows,axisDefinitionsVerified:false};
+}
+const runEncodings=['U8','S8','U16LE','U16BE','S16LE','S16BE','U32LE','U32BE','S32LE','S32BE'];
+function numericRunEvidence(report,size){
+ if(report?.minimumWords!==16||report.axisDefinitionsVerified!==false||!Array.isArray(report.rows)||report.rows.length!==runEncodings.length)fail();
+ const rows=runEncodings.map((encoding,i)=>{
+  const row=report.rows[i],width=encoding.includes('32')?4:encoding.includes('16')?2:1;
+  const maxWords=Math.floor(size/width);
+  // A qualifying run consumes at least 15 edges. Turning words can be shared.
+  let maxRuns=0;
+  for(let offset=0;offset<width;offset++)maxRuns+=Math.floor(Math.max(0,Math.floor((size-offset)/width)-1)/15);
+  if(row?.encoding!==encoding||row.width!==width||row.alignments!==width||
+    ![row.increasing,row.decreasing,row.constantStep,row.variableStep,row.longestWords].every(int)||
+    row.increasing+row.decreasing>maxRuns||row.constantStep+row.variableStep!==row.increasing+row.decreasing||
+    row.longestWords>maxWords||(row.increasing+row.decreasing===0?row.longestWords!==0:row.longestWords<16))fail();
+  return {encoding,width,alignments:width,increasing:row.increasing,decreasing:row.decreasing,
+    constantStep:row.constantStep,variableStep:row.variableStep,longestWords:row.longestWords};
+ });
+ return {minimumWords:16,rows,axisDefinitionsVerified:false};
+}
+const shapeDimensions=[4,8,12,16,24,32];
+function tableShapeEvidence(report,size){
+ if(report?.minimumAxisWords!==4||report.maximumAxisWords!==32||report.candidateLimitPerEncoding!==4096||
+   report.tableDefinitionsVerified!==false||!Array.isArray(report.rows)||report.rows.length!==4)fail();
+ const rows=numericEncodings.map((encoding,i)=>{
+  const row=report.rows[i];
+  if(row?.encoding!==encoding||![row.eligible,row.evaluated].every(int)||row.eligible>Math.max(0,2*(size-1))||
+    row.evaluated!==Math.min(row.eligible,4096)||row.truncated!==(row.eligible>row.evaluated)||
+    !Array.isArray(row.shapes)||row.shapes.length>36)fail();
+  let total=0,last=-1;
+  const shapes=row.shapes.map(s=>{
+   const a=shapeDimensions.indexOf(s?.firstAxisWords),b=shapeDimensions.indexOf(s?.secondAxisWords),key=a*6+b;
+   if(a<0||b<0||key<=last||!int(s.count)||s.count<1||
+      (s.firstAxisWords+s.secondAxisWords+s.firstAxisWords*s.secondAxisWords)*2>size)fail();
+   last=key;total+=s.count;
+   return {firstAxisWords:s.firstAxisWords,secondAxisWords:s.secondAxisWords,count:s.count};
+  });
+  if(total>row.evaluated)fail();
+  return {encoding,eligible:row.eligible,evaluated:row.evaluated,truncated:row.truncated,shapes};
+ });
+ return {minimumAxisWords:4,maximumAxisWords:32,candidateLimitPerEncoding:4096,rows,tableDefinitionsVerified:false};
+}
+function structureEvidence(report){
+ if(report?.schema!=='camarodiag-local-binary-structure-v1'||report.blockSize!==4096||report.minimumSampleBytes!==256||
+    !['layoutVerified','tableDefinitionsVerified','compatibilityConfirmed','executionAuthorized','publicationAuthorized'].every(k=>report[k]===false)||
+    ![report.localSizeBytes,report.blockCount,report.zeroBytes,report.ffBytes].every(int)||report.localSizeBytes<1||report.localSizeBytes>64*1024*1024||
+    report.blockCount!==Math.ceil(report.localSizeBytes/4096)||report.zeroBytes+report.ffBytes>report.localSizeBytes||
+    !report.counts||!structureKeys.every(k=>int(report.counts[k]))||
+    structureKeys.reduce((n,k)=>n+report.counts[k],0)!==report.blockCount||
+    report.counts.shortTail!==Number(report.localSizeBytes%4096>0&&report.localSizeBytes%4096<256))fail();
+ const counts=Object.fromEntries(structureKeys.map(k=>[k,report.counts[k]]));
+ return {kind:'binary_structure',localSizeBytes:report.localSizeBytes,blockCount:report.blockCount,zeroBytes:report.zeroBytes,ffBytes:report.ffBytes,
+    counts,numericPatterns:numericPatternEvidence(report.numericPatterns,report.localSizeBytes),
+    ...(report.numericRuns===undefined?{}:{numericRuns:numericRunEvidence(report.numericRuns,report.localSizeBytes)}),
+    ...(report.tableShapes===undefined?{}:{tableShapes:tableShapeEvidence(report.tableShapes,report.localSizeBytes)}),sources:[],executionAuthorized:false};
+}
+function explainAssetEvidence(evidence,language){
+ if(!['fr','en'].includes(language)||evidence?.executionAuthorized!==false)fail();
+ const fr=language==='fr',tr=(f,e)=>fr?f:e,lines=[];
+ if(evidence.kind==='identification'){
+  lines.push(evidence.matchedReferenceCount?tr('Empreinte générique indexée ; aucune comparaison distante effectuée.','Indexed generic digest; no remote byte comparison performed.'):
+   tr('Fichier absent de cet index ; cela ne prouve pas une modification.','File absent from this index; this does not prove modification.'));
+  lines.push(tr('Références : ','References: ')+evidence.matchedReferenceCount+' ('+evidence.displayedReferenceCount+tr(' affichées)',' displayed)'));
+  lines.push(tr('Périmètre exact / incomplet / autre : ','Exact / incomplete / other scope: ')+Object.values(evidence.scopeCounts).join(' / '));
+  if(evidence.comparisonCandidateCount)lines.push(tr('Références binaires à comparer, sans mesure de similitude : ','Binary references to compare, without similarity measurement: ')+evidence.displayedComparisonCandidates+' / '+evidence.comparisonCandidateCount+' · '+tr('de même taille parmi les références affichées : ','same size among displayed references: ')+evidence.sameSizeComparisonCandidates);
+  lines.push(tr('Une taille commune ne prouve pas une similitude.','A common size does not establish similarity.'));
+ }else if(evidence.kind==='binary_structure'){
+  lines.push(tr('Inspection statistique locale : ','Local statistical inspection: ')+evidence.localSizeBytes+' B · '+evidence.blockCount+tr(' blocs de 4 Kio maximum.',' blocks up to 4 KiB.'));
+  lines.push(tr('Octets 00 / FF : ','00 / FF bytes: ')+evidence.zeroBytes+' / '+evidence.ffBytes);
+  const names=[tr('Uniformes 00','Uniform 00'),tr('Uniformes FF','Uniform FF'),tr('Autres uniformes','Other uniform'),
+   tr('Entropie faible','Low entropy'),tr('Entropie moyenne','Medium entropy'),tr('Entropie élevée','High entropy'),tr('Fin trop courte','Short tail')];
+  for(let i=0;i<structureKeys.length;i++)lines.push(names[i]+': '+evidence.counts[structureKeys[i]]);
+  if(evidence.numericPatterns){
+   const patterns=numericPatternEvidence(evidence.numericPatterns,evidence.localSizeBytes);
+   lines.push(tr('Fenêtres numériques alignées de 16 mots : ','Aligned 16-word numeric windows: ')+patterns.windowCount);
+   for(const row of patterns.rows)lines.push(row.encoding+': '+tr('croissantes / décroissantes : ','increasing / decreasing: ')+row.increasing+' / '+row.decreasing+
+     ' · '+tr('pas constant / variable : ','constant / variable step: ')+row.constantStep+' / '+row.variableStep);
+   lines.push(tr('Les quatre encodages interprètent les mêmes octets : ne pas additionner leurs résultats. Aucun axe ni unité vérifiés.','All four encodings interpret the same bytes: do not sum results. No verified axis or unit.'));
+  }
+  if(evidence.numericRuns!==undefined){
+   const runs=numericRunEvidence(evidence.numericRuns,evidence.localSizeBytes);
+   lines.push(tr('Suites monotones maximales (tous alignements, 16 valeurs minimum) :','Maximal monotone runs (all alignments, at least 16 values):'));
+   for(const row of runs.rows)lines.push(row.encoding+': '+tr('croissantes / décroissantes : ','increasing / decreasing: ')+row.increasing+' / '+row.decreasing+
+     ' · '+tr('pas constant / variable : ','constant / variable step: ')+row.constantStep+' / '+row.variableStep+
+     ' · '+tr('plus longue : ','longest: ')+row.longestWords);
+   lines.push(tr('Encodages et alignements se recouvrent ; aucun axe ni dimension de table validés.','Encodings and alignments overlap; no axis or table dimensions verified.'));
+  }
+  if(evidence.tableShapes!==undefined){
+   const shapes=tableShapeEvidence(evidence.tableShapes,evidence.localSizeBytes);
+   lines.push(tr('Hypothèses de grilles à deux axes (non vérifiées) :','Two-axis grid hypotheses (unverified):'));
+   for(const row of shapes.rows){
+    lines.push(row.encoding+' · '+tr('candidats examinés / recensés : ','candidates evaluated / eligible: ')+row.evaluated+' / '+row.eligible);
+    const top=row.shapes.slice().sort((a,b)=>b.count-a.count||a.firstAxisWords-b.firstAxisWords||a.secondAxisWords-b.secondAxisWords);
+    for(const s of top.slice(0,8))lines.push(s.firstAxisWords+' × '+s.secondAxisWords+' : '+s.count);
+    if(top.length>8)lines.push(tr('Autres dimensions dans le rapport local.','Other dimensions in the local report.'));
+    if(row.truncated)lines.push(tr('Échantillonnage limité : résultats partiels.','Sampling limit reached: partial results.'));
+   }
+   lines.push(tr('Une forme numérique ne prouve ni l’existence d’une table, ni sa fonction.','A numeric shape proves neither the existence of a table nor its function.'));
+  }
+  lines.push(tr('Ces statistiques ne démontrent ni compression, ni chiffrement, ni tables de cartographie, ni organisation ECU.','These statistics do not establish compression, encryption, calibration tables or ECU layout.'));
+ }else if(evidence.kind==='candidate_comparison'){
+  lines.push(tr('Références comparées / tentées / recensées : ','References compared / attempted / indexed: ')+[evidence.comparedCount,evidence.attemptedCount,evidence.candidateCount].join(' / '));
+  for(const g of evidence.groups){
+   lines.push((g.kind==='firmware'?'Firmware':tr('Cartographie','Calibration'))+': '+g.rankedCount+tr(' classées, ',' ranked, ')+g.differentSizeCount+tr(' de taille différente, ',' of different size, ')+g.unavailableCount+tr(' indisponibles.',' unavailable.'));
+   if(g.minimumChangedBytes!==null)lines.push(tr('Distance minimale en octets : ','Minimum byte distance: ')+g.minimumChangedBytes+' / '+evidence.localSizeBytes+' · '+tr('références ex æquo : ','tied references: ')+g.closestCount);
+  }
+  lines.push(tr('Classement limité aux références comparées de même type et taille, sans interprétation des zones inconnues.','Ranking limited to compared references of equal kind and size, without interpretation of unknown regions.'));
+ }else if(evidence.kind==='comparison'){
+  const insights=analyzeComparison(evidence);
+  lines.push(evidence.identical?tr('Les fichiers comparés sont identiques octet par octet.','Compared files are byte-for-byte identical.'):
+   tr('Les fichiers comparés sont différents.','Compared files differ.'));
+  lines.push(tr('Octets différents dans la partie commune : ','Different bytes in common length: ')+evidence.changedBytes+' · '+tr('plages : ','ranges: ')+evidence.changedRanges);
+  if(evidence.regionStatus==='reference_regions_only'){
+   for(const r of evidence.regions)lines.push(r.kind+': '+r.changedBytes+' / '+r.comparedBytes+' B');
+   lines.push(tr('Octets différents non classifiés : ','Unclassified changed bytes: ')+evidence.unclassifiedChangedBytes);
+   lines.push(tr('Les zones décrivent uniquement la référence, pas le fichier local.','Regions describe the reference only, not the local file.'));
+  }else if(evidence.regionStatus==='different_length')lines.push(tr('Longueurs différentes : attribution aux zones refusée.','Different lengths: region attribution unavailable.'));
+  else lines.push(tr('Aucune définition de zones vérifiée : pas de classification par zones.','No reviewed region layout: no region classification.'));
+  lines.push(...explainComparisonInsights(insights,language));
+  const t=evidence.tables;
+  if(t.status==='reviewed_pair'){
+   lines.push(tr('Tables documentées alignées : ','Aligned reviewed tables: ')+t.tables.filter(x=>x.status==='aligned').length+' / '+t.tables.length);
+   for(const row of t.tables.slice(0,8)){
+    const fields=[['X',row.xAxis],['Y',row.yAxis],[tr('valeurs','values'),row.values]].filter(x=>x[1]!==null);
+    const summary=fields.map(([name,f])=>name+' '+f.changedCount+'/'+f.count+' Δ['+Number(f.minDelta.toPrecision(6))+'; '+Number(f.maxDelta.toPrecision(6))+'] '+f.unit).join(' · ');
+    lines.push(row.name[language]+': '+(row.status==='aligned'?summary:row.status==='axes_unaligned'?tr('axes différents ou incomplets','different or incomplete axes')+(summary?' · '+summary:''):tr('données numériques invalides','invalid numeric data')));
+   }
+   if(t.tables.length>8)lines.push(tr('Autres tables dans le rapport local complet.','Other tables in the full local report.'));
+  }else if(t.status==='unknown_candidate')lines.push(tr('Fichier local absent des paires vérifiées : tables non interprétées.','Local file absent from reviewed pairs: no table interpretation.'));
+  else if(t.status==='ambiguous_candidate')lines.push(tr('Paires ambiguës : tables non interprétées.','Ambiguous pairs: no table interpretation.'));
+  else lines.push(tr('Aucune paire de tables vérifiée.','No reviewed table pair.'));
+ }else fail();
+ lines.push(tr('Origine physique, activation E85, stratégie moteur, checksums ECU et compatibilité non établis.','Physical origin, E85 activation, engine strategy, ECU checksums and compatibility are unverified.'));
+ return {message:lines.join('\n'),sources:evidence.sources,executionAuthorized:false,publicationAuthorized:false,vehicleVerified:false};
+}
+module.exports={identificationEvidence,comparisonEvidence,candidateEvidence,structureEvidence,explainAssetEvidence};

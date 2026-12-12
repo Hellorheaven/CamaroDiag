@@ -415,7 +415,16 @@ class Obd2FeatureEngine(
     fun rawExchangeLog(): List<String> = log.toList()
 
     private suspend fun ask(command: String, timeoutMs: Long = 1800L): String {
-        val response = channel.command(command, timeoutMs).trim()
+        val response = try {
+            channel.command(command, timeoutMs).trim()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // Retain the failed exchange in the diagnostic journal, without
+            // disclosing exception messages that may contain transport details.
+            log += "> $command -> [EXCHANGE_FAILED:${error.javaClass.simpleName}]"
+            throw error
+        }
         log += "> $command -> $response"
         return response
     }
@@ -502,7 +511,7 @@ class Obd2FeatureEngine(
             // good line when another line from that source contradicts it.
             // Ignore request IDs and anonymous lines, never infer addresses.
             val header = Regex("^(7E[8-F]|18DAF1[0-9A-F]{2})(?=\\s|[0-9A-F]{4,}|$)")
-            val groups = response.lineSequence().flatMap { line ->
+            val groups = response.lineSequence().map(ObdNumberedIdentityFrames::normalizePhysicalHeader).flatMap { line ->
                 line.split(Regex("(?i)\\s+(?=(?:7E[0-9A-F]|7DF|18DAF1[0-9A-F]{2})(?:\\s|[0-9A-F]{4,}|$))")).asSequence()
             }.mapNotNull { raw ->
                 val line = raw.trim().removeSuffix(">").trim().uppercase(Locale.ROOT)
@@ -584,10 +593,12 @@ class Obd2FeatureEngine(
 
     suspend fun discoverPidAvailability(primaryPowertrainResponderOnly: Boolean = false,
         requireCurrent: () -> Unit = {}): PidDiscovery =
-        discoverPidAvailabilityScoped(primaryPowertrainResponderOnly, null, requireCurrent)
+        discoverPidAvailabilityScoped(primaryPowertrainResponderOnly, null, requireCurrent,
+            retryContinuationNoData = physicalElmHeaders)
 
     private suspend fun discoverPidAvailabilityScoped(primaryPowertrainResponderOnly: Boolean = false,
-        physicalResponder: String? = null, requireCurrent: () -> Unit = {}): PidDiscovery {
+        physicalResponder: String? = null, requireCurrent: () -> Unit = {},
+        retryContinuationNoData: Boolean = false): PidDiscovery {
         val supported = linkedSetOf<Int>()
         val byResponder = linkedMapOf<String, MutableSet<Int>>()
         var attributionIncomplete = false
@@ -596,11 +607,23 @@ class Obd2FeatureEngine(
         var expectedResponders: Set<String?>? = null
         var firstUnresolved: Int? = null
         var basePid = 0x00
+        var continuationRetries = 4
         repeat(8) {
             requireCurrent()
             val pidHex = "%02X".format(Locale.US, basePid)
-            val response = ask("01$pidHex")
+            val command = "01$pidHex"
+            var response = ask(command)
             requireCurrent()
+            // The previous verified bitmap advertised this page. A single
+            // explicit NO DATA can be transient (observed on physical ELM).
+            // Preserve both exchanges in the raw log; never retry a refusal.
+            if (retryContinuationNoData && physicalElmHeaders && physicalResponder == null &&
+                expectedResponders?.let { it.isNotEmpty() && null !in it } == true &&
+                continuationRetries > 0 && isExplicitNoData(command, response)) {
+                continuationRetries--
+                response = ask(command, 1800L)
+                requireCurrent()
+            }
             val envelope = mode01Envelope(response, basePid, physicalResponder, primaryPowertrainResponderOnly)
             val observations = envelope.observations
             if (envelope.incomplete) {
@@ -1081,6 +1104,15 @@ class Obd2FeatureEngine(
         return VinRead(vins.first(), physical = physical)
     }
 
+    /** Retry only a single incomplete physical responder. A complete
+     * contradiction, NRC, adapter error or mixed-source partial response
+     * remains unresolved; never join frames from separate exchanges. */
+    private fun retryableIncompleteVinSource(raw: String, classified: VinRead): String? {
+        if (!classified.physical || classified.rejected || classified.value != null ||
+            SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw)) return null
+        return ObdNumberedIdentityFrames.incompletePositiveSource(mode09WithoutEcho(raw, 2), 0x49, 2)
+    }
+
     private suspend fun readVinRecord(timeoutMs: Long): VinRead {
         val raw = ask("0902", timeoutMs)
         val classified = classifyVinRead(raw)
@@ -1119,17 +1151,50 @@ class Obd2FeatureEngine(
         identityEvidence.remove(2)
         val first = withHeaderlessRecords {
             val observation = readVinRecord(3500L)
-            if (observation.value != null || observation.rejected || !physicalElmHeaders)
-                observation
+            if (observation.value != null || observation.rejected || observation.physical ||
+                !physicalElmHeaders) observation
             else readVinRecord(5000L)
         }
         if (first.rejected) return null
         if (!physicalElmHeaders) return first.value
         if (first.value != null && (!requirePhysicalConfirmation || first.physical))
             return first.value
+        suspend fun recoverPhysicalPrefix(source: String): VinRead? {
+            currentCoroutineContext().ensureActive()
+            val incomplete = identityEvidence.getValue(2)
+            val confirmed = readVinRecord(5000L)
+            val retried = identityEvidence.getValue(2)
+            if (!confirmed.physical || confirmed.rejected || confirmed.value == null ||
+                source !in retried.recordsByResponder) {
+                // A failed/foreign retry must not erase the original addressed
+                // gap or promote the second source as verified evidence.
+                identityEvidence[2] = incomplete.copy(
+                    unresolvedResponders = incomplete.unresolvedResponders +
+                        retried.unresolvedResponders + retried.recordsByResponder.keys,
+                    rawAttempts = retried.rawAttempts,
+                    physicalAttributionIncomplete = true)
+                return null
+            }
+            return confirmed
+        }
+        // Some adapters ignore ATH0. An incomplete addressed first reply
+        // already establishes a source, even in the nominally anonymous
+        // phase. Do not retry it as anonymous or substitute another ECU.
+        if (first.physical) {
+            val source = identityEvidence[2]?.physicalResponse?.let {
+                retryableIncompleteVinSource(it, first)
+            } ?: return null
+            return recoverPhysicalPrefix(source)?.value
+        }
         // Header-bearing confirmation cannot be replaced by an anonymous
         // repeat. Both complete observations must agree when available.
-        val confirmed = readVinRecord(5000L)
+        var confirmed = readVinRecord(5000L)
+        val incompleteSource = identityEvidence[2]?.physicalResponse?.let {
+            retryableIncompleteVinSource(it, confirmed)
+        }
+        if (incompleteSource != null) {
+            confirmed = recoverPhysicalPrefix(incompleteSource) ?: return null
+        }
         if (!confirmed.physical || confirmed.rejected || confirmed.value == null) return null
         if (first.value != null && first.value != confirmed.value) {
             log += "Mode 09 VIN: anonymous and physical observations disagree"
@@ -1158,18 +1223,40 @@ class Obd2FeatureEngine(
     /** A Mode 01 response is an odometer observation only for a responder
      * that advertised A6 and returned the same VIN on both sides of the read.
      * Raw functional replies are retained even when attribution is incomplete. */
+    enum class OdometerEvidenceStatus {
+        VERIFIED, NOT_ADVERTISED, INVENTORY_INCOMPLETE, VIN_UNVERIFIED,
+        OTHER_RESPONDER, INCOMPLETE_RESPONSE, CONFLICTING_VALUES, NO_VALID_RESPONSE
+    }
+
     data class StandardOdometerObservation(
         val a6: String?, val d3: String?, val verifiedVin: String?,
-        val a6Km: Double?, val a6Responders: Set<String>
-    )
+        val a6Km: Double?, val a6Responders: Set<String>,
+        val supportedPids: Set<Int> = emptySet(),
+        val inventoryComplete: Boolean = false,
+        val rawPidAttempts: Map<Int, List<String>> = emptyMap(),
+        val a6Status: OdometerEvidenceStatus = OdometerEvidenceStatus.NO_VALID_RESPONSE,
+        val advertisedA6Responders: Set<String> = emptySet(),
+        val firstUnresolvedPid: Int? = null
+    ) {
+        fun notAdvertised(pid: Int): Boolean = inventoryComplete && pid !in supportedPids
+    }
 
     private data class MileageVin(val value: String?, val responders: Set<String>)
 
     private suspend fun readMileageVin(requireCurrent: () -> Unit): MileageVin {
         requireCurrent()
-        val raw = ask("0902", 5000L)
+        var raw = ask("0902", 5000L)
         requireCurrent()
-        val classified = classifyVinRead(raw)
+        var classified = classifyVinRead(raw)
+        val incompleteSource = retryableIncompleteVinSource(raw, classified)
+        if (incompleteSource != null ||
+            (physicalElmHeaders && isExplicitNoData("0902", raw))) {
+            // No source was established by explicit silence. A partial reply,
+            // in contrast, must be recovered from its original responder.
+            raw = ask("0902", 5000L)
+            requireCurrent()
+            classified = classifyVinRead(raw)
+        }
         val vin = classified.value
         if (!classified.physical || classified.rejected || vin == null)
             return MileageVin(null, emptySet())
@@ -1178,16 +1265,62 @@ class Obd2FeatureEngine(
             row.bytes.size == 20 && row.bytes.take(3) == listOf(0x49, 2, 1) &&
                 row.bytes.drop(3).map(Int::toChar).joinToString("") == vin
         }.map { it.responder }.toSet()
+        if (incompleteSource != null && incompleteSource !in responders)
+            return MileageVin(null, emptySet())
         return MileageVin(vin.takeIf { responders.isNotEmpty() }, responders)
+    }
+
+    /** A fuel survey must tie the VIN and every measurement to the same
+     * primary SAE powertrain responder, not merely the functional CAN bus. */
+    data class PrimaryFuelIdentity(val vin: String, val responder: String)
+
+    suspend fun readPrimaryFuelIdentity(requireCurrent: () -> Unit = {}): PrimaryFuelIdentity? {
+        val observation = readMileageVin(requireCurrent)
+        val vin = observation.value ?: return null
+        val primary = observation.responders.intersect(setOf("7E8", "18DAF110")).singleOrNull()
+            ?: return null
+        return PrimaryFuelIdentity(vin, primary)
+    }
+
+    /** Strict live envelope validation, including a refusal or malformed row
+     * from the same ECU. The tolerant historical PID parser is not enough. */
+    fun verifiedFuelPidByte(raw: String, pid: Int, identity: PrimaryFuelIdentity): Int? {
+        if (pid !in 0x51..0x52 && pid !in 0x06..0x09) return null
+        if (identity.responder !in setOf("7E8", "18DAF110")) return null
+        if (!physicalElmHeaders || !ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)) return null
+        val envelope = mode01Envelope(raw, pid, null, primaryOnly = true)
+        if (envelope.incomplete || envelope.observations.any { it.responder != identity.responder }) return null
+        return envelope.observations.map { it.bytes }.distinct().singleOrNull()?.singleOrNull()
     }
 
     suspend fun readStandardOdometerObservation(requireCurrent: () -> Unit = {}): StandardOdometerObservation {
         val before = readMileageVin(requireCurrent)
-        val support = discoverPidAvailability(requireCurrent = requireCurrent)
+        val support = discoverPidAvailabilityScoped(requireCurrent = requireCurrent,
+            retryContinuationNoData = physicalElmHeaders)
         requireCurrent()
-        val a6 = readMode01PidIfSupported(0xA6, support.supported)
+        val rawPidAttempts = linkedMapOf<Int, List<String>>()
+        suspend fun readOdometerPid(pid: Int): String? {
+            requireCurrent()
+            val first = readMode01PidIfSupported(pid, support.supported) ?: return null
+            requireCurrent()
+            rawPidAttempts[pid] = listOf(first)
+            val command = "01%02X".format(Locale.US, pid)
+            // A retry is permitted only for an explicitly advertised PID
+            // and an actual NO DATA on a header-bearing ELM connection.
+            // Raw exchanges remain independent; do not retry an NRC or bus error.
+            if (physicalElmHeaders && support.byResponder.any { (source, pids) ->
+                    source in before.responders && pid in pids
+                } && isExplicitNoData(command, first)) {
+                val retry = ask(command, 2500L)
+                requireCurrent()
+                rawPidAttempts[pid] = listOf(first, retry)
+                return retry
+            }
+            return first
+        }
+        val a6 = readOdometerPid(0xA6)
         requireCurrent()
-        val d3 = readMode01PidIfSupported(0xD3, support.supported)
+        val d3 = readOdometerPid(0xD3)
         requireCurrent()
         val after = readMileageVin(requireCurrent)
         check(before.value == null || after.value == null || before.value == after.value) {
@@ -1198,13 +1331,14 @@ class Obd2FeatureEngine(
         // Reuse strict addressed envelope admission. A valid-looking A6
         // cannot hide a contradictory NRC, another PID or malformed
         // transport frame from the same VIN-corroborated ECU.
-        val observations = a6?.let { mode01Envelope(it,0xA6,null).observations }.orEmpty()
+        val envelope = a6?.let { mode01Envelope(it,0xA6,null) }
+        val observations = envelope?.observations.orEmpty()
         val expected = common.filterTo(linkedSetOf()) {
             0xA6 in support.byResponder[it].orEmpty()
         }
         // Retain every raw reply, but a mixed adapter failure or a missing
         // corroborated source cannot certify a numerical odometer result.
-        val eligible = if (vin == null || a6 == null ||
+        val eligible = if (vin == null || a6 == null || envelope?.incomplete != false ||
             SafeObdRequestPolicy.hasDiagnosticAdapterFailure(a6)) emptyMap()
         else observations.groupBy { it.responder }
             .filter { (responder, _) -> responder != null && responder in expected }
@@ -1216,9 +1350,24 @@ class Obd2FeatureEngine(
         // returned a different or conflicting value.
         val count = if (expected.isEmpty() || values.keys != expected ||
             values.values.any { it == null }) null else values.values.distinct().singleOrNull()
+        val inventoryComplete=support.firstUnresolvedPid == null && !support.attributionIncomplete
+        val advertised=support.byResponder.filterValues { 0xA6 in it }.keys
+        val status=when {
+            count!=null -> OdometerEvidenceStatus.VERIFIED
+            0xA6 !in support.supported -> if(inventoryComplete) OdometerEvidenceStatus.NOT_ADVERTISED
+                else OdometerEvidenceStatus.INVENTORY_INCOMPLETE
+            vin==null -> OdometerEvidenceStatus.VIN_UNVERIFIED
+            expected.isEmpty() -> if(advertised.isEmpty()) OdometerEvidenceStatus.INVENTORY_INCOMPLETE
+                else OdometerEvidenceStatus.OTHER_RESPONDER
+            a6==null || observations.isEmpty() -> OdometerEvidenceStatus.NO_VALID_RESPONSE
+            envelope?.incomplete != false || values.keys!=expected -> OdometerEvidenceStatus.INCOMPLETE_RESPONSE
+            values.values.any { it==null } || values.values.distinct().size!=1 -> OdometerEvidenceStatus.CONFLICTING_VALUES
+            else -> OdometerEvidenceStatus.NO_VALID_RESPONSE
+        }
         requireCurrent()
         return StandardOdometerObservation(a6, d3, vin, count?.div(10.0),
-            if (count != null) values.keys.filterNotNull().toSet() else emptySet())
+            if (count != null) values.keys.filterNotNull().toSet() else emptySet(),
+            support.supported, inventoryComplete, rawPidAttempts.toMap(),status,advertised,support.firstUnresolvedPid)
     }
 
     // Prefer physically addressed evidence for ECU attribution. A successful
@@ -1275,8 +1424,9 @@ class Obd2FeatureEngine(
         identityEvidence[type] = ObdMode09IdentityEvidence(headerlessValues = anonymous,
             headerlessResponse = firstRaw.takeUnless { firstPhysical },
             physicalResponse = firstRaw.takeIf { firstPhysical },
-            physicalAttributionIncomplete = firstPhysical || physicalElmHeaders,
-            nonstandardHeaderlessEcuNames=anonymousCandidates)
+            unresolvedResponders = expectedResponders,
+            physicalAttributionIncomplete = firstPhysical || physicalElmHeaders || expectedResponders.isNotEmpty(),
+            nonstandardHeaderlessEcuNames=anonymousCandidates, rawAttempts = listOf(firstRaw))
         val attempts = mutableListOf(firstRaw)
         var physical = when {
             firstPhysical -> firstRaw
@@ -1328,13 +1478,24 @@ class Obd2FeatureEngine(
         var attempt = inspect(physical)
         val knownSources = (expectedResponders + attempt.observed).toMutableSet()
         val conflicts = attempt.conflictingSources.toMutableSet()
+        // Publish the first independently parsed exchange before trying recovery.
+        // A timeout/disconnect/cancellation during the optional retry must not
+        // erase complete records from other responders in this same scan.
+        val firstAddressed = attempt.addressed.filterKeys { it !in conflicts }
+        val firstUnresolved = knownSources - firstAddressed.keys
+        identityEvidence[type] = ObdMode09IdentityEvidence(firstAddressed, firstUnresolved,
+            anonymous, physical, firstRaw.takeUnless { firstPhysical },
+            (physicalElmHeaders || physical != null || expectedResponders.isNotEmpty()) &&
+                (!attempt.parsed || firstUnresolved.isNotEmpty()),
+            attempt.candidates.filterKeys { it !in conflicts }, anonymousCandidates, attempts.toList())
         // Retry only once during a complete scan. Do not retry merely to
         // turn a documented nonstandard name into a standard one.
         if (retryIncomplete && physicalElmHeaders && !firstRefused &&
             physical?.let { hasMode09NonRetryableResponse(it,type) } != true &&
             (knownSources - attempt.addressed.keys - attempt.candidates.keys - conflicts).isNotEmpty()) {
             currentCoroutineContext().ensureActive()
-            val retry = ask(command,3500L)
+            // Long CALID/CVN responses may need more time than the initial read.
+            val retry = ask(command,5000L)
             attempts += retry
             val next = inspect(retry)
             knownSources += next.observed
@@ -1353,7 +1514,7 @@ class Obd2FeatureEngine(
         }
         val addressed = attempt.addressed.filterKeys { it !in conflicts }
         val unresolved = knownSources - addressed.keys
-        val attributionIncomplete = (physical != null || expectedResponders.isNotEmpty()) &&
+        val attributionIncomplete = (physicalElmHeaders || physical != null || expectedResponders.isNotEmpty()) &&
             (!attempt.parsed || unresolved.isNotEmpty())
         if (physical != null && !attempt.parsed)
             log += "Mode 09 $command: physical response could not be separated safely"
@@ -1363,7 +1524,7 @@ class Obd2FeatureEngine(
         }
         identityEvidence[type] = ObdMode09IdentityEvidence(addressed, unresolved,
             anonymous, physical, firstRaw.takeUnless { firstPhysical }, attributionIncomplete,
-            attempt.candidates,anonymousCandidates,attempts.toList())
+            attempt.candidates.filterKeys { it !in conflicts },anonymousCandidates,attempts.toList())
         // A successful addressed read must not discard other anonymous values.
         return addressed.values.flatten() + identityEvidence.getValue(type).unattributedValues
     }
@@ -1396,10 +1557,33 @@ class Obd2FeatureEngine(
     suspend fun readEcuIdentification(): ObdEcuIdentification {
         identityEvidence.clear()
         val responders = readOrDefault(emptyList()) { discoverFunctionalObdResponders() }
-        val vin = readOrDefault<String?>(null) { readVin() }
-        val calibrationIds = readOrDefault(emptyList()) { readCalibrationIds() }
-        val cvns = readOrDefault(emptyList()) { readCalibrationVerificationNumbers() }
-        val ecuNames = readOrDefault(emptyList()) { readEcuName() }
+        // Standalone ECU identification must use the same advertised-source
+        // recovery as the complete scan. Do not treat every PID 00 responder
+        // as a source of every optional Mode 09 record.
+        val inventory = if (physicalElmHeaders) readOrDefault<VehicleInfoInventory?>(null) {
+            discoverVehicleInfo()
+        } else null
+        fun expected(type: Int): Set<String> =
+            inventory?.supportedByResponder.orEmpty().filterValues { type in it }.keys
+        val vin = readOrDefault<String?>(null) { readVinScoped(null, expected(2)) }
+        // Standalone identification permits partial results when an optional
+        // read fails. Project only evidence from this invocation, not the
+        // previous scan, and keep unresolved responders in the report.
+        suspend fun identityValues(type: Int, read: suspend () -> List<String>): List<String> {
+            return readOrDefault<List<String>?>(null) { read() }
+                ?: identityEvidence[type]?.let {
+                    it.recordsByResponder.values.flatten() + it.unattributedValues
+                }.orEmpty()
+        }
+        val calibrationIds = identityValues(4) {
+            readCalibrationIdsScoped(null, expected(4), retry = physicalElmHeaders)
+        }
+        val cvns = identityValues(6) {
+            readCalibrationVerificationNumbersScoped(null, expected(6), retry = physicalElmHeaders)
+        }
+        val ecuNames = identityValues(10) {
+            readEcuNameScoped(null, expected(10), retry = physicalElmHeaders)
+        }
         return ObdEcuIdentification(vin, calibrationIds, cvns, ecuNames, responders, mode09IdentityEvidenceSnapshot())
     }
 
@@ -1472,6 +1656,10 @@ class Obd2FeatureEngine(
         require(budgetMs > 0)
         val deadline = J1979ScanDeadline(budgetMs,monotonicMs)
         var retriesRemaining = 4
+        // Separate budgets: repeatedly truncated long replies must not use
+        // every opportunity to recover a missing short reply. The common
+        // deadline still limits the whole acquisition.
+        var incompleteRetriesRemaining = 12
         suspend fun finalizeReport(report: ObdCanMode06Report): ObdCanMode06Report {
             currentCoroutineContext().ensureActive()
             if (deadline.checkComplete()) return report
@@ -1497,6 +1685,26 @@ class Obd2FeatureEngine(
                 retriesRemaining--
                 val retry = exchange()
                 if (retry != null) return retry.copy(rawAttempts=listOf(first.raw,retry.raw))
+            }
+            if (retryNoData && physicalElmHeaders && physicalResponder == null &&
+                first.admitted && mid % 0x20 != 0 && incompleteRetriesRemaining > 0) {
+                val source = ObdNumberedIdentityFrames.incompletePositiveSource(
+                    first.raw, 0x46, mid)
+                if (source != null) {
+                    incompleteRetriesRemaining--
+                    val retry = exchange()
+                    if (retry != null) {
+                        val decoded = retry.raw.takeIf { retry.admitted }?.let {
+                            ObdCanMonitorRecords.addressedResults(it, mid)
+                        }
+                        // A retry can recover a complete independent response
+                        // from the original ECU, never a different ECU or a
+                        // combination of fragments from the two exchanges.
+                        val selected = if (decoded != null && decoded.keys == setOf(source) &&
+                            !decoded[source].isNullOrEmpty()) retry else first
+                        return selected.copy(rawAttempts=listOf(first.raw,retry.raw))
+                    }
+                }
             }
             return first
         }
@@ -1803,18 +2011,26 @@ class Obd2FeatureEngine(
         if (responder == null) {
             // In a scan with addressed Mode 09 support, an anonymous VIN
             // cannot establish coverage of all ECUs advertising InfoType 02.
-            val vin = readVinInternal(requirePhysicalConfirmation =
-                physicalElmHeaders && expectedResponders.isNotEmpty())
+            val vin = try {
+                readVinInternal(requirePhysicalConfirmation =
+                    physicalElmHeaders && expectedResponders.isNotEmpty())
+            } finally {
+                // A failed exchange must not erase the fact that an ECU had
+                // advertised VIN support. Retain the expected source coverage
+                // even if the standalone caller handles the read exception.
+                if (expectedResponders.isNotEmpty()) {
+                    val evidence = identityEvidence[2] ?: ObdMode09IdentityEvidence()
+                    val missing = expectedResponders - evidence.recordsByResponder.keys
+                    val unresolved = evidence.unresolvedResponders + missing
+                    identityEvidence[2] = evidence.copy(
+                        unresolvedResponders = unresolved,
+                        physicalAttributionIncomplete = evidence.physicalAttributionIncomplete || unresolved.isNotEmpty())
+                }
+            }
             if (expectedResponders.isEmpty()) return vin
-            val evidence = identityEvidence[2] ?: ObdMode09IdentityEvidence()
-            val missing = expectedResponders - evidence.recordsByResponder.keys
-            val unresolved = evidence.unresolvedResponders + missing
-            identityEvidence[2] = evidence.copy(
-                unresolvedResponders = unresolved,
-                physicalAttributionIncomplete = evidence.physicalAttributionIncomplete || unresolved.isNotEmpty())
             // Independently complete source records remain in the report;
             // do not treat them as a complete vehicle-wide VIN observation.
-            return vin.takeIf { unresolved.isEmpty() }
+            return vin.takeIf { identityEvidence[2]?.unresolvedResponders.orEmpty().isEmpty() }
         }
         identityEvidence.remove(2)
         val raw = ask("0902", 3500L)
@@ -1874,9 +2090,23 @@ class Obd2FeatureEngine(
         var expectedResponders: Set<String>? = null
         var addressedInventory: Boolean? = null
         var allPagesComplete = true
+        var continuationRetries = 2
         for (base in 0..0xE0 step 0x20) {
             currentCoroutineContext().ensureActive()
-            val response = ask("09%02X".format(Locale.ROOT, base), 2500L)
+            val command = "09%02X".format(Locale.ROOT, base)
+            var response = ask(command, 2500L)
+            val attempts = mutableListOf(response)
+            // Retry only an advertised continuation with explicit silence.
+            // The original exchange remains in evidence, and the next page
+            // is still admitted only for the ECU that advertised it.
+            if (!legacy && physicalElmHeaders && physicalResponder == null &&
+                base != 0 && !expectedResponders.isNullOrEmpty() && continuationRetries > 0 &&
+                isExplicitNoData(command, response)) {
+                continuationRetries--
+                currentCoroutineContext().ensureActive()
+                response = ask(command, 3500L)
+                attempts += response
+            }
             val messages = mode09Records(response, base)
             val offset = if (legacy) 3 else 2
             val addressed = if (legacy) null else addressedInfoPage(response, base,
@@ -1909,7 +2139,8 @@ class Obd2FeatureEngine(
                 responseComplete = if (scopeChanged || records.isEmpty()) false
                     else if (addressed != null) addressed.complete
                     else if (!legacy && physicalElmHeaders) false
-                    else messages.size == records.size && !anonymousAmbiguous)
+                    else messages.size == records.size && !anonymousAmbiguous,
+                rawAttempts = attempts.toList())
             if (records.isEmpty()) break
             for ((source, record) in admittedBySource) {
                 val types = supportedBySource.getOrPut(source) { linkedSetOf() }
@@ -2058,7 +2289,8 @@ class Obd2FeatureEngine(
         readDtcRecords: suspend (Set<String>) -> PhysicalObdDtcSnapshot
     ): ObdScanReport {
         identityEvidence.clear()
-        val discovery = discoverPidAvailabilityScoped(physicalResponder = physicalCanResponder)
+        val discovery = discoverPidAvailabilityScoped(physicalResponder = physicalCanResponder,
+            retryContinuationNoData = negotiatedProtocol != null && negotiatedProtocol in 6..9)
         val supported = discovery.supported
         val (live, mode01Reads) = collectMode01Reads(supported, discovery.byResponder, physicalCanResponder,
             discovery.firstUnresolvedPid==null && !discovery.attributionIncomplete,
@@ -2098,7 +2330,12 @@ class Obd2FeatureEngine(
             ObdLegacyOxygenTests.scan(protocolNumber, { command, timeout -> ask(command, timeout) })
         } else null
         // Distinct legacy TID/CID records and CAN MID/TID/UASID records.
-        val canMode06 = if (!legacy && canEvidence) readCanMonitorEvidenceWithRetry(20_000L, physicalCanResponder,
+        // Functional ELM acquisition may need a full inventory and several
+        // independently retried multi-frame records. Keep one bounded campaign
+        // but do not starve late MIDs with the former 20-second budget.
+        val monitorBudget = if (physicalElmHeaders && physicalCanResponder == null &&
+            protocolNumber != null && protocolNumber in 6..9) 60_000L else 20_000L
+        val canMode06 = if (!legacy && canEvidence) readCanMonitorEvidenceWithRetry(monitorBudget, physicalCanResponder,
             protocolNumber != null && protocolNumber in 6..9) {
             System.nanoTime() / 1_000_000L
         } else null

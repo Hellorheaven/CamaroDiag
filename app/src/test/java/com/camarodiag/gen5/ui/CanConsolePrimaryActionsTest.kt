@@ -52,7 +52,11 @@ class CanConsolePrimaryActionsTest {
 
     @Test fun liveCaptureOpensAndFollowsTheActualAdapterJournal() {
         assertTrue(source.contains("captureListState.scrollToItem(2)"))
-        assertTrue(source.contains("consoleScrollState.scrollTo(consoleScrollState.maxValue)"))
+        assertTrue(source.contains("consoleJournalState.scrollToItem(count-1)"))
+        assertTrue(source.contains("items(visibleConsoleHistory,key={it.id})"))
+        assertTrue(source.contains("kotlinx.coroutines.delay(250L)"))
+        assertTrue(source.contains("Checkbox(checked=followConsole"))
+        assertFalse(source.contains("visibleConsoleHistory.forEach"))
         assertTrue(source.contains("state.isCapturing && state.rawText.isNotBlank()"))
         assertTrue(source.contains("state.rawText.takeLast(1200)"))
         assertTrue(source.contains("profile(it.isExtended, state.bitrate) in transmitRawCanProfiles"))
@@ -64,8 +68,8 @@ class CanConsolePrimaryActionsTest {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val monitor = model.substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
         assertTrue(monitor.contains("receivedFrameCount = 0L"))
-        assertTrue(monitor.contains("val received = receiveEvents.count { it.direction == \"RX\" }"))
-        assertTrue(monitor.contains("receivedFrameCount = live.receivedFrameCount + received"))
+        assertTrue(monitor.contains("preview.append(chunk,receiveEvents)"))
+        assertTrue(monitor.contains("receivedFrameCount = live.receivedFrameCount + batch.received"))
         assertEquals(3, Regex("receivedFrameCount = current\\.receivedFrameCount \\+")
             .findAll(monitor).count())
         assertFalse(monitor.contains("receivedFrameCount = current.consoleHistory.size"))
@@ -82,15 +86,21 @@ class CanConsolePrimaryActionsTest {
 
         val monitor = model.substringAfter("fun startCanMonitor(")
             .substringBefore("private fun discardCanMonitor(")
-        val rx = monitor.substringAfter("val receiveEvents = framedEvents(framer.append(chunk))")
-            .substringBefore("// Publication of a complete CAN capture")
+        val rx = monitor.substringAfter("fun publishPreview(batch:CanConsolePreviewAccumulator.Batch)")
+            .substringBefore("val previewPublisher=launch")
         assertTrue(monitor.contains("val captureGeneration = _liveCanMonitorState.value.consoleContextGeneration"))
         assertTrue(rx.contains("_liveCanMonitorState.update { live ->"))
         assertTrue(rx.contains("live.consoleContextGeneration != captureGeneration"))
         assertTrue(rx.contains("!live.isCapturing"))
-        assertTrue(rx.contains("(live.consoleHistory + receiveEvents).takeLast(300)"))
-        assertTrue(rx.contains("(live.rawText + chunk).takeLast(131_072)"))
+        assertTrue(rx.contains("(live.consoleHistory + batch.events).takeLast(300)"))
+        assertTrue(rx.contains("(live.rawText + batch.rawText).takeLast(131_072)"))
         assertFalse(rx.contains("_liveCanMonitorState.value = current.copy("))
+        val chunk=monitor.substringAfter("val receiveEvents = framedEvents(framer.append(chunk))")
+            .substringBefore("// Publication of a complete CAN capture")
+        assertTrue(chunk.indexOf("recordConsoleEvents(receiveEvents)") in 0 until chunk.indexOf("preview.append(chunk,receiveEvents)"))
+        assertTrue(chunk.contains("finishPreview()"))
+        assertTrue(monitor.contains("delay(100L)"))
+        assertTrue(model.contains("consoleEventIds.incrementAndGet()"))
     }
 
     @Test fun deniedCanCaptureStillExposesReadOnlyPhysicalProbeLog() {
@@ -180,9 +190,51 @@ class CanConsolePrimaryActionsTest {
     }
 
     @Test fun unsupportedDefaultProfileSelectsAnAvailableCaptureProfile() {
-        assertTrue(source.contains("selectedMonitorProfile !in availableRawCanProfiles && availableRawCanProfiles.isNotEmpty()"))
-        assertTrue(source.contains("availableRawCanProfiles.minOrNull()"))
+        assertTrue(source.contains("selectedMonitorProfile !in selectableCanProfiles && selectableCanProfiles.isNotEmpty()"))
+        assertTrue(source.contains("selectableCanProfiles.minOrNull()"))
         assertFalse(source.contains("availableRawCanProfiles.size == 1"))
+    }
+
+    @Test fun profileFallbackNeverDiscardsAnExistingCaptureAfterRefusal() {
+        val fallback = source.substringAfter("LaunchedEffect(selectableCanProfiles, state.bitrate, state.monitorCan29Bit,")
+            .substringBefore("val unsafeRawCanInput")
+        assertTrue(fallback.contains("state.isDoIpActive, state.captureArchiveRequired"))
+        assertTrue(fallback.contains("if (!state.captureArchiveRequired &&"))
+        assertTrue(fallback.contains("onProfileChange(selected in setOf(7, 9, 62), speedForProfile(selected))"))
+        // The operator can still explicitly choose an admitted profile.
+        assertTrue(source.contains("selectableCanProfiles.sorted().forEach"))
+        assertTrue(source.contains("onProfileChange(extended, speed)"))
+        assertTrue(source.contains("onExportRecent"))
+    }
+
+    @Test fun monitorRefusalDoesNotRevokeTransmitProfileSelectionOrHideStop() {
+        assertTrue(source.contains("val selectableCanProfiles = availableRawCanProfiles + transmitRawCanProfiles"))
+        assertTrue(source.contains("selectableCanProfiles.sorted().forEach"))
+        assertTrue(source.contains("isAvailable && selectedMonitorProfile in availableRawCanProfiles"))
+        assertTrue(source.contains("enabled = state.isDoIpActive || (state.isCapturing && state.capturePhase != CanCapturePhase.RESTORING)"))
+        val start = source.substringAfter("showConsoleHistory = true\n                                selectedObservedCanId = null")
+            .substringBefore("enabled = isAvailable && selectedMonitorProfile")
+        assertFalse(start.contains("scrollToItem"))
+    }
+
+    @Test fun transmitAdmissionDoesNotDependOnPassiveCapturePermission() {
+        val submit = source.substringAfter("enabled = CanConsoleCapabilityPolicy.canSubmit(")
+            .substringBefore("modifier = Modifier.fillMaxWidth()")
+        assertTrue(submit.contains("monitorAvailable = rawProfileAvailable"))
+        assertTrue(submit.contains("canTransmit = canTransmitAvailable"))
+        assertFalse(submit.contains("isAvailable"))
+        val confirm = source.substringAfter("val canConfirm = CanConsoleCapabilityPolicy.canConfirmPhysicalTx(")
+            .substringBefore("AlertDialog(")
+        assertTrue(confirm.contains("in transmitRawCanProfiles"))
+        assertTrue(confirm.contains("canTransmit = canTransmitAvailable"))
+        assertTrue(confirm.contains("currentContextGeneration = state.consoleContextGeneration"))
+        assertTrue(confirm.contains("state.bitrate != 33_333"))
+        assertFalse(confirm.contains("isAvailable"))
+        assertTrue(source.contains("R.string.can_console_tx_profile_unavailable"))
+        for (locale in listOf("values", "values-fr")) {
+            val strings = File("src/main/res/$locale/strings.xml").readText()
+            assertTrue(strings.contains("name=\"can_console_tx_profile_unavailable\""))
+        }
     }
 
     @Test fun standardRequestOpensUnfilteredJournalAndFollowsTerminalResponse() {
@@ -322,5 +374,107 @@ class CanConsolePrimaryActionsTest {
             assertTrue(state > record)
             assertTrue(cleanup > state)
         }
+    }
+
+    @Test fun restoredCanProtocolIsCheckedBeforeReleasingAdapter() {
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+            .substringAfter("suspend fun captureCanMonitor(")
+            .substringBefore("suspend fun sendRawCanFrameWithStatus(")
+        val restore = manager.substringAfter("val commands = CanMonitorProtocolPolicy.restoreCommands(")
+        val verify = restore.indexOf("boundCommand(\"ATDPN\", 1_500L)")
+        val disconnect = restore.indexOf("disconnect()")
+        assertTrue(verify >= 0 && disconnect > verify)
+        assertTrue(restore.contains("originalProfile.protocol in 6..9"))
+        assertTrue(restore.contains("CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol, reply)"))
+        assertTrue(restore.contains("if (!restored)"))
+    }
+
+    @Test fun monitorAdmissionIsBoundedAndDisconnectIsScopedToCurrentTransport() {
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+            .substringAfter("suspend fun captureCanMonitor(")
+            .substringBefore("suspend fun sendRawCanFrameWithStatus(")
+        assertTrue(manager.contains("withTimeoutOrNull(5_000L)"))
+        assertTrue(manager.contains("commandSessionMutex.lock(monitorLockOwner)"))
+        assertTrue(manager.contains("commandSessionMutex.holdsLock(monitorLockOwner)"))
+        assertTrue(manager.contains("commandSessionMutex.unlock(monitorLockOwner)"))
+        val restore = manager.substringAfter("if (!restored) {")
+        val atomic = restore.indexOf("synchronized(adapterLifecycleLock)")
+        val epoch = restore.indexOf("transportSessionEpoch.isCurrent(requestedEpoch)")
+        val disconnect = restore.indexOf("disconnect()")
+        assertTrue(atomic >= 0 && epoch > atomic && disconnect > epoch)
+    }
+
+    @Test fun captureAndHistoryWaitForCancelledTransportCleanup() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val admission = model.substringAfter("fun startCanMonitor(")
+            .substringBefore("val unavailable = when")
+        for (job in listOf("fullObdScanJob", "mileageAuditJob", "enhancedUdsJob",
+            "functionalTestJob", "nativeFunctionalCleanup", "connectionAttemptJob")) {
+            assertTrue(admission.contains("$job?.isCompleted == false"))
+        }
+        val request = model.substringAfter("fun sendSafeObdRequest(")
+            .substringBefore("val txEvent")
+        val clear = model.substringAfter("fun clearCanConsoleHistory()")
+            .substringBefore("activeCanCaptureFile?.delete()")
+        for (block in listOf(request, clear)) {
+            assertTrue(block.contains("detachedCanMonitorJob?.isCompleted == false"))
+            assertFalse(block.contains("detachedCanMonitorJob?.isActive == true"))
+        }
+    }
+
+    @Test fun consoleTransmissionCannotOvertakeOtherDiagnosticCampaigns() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val guard = model.substringAfter("private fun diagnosticCampaignPending()")
+            .substringBefore("private fun functionalCampaignBlocked()")
+        for (job in listOf("fullObdScanJob", "mileageAuditJob", "enhancedUdsJob",
+            "functionalTestJob", "nativeFunctionalCleanup", "connectionAttemptJob")) {
+            assertTrue(job, guard.contains("$job?.isCompleted == false"))
+        }
+        val confirm = model.substringAfter("fun confirmRawCanConsoleFrame(")
+            .substringBefore("private fun sendRawCanConsoleFrame(")
+        assertTrue(confirm.contains("busy = functionalCampaignBlocked()"))
+        val raw = model.substringAfter("private fun sendRawCanConsoleFrame(")
+            .substringBefore("val txEvent")
+        val obd = model.substringAfter("fun sendSafeObdRequest(")
+            .substringBefore("val txEvent")
+        for (path in listOf(raw, obd)) {
+            assertTrue(path.contains("diagnosticCampaignPending()"))
+            assertTrue(path.contains("reportConsoleBusy()"))
+            assertTrue(path.contains("detachedCanMonitorJob?.isCompleted == false"))
+        }
+        assertTrue(obd.contains("if (!requirePremiumLicense()) return"))
+        val profile = model.substringAfter("fun setCanConsoleMonitorProfile(")
+            .substringBefore("activeCanCaptureFile?.delete()")
+        assertTrue(profile.contains("canMonitorJob?.isCompleted == false"))
+        assertTrue(profile.contains("canRequestJob?.isCompleted == false"))
+    }
+
+    @Test fun stoppingDuringSetupDoesNotCertifyAnEmptyArchive() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
+        assertTrue(model.substringAfter("onMonitorAttempt = {").substringBefore("onMonitorFailure =").contains("monitorAttempted.set(true)"))
+        val cancellation = model.substringAfter("catch (cancelled: CancellationException)")
+            .substringBefore("catch (error: Exception)")
+        assertTrue(cancellation.contains("captureArchive?.isComplete == true && monitorAttempted.get()"))
+        assertTrue(cancellation.contains("!obdManager.passiveCanMonitorExplicitlyRefused"))
+        assertTrue(cancellation.contains("rawArchiveFailed = archiveFailed"))
+    }
+
+    @Test fun capturePhasesAndRefusalSurviveCancellationUntilCleanupFinishes() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+            .substringAfter("suspend fun captureCanMonitor(")
+            .substringBefore("suspend fun sendRawCanFrameWithStatus(")
+        assertTrue(model.contains("capturePhase = CanCapturePhase.PREPARING"))
+        assertTrue(model.contains("setCapturePhase(CanCapturePhase.MONITORING)"))
+        assertTrue(model.contains("onRestoring = { setCapturePhase(CanCapturePhase.RESTORING) }"))
+        assertTrue(model.contains("!monitorFailed.get() && !obdManager.passiveCanMonitorExplicitlyRefused"))
+        val cleanup = manager.substringAfter("withContext(NonCancellable)")
+        assertTrue(cleanup.contains("refusedByReply || monitorErrors.explicitlyRefused"))
+        assertTrue(cleanup.contains("passiveMonitorRefused = true"))
+        assertTrue(cleanup.contains("onMonitorFailure()"))
+        assertTrue(source.contains("R.string.can_capture_preparing"))
+        assertTrue(source.contains("R.string.can_capture_restoring"))
+        assertTrue(source.contains("state.capturePhase != CanCapturePhase.RESTORING"))
     }
 }
