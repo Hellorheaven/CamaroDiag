@@ -106,9 +106,12 @@ no autonomous tool-call loop. The UI/host must present the original evidence
 and restrictions, and keep all proposed checks subject to its own capability
 and safety policy.
 
-The first optional provider is OpenAI Responses, with a fixed HTTPS endpoint,
-strict structured output, `store:false`, a bounded response, timeout and no
-automatic retries. `store:false` is not a guarantee of zero provider retention.
+Optional providers are OpenAI Responses and Gemini Developer API, each with a
+fixed HTTPS origin, structured output, bounded response, timeout and no
+automatic retries. OpenAI uses `store:false`; this is not a guarantee of zero
+provider retention. Gemini receives only the minimized ranking packet; its
+provider-specific processing and retention terms require separate review.
+No automatic cloud fallback or cross-provider retry is performed.
 External access is disabled by default; configure a provider only after rights,
 privacy and cost review. Other providers can implement the same `select(packet)`
 contract. A live API credential is not included; automated tests use a mocked
@@ -119,8 +122,20 @@ node knowledge-cli.cjs advise /path/to/authorized-package request.json 9
 ```
 
 This works locally without a provider. To opt in to external ranking for the
-CLI process, configure `CAMARODIAG_AI_PROVIDER=openai`, a supported
-`CAMARODIAG_AI_MODEL`, and `OPENAI_API_KEY` through the trusted environment.
+CLI process (advise, cache-advise, dialogue, cache-dialogue), choose either:
+
+| Provider | CAMARODIAG_AI_PROVIDER | Model | Credential |
+| --- | --- | --- | --- |
+| Local (default) | unset or `local` | not required | none |
+| OpenAI | `openai` | `CAMARODIAG_AI_MODEL` | `OPENAI_API_KEY` |
+| Gemini | `gemini` | `CAMARODIAG_AI_MODEL` (supported Gemini text model) | `GEMINI_API_KEY` |
+
+Use the trusted process environment. An invalid configuration stops the CLI;
+an unavailable or invalid provider response preserves deterministic evidence.
+The ordinary chat and GUI remain local-only; Android Gemini Nano is separate
+from the Gemini cloud adapter. The external adapter cannot summarize raw
+questions, upload firmware or calibration files, publish data or send ECU commands.
+The Gemini REST contract is documented at https://ai.google.dev/api/generate-content.
 Never pass secrets as command arguments, write them to a repository, or embed
 a shared service key in an application. Native GUI, authenticated server
 invocation, usage quota and actual model integration tests remain pending.
