@@ -126,17 +126,24 @@ function compareField(a,b,f,n,axis=false){
 function compareTablePairs(corpus,pairs,bindingId,reference,local){
  const empty=status=>({status,tables:[],sourceIds:[],candidateDigestMatched:false,physicalOriginVerified:false,executionAuthorized:false});
  if(!Buffer.isBuffer(reference)||!Buffer.isBuffer(local)||!reference.length||!local.length||reference.length>MAX||local.length>MAX)fail('invalid_local_buffers');
- const candidates=[...pairs.values()].filter(p=>p.referenceBindingId===bindingId);
+ const candidates=[...pairs.values()].filter(p=>p.referenceBindingId===bindingId||p.candidateBindingId===bindingId);
  if(!candidates.length)return empty('no_reviewed_pair');
  const i=index(corpus),ref=resolve(i,bindingId,reference.length);
  const hash=b=>createHash('sha256').update(b).digest('hex');
  if(hash(reference)!==ref.o.sha256)fail('asset_hash_mismatch');
  const localHash=hash(local);
- const matches=candidates.filter(p=>p.candidateSize===local.length&&resolve(i,p.candidateBindingId,p.candidateSize).o.sha256===localHash);
+ const matches=candidates.map(p=>({p,reverse:p.candidateBindingId===bindingId})).filter(({p,reverse})=>{
+  const size=reverse?p.referenceSize:p.candidateSize,id=reverse?p.referenceBindingId:p.candidateBindingId;
+  return size===local.length&&resolve(i,id,size).o.sha256===localHash;
+ });
  if(!matches.length)return empty('unknown_candidate');
  if(matches.length!==1)return empty('ambiguous_candidate');
- const pair=matches[0];
- const tables=pair.tables.map(t=>{
+ const {p:pair,reverse}=matches[0];
+ // Reorient only the independently reviewed encodings. Never infer a new
+ // definition or silently select one of two conflicting directional reviews.
+ const orient=f=>!reverse||f===null?f:{unit:f.unit,reference:f.candidate,candidate:f.reference};
+ const tables=pair.tables.map(original=>{
+  const t={...original,values:orient(original.values),xAxis:orient(original.xAxis),yAxis:orient(original.yAxis)};
   try{
    const x=t.xAxis?compareField(reference,local,t.xAxis,t.columns,true):null,y=t.yAxis?compareField(reference,local,t.yAxis,t.rows,true):null;
    // Cell-by-cell deltas are not comparable when either coordinate grid
