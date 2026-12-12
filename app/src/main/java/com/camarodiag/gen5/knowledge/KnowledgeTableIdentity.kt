@@ -6,8 +6,9 @@ internal object KnowledgeTableIdentity {
     private const val MAX_DEFINITIONS=64
     private const val MAX_HITS=256
     enum class Status { SAME_POSITION_UNIQUE, RELOCATED_UNIQUE, AMBIGUOUS, NOT_FOUND, INSUFFICIENT_PATTERN, SCAN_BUDGET, SEARCH_INCOMPLETE }
-    data class Field(val offset:Int,val length:Int)
-    data class Definition(val name:KnowledgeText,val rows:Int,val columns:Int,val fields:List<Field>,val complete:Boolean)
+    enum class MatchKind { EXACT, AXES, VALUES }
+    data class Field(val offset:Int,val length:Int,val role:String?=null)
+    data class Definition(val name:KnowledgeText,val rows:Int,val columns:Int,val fields:List<Field>,val complete:Boolean,val tableId:String="")
     data class AxisHint(val status:Status,val comparedBytes:Int?=null,val changedBytes:Int?=null)
     data class ValuesHint(val status:Status,val comparedBytes:Int?=null,val changedBytes:Int?=null,val axisCount:Int?=null,val changedFields:Int?=null)
     data class Row(val name:KnowledgeText,val rows:Int,val columns:Int,val status:Status,val axisHint:AxisHint?=null,val valuesHint:ValuesHint?=null)
@@ -76,7 +77,11 @@ internal object KnowledgeTableIdentity {
             return if(matches==0)Search(Status.NOT_FOUND)else Search(if(displacement==0)Status.SAME_POSITION_UNIQUE else Status.RELOCATED_UNIQUE,displacement)
         }finally{prefix.fill(0)}
     }
-    fun inspect(reference:ByteArray,local:ByteArray,definitions:List<Definition>,guard:()->Unit={}):Report{
+    fun inspect(reference:ByteArray,local:ByteArray,definitions:List<Definition>,guard:()->Unit={}):Report =
+        inspectObserved(reference,local,definitions,guard){_,_,_->}
+    /** Positions are ephemeral trusted-host observations, never report fields. */
+    fun inspectObserved(reference:ByteArray,local:ByteArray,definitions:List<Definition>,guard:()->Unit,
+        observe:(Definition,MatchKind,List<Field>)->Unit):Report{
         require(reference.size in 1..KnowledgeAssetCrypto.MAX&&local.size in 1..KnowledgeAssetCrypto.MAX)
         var scanned=0L
         fun run(anchor:Field,required:List<Field>,extent:List<Field>):Search{
@@ -103,6 +108,8 @@ internal object KnowledgeTableIdentity {
                 return@map result(Status.INSUFFICIENT_PATTERN)
             val exact=if(anchor.length>=16&&distinct(anchor)>=4)run(anchor,fields,fields)else Search(Status.INSUFFICIENT_PATTERN)
             val row=result(exact.status)
+            fun record(match:Search,kind:MatchKind){match.displacement?.let{delta->observe(d,kind,fields.map{it.copy(offset=it.offset+delta)})}}
+            record(exact,MatchKind.EXACT)
             if(exact.status!=Status.NOT_FOUND&&exact.status!=Status.INSUFFICIENT_PATTERN)return@map row
             val axes=fields.drop(1)
             val axis=axes.sortedWith(compareByDescending<Field>{it.length}.thenBy{it.offset}).firstOrNull()
@@ -114,6 +121,7 @@ internal object KnowledgeTableIdentity {
                 hint=if(delta==null)AxisHint(found.status)else{
                     var changed=0
                     for(i in 0 until anchor.length)if(reference[anchor.offset+i]!=local[anchor.offset+delta+i])changed++
+                    record(found,MatchKind.AXES)
                     AxisHint(found.status,anchor.length,changed)
                 }
             }
@@ -129,6 +137,7 @@ internal object KnowledgeTableIdentity {
                         compared+=field.length;changed+=n
                         if(n>0)changedFields++
                     }
+                    record(found,MatchKind.VALUES)
                     ValuesHint(found.status,compared,changed,axes.size,changedFields)
                 }
             }
