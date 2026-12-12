@@ -74,7 +74,8 @@ fun ObdScanScreen(
     onStopNativeScan: (() -> Unit)? = null,
     onStopStandardScan: (() -> Unit)? = null,
     knowledgeAssistant: (@Composable (ObdScanReport) -> Unit)? = null,
-    knowledgeModelAllowed:Boolean=false
+    knowledgeModelAllowed:Boolean=false,
+    knowledgeContribution:(@Composable (List<String>,String,()->Unit)->Unit)?=null
 ) {
     val frenchComparison=LocalConfiguration.current.locales[0].language=="fr"
     var diagnosticReference by remember(accountUid,savedVehicleId,vehicle.vin) {
@@ -86,6 +87,14 @@ fun ObdScanScreen(
     val diagnosticComparison=remember(diagnosticReference,report,vehicle.vin){
         val before=diagnosticReference
         if(before!=null&&report!=null)KnowledgeScanComparison.compare(before,report,vehicle.vin)else null
+    }
+    var contributionDraft by remember(accountUid,savedVehicleId,vehicle.vin,diagnosticReference,report){
+        mutableStateOf<KnowledgeScanComparison.ContributionDraft?>(null)
+    }
+    if(!isScanning&&knowledgeContribution!=null)contributionDraft?.let{draft->
+        androidx.compose.runtime.key(draft){
+            knowledgeContribution(draft.codes,draft.observation.localized(frenchComparison)){contributionDraft=null}
+        }
     }
     val unavailable = stringResource(R.string.obd_not_available)
     val nativeSnapshot=report?.nativeUsbEvidence!=null
@@ -502,6 +511,13 @@ fun ObdScanScreen(
                                         }
                                         Text(tr("Les mesures ne sont pas nécessairement prises dans les mêmes conditions. Une différence n’indique pas une amélioration.",
                                             "Measurements may have been taken under different conditions. A difference does not indicate improvement."),fontSize=11.sp)
+                                    }
+                                    if(knowledgeContribution!=null){
+                                        for(draft in KnowledgeScanComparison.contributionDrafts(comparison)){
+                                            TextButton(onClick={contributionDraft=draft}){
+                                                Text(tr("Préparer une contribution : ","Prepare a contribution: ")+draft.codes.joinToString())
+                                            }
+                                        }
                                     }
                                     if(knowledgeModelAllowed&&accountUid!=null)androidx.compose.runtime.key(diagnosticReference,report,vehicle.vin,accountUid){
                                         KnowledgeComparisonReview(comparison,accountUid,frenchComparison)
