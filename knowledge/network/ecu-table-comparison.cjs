@@ -96,6 +96,35 @@ function mergeTablePair(corpus,change){
  if(old){if(!isDeepStrictEqual(row,old))fail('record_conflict');return {changed:false,corpus};}
  return {changed:true,corpus:{...corpus,ecu_table_pairs:[...(corpus.ecu_table_pairs??[]),row].sort((a,b)=>a.id.localeCompare(b.id))}};
 }
+// A reviewed extension is an additive change against the exact prior pair.
+// It cannot silently replace a previously verified table, remove sources,
+// reverse its orientation, or reuse an attestation from a different revision.
+function verifyTablePairExtension(change,corpus){
+ exact(change,['kind','expectedPairId','input','assessment']);
+ if(change.kind!=='ecu_table_pair_extension'||typeof change.expectedPairId!=='string'||
+    !/^table-pair\.[a-f0-9]{64}$/.test(change.expectedPairId))fail('invalid_table_pair');
+ const pair=makePair(change.input,corpus),a=change.assessment;
+ exact(a,['extensionDigest',...FLAGS]);
+ if(a.extensionDigest!==digest({expectedPairId:change.expectedPairId,pairId:pair.id})||
+    FLAGS.some(k=>a[k]!==true))fail('table_pair_review_required');
+ return pair;
+}
+function mergeTablePairExtension(corpus,change){
+ const pair=verifyTablePairExtension(change,corpus),pairs=validateTablePairs(corpus);
+ const key=pair.referenceBindingId+'\0'+pair.candidateBindingId;
+ const prior=pairs.get(key);
+ if(!prior)fail('missing_table_reference');
+ // Reject inconsistent reverse definitions rather than hiding them.
+ if(pairs.has(pair.candidateBindingId+'\0'+pair.referenceBindingId))fail('record_conflict');
+ if(isDeepStrictEqual(prior,pair))return {changed:false,corpus};
+ if(prior.id!==change.expectedPairId||pair.tables.length<=prior.tables.length||
+    prior.sourceIds.some(s=>!pair.sourceIds.includes(s)))fail('record_conflict');
+ const nextTables=new Map(pair.tables.map(t=>[t.id,t]));
+ if(prior.tables.some(t=>!isDeepStrictEqual(t,nextTables.get(t.id))))fail('record_conflict');
+ const next={...corpus,ecu_table_pairs:corpus.ecu_table_pairs.map(t=>t.id===prior.id?pair:t).sort((a,b)=>a.id.localeCompare(b.id))};
+ validateTablePairs(next);
+ return {changed:true,corpus:next};
+}
 function read(buffer,e,i){
  const n=e.offset+i*widths[e.type],le=e.endian==='LE';
  const raw=({U8:()=>buffer.readUInt8(n),S8:()=>buffer.readInt8(n),U16:()=>le?buffer.readUInt16LE(n):buffer.readUInt16BE(n),
@@ -180,4 +209,4 @@ function findTableIdentityHints(corpus,pairs,bindingId,reference,local,guard=()=
  }
  return inspectTableIdentity(reference,local,[...definitions.values()],guard,observe);
 }
-module.exports={makePair,verifyTablePairChange,validateTablePairs,mergeTablePair,compareTablePairs,findTableIdentityHints};
+module.exports={makePair,verifyTablePairChange,validateTablePairs,mergeTablePair,verifyTablePairExtension,mergeTablePairExtension,compareTablePairs,findTableIdentityHints};
