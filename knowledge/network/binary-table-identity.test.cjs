@@ -95,3 +95,33 @@ test('axis search hit cap does not report unique identity after partial search',
  assert.deepEqual(report.rows[0].axisHint,{status:'search_incomplete'});
  assert.equal(report.truncated,true);
 });
+
+test('unchanged payload with modified axes gives distinct raw evidence at either position',()=>{
+ const {reference:a,definition:d}=axisFixture(),b=Buffer.from(a);
+ b[4]^=1;b[97]^=1;b[98]^=1;
+ const shifted=Buffer.alloc(130);b.copy(shifted,13);
+ for(const [local,expected] of [[b,'same_position_unique'],[shifted,'relocated_unique']]){
+  const row=inspectTableIdentity(a,local,[d]).rows[0];
+  assert.equal(row.status,'not_found');
+  assert.deepEqual(row.axisHint,{status:'not_found'});
+  assert.deepEqual(row.valuesHint,{status:expected,comparedBytes:16,changedBytes:3,axisCount:2,changedFields:2});
+ }
+ assert.equal(inspectTableIdentity(a,a,[d]).rows[0].valuesHint,undefined);
+});
+test('payload duplicates and both changed fields never imply a unique payload match',()=>{
+ const {reference:a,definition:d,changed:b}=axisFixture(),modified=Buffer.from(a);
+ modified[4]^=1;
+ assert.deepEqual(inspectTableIdentity(a,Buffer.concat([modified,modified]),[d]).rows[0].valuesHint,{status:'ambiguous'});
+ b[4]^=1;
+ assert.deepEqual(inspectTableIdentity(a,b,[d]).rows[0].valuesHint,{status:'not_found'});
+});
+test('incomplete payload search with changed axes suppresses differences',()=>{
+ const {reference:a,definition:d}=axisFixture(),many=Buffer.alloc(112*258);
+ const b=Buffer.from(a);b[4]^=1;b.copy(many);
+ // Additional anchors deliberately have the presumed last axis outside bounds
+ // only for the final hit; the other duplicates are sufficient for ambiguity.
+ for(let i=1;i<258;i++)a.copy(many,i*112+24,24,88);
+ const row=inspectTableIdentity(a,many,[d]).rows[0];
+ assert.equal(row.status,'search_incomplete');
+ assert.equal(row.valuesHint,undefined);
+});
