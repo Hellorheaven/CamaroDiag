@@ -6,7 +6,9 @@ const ENDPOINT='http://127.0.0.1:11434/api/chat';
 const MAX_RESPONSE=64*1024;
 const fail=()=>{throw Error('local_model_unavailable_or_invalid');};
 const dtc=/^[PBCU][0-3][0-9A-F]{3}$/;
-const sensitive=/\b[A-HJ-NPR-Z0-9]{17}\b|@|https?:\/\/|[\x00-\x1f\x7f]/i;
+const sensitive=/\b[A-HJ-NPR-Z0-9]{17}\b|@|https?:\/\/|[\p{C}\p{Zl}\p{Zp}]|\b[0-9]{6,}\b|\b[0-9a-f]{24,}\b/iu;
+const operational=/\b(?:flash|flasher|reprogram|reprogrammer|bypass|contourner|erase|effacer|write|ecrire|activer|activate|desactiver|deactivate|disable|neutraliser)\b|\b0x[0-9a-f]+\b|\b(?:[0-9a-f]{2} ){3,}[0-9a-f]{2}\b/i;
+const normalized=s=>s.normalize('NFD').replace(/\p{M}/gu,'');
 const exact=(x,keys)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
 async function boundedResponse(r){
  if(!r.ok||!r.body)fail();
@@ -20,12 +22,15 @@ function prepareDraft(answer,language){
  if(!['fr','en'].includes(language)||answer?.intent!=='diagnose'||answer.executionAuthorized!==false||answer.publicationAuthorized!==false||!Array.isArray(answer.evidence))fail();
  const candidates=[];
  for(const h of answer.evidence.slice(0,8)){
+  if(h.safetyCritical!==false||h.modelExcerptEligible!==true)continue;
   if(!['scope_unconfirmed','analogy'].includes(h.status)||h.executionAuthorized!==false||h.vehicleVerified!==false||!Array.isArray(h.queryCodes)||h.queryCodes.some(c=>!dtc.test(c)))fail();
   // Text is signed documentary evidence, not the user's prompt. Skip obvious
   // private strings and links entirely rather than trying to anonymize them.
-  const excerpt=typeof h.originalText==='string'?h.originalText.replace(/\s+/g,' ').trim().slice(0,1000):'';
-  if(!excerpt||sensitive.test(excerpt))continue;
-  candidates.push({token:'E'+(candidates.length+1),recordId:h.recordId,excerpt,status:h.status,codes:h.queryCodes.slice(0,8)});
+  const original=typeof h.originalText==='string'?h.originalText:'';
+  if(!original||original.length>2500||sensitive.test(original)||operational.test(normalized(original)))continue;
+  const excerpt=original.replace(/\s+/g,' ').trim().slice(0,640);
+  if(!excerpt)continue;
+  candidates.push({token:'E'+(candidates.length+1),recordId:h.recordId,excerpt,status:h.status});
  }
  return {rows:candidates,packet:{language,candidates:candidates.map(({recordId,...c})=>c)}};
 }
@@ -36,7 +41,7 @@ function validateDraft(data,rows){
   if(!exact(c,['text','references'])||typeof c.text!=='string'||!c.text.trim()||c.text.length>480||sensitive.test(c.text)||!Array.isArray(c.references)||!c.references.length||c.references.length>4||new Set(c.references).size!==c.references.length||c.references.some(t=>!tokens.has(t)))fail();
   // Generated text is never a verified finding or a procedure. Reject common
   // operational instructions and encoded command-like payloads as extra defense.
-  if(/\b(?:flash|flasher|reprogram|reprogrammer|bypass|contourner|erase|effacer|write|ecrire|activer|activate|desactiver|deactivate)\b/i.test(c.text.normalize('NFD').replace(/\p{M}/gu,''))||/\b(?:0x[0-9a-f]{2,}|(?:[0-9a-f]{2} ){3,}[0-9a-f]{2})\b/i.test(c.text))fail();
+  if(operational.test(normalized(c.text)))fail();
   return {text:c.text.trim(),recordIds:c.references.map(t=>tokens.get(t).recordId)};
  });
 }
