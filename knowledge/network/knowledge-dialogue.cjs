@@ -18,7 +18,11 @@ function createDiagnosticDialogue({orchestrator,provider,allowExternal=false,ass
   async turn(input){
    if(closed)fail('dialogue_closed');
    if(busy)fail('dialogue_busy');
-   await assertActive();
+   const token=generation;
+   busy=true;
+   const current=async()=>{if(closed||generation!==token)fail('dialogue_invalidated');await assertActive();if(closed||generation!==token)fail('dialogue_invalidated');};
+   try{
+   await current();
    shape(input,['action','vehicle','dtcs','symptoms'],['action']);
    let next;
    if(input.action==='start'){
@@ -32,13 +36,9 @@ function createDiagnosticDialogue({orchestrator,provider,allowExternal=false,ass
     if(Object.hasOwn(input,'dtcs')&&input.dtcs===null||Object.hasOwn(input,'symptoms')&&input.symptoms===null)fail('invalid_dialogue_turn');
    }else fail('invalid_dialogue_turn');
    if(input.action==='refine'&&turns>=MAX_TURNS)fail('dialogue_limit');
-   const token=generation;
-   busy=true;
-   try{
     // Run the existing typed evidence engine once; no model-selected action.
     const evidence=orchestrator.run('diagnose',next);
     if(input.action==='refine'&&evidence.corpusRevision!==revision)fail('corpus_changed');
-    const current=async()=>{if(closed||generation!==token)fail('dialogue_invalidated');await assertActive();if(closed||generation!==token)fail('dialogue_invalidated');};
     await current();
     const result=await advise({orchestrator:{run:()=>evidence},tool:'diagnose',args:next,provider,allowExternal,assertActive:current});
     await current();
