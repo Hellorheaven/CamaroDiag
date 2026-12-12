@@ -17,6 +17,7 @@ function parseQuestion(question){
  if(codes.length)return {intent:'diagnose',codes,symptoms:question.replace(codePattern,' ').trim()};
  if(/^(sources?|references?|quelles? sources?|what sources|show sources|d ou viennent ces informations)$/.test(q))return {intent:'sources',codes:[],symptoms:''};
  if(/^(quoi verifier|que verifier|quels controles|what should i check|what next|next steps|et ensuite|que faire ensuite)$/.test(q))return {intent:'checks',codes:[],symptoms:''};
+ if(/^(resume|resumer|fais un resume|resume du diagnostic|synthese|synthese du diagnostic|explique ces resultats|explique les resultats|quelles sont les causes possibles|causes possibles|summary|summarize|summarise|summarize diagnosis|diagnostic summary|explain these results|explain the results|possible causes|what are the possible causes)$/.test(q))return {intent:'summary',codes:[],symptoms:''};
  if(/\b(firmware|micrologiciel|osid|calid|cvn|identification ecu|ecu identity|identite ecu)\b/.test(q)&&/\b(identification|identite|identity|osid|calid|cvn|connu|known|reconnu)\b/.test(q))return {intent:'identity',codes:[],symptoms:''};
  if(/\b(cartographies?|calibrations?|maps?)\b/.test(q))return {intent:'assets',kind:'calibration',codes:[],symptoms:''};
  if(/\b(firmwares?|micrologiciels?)\b/.test(q))return {intent:'assets',kind:'firmware',codes:[],symptoms:''};
@@ -49,6 +50,13 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
    let answer,next=last,nextRevision=revision;
    if(parsed.intent==='help'||parsed.intent==='execution_unavailable')answer=base(parsed.intent,l[parsed.intent]);
    else if(parsed.intent==='sources'||parsed.intent==='checks')answer=base(parsed.intent,last?l[parsed.intent]:l.no_context,last?{[parsed.intent]:last[parsed.intent]}:{});
+   else if(parsed.intent==='summary'){
+    // Reuse only the immediately preceding documentary diagnosis. A follow-up
+    // must not spend another model call or reinterpret a question as a scan.
+    const snapshot=last?.diagnosticSummary;
+    const message=snapshot?(language==='fr'?'Synthèse des pistes précédentes, sans nouvelle lecture du véhicule.':'Summary of previous leads, without a new vehicle reading.'):l.no_context;
+    answer=base('summary',message,snapshot?structuredClone(snapshot):{});
+   }
    else if(parsed.intent==='file_analysis'){
     if(!attachment)answer=base('file_analysis',language==='fr'?'Aucun rapport de fichier explicitement joint.':'No explicitly attached file report.');
     else{const explanation=explainAssetEvidence(attachment,language);next={sources:explanation.sources,checks:['verify_vehicle_scope','consult_documented_sources']};answer=base('file_analysis',explanation.message,{sources:next.sources,checks:next.checks});}
@@ -82,6 +90,10 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
       try{const draft=await localModel.draft(structuredClone({...answer,communityLeads:[]}),language);if(draft)answer={...answer,modelDraft:draft};}
       catch{answer={...answer,modelFallback:'local_model_unavailable_or_invalid'};}
      }
+     // Keep a session-local snapshot for explicit follow-up explanations;
+     // no question text or routing quota is replayed.
+     next.diagnosticSummary={queryCodes:answer.queryCodes,evidence:answer.evidence,sources:answer.sources,checks:answer.checks,communityLeads:answer.communityLeads,observationConfirmed:false,
+      ...(answer.modelDraft?{modelDraft:answer.modelDraft}:{}),...(answer.modelFallback?{modelFallback:answer.modelFallback}:{})};
     }else if(tool==='identify_ecu'){
      const results=evidence.data.results;next={sources:sourceList(results.flatMap(r=>r.related)),checks:advice.suggestedChecks};
      answer=base('identity',l.identity,{results,sources:next.sources,checks:next.checks});
