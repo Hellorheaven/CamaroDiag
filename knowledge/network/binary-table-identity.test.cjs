@@ -49,3 +49,49 @@ test('invalid input and cancellation are rejected',()=>{
  assert.throws(()=>inspectTableIdentity(a,Buffer.alloc(100),[d],()=>{if(++calls===2)throw Error('cancelled');}),/cancelled/);
  assert.throws(()=>inspectTableIdentity(a,a,[{...d,fields:[{offset:79,length:2}]}]),/invalid_reference_fields/);
 });
+
+function axisFixture(){
+ const reference=Buffer.alloc(112,238);
+ for(let i=0;i<64;i++)reference[24+i]=i+1;
+ for(let i=0;i<8;i++){reference[4+i]=100+i;reference[96+i]=150+i;}
+ const definition={name:{fr:'Grille fictive',en:'Synthetic grid'},rows:8,columns:8,complete:true,
+  fields:[{offset:24,length:64},{offset:4,length:8},{offset:96,length:8}]};
+ const changed=Buffer.from(reference);changed[30]=200;changed[70]=201;
+ return {reference,definition,changed};
+}
+test('unique unchanged axes reveal only raw difference counts in an otherwise modified region',()=>{
+ const {reference:a,definition:d,changed:b}=axisFixture();
+ const shifted=Buffer.alloc(130);b.copy(shifted,13);
+ for(const [local,expected] of [[b,'same_position_unique'],[shifted,'relocated_unique']]){
+  const row=inspectTableIdentity(a,local,[d]).rows[0];
+  assert.equal(row.status,'not_found');
+  assert.deepEqual(row.axisHint,{status:expected,comparedBytes:64,changedBytes:2});
+ }
+ assert.equal(inspectTableIdentity(a,a,[d]).rows[0].axisHint,undefined);
+});
+test('ambiguous axes, changed axes and missing payload bounds do not produce difference counts',()=>{
+ const {reference:a,definition:d,changed:b}=axisFixture();
+ const duplicate=inspectTableIdentity(a,Buffer.concat([b,b]),[d]).rows[0];
+ assert.deepEqual(duplicate.axisHint,{status:'ambiguous'});
+ const axisChanged=Buffer.from(b);axisChanged[96]^=1;
+ assert.deepEqual(inspectTableIdentity(a,axisChanged,[d]).rows[0].axisHint,{status:'not_found'});
+ const weak={...d,fields:[d.fields[0],{offset:4,length:4},{offset:96,length:4}]};
+ assert.equal(inspectTableIdentity(a,b,[weak]).rows[0].axisHint,undefined);
+});
+test('weak values anchor can still yield an axis hint without claiming exact identity',()=>{
+ const {reference:a,definition:d}=axisFixture();
+ a.fill(0,24,88);
+ const row=inspectTableIdentity(a,a,[d]).rows[0];
+ assert.equal(row.status,'insufficient_pattern');
+ assert.deepEqual(row.axisHint,{status:'same_position_unique',comparedBytes:64,changedBytes:0});
+});
+test('axis search hit cap does not report unique identity after partial search',()=>{
+ const {reference:a,definition:d,changed:b}=axisFixture();
+ const many=Buffer.alloc(112*258);
+ b.copy(many);
+ for(let i=1;i<258;i++)a.copy(many,i*112+4,4,12);
+ const report=inspectTableIdentity(a,many,[d]);
+ assert.equal(report.rows[0].status,'not_found');
+ assert.deepEqual(report.rows[0].axisHint,{status:'search_incomplete'});
+ assert.equal(report.truncated,true);
+});
