@@ -85,9 +85,14 @@ internal object AndroidKnowledgeModel {
             catch(_:LinkageError){RankingResult(Outcome.UNAVAILABLE)}
         }
         suspend fun reviewScan(group:KnowledgeScanGroup,context:KnowledgeScanContext,hits:List<KnowledgeHit>,assertCurrent:()->Unit):ScanReviewResult{
+            return review({KnowledgeScanModel.prepare(group,context,hits)},assertCurrent)
+        }
+        suspend fun reviewComparison(result:KnowledgeScanComparison.Result,assertCurrent:()->Unit):ScanReviewResult=
+            review({KnowledgeScanModel.prepareComparison(result)},assertCurrent)
+        private suspend fun review(prepare:()->KnowledgeScanModel.Packet?,assertCurrent:()->Unit):ScanReviewResult{
             guard(assertCurrent)
             return try{
-                val packet=KnowledgeScanModel.prepare(group,context,hits)?:return ScanReviewResult(Outcome.NO_EVIDENCE)
+                val packet=prepare()?:return ScanReviewResult(Outcome.NO_EVIDENCE)
                 withTimeoutOrNull(generationTimeoutMs){
                     lock.withLock{
                         guard(assertCurrent)
@@ -191,4 +196,5 @@ internal object AndroidKnowledgeModel {
     suspend fun draft(answer:KnowledgeChat.Result,french:Boolean,assertCurrent:()->Unit)=runner.draft(answer,french,assertCurrent)
     suspend fun rank(answer:KnowledgeChat.Result,assertCurrent:()->Unit)=runner.rank(answer,assertCurrent)
     suspend fun reviewScan(group:KnowledgeScanGroup,context:KnowledgeScanContext,hits:List<KnowledgeHit>,assertCurrent:()->Unit)=runner.reviewScan(group,context,hits,assertCurrent)
+    suspend fun reviewComparison(result:KnowledgeScanComparison.Result,assertCurrent:()->Unit)=runner.reviewComparison(result,assertCurrent)
 }
