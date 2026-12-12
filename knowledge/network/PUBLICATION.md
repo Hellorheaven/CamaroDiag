@@ -58,3 +58,35 @@ parameter decoding or checksum algorithm is inferred. No actual
 manufacturer layout or firmware data was added by this implementation.
 Synthetic tests were written but not executed; production layout
 provenance, rights and live package delivery remain qualification gates.
+
+
+### Reviewed calibration table pairs
+
+`ecu_table_pair` is a trusted definitions-queue change for a pair of
+already approved generic raw-bin calibration objects. The new
+`camarodiag-reviewed-table-pair-v1` record contains the exact signed
+reference/candidate binding IDs and sizes, common source IDs, up to 128
+sorted unique table definitions (at most 4,096 cells each and 65,536 cells
+per pair), and `executionAuthorized:false`. Each field has a unit and a
+separate reviewed file-relative encoding for each image. Coefficients use
+bounded integer numerators and a positive denominator for reproducible
+canonical JSON. File-relative offsets are not ECU addresses.
+
+The assessment must bind the canonical pair digest and attest independent
+inspection of both generic images, documented definitions, verified axes
+and units, exact scope, privacy, redistribution rights and absence of
+executable instructions. At publication, references must resolve to
+different signed generic objects with common controller hardware, OS,
+variant and documentary sources. Exact replays are no-ops; conflicting
+definitions for one ordered pair are held for review. The corpus signature
+and encrypted queue cover the complete record. An arbitrary local file or
+client/model-generated assessment is not eligible. No private dump,
+private digest, VIN, personal identifier, or ECU command is admitted.
+
+Clients verify the exact candidate identity locally before numerical
+interpretation; the reference layout alone is insufficient. Neither
+matching CAL IDs nor similar bytes qualify an unknown image. No actual
+manufacturer map definitions, vehicle programming logic or checksum
+correction was introduced. Independent documentary acquisition and
+qualification, grouped compilation/tests and live service configuration
+remain necessary.
