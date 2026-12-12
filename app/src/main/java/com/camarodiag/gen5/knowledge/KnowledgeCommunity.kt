@@ -8,7 +8,8 @@ import java.util.Locale
 internal data class KnowledgeCommunityRecord(
     val id:String,val dtcs:Set<String>,val scopes:List<Map<String,String>>,
     val references:List<KnowledgeSource>,
-    val finding:KnowledgeText?=null,val resolution:KnowledgeText?=null
+    val finding:KnowledgeText?=null,val resolution:KnowledgeText?=null,
+    val variantId:String?=null,val kind:String?=null,val alternativeOutcome:Boolean=false
 ) {
     val definitionsResolved get()=finding!=null&&resolution!=null
 }
@@ -118,7 +119,7 @@ internal object KnowledgeCommunity {
             }
             val id=row.id("id")
             require(id=="community."+KnowledgeAssetCrypto.hash(serialized.toByteArray(Charsets.UTF_8)))
-            KnowledgeCommunityRecord(id,codes.toSet(),scopes[variant].orEmpty().toList(),refs,finding?.text,resolution?.text)
+            KnowledgeCommunityRecord(id,codes.toSet(),scopes[variant].orEmpty().toList(),refs,finding?.text,resolution?.text,variant,kind)
         }
         require(parsed.map { it.id }.distinct().size==parsed.size&&used.size==definitions.size)
         return parsed
@@ -129,9 +130,21 @@ internal object KnowledgeCommunity {
         val observed=codes.map{it.uppercase(Locale.ROOT)}.toSet()
         require(observed.size<=32&&observed.all{dtcPattern.matches(it)})
         if(observed.isEmpty())return emptyList()
-        return corpus.community.filter { row ->
+        val matched=corpus.community.filter { row ->
             row.dtcs.isNotEmpty()&&observed.containsAll(row.dtcs)&&row.scopes.isNotEmpty()&&
                 row.scopes.all { KnowledgeIndex.scopeApplicability(it,context)==KnowledgeApplicability.MATCH }
-        }.sortedBy{it.id}.take(30)
+        }
+        // Multiple reviewed outcomes for the same finding and exact variant
+        // are alternatives, not a vote, confirmed cause or proven contradiction.
+        data class FindingKey(val variant:String,val kind:String,val dtcs:Set<String>,val finding:KnowledgeText)
+        fun key(row:KnowledgeCommunityRecord):FindingKey?{
+            if(!row.definitionsResolved)return null
+            return FindingKey(row.variantId?:return null,row.kind?:return null,row.dtcs,row.finding?:return null)
+        }
+        val alternatives=matched.mapNotNull{row->key(row)?.let{it to row.resolution!!}}
+            .groupBy({it.first},{it.second}).filterValues{it.toSet().size>1}.keys
+        return matched.sortedBy{it.id}.take(30).map{row->
+            if(key(row) in alternatives)row.copy(alternativeOutcome=true)else row
+        }
     }
 }
