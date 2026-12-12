@@ -1,0 +1,31 @@
+"use strict";
+const test=require('node:test'),assert=require('node:assert/strict');
+const {inspectBinary}=require('./binary-structure.cjs');
+test('synthetic image exercises every statistical class and preserves input',()=>{
+ const bytes=Buffer.concat([Buffer.alloc(4096),Buffer.alloc(4096,255),Buffer.alloc(4096,42),
+  Buffer.from(Array.from({length:4096},(_,i)=>i%2)),
+  Buffer.from(Array.from({length:4096},(_,i)=>i%32)),
+  Buffer.from(Array.from({length:4096},(_,i)=>i%256)),Buffer.alloc(17,255)]);
+ const original=Buffer.from(bytes),r=inspectBinary(bytes);
+ assert.deepEqual(r.counts,{uniformZero:1,uniformFF:1,uniformOther:1,lowEntropy:1,mediumEntropy:1,highEntropy:1,shortTail:1});
+ assert.equal(r.blockCount,7);assert.equal(r.localSizeBytes,24593);
+ assert.equal(r.zeroBytes,4096+2048+128+16);assert.equal(r.ffBytes,4096+16+17);
+ assert.equal(r.layoutVerified,false);assert.equal(r.tableDefinitionsVerified,false);
+ assert.equal(r.executionAuthorized,false);assert.equal(r.publicationAuthorized,false);
+ assert.deepEqual(bytes,original);
+ assert(!JSON.stringify(r).includes('offset'));assert(!JSON.stringify(r).includes('sha256'));
+});
+test('exact entropy thresholds and sufficiently long final block are classified',()=>{
+ const lowBoundary=Buffer.from(Array.from({length:256},(_,i)=>i%8));
+ const highBoundary=Buffer.from(Array.from({length:256},(_,i)=>i%128));
+ assert.equal(inspectBinary(lowBoundary).counts.mediumEntropy,1);
+ assert.equal(inspectBinary(highBoundary).counts.highEntropy,1);
+ assert.equal(inspectBinary(Buffer.alloc(255)).counts.shortTail,1);
+ assert.equal(inspectBinary(Buffer.alloc(256)).counts.uniformZero,1);
+});
+test('empty or invalid inputs and cancelled analysis produce no report',()=>{
+ assert.throws(()=>inspectBinary(Buffer.alloc(0)),/invalid_local_buffers/);
+ assert.throws(()=>inspectBinary(new Uint8Array(20)),/invalid_local_buffers/);
+ let calls=0;
+ assert.throws(()=>inspectBinary(Buffer.alloc(8192),{guard(){if(++calls===2)throw Error('cancelled');}}),/cancelled/);
+});
