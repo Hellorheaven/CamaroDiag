@@ -469,7 +469,7 @@ internal fun TableCorroborationSummary(result:KnowledgeTableCorroboration.Result
     Text(tr("Recoupement multiréférence","Cross-reference corroboration"),fontWeight=FontWeight.Bold)
     Text(tr("Références analysées / tentées / éligibles dans la sélection : ","References analyzed / attempted / eligible in shortlist: ")+
         summary.analyzedReferenceCount+" / "+result.attemptedCount+" / "+result.eligibleShortlistCount,fontSize=12.sp)
-    Text(tr("Sélection / candidats recensés : ","Shortlisted / indexed candidates: ")+result.shortlistCount+" / "+result.candidateCount,fontSize=11.sp)
+    Text(tr("Sélection / cartographies documentées éligibles : ","Shortlisted / eligible reviewed calibration objects: ")+result.shortlistCount+" / "+result.candidateCount,fontSize=11.sp)
     Text(tr("Analyses partielles / références indisponibles : ","Partial analyses / unavailable references: ")+
         summary.partialReferenceCount+" / "+summary.unavailableReferenceCount,fontSize=11.sp)
     if(summary.rows.isEmpty())Text(tr("Aucune correspondance unique exploitable dans les références analysées.","No usable unique match in analyzed references."),fontSize=12.sp)
@@ -484,6 +484,11 @@ internal fun TableCorroborationSummary(result:KnowledgeTableCorroboration.Result
         Text(label+" · "+tr("références : ","references: ")+row.referenceCount+" · "+tr("emplacements : ","locations: ")+row.locationCount,fontSize=11.sp)
         Text(tr("Soutien maximal d’un emplacement : ","Highest support for one location: ")+row.bestLocationReferenceCount,fontSize=11.sp)
         if(row.exactCorroborated)Text(tr("Identité brute complète retrouvée par plusieurs références.","Full raw identity found by multiple references."),fontSize=11.sp)
+        if(row.complementaryPartial)Text(tr("Axes et données retrouvés séparément par des binaires distincts au même emplacement.",
+            "Axes and payload found separately by distinct binaries at the same location."),fontSize=11.sp)
+        if(row.supportLevel==KnowledgeTableCorroboration.SupportLevel.COMPETING)
+            Text(tr("Les emplacements concurrents empêchent de retenir une hypothèse unique.",
+                "Competing locations prevent choosing a single hypothesis."),fontSize=11.sp)
     }
     if(summary.rows.size>12)TextButton(onClick={showAll=!showAll}){Text(if(showAll)tr("Réduire","Show less")else tr("Afficher toutes les observations","Show all observations"))}
     Text(tr("Des fichiers distincts ne constituent pas forcément des sources indépendantes. Ni définition locale ni compatibilité validées.",
