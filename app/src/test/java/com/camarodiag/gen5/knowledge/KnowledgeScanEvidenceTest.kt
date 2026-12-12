@@ -108,6 +108,8 @@ class KnowledgeScanEvidenceTest {
         assertEquals(listOf(90.0,800.0,215.0),result.liveMeasurements.map{it.value})
         assertTrue(result.liveMeasurements.last().encodingLimit)
         assertEquals(listOf(40.0),result.frozenMeasurements.map{it.value})
+        assertEquals(setOf(15,0x10),result.advertisedWithoutVerifiedMeasurement)
+        assertFalse(0x33 in result.advertisedWithoutVerifiedMeasurement)
         val duplicate=r.copy(mode01Reads=listOf(coolant,coolant,rpm))
         assertEquals(listOf(12),KnowledgeScanEvidence.context(duplicate,group).liveMeasurements.map{it.pid})
         val inconsistent=coolant.copy(rawResponse="7E8 03 41 05 80")
