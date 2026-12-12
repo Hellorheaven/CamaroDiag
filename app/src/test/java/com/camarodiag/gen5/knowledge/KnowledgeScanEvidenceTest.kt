@@ -92,4 +92,29 @@ class KnowledgeScanEvidenceTest {
         assertTrue(KnowledgeScanEvidence.context(report.copy(mode01Reads=listOf(anonymous)),group).fuelTrims.isEmpty())
     }
 
+    @Test fun scalarContextDecodesOnlyAttributedExactWidthMeasurements(){
+        fun sample(pid:Int,source:String,raw:String,bytes:List<Int>)=
+            ObdMode01Read(pid,raw,listOf(ObdMode01Observation(source,bytes,true,1)))
+        val coolant=sample(5,"7E8","7E8 03 41 05 82",listOf(130))
+        val rpm=sample(12,"7E8","7E8 04 41 0C 0C 80",listOf(12,128))
+        val peer=sample(15,"7E9","7E9 03 41 0F 50",listOf(80))
+        val extreme=sample(0x46,"7E8","7E8 03 41 46 FF",listOf(255))
+        val truncated=sample(0x10,"7E8","7E8 03 41 10 01",listOf(1))
+        val r=report().copy(mode01Reads=listOf(coolant,rpm,peer,extreme,truncated),
+            supportedPidsByResponder=mapOf("7E8" to setOf(5,12,15,0x46,0x10),"7E9" to setOf(15)))
+        val group=KnowledgeScanGroup(3,"7E8",setOf("P0300"))
+        val result=KnowledgeScanEvidence.context(r,group)
+        assertEquals(listOf(5,12,0x46),result.liveMeasurements.map{it.pid})
+        assertEquals(listOf(90.0,800.0,215.0),result.liveMeasurements.map{it.value})
+        assertTrue(result.liveMeasurements.last().encodingLimit)
+        assertEquals(listOf(40.0),result.frozenMeasurements.map{it.value})
+        val duplicate=r.copy(mode01Reads=listOf(coolant,coolant,rpm))
+        assertEquals(listOf(12),KnowledgeScanEvidence.context(duplicate,group).liveMeasurements.map{it.pid})
+        val inconsistent=coolant.copy(rawResponse="7E8 03 41 05 80")
+        assertTrue(KnowledgeScanEvidence.context(r.copy(mode01Reads=listOf(inconsistent)),group).liveMeasurements.isEmpty())
+        val anonymous=coolant.copy(rawResponse="41 05 82")
+        assertTrue(KnowledgeScanEvidence.context(r.copy(mode01Reads=listOf(anonymous)),group).liveMeasurements.isEmpty())
+        assertEquals(listOf(90.0),KnowledgeScanEvidence.context(r.copy(mode01Reads=listOf(anonymous),physicalCanResponder="7E8"),group).liveMeasurements.map{it.value})
+    }
+
 }
