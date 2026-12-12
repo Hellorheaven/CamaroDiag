@@ -11,6 +11,7 @@ const crypto=require('node:crypto');
 const {createCodec}=require('./encrypted-codec.cjs');
 const {inspectReviewTarget}=require('./ecu-table-review.cjs');
 const {tableReviewTarget}=require('./table-review-request.cjs');
+const {captureBaseline,createCoverageResolver}=require('./table-review-coverage.cjs');
 async function openContributionRuntime({directory,privateKey,queueKey,contentKey,create=false,authenticate,assertEntitled,
  evaluator,catalog,repository,repositoryToken,codec,signingPrivateKey,trustedPublicKey,contentKeyId,clock=Date.now,maxConcurrent=16}){
  if(![privateKey,queueKey,contentKey].every(k=>Buffer.isBuffer(k)&&k.length===32)||
@@ -34,12 +35,12 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
   }));
   store=await openPrivateContributionStore({directory,key:privateKey,create,assertEntitled,cancelQueue:id=>queue.cancel(id)});
   const service=createContributionService({store,authenticate,clock,assertTableTarget:async payload=>{
-   const {corpus}=await actualCodec.open((await repo.readHead()).files);
-   inspectReviewTarget(corpus,tableReviewTarget(payload));
+   const {corpus,manifest}=await actualCodec.open((await repo.readHead()).files);
+   return captureBaseline(corpus,manifest.sequence,tableReviewTarget(payload));
   }});
   const worker=createContributionWorker({store,evaluator,catalog:trustedCatalog,queue,codec:actualCodec});
   const handler=createContributionHttpHandler({service,maxConcurrent});
-  let closed=false;
+  let closed=false,busy=false;
   return Object.freeze({handler,
    // These methods belong exclusively to the private trusted host. No HTTP
    // route accepts review digests, reviewer decisions or requeue requests.
@@ -59,9 +60,24 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
     });
    },
    requeueIndependent:record=>{if(closed)throw Error('runtime_closed');return store.requeueIndependent(record);},
-   runOnce:options=>{
-   if(closed)throw Error('runtime_closed');return worker.runOnce(options);
-  },async close(){
+   async runOnce(options){
+    if(closed)throw Error('runtime_closed');
+    if(busy)throw Error('worker_busy');
+    busy=true;
+    try{
+     const counts=await worker.runOnce(options);
+     counts.documentaryResolved=0;
+     try{
+      if(await store.hasTableReviewBaselines()){
+       const {corpus,manifest}=await actualCodec.open((await repo.readHead()).files);
+       if(closed)throw Error('runtime_closed');
+       const resolver=createCoverageResolver(corpus,manifest.sequence);
+       counts.documentaryResolved=(await store.reconcileTableReviews(resolver,options?.limit??20)).resolved;
+      }
+     }catch{counts.failed++;}
+     return counts;
+    }finally{busy=false;}
+   },async close(){
    // Host must first stop accepting HTTP requests and await its worker tick.
    if(closed)return;closed=true;try{await store.close();}finally{copied.fill(0);content.fill(0);}
   }});
