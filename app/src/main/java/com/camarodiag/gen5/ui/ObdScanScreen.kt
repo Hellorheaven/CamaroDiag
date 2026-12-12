@@ -43,6 +43,7 @@ import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdScanReport
 import com.camarodiag.gen5.data.obd.ObdMode08Definition
 import com.camarodiag.gen5.knowledge.KnowledgeScanComparison
+import com.camarodiag.gen5.knowledge.KnowledgeComparisonReview
 import com.camarodiag.gen5.data.obd.ObdValue
 import com.camarodiag.gen5.domain.model.CamaroDtcCatalog
 import com.camarodiag.gen5.domain.model.DtcCatalogRegistry
@@ -72,7 +73,8 @@ fun ObdScanScreen(
     nativeUsbPanel: (@Composable () -> Unit)? = null,
     onStopNativeScan: (() -> Unit)? = null,
     onStopStandardScan: (() -> Unit)? = null,
-    knowledgeAssistant: (@Composable (ObdScanReport) -> Unit)? = null
+    knowledgeAssistant: (@Composable (ObdScanReport) -> Unit)? = null,
+    knowledgeModelAllowed:Boolean=false
 ) {
     val frenchComparison=LocalConfiguration.current.locales[0].language=="fr"
     var diagnosticReference by remember(accountUid,savedVehicleId,vehicle.vin) {
@@ -500,6 +502,9 @@ fun ObdScanScreen(
                                         }
                                         Text(tr("Les mesures ne sont pas nécessairement prises dans les mêmes conditions. Une différence n’indique pas une amélioration.",
                                             "Measurements may have been taken under different conditions. A difference does not indicate improvement."),fontSize=11.sp)
+                                    }
+                                    if(knowledgeModelAllowed&&accountUid!=null)androidx.compose.runtime.key(diagnosticReference,report,vehicle.vin,accountUid){
+                                        KnowledgeComparisonReview(comparison,accountUid,frenchComparison)
                                     }
                                     Text(tr("Un code non retrouvé ne prouve pas une réparation. Les conditions de mesure et la chronologie ne sont pas établies.",
                                         "A code no longer observed does not prove a repair. Measurement conditions and chronology are not established."),fontSize=11.sp)
