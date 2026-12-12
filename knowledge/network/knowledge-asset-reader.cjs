@@ -9,6 +9,7 @@ const {reviewedShapeOverlap}=require('./table-shape-review.cjs');
 const {createAssetIdentifier}=require('./asset-identification.cjs');
 const {validateLayouts,compareReferenceRegions}=require('./ecu-comparison-layout.cjs');
 const {validateTablePairs,compareTablePairs,findTableIdentityHints}=require('./ecu-table-comparison.cjs');
+const {summarizeCorroboration,MAX_REFERENCES}=require('./table-corroboration.cjs');
 const ROOT='https://api.github.com/repos/Hellorheaven/CamaroDiag-Knowledge';
 const SHA=/^[a-f0-9]{64}$/;
 const fail=code=>{throw Object.assign(Error(code),{code});};
@@ -100,6 +101,44 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
         compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
     }finally{snapshot.fill(0);}
   }
+  // Explicit local operation. Only the signed catalogue's exact-scope
+  // shortlist is considered. No caller-supplied reference IDs or local hash
+  // are sent to the transport. Coordinates never leave the local aggregation.
+  async function corroborateTables(local,vehicle,{signal}={}){
+    if(!Buffer.isBuffer(local)||!local.length||local.length>MAX)fail('invalid_local_buffers');
+    const snapshot=Buffer.from(local),results=[];
+    const guard=()=>signal?.throwIfAborted();
+    try{
+      guard();
+      const identification=identify(snapshot,vehicle);
+      const reviewed=new Set([...tablePairs.values()].flatMap(p=>[p.referenceBindingId,p.candidateBindingId]));
+      const eligible=identification.comparisonCandidates.filter(lead=>{
+        const ref=refs.get(lead.referenceId);
+        return lead.kind==='calibration'&&reviewed.has(lead.bindingId)&&ref?.controller.hardwarePartNumber&&ref.software.osId&&ref.variantIds.length>0;
+      });
+      const seen=new Set();
+      for(const lead of eligible.slice(0,MAX_REFERENCES)){
+        guard();
+        const {b}=select(lead.bindingId);
+        if(seen.has(b.objectId))continue;
+        seen.add(b.objectId);
+        const ref=refs.get(lead.referenceId);
+        const controller=ref.controller;
+        const scope=JSON.stringify([controller.manufacturer,controller.family,controller.module,controller.hardwarePartNumber,ref.software.osId,[...ref.variantIds].sort()]);
+        const observations=[];
+        try{
+          const report=await withAsset(lead.bindingId,undefined,({plain})=>findTableIdentityHints(corpus,tablePairs,lead.bindingId,plain,snapshot,guard,
+            (d,kind,fields)=>observations.push({tableId:d.tableId,name:d.name,rows:d.rows,columns:d.columns,kind,fields})),signal);
+          guard();
+          results.push({objectId:b.objectId,scope,status:'analyzed',truncated:report.truncated,observations});
+        }catch(e){guard();observations.length=0;results.push({objectId:b.objectId,status:'unavailable'});}
+      }
+      return {schema:'camarodiag-local-table-corroboration-v1',localSizeBytes:snapshot.length,
+       shortlistCount:identification.comparisonCandidates.length,candidateCount:identification.comparisonCandidateCount,
+       eligibleShortlistCount:eligible.length,attemptedCount:results.length,
+       ...summarizeCorroboration(results)};
+    }finally{snapshot.fill(0);results.length=0;}
+  }
   return Object.freeze({sequence:manifest.sequence,manifestHash:hash(files['manifest.json']),
     // Callback belongs to the trusted native host. Neither buffer is a model tool.
     withAsset,
@@ -109,7 +148,7 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
       if(b.kind!=='calibration'||b.format!=='bin')fail('invalid_asset_reference');
       return reviewedShapeOverlap(inspectTableShapes(local),tablePairs,bindingId);
     },
-    compare,compareCandidates
+    compare,compareCandidates,corroborateTables
   });
 }
 module.exports={openAssetReader,publicAssetTransport};
