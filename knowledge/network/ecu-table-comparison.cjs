@@ -155,6 +155,54 @@ function read(buffer,e,i){
  const v=raw*(e.scaleNumerator/e.denominator)+e.biasNumerator/e.denominator;
  if(!Number.isFinite(v))fail('invalid_table_value');return v;
 }
+// Read-only preflight of an independently supplied definition on two
+// authenticated generic images. No values, offsets or inferred semantics
+// leave this report. A numeric pass is NOT a documentary attestation.
+function inspectPairNumerics(corpus,input,reference,candidate,{tableIds,guard=()=>{}}={}){
+ const pair=makePair(input,corpus),i=index(corpus);
+ if(!Buffer.isBuffer(reference)||!Buffer.isBuffer(candidate)||reference.length!==pair.referenceSize||
+    candidate.length!==pair.candidateSize||typeof guard!=='function')fail('invalid_local_buffers');
+ guard();
+ const left=resolve(i,pair.referenceBindingId,reference.length).o,right=resolve(i,pair.candidateBindingId,candidate.length).o;
+ const hash=b=>createHash('sha256').update(b).digest('hex');
+ if(hash(reference)!==left.sha256||hash(candidate)!==right.sha256)fail('asset_hash_mismatch');
+ const selected=tableIds===undefined?pair.tables.map(t=>t.id):tableIds;
+ if(!Array.isArray(selected)||selected.length>128||new Set(selected).size!==selected.length||
+    selected.some(id=>!pair.tables.some(t=>t.id===id)))fail('invalid_table_pair');
+ const wanted=new Set(selected),rows=[];
+ function inspectSide(buffer,t,side){
+  const fields=[[t.values,t.rows*t.columns,false],[t.xAxis,t.columns,true],[t.yAxis,t.rows,true]].filter(([f])=>f!==null);
+  const ranges=fields.map(([f,n])=>({start:f[side].offset,end:f[side].offset+n*widths[f[side].type]})).sort((a,b)=>a.start-b.start);
+  if(ranges.some((r,i)=>i>0&&ranges[i-1].end>r.start))return 'overlapping_fields';
+  try{
+   for(const [f,n,axis] of fields){
+    let previous,direction=0;
+    for(let k=0;k<n;k++){
+     if(k%256===0)guard();
+     const value=read(buffer,f[side],k);
+     if(axis&&k>0){
+      const step=Math.sign(value-previous);
+      if(!step||k>1&&step!==direction)return 'non_monotonic_axis';
+      direction=step;
+     }
+     previous=value;
+    }
+   }
+  }catch(e){if(e.code!=='invalid_table_value')throw e;return 'invalid_numeric_data';}
+  return 'numeric_check_passed';
+ }
+ for(const t of pair.tables){
+  if(!wanted.has(t.id))continue;
+  guard();
+  const complete=(t.columns===1||t.xAxis!==null)&&(t.rows===1||t.yAxis!==null);
+  const referenceStatus=inspectSide(reference,t,'reference'),candidateStatus=inspectSide(candidate,t,'candidate');
+  rows.push({tableId:t.id,axesComplete:complete,referenceStatus,candidateStatus,
+   passed:complete&&referenceStatus==='numeric_check_passed'&&candidateStatus==='numeric_check_passed'});
+ }
+ guard();
+ return {schema:'camarodiag-documentary-numeric-preflight-v1',tableCount:rows.length,passedCount:rows.filter(r=>r.passed).length,
+  rows,documentaryDefinitionsVerified:false,independentReviewRequired:true,executionAuthorized:false,publicationAuthorized:false};
+}
 function compareField(a,b,f,n,axis=false){
  let changed=0,lo=Infinity,hi=-Infinity,referenceMin=Infinity,referenceMax=-Infinity,minDelta=Infinity,maxDelta=-Infinity,previousLeft,previousRight,leftDirection=0,rightDirection=0;
  for(let i=0;i<n;i++){
@@ -231,4 +279,4 @@ function findTableIdentityHints(corpus,pairs,bindingId,reference,local,guard=()=
  }
  return inspectTableIdentity(reference,local,[...definitions.values()],guard,observe);
 }
-module.exports={makePair,verifyTablePairChange,validateTablePairs,mergeTablePair,verifyTablePairExtension,mergeTablePairExtension,compareTablePairs,findTableIdentityHints};
+module.exports={makePair,verifyTablePairChange,validateTablePairs,mergeTablePair,verifyTablePairExtension,mergeTablePairExtension,inspectPairNumerics,compareTablePairs,findTableIdentityHints};
