@@ -290,6 +290,10 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                 report.displayedComparisonCandidates+" / "+report.comparisonCandidateCount+" · "+tr("même taille : ","same size: ")+report.sameSizeComparisonCandidates,fontSize=12.sp)
             Text(tr("Le nombre de fichiers de même taille n’est pas une mesure de similarité.","The number of same-size files is not a similarity measure."),fontSize=12.sp)
         }
+        is KnowledgeAssetChatEvidence.Structure->{
+            BinaryStructureSummary(report.report,french)
+            Text(tr("Analyse locale sans source documentaire associée.","Local inspection without associated documentary sources."),fontSize=12.sp)
+        }
         is KnowledgeAssetChatEvidence.Candidates->{
             Text(tr("Références comparées / tentées / recensées : ","References compared / attempted / indexed: ")+
                 report.comparedCount+" / "+report.attemptedCount+" / "+report.candidateCount)
