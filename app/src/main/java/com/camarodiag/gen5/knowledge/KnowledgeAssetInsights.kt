@@ -59,6 +59,10 @@ internal object KnowledgeAssetInsights {
         }
         val t=e.tables
         require(t.tables.size<=128&&(t.status==KnowledgeTableComparison.Status.REVIEWED_PAIR||t.tables.isEmpty()))
+        e.tableIdentity?.let{identity->
+            require(t.status==KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE)
+            KnowledgeTableIdentity.validateReport(identity,e.referenceSize,e.localSize)
+        }
         var changedTables=0;var unchangedTables=0;var unaligned=0;var invalid=0
         for(row in t.tables)when(row.status){
             KnowledgeTableComparison.TableStatus.ALIGNED->{
