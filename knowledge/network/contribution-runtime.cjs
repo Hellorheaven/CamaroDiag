@@ -12,8 +12,10 @@ const {createCodec}=require('./encrypted-codec.cjs');
 const {inspectReviewTarget}=require('./ecu-table-review.cjs');
 const {tableReviewTarget}=require('./table-review-request.cjs');
 const {captureBaseline,createCoverageResolver}=require('./table-review-coverage.cjs');
+const {createTableReviewWorker}=require('./table-review-worker.cjs');
+const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 async function openContributionRuntime({directory,privateKey,queueKey,contentKey,create=false,authenticate,assertEntitled,
- evaluator,catalog,repository,repositoryToken,codec,signingPrivateKey,trustedPublicKey,contentKeyId,clock=Date.now,maxConcurrent=16}){
+ evaluator,catalog,repository,repositoryToken,codec,signingPrivateKey,trustedPublicKey,contentKeyId,clock=Date.now,maxConcurrent=16,documentaryReview}){
  if(![privateKey,queueKey,contentKey].every(k=>Buffer.isBuffer(k)&&k.length===32)||
    crypto.timingSafeEqual(privateKey,queueKey)||crypto.timingSafeEqual(privateKey,contentKey)||crypto.timingSafeEqual(queueKey,contentKey))
    throw Error('contribution_keys_must_be_distinct');
@@ -40,7 +42,19 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
   }});
   const worker=createContributionWorker({store,evaluator,catalog:trustedCatalog,queue,codec:actualCodec});
   const handler=createContributionHttpHandler({service,maxConcurrent});
-  let closed=false,busy=false;
+  const documentaryWorker=documentaryReview===undefined?null:createTableReviewWorker({
+   resolveReview:documentaryReview.resolveReview,trustedReviewers:documentaryReview.trustedReviewers,queue,
+   loadSnapshot:async()=>{
+    const files=(await repo.readHead()).files;
+    const {corpus,manifest}=await actualCodec.open(files);
+    return {files,corpus,sequence:manifest.sequence};
+   },
+   openReader:documentaryReview.openReader??(snapshot=>openAssetReader(snapshot.files,{
+    trustedPublicKey,signingKeyId:'seed-01',minimumSequence:snapshot.sequence,
+    resolveKey:async id=>{if(id!==contentKeyId)throw Error('unknown_content_key');return content;}
+   }))
+  });
+  let closed=false,busy=false,documentaryCursor=null;
   return Object.freeze({handler,
    // These methods belong exclusively to the private trusted host. No HTTP
    // route accepts review digests, reviewer decisions or requeue requests.
@@ -75,6 +89,22 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
        counts.documentaryResolved=(await store.reconcileTableReviews(resolver,options?.limit??20)).resolved;
       }
      }catch{counts.failed++;}
+     if(documentaryWorker){
+      counts.documentaryReview=null;
+      try{
+       const limit=Math.min(4,options?.limit??20);
+       let targets=await store.tableReviewTargets(limit,{after:documentaryCursor});
+       if(!targets.length&&documentaryCursor!==null){
+        documentaryCursor=null;
+        targets=await store.tableReviewTargets(limit);
+       }
+       if(targets.length){
+        const last=targets[targets.length-1];
+        documentaryCursor=last.referenceBindingId+'\0'+last.candidateBindingId;
+       }
+       counts.documentaryReview=await documentaryWorker.run(targets,{limit,signal:options?.signal});
+      }catch(e){if(options?.signal?.aborted)throw e;counts.failed++;}
+     }
      return counts;
     }finally{busy=false;}
    },async close(){
