@@ -41,7 +41,11 @@ function decideContribution(proposal,assessment,participationAuthorized=false) {
     return result(LEVEL.REVIEW,"publication_integrity_unresolved","independent_assessment");
   if(RISK.has(assessment.risk)||assessment.risk!=="low"||!SAFE_KINDS.has(proposal.kind))
     return result(LEVEL.REVIEW,"sensitive_or_unclassified","independent_assessment");
-  if(assessment.conflict!==false||assessment.uncertain!==false)
+  // A contradictory body of evidence needs an independent reconciliation;
+  // the submitter's repeated confirmation cannot settle a competing finding.
+  if(assessment.conflict!==false)
+    return result(LEVEL.REVIEW,"conflicting_or_unverified_evidence","independent_assessment");
+  if(assessment.uncertain!==false)
     return result(LEVEL.REVIEW,"uncertain_or_conflicting","technical");
   const missing=requiredChecks.find(k=>assessment[k]!==true);
   if(missing)return result(LEVEL.REVIEW,"missing_"+missing,"technical");
