@@ -77,3 +77,20 @@ test('alternative community outcomes remain separate and are surfaced even when 
  assert.match(renderAnswer({communityLeads:result.communityLeads},'en'),/alternatives, not a consensus/);
  assert.equal(createOrchestrator(first).run('diagnose',request()).data.communityLeads[0].alternativeOutcome,undefined);
 });
+
+test('traceability distinguishes declared source review, locator and vehicle applicability',()=>{
+ const corpus=fixture(),hit=()=>createOrchestrator(corpus).run('diagnose',request()).data.hits.find(h=>h.recordId==='fixture.a');
+ assert.deepEqual(hit().traceability,{uniqueSources:1,sourcesWithLocator:1,sourcesWithReviewDeclared:1,recordVerification:null,vehicleVerified:false});
+ const {renderAnswer}=require('./knowledge-chat-console.cjs');
+ assert.match(renderAnswer({evidence:[hit()]},'fr'),/Traçabilité : 1 source/);
+ assert.match(renderAnswer({evidence:[hit()]},'en'),/declared document review/);
+ const legacy={schema:corpus.schema,revision:corpus.revision,
+  sources:[{id:source.id,url:source.url}],entries:[entry('fixture.a')]};
+ const unknown=createOrchestrator(legacy).run('diagnose',request()).data.hits[0];
+ assert.equal(unknown.traceability.uniqueSources,1);
+ assert.equal(unknown.traceability.sourcesWithLocator,0);
+ assert.equal(unknown.traceability.sourcesWithReviewDeclared,0);
+ assert.equal(unknown.traceability.vehicleVerified,false);
+ assert.match(renderAnswer({evidence:[unknown]},'fr'),/Métadonnées documentaires incomplètes/);
+ assert.match(renderAnswer({evidence:[unknown]},'en'),/Incomplete documentary metadata/);
+});
