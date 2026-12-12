@@ -307,3 +307,51 @@ probabilities or independent-source verification. The local chat validates
 the reported level against its support flags and counts. No level bypasses
 the independent documentary, privacy and rights review already required by
 the publication queue for ECU table definitions.
+
+### Enriching reviewed table definitions
+
+A trusted maintainer can inspect a pair of existing signed generic calibration
+bindings with:
+
+```sh
+node knowledge/network/enqueue-table-review.cjs inspect <binding-a> <binding-b>
+node knowledge/network/enqueue-table-review.cjs enqueue <job-uuid> <reviewed-change.json>
+```
+
+The first command requires the protected repository token and authorized
+content key; the second additionally requires the separate queue key. The
+CLI verifies the current signed package using the embedded release public
+key. No signing private key is needed for admission. It is not a client
+endpoint and must not receive vehicle captures or model-generated review
+attestations.
+
+Inspection returns the canonical orientation of a new pair or the existing
+orientation, permitted shared documentary sources, image sizes, prior pair
+ID and already reviewed table IDs. A legacy pair defined in both directions
+is held for independent review. The inspector does not generate engineering
+definitions.
+
+For a new pair, an independently reviewed `ecu_table_pair` change is used.
+For an additive extension, use `ecu_table_pair_extension` with
+`expectedPairId`, the full next pair input and an independent assessment
+containing the existing eight review flags plus an `extensionDigest`
+computed as the canonical digest of
+`{expectedPairId,pairId:makePair(input,corpus).id}`.
+The assessment must be derived from an actual review of both generic images
+and supporting documentation, not from local matching scores. Existing
+definitions and source IDs must be preserved; renamed duplicates with the
+same paired value-field ranges are rejected. Shared axes alone do not count
+as duplicate definitions.
+
+Both change types use the existing encrypted `pending/definitions` queue.
+At publication, the worker rechecks against the current signed corpus.
+An equivalent reverse pair or exact extension replay is a no-op; stale or
+conflicting changes move to `review/definitions`. Legacy double-direction
+records remain readable but cannot be extended automatically. The wire
+format of the published pair does not change, so clients can consume an
+extended pair through their existing signed-release synchronization.
+
+This implements trusted review intake and publication, not automatic
+upload of local discoveries. Unknown user files and their fingerprints
+remain local. An independently verified, redistributable generic artifact
+must already be present before table definitions can be admitted.
