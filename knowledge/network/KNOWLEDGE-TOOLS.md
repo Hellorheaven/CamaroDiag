@@ -159,13 +159,15 @@ request already submitted cannot be recalled.
 
 Use the trusted process environment. Invalid configuration stops the CLI;
 an unavailable or invalid provider response preserves deterministic evidence.
-Ordinary chat and GUI remain local-only; Android Gemini Nano is separate from
-the desktop cloud adapter. External adapters cannot summarize raw questions,
+Ordinary chat and GUI are local by default. Explicit budgeted ranking can be
+activated for the desktop chat; Android Gemini Nano is separate from the
+desktop cloud adapter. External adapters cannot summarize raw questions,
 upload firmware/calibration files, publish data or send ECU commands.
 The Gemini REST contract is documented at https://ai.google.dev/api/generate-content.
 Never pass secrets as command arguments, write them to a repository, or embed
-a shared service key in an application. Native GUI, authenticated server
-invocation, account-wide quotas and actual model integration tests remain pending.
+a shared service key in an application. Native Android cloud integration,
+authenticated server invocation, account-wide quotas and actual model
+integration tests remain pending.
 
 ## On-demand approved technical objects (desktop host)
 
@@ -437,3 +439,31 @@ not isolate against a compromised browser or privileged local process;
 browser extensions and terminal scrollback are outside its control.
 Regression tests are written against synthetic corpora and the local
 loopback host; they have not been executed in this development batch.
+
+### Optional desktop chat ranking
+
+The trusted desktop host may set CAMARODIAG_CHAT_RANKING=1 in addition to
+CAMARODIAG_AI_PROVIDER=auto or crosscheck and the ranking configuration above.
+This is a distinct opt-in: configuring a provider for the diagnostic CLI does
+not activate it for chat. The standard chat, cache-chat, chat-live,
+cache-chat-live, chat-gui and cache-chat-gui commands support this mode.
+The GUI is a loopback browser session; it does not select models, change
+quotas or obtain API keys. The CLI environment controls the policy before
+the session starts. Local prose generation and ranking are mutually
+exclusive in this CLI mode to avoid redundant inference.
+
+Only documentary diagnosis candidates eligible for non-safety-critical ranking
+are sent. Question DTCs are unobserved, and all condition flags are false;
+a documented-scope match is presented as scope-unconfirmed for this ranking.
+No user question, vehicle identifier, proprietary excerpt, community lead,
+attachment, file analysis, identity or catalogue query is sent to a ranking
+provider by the chat. Asset chat remains separate and local. The same per-router
+cloud-call cap persists across reset. In-flight context invalidation stops
+further calls and discards results; already submitted requests cannot be recalled.
+The signed-cache identity is checked before, between and after ranking calls.
+
+Terminal and browser responses display fixed provider labels, outcomes,
+disagreement status and consumed call count. This is diagnostic provenance,
+not proof of correctness. A cloud response never authorizes vehicle operations
+or publication. Real API credentials, provider contractual review and
+end-to-end live qualification are still required.
