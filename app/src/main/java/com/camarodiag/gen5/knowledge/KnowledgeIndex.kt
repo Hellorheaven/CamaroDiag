@@ -27,7 +27,8 @@ internal data class KnowledgeContext(
 )
 internal enum class KnowledgeApplicability { MATCH, UNKNOWN, ANALOGY, CONFLICT }
 internal data class KnowledgeHit(val entry: KnowledgeEntry, val applicability: KnowledgeApplicability, val score: Int,
-    val matchedDtcs: Set<String> = emptySet(), val conditionMet: Boolean = true)
+    val matchedDtcs: Set<String> = emptySet(), val conditionMet: Boolean = true,
+    val qualification:KnowledgeQualification?=null)
 
 /** Traceability, not a probability of a successful repair. A review claim
  * describes corpus metadata only; even signed documents are not vehicle proof. */
@@ -42,6 +43,10 @@ internal fun KnowledgeEntry.traceability():KnowledgeTraceability {
         grouped.values.count{refs->refs.all{it.source.verification=="document_reviewed"}},
         recordVerification)
 }
+internal data class KnowledgeScopeOption(val status:KnowledgeApplicability,
+    val missing:List<String>,val conflicting:List<String>)
+internal data class KnowledgeQualification(val scopeOptions:List<KnowledgeScopeOption>,val scopeOptionCount:Int,
+    val prerequisites:List<String>)
 internal object KnowledgeIndex {
     private fun normalized(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
@@ -115,6 +120,35 @@ internal object KnowledgeIndex {
             KnowledgeApplicability.UNKNOWN in matches || matches.isEmpty() -> KnowledgeApplicability.UNKNOWN
             else -> KnowledgeApplicability.CONFLICT }
     }
+    private fun qualification(hit:KnowledgeHit,context:KnowledgeContext):KnowledgeQualification {
+        val options=hit.entry.variants.map{variant->
+            val fields=linkedMapOf<String,KnowledgeApplicability>()
+            if("year_from" in variant||"year_to" in variant)
+                fields["model_year"]=scopeApplicability(variant.filterKeys{it=="year_from"||it=="year_to"},context)
+            for((key,value) in variant){
+                if(key=="year_from"||key=="year_to")continue
+                fields[key]=scopeApplicability(mapOf(key to value),context)
+            }
+            KnowledgeScopeOption(scopeApplicability(variant,context),
+                fields.filterValues{it==KnowledgeApplicability.UNKNOWN}.keys.sorted(),
+                fields.filterValues{it==KnowledgeApplicability.CONFLICT}.keys.sorted())
+        }
+        val best=when{
+            options.any{it.status==KnowledgeApplicability.MATCH}->KnowledgeApplicability.MATCH
+            options.any{it.status==KnowledgeApplicability.UNKNOWN}->KnowledgeApplicability.UNKNOWN
+            else->KnowledgeApplicability.CONFLICT
+        }
+        val relevant=options.filter{it.status==best}.distinct()
+        val prerequisites=buildList{
+            if(!hit.conditionMet)add("required_dtc_combination")
+            if(hit.matchedDtcs.isNotEmpty()){
+                val principal=dtcPattern.findAll(hit.entry.topic).map{it.value.uppercase(Locale.ROOT)}.toSet()+
+                    hit.entry.requiredDtcs.map{it.uppercase(Locale.ROOT)}
+                if(principal.isNotEmpty()&&hit.matchedDtcs.none{it in principal})add("primary_dtc_unconfirmed")
+            }
+        }
+        return KnowledgeQualification(relevant.take(8),relevant.size,prerequisites)
+    }
     private val dtcPattern=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     /** Exact DTC tokens are mandatory when a code is supplied. No invented cause or repair. */
     fun search(corpus: KnowledgeCorpus, query: String, context: KnowledgeContext,
@@ -166,7 +200,7 @@ internal object KnowledgeIndex {
         }
         onCandidates?.invoke(selected)
         return selected.sortedWith(compareBy<KnowledgeHit> { it.applicability.ordinal }.thenByDescending { it.score }.thenBy { it.entry.id })
-            .take(limit.coerceIn(1,30))
+            .take(limit.coerceIn(1,30)).map{it.copy(qualification=qualification(it,context))}
     }
     /** A scan may contain unrelated DTCs. Match each documented record against
      * the inventory, preserving multi-code prerequisites and scope per hit. */
