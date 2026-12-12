@@ -36,12 +36,13 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
   if(manifest.sequence<minimumSequence||manifest.sequence===minimumSequence&&expectedManifestHash!==undefined&&hash(files['manifest.json'])!==expectedManifestHash)fail('rollback_detected');
   const bindings=new Map((corpus.ecu_asset_bindings??[]).map(b=>[b.id,b])),objects=new Map((corpus.ecu_binary_objects??[]).map(o=>[o.id,o]));
   const download=publicAssetTransport(fetchImpl),identify=createAssetIdentifier(corpus),layouts=validateLayouts(corpus);
+  const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r])),sources=new Map(corpus.sources.map(s=>[s.id,s]));
   function select(bindingId){if(typeof bindingId!=='string'||!/^asset-ref\.[a-f0-9]{64}$/.test(bindingId))fail('invalid_asset_reference');const b=bindings.get(bindingId),o=b&&objects.get(b.objectId);if(!b||!o)fail('unknown_asset_reference');return {b,o,descriptor:{kind:b.kind,format:b.format,origin:b.origin,regionClass:b.regionClass,sha256:o.sha256,sizeBytes:o.sizeBytes}};}
   async function withAsset(bindingId,cachedCipher,consume){const {b,o,descriptor}=select(bindingId);if(typeof consume!=='function')fail('invalid_consumer');if(o.storage.keyId!==manifest.content_key_id)fail('asset_key_unavailable');
     let key,cipher,plain;try{key=Buffer.from(await resolveKey(o.storage.keyId,manifest.sequence));if(key.length!==32)fail('asset_key_unavailable');const codec=createObjectCodec(key,o.storage.keyId);if(codec.nameFor(descriptor)!==o.storage.name)fail('asset_hash_mismatch');
       if(cachedCipher!==undefined){if(!Buffer.isBuffer(cachedCipher)||cachedCipher.length!==o.storage.encryptedSize)fail('asset_size_mismatch');cipher=Buffer.from(cachedCipher);}else cipher=await download(o.storage);
       if(cipher.length!==o.storage.encryptedSize||hash(cipher)!==o.storage.encryptedSha256)fail('asset_hash_mismatch');plain=codec.open(cipher,descriptor);
-      const metadata=Object.freeze({schema:'camarodiag-verified-asset-v1',sequence:manifest.sequence,bindingId:b.id,kind:b.kind,format:b.format,sizeBytes:o.sizeBytes,referenceIds:b.referenceIds.slice(),compatibilityConfirmed:false,executionAuthorized:false});
+      const metadata=Object.freeze({schema:'camarodiag-verified-asset-v1',sequence:manifest.sequence,bindingId:b.id,kind:b.kind,format:b.format,sizeBytes:o.sizeBytes,referenceIds:b.referenceIds.slice(),sourceReferences:[...new Set(b.referenceIds.flatMap(id=>refs.get(id).sourceIds))].map(id=>{const s=sources.get(id);return {id,url:s.url??null,locator:s.locator??null};}),compatibilityConfirmed:false,executionAuthorized:false});
       return await consume({metadata,plain,cipher});
     }finally{key?.fill(0);plain?.fill(0);cipher?.fill(0);}}
   return Object.freeze({sequence:manifest.sequence,manifestHash:hash(files['manifest.json']),
