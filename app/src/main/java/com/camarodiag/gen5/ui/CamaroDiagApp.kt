@@ -1017,7 +1017,8 @@ fun CamaroDiagApp(
                     onStopStandardScan = if (viewModel.canStopFullObdScan()) viewModel::stopFullObdScan else null,
                     knowledgeAssistant = if (privateKnowledge?.corpus != null) {
                         { report -> com.camarodiag.gen5.knowledge.KnowledgeScanAssistant(privateKnowledge.corpus, report, vehicle, LocalConfiguration.current.locales[0].language == "fr", signed = privateKnowledge.remoteActive, accountUid = accountUid) }
-                    } else null
+                    } else null,
+                    knowledgeModelAllowed = privateKnowledge?.remoteActive == true
                 )
                 DiagTab.FLEXFUEL -> key(accountUid, connectionGeneration, vehicle) {
                     val fuelBusy = diagnosticAdmissionBlocked || isBusy || isObdScanning || functionalTests.running || mileageAuditBusy ||
