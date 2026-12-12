@@ -9,8 +9,14 @@ import org.json.JSONObject
 internal object KnowledgeAssetAnalysis {
     enum class Scope { MATCH, UNKNOWN, OTHER }
     data class Match(val bindingId:String,val reference:AssetReference,val scope:Scope)
+    data class ComparisonCandidate(val bindingId:String,val referenceId:String,val kind:String,val sameSize:Boolean,val referenceSize:Int){
+        val referenceBytesCompared get()=false
+        val compatibilityConfirmed get()=false
+        val executionAuthorized get()=false
+    }
     data class Identification(val localSize:Int,val matches:List<Match>,val matchedReferenceCount:Int,
-        val exactScopeSameSizeObjects:Int,val exactScopeOtherSizeObjects:Int){
+        val exactScopeSameSizeObjects:Int,val exactScopeOtherSizeObjects:Int,
+        val comparisonCandidates:List<ComparisonCandidate> = emptyList(),val comparisonCandidateCount:Int=0){
         val digestMatched get()=matchedReferenceCount>0
         val physicalOriginVerified get()=false
         val compatibilityConfirmed get()=false
@@ -38,6 +44,8 @@ internal object KnowledgeAssetAnalysis {
         val matched=mutableListOf<Match>();var matchedCount=0;val same=mutableSetOf<String>();val other=mutableSetOf<String>()
         val scopeByRef=mutableMapOf<String,Scope>()
         val order=compareBy<Match>{it.scope.ordinal}.thenBy{it.reference.id}.thenBy{it.bindingId}
+        val candidates=mutableMapOf<String,ComparisonCandidate>()
+        val candidateOrder=compareByDescending<ComparisonCandidate>{it.sameSize}.thenBy{it.kind}.thenBy{it.bindingId}.thenBy{it.referenceId}
         for(binding in catalog.bindings){
             guard()
             if(binding.kind !in setOf("firmware","calibration"))continue
@@ -54,6 +62,11 @@ internal object KnowledgeAssetAnalysis {
                     }
                 }
                 if(scope==Scope.MATCH)(if(obj.size==bytes.size)same else other).add(obj.id)
+                if(scope==Scope.MATCH&&binding.format=="bin"&&obj.id!=key){
+                    val lead=ComparisonCandidate(binding.id,ref.id,ref.kind,obj.size==bytes.size,obj.size)
+                    val previous=candidates[obj.id]
+                    if(previous==null||candidateOrder.compare(lead,previous)<0)candidates[obj.id]=lead
+                }
                 if(obj.id==key&&obj.size==bytes.size){
                     matchedCount++;matched+=Match(binding.id,ref,scope);matched.sortWith(order)
                     if(matched.size>30)matched.removeAt(matched.lastIndex)
@@ -61,7 +74,8 @@ internal object KnowledgeAssetAnalysis {
             }
         }
         guard()
-        return Identification(bytes.size,matched.toList(),matchedCount,same.size,other.size)
+        val shortlist=if(matchedCount==0)candidates.values.sortedWith(candidateOrder).take(12)else emptyList()
+        return Identification(bytes.size,matched.toList(),matchedCount,same.size,other.size,shortlist,if(matchedCount==0)candidates.size else 0)
     }
 
     data class Region(val kind:String,val offset:Int,val length:Int)
