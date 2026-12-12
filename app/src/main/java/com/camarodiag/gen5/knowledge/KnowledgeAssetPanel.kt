@@ -41,6 +41,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     var pendingBatch by remember{mutableStateOf(false)}
     var pendingInspect by remember{mutableStateOf(false)}
     var structure by remember{mutableStateOf<KnowledgeBinaryStructure.Report?>(null)}
+    var shapeReview by remember{mutableStateOf<KnowledgeTableShapeReview.Report?>(null)}
     var failed by remember{mutableStateOf(false)}
     var busy by remember{mutableStateOf(false)}
     var pending by remember{mutableStateOf(false)}
@@ -57,7 +58,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
         if(expected&&uri!=null&&!busy&&(inspect||signed&&uid!=null&&(identify||client!=null&&(compareBatch||binding!=null)))){
             val criteria=KnowledgeContext(make,model,year.toIntOrNull(),engine)
             val requestedFuel=fuel
-            busy=true;result=null;identification=null;batch=null;structure=null;failed=false
+            busy=true;result=null;identification=null;batch=null;structure=null;shapeReview=null;failed=false
             job=scope.launch{
                 try{
                     withContext(Dispatchers.IO){
@@ -93,7 +94,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     val locked=busy||pending
     val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
         year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
-    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;failed=false}
+    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;shapeReview=null;failed=false}
     val rows=remember(corpus,make,model,year,fuel,kind,engine){
         if(validYear)corpus.assets.browse(make,model,year.toIntOrNull(),fuel,kind,30,engine)else emptyList()
     }
@@ -239,6 +240,34 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                     val obj=corpus.assets.objectFor(b.id)
                     Text(obj.size.toString()+" B · "+obj.sha256.take(16)+"…",fontSize=11.sp)
                     if(corpus.assets.tablePairs.any{it.referenceBindingId==b.id||it.candidateBindingId==b.id})Text(tr("Comparaisons de tables documentées disponibles","Reviewed table comparisons available"),fontSize=11.sp)
+                    val inspected=structure
+                    if(signed&&uid!=null&&inspected!=null&&b.kind=="calibration"&&b.format=="bin"&&corpus.assets.tablePairs.any{it.referenceBindingId==b.id||it.candidateBindingId==b.id}){
+                        OutlinedButton(enabled=!locked,onClick={
+                            busy=true;failed=false;shapeReview=null
+                            job=scope.launch{
+                                try{
+                                    shapeReview=withContext(Dispatchers.IO){
+                                        val io=currentCoroutineContext()
+                                        KnowledgeTableShapeReview.review(inspected.tableShapes,corpus.assets,b.id){
+                                            io.ensureActive();check(FirebaseAuth.getInstance().currentUser?.uid==uid)
+                                        }
+                                    }
+                                }catch(e:CancellationException){throw e}
+                                catch(_:Exception){failed=true}
+                                finally{busy=false;job=null}
+                            }
+                        }){Text(tr("Rapprocher les formes des définitions de cette référence","Compare shapes with reviewed geometry for this reference"))}
+                        shapeReview?.takeIf{it.bindingId==b.id}?.let{review->
+                            Text(tr("Géométries documentées / présentes dans les hypothèses : ","Reviewed geometry / overlapping hints: ")+review.reviewedGeometryCount+" / "+review.overlapGeometryCount,fontSize=12.sp)
+                            Text(tr("Tables admissibles / documentées : ","Eligible / reviewed tables: ")+review.eligibleTableCount+" / "+review.reviewedTableCount,fontSize=11.sp)
+                            for(g in review.geometries.filter{it.localHintCount>0}){
+                                Text(g.key.encoding+" · "+g.key.firstAxisWords+" × "+g.key.secondAxisWords+" · "+g.localHintCount,fontSize=11.sp)
+                                for(id in g.sourceIds)corpus.sourceIndex[id]?.let{ref->Text(ref.source.title,fontSize=11.sp);Text(ref.source.url,fontSize=10.sp)}
+                            }
+                            if(review.partialScan)Text(tr("Analyse partielle : limite d’échantillonnage atteinte.","Partial scan: sampling limit reached."),fontSize=11.sp)
+                            Text(tr("Dimensions communes seulement : ni table ni compatibilité identifiées.","Shared geometry only: no table identity or compatibility established."),fontSize=11.sp)
+                        }
+                    }
                     if(corpus.assets.layouts.any{it.bindingId==b.id})Text(tr("Zones de référence documentées disponibles","Reviewed reference regions available"),fontSize=11.sp)
                     OutlinedButton(enabled=signed&&client!=null&&!locked&&obj.size<=KnowledgeAssetDownload.MOBILE_MAX,onClick={
                         clearResults();selected=b;pending=true;pendingIdentify=false
