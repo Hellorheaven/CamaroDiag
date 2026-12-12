@@ -112,6 +112,28 @@ function numericRunEvidence(report,size){
  });
  return {minimumWords:16,rows,axisDefinitionsVerified:false};
 }
+const shapeDimensions=[4,8,12,16,24,32];
+function tableShapeEvidence(report,size){
+ if(report?.minimumAxisWords!==4||report.maximumAxisWords!==32||report.candidateLimitPerEncoding!==4096||
+   report.tableDefinitionsVerified!==false||!Array.isArray(report.rows)||report.rows.length!==4)fail();
+ const rows=numericEncodings.map((encoding,i)=>{
+  const row=report.rows[i];
+  if(row?.encoding!==encoding||![row.eligible,row.evaluated].every(int)||row.eligible>Math.max(0,2*(size-1))||
+    row.evaluated!==Math.min(row.eligible,4096)||row.truncated!==(row.eligible>row.evaluated)||
+    !Array.isArray(row.shapes)||row.shapes.length>36)fail();
+  let total=0,last=-1;
+  const shapes=row.shapes.map(s=>{
+   const a=shapeDimensions.indexOf(s?.firstAxisWords),b=shapeDimensions.indexOf(s?.secondAxisWords),key=a*6+b;
+   if(a<0||b<0||key<=last||!int(s.count)||s.count<1||
+      (s.firstAxisWords+s.secondAxisWords+s.firstAxisWords*s.secondAxisWords)*2>size)fail();
+   last=key;total+=s.count;
+   return {firstAxisWords:s.firstAxisWords,secondAxisWords:s.secondAxisWords,count:s.count};
+  });
+  if(total>row.evaluated)fail();
+  return {encoding,eligible:row.eligible,evaluated:row.evaluated,truncated:row.truncated,shapes};
+ });
+ return {minimumAxisWords:4,maximumAxisWords:32,candidateLimitPerEncoding:4096,rows,tableDefinitionsVerified:false};
+}
 function structureEvidence(report){
  if(report?.schema!=='camarodiag-local-binary-structure-v1'||report.blockSize!==4096||report.minimumSampleBytes!==256||
     !['layoutVerified','tableDefinitionsVerified','compatibilityConfirmed','executionAuthorized','publicationAuthorized'].every(k=>report[k]===false)||
@@ -123,7 +145,8 @@ function structureEvidence(report){
  const counts=Object.fromEntries(structureKeys.map(k=>[k,report.counts[k]]));
  return {kind:'binary_structure',localSizeBytes:report.localSizeBytes,blockCount:report.blockCount,zeroBytes:report.zeroBytes,ffBytes:report.ffBytes,
     counts,numericPatterns:numericPatternEvidence(report.numericPatterns,report.localSizeBytes),
-    ...(report.numericRuns===undefined?{}:{numericRuns:numericRunEvidence(report.numericRuns,report.localSizeBytes)}),sources:[],executionAuthorized:false};
+    ...(report.numericRuns===undefined?{}:{numericRuns:numericRunEvidence(report.numericRuns,report.localSizeBytes)}),
+    ...(report.tableShapes===undefined?{}:{tableShapes:tableShapeEvidence(report.tableShapes,report.localSizeBytes)}),sources:[],executionAuthorized:false};
 }
 function explainAssetEvidence(evidence,language){
  if(!['fr','en'].includes(language)||evidence?.executionAuthorized!==false)fail();
@@ -155,6 +178,18 @@ function explainAssetEvidence(evidence,language){
      ' · '+tr('pas constant / variable : ','constant / variable step: ')+row.constantStep+' / '+row.variableStep+
      ' · '+tr('plus longue : ','longest: ')+row.longestWords);
    lines.push(tr('Encodages et alignements se recouvrent ; aucun axe ni dimension de table validés.','Encodings and alignments overlap; no axis or table dimensions verified.'));
+  }
+  if(evidence.tableShapes!==undefined){
+   const shapes=tableShapeEvidence(evidence.tableShapes,evidence.localSizeBytes);
+   lines.push(tr('Hypothèses de grilles à deux axes (non vérifiées) :','Two-axis grid hypotheses (unverified):'));
+   for(const row of shapes.rows){
+    lines.push(row.encoding+' · '+tr('candidats examinés / recensés : ','candidates evaluated / eligible: ')+row.evaluated+' / '+row.eligible);
+    const top=row.shapes.slice().sort((a,b)=>b.count-a.count||a.firstAxisWords-b.firstAxisWords||a.secondAxisWords-b.secondAxisWords);
+    for(const s of top.slice(0,8))lines.push(s.firstAxisWords+' × '+s.secondAxisWords+' : '+s.count);
+    if(top.length>8)lines.push(tr('Autres dimensions dans le rapport local.','Other dimensions in the local report.'));
+    if(row.truncated)lines.push(tr('Échantillonnage limité : résultats partiels.','Sampling limit reached: partial results.'));
+   }
+   lines.push(tr('Une forme numérique ne prouve ni l’existence d’une table, ni sa fonction.','A numeric shape proves neither the existence of a table nor its function.'));
   }
   lines.push(tr('Ces statistiques ne démontrent ni compression, ni chiffrement, ni tables de cartographie, ni organisation ECU.','These statistics do not establish compression, encryption, calibration tables or ECU layout.'));
  }else if(evidence.kind==='candidate_comparison'){
