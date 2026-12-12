@@ -114,7 +114,11 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
         }
         KnowledgeChat.Intent.DIAGNOSE->{
             if(answer.queryCodes.isNotEmpty())Text(tr("Codes cités, non constatés par une lecture physique : ","Question codes, not physically observed: ")+answer.queryCodes.sorted().joinToString(),fontWeight=FontWeight.Bold)
-            KnowledgeResults(answer.hits,french)
+            if(answer.hits.isNotEmpty()||answer.communityQuestionLeads.isEmpty())KnowledgeResults(answer.hits,french)
+            if(answer.communityQuestionLeads.isNotEmpty()){
+                Text(tr("Correspondance avec les codes de la question uniquement ; aucune lecture physique confirmée.","Question-code match only; no physical read confirmed."),fontSize=12.sp)
+                KnowledgeCommunityResults(answer.communityQuestionLeads,french)
+            }
             KnowledgeChatChecks(answer.checks,french)
         }
         KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION->{
