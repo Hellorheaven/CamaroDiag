@@ -7,7 +7,7 @@ const {createObjectCodec,stageReviewedAsset}=require('./ecu-asset-library.cjs');
 const {createCodec}=require('./encrypted-codec.cjs');
 const {openAssetReader,publicAssetTransport}=require('./knowledge-asset-reader.cjs');
 const {makeLayout,validateLayouts}=require('./ecu-comparison-layout.cjs');
-const {identificationEvidence,comparisonEvidence}=require('./asset-chat-evidence.cjs');
+const {identificationEvidence,comparisonEvidence,candidateEvidence,explainAssetEvidence}=require('./asset-chat-evidence.cjs');
 const {createKnowledgeChat}=require('./knowledge-chat.cjs');
 const {createOrchestrator}=require('./knowledge-orchestrator.cjs');
 const hash=b=>c.createHash('sha256').update(b).digest('hex');
@@ -128,4 +128,19 @@ test('candidate comparison uses one local snapshot and retains only aggregate ev
  await assert.rejects(reader.compareCandidates(local,vehicle,{limit:13}),/invalid_candidate_request/);
  const abort=new AbortController();abort.abort();
  await assert.rejects(reader.compareCandidates(local,vehicle,{signal:abort.signal}),{name:'AbortError'});
+});
+
+test('candidate chat summary excludes binding identifiers and refuses inconsistent rankings',async()=>{
+ const f=await fixture(),reader=await openAssetReader(f.files,f.options);
+ const vehicle={make:'Fixture',model:'Model',year:2013,engine:'diesel',fuel:'diesel'};
+ const local=Buffer.from(f.bytes);local[0]^=1;
+ const report=await reader.compareCandidates(local,vehicle);
+ const evidence=candidateEvidence(report),explanation=explainAssetEvidence(evidence,'fr');
+ assert.equal(evidence.kind,'candidate_comparison');assert.equal(evidence.groups[0].minimumChangedBytes,1);
+ assert.equal(evidence.groups[0].closestCount,1);assert.equal(evidence.sources.length,1);
+ for(const value of [f.bindingId,hash(local),local.toString()])assert(!JSON.stringify(evidence).includes(value));
+ assert(explanation.message.includes('Distance minimale en octets : 1'));
+ assert.equal(explanation.executionAuthorized,false);assert.equal(explanation.publicationAuthorized,false);
+ const broken=structuredClone(report);broken.groups[0].closestCount=0;
+ assert.throws(()=>candidateEvidence(broken),/invalid_asset_report/);
 });
