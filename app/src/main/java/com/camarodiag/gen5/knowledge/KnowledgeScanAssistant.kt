@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.data.obd.ObdDtcModeRead
 import com.camarodiag.gen5.data.obd.ObdScanReport
+import com.camarodiag.gen5.data.obd.ObdCanMonitorRecords
 import com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus
 import com.camarodiag.gen5.data.obd.ObdJ1979OperatingContext
 import com.camarodiag.gen5.data.obd.CamaroUdsProtocol
@@ -25,13 +26,23 @@ import java.util.Locale
 /** No merging between responders, modes, retries or headerless records. */
 internal data class KnowledgeScanGroup(val mode:Int,val responder:String,val codes:Set<String>)
 internal data class KnowledgeScanMeasurement(val pid:Int,val label:KnowledgeText,val value:Double,val unit:String,val encodingLimit:Boolean)
+internal data class KnowledgeMonitorMeasurement(
+    val mid:Int,val tid:Int,val uasid:Int,val monitor:String,val test:String,
+    val value:Double,val minimum:Double,val maximum:Double,val unit:String,val numericRelation:String
+)
+internal data class KnowledgeMonitorContext(
+    val measurements:List<KnowledgeMonitorMeasurement> = emptyList(),
+    val missingAdvertisedMids:Set<Int> = emptySet(),
+    val inventoryComplete:Boolean=false
+)
 internal data class KnowledgeScanContext(
     val freezeFrameMatched:Boolean,
     val freezeFramePids:Set<Int>,
     val fuelTrims:List<ObdJ1979OperatingContext.TrimSignal>,
     val liveMeasurements:List<KnowledgeScanMeasurement> = emptyList(),
     val frozenMeasurements:List<KnowledgeScanMeasurement> = emptyList(),
-    val advertisedWithoutVerifiedMeasurement:Set<Int> = emptySet()
+    val advertisedWithoutVerifiedMeasurement:Set<Int> = emptySet(),
+    val monitors:KnowledgeMonitorContext = KnowledgeMonitorContext()
 )
 internal object KnowledgeScanEvidence {
     private val code=Regex("[PBCU][0-3][0-9A-F]{3}")
@@ -79,6 +90,32 @@ internal object KnowledgeScanEvidence {
             if(record.bytes!=row.bytes)return@mapNotNull null
             measurement(pid,row.bytes)
         }
+    // Consume the scanner's attributed Mode 06 acquisition evidence, not
+    // generic textual summaries or anonymous tests. Numeric relation is not
+    // an OEM verdict: applicability and monitor execution conditions vary.
+    private fun monitors(report:ObdScanReport,source:String):KnowledgeMonitorContext {
+        val scan=report.canMode06?:return KnowledgeMonitorContext()
+        val advertised=scan.supportedMidsByResponder[source].orEmpty().filter{it in 1..255&&it%32!=0}.toSet()
+        val accepted=mutableSetOf<Int>()
+        val measurements=scan.reads.groupBy{it.mid}.toSortedMap().flatMap{(mid,attempts)->
+            val read=attempts.singleOrNull()?:return@flatMap emptyList()
+            if(mid !in advertised||!read.queried||!read.complete||source !in read.expectedResponders||
+                source in read.unexpectedResponders||source in read.unresolvedResponders)return@flatMap emptyList()
+            val records=read.recordsByResponder[source].orEmpty()
+            if(records.isEmpty()||records.any{it.mid!=mid}||
+                records.groupBy{it.tid to it.uasid}.values.any{it.size!=1})return@flatMap emptyList()
+            accepted.add(mid)
+            records.mapNotNull{row->
+                val test=ObdCanMonitorRecords.testKey2011(row.mid,row.tid,row.uasid)?:return@mapNotNull null
+                val monitor=ObdCanMonitorRecords.monitorKey2011(row.mid)?:return@mapNotNull null
+                val scaled=row.scaled()?:row.additionalScaled2011()?:return@mapNotNull null
+                KnowledgeMonitorMeasurement(row.mid,row.tid,row.uasid,monitor,test,
+                    scaled.value,scaled.minimum,scaled.maximum,scaled.unit,scaled.numericRelation)
+            }
+        }
+        return KnowledgeMonitorContext(measurements, (advertised-accepted).toSortedSet(),
+            scan.complete && advertised.isNotEmpty() && advertised.all{it in accepted})
+    }
     /** Relate existing measurements to a selected attributed group only.
      * Live measurements are not freeze-frame data or proof of a fault. */
     fun context(report:ObdScanReport,group:KnowledgeScanGroup):KnowledgeScanContext {
@@ -101,7 +138,7 @@ internal object KnowledgeScanEvidence {
         val missing=(report.supportedPidsByResponder[group.responder].orEmpty().intersect(contextPids)-
             live.map{it.pid}.toSet()).toSortedSet()
         return KnowledgeScanContext(matched,pids,trims,live,
-            pids.mapNotNull{pid->report.freezeFrame[pid]?.let{measurement(pid,it)}},missing)
+            pids.mapNotNull{pid->report.freezeFrame[pid]?.let{measurement(pid,it)}},missing,monitors(report,group.responder))
     }
     fun groups(reads:List<ObdDtcModeRead>,verifiedModes:Set<Int>):List<KnowledgeScanGroup> {
         return reads.groupBy { it.mode }.toSortedMap().flatMap { (mode,attempts) ->
@@ -186,6 +223,18 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
                     if(evidence.advertisedWithoutVerifiedMeasurement.isNotEmpty())
                         Text(tr("PID annoncés sans mesure actuelle vérifiée : ","Advertised PIDs without verified current measurement: ")+
                             evidence.advertisedWithoutVerifiedMeasurement.joinToString{"%02X".format(Locale.ROOT,it)},fontSize=12.sp)
+                    if(evidence.monitors.measurements.isNotEmpty()){
+                        Text(tr("Mode 06 — résultats de moniteurs standard","Mode 06 — standard monitor results"),fontWeight=FontWeight.SemiBold)
+                        for(m in evidence.monitors.measurements.take(32)){
+                            Text(m.monitor+" / "+m.test+" : "+m.value+" "+m.unit+
+                                " ["+m.minimum+" ; "+m.maximum+"] · "+m.numericRelation,fontSize=12.sp)
+                        }
+                        if(evidence.monitors.measurements.size>32)Text(tr("Affichage limité aux 32 premiers résultats.","Display limited to first 32 results."),fontSize=11.sp)
+                        Text(tr("Comparaison numérique aux limites transmises, pas un verdict constructeur.","Numeric comparison to transmitted limits, not an OEM verdict."),fontSize=11.sp)
+                    }
+                    if(evidence.monitors.missingAdvertisedMids.isNotEmpty())
+                        Text(tr("MID annoncés sans résultat vérifié : ","Advertised MIDs without verified result: ")+
+                            evidence.monitors.missingAdvertisedMids.joinToString{"%02X".format(Locale.ROOT,it)},fontSize=12.sp)
                     Text(tr("Mesures descriptives, sans conclusion de panne ni seuil supposé.","Descriptive measurements, without inferred fault or assumed threshold."),fontSize=11.sp)
                 }
                 result?.let { analysis ->
@@ -251,6 +300,7 @@ private fun ScanModelReview(group:KnowledgeScanGroup,context:KnowledgeScanContex
                     KnowledgeScanModel.Check.SENSOR_PLAUSIBILITY->tr("Vérifier la plausibilité des valeurs aux limites d’encodage","Check plausibility of encoding-limit readings")
                     KnowledgeScanModel.Check.FREEZE_FRAME->tr("Examiner le contexte historique du défaut","Review historical fault context")
                     KnowledgeScanModel.Check.FUEL_TRIMS->tr("Examiner les corrections carburant par banc","Review fuel trims by bank")
+                    KnowledgeScanModel.Check.MONITOR_RESULTS->tr("Examiner les résultats des moniteurs Mode 06","Review Mode 06 monitor results")
                     KnowledgeScanModel.Check.MISSING_MEASUREMENTS->tr("Vérifier les mesures annoncées mais manquantes","Review advertised but missing measurements")
                 },fontSize=12.sp)}
             }
