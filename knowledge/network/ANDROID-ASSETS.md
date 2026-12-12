@@ -385,6 +385,57 @@ An independent maintainer can then review the generic images and use
 `enqueue-table-review.cjs` to submit the verified definition or additive
 extension. That documentary publication is independent of private request
 records. No user request can automatically authorize it. Automatic
-resolution of outstanding requests after a reviewed publication and an
-operational independent documentary evaluator are not implemented yet.
+resolution of new requests after verified documentary enrichment is now
+implemented as described below. An operational independent documentary
+evaluator is not implemented yet.
 No raw discovery or unknown user artifact is uploaded by this workflow.
+
+### Automatic documentary coverage reconciliation
+
+For new requests the trusted admission service records a private baseline
+from the current signed package: sequence, canonical pair orientation,
+prior pair ID (or absence), prior table IDs and sources. The client cannot
+supply this baseline. It is not part of the idempotency digest, and a retry
+with the same request UUID cannot replace the original baseline.
+
+During the existing private runtime's worker tick, a newer verified
+package may satisfy a pending documentary request. A new pair must exist,
+or an extension must contain more tables and reconstruct the exact old
+pair using its original sources, orientation and table definitions. A
+newer sequence alone, a replacement, a missing table or an ambiguous
+double-direction pair is insufficient. Legacy requests lacking a baseline
+remain held; no retrospective baseline is invented.
+
+The private store rechecks participation, entitlement and pending status,
+then atomically records `documentary_resolved`, the release sequence and
+added table count, removing the private payload and baseline. This is
+not the `published` status of a community contribution. No outbox or
+remote write is created by reconciliation. Withdrawal and participation
+revocation still prevent closure of pending requests. Android displays
+the new status and the signed release to synchronize; the desktop client
+receives the same status from the existing review API.
+
+### Numeric preflight for documentary definitions
+
+The trusted maintainer CLI now provides:
+
+```sh
+node knowledge/network/enqueue-table-review.cjs preflight <independently-reviewed-change.json>
+```
+
+The CLI verifies the signed catalogue and both exact generic calibration
+images through the existing authenticated object reader. New tables are
+checked independently on both images for complete required axes,
+nonoverlapping fields, finite decoded values and strictly monotonic axes.
+Changed axis values are allowed: this is a validity check of each image,
+not a cell-by-cell comparison. An additive extension checks only the new
+tables; an exact already-integrated replay requires no image download.
+The CLI's enqueue command requires a passing preflight for a new change.
+Direct trusted queue APIs remain subject to the independent review
+contract and publication worker checks.
+
+The report contains table IDs and check statuses, not decoded values or
+file offsets. Numeric validity does not prove a table's engine function,
+units, documentary origin or redistribution rights, and never generates
+independent review attestations. No programming or automatic publication
+authority is conferred by the preflight.
