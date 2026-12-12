@@ -68,3 +68,29 @@ test('model disagreement is documentary fallback rather than authorization',asyn
  const d=createDiagnosticDialogue({orchestrator,provider,allowExternal:true});
  const r=await d.turn(start);assert.equal(r.mode,'local');assert.equal(r.routing.status,'crosscheck_disagreement');assert.equal(r.evidence.length,1);assert.equal(r.executionAuthorized,false);assert.equal(r.publicationAuthorized,false);
 });
+
+test('structured dialogue retains mandatory documentary checks and per-code gaps',async()=>{
+ const provider={external:false,select:async packet=>({selected:packet.candidates.map(c=>c.token),checks:['read_freeze_frame']})};
+ const d=createDiagnosticDialogue({orchestrator,provider});
+ const a=await d.turn({...start,dtcs:['P0300','P0123']});
+ assert.equal(a.mode,'model_assisted');
+ assert(a.suggestedChecks.includes('verify_vehicle_scope'));
+ assert(a.suggestedChecks.includes('confirm_dtc_conditions'));
+ assert(a.suggestedChecks.includes('consult_documented_sources'));
+ assert.deepEqual(a.modelSuggestedChecks,['read_freeze_frame']);
+ assert.equal(a.coverage.codes.find(c=>c.code==='P0123').status,'no_matching_reference');
+ const next=await d.turn({action:'refine',dtcs:['P0301']});
+ assert.deepEqual(next.coverage.codes.map(c=>c.code),['P0301']);
+});
+test('async initial authorization cannot race a second turn or survive reset',async()=>{
+ let release,entered,checks=0;
+ const ready=new Promise(r=>{entered=r;});
+ const d=createDiagnosticDialogue({orchestrator,assertActive:async()=>{
+  if(++checks===1){entered();await new Promise(r=>{release=r;});}
+ }});
+ const work=d.turn(start);await ready;
+ await assert.rejects(d.turn(start),/dialogue_busy/);
+ d.reset();release();await assert.rejects(work,/dialogue_invalidated/);
+ await assert.rejects(d.turn({action:'refine',dtcs:['P0301']}),/no_active_context/);
+ assert.equal((await d.turn(start)).turn,1);
+});
