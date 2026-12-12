@@ -3,10 +3,11 @@
 // configuration; chat/model output cannot change it or call these methods.
 const {validateProposal}=require('./contribution-flow.cjs');
 const {NOTICE_VERSION}=require('./participation-policy.cjs');
+const {SCHEMA:TABLE_SCHEMA,KIND:TABLE_KIND,validateTableReviewRequest}=require('./table-review-request.cjs');
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const MAX=256*1024;
-const safeErrors=new Set(['not_authorized','participation_disabled','participation_not_admitted','invalid_or_private_text','rate_limit','idempotency_conflict','stale_private_record','stale_review','independent_review_required','not_found','service_unavailable']);
+const safeErrors=new Set(['not_authorized','participation_disabled','participation_not_admitted','invalid_or_private_text','rate_limit','idempotency_conflict','stale_private_record','stale_review','independent_review_required','not_found','table_review_unavailable','missing_table_reference','invalid_table_review','service_unavailable']);
 async function body(r){
  if(!r.body||!/^application\/json\b/i.test(r.headers.get('content-type')??''))fail('invalid_service_response');
  const size=r.headers.get('content-length');if(size!==null&&Number(size)>MAX)fail('invalid_service_response');
@@ -39,6 +40,9 @@ function createContributionClient({origin,getCredential,assertCurrent,fetchImpl=
   // The host creates and retains the exact requestId for explicit retry after
   // an ambiguous response. No retry, persistence or upload occurs automatically.
   submit:proposal=>request('submit',validateProposal(proposal)),
+  requestTableReview:(requestId,referenceBindingId,candidateBindingId)=>request('submit',validateTableReviewRequest({
+   schema:TABLE_SCHEMA,kind:TABLE_KIND,userConfirmed:true,requestId,referenceBindingId,candidateBindingId
+  })),
   reviews:(offset=0,limit=50)=>{if(!Number.isInteger(offset)||offset<0||offset>10000||!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_page');return request('reviews',{offset,limit});},
   detail:id=>{if(!UUID.test(id))fail('invalid_review_response');return request('review/detail',{proposalId:id});},
   confirm:(id,revision)=>request('confirm',reviewKey(id,revision)),
