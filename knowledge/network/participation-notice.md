@@ -47,9 +47,12 @@ Buttons: "Participate and continue" / "Continue without participating".
 
 ## Intégration à qualifier
 
-Écran initial versionné et réglage modifiable sur Android, Windows et Linux.
-Aucune activation implicite ni nouvelle demande par fiche. Confirmation du
+Le panneau Android versionné et son réglage modifiable sont développés,
+accessibles uniquement avec un service HTTPS configuré et un compte propriétaire.
+L'adaptateur PC est développé ; intégration graphique Windows/Linux restante.
+Aucune activation implicite ni nouvelle demande de participation par fiche. Confirmation du
 résultat technique distincte du choix de participation. Information complète
 sur le traitement de compte, la base légale, les durées, destinataires et droits
-à fournir avant mise en production. Ce texte est une proposition, pas une
-notice RGPD complète ni une interface déjà livrée.
+à fournir avant mise en production. Ce texte est une proposition, pas une notice RGPD complète. L'interface Android
+n'est pas encore compilée ni déployée ; l'hébergement, la vérification des droits,
+l'évaluateur indépendant et les contrôles d'anonymisation restent à qualifier.
