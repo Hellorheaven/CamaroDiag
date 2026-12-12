@@ -487,3 +487,33 @@ output and unsupported devices preserve the documentary answer.
 No automatic cloud escalation or ECU action is permitted. Android cloud
 ranking is not enabled. The actual device compatibility, build and model
 behavior still require grouped qualification.
+
+### Firmware and calibration comparison insights
+
+The local asset comparison tool now derives a deterministic interpretation
+from the validated aggregate report. The desktop asset-compare CLI exposes
+an additional insights object; the local browser/terminal chat and Android
+asset library/chat display the same core measurements:
+
+- exact equality versus equal-length differences versus different lengths;
+- common length, changed bytes/ranges and appended or missing bytes;
+- reference layout coverage and classified versus unclassified differences;
+- affected reference region categories, never inferred candidate layout;
+- counts of aligned changed/unchanged tables, unaligned axes and invalid data.
+
+The percentage is changed bytes divided by the common byte length. It is
+not a similarity metric for shifted data, a behavioral change estimate, or
+a compatibility probability. Extra/missing bytes are reported separately.
+Region attribution requires an equal-length comparison and a reviewed
+reference layout. Engineering table values are interpreted only for an
+exact independently reviewed pair of generic binary objects with aligned
+axes. Unknown files, undocumented regions and ambiguous pairs are not
+decoded by guessing. None of these reports establishes origin, active
+calibration, ECU checksum validity or programming suitability.
+
+Both runtimes reject inconsistent aggregate counts and impossible range
+counts before displaying the derived interpretation. The analysis is
+deterministic and read-only; there is no generative model request, file
+upload, corpus publication or ECU operation. Synthetic regression cases
+cover equality, unequal lengths, partial region coverage and table status
+counts; grouped test execution and real-world validation remain pending.
