@@ -26,16 +26,16 @@ function createRankingRouter({mode='auto',local=null,cloud=null,maxCloudCalls=3}
  let used=0,busy=false;
  async function selectWithReport(packet,{allowExternal=false,assertActive=()=>{}}={}){
   if(busy||typeof assertActive!=='function')fail();
-  assertActive();
   busy=true;
   const attempts=[];
   const report=(selection,status)=>({selection,routing:{mode,status,attempts:attempts.slice(),cloudCallsUsed:used,cloudCallLimit:maxCloudCalls}});
   try{
+   await assertActive();
    if(!packet||!Array.isArray(packet.candidates)||!packet.candidates.length||packet.operation==='compare_local')return report(null,'no_eligible_evidence');
    const original=structuredClone(packet);
    async function run(entry){
     if(!entry)return null;
-    assertActive();
+    await assertActive();
     if(entry.provider.external){
      if(allowExternal!==true){attempts.push({provider:entry.name,outcome:'not_enabled'});return null;}
      if(used>=maxCloudCalls){attempts.push({provider:entry.name,outcome:'budget_exhausted'});return null;}
@@ -46,7 +46,7 @@ function createRankingRouter({mode='auto',local=null,cloud=null,maxCloudCalls=3}
     catch{answer=null;}
     // A changed account/session must stop the routing sequence, not be treated
     // as a model outage which could trigger another (possibly paid) request.
-    assertActive();
+    await assertActive();
     attempts.push({provider:entry.name,outcome:answer?'accepted':'unavailable_or_invalid'});
     return answer;
    }
