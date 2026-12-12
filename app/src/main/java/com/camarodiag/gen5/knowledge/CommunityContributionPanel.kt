@@ -36,6 +36,11 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
     var submitted by remember{mutableStateOf<CommunityReview?>(null)}
     var pendingChoice by remember{mutableStateOf<Boolean?>(null)}
     var pendingWithdraw by remember{mutableStateOf<CommunityReview?>(null)}
+    val tableTargets=remember(corpus,context){corpus?.let{KnowledgeTableReviewTargets.options(it.assets,context)}.orEmpty()}
+    var tableSelection by remember(tableTargets){mutableStateOf<KnowledgeTableReviewTargets.Target?>(null)}
+    var tableRequestId by remember(tableTargets){mutableStateOf(CommunityContributionContract.newRequestId())}
+    var tableSubmitted by remember(tableTargets){mutableStateOf<CommunityReview?>(null)}
+    var showTableTargets by remember{mutableStateOf(false)}
     // A changed form receives a new request ID. A lost acknowledgement for
     // an unchanged form is retried using the original ID, not a second job.
     fun changed(){requestId=CommunityContributionContract.newRequestId();submitted=null;notice="";error=false}
@@ -147,6 +152,44 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                     observation="";resolution="";codes="";references=emptySet();changed()
                 }){Text(tr("Nouveau résultat","New outcome"))}
             }
+            if(p?.enabled==true&&p.cancellationPending==0&&corpus!=null){
+                HorizontalDivider()
+                Text(tr("Enrichir les définitions de cartographie","Improve calibration definitions"),fontWeight=FontWeight.Bold)
+                Text(tr("Demandez une revue documentaire de deux références génériques du catalogue. Aucun fichier local, empreinte ou résultat binaire n’est transmis.",
+                    "Request a documentary review of two generic catalogue references. No local file, fingerprint or binary result is submitted."),fontSize=12.sp)
+                if(tableTargets.isEmpty())Text(tr("Aucune paire documentaire disponible dans cette sélection.","No documentary pair available in this selection."),fontSize=12.sp)
+                else {
+                    TextButton(enabled=!busy,onClick={showTableTargets=!showTableTargets}){
+                        Text(if(showTableTargets)tr("Masquer les paires","Hide pairs")else tr("Choisir une paire documentaire","Choose documentary pair"))
+                    }
+                    if(showTableTargets)for(target in tableTargets){
+                        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            RadioButton(selected=tableSelection?.key==target.key,enabled=!busy,onClick={
+                                if(tableSelection?.key!=target.key){
+                                    tableSelection=target;tableRequestId=CommunityContributionContract.newRequestId();tableSubmitted=null;notice="";error=false
+                                }
+                            })
+                            Column(Modifier.weight(1f)){
+                                Text(target.firstReference.family+" · "+target.firstReference.module+" · OS "+(target.firstReference.os?:"?"),fontSize=12.sp)
+                                Text((target.firstReference.software?:"?")+" / "+(target.secondReference.software?:"?")+" · "+
+                                    target.first.id.takeLast(8)+" / "+target.second.id.takeLast(8),fontSize=11.sp)
+                                Text(tr("Tables déjà documentées : ","Already documented tables: ")+target.existingTableCount,fontSize=11.sp)
+                            }
+                        }
+                    }
+                    if(tableSelection!=null)Text(tr("Paire sélectionnée : ","Selected pair: ")+tableSelection!!.key.joinToString(" / "){it.takeLast(8)},fontSize=11.sp)
+                    Button(enabled=!busy&&tableSelection!=null&&tableSubmitted==null,onClick={
+                        val target=tableSelection?:return@Button
+                        val id=tableRequestId
+                        perform{
+                            tableSubmitted=withContext(Dispatchers.IO){client.requestTableReview(id,target.first.id,target.second.id)}
+                            notice=tr("Demande documentaire transmise. Une revue indépendante reste nécessaire.",
+                                "Documentary request submitted. Independent review is still required.")
+                            reload()
+                        }
+                    },modifier=Modifier.fillMaxWidth()){Text(tr("Demander la revue des cartographies","Request calibration review"))}
+                }
+            }
             HorizontalDivider()
             Text(tr("Mes contributions","My contributions"),fontWeight=FontWeight.Bold)
             if(reviews.isEmpty())Text(tr("Aucune contribution affichée.","No contributions displayed."),fontSize=12.sp)
@@ -158,6 +201,7 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                         "technical"->tr("Confirmation technique demandée.","Technical confirmation requested.")
                         "privacy_remediation"->tr("Confidentialité ou généralisation à vérifier indépendamment.","Privacy or generalization requires independent review.")
                         "rights_review"->tr("Droits de redistribution à vérifier.","Redistribution rights require review.")
+                        "documentary_table_review"->tr("Revue indépendante de définitions de cartographie, sans fichier utilisateur.","Independent review of calibration definitions, without user files.")
                         else->tr("Évaluation indépendante nécessaire.","Independent evaluation required.")
                     },fontSize=11.sp)
                     if(row.canConfirm)OutlinedButton(enabled=!busy,onClick={perform{detail=withContext(Dispatchers.IO){client.detail(row.id)}}}){
