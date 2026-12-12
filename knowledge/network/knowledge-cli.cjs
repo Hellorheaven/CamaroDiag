@@ -35,6 +35,7 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs cache-evict <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs compare <reference-file> <observed-file>
   node knowledge-cli.cjs asset-inspect-local <local-file>
+  node knowledge-cli.cjs asset-review-shapes <package-directory> <binding-id> <local-file> <minimum-sequence>
   node knowledge-cli.cjs asset-inspect-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
   node knowledge-cli.cjs asset-inspect-chat-gui <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
   node knowledge-cli.cjs advise <package-directory> <request.json> [minimum-sequence]
@@ -75,6 +76,9 @@ cache-status and cache-evict inspect signed metadata only and need no content ke
 compare is local-only, bounded to 64 MiB per file, and prints aggregate differences.
 asset-inspect-local requires no catalogue or credentials; it reports block entropy bands
 and uniform-byte counts without inferring ECU layouts or calibration tables.
+asset-review-shapes intersects local grid hypotheses with the selected signed
+calibration binding's reviewed contiguous 16-bit geometry. It never downloads
+reference binaries or establishes table identity or compatibility.
 asset-inspect-chat-live and asset-inspect-chat-gui attach these statistics to the
 local chat using the signed package; no file content or digest is passed to chat.
 query and compare never send data over the network. advise is local by default.
@@ -120,7 +124,7 @@ async function graphicalChat({chat,request,sequence,modelConfigured=false,rankin
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
  if(cmd==='asset-inspect-local'&&args.length===1){let local;try{local=await readFile(args[0],LIMIT);console.log(JSON.stringify(inspectBinary(local)));}finally{local?.fill(0);}return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
- const assetCommand=['asset-download','asset-compare','asset-identify','asset-compare-candidates','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
+ const assetCommand=['asset-download','asset-review-shapes','asset-compare','asset-identify','asset-compare-candidates','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-chat-gui','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
  if(assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
@@ -159,6 +163,8 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
     try{if(cmd.endsWith('-gui'))await graphicalChat({chat,request,sequence});else await runChatConsole({chat,language:request.language});}finally{chat.close();}
    }else if(cmd==='asset-identify'||cmd==='asset-compare-candidates'){
     let local,scopeBytes;try{local=await readFile(requestFile,LIMIT);scopeBytes=await readFile(args[2],8192);const vehicle=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));console.log(JSON.stringify(cmd==='asset-identify'?reader.identifyLocal(local,vehicle):await reader.compareCandidates(local,vehicle)));}finally{local?.fill(0);scopeBytes?.fill(0);}
+   }else if(cmd==='asset-review-shapes'){
+    let local;try{local=await readFile(args[2],LIMIT);console.log(JSON.stringify(reader.reviewShapeHints(requestFile,local)));}finally{local?.fill(0);}
    }else if(cmd==='asset-download'){
     const result=await reader.withAsset(requestFile,undefined,async({metadata,cipher})=>{const target=await fs.open(args[2],'wx',0o600);try{await target.writeFile(cipher);await target.sync();}finally{await target.close();}return metadata;});
     console.log(JSON.stringify({metadata:result,encryptedCache:true,manifestHash:reader.manifestHash}));
