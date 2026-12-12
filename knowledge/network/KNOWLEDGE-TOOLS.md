@@ -286,3 +286,51 @@ reported finding/outcome only as a question-code match; `matchedDtcs`
 is empty and `conditionMet`/ `observationConfirmed` are false for
 question-only leads. The optional local model does not receive community
 definitions. Legacy unresolved observations remain reference-only.
+
+
+## Firmware/calibration file analysis
+
+The local signed package reader now provides an offline catalogue digest
+lookup for an explicitly selected file. It reports at most 30 matching
+binding/reference pairs, their documentary vehicle scope and count of
+unique objects of the same or different size in an exact scope. The local
+digest is never emitted, transmitted or stored by the identifier. A
+matching digest is an indexed generic-object lead, not a byte-for-byte
+comparison against downloaded bytes; unknown files are not automatically
+declared modified. Same-size counts are not similarity rankings.
+
+Example `vehicle.json`:
+
+```json
+{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","fuel":"gasoline"}
+```
+
+```sh
+node knowledge-cli.cjs asset-identify /path/to/authorized-package local.bin vehicle.json 9
+```
+
+Supply the authenticated release floor and content key as described above.
+Absent engine/fuel and unresolved restrictions keep scope unknown.
+
+The existing `asset-compare` additionally reports aggregate differences
+by independently reviewed reference regions, if a signed layout is present
+for the exact binary binding. Different lengths disable region attribution.
+Unclassified bytes are counted separately; no parameters, scaling, ECU
+checksums, candidate layout or calibration compatibility are inferred.
+
+To discuss a report locally, use a scope file
+`{"vehicle":{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","fuel":"gasoline"},"language":"fr"}`:
+
+```sh
+node knowledge-cli.cjs asset-chat-live /path/to/authorized-package local.bin chat-scope.json 9
+node knowledge-cli.cjs asset-chat-live /path/to/authorized-package local.bin chat-scope.json 9 <signed-binding-id> <cached-encrypted-reference>
+```
+
+The optional binding is an explicit host choice, not a model-selected
+file. Without cached ciphertext the comparison downloads the approved
+reference only. Local file buffers are released before interactive chat.
+Ask "Expliquer l’analyse du fichier" or "Explain file analysis"; sources
+and checks follow. /reset detaches the report. Only bounded aggregate
+facts and source references remain in memory. This route uses a
+deterministic explanation, never a local or cloud generative model.
+No live catalogue coverage or production qualification is implied.
