@@ -32,7 +32,10 @@ internal object KnowledgeAssetAnalysis {
         return Scope.MATCH
     }
     fun identify(catalog:KnowledgeAssetCatalog,bytes:ByteArray,context:KnowledgeContext,fuel:String,
-        guard:()->Unit={}):Identification{
+        guard:()->Unit={}):Identification=identifyFiltered(catalog,bytes,context,fuel,guard,{_,_,_,_->true})
+    fun identifyFiltered(catalog:KnowledgeAssetCatalog,bytes:ByteArray,context:KnowledgeContext,fuel:String,
+        guard:()->Unit,candidateFilter:(ComparisonCandidate,AssetBinding,AssetReference,AssetObject)->Boolean,
+        candidateGroup:((ComparisonCandidate)->String)?=null):Identification{
         guard();require(bytes.size in 1..KnowledgeAssetDownload.MOBILE_MAX&&context.make.isNotBlank()&&context.model.isNotBlank()&&context.year?.let{it in 1886..2100}==true)
         val digest=MessageDigest.getInstance("SHA-256")
         var offset=0
@@ -64,8 +67,10 @@ internal object KnowledgeAssetAnalysis {
                 if(scope==Scope.MATCH)(if(obj.size==bytes.size)same else other).add(obj.id)
                 if(scope==Scope.MATCH&&binding.format=="bin"&&obj.id!=key){
                     val lead=ComparisonCandidate(binding.id,ref.id,ref.kind,obj.size==bytes.size,obj.size)
-                    val previous=candidates[obj.id]
-                    if(previous==null||candidateOrder.compare(lead,previous)<0)candidates[obj.id]=lead
+                    if(candidateFilter(lead,binding,ref,obj)){
+                        val previous=candidates[obj.id]
+                        if(previous==null||candidateOrder.compare(lead,previous)<0)candidates[obj.id]=lead
+                    }
                 }
                 if(obj.id==key&&obj.size==bytes.size){
                     matchedCount++;matched+=Match(binding.id,ref,scope);matched.sortWith(order)
@@ -74,7 +79,12 @@ internal object KnowledgeAssetAnalysis {
             }
         }
         guard()
-        val shortlist=if(matchedCount==0)candidates.values.sortedWith(candidateOrder).take(12)else emptyList()
+        val shortlist=if(matchedCount>0)emptyList()else if(candidateGroup==null)candidates.values.sortedWith(candidateOrder).take(12)else{
+            val groups=candidates.values.groupBy(candidateGroup).map{(key,members)->key to members.sortedWith(candidateOrder)}
+            groups.sortedWith(compareByDescending<Pair<String,List<ComparisonCandidate>>>{minOf(4,it.second.size)}
+                .thenByDescending{minOf(4,it.second.count{lead->lead.sameSize})}.thenBy{it.first})
+                .flatMap{it.second}.take(12)
+        }
         return Identification(bytes.size,matched.toList(),matchedCount,same.size,other.size,shortlist,if(matchedCount==0)candidates.size else 0)
     }
 
