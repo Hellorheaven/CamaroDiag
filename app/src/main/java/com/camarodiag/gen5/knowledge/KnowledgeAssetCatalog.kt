@@ -9,11 +9,11 @@ import javax.crypto.spec.SecretKeySpec
 
 internal data class AssetVariant(val make:String,val model:String,val from:Int,val to:Int,val fuels:List<String>,val engine:String?,val engineCodes:List<String> = emptyList(),val scopeRestricted:Boolean = true)
 internal data class AssetReference(val id:String,val kind:String,val format:String,val manufacturer:String,val family:String,val module:String,
-    val hardware:String?,val software:String?,val os:String?,val calibrations:List<Pair<String,String?>>,val variants:List<AssetVariant>,val sourceIds:List<String>,val origin:String)
+    val hardware:String?,val software:String?,val os:String?,val calibrations:List<Pair<String,String?>>,val variants:List<AssetVariant>,val sourceIds:List<String>,val origin:String,val variantIds:List<String> = emptyList())
 internal data class AssetObject(val id:String,val sha256:String,val size:Int,val releaseId:Long,val assetId:Long,val name:String,val encryptedHash:String,val encryptedSize:Int,val keyId:String)
 internal data class AssetBinding(val id:String,val objectId:String,val kind:String,val format:String,val origin:String,val references:List<String>)
 internal data class AssetRow(val reference:AssetReference,val variant:AssetVariant,val bindings:List<AssetBinding>)
-internal data class KnowledgeAssetCatalog(val references:List<AssetReference> = emptyList(),val objects:List<AssetObject> = emptyList(),val bindings:List<AssetBinding> = emptyList(),val layouts:List<KnowledgeAssetAnalysis.Layout> = emptyList()) {
+internal data class KnowledgeAssetCatalog(val references:List<AssetReference> = emptyList(),val objects:List<AssetObject> = emptyList(),val bindings:List<AssetBinding> = emptyList(),val layouts:List<KnowledgeAssetAnalysis.Layout> = emptyList(),val tablePairs:List<KnowledgeTableComparison.PairDefinition> = emptyList()) {
     fun browse(make:String,model:String,year:Int?,fuel:String,kind:String?,limit:Int=100,engine:String=""):List<AssetRow> {
         require(limit in 1..100)
         fun matches(query:String,value:String)=query.isBlank()||query.trim().equals(value.trim(),ignoreCase=true)
@@ -31,7 +31,8 @@ internal data class KnowledgeAssetCatalog(val references:List<AssetReference> = 
     }
 }
 internal data class AssetComparison(val referenceSize:Int,val observedSize:Int,val changedBytes:Int,val changedRanges:Int,val identical:Boolean,
-    val referenceRegions:KnowledgeAssetAnalysis.RegionComparison = KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT))
+    val referenceRegions:KnowledgeAssetAnalysis.RegionComparison = KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT),
+    val tableComparison:KnowledgeTableComparison.Report = KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.NO_REVIEWED_PAIR))
 /** Same wire format as ecu-asset-library.cjs. Only an authenticated catalogue
  * object may be passed by the trusted sync client. No ECU operations. */
 internal object KnowledgeAssetCrypto {
