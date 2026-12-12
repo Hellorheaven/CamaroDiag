@@ -55,7 +55,7 @@ function harness(f,overrides={}){
    try{return await consume({plain});}finally{plain.fill(0);}
   }};},
   trustedReviewers:f.trustedReviewers,
-  queue:{enqueueReviewed:async(id,change)=>{calls.queue.push({id,change});return {status:'pending'};}},
+  queue:{enqueueAttestedTableReview:async(id,bundle)=>{calls.queue.push({id,change:bundle.change,bundle});return {status:'pending'};}},
   ...overrides
  });
  return {worker,calls,setSnapshot:x=>snapshot=x,setAnswer:x=>answer=x};
