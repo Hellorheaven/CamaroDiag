@@ -12,6 +12,7 @@ const {startChatGui}=require('./desktop-chat-gui.cjs');
 const {identificationEvidence,comparisonEvidence,candidateEvidence}=require('./asset-chat-evidence.cjs');
 const {analyzeComparison}=require('./asset-comparison-insights.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
+const {inspectBinary}=require('./binary-structure.cjs');
 const {configuredProvider}=require('./knowledge-model-provider.cjs');
 const {createDesktopCache}=require('./desktop-package-cache.cjs');
 const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
@@ -33,6 +34,7 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs cache-status <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs cache-evict <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs compare <reference-file> <observed-file>
+  node knowledge-cli.cjs asset-inspect-local <local-file>
   node knowledge-cli.cjs advise <package-directory> <request.json> [minimum-sequence]
   node knowledge-cli.cjs asset-identify <package-directory> <local-file> <vehicle.json> <minimum-sequence>
   node knowledge-cli.cjs asset-compare-candidates <package-directory> <local-file> <vehicle.json> <minimum-sequence>
@@ -69,6 +71,8 @@ atomic replacement and rollback checks; eviction keeps the signed watermark.
 Use a separate private host directory per account. No automatic network sync.
 cache-status and cache-evict inspect signed metadata only and need no content key.
 compare is local-only, bounded to 64 MiB per file, and prints aggregate differences.
+asset-inspect-local requires no catalogue or credentials; it reports block entropy bands
+and uniform-byte counts without inferring ECU layouts or calibration tables.
 query and compare never send data over the network. advise is local by default.
 query and advise return the verified manifest hash and honor the host's optional
 KNOWLEDGE_MINIMUM_MANIFEST_SHA256 pin at the supplied release floor.
@@ -110,6 +114,7 @@ async function graphicalChat({chat,request,sequence,modelConfigured=false,rankin
  }finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);session.close();}
 }
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
+ if(cmd==='asset-inspect-local'&&args.length===1){let local;try{local=await readFile(args[0],LIMIT);console.log(JSON.stringify(inspectBinary(local)));}finally{local?.fill(0);}return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
  const assetCommand=['asset-download','asset-compare','asset-identify','asset-compare-candidates','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-chat-gui','cache-status','cache-evict'].includes(cmd);
