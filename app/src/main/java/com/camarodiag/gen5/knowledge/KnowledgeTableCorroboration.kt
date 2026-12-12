@@ -21,6 +21,31 @@ internal object KnowledgeTableCorroboration {
     }
     data class Result(val localSize:Int,val candidateCount:Int,val shortlistCount:Int,val eligibleShortlistCount:Int,
         val attemptedCount:Int,val summary:Report)
+    fun validate(result:Result):Result{
+        val s=result.summary
+        require(result.localSize in 1..KnowledgeAssetDownload.MOBILE_MAX&&result.candidateCount>=0&&
+            result.shortlistCount in 0..minOf(12,result.candidateCount)&&result.eligibleShortlistCount in 0..result.shortlistCount&&
+            result.attemptedCount in 0..minOf(MAX_REFERENCES,result.eligibleShortlistCount))
+        require(s.analyzedReferenceCount in 0..result.attemptedCount&&
+            s.unavailableReferenceCount==result.attemptedCount-s.analyzedReferenceCount&&
+            s.partialReferenceCount in 0..s.analyzedReferenceCount&&s.rows.size<=MAX_ROWS*s.analyzedReferenceCount)
+        for(row in s.rows){
+            require(row.name.fr.length in 1..100&&row.name.en.length in 1..100&&
+                row.rows in 1..256&&row.columns in 1..256&&row.rows*row.columns<=4096)
+            require(row.referenceCount in 1..s.analyzedReferenceCount&&row.locationCount in 1..MAX_ROWS*row.referenceCount&&
+                row.bestLocationReferenceCount in 1..row.referenceCount&&
+                row.locationCount*row.bestLocationReferenceCount>=row.referenceCount&&
+                (row.locationCount!=1||row.bestLocationReferenceCount==row.referenceCount)&&
+                (!row.exactCorroborated||row.bestLocationReferenceCount>=2))
+            val expected=when{
+                row.locationCount>1->Status.MULTIPLE_LOCATIONS
+                row.bestLocationReferenceCount>1->Status.CONCORDANT
+                else->Status.SINGLE_REFERENCE
+            }
+            require(row.status==expected)
+        }
+        return result.copy(summary=s.copy(rows=s.rows.toList()))
+    }
     private data class Key(val scope:Scope,val tableId:String,val name:KnowledgeText,val rows:Int,val columns:Int)
     private class Group {
         val locations=linkedMapOf<List<KnowledgeTableIdentity.Field>,MutableMap<String,MutableSet<KnowledgeTableIdentity.MatchKind>>>()
