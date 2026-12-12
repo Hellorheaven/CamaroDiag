@@ -61,7 +61,7 @@ test('exact reviewed images with different encodings and lengths yield aligned n
  assert.equal(result.physicalOriginVerified,false);assert.equal(result.executionAuthorized,false);
  const [grid,scalar]=result.tables;
  assert.equal(grid.status,'aligned');assert.equal(grid.xAxis.changedCount,0);assert.equal(grid.yAxis.changedCount,0);
- assert.deepEqual(grid.values,{unit:'unit',count:4,changedCount:2,candidateMin:11,candidateMax:40,minDelta:0,maxDelta:2});
+ assert.deepEqual(grid.values,{unit:'unit',count:4,changedCount:2,referenceMin:10,referenceMax:40,candidateMin:11,candidateMax:40,minDelta:0,maxDelta:2});
  assert.equal(scalar.values.maxDelta,1);assert.deepEqual(f.a,a);assert.deepEqual(f.b,b);
  assert(!JSON.stringify(result).includes('"offset"'));assert(!JSON.stringify(result).includes(hash(b)));
  const altered=Buffer.from(b);altered[0]^=1;
