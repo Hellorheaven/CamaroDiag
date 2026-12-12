@@ -9,6 +9,14 @@ function renderAnswer(answer,language){
  for(const hit of answer.evidence??[]){
   lines.push('['+clean(hit.status)+'] '+clean(hit.recordId)+' — '+clean(hit.originalText));
   if(hit.limitations)lines.push('  '+clean(hit.limitations));
+  const t=hit.traceability;
+  if(t&&[t.uniqueSources,t.sourcesWithLocator,t.sourcesWithReviewDeclared].every(Number.isSafeInteger)){
+   lines.push(fr?'  Traçabilité : '+t.uniqueSources+' source(s), '+t.sourcesWithLocator+' avec localisation, '+t.sourcesWithReviewDeclared+' avec revue documentaire déclarée.':
+    '  Traceability: '+t.uniqueSources+' source(s), '+t.sourcesWithLocator+' with locator, '+t.sourcesWithReviewDeclared+' with declared document review.');
+   if(t.sourcesWithLocator<t.uniqueSources||t.sourcesWithReviewDeclared<t.uniqueSources)
+    lines.push(fr?'  Métadonnées documentaires incomplètes ; vérifier les références originales.':'  Incomplete documentary metadata; check the original references.');
+   lines.push(fr?'  Ces indicateurs ne mesurent pas la probabilité d’une panne.':'  These indicators do not measure fault probability.');
+  }
  }
  if(answer.communityLeads?.some(lead=>lead.alternativeOutcome))lines.push(fr?'Plusieurs résolutions rapportées pour un même constat et périmètre : pistes alternatives, pas un consensus.':'Several outcomes reported for the same finding and scope: alternatives, not a consensus.');
  for(const lead of answer.communityLeads??[]){
