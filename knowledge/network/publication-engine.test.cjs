@@ -46,6 +46,12 @@ test('equivalent community records do not multiply when references differ',()=>{
  assert.deepEqual(applyReviewedChange(first,job([source.id])),{changed:false,corpus:first});
  assert.deepEqual(applyReviewedChange(first,job(['fixture.second',source.id])),{changed:false,corpus:first});
  const single=applyReviewedChange(corpus,job([source.id])).corpus;
+ // A historical package may contain redundant rows created before this rule.
+ const legacy={...first,community_entries:[single.community_entries[0],first.community_entries[0]]};
+ const incoming=job(['fixture.second']);
+ assert.deepEqual(applyReviewedChange(legacy,incoming),{changed:false,corpus:legacy});
+ const reversed={...legacy,community_entries:legacy.community_entries.slice().reverse()};
+ assert.deepEqual(applyReviewedChange(reversed,incoming),{changed:false,corpus:reversed});
  assert.throws(()=>applyReviewedChange(single,job(['fixture.second'])),{code:'community_reference_reconciliation_required'});
  assert.throws(()=>applyReviewedChange(single,job([source.id,'fixture.second'])),{code:'community_reference_reconciliation_required'});
  // Different repairs or code combinations can be legitimate distinct cases.
