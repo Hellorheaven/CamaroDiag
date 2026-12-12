@@ -47,6 +47,20 @@ class KnowledgeAssetAnalysisTest {
         assertFalse(unknown.digestMatched)
         assertEquals(1,unknown.exactScopeSameSizeObjects)
         assertFalse(unknown.toString().contains(KnowledgeAssetCrypto.hash(different)))
+        assertEquals(0,r.comparisonCandidateCount)
+        assertEquals(1,unknown.comparisonCandidateCount)
+        assertEquals(bindingId,unknown.comparisonCandidates.single().bindingId)
+        assertTrue(unknown.comparisonCandidates.single().sameSize)
+        assertFalse(unknown.comparisonCandidates.single().compatibilityConfirmed)
+        assertEquals(0,KnowledgeAssetAnalysis.identify(c,different,context.copy(year=2014),"gasoline").comparisonCandidateCount)
+        assertEquals(0,KnowledgeAssetAnalysis.identify(c,different,context,"").comparisonCandidateCount)
+        assertFalse(KnowledgeAssetAnalysis.identify(c,different.copyOf(15),context,"gasoline").comparisonCandidates.single().sameSize)
+        val detached=KnowledgeAssetChatEvidence.identification(unknown)
+        assertEquals(1,detached.comparisonCandidateCount)
+        assertEquals(1,detached.sameSizeComparisonCandidates)
+        assertFalse(detached.toString().contains(bindingId))
+        val duplicate=c.copy(bindings=c.bindings+c.bindings.single().copy(id="asset-ref."+"e".repeat(64)))
+        assertEquals(1,KnowledgeAssetAnalysis.identify(duplicate,different,context,"gasoline").comparisonCandidateCount)
     }
 
     @Test fun reviewedReferenceRegionsDoNotInterpretCandidateLayout(){
