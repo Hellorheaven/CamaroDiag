@@ -181,19 +181,28 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
   });},
   // Trusted host only. Return distinct public catalogue targets, not
   // account-linked record IDs, request UUIDs, counts or timestamps.
-  tableReviewTargets(limit=20){return serial(async()=>{
-   if(!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_limit');
-   const targets=new Map(),entitlements=new Map();
+  tableReviewTargets(limit=20,{after=null}={}){return serial(async()=>{
+   if(!Number.isInteger(limit)||limit<1||limit>100||after!==null&&(typeof after!=='string'||!/^asset-ref\.[a-f0-9]{64}\u0000asset-ref\.[a-f0-9]{64}$/.test(after)))fail('invalid_limit');
+   const groups=new Map(),entitlements=new Map();
    for(const r of state.proposals){
     if(r.payload?.schema!==TABLE_SCHEMA||r.status!=='approval_required'||
        r.decision?.reviewRoute!=='documentary_table_review'||!allowed(state,r))continue;
-    if(!entitlements.has(r.subject))entitlements.set(r.subject,await entitlement(r.subject));
-    if(!entitlements.get(r.subject))continue;
-    const target=tableReviewTarget(r.payload);
-    targets.set(target.referenceBindingId+'\0'+target.candidateBindingId,target);
-    if(targets.size>=limit)break;
+    const target=tableReviewTarget(r.payload),key=target.referenceBindingId+'\0'+target.candidateBindingId;
+    if(after!==null&&key<=after)continue;
+    let group=groups.get(key);
+    if(!group){group={target,subjects:new Set()};groups.set(key,group);}
+    group.subjects.add(r.subject);
    }
-   return [...targets.values()];
+   const targets=[];
+   for(const key of [...groups.keys()].sort()){
+    const group=groups.get(key);
+    for(const subject of group.subjects){
+     if(!entitlements.has(subject))entitlements.set(subject,await entitlement(subject));
+     if(entitlements.get(subject)){targets.push(group.target);break;}
+    }
+    if(targets.length>=limit)break;
+   }
+   return targets;
   });},
   hasTableReviewBaselines(){return serial(()=>state.proposals.some(r=>r.status==='approval_required'&&r.payload?.schema===TABLE_SCHEMA&&r.tableBaseline&&allowed(state,r)));},
   // Trusted worker only. No queue admission or publication is performed.
