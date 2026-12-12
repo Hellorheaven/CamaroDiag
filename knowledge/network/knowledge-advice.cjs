@@ -20,7 +20,7 @@ function prepare(evidence){
   const data=evidence.data;
   if(evidence.tool==='diagnose')for(const h of data.hits){
     if(!['documented_scope','scope_unconfirmed','analogy'].includes(h.status)||h.executionAuthorized!==false||!Array.isArray(h.matchedDtcs)||h.matchedDtcs.some(x=>!DTC.test(x)))fail('invalid_evidence');
-    add(h,{status:h.status,dtcs:[...new Set(h.matchedDtcs)].slice(0,8),conditionMet:h.conditionMet===true,sourceCount:Math.min(32,h.sourceReferences.length)});
+    add(h,{status:h.status,dtcs:[...new Set(h.matchedDtcs)].slice(0,8),conditionMet:h.conditionMet===true,sourceCount:Math.min(32,new Set(h.sourceReferences.map(ref=>ref.id)).size)});
   }else if(evidence.tool==='identify_ecu')for(const h of data.results){
     if(!['firmware','calibration','calibration_definition','diagnostic_definition','memory_layout'].includes(h.kind)||!['known_identity','unknown_identity','incomplete_identity'].includes(h.status)||h.flashAuthorized!==false)fail('invalid_evidence');
     add(h,{kind:h.kind,status:h.status,referenceCount:Math.min(100,h.matchingReferenceCount),availableAssetCount:Math.min(50,h.availableAssets.length)});
@@ -74,6 +74,15 @@ async function advise({orchestrator,tool,args,localBuffers,provider,allowExterna
   }
   await assertActive();
   const byToken=new Map(prepared.rows.map(r=>[r.token,r.item]));
-  return {schema:'camarodiag-advice-v1',mode,reason,...(routing?{routing}:{}),corpusRevision:evidence.corpusRevision,operation:tool,selectedEvidence:result.selected.map(t=>byToken.get(t)),suggestedChecks:result.checks,documentaryChecks:documentary.checks.slice(),localEvidence:evidence,requiresIndependentVerification:true,executionAuthorized:false,publicationAuthorized:false};
+  let selectedEvidence=result.selected.map(t=>byToken.get(t));
+  // Limit model admission, not documentary retrieval. Preserve all original
+  // diagnostic hits and their scope ordering even beyond the model packet.
+  if(tool==='diagnose'){
+    const rank={documented_scope:0,scope_unconfirmed:1,analogy:2};
+    const admitted=new Set(prepared.rows.map(r=>r.item.recordId));
+    selectedEvidence=[...selectedEvidence,...evidence.data.hits.filter(h=>!admitted.has(h.recordId))]
+      .sort((a,b)=>rank[a.status]-rank[b.status]);
+  }
+  return {schema:'camarodiag-advice-v1',mode,reason,...(routing?{routing}:{}),corpusRevision:evidence.corpusRevision,operation:tool,selectedEvidence,suggestedChecks:result.checks,documentaryChecks:documentary.checks.slice(),localEvidence:evidence,requiresIndependentVerification:true,executionAuthorized:false,publicationAuthorized:false};
 }
 module.exports={CHECKS,advise};
