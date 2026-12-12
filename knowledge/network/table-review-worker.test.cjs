@@ -1,7 +1,7 @@
 "use strict";
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {makePair,mergeTablePair}=require('./ecu-table-comparison.cjs');
-const {statement,signedBytes,verifyAttestation,reviewJobId}=require('./table-review-attestation.cjs');
+const {statement,signedBytes,verifyAttestation,reviewJobId,normalizeTrustedReviewers,parseTrustedReviewers}=require('./table-review-attestation.cjs');
 const {createTableReviewWorker}=require('./table-review-worker.cjs');
 const a='asset-ref.'+'a'.repeat(64),b='asset-ref.'+'b'.repeat(64);
 const request={referenceBindingId:a,candidateBindingId:b};
@@ -99,4 +99,20 @@ test('worker serializes ticks, bounds batches and honors cancellation',async()=>
  const ac=new AbortController();ac.abort();
  await assert.rejects(h.worker.run([request],{signal:ac.signal}),{name:'AbortError'});
  assert.equal(h.calls.queue.length,0);
+});
+
+test('publisher accepts later unchanged sources but rejects rollback, changed sources and untrusted key configuration',()=>{
+ const f=fixture(),bundle=f.bundle(),opts={corpus:f.corpus,sequence:11,request,bundle,trustedReviewers:f.trustedReviewers,allowLaterSequence:true};
+ assert.deepEqual(verifyAttestation(opts).change,f.change);
+ assert.throws(()=>verifyAttestation({...opts,sequence:9}),/invalid_documentary_attestation/);
+ const changed=structuredClone(f.corpus);changed.sources[0].title='Another source version';
+ assert.throws(()=>verifyAttestation({...opts,corpus:changed}),/documentary_attestation_mismatch/);
+ const pub=f.trustedReviewers.get('fixture-reviewer'),pem=pub.export({type:'spki',format:'pem'});
+ assert.equal(parseTrustedReviewers(JSON.stringify({'fixture-reviewer':pem})).size,1);
+ assert.equal(parseTrustedReviewers('').size,0);
+ assert.throws(()=>normalizeTrustedReviewers(f.trustedReviewers,{releasePublicKey:pub}),/documentary_keys_must_be_distinct/);
+ assert.throws(()=>normalizeTrustedReviewers(new Map([['first',pub],['second',pub]])),/documentary_keys_must_be_distinct/);
+ const other=crypto.generateKeyPairSync('ed25519');
+ assert.throws(()=>normalizeTrustedReviewers(new Map([['private',other.privateKey]])),/invalid_documentary_reviewer/);
+ assert.throws(()=>parseTrustedReviewers('[]'),/invalid_documentary_reviewers/);
 });
