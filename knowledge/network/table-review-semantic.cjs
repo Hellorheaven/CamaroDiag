@@ -88,4 +88,33 @@ function interpretSemanticSelection(selection,prepared){
   eligibleCount:prepared.eligibleCount,skippedCount:prepared.skippedCount,
   independentReviewRequired:true,documentaryDefinitionsVerified:false,executionAuthorized:false,publicationAuthorized:false};
 }
-module.exports={prepareSemanticPacket,interpretSemanticSelection};
+async function annotateDossier(corpus,dossier,advisor,{signal}={}){
+ signal?.throwIfAborted();
+ const prepared=prepareSemanticPacket(corpus,dossier);
+ const base={schema:'camarodiag-documentary-semantic-advisory-v1',eligibleCount:prepared.eligibleCount,skippedCount:prepared.skippedCount,
+  independentReviewRequired:true,documentaryDefinitionsVerified:false,executionAuthorized:false,publicationAuthorized:false};
+ let semanticAdvisory={...base,status:'no_eligible_evidence',rows:[]};
+ if(prepared.mapping.length){
+  try{
+   const result=await advisor.advise(corpus,dossier,{signal});
+   signal?.throwIfAborted();
+   if(result?.schema!==base.schema||result.status!=='unverified_model_advice'||result.independentReviewRequired!==true||
+      result.documentaryDefinitionsVerified!==false||result.executionAuthorized!==false||result.publicationAuthorized!==false||
+      !Array.isArray(result.rows)||result.rows.length!==prepared.mapping.length)fail();
+   // Rebuild using the known token map. Even an injected trusted adapter
+   // cannot add references or arbitrary text to the delivered dossier.
+   const selection={tables:result.rows.map(row=>{
+    const mapping=prepared.mapping.find(t=>t.tableId===row.tableId);
+    if(!mapping||!Array.isArray(row.references))fail();
+    const references=row.references.map(r=>{
+     const match=mapping.rows.find(x=>x.recordId===r.recordId&&JSON.stringify(x.sourceIds)===JSON.stringify(r.sourceIds));
+     if(!match)fail();return match.token;
+    });
+    return {token:mapping.token,status:row.status,references};
+   })};
+   semanticAdvisory=interpretSemanticSelection(selection,prepared);
+  }catch(e){signal?.throwIfAborted();semanticAdvisory={...base,status:'model_unavailable',rows:[]};}
+ }
+ return {...dossier,semanticAdvisory};
+}
+module.exports={prepareSemanticPacket,interpretSemanticSelection,annotateDossier};
