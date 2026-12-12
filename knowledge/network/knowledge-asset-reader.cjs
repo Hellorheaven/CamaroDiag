@@ -8,7 +8,7 @@ const {inspectTableShapes}=require('./binary-table-shapes.cjs');
 const {reviewedShapeOverlap}=require('./table-shape-review.cjs');
 const {createAssetIdentifier}=require('./asset-identification.cjs');
 const {validateLayouts,compareReferenceRegions}=require('./ecu-comparison-layout.cjs');
-const {validateTablePairs,compareTablePairs}=require('./ecu-table-comparison.cjs');
+const {validateTablePairs,compareTablePairs,findTableIdentityHints}=require('./ecu-table-comparison.cjs');
 const ROOT='https://api.github.com/repos/Hellorheaven/CamaroDiag-Knowledge';
 const SHA=/^[a-f0-9]{64}$/;
 const fail=code=>{throw Object.assign(Error(code),{code});};
@@ -53,7 +53,11 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
     }finally{key?.fill(0);plain?.fill(0);cipher?.fill(0);}}
   async function compare(bindingId,local,cachedCipher){
     if(!Buffer.isBuffer(local)||!local.length||local.length>MAX)fail('invalid_local_buffers');
-    return withAsset(bindingId,cachedCipher,({metadata,plain})=>({metadata,data:compareLocal(plain,local),referenceRegions:compareReferenceRegions(plain,local,layouts.get(bindingId)),tableComparison:compareTablePairs(corpus,tablePairs,bindingId,plain,local)}));
+    return withAsset(bindingId,cachedCipher,({metadata,plain})=>{
+      const tableComparison=compareTablePairs(corpus,tablePairs,bindingId,plain,local);
+      const tableIdentity=tableComparison.status==='unknown_candidate'?findTableIdentityHints(corpus,tablePairs,bindingId,plain,local):undefined;
+      return {metadata,data:compareLocal(plain,local),referenceRegions:compareReferenceRegions(plain,local,layouts.get(bindingId)),tableComparison,...(tableIdentity?{tableIdentity}:{})};
+    });
   }
   // Trusted host invocation only. Recompute candidates from the same local
   // snapshot; never accept model-supplied identifiers or upload local bytes.
