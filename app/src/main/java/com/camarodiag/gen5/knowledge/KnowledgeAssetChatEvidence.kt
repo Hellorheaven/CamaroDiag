@@ -11,7 +11,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
         KnowledgeAssetChatEvidence
     data class Comparison(val referenceSize:Int,val localSize:Int,val changedBytes:Int,val changedRanges:Int,
         val identical:Boolean,val regions:KnowledgeAssetAnalysis.RegionComparison,
-        override val sourceIds:List<String>):KnowledgeAssetChatEvidence
+        override val sourceIds:List<String>,val tables:KnowledgeTableComparison.Report = KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.NO_REVIEWED_PAIR)):KnowledgeAssetChatEvidence
     companion object {
         fun identification(report:KnowledgeAssetAnalysis.Identification)=Identification(report.localSize,
             report.matchedReferenceCount,report.matches.count{it.scope==KnowledgeAssetAnalysis.Scope.MATCH},
@@ -23,6 +23,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
             report.referenceSize,report.observedSize,report.changedBytes,report.changedRanges,report.identical,
             report.referenceRegions.copy(regions=report.referenceRegions.regions.toList(),
                 sourceIds=report.referenceRegions.sourceIds.toList()),
-            (referenceSources+report.referenceRegions.sourceIds).distinct().take(64))
+            (report.tableComparison.sourceIds+report.referenceRegions.sourceIds+referenceSources).distinct().take(64),
+            report.tableComparison.copy(tables=report.tableComparison.tables.toList(),sourceIds=report.tableComparison.sourceIds.toList()))
     }
 }
