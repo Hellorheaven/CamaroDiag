@@ -33,7 +33,7 @@ class AndroidKnowledgeModelTest {
         assertEquals(AndroidKnowledgeModel.Availability.AVAILABLE,runner.status{})
         assertEquals(1,fake.checked);assertEquals(0,fake.downloaded)
         val progress=mutableListOf<Long?>()
-        runner.download({},progress::add)
+        runner.download({}){progress.add(it)}
         assertEquals(listOf(1024L),progress)
         assertEquals(1,fake.downloaded);assertEquals(0,fake.generated)
         val empty=runner.draft(evidence.copy(hits=emptyList()),false){}
