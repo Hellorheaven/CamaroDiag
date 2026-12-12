@@ -386,8 +386,8 @@ An independent maintainer can then review the generic images and use
 extension. That documentary publication is independent of private request
 records. No user request can automatically authorize it. Automatic
 resolution of new requests after verified documentary enrichment is now
-implemented as described below. An operational independent documentary
-evaluator is not implemented yet.
+implemented as described below. The bounded documentary draft generator and optional signed-review worker
+are described below. Independent source review remains required.
 No raw discovery or unknown user artifact is uploaded by this workflow.
 
 ### Automatic documentary coverage reconciliation
@@ -439,3 +439,97 @@ file offsets. Numeric validity does not prove a table's engine function,
 units, documentary origin or redistribution rights, and never generates
 independent review attestations. No programming or automatic publication
 authority is conferred by the preflight.
+
+### Documentary draft generation and signed review worker
+
+A trusted maintainer can ask for a candidate definition using:
+
+```sh
+node knowledge/network/enqueue-table-review.cjs draft <binding-a> <binding-b>
+```
+
+The draft generator uses only previously reviewed table pairs in the
+verified catalogue. It composes two definitions through the exact same
+generic intermediary binding, with matching table ID, labels, dimensions,
+units and complete intermediary field encodings. Each proposed path must
+have a common documented controller, OS, variant and source across all
+three bindings. It examines at most 32 intermediary bindings, preserves
+existing tables and sources, and holds conflicting definitions and
+duplicate value geometries. Limits on tables, cells and sources are
+reported as truncation. Witness paths are documentary provenance, not
+independent evidence or a new numerical calibration measurement.
+
+The draft is not a reviewed change and contains no assessment flags or
+publication authority. It does not infer a table's function, offsets or
+units from an unknown binary. The trusted runtime also exposes
+`tableReviewDraft(request)` to its host, not to clients or model tools.
+
+An optional `documentaryReview` configuration of
+`openContributionRuntime` enables processing of at most four distinct
+catalogue targets per tick. The private store supplies only the canonical
+pair IDs of still-admitted requests; a rotating in-memory cursor prevents
+one waiting target from monopolizing the batch. The cursor resets on
+restart. The worker accepts either a trusted `resolveReview` callback or
+an isolated `directory`, plus `trustedReviewers`, a Map of independent
+Ed25519 public keys. Exactly one provider must be configured.
+
+For the directory provider, the administrator provisions an absolute
+private directory outside any Git checkout (0700 on POSIX). Files are
+named using `reviewFileName(target)` from
+`table-review-directory.cjs`: a digest of the two sorted public
+catalogue binding IDs. Dossiers are regular 0600 files, at most 1 MiB,
+with no symbolic or hard links. Missing files mean a review is still
+awaited. Reviewers should write a temporary file and atomically rename
+it into place. Windows ACLs need independent deployment qualification.
+
+The independent reviewer must actually inspect the documentation, both
+generic images, technical applicability, privacy and redistribution
+rights. The application cannot assert that those checks occurred merely
+because a draft or statistical match exists. After independent review,
+the external reviewer can use `statement(corpus, sequence, request,
+change, keyId, documents)` and `signedBytes(statement)` from
+`table-review-attestation.cjs` to construct the signed statement.
+`documents` is the ordered list of reviewed source IDs and SHA-256
+digests of the reviewed documents; source catalogue records are also
+bound by digest. The independent reviewer signs the returned bytes using
+their separately held Ed25519 private key. The dossier format is exactly
+`{statement, change, signature}`, with a canonical base64 signature.
+No private key belongs in the dossier, runtime or directory. The runtime
+verifies the signature and source metadata, not the contents of the
+external source document; responsibility for the document digest and
+semantic review remains with the independent signer.
+
+The worker verifies the current signed package, checks the independent
+signature, and repeats the existing authenticated numeric preflight on
+both generic images before enqueueing. It uses a deterministic job UUID
+derived from the generalized reviewed change, not from a participant or
+request. The queue's attested admission verifies the proof again
+against the exact signed package in the Git CAS snapshot.
+
+Attested queue envelopes (schema 2) retain the statement and signature.
+The final publisher rechecks the allowed reviewer key, the proof and
+source metadata, and the exact additive change. Later unrelated releases
+are allowed only if the relevant source records and the change remain
+valid; rollback, source changes, conflicting definitions and removed
+reviewer keys hold the job for review. A new valid proof may re-admit the
+same held change. Unsigned replacement of an attested job is rejected.
+The encrypted publication receipt retains the statement and signature.
+Existing explicitly trusted manual review jobs (schema 1) retain their
+existing behavior; the new automated path does not use that legacy
+admission method.
+
+Configure the same independent reviewer public keys in the host and the
+main-only publisher. The optional GitHub repository configuration
+`KNOWLEDGE_DOCUMENTARY_REVIEWERS` is a JSON object mapping reviewer
+IDs to Ed25519 public PEM strings, supplied through the workflow secret
+of that name. Release signing keys cannot also be reviewer keys.
+Without configured reviewer keys, attested jobs remain deferred rather
+than being published without verification. Deploy the compatible final
+publisher before enabling the optional documentary worker. No new
+Firebase database or client API is required.
+
+The draft generator and review orchestration are implemented, but no
+independent evaluator is provisioned by this change. Autonomous
+interpretation of previously undocumented tables, acquisition of
+redistributable source documents, external semantic review and the
+production deployment remain separate work.
