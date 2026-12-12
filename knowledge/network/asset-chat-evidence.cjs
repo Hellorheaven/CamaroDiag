@@ -39,11 +39,24 @@ const identityStatuses=['same_position_unique','relocated_unique','ambiguous','n
 function tableIdentityEvidence(report){
  if(report?.schema!=='camarodiag-local-table-identity-v1'||!['tableDefinitionsVerified','compatibilityConfirmed','executionAuthorized','publicationAuthorized'].every(k=>report[k]===false)||
    !int(report.definitionCount)||report.definitionCount>1280000||!Array.isArray(report.rows)||report.rows.length!==Math.min(report.definitionCount,64)||
-   report.reportedCount!==report.rows.length||report.truncated!==(report.definitionCount>report.rows.length||report.rows.some(r=>['scan_budget','search_incomplete'].includes(r?.status))))fail();
+   report.reportedCount!==report.rows.length||report.truncated!==(report.definitionCount>report.rows.length||report.rows.some(r=>['scan_budget','search_incomplete'].includes(r?.status)||['scan_budget','search_incomplete'].includes(r?.axisHint?.status))))fail();
  const rows=report.rows.map(r=>{
   if(!identityStatuses.includes(r?.status)||!int(r.rows)||!int(r.columns)||r.rows<1||r.columns<1||r.rows>256||r.columns>256||r.rows*r.columns>4096||
      typeof r.name?.fr!=='string'||typeof r.name?.en!=='string'||!r.name.fr.length||!r.name.en.length||r.name.fr.length>100||r.name.en.length>100)fail();
-  return {name:{fr:r.name.fr,en:r.name.en},rows:r.rows,columns:r.columns,status:r.status};
+  const row={name:{fr:r.name.fr,en:r.name.en},rows:r.rows,columns:r.columns,status:r.status};
+  if(r.axisHint!==undefined){
+   const h=r.axisHint;
+   if(!['not_found','insufficient_pattern'].includes(r.status)||r.rows*r.columns===1||!h||!identityStatuses.includes(h.status)||h.status==='insufficient_pattern')fail();
+   if(['same_position_unique','relocated_unique'].includes(h.status)){
+    if(!int(h.comparedBytes)||!int(h.changedBytes)||h.comparedBytes<r.rows*r.columns||
+       ![1,2,4].includes(h.comparedBytes/(r.rows*r.columns))||h.changedBytes>h.comparedBytes||r.status==='not_found'&&h.changedBytes===0)fail();
+    row.axisHint={status:h.status,comparedBytes:h.comparedBytes,changedBytes:h.changedBytes};
+   }else{
+    if(h.comparedBytes!==undefined||h.changedBytes!==undefined)fail();
+    row.axisHint={status:h.status};
+   }
+  }
+  return row;
  });
  return {schema:report.schema,definitionCount:report.definitionCount,reportedCount:rows.length,truncated:report.truncated,rows,
   tableDefinitionsVerified:false,compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
@@ -245,12 +258,19 @@ function explainAssetEvidence(evidence,language){
     relocated_unique:tr('unique déplacée','unique relocated'),ambiguous:tr('plusieurs correspondances','multiple matches'),
     not_found:tr('aucune correspondance exacte','no exact match'),insufficient_pattern:tr('motif insuffisamment distinctif','insufficiently distinctive pattern'),
     scan_budget:tr('budget de recherche atteint','search budget reached'),search_incomplete:tr('recherche incomplète','incomplete search')};
-   const priority=s=>['same_position_unique','relocated_unique'].includes(s)?0:s==='ambiguous'?1:2;
-   for(const row of h.rows.slice().sort((a,b)=>priority(a.status)-priority(b.status)).slice(0,12))
+   const unique=s=>['same_position_unique','relocated_unique'].includes(s);
+   const priority=r=>unique(r.status)?0:unique(r.axisHint?.status)?1:r.status==='ambiguous'||r.axisHint?.status==='ambiguous'?2:3;
+   for(const row of h.rows.slice().sort((a,b)=>priority(a)-priority(b)).slice(0,12)){
     lines.push(row.name[language]+' ('+row.rows+' × '+row.columns+'): '+statuses[row.status]);
+    if(row.axisHint){
+     const hint=row.axisHint;
+     lines.push(tr('  Axes bruts identiques, recherche distincte : ','  Raw axis identity, separate search: ')+statuses[hint.status]+
+      (unique(hint.status)?' · '+tr('octets différents dans la zone présumée : ','different bytes in hypothesized region: ')+hint.changedBytes+' / '+hint.comparedBytes:''));
+    }
+   }
    if(h.rows.length>12)lines.push(tr('Autres résultats dans le rapport local.','Other results in the local report.'));
    if(h.truncated)lines.push(tr('Résultats partiels : aucune conclusion pour les recherches limitées.','Partial results: no conclusion for bounded searches.'));
-   lines.push(tr('Octets et distances relatives identiques seulement ; aucune définition locale ni fonction moteur vérifiées.','Identical bytes and relative spacing only; no verified local definition or engine function.'));
+   lines.push(tr('Les axes identiques ne valident pas la zone associée. Les écarts sont des octets, pas des valeurs physiques. Aucune définition locale ni fonction moteur vérifiées.','Identical axes do not validate the associated region. Differences are bytes, not engineering values. No verified local definition or engine function.'));
   }
  }else fail();
  lines.push(tr('Origine physique, activation E85, stratégie moteur, checksums ECU et compatibilité non établis.','Physical origin, E85 activation, engine strategy, ECU checksums and compatibility are unverified.'));
