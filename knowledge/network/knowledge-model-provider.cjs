@@ -61,6 +61,21 @@ function createGeminiProvider({apiKey,model,fetchImpl=fetch,timeoutMs=15000}){
   return result;
  }});
 }
+// Ollama ranking is separate from prose generation. Only the same minimized
+// packet is sent, even on loopback. A host must explicitly disable cloud mode.
+function createOllamaProvider({model,localOnlyAcknowledged=false,fetchImpl=fetch,timeoutMs=15000}){
+ if(localOnlyAcknowledged!==true||typeof model!=='string'||model.length>100||!/^[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)?$/.test(model)||/cloud/i.test(model)||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>30000)fail();
+ return Object.freeze({external:false,async select(packet){
+  validatePacket(packet);
+  const tokens=packet.candidates.map(c=>c.token);
+  const schema={type:'object',properties:{selected:{type:'array',items:{type:'string',enum:tokens}},checks:{type:'array',items:{type:'string',enum:packet.allowedChecks}}},required:['selected','checks'],additionalProperties:false};
+  const body={model,messages:[{role:'system',content:INSTRUCTIONS},{role:'user',content:JSON.stringify(packet)}],format:schema,stream:false,keep_alive:0,options:{temperature:0.1,num_predict:512}};
+  const r=await fetchImpl('http://127.0.0.1:11434/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(timeoutMs)});
+  const data=await boundedJSON(r);
+  if(data.done!==true||data.done_reason!=='stop'||data.message?.role!=='assistant'||data.message.tool_calls?.length||typeof data.message.content!=='string'||data.message.content.length>4096)fail();
+  return JSON.parse(data.message.content);
+ }});
+}
 // Only explicit host configuration enables network access. No automatic provider
 // failover, no model-selected endpoint, no default paid model.
 function configuredProvider(env=process.env,fetchImpl=fetch){
@@ -71,4 +86,4 @@ function configuredProvider(env=process.env,fetchImpl=fetch){
  if(choice==='gemini')return createGeminiProvider({...options,apiKey:env.GEMINI_API_KEY});
  fail();
 }
-module.exports={createOpenAIProvider,createGeminiProvider,configuredProvider};
+module.exports={createOpenAIProvider,createGeminiProvider,createOllamaProvider,configuredProvider};
