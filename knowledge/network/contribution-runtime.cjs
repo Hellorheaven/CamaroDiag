@@ -8,15 +8,22 @@ const {createContributionHttpHandler}=require('./contribution-http.cjs');
 const {createGitHubPublicationQueue,envelopeCodec}=require('./github-publication-queue.cjs');
 const {createGitHubPackageStore}=require('./github-package-store.cjs');
 const crypto=require('node:crypto');
+const {createCodec}=require('./encrypted-codec.cjs');
 async function openContributionRuntime({directory,privateKey,queueKey,contentKey,create=false,authenticate,assertEntitled,
- evaluator,catalog,repository,repositoryToken,codec,clock=Date.now,maxConcurrent=16}){
+ evaluator,catalog,repository,repositoryToken,codec,signingPrivateKey,trustedPublicKey,contentKeyId,clock=Date.now,maxConcurrent=16}){
  if(![privateKey,queueKey,contentKey].every(k=>Buffer.isBuffer(k)&&k.length===32)||
    crypto.timingSafeEqual(privateKey,queueKey)||crypto.timingSafeEqual(privateKey,contentKey)||crypto.timingSafeEqual(queueKey,contentKey))
    throw Error('contribution_keys_must_be_distinct');
- if(typeof authenticate!=='function'||typeof assertEntitled!=='function'||typeof evaluator?.evaluate!=='function'||!codec)throw Error('invalid_runtime_config');
- const copied=Buffer.from(queueKey);
+ if(typeof authenticate!=='function'||typeof assertEntitled!=='function'||typeof evaluator?.evaluate!=='function')throw Error('invalid_runtime_config');
+ const copied=Buffer.from(queueKey),content=Buffer.from(contentKey);
  let store;
  try{
+  // Production path shares the existing signed package format. An injected
+  // codec is reserved for an independently configured trusted host or fixture.
+  const actualCodec=codec??createCodec({trustedPublicKey,signingPrivateKey,signingKeyId:'seed-01',allowExistingContentKey:true,
+   resolveKey:async id=>{if(id!==contentKeyId)throw Error('unknown_content_key');return content;},
+   newKey:async()=>({id:contentKeyId,key:content})});
+  if(!codec&&!/^[a-f0-9]{32}$/.test(contentKeyId??''))throw Error('invalid_content_key_id');
   const repo=repository??createGitHubPackageStore({token:repositoryToken});
   const queue=createGitHubPublicationQueue({repository:repo,envelopes:envelopeCodec(copied)});
   const trustedCatalog=Object.fromEntries(['variantIds','findingIds','resolutionIds','referenceIds'].map(k=>{
@@ -25,15 +32,15 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
   }));
   store=await openPrivateContributionStore({directory,key:privateKey,create,assertEntitled,cancelQueue:id=>queue.cancel(id)});
   const service=createContributionService({store,authenticate,clock});
-  const worker=createContributionWorker({store,evaluator,catalog:trustedCatalog,queue,codec});
+  const worker=createContributionWorker({store,evaluator,catalog:trustedCatalog,queue,codec:actualCodec});
   const handler=createContributionHttpHandler({service,maxConcurrent});
   let closed=false;
   return Object.freeze({handler,runOnce:options=>{
    if(closed)throw Error('runtime_closed');return worker.runOnce(options);
   },async close(){
    // Host must first stop accepting HTTP requests and await its worker tick.
-   if(closed)return;closed=true;try{await store.close();}finally{copied.fill(0);}
+   if(closed)return;closed=true;try{await store.close();}finally{copied.fill(0);content.fill(0);}
   }});
- }catch(e){try{await store?.close();}finally{copied.fill(0);}throw e;}
+ }catch(e){try{await store?.close();}finally{copied.fill(0);content.fill(0);}throw e;}
 }
 module.exports={openContributionRuntime};
