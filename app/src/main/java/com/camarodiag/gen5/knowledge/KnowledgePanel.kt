@@ -166,6 +166,7 @@ internal fun KnowledgeResults(hits: List<KnowledgeHit>, french: Boolean) {
             Text(stringResource(R.string.knowledge_scope_unknown),fontWeight = FontWeight.Bold)
         if (hit.matchedDtcs.isNotEmpty()) Text((if(french) "Codes documentés : " else "Documented codes: ")+hit.matchedDtcs.sorted().joinToString(),fontSize=12.sp)
         if (!hit.conditionMet) Text(if(french) "Combinaison de codes requise non établie." else "Required code combination not established.",fontWeight=FontWeight.Bold,fontSize=12.sp)
+        hit.qualification?.let{KnowledgeQualificationResults(it,french)}
         val trace=hit.entry.traceability()
         Text(if(french)
             "Traçabilité : ${trace.uniqueSources} source(s), ${trace.sourcesWithLocator} avec localisation, ${trace.sourcesWithReviewDeclared} avec revue documentaire déclarée."
@@ -182,6 +183,42 @@ internal fun KnowledgeResults(hits: List<KnowledgeHit>, french: Boolean) {
             Text(ref.source.url,fontSize = 10.sp)
         }
     }
+}
+
+@Composable
+internal fun KnowledgeQualificationResults(qualification:KnowledgeQualification,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    val labels=mapOf(
+        "make" to KnowledgeText("marque","make"),"model" to KnowledgeText("modèle","model"),
+        "market" to KnowledgeText("marché","market"),"module" to KnowledgeText("calculateur","module"),
+        "generation" to KnowledgeText("génération","generation"),"model_year" to KnowledgeText("année modèle","model year"),
+        "engine" to KnowledgeText("motorisation","engine"),"transmission" to KnowledgeText("transmission","transmission"),
+        "propulsion" to KnowledgeText("propulsion","propulsion"),"injection_type" to KnowledgeText("injection","injection"),
+        "fuel_system" to KnowledgeText("système carburant","fuel system"),"aspiration" to KnowledgeText("admission","aspiration"),
+        "fuels" to KnowledgeText("carburants","fuels"),"unverified_scope" to KnowledgeText("périmètre à vérifier","scope requires verification"),
+        "body_descriptor" to KnowledgeText("carrosserie","body"),"body_scope" to KnowledgeText("carrosserie","body"),
+        "vehicle_category" to KnowledgeText("catégorie véhicule","vehicle category"),"build_until" to KnowledgeText("date de fabrication","build date"),
+        "equipment" to KnowledgeText("équipements","equipment"),"option_codes" to KnowledgeText("codes options","option codes"),
+        "restrictions" to KnowledgeText("restrictions","restrictions"),"flex_fuel" to KnowledgeText("FlexFuel","FlexFuel"),
+        "ethanol_max_percent" to KnowledgeText("teneur en éthanol","ethanol content"),"displacement_cm3" to KnowledgeText("cylindrée","displacement"),
+        "cylinders" to KnowledgeText("cylindres","cylinders"),"conversion_status" to KnowledgeText("conversion","conversion"),
+        "transmission_type" to KnowledgeText("type de transmission","transmission type"),"transmission_codes" to KnowledgeText("codes transmission","transmission codes"),
+        "required_dtc_combination" to KnowledgeText("combinaison DTC requise","required DTC combination"),
+        "primary_dtc_unconfirmed" to KnowledgeText("DTC principal à confirmer","primary DTC unconfirmed"),
+        "symptom_bytes" to KnowledgeText("octets de symptôme","symptom bytes"),"protocol_status" to KnowledgeText("état du protocole","protocol status"),
+        "physical_observation_unconfirmed" to KnowledgeText("observation physique non confirmée","physical observation unconfirmed"))
+    fun describe(keys:List<String>)=keys.map{labels[it]?.localized(french)?:tr("autre restriction","other restriction")}.distinct().joinToString()
+    for((index,option) in qualification.scopeOptions.take(3).withIndex()){
+        if(option.missing.isEmpty()&&option.conflicting.isEmpty())continue
+        val parts=buildList{
+            if(option.missing.isNotEmpty())add(tr("à vérifier : ","verify: ")+describe(option.missing))
+            if(option.conflicting.isNotEmpty())add(tr("différences : ","differences: ")+describe(option.conflicting))
+        }
+        Text(tr("Variante possible ","Scope option ")+(index+1)+": "+parts.joinToString(" ; "),fontSize=12.sp)
+    }
+    if(qualification.scopeOptionCount>3)Text(tr("Autres variantes non affichées.","Additional scope options not displayed."),fontSize=11.sp)
+    if(qualification.prerequisites.isNotEmpty())Text(tr("Conditions à confirmer : ","Prerequisites to confirm: ")+
+        describe(qualification.prerequisites),fontSize=12.sp)
 }
 
 @Composable
