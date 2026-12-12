@@ -290,6 +290,21 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                 report.displayedComparisonCandidates+" / "+report.comparisonCandidateCount+" · "+tr("même taille : ","same size: ")+report.sameSizeComparisonCandidates,fontSize=12.sp)
             Text(tr("Le nombre de fichiers de même taille n’est pas une mesure de similarité.","The number of same-size files is not a similarity measure."),fontSize=12.sp)
         }
+        is KnowledgeAssetChatEvidence.Candidates->{
+            Text(tr("Références comparées / tentées / recensées : ","References compared / attempted / indexed: ")+
+                report.comparedCount+" / "+report.attemptedCount+" / "+report.candidateCount)
+            for(g in report.groups){
+                Text(if(g.kind=="firmware")"Firmware" else tr("Cartographie","Calibration"),fontWeight=FontWeight.Bold)
+                Text(g.rankedCount.toString()+tr(" classées, "," ranked, ")+g.differentSizeCount+
+                    tr(" de taille différente, "," of different size, ")+g.unavailableCount+tr(" indisponibles."," unavailable."))
+                g.minimumChangedBytes?.let{minimum->
+                    Text(tr("Distance minimale : ","Minimum distance: ")+minimum+" / "+report.localSize+
+                        " B · "+tr("références ex æquo : ","tied references: ")+g.closestCount,fontSize=12.sp)
+                }
+            }
+            Text(tr("Distance positionnelle entre fichiers de même type et taille, sans interprétation des zones inconnues.",
+                "Positional distance between equal-kind and equal-size files, without interpreting unknown regions."),fontSize=12.sp)
+        }
         is KnowledgeAssetChatEvidence.Comparison->{
             val insight=remember(report){runCatching{KnowledgeAssetInsights.analyze(report)}.getOrNull()}
             if(insight==null){
