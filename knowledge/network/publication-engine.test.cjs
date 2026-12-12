@@ -32,3 +32,24 @@ test('a reviewed patch cannot smuggle a contradictory projection',()=>{
  r.diagnostic_v2.applicability.variants[0].model='B';
  assert.throws(()=>applyReviewedChange(root,patch(r)),{code:'invalid_normalization'});
 });
+
+test('equivalent community records do not multiply when references differ',()=>{
+ const corpus={...root,sources:[source,{id:'fixture.second',url:'https://example.invalid/second'}]};
+ function job(referenceIds,resolutionId='fixture.resolution',dtcs=['P0300']){
+  const input={kind:'repair_confirmed',variantId:'fixture.variant',dtcs,findingId:'fixture.finding',resolutionId,referenceIds};
+  const catalog={variantIds:new Set([input.variantId]),findingIds:new Set([input.findingId]),resolutionIds:new Set([resolutionId]),referenceIds:new Set(corpus.sources.map(x=>x.id))};
+  const assessment={trustedEvaluator:true,candidateDigest:digestCandidate(makeCandidate(input,catalog)),noPersonalData:true,
+   reidentificationRiskCleared:true,catalogueDescriptionsCleared:true,technicalScopeCleared:true,rightsCleared:true,noExecutableInstructions:true};
+  return {kind:'community',input,catalog,assessment};
+ }
+ const first=applyReviewedChange(corpus,job([source.id,'fixture.second'])).corpus;
+ assert.deepEqual(applyReviewedChange(first,job([source.id])),{changed:false,corpus:first});
+ assert.deepEqual(applyReviewedChange(first,job(['fixture.second',source.id])),{changed:false,corpus:first});
+ const single=applyReviewedChange(corpus,job([source.id])).corpus;
+ assert.throws(()=>applyReviewedChange(single,job(['fixture.second'])),{code:'community_reference_reconciliation_required'});
+ assert.throws(()=>applyReviewedChange(single,job([source.id,'fixture.second'])),{code:'community_reference_reconciliation_required'});
+ // Different repairs or code combinations can be legitimate distinct cases.
+ assert.equal(applyReviewedChange(single,job([source.id],'fixture.alternative')).corpus.community_entries.length,2);
+ assert.equal(applyReviewedChange(single,job([source.id],'fixture.resolution',['P0301'])).corpus.community_entries.length,2);
+ assert.equal(single.community_entries.length,1);
+});
