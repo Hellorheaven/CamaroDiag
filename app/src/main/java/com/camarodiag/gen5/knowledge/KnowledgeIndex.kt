@@ -155,9 +155,15 @@ internal object KnowledgeIndex {
             if (codes.isEmpty() && (!sameEngine || tokens.intersect(words(text)).size<2)) return@mapNotNull null
             KnowledgeHit(entry,KnowledgeApplicability.ANALOGY,score+(if(sameEngine) 8 else 0)+(if(sameModule) 4 else 0),matchedCodes,fullCondition)
         }
-        // Exact or uncertain documented matches first. Analogy is fallback only.
-        val direct=candidates.filter { it.applicability != KnowledgeApplicability.ANALOGY }
-        val selected=if (direct.any { it.applicability==KnowledgeApplicability.MATCH }) direct else candidates
+        // Exact or uncertain documented matches first. For multi-code scans,
+        // a documented match for one code must not hide an analogy for a
+        // different code that has no exact match.
+        val exact=candidates.filter{it.applicability==KnowledgeApplicability.MATCH}
+        val exactCodes=exact.flatMap{it.matchedDtcs}.toSet()
+        val selected=candidates.filter{hit->
+            hit.applicability!=KnowledgeApplicability.ANALOGY||
+                if(codes.isEmpty())exact.isEmpty() else hit.matchedDtcs.any{it !in exactCodes}
+        }
         onCandidates?.invoke(selected)
         return selected.sortedWith(compareBy<KnowledgeHit> { it.applicability.ordinal }.thenByDescending { it.score }.thenBy { it.entry.id })
             .take(limit.coerceIn(1,30))
