@@ -152,6 +152,9 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             corroboration?.let{report->
                 HorizontalDivider()
                 TableCorroborationSummary(report,french)
+                if(sameContext)OutlinedButton(enabled=!locked,onClick={
+                    onExplain(KnowledgeAssetChatEvidence.Corroboration(KnowledgeTableCorroboration.validate(report)))
+                }){Text(tr("Expliquer le recoupement dans le chat local","Explain corroboration in local chat"))}
             }
             structure?.let{report->
                 HorizontalDivider()
