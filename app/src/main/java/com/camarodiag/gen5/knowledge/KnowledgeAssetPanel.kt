@@ -72,7 +72,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                                 return@withContext Triple(null,null,null) to report
                             }
                             val id=if(identify||compareBatch)KnowledgeAssetAnalysis.identify(corpus.assets,observed,criteria,requestedFuel,guard)else null
-                            val comparison=if(identify||compareBatch)null else requireNotNull(client).compareAsset(requireNotNull(binding).id,corpus.revision,observed,guard)
+                            val comparison=if(identify||compareBatch)null else requireNotNull(client).compareAssetDetailed(requireNotNull(binding).id,corpus.revision,observed,guard)
                             val compared=if(compareBatch)KnowledgeAssetCandidates.compare(requireNotNull(id),guard){lead->
                                 requireNotNull(client).compareAsset(lead.bindingId,corpus.revision,observed,guard)
                             }else null
@@ -219,6 +219,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 else Text(tr("Rapport incohérent : interprétation refusée.","Inconsistent report: interpretation refused."),color=MaterialTheme.colorScheme.error)
                 ReferenceRegionReport(r.referenceRegions,corpus,french)
                 ReviewedTableReport(r.tableComparison,french)
+                r.tableIdentity?.let{TableIdentityReport(it,french)}
                 for(id in r.tableComparison.sourceIds)corpus.sourceIndex[id]?.let{Text(it.source.title,fontSize=11.sp);Text(it.source.url,fontSize=10.sp)}
                 if(sameContext&&evidence!=null)OutlinedButton(enabled=!locked,onClick={onExplain(evidence)}){Text(tr("Expliquer dans le chat local","Explain in local chat"))}
             }
@@ -390,4 +391,34 @@ internal fun BinaryStructureSummary(report:KnowledgeBinaryStructure.Report,frenc
         "Dimensions are statistical hints, with no verified function or unit."),fontSize=11.sp)
     Text(tr("Statistiques seulement : ni compression, ni chiffrement, ni tables, ni organisation ECU ne sont établis.",
         "Statistics only: compression, encryption, tables and ECU layout are not established."),fontSize=11.sp)
+}
+
+@Composable
+internal fun TableIdentityReport(report:KnowledgeTableIdentity.Report,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    Text(tr("Correspondances binaires des champs documentés","Raw matches of reviewed fields"),fontWeight=FontWeight.Bold,fontSize=12.sp)
+    Text(tr("Définitions présentées / recensées : ","Definitions shown / indexed: ")+report.reportedCount+" / "+report.definitionCount,fontSize=11.sp)
+    var showAll by remember(report){mutableStateOf(false)}
+    val priority=report.rows.sortedBy{when(it.status){
+        KnowledgeTableIdentity.Status.SAME_POSITION_UNIQUE,KnowledgeTableIdentity.Status.RELOCATED_UNIQUE->0
+        KnowledgeTableIdentity.Status.AMBIGUOUS->1
+        else->2
+    }}
+    for(row in if(showAll)priority else priority.take(12)){
+        val status=when(row.status){
+            KnowledgeTableIdentity.Status.SAME_POSITION_UNIQUE->tr("Correspondance unique à la position de référence","Unique match at reference position")
+            KnowledgeTableIdentity.Status.RELOCATED_UNIQUE->tr("Correspondance unique déplacée","Unique relocated match")
+            KnowledgeTableIdentity.Status.AMBIGUOUS->tr("Plusieurs correspondances","Multiple matches")
+            KnowledgeTableIdentity.Status.NOT_FOUND->tr("Aucune correspondance exacte","No exact match")
+            KnowledgeTableIdentity.Status.INSUFFICIENT_PATTERN->tr("Motif insuffisamment distinctif","Insufficiently distinctive pattern")
+            KnowledgeTableIdentity.Status.SCAN_BUDGET->tr("Budget de recherche atteint","Search budget reached")
+            KnowledgeTableIdentity.Status.SEARCH_INCOMPLETE->tr("Recherche incomplète","Incomplete search")
+        }
+        Text(row.name.localized(french)+" · "+row.rows+" × "+row.columns,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+        Text(status,fontSize=11.sp)
+    }
+    if(priority.size>12)TextButton(onClick={showAll=!showAll}){Text(if(showAll)tr("Réduire","Show less")else tr("Afficher toutes les correspondances","Show all matches"))}
+    if(report.truncated)Text(tr("Résultats partiels : aucune conclusion pour les recherches limitées.","Partial results: no conclusion for bounded searches."),fontSize=11.sp)
+    Text(tr("Correspondance des octets et de leurs distances relatives uniquement. Ni définition du fichier local ni fonction moteur validées.",
+        "Matching bytes and relative spacing only. No verified local definition or engine function."),fontSize=11.sp)
 }
