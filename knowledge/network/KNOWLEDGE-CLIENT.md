@@ -82,3 +82,31 @@ does not treat codes mentioned in a question as measured codes.
 No definition authorizes an ECU command or confirms a repair or
 compatibility on the current vehicle. No draft or model conversation
 is published by this reader.
+
+
+## Local ECU file identification and comparison
+
+The signed Knowledge library now allows explicit local file identification
+without a network request. A SHA-256 digest is computed transiently and
+matched only against reviewed generic indexed objects; it is not returned
+or uploaded. Results distinguish exact documentary scope, incomplete
+scope and another scope. The exact-scope same-size object count is not
+a similarity measure. A missing match does not establish a modification.
+The 16 MiB Android limit and the 64 MiB desktop limit remain.
+
+For a downloaded and verified reference, the comparison also reports
+aggregate changes in documented reference regions (program, calibration,
+metadata, padding, other) and uncovered bytes, when a signed layout
+is available for the selected binding. If lengths differ or no layout is
+available, no region inference is made. Neither report establishes
+the candidate's layout, active calibration, physical origin,
+parameter values, ECU checksum validity or write compatibility.
+
+The user may explicitly send an aggregate result to local chat if
+the library filters still correspond to the current selected vehicle
+context. The detached report contains counts and source IDs, not file
+bytes, path, local digest or VIN. The chat can explain it and show
+sources without a generative model. Closing/resetting chat or replacing
+account, vehicle or signed corpus invalidates the report. No automatic
+contribution or model upload is triggered. A manually browsed other
+vehicle stays outside this chat handoff.
