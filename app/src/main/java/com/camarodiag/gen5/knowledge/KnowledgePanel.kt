@@ -204,6 +204,7 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
     var searchOpen by remember { mutableStateOf(false) }
     var dialogueOpen by remember(vehicle) { mutableStateOf(false) }
     var chatOpen by remember(vehicle,ui.corpus,ui.remoteActive,identity) { mutableStateOf(false) }
+    var fileEvidence by remember(vehicle,communityUid,ui.corpus,ui.remoteActive){mutableStateOf<KnowledgeAssetChatEvidence?>(null)}
     var assetOpen by remember(vehicle,communityUid,ui.corpus,ui.remoteActive) { mutableStateOf(false) }
     var confirmReplace by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -237,7 +238,7 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
                 OutlinedButton(enabled = !ui.busy,onClick = { dialogueOpen = true }) {
                     Text(if (french) "Dialogue diagnostic" else "Diagnostic dialogue")
                 }
-                OutlinedButton(enabled = !ui.busy && !ui.syncing,onClick = { assetOpen = true }) {
+                OutlinedButton(enabled = !ui.busy && !ui.syncing,onClick = { fileEvidence=null;assetOpen = true }) {
                     Text(if (french) "Firmwares et cartographies" else "Firmware and calibrations")
                 }
                 Text(if(french) "${corpus.assets.references.size} références ECU · ${corpus.assets.objects.size} fichiers uniques" else "${corpus.assets.references.size} ECU references · ${corpus.assets.objects.size} unique files",fontSize=12.sp)
@@ -271,8 +272,8 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
         }
     }
     if (chatOpen) ui.corpus?.let { corpus ->
-        key(corpus,ui.remoteActive,vehicle) {
-            KnowledgeChatPanel(corpus,knowledgeContext(vehicle),french,identity) { chatOpen=false }
+        key(corpus,ui.remoteActive,vehicle,communityUid,fileEvidence) {
+            KnowledgeChatPanel(corpus,knowledgeContext(vehicle),french,identity,fileEvidence) { chatOpen=false;fileEvidence=null }
         }
     }
     if (dialogueOpen) ui.corpus?.let { corpus ->
@@ -282,7 +283,9 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
     }
     if (assetOpen) ui.corpus?.let { corpus ->
         key(corpus,ui.remoteActive,vehicle,communityUid) {
-            KnowledgeAssetDialog(corpus,knowledgeContext(vehicle),ui.remoteActive,french) { assetOpen = false }
+            KnowledgeAssetDialog(corpus,knowledgeContext(vehicle),ui.remoteActive,french,onExplain={report->
+                fileEvidence=report;assetOpen=false;chatOpen=true
+            }) { assetOpen = false }
         }
     }
 }
