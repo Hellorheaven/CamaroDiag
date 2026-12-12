@@ -167,3 +167,17 @@ test('optional source evidence gate checks signed evidence before binary preflig
  assert.equal(passed.queued,1);assert.equal(passed.documentaryFilesHeld,0);
  assert.equal(h.calls.reader,1);assert.equal(h.calls.queue.length,1);
 });
+
+test('draft delivery cache expires and can recreate a missing delivery after six hours',async()=>{
+ const f=fixture(),delivered=[];let time=1000;
+ const h=harness(f,{deliverDossier:async d=>delivered.push(d),clock:()=>time});
+ h.setAnswer(null);
+ assert.equal((await h.worker.run([request])).dossiersPrepared,1);
+ time+=6*60*60*1000-1;
+ assert.equal((await h.worker.run([request])).dossiersReused,1);
+ time++;
+ assert.equal((await h.worker.run([request])).dossiersPrepared,1);
+ time=1;
+ assert.equal((await h.worker.run([request])).dossiersPrepared,1);
+ assert.equal(delivered.length,3);
+});
