@@ -156,4 +156,28 @@ function compareTablePairs(corpus,pairs,bindingId,reference,local){
  });
  return {status:'reviewed_pair',tables,sourceIds:pair.sourceIds.slice(),candidateDigestMatched:true,physicalOriginVerified:false,executionAuthorized:false};
 }
-module.exports={makePair,verifyTablePairChange,validateTablePairs,mergeTablePair,compareTablePairs};
+// The signed reference is the only source of field layout. An unknown
+// image contributes only exact byte matches, never engineering definitions.
+function findTableIdentityHints(corpus,pairs,bindingId,reference,local,guard=()=>{}){
+ const {inspectTableIdentity}=require('./binary-table-identity.cjs');
+ const applicable=[...pairs.values()].filter(p=>p.referenceBindingId===bindingId||p.candidateBindingId===bindingId).sort((a,b)=>a.id.localeCompare(b.id));
+ const definitions=new Map();
+ if(applicable.length){
+  const obj=resolve(index(corpus),bindingId,reference.length).o;
+  if(createHash('sha256').update(reference).digest('hex')!==obj.sha256)fail('asset_hash_mismatch');
+  for(const p of applicable){
+   guard();
+   const reverse=p.candidateBindingId===bindingId;
+   const field=(f,n)=>{const e=reverse?f.candidate:f.reference;return {offset:e.offset,length:n*widths[e.type]};};
+   for(const t of p.tables){
+    const fields=[field(t.values,t.rows*t.columns)];
+    if(t.xAxis)fields.push(field(t.xAxis,t.columns));
+    if(t.yAxis)fields.push(field(t.yAxis,t.rows));
+    const d={name:{...t.name},rows:t.rows,columns:t.columns,fields,complete:(t.columns===1||!!t.xAxis)&&(t.rows===1||!!t.yAxis)};
+    definitions.set(JSON.stringify(d),d);
+   }
+  }
+ }
+ return inspectTableIdentity(reference,local,[...definitions.values()],guard);
+}
+module.exports={makePair,verifyTablePairChange,validateTablePairs,mergeTablePair,compareTablePairs,findTableIdentityHints};
