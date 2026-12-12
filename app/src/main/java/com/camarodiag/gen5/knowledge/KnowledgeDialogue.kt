@@ -12,7 +12,7 @@ internal object KnowledgeDialogue {
     data class Observation(val codes: Set<String>, val symptoms: String)
     data class Turn(val number: Int, val observation: Observation, val hits: List<KnowledgeHit>,
         val checks: List<Check>, val corpusRevision: Int,
-        val communityLeads: List<KnowledgeCommunityRecord> = emptyList())
+        val communityLeads: List<KnowledgeCommunityRecord> = emptyList(),val coverage:KnowledgeCoverage.Report?=null)
     enum class Check { SCOPE, COMBINATION, FREEZE_FRAME, LIVE_DATA, SOURCES, INSUFFICIENT }
 
     fun parse(codes: String, symptoms: String): Observation {
@@ -33,9 +33,9 @@ internal object KnowledgeDialogue {
         val n=(previous?.number ?: 0)+1
         require(n in 1..MAX_TURNS)
         val clean=parse(observation.codes.joinToString(" "),observation.symptoms)
-        val hits=if(clean.codes.isNotEmpty()) KnowledgeIndex.diagnose(corpus,clean.codes,context,clean.symptoms)
-            else KnowledgeIndex.search(corpus,clean.symptoms,context,includeUnknown=true,includeAnalogy=true)
-        val checks=if(hits.isEmpty()) listOf(Check.INSUFFICIENT,Check.SCOPE)
+        val analysis=KnowledgeCoverage.evaluate(corpus,context,clean.codes,clean.symptoms)
+        val hits=analysis.hits
+        val checks=if(hits.isEmpty()&&analysis.community.isEmpty()) listOf(Check.INSUFFICIENT,Check.SCOPE)
             else buildList {
                 add(Check.SCOPE)
                 if(hits.any { !it.conditionMet }) add(Check.COMBINATION)
@@ -43,6 +43,6 @@ internal object KnowledgeDialogue {
                 add(Check.LIVE_DATA)
                 add(Check.SOURCES)
             }
-        return Turn(n,clean,hits,checks,corpus.revision,KnowledgeCommunity.leads(corpus,context,clean.codes))
+        return Turn(n,clean,hits,checks,corpus.revision,analysis.community,analysis.coverage)
     }
 }
