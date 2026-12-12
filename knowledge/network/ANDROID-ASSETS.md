@@ -259,9 +259,15 @@ No address, physical value, scale or publication permission is provided.
 
 The explicit Android operation "Corroborate tables across references" and
 desktop command `asset-corroborate-tables` examine at most four distinct
-calibration binaries from the existing twelve-object exact-scope shortlist.
-Only authenticated bindings with reviewed table definitions and an
-unambiguous controller/OS/variant scope are eligible. Each reference is
+calibration binaries from a dedicated twelve-object exact-scope shortlist.
+Eligibility is applied before object deduplication and truncation, so general
+firmware candidates cannot hide reviewed calibration references. A binary
+with eligible aliases in different controller/OS/variant groups is excluded.
+Comparable groups are prioritized by their distinct object count (capped at
+four for ordering), then same-size object count. Only authenticated bindings
+with reviewed table definitions and an unambiguous scope are eligible.
+Candidate counts in the corroboration report refer to the dedicated eligible
+selection, not all firmware and calibration candidates. Each reference is
 processed sequentially against the same local snapshot.
 
 The matcher emits unique-match geometry only to a trusted in-process
@@ -285,3 +291,19 @@ and no result is eligible for automatic publication or programming.
 The reference cap, shortlist cap and per-reference scan budget can leave
 unexamined definitions; a report is not an exhaustive catalogue search.
 The Android operation refuses a signed-release change during the batch.
+
+### Qualitative corroboration levels
+
+The local report distinguishes isolated observations, concordant field
+geometry, complementary partial support (axis and payload observations
+from different binaries at the same local geometry), repeated full raw
+identity, and competing local geometries. Duplicate observations from the
+same binary do not qualify as complementary or repeated support. Competing
+geometry takes priority even when a particular location has repeated full
+identity.
+
+These levels describe observed evidence, not calibrated confidence
+probabilities or independent-source verification. The local chat validates
+the reported level against its support flags and counts. No level bypasses
+the independent documentary, privacy and rights review already required by
+the publication queue for ECU table definitions.
