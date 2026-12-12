@@ -10,6 +10,7 @@ const {createLocalModel}=require('./knowledge-local-model.cjs');
 const {runChatConsole}=require('./knowledge-chat-console.cjs');
 const {startChatGui}=require('./desktop-chat-gui.cjs');
 const {identificationEvidence,comparisonEvidence}=require('./asset-chat-evidence.cjs');
+const {analyzeComparison}=require('./asset-comparison-insights.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {configuredProvider}=require('./knowledge-model-provider.cjs');
 const {createDesktopCache}=require('./desktop-package-cache.cjs');
@@ -140,7 +141,7 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
    }else if(cmd==='asset-download'){
     const result=await reader.withAsset(requestFile,undefined,async({metadata,cipher})=>{const target=await fs.open(args[2],'wx',0o600);try{await target.writeFile(cipher);await target.sync();}finally{await target.close();}return metadata;});
     console.log(JSON.stringify({metadata:result,encryptedCache:true,manifestHash:reader.manifestHash}));
-   }else{let local,cached;try{local=await readFile(args[2],LIMIT);if(args[4])cached=await readFile(args[4],LIMIT+29);console.log(JSON.stringify({...await reader.compare(requestFile,local,cached),manifestHash:reader.manifestHash}));}finally{local?.fill(0);cached?.fill(0);}}
+   }else{let local,cached;try{local=await readFile(args[2],LIMIT);if(args[4])cached=await readFile(args[4],LIMIT+29);const report=await reader.compare(requestFile,local,cached);console.log(JSON.stringify({...report,insights:analyzeComparison(comparisonEvidence(report)),manifestHash:reader.manifestHash}));}finally{local?.fill(0);cached?.fill(0);}}
    return;
   }
   const request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readFile(requestFile,65536)));
