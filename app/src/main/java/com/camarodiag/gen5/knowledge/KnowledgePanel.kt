@@ -19,6 +19,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import com.camarodiag.gen5.BuildConfig
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.domain.model.VehicleProfile
 import com.camarodiag.gen5.domain.model.MarketRegion
@@ -190,6 +191,12 @@ internal fun KnowledgeCommunityResults(leads:List<KnowledgeCommunityRecord>,fren
 @Composable
 internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, french: Boolean,
     identity:KnowledgeIdentityObservation?=null) {
+    val communityUid=FirebaseAuth.getInstance().currentUser?.uid
+    val communityClient=remember(communityUid) {
+        if(communityUid!=null&&BuildConfig.COMMUNITY_ORIGIN.isNotBlank())
+            CommunityContributionClient(BuildConfig.COMMUNITY_ORIGIN,communityUid) else null
+    }
+    var communityOpen by remember(vehicle,communityUid) { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
     var dialogueOpen by remember(vehicle) { mutableStateOf(false) }
     var chatOpen by remember(vehicle,ui.corpus,ui.remoteActive,identity) { mutableStateOf(false) }
@@ -231,10 +238,16 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
                 }
                 Text(if(french) "${corpus.assets.references.size} références ECU · ${corpus.assets.objects.size} fichiers uniques" else "${corpus.assets.references.size} ECU references · ${corpus.assets.objects.size} unique files",fontSize=12.sp)
             }
+            if(communityClient!=null) OutlinedButton(onClick={communityOpen=true},modifier=Modifier.fillMaxWidth()) {
+                Text(if(french) "Participation et contributions" else "Participation and contributions")
+            }
             if (corpus != null) TextButton(enabled = !ui.busy && !ui.syncing,onClick = { confirmDelete = true }) {
                 Text(stringResource(R.string.knowledge_remove))
             }
         }
+    }
+    if(communityOpen&&communityClient!=null) key(communityClient,vehicle) {
+        CommunityContributionPanel(communityClient,if(ui.remoteActive)ui.corpus else null,knowledgeContext(vehicle),french) { communityOpen=false }
     }
     if (confirmReplace || confirmDelete) AlertDialog(
         onDismissRequest = { confirmReplace = false; confirmDelete = false },
