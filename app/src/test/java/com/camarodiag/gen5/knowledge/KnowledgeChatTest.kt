@@ -1,0 +1,46 @@
+package com.camarodiag.gen5.knowledge
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class KnowledgeChatTest {
+    private val source=KnowledgeSource("fixture","Fixture","Synthetic source","https://example.invalid/ref")
+    private val ref=KnowledgeReference(source,"Fixture")
+    private val context=KnowledgeContext("Chevrolet","Camaro",2012,"LFX")
+    private fun entry(code:String)=KnowledgeEntry(code,"dtc:$code",
+        mapOf("make" to "Chevrolet","model" to "Camaro","year_from" to "2012","year_to" to "2012","engine" to "LFX"),
+        listOf(code),KnowledgeText("Fixture ratés","Fixture misfire"),KnowledgeText("Fixture","Fixture"),listOf(ref))
+    private val corpus=KnowledgeCorpus(1,listOf(entry("P0300"),entry("P0301")))
+    @Test fun freeTextDoesNotEstablishObservedFaultsOrCombination(){
+        val first=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Que signifie p0300 ?"),null)
+        assertEquals(setOf("P0300"),first.queryCodes)
+        val hit=first.hits.single()
+        assertTrue(hit.matchedDtcs.isEmpty())
+        assertFalse(hit.conditionMet)
+        assertEquals(KnowledgeApplicability.UNKNOWN,hit.applicability)
+        assertEquals(listOf(ref),KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Sources"),first).sources)
+        assertTrue(KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Que vérifier ?"),first).checks.contains(KnowledgeDialogue.Check.COMBINATION))
+        val next=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Et P0301 ?"),first)
+        assertEquals(setOf("P0301"),next.queryCodes)
+        assertEquals("P0301",next.hits.single().entry.id)
+    }
+    @Test fun rejectsObviousPrivateIdentifiersAndRoutesExecutionToUnavailable(){
+        for(input in listOf("","x".repeat(513),"2G1FA1E3XC0000001","test@example.invalid","https://example.invalid"))
+            assertThrows(IllegalArgumentException::class.java){KnowledgeChat.parse(input)}
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Effacer P0300").intent)
+        assertEquals(KnowledgeChat.Intent.IDENTITY,KnowledgeChat.parse("CALID connu ?").intent)
+        assertEquals(KnowledgeChat.Intent.HELP,KnowledgeChat.parse("Bonjour").intent)
+        assertTrue(KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Sources"),null).noPriorContext)
+    }
+    @Test fun firmwareQuestionUsesExactSelectedVehicleAndSourceIndex(){
+        fun reference(id:String,engine:String)=AssetReference(id,"firmware","bin","GM","E39","ECM",
+            null,"SW",null,emptyList(),listOf(AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),engine)),listOf(source.id),"manufacturer")
+        val unrelated=(1..100).map{reference("other.$it","LS3")}
+        val exact=reference("fixture.match","LFX")
+        val c=corpus.copy(assets=KnowledgeAssetCatalog(references=unrelated+exact))
+        val result=KnowledgeChat.answer(c,context,KnowledgeChat.parse("Quels firmwares ?"),null)
+        assertEquals("fixture.match",result.assets.single().reference.id)
+        assertEquals(listOf(ref),result.sources)
+        assertTrue(KnowledgeChat.answer(c,context.copy(year=2014),KnowledgeChat.parse("Quels firmwares ?"),null).assets.isEmpty())
+    }
+}
