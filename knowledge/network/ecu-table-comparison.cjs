@@ -105,7 +105,7 @@ function read(buffer,e,i){
  if(!Number.isFinite(v))fail('invalid_table_value');return v;
 }
 function compareField(a,b,f,n,axis=false){
- let changed=0,lo=Infinity,hi=-Infinity,minDelta=Infinity,maxDelta=-Infinity,previousLeft,previousRight,leftDirection=0,rightDirection=0;
+ let changed=0,lo=Infinity,hi=-Infinity,referenceMin=Infinity,referenceMax=-Infinity,minDelta=Infinity,maxDelta=-Infinity,previousLeft,previousRight,leftDirection=0,rightDirection=0;
  for(let i=0;i<n;i++){
   const left=read(a,f.reference,i),right=read(b,f.candidate,i),delta=right-left;
   if(!Number.isFinite(delta))fail('invalid_table_value');
@@ -116,9 +116,10 @@ function compareField(a,b,f,n,axis=false){
   }
   previousLeft=left;previousRight=right;
   if(left!==right)changed++;
+  referenceMin=Math.min(referenceMin,left);referenceMax=Math.max(referenceMax,left);
   lo=Math.min(lo,right);hi=Math.max(hi,right);minDelta=Math.min(minDelta,delta);maxDelta=Math.max(maxDelta,delta);
  }
- return {unit:f.unit,count:n,changedCount:changed,candidateMin:lo,candidateMax:hi,minDelta,maxDelta};
+ return {unit:f.unit,count:n,changedCount:changed,referenceMin,referenceMax,candidateMin:lo,candidateMax:hi,minDelta,maxDelta};
 }
 // Reader supplies only authenticated corpus metadata. Unknown local images
 // never acquire engineering semantics from offsets in a reference.
