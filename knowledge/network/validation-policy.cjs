@@ -5,6 +5,7 @@
 const LEVEL=Object.freeze({
   ACCEPT:"auto_accepted", REVIEW:"approval_required", REJECT:"rejected"
 });
+const {SCHEMA:TABLE_SCHEMA,KIND:TABLE_KIND}=require('./table-review-request.cjs');
 const SAFE_KINDS=new Set(["diagnostic_observation","documentary_correction","usability_improvement","repair_confirmed","technical_improvement"]);
 const RISK=new Set(["ecu_write","calibration","actuation","security","immobilizer",
   "emissions","braking","airbag","steering","high_voltage","odometer","safety_critical","unknown"]);
@@ -18,6 +19,8 @@ function decideContribution(proposal,assessment,participationAuthorized=false) {
     evidenceStatus:"community_observation",executionAuthorized:false});
   if(!proposal||participationAuthorized!==true||proposal.userConfirmed!==true)
     return result(LEVEL.REJECT,"consent_or_confirmation_missing");
+  if(proposal.schema===TABLE_SCHEMA&&proposal.kind===TABLE_KIND)
+    return result(LEVEL.REVIEW,'documentary_table_review_required','documentary_table_review');
   if(proposal.schema!=="camarodiag-contribution-v2"||
       !["diagnostic_observation","documentary_correction","usability_improvement","repair_confirmed","technical_improvement"].includes(proposal.kind))
     return result(LEVEL.REJECT,"invalid_contract");
