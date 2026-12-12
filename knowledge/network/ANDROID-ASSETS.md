@@ -355,3 +355,36 @@ This implements trusted review intake and publication, not automatic
 upload of local discoveries. Unknown user files and their fingerprints
 remain local. An independently verified, redistributable generic artifact
 must already be present before table definitions can be admitted.
+
+### Community requests for documentary table coverage
+
+The Android community panel now offers compatible documentary calibration
+pairs drawn from the signed catalogue. The desktop contribution adapter
+offers `requestTableReview(requestId, referenceBindingId, candidateBindingId)`.
+Both submit through the existing authenticated `/v1/community/submit` route
+using the separate `camarodiag-table-review-request-v1` contract.
+
+The request contains exactly the schema, request UUID, kind, explicit
+confirmation and two canonical catalogue binding IDs. It carries no local
+file, fingerprint, offset, byte count, match score, vehicle context, free
+text or client assessment. The server verifies the current signed catalogue
+and shared documentary scope before admission. Existing participation,
+entitlement, daily rate limits, private encrypted storage, UUID idempotency
+and withdrawal checks apply. No new Firebase database is introduced.
+
+The worker routes these requests to `documentary_table_review`, without
+calling the model evaluator, creating a community mapping or creating a
+publication outbox. User confirmation cannot resolve the review. The
+trusted runtime's `tableReviewTargets(limit)` method deduplicates active
+requests by their catalogue pair and resolves those targets against the
+latest signed package. It returns documentary target descriptions, not
+account IDs, private proposal IDs, request counts or timestamps. This
+method is not exposed as an HTTP route.
+
+An independent maintainer can then review the generic images and use
+`enqueue-table-review.cjs` to submit the verified definition or additive
+extension. That documentary publication is independent of private request
+records. No user request can automatically authorize it. Automatic
+resolution of outstanding requests after a reviewed publication and an
+operational independent documentary evaluator are not implemented yet.
+No raw discovery or unknown user artifact is uploaded by this workflow.
