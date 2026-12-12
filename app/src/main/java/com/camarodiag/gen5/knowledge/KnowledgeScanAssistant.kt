@@ -76,7 +76,7 @@ internal object KnowledgeScanEvidence {
             else->null
         }
     }
-    private fun liveMeasurements(report:ObdScanReport,source:String):List<KnowledgeScanMeasurement> =
+    fun liveMeasurements(report:ObdScanReport,source:String):List<KnowledgeScanMeasurement> =
         report.mode01Reads.groupBy{it.pid}.toSortedMap().mapNotNull{(pid,reads)->
             if(pid !in report.supportedPidsByResponder[source].orEmpty())return@mapNotNull null
             val read=reads.singleOrNull()?:return@mapNotNull null
