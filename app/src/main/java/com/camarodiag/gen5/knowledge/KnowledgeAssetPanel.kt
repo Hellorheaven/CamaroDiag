@@ -402,8 +402,8 @@ internal fun TableIdentityReport(report:KnowledgeTableIdentity.Report,french:Boo
     fun unique(status:KnowledgeTableIdentity.Status?)=status==KnowledgeTableIdentity.Status.SAME_POSITION_UNIQUE||status==KnowledgeTableIdentity.Status.RELOCATED_UNIQUE
     val priority=report.rows.sortedBy{when{
         unique(it.status)->0
-        unique(it.axisHint?.status)->1
-        it.status==KnowledgeTableIdentity.Status.AMBIGUOUS||it.axisHint?.status==KnowledgeTableIdentity.Status.AMBIGUOUS->2
+        unique(it.axisHint?.status)||unique(it.valuesHint?.status)->1
+        it.status==KnowledgeTableIdentity.Status.AMBIGUOUS||it.axisHint?.status==KnowledgeTableIdentity.Status.AMBIGUOUS||it.valuesHint?.status==KnowledgeTableIdentity.Status.AMBIGUOUS->2
         else->3
     }}
     fun statusLabel(status:KnowledgeTableIdentity.Status)=when(status){
@@ -422,9 +422,16 @@ internal fun TableIdentityReport(report:KnowledgeTableIdentity.Report,french:Boo
             Text(tr("Recherche distincte des axes : ","Separate axis search: ")+statusLabel(hint.status),fontSize=11.sp)
             if(unique(hint.status))Text(tr("Octets différents dans la zone présumée : ","Different bytes in hypothesized region: ")+hint.changedBytes+" / "+hint.comparedBytes,fontSize=11.sp)
         }
+        row.valuesHint?.let{hint->
+            Text(tr("Recherche distincte des données brutes : ","Separate raw payload search: ")+statusLabel(hint.status),fontSize=11.sp)
+            if(unique(hint.status)){
+                Text(tr("Octets différents dans les axes présumés : ","Different bytes in hypothesized axes: ")+hint.changedBytes+" / "+hint.comparedBytes,fontSize=11.sp)
+                Text(tr("Champs d’axe différents : ","Different axis fields: ")+hint.changedFields+" / "+hint.axisCount,fontSize=11.sp)
+            }
+        }
     }
     if(priority.size>12)TextButton(onClick={showAll=!showAll}){Text(if(showAll)tr("Réduire","Show less")else tr("Afficher toutes les correspondances","Show all matches"))}
     if(report.truncated)Text(tr("Résultats partiels : aucune conclusion pour les recherches limitées.","Partial results: no conclusion for bounded searches."),fontSize=11.sp)
-    Text(tr("Des axes identiques ne valident pas la zone associée. Écarts en octets, pas en valeurs physiques. Ni définition locale ni fonction moteur validées.",
-        "Identical axes do not validate the associated region. Differences are bytes, not engineering values. No verified local definition or engine function."),fontSize=11.sp)
+    Text(tr("Des axes ou des données identiques ne valident pas les autres champs. Écarts en octets, pas en valeurs physiques. Ni définition locale ni fonction moteur validées.",
+        "Identical axes or payload do not validate other fields. Differences are bytes, not engineering values. No verified local definition or engine function."),fontSize=11.sp)
 }
