@@ -97,6 +97,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
         if(busy||checkingModel||exchanges.size>=KnowledgeDialogue.MAX_TURNS)return
         val asked=question
         val previous=lastEvidence
+        val priorDiagnostic=exchanges.lastOrNull{it.answer.intent==KnowledgeChat.Intent.DIAGNOSE&&it.answer==previous}
         val useModel=modelAllowed&&modelEnabled&&modelStatus==AndroidKnowledgeModel.Availability.AVAILABLE&&fileEvidence==null
         val useRanking=useModel&&rankMode
         val attachment=attachedFile
@@ -108,7 +109,11 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                 assertCurrent()
                 if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity)
                     lastEvidence=answer
-                exchanges=exchanges+Exchange(asked,answer)
+                if(answer.intent==KnowledgeChat.Intent.IDENTITY&&answer.requiresIdentity)lastEvidence=null
+                val reused=answer.intent==KnowledgeChat.Intent.SUMMARY&&!answer.noPriorContext
+                exchanges=exchanges+Exchange(asked,answer,
+                    model=if(reused)priorDiagnostic?.model else null,
+                    ranking=if(reused)priorDiagnostic?.ranking else null)
                 question=""
                 // Documentary results are visible immediately and retained even
                 // if the optional model fails, times out or is cancelled.
@@ -183,6 +188,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
             if(lastEvidence!=null&&exchanges.size<KnowledgeDialogue.MAX_TURNS)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 AssistChip(onClick={question=tr("Sources","Sources")},enabled=!locked,label={Text(tr("Sources","Sources"))})
                 AssistChip(onClick={question=tr("Que vérifier","What should I check")},enabled=!locked,label={Text(tr("Contrôles","Checks"))})
+                if(lastEvidence?.intent==KnowledgeChat.Intent.DIAGNOSE)AssistChip(onClick={question=tr("Résumé","Summary")},enabled=!locked,label={Text(tr("Résumé","Summary"))})
             }
             OutlinedTextField(question,{question=it.replace('\n',' ').replace('\r',' ').take(512);failed=false},
                 label={Text(tr("Question technique","Technical question"))},enabled=!locked,
@@ -240,7 +246,14 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
                 for(ref in answer.sources){Text(ref.source.title+" — "+ref.locator,fontSize=12.sp);Text(ref.source.url,fontSize=11.sp)}
             }else KnowledgeChatChecks(answer.checks,french)
         }
-        KnowledgeChat.Intent.DIAGNOSE->{
+        KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.SUMMARY->{
+            if(answer.intent==KnowledgeChat.Intent.SUMMARY){
+                if(answer.noPriorContext){
+                    Text(tr("Effectuez d’abord une recherche documentaire.","Run a documentary search first."))
+                    return
+                }
+                Text(tr("Synthèse des pistes précédentes, sans nouvelle lecture du véhicule.","Summary of previous leads, without a new vehicle reading."),fontSize=12.sp)
+            }
             if(answer.queryCodes.isNotEmpty())Text(tr("Codes cités, non constatés par une lecture physique : ","Question codes, not physically observed: ")+answer.queryCodes.sorted().joinToString(),fontWeight=FontWeight.Bold)
             if(answer.hits.isNotEmpty()||answer.communityQuestionLeads.isEmpty())KnowledgeResults(answer.hits,french)
             if(answer.communityQuestionLeads.isNotEmpty()){
