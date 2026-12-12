@@ -109,4 +109,44 @@ class AndroidKnowledgeModelTest {
         current=true;fake.operation={}
         assertEquals(AndroidKnowledgeModel.Outcome.GENERATED,normal.draft(evidence,false){}.outcome)
     }
+    @Test fun scanReviewUsesMeasurementsButNotVehicleIdentifiersAndRetainsAllChecks()=runBlocking{
+        val fake=Fake()
+        val runner=AndroidKnowledgeModel.Runner(fake)
+        val group=KnowledgeScanGroup(3,"7E8",setOf("P0300"))
+        val context=KnowledgeScanContext(false,emptySet(),emptyList(),
+            liveMeasurements=listOf(KnowledgeScanMeasurement(5,KnowledgeText("Private label","Private label"),90.0,"°C",false)),
+            advertisedWithoutVerifiedMeasurement=setOf(12))
+        fake.output="""{"checks":["MISSING_MEASUREMENTS","OPERATING_CONDITIONS","DOCUMENTATION"]}"""
+        val result=runner.reviewScan(group,context,listOf(hit)){}
+        assertEquals(AndroidKnowledgeModel.Outcome.GENERATED,result.outcome)
+        assertEquals(listOf(KnowledgeScanModel.Check.MISSING_MEASUREMENTS,KnowledgeScanModel.Check.OPERATING_CONDITIONS,KnowledgeScanModel.Check.DOCUMENTATION),result.checks)
+        assertTrue(fake.lastPrompt.contains("P0300"))
+        assertTrue(fake.lastPrompt.contains("90"))
+        for(value in listOf("7E8","Private label","fixture.record","Documentary hypothesis"))assertFalse(fake.lastPrompt.contains(value))
+        for(invalid in listOf("""{"checks":["DOCUMENTATION"]}""",
+            """{"checks":["DOCUMENTATION","DOCUMENTATION","OPERATING_CONDITIONS"]}""",
+            """{"checks":["DOCUMENTATION","OPERATING_CONDITIONS","FREEZE_FRAME"]}""")){
+            fake.output=invalid
+            assertEquals(AndroidKnowledgeModel.Outcome.FAILED,runner.reviewScan(group,context,listOf(hit)){}.outcome)
+        }
+        val count=fake.generated
+        val empty=KnowledgeScanContext(false,emptySet(),emptyList())
+        assertEquals(AndroidKnowledgeModel.Outcome.NO_EVIDENCE,runner.reviewScan(group,empty,listOf(hit)){}.outcome)
+        assertEquals(AndroidKnowledgeModel.Outcome.NO_EVIDENCE,runner.reviewScan(group,context,listOf(hit.copy(entry=hit.entry.copy(safetyCritical=true)))){}.outcome)
+        assertEquals(count,fake.generated)
+    }
+
+    @Test fun scanReviewCannotReturnResultsAfterContextChange()=runBlocking{
+        val fake=Fake()
+        val group=KnowledgeScanGroup(3,"7E8",setOf("P0300"))
+        val context=KnowledgeScanContext(false,emptySet(),emptyList(),advertisedWithoutVerifiedMeasurement=setOf(12))
+        fake.output="""{"checks":["MISSING_MEASUREMENTS","DOCUMENTATION"]}"""
+        var current=true
+        fake.operation={current=false}
+        try{
+            AndroidKnowledgeModel.Runner(fake).reviewScan(group,context,listOf(hit)){if(!current)throw CancellationException("Context changed")}
+            fail("Expected cancellation")
+        }catch(_:CancellationException){}
+    }
+
 }
