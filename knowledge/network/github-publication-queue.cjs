@@ -4,14 +4,15 @@ const {digest,applyReviewedChange}=require('./publication-engine.cjs');
 const {makeRecords}=require('./ecu-asset-library.cjs');
 const {buildSharedKnowledge}=require('./publication-privacy.cjs');
 const {validateDefinitionPatch}=require('./community-definitions.cjs');
+const {verifyLayoutChange}=require('./ecu-comparison-layout.cjs');
 const {verifyReferenceChange}=require('./ecu-reference-integration.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const REVIEW=new Set(['invalid_asset','invalid_asset_storage','invalid_asset_reference','missing_asset_reference','artifact_review_required','asset_storage_conflict','invalid_normalization','record_conflict','missing_source','review_required','invalid_patch','invalid_new_id','publication_privacy_not_cleared','missing_ecu_variant','reference_review_required','invalid_ecu_patch','invalid_ecu_source','invalid_ecu_catalogue','invalid_community_definition','definition_review_required']);
+const REVIEW=new Set(['invalid_asset','invalid_asset_storage','invalid_asset_reference','missing_asset_reference','artifact_review_required','asset_storage_conflict','invalid_normalization','record_conflict','missing_source','review_required','invalid_patch','invalid_new_id','publication_privacy_not_cleared','missing_ecu_variant','reference_review_required','invalid_ecu_patch','invalid_ecu_source','invalid_ecu_catalogue','invalid_community_definition','definition_review_required','invalid_reference_layout','missing_layout_reference','layout_review_required']);
 const MAX=1024*1024;
 function fail(code){throw Object.assign(Error(code),{code});}
 const FOLDERS=['firmware','cartography','definitions','community'];
 const path=(state,id,folder=null)=>`${state}/${folder?folder+'/':''}${id}.enc`;
-function folderFor(change){if(change.kind==='community')return 'community';const k=change.kind==='ecu_artifact'?change.descriptor.kind:change.kind==='ecu_reference'?change.input.kind:null;return k==='firmware'?'firmware':k==='calibration'?'cartography':k?'definitions':null;}
+function folderFor(change){if(change.kind==='community')return 'community';if(change.kind==='ecu_comparison_layout')return 'definitions';const k=change.kind==='ecu_artifact'?change.descriptor.kind:change.kind==='ecu_reference'?change.input.kind:null;return k==='firmware'?'firmware':k==='calibration'?'cartography':k?'definitions':null;}
 function locations(s,id){const found=[];for(const state of ['receipts','pending','review'])for(const folder of state==='receipts'?[null]:[null,...FOLDERS]){const p=path(state,id,folder);if(s.rows.has(p))found.push({state,folder,path:p});}if(found.length>1)fail('duplicate_queue_id');return found[0]??null;}
 function keyBytes(s){if(typeof s!=='string'||! /^[A-Za-z0-9+/]{43}=$/.test(s))fail('invalid_queue_key');const b=Buffer.from(s,'base64');if(b.length!==32||b.toString('base64')!==s)fail('invalid_queue_key');return b;}
 function envelopeCodec(key){if(!Buffer.isBuffer(key)||key.length!==32)fail('invalid_queue_key');
@@ -21,7 +22,7 @@ function envelopeCodec(key){if(!Buffer.isBuffer(key)||key.length!==32)fail('inva
   return {seal,open};
 }
 const CATALOG=['variantIds','findingIds','resolutionIds','referenceIds'];
-function restore(change){if(change.kind==='documentary'||change.kind==='ecu_reference'||change.kind==='ecu_artifact')return change;if(change.kind!=='community')fail('invalid_patch');const catalog={};for(const name of CATALOG){if(!Array.isArray(change.catalog?.[name])||change.catalog[name].length>10000)fail('invalid_catalogue');catalog[name]=new Set(change.catalog[name]);}return {...change,catalog};}
+function restore(change){if(change.kind==='documentary'||change.kind==='ecu_reference'||change.kind==='ecu_artifact'||change.kind==='ecu_comparison_layout')return change;if(change.kind!=='community')fail('invalid_patch');const catalog={};for(const name of CATALOG){if(!Array.isArray(change.catalog?.[name])||change.catalog[name].length>10000)fail('invalid_catalogue');catalog[name]=new Set(change.catalog[name]);}return {...change,catalog};}
 // TRUST BOUNDARY: this module is server-only. Never pass a request body or a
 // client/model-supplied assessment here. Only independently reviewed technical
 // records, never raw proposals, account IDs, VINs, consent receipts or telemetry.
@@ -29,6 +30,7 @@ function verifyChange(change){if(!change||typeof change!=='object')fail('invalid
   if(change.kind==='documentary'){if(Object.keys(change).sort().join(',')!=='assessment,entries,kind,sources'||!Array.isArray(change.entries)||!Array.isArray(change.sources)||!change.entries.length||change.entries.length>500||change.sources.length>500)fail('invalid_patch');const a=change.assessment;if(!a||Object.keys(a).sort().join(',')!=='noExecutableInstructions,patchDigest,privacyCleared,rightsCleared,scopeCleared,trustedEvaluator'||a.trustedEvaluator!==true||a.privacyCleared!==true||a.rightsCleared!==true||a.scopeCleared!==true||a.noExecutableInstructions!==true||a.patchDigest!==digest({entries:change.entries,sources:change.sources}))fail('review_required');}
   else if(change.kind==='ecu_artifact'){makeRecords(change);}
   else if(change.kind==='ecu_reference'){verifyReferenceChange(change);}
+  else if(change.kind==='ecu_comparison_layout'){verifyLayoutChange(change);}
   else if(change.kind==='community'){const keys=Object.keys(change).sort().join(',');if(!['assessment,catalog,input,kind','assessment,catalog,definitionAssessment,definitions,input,kind'].includes(keys)||Object.keys(change.catalog??{}).sort().join(',')!==CATALOG.slice().sort().join(','))fail('invalid_patch');const restored=restore(change);const {id,...candidate}=buildSharedKnowledge(restored.input,restored.catalog,restored.assessment);if(Object.hasOwn(change,'definitions'))validateDefinitionPatch(candidate,change.definitions,change.definitionAssessment);}
   else fail('invalid_patch');return change;
 }
