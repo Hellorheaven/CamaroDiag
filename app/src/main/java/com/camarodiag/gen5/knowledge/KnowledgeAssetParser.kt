@@ -34,7 +34,7 @@ internal object KnowledgeAssetParser {
     }
     fun parse(root:JSONObject,sourceIds:Set<String>):KnowledgeAssetCatalog {
         val refs=root.rows("ecu_references",100000);val objects=root.rows("ecu_binary_objects",100000);val bindings=root.rows("ecu_asset_bindings",200000)
-        if(refs.isEmpty()&&objects.isEmpty()&&bindings.isEmpty())return KnowledgeAssetCatalog().also { KnowledgeAssetAnalysis.parseLayouts(root,it) }
+        if(refs.isEmpty()&&objects.isEmpty()&&bindings.isEmpty())return KnowledgeAssetCatalog().also { KnowledgeAssetAnalysis.parseLayouts(root,it);KnowledgeTableComparison.parse(root,it) }
         val variants=mutableMapOf<String,AssetVariant>()
         for(e in root.rows("entries",10000))for(v in e.optJSONObject("diagnostic_v2")?.getJSONObject("applicability")?.rows("variants",128).orEmpty()){
             if(v.str("scope_status")!="documented_scope"||v.isNull("make")||v.isNull("model"))continue
@@ -61,7 +61,7 @@ internal object KnowledgeAssetParser {
             val cal=s.rows("calibrations",64).map{it.exact("calId","cvn");it.str("calId",96) to it.optional("cvn").also{v->require(v==null||v.matches(Regex("[0-9A-F]{8}")))}}
             require(cal.map{it.first}.distinct().size==cal.size)
             val sources=r.list("sourceIds",128);require(sources.isNotEmpty()&&sources.all{it in sourceIds})
-            AssetReference(id(r,"ecu-ref."),kind,format,c.str("manufacturer",96),c.str("family",96),c.str("module",96),c.optional("hardwarePartNumber"),s.optional("softwareId"),s.optional("osId"),cal,r.list("variantIds",128).map{variants.getValue(it)},sources,origin)
+            AssetReference(id(r,"ecu-ref."),kind,format,c.str("manufacturer",96),c.str("family",96),c.str("module",96),c.optional("hardwarePartNumber"),s.optional("softwareId"),s.optional("osId"),cal,r.list("variantIds",128).map{variants.getValue(it)},sources,origin,r.list("variantIds",128))
         }
         val byRef=referenceRows.associateBy{it.id};require(byRef.size==referenceRows.size)
         val objectRows=objects.map { o->
@@ -81,6 +81,6 @@ internal object KnowledgeAssetParser {
         }
         require(bindingRows.map{it.id}.distinct().size==bindingRows.size&&bindingRows.map{it.objectId}.toSet()==byObject.keys)
         val catalog=KnowledgeAssetCatalog(referenceRows,objectRows,bindingRows)
-        return catalog.copy(layouts=KnowledgeAssetAnalysis.parseLayouts(root,catalog))
+        return catalog.copy(layouts=KnowledgeAssetAnalysis.parseLayouts(root,catalog),tablePairs=KnowledgeTableComparison.parse(root,catalog))
     }
 }
