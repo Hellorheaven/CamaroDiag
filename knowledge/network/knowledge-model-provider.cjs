@@ -76,14 +76,34 @@ function createOllamaProvider({model,localOnlyAcknowledged=false,fetchImpl=fetch
   return JSON.parse(data.message.content);
  }});
 }
-// Only explicit host configuration enables network access. No automatic provider
-// failover, no model-selected endpoint, no default paid model.
+// Only explicit host configuration enables network access. No model-selected
+// endpoint, no default paid model and no switching between cloud providers.
 function configuredProvider(env=process.env,fetchImpl=fetch){
  const choice=env.CAMARODIAG_AI_PROVIDER;
  if(!choice||choice==='local')return undefined;
  const options={model:env.CAMARODIAG_AI_MODEL,fetchImpl};
- if(choice==='openai')return createOpenAIProvider({...options,apiKey:env.OPENAI_API_KEY});
- if(choice==='gemini')return createGeminiProvider({...options,apiKey:env.GEMINI_API_KEY});
+ function cloud(name){
+  if(name==='openai')return createOpenAIProvider({...options,apiKey:env.OPENAI_API_KEY});
+  if(name==='gemini')return createGeminiProvider({...options,apiKey:env.GEMINI_API_KEY});
+  fail();
+ }
+ function ollama(model){
+  return createOllamaProvider({model,localOnlyAcknowledged:env.CAMARODIAG_LOCAL_ONLY_ACK==='1',fetchImpl});
+ }
+ if(choice==='openai'||choice==='gemini')return cloud(choice);
+ if(choice==='ollama')return ollama(env.CAMARODIAG_LOCAL_MODEL||options.model);
+ if(choice==='auto'||choice==='crosscheck'){
+  const {createRankingRouter}=require('./knowledge-model-router.cjs');
+  const localModel=env.CAMARODIAG_LOCAL_MODEL;
+  const remote=env.CAMARODIAG_AI_CLOUD_PROVIDER;
+  if(remote&&env.CAMARODIAG_AI_ALLOW_CLOUD!=='1')fail();
+  const rawBudget=env.CAMARODIAG_AI_MAX_CLOUD_CALLS;
+  if(rawBudget!==undefined&&!/^(?:[0-9]|1[0-6])$/.test(rawBudget))fail();
+  const maxCloudCalls=rawBudget===undefined?3:Number(rawBudget);
+  return createRankingRouter({mode:choice,
+   local:localModel?{name:'ollama',provider:ollama(localModel)}:null,
+   cloud:remote?{name:remote,provider:cloud(remote)}:null,maxCloudCalls});
+ }
  fail();
 }
 module.exports={createOpenAIProvider,createGeminiProvider,createOllamaProvider,configuredProvider};
