@@ -42,8 +42,9 @@ internal object KnowledgeParser {
         // Missing publisher/title are not fabricated; preserve the historical source identifier.
         val legacy = !s.has("publisher") && !s.has("title")
         val id = s.id(legacy)
-        return if (legacy) KnowledgeSource(id,parsed.host,id,url) else
-            KnowledgeSource(id,s.text("publisher",256),s.text("title",512),url)
+        val verification=if(s.has("verification")&&!s.isNull("verification"))s.text("verification",160)else null
+        return if (legacy) KnowledgeSource(id,parsed.host,id,url,verification) else
+            KnowledgeSource(id,s.text("publisher",256),s.text("title",512),url,verification)
     }
     private fun legacyEntry(e: JSONObject, byId: Map<String, KnowledgeSource>, rawSources: Map<String, JSONObject>): KnowledgeEntry {
         require(e.get("execution_authorized") == false)
@@ -88,7 +89,7 @@ internal object KnowledgeParser {
             val s = rawSources[id] ?: error("Unknown source")
             val locator = if (s.has("locator")) s.text("locator",512) else "—"
             val verification = if (s.has("verification")) s.text("verification",160) else "not_recorded"
-            KnowledgeReference(byId.getValue(id),"$locator [$verification]")
+            KnowledgeReference(byId.getValue(id),"$locator [$verification]",locatorRecorded=locator!="—"&&locator.isNotBlank())
         }
         val dtcs = e.strings("dtcs")
         val related = e.strings("related_dtc")
@@ -105,7 +106,7 @@ internal object KnowledgeParser {
         val variants = if (standardized == null) listOf(scope) else standardizedVariants(standardized,e,scope)
         return KnowledgeEntry(e.id(true),topic,scope,(dtcs+related+listOf(topic)).distinct(),
             KnowledgeText(text,text),limit,refs,minimumMatchingDtcs=min,requiredDtcs=dtcs.toSet(),
-            variants=variants,safetyCritical=e.optBoolean("safety_critical",false))
+            variants=variants,safetyCritical=e.optBoolean("safety_critical",false),recordVerification=verification.takeUnless{it=="not_recorded"})
     }
     // Keep every original restriction; structured variants are OR alternatives,
     // never flatten different year ranges or engines into a wider scope.
@@ -206,7 +207,8 @@ internal object KnowledgeParser {
             val refs = e.getJSONArray("references").objects(32).map { r ->
                 KnowledgeReference(byId[r.text("source_id",160)] ?: error("Unknown source"),r.text("locator",512))
             }
-            KnowledgeEntry(e.id(), e.text("topic",160), values, words, e.bilingual("summary"),e.bilingual("limitations"),refs)
+            KnowledgeEntry(e.id(), e.text("topic",160), values, words, e.bilingual("summary"),e.bilingual("limitations"),refs,
+                recordVerification=if(e.has("verification")&&!e.isNull("verification"))e.text("verification",160)else null)
         }
         require(entries.map { it.id }.toSet().size == entries.size)
         // Community findings remain unresolved; only independently linked scope
