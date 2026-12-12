@@ -22,6 +22,15 @@ import kotlinx.coroutines.withContext
 /** Separate free-text mode. Existing scan-derived dialogue remains available. */
 @Composable
 internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,signed:Boolean=false,accountUid:String?=null,close:()->Unit) {
+    // Dispose the old coroutine scope and every exchange when evidence, vehicle,
+    // authorization or attached file changes. Never render a stale model result.
+    key(corpus,context,identity,fileEvidence,signed,accountUid,french){
+        KnowledgeChatSession(corpus,context,french,identity,fileEvidence,signed,accountUid,close)
+    }
+}
+
+@Composable
+private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?,fileEvidence:KnowledgeAssetChatEvidence?,signed:Boolean,accountUid:String?,close:()->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
     data class Exchange(val question:String,val answer:KnowledgeChat.Result,val model:AndroidKnowledgeModel.Result?=null)
     var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
@@ -39,13 +48,6 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
     val modelAllowed=signed&&accountUid!=null
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val locked=busy||checkingModel
-    DisposableEffect(lifecycle){
-        val observer=LifecycleEventObserver{_,event->
-            if(event==Lifecycle.Event.ON_STOP){activeJob?.cancel();modelEnabled=false;modelStatus=null}
-        }
-        lifecycle.addObserver(observer)
-        onDispose{lifecycle.removeObserver(observer);activeJob?.cancel()}
-    }
     DisposableEffect(accountUid){
         val auth=FirebaseAuth.getInstance()
         val listener=FirebaseAuth.AuthStateListener{current->
@@ -66,12 +68,26 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
         activeJob=scope.launch{
             try{
                 assertCurrent()
-                modelStatus=if(download)AndroidKnowledgeModel.download(::assertCurrent){modelProgress=it}
+                val status=if(download)AndroidKnowledgeModel.download(::assertCurrent){modelProgress=it}
                     else AndroidKnowledgeModel.status(::assertCurrent)
                 assertCurrent()
+                modelStatus=status
             }catch(e:CancellationException){throw e}
             finally{checkingModel=false;modelProgress=null;activeJob=null}
         }
+    }
+    // ON_START also fires when an observer is registered on a started lifecycle.
+    // Probe only; downloading and inference still require explicit user actions.
+    DisposableEffect(lifecycle,modelAllowed){
+        val observer=LifecycleEventObserver{_,event->
+            when(event){
+                Lifecycle.Event.ON_START->if(modelAllowed&&modelStatus==null)checkModel()
+                Lifecycle.Event.ON_STOP->{activeJob?.cancel();modelEnabled=false;modelStatus=null}
+                else->Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose{lifecycle.removeObserver(observer);activeJob?.cancel()}
     }
     val scroll=rememberScrollState()
     val parsed=remember(question){runCatching{KnowledgeChat.parse(question)}.getOrNull()}
@@ -125,7 +141,7 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
                     AndroidKnowledgeModel.Availability.ERROR->tr("Modèle temporairement indisponible.","Model temporarily unavailable.")
                     null->tr("Disponibilité du modèle non vérifiée.","Model availability not checked.")
                 },fontSize=11.sp)
-                TextButton(enabled=!locked,onClick={checkModel()}){Text(tr("Vérifier le modèle local","Check local model"))}
+                TextButton(enabled=!locked,onClick={checkModel()}){Text(tr("Revérifier le modèle local","Recheck local model"))}
                 if(modelStatus==AndroidKnowledgeModel.Availability.DOWNLOADABLE){
                     Text(tr("Le téléchargement du modèle système peut utiliser Internet et de l’espace disque. Aucune question n’est envoyée.","System model download may use Internet and storage. No question is sent."),fontSize=11.sp)
                     OutlinedButton(enabled=!locked,onClick={checkModel(true)}){Text(tr("Télécharger le modèle système","Download system model"))}
