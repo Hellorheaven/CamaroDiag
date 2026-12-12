@@ -32,10 +32,10 @@ internal object KnowledgeScanEvidence {
         if(group !in groups(report.dtcModeReads,report.verifiedDtcModes-report.unavailableDtcModes))
             return KnowledgeScanContext(false,emptySet(),emptyList())
         val trigger=report.freezeFrameTriggerEvidence
-        val matched=trigger?.status==ObdFreezeTriggerStatus.PRESENT &&
+        val matched=trigger!=null && trigger.status==ObdFreezeTriggerStatus.PRESENT &&
             trigger.selectedResponder==group.responder &&
             report.freezeFrameResponder==group.responder &&
-            report.freezeFrameDtc?.code?.uppercase(Locale.ROOT) in group.codes
+            report.freezeFrameDtc?.code?.uppercase(Locale.ROOT)?.let{it in group.codes}==true
         val pids=if(matched)report.freezeFrameReads.groupBy{it.pid}.mapNotNull{(pid,reads)->
             val bytes=reads.singleOrNull()?.verifiedBytes
             if(pid in 1..255 && bytes!=null && bytes.isNotEmpty() &&
@@ -74,16 +74,19 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
         else emptyList()
     }
     var selected by remember(report,vehicle,corpus) { mutableStateOf<KnowledgeScanGroup?>(null) }
-    var result by remember(report,vehicle,corpus,selected) { mutableStateOf<Pair<List<KnowledgeHit>,List<KnowledgeCommunityRecord>>?>(null) }
+    var result by remember(report,vehicle,corpus,selected) {
+        mutableStateOf<Triple<List<KnowledgeHit>,List<KnowledgeCommunityRecord>,KnowledgeScanContext>?>(null)
+    }
     LaunchedEffect(report,vehicle,corpus,selected) {
         selected?.let { g ->
             result=withContext(Dispatchers.Default) {
                 val context=knowledgeContext(vehicle)
-                KnowledgeIndex.diagnose(corpus,g.codes,context) to KnowledgeCommunity.leads(corpus,context,g.codes)
+                Triple(KnowledgeIndex.diagnose(corpus,g.codes,context),
+                    KnowledgeCommunity.leads(corpus,context,g.codes),KnowledgeScanEvidence.context(report,g))
             }
         }
     }
-    val observed=remember(report,selected){selected?.let{KnowledgeScanEvidence.context(report,it)}}
+    val observed=result?.third
     Card {
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Text(tr("Assistant documentaire Knowledge","Knowledge diagnostic assistant"),fontWeight=FontWeight.Bold)
