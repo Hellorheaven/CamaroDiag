@@ -91,3 +91,25 @@ test('extended numeric run evidence validates counts and strips incidental detai
   assert.throws(()=>structureEvidence(bad),/invalid_asset_report/);
  }
 });
+
+test('table shape evidence keeps only bounded aggregate dimensions and rejects false verification',()=>{
+ const {structureEvidence,explainAssetEvidence}=require('./asset-chat-evidence.cjs');
+ const words=[100,200,300,400,10,20,30,40,50,60,70,80,...Array.from({length:32},(_,i)=>i%5)];
+ const bytes=Buffer.alloc(words.length*2);words.forEach((v,i)=>bytes.writeUInt16LE(v,i*2));
+ const report=inspectBinary(bytes),evidence=structureEvidence(report);
+ const row=evidence.tableShapes.rows[0];
+ assert.equal(row.encoding,'U16LE');assert(row.shapes.some(s=>s.firstAxisWords===4&&s.secondAxisWords===8));
+ const contaminated=structuredClone(report);const shape=contaminated.tableShapes.rows[0].shapes[0];
+ shape.offset=0;shape.values=[1,2,3];shape.name='not a verified table';
+ const clean=structureEvidence(contaminated),entry=clean.tableShapes.rows[0].shapes[0];
+ assert.deepEqual(Object.keys(entry).sort(),['count','firstAxisWords','secondAxisWords']);
+ assert(explainAssetEvidence(clean,'fr').message.includes('Hypothèses de grilles'));
+ for(const mutation of [
+  p=>{p.tableDefinitionsVerified=true;},p=>{p.rows[0].evaluated++;},
+  p=>{p.rows[0].truncated=true;},p=>{p.rows[0].shapes[0].firstAxisWords=3;},
+  p=>{p.rows[0].shapes[0].count=4097;},p=>{p.rows[0].shapes.push(p.rows[0].shapes[0]);}
+ ]){
+  const bad=structuredClone(report);mutation(bad.tableShapes);
+  assert.throws(()=>structureEvidence(bad),/invalid_asset_report/);
+ }
+});
