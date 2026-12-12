@@ -211,7 +211,12 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                         Text(tr("Examiner le résultat à confirmer","Review outcome to confirm"))
                     }
                 }
-                if(row.status !in setOf("published","withdrawn","rejected"))TextButton(enabled=!busy,onClick={pendingWithdraw=row}){
+                if(row.status=="documentary_resolved"){
+                    Text(tr("Nouvelles tables documentées : ","New documented tables: ")+row.addedTableCount+
+                        " · "+tr("version signée : ","signed release: ")+row.coverageSequence,fontSize=11.sp)
+                    Text(tr("Synchronisez Knowledge pour récupérer les définitions. Aucun fichier utilisateur publié.","Sync Knowledge to retrieve the definitions. No user file published."),fontSize=11.sp)
+                }
+                if(row.status !in setOf("published","documentary_resolved","withdrawn","rejected"))TextButton(enabled=!busy,onClick={pendingWithdraw=row}){
                     Text(tr("Retirer cette contribution","Withdraw contribution"))
                 }
             }
@@ -265,5 +270,6 @@ private fun communityReviewLabel(status:String,french:Boolean):String=when(statu
     "withdrawal_pending"->if(french)"Retrait à confirmer" else "Withdrawal pending"
     "withdrawn"->if(french)"Retirée" else "Withdrawn"
     "published"->if(french)"Publiée" else "Published"
+    "documentary_resolved"->if(french)"Couverture documentaire enrichie" else "Documentary coverage updated"
     else->if(french)"État non reconnu" else "Unknown status"
 }
