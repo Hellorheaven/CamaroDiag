@@ -135,3 +135,28 @@ test('reviewed pair is reversible without redefining axes, scales or units',asyn
  const both=applyReviewedChange(corpus,reverseChange).corpus;
  assert.equal(compareTablePairs(both,validateTablePairs(both),f.candidateBindingId,f.b,f.a).status,'ambiguous_candidate');
 });
+
+test('unknown image attaches raw identity hints through signed reader without promoting table semantics',async()=>{
+ const f=await fixture(),corpus=applyReviewedChange(f.corpus,f.change).corpus;
+ const files=await f.codec.seal(corpus,f.previous);
+ const reader=await openAssetReader(files,{...f.options,fetchImpl:async()=>{throw Error('offline');}});
+ const object=f.corpus.ecu_binary_objects.find(x=>x.id==='object.'+hash(f.a));
+ const local=Buffer.from(f.a);local[0]^=1;
+ const report=await reader.compare(f.referenceBindingId,local,f.ciphertext.get(object.storage.assetId));
+ assert.equal(report.tableComparison.status,'unknown_candidate');
+ assert.equal(report.tableIdentity.definitionCount,2);
+ assert(report.tableIdentity.rows.every(r=>r.status==='insufficient_pattern'));
+ assert.equal(report.tableIdentity.tableDefinitionsVerified,false);
+ const evidence=comparisonEvidence(report);
+ assert.equal(evidence.tableIdentity.reportedCount,2);
+ assert.equal(evidence.tables.status,'unknown_candidate');
+ const contaminated=structuredClone(report);contaminated.tableIdentity.rows[0].offset=0;
+ assert(!Object.hasOwn(comparisonEvidence(contaminated).tableIdentity.rows[0],'offset'));
+ assert(explainAssetEvidence(evidence,'fr').message.includes('Correspondances binaires'));
+ assert.equal(explainAssetEvidence(evidence,'fr').executionAuthorized,false);
+ const invalid=structuredClone(report);invalid.tableIdentity.rows[0].status='verified_table';
+ assert.throws(()=>comparisonEvidence(invalid),/invalid_asset_report/);
+ const reviewed=await reader.compare(f.referenceBindingId,f.b,f.ciphertext.get(object.storage.assetId));
+ assert.equal(reviewed.tableComparison.status,'reviewed_pair');
+ assert.equal(reviewed.tableIdentity,undefined);
+});
