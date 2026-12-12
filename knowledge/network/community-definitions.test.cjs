@@ -61,6 +61,8 @@ test('novel generalized record and both reviewed definitions publish atomically 
  const leads=engine.run('diagnose',args).data.communityLeads;
  assert.equal(leads.length,1);assert.equal(leads[0].finding.fr,f.draft.finding.fr);
  assert.equal(leads[0].resolution.en,f.draft.resolution.en);assert.equal(leads[0].vehicleVerified,false);
+ leads[0].finding.fr='Mutated by caller';
+ assert.equal(engine.run('diagnose',args).data.communityLeads[0].finding.fr,f.draft.finding.fr);
  assert.equal(engine.run('diagnose',{...args,dtcs:['P0300']}).data.communityLeads.length,0);
  assert.equal(engine.run('diagnose',{...args,vehicle:{...vehicle,year:2014}}).data.communityLeads.length,0);
  const chat=createKnowledgeChat({orchestrator:engine,vehicle});
@@ -97,6 +99,8 @@ test('tampering, partial bundles, dangling sources and scope substitutions fail 
  for(const modify of [
   c=>{c.community_definitions[0].text.fr='Changed';},
   c=>{c.community_definitions.pop();},
+  c=>{delete c.community_definitions;},
+  c=>{c.community_definitions=null;},
   c=>{c.community_entries=[];},
   c=>{c.community_definitions[0].uid='private';},
   c=>{c.entries[0].diagnostic_v2.applicability.variants[0].market='Unknown';}
@@ -131,4 +135,33 @@ test('actual signed encrypted package retains both definitions through guarded q
  assert.equal((await queue.processOne(id,codec,{assertCommunityAdmission:async x=>assert.equal(x,id)})).status,'published');
  const published=await codec.open(await repo.readPackage(await repo.readSnapshot()));
  assert.equal(published.corpus.community_definitions.length,2);assert.equal(published.manifest.sequence,8);
+});
+
+test('novel definition bundle survives encrypted private outbox restart with same publication ticket',async t=>{
+ const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+ const {openPrivateContributionStore}=require('./private-contribution-store.cjs');
+ const {submitProposal}=require('./contribution-flow.cjs');
+ const {flushReviewed}=require('./contribution-publication-bridge.cjs');
+ const f=fixture(),directory=await fs.mkdtemp(path.join(os.tmpdir(),'camarodiag-novel-fixture-')),key=crypto.randomBytes(32);
+ let store;
+ t.after(async()=>{await store?.close().catch(()=>{});key.fill(0);await fs.rm(directory,{recursive:true,force:true});});
+ const opts={directory,key,assertEntitled:async()=>true,cancelQueue:async()=>({status:'cancelled'})};
+ store=await openPrivateContributionStore({...opts,create:true});
+ await store.changeParticipation({subject:f.record.subject,noticeVersion:NOTICE_VERSION,purpose:PURPOSE,enabled:true,changedAt:1});
+ await submitProposal(f.p,{subject:f.record.subject,verified:true,enabled:true,entitled:true},store,100);
+ const record=(await store.pendingEvaluations())[0];
+ const accepted=await reviewAndStage({record,store,evaluator:createNovelCommunityEvaluator(f.config),catalog:f.catalog});
+ assert.equal(accepted.status,'auto_accepted');
+ const outbox=(await store.listOutbox())[0];
+ let first;
+ const queue={enqueueReviewed:async(id,change)=>{first??={id,change};assert.deepEqual({id,change},first);return {status:'pending'};}};
+ await flushReviewed({outboxId:outbox.id,store,queue});
+ await store.close();store=await openPrivateContributionStore(opts);
+ assert.equal((await store.listOutbox())[0].id,outbox.id);
+ await flushReviewed({outboxId:outbox.id,store,queue});
+ assert.equal(first.change.definitions.length,2);
+ assert.notEqual(first.id,outbox.id);
+ assert.notEqual(first.id,record.id);
+ for(const privateValue of [record.subject,record.id,record.digest,f.p.observation,f.p.resolution])assert(!JSON.stringify(first).includes(privateValue));
+ assert.equal(applyReviewedChange(f.corpus,restored(first.change)).corpus.community_definitions.length,2);
 });
