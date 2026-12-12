@@ -142,3 +142,48 @@ This is independent of the reference-region byte comparison and remains
 read-only. A reviewed pair does not prove physical ECU origin, correct
 active calibration, E85 activation, engine strategy or safety of flashing.
 No real E39/E39A table definitions are included by this change.
+
+
+## Optional Android generative synthesis
+
+The Android chat has an optional system Gemini Nano backend through
+`com.google.mlkit:genai-prompt:1.0.0`, using the direct on-device
+generation API documented at
+https://developers.google.com/ml-kit/genai/prompt/android/get-started .
+The existing Kotlin 2.0.21 and minimum Android API 29 satisfy the documented
+minimum (Kotlin 2.0 and Android API 26); this does not establish that the
+dependency resolves, compiles, or that a specific device provides AICore.
+No change to the project Kotlin/AGP versions, Firebase configuration,
+network security policy or release packaging was made for this feature.
+
+On an authorized signed-corpus session, explicitly check model availability,
+download the system model if the device offers it, then enable local
+synthesis for the current foreground chat. The application does not
+automatically download a model, select a cloud endpoint or send questions
+to an inference service. The Android system model download can use network
+and disk space. Availability, device restrictions, model distribution,
+system-level operational telemetry and quotas are controlled by AICore.
+The application cancels its own observation/inference when closed or
+backgrounded; it cannot promise cancellation or erasure of a system
+download already initiated by AICore.
+
+The optional inference packet contains only up to six bounded excerpts of
+signed non-critical documentary evidence and transient E1..E6 tokens.
+No free-text question, vehicle scope, source URL/identifier, account
+information, chat history, community entry, raw capture, ECU identity,
+binary report or file is included. Obvious sensitive/operational text is
+excluded; these filters do not prove semantic anonymity or accuracy.
+Only a bounded JSON claims list citing valid ephemeral evidence tokens is
+admitted. The resulting unverified draft is separate from the documentary
+result and is never used for publication, commands, repairs or ECU writes.
+Timeout, unavailable model, malformed output and cancellation preserve
+the underlying documentary answer.
+
+Local synthesis is opt-in per session and resets on account replacement,
+corpus replacement, backgrounding or closing. The SDK calls are serialized
+and bounded; no model or generation transcript is persisted by this code.
+Unsupported devices continue to use local documentary chat. A separately
+packaged portable model for devices without AICore is not yet implemented.
+Synthetic tests cover prompt projection, strict claim validation, fallback,
+timeout and context cancellation. Compilation and actual-device inference
+remain to be qualified.
