@@ -84,6 +84,36 @@ class KnowledgeTableIdentityTest {
         assertEquals(KnowledgeTableIdentity.Status.INSUFFICIENT_PATTERN,row.status)
         assertEquals(KnowledgeTableIdentity.AxisHint(KnowledgeTableIdentity.Status.SAME_POSITION_UNIQUE,64,0),row.axisHint)
     }
+    @Test fun unchangedPayloadWithModifiedAxes(){
+        val (a,d,_)=axisFixture()
+        val b=a.copyOf().also{it[4]=(it[4].toInt() xor 1).toByte();it[97]=(it[97].toInt() xor 1).toByte();it[98]=(it[98].toInt() xor 1).toByte()}
+        val shifted=ByteArray(130);b.copyInto(shifted,13)
+        for((local,expected) in listOf(b to KnowledgeTableIdentity.Status.SAME_POSITION_UNIQUE,shifted to KnowledgeTableIdentity.Status.RELOCATED_UNIQUE)){
+            val row=KnowledgeTableIdentity.inspect(a,local,listOf(d)).rows.single()
+            assertEquals(KnowledgeTableIdentity.Status.NOT_FOUND,row.status)
+            assertEquals(KnowledgeTableIdentity.AxisHint(KnowledgeTableIdentity.Status.NOT_FOUND),row.axisHint)
+            assertEquals(KnowledgeTableIdentity.ValuesHint(expected,16,3,2,2),row.valuesHint)
+        }
+        assertNull(KnowledgeTableIdentity.inspect(a,a,listOf(d)).rows.single().valuesHint)
+    }
+    @Test fun duplicatePayloadAndBothChanged(){
+        val (a,d,b)=axisFixture()
+        val modified=a.copyOf().also{it[4]=0}
+        assertEquals(KnowledgeTableIdentity.ValuesHint(KnowledgeTableIdentity.Status.AMBIGUOUS),
+            KnowledgeTableIdentity.inspect(a,modified+modified,listOf(d)).rows.single().valuesHint)
+        b[4]=0
+        assertEquals(KnowledgeTableIdentity.ValuesHint(KnowledgeTableIdentity.Status.NOT_FOUND),
+            KnowledgeTableIdentity.inspect(a,b,listOf(d)).rows.single().valuesHint)
+    }
+    @Test fun incompletePayloadSearchDoesNotProduceAxisCounts(){
+        val (a,d,_)=axisFixture()
+        val many=ByteArray(112*258)
+        a.copyOf().also{it[4]=0}.copyInto(many)
+        for(i in 1 until 258)a.copyInto(many,i*112+24,24,88)
+        val r=KnowledgeTableIdentity.inspect(a,many,listOf(d))
+        assertEquals(KnowledgeTableIdentity.Status.SEARCH_INCOMPLETE,r.rows.single().status)
+        assertNull(r.rows.single().valuesHint);assertTrue(r.truncated)
+    }
     @Test fun invalidInputAndCancellation(){
         assertThrows(IllegalArgumentException::class.java){status(ByteArray(0))}
         assertThrows(IllegalArgumentException::class.java){status(reference,definition.copy(fields=listOf(KnowledgeTableIdentity.Field(79,2))))}
