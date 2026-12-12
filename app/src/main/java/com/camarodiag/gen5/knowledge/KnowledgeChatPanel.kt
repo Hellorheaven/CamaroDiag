@@ -326,6 +326,7 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
             }else Text(tr("Aucune définition de zones vérifiée : pas de classification par zones.","No verified region definition: no region classification."),fontSize=12.sp)
             AssetInsightsSummary(insight,french)
             ReviewedTableReport(report.tables,french)
+            report.tableIdentity?.let{TableIdentityReport(it,french)}
         }
     }
     Text(tr("Ce rapport ne prouve ni l’origine physique, ni une activation E85, ni la compatibilité ou la sûreté d’une programmation.","This report does not establish physical origin, E85 activation, compatibility or programming safety."),fontSize=12.sp)
