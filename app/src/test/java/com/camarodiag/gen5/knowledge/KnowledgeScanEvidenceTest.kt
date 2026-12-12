@@ -3,6 +3,9 @@ package com.camarodiag.gen5.knowledge
 import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdDtcModeRead
 import com.camarodiag.gen5.data.obd.ObdScanReport
+import com.camarodiag.gen5.data.obd.ObdCanMonitorRecords
+import com.camarodiag.gen5.data.obd.ObdCanMode06Read
+import com.camarodiag.gen5.data.obd.ObdCanMode06Report
 import com.camarodiag.gen5.data.obd.ObdMode01Read
 import com.camarodiag.gen5.data.obd.ObdMode01Observation
 import com.camarodiag.gen5.data.obd.ObdFreezeFrameRead
@@ -117,6 +120,38 @@ class KnowledgeScanEvidenceTest {
         val anonymous=coolant.copy(rawResponse="41 05 82")
         assertTrue(KnowledgeScanEvidence.context(r.copy(mode01Reads=listOf(anonymous)),group).liveMeasurements.isEmpty())
         assertEquals(listOf(90.0),KnowledgeScanEvidence.context(r.copy(mode01Reads=listOf(anonymous),physicalCanResponder="7E8"),group).liveMeasurements.map{it.value})
+    }
+
+    @Test fun mode06ContextUsesOnlyCompleteAttributedStandardTests(){
+        val counter=ObdCanMonitorRecords.Result(0xA2,0x0C,0x24,12,0,10)
+        val oxygen=ObdCanMonitorRecords.Result(1,1,0x0A,200,100,300)
+        val unknown=ObdCanMonitorRecords.Result(1,0x80,0x0A,200,100,300)
+        val read=ObdCanMode06Read(0xA2,"synthetic",setOf("7E8"),
+            mapOf("7E8" to listOf(counter)),emptyList(),emptySet(),true)
+        val sensor=ObdCanMode06Read(1,"synthetic",setOf("7E8","7E9"),
+            mapOf("7E8" to listOf(oxygen,unknown),"7E9" to listOf(oxygen.copy(value=300))),
+            emptyList(),emptySet(),true)
+        val scan=ObdCanMode06Report(setOf(1,2,0xA2),
+            mapOf("7E8" to setOf(1,2,0xA2),"7E9" to setOf(1)),true,emptyList(),
+            listOf(read,sensor),null)
+        val group=KnowledgeScanGroup(3,"7E8",setOf("P0300"))
+        val result=KnowledgeScanEvidence.context(report().copy(canMode06=scan),group).monitors
+        assertEquals(listOf(1,0xA2),result.measurements.map{it.mid})
+        assertEquals(listOf("WITHIN","ABOVE"),result.measurements.map{it.numericRelation})
+        assertEquals("misfire-cycle-count",result.measurements.last().test)
+        assertEquals(setOf(2),result.missingAdvertisedMids)
+        assertFalse(result.inventoryComplete)
+        val peer=KnowledgeScanEvidence.context(report().copy(canMode06=scan),
+            KnowledgeScanGroup(3,"7E9",setOf("P0301"))).monitors
+        assertEquals(listOf(1),peer.measurements.map{it.mid})
+        assertTrue(peer.inventoryComplete)
+        val invalid=read.copy(complete=false)
+        val missing=KnowledgeScanEvidence.context(report().copy(canMode06=scan.copy(reads=listOf(invalid,sensor))),group).monitors
+        assertEquals(setOf(2,0xA2),missing.missingAdvertisedMids)
+        val duplicate=KnowledgeScanEvidence.context(report().copy(canMode06=scan.copy(reads=listOf(read,read,sensor))),group).monitors
+        assertEquals(listOf(1),duplicate.measurements.map{it.mid})
+        val anonymous=read.copy(recordsByResponder=emptyMap(),anonymousRecords=listOf(counter))
+        assertEquals(listOf(1),KnowledgeScanEvidence.context(report().copy(canMode06=scan.copy(reads=listOf(anonymous,sensor))),group).monitors.measurements.map{it.mid})
     }
 
 }
