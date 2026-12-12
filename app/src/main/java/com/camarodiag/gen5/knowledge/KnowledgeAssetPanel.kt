@@ -37,6 +37,8 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     var selected by remember{mutableStateOf<AssetBinding?>(null)}
     var result by remember{mutableStateOf<AssetComparison?>(null)}
     var identification by remember{mutableStateOf<KnowledgeAssetAnalysis.Identification?>(null)}
+    var batch by remember{mutableStateOf<KnowledgeAssetCandidates.Report?>(null)}
+    var pendingBatch by remember{mutableStateOf(false)}
     var failed by remember{mutableStateOf(false)}
     var busy by remember{mutableStateOf(false)}
     var pending by remember{mutableStateOf(false)}
@@ -46,12 +48,13 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val binding=selected
         val identify=pendingIdentify
+        val compareBatch=pendingBatch
         val expected=pending
-        pending=false;pendingIdentify=false
-        if(expected&&uri!=null&&signed&&uid!=null&&!busy&&(identify||binding!=null&&client!=null)){
+        pending=false;pendingIdentify=false;pendingBatch=false
+        if(expected&&uri!=null&&signed&&uid!=null&&!busy&&(identify||client!=null&&(compareBatch||binding!=null))){
             val criteria=KnowledgeContext(make,model,year.toIntOrNull(),engine)
             val requestedFuel=fuel
-            busy=true;result=null;identification=null;failed=false
+            busy=true;result=null;identification=null;batch=null;failed=false
             job=scope.launch{
                 try{
                     withContext(Dispatchers.IO){
@@ -60,12 +63,15 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                         guard()
                         val observed=context.contentResolver.openInputStream(uri)?.use{KnowledgeAssetDownload.readLocal(it,guard)}?:error("File unavailable")
                         try{
-                            val id=if(identify)KnowledgeAssetAnalysis.identify(corpus.assets,observed,criteria,requestedFuel,guard)else null
-                            val comparison=if(identify)null else requireNotNull(client).compareAsset(requireNotNull(binding).id,corpus.revision,observed,guard)
+                            val id=if(identify||compareBatch)KnowledgeAssetAnalysis.identify(corpus.assets,observed,criteria,requestedFuel,guard)else null
+                            val comparison=if(identify||compareBatch)null else requireNotNull(client).compareAsset(requireNotNull(binding).id,corpus.revision,observed,guard)
+                            val compared=if(compareBatch)KnowledgeAssetCandidates.compare(requireNotNull(id),guard){lead->
+                                requireNotNull(client).compareAsset(lead.bindingId,corpus.revision,observed,guard)
+                            }else null
                             guard()
-                            id to comparison
+                            Triple(id,comparison,compared)
                         }finally{observed.fill(0)}
-                    }.let{(id,comparison)->identification=id;result=comparison}
+                    }.let{(id,comparison,compared)->identification=id;result=comparison;batch=compared}
                 }catch(e:CancellationException){throw e}
                 catch(_:Exception){failed=true}
                 finally{busy=false;job=null}
@@ -77,7 +83,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     val locked=busy||pending
     val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
         year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
-    fun clearResults(){selected=null;result=null;identification=null;failed=false}
+    fun clearResults(){selected=null;result=null;identification=null;batch=null;failed=false}
     val rows=remember(corpus,make,model,year,fuel,kind,engine){
         if(validYear)corpus.assets.browse(make,model,year.toIntOrNull(),fuel,kind,30,engine)else emptyList()
     }
@@ -94,6 +100,11 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 clearResults();pendingIdentify=true;pending=true
                 picker.launch(arrayOf("application/octet-stream","*/*"))
             },modifier=Modifier.fillMaxWidth()){Text(tr("Identifier un fichier local hors ligne","Identify a local file offline"))}
+            OutlinedButton(enabled=signed&&uid!=null&&client!=null&&!locked&&canIdentify,onClick={
+                clearResults();pendingBatch=true;pending=true
+                picker.launch(arrayOf("application/octet-stream","*/*"))
+            },modifier=Modifier.fillMaxWidth()){Text(tr("Comparer automatiquement les références","Compare candidate references automatically"))}
+            Text(tr("Jusqu’à 12 références téléchargées successivement. La capture reste locale.","Up to 12 references downloaded sequentially. The capture remains local."),fontSize=11.sp)
             Text(tr("Recherche exacte dans le catalogue signé. Aucun fichier ni empreinte locale transmis. La taille seule n’établit pas une ressemblance.",
                 "Exact lookup in the signed catalogue. No local file or digest sent. Size alone does not establish similarity."),fontSize=11.sp)
             if(!signed)Text(tr("Import privé : identification signée et comparaison distante désactivées.",
@@ -144,6 +155,26 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 if(sameContext)OutlinedButton(enabled=!locked,onClick={onExplain(KnowledgeAssetChatEvidence.identification(r))}){Text(tr("Expliquer dans le chat local","Explain in local chat"))}
                 Text(tr("Une empreinte correspondante n’est pas une comparaison octet par octet avec le fichier distant. Origine physique, compatibilité et calibration active non établies.",
                     "A matching digest is not a byte-for-byte comparison with the remote file. Physical origin, compatibility and active calibration are unverified."),fontSize=11.sp)
+            }
+            batch?.let{report->
+                HorizontalDivider()
+                Text(tr("Comparaison multicandidat","Multi-candidate comparison"),fontWeight=FontWeight.Bold)
+                Text(tr("Comparées / tentées / recensées : ","Compared / attempted / indexed: ")+report.comparedCount+" / "+report.attemptedCount+" / "+report.identification.comparisonCandidateCount)
+                for(group in report.groups){
+                    if(group.ranked.isEmpty()&&group.unranked.isEmpty())continue
+                    Text(if(group.kind=="firmware")"Firmware" else tr("Cartographie","Calibration"),fontWeight=FontWeight.SemiBold)
+                    if(group.closestCount>1)Text(tr("Égalité en tête : ","Closest-distance tie: ")+group.closestCount,fontSize=12.sp)
+                    for(row in group.ranked+group.unranked){
+                        val reference=corpus.assets.references.find{it.id==row.lead.referenceId}
+                        Text(listOfNotNull(reference?.family,reference?.module,reference?.software,row.lead.bindingId.takeLast(12)).joinToString(" · "),fontSize=12.sp)
+                        val compared=row.comparison
+                        Text(if(compared==null)tr("Référence indisponible ou trop grande","Reference unavailable or too large") else {
+                            val detail=compared.changedBytes.toString()+" / "+minOf(compared.referenceSize,compared.observedSize)+" B"
+                            if(row.lead.sameSize)detail else detail+" · "+tr("Taille différente, non classée","Different size, unranked")
+                        },fontSize=11.sp)
+                    }
+                }
+                Text(tr("Classement par distance binaire positionnelle seulement, à taille et type identiques. Aucune compatibilité ECU établie.","Positional byte distance only, within the same size and type. No ECU compatibility established."),fontSize=11.sp)
             }
             result?.let{r->
                 HorizontalDivider()
