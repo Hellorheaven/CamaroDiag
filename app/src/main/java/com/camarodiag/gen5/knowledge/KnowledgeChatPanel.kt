@@ -155,7 +155,7 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
             if(exchanges.size==KnowledgeDialogue.MAX_TURNS)Text(tr("Limite atteinte : réinitialisez la session.","Limit reached: reset the session."),fontSize=12.sp)
         }
     },confirmButton={TextButton(onClick={activeJob?.cancel();close()}){Text(tr("Fermer","Close"))}},
-    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;modelEnabled=false;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
+    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;modelEnabled=false;modelStatus=null;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
 }
 
 @Composable
