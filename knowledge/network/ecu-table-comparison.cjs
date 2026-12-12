@@ -92,8 +92,19 @@ function validateTablePairs(corpus){
  return byKey;
 }
 function mergeTablePair(corpus,change){
- const row=verifyTablePairChange(change,corpus),old=validateTablePairs(corpus).get(row.referenceBindingId+'\0'+row.candidateBindingId);
+ const row=verifyTablePairChange(change,corpus),pairs=validateTablePairs(corpus);
+ const old=pairs.get(row.referenceBindingId+'\0'+row.candidateBindingId);
+ const reverse=pairs.get(row.candidateBindingId+'\0'+row.referenceBindingId);
+ if(old&&reverse)fail('record_conflict');
  if(old){if(!isDeepStrictEqual(row,old))fail('record_conflict');return {changed:false,corpus};}
+ if(reverse){
+  const swap=f=>f===null?null:{unit:f.unit,reference:f.candidate,candidate:f.reference};
+  const oriented=makePair({referenceBindingId:row.candidateBindingId,candidateBindingId:row.referenceBindingId,
+   referenceSize:row.candidateSize,candidateSize:row.referenceSize,sourceIds:row.sourceIds,
+   tables:row.tables.map(t=>({...t,values:swap(t.values),xAxis:swap(t.xAxis),yAxis:swap(t.yAxis)}))},corpus);
+  if(!isDeepStrictEqual(oriented,reverse))fail('record_conflict');
+  return {changed:false,corpus};
+ }
  return {changed:true,corpus:{...corpus,ecu_table_pairs:[...(corpus.ecu_table_pairs??[]),row].sort((a,b)=>a.id.localeCompare(b.id))}};
 }
 // A reviewed extension is an additive change against the exact prior pair.
