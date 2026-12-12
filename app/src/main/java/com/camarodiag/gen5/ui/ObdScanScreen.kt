@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdScanReport
 import com.camarodiag.gen5.data.obd.ObdMode08Definition
+import com.camarodiag.gen5.knowledge.KnowledgeScanComparison
 import com.camarodiag.gen5.data.obd.ObdValue
 import com.camarodiag.gen5.domain.model.CamaroDtcCatalog
 import com.camarodiag.gen5.domain.model.DtcCatalogRegistry
@@ -73,6 +74,17 @@ fun ObdScanScreen(
     onStopStandardScan: (() -> Unit)? = null,
     knowledgeAssistant: (@Composable (ObdScanReport) -> Unit)? = null
 ) {
+    val frenchComparison=LocalConfiguration.current.locales[0].language=="fr"
+    var diagnosticReference by remember(accountUid,savedVehicleId,vehicle.vin) {
+        mutableStateOf<ObdScanReport?>(null,referentialEqualityPolicy())
+    }
+    val comparisonEligible=remember(report,vehicle.vin){
+        report?.let{KnowledgeScanComparison.eligible(it,vehicle.vin)}==true
+    }
+    val diagnosticComparison=remember(diagnosticReference,report,vehicle.vin){
+        val before=diagnosticReference
+        if(before!=null&&report!=null)KnowledgeScanComparison.compare(before,report,vehicle.vin)else null
+    }
     val unavailable = stringResource(R.string.obd_not_available)
     val nativeSnapshot=report?.nativeUsbEvidence!=null
     val nativeValues=remember(report?.nativeUsbEvidence) {
@@ -452,7 +464,41 @@ fun ObdScanScreen(
             item {
                 SectionTitle(stringResource(R.string.obd_dtc_title))
             }
-            if (knowledgeAssistant != null && !isScanning) item { knowledgeAssistant(report) }
+            if (knowledgeAssistant != null && !isScanning) {
+                item { knowledgeAssistant(report) }
+                item {
+                    Card {
+                        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                            fun tr(fr:String,en:String)=if(frenchComparison)fr else en
+                            Text(tr("Comparaison de diagnostics","Diagnostic comparison"),fontWeight=FontWeight.Bold)
+                            Text(tr("Conservez le scan de référence, puis effectuez un nouveau scan. Comparaison locale, non enregistrée.",
+                                "Retain a reference scan, then run a new scan. Local, unsaved comparison."),fontSize=12.sp)
+                            Button(enabled=comparisonEligible,onClick={diagnosticReference=report}){
+                                Text(tr("Retenir comme référence","Retain as reference"))
+                            }
+                            if(diagnosticReference!=null){
+                                TextButton(onClick={diagnosticReference=null}){Text(tr("Oublier la référence","Discard reference"))}
+                                val comparison=diagnosticComparison
+                                if(diagnosticReference===report)Text(tr("Référence retenue. Effectuez un autre scan.","Reference retained. Run another scan."))
+                                else if(comparison==null)Text(tr("Comparaison indisponible : identité ou transport non concordant, ou données incomplètes.",
+                                    "Comparison unavailable: identity or transport mismatch, or incomplete data."),fontSize=12.sp)
+                                else{
+                                    for(change in comparison.changes){
+                                        Text("OBD %02X · %s".format(java.util.Locale.ROOT,change.key.mode,change.key.responder),fontWeight=FontWeight.SemiBold)
+                                        Text(tr("Persistants : ","Persistent: ")+change.persistent.sorted().joinToString().ifEmpty{"—"},fontSize=12.sp)
+                                        Text(tr("Nouvellement observés : ","Newly observed: ")+change.newlyObserved.sorted().joinToString().ifEmpty{"—"},fontSize=12.sp)
+                                        Text(tr("Non retrouvés : ","No longer observed: ")+change.noLongerObserved.sorted().joinToString().ifEmpty{"—"},fontSize=12.sp)
+                                    }
+                                    for(k in comparison.unavailable)Text(tr("Comparaison non disponible : ","Comparison unavailable: ")+
+                                        "OBD %02X · %s".format(java.util.Locale.ROOT,k.mode,k.responder),fontSize=12.sp)
+                                    Text(tr("Un code non retrouvé ne prouve pas une réparation. Les conditions de mesure et la chronologie ne sont pas établies.",
+                                        "A code no longer observed does not prove a repair. Measurement conditions and chronology are not established."),fontSize=11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             val allCodes = report.confirmedDtcs + report.pendingDtcs + report.permanentDtcs
             val unknownDtcModes = report.unverifiedDtcModes
             if (unknownDtcModes.isNotEmpty()) {
