@@ -330,3 +330,70 @@ test('existing encrypted queue publishes reviewed extensions and holds stale ind
  assert.equal(actual.corpus.ecu_table_pairs[0].tables.length,3);
  assert.equal(actual.corpus.revision,initial.revision+1);
 });
+
+async function attestedQueueFixture(){
+ const {statement,signedBytes,reviewJobId}=require('./table-review-attestation.cjs');
+ const f=await fixture(),change=structuredClone(f.change),input=change.input;
+ // New pair reviews use canonical orientation, independent of fixture order.
+ if(input.referenceBindingId>input.candidateBindingId){
+  [input.referenceBindingId,input.candidateBindingId]=[input.candidateBindingId,input.referenceBindingId];
+  [input.referenceSize,input.candidateSize]=[input.candidateSize,input.referenceSize];
+  const swap=x=>x===null?null:field(x.unit,x.candidate,x.reference);
+  input.tables=input.tables.map(t=>({...t,values:swap(t.values),xAxis:swap(t.xAxis),yAxis:swap(t.yAxis)}));
+ }
+ change.assessment.pairDigest=makePair(input,f.corpus).id.slice(11);
+ const request={referenceBindingId:input.referenceBindingId,candidateBindingId:input.candidateBindingId};
+ const signer=crypto.generateKeyPairSync('ed25519'),trustedReviewers=new Map([['fixture-reviewer',signer.publicKey]]);
+ const documents=[{sourceId:source.id,documentDigest:hash(Buffer.from('Synthetic documentation'))}];
+ const bundle=(corpus,sequence)=>{
+  const s=statement(corpus,sequence,request,change,'fixture-reviewer',documents);
+  return {statement:s,change:structuredClone(change),signature:crypto.sign(null,signedBytes(s),signer.privateKey).toString('base64')};
+ };
+ let head=1;
+ const files=new Map(Object.entries(await f.codec.seal(f.corpus,f.previous)));
+ const repo={readSnapshot:async()=>({sha:head,rows:new Map(files)}),readFile:async(s,p)=>s.rows.get(p),
+  readPackage:async s=>Object.fromEntries(['knowledge.enc','manifest.json','manifest.sig'].map(k=>[k,s.rows.get(k)])),
+  commitCAS:async(s,edits)=>{if(s.sha!==head)return null;for(const [p,b] of Object.entries(edits)){if(b===null)files.delete(p);else files.set(p,b);}return String(++head);}};
+ const envelopes=envelopeCodec(crypto.randomBytes(32));
+ const queue=createGitHubPublicationQueue({repository:repo,envelopes,trustedReviewers,documentaryAdmissionCodec:f.codec});
+ const noKeys=createGitHubPublicationQueue({repository:repo,envelopes});
+ const read=async()=>f.codec.open(await repo.readPackage(await repo.readSnapshot()));
+ const advance=async update=>{
+  const current=await read(),next=structuredClone(current.corpus);next.revision++;update(next);
+  const pkg=await f.codec.seal(next,current.manifest);await repo.commitCAS(await repo.readSnapshot(),pkg);return read();
+ };
+ const current=await read(),initial=bundle(current.corpus,current.manifest.sequence);
+ return {f,change,files,queue,noKeys,envelopes,read,advance,bundle,initial,id:reviewJobId(initial.statement.changeDigest)};
+}
+test('attested queue retains encrypted proof, defers without keys and permits unrelated later release',async()=>{
+ const h=await attestedQueueFixture(),{id,initial}=h;
+ assert.equal((await h.queue.enqueueAttestedTableReview(id,initial)).status,'pending');
+ assert.equal((await h.queue.enqueueAttestedTableReview(id,initial)).status,'pending');
+ const pending='pending/definitions/'+id+'.enc',job=h.envelopes.open(id,'job',h.files.get(pending));
+ assert.equal(job.schema,2);assert.deepEqual(job.attestation,{statement:initial.statement,signature:initial.signature});
+ assert.equal((await h.noKeys.processOne(id,h.f.codec)).status,'deferred');
+ assert(h.files.has(pending));
+ await h.advance(c=>c.sources.push({id:'fixture.unrelated',url:'https://example.invalid/other'}));
+ assert.equal((await h.queue.processOne(id,h.f.codec)).status,'published');
+ const receipt=h.envelopes.open(id,'receipt',h.files.get('receipts/'+id+'.enc'));
+ assert.deepEqual(receipt.attestation,job.attestation);assert.equal(receipt.attestationHash,job.attestationHash);
+ assert.equal((await h.read()).corpus.ecu_table_pairs.length,1);assert(!h.files.has(pending));
+ assert.equal((await h.queue.processOne(id,h.f.codec)).status,'published');
+});
+test('attested queue holds changed sources and only a fresh signed review can requeue the same change',async()=>{
+ const h=await attestedQueueFixture(),{id,initial}=h;
+ await h.queue.enqueueAttestedTableReview(id,initial);
+ const current=await h.advance(c=>{c.sources[0].url='https://example.invalid/revised';});
+ assert.equal((await h.queue.processOne(id,h.f.codec)).status,'review');
+ assert(h.files.has('review/definitions/'+id+'.enc'));
+ await assert.rejects(h.queue.enqueueReviewed(id,h.change),/documentary_attestation_required/);
+ await assert.rejects(h.queue.replaceReviewed(id,initial.statement.changeDigest,h.change),/documentary_attestation_required/);
+ await assert.rejects(h.queue.enqueueAttestedTableReview(id,initial),/invalid_documentary_attestation/);
+ const fresh=h.bundle(current.corpus,current.manifest.sequence);
+ assert.equal(fresh.statement.changeDigest,initial.statement.changeDigest);
+ assert.equal((await h.queue.enqueueAttestedTableReview(id,fresh)).status,'pending');
+ assert.equal((await h.queue.processOne(id,h.f.codec)).status,'published');
+ assert(!h.files.has('review/definitions/'+id+'.enc'));
+ const receipt=h.envelopes.open(id,'receipt',h.files.get('receipts/'+id+'.enc'));
+ assert.deepEqual(receipt.attestation,{statement:fresh.statement,signature:fresh.signature});
+});
