@@ -10,6 +10,13 @@ function renderAnswer(answer,language){
   lines.push('['+clean(hit.status)+'] '+clean(hit.recordId)+' — '+clean(hit.originalText));
   if(hit.limitations)lines.push('  '+clean(hit.limitations));
  }
+ for(const lead of answer.communityLeads??[]){
+  lines.push((fr?'Piste communautaire, non constatée : ':'Community lead, not observed: ')+clean(lead.recordId));
+  if(lead.findingResolved&&lead.resolutionResolved){
+   lines.push('  '+(fr?'Constat : ':'Finding: ')+clean(lead.finding?.[language]));
+   lines.push('  '+(fr?'Résolution rapportée : ':'Reported outcome: ')+clean(lead.resolution?.[language]));
+  }else lines.push(fr?'  Constat et résolution non définis.':'  Finding and resolution undefined.');
+ }
  for(const claim of answer.modelDraft?.claims??[]){
   if(!lines.some(l=>l===(fr?'Brouillon IA non vérifié :':'Unverified model draft:')))lines.push(fr?'Brouillon IA non vérifié :':'Unverified model draft:');
   lines.push('  '+clean(claim.text)+' ['+claim.recordIds.map(clean).join(', ')+']');
