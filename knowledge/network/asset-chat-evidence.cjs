@@ -94,6 +94,24 @@ function numericPatternEvidence(patterns,size){
  });
  return {windowWords:16,windowCount:patterns.windowCount,tailBytes:patterns.tailBytes,rows,axisDefinitionsVerified:false};
 }
+const runEncodings=['U8','S8','U16LE','U16BE','S16LE','S16BE','U32LE','U32BE','S32LE','S32BE'];
+function numericRunEvidence(report,size){
+ if(report?.minimumWords!==16||report.axisDefinitionsVerified!==false||!Array.isArray(report.rows)||report.rows.length!==runEncodings.length)fail();
+ const rows=runEncodings.map((encoding,i)=>{
+  const row=report.rows[i],width=encoding.includes('32')?4:encoding.includes('16')?2:1;
+  const maxWords=Math.floor(size/width);
+  // A qualifying run consumes at least 15 edges. Turning words can be shared.
+  let maxRuns=0;
+  for(let offset=0;offset<width;offset++)maxRuns+=Math.floor(Math.max(0,Math.floor((size-offset)/width)-1)/15);
+  if(row?.encoding!==encoding||row.width!==width||row.alignments!==width||
+    ![row.increasing,row.decreasing,row.constantStep,row.variableStep,row.longestWords].every(int)||
+    row.increasing+row.decreasing>maxRuns||row.constantStep+row.variableStep!==row.increasing+row.decreasing||
+    row.longestWords>maxWords||(row.increasing+row.decreasing===0?row.longestWords!==0:row.longestWords<16))fail();
+  return {encoding,width,alignments:width,increasing:row.increasing,decreasing:row.decreasing,
+    constantStep:row.constantStep,variableStep:row.variableStep,longestWords:row.longestWords};
+ });
+ return {minimumWords:16,rows,axisDefinitionsVerified:false};
+}
 function structureEvidence(report){
  if(report?.schema!=='camarodiag-local-binary-structure-v1'||report.blockSize!==4096||report.minimumSampleBytes!==256||
     !['layoutVerified','tableDefinitionsVerified','compatibilityConfirmed','executionAuthorized','publicationAuthorized'].every(k=>report[k]===false)||
@@ -104,7 +122,8 @@ function structureEvidence(report){
     report.counts.shortTail!==Number(report.localSizeBytes%4096>0&&report.localSizeBytes%4096<256))fail();
  const counts=Object.fromEntries(structureKeys.map(k=>[k,report.counts[k]]));
  return {kind:'binary_structure',localSizeBytes:report.localSizeBytes,blockCount:report.blockCount,zeroBytes:report.zeroBytes,ffBytes:report.ffBytes,
-    counts,numericPatterns:numericPatternEvidence(report.numericPatterns,report.localSizeBytes),sources:[],executionAuthorized:false};
+    counts,numericPatterns:numericPatternEvidence(report.numericPatterns,report.localSizeBytes),
+    ...(report.numericRuns===undefined?{}:{numericRuns:numericRunEvidence(report.numericRuns,report.localSizeBytes)}),sources:[],executionAuthorized:false};
 }
 function explainAssetEvidence(evidence,language){
  if(!['fr','en'].includes(language)||evidence?.executionAuthorized!==false)fail();
@@ -128,6 +147,14 @@ function explainAssetEvidence(evidence,language){
    for(const row of patterns.rows)lines.push(row.encoding+': '+tr('croissantes / décroissantes : ','increasing / decreasing: ')+row.increasing+' / '+row.decreasing+
      ' · '+tr('pas constant / variable : ','constant / variable step: ')+row.constantStep+' / '+row.variableStep);
    lines.push(tr('Les quatre encodages interprètent les mêmes octets : ne pas additionner leurs résultats. Aucun axe ni unité vérifiés.','All four encodings interpret the same bytes: do not sum results. No verified axis or unit.'));
+  }
+  if(evidence.numericRuns!==undefined){
+   const runs=numericRunEvidence(evidence.numericRuns,evidence.localSizeBytes);
+   lines.push(tr('Suites monotones maximales (tous alignements, 16 valeurs minimum) :','Maximal monotone runs (all alignments, at least 16 values):'));
+   for(const row of runs.rows)lines.push(row.encoding+': '+tr('croissantes / décroissantes : ','increasing / decreasing: ')+row.increasing+' / '+row.decreasing+
+     ' · '+tr('pas constant / variable : ','constant / variable step: ')+row.constantStep+' / '+row.variableStep+
+     ' · '+tr('plus longue : ','longest: ')+row.longestWords);
+   lines.push(tr('Encodages et alignements se recouvrent ; aucun axe ni dimension de table validés.','Encodings and alignments overlap; no axis or table dimensions verified.'));
   }
   lines.push(tr('Ces statistiques ne démontrent ni compression, ni chiffrement, ni tables de cartographie, ni organisation ECU.','These statistics do not establish compression, encryption, calibration tables or ECU layout.'));
  }else if(evidence.kind==='candidate_comparison'){
