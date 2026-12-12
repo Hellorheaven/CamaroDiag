@@ -58,10 +58,14 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
     answer=base('summary',message,snapshot?structuredClone(snapshot):{});
    }
    else if(parsed.intent==='file_analysis'){
-    if(!attachment)answer=base('file_analysis',language==='fr'?'Aucun rapport de fichier explicitement joint.':'No explicitly attached file report.');
+    if(!attachment){
+     next=null;answer=base('file_analysis',language==='fr'?'Aucun rapport de fichier explicitement joint.':'No explicitly attached file report.');
+    }
     else{const explanation=explainAssetEvidence(attachment,language);next={sources:explanation.sources,checks:['verify_vehicle_scope','consult_documented_sources']};answer=base('file_analysis',explanation.message,{sources:next.sources,checks:next.checks});}
    }
-   else if(parsed.intent==='identity'&&!identity)answer=base('identity',l.identity_missing,{requiresIdentity:true});
+   else if(parsed.intent==='identity'&&!identity){
+    next=null;answer=base('identity',l.identity_missing,{requiresIdentity:true});
+   }
    else {
     const tool=parsed.intent==='diagnose'?'diagnose':parsed.intent==='identity'?'identify_ecu':'list_assets';
     const args=tool==='diagnose'?{vehicle:scope,dtcs:parsed.codes,symptoms:parsed.symptoms}:tool==='identify_ecu'?identity:{vehicle:assetScope(scope),kind:parsed.kind};
