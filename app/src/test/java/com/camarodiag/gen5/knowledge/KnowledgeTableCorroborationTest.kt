@@ -1,0 +1,72 @@
+package com.camarodiag.gen5.knowledge
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class KnowledgeTableCorroborationTest {
+    private val fields=listOf(KnowledgeTableIdentity.Field(24,64,"values"),
+        KnowledgeTableIdentity.Field(4,8,"x"),KnowledgeTableIdentity.Field(96,8,"y"))
+    private val scope=KnowledgeTableCorroboration.Scope("Fixture","Family","ECM","HW","OS",listOf("variant.fixture"))
+    private val base=KnowledgeTableCorroboration.Observation("fixture.grid",KnowledgeText("Grille fictive","Synthetic grid"),
+        8,8,KnowledgeTableIdentity.MatchKind.EXACT,fields)
+    private fun ref(id:String,rows:List<KnowledgeTableCorroboration.Observation>,scope:KnowledgeTableCorroboration.Scope=this.scope,truncated:Boolean=false)=
+        KnowledgeTableCorroboration.Reference(id,scope,rows,truncated)
+    @Test fun sameGeometryCountsDistinctObjectsOnly(){
+        val r=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base,base)),
+            ref("b",listOf(base.copy(kind=KnowledgeTableIdentity.MatchKind.AXES)))))
+        val row=r.rows.single()
+        assertEquals(KnowledgeTableCorroboration.Status.CONCORDANT,row.status)
+        assertEquals(1,row.locationCount);assertEquals(2,row.referenceCount);assertEquals(2,row.bestLocationReferenceCount)
+        assertFalse(row.exactCorroborated);assertFalse(r.independentSourcesVerified);assertFalse(r.tableDefinitionsVerified)
+        assertFalse(r.executionAuthorized);assertFalse(r.publicationAuthorized)
+        assertFalse(r.toString().contains("offset="));assertFalse(r.toString().contains("objectId="))
+    }
+    @Test fun competingLocationsAreNotMerged(){
+        val shifted=base.copy(fields=fields.map{it.copy(offset=it.offset+120)})
+        val r=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base,shifted)),ref("b",listOf(base)),ref("c",listOf(shifted))))
+        val row=r.rows.single()
+        assertEquals(KnowledgeTableCorroboration.Status.MULTIPLE_LOCATIONS,row.status)
+        assertEquals(2,row.locationCount);assertEquals(3,row.referenceCount);assertEquals(2,row.bestLocationReferenceCount)
+        assertTrue(row.exactCorroborated)
+        assertThrows(IllegalArgumentException::class.java){
+            KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base)),ref("a",listOf(base))))
+        }
+    }
+    @Test fun documentaryIdentityScopeAndAxisRoleRemainDistinct(){
+        val swapped=base.copy(fields=listOf(fields[0],fields[1].copy(offset=96),fields[2].copy(offset=4)))
+        val r=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base)),ref("b",listOf(swapped)),
+            ref("c",listOf(base),scope.copy(os="OTHER")),ref("d",listOf(base.copy(tableId="fixture.other")))))
+        assertEquals(3,r.rows.size)
+        assertEquals(1,r.rows.count{it.status==KnowledgeTableCorroboration.Status.MULTIPLE_LOCATIONS})
+        assertTrue(r.rows.all{it.bestLocationReferenceCount==1})
+    }
+    @Test fun coverageAndLimits(){
+        val r=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base),truncated=true),ref("b",emptyList()),
+            KnowledgeTableCorroboration.Reference("c",null)))
+        assertEquals(2,r.analyzedReferenceCount);assertEquals(1,r.partialReferenceCount);assertEquals(1,r.unavailableReferenceCount)
+        assertEquals(KnowledgeTableCorroboration.Status.SINGLE_REFERENCE,r.rows.single().status)
+        assertThrows(IllegalArgumentException::class.java){
+            KnowledgeTableCorroboration.summarize(List(5){ref(it.toString(),emptyList())})
+        }
+    }
+    @Test fun realMatcherEventsConvergeDespiteDifferentReferencePositions(){
+        val a=ByteArray(112){238.toByte()}
+        for(i in 0 until 64)a[24+i]=(i+1).toByte()
+        for(i in 0 until 8){a[4+i]=(100+i).toByte();a[96+i]=(150+i).toByte()}
+        val b=ByteArray(130);a.copyInto(b,13);b[43]=200.toByte()
+        val local=ByteArray(150);a.copyInto(local,27)
+        fun events(reference:ByteArray,shift:Int):List<KnowledgeTableCorroboration.Observation>{
+            val observations=mutableListOf<KnowledgeTableCorroboration.Observation>()
+            val d=KnowledgeTableIdentity.Definition(base.name,8,8,fields.map{it.copy(offset=it.offset+shift)},true,base.tableId)
+            val report=KnowledgeTableIdentity.inspectObserved(reference,local,listOf(d),{}){
+                definition,kind,ranges->observations.add(base.copy(kind=kind,fields=ranges))
+            }
+            assertFalse(report.toString().contains("offset="))
+            return observations
+        }
+        val r=KnowledgeTableCorroboration.summarize(listOf(ref("a",events(a,0)),ref("b",events(b,13))))
+        assertEquals(KnowledgeTableCorroboration.Status.CONCORDANT,r.rows.single().status)
+        assertEquals(2,r.rows.single().bestLocationReferenceCount)
+        assertFalse(r.rows.single().exactCorroborated)
+    }
+}
