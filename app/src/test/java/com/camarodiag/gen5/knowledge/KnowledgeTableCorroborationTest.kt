@@ -49,6 +49,26 @@ class KnowledgeTableCorroborationTest {
             KnowledgeTableCorroboration.summarize(List(5){ref(it.toString(),emptyList())})
         }
     }
+    @Test fun detachedReportRejectsImpossibleCoverageAndSupport(){
+        val summary=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base)),ref("b",listOf(base)),
+            KnowledgeTableCorroboration.Reference("c",null)))
+        val report=KnowledgeTableCorroboration.Result(150,9,9,3,3,summary)
+        assertEquals(report,KnowledgeTableCorroboration.validate(report))
+        val row=summary.rows.single()
+        for(bad in listOf(row.copy(referenceCount=3),row.copy(bestLocationReferenceCount=1),
+            row.copy(status=KnowledgeTableCorroboration.Status.MULTIPLE_LOCATIONS),
+            row.copy(locationCount=0))){
+            assertThrows(IllegalArgumentException::class.java){
+                KnowledgeTableCorroboration.validate(report.copy(summary=summary.copy(rows=listOf(bad))))
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java){
+            KnowledgeTableCorroboration.validate(report.copy(attemptedCount=4))
+        }
+        assertThrows(IllegalArgumentException::class.java){
+            KnowledgeTableCorroboration.validate(report.copy(summary=summary.copy(partialReferenceCount=3)))
+        }
+    }
     @Test fun realMatcherEventsConvergeDespiteDifferentReferencePositions(){
         val a=ByteArray(112){238.toByte()}
         for(i in 0 until 64)a[24+i]=(i+1).toByte()
