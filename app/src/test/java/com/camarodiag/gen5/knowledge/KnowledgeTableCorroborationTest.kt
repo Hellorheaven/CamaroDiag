@@ -49,6 +49,26 @@ class KnowledgeTableCorroborationTest {
             KnowledgeTableCorroboration.summarize(List(5){ref(it.toString(),emptyList())})
         }
     }
+    @Test fun complementarySupportRequiresDifferentBinariesAndNoCompetingLocation(){
+        val axes=base.copy(kind=KnowledgeTableIdentity.MatchKind.AXES)
+        val values=base.copy(kind=KnowledgeTableIdentity.MatchKind.VALUES)
+        val complement=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(axes)),ref("b",listOf(values)))).rows.single()
+        assertTrue(complement.complementaryPartial);assertFalse(complement.exactCorroborated)
+        assertEquals(KnowledgeTableCorroboration.SupportLevel.COMPLEMENTARY_PARTIAL,complement.supportLevel)
+        val isolated=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(axes,values)))).rows.single()
+        assertFalse(isolated.complementaryPartial)
+        assertEquals(KnowledgeTableCorroboration.SupportLevel.ISOLATED,isolated.supportLevel)
+        val full=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base)),ref("b",listOf(base)))).rows.single()
+        assertEquals(KnowledgeTableCorroboration.SupportLevel.REPEATED_FULL,full.supportLevel)
+        val shifted=base.copy(fields=fields.map{it.copy(offset=it.offset+120)})
+        val competing=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base)),ref("b",listOf(base)),ref("c",listOf(shifted)))).rows.single()
+        assertTrue(competing.exactCorroborated)
+        assertEquals(KnowledgeTableCorroboration.SupportLevel.COMPETING,competing.supportLevel)
+        val invalid=isolated.copy(complementaryPartial=true)
+        val report=KnowledgeTableCorroboration.Result(150,1,1,1,1,
+            KnowledgeTableCorroboration.Report(1,0,0,listOf(invalid)))
+        assertThrows(IllegalArgumentException::class.java){KnowledgeTableCorroboration.validate(report)}
+    }
     @Test fun detachedReportRejectsImpossibleCoverageAndSupport(){
         val summary=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base)),ref("b",listOf(base)),
             KnowledgeTableCorroboration.Reference("c",null)))
