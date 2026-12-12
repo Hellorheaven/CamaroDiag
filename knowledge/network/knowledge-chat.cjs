@@ -17,6 +17,7 @@ function parseQuestion(question){
  if(codes.length)return {intent:'diagnose',codes,symptoms:question.replace(codePattern,' ').trim()};
  if(/^(sources?|references?|quelles? sources?|what sources|show sources|d ou viennent ces informations)$/.test(q))return {intent:'sources',codes:[],symptoms:''};
  if(/^(quoi verifier|que verifier|quels controles|what should i check|what next|next steps|et ensuite|que faire ensuite)$/.test(q))return {intent:'checks',codes:[],symptoms:''};
+ if(/^(couverture|couverture documentaire|connaissances manquantes|quelles informations manquent|quelles references manquent|coverage|documentary coverage|missing knowledge|what information is missing|what references are missing)$/.test(q))return {intent:'coverage',codes:[],symptoms:''};
  if(/^(resume|resumer|fais un resume|resume du diagnostic|synthese|synthese du diagnostic|explique ces resultats|explique les resultats|quelles sont les causes possibles|causes possibles|summary|summarize|summarise|summarize diagnosis|diagnostic summary|explain these results|explain the results|possible causes|what are the possible causes)$/.test(q))return {intent:'summary',codes:[],symptoms:''};
  if(/\b(firmware|micrologiciel|osid|calid|cvn|identification ecu|ecu identity|identite ecu)\b/.test(q)&&/\b(identification|identite|identity|osid|calid|cvn|connu|known|reconnu)\b/.test(q))return {intent:'identity',codes:[],symptoms:''};
  if(/\b(cartographies?|calibrations?|maps?)\b/.test(q))return {intent:'assets',kind:'calibration',codes:[],symptoms:''};
@@ -50,6 +51,11 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
    let answer,next=last,nextRevision=revision;
    if(parsed.intent==='help'||parsed.intent==='execution_unavailable')answer=base(parsed.intent,l[parsed.intent]);
    else if(parsed.intent==='sources'||parsed.intent==='checks')answer=base(parsed.intent,last?l[parsed.intent]:l.no_context,last?{[parsed.intent]:last[parsed.intent]}:{});
+   else if(parsed.intent==='coverage'){
+    const coverage=last?.diagnosticSummary?.coverage;
+    const message=coverage?(language==='fr'?'Couverture documentaire de la recherche précédente, sans nouvelle lecture.':'Documentary coverage of the previous search, without a new vehicle reading.'):l.no_context;
+    answer=base('coverage',message,coverage?{coverage:structuredClone(coverage)}:{});
+   }
    else if(parsed.intent==='summary'){
     // Reuse only the immediately preceding documentary diagnosis. A follow-up
     // must not spend another model call or reinterpret a question as a scan.
@@ -87,9 +93,12 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
      const communityLeads=(evidence.data.communityLeads??[]).map(h=>({...h,queryCodes:h.matchedDtcs,matchedDtcs:[],
       status:'community_question_lead',observationConfirmed:false,conditionMet:false}));
      const checks=hits.length||!communityLeads.length?[...new Set([...advice.documentaryChecks,...advice.suggestedChecks])]:['verify_vehicle_scope','confirm_dtc_conditions','consult_documented_sources'];
+     // The query may match a documented scope without observing the code
+     // combination on the physical vehicle. Keep both concepts separate.
+     const coverage=evidence.data.coverage?{...structuredClone(evidence.data.coverage),questionOnly:true}:null;
      const modelSuggestedChecks=advice.mode==='model_assisted'?advice.suggestedChecks.slice():undefined;
      next={sources:sourceList([...hits,...communityLeads]),checks};
-     answer=base('diagnose',hits.length||communityLeads.length?l.diagnose+(parsed.codes.length?' '+l.mentioned:''):l.missing,{queryCodes:parsed.codes,evidence:hits,sources:next.sources,checks:next.checks,communityLeads,observationConfirmed:false,...(modelSuggestedChecks?{modelSuggestedChecks}:{}),...(advice.routing?{routing:advice.routing}:{}),...(rankAllowed&&advice.reason&&!advice.routing?{rankingFallback:true}:{})});
+     answer=base('diagnose',hits.length||communityLeads.length?l.diagnose+(parsed.codes.length?' '+l.mentioned:''):l.missing,{queryCodes:parsed.codes,evidence:hits,sources:next.sources,checks:next.checks,communityLeads,observationConfirmed:false,...(coverage?{coverage}:{}),...(modelSuggestedChecks?{modelSuggestedChecks}:{}),...(advice.routing?{routing:advice.routing}:{}),...(rankAllowed&&advice.reason&&!advice.routing?{rankingFallback:true}:{})});
      if(localModel&&hits.length){
       await current();
       try{const draft=await localModel.draft(structuredClone({...answer,communityLeads:[]}),language);if(draft)answer={...answer,modelDraft:draft};}
@@ -97,7 +106,7 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
      }
      // Keep a session-local snapshot for explicit follow-up explanations;
      // no question text or routing quota is replayed.
-     next.diagnosticSummary={queryCodes:answer.queryCodes,evidence:answer.evidence,sources:answer.sources,checks:answer.checks,communityLeads:answer.communityLeads,observationConfirmed:false,
+     next.diagnosticSummary={queryCodes:answer.queryCodes,evidence:answer.evidence,sources:answer.sources,checks:answer.checks,communityLeads:answer.communityLeads,observationConfirmed:false,...(coverage?{coverage}:{}),
       ...(answer.modelSuggestedChecks?{modelSuggestedChecks:answer.modelSuggestedChecks}:{}),...(answer.modelDraft?{modelDraft:answer.modelDraft}:{}),...(answer.modelFallback?{modelFallback:answer.modelFallback}:{})};
     }else if(tool==='identify_ecu'){
      const results=evidence.data.results;next={sources:sourceList(results.flatMap(r=>r.related)),checks:advice.suggestedChecks};
