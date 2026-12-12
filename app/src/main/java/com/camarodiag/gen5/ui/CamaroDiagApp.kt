@@ -1018,7 +1018,17 @@ fun CamaroDiagApp(
                     knowledgeAssistant = if (privateKnowledge?.corpus != null) {
                         { report -> com.camarodiag.gen5.knowledge.KnowledgeScanAssistant(privateKnowledge.corpus, report, vehicle, LocalConfiguration.current.locales[0].language == "fr", signed = privateKnowledge.remoteActive, accountUid = accountUid) }
                     } else null,
-                    knowledgeModelAllowed = privateKnowledge?.remoteActive == true
+                    knowledgeModelAllowed = privateKnowledge?.remoteActive == true,
+                    knowledgeContribution = if(privateKnowledge?.remoteActive==true&&privateKnowledge.corpus!=null&&
+                        accountUid!=null&&com.camarodiag.gen5.BuildConfig.COMMUNITY_ORIGIN.isNotBlank()){
+                        { codes,observation,close ->
+                            val client=androidx.compose.runtime.remember(accountUid){
+                                CommunityContributionClient(com.camarodiag.gen5.BuildConfig.COMMUNITY_ORIGIN,accountUid)
+                            }
+                            CommunityContributionPanel(client,privateKnowledge.corpus,knowledgeContext(vehicle),
+                                LocalConfiguration.current.locales[0].language=="fr",codes,observation,close)
+                        }
+                    }else null
                 )
                 DiagTab.FLEXFUEL -> key(accountUid, connectionGeneration, vehicle) {
                     val fuelBusy = diagnosticAdmissionBlocked || isBusy || isObdScanning || functionalTests.running || mileageAuditBusy ||
