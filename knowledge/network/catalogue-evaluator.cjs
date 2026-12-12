@@ -33,7 +33,7 @@ function createCatalogueEvaluator({catalog,rules,checkPublication,checkDuplicate
  return Object.freeze({async evaluate({payload,payloadDigest}){
   const p=validateProposal(payload);if(sha(p)!==payloadDigest)fail('payload_changed');
   const rule=byDigest.get(sha(technicalTemplate(p)));
-  if(!rule)return {payloadDigest,assessment:null};
+  if(!rule)return {payloadDigest,assessment:null,templateMatched:false};
   // Recheck the exact generalized candidate against current publication state,
   // including cross-release linkage and privacy of catalogue descriptions.
   // An unavailable reviewer or duplicate check is not positive evidence.
@@ -55,7 +55,7 @@ function createCatalogueEvaluator({catalog,rules,checkPublication,checkDuplicate
    const publicationAssessment={candidateDigest:rule.candidateDigest};for(const k of PUB)publicationAssessment[k]=true;
    return {payloadDigest,assessment:{...assessment,uncertain:false,...Object.fromEntries(CHECKS.map(k=>[k,true])),notDuplicateOrAbusive:true},
     mapping:structuredClone(rule.mapping),publicationAssessment};
-  }catch{return {payloadDigest,assessment:null};}
+  }catch{return {payloadDigest,assessment:null,templateMatched:true};}
  }});
 }
 module.exports={createCatalogueEvaluator,technicalTemplate};
