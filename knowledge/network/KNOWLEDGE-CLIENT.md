@@ -67,3 +67,18 @@ when present. Equal inventories are not evidence of positional CALID/CVN
 pairing, equal binaries, a fitted controller family, compatibility or
 active calibration. No file, hash, identity observation or dialogue is
 sent to Knowledge or to a model. No new Firebase service is involved.
+
+## Reviewed community descriptions
+
+When an authenticated signed corpus includes `community_definitions`,
+the client verifies the canonical definition IDs, strict bilingual
+description shape, matching full code combination, source IDs and
+standardized variant scope. Definitions must appear as a complete finding
+and resolution pair attached to a community record. Old opaque reference
+IDs stay unresolved. The diagnostic assistant and local chat present
+the generalized observation and reported outcome separately from
+documentary results, with sources and explicit limitations. The chat
+does not treat codes mentioned in a question as measured codes.
+No definition authorizes an ECU command or confirms a repair or
+compatibility on the current vehicle. No draft or model conversation
+is published by this reader.
