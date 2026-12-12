@@ -55,6 +55,10 @@ function renderAnswer(answer,language){
   no_sufficient_evidence:['Éléments insuffisants','Insufficient evidence']
  };
  for(const check of answer.checks??[])if(Object.hasOwn(labels,check))lines.push('  • '+labels[check][fr?0:1]);
+ if(answer.modelSuggestedChecks?.length){
+  lines.push(fr?'Contrôles suggérés par le modèle (à vérifier) :':'Model-suggested checks (verify independently):');
+  for(const check of answer.modelSuggestedChecks)if(Object.hasOwn(labels,check))lines.push('  • '+labels[check][fr?0:1]);
+ }
  return lines.join('\n');
 }
 async function runChatConsole({chat,language,input=process.stdin,output=process.stdout,diagnostics=process.stderr}){
