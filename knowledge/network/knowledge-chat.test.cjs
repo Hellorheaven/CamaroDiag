@@ -141,3 +141,33 @@ test('model recommendations augment rather than replace documentary checks',asyn
  assert.match(renderAnswer(summary,'fr'),/Contrôles suggérés par le modèle/);
  assert.match(renderAnswer(summary,'en'),/Model-suggested checks/);
 });
+
+test('per-code coverage is contextual, bilingual, isolated and consumes no extra model calls',async()=>{
+ let calls=0;
+ const provider=createRankingRouter({local:{name:'ollama',provider:{external:false,select:async packet=>{
+  calls++;assert.equal(Object.hasOwn(packet,'coverage'),false);
+  return {selected:packet.candidates.map(c=>c.token),checks:['consult_documented_sources']};
+ }}}});
+ const chat=createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider});
+ assert.equal((await chat.ask('Couverture documentaire')).coverage,undefined);
+ const original=await chat.ask('P0300 P0123');
+ assert.equal(original.coverage.questionOnly,true);assert.equal(original.coverage.vehicleVerified,false);
+ const rows=Object.fromEntries(original.coverage.codes.map(c=>[c.code,c]));
+ assert.equal(rows.P0300.status,'documented_scope');
+ assert.equal(rows.P0300.documentaryMatches,1);assert.equal(rows.P0300.metadataIncomplete,true);
+ assert.equal(rows.P0123.status,'no_matching_reference');assert.equal(rows.P0123.documentaryMatches,0);
+ assert.equal(original.evidence[0].conditionMet,false);
+ for(const question of ['Connaissances manquantes','What information is missing','Summary']){
+  const followup=await chat.ask(question);
+  assert.deepEqual(followup.coverage,original.coverage);
+  followup.coverage.codes.length=0;
+ }
+ assert.equal(calls,1);
+ const {renderAnswer}=require('./knowledge-chat-console.cjs');
+ assert.match(renderAnswer(await chat.ask('Coverage'),'en'),/P0123.*No matching reference/);
+ assert.match(renderAnswer(await chat.ask('Couverture'),'fr'),/P0123.*Aucune référence correspondante/);
+ await chat.ask('ECU identity');
+ assert.equal((await chat.ask('Coverage')).coverage,undefined);
+ chat.reset();assert.equal((await chat.ask('Coverage')).coverage,undefined);
+ assert.equal(parseQuestion('Couverture P0300').intent,'diagnose');
+});
