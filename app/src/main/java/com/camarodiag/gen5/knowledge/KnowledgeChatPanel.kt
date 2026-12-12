@@ -9,16 +9,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Separate free-text mode. Existing scan-derived dialogue remains available. */
 @Composable
-internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,close:()->Unit) {
+internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,signed:Boolean=false,accountUid:String?=null,close:()->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
-    data class Exchange(val question:String,val answer:KnowledgeChat.Result)
+    data class Exchange(val question:String,val answer:KnowledgeChat.Result,val model:AndroidKnowledgeModel.Result?=null)
     var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
     var lastEvidence by remember(corpus,context){mutableStateOf<KnowledgeChat.Result?>(null)}
     var question by remember(corpus,context,fileEvidence){mutableStateOf(if(fileEvidence!=null)tr("Expliquer l’analyse du fichier","Explain file analysis")else "")}
@@ -26,24 +28,57 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
     var failed by remember(corpus,context){mutableStateOf(false)}
     var attachedFile by remember(corpus,context,fileEvidence){mutableStateOf(fileEvidence)}
     val scope=rememberCoroutineScope()
+    var modelStatus by remember(signed,accountUid){mutableStateOf<AndroidKnowledgeModel.Availability?>(null)}
+    var modelEnabled by remember(signed,accountUid){mutableStateOf(false)}
+    var modelProgress by remember{mutableStateOf<Long?>(null)}
+    var checkingModel by remember{mutableStateOf(false)}
+    var activeJob by remember{mutableStateOf<Job?>(null)}
+    val modelAllowed=signed&&accountUid!=null
+    val locked=busy||checkingModel
+    fun assertCurrent(){if(modelAllowed&&FirebaseAuth.getInstance().currentUser?.uid!=accountUid)throw CancellationException("Knowledge account changed")}
+    fun checkModel(download:Boolean=false){
+        if(!modelAllowed||locked)return
+        checkingModel=true;modelProgress=null;modelEnabled=false
+        activeJob=scope.launch{
+            try{
+                assertCurrent()
+                modelStatus=if(download)AndroidKnowledgeModel.download(::assertCurrent){modelProgress=it}
+                    else AndroidKnowledgeModel.status(::assertCurrent)
+                assertCurrent()
+            }catch(e:CancellationException){throw e}
+            finally{checkingModel=false;modelProgress=null;activeJob=null}
+        }
+    }
     val scroll=rememberScrollState()
     val parsed=remember(question){runCatching{KnowledgeChat.parse(question)}.getOrNull()}
     fun send(){
         val query=parsed?:return
-        if(busy||exchanges.size>=KnowledgeDialogue.MAX_TURNS)return
+        if(locked||exchanges.size>=KnowledgeDialogue.MAX_TURNS)return
         val asked=question
         val previous=lastEvidence
+        val useModel=modelAllowed&&modelEnabled&&modelStatus==AndroidKnowledgeModel.Availability.AVAILABLE
+        val attachment=attachedFile
         busy=true;failed=false
-        scope.launch {
+        activeJob=scope.launch {
             try {
-                val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous,identity,attachedFile)}
+                assertCurrent()
+                val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous,identity,attachment)}
+                assertCurrent()
                 if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity)
                     lastEvidence=answer
                 exchanges=exchanges+Exchange(asked,answer)
                 question=""
+                // Documentary results are visible immediately and retained even
+                // if the optional model fails, times out or is cancelled.
+                if(useModel&&answer.intent==KnowledgeChat.Intent.DIAGNOSE){
+                    val draft=AndroidKnowledgeModel.draft(answer,french,::assertCurrent)
+                    assertCurrent()
+                    exchanges=exchanges.dropLast(1)+Exchange(asked,answer,draft)
+                    if(draft.outcome==AndroidKnowledgeModel.Outcome.UNAVAILABLE){modelEnabled=false;modelStatus=null}
+                }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){failed=true}
-            finally{busy=false}
+            finally{busy=false;activeJob=null}
         }
     }
     LaunchedEffect(exchanges.size){if(exchanges.isNotEmpty())scroll.animateScrollTo(scroll.maxValue)}
@@ -51,36 +86,62 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(listOf(context.make,context.model,context.year?.toString().orEmpty(),context.engine)
                 .filter{it.isNotBlank()}.joinToString(" · "),fontWeight=FontWeight.Bold)
-            Text(tr("Recherche conversationnelle locale, sans modèle génératif sur Android. Aucun envoi ni historique enregistré.",
-                "Local conversational search, without a generative model on Android. No upload or saved history."),fontSize=12.sp)
+            Text(tr("Recherche documentaire locale. Modèle génératif facultatif sur appareil compatible, sans recours au cloud. Aucun historique enregistré.",
+                "Local documentary search. Optional on-device model on compatible hardware, with no cloud fallback. No saved history."),fontSize=12.sp)
+            if(modelAllowed){
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    Switch(checked=modelEnabled,onCheckedChange={modelEnabled=it},enabled=!locked&&modelStatus==AndroidKnowledgeModel.Availability.AVAILABLE)
+                    Text(tr("Synthèse IA locale","Local AI synthesis"),fontSize=12.sp)
+                }
+                Text(when(modelStatus){
+                    AndroidKnowledgeModel.Availability.AVAILABLE->tr("Gemini Nano disponible sur cet appareil.","Gemini Nano available on this device.")
+                    AndroidKnowledgeModel.Availability.DOWNLOADABLE->tr("Modèle système à télécharger.","System model needs downloading.")
+                    AndroidKnowledgeModel.Availability.DOWNLOADING->tr("Téléchargement système en cours.","System download in progress.")
+                    AndroidKnowledgeModel.Availability.UNAVAILABLE->tr("Modèle non disponible sur cet appareil. Recherche documentaire maintenue.","Model unavailable on this device. Documentary search remains available.")
+                    AndroidKnowledgeModel.Availability.ERROR->tr("Modèle temporairement indisponible.","Model temporarily unavailable.")
+                    null->tr("Disponibilité du modèle non vérifiée.","Model availability not checked.")
+                },fontSize=11.sp)
+                TextButton(enabled=!locked,onClick={checkModel()}){Text(tr("Vérifier le modèle local","Check local model"))}
+                if(modelStatus==AndroidKnowledgeModel.Availability.DOWNLOADABLE){
+                    Text(tr("Le téléchargement du modèle système peut utiliser Internet et de l’espace disque. Aucune question n’est envoyée.","System model download may use Internet and storage. No question is sent."),fontSize=11.sp)
+                    OutlinedButton(enabled=!locked,onClick={checkModel(true)}){Text(tr("Télécharger le modèle système","Download system model"))}
+                }
+            }else Text(tr("Synthèse générative désactivée : corpus signé et session autorisée nécessaires.","Generative synthesis disabled: signed corpus and authorized session required."),fontSize=11.sp)
             Column(Modifier.weight(1f,fill=false).heightIn(max=360.dp).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 for((index,exchange) in exchanges.withIndex()){
                     HorizontalDivider()
                     Text(tr("Vous","You")+": "+exchange.question,fontWeight=FontWeight.SemiBold)
-                    if(index==exchanges.lastIndex) KnowledgeChatAnswer(exchange.answer,french)
+                    if(index==exchanges.lastIndex){
+                        KnowledgeChatAnswer(exchange.answer,french)
+                        exchange.model?.let{ModelDraftAnswer(it,exchange.answer,french)}
+                    }
                     else Text(tr("Réponse précédente — "+exchange.answer.intent.name,"Previous answer — "+exchange.answer.intent.name),fontSize=11.sp)
                 }
                 if(exchanges.isEmpty())Text(tr("Exemples : Que signifie P0300 ? Quels firmwares ? Quelles cartographies ? Sources.",
                     "Examples: What does P0300 mean? Which firmware files? Which calibrations? Sources."),fontSize=12.sp)
             }
             if(lastEvidence!=null&&exchanges.size<KnowledgeDialogue.MAX_TURNS)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                AssistChip(onClick={question=tr("Sources","Sources")},enabled=!busy,label={Text(tr("Sources","Sources"))})
-                AssistChip(onClick={question=tr("Que vérifier","What should I check")},enabled=!busy,label={Text(tr("Contrôles","Checks"))})
+                AssistChip(onClick={question=tr("Sources","Sources")},enabled=!locked,label={Text(tr("Sources","Sources"))})
+                AssistChip(onClick={question=tr("Que vérifier","What should I check")},enabled=!locked,label={Text(tr("Contrôles","Checks"))})
             }
             OutlinedTextField(question,{question=it.replace('\n',' ').replace('\r',' ').take(512);failed=false},
-                label={Text(tr("Question technique","Technical question"))},enabled=!busy,
+                label={Text(tr("Question technique","Technical question"))},enabled=!locked,
                 modifier=Modifier.fillMaxWidth(),maxLines=3,
                 isError=question.isNotBlank()&&parsed==null)
             if(question.isNotBlank()&&parsed==null)Text(tr("Question non admise : retirez les identifiants personnels et les liens.",
                 "Question not admitted: remove personal identifiers and links."),fontSize=11.sp,color=MaterialTheme.colorScheme.error)
             if(failed)Text(tr("Recherche indisponible.","Search unavailable."),color=MaterialTheme.colorScheme.error)
-            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-            Button(onClick=::send,enabled=!busy&&parsed!=null&&exchanges.size<KnowledgeDialogue.MAX_TURNS,
+            if(locked){
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                modelProgress?.let{Text(tr("Téléchargé : ","Downloaded: ")+(it/1048576)+" MiB",fontSize=11.sp)}
+                TextButton(onClick={activeJob?.cancel()}){Text(tr("Annuler","Cancel"))}
+            }
+            Button(onClick=::send,enabled=!locked&&parsed!=null&&exchanges.size<KnowledgeDialogue.MAX_TURNS,
                 modifier=Modifier.fillMaxWidth()){Text(tr("Envoyer","Send"))}
             if(exchanges.size==KnowledgeDialogue.MAX_TURNS)Text(tr("Limite atteinte : réinitialisez la session.","Limit reached: reset the session."),fontSize=12.sp)
         }
     },confirmButton={TextButton(onClick=close){Text(tr("Fermer","Close"))}},
-    dismissButton={TextButton(enabled=!busy,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
+    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
 }
 
 @Composable
@@ -181,4 +242,28 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
         }
     }
     Text(tr("Ce rapport ne prouve ni l’origine physique, ni une activation E85, ni la compatibilité ou la sûreté d’une programmation.","This report does not establish physical origin, E85 activation, compatibility or programming safety."),fontSize=12.sp)
+}
+
+
+@Composable
+private fun ModelDraftAnswer(result:AndroidKnowledgeModel.Result,evidence:KnowledgeChat.Result,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    when(result.outcome){
+        AndroidKnowledgeModel.Outcome.NO_EVIDENCE->Text(tr("Aucune source admissible pour une synthèse générative.","No admissible source for generative synthesis."),fontSize=11.sp)
+        AndroidKnowledgeModel.Outcome.UNAVAILABLE,AndroidKnowledgeModel.Outcome.FAILED->Text(tr("Synthèse locale indisponible ; résultat documentaire conservé.","Local synthesis unavailable; documentary result retained."),fontSize=11.sp)
+        AndroidKnowledgeModel.Outcome.GENERATED->{
+            val draft=result.draft?:return
+            HorizontalDivider()
+            Text(tr("Brouillon IA non vérifié","Unverified AI draft"),fontWeight=FontWeight.Bold)
+            Text(tr("Hypothèses reformulées à partir des sources, à vérifier indépendamment. Les références ne garantissent pas la justesse de la reformulation.",
+                "Hypotheses reformulated from sources, requiring independent verification. References do not guarantee the accuracy of the reformulation."),fontSize=11.sp)
+            for(claim in draft.claims){
+                Text(claim.text,fontSize=12.sp)
+                val refs=evidence.hits.filter{it.entry.id in claim.recordIds}.flatMap{it.entry.references}.distinct()
+                for(ref in refs.take(8)){
+                    Text(ref.source.title+" — "+ref.locator,fontSize=11.sp)
+                }
+            }
+        }
+    }
 }
