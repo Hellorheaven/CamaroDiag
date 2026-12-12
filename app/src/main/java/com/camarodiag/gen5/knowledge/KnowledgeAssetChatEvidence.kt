@@ -18,6 +18,9 @@ internal sealed interface KnowledgeAssetChatEvidence {
         val differentSizeCount:Int,val unavailableCount:Int)
     data class Candidates(val localSize:Int,val candidateCount:Int,val attemptedCount:Int,val comparedCount:Int,
         val groups:List<CandidateGroup>,override val sourceIds:List<String>):KnowledgeAssetChatEvidence
+    data class Corroboration(val report:KnowledgeTableCorroboration.Result):KnowledgeAssetChatEvidence {
+        override val sourceIds:List<String> get()=emptyList()
+    }
     data class Structure(val report:KnowledgeBinaryStructure.Report):KnowledgeAssetChatEvidence {
         override val sourceIds:List<String> get()=emptyList()
     }
