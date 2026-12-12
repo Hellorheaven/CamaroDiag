@@ -130,3 +130,40 @@ test('optional draft delivery never substitutes for independent signed review',a
  assert.equal(result.queued,1);assert.equal(result.dossiersPrepared,0);
  assert.equal(delivered.length,1);assert.equal(h.calls.queue.length,1);
 });
+
+test('delivered dossier cache is bounded by the exact catalogue and successful delivery',async()=>{
+ const f=fixture(),delivered=[],h=harness(f,{deliverDossier:async d=>delivered.push(d)});
+ h.setAnswer(null);
+ assert.equal((await h.worker.run([request])).dossiersPrepared,1);
+ const reused=await h.worker.run([{referenceBindingId:b,candidateBindingId:a}]);
+ assert.equal(reused.dossiersPrepared,0);assert.equal(reused.dossiersReused,1);
+ assert.equal(h.calls.reader,1);assert.equal(delivered.length,1);
+ h.setSnapshot({corpus:f.corpus,sequence:11});
+ assert.equal((await h.worker.run([request])).dossiersPrepared,1);
+ const changed=structuredClone(f.corpus);changed.sources[0].title='Revised source';
+ h.setSnapshot({corpus:changed,sequence:11});
+ assert.equal((await h.worker.run([request])).dossiersPrepared,1);
+ assert.equal(delivered.length,3);
+ const disabled=harness(f,{dossierCacheLimit:0,deliverDossier:async()=>{}});
+ disabled.setAnswer(null);
+ await disabled.worker.run([request]);
+ assert.equal((await disabled.worker.run([request])).dossiersPrepared,1);
+ let failures=0;
+ const flaky=harness(f,{deliverDossier:async()=>{if(failures++===0)throw Error('delivery failed');}});
+ flaky.setAnswer(null);
+ assert.equal((await flaky.worker.run([request])).failed,1);
+ assert.equal((await flaky.worker.run([request])).dossiersPrepared,1);
+ assert.equal((await flaky.worker.run([request])).dossiersReused,1);
+});
+test('optional source evidence gate checks signed evidence before binary preflight',async()=>{
+ const f=fixture(),seen=[];let allMatched=false;
+ const h=harness(f,{verifyDocuments:async evidence=>{seen.push(evidence);return {allMatched};}});
+ const held=await h.worker.run([request]);
+ assert.equal(held.held,1);assert.equal(held.documentaryFilesHeld,1);
+ assert.equal(h.calls.reader,0);assert.equal(h.calls.queue.length,0);
+ assert.deepEqual(seen[0],f.bundle().statement.evidence);
+ allMatched=true;
+ const passed=await h.worker.run([request]);
+ assert.equal(passed.queued,1);assert.equal(passed.documentaryFilesHeld,0);
+ assert.equal(h.calls.reader,1);assert.equal(h.calls.queue.length,1);
+});
