@@ -4,7 +4,7 @@
 const {createInterface}=require('node:readline');
 const clean=x=>String(x??'').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,' ').slice(0,2500);
 function renderAnswer(answer,language){
- const fr=language==='fr',lines=[clean(answer.message)];
+ const fr=language==='fr',lines=String(answer.message??'').split('\n').slice(0,20).map(clean);
  if(answer.queryCodes?.length)lines.push((fr?'Codes cités : ':'Question codes: ')+answer.queryCodes.map(clean).join(', '));
  for(const hit of answer.evidence??[]){
   lines.push('['+clean(hit.status)+'] '+clean(hit.recordId)+' — '+clean(hit.originalText));
