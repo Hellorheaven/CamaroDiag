@@ -158,7 +158,7 @@ function compareTablePairs(corpus,pairs,bindingId,reference,local){
 }
 // The signed reference is the only source of field layout. An unknown
 // image contributes only exact byte matches, never engineering definitions.
-function findTableIdentityHints(corpus,pairs,bindingId,reference,local,guard=()=>{}){
+function findTableIdentityHints(corpus,pairs,bindingId,reference,local,guard=()=>{},observe=()=>{}){
  const {inspectTableIdentity}=require('./binary-table-identity.cjs');
  const applicable=[...pairs.values()].filter(p=>p.referenceBindingId===bindingId||p.candidateBindingId===bindingId).sort((a,b)=>a.id.localeCompare(b.id));
  const definitions=new Map();
@@ -168,16 +168,16 @@ function findTableIdentityHints(corpus,pairs,bindingId,reference,local,guard=()=
   for(const p of applicable){
    guard();
    const reverse=p.candidateBindingId===bindingId;
-   const field=(f,n)=>{const e=reverse?f.candidate:f.reference;return {offset:e.offset,length:n*widths[e.type]};};
+   const field=(f,n,role)=>{const e=reverse?f.candidate:f.reference;return {role,offset:e.offset,length:n*widths[e.type]};};
    for(const t of p.tables){
-    const fields=[field(t.values,t.rows*t.columns)];
-    if(t.xAxis)fields.push(field(t.xAxis,t.columns));
-    if(t.yAxis)fields.push(field(t.yAxis,t.rows));
-    const d={name:{...t.name},rows:t.rows,columns:t.columns,fields,complete:(t.columns===1||!!t.xAxis)&&(t.rows===1||!!t.yAxis)};
+    const fields=[field(t.values,t.rows*t.columns,'values')];
+    if(t.xAxis)fields.push(field(t.xAxis,t.columns,'x'));
+    if(t.yAxis)fields.push(field(t.yAxis,t.rows,'y'));
+    const d={tableId:t.id,name:{...t.name},rows:t.rows,columns:t.columns,fields,complete:(t.columns===1||!!t.xAxis)&&(t.rows===1||!!t.yAxis)};
     definitions.set(JSON.stringify(d),d);
    }
   }
  }
- return inspectTableIdentity(reference,local,[...definitions.values()],guard);
+ return inspectTableIdentity(reference,local,[...definitions.values()],guard,observe);
 }
 module.exports={makePair,verifyTablePairChange,validateTablePairs,mergeTablePair,compareTablePairs,findTableIdentityHints};
