@@ -46,13 +46,23 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
         lifecycle.addObserver(observer)
         onDispose{lifecycle.removeObserver(observer);activeJob?.cancel()}
     }
+    DisposableEffect(accountUid){
+        val auth=FirebaseAuth.getInstance()
+        val listener=FirebaseAuth.AuthStateListener{current->
+            if(accountUid!=null&&current.currentUser?.uid!=accountUid){
+                activeJob?.cancel();exchanges=emptyList();lastEvidence=null;attachedFile=null;question="";modelEnabled=false;modelStatus=null;close()
+            }
+        }
+        auth.addAuthStateListener(listener)
+        onDispose{auth.removeAuthStateListener(listener)}
+    }
     fun assertCurrent(){
         if(!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)||modelAllowed&&FirebaseAuth.getInstance().currentUser?.uid!=accountUid)
             throw CancellationException("Knowledge context changed")
     }
     fun checkModel(download:Boolean=false){
-        if(!modelAllowed||locked)return
-        checkingModel=true;modelProgress=null;modelEnabled=false
+        if(!modelAllowed||busy||checkingModel)return
+        checkingModel=true;modelProgress=null;modelEnabled=false;modelStatus=null
         activeJob=scope.launch{
             try{
                 assertCurrent()
@@ -67,7 +77,7 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
     val parsed=remember(question){runCatching{KnowledgeChat.parse(question)}.getOrNull()}
     fun send(){
         val query=parsed?:return
-        if(locked||exchanges.size>=KnowledgeDialogue.MAX_TURNS)return
+        if(busy||checkingModel||exchanges.size>=KnowledgeDialogue.MAX_TURNS)return
         val asked=question
         val previous=lastEvidence
         val useModel=modelAllowed&&modelEnabled&&modelStatus==AndroidKnowledgeModel.Availability.AVAILABLE
