@@ -1,54 +1,75 @@
 "use strict";
-// Exact raw-byte correspondence only. No offsets, bytes, decoded values,
-// scaling or candidate table definitions leave this local matcher.
+// Raw correspondence only. No positions, decoded values or local definitions
+// leave this matcher. The first field is the reviewed values field.
 const MAX=64*1024*1024,MAX_SCAN=256*1024*1024,MAX_DEFINITIONS=64,MAX_HITS=256;
+function search(reference,local,anchor,required,extent,guard){
+ const pattern=reference.subarray(anchor.offset,anchor.offset+anchor.length),prefix=new Int32Array(pattern.length);
+ try{
+  for(let i=1,j=0;i<pattern.length;i++){
+   while(j&&pattern[i]!==pattern[j])j=prefix[j-1];
+   if(pattern[i]===pattern[j])j++;
+   prefix[i]=j;
+  }
+  let hits=0,matches=0,displacement=0;
+  for(let i=0,j=0;i<local.length;i++){
+   if(i%8192===0)guard();
+   while(j&&local[i]!==pattern[j])j=prefix[j-1];
+   if(local[i]===pattern[j])j++;
+   if(j!==pattern.length)continue;
+   const delta=i-pattern.length+1-anchor.offset;
+   j=prefix[j-1];
+   if(++hits>MAX_HITS)return {status:'search_incomplete'};
+   if(extent.some(f=>f.offset+delta<0||f.offset+delta+f.length>local.length))continue;
+   if(required.every(f=>reference.subarray(f.offset,f.offset+f.length).equals(local.subarray(f.offset+delta,f.offset+delta+f.length)))){
+    displacement=delta;if(++matches===2)return {status:'ambiguous'};
+   }
+  }
+  return matches===0?{status:'not_found'}:{status:displacement===0?'same_position_unique':'relocated_unique',displacement};
+ }finally{prefix.fill(0);}
+}
 function inspectTableIdentity(reference,local,definitions,guard=()=>{}){
  if(!Buffer.isBuffer(reference)||!Buffer.isBuffer(local)||!reference.length||!local.length||
     reference.length>MAX||local.length>MAX||!Array.isArray(definitions)||typeof guard!=='function')throw Error('invalid_local_buffers');
  let scanned=0;const rows=[];
+ const distinct=f=>new Set(reference.subarray(f.offset,f.offset+f.length)).size;
+ function run(anchor,required,extent){
+  if(scanned+local.length>MAX_SCAN)return {status:'scan_budget'};
+  scanned+=local.length;
+  return search(reference,local,anchor,required,extent,guard);
+ }
  for(const d of definitions.slice(0,MAX_DEFINITIONS)){
   guard();
   const result=status=>({name:{fr:d.name.fr,en:d.name.en},rows:d.rows,columns:d.columns,status});
   const fields=d.fields;
   if(!Array.isArray(fields)||!fields.length||fields.some(f=>!Number.isInteger(f.offset)||!Number.isInteger(f.length)||
       f.offset<0||f.length<1||f.offset+f.length>reference.length))throw Error('invalid_reference_fields');
-  const sorted=fields.slice().sort((a,b)=>a.offset-b.offset);
-  const anchor=fields[0];
-  const distinct=new Set(reference.subarray(anchor.offset,anchor.offset+anchor.length));
-  if(!d.complete||anchor.length<16||distinct.size<4||
-     sorted.some((f,i)=>i>0&&sorted[i-1].offset+sorted[i-1].length>f.offset)){
+  const sorted=fields.slice().sort((a,b)=>a.offset-b.offset),anchor=fields[0];
+  if(!d.complete||sorted.some((f,i)=>i>0&&sorted[i-1].offset+sorted[i-1].length>f.offset)){
    rows.push(result('insufficient_pattern'));continue;
   }
-  if(scanned+local.length>MAX_SCAN){rows.push(result('scan_budget'));continue;}
-  scanned+=local.length;
-  const pattern=reference.subarray(anchor.offset,anchor.offset+anchor.length),prefix=new Int32Array(pattern.length);
-  try{
-   for(let i=1,j=0;i<pattern.length;i++){
-    while(j&&pattern[i]!==pattern[j])j=prefix[j-1];
-    if(pattern[i]===pattern[j])j++;
-    prefix[i]=j;
+  const exact=anchor.length>=16&&distinct(anchor)>=4?run(anchor,fields,fields):{status:'insufficient_pattern'};
+  const row=result(exact.status);
+  // Only investigate unchanged axes after no exact match or weak values anchor.
+  // Never infer that the surrounding bytes are an active calibration.
+  if(['not_found','insufficient_pattern'].includes(exact.status)){
+   const axes=fields.slice(1);
+   const axis=axes.slice().sort((a,b)=>b.length-a.length||a.offset-b.offset)[0];
+   const minimumAxes=(d.columns>1?1:0)+(d.rows>1?1:0);
+   if(minimumAxes>0&&axes.length>=minimumAxes&&axis&&axis.length>=8&&distinct(axis)>=4&&axes.reduce((n,f)=>n+f.length,0)>=16){
+    const found=run(axis,axes,fields);
+    row.axisHint={status:found.status};
+    if(found.displacement!==undefined){
+     let changedBytes=0;
+     for(let i=0;i<anchor.length;i++)if(reference[anchor.offset+i]!==local[anchor.offset+found.displacement+i])changedBytes++;
+     row.axisHint={status:found.status,comparedBytes:anchor.length,changedBytes};
+    }
    }
-   let hits=0,matches=0,samePosition=false,incomplete=false;
-   for(let i=0,j=0;i<local.length;i++){
-    if(i%8192===0)guard();
-    while(j&&local[i]!==pattern[j])j=prefix[j-1];
-    if(local[i]===pattern[j])j++;
-    if(j!==pattern.length)continue;
-    const delta=i-pattern.length+1-anchor.offset;
-    j=prefix[j-1];
-    if(++hits>MAX_HITS){incomplete=true;break;}
-    const aligned=fields.every(f=>{
-     const start=f.offset+delta;
-     return start>=0&&start+f.length<=local.length&&reference.subarray(f.offset,f.offset+f.length).equals(local.subarray(start,start+f.length));
-    });
-    if(aligned){matches++;samePosition=delta===0;if(matches===2)break;}
-   }
-   rows.push(result(matches>=2?'ambiguous':incomplete?'search_incomplete':matches===0?'not_found':samePosition?'same_position_unique':'relocated_unique'));
-  }finally{prefix.fill(0);}
+  }
+  rows.push(row);
  }
  guard();
  return {schema:'camarodiag-local-table-identity-v1',definitionCount:definitions.length,reportedCount:rows.length,
-  truncated:definitions.length>rows.length||rows.some(r=>['scan_budget','search_incomplete'].includes(r.status)),
+  truncated:definitions.length>rows.length||rows.some(r=>['scan_budget','search_incomplete'].includes(r.status)||['scan_budget','search_incomplete'].includes(r.axisHint?.status)),
   rows,tableDefinitionsVerified:false,compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
 }
 module.exports={inspectTableIdentity,MAX_DEFINITIONS};
