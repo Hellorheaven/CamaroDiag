@@ -44,7 +44,20 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
    // These methods belong exclusively to the private trusted host. No HTTP
    // route accepts review digests, reviewer decisions or requeue requests.
    independentReviews:limit=>{if(closed)throw Error('runtime_closed');return store.independentReviews(limit);},
-   tableReviewTargets:limit=>{if(closed)throw Error('runtime_closed');return store.tableReviewTargets(limit);},
+   async tableReviewTargets(limit){
+    if(closed)throw Error('runtime_closed');
+    const targets=await store.tableReviewTargets(limit);
+    if(!targets.length)return [];
+    const {corpus}=await actualCodec.open((await repo.readHead()).files);
+    if(closed)throw Error('runtime_closed');
+    return targets.map(target=>{
+     try{return inspectReviewTarget(corpus,target);}
+     catch(e){
+      if(e.code!=='missing_table_reference')throw e;
+      return {...target,status:'catalogue_target_unavailable',independentReviewRequired:true,publicationAuthorized:false};
+     }
+    });
+   },
    requeueIndependent:record=>{if(closed)throw Error('runtime_closed');return store.requeueIndependent(record);},
    runOnce:options=>{
    if(closed)throw Error('runtime_closed');return worker.runOnce(options);
