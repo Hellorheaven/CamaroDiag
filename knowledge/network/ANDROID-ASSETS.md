@@ -115,3 +115,26 @@ identify a physical ECU axis, imply a tune, or authorize publication.
 
 The existing Android inspection UI and both local desktop chat modes
 display the detached counts. No generative model receives the binary.
+
+### Extended numeric sequence scan
+
+The original aligned 16-word window report remains available. A separate
+`numericRuns` section now describes maximal strictly monotone sequences
+with at least 16 values, under U8, S8, U16LE, U16BE, S16LE, S16BE,
+U32LE, U32BE, S32LE and S32BE interpretations.
+
+Every byte alignment is examined for each word width (one, two or four
+alignments). A repeated value ends a run, and a change of direction shares
+the turning value between adjacent runs. A constant step is evaluated
+across the entire run. The report retains counts and longest qualifying
+length per encoding, never the positions, values or file digests.
+Signed and unsigned 32-bit values and their differences are represented
+without 32-bit arithmetic overflow.
+
+The scan is linear in file length for each fixed encoding/width, with
+constant-size aggregate state. Android preserves its 16 MiB limit and
+desktop its 64 MiB limit; cancellation is checked during scanning.
+Counts across alignments or interpretations must not be added as
+independent evidence. This does not discover verified axes, physical
+units, table dimensions or calibration semantics. Older reports without
+the additional numericRuns section remain readable by the desktop chat.
