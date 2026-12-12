@@ -59,4 +59,21 @@ class KnowledgeChatTest {
         assertEquals(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.parse("Résumé P0301").intent)
     }
 
+    @Test fun coverageFollowupIsScopedToPreviousDiagnosticQuestion(){
+        val first=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("P0300 P0123"),null)
+        val report=requireNotNull(first.coverage)
+        assertTrue(report.questionOnly)
+        assertFalse(report.vehicleVerified)
+        assertEquals(KnowledgeCoverage.Status.NO_MATCHING_REFERENCE,report.codes.single{it.code=="P0123"}.status)
+        assertEquals(KnowledgeCoverage.Status.DOCUMENTED_SCOPE,report.codes.single{it.code=="P0300"}.status)
+        for(question in listOf("Couverture documentaire","Connaissances manquantes","What information is missing")){
+            val query=KnowledgeChat.parse(question)
+            assertEquals(KnowledgeChat.Intent.COVERAGE,query.intent)
+            assertEquals(report,KnowledgeChat.answer(corpus,context,query,first).coverage)
+            assertTrue(KnowledgeChat.answer(corpus,context,query,null).noPriorContext)
+            val catalogue=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Quels firmwares ?"),first)
+            assertNull(KnowledgeChat.answer(corpus,context,query,catalogue).coverage)
+        }
+    }
+
 }
