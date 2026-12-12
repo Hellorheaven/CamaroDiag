@@ -286,6 +286,8 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
             Text(tr("Références : ","References: ")+report.matchedCount+" · "+tr("affichées : ","shown: ")+report.shownCount)
             Text(tr("Périmètre exact / incomplet / autre : ","Exact / incomplete / other scope: ")+
                 report.matchingScope+" / "+report.incompleteScope+" / "+report.otherScope)
+            if(report.comparisonCandidateCount>0)Text(tr("Références binaires à comparer, sans mesure de similitude : ","Binary references to compare, without similarity measurement: ")+
+                report.displayedComparisonCandidates+" / "+report.comparisonCandidateCount+" · "+tr("même taille : ","same size: ")+report.sameSizeComparisonCandidates,fontSize=12.sp)
             Text(tr("Le nombre de fichiers de même taille n’est pas une mesure de similarité.","The number of same-size files is not a similarity measure."),fontSize=12.sp)
         }
         is KnowledgeAssetChatEvidence.Comparison->{
