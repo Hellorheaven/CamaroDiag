@@ -11,6 +11,7 @@ const routes=Object.freeze({
  '/v1/community/participation/change':{method:'changeParticipation'},
  '/v1/community/submit':{method:'submit'},
  '/v1/community/reviews':{method:'reviewPage'},
+ '/v1/community/review/detail':{method:'reviewDetail'},
  '/v1/community/confirm':{method:'confirm'},
  '/v1/community/withdraw':{method:'withdraw'}
 });
