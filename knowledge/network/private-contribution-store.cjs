@@ -5,6 +5,7 @@
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {validateProposal}=require('./contribution-flow.cjs');
 const {SCHEMA:TABLE_SCHEMA,tableReviewTarget}=require('./table-review-request.cjs');
+const {validateBaseline}=require('./table-review-coverage.cjs');
 const {NOTICE_VERSION,PURPOSE,participationAllowed}=require('./participation-policy.cjs');
 const {buildSharedKnowledge}=require('./publication-privacy.cjs');
 const {validateDefinitionPatch}=require('./community-definitions.cjs');
@@ -117,7 +118,7 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
  function markWithdrawn(s,r){
   const t=s.outbox.find(t=>t.proposalId===r.id);
   if(t&&!['published','cancelled'].includes(t.status)){t.status='cancel_required';r.status='withdrawal_pending';}
-  else if(r.status!=='published'){r.status='withdrawn';r.payload=null;}
+  else if(!['published','documentary_resolved'].includes(r.status)){r.status='withdrawn';r.payload=null;delete r.tableBaseline;}
   updateRevision(r);
  }
  async function cancelTicket(id,fn){
@@ -150,7 +151,7 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
    if(old)next.participation[next.participation.indexOf(old)]=p;else{if(next.participation.length>=MAX_ROWS)fail('private_store_full');next.participation.push(p);}
    // Any new revision invalidates all older pending work. Persist revocation
    // before network cancellation; a lost acknowledgement is retried by UUID.
-   for(const r of next.proposals.filter(r=>r.subject===input.subject&&!['published','withdrawn','rejected','withdrawal_pending'].includes(r.status)))markWithdrawn(next,r);
+   for(const r of next.proposals.filter(r=>r.subject===input.subject&&!['published','documentary_resolved','withdrawn','rejected','withdrawal_pending'].includes(r.status)))markWithdrawn(next,r);
    await persist(next);
    const cancelled=await flushCancellations(input.subject);
    return {...p,cancellation:cancelled};
@@ -166,6 +167,7 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
    if(state.proposals.length>=MAX_ROWS)fail('private_store_full');
    const next=clone(state),r={id:crypto.randomUUID(),subject:input.subject,requestId:input.requestId,digest:input.digest,payload,
      createdAt:input.createdAt,participationRevision:p.revision,revision:1,status:'pending_validation',decision:null,confirmations:0};
+   if(payload.schema===TABLE_SCHEMA&&input.tableBaseline!=null)r.tableBaseline=validateBaseline(input.tableBaseline,tableReviewTarget(payload));
    next.proposals.push(r);await persist(next);return statusOf(r);
   });},
   readReview(subject,id){return serial(()=>{const r=proposal(state,id);return r?.subject===subject&&r.payload?clone(r):null;});},
@@ -192,6 +194,31 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
     if(targets.size>=limit)break;
    }
    return [...targets.values()];
+  });},
+  hasTableReviewBaselines(){return serial(()=>state.proposals.some(r=>r.status==='approval_required'&&r.payload?.schema===TABLE_SCHEMA&&r.tableBaseline&&allowed(state,r)));},
+  // Trusted worker only. No queue admission or publication is performed.
+  // The resolver reads a verified catalogue snapshot, not remote services.
+  reconcileTableReviews(resolve,limit=20){return serial(async()=>{
+   if(typeof resolve!=='function'||!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_limit');
+   const next=clone(state),entitlements=new Map();let resolved=0;
+   for(const r of next.proposals){
+    if(resolved>=limit)break;
+    if(r.status!=='approval_required'||r.payload?.schema!==TABLE_SCHEMA||!r.tableBaseline||
+       r.decision?.reviewRoute!=='documentary_table_review'||!allowed(next,r))continue;
+    const target=tableReviewTarget(r.payload);
+    const baseline=validateBaseline(r.tableBaseline,target),result=resolve(baseline,target);
+    if(result==null)continue;
+    if(!Number.isSafeInteger(result.sequence)||result.sequence<=baseline.sequence||
+       !Number.isInteger(result.addedTableCount)||result.addedTableCount<1||result.addedTableCount>128-baseline.tableIds.length)fail('invalid_coverage_receipt');
+    if(!entitlements.has(r.subject))entitlements.set(r.subject,await entitlement(r.subject));
+    if(!entitlements.get(r.subject))continue;
+    r.status='documentary_resolved';r.payload=null;delete r.tableBaseline;
+    r.decision={decision:'documentary_resolved',reason:'documentary_coverage_updated',reviewRoute:null,userApprovalCanResolve:false,
+      evidenceStatus:'documentary_coverage',executionAuthorized:false,sequence:result.sequence,addedTableCount:result.addedTableCount};
+    updateRevision(r);resolved++;
+   }
+   if(resolved)await persist(next);
+   return {resolved};
   });},
   requeueIndependent({id,revision,digest:hash}){return serial(async()=>{
    const next=clone(state),r=cas(next,id,revision,hash,'approval_required');
@@ -255,7 +282,7 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
   withdraw(subject,id,revision){return serial(async()=>{
    const next=clone(state),r=proposal(next,id);
    if(!r||r.subject!==subject)fail('stale_private_record');
-   if(['published','withdrawn'].includes(r.status))return statusOf(r);
+   if(['published','documentary_resolved','withdrawn'].includes(r.status))return statusOf(r);
    if(r.revision!==revision&&r.status!=='withdrawal_pending')fail('stale_private_record');
    if(!['withdrawn','withdrawal_pending'].includes(r.status)){markWithdrawn(next,r);await persist(next);}
    await flushCancellations(subject);return statusOf(proposal(state,id));
