@@ -6,6 +6,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('n
 const {validateProposal}=require('./contribution-flow.cjs');
 const {NOTICE_VERSION,PURPOSE,participationAllowed}=require('./participation-policy.cjs');
 const {buildSharedKnowledge}=require('./publication-privacy.cjs');
+const {validateDefinitionPatch}=require('./community-definitions.cjs');
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const MAX=16*1024*1024,DAY=86400000,MAX_ROWS=10000;
 const AAD=Buffer.from('camarodiag-private-contribution-store-v1');
@@ -40,7 +41,7 @@ async function readBounded(file){
  }finally{await h.close();}
 }
 function validateChange(change){
- if(change?.kind!=='community'||Object.keys(change).sort().join(',')!=='assessment,catalog,input,kind')fail('invalid_publication_mapping');
+ if(change?.kind!=='community'||!['assessment,catalog,input,kind','assessment,catalog,definitionAssessment,definitions,input,kind'].includes(Object.keys(change).sort().join(',')))fail('invalid_publication_mapping');
  const keys=['variantIds','findingIds','resolutionIds','referenceIds'];
  if(Object.keys(change.catalog??{}).sort().join(',')!==keys.slice().sort().join(',')||keys.some(k=>!Array.isArray(change.catalog[k])||change.catalog[k].length>8))fail('invalid_publication_mapping');
  const {input,assessment,catalog}=change;
@@ -51,7 +52,13 @@ function validateChange(change){
  const flags=['trustedEvaluator','noPersonalData','reidentificationRiskCleared','catalogueDescriptionsCleared','technicalScopeCleared','rightsCleared','noExecutableInstructions'];
  if(Object.keys(assessment).sort().join(',')!==['candidateDigest',...flags].sort().join(','))fail('invalid_publication_mapping');
  const mapped={kind:row.kind,variantId:row.variantId,dtcs:row.dtcs,findingId:row.findingId,resolutionId:row.resolutionId,referenceIds:row.referenceIds};
- return {kind:'community',input:mapped,catalog:expected,assessment:clone(assessment)};
+ const result={kind:'community',input:mapped,catalog:expected,assessment:clone(assessment)};
+ if(Object.hasOwn(change,'definitions')){
+  const {id,...candidate}=row;
+  result.definitions=validateDefinitionPatch(candidate,change.definitions,change.definitionAssessment);
+  result.definitionAssessment=clone(change.definitionAssessment);
+ }
+ return result;
 }
 /** The host MUST supply a private absolute directory, distinct 32-byte key,
  * current entitlement verifier and real Git CAS cancellation callback.
