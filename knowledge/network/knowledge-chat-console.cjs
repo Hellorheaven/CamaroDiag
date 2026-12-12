@@ -21,6 +21,24 @@ function renderAnswer(answer,language){
   if(!lines.some(l=>l===(fr?'Brouillon IA non vérifié :':'Unverified model draft:')))lines.push(fr?'Brouillon IA non vérifié :':'Unverified model draft:');
   lines.push('  '+clean(claim.text)+' ['+claim.recordIds.map(clean).join(', ')+']');
  }
+ const routing=answer.routing;
+ if(routing){
+  const statuses={
+   local_model:['Classement IA local','Local AI ranking'],
+   cloud_model:['Classement IA cloud','Cloud AI ranking'],
+   crosscheck_agreement:['Accord des classements IA (non probant)','AI ranking agreement (not proof)'],
+   crosscheck_disagreement:['Désaccord IA : résultat documentaire conservé','AI disagreement: documentary result retained'],
+   crosscheck_incomplete:['Recoupement incomplet : résultat documentaire conservé','Incomplete crosscheck: documentary result retained'],
+   documentary_fallback:['Repli documentaire','Documentary fallback'],
+   no_eligible_evidence:['Aucune piste admissible','No eligible lead']
+  };
+  const names={ollama:'Ollama',gemini:'Gemini Cloud',openai:'OpenAI'};
+  const outcomes={accepted:['retenu pour classement','accepted for ranking'],not_enabled:['non autorisé','not enabled'],budget_exhausted:['plafond atteint','limit reached'],unavailable_or_invalid:['indisponible ou invalide','unavailable or invalid']};
+  if(Object.hasOwn(statuses,routing.status))lines.push(statuses[routing.status][fr?0:1]);
+  for(const a of routing.attempts??[])if(Object.hasOwn(names,a.provider)&&Object.hasOwn(outcomes,a.outcome))lines.push('  '+names[a.provider]+' — '+outcomes[a.outcome][fr?0:1]);
+  if(Number.isInteger(routing.cloudCallsUsed)&&Number.isInteger(routing.cloudCallLimit))lines.push((fr?'Appels cloud : ':'Cloud calls: ')+routing.cloudCallsUsed+' / '+routing.cloudCallLimit);
+ }
+ if(answer.rankingFallback)lines.push(fr?'Classement IA indisponible ; résultat documentaire conservé.':'AI ranking unavailable; documentary result retained.');
  if(answer.modelFallback)lines.push(fr?'Modèle local indisponible ; résultat documentaire conservé.':'Local model unavailable; documentary result retained.');
  for(const item of answer.assets??[])lines.push(clean(item.path)+' — '+clean(item.kind??'')+' ['+item.referenceIds.map(clean).join(', ')+']');
  for(const item of answer.results??[])lines.push(clean(item.kind)+': '+clean(item.status)+' — '+clean(item.matchingReferenceCount));
@@ -45,7 +63,7 @@ async function runChatConsole({chat,language,input=process.stdin,output=process.
  // No question or transcript is written to a log by this client. Terminal
  // scrollback is controlled by the user's terminal, not the application.
  const prompt=()=>{if(terminal){rl.setPrompt(fr?'Vous > ':'You > ');rl.prompt();}};
- diagnostics.write(fr?'Chat local. /reset réinitialise ; /quit ferme. Ne saisissez pas de données personnelles.\n':'Local chat. /reset resets; /quit closes. Do not enter personal data.\n');
+ diagnostics.write(fr?'Chat technique. /reset réinitialise ; /quit ferme. Ne saisissez pas de données personnelles.\n':'Technical chat. /reset resets; /quit closes. Do not enter personal data.\n');
  try{
   prompt();
   for await(const line of rl){
