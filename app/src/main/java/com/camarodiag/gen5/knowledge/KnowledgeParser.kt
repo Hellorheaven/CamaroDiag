@@ -95,7 +95,7 @@ internal object KnowledgeParser {
         val related = e.strings("related_dtc")
         val min = if (e.has("minimum_matching_dtcs")) e.strictInt("minimum_matching_dtcs") else 1
         require(min == 1 || (dtcs.distinct().size >= min && dtcs.all { Regex("[PBCU][0-3][0-9A-F]{3}",RegexOption.IGNORE_CASE).matches(it) }))
-        val verification = if (e.has("verification")) e.text("verification",160) else "not_recorded"
+        val verification = if (e.has("verification")&&!e.isNull("verification")) e.text("verification",160) else if(e.has("evidence_status"))e.text("evidence_status",160)else "not_recorded"
         val details = listOf("values","bulletin","safety_critical").filter { e.has(it) }.joinToString(" · ") { k ->
             val value=e.get(k).toString(); require(value.length <= 16384); "$k: $value"
         }
@@ -208,7 +208,7 @@ internal object KnowledgeParser {
                 KnowledgeReference(byId[r.text("source_id",160)] ?: error("Unknown source"),r.text("locator",512))
             }
             KnowledgeEntry(e.id(), e.text("topic",160), values, words, e.bilingual("summary"),e.bilingual("limitations"),refs,
-                recordVerification=if(e.has("verification")&&!e.isNull("verification"))e.text("verification",160)else null)
+                recordVerification=if(e.has("verification")&&!e.isNull("verification"))e.text("verification",160)else e.text("evidence_status",160))
         }
         require(entries.map { it.id }.toSet().size == entries.size)
         // Community findings remain unresolved; only independently linked scope
