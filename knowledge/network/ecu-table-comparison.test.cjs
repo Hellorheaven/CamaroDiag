@@ -248,3 +248,73 @@ test('signed reader corroboration selects reviewed assets and reports incomplete
  await assert.rejects(reader.corroborateTables(local,vehicle,{signal:controller.signal}),{name:'AbortError'});
  assert.equal(calls.length,2);
 });
+
+function extension(f,corpus,tableId='fixture.scalar2'){
+ const old=corpus.ecu_table_pairs[0],input=structuredClone(f.change.input);
+ input.tables.push({...structuredClone(input.tables[1]),id:tableId,name:{fr:'Autre scalaire fictif',en:'Another synthetic scalar'}});
+ input.tables.sort((a,b)=>a.id.localeCompare(b.id));
+ const pair=makePair(input,corpus),{pairDigest,...flags}=f.change.assessment;
+ return {kind:'ecu_table_pair_extension',expectedPairId:old.id,input,
+  assessment:{...flags,extensionDigest:digest({expectedPairId:old.id,pairId:pair.id})}};
+}
+test('reviewed extension preserves existing tables and supports exact replay without revision increment',async()=>{
+ const f=await fixture(),initial=applyReviewedChange(f.corpus,f.change).corpus;
+ const change=extension(f,initial),first=applyReviewedChange(initial,change);
+ assert.equal(first.changed,true);assert.equal(first.corpus.revision,initial.revision+1);
+ assert.equal(first.corpus.ecu_table_pairs.length,1);
+ assert.equal(first.corpus.ecu_table_pairs[0].tables.length,3);
+ assert.deepEqual(first.corpus.ecu_table_pairs[0].tables.slice(0,2),initial.ecu_table_pairs[0].tables);
+ assert.equal(applyReviewedChange(first.corpus,change).changed,false);
+ assert.equal(compareTablePairs(first.corpus,validateTablePairs(first.corpus),f.candidateBindingId,f.b,f.a).tables.length,3);
+});
+test('extension rejects stale review, modified previous definitions and missing independent attestations',async()=>{
+ const f=await fixture(),initial=applyReviewedChange(f.corpus,f.change).corpus;
+ const change=extension(f,initial),other=extension(f,initial,'fixture.scalar3');
+ const integrated=applyReviewedChange(initial,change).corpus;
+ assert.throws(()=>applyReviewedChange(integrated,other),/record_conflict/);
+ assert.throws(()=>applyReviewedChange(initial,{...change,assessment:{...change.assessment,privacyCleared:false}}),/table_pair_review_required/);
+ const modified=structuredClone(change);modified.input.tables[0].name.fr='Modification non additive';
+ modified.assessment.extensionDigest=digest({expectedPairId:modified.expectedPairId,pairId:makePair(modified.input,initial).id});
+ assert.throws(()=>applyReviewedChange(initial,modified),/record_conflict/);
+ const removed=structuredClone(change);removed.input.tables.shift();
+ removed.assessment.extensionDigest=digest({expectedPairId:removed.expectedPairId,pairId:makePair(removed.input,initial).id});
+ assert.throws(()=>applyReviewedChange(initial,removed),/record_conflict/);
+ assert.throws(()=>applyReviewedChange(f.corpus,change),/missing_table_reference/);
+});
+test('review intake resolves reverse orientation and only admits already reviewed additive changes',async()=>{
+ const {inspectReviewTarget,enqueueTableReview}=require('./ecu-table-review.cjs');
+ const f=await fixture(),initial=applyReviewedChange(f.corpus,f.change).corpus;
+ const request={referenceBindingId:f.candidateBindingId,candidateBindingId:f.referenceBindingId};
+ const target=inspectReviewTarget(initial,request);
+ assert.equal(target.status,'extension_available');assert.equal(target.referenceBindingId,f.referenceBindingId);
+ assert.equal(target.expectedPairId,initial.ecu_table_pairs[0].id);
+ assert.deepEqual(target.existingTableIds,['fixture.grid','fixture.scalar']);
+ assert.equal(target.independentReviewRequired,true);assert.equal(target.publicationAuthorized,false);
+ assert.throws(()=>inspectReviewTarget(initial,{...request,localDigest:'private'}),/invalid_table_review/);
+ let calls=0;const queue={enqueueReviewed:async(id,change)=>{calls++;assert.equal(change.kind,'ecu_table_pair_extension');return {status:'pending'};}};
+ const change=extension(f,initial);
+ assert.deepEqual(await enqueueTableReview({corpus:initial,request,change,queue,jobId:crypto.randomUUID()}),{status:'pending'});
+ assert.equal(calls,1);
+ const published=applyReviewedChange(initial,change).corpus;
+ assert.deepEqual(await enqueueTableReview({corpus:published,request,change,queue,jobId:crypto.randomUUID()}),{status:'already_integrated'});
+ assert.equal(calls,1);
+ await assert.rejects(enqueueTableReview({corpus:initial,request,change:{...change,assessment:{...change.assessment,rightsCleared:false}},queue,jobId:crypto.randomUUID()}),/table_pair_review_required/);
+ assert.equal(calls,1);
+});
+test('existing encrypted queue publishes reviewed extensions and holds stale independent reviews',async()=>{
+ const f=await fixture(),initial=applyReviewedChange(f.corpus,f.change).corpus;
+ const initialFiles=await f.codec.seal(f.corpus,f.previous),opened=await f.codec.open(initialFiles);
+ const files=new Map(Object.entries(await f.codec.seal(initial,opened.manifest)));let head=1;
+ const repo={readSnapshot:async()=>({sha:head,rows:new Map(files)}),readFile:async(s,p)=>s.rows.get(p),readPackage:async s=>Object.fromEntries(['knowledge.enc','manifest.json','manifest.sig'].map(k=>[k,s.rows.get(k)])),
+  commitCAS:async(s,edits)=>{if(s.sha!==head)return null;for(const [p,b] of Object.entries(edits)){if(b===null)files.delete(p);else files.set(p,b);}return String(++head);}};
+ const queue=createGitHubPublicationQueue({repository:repo,envelopes:envelopeCodec(crypto.randomBytes(32))});
+ const a=crypto.randomUUID(),b=crypto.randomUUID(),change=extension(f,initial),stale=extension(f,initial,'fixture.scalar3');
+ await queue.enqueueReviewed(a,change);await queue.enqueueReviewed(b,stale);
+ assert(files.has('pending/definitions/'+a+'.enc'));
+ assert.equal((await queue.processOne(a,f.codec)).status,'published');
+ assert.equal((await queue.processOne(b,f.codec)).status,'review');
+ assert(files.has('review/definitions/'+b+'.enc'));
+ const actual=await f.codec.open(await repo.readPackage(await repo.readSnapshot()));
+ assert.equal(actual.corpus.ecu_table_pairs[0].tables.length,3);
+ assert.equal(actual.corpus.revision,initial.revision+1);
+});
