@@ -177,7 +177,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
 internal fun ReferenceRegionReport(report:KnowledgeAssetAnalysis.RegionComparison,corpus:KnowledgeCorpus,french:Boolean){
     fun tr(fr:String,en:String)=if(french)fr else en
     when(report.status){
-        KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT->Text(tr("Aucune définition de zones vérifiée : comparaison binaire seulement.","No reviewed region layout: binary comparison only."),fontSize=12.sp)
+        KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT->Text(tr("Aucune définition de zones vérifiée : pas de classification par zones.","No reviewed region layout: no region classification."),fontSize=12.sp)
         KnowledgeAssetAnalysis.RegionStatus.DIFFERENT_LENGTH->Text(tr("Longueurs différentes : attribution aux zones refusée.","Different lengths: region attribution unavailable."),fontSize=12.sp)
         KnowledgeAssetAnalysis.RegionStatus.REFERENCE_REGIONS_ONLY->{
             Text(tr("Différences par zones du fichier de référence","Differences by reference-file regions"),fontWeight=FontWeight.Bold)
@@ -193,8 +193,8 @@ internal fun ReferenceRegionReport(report:KnowledgeAssetAnalysis.RegionCompariso
             }
             Text(tr("Non classifiés : ","Unclassified: ")+report.unclassifiedChangedBytes+" / "+report.unclassifiedComparedBytes+" B",fontSize=12.sp)
             for(id in report.sourceIds)corpus.sourceIndex[id]?.let{Text(it.source.title,fontSize=11.sp);Text(it.source.url,fontSize=10.sp)}
-            Text(tr("Classification relative à la référence uniquement. Le plan du fichier local, les paramètres, les checksums ECU et la compatibilité ne sont pas établis.",
-                "Reference-relative classification only. Local layout, parameters, ECU checksums and compatibility are unverified."),fontSize=11.sp)
+            Text(tr("Classification relative à la référence uniquement. Ce rapport de zones ne vérifie pas le plan du fichier local, les checksums ECU ni la compatibilité.",
+                "Reference-relative classification only. This region report does not verify local layout, ECU checksums or compatibility."),fontSize=11.sp)
         }
     }
 }
