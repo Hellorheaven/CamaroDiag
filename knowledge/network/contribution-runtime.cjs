@@ -9,6 +9,8 @@ const {createGitHubPublicationQueue,envelopeCodec}=require('./github-publication
 const {createGitHubPackageStore}=require('./github-package-store.cjs');
 const crypto=require('node:crypto');
 const {createCodec}=require('./encrypted-codec.cjs');
+const {inspectReviewTarget}=require('./ecu-table-review.cjs');
+const {tableReviewTarget}=require('./table-review-request.cjs');
 async function openContributionRuntime({directory,privateKey,queueKey,contentKey,create=false,authenticate,assertEntitled,
  evaluator,catalog,repository,repositoryToken,codec,signingPrivateKey,trustedPublicKey,contentKeyId,clock=Date.now,maxConcurrent=16}){
  if(![privateKey,queueKey,contentKey].every(k=>Buffer.isBuffer(k)&&k.length===32)||
@@ -31,7 +33,10 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
    return [k,new Set(catalog[k])];
   }));
   store=await openPrivateContributionStore({directory,key:privateKey,create,assertEntitled,cancelQueue:id=>queue.cancel(id)});
-  const service=createContributionService({store,authenticate,clock});
+  const service=createContributionService({store,authenticate,clock,assertTableTarget:async payload=>{
+   const {corpus}=await actualCodec.open((await repo.readHead()).files);
+   inspectReviewTarget(corpus,tableReviewTarget(payload));
+  }});
   const worker=createContributionWorker({store,evaluator,catalog:trustedCatalog,queue,codec:actualCodec});
   const handler=createContributionHttpHandler({service,maxConcurrent});
   let closed=false;
@@ -39,6 +44,7 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
    // These methods belong exclusively to the private trusted host. No HTTP
    // route accepts review digests, reviewer decisions or requeue requests.
    independentReviews:limit=>{if(closed)throw Error('runtime_closed');return store.independentReviews(limit);},
+   tableReviewTargets:limit=>{if(closed)throw Error('runtime_closed');return store.tableReviewTargets(limit);},
    requeueIndependent:record=>{if(closed)throw Error('runtime_closed');return store.requeueIndependent(record);},
    runOnce:options=>{
    if(closed)throw Error('runtime_closed');return worker.runOnce(options);
