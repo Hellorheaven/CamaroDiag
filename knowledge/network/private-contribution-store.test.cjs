@@ -137,3 +137,20 @@ test('private quarantine is rejected inside a Git worktree',async t=>{
  await fs.mkdir(path.join(sub,'.git'),{mode:0o700});const folder=path.join(sub,'private');await fs.mkdir(folder,{mode:0o700});
  await assert.rejects(openPrivateContributionStore({...h.opts,directory:folder,create:true}),/private_directory_must_be_outside_git/);
 });
+
+test('independent held review can be retried only by trusted exact CAS, never by participant approval',async t=>{
+ const h=await harness(t);await h.enable();const row=await h.service.submit('owner',payload());
+ const missing={evaluate:async({payloadDigest})=>({payloadDigest,assessment:null})};
+ assert.equal((await h.worker(missing).runOnce()).review,1);
+ const pending=(await h.store.independentReviews())[0];
+ assert.equal(pending.id,row.id);assert.equal(pending.route,'independent_assessment');
+ assert.deepEqual(Object.keys(pending).sort(),['digest','id','revision','route']);
+ await assert.rejects(h.service.confirm('owner',{proposalId:pending.id,revision:pending.revision}),/independent_review_required/);
+ await assert.rejects(h.store.requeueIndependent({...pending,digest:'0'.repeat(64)}),/stale_private_record/);
+ await h.reopen();
+ assert.equal((await h.store.requeueIndependent(pending)).status,'pending_validation');
+ await assert.rejects(h.store.requeueIndependent(pending),/stale_private_record/);
+ assert.equal((await h.store.listOutbox()).length,0);
+ assert.equal((await h.worker().runOnce()).published,1);
+ assert.equal((await h.store.independentReviews()).length,0);
+});
