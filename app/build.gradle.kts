@@ -21,6 +21,19 @@ val releasePatch = providers.gradleProperty("releasePatch").orElse("0").get().to
     ?: error("releasePatch must be a non-negative integer")
 require(releasePatch >= 0) { "releasePatch must be non-negative" }
 
+// Optional trusted service origin. Never accept a runtime/model-selected URL
+// for a bearer-authenticated request. Empty means feature disabled.
+val communityOrigin = providers.gradleProperty("communityOrigin").orElse("").get()
+if (communityOrigin.isNotBlank()) {
+    val origin = java.net.URI(communityOrigin)
+    require(origin.scheme == "https" && !origin.host.isNullOrBlank() && origin.userInfo == null &&
+        origin.rawQuery == null && origin.rawFragment == null && origin.rawPath in listOf("", "/") &&
+        origin.port in listOf(-1, 443) && communityOrigin.matches(Regex("https://[A-Za-z0-9.-]+(?::443)?/?"))) {
+        "communityOrigin must be a reviewed HTTPS origin"
+    }
+}
+
+
 // The generated artwork is stored as base64 so the repository remains text-only;
 // Gradle materializes the original WebP into the Android resource tree at build time.
 val artworkSource = layout.projectDirectory.file("src/main/artwork/camarodiag_car.webp.b64")
@@ -49,6 +62,7 @@ android {
         targetSdk = 36
         versionCode = appVersionCodeBase + releasePatch
         versionName = "$appVersionPrefix.$releasePatch"
+        buildConfigField("String", "COMMUNITY_ORIGIN", "\"$communityOrigin\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
