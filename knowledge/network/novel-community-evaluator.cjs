@@ -48,7 +48,7 @@ function createNovelCommunityEvaluator({baseEvaluator,catalog,proposeDraft,readR
   const base=await baseEvaluator.evaluate({payload:structuredClone(p),payloadDigest});
   // A known template that failed any check cannot escape through a novel route.
   if(!base||base.payloadDigest!==payloadDigest)return hold(payloadDigest);
-  if(base.assessment!==null)return base;
+  if(base.assessment!==null||base.templateMatched!==false)return base;
   if(!p.dtcs.length||!p.referenceIds.length)return hold(payloadDigest);
   try{
    const revision=await readCorpusRevision();if(!Number.isSafeInteger(revision)||revision<1)return hold(payloadDigest);
@@ -67,6 +67,7 @@ function createNovelCommunityEvaluator({baseEvaluator,catalog,proposeDraft,readR
    const pub=await checkPublication(structuredClone(publicBundle));
    if(!pub||pub.bundleDigest!==bundle.bundleDigest||!['noPersonalData','reidentificationRiskCleared','catalogueDescriptionsCleared','technicalScopeCleared','rightsCleared','noExecutableInstructions'].every(k=>pub[k]===true))return hold(payloadDigest);
    if(await checkDuplicate(structuredClone(publicBundle))!==false||await readCorpusRevision()!==revision)return hold(payloadDigest);
+   verifyReview(packet,{publicKey,payloadDigest,bundleDigest:bundle.bundleDigest,revision,now:clock()});
    const publicationAssessment={candidateDigest:digestCandidate(bundle.candidate),trustedEvaluator:true,noPersonalData:true,
      reidentificationRiskCleared:true,catalogueDescriptionsCleared:true,technicalScopeCleared:true,rightsCleared:true,noExecutableInstructions:true};
    const definitionAssessment={bundleDigest:bundle.bundleDigest,trustedEvaluator:true,noPersonalData:true,
