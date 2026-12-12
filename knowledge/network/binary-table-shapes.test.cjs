@@ -25,7 +25,7 @@ test('descending axes also work and evaluation is bounded per encoding',()=>{
  const desc=words([400,300,200,100,800,700,600,500,400,300,200,100,...grid.map(v=>v+900)]);
  assert(row(inspectTableShapes(desc),'U16LE').shapes.some(s=>s.firstAxisWords===4&&s.secondAxisWords===8));
  assert.equal(row(inspectTableShapes(b),'U16LE').truncated,false);
- const many=Buffer.concat(Array.from({length:4100},()=>words([...axes,...grid])));
+ const many=Buffer.concat(Array.from({length:4100},()=>words([...axes,...grid.slice(0,-1),65535])));
  const r=row(inspectTableShapes(many),'U16LE');
  assert(r.eligible>4096);assert.equal(r.evaluated,4096);assert.equal(r.truncated,true);
 });
