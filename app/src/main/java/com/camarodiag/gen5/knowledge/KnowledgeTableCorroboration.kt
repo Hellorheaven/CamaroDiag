@@ -10,8 +10,17 @@ internal object KnowledgeTableCorroboration {
     data class Reference(val objectId:String,val scope:Scope?,val observations:List<Observation> = emptyList(),
         val truncated:Boolean=false)
     enum class Status { SINGLE_REFERENCE, CONCORDANT, MULTIPLE_LOCATIONS }
+    enum class SupportLevel { ISOLATED, CONCORDANT_GEOMETRY, COMPLEMENTARY_PARTIAL, REPEATED_FULL, COMPETING }
     data class Row(val name:KnowledgeText,val rows:Int,val columns:Int,val status:Status,val locationCount:Int,
-        val referenceCount:Int,val bestLocationReferenceCount:Int,val exactCorroborated:Boolean)
+        val referenceCount:Int,val bestLocationReferenceCount:Int,val exactCorroborated:Boolean,val complementaryPartial:Boolean=false){
+        val supportLevel get()=when{
+            status==Status.MULTIPLE_LOCATIONS->SupportLevel.COMPETING
+            status==Status.SINGLE_REFERENCE->SupportLevel.ISOLATED
+            exactCorroborated->SupportLevel.REPEATED_FULL
+            complementaryPartial->SupportLevel.COMPLEMENTARY_PARTIAL
+            else->SupportLevel.CONCORDANT_GEOMETRY
+        }
+    }
     data class Report(val analyzedReferenceCount:Int,val partialReferenceCount:Int,val unavailableReferenceCount:Int,val rows:List<Row>){
         val independentSourcesVerified get()=false
         val tableDefinitionsVerified get()=false
@@ -36,7 +45,7 @@ internal object KnowledgeTableCorroboration {
                 row.bestLocationReferenceCount in 1..row.referenceCount&&
                 row.locationCount*row.bestLocationReferenceCount>=row.referenceCount&&
                 (row.locationCount!=1||row.bestLocationReferenceCount==row.referenceCount)&&
-                (!row.exactCorroborated||row.bestLocationReferenceCount>=2))
+                (!(row.exactCorroborated||row.complementaryPartial)||row.bestLocationReferenceCount>=2))
             val expected=when{
                 row.locationCount>1->Status.MULTIPLE_LOCATIONS
                 row.bestLocationReferenceCount>1->Status.CONCORDANT
@@ -92,12 +101,17 @@ internal object KnowledgeTableCorroboration {
             val locations=group.locations.values
             val best=locations.maxOf{it.size}
             val exact=locations.any{location->location.values.count{KnowledgeTableIdentity.MatchKind.EXACT in it}>=2}
+            val complementary=locations.any{location->
+                val axes=location.filterValues{KnowledgeTableIdentity.MatchKind.AXES in it}.keys
+                val values=location.filterValues{KnowledgeTableIdentity.MatchKind.VALUES in it}.keys
+                axes.any{a->values.any{b->a!=b}}
+            }
             val status=when{
                 locations.size>1->Status.MULTIPLE_LOCATIONS
                 best>=2->Status.CONCORDANT
                 else->Status.SINGLE_REFERENCE
             }
-            Row(key.name,key.rows,key.columns,status,locations.size,group.references.size,best,exact)
+            Row(key.name,key.rows,key.columns,status,locations.size,group.references.size,best,exact,complementary)
         }.sortedWith(compareByDescending<Row>{it.bestLocationReferenceCount}.thenBy{it.name.en}.thenBy{it.rows}.thenBy{it.columns})
         return Report(analyzed,partial,unavailable,rows)
     }
