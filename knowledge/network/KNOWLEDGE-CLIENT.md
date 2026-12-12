@@ -46,3 +46,24 @@ full observed code combination match. Finding and resolution IDs are still
 unresolved until the independent catalogue is qualified; no repair inference
 or automatic execution. Private unsigned imports do not expose community
 leads. No new Firebase calls or publication side effects.
+
+## Android technical chat
+
+The owner Knowledge panel now offers a separate local free-text chat in
+French or English. It can search DTC references, symptoms, firmware and
+calibration metadata, and recall sources and suggested verification
+categories from the previous documentary result. It never treats a
+question's DTCs as physically observed, or merges them into a scan.
+The existing structured physical-scan assistant remains distinct.
+The chat is bounded to 16 exchanges in memory, and closes on corpus,
+vehicle or admitted identity change. No Android generative runtime is
+integrated yet.
+
+For the LFX 2012, the host may pass a detached observation derived from
+its current VIN-bracketed Mode 09 fingerprint. The VIN itself is not
+retained by the chat. The catalogue matches the CALID and CVN inventories
+independently, scoped to model/year/engine and a candidate family label
+when present. Equal inventories are not evidence of positional CALID/CVN
+pairing, equal binaries, a fitted controller family, compatibility or
+active calibration. No file, hash, identity observation or dialogue is
+sent to Knowledge or to a model. No new Firebase service is involved.
