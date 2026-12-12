@@ -48,7 +48,11 @@ one question per line on stdin. /reset clears the session, /quit exits.
 chat-gui and cache-chat-gui open a temporary local graphical session on 127.0.0.1.
 Open the printed session URL in a trusted local browser; close the session from
 its interface or Ctrl+C. Do not share the URL. No browser storage or remote server.
-Chat is local-only; question codes are not physical observations. No cloud model call.
+Chat is local by default; question codes are not physical observations.
+Optional chat ranking: CAMARODIAG_CHAT_RANKING=1 with auto or crosscheck mode.
+Only minimized documentary ranking data is sent, never raw questions or files.
+Cloud requires separate explicit permission and a routed call limit.
+Ranking replaces the local prose draft for that session; asset chat stays local.
 Optional Ollama: configure a separately installed local-only service (cloud disabled),
 CAMARODIAG_LOCAL_MODEL=<installed-model> and CAMARODIAG_LOCAL_ONLY_ACK=1.
 Only bounded documentary excerpts and code tokens go to the local service, not the question.
@@ -86,9 +90,9 @@ Crosscheck disagreement returns documentary advice, not a model verdict.
 No automatic fallback to a second paid provider. Models receive only minimized
 candidate status/code/count data, not source text or vehicle IDs. External API
 usage may be billed and subject to provider data handling terms. No command authorizes ECU writes.`;
-async function graphicalChat({chat,request,sequence,modelConfigured=false,assertCurrent=async()=>{}}){
+async function graphicalChat({chat,request,sequence,modelConfigured=false,rankingMode='local',rankingCloud=false,assertCurrent=async()=>{}}){
  const scopeLabel=[request.vehicle.make,request.vehicle.model,request.vehicle.year,request.vehicle.engine].filter(x=>x!==undefined&&x!=='').join(' · ');
- const session=await startChatGui({chat,language:request.language,sequence,scopeLabel,modelConfigured,assertCurrent});
+ const session=await startChatGui({chat,language:request.language,sequence,scopeLabel,modelConfigured,rankingMode,rankingCloud,assertCurrent});
  const stop=()=>session.close();
  process.once('SIGINT',stop);process.once('SIGTERM',stop);
  try{
@@ -151,18 +155,27 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   const {sequence,manifestHash,orchestrator}=cacheCommand?await cache.open():await openOrchestrator(files,opts);
   if(chatCommand){
    const configuredLocal=process.env.CAMARODIAG_LOCAL_MODEL;
-   const localModel=configuredLocal?createLocalModel({model:configuredLocal,localOnlyAcknowledged:process.env.CAMARODIAG_LOCAL_ONLY_ACK==='1'}):null;
-   const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language,localModel}),results=[];
+   const rankingEnabled=process.env.CAMARODIAG_CHAT_RANKING==='1';
+   const rankingMode=rankingEnabled?process.env.CAMARODIAG_AI_PROVIDER:'local';
+   // Explicit chat opt-in is separate from the existing diagnostic CLI.
+   // Always require a routed budget for cloud calls in an interactive chat.
+   if(rankingEnabled&&!['auto','crosscheck'].includes(rankingMode))throw Error('invalid_chat_ranking');
+   const rankingProvider=rankingEnabled?configuredProvider():null;
+   const allowExternalRanking=rankingEnabled&&process.env.CAMARODIAG_AI_ALLOW_CLOUD==='1'&&rankingProvider?.external===true;
+   // Avoid paying twice in local inference latency. The existing draft mode
+   // remains available by default; ranking mode is a separate choice.
+   const localModel=configuredLocal&&!rankingEnabled?createLocalModel({model:configuredLocal,localOnlyAcknowledged:process.env.CAMARODIAG_LOCAL_ONLY_ACK==='1'}):null;
+   const assertCurrent=async()=>{
+    if(!cacheCommand)return; // direct package mode is a fixed verified snapshot
+    try{
+     const state=await cache.status();
+     if(!state?.hasArtifact||state.sequence!==sequence||state.manifestHash!==manifestHash)throw Error('changed');
+    }catch{throw Object.assign(Error('context_changed'),{code:'context_changed'});}
+   };
+   const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language,localModel,rankingProvider,allowExternalRanking,assertActive:assertCurrent}),results=[];
    try{
     if(guiChat){
-     const assertCurrent=async()=>{
-      if(!cacheCommand)return; // direct package mode is a fixed verified snapshot
-      try{
-       const state=await cache.status();
-       if(!state?.hasArtifact||state.sequence!==sequence||state.manifestHash!==manifestHash)throw Error('changed');
-      }catch{throw Object.assign(Error('context_changed'),{code:'context_changed'});}
-     };
-     await graphicalChat({chat,request,sequence,modelConfigured:!!localModel,assertCurrent});
+     await graphicalChat({chat,request,sequence,modelConfigured:!!localModel,rankingMode,rankingCloud:allowExternalRanking,assertCurrent});
     }else if(liveChat){process.stderr.write('Verified corpus sequence '+sequence+' — '+manifestHash+'\n');await runChatConsole({chat,language:request.language});}
     else{for(const question of request.questions)results.push(await chat.ask(question));console.log(JSON.stringify({sequence,manifestHash,results}));}
    }finally{chat.close();}
