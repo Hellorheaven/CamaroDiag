@@ -123,6 +123,24 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                     Text("OS: "+(match.reference.os?:"?")+" · SW: "+(match.reference.software?:"?"),fontSize=11.sp)
                     for(id in match.reference.sourceIds){corpus.sourceIndex[id]?.let{ref->Text(ref.source.title,fontSize=11.sp);Text(ref.source.url,fontSize=10.sp)}}
                 }
+                if(!r.digestMatched&&r.comparisonCandidates.isNotEmpty()){
+                    Text(tr("Références à comparer (non vérifiées)","References to compare (unverified)"),fontWeight=FontWeight.Bold)
+                    Text(tr("Objets uniques affichés : ","Unique objects displayed: ")+r.comparisonCandidates.size+" / "+r.comparisonCandidateCount,fontSize=12.sp)
+                    Text(tr("Périmètre documentaire exact, même taille en priorité. Aucune mesure de similarité avant comparaison.",
+                        "Exact documentary scope, same size first. No similarity measurement before comparison."),fontSize=11.sp)
+                    for(lead in r.comparisonCandidates){
+                        val binding=corpus.assets.bindings.find{it.id==lead.bindingId}
+                        val ref=corpus.assets.references.find{it.id==lead.referenceId}
+                        if(binding!=null&&ref!=null){
+                            Text(ref.family+" · "+ref.module+" · "+lead.kind+" · "+lead.referenceSize+" B",fontSize=12.sp)
+                            Text(if(lead.sameSize)tr("Même taille","Same size")else tr("Taille différente","Different size"),fontSize=11.sp)
+                            OutlinedButton(enabled=!locked&&signed&&uid!=null&&client!=null,onClick={
+                                selected=binding;pendingIdentify=false;pending=true
+                                picker.launch(arrayOf("application/octet-stream","*/*"))
+                            }){Text(tr("Choisir un fichier à comparer","Choose file to compare"))}
+                        }
+                    }
+                }
                 if(sameContext)OutlinedButton(enabled=!locked,onClick={onExplain(KnowledgeAssetChatEvidence.identification(r))}){Text(tr("Expliquer dans le chat local","Explain in local chat"))}
                 Text(tr("Une empreinte correspondante n’est pas une comparaison octet par octet avec le fichier distant. Origine physique, compatibilité et calibration active non établies.",
                     "A matching digest is not a byte-for-byte comparison with the remote file. Physical origin, compatibility and active calibration are unverified."),fontSize=11.sp)
