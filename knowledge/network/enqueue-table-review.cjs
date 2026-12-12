@@ -1,0 +1,56 @@
+"use strict";
+// Trusted maintainer only. Uses the same queue and repository as the existing
+// publication worker; no signing private key needed for review admission.
+const fs=require('node:fs/promises'),crypto=require('node:crypto');
+const {createReader}=require('./encrypted-codec.cjs');
+const {createGitHubPackageStore}=require('./github-package-store.cjs');
+const {keyBytes,envelopeCodec,createGitHubPublicationQueue}=require('./github-publication-queue.cjs');
+const {inspectReviewTarget,enqueueTableReview}=require('./ecu-table-review.cjs');
+const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+async function readReview(file){
+ const h=await fs.open(file,'r');
+ try{
+  const st=await h.stat();if(!st.isFile()||st.size<1||st.size>1024*1024)throw Error('invalid_review_file');
+  const bytes=Buffer.alloc(st.size);
+  try{
+   let n=0;
+   while(n<bytes.length){const r=await h.read(bytes,n,bytes.length-n,n);if(!r.bytesRead)throw Error('changed_file');n+=r.bytesRead;}
+   if((await h.read(Buffer.alloc(1),0,1,n)).bytesRead)throw Error('changed_file');
+   return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  }finally{bytes.fill(0);}
+ }finally{await h.close();}
+}
+async function main(args=process.argv.slice(2)){
+ const [cmd,a,b]=args;
+ if(cmd==='--help'){
+  console.log('inspect <reference-binding-id> <candidate-binding-id>\nenqueue <job-uuid> <independently-reviewed-change.json>\nUses protected KNOWLEDGE_REPO_TOKEN, KNOWLEDGE_CONTENT_KEY_ID, KNOWLEDGE_ENCRYPTION_KEY and (enqueue only) KNOWLEDGE_QUEUE_KEY.');
+  return;
+ }
+ if(args.length!==3||!['inspect','enqueue'].includes(cmd)||!a||!b||cmd==='enqueue'&&!UUID.test(a))throw Error('usage');
+ let content,queueKey;
+ try{
+  content=keyBytes(process.env.KNOWLEDGE_ENCRYPTION_KEY);
+  const idKey=process.env.KNOWLEDGE_CONTENT_KEY_ID;
+  if(!/^[a-f0-9]{32}$/.test(idKey??''))throw Error('invalid_key');
+  if(cmd==='enqueue'){
+   queueKey=keyBytes(process.env.KNOWLEDGE_QUEUE_KEY);
+   if(crypto.timingSafeEqual(content,queueKey))throw Error('invalid_keys');
+  }
+  const repository=createGitHubPackageStore({token:process.env.KNOWLEDGE_REPO_TOKEN});
+  const codec=createReader({trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',
+   resolveKey:async id=>{if(id!==idKey)throw Error('unknown_key');return content;}});
+  const {corpus}=await codec.open((await repository.readHead()).files);
+  if(cmd==='inspect'){
+   console.log(JSON.stringify(inspectReviewTarget(corpus,{referenceBindingId:a,candidateBindingId:b})));return;
+  }
+  const change=await readReview(b);
+  const request={referenceBindingId:change?.input?.referenceBindingId,candidateBindingId:change?.input?.candidateBindingId};
+  const queue=createGitHubPublicationQueue({repository,envelopes:envelopeCodec(queueKey)});
+  const result=await enqueueTableReview({corpus,request,change,queue,jobId:a});
+  console.log(result.status);
+  if(result.status==='review_required')process.exitCode=2;
+ }finally{content?.fill(0);queueKey?.fill(0);}
+}
+if(require.main===module)main().catch(()=>{console.error('Reviewed table change not queued. Check protected configuration, signed catalogue and review; retry with the same UUID.');process.exitCode=1;});
+module.exports={readReview,main};
