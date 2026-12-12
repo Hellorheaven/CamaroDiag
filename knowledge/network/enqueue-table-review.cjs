@@ -5,7 +5,8 @@ const fs=require('node:fs/promises'),crypto=require('node:crypto');
 const {createReader}=require('./encrypted-codec.cjs');
 const {createGitHubPackageStore}=require('./github-package-store.cjs');
 const {keyBytes,envelopeCodec,createGitHubPublicationQueue}=require('./github-publication-queue.cjs');
-const {inspectReviewTarget,enqueueTableReview}=require('./ecu-table-review.cjs');
+const {inspectReviewTarget,preflightTableReview,enqueueTableReview}=require('./ecu-table-review.cjs');
+const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 async function readReview(file){
@@ -24,10 +25,10 @@ async function readReview(file){
 async function main(args=process.argv.slice(2)){
  const [cmd,a,b]=args;
  if(cmd==='--help'){
-  console.log('inspect <reference-binding-id> <candidate-binding-id>\nenqueue <job-uuid> <independently-reviewed-change.json>\nUses protected KNOWLEDGE_REPO_TOKEN, KNOWLEDGE_CONTENT_KEY_ID, KNOWLEDGE_ENCRYPTION_KEY and (enqueue only) KNOWLEDGE_QUEUE_KEY.');
+  console.log('inspect <reference-binding-id> <candidate-binding-id>\npreflight <independently-reviewed-change.json>\nenqueue <job-uuid> <independently-reviewed-change.json>\nUses protected KNOWLEDGE_REPO_TOKEN, KNOWLEDGE_CONTENT_KEY_ID, KNOWLEDGE_ENCRYPTION_KEY and (enqueue only) KNOWLEDGE_QUEUE_KEY.');
   return;
  }
- if(args.length!==3||!['inspect','enqueue'].includes(cmd)||!a||!b||cmd==='enqueue'&&!UUID.test(a))throw Error('usage');
+ if(!['inspect','preflight','enqueue'].includes(cmd)||!a||args.length!==(cmd==='preflight'?2:3)||cmd==='enqueue'&&!UUID.test(a))throw Error('usage');
  let content,queueKey;
  try{
   content=keyBytes(process.env.KNOWLEDGE_ENCRYPTION_KEY);
@@ -40,12 +41,18 @@ async function main(args=process.argv.slice(2)){
   const repository=createGitHubPackageStore({token:process.env.KNOWLEDGE_REPO_TOKEN});
   const codec=createReader({trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',
    resolveKey:async id=>{if(id!==idKey)throw Error('unknown_key');return content;}});
-  const {corpus}=await codec.open((await repository.readHead()).files);
+  const files=(await repository.readHead()).files;
+  const {corpus,manifest}=await codec.open(files);
   if(cmd==='inspect'){
    console.log(JSON.stringify(inspectReviewTarget(corpus,{referenceBindingId:a,candidateBindingId:b})));return;
   }
-  const change=await readReview(b);
+  const change=await readReview(cmd==='preflight'?a:b);
   const request={referenceBindingId:change?.input?.referenceBindingId,candidateBindingId:change?.input?.candidateBindingId};
+  const reader=await openAssetReader(files,{trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',
+   minimumSequence:manifest.sequence,resolveKey:async id=>{if(id!==idKey)throw Error('unknown_key');return content;}});
+  const preflight=await preflightTableReview({corpus,request,change,reader,signal:AbortSignal.timeout(240000)});
+  if(cmd==='preflight'){console.log(JSON.stringify(preflight));if(preflight.status==='review_required')process.exitCode=2;return;}
+  if(preflight.status!=='numeric_preflight_passed'){console.log(preflight.status);if(preflight.status==='review_required')process.exitCode=2;return;}
   const queue=createGitHubPublicationQueue({repository,envelopes:envelopeCodec(queueKey)});
   const result=await enqueueTableReview({corpus,request,change,queue,jobId:a});
   console.log(result.status);
