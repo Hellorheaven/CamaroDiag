@@ -81,6 +81,19 @@ function candidateEvidence(report){
  return {kind:'candidate_comparison',localSizeBytes:report.localSizeBytes,candidateCount:report.candidateCount,attemptedCount:report.attemptedCount,
   comparedCount:report.comparedCount,groups,sources:sources(report.sources),executionAuthorized:false};
 }
+const structureKeys=['uniformZero','uniformFF','uniformOther','lowEntropy','mediumEntropy','highEntropy','shortTail'];
+function structureEvidence(report){
+ if(report?.schema!=='camarodiag-local-binary-structure-v1'||report.blockSize!==4096||report.minimumSampleBytes!==256||
+    !['layoutVerified','tableDefinitionsVerified','compatibilityConfirmed','executionAuthorized','publicationAuthorized'].every(k=>report[k]===false)||
+    ![report.localSizeBytes,report.blockCount,report.zeroBytes,report.ffBytes].every(int)||report.localSizeBytes<1||report.localSizeBytes>64*1024*1024||
+    report.blockCount!==Math.ceil(report.localSizeBytes/4096)||report.zeroBytes+report.ffBytes>report.localSizeBytes||
+    !report.counts||!structureKeys.every(k=>int(report.counts[k]))||
+    structureKeys.reduce((n,k)=>n+report.counts[k],0)!==report.blockCount||
+    report.counts.shortTail!==Number(report.localSizeBytes%4096>0&&report.localSizeBytes%4096<256))fail();
+ const counts=Object.fromEntries(structureKeys.map(k=>[k,report.counts[k]]));
+ return {kind:'binary_structure',localSizeBytes:report.localSizeBytes,blockCount:report.blockCount,zeroBytes:report.zeroBytes,ffBytes:report.ffBytes,
+    counts,sources:[],executionAuthorized:false};
+}
 function explainAssetEvidence(evidence,language){
  if(!['fr','en'].includes(language)||evidence?.executionAuthorized!==false)fail();
  const fr=language==='fr',tr=(f,e)=>fr?f:e,lines=[];
@@ -91,6 +104,13 @@ function explainAssetEvidence(evidence,language){
   lines.push(tr('Périmètre exact / incomplet / autre : ','Exact / incomplete / other scope: ')+Object.values(evidence.scopeCounts).join(' / '));
   if(evidence.comparisonCandidateCount)lines.push(tr('Références binaires à comparer, sans mesure de similitude : ','Binary references to compare, without similarity measurement: ')+evidence.displayedComparisonCandidates+' / '+evidence.comparisonCandidateCount+' · '+tr('de même taille parmi les références affichées : ','same size among displayed references: ')+evidence.sameSizeComparisonCandidates);
   lines.push(tr('Une taille commune ne prouve pas une similitude.','A common size does not establish similarity.'));
+ }else if(evidence.kind==='binary_structure'){
+  lines.push(tr('Inspection statistique locale : ','Local statistical inspection: ')+evidence.localSizeBytes+' B · '+evidence.blockCount+tr(' blocs de 4 Kio maximum.',' blocks up to 4 KiB.'));
+  lines.push(tr('Octets 00 / FF : ','00 / FF bytes: ')+evidence.zeroBytes+' / '+evidence.ffBytes);
+  const names=[tr('Uniformes 00','Uniform 00'),tr('Uniformes FF','Uniform FF'),tr('Autres uniformes','Other uniform'),
+   tr('Entropie faible','Low entropy'),tr('Entropie moyenne','Medium entropy'),tr('Entropie élevée','High entropy'),tr('Fin trop courte','Short tail')];
+  for(let i=0;i<structureKeys.length;i++)lines.push(names[i]+': '+evidence.counts[structureKeys[i]]);
+  lines.push(tr('Ces statistiques ne démontrent ni compression, ni chiffrement, ni tables de cartographie, ni organisation ECU.','These statistics do not establish compression, encryption, calibration tables or ECU layout.'));
  }else if(evidence.kind==='candidate_comparison'){
   lines.push(tr('Références comparées / tentées / recensées : ','References compared / attempted / indexed: ')+[evidence.comparedCount,evidence.attemptedCount,evidence.candidateCount].join(' / '));
   for(const g of evidence.groups){
@@ -126,4 +146,4 @@ function explainAssetEvidence(evidence,language){
  lines.push(tr('Origine physique, activation E85, stratégie moteur, checksums ECU et compatibilité non établis.','Physical origin, E85 activation, engine strategy, ECU checksums and compatibility are unverified.'));
  return {message:lines.join('\n'),sources:evidence.sources,executionAuthorized:false,publicationAuthorized:false,vehicleVerified:false};
 }
-module.exports={identificationEvidence,comparisonEvidence,candidateEvidence,explainAssetEvidence};
+module.exports={identificationEvidence,comparisonEvidence,candidateEvidence,structureEvidence,explainAssetEvidence};
