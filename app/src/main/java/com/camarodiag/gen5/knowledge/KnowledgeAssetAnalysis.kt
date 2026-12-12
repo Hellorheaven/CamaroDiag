@@ -48,6 +48,7 @@ internal object KnowledgeAssetAnalysis {
         val scopeByRef=mutableMapOf<String,Scope>()
         val order=compareBy<Match>{it.scope.ordinal}.thenBy{it.reference.id}.thenBy{it.bindingId}
         val candidates=mutableMapOf<String,ComparisonCandidate>()
+        val groupByObject=mutableMapOf<String,String>();val conflictingObjects=mutableSetOf<String>()
         val candidateOrder=compareByDescending<ComparisonCandidate>{it.sameSize}.thenBy{it.kind}.thenBy{it.bindingId}.thenBy{it.referenceId}
         for(binding in catalog.bindings){
             guard()
@@ -68,6 +69,13 @@ internal object KnowledgeAssetAnalysis {
                 if(scope==Scope.MATCH&&binding.format=="bin"&&obj.id!=key){
                     val lead=ComparisonCandidate(binding.id,ref.id,ref.kind,obj.size==bytes.size,obj.size)
                     if(candidateFilter(lead,binding,ref,obj)){
+                        if(candidateGroup!=null){
+                            val group=candidateGroup(lead);require(group.isNotEmpty())
+                            val prior=groupByObject[obj.id]
+                            if(prior!=null&&prior!=group){conflictingObjects.add(obj.id);candidates.remove(obj.id)}
+                            else groupByObject[obj.id]=group
+                        }
+                        if(obj.id in conflictingObjects)continue
                         val previous=candidates[obj.id]
                         if(previous==null||candidateOrder.compare(lead,previous)<0)candidates[obj.id]=lead
                     }
@@ -80,7 +88,7 @@ internal object KnowledgeAssetAnalysis {
         }
         guard()
         val shortlist=if(matchedCount>0)emptyList()else if(candidateGroup==null)candidates.values.sortedWith(candidateOrder).take(12)else{
-            val groups=candidates.values.groupBy(candidateGroup).map{(key,members)->key to members.sortedWith(candidateOrder)}
+            val groups=candidates.entries.groupBy({groupByObject.getValue(it.key)},{it.value}).map{(key,members)->key to members.sortedWith(candidateOrder)}
             groups.sortedWith(compareByDescending<Pair<String,List<ComparisonCandidate>>>{minOf(4,it.second.size)}
                 .thenByDescending{minOf(4,it.second.count{lead->lead.sameSize})}.thenBy{it.first})
                 .flatMap{it.second}.take(12)
