@@ -37,10 +37,22 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
     fun compareAssetDetailed(bindingId:String,revision:Int,observed:ByteArray,guard:()->Unit={}):AssetComparison =
         compareAssetInternal(bindingId,revision,observed,true,guard)
     private fun compareAssetInternal(bindingId:String,revision:Int,observed:ByteArray,discoverTables:Boolean,guard:()->Unit):AssetComparison {
-        guard();account();require(observed.size in 1..KnowledgeAssetDownload.MOBILE_MAX)
+        require(observed.size in 1..KnowledgeAssetDownload.MOBILE_MAX)
+        return withVerifiedAsset(bindingId,revision,guard){catalog,clear->
+            val result=KnowledgeAssetCrypto.compare(clear,observed,guard)
+            val regions=KnowledgeAssetAnalysis.compare(clear,observed,catalog.layouts.singleOrNull{it.bindingId==bindingId},guard)
+            val tables=KnowledgeTableComparison.compare(catalog,bindingId,clear,observed,guard)
+            val identity=if(discoverTables&&tables.status==KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE)
+                KnowledgeTableComparison.identityHints(catalog,bindingId,clear,observed,guard)else null
+            result.copy(referenceRegions=regions,tableComparison=tables,tableIdentity=identity)
+        }
+    }
+    private fun <T> withVerifiedAsset(bindingId:String,revision:Int,guard:()->Unit,expectedSequence:Long?=null,
+        consume:(KnowledgeAssetCatalog,ByteArray)->T):T {
+        guard();account()
         val cached=store.load()?:error("No signed cache")
         val corpus=cached.corpus?:error("No signed corpus")
-        require(corpus.revision==revision)
+        require(corpus.revision==revision&&(expectedSequence==null||cached.sequence.toLong()==expectedSequence))
         val obj=corpus.assets.objectFor(bindingId)
         require(obj.size<=KnowledgeAssetDownload.MOBILE_MAX)
         val head=access.readHead()
@@ -50,7 +62,50 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
         try {
             guard();val encrypted=KnowledgeAssetDownload.download(obj,guard)
             val clear=try{KnowledgeAssetCrypto.open(obj,encrypted,key,head.keyId)}finally{encrypted.fill(0)}
-            try{guard();account();val result=KnowledgeAssetCrypto.compare(clear,observed,guard);val regions=KnowledgeAssetAnalysis.compare(clear,observed,corpus.assets.layouts.singleOrNull{it.bindingId==bindingId},guard);val tables=KnowledgeTableComparison.compare(corpus.assets,bindingId,clear,observed,guard);val identity=if(discoverTables&&tables.status==KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE)KnowledgeTableComparison.identityHints(corpus.assets,bindingId,clear,observed,guard)else null;guard();account();return result.copy(referenceRegions=regions,tableComparison=tables,tableIdentity=identity)}finally{clear.fill(0)}
+            try{guard();account();val result=consume(corpus.assets,clear);guard();account();return result}finally{clear.fill(0)}
         }finally{key.fill(0)}
+    }
+
+    /** One explicit local snapshot; never called by background sync or ranking. */
+    fun corroborateTables(revision:Int,observed:ByteArray,context:KnowledgeContext,fuel:String,guard:()->Unit={}):KnowledgeTableCorroboration.Result{
+        guard();account();require(observed.size in 1..KnowledgeAssetDownload.MOBILE_MAX)
+        val snapshot=observed.copyOf()
+        val results=mutableListOf<KnowledgeTableCorroboration.Reference>()
+        try{
+            val cached=store.load()?:error("No signed cache")
+            val corpus=cached.corpus?:error("No signed corpus")
+            require(corpus.revision==revision)
+            val initialHead=access.readHead()
+            KnowledgeReleaseVerifier.checkProgress(initialHead,cached.sequence,cached.manifestHash)
+            require(initialHead.sequence==cached.sequence&&initialHead.revision==revision)
+            val catalog=corpus.assets
+            val identification=KnowledgeAssetAnalysis.identify(catalog,snapshot,context,fuel,guard)
+            val eligible=KnowledgeTableCorroboration.eligible(catalog,identification)
+            val seen=mutableSetOf<String>()
+            for(lead in eligible.take(KnowledgeTableCorroboration.MAX_REFERENCES)){
+                guard();account()
+                val obj=catalog.objectFor(lead.bindingId)
+                if(!seen.add(obj.id))continue
+                val scope=requireNotNull(KnowledgeTableCorroboration.scopeFor(catalog.references.single{it.id==lead.referenceId}))
+                val observations=mutableListOf<KnowledgeTableCorroboration.Observation>()
+                try{
+                    val report=withVerifiedAsset(lead.bindingId,revision,guard,cached.sequence.toLong()){verified,clear->
+                        KnowledgeTableComparison.identityObservations(verified,lead.bindingId,clear,snapshot,guard){d,kind,fields->
+                            observations.add(KnowledgeTableCorroboration.Observation(d.tableId,d.name,d.rows,d.columns,kind,fields))
+                        }
+                    }
+                    guard();account()
+                    results.add(KnowledgeTableCorroboration.Reference(obj.id,scope,observations.toList(),report.truncated))
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(_:Exception){guard();account();results.add(KnowledgeTableCorroboration.Reference(obj.id,null))}
+                finally{observations.clear()}
+            }
+            guard();account()
+            val finalHead=access.readHead()
+            KnowledgeReleaseVerifier.checkProgress(finalHead,cached.sequence,cached.manifestHash)
+            require(finalHead.sequence==cached.sequence&&finalHead.revision==revision)
+            return KnowledgeTableCorroboration.Result(snapshot.size,identification.comparisonCandidateCount,
+                identification.comparisonCandidates.size,eligible.size,results.size,KnowledgeTableCorroboration.summarize(results))
+        }finally{snapshot.fill(0);results.clear()}
     }
 }
