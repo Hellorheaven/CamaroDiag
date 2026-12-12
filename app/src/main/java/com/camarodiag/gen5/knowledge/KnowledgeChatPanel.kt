@@ -32,7 +32,7 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
 @Composable
 private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?,fileEvidence:KnowledgeAssetChatEvidence?,signed:Boolean,accountUid:String?,close:()->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
-    data class Exchange(val question:String,val answer:KnowledgeChat.Result,val model:AndroidKnowledgeModel.Result?=null)
+    data class Exchange(val question:String,val answer:KnowledgeChat.Result,val model:AndroidKnowledgeModel.Result?=null,val ranking:AndroidKnowledgeModel.RankingResult?=null)
     var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
     var lastEvidence by remember(corpus,context){mutableStateOf<KnowledgeChat.Result?>(null)}
     var question by remember(corpus,context,fileEvidence){mutableStateOf(if(fileEvidence!=null)tr("Expliquer l’analyse du fichier","Explain file analysis")else "")}
@@ -42,6 +42,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
     val scope=rememberCoroutineScope()
     var modelStatus by remember(signed,accountUid){mutableStateOf<AndroidKnowledgeModel.Availability?>(null)}
     var modelEnabled by remember(signed,accountUid){mutableStateOf(false)}
+    var rankMode by remember(signed,accountUid){mutableStateOf(false)}
     var modelProgress by remember{mutableStateOf<Long?>(null)}
     var checkingModel by remember{mutableStateOf(false)}
     var activeJob by remember{mutableStateOf<Job?>(null)}
@@ -96,7 +97,8 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
         if(busy||checkingModel||exchanges.size>=KnowledgeDialogue.MAX_TURNS)return
         val asked=question
         val previous=lastEvidence
-        val useModel=modelAllowed&&modelEnabled&&modelStatus==AndroidKnowledgeModel.Availability.AVAILABLE
+        val useModel=modelAllowed&&modelEnabled&&modelStatus==AndroidKnowledgeModel.Availability.AVAILABLE&&fileEvidence==null
+        val useRanking=useModel&&rankMode
         val attachment=attachedFile
         busy=true;failed=false
         activeJob=scope.launch {
@@ -110,7 +112,14 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                 question=""
                 // Documentary results are visible immediately and retained even
                 // if the optional model fails, times out or is cancelled.
-                if(useModel&&answer.intent==KnowledgeChat.Intent.DIAGNOSE){
+                if(useRanking&&answer.intent==KnowledgeChat.Intent.DIAGNOSE){
+                    val ranking=AndroidKnowledgeModel.rank(answer,::assertCurrent)
+                    assertCurrent()
+                    val ranked=ranking.selection?.let{KnowledgeModelRanking.apply(answer,it)}?:answer
+                    lastEvidence=ranked
+                    exchanges=exchanges.dropLast(1)+Exchange(asked,ranked,ranking=ranking)
+                    if(ranking.outcome==AndroidKnowledgeModel.Outcome.UNAVAILABLE){modelEnabled=false;modelStatus=null}
+                }else if(useModel&&answer.intent==KnowledgeChat.Intent.DIAGNOSE){
                     val draft=AndroidKnowledgeModel.draft(answer,french,::assertCurrent)
                     assertCurrent()
                     exchanges=exchanges.dropLast(1)+Exchange(asked,answer,draft)
@@ -121,17 +130,27 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
             finally{busy=false;activeJob=null}
         }
     }
-    LaunchedEffect(exchanges.size,exchanges.lastOrNull()?.model){if(exchanges.isNotEmpty())scroll.animateScrollTo(scroll.maxValue)}
+    LaunchedEffect(exchanges.size,exchanges.lastOrNull()?.model,exchanges.lastOrNull()?.ranking){if(exchanges.isNotEmpty())scroll.animateScrollTo(scroll.maxValue)}
     AlertDialog(onDismissRequest={activeJob?.cancel();close()},title={Text(tr("Chat technique local","Local technical chat"))},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(listOf(context.make,context.model,context.year?.toString().orEmpty(),context.engine)
                 .filter{it.isNotBlank()}.joinToString(" · "),fontWeight=FontWeight.Bold)
             Text(tr("Recherche documentaire locale. Modèle génératif facultatif sur appareil compatible, sans recours au cloud. Aucun historique enregistré.",
                 "Local documentary search. Optional on-device model on compatible hardware, with no cloud fallback. No saved history."),fontSize=12.sp)
-            if(modelAllowed){
+            if(modelAllowed&&fileEvidence==null){
                 Row(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     Switch(checked=modelEnabled,onCheckedChange={modelEnabled=it},enabled=!locked&&modelStatus==AndroidKnowledgeModel.Availability.AVAILABLE)
-                    Text(tr("Synthèse IA locale","Local AI synthesis"),fontSize=12.sp)
+                    Text(tr("Gemini Nano local","Local Gemini Nano"),fontSize=12.sp)
+                }
+                if(modelEnabled){
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        FilterChip(selected=!rankMode,onClick={rankMode=false},enabled=!locked,
+                            label={Text(tr("Synthèse","Summary"))})
+                        FilterChip(selected=rankMode,onClick={rankMode=true},enabled=!locked,
+                            label={Text(tr("Classement","Ranking"))})
+                    }
+                    Text(if(rankMode)tr("Classe les pistes documentaires, sans supprimer les preuves ni les contrôles requis.","Ranks documentary leads without removing evidence or required checks.")
+                        else tr("Reformulation non vérifiée des sources.","Unverified reformulation of sources."),fontSize=11.sp)
                 }
                 Text(when(modelStatus){
                     AndroidKnowledgeModel.Availability.AVAILABLE->tr("Gemini Nano disponible sur cet appareil.","Gemini Nano available on this device.")
@@ -146,7 +165,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                     Text(tr("Le téléchargement du modèle système peut utiliser Internet et de l’espace disque. Aucune question n’est envoyée.","System model download may use Internet and storage. No question is sent."),fontSize=11.sp)
                     OutlinedButton(enabled=!locked,onClick={checkModel(true)}){Text(tr("Télécharger le modèle système","Download system model"))}
                 }
-            }else Text(tr("Synthèse générative désactivée : corpus signé et session autorisée nécessaires.","Generative synthesis disabled: signed corpus and authorized session required."),fontSize=11.sp)
+            }else Text(if(fileEvidence!=null)tr("Analyse de fichier : mode documentaire local uniquement.","File analysis: local documentary mode only.") else tr("IA désactivée : corpus signé et session autorisée nécessaires.","AI disabled: signed corpus and authorized session required."),fontSize=11.sp)
             Column(Modifier.weight(1f,fill=false).heightIn(max=360.dp).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 for((index,exchange) in exchanges.withIndex()){
                     HorizontalDivider()
@@ -154,6 +173,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                     if(index==exchanges.lastIndex){
                         KnowledgeChatAnswer(exchange.answer,french)
                         exchange.model?.let{ModelDraftAnswer(it,exchange.answer,french)}
+                        exchange.ranking?.let{ModelRankingAnswer(it,french)}
                     }
                     else Text(tr("Réponse précédente — "+exchange.answer.intent.name,"Previous answer — "+exchange.answer.intent.name),fontSize=11.sp)
                 }
@@ -181,7 +201,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
             if(exchanges.size==KnowledgeDialogue.MAX_TURNS)Text(tr("Limite atteinte : réinitialisez la session.","Limit reached: reset the session."),fontSize=12.sp)
         }
     },confirmButton={TextButton(onClick={activeJob?.cancel();close()}){Text(tr("Fermer","Close"))}},
-    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;modelEnabled=false;modelStatus=null;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
+    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;modelEnabled=false;rankMode=false;modelStatus=null;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
 }
 
 @Composable
@@ -305,5 +325,22 @@ private fun ModelDraftAnswer(result:AndroidKnowledgeModel.Result,evidence:Knowle
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ModelRankingAnswer(result:AndroidKnowledgeModel.RankingResult,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    when(result.outcome){
+        AndroidKnowledgeModel.Outcome.GENERATED->{
+            Text(tr("Classement Gemini Nano — non vérifié","Gemini Nano ranking — unverified"),fontWeight=FontWeight.Bold,fontSize=12.sp)
+            Text(tr("Les pistes et contrôles d’origine restent disponibles. Les suggestions ne prouvent pas le diagnostic.","Original leads and checks remain available. Suggestions do not establish a diagnosis."),fontSize=11.sp)
+            result.selection?.let{
+                Text(tr("Contrôles suggérés par le modèle :","Model-suggested checks:"),fontSize=11.sp)
+                KnowledgeChatChecks(it.suggestedChecks,french)
+            }
+        }
+        AndroidKnowledgeModel.Outcome.NO_EVIDENCE->Text(tr("Aucune piste admissible au classement IA.","No lead eligible for AI ranking."),fontSize=11.sp)
+        else->Text(tr("Classement IA indisponible ; résultat documentaire conservé.","AI ranking unavailable; documentary result retained."),fontSize=11.sp)
     }
 }
