@@ -7,6 +7,7 @@ const {createGitHubPackageStore}=require('./github-package-store.cjs');
 const {keyBytes,envelopeCodec,createGitHubPublicationQueue}=require('./github-publication-queue.cjs');
 const {inspectReviewTarget,preflightTableReview,enqueueTableReview}=require('./ecu-table-review.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
+const {deriveTableReviewDraft}=require('./table-review-draft.cjs');
 const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 async function readReview(file){
@@ -25,10 +26,10 @@ async function readReview(file){
 async function main(args=process.argv.slice(2)){
  const [cmd,a,b]=args;
  if(cmd==='--help'){
-  console.log('inspect <reference-binding-id> <candidate-binding-id>\npreflight <independently-reviewed-change.json>\nenqueue <job-uuid> <independently-reviewed-change.json>\nUses protected KNOWLEDGE_REPO_TOKEN, KNOWLEDGE_CONTENT_KEY_ID, KNOWLEDGE_ENCRYPTION_KEY and (enqueue only) KNOWLEDGE_QUEUE_KEY.');
+  console.log('inspect <reference-binding-id> <candidate-binding-id>\ndraft <reference-binding-id> <candidate-binding-id>\npreflight <independently-reviewed-change.json>\nenqueue <job-uuid> <independently-reviewed-change.json>\nUses protected KNOWLEDGE_REPO_TOKEN, KNOWLEDGE_CONTENT_KEY_ID, KNOWLEDGE_ENCRYPTION_KEY and (enqueue only) KNOWLEDGE_QUEUE_KEY.');
   return;
  }
- if(!['inspect','preflight','enqueue'].includes(cmd)||!a||args.length!==(cmd==='preflight'?2:3)||cmd==='enqueue'&&!UUID.test(a))throw Error('usage');
+ if(!['inspect','draft','preflight','enqueue'].includes(cmd)||!a||args.length!==(cmd==='preflight'?2:3)||cmd==='enqueue'&&!UUID.test(a))throw Error('usage');
  let content,queueKey;
  try{
   content=keyBytes(process.env.KNOWLEDGE_ENCRYPTION_KEY);
@@ -43,8 +44,9 @@ async function main(args=process.argv.slice(2)){
    resolveKey:async id=>{if(id!==idKey)throw Error('unknown_key');return content;}});
   const files=(await repository.readHead()).files;
   const {corpus,manifest}=await codec.open(files);
-  if(cmd==='inspect'){
-   console.log(JSON.stringify(inspectReviewTarget(corpus,{referenceBindingId:a,candidateBindingId:b})));return;
+  if(cmd==='inspect'||cmd==='draft'){
+   const request={referenceBindingId:a,candidateBindingId:b};
+   console.log(JSON.stringify(cmd==='inspect'?inspectReviewTarget(corpus,request):deriveTableReviewDraft(corpus,request)));return;
   }
   const change=await readReview(cmd==='preflight'?a:b);
   const request={referenceBindingId:change?.input?.referenceBindingId,candidateBindingId:change?.input?.candidateBindingId};
