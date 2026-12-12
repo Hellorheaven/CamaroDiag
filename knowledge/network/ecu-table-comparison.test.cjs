@@ -259,7 +259,7 @@ test('signed reader corroboration selects reviewed assets and reports incomplete
 
 function extension(f,corpus,tableId='fixture.scalar2'){
  const old=corpus.ecu_table_pairs[0],input=structuredClone(f.change.input);
- input.tables.push({...structuredClone(input.tables[1]),id:tableId,name:{fr:'Autre scalaire fictif',en:'Another synthetic scalar'}});
+ input.tables.push({...structuredClone(input.tables[1]),id:tableId,name:{fr:'Autre scalaire fictif',en:'Another synthetic scalar'},values:field('unit',enc(18),enc(22))});
  input.tables.sort((a,b)=>a.id.localeCompare(b.id));
  const pair=makePair(input,corpus),{pairDigest,...flags}=f.change.assessment;
  return {kind:'ecu_table_pair_extension',expectedPairId:old.id,input,
@@ -287,6 +287,10 @@ test('extension rejects stale review, modified previous definitions and missing 
  const removed=structuredClone(change);removed.input.tables.shift();
  removed.assessment.extensionDigest=digest({expectedPairId:removed.expectedPairId,pairId:makePair(removed.input,initial).id});
  assert.throws(()=>applyReviewedChange(initial,removed),/record_conflict/);
+ const duplicate=structuredClone(change);
+ duplicate.input.tables[2].values=structuredClone(duplicate.input.tables[1].values);
+ duplicate.assessment.extensionDigest=digest({expectedPairId:duplicate.expectedPairId,pairId:makePair(duplicate.input,initial).id});
+ assert.throws(()=>applyReviewedChange(initial,duplicate),/record_conflict/);
  assert.throws(()=>applyReviewedChange(f.corpus,change),/missing_table_reference/);
 });
 test('review intake resolves reverse orientation and only admits already reviewed additive changes',async()=>{
