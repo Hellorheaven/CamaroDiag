@@ -4,6 +4,8 @@ const crypto=require('node:crypto');
 const {createReader}=require('./encrypted-codec.cjs');
 const {MAX,createObjectCodec}=require('./ecu-asset-library.cjs');
 const {compareLocal}=require('./knowledge-orchestrator.cjs');
+const {inspectTableShapes}=require('./binary-table-shapes.cjs');
+const {reviewedShapeOverlap}=require('./table-shape-review.cjs');
 const {createAssetIdentifier}=require('./asset-identification.cjs');
 const {validateLayouts,compareReferenceRegions}=require('./ecu-comparison-layout.cjs');
 const {validateTablePairs,compareTablePairs}=require('./ecu-table-comparison.cjs');
@@ -98,6 +100,11 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
     // Callback belongs to the trusted native host. Neither buffer is a model tool.
     withAsset,
     identifyLocal:(local,vehicle)=>identify(local,vehicle),
+    reviewShapeHints:(bindingId,local)=>{
+      const {b}=select(bindingId);
+      if(b.kind!=='calibration'||b.format!=='bin')fail('invalid_asset_reference');
+      return reviewedShapeOverlap(inspectTableShapes(local),tablePairs,bindingId);
+    },
     compare,compareCandidates
   });
 }
