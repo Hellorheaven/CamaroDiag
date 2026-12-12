@@ -19,6 +19,35 @@ internal object KnowledgeTableIdentity {
         val executionAuthorized get()=false
         val publicationAuthorized get()=false
     }
+    private fun unique(status:Status?)=status==Status.SAME_POSITION_UNIQUE||status==Status.RELOCATED_UNIQUE
+    fun validateReport(report:Report,referenceSize:Int,localSize:Int){
+        require(referenceSize in 1..KnowledgeAssetCrypto.MAX&&localSize in 1..KnowledgeAssetCrypto.MAX)
+        val common=minOf(referenceSize,localSize)
+        require(report.definitionCount in 0..1280000&&report.rows.size==minOf(report.definitionCount,MAX_DEFINITIONS))
+        for(row in report.rows){
+            require(row.rows in 1..256&&row.columns in 1..256&&row.rows*row.columns<=4096)
+            require(row.name.fr.length in 1..100&&row.name.en.length in 1..100)
+            val cells=row.rows*row.columns
+            row.axisHint?.let{h->
+                require(row.status in setOf(Status.NOT_FOUND,Status.INSUFFICIENT_PATTERN)&&cells>1&&h.status!=Status.INSUFFICIENT_PATTERN)
+                if(unique(h.status)){
+                    val compared=requireNotNull(h.comparedBytes);val changed=requireNotNull(h.changedBytes)
+                    require(compared in setOf(cells,2*cells,4*cells)&&compared+16<=common&&changed in 0..compared)
+                    require(row.status!=Status.NOT_FOUND||changed>0)
+                }else require(h.comparedBytes==null&&h.changedBytes==null)
+            }
+            row.valuesHint?.let{h->
+                require(row.status==Status.NOT_FOUND&&(row.axisHint==null||row.axisHint.status==Status.NOT_FOUND)&&cells>1&&h.status!=Status.INSUFFICIENT_PATTERN)
+                if(unique(h.status)){
+                    val compared=requireNotNull(h.comparedBytes);val changed=requireNotNull(h.changedBytes)
+                    val axes=requireNotNull(h.axisCount);val fields=requireNotNull(h.changedFields)
+                    val minimum=(if(row.rows>1)1 else 0)+(if(row.columns>1)1 else 0)
+                    require(axes in minimum..2&&fields in 1..axes&&changed in fields..compared)
+                    require(compared in axes..4*(row.rows+row.columns)&&compared+maxOf(16,cells)<=common)
+                }else require(h.comparedBytes==null&&h.changedBytes==null&&h.axisCount==null&&h.changedFields==null)
+            }
+        }
+    }
     private fun limited(status:Status?)=status==Status.SCAN_BUDGET||status==Status.SEARCH_INCOMPLETE
     private data class Search(val status:Status,val displacement:Int?=null)
     private fun search(reference:ByteArray,local:ByteArray,anchor:Field,required:List<Field>,extent:List<Field>,guard:()->Unit):Search{
