@@ -42,8 +42,9 @@ function createAssetIdentifier(corpus){
  }
  const bindings=(corpus.ecu_asset_bindings??[]).filter(b=>['firmware','calibration'].includes(b.kind));
  const sources=new Map(corpus.sources.map(s=>[s.id,s]));
- return function identify(bytes,input){
+ return function identify(bytes,input,{candidateFilter=()=>true,candidateGroup=null}={}){
   if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>MAX)fail('invalid_local_buffers');
+  if(typeof candidateFilter!=='function'||candidateGroup!==null&&typeof candidateGroup!=='function')fail('invalid_candidate_filter');
   const q=scope(input),hash=createHash('sha256').update(bytes).digest('hex');
   const object=objects.get('object.'+hash),exact=object?.sizeBytes===bytes.length?object:null;
   const rows=[],candidateRows=[];let matchedCount=0;const sameSize=new Set(),otherSize=new Set(),scopeByRef=new Map();
@@ -61,15 +62,30 @@ function createAssetIdentifier(corpus){
     if(status==='match')(o.sizeBytes===bytes.length?sameSize:otherSize).add(o.id);
     if(status==='match'&&b.format==='bin'&&o.id!==exact?.id){
      const lead={bindingId:b.id,referenceId:r.id,kind:r.kind,scopeStatus:status,sameSize:o.sizeBytes===bytes.length,referenceSizeBytes:o.sizeBytes,referenceBytesCompared:false,compatibilityConfirmed:false,executionAuthorized:false};
-     const previous=candidateObjects.get(o.id);
-     if(!previous||candidateOrder(lead,previous)<0)candidateObjects.set(o.id,lead);
+     if(candidateFilter(lead,b,r,o)){
+      const previous=candidateObjects.get(o.id);
+      if(!previous||candidateOrder(lead,previous)<0)candidateObjects.set(o.id,lead);
+     }
     }
     if(exact&&o.id===exact.id){matchedCount++;rows.push({bindingId:b.id,referenceId:r.id,kind:r.kind,format:r.format,
       controllerFamily:r.controller.family,module:r.controller.module,scopeStatus:status,origin:r.origin,
       sources:r.sourceIds.map(id=>{const s=sources.get(id);return {id,url:s?.url??null,locator:s?.locator??null};})});rows.sort(order);if(rows.length>30)rows.pop();}
    }
   }
-  for(const lead of candidateObjects.values()){candidateRows.push(lead);candidateRows.sort(candidateOrder);if(candidateRows.length>12)candidateRows.pop();}
+  if(candidateGroup===null){
+   for(const lead of candidateObjects.values()){candidateRows.push(lead);candidateRows.sort(candidateOrder);if(candidateRows.length>12)candidateRows.pop();}
+  }else{
+   // Prioritize comparable groups before truncation, not individual arbitrary IDs.
+   const groups=new Map();
+   for(const lead of candidateObjects.values()){
+    const group=candidateGroup(lead);if(typeof group!=='string'||!group.length)fail('invalid_candidate_group');
+    const members=groups.get(group)??[];members.push(lead);groups.set(group,members);
+   }
+   const ordered=[...groups.entries()].map(([key,members])=>({key,members:members.sort(candidateOrder)}));
+   ordered.sort((a,b)=>Math.min(4,b.members.length)-Math.min(4,a.members.length)||
+    Math.min(4,b.members.filter(x=>x.sameSize).length)-Math.min(4,a.members.filter(x=>x.sameSize).length)||a.key.localeCompare(b.key));
+   for(const group of ordered){for(const lead of group.members){if(candidateRows.length===12)break;candidateRows.push(lead);}if(candidateRows.length===12)break;}
+  }
   return {schema:'camarodiag-local-asset-identification-v1',corpusRevision:corpus.revision,localSizeBytes:bytes.length,
    status:matchedCount?'catalogue_digest_match':'not_indexed',matchedReferenceCount:matchedCount,matches:rows,
    exactScopeSameSizeObjects:sameSize.size,exactScopeOtherSizeObjects:otherSize.size,
