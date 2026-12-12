@@ -330,6 +330,15 @@ internal fun BinaryStructureSummary(report:KnowledgeBinaryStructure.Report,frenc
         tr("Entropie élevée","High entropy") to counts.highEntropy,tr("Fin trop courte","Short tail") to counts.shortTail)){
         Text(label+" : "+n,fontSize=12.sp)
     }
+    val patterns=report.numericPatterns
+    Text(tr("Motifs numériques (16 mots alignés)","Numeric motifs (16 aligned words)"),fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+    Text(tr("Fenêtres examinées : ","Windows inspected: ")+patterns.windowCount+" · "+tr("octets restants : ","tail bytes: ")+patterns.tailBytes,fontSize=11.sp)
+    for(row in patterns.rows){
+        Text(row.encoding+" · "+tr("croissantes / décroissantes : ","increasing / decreasing: ")+row.increasing+" / "+row.decreasing,fontSize=12.sp)
+        Text(tr("Pas constant / variable : ","Constant / variable step: ")+row.constantStep+" / "+row.variableStep,fontSize=11.sp)
+    }
+    Text(tr("Les encodages interprètent les mêmes octets. Ne pas additionner les résultats : aucun axe ni unité vérifiés.",
+        "Encodings interpret the same bytes. Do not sum results: no verified axis or unit."),fontSize=11.sp)
     Text(tr("Statistiques seulement : ni compression, ni chiffrement, ni tables, ni organisation ECU ne sont établis.",
         "Statistics only: compression, encryption, tables and ECU layout are not established."),fontSize=11.sp)
 }
