@@ -9,6 +9,7 @@ const MAX=64*1024*1024,MAX_CELLS=65536;
 const SCHEMA='camarodiag-reviewed-table-pair-v1';
 const BINDING=/^asset-ref\.[a-f0-9]{64}$/;
 const ID=/^[a-z0-9][a-z0-9.-]{0,63}$/;
+const SOURCE=/^[a-z0-9][a-z0-9.-]{0,159}$/;
 const widths={U8:1,S8:1,U16:2,S16:2,U32:4,S32:4,F32:4};
 const FLAGS=['trustedEvaluator','bothImagesInspected','definitionsDocumented','axesAndUnitsVerified','scopeVerified','privacyCleared','rightsCleared','noExecutableInstructions'];
 const fail=code=>{throw Object.assign(Error(code),{code});};
@@ -53,7 +54,7 @@ function makePair(input,corpus,i=corpus?index(corpus):null){
   const ls=new Set(left.refs.flatMap(r=>r.sourceIds)),rs=new Set(right.refs.flatMap(r=>r.sourceIds));
   permitted=new Set([...ls].filter(s=>rs.has(s)));
  }
- if(!Array.isArray(input.sourceIds)||!input.sourceIds.length||input.sourceIds.length>8||input.sourceIds.some(s=>typeof s!=='string'||!ID.test(s)||/\b[A-HJ-NPR-Z0-9]{17}\b/i.test(s)||permitted&&!permitted.has(s))||!isDeepStrictEqual(input.sourceIds,[...new Set(input.sourceIds)].sort()))fail('invalid_table_pair');
+ if(!Array.isArray(input.sourceIds)||!input.sourceIds.length||input.sourceIds.length>8||input.sourceIds.some(s=>typeof s!=='string'||!SOURCE.test(s)||/\b[A-HJ-NPR-Z0-9]{17}\b/i.test(s)||permitted&&!permitted.has(s))||!isDeepStrictEqual(input.sourceIds,[...new Set(input.sourceIds)].sort()))fail('invalid_table_pair');
  if(!Array.isArray(input.tables)||!input.tables.length||input.tables.length>128)fail('invalid_table_pair');
  const seen=new Set();let cells=0;
  const tables=input.tables.map(t=>{
