@@ -112,3 +112,13 @@ test('bilingual diagnostic summaries reuse current evidence without additional m
   chat.reset();assert.equal((await chat.ask(summary)).evidence,undefined);
  }
 });
+
+test('unavailable identity or missing attachment invalidates previous diagnostic summary',async()=>{
+ const chat=createKnowledgeChat({orchestrator,vehicle});
+ for(const question of ['ECU identity','Explain file analysis']){
+  await chat.ask('P0300');
+  await chat.ask(question);
+  assert.equal((await chat.ask('Summary')).evidence,undefined);
+  assert.equal((await chat.ask('Sources')).sources,undefined);
+ }
+});
