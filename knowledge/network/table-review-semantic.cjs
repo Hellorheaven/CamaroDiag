@@ -8,7 +8,8 @@ const fail=()=>{throw Error('invalid_documentary_advisory');};
 const sensitive=/\b[A-HJ-NPR-Z0-9]{17}\b|@|https?:\/\/|[\p{C}\p{Zl}\p{Zp}]|\b[0-9]{6,}\b|\b[0-9a-f]{24,}\b/iu;
 const operational=/\b(?:flash|flasher|reprogram|reprogrammer|bypass|contourner|erase|effacer|write|ecrire|activer|activate|desactiver|deactivate|disable|neutraliser)\b|\b0x[0-9a-f]+\b|\b(?:[0-9a-f]{2} ){3,}[0-9a-f]{2}\b/i;
 const normalized=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-const tokens=s=>[...new Set(normalized(s).split(/[^a-z0-9]+/).filter(t=>t.length>=4))];
+const GENERIC=new Set(['synthetic','fixture','fictif','fictive','table','label','cartographie','calibration','valeur','valeurs','value','values','engine','moteur','unit','unite','units','unites','description']);
+const tokens=s=>[...new Set(normalized(s).split(/[^a-z0-9]+/).filter(t=>t.length>=4&&!GENERIC.has(t)))];
 const safe=(s,max)=>typeof s==='string'&&s.trim().length>0&&s.length<=max&&!sensitive.test(s)&&!operational.test(normalized(s));
 const exact=(x,keys)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
 function prepareSemanticPacket(corpus,dossier){
