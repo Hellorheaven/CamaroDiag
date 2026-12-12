@@ -33,6 +33,19 @@ class CommunityContributionContractTest {
         }
     }
 
+    @Test fun tableReviewRequestContainsOnlyCanonicalSignedCatalogueIds(){
+        val a="asset-ref."+"a".repeat(64);val b="asset-ref."+"b".repeat(64)
+        val payload=CommunityContributionContract.tableReview(id,b,a)
+        assertEquals(setOf("schema","requestId","kind","userConfirmed","referenceBindingId","candidateBindingId"),payload.keys().asSequence().toSet())
+        assertEquals("camarodiag-table-review-request-v1",payload.getString("schema"))
+        assertEquals(a,payload.getString("referenceBindingId"))
+        assertEquals(b,payload.getString("candidateBindingId"))
+        assertEquals(payload.toString(),CommunityContributionContract.tableReview(id,a,b).toString())
+        assertThrows(IllegalArgumentException::class.java){CommunityContributionContract.tableReview(id,a,a)}
+        assertThrows(IllegalArgumentException::class.java){CommunityContributionContract.tableReview(id,"object."+"a".repeat(64),b)}
+        assertThrows(IllegalArgumentException::class.java){CommunityContributionContract.tableReview("invalid",a,b)}
+    }
+
     @Test fun serviceOriginAndReviewRevisionAreBounded(){
         assertEquals("https://example.invalid",CommunityContributionContract.origin("https://example.invalid/").toString())
         for(origin in listOf("http://example.invalid","https://user@example.invalid","https://example.invalid/path",
