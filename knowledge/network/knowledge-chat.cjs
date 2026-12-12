@@ -86,9 +86,10 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
      // A complete query combination is a retrieval filter only, not a scan.
      const communityLeads=(evidence.data.communityLeads??[]).map(h=>({...h,queryCodes:h.matchedDtcs,matchedDtcs:[],
       status:'community_question_lead',observationConfirmed:false,conditionMet:false}));
-     const checks=hits.length||!communityLeads.length?advice.suggestedChecks:['verify_vehicle_scope','confirm_dtc_conditions','consult_documented_sources'];
+     const checks=hits.length||!communityLeads.length?[...new Set([...advice.documentaryChecks,...advice.suggestedChecks])]:['verify_vehicle_scope','confirm_dtc_conditions','consult_documented_sources'];
+     const modelSuggestedChecks=advice.mode==='model_assisted'?advice.suggestedChecks.slice():undefined;
      next={sources:sourceList([...hits,...communityLeads]),checks};
-     answer=base('diagnose',hits.length||communityLeads.length?l.diagnose+(parsed.codes.length?' '+l.mentioned:''):l.missing,{queryCodes:parsed.codes,evidence:hits,sources:next.sources,checks:next.checks,communityLeads,observationConfirmed:false,...(advice.routing?{routing:advice.routing}:{}),...(rankAllowed&&advice.reason&&!advice.routing?{rankingFallback:true}:{})});
+     answer=base('diagnose',hits.length||communityLeads.length?l.diagnose+(parsed.codes.length?' '+l.mentioned:''):l.missing,{queryCodes:parsed.codes,evidence:hits,sources:next.sources,checks:next.checks,communityLeads,observationConfirmed:false,...(modelSuggestedChecks?{modelSuggestedChecks}:{}),...(advice.routing?{routing:advice.routing}:{}),...(rankAllowed&&advice.reason&&!advice.routing?{rankingFallback:true}:{})});
      if(localModel&&hits.length){
       await current();
       try{const draft=await localModel.draft(structuredClone({...answer,communityLeads:[]}),language);if(draft)answer={...answer,modelDraft:draft};}
@@ -97,7 +98,7 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
      // Keep a session-local snapshot for explicit follow-up explanations;
      // no question text or routing quota is replayed.
      next.diagnosticSummary={queryCodes:answer.queryCodes,evidence:answer.evidence,sources:answer.sources,checks:answer.checks,communityLeads:answer.communityLeads,observationConfirmed:false,
-      ...(answer.modelDraft?{modelDraft:answer.modelDraft}:{}),...(answer.modelFallback?{modelFallback:answer.modelFallback}:{})};
+      ...(answer.modelSuggestedChecks?{modelSuggestedChecks:answer.modelSuggestedChecks}:{}),...(answer.modelDraft?{modelDraft:answer.modelDraft}:{}),...(answer.modelFallback?{modelFallback:answer.modelFallback}:{})};
     }else if(tool==='identify_ecu'){
      const results=evidence.data.results;next={sources:sourceList(results.flatMap(r=>r.related)),checks:advice.suggestedChecks};
      answer=base('identity',l.identity,{results,sources:next.sources,checks:next.checks});
