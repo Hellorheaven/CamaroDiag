@@ -68,3 +68,17 @@ test('desktop submission sends only canonical pair IDs on the authenticated fixe
  await assert.rejects(client.requestTableReview(p.requestId,a,b),/context_changed/);
  assert.equal(calls.length,2);
 });
+
+test('admission baseline is provided by the verified host, not part of the client digest',async()=>{
+ const p=request(),rows=[];
+ const store={readParticipation:async()=>permission,acceptOnce:async row=>{rows.push(row);return {status:row.status};}};
+ const baseline={sequence:5,referenceBindingId:a,candidateBindingId:b,pairId:null,tableIds:[],sourceIds:[]};
+ await submitProposal(p,actor,store,1,{assertTableTarget:async()=>baseline});
+ await submitProposal(p,actor,store,2,{assertTableTarget:async()=>({...baseline,sequence:6})});
+ assert.equal(rows[0].digest,rows[1].digest);
+ assert.deepEqual(rows[0].tableBaseline,baseline);
+ assert.equal(rows[1].tableBaseline.sequence,6);
+ assert(!Object.hasOwn(rows[0].payload,'tableBaseline'));
+ await assert.rejects(submitProposal({...p,tableBaseline:baseline},actor,store,3,{assertTableTarget:async()=>baseline}),/invalid_payload/);
+ assert.equal(rows.length,2);
+});
