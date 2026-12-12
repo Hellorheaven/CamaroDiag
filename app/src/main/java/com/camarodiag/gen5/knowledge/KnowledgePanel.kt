@@ -204,7 +204,7 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
     var searchOpen by remember { mutableStateOf(false) }
     var dialogueOpen by remember(vehicle) { mutableStateOf(false) }
     var chatOpen by remember(vehicle,ui.corpus,ui.remoteActive,identity) { mutableStateOf(false) }
-    var assetOpen by remember { mutableStateOf(false) }
+    var assetOpen by remember(vehicle,communityUid,ui.corpus,ui.remoteActive) { mutableStateOf(false) }
     var confirmReplace by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     Card {
@@ -281,7 +281,7 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
         }
     }
     if (assetOpen) ui.corpus?.let { corpus ->
-        key(corpus.revision,ui.remoteActive) {
+        key(corpus,ui.remoteActive,vehicle,communityUid) {
             KnowledgeAssetDialog(corpus,knowledgeContext(vehicle),ui.remoteActive,french) { assetOpen = false }
         }
     }
