@@ -2,6 +2,7 @@
 // Only called by the trusted local file-operation host. Detached aggregate
 // evidence never includes a file name, path, local hash, raw bytes or offsets.
 const fail=()=>{throw Error('invalid_asset_report');};
+const {analyzeComparison,explainComparisonInsights}=require('./asset-comparison-insights.cjs');
 function sources(rows){
  const out=new Map();for(const s of rows){if(typeof s?.id!=='string')fail();if(!out.has(s.id))out.set(s.id,{id:s.id,url:s.url??null,locator:s.locator??null});}
  return [...out.values()].slice(0,64);
@@ -45,10 +46,12 @@ function comparisonEvidence(report){
   r.unclassifiedChangedBytes>r.unclassifiedComparedBytes||regions.reduce((a,x)=>a+x.comparedBytes,0)+r.unclassifiedComparedBytes!==d.comparedBytes||
   regions.reduce((a,x)=>a+x.changedBytes,0)+r.unclassifiedChangedBytes!==d.changedBytes))fail();
  if(r.status!=='reference_regions_only'&&(regions.length||r.unclassifiedComparedBytes!==null||r.unclassifiedChangedBytes!==null))fail();
- return {kind:'comparison',referenceSize:d.referenceSize,localSizeBytes:d.observedSize,changedBytes:d.changedBytes,
+ if(d.comparedBytes!==Math.min(d.referenceSize,d.observedSize)||typeof d.identical!=='boolean')fail();
+ const evidence={kind:'comparison',referenceSize:d.referenceSize,localSizeBytes:d.observedSize,changedBytes:d.changedBytes,
   changedRanges:d.changedRanges,identical:d.identical===true,regionStatus:r.status,regions,
   unclassifiedChangedBytes:r.unclassifiedChangedBytes,unclassifiedComparedBytes:r.unclassifiedComparedBytes,
   tables:tableEvidence(report.tableComparison),sources:sources(m.sourceReferences??[]),executionAuthorized:false};
+ analyzeComparison(evidence);return evidence;
 }
 function explainAssetEvidence(evidence,language){
  if(!['fr','en'].includes(language)||evidence?.executionAuthorized!==false)fail();
@@ -60,6 +63,7 @@ function explainAssetEvidence(evidence,language){
   lines.push(tr('Périmètre exact / incomplet / autre : ','Exact / incomplete / other scope: ')+Object.values(evidence.scopeCounts).join(' / '));
   lines.push(tr('Une taille commune ne prouve pas une similitude.','A common size does not establish similarity.'));
  }else if(evidence.kind==='comparison'){
+  const insights=analyzeComparison(evidence);
   lines.push(evidence.identical?tr('Les fichiers comparés sont identiques octet par octet.','Compared files are byte-for-byte identical.'):
    tr('Les fichiers comparés sont différents.','Compared files differ.'));
   lines.push(tr('Octets différents dans la partie commune : ','Different bytes in common length: ')+evidence.changedBytes+' · '+tr('plages : ','ranges: ')+evidence.changedRanges);
@@ -69,7 +73,8 @@ function explainAssetEvidence(evidence,language){
    lines.push(tr('Les zones décrivent uniquement la référence, pas le fichier local.','Regions describe the reference only, not the local file.'));
   }else if(evidence.regionStatus==='different_length')lines.push(tr('Longueurs différentes : attribution aux zones refusée.','Different lengths: region attribution unavailable.'));
   else lines.push(tr('Aucune définition de zones vérifiée : pas de classification par zones.','No reviewed region layout: no region classification.'));
-  const t=evidence.tables??{status:'no_reviewed_pair',tables:[]};
+  lines.push(...explainComparisonInsights(insights,language));
+  const t=evidence.tables;
   if(t.status==='reviewed_pair'){
    lines.push(tr('Tables documentées alignées : ','Aligned reviewed tables: ')+t.tables.filter(x=>x.status==='aligned').length+' / '+t.tables.length);
    for(const row of t.tables.slice(0,8)){
