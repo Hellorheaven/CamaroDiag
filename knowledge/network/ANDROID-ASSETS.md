@@ -138,3 +138,46 @@ Counts across alignments or interpretations must not be added as
 independent evidence. This does not discover verified axes, physical
 units, table dimensions or calibration semantics. Older reports without
 the additional numericRuns section remain readable by the desktop chat.
+
+### Two-axis grid hypotheses and reviewed geometry overlap
+
+The local inspection additionally reports ordered pairs of dimensions
+from {4, 8, 12, 16, 24, 32}. It scans both byte alignments and increasing
+and decreasing directions for U16LE, U16BE, S16LE and S16BE.
+A candidate is two adjacent reset-separated strict monotone runs in the
+same direction, followed by enough words for a rectangular grid.
+Up to eight evenly distributed grid samples are examined for variation.
+At most 4096 eligible candidates are sampled per encoding; the report
+explicitly records the full eligible count and whether sampling was
+truncated. Different encodings, directions and alignments can overlap.
+
+This heuristic cannot recognize arbitrary layouts, mixed-width tables,
+axes separated by gaps, constant sampled grids or every possible dimension.
+It does not establish a map's existence, units, axis scaling or ECU function.
+No offset or value is exported into the inspection or chat report.
+
+After local inspection, Android can compare the aggregate shape hints
+against a specifically selected signed calibration binding. Desktop:
+
+```sh
+node knowledge-cli.cjs asset-review-shapes <package-directory> <binding-id> <local-file> <minimum-sequence>
+```
+
+This geometry-only review does not download the reference image. It uses
+reviewed table-pair metadata for the chosen binding, including when that
+binding appears on the candidate side. Both axes and grid must be
+contiguous in that image, use the same supported 16-bit encoding, and have
+supported dimensions. The result deduplicates geometry and lists the
+documentary source IDs. Common geometry is not identification of a
+particular table, and no overlap is not proof of absence.
+
+### Bidirectional reviewed table comparisons
+
+A single independently reviewed table pair can be used in either direction.
+Both exact image digests are still required. When comparing in reverse,
+the two independently reviewed encodings are exchanged, and the reported
+numeric deltas are relative to the selected reference. Two separate
+matching directional definitions are treated as ambiguous rather than
+chosen silently. Unknown local images remain ineligible for engineering
+value interpretation. Existing axis alignment and numeric validation rules
+continue to apply.
