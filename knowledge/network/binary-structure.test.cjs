@@ -70,3 +70,24 @@ test('numeric motifs are detached as bounded counts, not locations or values',()
   assert.throws(()=>structureEvidence(bad),/invalid_asset_report/);
  }
 });
+
+test('extended numeric run evidence validates counts and strips incidental details',()=>{
+ const {structureEvidence,explainAssetEvidence}=require('./asset-chat-evidence.cjs');
+ const bytes=Buffer.from(Array.from({length:20},(_,i)=>i));
+ const report=inspectBinary(bytes);
+ const evidence=structureEvidence(report),row=evidence.numericRuns.rows[0];
+ assert.equal(row.encoding,'U8');assert.equal(row.increasing,1);assert.equal(row.longestWords,20);
+ const contaminated=structuredClone(report);contaminated.numericRuns.rows[0].offset=0;
+ contaminated.numericRuns.rows[0].values=[1,2,3];
+ const clean=structureEvidence(contaminated);
+ assert(!Object.hasOwn(clean.numericRuns.rows[0],'offset'));assert(!Object.hasOwn(clean.numericRuns.rows[0],'values'));
+ assert(explainAssetEvidence(clean,'fr').message.includes('U32BE'));
+ for(const mutation of [
+  p=>{p.rows[0].increasing=2;},p=>{p.rows[0].longestWords=21;},
+  p=>{p.rows[0].alignments=2;},p=>{p.axisDefinitionsVerified=true;},
+  p=>{p.rows[0].variableStep=1;}
+ ]){
+  const bad=structuredClone(report);mutation(bad.numericRuns);
+  assert.throws(()=>structureEvidence(bad),/invalid_asset_report/);
+ }
+});
