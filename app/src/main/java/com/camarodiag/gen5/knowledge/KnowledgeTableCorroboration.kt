@@ -1,0 +1,76 @@
+package com.camarodiag.gen5.knowledge
+
+/** Trusted in-process aggregation; only detached geometry-agreement counts leave it. */
+internal object KnowledgeTableCorroboration {
+    const val MAX_REFERENCES=4
+    private const val MAX_ROWS=64
+    data class Scope(val manufacturer:String,val family:String,val module:String,val hardware:String,val os:String,val variants:List<String>)
+    data class Observation(val tableId:String,val name:KnowledgeText,val rows:Int,val columns:Int,
+        val kind:KnowledgeTableIdentity.MatchKind,val fields:List<KnowledgeTableIdentity.Field>)
+    data class Reference(val objectId:String,val scope:Scope?,val observations:List<Observation> = emptyList(),
+        val truncated:Boolean=false)
+    enum class Status { SINGLE_REFERENCE, CONCORDANT, MULTIPLE_LOCATIONS }
+    data class Row(val name:KnowledgeText,val rows:Int,val columns:Int,val status:Status,val locationCount:Int,
+        val referenceCount:Int,val bestLocationReferenceCount:Int,val exactCorroborated:Boolean)
+    data class Report(val analyzedReferenceCount:Int,val partialReferenceCount:Int,val unavailableReferenceCount:Int,val rows:List<Row>){
+        val independentSourcesVerified get()=false
+        val tableDefinitionsVerified get()=false
+        val compatibilityConfirmed get()=false
+        val executionAuthorized get()=false
+        val publicationAuthorized get()=false
+    }
+    data class Result(val localSize:Int,val candidateCount:Int,val shortlistCount:Int,val eligibleShortlistCount:Int,
+        val attemptedCount:Int,val summary:Report)
+    private data class Key(val scope:Scope,val tableId:String,val name:KnowledgeText,val rows:Int,val columns:Int)
+    private class Group {
+        val locations=linkedMapOf<List<KnowledgeTableIdentity.Field>,MutableMap<String,MutableSet<KnowledgeTableIdentity.MatchKind>>>()
+        val references=linkedSetOf<String>()
+    }
+    fun scopeFor(ref:AssetReference?):Scope?{
+        if(ref==null||ref.hardware.isNullOrBlank()||ref.os.isNullOrBlank()||ref.variantIds.isEmpty())return null
+        return Scope(ref.manufacturer,ref.family,ref.module,ref.hardware,ref.os,ref.variantIds.sorted())
+    }
+    fun eligible(catalog:KnowledgeAssetCatalog,id:KnowledgeAssetAnalysis.Identification):List<KnowledgeAssetAnalysis.ComparisonCandidate>{
+        val refs=catalog.references.associateBy{it.id}
+        val bindings=catalog.bindings.associateBy{it.id}
+        val reviewed=catalog.tablePairs.flatMap{listOf(it.referenceBindingId,it.candidateBindingId)}.toSet()
+        return id.comparisonCandidates.filter{lead->
+            val scope=scopeFor(refs[lead.referenceId])
+            val binding=bindings[lead.bindingId]
+            lead.kind=="calibration"&&lead.bindingId in reviewed&&scope!=null&&binding!=null&&
+                binding.references.isNotEmpty()&&binding.references.all{scopeFor(refs[it])==scope}
+        }
+    }
+    fun summarize(references:List<Reference>):Report{
+        require(references.size<=MAX_REFERENCES&&references.map{it.objectId}.distinct().size==references.size)
+        val groups=linkedMapOf<Key,Group>()
+        var analyzed=0;var partial=0;var unavailable=0
+        for(ref in references){
+            val scope=ref.scope
+            if(scope==null){require(ref.observations.isEmpty()&&!ref.truncated);unavailable++;continue}
+            require(ref.observations.size<=MAX_ROWS)
+            analyzed++;if(ref.truncated)partial++
+            for(o in ref.observations){
+                require(o.tableId.isNotBlank()&&o.rows in 1..256&&o.columns in 1..256&&o.rows*o.columns<=4096)
+                require(o.fields.size in 1..3&&o.fields.first().role=="values"&&o.fields.map{it.role}.distinct().size==o.fields.size)
+                require(o.fields.all{it.role in setOf("values","x","y")&&it.offset>=0&&it.length>0})
+                val group=groups.getOrPut(Key(scope,o.tableId,o.name,o.rows,o.columns)){Group()}
+                val location=group.locations.getOrPut(o.fields.toList()){linkedMapOf()}
+                location.getOrPut(ref.objectId){linkedSetOf()}.add(o.kind)
+                group.references.add(ref.objectId)
+            }
+        }
+        val rows=groups.map{(key,group)->
+            val locations=group.locations.values
+            val best=locations.maxOf{it.size}
+            val exact=locations.any{location->location.values.count{KnowledgeTableIdentity.MatchKind.EXACT in it}>=2}
+            val status=when{
+                locations.size>1->Status.MULTIPLE_LOCATIONS
+                best>=2->Status.CONCORDANT
+                else->Status.SINGLE_REFERENCE
+            }
+            Row(key.name,key.rows,key.columns,status,locations.size,group.references.size,best,exact)
+        }.sortedWith(compareByDescending<Row>{it.bestLocationReferenceCount}.thenBy{it.name.en}.thenBy{it.rows}.thenBy{it.columns})
+        return Report(analyzed,partial,unavailable,rows)
+    }
+}
