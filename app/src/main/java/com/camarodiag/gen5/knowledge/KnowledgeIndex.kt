@@ -120,7 +120,7 @@ internal object KnowledgeIndex {
     fun search(corpus: KnowledgeCorpus, query: String, context: KnowledgeContext,
                dtcOnly: Boolean = false, includeUnknown: Boolean = false, limit: Int = 12,
                includeAnalogy: Boolean = false, observedInventory: Boolean = false,
-               symptomRanking: String = ""): List<KnowledgeHit> {
+               symptomRanking: String = "", onCandidates:((List<KnowledgeHit>)->Unit)?=null): List<KnowledgeHit> {
         val q = query.trim().take(256); val tokens = words(q)
         if (tokens.isEmpty()) return emptyList()
         val codes = dtcPattern.findAll(q).map { it.value.uppercase(Locale.ROOT) }.toSet()
@@ -158,15 +158,16 @@ internal object KnowledgeIndex {
         // Exact or uncertain documented matches first. Analogy is fallback only.
         val direct=candidates.filter { it.applicability != KnowledgeApplicability.ANALOGY }
         val selected=if (direct.any { it.applicability==KnowledgeApplicability.MATCH }) direct else candidates
+        onCandidates?.invoke(selected)
         return selected.sortedWith(compareBy<KnowledgeHit> { it.applicability.ordinal }.thenByDescending { it.score }.thenBy { it.entry.id })
             .take(limit.coerceIn(1,30))
     }
     /** A scan may contain unrelated DTCs. Match each documented record against
      * the inventory, preserving multi-code prerequisites and scope per hit. */
     fun diagnose(corpus: KnowledgeCorpus, observedCodes: Set<String>, context: KnowledgeContext,
-        symptoms: String = ""): List<KnowledgeHit> {
+        symptoms: String = "",onCandidates:((List<KnowledgeHit>)->Unit)?=null): List<KnowledgeHit> {
         require(observedCodes.size in 1..32 && observedCodes.all { dtcPattern.matches(it) })
         return search(corpus,observedCodes.sorted().joinToString(" "),context,dtcOnly=true,
-            includeUnknown=true,includeAnalogy=true,limit=30,observedInventory=true,symptomRanking=symptoms)
+            includeUnknown=true,includeAnalogy=true,limit=30,observedInventory=true,symptomRanking=symptoms,onCandidates=onCandidates)
     }
 }
