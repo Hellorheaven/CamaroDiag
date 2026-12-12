@@ -76,4 +76,26 @@ class KnowledgeIndexTest {
         assertEquals(KnowledgeCoverage.Status.SCOPE_UNCONFIRMED,uncertain.coverage.codes.single().status)
     }
 
+    @Test fun qualificationKeepsAlternativeScopesSeparateAndExplainsCodePrerequisites(){
+        val base=entry("alternative").copy(topic="dtc:P0300")
+        val market=base.scope+("market" to "Europe")
+        val module=(base.scope-"market")+("module" to "ECM")
+        val record=base.copy(variants=listOf(market,module),requiredDtcs=setOf("P0300","P0302"),minimumMatchingDtcs=2)
+        val corpus=KnowledgeCorpus(1,listOf(record))
+        val unknown=profile.copy(market="",module="")
+        val hit=KnowledgeIndex.diagnose(corpus,setOf("P0300"),unknown).single()
+        val q=requireNotNull(hit.qualification)
+        assertEquals(2,q.scopeOptionCount)
+        assertEquals(setOf(listOf("market"),listOf("module")),q.scopeOptions.map{it.missing}.toSet())
+        assertTrue(q.scopeOptions.all{it.conflicting.isEmpty()})
+        assertEquals(listOf("required_dtc_combination"),q.prerequisites)
+        val exact=KnowledgeIndex.diagnose(corpus,setOf("P0300","P0302"),unknown.copy(module="ECM")).single()
+        assertEquals(KnowledgeApplicability.MATCH,exact.applicability)
+        assertEquals(1,exact.qualification!!.scopeOptionCount)
+        assertTrue(exact.qualification!!.scopeOptions.single().missing.isEmpty())
+        assertTrue(exact.qualification!!.prerequisites.isEmpty())
+        val chat=KnowledgeChat.answer(corpus,unknown,KnowledgeChat.parse("P0300"),null)
+        assertTrue("physical_observation_unconfirmed" in chat.hits.single().qualification!!.prerequisites)
+    }
+
 }
