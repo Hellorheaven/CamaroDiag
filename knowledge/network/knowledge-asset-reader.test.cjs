@@ -144,3 +144,32 @@ test('candidate chat summary excludes binding identifiers and refuses inconsiste
  const broken=structuredClone(report);broken.groups[0].closestCount=0;
  assert.throws(()=>candidateEvidence(broken),/invalid_asset_report/);
 });
+
+test('dedicated reviewed shortlist filters before truncation and prioritizes common ECU groups',async()=>{
+ const {createAssetIdentifier}=require('./asset-identification.cjs');
+ const f=await fixture(),base=f.corpus.ecu_references[0],original=f.corpus.ecu_asset_bindings[0],object=f.corpus.ecu_binary_objects[0];
+ const corpus={...f.corpus,ecu_references:[],ecu_asset_bindings:[],ecu_binary_objects:[]};
+ for(let i=0;i<20;i++){
+  const id=String(i).padStart(3,'0'),kind=i<13?'firmware':'calibration';
+  const ref={...base,id:'fixture.ref.'+id,kind,software:{...base.software,osId:i>=15?'COMMON':'OTHER-'+id}};
+  const obj={...object,id:'fixture.object.'+id,sizeBytes:i<13?f.bytes.length:f.bytes.length+1};
+  const b={...original,id:'fixture.binding.'+id,kind,objectId:obj.id,referenceIds:[ref.id]};
+  corpus.ecu_references.push(ref);corpus.ecu_binary_objects.push(obj);corpus.ecu_asset_bindings.push(b);
+ }
+ const identify=createAssetIdentifier(corpus),local=Buffer.from(f.bytes);local[0]^=1;
+ const vehicle={make:'Fixture',model:'Model',year:2013,engine:'diesel',fuel:'diesel'};
+ const generic=identify(local,vehicle);
+ assert.equal(generic.comparisonCandidateCount,20);assert.equal(generic.comparisonCandidates.length,12);
+ assert(generic.comparisonCandidates.every(x=>x.kind==='firmware'));
+ const reviewed=identify(local,vehicle,{candidateFilter:lead=>lead.kind==='calibration',
+  candidateGroup:lead=>corpus.ecu_references.find(r=>r.id===lead.referenceId).software.osId});
+ assert.equal(reviewed.comparisonCandidateCount,7);assert.equal(reviewed.comparisonCandidates.length,7);
+ assert.deepEqual(reviewed.comparisonCandidates.slice(0,4).map(x=>x.referenceId),
+  ['fixture.ref.015','fixture.ref.016','fixture.ref.017','fixture.ref.018']);
+ // Excluded aliases must not suppress an eligible binding to the same binary.
+ const alias={...corpus.ecu_asset_bindings[15],id:'fixture.binding.000alias',kind:'firmware',referenceIds:['fixture.ref.000']};
+ const aliasCorpus={...corpus,ecu_asset_bindings:[alias,...corpus.ecu_asset_bindings]};
+ const aliased=createAssetIdentifier(aliasCorpus)(local,vehicle,{candidateFilter:lead=>lead.kind==='calibration'});
+ assert.equal(aliased.comparisonCandidateCount,7);
+ assert(aliased.comparisonCandidates.some(x=>x.bindingId==='fixture.binding.015'));
+});
