@@ -15,83 +15,125 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Optional system-provided Gemini Nano inference, with no cloud fallback.
  * A fresh model request contains only the minimized signed evidence packet.
- * No session caching, tools, function calling, telemetry or raw user prompt. */
+ * No session caching, tools, function calling, application telemetry or user prompt. */
 internal object AndroidKnowledgeModel {
     enum class Availability { AVAILABLE, DOWNLOADABLE, DOWNLOADING, UNAVAILABLE, ERROR }
     enum class Outcome { GENERATED, NO_EVIDENCE, UNAVAILABLE, FAILED }
     data class Result(val outcome:Outcome,val draft:KnowledgeModelDraft.Draft?=null)
-    private val lock=Mutex()
-    private fun availability(status:Int):Availability=when(status){
-        FeatureStatus.AVAILABLE->Availability.AVAILABLE
-        FeatureStatus.DOWNLOADABLE->Availability.DOWNLOADABLE
-        FeatureStatus.DOWNLOADING->Availability.DOWNLOADING
-        else->Availability.UNAVAILABLE
+
+    /** Trusted on-device backend only; no external model or URL input. */
+    interface Backend {
+        suspend fun status(guard:suspend ()->Unit):Availability
+        suspend fun download(guard:suspend ()->Unit,onProgress:(Long?)->Unit):Availability
+        /** null means device/model unavailable, not an empty generated answer. */
+        suspend fun generate(prompt:String,guard:suspend ()->Unit):String?
     }
-    private suspend fun guard(assertCurrent:()->Unit){
-        currentCoroutineContext().ensureActive()
-        assertCurrent()
-    }
-    suspend fun status(assertCurrent:()->Unit):Availability=lock.withLock{
-        try{
-            withTimeoutOrNull(10000L){
-                guard(assertCurrent)
-                val model=Generation.getClient()
-                try{availability(model.checkStatus()).also{guard(assertCurrent)}}finally{model.close()}
-            }?:Availability.ERROR
-        }catch(e:CancellationException){throw e}
-        catch(_:Exception){Availability.ERROR}
-        catch(_:LinkageError){Availability.UNAVAILABLE}
-    }
-    /** Explicit foreground request only; never invoked by a question or sync. */
-    suspend fun download(assertCurrent:()->Unit,onProgress:(Long?)->Unit):Availability=lock.withLock{
-        try{
-            guard(assertCurrent)
-            val model=Generation.getClient()
-            try{
-                if(availability(model.checkStatus())!=Availability.DOWNLOADABLE)return@withLock availability(model.checkStatus())
-                withTimeoutOrNull(900000L){
-                    guard(assertCurrent)
-                    model.download().collect{state->
+
+    /** Separates admission, bounded inference and fail-closed output validation
+     * from the system API so the whole flow is testable without a real model. */
+    class Runner(private val backend:Backend,private val generationTimeoutMs:Long=45000L){
+        init { require(generationTimeoutMs in 1..120000L) }
+        private val lock=Mutex()
+        private suspend fun guard(assertCurrent:()->Unit){
+            currentCoroutineContext().ensureActive()
+            assertCurrent()
+        }
+        suspend fun status(assertCurrent:()->Unit):Availability{
+            return try{
+                withTimeoutOrNull(10000L){
+                    lock.withLock{
                         guard(assertCurrent)
-                        when(state){
-                            is DownloadStatus.DownloadProgress->onProgress(state.totalBytesDownloaded)
-                            is DownloadStatus.DownloadFailed->error("Model download failed")
-                            else->onProgress(null)
-                        }
+                        backend.status{guard(assertCurrent)}.also{guard(assertCurrent)}
                     }
-                    guard(assertCurrent)
-                    availability(model.checkStatus())
                 }?:Availability.ERROR
-            }finally{model.close()}
-        }catch(e:CancellationException){throw e}
-        catch(_:Exception){Availability.ERROR}
-        catch(_:LinkageError){Availability.UNAVAILABLE}
-    }
-    suspend fun draft(answer:KnowledgeChat.Result,french:Boolean,assertCurrent:()->Unit):Result{
-        val packet=KnowledgeModelDraft.prepare(answer,french)?:return Result(Outcome.NO_EVIDENCE)
-        return lock.withLock{
-            try{
-                withTimeoutOrNull(45000L){
-                    guard(assertCurrent)
-                    val model=Generation.getClient()
-                    try{
-                        if(availability(model.checkStatus())!=Availability.AVAILABLE)return@withTimeoutOrNull Result(Outcome.UNAVAILABLE)
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){Availability.ERROR}
+            catch(_:LinkageError){Availability.UNAVAILABLE}
+        }
+        suspend fun download(assertCurrent:()->Unit,onProgress:(Long?)->Unit):Availability{
+            return try{
+                withTimeoutOrNull(900000L){
+                    lock.withLock{
                         guard(assertCurrent)
-                        val response=model.generateContent(generateContentRequest(TextPart(packet.prompt())){
-                            temperature=0.1f
-                            candidateCount=1
-                            maxOutputTokens=512
-                        })
+                        backend.download({guard(assertCurrent)},onProgress).also{guard(assertCurrent)}
+                    }
+                }?:Availability.ERROR
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){Availability.ERROR}
+            catch(_:LinkageError){Availability.UNAVAILABLE}
+        }
+        suspend fun draft(answer:KnowledgeChat.Result,french:Boolean,assertCurrent:()->Unit):Result{
+            guard(assertCurrent)
+            val packet=KnowledgeModelDraft.prepare(answer,french)?:return Result(Outcome.NO_EVIDENCE)
+            return try{
+                withTimeoutOrNull(generationTimeoutMs){
+                    lock.withLock{
                         guard(assertCurrent)
-                        val text=response.candidates.singleOrNull()?.text?:error("Invalid candidate")
+                        val text=backend.generate(packet.prompt()){guard(assertCurrent)}
+                            ?:return@withLock Result(Outcome.UNAVAILABLE)
+                        guard(assertCurrent)
                         val draft=KnowledgeModelDraft.validate(text,packet)
                         guard(assertCurrent)
                         Result(Outcome.GENERATED,draft)
-                    }finally{model.close()}
+                    }
                 }?:Result(Outcome.FAILED)
             }catch(e:CancellationException){throw e}
             catch(_:Exception){Result(Outcome.FAILED)}
             catch(_:LinkageError){Result(Outcome.UNAVAILABLE)}
         }
     }
+
+    private fun availability(status:Int):Availability=when(status){
+        FeatureStatus.AVAILABLE->Availability.AVAILABLE
+        FeatureStatus.DOWNLOADABLE->Availability.DOWNLOADABLE
+        FeatureStatus.DOWNLOADING->Availability.DOWNLOADING
+        else->Availability.UNAVAILABLE
+    }
+
+    private object Aicore:Backend{
+        override suspend fun status(guard:suspend ()->Unit):Availability{
+            guard()
+            val model=Generation.getClient()
+            try{return availability(model.checkStatus()).also{guard()}}
+            finally{model.close()}
+        }
+        override suspend fun download(guard:suspend ()->Unit,onProgress:(Long?)->Unit):Availability{
+            guard()
+            val model=Generation.getClient()
+            try{
+                val status=availability(model.checkStatus())
+                if(status!=Availability.DOWNLOADABLE)return status
+                guard()
+                model.download().collect{state->
+                    guard()
+                    when(state){
+                        is DownloadStatus.DownloadProgress->onProgress(state.totalBytesDownloaded)
+                        is DownloadStatus.DownloadFailed->error("Model download failed")
+                        else->onProgress(null)
+                    }
+                }
+                guard()
+                return availability(model.checkStatus())
+            }finally{model.close()}
+        }
+        override suspend fun generate(prompt:String,guard:suspend ()->Unit):String?{
+            guard()
+            val model=Generation.getClient()
+            try{
+                if(availability(model.checkStatus())!=Availability.AVAILABLE)return null
+                guard()
+                val response=model.generateContent(generateContentRequest(TextPart(prompt)){
+                    temperature=0.1f
+                    candidateCount=1
+                    maxOutputTokens=512
+                })
+                guard()
+                return response.candidates.singleOrNull()?.text?:error("Invalid candidate")
+            }finally{model.close()}
+        }
+    }
+    private val runner=Runner(Aicore)
+    suspend fun status(assertCurrent:()->Unit)=runner.status(assertCurrent)
+    suspend fun download(assertCurrent:()->Unit,onProgress:(Long?)->Unit)=runner.download(assertCurrent,onProgress)
+    suspend fun draft(answer:KnowledgeChat.Result,french:Boolean,assertCurrent:()->Unit)=runner.draft(answer,french,assertCurrent)
 }
