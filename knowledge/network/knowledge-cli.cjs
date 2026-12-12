@@ -41,6 +41,7 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs advise <package-directory> <request.json> [minimum-sequence]
   node knowledge-cli.cjs asset-identify <package-directory> <local-file> <vehicle.json> <minimum-sequence>
   node knowledge-cli.cjs asset-compare-candidates <package-directory> <local-file> <vehicle.json> <minimum-sequence>
+  node knowledge-cli.cjs asset-corroborate-tables <package-directory> <local-file> <vehicle.json> <minimum-sequence>
   node knowledge-cli.cjs asset-candidates-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
   node knowledge-cli.cjs asset-candidates-chat-gui <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
   node knowledge-cli.cjs asset-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence> [binding-id] [cached-encrypted-file]
@@ -91,6 +92,9 @@ asset-identify performs local catalogue digest matching; no local digest, filena
 asset-compare-candidates downloads up to 12 signed candidate references sequentially,
 compares a single local snapshot, ranks equal-size results by kind and byte distance,
 and reports failures and ties without inferring ECU compatibility.
+asset-corroborate-tables explicitly analyzes up to four reviewed calibration binaries
+from the exact-scope shortlist. Reports agreement on local field geometry, competing
+locations and coverage, not independent source verification or validated definitions.
 asset-candidates-chat-live and asset-candidates-chat-gui open local chat with only
 aggregate comparison counts, minimum distances, ties and verified source links.
 asset-chat-live and asset-chat-gui accept {vehicle,language}, opens an explicit local file and optionally
@@ -124,7 +128,7 @@ async function graphicalChat({chat,request,sequence,modelConfigured=false,rankin
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
  if(cmd==='asset-inspect-local'&&args.length===1){let local;try{local=await readFile(args[0],LIMIT);console.log(JSON.stringify(inspectBinary(local)));}finally{local?.fill(0);}return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
- const assetCommand=['asset-download','asset-review-shapes','asset-compare','asset-identify','asset-compare-candidates','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
+ const assetCommand=['asset-download','asset-review-shapes','asset-compare','asset-identify','asset-compare-candidates','asset-corroborate-tables','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-chat-gui','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
  if(assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
@@ -161,8 +165,8 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
     const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language,fileEvidence});
     process.stderr.write(request.language==='fr'?"Rapport local joint. Demandez : Expliquer l’analyse du fichier.\n":"Local report attached. Ask: Explain file analysis.\n");
     try{if(cmd.endsWith('-gui'))await graphicalChat({chat,request,sequence});else await runChatConsole({chat,language:request.language});}finally{chat.close();}
-   }else if(cmd==='asset-identify'||cmd==='asset-compare-candidates'){
-    let local,scopeBytes;try{local=await readFile(requestFile,LIMIT);scopeBytes=await readFile(args[2],8192);const vehicle=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));console.log(JSON.stringify(cmd==='asset-identify'?reader.identifyLocal(local,vehicle):await reader.compareCandidates(local,vehicle)));}finally{local?.fill(0);scopeBytes?.fill(0);}
+   }else if(cmd==='asset-identify'||cmd==='asset-compare-candidates'||cmd==='asset-corroborate-tables'){
+    let local,scopeBytes;try{local=await readFile(requestFile,LIMIT);scopeBytes=await readFile(args[2],8192);const vehicle=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));console.log(JSON.stringify(cmd==='asset-identify'?reader.identifyLocal(local,vehicle):cmd==='asset-corroborate-tables'?await reader.corroborateTables(local,vehicle):await reader.compareCandidates(local,vehicle)));}finally{local?.fill(0);scopeBytes?.fill(0);}
    }else if(cmd==='asset-review-shapes'){
     let local;try{local=await readFile(args[2],LIMIT);console.log(JSON.stringify(reader.reviewShapeHints(requestFile,local)));}finally{local?.fill(0);}
    }else if(cmd==='asset-download'){
