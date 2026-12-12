@@ -14,6 +14,7 @@ const {tableReviewTarget}=require('./table-review-request.cjs');
 const {captureBaseline,createCoverageResolver}=require('./table-review-coverage.cjs');
 const {createTableReviewWorker}=require('./table-review-worker.cjs');
 const {deriveTableReviewDraft}=require('./table-review-draft.cjs');
+const {createDirectoryReviewProvider}=require('./table-review-directory.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 async function openContributionRuntime({directory,privateKey,queueKey,contentKey,create=false,authenticate,assertEntitled,
  evaluator,catalog,repository,repositoryToken,codec,signingPrivateKey,trustedPublicKey,contentKeyId,clock=Date.now,maxConcurrent=16,documentaryReview}){
@@ -43,8 +44,11 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
   }});
   const worker=createContributionWorker({store,evaluator,catalog:trustedCatalog,queue,codec:actualCodec});
   const handler=createContributionHttpHandler({service,maxConcurrent});
+  if(documentaryReview!==undefined&&(!documentaryReview||typeof documentaryReview!=='object'||
+    (typeof documentaryReview.resolveReview==='function')===(typeof documentaryReview.directory==='string')))throw Error('invalid_documentary_provider');
+  const documentaryProvider=documentaryReview===undefined?null:documentaryReview.resolveReview??await createDirectoryReviewProvider(documentaryReview.directory);
   const documentaryWorker=documentaryReview===undefined?null:createTableReviewWorker({
-   resolveReview:documentaryReview.resolveReview,trustedReviewers:documentaryReview.trustedReviewers,queue,
+   resolveReview:documentaryProvider,trustedReviewers:documentaryReview.trustedReviewers,queue,
    loadSnapshot:async()=>{
     const files=(await repo.readHead()).files;
     const {corpus,manifest}=await actualCodec.open(files);
