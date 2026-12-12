@@ -82,6 +82,18 @@ function candidateEvidence(report){
   comparedCount:report.comparedCount,groups,sources:sources(report.sources),executionAuthorized:false};
 }
 const structureKeys=['uniformZero','uniformFF','uniformOther','lowEntropy','mediumEntropy','highEntropy','shortTail'];
+const numericEncodings=['U16LE','U16BE','S16LE','S16BE'];
+function numericPatternEvidence(patterns,size){
+ if(patterns?.windowWords!==16||patterns.windowCount!==Math.floor(size/32)||patterns.tailBytes!==size%32||
+   patterns.axisDefinitionsVerified!==false||!Array.isArray(patterns.rows)||patterns.rows.length!==4)fail();
+ const rows=numericEncodings.map((encoding,i)=>{
+  const row=patterns.rows[i];
+  if(row?.encoding!==encoding||![row.increasing,row.decreasing,row.constantStep,row.variableStep].every(int)||
+    row.increasing+row.decreasing>patterns.windowCount||row.constantStep+row.variableStep!==row.increasing+row.decreasing)fail();
+  return {encoding,increasing:row.increasing,decreasing:row.decreasing,constantStep:row.constantStep,variableStep:row.variableStep};
+ });
+ return {windowWords:16,windowCount:patterns.windowCount,tailBytes:patterns.tailBytes,rows,axisDefinitionsVerified:false};
+}
 function structureEvidence(report){
  if(report?.schema!=='camarodiag-local-binary-structure-v1'||report.blockSize!==4096||report.minimumSampleBytes!==256||
     !['layoutVerified','tableDefinitionsVerified','compatibilityConfirmed','executionAuthorized','publicationAuthorized'].every(k=>report[k]===false)||
@@ -92,7 +104,7 @@ function structureEvidence(report){
     report.counts.shortTail!==Number(report.localSizeBytes%4096>0&&report.localSizeBytes%4096<256))fail();
  const counts=Object.fromEntries(structureKeys.map(k=>[k,report.counts[k]]));
  return {kind:'binary_structure',localSizeBytes:report.localSizeBytes,blockCount:report.blockCount,zeroBytes:report.zeroBytes,ffBytes:report.ffBytes,
-    counts,sources:[],executionAuthorized:false};
+    counts,numericPatterns:numericPatternEvidence(report.numericPatterns,report.localSizeBytes),sources:[],executionAuthorized:false};
 }
 function explainAssetEvidence(evidence,language){
  if(!['fr','en'].includes(language)||evidence?.executionAuthorized!==false)fail();
@@ -110,6 +122,13 @@ function explainAssetEvidence(evidence,language){
   const names=[tr('Uniformes 00','Uniform 00'),tr('Uniformes FF','Uniform FF'),tr('Autres uniformes','Other uniform'),
    tr('Entropie faible','Low entropy'),tr('Entropie moyenne','Medium entropy'),tr('Entropie élevée','High entropy'),tr('Fin trop courte','Short tail')];
   for(let i=0;i<structureKeys.length;i++)lines.push(names[i]+': '+evidence.counts[structureKeys[i]]);
+  if(evidence.numericPatterns){
+   const patterns=numericPatternEvidence(evidence.numericPatterns,evidence.localSizeBytes);
+   lines.push(tr('Fenêtres numériques alignées de 16 mots : ','Aligned 16-word numeric windows: ')+patterns.windowCount);
+   for(const row of patterns.rows)lines.push(row.encoding+': '+tr('croissantes / décroissantes : ','increasing / decreasing: ')+row.increasing+' / '+row.decreasing+
+     ' · '+tr('pas constant / variable : ','constant / variable step: ')+row.constantStep+' / '+row.variableStep);
+   lines.push(tr('Les quatre encodages interprètent les mêmes octets : ne pas additionner leurs résultats. Aucun axe ni unité vérifiés.','All four encodings interpret the same bytes: do not sum results. No verified axis or unit.'));
+  }
   lines.push(tr('Ces statistiques ne démontrent ni compression, ni chiffrement, ni tables de cartographie, ni organisation ECU.','These statistics do not establish compression, encryption, calibration tables or ECU layout.'));
  }else if(evidence.kind==='candidate_comparison'){
   lines.push(tr('Références comparées / tentées / recensées : ','References compared / attempted / indexed: ')+[evidence.comparedCount,evidence.attemptedCount,evidence.candidateCount].join(' / '));
