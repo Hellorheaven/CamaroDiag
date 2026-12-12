@@ -34,3 +34,27 @@ checks a previously uploaded object by authenticated byte comparison before
 queueing, never overwrites or automatically deletes assets, and uses the
 existing GitHub token. The live transport and native download path still need
 qualification. See `ECU-REFERENCE.md`; do not use the CLI as a client upload API.
+
+
+### Reviewed reference-region layouts
+
+The optional signed `ecu_comparison_layouts` table associates a
+content-addressed `camarodiag-reference-layout-v1` record with one existing
+reviewed raw-bin firmware/calibration binding. A trusted
+`ecu_comparison_layout` queue change supplies a bounded sorted non-overlapping
+list of reference-relative regions, the exact reference size and source IDs
+already linked to that binding. Independent assessment binds the layout
+digest and must attest reviewed reference bytes, documentary layout,
+privacy, redistribution rights and absence of executable instructions.
+No raw file from a user, VIN, personal fingerprint or local file name
+is allowed. One immutable layout per binding; conflicts go to review.
+Generic queue processing validates the layout against the current
+signed corpus before the atomic package update.
+
+Regions describe only the approved generic reference, not the memory
+addresses of an ECU or a candidate binary's validated map structure.
+Readers return aggregate counts, including uncovered bytes. No
+parameter decoding or checksum algorithm is inferred. No actual
+manufacturer layout or firmware data was added by this implementation.
+Synthetic tests were written but not executed; production layout
+provenance, rights and live package delivery remain qualification gates.
