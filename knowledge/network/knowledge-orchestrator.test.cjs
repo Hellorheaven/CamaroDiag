@@ -111,3 +111,25 @@ test('coverage counts all eligible local references before limit and identifies 
  assert.equal(rows.P0123.status,'no_matching_reference');
  assert.equal(r.coverage.vehicleVerified,false);
 });
+
+test('qualification explains distinct vehicle alternatives without merging their requirements',()=>{
+ const corpus=fixture();
+ const row=entry('fixture.alternatives',{dtcs:['P0299','P0300'],minimum_matching_dtcs:2,applications:[
+  {year:2013,engine:'gasoline only',market:'Europe'},
+  {year:2013,engine:'gasoline only',transmission:'Manual'}
+ ]});
+ corpus.entries=standardize({...corpus,entries:[row]});
+ const o=createOrchestrator(corpus);
+ const first=o.run('diagnose',request()).data.hits[0];
+ assert.equal(first.status,'scope_unconfirmed');
+ assert.equal(first.qualification.scopeOptionCount,2);
+ assert.deepEqual(first.qualification.scopeOptions.map(x=>x.missing),[['market'],['transmission']]);
+ assert.deepEqual(first.qualification.prerequisites,['required_dtc_combination']);
+ const matched=o.run('diagnose',request({...vehicle,transmission:'Manual'},['P0299','P0300'])).data.hits[0];
+ assert.equal(matched.status,'documented_scope');
+ assert.deepEqual(matched.qualification.scopeOptions,[{status:'match',missing:[],conflicting:[]}]);
+ assert.deepEqual(matched.qualification.prerequisites,[]);
+ const {renderAnswer}=require('./knowledge-chat-console.cjs');
+ assert.match(renderAnswer({evidence:[first]},'fr'),/Variante possible 1: à vérifier : marché/);
+ assert.match(renderAnswer({evidence:[first]},'en'),/Scope option 2: verify: transmission/);
+});
