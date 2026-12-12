@@ -47,3 +47,26 @@ test('chat detaches aggregate statistics, rejects inconsistent reports and attri
    assert.throws(()=>structureEvidence(bad),/invalid_asset_report/);
  }
 });
+
+test('numeric motifs are detached as bounded counts, not locations or values',()=>{
+ const {structureEvidence,explainAssetEvidence}=require('./asset-chat-evidence.cjs');
+ const bytes=Buffer.alloc(32);for(let i=0;i<16;i++)bytes.writeUInt16LE(i*2,i*2);
+ const report=inspectBinary(bytes);
+ const evidence=structureEvidence(report);
+ assert.equal(evidence.numericPatterns.rows[0].increasing,1);
+ assert.equal(evidence.numericPatterns.rows[0].constantStep,1);
+ const contaminated=structuredClone(report);contaminated.numericPatterns.rows[0].offset=12;
+ contaminated.numericPatterns.rows[0].values=[1,2,3];
+ const clean=structureEvidence(contaminated);
+ assert(!Object.hasOwn(clean.numericPatterns.rows[0],'offset'));
+ assert(!Object.hasOwn(clean.numericPatterns.rows[0],'values'));
+ assert(explainAssetEvidence(clean,'fr').message.includes('U16LE'));
+ for(const mutation of [
+  p=>{p.windowCount=2;},p=>{p.rows[0].increasing=2;},
+  p=>{p.rows[0].encoding='unknown';},p=>{p.axisDefinitionsVerified=true;},
+  p=>{p.rows[0].variableStep=1;}
+ ]){
+  const bad=structuredClone(report);mutation(bad.numericPatterns);
+  assert.throws(()=>structureEvidence(bad),/invalid_asset_report/);
+ }
+});
