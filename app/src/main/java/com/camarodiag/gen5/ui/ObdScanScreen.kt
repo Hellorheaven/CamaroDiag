@@ -491,6 +491,16 @@ fun ObdScanScreen(
                                     }
                                     for(k in comparison.unavailable)Text(tr("Comparaison non disponible : ","Comparison unavailable: ")+
                                         "OBD %02X · %s".format(java.util.Locale.ROOT,k.mode,k.responder),fontSize=12.sp)
+                                    if(comparison.measurements.isNotEmpty()){
+                                        Text(tr("Écarts des PID actuels","Current PID differences"),fontWeight=FontWeight.SemiBold)
+                                        val locale=if(frenchComparison)java.util.Locale.FRANCE else java.util.Locale.ROOT
+                                        for(m in comparison.measurements){
+                                            Text(m.responder+" · "+m.label.localized(frenchComparison)+" : "+
+                                                String.format(locale,"%.3f → %.3f %s (%+.3f)",m.reference,m.current,m.unit,m.delta),fontSize=12.sp)
+                                        }
+                                        Text(tr("Les mesures ne sont pas nécessairement prises dans les mêmes conditions. Une différence n’indique pas une amélioration.",
+                                            "Measurements may have been taken under different conditions. A difference does not indicate improvement."),fontSize=11.sp)
+                                    }
                                     Text(tr("Un code non retrouvé ne prouve pas une réparation. Les conditions de mesure et la chronologie ne sont pas établies.",
                                         "A code no longer observed does not prove a repair. Measurement conditions and chronology are not established."),fontSize=11.sp)
                                 }
