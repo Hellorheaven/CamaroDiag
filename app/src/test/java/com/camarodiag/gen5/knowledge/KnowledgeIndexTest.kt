@@ -58,4 +58,22 @@ class KnowledgeIndexTest {
         val restricted=entry("fw").let { it.copy(scope=it.scope+("firmware" to "test-1")) }
         assertEquals(KnowledgeApplicability.UNKNOWN,KnowledgeIndex.applicability(restricted,profile))
     }
+    @Test fun coverageUsesCompleteCandidateInventoryAndRetainsUncoveredCodeAnalogies(){
+        val exact=(1..35).map{entry("exact.$it").copy(topic="dtc:P0300")}
+        val analogous=entry("analogous",engine="6.2L LS3",code="P0301").copy(topic="dtc:P0301")
+        val corpus=KnowledgeCorpus(1,exact+analogous)
+        val result=KnowledgeCoverage.evaluate(corpus,profile,setOf("P0300","P0301","P0302"))
+        val rows=result.coverage.codes.associateBy{it.code}
+        assertEquals(30,result.hits.size)
+        assertEquals(36,result.coverage.totalDocumentaryMatches)
+        assertEquals(35,rows.getValue("P0300").documentaryMatches)
+        assertEquals(KnowledgeCoverage.Status.DOCUMENTED_SCOPE,rows.getValue("P0300").status)
+        assertEquals(KnowledgeCoverage.Status.ANALOGY,rows.getValue("P0301").status)
+        assertEquals(KnowledgeCoverage.Status.NO_MATCHING_REFERENCE,rows.getValue("P0302").status)
+        assertTrue(rows.getValue("P0300").metadataIncomplete)
+        assertFalse(result.coverage.vehicleVerified)
+        val uncertain=KnowledgeCoverage.evaluate(corpus,profile.copy(engine=""),setOf("P0300"))
+        assertEquals(KnowledgeCoverage.Status.SCOPE_UNCONFIRMED,uncertain.coverage.codes.single().status)
+    }
+
 }
