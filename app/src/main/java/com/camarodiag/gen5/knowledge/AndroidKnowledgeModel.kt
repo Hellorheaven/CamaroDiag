@@ -22,6 +22,8 @@ internal object AndroidKnowledgeModel {
     data class Result(val outcome:Outcome,val draft:KnowledgeModelDraft.Draft?=null)
     data class RankingResult(val outcome:Outcome,val selection:KnowledgeModelRanking.Selection?=null)
 
+    data class ScanReviewResult(val outcome:Outcome,val checks:List<KnowledgeScanModel.Check> = emptyList())
+
     /** Trusted on-device backend only; no external model or URL input. */
     interface Backend {
         suspend fun status(guard:suspend ()->Unit):Availability
@@ -81,6 +83,25 @@ internal object AndroidKnowledgeModel {
             }catch(e:CancellationException){throw e}
             catch(_:Exception){RankingResult(Outcome.FAILED)}
             catch(_:LinkageError){RankingResult(Outcome.UNAVAILABLE)}
+        }
+        suspend fun reviewScan(group:KnowledgeScanGroup,context:KnowledgeScanContext,hits:List<KnowledgeHit>,assertCurrent:()->Unit):ScanReviewResult{
+            guard(assertCurrent)
+            return try{
+                val packet=KnowledgeScanModel.prepare(group,context,hits)?:return ScanReviewResult(Outcome.NO_EVIDENCE)
+                withTimeoutOrNull(generationTimeoutMs){
+                    lock.withLock{
+                        guard(assertCurrent)
+                        val raw=backend.generate(packet.prompt()){guard(assertCurrent)}
+                            ?:return@withLock ScanReviewResult(Outcome.UNAVAILABLE)
+                        guard(assertCurrent)
+                        val checks=KnowledgeScanModel.validate(raw,packet)
+                        guard(assertCurrent)
+                        ScanReviewResult(Outcome.GENERATED,checks)
+                    }
+                }?:ScanReviewResult(Outcome.FAILED)
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){ScanReviewResult(Outcome.FAILED)}
+            catch(_:LinkageError){ScanReviewResult(Outcome.UNAVAILABLE)}
         }
         suspend fun draft(answer:KnowledgeChat.Result,french:Boolean,assertCurrent:()->Unit):Result{
             guard(assertCurrent)
@@ -169,4 +190,5 @@ internal object AndroidKnowledgeModel {
     suspend fun download(assertCurrent:()->Unit,onProgress:(Long?)->Unit)=runner.download(assertCurrent,onProgress)
     suspend fun draft(answer:KnowledgeChat.Result,french:Boolean,assertCurrent:()->Unit)=runner.draft(answer,french,assertCurrent)
     suspend fun rank(answer:KnowledgeChat.Result,assertCurrent:()->Unit)=runner.rank(answer,assertCurrent)
+    suspend fun reviewScan(group:KnowledgeScanGroup,context:KnowledgeScanContext,hits:List<KnowledgeHit>,assertCurrent:()->Unit)=runner.reviewScan(group,context,hits,assertCurrent)
 }
