@@ -1,0 +1,46 @@
+"use strict";
+// Trusted local aggregation. Only exact same documentary identity, shape,
+// controller scope and role-aware local field ranges are grouped. A different
+// reference binary is not necessarily an independent documentary source.
+const MAX_REFERENCES=4,MAX_ROWS=64,MAX_GROUPS=MAX_REFERENCES*MAX_ROWS;
+const fail=()=>{throw Error('invalid_corroboration_observation');};
+function summarizeCorroboration(references){
+ if(!Array.isArray(references)||references.length>MAX_REFERENCES)fail();
+ const groups=new Map(),seen=new Set();
+ let analyzed=0,partial=0,unavailable=0;
+ for(const ref of references){
+  if(typeof ref?.objectId!=='string'||seen.has(ref.objectId))fail();
+  seen.add(ref.objectId);
+  if(ref.status==='unavailable'){unavailable++;continue;}
+  if(ref.status!=='analyzed'||!Array.isArray(ref.observations)||ref.observations.length>MAX_ROWS||typeof ref.truncated!=='boolean'||typeof ref.scope!=='string')fail();
+  analyzed++;if(ref.truncated)partial++;
+  for(const o of ref.observations){
+   if(!['exact','axes','values'].includes(o.kind)||typeof o.tableId!=='string'||
+     !Number.isInteger(o.rows)||o.rows<1||o.rows>256||!Number.isInteger(o.columns)||o.columns<1||o.columns>256||o.rows*o.columns>4096||
+     typeof o.name?.fr!=='string'||typeof o.name?.en!=='string'||!Array.isArray(o.fields)||o.fields.length<1||o.fields.length>3||
+     o.fields[0].role!=='values'||new Set(o.fields.map(f=>f.role)).size!==o.fields.length||
+     o.fields.some(f=>!['values','x','y'].includes(f.role)||!Number.isSafeInteger(f.offset)||f.offset<0||!Number.isSafeInteger(f.length)||f.length<1))fail();
+   const key=JSON.stringify([ref.scope,o.tableId,o.name.fr,o.name.en,o.rows,o.columns]);
+   let group=groups.get(key);
+   if(!group){group={name:{fr:o.name.fr,en:o.name.en},rows:o.rows,columns:o.columns,locations:new Map(),references:new Set()};groups.set(key,group);}
+   // Positions exist only as ephemeral in-process grouping keys.
+   const location=JSON.stringify(o.fields.map(f=>[f.role,f.offset,f.length]));
+   let entry=group.locations.get(location);
+   if(!entry){entry=new Map();group.locations.set(location,entry);}
+   const kinds=entry.get(ref.objectId)??new Set();
+   kinds.add(o.kind);entry.set(ref.objectId,kinds);group.references.add(ref.objectId);
+  }
+ }
+ if(groups.size>MAX_GROUPS)fail();
+ const rows=[...groups.values()].map(g=>{
+  const locations=[...g.locations.values()];
+  const bestLocationReferenceCount=Math.max(...locations.map(x=>x.size));
+  const exactCorroborated=locations.some(x=>[...x.values()].filter(k=>k.has('exact')).length>=2);
+  const status=locations.length>1?'multiple_locations':bestLocationReferenceCount>=2?'concordant':'single_reference';
+  return {name:g.name,rows:g.rows,columns:g.columns,status,locationCount:locations.length,referenceCount:g.references.size,
+   bestLocationReferenceCount,exactCorroborated};
+ }).sort((a,b)=>b.bestLocationReferenceCount-a.bestLocationReferenceCount||a.name.en.localeCompare(b.name.en)||a.rows-b.rows||a.columns-b.columns);
+ return {analyzedReferenceCount:analyzed,partialReferenceCount:partial,unavailableReferenceCount:unavailable,rows,
+  independentSourcesVerified:false,tableDefinitionsVerified:false,compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
+}
+module.exports={summarizeCorroboration,MAX_REFERENCES};
