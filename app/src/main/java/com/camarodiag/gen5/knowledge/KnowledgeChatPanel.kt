@@ -176,7 +176,8 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                 for(row in report.regions.regions)Text(row.kind+" : "+row.changedBytes+" / "+row.comparedBytes+" B")
                 Text(tr("Octets différents non classifiés : ","Unclassified changed bytes: ")+report.regions.unclassifiedChangedBytes)
                 Text(tr("Ces catégories décrivent la référence, pas la structure validée du fichier local.","These categories describe the reference, not a validated local file layout."),fontSize=12.sp)
-            }else Text(tr("Aucune définition de zones vérifiée : aucune interprétation de paramètres.","No verified region definition: no parameter interpretation."),fontSize=12.sp)
+            }else Text(tr("Aucune définition de zones vérifiée : pas de classification par zones.","No verified region definition: no region classification."),fontSize=12.sp)
+            ReviewedTableReport(report.tables,french)
         }
     }
     Text(tr("Ce rapport ne prouve ni l’origine physique, ni une activation E85, ni la compatibilité ou la sûreté d’une programmation.","This report does not establish physical origin, E85 activation, compatibility or programming safety."),fontSize=12.sp)
