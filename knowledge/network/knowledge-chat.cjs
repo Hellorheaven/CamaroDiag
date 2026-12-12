@@ -2,6 +2,7 @@
 // Local conversation over a fixed host-selected vehicle. Free text is never
 // a scan, never a tool argument for an ECU, and never shared by this module.
 const {advise}=require('./knowledge-advice.cjs');
+const {explainAssetEvidence}=require('./asset-chat-evidence.cjs');
 const MAX_TURNS=16;
 const codePattern=/\b[PBCU][0-3][0-9A-F]{3}\b/gi;
 const normalize=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -12,6 +13,7 @@ function parseQuestion(question){
  if(codes.length>32)fail('invalid_chat_question');
  // Requests to perform operations are never routed to a diagnostic tool.
  if(/\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\b/.test(q))return {intent:'execution_unavailable',codes:[],symptoms:''};
+ if(/^(expliquer l analyse du fichier|analyse du fichier|expliquer la comparaison|explain file analysis|explain the comparison|file analysis|mon fichier est il connu|is my file known)$/.test(q))return {intent:'file_analysis',codes:[],symptoms:''};
  if(codes.length)return {intent:'diagnose',codes,symptoms:question.replace(codePattern,' ').trim()};
  if(/^(sources?|references?|quelles? sources?|what sources|show sources|d ou viennent ces informations)$/.test(q))return {intent:'sources',codes:[],symptoms:''};
  if(/^(quoi verifier|que verifier|quels controles|what should i check|what next|next steps|et ensuite|que faire ensuite)$/.test(q))return {intent:'checks',codes:[],symptoms:''};
@@ -28,13 +30,15 @@ const labels={
  en:{help:'Describe a symptom, ask about a DTC, sources, next checks, firmware or calibration files.',execution_unavailable:'I can search and compare references. This chat cannot send ECU commands or activate or program a calibration.',no_context:'Run a documentary search in this session first.',diagnose:'Documentary leads for the selected vehicle.',mentioned:'Codes mentioned in a question, not physically observed. Code combinations and prerequisites remain unverified.',missing:'No sufficient reference for this question.',identity_missing:'No structured ECU identity verified by the acquisition flow has been provided to the chat.',identity:'Catalogue identity lookup. A match does not establish byte equality or compatibility.',assets:'Catalogue references for this vehicle, without a compatibility guarantee.',sources:'Sources from the previous result.',checks:'Documentary checks to consider, without automatic commands.',limit:'Session limit reached.'}
 };
 function sourceList(rows){const out=new Map();for(const row of rows)for(const s of row.sourceReferences??[]){const key=JSON.stringify([s.id,s.locator??null]);if(!out.has(key))out.set(key,s);}return [...out.values()].slice(0,64);}
-function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentity=null,localModel=null,assertActive=()=>{}}){
+function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentity=null,localModel=null,fileEvidence=null,assertActive=()=>{}}){
  if(!orchestrator||typeof orchestrator.run!=='function'||typeof assertActive!=='function'||!Object.hasOwn(labels,language)||localModel!==null&&typeof localModel.draft!=='function')fail('invalid_chat_host');
  // Validate scope through the existing typed tool, without storing a VIN.
  orchestrator.run('list_assets',{vehicle:assetScope(vehicle),limit:1});
  const scope=structuredClone(vehicle),identity=verifiedIdentity===null?null:structuredClone(verifiedIdentity),l=labels[language];
+ let attachment=fileEvidence===null?null:structuredClone(fileEvidence);
+ if(attachment!==null)explainAssetEvidence(attachment,language);
  let generation=0,turns=0,last=null,revision=null,busy=false,closed=false;
- function reset(){generation++;turns=0;last=null;revision=null;}
+ function reset(){generation++;turns=0;last=null;revision=null;attachment=null;}
  function base(intent,message,data={}){return {schema:'camarodiag-chat-v1',intent,message,...data,executionAuthorized:false,publicationAuthorized:false,vehicleVerified:false};}
  return Object.freeze({reset,close(){closed=true;reset();},async ask(question){
   if(closed||busy)fail(closed?'chat_closed':'chat_busy');assertActive();if(turns>=MAX_TURNS)fail('chat_limit');
@@ -43,6 +47,10 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
    let answer,next=last,nextRevision=revision;
    if(parsed.intent==='help'||parsed.intent==='execution_unavailable')answer=base(parsed.intent,l[parsed.intent]);
    else if(parsed.intent==='sources'||parsed.intent==='checks')answer=base(parsed.intent,last?l[parsed.intent]:l.no_context,last?{[parsed.intent]:last[parsed.intent]}:{});
+   else if(parsed.intent==='file_analysis'){
+    if(!attachment)answer=base('file_analysis',language==='fr'?'Aucun rapport de fichier explicitement joint.':'No explicitly attached file report.');
+    else{const explanation=explainAssetEvidence(attachment,language);next={sources:explanation.sources,checks:['verify_vehicle_scope','consult_documented_sources']};answer=base('file_analysis',explanation.message,{sources:next.sources,checks:next.checks});}
+   }
    else if(parsed.intent==='identity'&&!identity)answer=base('identity',l.identity_missing,{requiresIdentity:true});
    else {
     const tool=parsed.intent==='diagnose'?'diagnose':parsed.intent==='identity'?'identify_ecu':'list_assets';
