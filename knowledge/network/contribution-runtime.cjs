@@ -14,6 +14,7 @@ const {tableReviewTarget}=require('./table-review-request.cjs');
 const {captureBaseline,createCoverageResolver}=require('./table-review-coverage.cjs');
 const {createTableReviewWorker}=require('./table-review-worker.cjs');
 const {deriveTableReviewDraft}=require('./table-review-draft.cjs');
+const {prepareReviewDossier}=require('./table-review-dossier.cjs');
 const {createDirectoryReviewProvider}=require('./table-review-directory.cjs');
 const {normalizeTrustedReviewers}=require('./table-review-attestation.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
@@ -61,7 +62,7 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
     resolveKey:async id=>{if(id!==contentKeyId)throw Error('unknown_content_key');return content;}
    }))
   });
-  let closed=false,busy=false,documentaryCursor=null;
+  let closed=false,busy=false,documentaryCursor=null,dossierBusy=false;
   return Object.freeze({handler,
    // These methods belong exclusively to the private trusted host. No HTTP
    // route accepts review digests, reviewer decisions or requeue requests.
@@ -86,6 +87,26 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
     const {corpus}=await actualCodec.open((await repo.readHead()).files);
     if(closed)throw Error('runtime_closed');
     return deriveTableReviewDraft(corpus,request);
+   },
+   // Trusted host only; the caller receives an unsigned documentary dossier.
+   async tableReviewDossier(request,{signal}={}){
+    if(closed)throw Error('runtime_closed');
+    if(dossierBusy)throw Error('documentary_dossier_busy');
+    dossierBusy=true;
+    try{
+     signal?.throwIfAborted();
+     const files=(await repo.readHead()).files;
+     const {corpus,manifest}=await actualCodec.open(files);
+     if(closed)throw Error('runtime_closed');
+     const snapshot={files,corpus,sequence:manifest.sequence};
+     const reader=await (documentaryReview?.openReader?documentaryReview.openReader(snapshot):openAssetReader(files,{
+      trustedPublicKey,signingKeyId:'seed-01',minimumSequence:manifest.sequence,
+      resolveKey:async id=>{if(id!==contentKeyId)throw Error('unknown_content_key');return content;}
+     }));
+     const result=await prepareReviewDossier({corpus,sequence:manifest.sequence,request,reader,signal});
+     if(closed)throw Error('runtime_closed');
+     signal?.throwIfAborted();return result;
+    }finally{dossierBusy=false;}
    },
    requeueIndependent:record=>{if(closed)throw Error('runtime_closed');return store.requeueIndependent(record);},
    async runOnce(options){
