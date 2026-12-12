@@ -21,6 +21,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
+private data class AssetOperationResult(
+    val identification:KnowledgeAssetAnalysis.Identification?=null,
+    val comparison:AssetComparison?=null,
+    val batch:KnowledgeAssetCandidates.Report?=null,
+    val structure:KnowledgeBinaryStructure.Report?=null,
+    val corroboration:KnowledgeTableCorroboration.Result?=null
+)
+
 /** Bibliographic browsing and explicitly selected local comparison only. */
 @Composable
 internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContext,signed:Boolean,french:Boolean,onExplain:(KnowledgeAssetChatEvidence)->Unit={},close:()->Unit){
@@ -39,6 +47,8 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     var identification by remember{mutableStateOf<KnowledgeAssetAnalysis.Identification?>(null)}
     var batch by remember{mutableStateOf<KnowledgeAssetCandidates.Report?>(null)}
     var pendingBatch by remember{mutableStateOf(false)}
+    var pendingCorroboration by remember{mutableStateOf(false)}
+    var corroboration by remember{mutableStateOf<KnowledgeTableCorroboration.Result?>(null)}
     var pendingInspect by remember{mutableStateOf(false)}
     var structure by remember{mutableStateOf<KnowledgeBinaryStructure.Report?>(null)}
     var shapeReview by remember{mutableStateOf<KnowledgeTableShapeReview.Report?>(null)}
@@ -52,13 +62,14 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
         val binding=selected
         val identify=pendingIdentify
         val compareBatch=pendingBatch
+        val corroborate=pendingCorroboration
         val inspect=pendingInspect
         val expected=pending
-        pending=false;pendingIdentify=false;pendingBatch=false;pendingInspect=false
-        if(expected&&uri!=null&&!busy&&(inspect||signed&&uid!=null&&(identify||client!=null&&(compareBatch||binding!=null)))){
+        pending=false;pendingIdentify=false;pendingBatch=false;pendingInspect=false;pendingCorroboration=false
+        if(expected&&uri!=null&&!busy&&(inspect||signed&&uid!=null&&(identify||client!=null&&(compareBatch||corroborate||binding!=null)))){
             val criteria=KnowledgeContext(make,model,year.toIntOrNull(),engine)
             val requestedFuel=fuel
-            busy=true;result=null;identification=null;batch=null;structure=null;shapeReview=null;failed=false
+            busy=true;result=null;identification=null;batch=null;structure=null;shapeReview=null;corroboration=null;failed=false
             job=scope.launch{
                 try{
                     withContext(Dispatchers.IO){
@@ -69,7 +80,11 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                         try{
                             if(inspect){
                                 val report=KnowledgeBinaryStructure.inspect(observed,guard)
-                                return@withContext Triple(null,null,null) to report
+                                return@withContext AssetOperationResult(structure=report)
+                            }
+                            if(corroborate){
+                                val report=requireNotNull(client).corroborateTables(corpus.revision,observed,criteria,requestedFuel,guard)
+                                return@withContext AssetOperationResult(corroboration=report)
                             }
                             val id=if(identify||compareBatch)KnowledgeAssetAnalysis.identify(corpus.assets,observed,criteria,requestedFuel,guard)else null
                             val comparison=if(identify||compareBatch)null else requireNotNull(client).compareAssetDetailed(requireNotNull(binding).id,corpus.revision,observed,guard)
@@ -77,11 +92,10 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                                 requireNotNull(client).compareAsset(lead.bindingId,corpus.revision,observed,guard)
                             }else null
                             guard()
-                            Triple(id,comparison,compared) to null
+                            AssetOperationResult(id,comparison,compared)
                         }finally{observed.fill(0)}
-                    }.let{(results,report)->
-                        val (id,comparison,compared)=results
-                        identification=id;result=comparison;batch=compared;structure=report
+                    }.let{r->
+                        identification=r.identification;result=r.comparison;batch=r.batch;structure=r.structure;corroboration=r.corroboration
                     }
                 }catch(e:CancellationException){throw e}
                 catch(_:Exception){failed=true}
@@ -94,7 +108,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     val locked=busy||pending
     val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
         year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
-    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;shapeReview=null;failed=false}
+    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;shapeReview=null;corroboration=null;failed=false}
     val rows=remember(corpus,make,model,year,fuel,kind,engine){
         if(validYear)corpus.assets.browse(make,model,year.toIntOrNull(),fuel,kind,30,engine)else emptyList()
     }
@@ -120,6 +134,11 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 picker.launch(arrayOf("application/octet-stream","*/*"))
             },modifier=Modifier.fillMaxWidth()){Text(tr("Comparer automatiquement les références","Compare candidate references automatically"))}
             Text(tr("Jusqu’à 12 références téléchargées successivement. La capture reste locale.","Up to 12 references downloaded sequentially. The capture remains local."),fontSize=11.sp)
+            OutlinedButton(enabled=signed&&uid!=null&&client!=null&&!locked&&canIdentify&&engine.isNotBlank()&&fuel.isNotBlank(),onClick={
+                clearResults();pendingCorroboration=true;pending=true
+                picker.launch(arrayOf("application/octet-stream","*/*"))
+            },modifier=Modifier.fillMaxWidth()){Text(tr("Recouper les tables entre références","Corroborate tables across references"))}
+            Text(tr("Analyse locale approfondie de 4 cartographies documentées maximum.","Deep local analysis of up to 4 reviewed calibration references."),fontSize=11.sp)
             Text(tr("Recherche exacte dans le catalogue signé. Aucun fichier ni empreinte locale transmis. La taille seule n’établit pas une ressemblance.",
                 "Exact lookup in the signed catalogue. No local file or digest sent. Size alone does not establish similarity."),fontSize=11.sp)
             if(!signed)Text(tr("Import privé : identification signée et comparaison distante désactivées.",
@@ -130,6 +149,10 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             }
             if(failed)Text(tr("Analyse indisponible : vérifiez la session, la version du corpus et la taille du fichier.",
                 "Analysis unavailable: check session, corpus version and file size."),color=MaterialTheme.colorScheme.error)
+            corroboration?.let{report->
+                HorizontalDivider()
+                TableCorroborationSummary(report,french)
+            }
             structure?.let{report->
                 HorizontalDivider()
                 Text(tr("Inspection statistique locale","Local statistical inspection"),fontWeight=FontWeight.Bold)
@@ -434,4 +457,32 @@ internal fun TableIdentityReport(report:KnowledgeTableIdentity.Report,french:Boo
     if(report.truncated)Text(tr("Résultats partiels : aucune conclusion pour les recherches limitées.","Partial results: no conclusion for bounded searches."),fontSize=11.sp)
     Text(tr("Des axes ou des données identiques ne valident pas les autres champs. Écarts en octets, pas en valeurs physiques. Ni définition locale ni fonction moteur validées.",
         "Identical axes or payload do not validate other fields. Differences are bytes, not engineering values. No verified local definition or engine function."),fontSize=11.sp)
+}
+
+@Composable
+internal fun TableCorroborationSummary(result:KnowledgeTableCorroboration.Result,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    val summary=result.summary
+    Text(tr("Recoupement multiréférence","Cross-reference corroboration"),fontWeight=FontWeight.Bold)
+    Text(tr("Références analysées / tentées / éligibles dans la sélection : ","References analyzed / attempted / eligible in shortlist: ")+
+        summary.analyzedReferenceCount+" / "+result.attemptedCount+" / "+result.eligibleShortlistCount,fontSize=12.sp)
+    Text(tr("Sélection / candidats recensés : ","Shortlisted / indexed candidates: ")+result.shortlistCount+" / "+result.candidateCount,fontSize=11.sp)
+    Text(tr("Analyses partielles / références indisponibles : ","Partial analyses / unavailable references: ")+
+        summary.partialReferenceCount+" / "+summary.unavailableReferenceCount,fontSize=11.sp)
+    if(summary.rows.isEmpty())Text(tr("Aucune correspondance unique exploitable dans les références analysées.","No usable unique match in analyzed references."),fontSize=12.sp)
+    var showAll by remember(result){mutableStateOf(false)}
+    for(row in if(showAll)summary.rows else summary.rows.take(12)){
+        Text(row.name.localized(french)+" · "+row.rows+" × "+row.columns,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+        val label=when(row.status){
+            KnowledgeTableCorroboration.Status.SINGLE_REFERENCE->tr("Une seule référence","Single reference")
+            KnowledgeTableCorroboration.Status.CONCORDANT->tr("Positions et géométrie concordantes","Concordant positions and geometry")
+            KnowledgeTableCorroboration.Status.MULTIPLE_LOCATIONS->tr("Plusieurs emplacements proposés","Multiple proposed locations")
+        }
+        Text(label+" · "+tr("références : ","references: ")+row.referenceCount+" · "+tr("emplacements : ","locations: ")+row.locationCount,fontSize=11.sp)
+        Text(tr("Soutien maximal d’un emplacement : ","Highest support for one location: ")+row.bestLocationReferenceCount,fontSize=11.sp)
+        if(row.exactCorroborated)Text(tr("Identité brute complète retrouvée par plusieurs références.","Full raw identity found by multiple references."),fontSize=11.sp)
+    }
+    if(summary.rows.size>12)TextButton(onClick={showAll=!showAll}){Text(if(showAll)tr("Réduire","Show less")else tr("Afficher toutes les observations","Show all observations"))}
+    Text(tr("Des fichiers distincts ne constituent pas forcément des sources indépendantes. Ni définition locale ni compatibilité validées.",
+        "Distinct binaries are not necessarily independent sources. No verified local definition or compatibility."),fontSize=11.sp)
 }
