@@ -138,8 +138,13 @@ function corroborationEvidence(report){
     r.bestLocationReferenceCount<1||r.bestLocationReferenceCount>r.referenceCount||r.locationCount*r.bestLocationReferenceCount<r.referenceCount||
     (r.locationCount===1&&r.bestLocationReferenceCount!==r.referenceCount)||typeof r.exactCorroborated!=='boolean'||r.exactCorroborated&&r.bestLocationReferenceCount<2||
     r.status!==(r.locationCount>1?'multiple_locations':r.bestLocationReferenceCount>1?'concordant':'single_reference'))fail();
+  const complementaryPartial=r.complementaryPartial===undefined?false:r.complementaryPartial;
+  if(typeof complementaryPartial!=='boolean'||complementaryPartial&&r.bestLocationReferenceCount<2)fail();
+  const supportLevel=r.status==='multiple_locations'?'competing':r.status==='single_reference'?'isolated':
+   r.exactCorroborated?'repeated_full':complementaryPartial?'complementary_partial':'concordant_geometry';
+  if(r.supportLevel!==undefined&&r.supportLevel!==supportLevel)fail();
   return {name:{fr:r.name.fr,en:r.name.en},rows:r.rows,columns:r.columns,status:r.status,locationCount:r.locationCount,
-   referenceCount:r.referenceCount,bestLocationReferenceCount:r.bestLocationReferenceCount,exactCorroborated:r.exactCorroborated};
+   referenceCount:r.referenceCount,bestLocationReferenceCount:r.bestLocationReferenceCount,exactCorroborated:r.exactCorroborated,complementaryPartial,supportLevel};
  });
  return {kind:'table_corroboration',schema:report.schema,localSizeBytes:report.localSizeBytes,candidateCount:report.candidateCount,
   shortlistCount:report.shortlistCount,eligibleShortlistCount:report.eligibleShortlistCount,attemptedCount:report.attemptedCount,
@@ -276,6 +281,8 @@ function explainAssetEvidence(evidence,language){
    lines.push(row.name[language]+' ('+row.rows+' × '+row.columns+'): '+labels[row.status]+' · '+tr('références : ','references: ')+row.referenceCount+
      ' · '+tr('emplacements : ','locations: ')+row.locationCount+' · '+tr('soutien maximal : ','maximum support: ')+row.bestLocationReferenceCount);
    if(row.exactCorroborated)lines.push(tr('Identité brute complète retrouvée par plusieurs binaires.','Full raw identity found by multiple binaries.'));
+   if(row.complementaryPartial)lines.push(tr('Axes et données retrouvés séparément par des binaires distincts au même emplacement.','Axes and payload found separately by distinct binaries at the same location.'));
+   if(row.supportLevel==='competing')lines.push(tr('Les emplacements concurrents empêchent de retenir une hypothèse unique.','Competing locations prevent choosing a single hypothesis.'));
   }
   if(r.rows.length>12)lines.push(tr('Autres observations dans le rapport local.','Other observations in the local report.'));
   lines.push(tr('Les fichiers distincts ne garantissent pas des sources indépendantes. Les absences de résultat ne sont pas des contradictions. Aucune définition locale validée.',
