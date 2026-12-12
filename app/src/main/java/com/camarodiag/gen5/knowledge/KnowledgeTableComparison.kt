@@ -137,17 +137,23 @@ internal object KnowledgeTableComparison {
     }
     fun compare(catalog:KnowledgeAssetCatalog,bindingId:String,reference:ByteArray,local:ByteArray,guard:()->Unit={}):Report{
         guard();require(reference.size in 1..KnowledgeAssetCrypto.MAX&&local.size in 1..KnowledgeAssetCrypto.MAX)
-        val pairs=catalog.tablePairs.filter{it.referenceBindingId==bindingId}
+        val pairs=catalog.tablePairs.filter{it.referenceBindingId==bindingId||it.candidateBindingId==bindingId}
         if(pairs.isEmpty())return Report(Status.NO_REVIEWED_PAIR)
         val obj=catalog.objectFor(bindingId)
         require(obj.size==reference.size&&KnowledgeAssetCrypto.hash(reference)==obj.sha256)
         guard()
         val digest=KnowledgeAssetCrypto.hash(local);guard()
-        val matches=pairs.filter{it.candidateSize==local.size&&catalog.objectFor(it.candidateBindingId).sha256==digest}
+        val matches=pairs.map{it to (it.candidateBindingId==bindingId)}.filter{(pair,reverse)->
+            val size=if(reverse)pair.referenceSize else pair.candidateSize
+            val id=if(reverse)pair.referenceBindingId else pair.candidateBindingId
+            size==local.size&&catalog.objectFor(id).sha256==digest
+        }
         if(matches.isEmpty())return Report(Status.UNKNOWN_CANDIDATE)
         if(matches.size!=1)return Report(Status.AMBIGUOUS_CANDIDATE)
-        val pair=matches.single();val a=ByteBuffer.wrap(reference);val b=ByteBuffer.wrap(local)
-        val reports=pair.tables.map{t->
+        val (pair,reverse)=matches.single();val a=ByteBuffer.wrap(reference);val b=ByteBuffer.wrap(local)
+        fun orient(field:Field):Field=if(reverse)Field(field.unit,field.candidate,field.reference)else field
+        val reports=pair.tables.map{original->
+            val t=original.copy(values=orient(original.values),xAxis=original.xAxis?.let{orient(it)},yAxis=original.yAxis?.let{orient(it)})
             guard()
             try{
                 val x=t.xAxis?.let{compare(a,b,it,t.columns,guard,true)}
