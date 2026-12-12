@@ -8,6 +8,7 @@ const {createDiagnosticDialogue,MAX_TURNS}=require('./knowledge-dialogue.cjs');
 const {createKnowledgeChat}=require('./knowledge-chat.cjs');
 const {createLocalModel}=require('./knowledge-local-model.cjs');
 const {runChatConsole}=require('./knowledge-chat-console.cjs');
+const {identificationEvidence,comparisonEvidence}=require('./asset-chat-evidence.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {createOpenAIProvider}=require('./knowledge-model-provider.cjs');
 const {createDesktopCache}=require('./desktop-package-cache.cjs');
@@ -30,6 +31,7 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs compare <reference-file> <observed-file>
   node knowledge-cli.cjs advise <package-directory> <request.json> [minimum-sequence]
   node knowledge-cli.cjs asset-identify <package-directory> <local-file> <vehicle.json> <minimum-sequence>
+  node knowledge-cli.cjs asset-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence> [binding-id] [cached-encrypted-file]
   node knowledge-cli.cjs asset-download <package-directory> <binding-id> <new-encrypted-file> <minimum-sequence>
   node knowledge-cli.cjs asset-compare <package-directory> <binding-id> <local-file> <minimum-sequence> [cached-encrypted-file]
 
@@ -59,6 +61,9 @@ asset-download verifies a signed library binding and stores ciphertext only,
 without overwriting an existing file. asset-compare downloads a verified
 reference (or reads a verified encrypted cache) and compares in memory.
 asset-identify performs local catalogue digest matching; no local digest, filename or bytes in output.
+asset-chat-live accepts {vehicle,language}, opens an explicit local file and optionally
+compares a selected signed binding. The file is released before chat starts; only a
+bounded aggregate report is attached. Ask 'Explain file analysis'; /reset clears it.
 A match is a catalogue lead, not physical identity or compatibility. No local capture or key is sent to GitHub. Asset commands require a release floor
 from the trusted host; optional KNOWLEDGE_MINIMUM_MANIFEST_SHA256 binds that floor.
 To explicitly enable optional external ranking, set CAMARODIAG_AI_PROVIDER=openai,
@@ -67,10 +72,10 @@ receives only minimized candidate status/code/count data, not source text or
 vehicle IDs. External API usage may be billed. No command authorizes ECU writes.`;
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
- const assetCommand=['asset-download','asset-compare','asset-identify'].includes(cmd);
+ const assetCommand=['asset-download','asset-compare','asset-identify','asset-chat-live'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
- if(assetCommand?!(cmd==='asset-compare'?[4,5]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
+ if(assetCommand?!(cmd==='asset-chat-live'?[4,5,6]:cmd==='asset-compare'?[4,5]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
  const [dir,requestFile]=args,min=assetCommand?args[3]:cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
  if(!cacheOnly&&(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??'')))throw Error('missing_key');
  const key=cacheOnly?null:Buffer.from(encoded,'base64');try{if(key&&(key.length!==32||key.toString('base64')!==encoded))throw Error('missing_key');
@@ -84,7 +89,23 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   const files=cacheCommand?null:await readPackage(dir);
   if(assetCommand){
    const reader=await openAssetReader(files,opts);
-   if(cmd==='asset-identify'){
+   if(cmd==='asset-chat-live'){
+    let local,scopeBytes,cached,request,fileEvidence;
+    try{
+     scopeBytes=await readFile(args[2],8192);request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));
+     if(!request||Object.keys(request).sort().join(',')!=='language,vehicle'||!['fr','en'].includes(request.language)||!request.vehicle||Object.getPrototypeOf(request.vehicle)!==Object.prototype)throw Error('invalid_request');
+     const v=Object.fromEntries(Object.entries(request.vehicle).filter(([k])=>['make','model','year','engine','fuel'].includes(k)));
+     local=await readFile(requestFile,LIMIT);
+     // Always validate the file/scope locally first. No remote lookup uses its digest.
+     const identified=reader.identifyLocal(local,v);
+     if(args[4]){if(args[5])cached=await readFile(args[5],LIMIT+29);fileEvidence=comparisonEvidence(await reader.compare(args[4],local,cached));}
+     else fileEvidence=identificationEvidence(identified);
+    }finally{local?.fill(0);scopeBytes?.fill(0);cached?.fill(0);}
+    const {orchestrator}=await openOrchestrator(files,opts);
+    const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language,fileEvidence});
+    process.stderr.write(request.language==='fr'?"Rapport local joint. Demandez : Expliquer l’analyse du fichier.\n":"Local report attached. Ask: Explain file analysis.\n");
+    try{await runChatConsole({chat,language:request.language});}finally{chat.close();}
+   }else if(cmd==='asset-identify'){
     let local,scopeBytes;try{local=await readFile(requestFile,LIMIT);scopeBytes=await readFile(args[2],8192);const vehicle=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));console.log(JSON.stringify(reader.identifyLocal(local,vehicle)));}finally{local?.fill(0);scopeBytes?.fill(0);}
    }else if(cmd==='asset-download'){
     const result=await reader.withAsset(requestFile,undefined,async({metadata,cipher})=>{const target=await fs.open(args[2],'wx',0o600);try{await target.writeFile(cipher);await target.sync();}finally{await target.close();}return metadata;});
