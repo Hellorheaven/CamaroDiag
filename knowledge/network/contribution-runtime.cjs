@@ -13,6 +13,7 @@ const {inspectReviewTarget}=require('./ecu-table-review.cjs');
 const {tableReviewTarget}=require('./table-review-request.cjs');
 const {captureBaseline,createCoverageResolver}=require('./table-review-coverage.cjs');
 const {createTableReviewWorker}=require('./table-review-worker.cjs');
+const {deriveTableReviewDraft}=require('./table-review-draft.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 async function openContributionRuntime({directory,privateKey,queueKey,contentKey,create=false,authenticate,assertEntitled,
  evaluator,catalog,repository,repositoryToken,codec,signingPrivateKey,trustedPublicKey,contentKeyId,clock=Date.now,maxConcurrent=16,documentaryReview}){
@@ -72,6 +73,13 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
       return {...target,status:'catalogue_target_unavailable',independentReviewRequired:true,publicationAuthorized:false};
      }
     });
+   },
+   // Trusted host only. Drafts are derived from catalogue records, never user files.
+   async tableReviewDraft(request){
+    if(closed)throw Error('runtime_closed');
+    const {corpus}=await actualCodec.open((await repo.readHead()).files);
+    if(closed)throw Error('runtime_closed');
+    return deriveTableReviewDraft(corpus,request);
    },
    requeueIndependent:record=>{if(closed)throw Error('runtime_closed');return store.requeueIndependent(record);},
    async runOnce(options){
