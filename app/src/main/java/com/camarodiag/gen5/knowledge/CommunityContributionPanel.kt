@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 /** Explicit standing participation, then a single technical confirmation.
  * Nothing is uploaded simply by asking an AI question or scanning a car. */
 @Composable
-internal fun CommunityContributionPanel(client:CommunityContributionClient,corpus:KnowledgeCorpus,
+internal fun CommunityContributionPanel(client:CommunityContributionClient,corpus:KnowledgeCorpus?,
     context:KnowledgeContext,french:Boolean,close:()->Unit){
     fun tr(fr:String,en:String)=if(french)fr else en
     val scope=rememberCoroutineScope()
@@ -75,14 +75,14 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
     LaunchedEffect(corpus,context,parsedCodes){
         offered=emptyList()
         val current=parsedCodes
-        if(!current.isNullOrEmpty()){
+        if(corpus!=null&&!current.isNullOrEmpty()){
             val hits=withContext(Dispatchers.Default){KnowledgeIndex.diagnose(corpus,current.toSet(),context)}
             offered=hits.flatMap{it.entry.references}.distinctBy{it.source.id}
                 .filter{CommunityContributionContract.admissibleReference(it.source.id)}.take(12)
         }
     }
-    val valid=remember(context,requestId,parsedCodes,references,observation,resolution){
-        parsedCodes!=null&&runCatching{
+    val valid=remember(corpus,context,requestId,parsedCodes,references,observation,resolution,offered){
+        corpus!=null&&parsedCodes!=null&&references.all { id->offered.any{it.source.id==id} }&&runCatching{
             CommunityContributionContract.proposal(context,requestId,parsedCodes,references.toList(),observation,resolution)
         }.isSuccess
     }
@@ -110,7 +110,8 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                     Text(if(p.cancellationPending>0)tr("Reprendre l’annulation","Retry cancellation") else tr("Désactiver la participation","Disable participation"))
                 }
             }
-            if(p?.enabled==true&&p.cancellationPending==0){
+            if(p?.enabled==true&&p.cancellationPending==0&&corpus==null)Text(tr("Synchronisez un corpus signé pour proposer un résultat. Le retrait et les réglages restent accessibles.","Sync a signed corpus to submit an outcome. Withdrawal and settings remain available."),fontSize=12.sp)
+            if(p?.enabled==true&&p.cancellationPending==0&&corpus!=null){
                 HorizontalDivider()
                 Text(tr("Confirmer une résolution technique","Confirm a technical resolution"),fontWeight=FontWeight.Bold)
                 Text(listOf(context.make,context.model,context.year?.toString().orEmpty(),context.engine).joinToString(" · "),fontSize=12.sp)
@@ -118,6 +119,7 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                     "Describe only the verified observation and outcome. Do not paste reports, VINs, contact details or conversations."),fontSize=12.sp)
                 OutlinedTextField(codes,{codes=it.take(80);references=emptySet();changed()},label={Text(tr("DTC constatés (facultatifs)","Observed DTCs (optional)"))},
                     singleLine=true,isError=parsedCodes==null,enabled=!busy,modifier=Modifier.fillMaxWidth())
+                if(references.any { id->offered.none{it.source.id==id} })TextButton(enabled=!busy,onClick={references=emptySet();changed()}){Text(tr("Effacer les références devenues indisponibles","Clear unavailable references"))}
                 for(ref in offered){
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                         Checkbox(checked=ref.source.id in references,
