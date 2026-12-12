@@ -43,4 +43,20 @@ class KnowledgeChatTest {
         assertEquals(listOf(ref),result.sources)
         assertTrue(KnowledgeChat.answer(c,context.copy(year=2014),KnowledgeChat.parse("Quels firmwares ?"),null).assets.isEmpty())
     }
+    @Test fun bilingualSummaryReusesOnlyPreviousDiagnosticEvidence(){
+        val first=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("P0300"),null)
+        for(question in listOf("Fais un résumé","Explique ces résultats","Quelles sont les causes possibles ?","Explain these results","Diagnostic summary")){
+            val parsed=KnowledgeChat.parse(question)
+            assertEquals(KnowledgeChat.Intent.SUMMARY,parsed.intent)
+            val summary=KnowledgeChat.answer(corpus,context,parsed,first)
+            assertEquals(first.copy(intent=KnowledgeChat.Intent.SUMMARY),summary)
+            assertFalse(summary.noPriorContext)
+            assertTrue(summary.hits.all{it.matchedDtcs.isEmpty()&&!it.conditionMet})
+            assertTrue(KnowledgeChat.answer(corpus,context,parsed,null).noPriorContext)
+            val catalogue=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Quels firmwares ?"),first)
+            assertTrue(KnowledgeChat.answer(corpus,context,parsed,catalogue).noPriorContext)
+        }
+        assertEquals(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.parse("Résumé P0301").intent)
+    }
+
 }
