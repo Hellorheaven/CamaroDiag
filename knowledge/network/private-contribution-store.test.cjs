@@ -154,3 +154,35 @@ test('independent held review can be retried only by trusted exact CAS, never by
  assert.equal((await h.worker().runOnce()).published,1);
  assert.equal((await h.store.independentReviews()).length,0);
 });
+
+test('table review requests stay private, deduplicate detached targets, and respect withdrawal',async t=>{
+ const h=await harness(t);await h.enable();
+ const a='asset-ref.'+'a'.repeat(64),b='asset-ref.'+'b'.repeat(64);
+ const request={schema:'camarodiag-table-review-request-v1',requestId:crypto.randomUUID(),
+  kind:'table_review_request',userConfirmed:true,referenceBindingId:b,candidateBindingId:a};
+ await assert.rejects(h.service.submit('owner',request),/table_review_unavailable/);
+ const service=createContributionService({store:h.store,authenticate:async credential=>credential==='owner'?actor:
+  credential==='other'?{...actor,subject:'other-fixture'}:null,clock:()=>1000,
+  assertTableTarget:async p=>{assert.equal(p.referenceBindingId,a);assert.equal(p.candidateBindingId,b);}});
+ await service.changeParticipation('other',{choice:'enable',noticeVersion:NOTICE_VERSION});
+ const first=await service.submit('owner',request);
+ const replay=await service.submit('owner',{...request,referenceBindingId:a,candidateBindingId:b});
+ assert.equal(replay.id,first.id);
+ await service.submit('other',{...request,requestId:crypto.randomUUID()});
+ assert.deepEqual(await h.store.tableReviewTargets(),[]);
+ let invoked=0;
+ const counts=await h.worker({evaluate:async()=>{invoked++;throw Error('unexpected');}}).runOnce();
+ assert.equal(invoked,0);assert.equal(counts.review,2);assert.equal(counts.accepted,0);assert.equal(counts.failed,0);
+ assert.deepEqual(await h.store.listOutbox(),[]);
+ assert.deepEqual(await h.store.independentReviews(),[]);
+ assert.deepEqual(await h.store.tableReviewTargets(),[{referenceBindingId:a,candidateBindingId:b}]);
+ assert.equal(h.q.corpus().revision,9);
+ const row=(await service.reviews('owner'))[0],other=(await service.reviews('other'))[0];
+ assert.equal(row.decision.reviewRoute,'documentary_table_review');
+ await assert.rejects(service.confirm('owner',{proposalId:row.id,revision:row.revision}),/independent_review_required/);
+ await service.withdraw('owner',{proposalId:row.id,revision:row.revision});
+ assert.equal((await h.store.tableReviewTargets()).length,1);
+ await service.withdraw('other',{proposalId:other.id,revision:other.revision});
+ assert.deepEqual(await h.store.tableReviewTargets(),[]);
+ assert.deepEqual(await h.store.listOutbox(),[]);
+});
