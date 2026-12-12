@@ -110,3 +110,35 @@ sources without a generative model. Closing/resetting chat or replacing
 account, vehicle or signed corpus invalidates the report. No automatic
 contribution or model upload is triggered. A manually browsed other
 vehicle stays outside this chat handoff.
+
+
+## Reviewed engineering-value comparisons
+
+The optional signed `ecu_table_pairs` table permits a read-only numerical
+comparison of two independently reviewed generic calibration images, even
+when their file lengths, field offsets or byte encodings differ. Both
+bindings must be raw-bin calibration objects, share a documented variant
+and the exact controller manufacturer/family/module/hardware/OS identity,
+and have common documentary source IDs. The selected reference is verified
+against the signed object; the local candidate must match the exact
+reviewed candidate digest and length. A different file, even one byte
+different, is not decoded under that pair. No digest of an unknown local
+file is transmitted or retained in the report.
+
+Definitions describe bounded scalar/vector/matrix fields, optional X/Y axes,
+signed/unsigned integers or F32, byte order, rational scale/bias and units.
+Both axes for dimensions with more than one cell must be present, monotonic
+and equal in decoded engineering values before cell-wise deltas are
+computed. There is no interpolation, extrapolation or inferred axis.
+Malformed, non-finite or repeated/nonmonotonic numeric axes are reported
+separately. Numerical equality is exact in the decoded floating-point
+representation, not an engineering tolerance or a claim that two
+calibrations are equivalent.
+
+The Android library and the explicitly attached local-chat report show
+the number of differing values, minimum/maximum of each image, signed
+delta range and unit. Axes can be compared even when a value grid cannot.
+This is independent of the reference-region byte comparison and remains
+read-only. A reviewed pair does not prove physical ECU origin, correct
+active calibration, E85 activation, engine strategy or safety of flashing.
+No real E39/E39A table definitions are included by this change.
