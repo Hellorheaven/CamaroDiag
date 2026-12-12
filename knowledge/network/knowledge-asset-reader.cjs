@@ -112,9 +112,17 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
       guard();
       const identification=identify(snapshot,vehicle);
       const reviewed=new Set([...tablePairs.values()].flatMap(p=>[p.referenceBindingId,p.candidateBindingId]));
+      const scopeFor=ref=>{
+        const controller=ref?.controller;
+        if(!controller?.hardwarePartNumber||!ref.software.osId||!ref.variantIds.length)return null;
+        return JSON.stringify([controller.manufacturer,controller.family,controller.module,controller.hardwarePartNumber,ref.software.osId,[...ref.variantIds].sort()]);
+      };
       const eligible=identification.comparisonCandidates.filter(lead=>{
-        const ref=refs.get(lead.referenceId);
-        return lead.kind==='calibration'&&reviewed.has(lead.bindingId)&&ref?.controller.hardwarePartNumber&&ref.software.osId&&ref.variantIds.length>0;
+        if(lead.kind!=='calibration'||!reviewed.has(lead.bindingId))return false;
+        const scope=scopeFor(refs.get(lead.referenceId)),binding=bindings.get(lead.bindingId);
+        // A shared binary may have several documentary identities. Do not
+        // assign all its reviewed definitions to one arbitrarily chosen scope.
+        return scope!==null&&binding.referenceIds.every(id=>scopeFor(refs.get(id))===scope);
       });
       const seen=new Set();
       for(const lead of eligible.slice(0,MAX_REFERENCES)){
@@ -122,9 +130,7 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
         const {b}=select(lead.bindingId);
         if(seen.has(b.objectId))continue;
         seen.add(b.objectId);
-        const ref=refs.get(lead.referenceId);
-        const controller=ref.controller;
-        const scope=JSON.stringify([controller.manufacturer,controller.family,controller.module,controller.hardwarePartNumber,ref.software.osId,[...ref.variantIds].sort()]);
+        const scope=scopeFor(refs.get(lead.referenceId));
         const observations=[];
         try{
           const report=await withAsset(lead.bindingId,undefined,({plain})=>findTableIdentityHints(corpus,tablePairs,lead.bindingId,plain,snapshot,guard,
