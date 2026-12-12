@@ -4,8 +4,8 @@ import java.text.Normalizer
 import java.util.Locale
 
 /** Read-only documentary retrieval. No connection to ECU commands or model tools. */
-internal data class KnowledgeSource(val id: String, val publisher: String, val title: String, val url: String)
-internal data class KnowledgeReference(val source: KnowledgeSource, val locator: String)
+internal data class KnowledgeSource(val id: String, val publisher: String, val title: String, val url: String, val verification: String? = null)
+internal data class KnowledgeReference(val source: KnowledgeSource, val locator: String, val locatorRecorded:Boolean = locator.isNotBlank() && locator!="—")
 internal data class KnowledgeText(val fr: String, val en: String) {
     fun localized(french: Boolean) = if (french) fr else en
 }
@@ -14,7 +14,8 @@ internal data class KnowledgeEntry(
     val keywords: List<String>, val summary: KnowledgeText, val limitations: KnowledgeText,
     val references: List<KnowledgeReference>,
     val minimumMatchingDtcs: Int = 1, val requiredDtcs: Set<String> = emptySet(),
-    val variants: List<Map<String,String>> = listOf(scope), val safetyCritical: Boolean = false
+    val variants: List<Map<String,String>> = listOf(scope), val safetyCritical: Boolean = false,
+    val recordVerification:String? = null
 )
 internal data class KnowledgeCorpus(val revision: Int, val entries: List<KnowledgeEntry>, val unresolvedCommunityCount: Int = 0, val assets: KnowledgeAssetCatalog = KnowledgeAssetCatalog(),
     val community: List<KnowledgeCommunityRecord> = emptyList(),
@@ -28,6 +29,19 @@ internal enum class KnowledgeApplicability { MATCH, UNKNOWN, ANALOGY, CONFLICT }
 internal data class KnowledgeHit(val entry: KnowledgeEntry, val applicability: KnowledgeApplicability, val score: Int,
     val matchedDtcs: Set<String> = emptySet(), val conditionMet: Boolean = true)
 
+/** Traceability, not a probability of a successful repair. A review claim
+ * describes corpus metadata only; even signed documents are not vehicle proof. */
+internal data class KnowledgeTraceability(
+    val uniqueSources:Int,val sourcesWithLocator:Int,val sourcesWithReviewDeclared:Int,
+    val recordVerification:String?,val vehicleVerified:Boolean=false
+)
+internal fun KnowledgeEntry.traceability():KnowledgeTraceability {
+    val grouped=references.groupBy{it.source.id}
+    return KnowledgeTraceability(grouped.size,
+        grouped.values.count{refs->refs.any{it.locatorRecorded}},
+        grouped.values.count{refs->refs.all{it.source.verification=="document_reviewed"}},
+        recordVerification)
+}
 internal object KnowledgeIndex {
     private fun normalized(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
