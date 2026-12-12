@@ -7,6 +7,7 @@ const {advise}=require('./knowledge-advice.cjs');
 const {createDiagnosticDialogue,MAX_TURNS}=require('./knowledge-dialogue.cjs');
 const {createKnowledgeChat}=require('./knowledge-chat.cjs');
 const {createLocalModel}=require('./knowledge-local-model.cjs');
+const {runChatConsole}=require('./knowledge-chat-console.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {createOpenAIProvider}=require('./knowledge-model-provider.cjs');
 const {createDesktopCache}=require('./desktop-package-cache.cjs');
@@ -22,6 +23,8 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs cache-dialogue <cache-directory> <turns.json> [minimum-sequence]
   node knowledge-cli.cjs chat <package-directory> <questions.json> [minimum-sequence]
   node knowledge-cli.cjs cache-chat <cache-directory> <questions.json> [minimum-sequence]
+  node knowledge-cli.cjs chat-live <package-directory> <vehicle.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-chat-live <cache-directory> <vehicle.json> [minimum-sequence]
   node knowledge-cli.cjs cache-status <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs cache-evict <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs compare <reference-file> <observed-file>
@@ -33,6 +36,8 @@ query accepts JSON {"tool":"diagnose"|"identify_ecu"|"list_assets","args":{...}}
 dialogue accepts {"turns":[{"action":"start","vehicle":{},"dtcs":["P0300"],"symptoms":""},
 {"action":"refine","dtcs":["P0301"]}]}; up to 16 turns, local memory only.
 chat accepts {"vehicle":{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX"},"language":"fr","questions":["Que signifie P0300 ?","Sources","Quels contrôles"]}.
+chat-live accepts the same vehicle and language fields without questions, then reads
+one question per line on stdin. /reset clears the session, /quit exits.
 Chat is local-only; question codes are not physical observations. No cloud model call.
 Optional Ollama: configure a separately installed local-only service (cloud disabled),
 CAMARODIAG_LOCAL_MODEL=<installed-model> and CAMARODIAG_LOCAL_ONLY_ACK=1.
@@ -61,9 +66,9 @@ vehicle IDs. External API usage may be billed. No command authorizes ECU writes.
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
  const assetCommand=['asset-download','asset-compare'].includes(cmd);
- const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-status','cache-evict'].includes(cmd);
+ const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
- if(assetCommand?!(cmd==='asset-download'?[4]:[4,5]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
+ if(assetCommand?!(cmd==='asset-download'?[4]:[4,5]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
  const [dir,requestFile]=args,min=assetCommand?args[3]:cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
  if(!cacheOnly&&(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??'')))throw Error('missing_key');
  const key=cacheOnly?null:Buffer.from(encoded,'base64');try{if(key&&(key.length!==32||key.toString('base64')!==encoded))throw Error('missing_key');
@@ -85,8 +90,10 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   }
   const request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readFile(requestFile,65536)));
   const dialogueCommand=['dialogue','cache-dialogue'].includes(cmd);
-  const chatCommand=['chat','cache-chat'].includes(cmd);
-  if(chatCommand){if(!request||Object.keys(request).sort().join(',')!=='language,questions,vehicle'||!Array.isArray(request.questions)||!request.questions.length||request.questions.length>MAX_TURNS)throw Error('invalid_request');}
+  const liveChat=['chat-live','cache-chat-live'].includes(cmd);
+  const chatCommand=liveChat||['chat','cache-chat'].includes(cmd);
+  if(liveChat){if(!request||Object.keys(request).sort().join(',')!=='language,vehicle')throw Error('invalid_request');}
+  else if(chatCommand){if(!request||Object.keys(request).sort().join(',')!=='language,questions,vehicle'||!Array.isArray(request.questions)||!request.questions.length||request.questions.length>MAX_TURNS)throw Error('invalid_request');}
   else if(dialogueCommand){if(!request||Object.keys(request).join(',')!=='turns'||!Array.isArray(request.turns)||!request.turns.length||request.turns.length>MAX_TURNS)throw Error('invalid_request');}
   else if(!request||Object.keys(request).sort().join(',')!=='args,tool'||!['diagnose','identify_ecu','list_assets'].includes(request.tool))throw Error('invalid_request');
   const {sequence,manifestHash,orchestrator}=cacheCommand?await cache.open():await openOrchestrator(files,opts);
@@ -94,8 +101,10 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
    const configuredLocal=process.env.CAMARODIAG_LOCAL_MODEL;
    const localModel=configuredLocal?createLocalModel({model:configuredLocal,localOnlyAcknowledged:process.env.CAMARODIAG_LOCAL_ONLY_ACK==='1'}):null;
    const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language,localModel}),results=[];
-   try{for(const question of request.questions)results.push(await chat.ask(question));console.log(JSON.stringify({sequence,manifestHash,results}));}
-   finally{chat.close();}
+   try{
+    if(liveChat){process.stderr.write('Verified corpus sequence '+sequence+' — '+manifestHash+'\n');await runChatConsole({chat,language:request.language});}
+    else{for(const question of request.questions)results.push(await chat.ask(question));console.log(JSON.stringify({sequence,manifestHash,results}));}
+   }finally{chat.close();}
   }else if(cmd==='query'||cmd==='cache-query')console.log(JSON.stringify({sequence,manifestHash,...orchestrator.run(request.tool,request.args)}));
   else {
    const configured=process.env.CAMARODIAG_AI_PROVIDER;let provider;
