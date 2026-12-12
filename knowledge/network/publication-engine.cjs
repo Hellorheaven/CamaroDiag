@@ -2,6 +2,7 @@
 const {createHash}=require('node:crypto');
 const {isDeepStrictEqual}=require('node:util');
 const {buildSharedKnowledge,validateSharedKnowledge}=require('./publication-privacy.cjs');
+const {validateDefinitionPatch,validateCommunityDefinitions}=require('./community-definitions.cjs');
 const {validateReferences,mergeReference}=require('./ecu-reference-integration.cjs');
 const {normalize}=require('./diagnostic-standard.cjs');
 const {validateAssets,mergeAsset}=require('./ecu-asset-library.cjs');
@@ -26,7 +27,7 @@ function normalizedRecord(record,sources){
   if(diagnostic_v2!==undefined&&!isDeepStrictEqual(diagnostic_v2,normalized))fail('invalid_normalization');
   return {...original,diagnostic_v2:normalized};
 }
-function validate(c){if(!c||c.schema!=='camarodiag-knowledge-seed-v1'||!Number.isSafeInteger(c.revision)||c.revision<1)fail('invalid_corpus');const sources=index(c.sources);for(const r of index(c.entries).values()){if(r.execution_authorized!==false)fail('invalid_corpus');const ids=r.source_ids??r.references?.map(x=>x.source_id);if(!Array.isArray(ids)||!ids.length||ids.some(x=>!sources.has(x)))fail('missing_source');if(Object.hasOwn(r,'diagnostic_v2'))normalizedRecord(r,sources);}const community=c.community_entries??[];if(!Array.isArray(community)||community.length>10000)fail('invalid_community');const sourceIds=new Set(sources.keys());for(const r of index(community).values()){try{validateSharedKnowledge(r,sourceIds);}catch{fail('invalid_community');}}validateReferences(c);validateAssets(c);return c;}
+function validate(c){if(!c||c.schema!=='camarodiag-knowledge-seed-v1'||!Number.isSafeInteger(c.revision)||c.revision<1)fail('invalid_corpus');const sources=index(c.sources);for(const r of index(c.entries).values()){if(r.execution_authorized!==false)fail('invalid_corpus');const ids=r.source_ids??r.references?.map(x=>x.source_id);if(!Array.isArray(ids)||!ids.length||ids.some(x=>!sources.has(x)))fail('missing_source');if(Object.hasOwn(r,'diagnostic_v2'))normalizedRecord(r,sources);}const community=c.community_entries??[];if(!Array.isArray(community)||community.length>10000)fail('invalid_community');const sourceIds=new Set(sources.keys());for(const r of index(community).values()){try{validateSharedKnowledge(r,sourceIds);}catch{fail('invalid_community');}}validateCommunityDefinitions(c);validateReferences(c);validateAssets(c);return c;}
 // All changes are technical records only. Job/account metadata is never copied.
 // A document correction must carry the digest of the exact prior row; a stale
 // edit is held for review, not silently merged. Community records are immutable.
@@ -36,8 +37,21 @@ function applyReviewedChange(corpus,change){
     const r=buildSharedKnowledge(change.input,change.catalog,change.assessment);
     if(r.referenceIds.some(x=>!corpus.sources.some(s=>s.id===x)))fail('missing_source');
     const rows=next.community_entries??[];const old=index(rows).get(r.id);
-    if(old){if(!isDeepStrictEqual(old,r))fail('record_conflict');return {changed:false,corpus};}
-    next.community_entries=[...rows,r].sort((a,b)=>a.id.localeCompare(b.id));
+    if(old&&!isDeepStrictEqual(old,r))fail('record_conflict');
+    let changed=!old;
+    if(Object.hasOwn(change,'definitions')||Object.hasOwn(change,'definitionAssessment')){
+      const {id,...candidate}=r;
+      const definitions=validateDefinitionPatch(candidate,change.definitions,change.definitionAssessment);
+      const byId=index(next.community_definitions??[]);
+      for(const row of definitions){
+        const prior=byId.get(row.id);
+        if(prior&&!isDeepStrictEqual(prior,row))fail('record_conflict');
+        if(!prior){byId.set(row.id,row);changed=true;}
+      }
+      next.community_definitions=[...byId.values()].sort((a,b)=>a.id.localeCompare(b.id));
+    }
+    if(!changed)return {changed:false,corpus};
+    if(!old)next.community_entries=[...rows,r].sort((a,b)=>a.id.localeCompare(b.id));
   }else if(change.kind==='ecu_reference'){
     const result=mergeReference(next,change);if(!result.changed)return {changed:false,corpus};next=result.corpus;
   }else if(change.kind==='ecu_artifact'){
