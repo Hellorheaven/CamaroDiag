@@ -46,9 +46,11 @@ function createAssetIdentifier(corpus){
   if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>MAX)fail('invalid_local_buffers');
   const q=scope(input),hash=createHash('sha256').update(bytes).digest('hex');
   const object=objects.get('object.'+hash),exact=object?.sizeBytes===bytes.length?object:null;
-  const rows=[];let matchedCount=0;const sameSize=new Set(),otherSize=new Set(),scopeByRef=new Map();
+  const rows=[],candidateRows=[];let matchedCount=0;const sameSize=new Set(),otherSize=new Set(),scopeByRef=new Map();
   const rank={match:0,unknown:1,other:2};
   const order=(a,b)=>rank[a.scopeStatus]-rank[b.scopeStatus]||a.referenceId.localeCompare(b.referenceId)||a.bindingId.localeCompare(b.bindingId);
+  const candidateObjects=new Map();
+  const candidateOrder=(a,b)=>rank[a.scopeStatus]-rank[b.scopeStatus]||Number(b.sameSize)-Number(a.sameSize)||a.kind.localeCompare(b.kind)||a.bindingId.localeCompare(b.bindingId)||a.referenceId.localeCompare(b.referenceId);
   for(const b of bindings){
    const o=objects.get(b.objectId);if(!o)fail('invalid_asset_reference');
    for(const id of b.referenceIds){
@@ -57,14 +59,21 @@ function createAssetIdentifier(corpus){
     if(status===undefined){const statuses=r.variantIds.map(id=>{const row=variants.get(id);if(!row)return 'unknown';const status=variantStatus(row.v,q);return row.ambiguous&&status==='match'?'unknown':status;});
      status=statuses.includes('match')?'match':statuses.includes('unknown')||!statuses.length?'unknown':'other';scopeByRef.set(id,status);}
     if(status==='match')(o.sizeBytes===bytes.length?sameSize:otherSize).add(o.id);
+    if(status==='match'&&b.format==='bin'&&o.id!==exact?.id){
+     const lead={bindingId:b.id,referenceId:r.id,kind:r.kind,scopeStatus:status,sameSize:o.sizeBytes===bytes.length,referenceSizeBytes:o.sizeBytes,referenceBytesCompared:false,compatibilityConfirmed:false,executionAuthorized:false};
+     const previous=candidateObjects.get(o.id);
+     if(!previous||candidateOrder(lead,previous)<0)candidateObjects.set(o.id,lead);
+    }
     if(exact&&o.id===exact.id){matchedCount++;rows.push({bindingId:b.id,referenceId:r.id,kind:r.kind,format:r.format,
       controllerFamily:r.controller.family,module:r.controller.module,scopeStatus:status,origin:r.origin,
       sources:r.sourceIds.map(id=>{const s=sources.get(id);return {id,url:s?.url??null,locator:s?.locator??null};})});rows.sort(order);if(rows.length>30)rows.pop();}
    }
   }
+  for(const lead of candidateObjects.values()){candidateRows.push(lead);candidateRows.sort(candidateOrder);if(candidateRows.length>12)candidateRows.pop();}
   return {schema:'camarodiag-local-asset-identification-v1',corpusRevision:corpus.revision,localSizeBytes:bytes.length,
    status:matchedCount?'catalogue_digest_match':'not_indexed',matchedReferenceCount:matchedCount,matches:rows,
    exactScopeSameSizeObjects:sameSize.size,exactScopeOtherSizeObjects:otherSize.size,
+   comparisonCandidates:matchedCount?[]:candidateRows,comparisonCandidateCount:matchedCount?0:candidateObjects.size,
    referenceBytesCompared:false,physicalOriginVerified:false,compatibilityConfirmed:false,executionAuthorized:false};
  };
 }
