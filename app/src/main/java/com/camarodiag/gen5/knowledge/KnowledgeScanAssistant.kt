@@ -169,18 +169,17 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
     }
     var selected by remember(report,vehicle,corpus) { mutableStateOf<KnowledgeScanGroup?>(null) }
     var result by remember(report,vehicle,corpus,selected) {
-        mutableStateOf<Triple<List<KnowledgeHit>,List<KnowledgeCommunityRecord>,KnowledgeScanContext>?>(null)
+        mutableStateOf<Pair<KnowledgeCoverage.Result,KnowledgeScanContext>?>(null)
     }
     LaunchedEffect(report,vehicle,corpus,selected) {
         selected?.let { g ->
             result=withContext(Dispatchers.Default) {
                 val context=knowledgeContext(vehicle)
-                Triple(KnowledgeIndex.diagnose(corpus,g.codes,context),
-                    KnowledgeCommunity.leads(corpus,context,g.codes),KnowledgeScanEvidence.context(report,g))
+                KnowledgeCoverage.evaluate(corpus,context,g.codes) to KnowledgeScanEvidence.context(report,g)
             }
         }
     }
-    val observed=result?.third
+    val observed=result?.second
     Card {
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Text(tr("Assistant documentaire Knowledge","Knowledge diagnostic assistant"),fontWeight=FontWeight.Bold)
@@ -238,10 +237,11 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
                     Text(tr("Mesures descriptives, sans conclusion de panne ni seuil supposé.","Descriptive measurements, without inferred fault or assumed threshold."),fontSize=11.sp)
                 }
                 result?.let { analysis ->
-                    KnowledgeResults(analysis.first,french); KnowledgeCommunityResults(analysis.second,french)
+                    KnowledgeCoverageResults(analysis.first.coverage,french)
+                    KnowledgeResults(analysis.first.hits,french); KnowledgeCommunityResults(analysis.first.community,french)
                     val group=selected
                     if(signed&&accountUid!=null&&group!=null)key(report,vehicle,corpus,group,accountUid,french){
-                        ScanModelReview(group,analysis.third,analysis.first,accountUid,french)
+                        ScanModelReview(group,analysis.second,analysis.first.hits,accountUid,french)
                     }
                 } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
             }
