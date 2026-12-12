@@ -7,7 +7,7 @@ const {validateReferences,mergeReference}=require('./ecu-reference-integration.c
 const {normalize}=require('./diagnostic-standard.cjs');
 const {validateAssets,mergeAsset}=require('./ecu-asset-library.cjs');
 const {validateLayouts,mergeLayout}=require('./ecu-comparison-layout.cjs');
-const {validateTablePairs,mergeTablePair}=require('./ecu-table-comparison.cjs');
+const {validateTablePairs,mergeTablePair,mergeTablePairExtension}=require('./ecu-table-comparison.cjs');
 const ID=/^[a-z0-9][a-z0-9.-]{0,159}$/;
 // Published legacy IDs include uppercase and spaces. Preserve them verbatim.
 const LEGACY_ID=/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,159}$/;
@@ -62,6 +62,8 @@ function applyReviewedChange(corpus,change){
     const result=mergeLayout(next,change);if(!result.changed)return {changed:false,corpus};next=result.corpus;
   }else if(change.kind==='ecu_table_pair'){
     const result=mergeTablePair(next,change);if(!result.changed)return {changed:false,corpus};next=result.corpus;
+  }else if(change.kind==='ecu_table_pair_extension'){
+    const result=mergeTablePairExtension(next,change);if(!result.changed)return {changed:false,corpus};next=result.corpus;
   }else if(change.kind==='documentary'){
     const {entries,sources,assessment}=change;
     if(!Array.isArray(entries)||!Array.isArray(sources)||!entries.length||entries.length>500||sources.length>500)fail('invalid_patch');
