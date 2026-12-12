@@ -1,5 +1,5 @@
 "use strict";
-// One optional OpenAI Responses adapter; no tool calls, remote URLs chosen by
+// Optional remote ranking adapters; no tool calls, remote URLs chosen by
 // users/models, conversation persistence, auto retries or key logging.
 const URL='https://api.openai.com/v1/responses';
 const MAX=64*1024;
@@ -36,4 +36,39 @@ function createOpenAIProvider({apiKey,model,fetchImpl=fetch,timeoutMs=15000}){
   const result=messages[0].content[0].text;if(typeof result!=='string'||result.length>4096)fail();return JSON.parse(result);
  }});
 }
-module.exports={createOpenAIProvider};
+// The cloud adapter is intentionally not a general chat or file-upload API.
+const GEMINI_ORIGIN='https://generativelanguage.googleapis.com/v1beta/models/';
+function createGeminiProvider({apiKey,model,fetchImpl=fetch,timeoutMs=15000}){
+ if(typeof apiKey!=='string'||apiKey.length<16||apiKey.length>512||!/^[A-Za-z0-9_-]+$/.test(apiKey)||typeof model!=='string'||!/^gemini-[A-Za-z0-9_.-]{1,100}$/.test(model)||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>30000)fail();
+ const url=GEMINI_ORIGIN+model+':generateContent';
+ return Object.freeze({external:true,async select(packet){
+  validatePacket(packet);
+  const tokens=packet.candidates.map(c=>c.token);
+  const schema={type:'object',properties:{selected:{type:'array',items:{type:'string',enum:tokens},minItems:tokens.length,maxItems:tokens.length},checks:{type:'array',items:{type:'string',enum:packet.allowedChecks},minItems:1,maxItems:4}},required:['selected','checks'],additionalProperties:false};
+  const body={systemInstruction:{parts:[{text:INSTRUCTIONS}]},contents:[{role:'user',parts:[{text:JSON.stringify(packet)}]}],generationConfig:{candidateCount:1,maxOutputTokens:1024,responseMimeType:'application/json',responseJsonSchema:schema}};
+  const r=await fetchImpl(url,{method:'POST',headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(timeoutMs)});
+  const data=await boundedJSON(r);
+  if(data.promptFeedback?.blockReason||!Array.isArray(data.candidates)||data.candidates.length!==1)fail();
+  const candidate=data.candidates[0];
+  if(candidate.finishReason!=='STOP'||candidate.content?.role!=='model'||!Array.isArray(candidate.content.parts))fail();
+  const parts=candidate.content.parts;
+  // Thought parts are not exposed as output. Reject all tool and mixed payloads.
+  if(parts.some(p=>!p||typeof p.text!=='string'||Object.keys(p).some(k=>!['text','thought','thoughtSignature'].includes(k))||('thought' in p&&typeof p.thought!=='boolean')))fail();
+  const answer=parts.filter(p=>p.thought!==true);
+  if(answer.length!==1||answer[0].text.length>4096)fail();
+  const result=JSON.parse(answer[0].text);
+  if(!result||Object.getPrototypeOf(result)!==Object.prototype||Object.keys(result).sort().join(',')!=='checks,selected'||!Array.isArray(result.selected)||result.selected.length!==tokens.length||new Set(result.selected).size!==tokens.length||result.selected.some(t=>!tokens.includes(t))||!Array.isArray(result.checks)||result.checks.length<1||result.checks.length>4||new Set(result.checks).size!==result.checks.length||result.checks.some(c=>!packet.allowedChecks.includes(c)))fail();
+  return result;
+ }});
+}
+// Only explicit host configuration enables network access. No automatic provider
+// failover, no model-selected endpoint, no default paid model.
+function configuredProvider(env=process.env,fetchImpl=fetch){
+ const choice=env.CAMARODIAG_AI_PROVIDER;
+ if(!choice||choice==='local')return undefined;
+ const options={model:env.CAMARODIAG_AI_MODEL,fetchImpl};
+ if(choice==='openai')return createOpenAIProvider({...options,apiKey:env.OPENAI_API_KEY});
+ if(choice==='gemini')return createGeminiProvider({...options,apiKey:env.GEMINI_API_KEY});
+ fail();
+}
+module.exports={createOpenAIProvider,createGeminiProvider,configuredProvider};
