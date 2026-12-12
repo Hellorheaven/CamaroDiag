@@ -109,3 +109,51 @@ test('existing coverage baseline requires an additive extension preserving the e
  assert.equal(createCoverageResolver(ambiguous,11)(baseline,request),null);
  assert.equal(captureBaseline(ambiguous,11,request),null);
 });
+
+test('numeric preflight requires exact generic images and reports shape checks without values',()=>{
+ const {inspectPairNumerics}=require('./ecu-table-comparison.cjs');
+ const {createHash}=require('node:crypto');
+ const {corpus,create}=fixture(),left=Buffer.alloc(32),right=Buffer.alloc(32);
+ left.set([1,2,3,4],0);right.set([5,6,7,8],1);
+ left.set([10,20],8);right.set([11,21],9);
+ left.set([30,40],12);right.set([31,41],13);
+ const refresh=()=>{corpus.ecu_binary_objects[0].sha256=createHash('sha256').update(left).digest('hex');
+  corpus.ecu_binary_objects[1].sha256=createHash('sha256').update(right).digest('hex');};
+ refresh();
+ const field=(x,y)=>({unit:'unit',reference:enc(x),candidate:enc(y)});
+ const grid={...table('fixture.grid',0),rows:2,columns:2,xAxis:field(8,9),yAxis:field(12,13)};
+ const input={...create.input,tables:[grid]};
+ const report=inspectPairNumerics(corpus,input,left,right);
+ assert.equal(report.passedCount,1);assert.equal(report.rows[0].axesComplete,true);
+ assert.equal(report.documentaryDefinitionsVerified,false);assert.equal(report.publicationAuthorized,false);
+ assert(!JSON.stringify(report).includes('offset'));assert(!JSON.stringify(report).includes('candidateMin'));
+ const modified=Buffer.from(right);modified[0]^=1;
+ assert.throws(()=>inspectPairNumerics(corpus,input,left,modified),/asset_hash_mismatch/);
+ assert.equal(inspectPairNumerics(corpus,{...input,tables:[{...grid,xAxis:null}]},left,right).rows[0].passed,false);
+ const overlap={...grid,xAxis:field(0,1)};
+ assert.equal(inspectPairNumerics(corpus,{...input,tables:[overlap]},left,right).rows[0].referenceStatus,'overlapping_fields');
+ right[10]=right[9];refresh();
+ assert.equal(inspectPairNumerics(corpus,input,left,right).rows[0].candidateStatus,'non_monotonic_axis');
+ const float={...grid,xAxis:field(8,9),values:{unit:'unit',reference:{...enc(0),type:'F32'},candidate:{...enc(1),type:'F32'}},rows:1,columns:1,xAxis:null,yAxis:null};
+ right.writeFloatLE(NaN,1);refresh();
+ assert.equal(inspectPairNumerics(corpus,{...input,tables:[float]},left,right).rows[0].candidateStatus,'invalid_numeric_data');
+ assert.throws(()=>inspectPairNumerics(corpus,input,left,right,{guard:()=>{throw Error('cancelled');}}),/cancelled/);
+});
+test('review preflight inspects only additions and exact replays need no download',async()=>{
+ const {preflightTableReview}=require('./ecu-table-review.cjs'),{createHash}=require('node:crypto');
+ const {corpus,create}=fixture(),left=Buffer.alloc(32),right=Buffer.alloc(32,1);
+ corpus.ecu_binary_objects[0].sha256=createHash('sha256').update(left).digest('hex');
+ corpus.ecu_binary_objects[1].sha256=createHash('sha256').update(right).digest('hex');
+ const initial=mergeTablePair(corpus,create).corpus,change=extend(initial),calls=[];
+ const reader={withAsset:async(id,cached,consume,signal)=>{
+  signal?.throwIfAborted();calls.push(id);
+  const plain=Buffer.from(id===a?left:right);
+  try{return await consume({plain});}finally{plain.fill(0);}
+ }};
+ const result=await preflightTableReview({corpus:initial,request,change,reader});
+ assert.equal(result.status,'numeric_preflight_passed');assert.equal(result.report.tableCount,1);
+ assert.equal(result.report.rows[0].tableId,'fixture.b');assert.deepEqual(calls,[a,b]);
+ const published=mergeTablePairExtension(initial,change).corpus;
+ assert.deepEqual(await preflightTableReview({corpus:published,request,change,reader}),{status:'already_integrated'});
+ assert.deepEqual(calls,[a,b]);
+});
