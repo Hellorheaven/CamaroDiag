@@ -1,0 +1,69 @@
+"use strict";
+// Local-only lookup of a user-selected file against reviewed generic objects.
+// The local hash is never returned, uploaded, persisted or used as a queue ID.
+const {createHash}=require('node:crypto');
+const {digest}=require('./ecu-reference.cjs');
+const MAX=64*1024*1024;
+const fail=code=>{throw Object.assign(Error(code),{code});};
+const norm=s=>typeof s==='string'?s.trim().toLowerCase():'';
+function scope(input){
+ if(!input||Object.getPrototypeOf(input)!==Object.prototype||Object.keys(input).some(k=>!['make','model','year','engine','fuel'].includes(k))||
+   !Number.isInteger(input.year)||input.year<1886||input.year>2100)fail('invalid_asset_scope');
+ for(const k of ['make','model','engine','fuel']){
+  const v=input[k];if((k==='make'||k==='model')&&(!norm(v))||v!==undefined&&(typeof v!=='string'||v.length>160||/[\p{C}]|@|\b[A-HJ-NPR-Z0-9]{17}\b/iu.test(v)))fail('invalid_asset_scope');
+ }
+ return input;
+}
+function variantStatus(v,q){
+ if(!v||v.scope_status!=='documented_scope'||!v.make||!v.model)return 'unknown';
+ const eq=(a,b)=>norm(a)===norm(b);
+ const lo=v.model_year?.from,hi=v.model_year?.to,p=v.powertrain??{};
+ if(!eq(v.make,q.make)||!eq(v.model,q.model)||Number.isInteger(lo)&&Number.isInteger(hi)&&(q.year<lo||q.year>hi))return 'other';
+ if(!Number.isInteger(lo)||!Number.isInteger(hi)||!norm(q.engine)||!norm(q.fuel))return 'unknown';
+ const engines=p.engine_codes?.length?p.engine_codes:p.engine_descriptor?[p.engine_descriptor]:[];
+ if(engines.length&&!engines.some(e=>eq(e,q.engine)))return 'other';
+ if(p.fuels?.length&&!p.fuels.some(f=>eq(f,q.fuel)))return 'other';
+ if(!engines.length||!p.fuels?.length||v.market||v.generation||v.vehicle_category||v.body_descriptor||v.build_until||
+    v.option_codes?.length||v.equipment?.length||v.restrictions?.length||p.transmission_descriptor||p.transmission_codes?.length||
+    p.transmission_type||p.flex_fuel!=null||p.conversion_status||p.ethanol_max_percent!=null||p.displacement_cm3!=null||
+    p.cylinders!=null||p.fuel_system||p.injection_type||p.aspiration||p.propulsion&&!eq(p.propulsion,'combustion'))return 'unknown';
+ return 'match';
+}
+function createAssetIdentifier(corpus){
+ const objects=new Map((corpus.ecu_binary_objects??[]).map(o=>[o.id,o]));
+ const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r]));
+ const variants=new Map();
+ for(const entry of corpus.entries??[])for(const v of entry.diagnostic_v2?.applicability?.variants??[]){
+  const id='variant.'+digest(v);
+  // A variant alone does not capture record-level diagnostic restrictions.
+  const ambiguous=entry.diagnostic_v2.applicability.requires_individual_verification===true||
+    !!entry.diagnostic_v2.diagnostic?.protocol_status||!!entry.diagnostic_v2.diagnostic?.symptom_bytes?.length;
+  variants.set(id,{v,ambiguous:ambiguous||variants.get(id)?.ambiguous===true});
+ }
+ const bindings=(corpus.ecu_asset_bindings??[]).filter(b=>['firmware','calibration'].includes(b.kind));
+ const sources=new Map(corpus.sources.map(s=>[s.id,s]));
+ return function identify(bytes,input){
+  if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>MAX)fail('invalid_local_buffers');
+  const q=scope(input),hash=createHash('sha256').update(bytes).digest('hex');
+  const object=objects.get('object.'+hash),exact=object?.sizeBytes===bytes.length?object:null;
+  const rows=[];const sameSize=new Set(),otherSize=new Set();
+  for(const b of bindings){
+   const o=objects.get(b.objectId);if(!o)fail('invalid_asset_reference');
+   for(const id of b.referenceIds){
+    const r=refs.get(id);if(!r)fail('invalid_asset_reference');
+    const statuses=r.variantIds.map(id=>{const row=variants.get(id);if(!row)return 'unknown';const status=variantStatus(row.v,q);return row.ambiguous&&status==='match'?'unknown':status;});
+    const status=statuses.includes('match')?'match':statuses.includes('unknown')||!statuses.length?'unknown':'other';
+    if(status==='match')(o.sizeBytes===bytes.length?sameSize:otherSize).add(o.id);
+    if(exact&&o.id===exact.id)rows.push({bindingId:b.id,referenceId:r.id,kind:r.kind,format:r.format,
+      controllerFamily:r.controller.family,module:r.controller.module,scopeStatus:status,origin:r.origin,
+      sources:r.sourceIds.map(id=>{const s=sources.get(id);return {id,url:s?.url??null,locator:s?.locator??null};})});
+   }
+  }
+  rows.sort((a,b)=>({match:0,unknown:1,other:2}[a.scopeStatus]-{match:0,unknown:1,other:2}[b.scopeStatus])||a.referenceId.localeCompare(b.referenceId)||a.bindingId.localeCompare(b.bindingId));
+  return {schema:'camarodiag-local-asset-identification-v1',corpusRevision:corpus.revision,localSizeBytes:bytes.length,
+   status:rows.length?'catalogue_digest_match':'not_indexed',matchedReferenceCount:rows.length,matches:rows.slice(0,30),
+   exactScopeSameSizeObjects:sameSize.size,exactScopeOtherSizeObjects:otherSize.size,
+   referenceBytesCompared:false,physicalOriginVerified:false,compatibilityConfirmed:false,executionAuthorized:false};
+ };
+}
+module.exports={createAssetIdentifier};
