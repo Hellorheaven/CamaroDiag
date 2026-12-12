@@ -18,7 +18,7 @@ function createDiagnosticDialogue({orchestrator,provider,allowExternal=false,ass
   async turn(input){
    if(closed)fail('dialogue_closed');
    if(busy)fail('dialogue_busy');
-   assertActive();
+   await assertActive();
    shape(input,['action','vehicle','dtcs','symptoms'],['action']);
    let next;
    if(input.action==='start'){
@@ -38,15 +38,16 @@ function createDiagnosticDialogue({orchestrator,provider,allowExternal=false,ass
     // Run the existing typed evidence engine once; no model-selected action.
     const evidence=orchestrator.run('diagnose',next);
     if(input.action==='refine'&&evidence.corpusRevision!==revision)fail('corpus_changed');
-    assertActive();
-    const current=()=>{assertActive();if(closed||generation!==token)fail('dialogue_invalidated');};
+    const current=async()=>{if(closed||generation!==token)fail('dialogue_invalidated');await assertActive();if(closed||generation!==token)fail('dialogue_invalidated');};
+    await current();
     const result=await advise({orchestrator:{run:()=>evidence},tool:'diagnose',args:next,provider,allowExternal,assertActive:current});
-    assertActive();if(closed||generation!==token)fail('dialogue_invalidated');
+    await current();
     context=next;revision=evidence.corpusRevision;turns=input.action==='start'?1:turns+1;
     return {schema:'camarodiag-dialogue-v1',turn:turns,corpusRevision:revision,
      mode:result.mode,reason:result.reason,...(result.routing?{routing:result.routing}:{}),evidence:result.selectedEvidence,
-     communityLeads:evidence.data.communityLeads??[],
-     suggestedChecks:result.suggestedChecks,requiresIndependentVerification:true,
+     communityLeads:evidence.data.communityLeads??[],coverage:evidence.data.coverage??null,
+     suggestedChecks:[...new Set([...result.documentaryChecks,...result.suggestedChecks])],
+     ...(result.mode==='model_assisted'?{modelSuggestedChecks:result.suggestedChecks}:{}),requiresIndependentVerification:true,
      executionAuthorized:false,publicationAuthorized:false};
    }finally{busy=false;}
   }
