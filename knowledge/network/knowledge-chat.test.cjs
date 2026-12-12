@@ -88,3 +88,27 @@ test('file-attached sessions reject a ranking provider at construction',()=>{
  const provider=createRankingRouter();
  assert.throws(()=>createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider,fileEvidence:{}}),/invalid_chat_host/);
 });
+
+test('bilingual diagnostic summaries reuse current evidence without additional model calls',async()=>{
+ for(const [language,question,summary] of [['fr','P0300','Fais un résumé'],['en','P0301','Explain these results']]){
+  let calls=0;
+  const provider=createRankingRouter({cloud:{name:'gemini',provider:{external:true,select:async p=>{
+   calls++;return {selected:p.candidates.map(c=>c.token),checks:['consult_documented_sources']};
+  }}}});
+  const chat=createKnowledgeChat({orchestrator,vehicle,language,rankingProvider:provider,allowExternalRanking:true});
+  assert.equal((await chat.ask(summary)).evidence,undefined);
+  const original=await chat.ask(question);
+  await chat.ask('Sources');
+  const recap=await chat.ask(summary);
+  assert.equal(recap.intent,'summary');assert.deepEqual(recap.evidence,original.evidence);
+  assert.deepEqual(recap.sources,original.sources);assert.deepEqual(recap.checks,original.checks);
+  assert.deepEqual(recap.queryCodes,original.queryCodes);assert.equal(recap.observationConfirmed,false);
+  assert.equal(recap.executionAuthorized,false);assert.equal(recap.publicationAuthorized,false);
+  assert.equal(recap.routing,undefined);assert.equal(calls,1);
+  recap.evidence.length=0;
+  assert.equal((await chat.ask(summary)).evidence.length,1);
+  await chat.ask('Which firmware files?');
+  assert.equal((await chat.ask(summary)).evidence,undefined);
+  chat.reset();assert.equal((await chat.ask(summary)).evidence,undefined);
+ }
+});
