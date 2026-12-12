@@ -175,6 +175,9 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                     }
                 }
                 Text(tr("Classement par distance binaire positionnelle seulement, à taille et type identiques. Aucune compatibilité ECU établie.","Positional byte distance only, within the same size and type. No ECU compatibility established."),fontSize=11.sp)
+                if(sameContext)OutlinedButton(enabled=!locked,onClick={
+                    onExplain(KnowledgeAssetChatEvidence.candidates(report,corpus.assets))
+                }){Text(tr("Expliquer le classement dans le chat local","Explain candidate ranking in local chat"))}
             }
             result?.let{r->
                 HorizontalDivider()
