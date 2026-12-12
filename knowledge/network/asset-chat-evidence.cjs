@@ -25,7 +25,7 @@ function tableEvidence(t){
   return {unit:f.unit,count:f.count,changedCount:f.changedCount,referenceMin:f.referenceMin,referenceMax:f.referenceMax,candidateMin:f.candidateMin,candidateMax:f.candidateMax,minDelta:f.minDelta,maxDelta:f.maxDelta};
  };
  const tables=t.tables.map(row=>{
-  if(!['aligned','axes_unaligned','invalid_numeric_data'].includes(row.status)||typeof row.name?.fr!=='string'||typeof row.name?.en!=='string'||row.name.fr.length>100||row.name.en.length>100||!int(row.rows)||!int(row.columns)||row.rows*row.columns>4096)fail();
+  if(!['aligned','axes_unaligned','invalid_numeric_data'].includes(row.status)||typeof row.name?.fr!=='string'||typeof row.name?.en!=='string'||row.name.fr.length>100||row.name.en.length>100||!int(row.rows)||!int(row.columns)||row.rows<1||row.columns<1||row.rows>256||row.columns>256||row.rows*row.columns>4096)fail();
   const values=field(row.values),xAxis=field(row.xAxis),yAxis=field(row.yAxis);
   if((row.status==='aligned')!==(values!==null)||values&&values.count!==row.rows*row.columns||xAxis&&xAxis.count!==row.columns||yAxis&&yAxis.count!==row.rows)fail();
   return {name:{fr:row.name.fr,en:row.name.en},rows:row.rows,columns:row.columns,status:row.status,values,xAxis,yAxis};
@@ -68,7 +68,7 @@ function explainAssetEvidence(evidence,language){
    lines.push(tr('Octets différents non classifiés : ','Unclassified changed bytes: ')+evidence.unclassifiedChangedBytes);
    lines.push(tr('Les zones décrivent uniquement la référence, pas le fichier local.','Regions describe the reference only, not the local file.'));
   }else if(evidence.regionStatus==='different_length')lines.push(tr('Longueurs différentes : attribution aux zones refusée.','Different lengths: region attribution unavailable.'));
-  else lines.push(tr('Aucune définition de zones vérifiée : comparaison binaire seulement.','No reviewed region layout: binary comparison only.'));
+  else lines.push(tr('Aucune définition de zones vérifiée : pas de classification par zones.','No reviewed region layout: no region classification.'));
   const t=evidence.tables??{status:'no_reviewed_pair',tables:[]};
   if(t.status==='reviewed_pair'){
    lines.push(tr('Tables documentées alignées : ','Aligned reviewed tables: ')+t.tables.filter(x=>x.status==='aligned').length+' / '+t.tables.length);
