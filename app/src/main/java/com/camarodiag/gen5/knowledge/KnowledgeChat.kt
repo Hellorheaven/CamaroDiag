@@ -12,7 +12,8 @@ internal object KnowledgeChat {
         val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
         val sources:List<KnowledgeReference> = emptyList(),val checks:List<KnowledgeDialogue.Check> = emptyList(),
         val requiresIdentity:Boolean=false,val noPriorContext:Boolean=false,
-        val identityLeads:List<KnowledgeIdentityLookup.Lead> = emptyList())
+        val identityLeads:List<KnowledgeIdentityLookup.Lead> = emptyList(),
+        val communityQuestionLeads:List<KnowledgeCommunityRecord> = emptyList())
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -64,9 +65,12 @@ internal object KnowledgeChat {
                 // Never promote prose to an observed code or a matched combination.
                 val leads=hits.map { it.copy(applicability=if(it.applicability==KnowledgeApplicability.MATCH)
                     KnowledgeApplicability.UNKNOWN else it.applicability,matchedDtcs=emptySet(),conditionMet=false) }
+                val community=KnowledgeCommunity.leads(corpus,context,input.queryCodes)
+                val sources=(leads.flatMap { it.entry.references }+community.flatMap{r->r.references.map{source->
+                    corpus.sourceIndex[source.id]?:KnowledgeReference(source,"—") }}).distinct().take(64)
                 Result(input.intent,leads,input.queryCodes,
-                    sources=leads.flatMap { it.entry.references }.distinct().take(64),
-                    checks=if(leads.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
+                    sources=sources,communityQuestionLeads=community,
+                    checks=if(leads.isEmpty()&&community.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
                     else buildList {
                         add(KnowledgeDialogue.Check.SCOPE)
                         if(input.queryCodes.isNotEmpty()){add(KnowledgeDialogue.Check.COMBINATION);add(KnowledgeDialogue.Check.FREEZE_FRAME)}
