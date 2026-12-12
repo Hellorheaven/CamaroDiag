@@ -294,7 +294,19 @@ private fun ScanModelReview(group:KnowledgeScanGroup,context:KnowledgeScanContex
         when(result.outcome){
             AndroidKnowledgeModel.Outcome.GENERATED->{
                 Text(tr("Ordre suggéré par l’IA, à vérifier :","AI-suggested order, to be verified:"),fontSize=12.sp)
-                result.checks.forEachIndexed{index,check->Text((index+1).toString()+". "+when(check){
+                result.checks.forEachIndexed{index,check->
+                    Text((index+1).toString()+". "+scanReviewCheckLabel(check,french),fontSize=12.sp)
+                }}
+            }
+            AndroidKnowledgeModel.Outcome.UNAVAILABLE->Text(tr("Gemini Nano indisponible sur cet appareil ; analyse documentaire conservée.","Gemini Nano unavailable on this device; documentary analysis retained."),fontSize=12.sp)
+            else->Text(tr("Priorisation IA indisponible ; analyse documentaire conservée.","AI prioritization unavailable; documentary analysis retained."),fontSize=12.sp)
+        }
+    }
+}
+
+internal fun scanReviewCheckLabel(check:KnowledgeScanModel.Check,french:Boolean):String {
+    fun tr(fr:String,en:String)=if(french)fr else en
+    return when(check){
                     KnowledgeScanModel.Check.DOCUMENTATION->tr("Consulter les références documentaires des DTC","Consult documentary DTC references")
                     KnowledgeScanModel.Check.OPERATING_CONDITIONS->tr("Examiner les conditions des mesures actuelles","Review current measurement conditions")
                     KnowledgeScanModel.Check.SENSOR_PLAUSIBILITY->tr("Vérifier la plausibilité des valeurs aux limites d’encodage","Check plausibility of encoding-limit readings")
@@ -302,10 +314,9 @@ private fun ScanModelReview(group:KnowledgeScanGroup,context:KnowledgeScanContex
                     KnowledgeScanModel.Check.FUEL_TRIMS->tr("Examiner les corrections carburant par banc","Review fuel trims by bank")
                     KnowledgeScanModel.Check.MONITOR_RESULTS->tr("Examiner les résultats des moniteurs Mode 06","Review Mode 06 monitor results")
                     KnowledgeScanModel.Check.MISSING_MEASUREMENTS->tr("Vérifier les mesures annoncées mais manquantes","Review advertised but missing measurements")
-                },fontSize=12.sp)}
-            }
-            AndroidKnowledgeModel.Outcome.UNAVAILABLE->Text(tr("Gemini Nano indisponible sur cet appareil ; analyse documentaire conservée.","Gemini Nano unavailable on this device; documentary analysis retained."),fontSize=12.sp)
-            else->Text(tr("Priorisation IA indisponible ; analyse documentaire conservée.","AI prioritization unavailable; documentary analysis retained."),fontSize=12.sp)
-        }
-    }
+                    KnowledgeScanModel.Check.PERSISTENT_CODES->tr("Examiner les défauts persistants","Review persistent codes")
+                    KnowledgeScanModel.Check.NEW_CODES->tr("Examiner les nouveaux défauts observés","Review newly observed codes")
+                    KnowledgeScanModel.Check.NON_REOBSERVED_CODES->tr("Confirmer les défauts non retrouvés lors de contrôles ultérieurs","Confirm non-reobserved codes during subsequent checks")
+                    KnowledgeScanModel.Check.COMPARE_CONDITIONS->tr("Comparer les conditions de fonctionnement des deux scans","Compare operating conditions across both scans")
+                }
 }
