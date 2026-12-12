@@ -8,17 +8,19 @@ const {isDeepStrictEqual}=require('node:util');
 const {prepareReviewDossier}=require('./table-review-dossier.cjs');
 const {digest}=require('./ecu-reference.cjs');
 const fail=code=>{throw Object.assign(Error(code),{code});};
-function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue,deliverDossier,dossierCacheLimit=64,verifyDocuments,semanticAdvisor}){
+function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue,deliverDossier,dossierCacheLimit=64,verifyDocuments,semanticAdvisor,clock=Date.now}){
  if(typeof loadSnapshot!=='function'||typeof openReader!=='function'||typeof resolveReview!=='function'||
     !(trustedReviewers instanceof Map)||!trustedReviewers.size||typeof queue?.enqueueAttestedTableReview!=='function')fail('invalid_documentary_worker');
  if(deliverDossier!==undefined&&typeof deliverDossier!=='function')fail('invalid_documentary_worker');
  if(verifyDocuments!==undefined&&typeof verifyDocuments!=='function')fail('invalid_documentary_worker');
  if(semanticAdvisor!==undefined&&(typeof semanticAdvisor?.advise!=='function'||!deliverDossier))fail('invalid_documentary_worker');
- if(!Number.isInteger(dossierCacheLimit)||dossierCacheLimit<0||dossierCacheLimit>256)fail('invalid_documentary_worker');
+ if(!Number.isInteger(dossierCacheLimit)||dossierCacheLimit<0||dossierCacheLimit>256||typeof clock!=='function')fail('invalid_documentary_worker');
+ const now=()=>{const t=clock();if(!Number.isSafeInteger(t)||t<0)fail('invalid_documentary_clock');return t;};
  const keys=normalizeTrustedReviewers(trustedReviewers);
  // Cache only successful deliveries, never raw images or private requests.
  // A new release (or any changed catalogue content) invalidates all entries.
- const delivered=new Set();let catalogueKey=null;
+ const delivered=new Map();let catalogueKey=null;
+ const CACHE_AGE=6*60*60*1000,MODEL_RETRY_AGE=10*60*1000;
  let busy=false;
  return Object.freeze({async run(targets,{limit=4,signal}={}){
   if(busy)fail('documentary_worker_busy');
@@ -53,9 +55,11 @@ function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedR
      const bundle=await resolveReview(structuredClone(target),{sequence,signal});
      signal?.throwIfAborted();
      if(bundle==null){
-      if(deliverDossier&&delivered.has(key)){
-       delivered.delete(key);delivered.add(key);counts.dossiersReused++;
+      const cached=delivered.get(key),time=deliverDossier?now():0;
+      if(deliverDossier&&cached&&time>=cached.at&&time-cached.at<cached.maxAge){
+       delivered.delete(key);delivered.set(key,cached);counts.dossiersReused++;
       }else if(deliverDossier){
+       delivered.delete(key);
        // A missing independent review can trigger an unsigned dossier only.
        // Never pass a participant record or manufacture an attestation.
        reader??=await openReader(snapshot);
@@ -70,7 +74,10 @@ function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedR
        await deliverDossier(dossier,{signal});
        signal?.throwIfAborted();
        counts.dossiersPrepared++;
-       if(dossierCacheLimit&&dossier.semanticAdvisory?.status!=='model_unavailable'){delivered.add(key);while(delivered.size>dossierCacheLimit)delivered.delete(delivered.values().next().value);}
+       if(dossierCacheLimit){
+        delivered.set(key,{at:now(),maxAge:dossier.semanticAdvisory?.status==='model_unavailable'?MODEL_RETRY_AGE:CACHE_AGE});
+        while(delivered.size>dossierCacheLimit)delivered.delete(delivered.keys().next().value);
+       }
       }
       counts.waiting++;continue;
      }
