@@ -23,6 +23,31 @@ function renderAnswer(answer,language){
  for(const hit of answer.evidence??[]){
   lines.push('['+clean(hit.status)+'] '+clean(hit.recordId)+' — '+clean(hit.originalText));
   if(hit.limitations)lines.push('  '+clean(hit.limitations));
+  const qualification=hit.qualification;
+  if(qualification){
+   const fields={make:['marque','make'],model:['modèle','model'],market:['marché','market'],generation:['génération','generation'],module:['calculateur','module'],
+    model_year:['année modèle','model year'],engine:['motorisation','engine'],transmission:['transmission','transmission'],
+    propulsion:['propulsion','propulsion'],injection_type:['injection','injection'],fuel_system:['système carburant','fuel system'],
+    aspiration:['admission','aspiration'],fuels:['carburants','fuels'],documented_scope:['périmètre documenté','documented scope'],
+    body_descriptor:['carrosserie','body'],vehicle_category:['catégorie véhicule','vehicle category'],build_until:['date de fabrication','build date'],
+    equipment:['équipements','equipment'],option_codes:['codes options','option codes'],restrictions:['restrictions','restrictions'],
+    flex_fuel:['FlexFuel','FlexFuel'],ethanol_max_percent:['teneur en éthanol','ethanol content'],displacement_cm3:['cylindrée','displacement'],
+    cylinders:['cylindres','cylinders'],conversion_status:['conversion','conversion'],transmission_type:['type de transmission','transmission type'],
+    transmission_codes:['codes transmission','transmission codes'],required_dtc_combination:['combinaison DTC requise','required DTC combination'],
+    primary_dtc_unconfirmed:['DTC principal à confirmer','primary DTC unconfirmed'],individual_verification:['vérification individuelle','individual verification'],
+    symptom_bytes:['octets de symptôme','symptom bytes'],protocol_status:['état du protocole','protocol status'],
+    physical_observation_unconfirmed:['observation physique non confirmée','physical observation unconfirmed']};
+   const describe=keys=>keys.filter(k=>Object.hasOwn(fields,k)).map(k=>fields[k][fr?0:1]).join(', ');
+   for(const [index,option] of (qualification.scopeOptions??[]).slice(0,3).entries()){
+    const missing=describe(option.missing??[]),conflicting=describe(option.conflicting??[]);
+    if(missing||conflicting)lines.push((fr?'  Variante possible ':'  Scope option ')+(index+1)+': '+
+      (missing?(fr?'à vérifier : ':'verify: ')+missing:'')+(missing&&conflicting?' ; ':'')+
+      (conflicting?(fr?'différences : ':'differences: ')+conflicting:''));
+   }
+   if(qualification.scopeOptionCount>3)lines.push(fr?'  Autres variantes non affichées.':'  Additional scope options not displayed.');
+   const prerequisites=describe(qualification.prerequisites??[]);
+   if(prerequisites)lines.push((fr?'  Conditions à confirmer : ':'  Prerequisites to confirm: ')+prerequisites);
+  }
   const t=hit.traceability;
   if(t&&[t.uniqueSources,t.sourcesWithLocator,t.sourcesWithReviewDeclared].every(Number.isSafeInteger)){
    lines.push(fr?'  Traçabilité : '+t.uniqueSources+' source(s), '+t.sourcesWithLocator+' avec localisation, '+t.sourcesWithReviewDeclared+' avec revue documentaire déclarée.':
