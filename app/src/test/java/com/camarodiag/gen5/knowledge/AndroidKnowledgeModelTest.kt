@@ -63,6 +63,38 @@ class AndroidKnowledgeModelTest {
         assertEquals(AndroidKnowledgeModel.Outcome.FAILED,runner.draft(evidence,false){}.outcome)
         assertEquals(listOf(hit),evidence.hits)
     }
+    @Test fun rankingUsesClosedOutputAndPreservesFallback()=runBlocking{
+        val fake=Fake()
+        val runner=AndroidKnowledgeModel.Runner(fake)
+        val a=evidence.copy(checks=listOf(KnowledgeDialogue.Check.SOURCES))
+        fake.output="""{"selected":["E1"],"checks":["consult_documented_sources"]}"""
+        val r=runner.rank(a){}
+        assertEquals(AndroidKnowledgeModel.Outcome.GENERATED,r.outcome)
+        assertEquals(listOf(0),r.selection!!.orderedIndices)
+        assertEquals(a.hits,KnowledgeModelRanking.apply(a,r.selection!!).hits)
+        assertFalse(fake.lastPrompt.contains("fixture.record"))
+        assertFalse(fake.lastPrompt.contains("Documentary hypothesis"))
+        fake.output="""{"selected":["E9"],"checks":["consult_documented_sources"]}"""
+        assertEquals(AndroidKnowledgeModel.Outcome.FAILED,runner.rank(a){}.outcome)
+        fake.output=null
+        assertEquals(AndroidKnowledgeModel.Outcome.UNAVAILABLE,runner.rank(a){}.outcome)
+        val n=fake.generated
+        assertEquals(AndroidKnowledgeModel.Outcome.NO_EVIDENCE,runner.rank(a.copy(hits=emptyList())){}.outcome)
+        assertEquals(n,fake.generated)
+    }
+    @Test fun rankingCancellationAndTimeoutNeverReturnSelection()=runBlocking{
+        val fake=Fake()
+        val a=evidence.copy(checks=listOf(KnowledgeDialogue.Check.SOURCES))
+        fake.output="""{"selected":["E1"],"checks":["consult_documented_sources"]}"""
+        fake.operation={delay(500)}
+        assertEquals(AndroidKnowledgeModel.Outcome.FAILED,AndroidKnowledgeModel.Runner(fake,20).rank(a){}.outcome)
+        var current=true
+        fake.operation={current=false}
+        try{
+            AndroidKnowledgeModel.Runner(fake).rank(a){if(!current)throw CancellationException("Context changed")}
+            fail("Expected cancellation")
+        }catch(_:CancellationException){}
+    }
     @Test fun timeoutAndChangedContextNeverReturnDraft()=runBlocking{
         val fake=Fake();val runner=AndroidKnowledgeModel.Runner(fake,generationTimeoutMs=20)
         fake.operation={delay(500)}
