@@ -4,6 +4,7 @@
 // leaves this store except through the independently reviewed bridge.
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {validateProposal}=require('./contribution-flow.cjs');
+const {SCHEMA:TABLE_SCHEMA,tableReviewTarget}=require('./table-review-request.cjs');
 const {NOTICE_VERSION,PURPOSE,participationAllowed}=require('./participation-policy.cjs');
 const {buildSharedKnowledge}=require('./publication-privacy.cjs');
 const {validateDefinitionPatch}=require('./community-definitions.cjs');
@@ -160,6 +161,15 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
    const payload=validateProposal(input.payload);if(input.requestId!==payload.requestId||input.digest!==digest(payload))fail('payload_changed');
    const old=state.proposals.find(r=>r.subject===input.subject&&r.requestId===input.requestId);
    if(old){if(old.digest!==input.digest)fail('idempotency_conflict');return statusOf(old);}
+   // Repeated catalogue-only requests by the same participant in the same
+   // participation revision are idempotent even with a fresh request UUID.
+   // Never reveal another participant's request or count.
+   if(payload.schema===TABLE_SCHEMA){
+    const same=state.proposals.find(r=>r.subject===input.subject&&r.participationRevision===p.revision&&
+      ['pending_validation','approval_required'].includes(r.status)&&r.payload?.schema===TABLE_SCHEMA&&
+      r.payload.referenceBindingId===payload.referenceBindingId&&r.payload.candidateBindingId===payload.candidateBindingId);
+    if(same)return statusOf(same);
+   }
    const day=Math.floor(input.createdAt/DAY);
    if(state.proposals.filter(r=>r.subject===input.subject&&Math.floor(r.createdAt/DAY)===day).length>=20)fail('rate_limit');
    if(state.proposals.length>=MAX_ROWS)fail('private_store_full');
@@ -176,6 +186,22 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
    return state.proposals.filter(r=>r.status==='approval_required'&&r.decision?.reviewRoute!=='technical'&&allowed(state,r))
     .slice(0,limit).map(r=>({id:r.id,revision:r.revision,digest:r.digest,route:r.decision.reviewRoute}));
   });},
+  // Trusted host only. Return distinct public catalogue targets, not
+  // account-linked record IDs, request UUIDs, counts or timestamps.
+  tableReviewTargets(limit=20){return serial(async()=>{
+   if(!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_limit');
+   const targets=new Map(),entitlements=new Map();
+   for(const r of state.proposals){
+    if(r.payload?.schema!==TABLE_SCHEMA||r.status!=='approval_required'||
+       r.decision?.reviewRoute!=='documentary_table_review'||!allowed(state,r))continue;
+    if(!entitlements.has(r.subject))entitlements.set(r.subject,await entitlement(r.subject));
+    if(!entitlements.get(r.subject))continue;
+    const target=tableReviewTarget(r.payload);
+    targets.set(target.referenceBindingId+'\0'+target.candidateBindingId,target);
+    if(targets.size>=limit)break;
+   }
+   return [...targets.values()];
+  });},
   requeueIndependent({id,revision,digest:hash}){return serial(async()=>{
    const next=clone(state),r=cas(next,id,revision,hash,'approval_required');
    if(!['independent_assessment','privacy_remediation','rights_review'].includes(r.decision?.reviewRoute)||
@@ -189,6 +215,7 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
    if(r.participationRevision!==input.expectedParticipationRevision)fail('stale_private_record');
    if(!allowed(next,r)||!await entitlement(r.subject))fail('publication_not_admitted');
    const d=input.decision;if(!d||!['auto_accepted','approval_required','rejected'].includes(d.decision)||d.executionAuthorized!==false||d.evidenceStatus!=='community_observation'||input.queuePublication!==(d.decision==='auto_accepted'))fail('invalid_decision');
+   if(r.payload?.schema===TABLE_SCHEMA&&(d.decision!=='approval_required'||d.reviewRoute!=='documentary_table_review'||d.userApprovalCanResolve!==false||input.queuePublication))fail('invalid_decision');
    if(input.queuePublication){
     const change=validateChange(input.publicationChange);
     if(next.outbox.length>=MAX_ROWS||next.outbox.some(t=>t.proposalId===r.id))fail('invalid_outbox');
