@@ -54,3 +54,27 @@ test('real local matcher events converge despite different reference positions',
  assert.equal(r.rows[0].status,'concordant');assert.equal(r.rows[0].locationCount,1);
  assert.equal(r.rows[0].bestLocationReferenceCount,2);assert.equal(r.rows[0].exactCorroborated,false);
 });
+
+test('chat detaches corroboration observations and refuses inconsistent support',()=>{
+ const {corroborationEvidence,explainAssetEvidence}=require('./asset-chat-evidence.cjs');
+ const report={schema:'camarodiag-local-table-corroboration-v1',localSizeBytes:150,candidateCount:9,
+  shortlistCount:9,eligibleShortlistCount:3,attemptedCount:3,
+  ...summarizeCorroboration([ref('a',[base]),ref('b',[base]),{objectId:'c',status:'unavailable'}])};
+ const evidence=corroborationEvidence(report);
+ assert.equal(evidence.kind,'table_corroboration');assert.equal(evidence.rows[0].status,'concordant');
+ assert.equal(evidence.rows[0].exactCorroborated,true);
+ assert.equal(explainAssetEvidence(evidence,'fr').publicationAuthorized,false);
+ assert(explainAssetEvidence(evidence,'en').message.includes('concordant geometry'));
+ assert(explainAssetEvidence(evidence,'fr').message.includes('2 / 3 / 3'));
+ const contaminated=structuredClone(report);contaminated.rows[0].offset=24;contaminated.localDigest='private';contaminated.sources=[{id:'unexpected'}];
+ const clean=corroborationEvidence(contaminated);
+ assert(!Object.hasOwn(clean.rows[0],'offset'));assert(!Object.hasOwn(clean,'localDigest'));assert.deepEqual(clean.sources,[]);
+ for(const mutate of [
+  r=>{r.rows[0].referenceCount=3;},r=>{r.rows[0].bestLocationReferenceCount=1;},
+  r=>{r.rows[0].status='multiple_locations';},r=>{r.partialReferenceCount=3;},
+  r=>{r.independentSourcesVerified=true;},r=>{r.attemptedCount=4;}
+ ]){
+  const invalid=structuredClone(report);mutate(invalid);
+  assert.throws(()=>corroborationEvidence(invalid),/invalid_asset_report/);
+ }
+});
