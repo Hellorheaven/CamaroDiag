@@ -41,6 +41,24 @@ function traceability(evidence,recordVerification){
   recordVerification:recordVerification??null,vehicleVerified:false};
 }
 function excerpt(r){const c=r.content;return typeof c.original_text==='string'?c.original_text:typeof c.summary?.fr==='string'?c.summary.fr:typeof c.summary?.en==='string'?c.summary.en:'';}
+// Coverage is calculated before display truncation; the absence of a match
+// describes the local corpus search, not the absence of an automotive fault.
+function coverageReport(codes,hits,community){
+ const rank={documented_scope:0,scope_unconfirmed:1,analogy:2};
+ const byCode=new Map(codes.map(code=>[code,{code,documentaryMatches:0,communityMatches:0,bestScope:null,metadataIncomplete:false}]));
+ for(const h of hits)for(const code of h.matchedDtcs){
+  const row=byCode.get(code);if(!row)continue;
+  row.documentaryMatches++;
+  if(row.bestScope===null||rank[h.status]<rank[row.bestScope])row.bestScope=h.status;
+  const t=h.traceability;
+  if(!t||t.sourcesWithLocator<t.uniqueSources||t.sourcesWithReviewDeclared<t.uniqueSources)row.metadataIncomplete=true;
+ }
+ for(const h of community)for(const code of h.matchedDtcs){
+  const row=byCode.get(code);if(row)row.communityMatches++;
+ }
+ return {codes:[...byCode.values()].map(row=>({...row,status:row.bestScope??(row.communityMatches?'community_only':'no_matching_reference')})),
+  totalDocumentaryMatches:hits.length,totalCommunityMatches:community.length,vehicleVerified:false};
+}
 function diagnosticTool(corpus,input,definitions){shape(input,['vehicle','dtcs','symptoms','limit'],['vehicle','dtcs','symptoms']);const q=vehicle(input.vehicle),codes=queryCodes(input.dtcs),symptoms=text(input.symptoms,512),terms=words(symptoms),limit=input.limit??12;if(!Number.isInteger(limit)||limit<1||limit>30||!codes.length&&!terms.size)fail('invalid_tool_request');
  const sourceMap=new Map(corpus.sources.map(s=>[s.id,s]));const result=[];const communityScopes=new Map();const communityRows=corpus.community_entries??[];const wantedVariants=new Set(communityRows.map(x=>x.variantId));
  for(const row of corpus.entries){const r=row.diagnostic_v2??normalize(row,sourceMap),d=r.diagnostic,variants=r.applicability.variants;
@@ -76,7 +94,7 @@ function diagnosticTool(corpus,input,definitions){shape(input,['vehicle','dtcs',
   }
   communityLeads.push({recordId:row.id,status:finding&&resolution?'reviewed_community_observation':'community_reference_only',matchedDtcs:row.dtcs,sourceReferences:row.referenceIds.map(id=>evidenceSource(sourceMap.get(id))),findingResolved:!!finding,resolutionResolved:!!resolution,finding:finding?.text??null,resolution:resolution?.text??null,vehicleVerified:false,executionAuthorized:false});}
  for(const lead of communityLeads)if((outcomes.get(findingKeys.get(lead.recordId))?.size??0)>1)lead.alternativeOutcome=true;
- return {hits:result.slice(0,limit),communityLeads:communityLeads.sort((a,b)=>a.recordId.localeCompare(b.recordId)).slice(0,limit),unresolvedCommunityCount:communityRows.filter(r=>!definitions.has(r.findingId)||!definitions.has(r.resolutionId)).length,executionAuthorized:false};}
+ return {coverage:coverageReport(codes,result,communityLeads),hits:result.slice(0,limit),communityLeads:communityLeads.sort((a,b)=>a.recordId.localeCompare(b.recordId)).slice(0,limit),unresolvedCommunityCount:communityRows.filter(r=>!definitions.has(r.findingId)||!definitions.has(r.resolutionId)).length,executionAuthorized:false};}
 function identifyTool(corpus,input){shape(input,['controller','software','kinds'],['controller','software']);const kinds=input.kinds??TYPES;if(!Array.isArray(kinds)||!kinds.length||kinds.length>5||kinds.some(x=>!TYPES.includes(x)))fail('invalid_tool_request');
  const refs=corpus.ecu_references??[],sources=new Map(corpus.sources.map(s=>[s.id,s]));const results=[];
  for(const kind of [...new Set(kinds)]){
