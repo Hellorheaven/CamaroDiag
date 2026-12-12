@@ -6,24 +6,33 @@ const {inspectReviewTarget,preflightTableReview}=require('./ecu-table-review.cjs
 const {verifyAttestation,reviewJobId,normalizeTrustedReviewers}=require('./table-review-attestation.cjs');
 const {isDeepStrictEqual}=require('node:util');
 const {prepareReviewDossier}=require('./table-review-dossier.cjs');
+const {digest}=require('./ecu-reference.cjs');
 const fail=code=>{throw Object.assign(Error(code),{code});};
-function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue,deliverDossier}){
+function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue,deliverDossier,dossierCacheLimit=64}){
  if(typeof loadSnapshot!=='function'||typeof openReader!=='function'||typeof resolveReview!=='function'||
     !(trustedReviewers instanceof Map)||!trustedReviewers.size||typeof queue?.enqueueAttestedTableReview!=='function')fail('invalid_documentary_worker');
  if(deliverDossier!==undefined&&typeof deliverDossier!=='function')fail('invalid_documentary_worker');
+ if(!Number.isInteger(dossierCacheLimit)||dossierCacheLimit<0||dossierCacheLimit>256)fail('invalid_documentary_worker');
  const keys=normalizeTrustedReviewers(trustedReviewers);
+ // Cache only successful deliveries, never raw images or private requests.
+ // A new release (or any changed catalogue content) invalidates all entries.
+ const delivered=new Set();let catalogueKey=null;
  let busy=false;
  return Object.freeze({async run(targets,{limit=4,signal}={}){
   if(busy)fail('documentary_worker_busy');
   if(!Array.isArray(targets)||targets.length>100||!Number.isInteger(limit)||limit<1||limit>4)fail('invalid_documentary_batch');
   busy=true;
   const counts={attempted:0,waiting:0,held:0,queued:0,alreadyIntegrated:0,failed:0};
-  if(deliverDossier)counts.dossiersPrepared=0;
+  if(deliverDossier){counts.dossiersPrepared=0;counts.dossiersReused=0;}
   try{
    signal?.throwIfAborted();
    if(!targets.length)return counts;
    const snapshot=await loadSnapshot();
    const {corpus,sequence}=snapshot;
+   if(deliverDossier){
+    const nextKey=sequence+':'+digest(corpus);
+    if(nextKey!==catalogueKey){delivered.clear();catalogueKey=nextKey;}
+   }
    const seen=new Set();
    let reader;
    for(const request of targets){
@@ -40,7 +49,9 @@ function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedR
      const bundle=await resolveReview(structuredClone(target),{sequence,signal});
      signal?.throwIfAborted();
      if(bundle==null){
-      if(deliverDossier){
+      if(deliverDossier&&delivered.has(key)){
+       delivered.delete(key);delivered.add(key);counts.dossiersReused++;
+      }else if(deliverDossier){
        // A missing independent review can trigger an unsigned dossier only.
        // Never pass a participant record or manufacture an attestation.
        reader??=await openReader(snapshot);
@@ -49,9 +60,11 @@ function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedR
        await deliverDossier(dossier,{signal});
        signal?.throwIfAborted();
        counts.dossiersPrepared++;
+       if(dossierCacheLimit){delivered.add(key);while(delivered.size>dossierCacheLimit)delivered.delete(delivered.values().next().value);}
       }
       counts.waiting++;continue;
      }
+     delivered.delete(key);
      const attested=structuredClone(bundle);
      const reviewed=verifyAttestation({corpus,sequence,request,bundle:attested,trustedReviewers:keys});
      reader??=await openReader(snapshot);
