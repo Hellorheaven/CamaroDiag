@@ -6,6 +6,20 @@ const clean=x=>String(x??'').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2
 function renderAnswer(answer,language){
  const fr=language==='fr',lines=String(answer.message??'').split('\n').slice(0,answer.intent==='file_analysis'?64:20).map(clean);
  if(answer.queryCodes?.length)lines.push((fr?'Codes cités : ':'Question codes: ')+answer.queryCodes.map(clean).join(', '));
+ const coverage=answer.coverage;
+ if(coverage?.codes?.length){
+  lines.push(fr?'Couverture du corpus local :':'Local corpus coverage:');
+  const statusLabels={documented_scope:['Périmètre documentaire correspondant','Matching documentary scope'],
+   scope_unconfirmed:['Périmètre à confirmer','Scope requires verification'],analogy:['Analogie uniquement','Analogy only'],
+   community_only:['Piste communautaire uniquement','Community lead only'],no_matching_reference:['Aucune référence correspondante','No matching reference']};
+  for(const row of coverage.codes){
+   if(!Object.hasOwn(statusLabels,row.status))continue;
+   lines.push('  '+clean(row.code)+' — '+statusLabels[row.status][fr?0:1]+
+    ' ('+row.documentaryMatches+(fr?' fiche(s), ':' record(s), ')+row.communityMatches+(fr?' piste(s) communautaire(s))':' community lead(s))')+
+    (row.metadataIncomplete?(fr?' ; métadonnées incomplètes':' ; incomplete metadata'):''));
+  }
+  lines.push(fr?'La couverture n’est ni une mesure physique ni une preuve de panne.':'Coverage is neither a physical observation nor proof of a fault.');
+ }
  for(const hit of answer.evidence??[]){
   lines.push('['+clean(hit.status)+'] '+clean(hit.recordId)+' — '+clean(hit.originalText));
   if(hit.limitations)lines.push('  '+clean(hit.limitations));
