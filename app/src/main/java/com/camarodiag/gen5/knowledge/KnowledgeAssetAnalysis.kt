@@ -18,8 +18,8 @@ internal object KnowledgeAssetAnalysis {
     private fun eq(a:String,b:String)=a.trim().equals(b.trim(),ignoreCase=true)
     private fun status(v:AssetVariant,context:KnowledgeContext,fuel:String):Scope{
         if(!eq(v.make,context.make)||!eq(v.model,context.model)||context.year?.let{it in v.from..v.to}!=true)return Scope.OTHER
-        if(context.engine.isBlank()||fuel.isBlank())return Scope.UNKNOWN
-        val engines=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}
+        if(context.engine.isBlank()||fuel.isBlank()||context.engine.lowercase(Locale.ROOT) in setOf("unknown","inconnu")||fuel.lowercase(Locale.ROOT) in setOf("unknown","inconnu"))return Scope.UNKNOWN
+        val engines=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.filter{it.lowercase(Locale.ROOT) !in setOf("all","all engines","all documented","unknown")}
         if(engines.isNotEmpty()&&engines.none{eq(it,context.engine)})return Scope.OTHER
         if(v.fuels.isNotEmpty()&&v.fuels.none{eq(it,fuel)})return Scope.OTHER
         if(engines.isEmpty()||v.fuels.isEmpty()||v.scopeRestricted)return Scope.UNKNOWN
@@ -35,26 +35,33 @@ internal object KnowledgeAssetAnalysis {
         val key=try{"object."+hash.joinToString(""){"%02x".format(Locale.ROOT,it.toInt() and 255)}}finally{hash.fill(0)}
         val objects=catalog.objects.associateBy{it.id}
         val refs=catalog.references.associateBy{it.id}
-        val matched=mutableListOf<Match>();val same=mutableSetOf<String>();val other=mutableSetOf<String>()
+        val matched=mutableListOf<Match>();var matchedCount=0;val same=mutableSetOf<String>();val other=mutableSetOf<String>()
+        val scopeByRef=mutableMapOf<String,Scope>()
+        val order=compareBy<Match>{it.scope.ordinal}.thenBy{it.reference.id}.thenBy{it.bindingId}
         for(binding in catalog.bindings){
             guard()
             if(binding.kind !in setOf("firmware","calibration"))continue
             val obj=objects.getValue(binding.objectId)
             for(id in binding.references){
                 val ref=refs.getValue(id)
-                val statuses=ref.variants.map{status(it,context,fuel)}
-                val scope=when{
-                    Scope.MATCH in statuses->Scope.MATCH
-                    statuses.isEmpty()||Scope.UNKNOWN in statuses->Scope.UNKNOWN
-                    else->Scope.OTHER
+                guard()
+                val scope=scopeByRef.getOrPut(id){
+                    val statuses=ref.variants.map{status(it,context,fuel)}
+                    when{
+                        Scope.MATCH in statuses->Scope.MATCH
+                        statuses.isEmpty()||Scope.UNKNOWN in statuses->Scope.UNKNOWN
+                        else->Scope.OTHER
+                    }
                 }
                 if(scope==Scope.MATCH)(if(obj.size==bytes.size)same else other).add(obj.id)
-                if(obj.id==key&&obj.size==bytes.size)matched+=Match(binding.id,ref,scope)
+                if(obj.id==key&&obj.size==bytes.size){
+                    matchedCount++;matched+=Match(binding.id,ref,scope);matched.sortWith(order)
+                    if(matched.size>30)matched.removeAt(matched.lastIndex)
+                }
             }
         }
         guard()
-        return Identification(bytes.size,matched.sortedWith(compareBy<Match>{it.scope.ordinal}
-            .thenBy{it.reference.id}.thenBy{it.bindingId}).take(30),matched.size,same.size,other.size)
+        return Identification(bytes.size,matched.toList(),matchedCount,same.size,other.size)
     }
 
     data class Region(val kind:String,val offset:Int,val length:Int)
