@@ -24,6 +24,6 @@ internal sealed interface KnowledgeAssetChatEvidence {
             report.referenceRegions.copy(regions=report.referenceRegions.regions.toList(),
                 sourceIds=report.referenceRegions.sourceIds.toList()),
             (report.tableComparison.sourceIds+report.referenceRegions.sourceIds+referenceSources).distinct().take(64),
-            report.tableComparison.copy(tables=report.tableComparison.tables.toList(),sourceIds=report.tableComparison.sourceIds.toList()))
+            report.tableComparison.copy(tables=report.tableComparison.tables.toList(),sourceIds=report.tableComparison.sourceIds.toList())).also{KnowledgeAssetInsights.analyze(it)}
     }
 }
