@@ -1,0 +1,69 @@
+package com.camarodiag.gen5.knowledge
+
+import com.camarodiag.gen5.data.obd.ObdScanReport
+import java.util.Locale
+
+/** Session-local comparison of two explicitly retained scans. Absence of a
+ * verified response is unknown, not a cleared code. No chronology or repair
+ * effectiveness is inferred from report ordering. */
+internal object KnowledgeScanComparison {
+    data class Key(val mode:Int,val responder:String)
+    data class Change(val key:Key,val persistent:Set<String>,val newlyObserved:Set<String>,
+        val noLongerObserved:Set<String>)
+    data class Result(val changes:List<Change>,val unavailable:Set<Key>)
+    private val vinPattern=Regex("[A-HJ-NPR-Z0-9]{17}")
+    private val address=Regex("(?:[0-7][0-9A-F]{2}|[01][0-9A-F]{7})")
+    private val code=Regex("[PBCU][0-3][0-9A-F]{3}")
+    private fun normalize(s:String?)=s?.trim()?.uppercase(Locale.ROOT)
+    private fun sources(report:ObdScanReport,vin:String):Set<String>{
+        val identity=report.mode09IdentityEvidence[2]?:return emptySet()
+        if(identity.physicalAttributionIncomplete||identity.headerlessValues.any{normalize(it)!=vin})return emptySet()
+        return identity.recordsByResponder.filter{(source,values)->
+            address.matches(source)&&source !in identity.unresolvedResponders&&
+                values.size==1&&normalize(values.single())==vin
+        }.keys
+    }
+    private fun scope(report:ObdScanReport,vin:String):String? {
+        if(!vinPattern.matches(vin)||normalize(report.vin)!=vin||
+            report.nativeUsbEvidence!=null||
+            report.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED",true)||
+            sources(report,vin).isEmpty())return null
+        return report.physicalCanResponder?.takeIf{address.matches(it)&&it in sources(report,vin)}
+            ?.let{"physical:"+it}
+            ?: report.negotiatedElmProtocol?.takeIf{report.physicalCanResponder==null&&it in setOf(6,7,8,9)}?.let{"elm:"+it}
+    }
+    private fun inventory(report:ObdScanReport,vin:String):Map<Key,Set<String>> {
+        val verified=report.verifiedDtcModes-report.unavailableDtcModes
+        val identified=sources(report,vin)
+        val out=linkedMapOf<Key,Set<String>>()
+        for((mode,reads) in report.dtcModeReads.groupBy{it.mode}.toSortedMap()){
+            if(mode !in setOf(3,7,10)||mode !in verified)continue
+            val read=reads.singleOrNull()?.takeIf{it.complete}?:continue
+            for((source,records) in read.recordsByResponder.toSortedMap()){
+                if(source !in identified||read.unresolvedResponders.any{it.equals(source,true)}||
+                    read.recordsByResponder.keys.count{it.equals(source,true)}!=1)continue
+                val codes=records.map{it.code.uppercase(Locale.ROOT)}.toSet()
+                if(codes.size<=32&&codes.all{code.matches(it)})out[Key(mode,source)]=codes
+            }
+        }
+        return out
+    }
+    fun eligible(report:ObdScanReport,selectedVin:String):Boolean {
+        val vin=normalize(selectedVin)?:return false
+        return scope(report,vin)!=null&&inventory(report,vin).isNotEmpty()
+    }
+    fun compare(reference:ObdScanReport,current:ObdScanReport,selectedVin:String):Result?{
+        if(reference===current)return null
+        val vin=normalize(selectedVin)?:return null
+        val firstScope=scope(reference,vin)?:return null
+        if(firstScope!=scope(current,vin))return null
+        val first=inventory(reference,vin);val second=inventory(current,vin)
+        if(first.isEmpty()||second.isEmpty())return null
+        val common=first.keys.intersect(second.keys)
+        val changes=common.map{key->
+            val before=first.getValue(key);val after=second.getValue(key)
+            Change(key,before.intersect(after),after-before,before-after)
+        }
+        return Result(changes,(first.keys+second.keys).toSet()-common)
+    }
+}
