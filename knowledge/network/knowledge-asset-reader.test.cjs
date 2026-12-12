@@ -53,6 +53,16 @@ test('local catalogue identification is offline and separates digest match from 
  assert.equal(reader.identifyLocal(f.bytes,{...vehicle,engine:''}).matches[0].scopeStatus,'unknown');
  const changed=Buffer.from(f.bytes);changed[0]^=1;
  const missing=reader.identifyLocal(changed,vehicle);assert.equal(missing.status,'not_indexed');assert.equal(missing.exactScopeSameSizeObjects,1);
+ assert.equal(result.comparisonCandidateCount,0);assert.deepEqual(result.comparisonCandidates,[]);
+ assert.equal(missing.comparisonCandidateCount,1);assert.equal(missing.comparisonCandidates.length,1);
+ const lead=missing.comparisonCandidates[0];assert.equal(lead.bindingId,f.bindingId);assert.equal(lead.sameSize,true);
+ assert.equal(lead.referenceBytesCompared,false);assert.equal(lead.compatibilityConfirmed,false);
+ assert.equal(reader.identifyLocal(changed,{...vehicle,year:2014}).comparisonCandidateCount,0);
+ assert.equal(reader.identifyLocal(changed,{...vehicle,fuel:''}).comparisonCandidateCount,0);
+ const short=reader.identifyLocal(changed.subarray(0,-1),vehicle);
+ assert.equal(short.comparisonCandidates[0].sameSize,false);
+ const detached=identificationEvidence(missing);assert.equal(detached.comparisonCandidateCount,1);
+ assert.equal(detached.sameSizeComparisonCandidates,1);assert(!JSON.stringify(detached).includes(f.bindingId));
  assert(!JSON.stringify(missing).includes(hash(changed)));assert(!JSON.stringify(result).includes(hash(f.bytes)));
  assert.equal(f.calls.length,0);
  assert.throws(()=>reader.identifyLocal(changed,{...vehicle,vin:'fixture'}),/invalid_asset_scope/);
