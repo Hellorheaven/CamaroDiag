@@ -28,3 +28,35 @@ binding rejection. No real binary, account credential or API key in fixtures.
 Local pure JVM smoke checks passed; Android Gradle/Compose, JSON parser tests,
 Firebase and actual GitHub downloads require the full build and deployment
 qualification. No new infrastructure or branch; no corpus publication.
+
+### Multi-candidate local analysis
+
+In the ECU library choose **Compare candidate references automatically** and
+select a single local capture. The signed catalogue is searched again from
+that capture and the selected documentary scope; at most 12 deduplicated
+candidate objects are fetched sequentially. An exact catalogue digest hit
+does not initiate a candidate search. No local digest, URI, filename or
+capture is uploaded. Android retains its 16 MiB per-image limit.
+
+Results distinguish successfully compared references, unavailable objects,
+and unequal sizes. Equal-size firmware and calibration groups are ranked
+separately by positional differing-byte counts, including ties. No ECU
+compatibility or file origin follows from this ranking. For individual
+reference region/table analysis use the existing explicit single-reference
+comparison. The local chat receives only aggregate counts, minimum
+distances and documentary source IDs; model synthesis remains disabled for
+attached file evidence.
+
+Desktop equivalents (same signed release and key configuration as
+asset-identify):
+
+```sh
+node knowledge-cli.cjs asset-compare-candidates <package-directory> <local-file> <vehicle.json> <minimum-sequence>
+node knowledge-cli.cjs asset-candidates-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
+node knowledge-cli.cjs asset-candidates-chat-gui <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
+```
+
+The desktop limit remains 64 MiB per image. The chat scope contains
+`{vehicle,language}`; supported languages are `fr` and `en`.
+The ranking covers only successfully downloaded shortlisted references,
+not the entire catalogue. It never authorizes publishing or programming.
