@@ -16,12 +16,12 @@ import kotlinx.coroutines.withContext
 
 /** Separate free-text mode. Existing scan-derived dialogue remains available. */
 @Composable
-internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,close:()->Unit) {
+internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,close:()->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
     data class Exchange(val question:String,val answer:KnowledgeChat.Result)
     var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
     var lastEvidence by remember(corpus,context){mutableStateOf<KnowledgeChat.Result?>(null)}
-    var question by remember(corpus,context){mutableStateOf("")}
+    var question by remember(corpus,context,fileEvidence){mutableStateOf(if(fileEvidence!=null)tr("Expliquer l’analyse du fichier","Explain file analysis")else "")}
     var busy by remember(corpus,context){mutableStateOf(false)}
     var failed by remember(corpus,context){mutableStateOf(false)}
     val scope=rememberCoroutineScope()
@@ -35,8 +35,8 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
         busy=true;failed=false
         scope.launch {
             try {
-                val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous,identity)}
-                if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity)
+                val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous,identity,fileEvidence)}
+                if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity)
                     lastEvidence=answer
                 exchanges=exchanges+Exchange(asked,answer)
                 question=""
@@ -86,6 +86,12 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
 private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
     fun tr(fr:String,en:String)=if(french)fr else en
     when(answer.intent){
+        KnowledgeChat.Intent.FILE_ANALYSIS->{
+            val report=answer.fileEvidence
+            if(report==null)Text(tr("Effectuez une identification ou comparaison locale et transmettez explicitement son rapport au chat.","Run local identification or comparison and explicitly share its report with the chat."))
+            else FileEvidenceAnswer(report,french)
+            if(report!=null)KnowledgeChatChecks(answer.checks,french)
+        }
         KnowledgeChat.Intent.HELP->Text(tr("Décrivez un symptôme, un DTC ou une référence ECU à rechercher.","Describe a symptom, DTC or ECU reference to look up."))
         KnowledgeChat.Intent.EXECUTION_UNAVAILABLE->Text(tr("Ce chat ne peut pas envoyer de commande ECU, programmer ou activer une calibration.",
             "This chat cannot send ECU commands, program or activate a calibration."))
@@ -145,4 +151,32 @@ private fun KnowledgeChatChecks(checks:List<KnowledgeDialogue.Check>,french:Bool
         KnowledgeDialogue.Check.SOURCES->tr("Vérifier la documentation avant toute intervention.","Verify documentation before intervention.")
         KnowledgeDialogue.Check.INSUFFICIENT->tr("Éléments documentaires insuffisants.","Insufficient documentary evidence.")
     },fontSize=12.sp)
+}
+
+
+@Composable
+private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    when(report){
+        is KnowledgeAssetChatEvidence.Identification->{
+            Text(if(report.matchedCount>0)tr("Le fichier correspond à une empreinte générique indexée.","The file matches an indexed generic digest.")
+                else tr("Le fichier n’est pas identifié dans l’index. Cela ne prouve pas qu’il soit modifié.","The file is not identified in the index. This does not prove that it is modified."))
+            Text(tr("Références : ","References: ")+report.matchedCount+" · "+tr("affichées : ","shown: ")+report.shownCount)
+            Text(tr("Périmètre exact / incomplet / autre : ","Exact / incomplete / other scope: ")+
+                report.matchingScope+" / "+report.incompleteScope+" / "+report.otherScope)
+            Text(tr("Le nombre de fichiers de même taille n’est pas une mesure de similarité.","The number of same-size files is not a similarity measure."),fontSize=12.sp)
+        }
+        is KnowledgeAssetChatEvidence.Comparison->{
+            Text(if(report.identical)tr("Les deux fichiers comparés sont identiques octet par octet.","Both compared files are byte-for-byte identical.")
+                else tr("Les deux fichiers comparés présentent des différences.","The compared files differ."))
+            Text(tr("Octets modifiés dans la partie commune : ","Changed bytes in common length: ")+report.changedBytes+" · "+tr("plages : ","ranges: ")+report.changedRanges)
+            if(report.referenceSize!=report.localSize)Text(tr("Longueurs différentes : une attribution aux zones serait trompeuse.","Different lengths: attributing differences to reference regions would be misleading."))
+            else if(report.regions.status==KnowledgeAssetAnalysis.RegionStatus.REFERENCE_REGIONS_ONLY){
+                for(row in report.regions.regions)Text(row.kind+" : "+row.changedBytes+" / "+row.comparedBytes+" B")
+                Text(tr("Octets différents non classifiés : ","Unclassified changed bytes: ")+report.regions.unclassifiedChangedBytes)
+                Text(tr("Ces catégories décrivent la référence, pas la structure validée du fichier local.","These categories describe the reference, not a validated local file layout."),fontSize=12.sp)
+            }else Text(tr("Aucune définition de zones vérifiée : aucune interprétation de paramètres.","No verified region definition: no parameter interpretation."),fontSize=12.sp)
+        }
+    }
+    Text(tr("Ce rapport ne prouve ni l’origine physique, ni une activation E85, ni la compatibilité ou la sûreté d’une programmation.","This report does not establish physical origin, E85 activation, compatibility or programming safety."),fontSize=12.sp)
 }
