@@ -134,7 +134,7 @@ internal class CommunityContributionClient(origin:String,private val uid:String)
         val id=obj.getString("id");val revision=obj.getLong("revision")
         CommunityContributionContract.reviewKey(id,revision)
         val status=obj.getString("status")
-        require(status in setOf("pending_validation","auto_accepted","approval_required","rejected","withdrawal_pending","withdrawn","published"))
+        require(status in setOf("pending_validation","auto_accepted","approval_required","publication_review","rejected","withdrawal_pending","withdrawn","published"))
         val decision=obj.optJSONObject("decision")
         val route=decision?.optString("reviewRoute")?.takeIf{it.isNotBlank()&&it!="null"}
         return CommunityReview(id,revision,status,route,status=="approval_required"&&route=="technical"&&
