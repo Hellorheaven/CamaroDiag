@@ -216,6 +216,6 @@ internal object KnowledgeParser {
             val row=sourceRows.getValue(id)
             KnowledgeReference(source,if(row.has("locator"))row.text("locator",512) else "—")
         }
-        return KnowledgeCorpus(revision,entries,community.size,KnowledgeAssetParser.parse(root,byId.keys),community,sourceIndex)
+        return KnowledgeCorpus(revision,entries,community.count{!it.definitionsResolved},KnowledgeAssetParser.parse(root,byId.keys),community,sourceIndex)
     }
 }
