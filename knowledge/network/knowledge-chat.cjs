@@ -6,7 +6,6 @@ const MAX_TURNS=16;
 const codePattern=/\b[PBCU][0-3][0-9A-F]{3}\b/gi;
 const normalize=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const fail=code=>{throw Object.assign(Error(code),{code});};
-const checkKeys=(o,keys)=>{if(!o||Object.getPrototypeOf(o)!==Object.prototype||Object.keys(o).sort().join(',')!==keys.slice().sort().join(','))fail('invalid_chat_request');};
 function parseQuestion(question){
  if(typeof question!=='string'||question.length>512||!question.trim()||/[\x00-\x1f\x7f]|@|https?:\/\/|\b[A-HJ-NPR-Z0-9]{17}\b/i.test(question))fail('invalid_chat_question');
  const q=normalize(question),codes=[...new Set((question.match(codePattern)??[]).map(x=>x.toUpperCase()))].sort();
@@ -29,8 +28,8 @@ const labels={
  en:{help:'Describe a symptom, ask about a DTC, sources, next checks, firmware or calibration files.',execution_unavailable:'I can search and compare references. This chat cannot send ECU commands or activate or program a calibration.',no_context:'Run a documentary search in this session first.',diagnose:'Documentary leads for the selected vehicle.',mentioned:'Codes mentioned in a question, not physically observed. Code combinations and prerequisites remain unverified.',missing:'No sufficient reference for this question.',identity_missing:'No structured ECU identity verified by the acquisition flow has been provided to the chat.',identity:'Catalogue identity lookup. A match does not establish byte equality or compatibility.',assets:'Catalogue references for this vehicle, without a compatibility guarantee.',sources:'Sources from the previous result.',checks:'Documentary checks to consider, without automatic commands.',limit:'Session limit reached.'}
 };
 function sourceList(rows){const out=new Map();for(const row of rows)for(const s of row.sourceReferences??[]){const key=JSON.stringify([s.id,s.locator??null]);if(!out.has(key))out.set(key,s);}return [...out.values()].slice(0,64);}
-function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentity=null,assertActive=()=>{}}){
- if(!orchestrator||typeof orchestrator.run!=='function'||typeof assertActive!=='function'||!Object.hasOwn(labels,language))fail('invalid_chat_host');
+function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentity=null,localModel=null,assertActive=()=>{}}){
+ if(!orchestrator||typeof orchestrator.run!=='function'||typeof assertActive!=='function'||!Object.hasOwn(labels,language)||localModel!==null&&typeof localModel.draft!=='function')fail('invalid_chat_host');
  // Validate scope through the existing typed tool, without storing a VIN.
  orchestrator.run('list_assets',{vehicle:assetScope(vehicle),limit:1});
  const scope=structuredClone(vehicle),identity=verifiedIdentity===null?null:structuredClone(verifiedIdentity),l=labels[language];
@@ -58,12 +57,16 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
       limitations:'Question-only documentary lead. Observed codes and prerequisites are unverified.'}));
      next={sources:sourceList(hits),checks:advice.suggestedChecks};
      answer=base('diagnose',hits.length?l.diagnose+(parsed.codes.length?' '+l.mentioned:''):l.missing,{queryCodes:parsed.codes,evidence:hits,sources:next.sources,checks:next.checks,communityLeads:[],observationConfirmed:false});
+     if(localModel&&hits.length){
+      try{const draft=await localModel.draft(answer,language);if(draft)answer={...answer,modelDraft:draft};}
+      catch{answer={...answer,modelFallback:'local_model_unavailable_or_invalid'};}
+     }
     }else if(tool==='identify_ecu'){
      const results=evidence.data.results;next={sources:sourceList(results.flatMap(r=>r.related)),checks:advice.suggestedChecks};
      answer=base('identity',l.identity,{results,sources:next.sources,checks:next.checks});
     }else{
-     next={sources:[],checks:advice.suggestedChecks};
-     answer=base('assets',evidence.data.total?l.assets:l.missing,{kind:parsed.kind,assets:evidence.data.assets,total:evidence.data.total,checks:next.checks});
+     next={sources:sourceList(evidence.data.assets),checks:advice.suggestedChecks};
+     answer=base('assets',evidence.data.total?l.assets:l.missing,{kind:parsed.kind,assets:evidence.data.assets,total:evidence.data.total,sources:next.sources,checks:next.checks});
     }
    }
    assertActive();if(closed||generation!==token)fail('chat_invalidated');
