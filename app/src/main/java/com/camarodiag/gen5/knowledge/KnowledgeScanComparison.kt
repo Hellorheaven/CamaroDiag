@@ -10,7 +10,12 @@ internal object KnowledgeScanComparison {
     data class Key(val mode:Int,val responder:String)
     data class Change(val key:Key,val persistent:Set<String>,val newlyObserved:Set<String>,
         val noLongerObserved:Set<String>)
-    data class Result(val changes:List<Change>,val unavailable:Set<Key>)
+    data class MeasurementChange(val responder:String,val pid:Int,val label:KnowledgeText,
+        val reference:Double,val current:Double,val unit:String){
+        val delta:Double get()=current-reference
+    }
+    data class Result(val changes:List<Change>,val unavailable:Set<Key>,
+        val measurements:List<MeasurementChange> = emptyList())
     private val vinPattern=Regex("[A-HJ-NPR-Z0-9]{17}")
     private val address=Regex("(?:[0-7][0-9A-F]{2}|[01][0-9A-F]{7})")
     private val code=Regex("[PBCU][0-3][0-9A-F]{3}")
@@ -64,6 +69,16 @@ internal object KnowledgeScanComparison {
             val before=first.getValue(key);val after=second.getValue(key)
             Change(key,before.intersect(after),after-before,before-after)
         }
-        return Result(changes,(first.keys+second.keys).toSet()-common)
+        val measurements=common.map{it.responder}.distinct().sorted().flatMap{source->
+            val old=KnowledgeScanEvidence.liveMeasurements(reference,source).associateBy{it.pid}
+            val now=KnowledgeScanEvidence.liveMeasurements(current,source).associateBy{it.pid}
+            old.keys.intersect(now.keys).sorted().mapNotNull{pid->
+                val a=old.getValue(pid);val b=now.getValue(pid)
+                if(a.encodingLimit||b.encodingLimit||a.unit!=b.unit||
+                    !a.value.isFinite()||!b.value.isFinite())null
+                else MeasurementChange(source,pid,a.label,a.value,b.value,a.unit)
+            }
+        }
+        return Result(changes,(first.keys+second.keys).toSet()-common,measurements)
     }
 }
