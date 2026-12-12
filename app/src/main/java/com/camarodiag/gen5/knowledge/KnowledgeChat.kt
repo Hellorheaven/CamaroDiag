@@ -11,7 +11,8 @@ internal object KnowledgeChat {
     data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
         val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
         val sources:List<KnowledgeReference> = emptyList(),val checks:List<KnowledgeDialogue.Check> = emptyList(),
-        val requiresIdentity:Boolean=false,val noPriorContext:Boolean=false)
+        val requiresIdentity:Boolean=false,val noPriorContext:Boolean=false,
+        val identityLeads:List<KnowledgeIdentityLookup.Lead> = emptyList())
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -35,12 +36,20 @@ internal object KnowledgeChat {
         val terms=q.split(" ").filter{it.length>=3&&it !in stop}.joinToString(" ").take(256)
         return Question(if(terms.isBlank())Intent.HELP else Intent.DIAGNOSE,terms=terms)
     }
-    fun answer(corpus:KnowledgeCorpus,context:KnowledgeContext,input:Question,previous:Result?):Result {
+    fun answer(corpus:KnowledgeCorpus,context:KnowledgeContext,input:Question,previous:Result?,identity:KnowledgeIdentityObservation?=null):Result {
         return when(input.intent) {
             Intent.HELP,Intent.EXECUTION_UNAVAILABLE->Result(input.intent)
             Intent.SOURCES,Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null)
-            Intent.IDENTITY->Result(input.intent,requiresIdentity=true)
+            Intent.IDENTITY->{
+                if(identity==null)Result(input.intent,requiresIdentity=true)
+                else {
+                    val leads=KnowledgeIdentityLookup.find(corpus,context,identity)
+                    Result(input.intent,identityLeads=leads,sources=leads.flatMap { it.reference.sourceIds }
+                        .distinct().mapNotNull{corpus.sourceIndex[it]}.take(64),
+                        checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
+                }
+            }
             Intent.FIRMWARE,Intent.CALIBRATION->{
                 require(context.make.isNotBlank()&&context.model.isNotBlank()&&context.year!=null)
                 val kind=if(input.intent==Intent.FIRMWARE)"firmware" else "calibration"
