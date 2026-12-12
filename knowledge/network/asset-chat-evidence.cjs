@@ -122,6 +122,30 @@ function candidateEvidence(report){
  return {kind:'candidate_comparison',localSizeBytes:report.localSizeBytes,candidateCount:report.candidateCount,attemptedCount:report.attemptedCount,
   comparedCount:report.comparedCount,groups,sources:sources(report.sources),executionAuthorized:false};
 }
+function corroborationEvidence(report){
+ if(report?.schema!=='camarodiag-local-table-corroboration-v1'||
+   !['independentSourcesVerified','tableDefinitionsVerified','compatibilityConfirmed','executionAuthorized','publicationAuthorized'].every(k=>report[k]===false)||
+   ![report.localSizeBytes,report.candidateCount,report.shortlistCount,report.eligibleShortlistCount,report.attemptedCount,
+     report.analyzedReferenceCount,report.partialReferenceCount,report.unavailableReferenceCount].every(int)||
+   report.localSizeBytes<1||report.localSizeBytes>64*1024*1024||report.shortlistCount>Math.min(12,report.candidateCount)||
+   report.eligibleShortlistCount>report.shortlistCount||report.attemptedCount>Math.min(4,report.eligibleShortlistCount)||
+   report.analyzedReferenceCount+report.unavailableReferenceCount!==report.attemptedCount||report.partialReferenceCount>report.analyzedReferenceCount||
+   !Array.isArray(report.rows)||report.rows.length>64*report.analyzedReferenceCount)fail();
+ const rows=report.rows.map(r=>{
+  if(typeof r?.name?.fr!=='string'||typeof r.name.en!=='string'||!r.name.fr.length||!r.name.en.length||r.name.fr.length>100||r.name.en.length>100||
+    ![r.rows,r.columns,r.locationCount,r.referenceCount,r.bestLocationReferenceCount].every(int)||r.rows<1||r.columns<1||r.rows>256||r.columns>256||r.rows*r.columns>4096||
+    r.locationCount<1||r.locationCount>64*r.referenceCount||r.referenceCount<1||r.referenceCount>report.analyzedReferenceCount||
+    r.bestLocationReferenceCount<1||r.bestLocationReferenceCount>r.referenceCount||r.locationCount*r.bestLocationReferenceCount<r.referenceCount||
+    (r.locationCount===1&&r.bestLocationReferenceCount!==r.referenceCount)||typeof r.exactCorroborated!=='boolean'||r.exactCorroborated&&r.bestLocationReferenceCount<2||
+    r.status!==(r.locationCount>1?'multiple_locations':r.bestLocationReferenceCount>1?'concordant':'single_reference'))fail();
+  return {name:{fr:r.name.fr,en:r.name.en},rows:r.rows,columns:r.columns,status:r.status,locationCount:r.locationCount,
+   referenceCount:r.referenceCount,bestLocationReferenceCount:r.bestLocationReferenceCount,exactCorroborated:r.exactCorroborated};
+ });
+ return {kind:'table_corroboration',schema:report.schema,localSizeBytes:report.localSizeBytes,candidateCount:report.candidateCount,
+  shortlistCount:report.shortlistCount,eligibleShortlistCount:report.eligibleShortlistCount,attemptedCount:report.attemptedCount,
+  analyzedReferenceCount:report.analyzedReferenceCount,partialReferenceCount:report.partialReferenceCount,unavailableReferenceCount:report.unavailableReferenceCount,
+  rows,sources:[],independentSourcesVerified:false,tableDefinitionsVerified:false,compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
+}
 const structureKeys=['uniformZero','uniformFF','uniformOther','lowEntropy','mediumEntropy','highEntropy','shortTail'];
 const numericEncodings=['U16LE','U16BE','S16LE','S16BE'];
 function numericPatternEvidence(patterns,size){
@@ -240,6 +264,22 @@ function explainAssetEvidence(evidence,language){
    if(g.minimumChangedBytes!==null)lines.push(tr('Distance minimale en octets : ','Minimum byte distance: ')+g.minimumChangedBytes+' / '+evidence.localSizeBytes+' · '+tr('références ex æquo : ','tied references: ')+g.closestCount);
   }
   lines.push(tr('Classement limité aux références comparées de même type et taille, sans interprétation des zones inconnues.','Ranking limited to compared references of equal kind and size, without interpretation of unknown regions.'));
+ }else if(evidence.kind==='table_corroboration'){
+  const r=corroborationEvidence(evidence);
+  lines.push(tr('Recoupement local des cartographies.','Local calibration corroboration.'));
+  lines.push(tr('Références analysées / tentées / éligibles : ','References analyzed / attempted / eligible: ')+[r.analyzedReferenceCount,r.attemptedCount,r.eligibleShortlistCount].join(' / '));
+  lines.push(tr('Sélection / candidats recensés : ','Shortlisted / indexed candidates: ')+r.shortlistCount+' / '+r.candidateCount);
+  lines.push(tr('Analyses partielles / références indisponibles : ','Partial analyses / unavailable references: ')+r.partialReferenceCount+' / '+r.unavailableReferenceCount);
+  if(!r.rows.length)lines.push(tr('Aucune correspondance unique exploitable dans les références analysées.','No usable unique match in analyzed references.'));
+  const labels={single_reference:tr('référence unique','single reference'),concordant:tr('géométrie concordante','concordant geometry'),multiple_locations:tr('emplacements concurrents','competing locations')};
+  for(const row of r.rows.slice().sort((a,b)=>b.bestLocationReferenceCount-a.bestLocationReferenceCount).slice(0,12)){
+   lines.push(row.name[language]+' ('+row.rows+' × '+row.columns+'): '+labels[row.status]+' · '+tr('références : ','references: ')+row.referenceCount+
+     ' · '+tr('emplacements : ','locations: ')+row.locationCount+' · '+tr('soutien maximal : ','maximum support: ')+row.bestLocationReferenceCount);
+   if(row.exactCorroborated)lines.push(tr('Identité brute complète retrouvée par plusieurs binaires.','Full raw identity found by multiple binaries.'));
+  }
+  if(r.rows.length>12)lines.push(tr('Autres observations dans le rapport local.','Other observations in the local report.'));
+  lines.push(tr('Les fichiers distincts ne garantissent pas des sources indépendantes. Les absences de résultat ne sont pas des contradictions. Aucune définition locale validée.',
+    'Distinct files do not guarantee independent sources. Missing matches are not contradictions. No local definition is verified.'));
  }else if(evidence.kind==='comparison'){
   const insights=analyzeComparison(evidence);
   lines.push(evidence.identical?tr('Les fichiers comparés sont identiques octet par octet.','Compared files are byte-for-byte identical.'):
@@ -296,4 +336,4 @@ function explainAssetEvidence(evidence,language){
  lines.push(tr('Origine physique, activation E85, stratégie moteur, checksums ECU et compatibilité non établis.','Physical origin, E85 activation, engine strategy, ECU checksums and compatibility are unverified.'));
  return {message:lines.join('\n'),sources:evidence.sources,executionAuthorized:false,publicationAuthorized:false,vehicleVerified:false};
 }
-module.exports={identificationEvidence,comparisonEvidence,candidateEvidence,structureEvidence,explainAssetEvidence};
+module.exports={identificationEvidence,comparisonEvidence,candidateEvidence,structureEvidence,corroborationEvidence,explainAssetEvidence};
