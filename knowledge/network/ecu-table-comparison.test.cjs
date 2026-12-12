@@ -220,3 +220,31 @@ test('local chat distinguishes unchanged raw payload from a verified table and r
   assert.throws(()=>comparisonEvidence(invalid),/invalid_asset_report/);
  }
 });
+
+test('signed reader corroboration selects reviewed assets and reports incomplete evidence without leaking local data',async()=>{
+ const f=await fixture(),corpus=applyReviewedChange(f.corpus,f.change).corpus;
+ const files=await f.codec.seal(corpus,f.previous);
+ const calls=[];
+ const reader=await openAssetReader(files,{...f.options,fetchImpl:async(url,opts)=>{
+  calls.push(url);assert.equal(opts.method,'GET');assert.equal(opts.body,undefined);
+  const match=/^https:\/\/api\.github\.com\/repos\/Hellorheaven\/CamaroDiag-Knowledge\/releases\/assets\/(\d+)$/.exec(url);
+  assert(match);const cipher=f.ciphertext.get(Number(match[1]));assert(cipher);
+  return new Response(cipher);
+ }});
+ const vehicle={make:'Fixture',model:'Model',year:2013,engine:'diesel',fuel:'diesel'};
+ const local=Buffer.from(f.a);local[0]^=1;const before=Buffer.from(local);
+ const result=await reader.corroborateTables(local,vehicle);
+ assert.equal(result.candidateCount,2);assert.equal(result.shortlistCount,2);
+ assert.equal(result.attemptedCount,2);assert.equal(result.analyzedReferenceCount,2);
+ // These deliberately tiny synthetic anchors are too weak to produce a match.
+ assert.deepEqual(result.rows,[]);assert.equal(result.independentSourcesVerified,false);
+ assert.equal(result.publicationAuthorized,false);assert.equal(calls.length,2);
+ assert.deepEqual(local,before);assert(!JSON.stringify(result).includes(hash(local)));
+ const {corroborationEvidence}=require('./asset-chat-evidence.cjs');
+ assert.equal(corroborationEvidence(result).analyzedReferenceCount,2);
+ const exact=await reader.corroborateTables(f.a,vehicle);
+ assert.equal(exact.attemptedCount,0);assert.equal(calls.length,2);
+ const controller=new AbortController();controller.abort();
+ await assert.rejects(reader.corroborateTables(local,vehicle,{signal:controller.signal}),{name:'AbortError'});
+ assert.equal(calls.length,2);
+});
