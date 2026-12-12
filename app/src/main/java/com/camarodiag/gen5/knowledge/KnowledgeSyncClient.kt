@@ -46,7 +46,7 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
         try {
             guard();val encrypted=KnowledgeAssetDownload.download(obj,guard)
             val clear=try{KnowledgeAssetCrypto.open(obj,encrypted,key,head.keyId)}finally{encrypted.fill(0)}
-            try{guard();account();return KnowledgeAssetCrypto.compare(clear,observed,guard)}finally{clear.fill(0)}
+            try{guard();account();val result=KnowledgeAssetCrypto.compare(clear,observed,guard);val regions=KnowledgeAssetAnalysis.compare(clear,observed,corpus.assets.layouts.singleOrNull{it.bindingId==bindingId},guard);guard();account();return result.copy(referenceRegions=regions)}finally{clear.fill(0)}
         }finally{key.fill(0)}
     }
 }
