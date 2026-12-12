@@ -133,6 +133,9 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 HorizontalDivider()
                 Text(tr("Inspection statistique locale","Local statistical inspection"),fontWeight=FontWeight.Bold)
                 BinaryStructureSummary(report,french)
+                if(sameContext)OutlinedButton(enabled=!locked,onClick={
+                    onExplain(KnowledgeAssetChatEvidence.Structure(report))
+                }){Text(tr("Expliquer les statistiques dans le chat local","Explain statistics in local chat"))}
             }
             identification?.let{r->
                 HorizontalDivider()
