@@ -39,7 +39,8 @@ function createDiagnosticDialogue({orchestrator,provider,allowExternal=false,ass
     const evidence=orchestrator.run('diagnose',next);
     if(input.action==='refine'&&evidence.corpusRevision!==revision)fail('corpus_changed');
     assertActive();
-    const result=await advise({orchestrator:{run:()=>evidence},tool:'diagnose',args:next,provider,allowExternal});
+    const current=()=>{assertActive();if(closed||generation!==token)fail('dialogue_invalidated');};
+    const result=await advise({orchestrator:{run:()=>evidence},tool:'diagnose',args:next,provider,allowExternal,assertActive:current});
     assertActive();if(closed||generation!==token)fail('dialogue_invalidated');
     context=next;revision=evidence.corpusRevision;turns=input.action==='start'?1:turns+1;
     return {schema:'camarodiag-dialogue-v1',turn:turns,corpusRevision:revision,
