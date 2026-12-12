@@ -68,4 +68,33 @@ class KnowledgeParserTest {
         assertThrows(Exception::class.java) { KnowledgeParser.parse(ByteArray(KnowledgeParser.MAX_BYTES+1)) }
         assertThrows(Exception::class.java) { KnowledgeParser.parse(byteArrayOf(0xc3.toByte(),0x28)) }
     }
+    @Test fun traceabilitySeparatesReviewDeclarationsFromLocatorsAndVehicleVerification(){
+        val root=fixture()
+        val entry=root.entry()
+        val source=root.getJSONArray("sources").getJSONObject(0)
+        val unknown=parse(root).entries.single().traceability()
+        assertEquals(1,unknown.uniqueSources)
+        assertEquals(1,unknown.sourcesWithLocator)
+        assertEquals(0,unknown.sourcesWithReviewDeclared)
+        assertEquals("documented_reference",unknown.recordVerification)
+        assertFalse(unknown.vehicleVerified)
+        source.put("verification","document_reviewed")
+        entry.getJSONArray("references").put(JSONObject().put("source_id","fixture").put("locator","Section 2"))
+        val reviewed=parse(root).entries.single().traceability()
+        assertEquals(1,reviewed.uniqueSources)
+        assertEquals(1,reviewed.sourcesWithLocator)
+        assertEquals(1,reviewed.sourcesWithReviewDeclared)
+        assertFalse(reviewed.vehicleVerified)
+        val legacy=JSONObject("""{"schema":"camarodiag-knowledge-seed-v1","revision":2,
+          "sources":[{"id":"fixture","url":"https://example.invalid/ref","verification":"document_reviewed"}],
+          "entries":[{"id":"fixture.entry","make":"Chevrolet","model":"Camaro","year":2012,
+            "engine":"LFX","topic":"dtc:P0300","text":"Synthetic check","source_ids":["fixture"],
+            "execution_authorized":false}]}""")
+        val missing=parse(legacy).entries.single().traceability()
+        assertEquals(0,missing.sourcesWithLocator)
+        assertEquals(1,missing.sourcesWithReviewDeclared)
+        assertNull(missing.recordVerification)
+        assertFalse(missing.vehicleVerified)
+    }
+
 }
