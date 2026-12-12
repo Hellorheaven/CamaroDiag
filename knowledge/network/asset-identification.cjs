@@ -50,7 +50,7 @@ function createAssetIdentifier(corpus){
   const rows=[],candidateRows=[];let matchedCount=0;const sameSize=new Set(),otherSize=new Set(),scopeByRef=new Map();
   const rank={match:0,unknown:1,other:2};
   const order=(a,b)=>rank[a.scopeStatus]-rank[b.scopeStatus]||a.referenceId.localeCompare(b.referenceId)||a.bindingId.localeCompare(b.bindingId);
-  const candidateObjects=new Map();
+  const candidateObjects=new Map(),groupByObject=new Map(),conflictingObjects=new Set();
   const candidateOrder=(a,b)=>rank[a.scopeStatus]-rank[b.scopeStatus]||Number(b.sameSize)-Number(a.sameSize)||a.kind.localeCompare(b.kind)||a.bindingId.localeCompare(b.bindingId)||a.referenceId.localeCompare(b.referenceId);
   for(const b of bindings){
    const o=objects.get(b.objectId);if(!o)fail('invalid_asset_reference');
@@ -63,6 +63,13 @@ function createAssetIdentifier(corpus){
     if(status==='match'&&b.format==='bin'&&o.id!==exact?.id){
      const lead={bindingId:b.id,referenceId:r.id,kind:r.kind,scopeStatus:status,sameSize:o.sizeBytes===bytes.length,referenceSizeBytes:o.sizeBytes,referenceBytesCompared:false,compatibilityConfirmed:false,executionAuthorized:false};
      if(candidateFilter(lead,b,r,o)){
+      if(candidateGroup!==null){
+       const group=candidateGroup(lead);if(typeof group!=='string'||!group.length)fail('invalid_candidate_group');
+       const prior=groupByObject.get(o.id);
+       if(prior!==undefined&&prior!==group){conflictingObjects.add(o.id);candidateObjects.delete(o.id);}
+       else groupByObject.set(o.id,group);
+      }
+      if(conflictingObjects.has(o.id))continue;
       const previous=candidateObjects.get(o.id);
       if(!previous||candidateOrder(lead,previous)<0)candidateObjects.set(o.id,lead);
      }
@@ -77,8 +84,8 @@ function createAssetIdentifier(corpus){
   }else{
    // Prioritize comparable groups before truncation, not individual arbitrary IDs.
    const groups=new Map();
-   for(const lead of candidateObjects.values()){
-    const group=candidateGroup(lead);if(typeof group!=='string'||!group.length)fail('invalid_candidate_group');
+   for(const [objectId,lead] of candidateObjects){
+    const group=groupByObject.get(objectId);
     const members=groups.get(group)??[];members.push(lead);groups.set(group,members);
    }
    const ordered=[...groups.entries()].map(([key,members])=>({key,members:members.sort(candidateOrder)}));
