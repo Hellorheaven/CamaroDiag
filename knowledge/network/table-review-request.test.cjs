@@ -45,3 +45,26 @@ test('no client approval or model assessment can turn a documentary request into
  assert.equal(result.decision.userApprovalCanResolve,false);assert.equal(result.decision.executionAuthorized,false);
  assert.equal(decideContribution(payload,assessment,false).decision,'rejected');
 });
+
+test('desktop submission sends only canonical pair IDs on the authenticated fixed route',async()=>{
+ const {createContributionClient}=require('./contribution-client.cjs');
+ const calls=[];let current=true;
+ const client=createContributionClient({origin:'https://example.invalid',getCredential:async()=> 'fixture.token',
+  assertCurrent:async()=>{if(!current)throw Error('context_changed');},fetchImpl:async(url,options)=>{
+   calls.push({url,options});
+   return new Response(JSON.stringify({result:{status:'pending_validation'}}),{status:200,headers:{'Content-Type':'application/json'}});
+  }});
+ const p=request();
+ await client.requestTableReview(p.requestId,b,a);
+ await client.requestTableReview(p.requestId,a,b);
+ assert.equal(calls.length,2);
+ assert.equal(calls[0].url,'https://example.invalid/v1/community/submit');
+ assert.equal(calls[0].options.redirect,'error');
+ assert.equal(calls[0].options.headers.Authorization,'Bearer fixture.token');
+ assert.deepEqual(JSON.parse(calls[0].options.body),validateTableReviewRequest(p));
+ assert.equal(calls[0].options.body,calls[1].options.body);
+ assert.throws(()=>client.requestTableReview(p.requestId,a,a),/invalid_payload/);
+ current=false;
+ await assert.rejects(client.requestTableReview(p.requestId,a,b),/context_changed/);
+ assert.equal(calls.length,2);
+});
