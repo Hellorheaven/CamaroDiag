@@ -171,4 +171,27 @@ class AndroidKnowledgeModelTest {
         assertEquals(AndroidKnowledgeModel.Outcome.FAILED,AndroidKnowledgeModel.Runner(fake).reviewScan(group,context,listOf(hit)){}.outcome)
     }
 
+    @Test fun comparisonReviewKeepsSourceAliasesAndRequiresEveryReviewCategory()=runBlocking{
+        val fake=Fake()
+        val key=KnowledgeScanComparison.Key(3,"7E8")
+        val result=KnowledgeScanComparison.Result(
+            listOf(KnowledgeScanComparison.Change(key,setOf("P0300"),setOf("P0301"),setOf("P0302"))),
+            setOf(KnowledgeScanComparison.Key(7,"7E9")),
+            listOf(KnowledgeScanComparison.MeasurementChange("7E8",12,KnowledgeText("Private label","Private label"),800.0,750.0,"rpm")))
+        fake.output="""{"checks":["COMPARE_CONDITIONS","NEW_CODES","PERSISTENT_CODES","NON_REOBSERVED_CODES","MISSING_MEASUREMENTS","DOCUMENTATION"]}"""
+        val runner=AndroidKnowledgeModel.Runner(fake)
+        val answer=runner.reviewComparison(result){}
+        assertEquals(AndroidKnowledgeModel.Outcome.GENERATED,answer.outcome)
+        assertEquals(6,answer.checks.size)
+        assertEquals(KnowledgeScanModel.Check.COMPARE_CONDITIONS,answer.checks.first())
+        assertTrue(fake.lastPrompt.contains("S1"))
+        assertTrue(fake.lastPrompt.contains("P0302"))
+        for(value in listOf("7E8","7E9","Private label"))assertFalse(fake.lastPrompt.contains(value))
+        fake.output="""{"checks":["DOCUMENTATION"]}"""
+        assertEquals(AndroidKnowledgeModel.Outcome.FAILED,runner.reviewComparison(result){}.outcome)
+        val count=fake.generated
+        assertEquals(AndroidKnowledgeModel.Outcome.NO_EVIDENCE,runner.reviewComparison(KnowledgeScanComparison.Result(emptyList(),emptySet())){}.outcome)
+        assertEquals(count,fake.generated)
+    }
+
 }
