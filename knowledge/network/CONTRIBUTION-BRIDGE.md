@@ -158,3 +158,67 @@ sorted unique codes and nonempty references to existing documentary sources.
 Unexpected private fields, detached references and tampered content reject the
 package. These structural checks are additional to, not a replacement for,
 independent anonymity and catalogue review.
+
+## New technical concepts, beyond exact known templates
+
+`novel-community-evaluator.cjs` wraps the exact-template evaluator. Only
+an explicitly unmatched template can enter the new-concept route; a known
+template with an unresolved evidence, rights or privacy check cannot use it
+as a fallback. The private draft provider proposes generalized bilingual
+finding and resolution descriptions for one **existing** signed vehicle
+variant, all submitted DTCs and existing source IDs. The included
+`createTerminologyDraftProvider` recognizes independently curated aliases
+and combines their reviewed descriptions even when their combination has
+never appeared in the exact repair template catalogue. It never echoes
+unknown narrative. A completely new term can be supplied by a trusted
+private draft provider; there is no unrestricted external model or
+automatic acceptance of unknown text. This route currently requires at
+least one DTC and one documentary source.
+
+A separate reviewer must provide an Ed25519-signed
+`camarodiag-private-novel-review-v1` statement over canonical JSON, bound to
+the exact private normalized proposal digest, generalized bundle digest
+and current corpus revision. It attests independent evidence, scope,
+source consistency, anonymity/linkage, rights, safety and non-duplication.
+The statement has an expiration of at most 24 hours; the reviewer public
+key is independent of the corpus signing configuration. The service
+rechecks the signature, current revision, candidate-only privacy review
+and duplicate state before staging. Private review signatures, statement
+timestamps, proposal digests and raw narratives never enter Knowledge.
+The trusted runtime owner must configure the draft and review providers,
+reviewer public key, live corpus revision reader and independent publication
+and duplicate checks. No production review key, catalogue or service
+configuration is supplied by these commits.
+
+The shared optional `community_definitions` table contains exactly two
+content-addressed declarative definitions per new observation (finding and
+resolution); identical definitions may be shared. Each definition binds
+the variant ID, sorted full DTC combination, sorted sources and FR/EN
+text. Its ID is the kind plus SHA-256 of canonical JSON of that technical
+body, never of private input. The publisher validates both definitions
+and independent bundle attestation before persisting a queue job. It
+adds the definitions and observation in the same encrypted signed package
+CAS. Partial bundles, missing sources, missing standardized variants,
+dangling definitions and mismatched digests fail closed. Legacy opaque
+finding/resolution IDs without definitions remain readable and unresolved.
+Reserved content-addressed definition IDs require both definitions.
+
+The host-only `runtime.independentReviews(limit)` and
+`runtime.requeueIndependent({id,revision,digest})` allow re-evaluation of
+a held independent review when new evidence arrives, with exact CAS and
+current entitlement/participation. They do not accept approval flags and
+are not HTTP routes. The host still needs to connect evidence-arrival
+events or its own scheduling to these methods. A user cannot bypass the
+independent reviewer. Review of publication conflicts, retention, scale,
+production privacy/rights and external identity verification remain
+operational qualification gates.
+
+Both Android and the PC evidence engine resolve these technical
+descriptions separately from documentary records, only for a complete
+code combination and exact applicable signed scope. A free-text chat
+question can retrieve them as question-only leads, never as physical
+observations or confirmed repair. Generated model answers still do not
+receive the community definitions or become publication evidence.
+Synthetic regression tests are written for signed review, private
+outbox recovery, atomic signed package publication, tampering and client
+retrieval. They have not been executed by this development batch.
