@@ -1,7 +1,7 @@
 "use strict";
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
-const {reviewFileName,createDirectoryReviewProvider}=require('./table-review-directory.cjs');
+const {reviewFileName,createDirectoryReviewProvider,createDirectoryDossierSink}=require('./table-review-directory.cjs');
 const a='asset-ref.'+'a'.repeat(64),b='asset-ref.'+'b'.repeat(64);
 const request={referenceBindingId:a,candidateBindingId:b};
 async function fixture(t){
@@ -54,4 +54,22 @@ test('provider rejects Git worktrees and nonprivate directories, honors cancella
   await assert.rejects(createDirectoryReviewProvider(h.directory),/invalid_review_directory/);
   await fs.chmod(h.directory,0o700);
  }
+});
+
+test('unsigned draft delivery is atomic, private and separate from signed review intake',async t=>{
+ const h=await fixture(t),sink=await createDirectoryDossierSink(h.directory);
+ const draft={schema:'camarodiag-documentary-dossier-v1',target:request,sequence:1,
+  publicationAuthorized:false,executionAuthorized:false,documentaryDefinitionsVerified:false,independentReviewRequired:true,proposal:null};
+ await sink(draft);
+ const file=path.join(h.directory,reviewFileName(request).replace(/^review-/,'draft-'));
+ assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')),draft);
+ assert.equal(await h.provider(request),null);
+ if(process.platform!=='win32')assert.equal((await fs.stat(file)).mode&0o077,0);
+ await sink({...draft,sequence:2});
+ assert.equal(JSON.parse(await fs.readFile(file,'utf8')).sequence,2);
+ await assert.rejects(sink({...draft,publicationAuthorized:true}),/invalid_documentary_dossier/);
+ const ac=new AbortController();ac.abort();
+ await assert.rejects(sink(draft,{signal:ac.signal}),{name:'AbortError'});
+ assert.equal(JSON.parse(await fs.readFile(file,'utf8')).sequence,2);
+ assert.deepEqual(await fs.readdir(h.directory),[path.basename(file)]);
 });
