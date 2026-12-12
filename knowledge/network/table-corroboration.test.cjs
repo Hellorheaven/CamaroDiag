@@ -69,6 +69,7 @@ test('chat detaches corroboration observations and refuses inconsistent support'
  const contaminated=structuredClone(report);contaminated.rows[0].offset=24;contaminated.localDigest='private';contaminated.sources=[{id:'unexpected'}];
  const clean=corroborationEvidence(contaminated);
  assert(!Object.hasOwn(clean.rows[0],'offset'));assert(!Object.hasOwn(clean,'localDigest'));assert.deepEqual(clean.sources,[]);
+ assert.deepEqual(explainAssetEvidence({...evidence,sources:[{id:'unexpected',url:'https://example.invalid'}]},'fr').sources,[]);
  for(const mutate of [
   r=>{r.rows[0].referenceCount=3;},r=>{r.rows[0].bestLocationReferenceCount=1;},
   r=>{r.rows[0].status='multiple_locations';},r=>{r.partialReferenceCount=3;},
