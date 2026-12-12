@@ -116,3 +116,17 @@ test('publisher accepts later unchanged sources but rejects rollback, changed so
  assert.throws(()=>normalizeTrustedReviewers(new Map([['private',other.privateKey]])),/invalid_documentary_reviewer/);
  assert.throws(()=>parseTrustedReviewers('[]'),/invalid_documentary_reviewers/);
 });
+
+test('optional draft delivery never substitutes for independent signed review',async()=>{
+ const f=fixture(),delivered=[],h=harness(f,{deliverDossier:async d=>delivered.push(d)});
+ h.setAnswer(null);
+ const waiting=await h.worker.run([request]);
+ assert.equal(waiting.waiting,1);assert.equal(waiting.dossiersPrepared,1);
+ assert.equal(h.calls.queue.length,0);assert.equal(delivered.length,1);
+ assert.equal(delivered[0].publicationAuthorized,false);
+ assert.equal(delivered[0].proposal,null);
+ h.setAnswer(f.bundle());
+ const result=await h.worker.run([request]);
+ assert.equal(result.queued,1);assert.equal(result.dossiersPrepared,0);
+ assert.equal(delivered.length,1);assert.equal(h.calls.queue.length,1);
+});
