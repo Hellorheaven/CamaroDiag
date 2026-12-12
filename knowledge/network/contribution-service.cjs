@@ -8,7 +8,7 @@ const {reviewAndStage,flushReviewed,cancelReviewed}=require('./contribution-publ
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const exact=(x,keys)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
-function createContributionService({store,authenticate,clock=Date.now}){
+function createContributionService({store,authenticate,clock=Date.now,assertTableTarget}){
  if(!store||typeof authenticate!=='function'||typeof clock!=='function')fail('invalid_service_config');
  async function actor(credential,entitled=true){
   const a=await authenticate(credential);
@@ -26,7 +26,7 @@ function createContributionService({store,authenticate,clock=Date.now}){
    const a=await actor(credential,body.choice==='enable');
    const p=await participationChange(body,a,store,now());return {...projectPermission(p,a.subject),cancellationPending:0,cancellation:p.cancellation};
   },
-  async submit(credential,body){return submitProposal(body,await actor(credential),store,now());},
+  async submit(credential,body){return submitProposal(body,await actor(credential),store,now(),{assertTableTarget});},
   async reviews(credential){const a=await actor(credential,false);return store.listReviews(a.subject);},
   async reviewPage(credential,body){
    if(!exact(body,['offset','limit'])||!Number.isInteger(body.offset)||body.offset<0||body.offset>10000||!Number.isInteger(body.limit)||body.limit<1||body.limit>100)fail('invalid_page');
