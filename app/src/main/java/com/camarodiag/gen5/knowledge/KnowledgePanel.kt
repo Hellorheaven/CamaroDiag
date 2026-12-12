@@ -191,6 +191,7 @@ internal fun KnowledgeCommunityResults(leads:List<KnowledgeCommunityRecord>,fren
 internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, french: Boolean) {
     var searchOpen by remember { mutableStateOf(false) }
     var dialogueOpen by remember(vehicle) { mutableStateOf(false) }
+    var chatOpen by remember(vehicle,ui.corpus,ui.remoteActive) { mutableStateOf(false) }
     var assetOpen by remember { mutableStateOf(false) }
     var confirmReplace by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -218,6 +219,9 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
             }
             if (corpus != null) {
                 if(corpus.unresolvedCommunityCount>0) Text(if(french) "${corpus.unresolvedCommunityCount} observations communautaires : constats et solutions à interpréter." else "${corpus.unresolvedCommunityCount} community observations: findings and resolutions unresolved.",fontSize=12.sp)
+                OutlinedButton(enabled = !ui.busy,onClick = { chatOpen = true },modifier=Modifier.fillMaxWidth()) {
+                    Text(if (french) "Chat technique local" else "Local technical chat")
+                }
                 OutlinedButton(enabled = !ui.busy,onClick = { dialogueOpen = true }) {
                     Text(if (french) "Dialogue diagnostic" else "Diagnostic dialogue")
                 }
@@ -246,6 +250,11 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
     if (searchOpen) ui.corpus?.let { corpus ->
         key(corpus.revision, ui.remoteActive) {
             KnowledgeSearchDialog(corpus,vehicle,french) { searchOpen = false }
+        }
+    }
+    if (chatOpen) ui.corpus?.let { corpus ->
+        key(corpus,ui.remoteActive,vehicle) {
+            KnowledgeChatPanel(corpus,knowledgeContext(vehicle),french) { chatOpen=false }
         }
     }
     if (dialogueOpen) ui.corpus?.let { corpus ->
