@@ -132,6 +132,17 @@ function mergeTablePairExtension(corpus,change){
     prior.sourceIds.some(s=>!pair.sourceIds.includes(s)))fail('record_conflict');
  const nextTables=new Map(pair.tables.map(t=>[t.id,t]));
  if(prior.tables.some(t=>!isDeepStrictEqual(t,nextTables.get(t.id))))fail('record_conflict');
+ // Prevent duplicate descriptions of an identical value-field range pair
+ // under new IDs. Shared axes alone do not constitute a duplicate table.
+ const geometry=t=>JSON.stringify([t.values.reference.offset,t.rows*t.columns*widths[t.values.reference.type],
+  t.values.candidate.offset,t.rows*t.columns*widths[t.values.candidate.type]]);
+ const existing=new Set(prior.tables.map(t=>t.id)),geometries=new Set(prior.tables.map(geometry));
+ for(const t of pair.tables){
+  if(existing.has(t.id))continue;
+  const key=geometry(t);
+  if(geometries.has(key))fail('record_conflict');
+  geometries.add(key);
+ }
  const next={...corpus,ecu_table_pairs:corpus.ecu_table_pairs.map(t=>t.id===prior.id?pair:t).sort((a,b)=>a.id.localeCompare(b.id))};
  validateTablePairs(next);
  return {changed:true,corpus:next};
