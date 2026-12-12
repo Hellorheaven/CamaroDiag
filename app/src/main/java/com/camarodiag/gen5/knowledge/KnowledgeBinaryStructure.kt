@@ -8,7 +8,7 @@ internal object KnowledgeBinaryStructure {
     const val MIN_SAMPLE=256
     data class Counts(val uniformZero:Int,val uniformFF:Int,val uniformOther:Int,
         val lowEntropy:Int,val mediumEntropy:Int,val highEntropy:Int,val shortTail:Int)
-    data class Report(val localSizeBytes:Int,val blockCount:Int,val zeroBytes:Int,val ffBytes:Int,val counts:Counts) {
+    data class Report(val localSizeBytes:Int,val blockCount:Int,val zeroBytes:Int,val ffBytes:Int,val counts:Counts,val numericPatterns:KnowledgeNumericPatterns.Report) {
         val layoutVerified get()=false
         val tableDefinitionsVerified get()=false
         val compatibilityConfirmed get()=false
@@ -40,7 +40,8 @@ internal object KnowledgeBinaryStructure {
                 }
             }
             guard()
-            return Report(bytes.size,blocks,zeros,ff,Counts(uniformZero,uniformFF,uniformOther,low,medium,high,tail))
+            return Report(bytes.size,blocks,zeros,ff,Counts(uniformZero,uniformFF,uniformOther,low,medium,high,tail),
+                KnowledgeNumericPatterns.inspect(bytes,guard))
         }finally{histogram.fill(0)}
     }
 }
