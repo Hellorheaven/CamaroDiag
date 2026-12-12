@@ -42,7 +42,7 @@ internal object KnowledgeModelRanking {
         val candidates=answer.hits.take(12).mapIndexedNotNull{index,hit->
             if(hit.entry.references.isEmpty())null else Candidate("",index,
                 if(hit.applicability==KnowledgeApplicability.ANALOGY)"analogy" else "scope_unconfirmed",
-                hit.entry.references.size.coerceAtMost(32),hit.score.coerceIn(0,1000))
+                hit.entry.traceability().uniqueSources.coerceAtMost(32),hit.score.coerceIn(0,1000))
         }.mapIndexed{n,c->c.copy(token="E"+(n+1))}
         if(candidates.isEmpty())return null
         val checks=checkTokens.filterValues{it in answer.checks}.keys.toList()
