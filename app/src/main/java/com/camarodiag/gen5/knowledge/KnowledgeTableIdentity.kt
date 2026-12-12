@@ -9,10 +9,11 @@ internal object KnowledgeTableIdentity {
     data class Field(val offset:Int,val length:Int)
     data class Definition(val name:KnowledgeText,val rows:Int,val columns:Int,val fields:List<Field>,val complete:Boolean)
     data class AxisHint(val status:Status,val comparedBytes:Int?=null,val changedBytes:Int?=null)
-    data class Row(val name:KnowledgeText,val rows:Int,val columns:Int,val status:Status,val axisHint:AxisHint?=null)
+    data class ValuesHint(val status:Status,val comparedBytes:Int?=null,val changedBytes:Int?=null,val axisCount:Int?=null,val changedFields:Int?=null)
+    data class Row(val name:KnowledgeText,val rows:Int,val columns:Int,val status:Status,val axisHint:AxisHint?=null,val valuesHint:ValuesHint?=null)
     data class Report(val definitionCount:Int=0,val rows:List<Row> = emptyList()){
         val reportedCount get()=rows.size
-        val truncated get()=definitionCount>rows.size||rows.any{limited(it.status)||limited(it.axisHint?.status)}
+        val truncated get()=definitionCount>rows.size||rows.any{limited(it.status)||limited(it.axisHint?.status)||limited(it.valuesHint?.status)}
         val tableDefinitionsVerified get()=false
         val compatibilityConfirmed get()=false
         val executionAuthorized get()=false
@@ -77,15 +78,32 @@ internal object KnowledgeTableIdentity {
             val axes=fields.drop(1)
             val axis=axes.sortedWith(compareByDescending<Field>{it.length}.thenBy{it.offset}).firstOrNull()
             val minimumAxes=(if(d.columns>1)1 else 0)+(if(d.rows>1)1 else 0)
-            if(minimumAxes==0||axes.size<minimumAxes||axis==null||axis.length<8||distinct(axis)<4||axes.sumOf{it.length}<16)return@map row
-            val found=run(axis,axes,fields)
-            val delta=found.displacement
-            val hint=if(delta==null)AxisHint(found.status)else{
-                var changed=0
-                for(i in 0 until anchor.length)if(reference[anchor.offset+i]!=local[anchor.offset+delta+i])changed++
-                AxisHint(found.status,anchor.length,changed)
+            var hint:AxisHint?=null
+            if(minimumAxes>0&&axes.size>=minimumAxes&&axis!=null&&axis.length>=8&&distinct(axis)>=4&&axes.sumOf{it.length}>=16){
+                val found=run(axis,axes,fields)
+                val delta=found.displacement
+                hint=if(delta==null)AxisHint(found.status)else{
+                    var changed=0
+                    for(i in 0 until anchor.length)if(reference[anchor.offset+i]!=local[anchor.offset+delta+i])changed++
+                    AxisHint(found.status,anchor.length,changed)
+                }
             }
-            row.copy(axisHint=hint)
+            var values:ValuesHint?=null
+            if(exact.status==Status.NOT_FOUND&&minimumAxes>0&&axes.size>=minimumAxes&&(hint==null||hint.status==Status.NOT_FOUND)){
+                val found=run(anchor,listOf(anchor),fields)
+                val delta=found.displacement
+                values=if(delta==null)ValuesHint(found.status)else{
+                    var compared=0;var changed=0;var changedFields=0
+                    for(field in axes){
+                        var n=0
+                        for(i in 0 until field.length)if(reference[field.offset+i]!=local[field.offset+delta+i])n++
+                        compared+=field.length;changed+=n
+                        if(n>0)changedFields++
+                    }
+                    ValuesHint(found.status,compared,changed,axes.size,changedFields)
+                }
+            }
+            row.copy(axisHint=hint,valuesHint=values)
         }
         guard();return Report(definitions.size,rows)
     }
