@@ -923,7 +923,7 @@ fun CamaroDiagApp(
                     com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation.fromCapture(
                         calibrationWorkspace.fuelIdentityCurrent,vehicle.vin,
                         !calibrationWorkspace.isReading && !calibrationWorkspace.ecuIdentityFromSimulation &&
-                            simulationProfile==null && viewModel.canReadPhysicalFuelSurvey()))
+                            !simulationActive && viewModel.canReadPhysicalFuelSurvey()))
                 DiagTab.MILEAGE -> {
                     // Entering the odometer screen performs one read-only audit
                     // when the current physical session has no result. It never
@@ -3452,7 +3452,7 @@ private fun localizedDtcDescription(dtc: DiagnosticDtc): String {
 }
 
 @Composable
-internal internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparison: VehicleVinComparison?, connectionGeneration: Long, scanNotice: String?, onScan: () -> Unit, onClear: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit, privateKnowledge: PrivateKnowledgeUi? = null,
+internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparison: VehicleVinComparison?, connectionGeneration: Long, scanNotice: String?, onScan: () -> Unit, onClear: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit, privateKnowledge: PrivateKnowledgeUi? = null,
     knowledgeIdentity:com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation?=null) {
     var confirmClear by remember { mutableStateOf(false) }
     var pendingClearGeneration by remember { mutableStateOf<Long?>(null) }
