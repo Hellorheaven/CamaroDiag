@@ -467,3 +467,23 @@ disagreement status and consumed call count. This is diagnostic provenance,
 not proof of correctness. A cloud response never authorizes vehicle operations
 or publication. Real API credentials, provider contractual review and
 end-to-end live qualification are still required.
+
+### Android on-device ranking
+
+On a compatible Android device, the signed-corpus technical chat can use
+Gemini Nano through ML Kit/AICore. The user explicitly enables local AI and
+chooses either a documentary summary or candidate ranking. The ranking
+packet contains at most twelve ephemeral tokens, unconfirmed scope status,
+source counts, a bounded local retrieval score and allowed check tokens.
+No raw question, DTC string, record ID, source text, account, capture,
+firmware or calibration file is sent in ranking mode. Safety-critical
+or observed-diagnostic results, and file-attached sessions, are excluded.
+
+The returned ordering must include every admitted token exactly once.
+Analogy remains below documented leads; all original hits and checks are
+retained, including those outside the model window. Suggested checks are
+presented separately and remain unverified. Failure, timeout, malformed
+output and unsupported devices preserve the documentary answer.
+No automatic cloud escalation or ECU action is permitted. Android cloud
+ranking is not enabled. The actual device compatibility, build and model
+behavior still require grouped qualification.
