@@ -222,3 +222,31 @@ receive the community definitions or become publication evidence.
 Synthetic regression tests are written for signed review, private
 outbox recovery, atomic signed package publication, tampering and client
 retrieval. They have not been executed by this development batch.
+
+
+## Community overlap and alternative outcomes
+
+The final publication merge rechecks the currently opened verified corpus
+on every Git CAS attempt. An equivalent technical record requires the same
+kind, exact standardized variant, complete DTC set and matching finding
+and resolution IDs (or exactly equal reviewed bilingual definitions).
+A reference subset already covered by an equivalent row is a no-op for the
+corpus revision. A record carrying additional or different references
+enters publication review with
+`community_reference_reconciliation_required`; the merge does not silently
+discard references or fabricate a new independent observation. The private
+outbox and existing cancellation rules remain in force. Reconciliation of
+a held publication with new reviewed references still requires a trusted
+operator workflow; no automated reference union or historical deletion is
+introduced.
+
+An evaluator-reported conflict, or a missing conflict assessment, now
+requires independent assessment rather than another participant
+confirmation. Different resolutions for the same fully scoped finding can
+also be legitimate alternatives, so the reader does not infer a conflict
+from text differences. Android and desktop both identify these alternatives
+before applying the display limit and present them as unconfirmed leads,
+not a confidence score, popularity ranking or proven contradiction.
+No model output or user vote promotes a community lead to documentary
+evidence. The new synthetic tests remain to be executed in grouped
+qualification.
