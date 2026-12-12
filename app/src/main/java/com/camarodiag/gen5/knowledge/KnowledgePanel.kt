@@ -181,9 +181,13 @@ internal fun KnowledgeCommunityResults(leads:List<KnowledgeCommunityRecord>,fren
     if(leads.isEmpty())return
     HorizontalDivider()
     Text(if(french) "Références communautaires associées" else "Related community references",fontWeight=FontWeight.Bold)
-    Text(if(french) "Pistes documentaires : constat et réparation non interprétés, aucune compatibilité ou réparation confirmée." else "Documentary leads: unresolved finding and repair; no confirmed compatibility or repair.",fontSize=12.sp)
+    Text(if(french) "Observations communautaires : pistes à vérifier sur ce véhicule, aucune réparation ni compatibilité confirmée." else "Community observations: leads to verify on this vehicle, no confirmed compatibility or repair.",fontSize=12.sp)
     for(lead in leads) {
         Text(lead.dtcs.sorted().joinToString(" · "),fontWeight=FontWeight.SemiBold)
+        if(lead.definitionsResolved){
+            Text((if(french) "Constat : " else "Finding: ")+lead.finding!!.localized(french),fontSize=12.sp)
+            Text((if(french) "Résolution rapportée : " else "Reported outcome: ")+lead.resolution!!.localized(french),fontSize=12.sp)
+        }else Text(if(french) "Constat et résolution non définis dans ce corpus." else "Finding and resolution undefined in this corpus.",fontSize=11.sp)
         for(ref in lead.references){Text(ref.publisher+" — "+ref.title,fontSize=11.sp);Text(ref.url,fontSize=10.sp)}
     }
 }
