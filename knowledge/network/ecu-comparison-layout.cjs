@@ -13,18 +13,16 @@ const FLAGS=['trustedEvaluator','referenceBytesInspected','layoutDocumented','pr
 const fail=code=>{throw Object.assign(Error(code),{code});};
 function exact(x,keys){if(!x||Object.getPrototypeOf(x)!==Object.prototype||Object.keys(x).sort().join(',')!==keys.slice().sort().join(','))fail('invalid_reference_layout');}
 function integer(n,min,max){if(!Number.isSafeInteger(n)||n<min||n>max)fail('invalid_reference_layout');return n;}
-function makeLayout(input,corpus){
+function layoutIndex(corpus){return {bindings:new Map((corpus.ecu_asset_bindings??[]).map(b=>[b.id,b])),objects:new Map((corpus.ecu_binary_objects??[]).map(o=>[o.id,o])),refs:new Map((corpus.ecu_references??[]).map(r=>[r.id,r]))};}
+function makeLayout(input,corpus,index=corpus?layoutIndex(corpus):null){
  exact(input,['bindingId','referenceSize','regions','sourceIds']);
  if(typeof input.bindingId!=='string'||!BINDING.test(input.bindingId))fail('invalid_reference_layout');
- const b=(corpus.ecu_asset_bindings??[]).find(x=>x.id===input.bindingId);
- const o=(corpus.ecu_binary_objects??[]).find(x=>x.id===b?.objectId);
- if(!b||!o||b.format!=='bin'||!['firmware','calibration'].includes(b.kind)||b.executionAuthorized!==false||
-   input.referenceSize!==o.sizeBytes)fail('missing_layout_reference');
+ const b=index?.bindings.get(input.bindingId),o=b&&index.objects.get(b.objectId);
+ if(index&&(!b||!o||b.format!=='bin'||!['firmware','calibration'].includes(b.kind)||b.executionAuthorized!==false||input.referenceSize!==o.sizeBytes))fail('missing_layout_reference');
  const size=integer(input.referenceSize,1,MAX);
- const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r]));
- const permittedSources=new Set(b.referenceIds.flatMap(id=>refs.get(id)?.sourceIds??[]));
+ const permittedSources=index?new Set(b.referenceIds.flatMap(id=>index.refs.get(id)?.sourceIds??[])):null;
  if(!Array.isArray(input.sourceIds)||!input.sourceIds.length||input.sourceIds.length>8||
-   input.sourceIds.some(id=>typeof id!=='string'||!ID.test(id)||!permittedSources.has(id))||
+   input.sourceIds.some(id=>typeof id!=='string'||!ID.test(id)||/\b[A-HJ-NPR-Z0-9]{17}\b/i.test(id)||permittedSources&&!permittedSources.has(id))||
    !isDeepStrictEqual(input.sourceIds,[...new Set(input.sourceIds)].sort()))fail('invalid_reference_layout');
  if(!Array.isArray(input.regions)||!input.regions.length||input.regions.length>256)fail('invalid_reference_layout');
  let previousEnd=0;
@@ -35,7 +33,7 @@ function makeLayout(input,corpus){
   if(offset<previousEnd||offset+length>size)fail('invalid_reference_layout');
   previousEnd=offset+length;return {kind:r.kind,offset,length};
  });
- const body={schema:SCHEMA,bindingId:b.id,referenceSize:size,regions,sourceIds:[...input.sourceIds],executionAuthorized:false};
+ const body={schema:SCHEMA,bindingId:input.bindingId,referenceSize:size,regions,sourceIds:[...input.sourceIds],executionAuthorized:false};
  return {id:'layout.'+digest(body),...body};
 }
 function verifyLayoutChange(change,corpus){
@@ -49,10 +47,10 @@ function verifyLayoutChange(change,corpus){
 function validateLayouts(corpus){
  const rows=Object.hasOwn(corpus,'ecu_comparison_layouts')?corpus.ecu_comparison_layouts:[];
  if(!Array.isArray(rows)||rows.length>10000)fail('invalid_reference_layout');
- const byBinding=new Map();
+ const byBinding=new Map(),index=rows.length?layoutIndex(corpus):null;
  for(const r of rows){
   exact(r,['id','schema','bindingId','referenceSize','regions','sourceIds','executionAuthorized']);
-  const expected=makeLayout({bindingId:r.bindingId,referenceSize:r.referenceSize,regions:r.regions,sourceIds:r.sourceIds},corpus);
+  const expected=makeLayout({bindingId:r.bindingId,referenceSize:r.referenceSize,regions:r.regions,sourceIds:r.sourceIds},corpus,index);
   if(!isDeepStrictEqual(expected,r)||byBinding.has(r.bindingId))fail('invalid_reference_layout');
   byBinding.set(r.bindingId,r);
  }
