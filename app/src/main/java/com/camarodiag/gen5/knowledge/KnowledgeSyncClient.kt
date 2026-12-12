@@ -79,8 +79,8 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
             KnowledgeReleaseVerifier.checkProgress(initialHead,cached.sequence,cached.manifestHash)
             require(initialHead.sequence==cached.sequence&&initialHead.revision==revision)
             val catalog=corpus.assets
-            val identification=KnowledgeAssetAnalysis.identify(catalog,snapshot,context,fuel,guard)
-            val eligible=KnowledgeTableCorroboration.eligible(catalog,identification)
+            val identification=KnowledgeTableCorroboration.identifyEligible(catalog,snapshot,context,fuel,guard)
+            val eligible=identification.comparisonCandidates
             val seen=mutableSetOf<String>()
             for(lead in eligible.take(KnowledgeTableCorroboration.MAX_REFERENCES)){
                 guard();account()
