@@ -106,39 +106,66 @@ no autonomous tool-call loop. The UI/host must present the original evidence
 and restrictions, and keep all proposed checks subject to its own capability
 and safety policy.
 
-Optional providers are OpenAI Responses and Gemini Developer API, each with a
-fixed HTTPS origin, structured output, bounded response, timeout and no
-automatic retries. OpenAI uses `store:false`; this is not a guarantee of zero
-provider retention. Gemini receives only the minimized ranking packet; its
-provider-specific processing and retention terms require separate review.
-No automatic cloud fallback or cross-provider retry is performed.
+Optional ranking providers are Ollama (local), OpenAI Responses and Gemini
+Developer API. All receive the same closed, minimized packet and return a
+strict token ordering and allowed read-only check categories. The local
+Ollama adapter uses a fixed loopback endpoint and requires the host to
+acknowledge that its separately installed service has cloud access disabled.
+Loopback itself is not proof of offline processing.
+
+Remote adapters use a fixed HTTPS origin, bounded response, timeout and no
+automatic retries. OpenAI uses `store:false`; this is not a guarantee of
+zero provider retention. Gemini provider-specific processing and retention
+terms require separate review. No automatic switching between cloud providers.
 External access is disabled by default; configure a provider only after rights,
-privacy and cost review. Other providers can implement the same `select(packet)`
-contract. A live API credential is not included; automated tests use a mocked
-HTTP transport. API usage is billed separately from ChatGPT.
+privacy and cost review. Live API credentials are not included; automated
+tests use a mocked HTTP transport. API usage is billed separately from ChatGPT.
 
 ```sh
 node knowledge-cli.cjs advise /path/to/authorized-package request.json 9
 ```
 
-This works locally without a provider. To opt in to external ranking for the
-CLI process (advise, cache-advise, dialogue, cache-dialogue), choose either:
+This works locally without a provider. The CLI ranking modes (advise,
+cache-advise, dialogue, cache-dialogue) are:
 
-| Provider | CAMARODIAG_AI_PROVIDER | Model | Credential |
-| --- | --- | --- | --- |
-| Local (default) | unset or `local` | not required | none |
-| OpenAI | `openai` | `CAMARODIAG_AI_MODEL` | `OPENAI_API_KEY` |
-| Gemini | `gemini` | `CAMARODIAG_AI_MODEL` (supported Gemini text model) | `GEMINI_API_KEY` |
+| Mode | CAMARODIAG_AI_PROVIDER | Configuration |
+| --- | --- | --- |
+| Documentary (default) | unset or `local` | none |
+| Local model | `ollama` | CAMARODIAG_LOCAL_MODEL, CAMARODIAG_LOCAL_ONLY_ACK=1 |
+| OpenAI | `openai` | CAMARODIAG_AI_MODEL, OPENAI_API_KEY |
+| Gemini | `gemini` | CAMARODIAG_AI_MODEL, GEMINI_API_KEY |
+| Local first | `auto` | optional local model, optional explicitly enabled single cloud |
+| Agreement check | `crosscheck` | both local and explicitly enabled single cloud |
 
-Use the trusted process environment. An invalid configuration stops the CLI;
+For routed modes, configure CAMARODIAG_AI_CLOUD_PROVIDER=openai or gemini,
+CAMARODIAG_AI_ALLOW_CLOUD=1, CAMARODIAG_AI_MODEL and the relevant credential
+to enable the one cloud adapter. CAMARODIAG_AI_MAX_CLOUD_CALLS accepts 0–16
+(default 3) for the lifetime of the router/CLI process. Failed calls count;
+resetting a dialogue does not replenish this quota. It is an application-side
+call cap, not a financial or account-wide quota. Direct provider modes are
+explicit and do not use this routed quota. Configure external provider limits
+separately. An unused credential never enables cloud mode.
+
+Auto returns the first valid local ranking; it attempts the authorized cloud
+only if local ranking is unavailable or invalid (or unconfigured).
+Crosscheck compares normalized evidence ordering and the set of permitted
+checks from the two adapters. Disagreement or missing results preserve the
+documentary fallback and expose the reason. Agreement is not independent
+verification of a diagnosis, nor an ECU or publication authorization.
+Routing reports contain only fixed model-family and outcome labels and call
+counts; no exception messages, prompts, keys, or raw provider outputs.
+A reset or authorization loss between calls prevents further egress; a
+request already submitted cannot be recalled.
+
+Use the trusted process environment. Invalid configuration stops the CLI;
 an unavailable or invalid provider response preserves deterministic evidence.
-The ordinary chat and GUI remain local-only; Android Gemini Nano is separate
-from the Gemini cloud adapter. The external adapter cannot summarize raw
-questions, upload firmware or calibration files, publish data or send ECU commands.
+Ordinary chat and GUI remain local-only; Android Gemini Nano is separate from
+the desktop cloud adapter. External adapters cannot summarize raw questions,
+upload firmware/calibration files, publish data or send ECU commands.
 The Gemini REST contract is documented at https://ai.google.dev/api/generate-content.
 Never pass secrets as command arguments, write them to a repository, or embed
 a shared service key in an application. Native GUI, authenticated server
-invocation, usage quota and actual model integration tests remain pending.
+invocation, account-wide quotas and actual model integration tests remain pending.
 
 ## On-demand approved technical objects (desktop host)
 
