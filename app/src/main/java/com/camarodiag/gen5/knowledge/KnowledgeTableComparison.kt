@@ -135,7 +135,10 @@ internal object KnowledgeTableComparison {
         }
         return FieldReport(f.unit,n,changed,referenceMin,referenceMax,low,high,minDelta,maxDelta)
     }
-    fun identityHints(catalog:KnowledgeAssetCatalog,bindingId:String,reference:ByteArray,local:ByteArray,guard:()->Unit={}):KnowledgeTableIdentity.Report{
+    fun identityHints(catalog:KnowledgeAssetCatalog,bindingId:String,reference:ByteArray,local:ByteArray,guard:()->Unit={}):KnowledgeTableIdentity.Report =
+        identityObservations(catalog,bindingId,reference,local,guard){_,_,_->}
+    fun identityObservations(catalog:KnowledgeAssetCatalog,bindingId:String,reference:ByteArray,local:ByteArray,guard:()->Unit,
+        observe:(KnowledgeTableIdentity.Definition,KnowledgeTableIdentity.MatchKind,List<KnowledgeTableIdentity.Field>)->Unit):KnowledgeTableIdentity.Report{
         val pairs=catalog.tablePairs.filter{it.referenceBindingId==bindingId||it.candidateBindingId==bindingId}.sortedBy{it.id}
         val definitions=linkedSetOf<KnowledgeTableIdentity.Definition>()
         if(pairs.isNotEmpty()){
@@ -144,20 +147,20 @@ internal object KnowledgeTableComparison {
             for(pair in pairs){
                 guard()
                 val reverse=pair.candidateBindingId==bindingId
-                fun field(f:Field,n:Int):KnowledgeTableIdentity.Field{
+                fun field(f:Field,n:Int,role:String):KnowledgeTableIdentity.Field{
                     val e=if(reverse)f.candidate else f.reference
-                    return KnowledgeTableIdentity.Field(e.offset,n*e.type.width)
+                    return KnowledgeTableIdentity.Field(e.offset,n*e.type.width,role)
                 }
                 for(t in pair.tables){
-                    val fields=mutableListOf(field(t.values,t.rows*t.columns))
-                    t.xAxis?.let{fields.add(field(it,t.columns))}
-                    t.yAxis?.let{fields.add(field(it,t.rows))}
+                    val fields=mutableListOf(field(t.values,t.rows*t.columns,"values"))
+                    t.xAxis?.let{fields.add(field(it,t.columns,"x"))}
+                    t.yAxis?.let{fields.add(field(it,t.rows,"y"))}
                     definitions.add(KnowledgeTableIdentity.Definition(t.name,t.rows,t.columns,fields,
-                        (t.columns==1||t.xAxis!=null)&&(t.rows==1||t.yAxis!=null)))
+                        (t.columns==1||t.xAxis!=null)&&(t.rows==1||t.yAxis!=null),t.id))
                 }
             }
         }
-        return KnowledgeTableIdentity.inspect(reference,local,definitions.toList(),guard)
+        return KnowledgeTableIdentity.inspectObserved(reference,local,definitions.toList(),guard,observe)
     }
     fun compare(catalog:KnowledgeAssetCatalog,bindingId:String,reference:ByteArray,local:ByteArray,guard:()->Unit={}):Report{
         guard();require(reference.size in 1..KnowledgeAssetCrypto.MAX&&local.size in 1..KnowledgeAssetCrypto.MAX)
