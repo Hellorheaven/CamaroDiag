@@ -231,3 +231,26 @@ comparison and local chat display the observations on Android and desktop.
 Thresholds are conservative heuristics, not a calibrated confidence score.
 They may miss valid tables or find unrelated repeated axes, and do not
 establish that the presumed region implements the reviewed table's function.
+
+### Unchanged values with changed axes
+
+When an exact values-and-axes match is not found, and the separate axes
+search is either unavailable or returns no match, the matcher can search
+for the exact reviewed values field alone. Its anchor must meet the
+existing minimum length and diversity thresholds; all required axes must
+exist in the reviewed definition and all presumed fields must fit at the
+same relative displacement in the local image.
+
+The result is a separate `valuesHint` observation. Only a complete unique
+match may include the aggregate number of compared and changed axis bytes
+and the number of differing axis fields. Ambiguous, absent, budget-limited
+and incomplete matches carry no counts. This extra search shares the
+existing cumulative scan budget and hit limit, and does not run after an
+ambiguous or incomplete exact/axis search.
+
+Desktop and Android show these observations separately from exact
+identity and unchanged-axis hints. Both local chat implementations check
+the report dimensions, status and file-size bounds before interpretation.
+A raw match is not a calibrated probability or a verified local table
+definition. If both values and axes differ, no identity is established.
+No address, physical value, scale or publication permission is provided.
