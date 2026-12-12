@@ -17,6 +17,7 @@ const {deriveTableReviewDraft}=require('./table-review-draft.cjs');
 const {prepareReviewDossier}=require('./table-review-dossier.cjs');
 const {createDirectoryReviewProvider,createDirectoryDossierSink}=require('./table-review-directory.cjs');
 const {normalizeTrustedReviewers}=require('./table-review-attestation.cjs');
+const {createDocumentEvidenceVerifier}=require('./table-review-documents.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 async function openContributionRuntime({directory,privateKey,queueKey,contentKey,create=false,authenticate,assertEntitled,
  evaluator,catalog,repository,repositoryToken,codec,signingPrivateKey,trustedPublicKey,contentKeyId,clock=Date.now,maxConcurrent=16,documentaryReview}){
@@ -54,8 +55,9 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
   if(documentaryReview?.deliverDossier!==undefined&&typeof documentaryReview.deliverDossier!=='function')throw Error('invalid_documentary_provider');
   if(documentaryReview?.deliverDossier&&documentaryReview.prepareDossiers!==true)throw Error('invalid_documentary_provider');
   const dossierSink=documentaryReview?.prepareDossiers===true?(documentaryReview.deliverDossier??await createDirectoryDossierSink(documentaryReview.directory)):undefined;
+  const verifyDocuments=documentaryReview?.documentsDirectory===undefined?undefined:await createDocumentEvidenceVerifier(documentaryReview.documentsDirectory);
   const documentaryWorker=documentaryReview===undefined?null:createTableReviewWorker({
-   resolveReview:documentaryProvider,trustedReviewers:reviewers,queue,deliverDossier:dossierSink,
+   resolveReview:documentaryProvider,trustedReviewers:reviewers,queue,deliverDossier:dossierSink,verifyDocuments,dossierCacheLimit:documentaryReview.dossierCacheLimit,
    loadSnapshot:async()=>{
     const files=(await repo.readHead()).files;
     const {corpus,manifest}=await actualCodec.open(files);
