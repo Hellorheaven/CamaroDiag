@@ -135,13 +135,17 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 Text(tr("Octets différents sur la partie commune : ","Different bytes in common length: ")+r.changedBytes+
                     " · "+tr("plages : ","ranges: ")+r.changedRanges)
                 Text(if(r.identical)tr("Identiques octet par octet.","Byte-for-byte identical.")else tr("Fichiers différents.","Different files."))
+                val evidence=remember(r,selected,corpus){runCatching{
+                    val refs=corpus.assets.references.filter{it.id in selected?.references.orEmpty()}.flatMap{it.sourceIds}
+                    KnowledgeAssetChatEvidence.comparison(r,refs)
+                }.getOrNull()}
+                val insight=remember(evidence){evidence?.let{KnowledgeAssetInsights.analyze(it)}}
+                if(insight!=null)AssetInsightsSummary(insight,french)
+                else Text(tr("Rapport incohérent : interprétation refusée.","Inconsistent report: interpretation refused."),color=MaterialTheme.colorScheme.error)
                 ReferenceRegionReport(r.referenceRegions,corpus,french)
                 ReviewedTableReport(r.tableComparison,french)
                 for(id in r.tableComparison.sourceIds)corpus.sourceIndex[id]?.let{Text(it.source.title,fontSize=11.sp);Text(it.source.url,fontSize=10.sp)}
-                if(sameContext)OutlinedButton(enabled=!locked,onClick={
-                    val refs=corpus.assets.references.filter{it.id in selected?.references.orEmpty()}.flatMap{it.sourceIds}
-                    onExplain(KnowledgeAssetChatEvidence.comparison(r,refs))
-                }){Text(tr("Expliquer dans le chat local","Explain in local chat"))}
+                if(sameContext&&evidence!=null)OutlinedButton(enabled=!locked,onClick={onExplain(evidence)}){Text(tr("Expliquer dans le chat local","Explain in local chat"))}
             }
             HorizontalDivider()
             for((value,label) in listOf(null to tr("Tous","All"),"firmware" to "Firmware","calibration" to tr("Cartographie","Calibration"),"calibration_definition" to tr("Définitions de cartographie","Calibration definitions"),"diagnostic_definition" to tr("Définitions diagnostic","Diagnostic definitions"),"memory_layout" to tr("Organisation mémoire","Memory layout"))){
