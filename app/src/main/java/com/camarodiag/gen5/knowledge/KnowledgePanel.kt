@@ -188,10 +188,11 @@ internal fun KnowledgeCommunityResults(leads:List<KnowledgeCommunityRecord>,fren
 }
 
 @Composable
-internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, french: Boolean) {
+internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, french: Boolean,
+    identity:KnowledgeIdentityObservation?=null) {
     var searchOpen by remember { mutableStateOf(false) }
     var dialogueOpen by remember(vehicle) { mutableStateOf(false) }
-    var chatOpen by remember(vehicle,ui.corpus,ui.remoteActive) { mutableStateOf(false) }
+    var chatOpen by remember(vehicle,ui.corpus,ui.remoteActive,identity) { mutableStateOf(false) }
     var assetOpen by remember { mutableStateOf(false) }
     var confirmReplace by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -254,7 +255,7 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
     }
     if (chatOpen) ui.corpus?.let { corpus ->
         key(corpus,ui.remoteActive,vehicle) {
-            KnowledgeChatPanel(corpus,knowledgeContext(vehicle),french) { chatOpen=false }
+            KnowledgeChatPanel(corpus,knowledgeContext(vehicle),french,identity) { chatOpen=false }
         }
     }
     if (dialogueOpen) ui.corpus?.let { corpus ->
