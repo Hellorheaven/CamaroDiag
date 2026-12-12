@@ -334,6 +334,6 @@ function explainAssetEvidence(evidence,language){
   }
  }else fail();
  lines.push(tr('Origine physique, activation E85, stratégie moteur, checksums ECU et compatibilité non établis.','Physical origin, E85 activation, engine strategy, ECU checksums and compatibility are unverified.'));
- return {message:lines.join('\n'),sources:evidence.sources,executionAuthorized:false,publicationAuthorized:false,vehicleVerified:false};
+ return {message:lines.join('\n'),sources:evidence.kind==='table_corroboration'?[]:evidence.sources,executionAuthorized:false,publicationAuthorized:false,vehicleVerified:false};
 }
 module.exports={identificationEvidence,comparisonEvidence,candidateEvidence,structureEvidence,corroborationEvidence,explainAssetEvidence};
