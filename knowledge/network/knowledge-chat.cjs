@@ -58,7 +58,7 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
      next={sources:sourceList(hits),checks:advice.suggestedChecks};
      answer=base('diagnose',hits.length?l.diagnose+(parsed.codes.length?' '+l.mentioned:''):l.missing,{queryCodes:parsed.codes,evidence:hits,sources:next.sources,checks:next.checks,communityLeads:[],observationConfirmed:false});
      if(localModel&&hits.length){
-      try{const draft=await localModel.draft(answer,language);if(draft)answer={...answer,modelDraft:draft};}
+      try{const draft=await localModel.draft(structuredClone(answer),language);if(draft)answer={...answer,modelDraft:draft};}
       catch{answer={...answer,modelFallback:'local_model_unavailable_or_invalid'};}
      }
     }else if(tool==='identify_ecu'){
