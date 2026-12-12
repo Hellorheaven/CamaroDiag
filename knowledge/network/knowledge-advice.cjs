@@ -47,14 +47,29 @@ function validateSelection(result,prepared){exact(result,['selected','checks']);
   return {selected,checks:result.checks};
 }
 async function advise({orchestrator,tool,args,localBuffers,provider,allowExternal=false}){
-  const evidence=orchestrator.run(tool,args,localBuffers),prepared=prepare(evidence);let result=fallback(prepared),mode='local',reason=null;
+  const evidence=orchestrator.run(tool,args,localBuffers),prepared=prepare(evidence);let result=fallback(prepared),mode='local',reason=null,routing;
   // Local comparison results never cross a model boundary. No provider call on
   // an empty candidate set. Host opt-in is separate from sharing contributions.
   if(provider&&tool!=='compare_local'&&prepared.rows.length){
-    if(provider.external===true&&allowExternal!==true)reason='external_not_enabled';
+    if(typeof provider.selectWithReport==='function'){
+      try{
+        const response=await provider.selectWithReport(structuredClone(prepared.packet),{allowExternal:allowExternal===true});
+        const r=response.routing;
+        // Only fixed metadata can enter the answer, never backend error strings.
+        exact(r,['mode','status','attempts','cloudCallsUsed','cloudCallLimit']);
+        const statuses=['local_model','cloud_model','documentary_fallback','crosscheck_incomplete','crosscheck_agreement','crosscheck_disagreement','no_eligible_evidence'];
+        if(!['auto','crosscheck'].includes(r.mode)||!statuses.includes(r.status)||!Array.isArray(r.attempts)||r.attempts.length>2||!Number.isInteger(r.cloudCallsUsed)||!Number.isInteger(r.cloudCallLimit)||r.cloudCallsUsed<0||r.cloudCallsUsed>16||r.cloudCallLimit<0||r.cloudCallLimit>16||r.cloudCallsUsed>r.cloudCallLimit)fail('invalid_routing_report');
+        for(const a of r.attempts){exact(a,['provider','outcome']);if(!['ollama','gemini','openai'].includes(a.provider)||!['accepted','not_enabled','budget_exhausted','unavailable_or_invalid'].includes(a.outcome))fail('invalid_routing_report');}
+        const successful=['local_model','cloud_model','crosscheck_agreement'].includes(r.status);
+        if(successful!==!!response.selection)fail('invalid_routing_report');
+        if(response.selection){result=validateSelection(response.selection,prepared);mode='model_assisted';}
+        else reason=r.status;
+        routing=structuredClone(r);
+      }catch{reason='provider_unavailable_or_invalid';}
+    }else if(provider.external===true&&allowExternal!==true)reason='external_not_enabled';
     else{try{result=validateSelection(await provider.select(structuredClone(prepared.packet)),prepared);mode='model_assisted';}catch{reason='provider_unavailable_or_invalid';}}
   }
   const byToken=new Map(prepared.rows.map(r=>[r.token,r.item]));
-  return {schema:'camarodiag-advice-v1',mode,reason,corpusRevision:evidence.corpusRevision,operation:tool,selectedEvidence:result.selected.map(t=>byToken.get(t)),suggestedChecks:result.checks,localEvidence:evidence,requiresIndependentVerification:true,executionAuthorized:false,publicationAuthorized:false};
+  return {schema:'camarodiag-advice-v1',mode,reason,...(routing?{routing}:{}),corpusRevision:evidence.corpusRevision,operation:tool,selectedEvidence:result.selected.map(t=>byToken.get(t)),suggestedChecks:result.checks,localEvidence:evidence,requiresIndependentVerification:true,executionAuthorized:false,publicationAuthorized:false};
 }
 module.exports={CHECKS,advise};
