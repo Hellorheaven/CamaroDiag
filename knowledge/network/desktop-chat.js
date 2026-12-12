@@ -75,8 +75,12 @@
    if(!['fr','en'].includes(data.language)||data.maxTurns!==16||!Number.isSafeInteger(data.sequence)||data.sequence<1||typeof data.scopeLabel!=='string')throw Error('context_changed');
    fr=data.language==='fr';maxTurns=data.maxTurns;localize();
    byId('scope').textContent=data.scopeLabel+' · '+tr('Corpus vérifié','Verified corpus')+' #'+data.sequence;
-   byId('mode').textContent=data.modelConfigured?tr('Modèle local configuré ; brouillons non vérifiés, sans cloud.','Local model configured; unverified drafts, no cloud.'):
+   if(!['local','auto','crosscheck'].includes(data.rankingMode)||typeof data.rankingCloud!=='boolean')throw Error('context_changed');
+   byId('mode').textContent=data.rankingMode==='crosscheck'?tr('Recoupement IA local/cloud ; accord non probant, appels plafonnés.','Local/cloud model crosscheck; agreement is not proof, calls capped.'):
+    data.rankingMode==='auto'?(data.rankingCloud?tr('Classement IA : priorité locale, cloud autorisé et plafonné.','AI ranking: local first, authorized capped cloud.'):tr('Classement IA local, sans cloud.','Local AI ranking, no cloud.')):
+    data.modelConfigured?tr('Modèle local configuré ; brouillons non vérifiés, sans cloud.','Local model configured; unverified drafts, no cloud.'):
     tr('Mode documentaire local ; aucun modèle génératif activé.','Local documentary mode; no generative model enabled.');
+   if(data.rankingCloud)byId('privacy').textContent+=tr(' Seuls des codes techniques et des indicateurs de classement peuvent être envoyés au fournisseur configuré ; jamais la question brute ni les fichiers.',' Only technical codes and ranking indicators may be sent to the configured provider, never the raw question or files.');
    active=true;state(tr('Prêt.','Ready.'));
   }catch{invalidate();byId('scope').textContent=tr('Session non accessible. Relancez le client local.','Session inaccessible. Restart the local client.');}
   finally{controls();}
