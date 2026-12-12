@@ -105,6 +105,8 @@ internal object KnowledgeCommunity {
             val refs=refIds.map { sources.getValue(it) }
             val finding=definitions[findingId];val resolution=definitions[resolutionId]
             require((finding==null)==(resolution==null))
+            if(finding==null)require(!findingId.matches(Regex("finding\\.[a-f0-9]{64}"))&&
+                !resolutionId.matches(Regex("resolution\\.[a-f0-9]{64}")))
             if(finding!=null&&resolution!=null){
                 require(finding.kind=="finding"&&resolution.kind=="resolution"&&listOf(finding,resolution).all { d->
                     d.variant==variant&&d.dtcs==codes&&d.refs==refIds })
