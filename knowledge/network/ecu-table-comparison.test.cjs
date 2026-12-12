@@ -190,3 +190,33 @@ test('local chat preserves axis observations but rejects impossible counts or am
   assert.throws(()=>comparisonEvidence(invalid),/invalid_asset_report/);
  }
 });
+
+test('local chat distinguishes unchanged raw payload from a verified table and rejects invalid axis counts',()=>{
+ const {inspectTableIdentity}=require('./binary-table-identity.cjs');
+ const a=Buffer.alloc(112,238);
+ for(let i=0;i<64;i++)a[24+i]=i+1;
+ for(let i=0;i<8;i++){a[4+i]=100+i;a[96+i]=150+i;}
+ const b=Buffer.from(a);b[4]^=1;b[97]^=1;b[98]^=1;
+ const definition={name:{fr:'Grille fictive',en:'Synthetic grid'},rows:8,columns:8,complete:true,
+  fields:[{offset:24,length:64},{offset:4,length:8},{offset:96,length:8}]};
+ const report={
+  metadata:{executionAuthorized:false,sourceReferences:[]},
+  data:{referenceSize:112,observedSize:112,changedBytes:3,changedRanges:2,comparedBytes:112,identical:false,executionAuthorized:false},
+  referenceRegions:{status:'no_reviewed_layout',regions:[],unclassifiedComparedBytes:null,unclassifiedChangedBytes:null,executionAuthorized:false},
+  tableComparison:{status:'unknown_candidate',tables:[],executionAuthorized:false},
+  tableIdentity:inspectTableIdentity(a,b,[definition])
+ };
+ const evidence=comparisonEvidence(report);
+ assert.equal(evidence.tableIdentity.rows[0].valuesHint.changedBytes,3);
+ assert.equal(evidence.tables.status,'unknown_candidate');
+ assert(explainAssetEvidence(evidence,'fr').message.includes('3 / 16'));
+ assert.equal(explainAssetEvidence(evidence,'fr').publicationAuthorized,false);
+ const contaminated=structuredClone(report);contaminated.tableIdentity.rows[0].valuesHint.displacement=0;
+ assert(!Object.hasOwn(comparisonEvidence(contaminated).tableIdentity.rows[0].valuesHint,'displacement'));
+ for(const mutate of [
+  h=>{h.changedBytes=17;},h=>{h.axisCount=1;},h=>{h.changedFields=0;},h=>{h.status='ambiguous';},h=>{h.comparedBytes=64;}
+ ]){
+  const invalid=structuredClone(report);mutate(invalid.tableIdentity.rows[0].valuesHint);
+  assert.throws(()=>comparisonEvidence(invalid),/invalid_asset_report/);
+ }
+});
