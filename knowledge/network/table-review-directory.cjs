@@ -3,6 +3,7 @@
 // No network lookup, user path, credentials or private key in the provider.
 const fs=require('node:fs/promises'),path=require('node:path');
 const {constants}=require('node:fs');
+const {randomUUID}=require('node:crypto');
 const {digest}=require('./ecu-reference.cjs');
 const BINDING=/^asset-ref\.[a-f0-9]{64}$/;
 const MAX=1024*1024;
@@ -12,7 +13,7 @@ function reviewFileName(target){
  if(typeof a!=='string'||typeof b!=='string'||!BINDING.test(a)||!BINDING.test(b)||a===b)fail('invalid_table_review');
  return 'review-'+digest([a,b].sort())+'.json';
 }
-async function createDirectoryReviewProvider(directory){
+async function privateDirectory(directory){
  if(typeof directory!=='string'||!path.isAbsolute(directory))fail('invalid_review_directory');
  const stat=await fs.lstat(directory);
  if(!stat.isDirectory()||stat.isSymbolicLink()||(process.platform!=='win32'&&(stat.mode&0o077)!==0))fail('invalid_review_directory');
@@ -22,6 +23,10 @@ async function createDirectoryReviewProvider(directory){
   if(git)fail('review_directory_must_be_outside_git');
   if(path.dirname(dir)===dir)break;
  }
+ return root;
+}
+async function createDirectoryReviewProvider(directory){
+ const root=await privateDirectory(directory);
  return async function resolveReview(target,{signal}={}){
   signal?.throwIfAborted();
   const file=path.join(root,reviewFileName(target));
@@ -52,4 +57,29 @@ async function createDirectoryReviewProvider(directory){
   }finally{await h?.close();}
  };
 }
-module.exports={reviewFileName,createDirectoryReviewProvider};
+async function createDirectoryDossierSink(directory){
+ const root=await privateDirectory(directory);
+ return async function deliverDossier(dossier,{signal}={}){
+  signal?.throwIfAborted();
+  if(dossier?.schema!=='camarodiag-documentary-dossier-v1'||dossier.publicationAuthorized!==false||
+     dossier.executionAuthorized!==false||dossier.documentaryDefinitionsVerified!==false||dossier.independentReviewRequired!==true)
+   fail('invalid_documentary_dossier');
+  const name=reviewFileName(dossier.target).replace(/^review-/,'draft-');
+  const file=path.join(root,name),temp=path.join(root,'.draft-'+randomUUID());
+  const bytes=Buffer.from(JSON.stringify(dossier),'utf8');
+  if(bytes.length>MAX){bytes.fill(0);fail('documentary_dossier_too_large');}
+  let h;
+  try{
+   h=await fs.open(temp,'wx',0o600);
+   await h.writeFile(bytes);await h.sync();await h.close();h=null;
+   signal?.throwIfAborted();
+   // Atomic replacement never writes through an existing link.
+   await fs.rename(temp,file);
+   if(process.platform!=='win32'){
+    const dir=await fs.open(root,'r');
+    try{await dir.sync();}finally{await dir.close();}
+   }
+  }finally{bytes.fill(0);await h?.close().catch(()=>{});await fs.unlink(temp).catch(()=>{});}
+ };
+}
+module.exports={reviewFileName,createDirectoryReviewProvider,createDirectoryDossierSink};
