@@ -43,6 +43,14 @@ internal object CommunityContributionContract {
             .put("dtcs",JSONArray(dtcs.distinct().sorted())).put("referenceIds",JSONArray(referenceIds.distinct().sorted()))
             .put("observation",safe(observation,600)).put("resolution",safe(resolution,1000))
     }
+    fun tableReview(requestId:String,referenceBindingId:String,candidateBindingId:String):JSONObject{
+        val binding=Regex("asset-ref\\.[a-f0-9]{64}")
+        require(uuid.matches(requestId)&&binding.matches(referenceBindingId)&&binding.matches(candidateBindingId)&&referenceBindingId!=candidateBindingId)
+        val pair=listOf(referenceBindingId,candidateBindingId).sorted()
+        return JSONObject().put("schema","camarodiag-table-review-request-v1").put("requestId",requestId)
+            .put("kind","table_review_request").put("userConfirmed",true)
+            .put("referenceBindingId",pair[0]).put("candidateBindingId",pair[1])
+    }
     fun newRequestId()=UUID.randomUUID().toString()
     fun reviewKey(id:String,revision:Long):JSONObject{
         require(uuid.matches(id)&&revision in 1..9007199254740991L)
@@ -118,7 +126,7 @@ internal class CommunityContributionClient(origin:String,private val uid:String)
             assertCurrent()
             if(status !in 200..299){
                 val code=response.optString("error")
-                val safe=setOf("not_authorized","participation_disabled","participation_not_admitted","invalid_or_private_text","rate_limit","idempotency_conflict","stale_private_record","stale_review","independent_review_required","not_found")
+                val safe=setOf("not_authorized","participation_disabled","participation_not_admitted","invalid_or_private_text","rate_limit","idempotency_conflict","stale_private_record","stale_review","independent_review_required","not_found","table_review_unavailable","missing_table_reference","invalid_table_review")
                 throw CommunityServiceException(if(code in safe)code else "service_unavailable")
             }
             require(response.keys().asSequence().toSet()==setOf("result"))
@@ -145,6 +153,8 @@ internal class CommunityContributionClient(origin:String,private val uid:String)
         .put("choice",if(enabled)"enable" else "disable").put("noticeVersion",CommunityContributionContract.NOTICE_VERSION)))
     fun submit(context:KnowledgeContext,requestId:String,dtcs:List<String>,references:List<String>,observation:String,resolution:String)=
         review(request("submit",CommunityContributionContract.proposal(context,requestId,dtcs,references,observation,resolution)))
+    fun requestTableReview(requestId:String,referenceBindingId:String,candidateBindingId:String)=
+        review(request("submit",CommunityContributionContract.tableReview(requestId,referenceBindingId,candidateBindingId)))
     fun reviews(offset:Int=0):CommunityReviewPage {
         require(offset in 0..10000)
         val obj=request("reviews",JSONObject().put("offset",offset).put("limit",50))
