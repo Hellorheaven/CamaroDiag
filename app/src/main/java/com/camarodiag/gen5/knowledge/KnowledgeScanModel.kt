@@ -9,10 +9,14 @@ import org.json.JSONTokener
 internal object KnowledgeScanModel {
     enum class Check {
         DOCUMENTATION, OPERATING_CONDITIONS, SENSOR_PLAUSIBILITY,
-        FREEZE_FRAME, FUEL_TRIMS, MISSING_MEASUREMENTS, MONITOR_RESULTS
+        FREEZE_FRAME, FUEL_TRIMS, MISSING_MEASUREMENTS, MONITOR_RESULTS,
+        PERSISTENT_CODES, NEW_CODES, NON_REOBSERVED_CODES, COMPARE_CONDITIONS
     }
-    data class Packet(val payload:String,val checks:List<Check>){
-        fun prompt()="Prioritize the supplied read-only diagnostic review categories using the observed DTCs and measurements. "+
+    data class Packet(val payload:String,val checks:List<Check>,val comparison:Boolean=false){
+        fun prompt()=if(comparison) "Prioritize review of two diagnostic snapshots. Missing responses are unknown, not cleared codes. "+
+            "No chronology, equivalent operating conditions or repair outcome is established. Differences are descriptive only. "+
+            "Return exactly one JSON object with checks, listing every allowed check exactly once in priority order. Data: "+payload
+            else "Prioritize the supplied read-only diagnostic review categories using the observed DTCs and measurements. "+
             "Current readings are sequential, not necessarily simultaneous, and freeze-frame readings are historical. "+
             "Encoding limits do not establish sensor failure. Mode 06 numeric relations are not OEM pass/fail verdicts. No confirmed cause is supplied. "+
             "Return exactly one JSON object with checks, listing every allowed check exactly once in priority order. "+
@@ -76,6 +80,47 @@ internal object KnowledgeScanModel {
             .put("documentaryLeadCount",hits.size.coerceAtMost(30))
             .put("allowedChecks",JSONArray(checks.map{it.name}))
         return Packet(payload.toString(),checks)
+    }
+    fun prepareComparison(result:KnowledgeScanComparison.Result):Packet?{
+        if(result.changes.isEmpty())return null
+        // Ephemeral aliases preserve same-source grouping without disclosing
+        // CAN addresses, vehicle identifiers or account information.
+        val sources=(result.changes.map{it.key.responder}+result.unavailable.map{it.responder}).distinct().sorted()
+        if(sources.size>16||result.changes.size>48||result.measurements.size>208)return null
+        val aliases=sources.withIndex().associate{it.value to "S"+(it.index+1)}
+        val code=Regex("[PBCU][0-3][0-9A-F]{3}")
+        val changes=JSONArray()
+        for(c in result.changes){
+            val all=c.persistent+c.newlyObserved+c.noLongerObserved
+            require(c.key.mode in setOf(3,7,10)&&all.size<=64&&all.all{code.matches(it)})
+            changes.put(JSONObject().put("source",aliases.getValue(c.key.responder)).put("mode",c.key.mode)
+                .put("persistent",JSONArray(c.persistent.sorted())).put("new",JSONArray(c.newlyObserved.sorted()))
+                .put("notReobserved",JSONArray(c.noLongerObserved.sorted())))
+        }
+        val measurements=JSONArray()
+        for(m in result.measurements.take(24)){
+            require(m.reference.isFinite()&&m.current.isFinite()&&m.pid in 1..255)
+            measurements.put(JSONObject().put("source",aliases.getValue(m.responder)).put("pid",m.pid)
+                .put("reference",m.reference).put("current",m.current).put("unit",m.unit))
+        }
+        val missing=JSONArray()
+        for(k in result.unavailable){
+            require(k.mode in setOf(3,7,10))
+            missing.put(JSONObject().put("source",aliases.getValue(k.responder)).put("mode",k.mode))
+        }
+        val checks=buildList{
+            add(Check.DOCUMENTATION)
+            if(result.changes.any{it.persistent.isNotEmpty()})add(Check.PERSISTENT_CODES)
+            if(result.changes.any{it.newlyObserved.isNotEmpty()})add(Check.NEW_CODES)
+            if(result.changes.any{it.noLongerObserved.isNotEmpty()})add(Check.NON_REOBSERVED_CODES)
+            if(result.unavailable.isNotEmpty())add(Check.MISSING_MEASUREMENTS)
+            if(result.measurements.isNotEmpty())add(Check.COMPARE_CONDITIONS)
+        }
+        if(checks.size==1)return null
+        val payload=JSONObject().put("schema","camarodiag-local-comparison-review-v1")
+            .put("changes",changes).put("unavailable",missing).put("measurements",measurements)
+            .put("measurementCount",result.measurements.size).put("allowedChecks",JSONArray(checks.map{it.name}))
+        return Packet(payload.toString(),checks,comparison=true)
     }
     fun validate(raw:String,packet:Packet):List<Check>{
         require(raw.length in 2..2048)
