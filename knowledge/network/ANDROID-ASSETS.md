@@ -181,3 +181,29 @@ matching directional definitions are treated as ambiguous rather than
 chosen silently. Unknown local images remain ineligible for engineering
 value interpretation. Existing axis alignment and numeric validation rules
 continue to apply.
+
+### Exact raw field identity in another image
+
+An explicit detailed comparison against a signed calibration reference now
+checks for raw identity hints if the local image is absent from reviewed
+table pairs. The reference-side field ranges are taken only from reviewed
+definitions involving that exact signed image, in either orientation.
+Equivalent reference-side raw definitions are deduplicated.
+
+The values field is the search anchor. A candidate must preserve its exact
+bytes, every documented axis field and their relative spacing. Required
+missing axes, overlapping fields, anchors shorter than 16 bytes or anchors
+with fewer than four distinct byte values are not searched. Unique matches
+at the original file position and unique relocated matches are distinguished
+from multiple matches and no match. The result is a raw-byte observation,
+not a verified definition of the unknown image.
+
+The local matcher uses a linear-time byte-pattern search, with a limit of
+64 definitions, 256 MiB of cumulative file-scan budget and 256 anchor hits
+per definition. Incomplete searches cannot report unique identity. The
+report contains only documentary names, dimensions and status; no local
+offset, raw values, digest or filename is returned. The detailed Android
+comparison and the desktop asset-compare command display these hints;
+the local comparison chat receives a detached report. Existing multicandidate
+ranking does not trigger this additional scan. No publication or ECU operation
+is authorized by a raw match.
