@@ -2,14 +2,15 @@
 const test=require('node:test'),assert=require('node:assert/strict'),http=require('node:http');
 const {startChatGui}=require('./desktop-chat-gui.cjs');
 const {createKnowledgeChat}=require('./knowledge-chat.cjs');
+const {createRankingRouter}=require('./knowledge-model-router.cjs');
 const {createOrchestrator}=require('./knowledge-orchestrator.cjs');
 const {standardize}=require('./diagnostic-standard.cjs');
 const vehicle={make:'Fixture',model:'X',year:2013,engine:'LFX'};
 const source={id:'fixture.source',url:'https://example.invalid/ref'};
-function makeChat(localModel){
+function makeChat(localModel,options={}){
  const corpus={schema:'camarodiag-knowledge-seed-v1',revision:7,sources:[source],entries:[{id:'fixture.p0300',...vehicle,topic:'dtc:P0300',text:'Synthetic documentary lead',source_ids:[source.id],execution_authorized:false}]};
  corpus.entries=standardize(corpus);
- return createKnowledgeChat({orchestrator:createOrchestrator(corpus),vehicle,language:'fr',localModel});
+ return createKnowledgeChat({orchestrator:createOrchestrator(corpus),vehicle,language:'fr',localModel,...options});
 }
 async function harness(t,options={}){
  const chat=options.chat??makeChat(null);
@@ -78,4 +79,20 @@ test('concurrent request and model failure never erase the local result',async t
  const answer=await(await first).json();
  assert(answer.text.includes('Synthetic documentary lead'));assert(!answer.text.includes('private model failure'));
  assert(answer.text.includes('Modèle local indisponible'));
+});
+
+test('graphical ranking reports actual provider and quota without exposing credentials or model payload',async t=>{
+ let calls=0;
+ const provider=createRankingRouter({maxCloudCalls:1,cloud:{name:'gemini',provider:{external:true,select:async p=>{calls++;return {selected:p.candidates.map(c=>c.token),checks:['consult_documented_sources']};}}}});
+ const chat=makeChat(null,{rankingProvider:provider,allowExternalRanking:true});
+ const h=await harness(t,{chat,rankingMode:'auto',rankingCloud:true});
+ const status=await(await h.post('status')).json();
+ assert.equal(status.rankingMode,'auto');assert.equal(status.rankingCloud,true);
+ assert.equal((await h.post('ask',{question:'P0300',provider:'openai'})).status,400);
+ const a=await(await h.post('ask',{question:'P0300'})).json();
+ assert(a.text.includes('Gemini Cloud'));assert(a.text.includes('Appels cloud : 1 / 1'));assert(a.text.includes('Synthetic documentary lead'));
+ assert.equal(a.executionAuthorized,false);assert.equal(a.publicationAuthorized,false);
+ assert.equal((await h.post('reset')).status,200);
+ const b=await(await h.post('ask',{question:'P0300'})).json();
+ assert(b.text.includes('plafond atteint'));assert(b.text.includes('Repli documentaire'));assert.equal(calls,1);
 });
