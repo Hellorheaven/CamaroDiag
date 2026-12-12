@@ -8,7 +8,7 @@ const ref=(objectId,observations,scope='fixture-scope',truncated=false)=>({objec
 test('distinct references at the same role-aware ranges corroborate only raw geometry',()=>{
  const r=summarizeCorroboration([ref('a',[base,base]),ref('b',[{...base,kind:'axes'}])]);
  assert.equal(r.analyzedReferenceCount,2);
- assert.deepEqual(r.rows,[{name:base.name,rows:8,columns:8,status:'concordant',locationCount:1,referenceCount:2,bestLocationReferenceCount:2,exactCorroborated:false}]);
+ assert.deepEqual(r.rows,[{name:base.name,rows:8,columns:8,status:'concordant',locationCount:1,referenceCount:2,bestLocationReferenceCount:2,exactCorroborated:false,complementaryPartial:false,supportLevel:'concordant_geometry'}]);
  assert.equal(r.independentSourcesVerified,false);assert.equal(r.tableDefinitionsVerified,false);
  assert.equal(r.publicationAuthorized,false);assert.equal(r.executionAuthorized,false);
  assert(!JSON.stringify(r).includes('offset'));assert(!JSON.stringify(r).includes('objectId'));
@@ -78,4 +78,27 @@ test('chat detaches corroboration observations and refuses inconsistent support'
   const invalid=structuredClone(report);mutate(invalid);
   assert.throws(()=>corroborationEvidence(invalid),/invalid_asset_report/);
  }
+});
+
+test('support levels distinguish complementary partial matches from repeated full or competing matches',()=>{
+ const axes={...base,kind:'axes'},values={...base,kind:'values'};
+ const complementary=summarizeCorroboration([ref('a',[axes]),ref('b',[values])]).rows[0];
+ assert.equal(complementary.complementaryPartial,true);assert.equal(complementary.exactCorroborated,false);
+ assert.equal(complementary.supportLevel,'complementary_partial');
+ const duplicate=summarizeCorroboration([ref('a',[axes,values])]).rows[0];
+ assert.equal(duplicate.complementaryPartial,false);assert.equal(duplicate.supportLevel,'isolated');
+ const full=summarizeCorroboration([ref('a',[base]),ref('b',[base])]).rows[0];
+ assert.equal(full.supportLevel,'repeated_full');
+ const shifted={...base,fields:fields.map(f=>({...f,offset:f.offset+120}))};
+ const competing=summarizeCorroboration([ref('a',[base]),ref('b',[base]),ref('c',[shifted])]).rows[0];
+ assert.equal(competing.exactCorroborated,true);assert.equal(competing.supportLevel,'competing');
+ const report={schema:'camarodiag-local-table-corroboration-v1',localSizeBytes:150,candidateCount:2,
+  shortlistCount:2,eligibleShortlistCount:2,attemptedCount:2,
+  ...summarizeCorroboration([ref('a',[axes]),ref('b',[values])])};
+ const {corroborationEvidence,explainAssetEvidence}=require('./asset-chat-evidence.cjs');
+ const evidence=corroborationEvidence(report);
+ assert.equal(evidence.rows[0].supportLevel,'complementary_partial');
+ assert(explainAssetEvidence(evidence,'en').message.includes('Axes and payload found separately'));
+ const invalid=structuredClone(report);invalid.rows[0].supportLevel='repeated_full';
+ assert.throws(()=>corroborationEvidence(invalid),/invalid_asset_report/);
 });
