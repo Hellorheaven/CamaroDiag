@@ -212,6 +212,10 @@ internal object KnowledgeParser {
         // Community findings remain unresolved; only independently linked scope
         // and source metadata may be retrieved by the local assistant.
         val community=KnowledgeCommunity.parse(root,byId,entries)
-        return KnowledgeCorpus(revision,entries,community.size,KnowledgeAssetParser.parse(root,byId.keys),community)
+        val sourceIndex=byId.mapValues { (id,source)->
+            val row=sourceRows.getValue(id)
+            KnowledgeReference(source,if(row.has("locator"))row.text("locator",512) else "—")
+        }
+        return KnowledgeCorpus(revision,entries,community.size,KnowledgeAssetParser.parse(root,byId.keys),community,sourceIndex)
     }
 }
