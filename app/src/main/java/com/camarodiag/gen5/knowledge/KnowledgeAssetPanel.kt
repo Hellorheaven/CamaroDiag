@@ -136,6 +136,8 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                     " · "+tr("plages : ","ranges: ")+r.changedRanges)
                 Text(if(r.identical)tr("Identiques octet par octet.","Byte-for-byte identical.")else tr("Fichiers différents.","Different files."))
                 ReferenceRegionReport(r.referenceRegions,corpus,french)
+                ReviewedTableReport(r.tableComparison,french)
+                for(id in r.tableComparison.sourceIds)corpus.sourceIndex[id]?.let{Text(it.source.title,fontSize=11.sp);Text(it.source.url,fontSize=10.sp)}
                 if(sameContext)OutlinedButton(enabled=!locked,onClick={
                     val refs=corpus.assets.references.filter{it.id in selected?.references.orEmpty()}.flatMap{it.sourceIds}
                     onExplain(KnowledgeAssetChatEvidence.comparison(r,refs))
@@ -158,6 +160,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 for(b in row.bindings){
                     val obj=corpus.assets.objectFor(b.id)
                     Text(obj.size.toString()+" B · "+obj.sha256.take(16)+"…",fontSize=11.sp)
+                    if(corpus.assets.tablePairs.any{it.referenceBindingId==b.id})Text(tr("Comparaisons de tables documentées disponibles","Reviewed table comparisons available"),fontSize=11.sp)
                     if(corpus.assets.layouts.any{it.bindingId==b.id})Text(tr("Zones de référence documentées disponibles","Reviewed reference regions available"),fontSize=11.sp)
                     OutlinedButton(enabled=signed&&client!=null&&!locked&&obj.size<=KnowledgeAssetDownload.MOBILE_MAX,onClick={
                         clearResults();selected=b;pending=true;pendingIdentify=false
@@ -194,4 +197,43 @@ internal fun ReferenceRegionReport(report:KnowledgeAssetAnalysis.RegionCompariso
                 "Reference-relative classification only. Local layout, parameters, ECU checksums and compatibility are unverified."),fontSize=11.sp)
         }
     }
+}
+
+
+@Composable
+internal fun ReviewedTableReport(report:KnowledgeTableComparison.Report,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    when(report.status){
+        KnowledgeTableComparison.Status.NO_REVIEWED_PAIR->Text(tr("Aucune paire de cartographies documentée pour cette référence.","No reviewed calibration pair for this reference."),fontSize=12.sp)
+        KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE->Text(tr("Fichier local non reconnu dans les paires vérifiées : aucune interprétation des tables.","Local file not recognized in reviewed pairs: no table interpretation."),fontSize=12.sp)
+        KnowledgeTableComparison.Status.AMBIGUOUS_CANDIDATE->Text(tr("Plusieurs définitions possibles : interprétation suspendue.","Multiple possible definitions: interpretation withheld."),fontSize=12.sp)
+        KnowledgeTableComparison.Status.REVIEWED_PAIR->{
+            Text(tr("Tables documentées des deux images","Reviewed tables of both images"),fontWeight=FontWeight.Bold)
+            Text(tr("Tables alignées : ","Aligned tables: ")+report.tables.count{it.status==KnowledgeTableComparison.TableStatus.ALIGNED}+" / "+report.tables.size,fontSize=12.sp)
+            var showAll by remember(report){mutableStateOf(false)}
+            for(t in if(showAll)report.tables else report.tables.take(12)){
+                Text(t.name.localized(french)+" · "+t.rows+" × "+t.columns,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                t.xAxis?.let{TableFieldReport("X",it,french)}
+                t.yAxis?.let{TableFieldReport("Y",it,french)}
+                when(t.status){
+                    KnowledgeTableComparison.TableStatus.ALIGNED->t.values?.let{TableFieldReport(tr("Valeurs","Values"),it,french)}
+                    KnowledgeTableComparison.TableStatus.AXES_UNALIGNED->Text(tr("Axes différents ou incomplets : comparaison des cellules non interprétable.","Different or incomplete axes: no cell-wise interpretation."),fontSize=11.sp)
+                    KnowledgeTableComparison.TableStatus.INVALID_NUMERIC_DATA->Text(tr("Données numériques non valides.","Invalid numeric data."),fontSize=11.sp)
+                }
+            }
+            if(report.tables.size>12)TextButton(onClick={showAll=!showAll}){
+                Text(if(showAll)tr("Réduire","Show less")else tr("Afficher toutes les tables","Show all tables"))
+            }
+            Text(tr("Écarts numériques documentés uniquement. Aucune conclusion sur la stratégie moteur, la sécurité, les émissions ou la programmation.",
+                "Documented numerical differences only. No conclusion about engine strategy, safety, emissions or programming."),fontSize=11.sp)
+        }
+    }
+}
+
+@Composable
+private fun TableFieldReport(label:String,row:KnowledgeTableComparison.FieldReport,french:Boolean){
+    val locale=if(french)java.util.Locale.FRANCE else java.util.Locale.ROOT
+    fun number(n:Double)=String.format(locale,"%.6g",n)
+    Text(label+" : "+row.changedCount+" / "+row.count+" · "+(if(french)"écarts" else "deltas")+
+        " ["+number(row.minDelta)+" ; "+number(row.maxDelta)+"] "+row.unit,fontSize=11.sp)
 }
