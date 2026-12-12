@@ -122,3 +122,22 @@ test('unavailable identity or missing attachment invalidates previous diagnostic
   assert.equal((await chat.ask('Sources')).sources,undefined);
  }
 });
+
+test('model recommendations augment rather than replace documentary checks',async()=>{
+ const provider=createRankingRouter({local:{name:'ollama',provider:{external:false,select:async p=>({
+  selected:p.candidates.map(c=>c.token),checks:['read_freeze_frame']
+ })}}});
+ const chat=createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider});
+ const answer=await chat.ask('P0300');
+ assert.deepEqual(answer.modelSuggestedChecks,['read_freeze_frame']);
+ assert(answer.checks.includes('verify_vehicle_scope'));
+ assert(answer.checks.includes('confirm_dtc_conditions'));
+ assert(answer.checks.includes('consult_documented_sources'));
+ assert(answer.checks.includes('read_freeze_frame'));
+ const summary=await chat.ask('Summary');
+ assert.deepEqual(summary.modelSuggestedChecks,answer.modelSuggestedChecks);
+ assert.deepEqual(summary.checks,answer.checks);
+ const {renderAnswer}=require('./knowledge-chat-console.cjs');
+ assert.match(renderAnswer(summary,'fr'),/Contrôles suggérés par le modèle/);
+ assert.match(renderAnswer(summary,'en'),/Model-suggested checks/);
+});
