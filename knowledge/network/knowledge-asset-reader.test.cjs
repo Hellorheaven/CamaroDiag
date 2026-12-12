@@ -108,3 +108,24 @@ test('explicit file report can be explained in local chat without model, and res
  chat.reset();assert((await chat.ask('Analyse du fichier')).message.includes('Aucun rapport'));
  chat.close();
 });
+
+test('candidate comparison uses one local snapshot and retains only aggregate evidence',async()=>{
+ const f=await fixture(),reader=await openAssetReader(f.files,f.options);
+ const vehicle={make:'Fixture',model:'Model',year:2013,engine:'diesel',fuel:'diesel'};
+ const local=Buffer.from(f.bytes);local[0]^=1;const before=Buffer.from(local);
+ const report=await reader.compareCandidates(local,vehicle);
+ assert.equal(report.candidateCount,1);assert.equal(report.attemptedCount,1);assert.equal(report.comparedCount,1);
+ const group=report.groups.find(x=>x.kind==='firmware');assert.equal(group.closestCount,1);
+ assert.equal(group.ranked[0].changedBytes,1);assert.equal(group.ranked[0].bindingId,f.bindingId);
+ assert.equal(report.executionAuthorized,false);assert.equal(report.publicationAuthorized,false);
+ assert.deepEqual(local,before);assert(!JSON.stringify(report).includes(hash(local)));
+ const short=await reader.compareCandidates(local.subarray(0,-1),vehicle);
+ assert.equal(short.groups[0].ranked.length,0);assert.equal(short.groups[0].unranked[0].status,'compared');
+ assert.equal((await reader.compareCandidates(f.bytes,vehicle)).attemptedCount,0);
+ const failure=await openAssetReader(f.files,{...f.options,fetchImpl:async()=>new Response(null,{status:503})});
+ const unavailable=await failure.compareCandidates(local,vehicle);
+ assert.equal(unavailable.comparedCount,0);assert.equal(unavailable.groups[0].unranked[0].status,'unavailable');
+ await assert.rejects(reader.compareCandidates(local,vehicle,{limit:13}),/invalid_candidate_request/);
+ const abort=new AbortController();abort.abort();
+ await assert.rejects(reader.compareCandidates(local,vehicle,{signal:abort.signal}),{name:'AbortError'});
+});
