@@ -3,6 +3,8 @@ package com.camarodiag.gen5.knowledge
 import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdDtcModeRead
 import com.camarodiag.gen5.data.obd.ObdScanReport
+import com.camarodiag.gen5.data.obd.ObdMode01Read
+import com.camarodiag.gen5.data.obd.ObdMode01Observation
 import com.camarodiag.gen5.data.obd.ObdFreezeFrameRead
 import com.camarodiag.gen5.data.obd.ObdFreezeTriggerEvidence
 import com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus
@@ -66,6 +68,28 @@ class KnowledgeScanEvidenceTest {
         assertFalse(KnowledgeScanEvidence.context(report.copy(unavailableDtcModes=setOf(3)),group).freezeFrameMatched)
         val duplicate=report.copy(freezeFrameReads=report.freezeFrameReads+report.freezeFrameReads.first())
         assertTrue(KnowledgeScanEvidence.context(duplicate,group).freezeFramePids.isEmpty())
+    }
+
+    @Test fun liveTrimContextNeverMixesRespondersOrUnverifiedUpperBanks(){
+        fun trim(source:String,raw:String,bytes:List<Int>)=
+            ObdMode01Read(6,raw,listOf(ObdMode01Observation(source,bytes,true,1)))
+        val first=trim("7E8","7E8 04 41 06 80 90",listOf(128,144))
+        val peer=trim("7E9","7E9 04 41 06 90 90",listOf(144,144))
+        val layout=ObdMode01Read(0x1D,"7E8 03 41 1D 30",
+            listOf(ObdMode01Observation("7E8",listOf(48),true,1)))
+        val report=report().copy(
+            mode01Reads=listOf(first,peer,layout),
+            supportedPidsByResponder=mapOf("7E8" to setOf(6,0x1D),"7E9" to setOf(6)))
+        val group=KnowledgeScanGroup(3,"7E8",setOf("P0300"))
+        val signals=KnowledgeScanEvidence.context(report,group).fuelTrims
+        assertEquals(listOf(1,3),signals.map{it.bank})
+        assertEquals(listOf(0.0,12.5),signals.map{it.number})
+        val other=KnowledgeScanEvidence.context(report,KnowledgeScanGroup(3,"7E9",setOf("P0301"))).fuelTrims
+        assertEquals(listOf(1),other.map{it.bank})
+        assertEquals(listOf(12.5),other.map{it.number})
+        assertTrue(KnowledgeScanEvidence.context(report.copy(mode01Reads=listOf(first,first,layout)),group).fuelTrims.isEmpty())
+        val anonymous=first.copy(rawResponse="41 06 80 90",observations=listOf(ObdMode01Observation(null,listOf(128,144),true,1)))
+        assertTrue(KnowledgeScanEvidence.context(report.copy(mode01Reads=listOf(anonymous)),group).fuelTrims.isEmpty())
     }
 
 }
