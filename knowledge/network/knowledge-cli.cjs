@@ -9,7 +9,7 @@ const {createKnowledgeChat}=require('./knowledge-chat.cjs');
 const {createLocalModel}=require('./knowledge-local-model.cjs');
 const {runChatConsole}=require('./knowledge-chat-console.cjs');
 const {startChatGui}=require('./desktop-chat-gui.cjs');
-const {identificationEvidence,comparisonEvidence,candidateEvidence}=require('./asset-chat-evidence.cjs');
+const {identificationEvidence,comparisonEvidence,candidateEvidence,structureEvidence}=require('./asset-chat-evidence.cjs');
 const {analyzeComparison}=require('./asset-comparison-insights.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {inspectBinary}=require('./binary-structure.cjs');
@@ -35,6 +35,8 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs cache-evict <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs compare <reference-file> <observed-file>
   node knowledge-cli.cjs asset-inspect-local <local-file>
+  node knowledge-cli.cjs asset-inspect-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
+  node knowledge-cli.cjs asset-inspect-chat-gui <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
   node knowledge-cli.cjs advise <package-directory> <request.json> [minimum-sequence]
   node knowledge-cli.cjs asset-identify <package-directory> <local-file> <vehicle.json> <minimum-sequence>
   node knowledge-cli.cjs asset-compare-candidates <package-directory> <local-file> <vehicle.json> <minimum-sequence>
@@ -73,6 +75,8 @@ cache-status and cache-evict inspect signed metadata only and need no content ke
 compare is local-only, bounded to 64 MiB per file, and prints aggregate differences.
 asset-inspect-local requires no catalogue or credentials; it reports block entropy bands
 and uniform-byte counts without inferring ECU layouts or calibration tables.
+asset-inspect-chat-live and asset-inspect-chat-gui attach these statistics to the
+local chat using the signed package; no file content or digest is passed to chat.
 query and compare never send data over the network. advise is local by default.
 query and advise return the verified manifest hash and honor the host's optional
 KNOWLEDGE_MINIMUM_MANIFEST_SHA256 pin at the supplied release floor.
@@ -116,7 +120,7 @@ async function graphicalChat({chat,request,sequence,modelConfigured=false,rankin
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
  if(cmd==='asset-inspect-local'&&args.length===1){let local;try{local=await readFile(args[0],LIMIT);console.log(JSON.stringify(inspectBinary(local)));}finally{local?.fill(0);}return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
- const assetCommand=['asset-download','asset-compare','asset-identify','asset-compare-candidates','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui'].includes(cmd);
+ const assetCommand=['asset-download','asset-compare','asset-identify','asset-compare-candidates','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-chat-gui','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
  if(assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
@@ -133,7 +137,7 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   const files=cacheCommand?null:await readPackage(dir);
   if(assetCommand){
    const reader=await openAssetReader(files,opts);
-   if(['asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui'].includes(cmd)){
+   if(['asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd)){
     let local,scopeBytes,cached,request,fileEvidence;
     try{
      scopeBytes=await readFile(args[2],8192);request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));
@@ -141,10 +145,13 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
      const v=Object.fromEntries(Object.entries(request.vehicle).filter(([k])=>['make','model','year','engine','fuel'].includes(k)));
      local=await readFile(requestFile,LIMIT);
      // Always validate the file/scope locally first. No remote lookup uses its digest.
-     const identified=reader.identifyLocal(local,v);
-     if(cmd.startsWith('asset-candidates-'))fileEvidence=candidateEvidence(await reader.compareCandidates(local,v));
-     else if(args[4]){if(args[5])cached=await readFile(args[5],LIMIT+29);fileEvidence=comparisonEvidence(await reader.compare(args[4],local,cached));}
-     else fileEvidence=identificationEvidence(identified);
+     if(cmd.startsWith('asset-inspect-'))fileEvidence=structureEvidence(inspectBinary(local));
+     else{
+      const identified=reader.identifyLocal(local,v);
+      if(cmd.startsWith('asset-candidates-'))fileEvidence=candidateEvidence(await reader.compareCandidates(local,v));
+      else if(args[4]){if(args[5])cached=await readFile(args[5],LIMIT+29);fileEvidence=comparisonEvidence(await reader.compare(args[4],local,cached));}
+      else fileEvidence=identificationEvidence(identified);
+     }
     }finally{local?.fill(0);scopeBytes?.fill(0);cached?.fill(0);}
     const {orchestrator,sequence}=await openOrchestrator(files,opts);
     const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language,fileEvidence});
