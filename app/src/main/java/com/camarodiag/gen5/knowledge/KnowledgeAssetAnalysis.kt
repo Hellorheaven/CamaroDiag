@@ -17,7 +17,7 @@ internal object KnowledgeAssetAnalysis {
     }
     private fun eq(a:String,b:String)=a.trim().equals(b.trim(),ignoreCase=true)
     private fun status(v:AssetVariant,context:KnowledgeContext,fuel:String):Scope{
-        if(!eq(v.make,context.make)||!eq(v.model,context.model)||context.year !in v.from..v.to)return Scope.OTHER
+        if(!eq(v.make,context.make)||!eq(v.model,context.model)||context.year?.let{it in v.from..v.to}!=true)return Scope.OTHER
         if(context.engine.isBlank()||fuel.isBlank())return Scope.UNKNOWN
         val engines=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}
         if(engines.isNotEmpty()&&engines.none{eq(it,context.engine)})return Scope.OTHER
@@ -27,7 +27,7 @@ internal object KnowledgeAssetAnalysis {
     }
     fun identify(catalog:KnowledgeAssetCatalog,bytes:ByteArray,context:KnowledgeContext,fuel:String,
         guard:()->Unit={}):Identification{
-        guard();require(bytes.size in 1..KnowledgeAssetDownload.MOBILE_MAX&&context.make.isNotBlank()&&context.model.isNotBlank()&&context.year in 1886..2100)
+        guard();require(bytes.size in 1..KnowledgeAssetDownload.MOBILE_MAX&&context.make.isNotBlank()&&context.model.isNotBlank()&&context.year?.let{it in 1886..2100}==true)
         val digest=MessageDigest.getInstance("SHA-256")
         var offset=0
         while(offset<bytes.size){guard();val n=minOf(8192,bytes.size-offset);digest.update(bytes,offset,n);offset+=n}
