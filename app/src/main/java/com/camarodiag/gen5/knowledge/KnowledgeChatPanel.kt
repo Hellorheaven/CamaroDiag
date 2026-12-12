@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 
 /** Separate free-text mode. Existing scan-derived dialogue remains available. */
 @Composable
-internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,close:()->Unit) {
+internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,close:()->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
     data class Exchange(val question:String,val answer:KnowledgeChat.Result)
     var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
@@ -35,8 +35,8 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
         busy=true;failed=false
         scope.launch {
             try {
-                val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous)}
-                if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION))
+                val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous,identity)}
+                if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity)
                     lastEvidence=answer
                 exchanges=exchanges+Exchange(asked,answer)
                 question=""
@@ -89,8 +89,22 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
         KnowledgeChat.Intent.HELP->Text(tr("Décrivez un symptôme, un DTC ou une référence ECU à rechercher.","Describe a symptom, DTC or ECU reference to look up."))
         KnowledgeChat.Intent.EXECUTION_UNAVAILABLE->Text(tr("Ce chat ne peut pas envoyer de commande ECU, programmer ou activer une calibration.",
             "This chat cannot send ECU commands, program or activate a calibration."))
-        KnowledgeChat.Intent.IDENTITY->Text(tr("Utilisez l’identification ECU en lecture seule. Le chat ne dispose pas encore d’une identité ECU complète et vérifiée.",
-            "Use read-only ECU identification. The chat does not yet have a complete verified ECU identity."))
+        KnowledgeChat.Intent.IDENTITY->{
+            if(answer.requiresIdentity)Text(tr("Effectuez une identification ECU physique en lecture seule dans FlexFuel.",
+                "Perform physical read-only ECU identification in FlexFuel."))
+            else{
+                Text(tr("Comparaison des inventaires CALID et CVN indépendants. Aucun appariement par position, aucune preuve d’égalité binaire ni de compatibilité.",
+                    "Independent CALID and CVN inventories. No positional pairing, byte equality or compatibility established."),fontSize=12.sp)
+                if(answer.identityLeads.isEmpty())Text(tr("Aucune correspondance documentaire dans ce périmètre.","No documentary match in this scope."))
+                for(lead in answer.identityLeads){
+                    Text(lead.reference.family+" · "+lead.reference.id,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                    Text("CALID: "+lead.matchingCalIds+" · CVN: "+lead.matchingCvns,fontSize=12.sp)
+                    if(lead.sameIndependentInventories)Text(tr("Inventaires indépendants identiques ; association CALID/CVN non établie.",
+                        "Independent inventories match; CALID/CVN pairing not established."),fontSize=11.sp)
+                }
+                KnowledgeChatChecks(answer.checks,french)
+            }
+        }
         KnowledgeChat.Intent.SOURCES,KnowledgeChat.Intent.CHECKS->{
             if(answer.noPriorContext)Text(tr("Effectuez d’abord une recherche documentaire.","Run a documentary search first."))
             else if(answer.intent==KnowledgeChat.Intent.SOURCES){
