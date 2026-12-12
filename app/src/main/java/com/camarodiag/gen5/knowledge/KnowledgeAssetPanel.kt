@@ -68,8 +68,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                         try{
                             if(inspect){
                                 val report=KnowledgeBinaryStructure.inspect(observed,guard)
-                                withContext(Dispatchers.Main){structure=report}
-                                return@withContext Triple(null,null,null)
+                                return@withContext Triple(null,null,null) to report
                             }
                             val id=if(identify||compareBatch)KnowledgeAssetAnalysis.identify(corpus.assets,observed,criteria,requestedFuel,guard)else null
                             val comparison=if(identify||compareBatch)null else requireNotNull(client).compareAsset(requireNotNull(binding).id,corpus.revision,observed,guard)
@@ -77,9 +76,12 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                                 requireNotNull(client).compareAsset(lead.bindingId,corpus.revision,observed,guard)
                             }else null
                             guard()
-                            Triple(id,comparison,compared)
+                            Triple(id,comparison,compared) to null
                         }finally{observed.fill(0)}
-                    }.let{(id,comparison,compared)->identification=id;result=comparison;batch=compared}
+                    }.let{(results,report)->
+                        val (id,comparison,compared)=results
+                        identification=id;result=comparison;batch=compared;structure=report
+                    }
                 }catch(e:CancellationException){throw e}
                 catch(_:Exception){failed=true}
                 finally{busy=false;job=null}
