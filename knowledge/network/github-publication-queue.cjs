@@ -42,20 +42,26 @@ function createGitHubPublicationQueue({repository,envelopes,maxAttempts=8}){
   // must be called by the trusted admission service. No personal data in Git.
   async function cancel(id){if(!UUID.test(id))fail('invalid_queue_id');return retry(async s=>{const loc=locations(s,id);if(loc?.state==='receipts')return {status:(await read(s,id,loc)).status};const job=loc?await read(s,id,loc):null;const commit=await repository.commitCAS(s,{...(loc?{[loc.path]:null}:{}),[path('receipts',id)]:envelopes.seal(id,'receipt',{hash:job?.hash??null,status:'cancelled'})});return commit?{status:'cancelled'}:null;});}
   async function replaceReviewed(id,expectedHash,change){if(!UUID.test(id)||! /^[a-f0-9]{64}$/.test(expectedHash))fail('invalid_queue_id');verifyChange(change);const hash=digest(change);return retry(async s=>{const loc=locations(s,id);if(loc?.state==='receipts')return {status:(await read(s,id,loc)).status};if(loc?.state!=='review')fail('not_in_review');const old=await read(s,id,loc);if(old.hash!==expectedHash)fail('record_conflict');const commit=await repository.commitCAS(s,{[loc.path]:null,[path('pending',id,folderFor(change))]:envelopes.seal(id,'job',{schema:1,hash,change})});return commit?{status:'pending'}:null;});}
-  async function processOne(id,codec){if(!UUID.test(id))fail('invalid_queue_id');return retry(async s=>{
+  async function processOne(id,codec,{assertCommunityAdmission}={}){if(!UUID.test(id))fail('invalid_queue_id');return retry(async s=>{
     const loc=locations(s,id);if(loc?.state==='receipts')return {status:(await read(s,id,loc)).status};
     if(loc?.state!=='pending')return {status:loc?.state==='review'?'review':'not_found'};
     const raw=await repository.readFile(s,loc.path);const job=envelopes.open(id,'job',raw);
     if(job.schema!==1||job.hash!==digest(job.change)||(loc.folder&&folderFor(job.change)!==loc.folder))fail('invalid_queue_envelope');
+    // Community jobs are never eligible for the generic Git-only drain.
+    // Their private admission service holds the revocation lock until the CAS.
+    const community=job.change?.kind==='community';
+    if(community&&typeof assertCommunityAdmission!=='function')return {status:'deferred'};
+    if(community)await assertCommunityAdmission(id);
     const current=await codec.open(await repository.readPackage(s));let result;
     try{verifyChange(job.change);result=applyReviewedChange(current.corpus,restore(job.change));}
-    catch(e){if(!REVIEW.has(e.code??e.message))throw e;const commit=await repository.commitCAS(s,{[loc.path]:null,[path('review',id,loc.folder)]:raw});return commit?{status:'review'}:null;}
+    catch(e){if(!REVIEW.has(e.code??e.message))throw e;if(community)await assertCommunityAdmission(id);const commit=await repository.commitCAS(s,{[loc.path]:null,[path('review',id,loc.folder)]:raw});return commit?{status:'review'}:null;}
     let files={},sequence=current.manifest.sequence;
     if(result.changed){files=await codec.seal(result.corpus,current.manifest);const check=await codec.open(files);if(digest(check.corpus)!==digest(result.corpus)||check.manifest.sequence!==sequence+1)fail('package_verification_failed');sequence=check.manifest.sequence;}
     // Receipt, removal, and all three package files are one atomic commit.
+    if(community)await assertCommunityAdmission(id);
     const commit=await repository.commitCAS(s,{...files,[loc.path]:null,[path('receipts',id)]:envelopes.seal(id,'receipt',{hash:job.hash,status:'published',sequence})});return commit?{status:'published',sequence}:null;
   });}
-  async function drain(codec,{maxJobs=50}={}){if(!Number.isInteger(maxJobs)||maxJobs<1||maxJobs>500)fail('invalid_batch');const s=await repository.readSnapshot();const ids=[...new Set([...s.rows.keys()].filter(x=>x.startsWith('pending/')).map(x=>x.split('/').pop().slice(0,-4)).filter(x=>UUID.test(x)))].sort().slice(0,maxJobs);const counts={published:0,review:0,cancelled:0,not_found:0,failed:0};for(const id of ids){try{const r=await processOne(id,codec);counts[r.status]++;}catch{counts.failed++;}}return counts;}
+  async function drain(codec,{maxJobs=50}={}){if(!Number.isInteger(maxJobs)||maxJobs<1||maxJobs>500)fail('invalid_batch');const s=await repository.readSnapshot();const ids=[...new Set([...s.rows.keys()].filter(x=>x.startsWith('pending/')).map(x=>x.split('/').pop().slice(0,-4)).filter(x=>UUID.test(x)))].sort().slice(0,maxJobs);const counts={published:0,review:0,cancelled:0,not_found:0,deferred:0,failed:0};for(const id of ids){try{const r=await processOne(id,codec);counts[r.status]++;}catch{counts.failed++;}}return counts;}
   return {enqueueReviewed,cancel,replaceReviewed,processOne,drain};
 }
 module.exports={keyBytes,envelopeCodec,createGitHubPublicationQueue};
