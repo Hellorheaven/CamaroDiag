@@ -21,6 +21,7 @@ const statusByError=Object.freeze({
  invalid_participation:400,explicit_choice_required:400,invalid_review_response:400,invalid_page:400,
  invalid_request:400,invalid_content_type:415,body_too_large:413,rate_limit:429,
  idempotency_conflict:409,stale_private_record:409,stale_review:409,independent_review_required:409,
+ table_review_unavailable:503,missing_table_reference:409,invalid_table_review:400,
  not_found:404,private_store_full:503,private_store_write_uncertain:503,private_store_closed:503
 });
 function reply(res,status,data){
