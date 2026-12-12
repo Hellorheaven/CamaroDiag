@@ -3,6 +3,7 @@
 // not implement the private durable store, evaluator, or consent UI. The model
 // advice API cannot call it. Never persist raw proposals or user IDs in GitHub.
 const {createHash}=require('node:crypto');
+const {SCHEMA:TABLE_SCHEMA}=require('./table-review-request.cjs');
 const {validateProposal,finalizeEvaluation}=require('./contribution-flow.cjs');
 const {participationAllowed}=require('./participation-policy.cjs');
 const {LEVEL,decideContribution}=require('./validation-policy.cjs');
@@ -49,7 +50,7 @@ async function reviewAndStage({record,store,evaluator,catalog}){
  const payload=validateProposal(record.payload);if(digest(payload)!==record.digest)fail('payload_changed');
  const p=await store.readParticipation(record.subject);const allowed=participationAllowed(p,record.subject)&&p.revision===record.participationRevision;
  let assessment,change=null;
- if(allowed){
+ if(allowed&&payload.schema!==TABLE_SCHEMA){
   try{const review=await evaluator.evaluate({payload:structuredClone(payload),payloadDigest:record.digest});
    if(review?.payloadDigest===record.digest){assessment=review.assessment;if(decideContribution(payload,assessment,true).decision===LEVEL.ACCEPT){try{change=minimalChange(payload,review,catalog);}catch{assessment={...assessment,uncertain:true,publicationMappingUnverified:true};}}}
   }catch{assessment=undefined;}
