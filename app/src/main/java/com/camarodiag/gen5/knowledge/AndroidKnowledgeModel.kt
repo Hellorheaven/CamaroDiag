@@ -20,6 +20,7 @@ internal object AndroidKnowledgeModel {
     enum class Availability { AVAILABLE, DOWNLOADABLE, DOWNLOADING, UNAVAILABLE, ERROR }
     enum class Outcome { GENERATED, NO_EVIDENCE, UNAVAILABLE, FAILED }
     data class Result(val outcome:Outcome,val draft:KnowledgeModelDraft.Draft?=null)
+    data class RankingResult(val outcome:Outcome,val selection:KnowledgeModelRanking.Selection?=null)
 
     /** Trusted on-device backend only; no external model or URL input. */
     interface Backend {
@@ -61,6 +62,25 @@ internal object AndroidKnowledgeModel {
             }catch(e:CancellationException){throw e}
             catch(_:Exception){Availability.ERROR}
             catch(_:LinkageError){Availability.UNAVAILABLE}
+        }
+        suspend fun rank(answer:KnowledgeChat.Result,assertCurrent:()->Unit):RankingResult{
+            guard(assertCurrent)
+            val packet=KnowledgeModelRanking.prepare(answer)?:return RankingResult(Outcome.NO_EVIDENCE)
+            return try{
+                withTimeoutOrNull(generationTimeoutMs){
+                    lock.withLock{
+                        guard(assertCurrent)
+                        val raw=backend.generate(packet.prompt()){guard(assertCurrent)}
+                            ?:return@withLock RankingResult(Outcome.UNAVAILABLE)
+                        guard(assertCurrent)
+                        val selection=KnowledgeModelRanking.validate(raw,packet)
+                        guard(assertCurrent)
+                        RankingResult(Outcome.GENERATED,selection)
+                    }
+                }?:RankingResult(Outcome.FAILED)
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){RankingResult(Outcome.FAILED)}
+            catch(_:LinkageError){RankingResult(Outcome.UNAVAILABLE)}
         }
         suspend fun draft(answer:KnowledgeChat.Result,french:Boolean,assertCurrent:()->Unit):Result{
             guard(assertCurrent)
@@ -148,4 +168,5 @@ internal object AndroidKnowledgeModel {
     suspend fun status(assertCurrent:()->Unit)=runner.status(assertCurrent)
     suspend fun download(assertCurrent:()->Unit,onProgress:(Long?)->Unit)=runner.download(assertCurrent,onProgress)
     suspend fun draft(answer:KnowledgeChat.Result,french:Boolean,assertCurrent:()->Unit)=runner.draft(answer,french,assertCurrent)
+    suspend fun rank(answer:KnowledgeChat.Result,assertCurrent:()->Unit)=runner.rank(answer,assertCurrent)
 }
