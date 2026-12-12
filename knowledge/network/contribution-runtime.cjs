@@ -15,6 +15,7 @@ const {captureBaseline,createCoverageResolver}=require('./table-review-coverage.
 const {createTableReviewWorker}=require('./table-review-worker.cjs');
 const {deriveTableReviewDraft}=require('./table-review-draft.cjs');
 const {createDirectoryReviewProvider}=require('./table-review-directory.cjs');
+const {normalizeTrustedReviewers}=require('./table-review-attestation.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 async function openContributionRuntime({directory,privateKey,queueKey,contentKey,create=false,authenticate,assertEntitled,
  evaluator,catalog,repository,repositoryToken,codec,signingPrivateKey,trustedPublicKey,contentKeyId,clock=Date.now,maxConcurrent=16,documentaryReview}){
@@ -32,7 +33,8 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
    newKey:async()=>({id:contentKeyId,key:content})});
   if(!codec&&!/^[a-f0-9]{32}$/.test(contentKeyId??''))throw Error('invalid_content_key_id');
   const repo=repository??createGitHubPackageStore({token:repositoryToken});
-  const queue=createGitHubPublicationQueue({repository:repo,envelopes:envelopeCodec(copied)});
+  const reviewers=normalizeTrustedReviewers(documentaryReview?.trustedReviewers??new Map(),{releasePublicKey:trustedPublicKey});
+  const queue=createGitHubPublicationQueue({repository:repo,envelopes:envelopeCodec(copied),trustedReviewers:reviewers,documentaryAdmissionCodec:actualCodec});
   const trustedCatalog=Object.fromEntries(['variantIds','findingIds','resolutionIds','referenceIds'].map(k=>{
    if(!(catalog?.[k] instanceof Set))throw Error('invalid_catalogue');
    return [k,new Set(catalog[k])];
@@ -48,7 +50,7 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
     (typeof documentaryReview.resolveReview==='function')===(typeof documentaryReview.directory==='string')))throw Error('invalid_documentary_provider');
   const documentaryProvider=documentaryReview===undefined?null:documentaryReview.resolveReview??await createDirectoryReviewProvider(documentaryReview.directory);
   const documentaryWorker=documentaryReview===undefined?null:createTableReviewWorker({
-   resolveReview:documentaryProvider,trustedReviewers:documentaryReview.trustedReviewers,queue,
+   resolveReview:documentaryProvider,trustedReviewers:reviewers,queue,
    loadSnapshot:async()=>{
     const files=(await repo.readHead()).files;
     const {corpus,manifest}=await actualCodec.open(files);
