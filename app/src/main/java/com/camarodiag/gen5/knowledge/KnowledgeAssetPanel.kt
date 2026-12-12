@@ -39,6 +39,8 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     var identification by remember{mutableStateOf<KnowledgeAssetAnalysis.Identification?>(null)}
     var batch by remember{mutableStateOf<KnowledgeAssetCandidates.Report?>(null)}
     var pendingBatch by remember{mutableStateOf(false)}
+    var pendingInspect by remember{mutableStateOf(false)}
+    var structure by remember{mutableStateOf<KnowledgeBinaryStructure.Report?>(null)}
     var failed by remember{mutableStateOf(false)}
     var busy by remember{mutableStateOf(false)}
     var pending by remember{mutableStateOf(false)}
@@ -49,20 +51,26 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
         val binding=selected
         val identify=pendingIdentify
         val compareBatch=pendingBatch
+        val inspect=pendingInspect
         val expected=pending
-        pending=false;pendingIdentify=false;pendingBatch=false
-        if(expected&&uri!=null&&signed&&uid!=null&&!busy&&(identify||client!=null&&(compareBatch||binding!=null))){
+        pending=false;pendingIdentify=false;pendingBatch=false;pendingInspect=false
+        if(expected&&uri!=null&&!busy&&(inspect||signed&&uid!=null&&(identify||client!=null&&(compareBatch||binding!=null)))){
             val criteria=KnowledgeContext(make,model,year.toIntOrNull(),engine)
             val requestedFuel=fuel
-            busy=true;result=null;identification=null;batch=null;failed=false
+            busy=true;result=null;identification=null;batch=null;structure=null;failed=false
             job=scope.launch{
                 try{
                     withContext(Dispatchers.IO){
                         val ioContext=currentCoroutineContext()
-                        val guard:()->Unit={ioContext.ensureActive();check(FirebaseAuth.getInstance().currentUser?.uid==uid)}
+                        val guard:()->Unit={ioContext.ensureActive();if(!inspect)check(FirebaseAuth.getInstance().currentUser?.uid==uid)}
                         guard()
                         val observed=context.contentResolver.openInputStream(uri)?.use{KnowledgeAssetDownload.readLocal(it,guard)}?:error("File unavailable")
                         try{
+                            if(inspect){
+                                val report=KnowledgeBinaryStructure.inspect(observed,guard)
+                                withContext(Dispatchers.Main){structure=report}
+                                return@withContext Triple(null,null,null)
+                            }
                             val id=if(identify||compareBatch)KnowledgeAssetAnalysis.identify(corpus.assets,observed,criteria,requestedFuel,guard)else null
                             val comparison=if(identify||compareBatch)null else requireNotNull(client).compareAsset(requireNotNull(binding).id,corpus.revision,observed,guard)
                             val compared=if(compareBatch)KnowledgeAssetCandidates.compare(requireNotNull(id),guard){lead->
@@ -83,7 +91,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     val locked=busy||pending
     val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
         year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
-    fun clearResults(){selected=null;result=null;identification=null;batch=null;failed=false}
+    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;failed=false}
     val rows=remember(corpus,make,model,year,fuel,kind,engine){
         if(validYear)corpus.assets.browse(make,model,year.toIntOrNull(),fuel,kind,30,engine)else emptyList()
     }
@@ -96,6 +104,10 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             OutlinedTextField(year,{year=it.take(4);clearResults()},label={Text(tr("Année (facultative)","Year (optional)"))},singleLine=true,enabled=!locked,isError=!validYear)
             OutlinedTextField(engine,{engine=it.take(80);clearResults()},label={Text(tr("Moteur","Engine"))},singleLine=true,enabled=!locked)
             OutlinedTextField(fuel,{fuel=it.take(60);clearResults()},label={Text(tr("Carburant (ex. gasoline)","Fuel (e.g. gasoline)"))},singleLine=true,enabled=!locked)
+            OutlinedButton(enabled=!locked,onClick={
+                clearResults();pendingInspect=true;pending=true
+                picker.launch(arrayOf("application/octet-stream","*/*"))
+            },modifier=Modifier.fillMaxWidth()){Text(tr("Inspecter la structure du fichier local","Inspect local binary structure"))}
             OutlinedButton(enabled=signed&&uid!=null&&!locked&&canIdentify,onClick={
                 clearResults();pendingIdentify=true;pending=true
                 picker.launch(arrayOf("application/octet-stream","*/*"))
@@ -115,6 +127,11 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             }
             if(failed)Text(tr("Analyse indisponible : vérifiez la session, la version du corpus et la taille du fichier.",
                 "Analysis unavailable: check session, corpus version and file size."),color=MaterialTheme.colorScheme.error)
+            structure?.let{report->
+                HorizontalDivider()
+                Text(tr("Inspection statistique locale","Local statistical inspection"),fontWeight=FontWeight.Bold)
+                BinaryStructureSummary(report,french)
+            }
             identification?.let{r->
                 HorizontalDivider()
                 Text(if(r.digestMatched)tr("Correspondance d’empreinte au catalogue","Catalogue digest match")
@@ -294,4 +311,20 @@ private fun TableFieldReport(label:String,row:KnowledgeTableComparison.FieldRepo
         " ["+number(row.minDelta)+" ; "+number(row.maxDelta)+"] "+row.unit,fontSize=11.sp)
     Text((if(french)"Référence " else "Reference ")+"["+number(row.referenceMin)+" ; "+number(row.referenceMax)+"] · "+
         (if(french)"Fichier local " else "Local file ")+"["+number(row.candidateMin)+" ; "+number(row.candidateMax)+"] "+row.unit,fontSize=11.sp)
+}
+
+@Composable
+internal fun BinaryStructureSummary(report:KnowledgeBinaryStructure.Report,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    Text(report.localSizeBytes.toString()+" B · "+report.blockCount+tr(" blocs de 4 Kio maximum"," blocks up to 4 KiB"),fontSize=12.sp)
+    Text(tr("Octets 00 / FF : ","00 / FF bytes: ")+report.zeroBytes+" / "+report.ffBytes,fontSize=12.sp)
+    val counts=report.counts
+    for((label,n) in listOf(tr("Uniformes 00","Uniform 00") to counts.uniformZero,
+        tr("Uniformes FF","Uniform FF") to counts.uniformFF,tr("Autres uniformes","Other uniform") to counts.uniformOther,
+        tr("Entropie faible","Low entropy") to counts.lowEntropy,tr("Entropie moyenne","Medium entropy") to counts.mediumEntropy,
+        tr("Entropie élevée","High entropy") to counts.highEntropy,tr("Fin trop courte","Short tail") to counts.shortTail)){
+        Text(label+" : "+n,fontSize=12.sp)
+    }
+    Text(tr("Statistiques seulement : ni compression, ni chiffrement, ni tables, ni organisation ECU ne sont établis.",
+        "Statistics only: compression, encryption, tables and ECU layout are not established."),fontSize=11.sp)
 }
