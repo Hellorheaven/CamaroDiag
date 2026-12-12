@@ -60,3 +60,38 @@ The desktop limit remains 64 MiB per image. The chat scope contains
 `{vehicle,language}`; supported languages are `fr` and `en`.
 The ranking covers only successfully downloaded shortlisted references,
 not the entire catalogue. It never authorizes publishing or programming.
+
+### Unknown binary structure inspection
+
+The Android library now offers **Inspect local binary structure** independently
+of signed catalogue access. The desktop command below likewise needs no
+catalogue, key, network connection or vehicle identity:
+
+```sh
+node knowledge-cli.cjs asset-inspect-local <local-file>
+```
+
+The inspector divides the local image into blocks of at most 4096 bytes.
+It counts uniform 00, FF and other uniform blocks and classifies non-uniform
+blocks by Shannon byte entropy: below 3, from 3 to below 7, or at least 7
+bits per byte. A final block smaller than 256 bytes is counted separately.
+The global 00 and FF counts include the final block. Maximum file size is
+16 MiB on Android and 64 MiB on desktop.
+
+The output has no offsets, raw bytes, filename, local digest or inferred
+table definitions. Entropy is not proof of encryption, compression, program
+code or calibration data. The analysis does not authorize any ECU operation
+or automatic publication.
+
+For an existing signed desktop chat session, the following commands attach
+only the aggregate report; they still require signed-package configuration:
+
+```sh
+node knowledge-cli.cjs asset-inspect-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
+node knowledge-cli.cjs asset-inspect-chat-gui <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
+```
+
+On Android, the corresponding button opens the deterministic local chat
+without model synthesis. No documentary source is attributed to these
+statistical observations. A validated reference layout or table pair remains
+a separate, reviewed knowledge object.
