@@ -6,6 +6,7 @@ const {MAX,createObjectCodec}=require('./ecu-asset-library.cjs');
 const {compareLocal}=require('./knowledge-orchestrator.cjs');
 const {createAssetIdentifier}=require('./asset-identification.cjs');
 const {validateLayouts,compareReferenceRegions}=require('./ecu-comparison-layout.cjs');
+const {validateTablePairs,compareTablePairs}=require('./ecu-table-comparison.cjs');
 const ROOT='https://api.github.com/repos/Hellorheaven/CamaroDiag-Knowledge';
 const SHA=/^[a-f0-9]{64}$/;
 const fail=code=>{throw Object.assign(Error(code),{code});};
@@ -35,7 +36,7 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
   const {manifest,corpus}=await createReader({trustedPublicKey,signingKeyId,resolveKey}).open(files);
   if(manifest.sequence<minimumSequence||manifest.sequence===minimumSequence&&expectedManifestHash!==undefined&&hash(files['manifest.json'])!==expectedManifestHash)fail('rollback_detected');
   const bindings=new Map((corpus.ecu_asset_bindings??[]).map(b=>[b.id,b])),objects=new Map((corpus.ecu_binary_objects??[]).map(o=>[o.id,o]));
-  const download=publicAssetTransport(fetchImpl),identify=createAssetIdentifier(corpus),layouts=validateLayouts(corpus);
+  const download=publicAssetTransport(fetchImpl),identify=createAssetIdentifier(corpus),layouts=validateLayouts(corpus),tablePairs=validateTablePairs(corpus);
   const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r])),sources=new Map(corpus.sources.map(s=>[s.id,s]));
   function select(bindingId){if(typeof bindingId!=='string'||!/^asset-ref\.[a-f0-9]{64}$/.test(bindingId))fail('invalid_asset_reference');const b=bindings.get(bindingId),o=b&&objects.get(b.objectId);if(!b||!o)fail('unknown_asset_reference');return {b,o,descriptor:{kind:b.kind,format:b.format,origin:b.origin,regionClass:b.regionClass,sha256:o.sha256,sizeBytes:o.sizeBytes}};}
   async function withAsset(bindingId,cachedCipher,consume){const {b,o,descriptor}=select(bindingId);if(typeof consume!=='function')fail('invalid_consumer');if(o.storage.keyId!==manifest.content_key_id)fail('asset_key_unavailable');
@@ -49,7 +50,7 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
     // Callback belongs to the trusted native host. Neither buffer is a model tool.
     withAsset,
     identifyLocal:(local,vehicle)=>identify(local,vehicle),
-    compare:async(bindingId,local,cachedCipher)=>{if(!Buffer.isBuffer(local)||!local.length||local.length>MAX)fail('invalid_local_buffers');return withAsset(bindingId,cachedCipher,({metadata,plain})=>({metadata,data:compareLocal(plain,local),referenceRegions:compareReferenceRegions(plain,local,layouts.get(bindingId))}));}
+    compare:async(bindingId,local,cachedCipher)=>{if(!Buffer.isBuffer(local)||!local.length||local.length>MAX)fail('invalid_local_buffers');return withAsset(bindingId,cachedCipher,({metadata,plain})=>({metadata,data:compareLocal(plain,local),referenceRegions:compareReferenceRegions(plain,local,layouts.get(bindingId)),tableComparison:compareTablePairs(corpus,tablePairs,bindingId,plain,local)}));}
   });
 }
 module.exports={openAssetReader,publicAssetTransport};
