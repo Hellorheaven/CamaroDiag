@@ -96,4 +96,23 @@ class KnowledgeCommunityTest {
             resolvedFixture().also{it.put("community_entries",JSONArray())}
         ))assertThrows(Exception::class.java){parse(root)}
     }
+    @Test fun alternativeOutcomesAreFlaggedWithoutConflatingScopeOrDuplicateReferences(){
+        val corpus=parse(resolvedFixture())
+        val first=corpus.community.single()
+        val alternative=first.copy(id="community.alternative",
+            resolution=KnowledgeText("Connecteur remplacé","Connector replaced"))
+        val duplicate=first.copy(id="community.duplicate")
+        val unrelated=first.copy(id="community.other",
+            variantId="variant."+"1".repeat(64),resolution=KnowledgeText("Autre résultat","Other outcome"))
+        val differentFinding=first.copy(id="community.other-finding",
+            finding=KnowledgeText("Autre constat","Other finding"),resolution=KnowledgeText("Autre résultat","Other outcome"))
+        val leads=KnowledgeCommunity.leads(corpus.copy(community=listOf(first,alternative,duplicate,unrelated,differentFinding)),
+            context,setOf("P0300","P0301"))
+        assertEquals(setOf(first.id,alternative.id,duplicate.id),leads.filter{it.alternativeOutcome}.map{it.id}.toSet())
+        assertFalse(KnowledgeCommunity.leads(corpus.copy(community=listOf(first,duplicate)),
+            context,setOf("P0300","P0301")).any{it.alternativeOutcome})
+        assertTrue(KnowledgeCommunity.leads(corpus.copy(community=listOf(first,alternative)),
+            context.copy(year=2014),setOf("P0300","P0301")).isEmpty())
+    }
+
 }
