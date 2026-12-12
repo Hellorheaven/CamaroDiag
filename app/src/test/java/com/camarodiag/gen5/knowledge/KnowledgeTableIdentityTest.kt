@@ -114,6 +114,23 @@ class KnowledgeTableIdentityTest {
         assertEquals(KnowledgeTableIdentity.Status.SEARCH_INCOMPLETE,r.rows.single().status)
         assertNull(r.rows.single().valuesHint);assertTrue(r.truncated)
     }
+    @Test fun detachedCountsMustFitReviewedDimensionsAndBothImages(){
+        val (a,d,_)=axisFixture()
+        val b=a.copyOf().also{it[4]=0}
+        val report=KnowledgeTableIdentity.inspect(a,b,listOf(d))
+        KnowledgeTableIdentity.validateReport(report,a.size,b.size)
+        val row=report.rows.single()
+        val hint=row.valuesHint!!
+        for(invalid in listOf(hint.copy(changedBytes=17),hint.copy(axisCount=1),
+            hint.copy(changedFields=0),hint.copy(status=KnowledgeTableIdentity.Status.AMBIGUOUS))){
+            assertThrows(IllegalArgumentException::class.java){
+                KnowledgeTableIdentity.validateReport(report.copy(rows=listOf(row.copy(valuesHint=invalid))),a.size,b.size)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java){
+            KnowledgeTableIdentity.validateReport(report,a.size,32)
+        }
+    }
     @Test fun invalidInputAndCancellation(){
         assertThrows(IllegalArgumentException::class.java){status(ByteArray(0))}
         assertThrows(IllegalArgumentException::class.java){status(reference,definition.copy(fields=listOf(KnowledgeTableIdentity.Field(79,2))))}
