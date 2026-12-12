@@ -7,7 +7,8 @@ internal sealed interface KnowledgeAssetChatEvidence {
     val sourceIds:List<String>
     data class Identification(val localSize:Int,val matchedCount:Int,val matchingScope:Int,
         val incompleteScope:Int,val otherScope:Int,val shownCount:Int,
-        val sameSizeObjects:Int,val otherSizeObjects:Int,override val sourceIds:List<String>):
+        val sameSizeObjects:Int,val otherSizeObjects:Int,override val sourceIds:List<String>,
+        val comparisonCandidateCount:Int=0,val displayedComparisonCandidates:Int=0,val sameSizeComparisonCandidates:Int=0):
         KnowledgeAssetChatEvidence
     data class Comparison(val referenceSize:Int,val localSize:Int,val changedBytes:Int,val changedRanges:Int,
         val identical:Boolean,val regions:KnowledgeAssetAnalysis.RegionComparison,
@@ -18,7 +19,8 @@ internal sealed interface KnowledgeAssetChatEvidence {
             report.matches.count{it.scope==KnowledgeAssetAnalysis.Scope.UNKNOWN},
             report.matches.count{it.scope==KnowledgeAssetAnalysis.Scope.OTHER},report.matches.size,
             report.exactScopeSameSizeObjects,report.exactScopeOtherSizeObjects,
-            report.matches.flatMap{it.reference.sourceIds}.distinct().take(64))
+            report.matches.flatMap{it.reference.sourceIds}.distinct().take(64),report.comparisonCandidateCount,
+            report.comparisonCandidates.size,report.comparisonCandidates.count{it.sameSize})
         fun comparison(report:AssetComparison,referenceSources:List<String>)=Comparison(
             report.referenceSize,report.observedSize,report.changedBytes,report.changedRanges,report.identical,
             report.referenceRegions.copy(regions=report.referenceRegions.regions.toList(),
