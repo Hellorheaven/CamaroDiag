@@ -32,7 +32,11 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
     }
     /** A local selection is resolved again in the currently authenticated cache.
      * Refuse a stale selection or key rotation instead of guessing compatibility. */
-    fun compareAsset(bindingId:String,revision:Int,observed:ByteArray,guard:()->Unit={}):AssetComparison {
+    fun compareAsset(bindingId:String,revision:Int,observed:ByteArray,guard:()->Unit={}):AssetComparison =
+        compareAssetInternal(bindingId,revision,observed,false,guard)
+    fun compareAssetDetailed(bindingId:String,revision:Int,observed:ByteArray,guard:()->Unit={}):AssetComparison =
+        compareAssetInternal(bindingId,revision,observed,true,guard)
+    private fun compareAssetInternal(bindingId:String,revision:Int,observed:ByteArray,discoverTables:Boolean,guard:()->Unit):AssetComparison {
         guard();account();require(observed.size in 1..KnowledgeAssetDownload.MOBILE_MAX)
         val cached=store.load()?:error("No signed cache")
         val corpus=cached.corpus?:error("No signed corpus")
@@ -46,7 +50,7 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
         try {
             guard();val encrypted=KnowledgeAssetDownload.download(obj,guard)
             val clear=try{KnowledgeAssetCrypto.open(obj,encrypted,key,head.keyId)}finally{encrypted.fill(0)}
-            try{guard();account();val result=KnowledgeAssetCrypto.compare(clear,observed,guard);val regions=KnowledgeAssetAnalysis.compare(clear,observed,corpus.assets.layouts.singleOrNull{it.bindingId==bindingId},guard);val tables=KnowledgeTableComparison.compare(corpus.assets,bindingId,clear,observed,guard);guard();account();return result.copy(referenceRegions=regions,tableComparison=tables)}finally{clear.fill(0)}
+            try{guard();account();val result=KnowledgeAssetCrypto.compare(clear,observed,guard);val regions=KnowledgeAssetAnalysis.compare(clear,observed,corpus.assets.layouts.singleOrNull{it.bindingId==bindingId},guard);val tables=KnowledgeTableComparison.compare(corpus.assets,bindingId,clear,observed,guard);val identity=if(discoverTables&&tables.status==KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE)KnowledgeTableComparison.identityHints(corpus.assets,bindingId,clear,observed,guard)else null;guard();account();return result.copy(referenceRegions=regions,tableComparison=tables,tableIdentity=identity)}finally{clear.fill(0)}
         }finally{key.fill(0)}
     }
 }
