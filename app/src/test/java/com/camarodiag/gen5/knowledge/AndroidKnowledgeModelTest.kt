@@ -149,4 +149,26 @@ class AndroidKnowledgeModelTest {
         }catch(_:CancellationException){}
     }
 
+    @Test fun scanReviewIncludesMode06AndPrioritizesOutlyingNumericRelationsInBoundedPacket()=runBlocking{
+        val fake=Fake()
+        val group=KnowledgeScanGroup(3,"7E8",setOf("P0300"))
+        val row=KnowledgeMonitorMeasurement(0xA2,12,0x24,"misfire-cylinder-1","misfire-cycle-count",
+            12.0,0.0,10.0,"count","ABOVE")
+        val context=KnowledgeScanContext(false,emptySet(),emptyList(),monitors=KnowledgeMonitorContext(
+            List(20){row.copy(value=5.0,numericRelation="WITHIN")}+row,setOf(1),false))
+        val packet=requireNotNull(KnowledgeScanModel.prepare(group,context,listOf(hit)))
+        val payload=org.json.JSONObject(packet.payload)
+        assertEquals(21,payload.getInt("monitorResultCount"))
+        assertEquals(16,payload.getJSONArray("monitorResults").length())
+        assertEquals("ABOVE",payload.getJSONArray("monitorResults").getJSONObject(0).getString("numericRelation"))
+        assertFalse(payload.getBoolean("monitorInventoryComplete"))
+        assertFalse(packet.payload.contains("7E8"))
+        fake.output="""{"checks":["MONITOR_RESULTS","MISSING_MEASUREMENTS","DOCUMENTATION"]}"""
+        val result=AndroidKnowledgeModel.Runner(fake).reviewScan(group,context,listOf(hit)){}
+        assertEquals(AndroidKnowledgeModel.Outcome.GENERATED,result.outcome)
+        assertEquals(KnowledgeScanModel.Check.MONITOR_RESULTS,result.checks.first())
+        fake.output="""{"checks":["MONITOR_RESULTS","DOCUMENTATION"]}"""
+        assertEquals(AndroidKnowledgeModel.Outcome.FAILED,AndroidKnowledgeModel.Runner(fake).reviewScan(group,context,listOf(hit)){}.outcome)
+    }
+
 }
