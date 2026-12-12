@@ -49,3 +49,13 @@ test("only technical uncertainty may be presented for user confirmation",()=>{
   assert.equal(r.reviewRoute,"technical");assert.equal(r.userApprovalCanResolve,true);
   assert.equal(r.executionAuthorized,false);
 });
+
+test("conflicting evidence is routed independently rather than to repeat user confirmation",()=>{
+ for(const conflict of [true,undefined,null]){
+  const result=decideContribution(proposal,{...assessment,conflict},true);
+  assert.equal(result.decision,LEVEL.REVIEW);
+  assert.equal(result.reviewRoute,"independent_assessment");
+  assert.equal(result.userApprovalCanResolve,false);
+  assert.equal(result.executionAuthorized,false);
+ }
+});
