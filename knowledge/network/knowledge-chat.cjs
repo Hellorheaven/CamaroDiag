@@ -82,7 +82,7 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
     }
    }
    assertActive();if(closed||generation!==token)fail('chat_invalidated');
-   last=next;revision=nextRevision;turns++;return {...answer,turn:turns,corpusRevision:revision};
+   last=next===null?null:structuredClone(next);revision=nextRevision;turns++;return structuredClone({...answer,turn:turns,corpusRevision:revision});
   }finally{busy=false;}
  }});
 }
