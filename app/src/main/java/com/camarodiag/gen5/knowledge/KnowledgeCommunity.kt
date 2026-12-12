@@ -126,7 +126,7 @@ internal object KnowledgeCommunity {
     }
     /** Only full code combinations and all exact linked scopes may be shown.
      * No analogies, model inference, executable instructions or claimed repair. */
-    fun leads(corpus:KnowledgeCorpus,context:KnowledgeContext,codes:Set<String>):List<KnowledgeCommunityRecord>{
+    fun leads(corpus:KnowledgeCorpus,context:KnowledgeContext,codes:Set<String>,onCandidates:((List<KnowledgeCommunityRecord>)->Unit)?=null):List<KnowledgeCommunityRecord>{
         val observed=codes.map{it.uppercase(Locale.ROOT)}.toSet()
         require(observed.size<=32&&observed.all{dtcPattern.matches(it)})
         if(observed.isEmpty())return emptyList()
@@ -143,6 +143,7 @@ internal object KnowledgeCommunity {
         }
         val alternatives=matched.mapNotNull{row->key(row)?.let{it to row.resolution!!}}
             .groupBy({it.first},{it.second}).filterValues{it.toSet().size>1}.keys
+        onCandidates?.invoke(matched)
         return matched.sortedBy{it.id}.take(30).map{row->
             if(key(row) in alternatives)row.copy(alternativeOutcome=true)else row
         }
