@@ -63,6 +63,14 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
     typeof assertEntitled!=='function'||typeof cancelQueue!=='function')fail('invalid_private_store_config');
  // Deliberately require an existing operator-provisioned private directory.
  const stat=await fs.lstat(directory);if(!stat.isDirectory()||stat.isSymbolicLink()||(process.platform!=='win32'&&(stat.mode&0o077)!==0))fail('private_directory_required');
+ directory=await fs.realpath(directory);
+ // Prevent accidental placement of account-linked records in a Git worktree,
+ // even when a caller passes a symlinked parent or a private checkout.
+ for(let dir=directory;;dir=path.dirname(dir)){
+  const git=await fs.lstat(path.join(dir,'.git')).catch(e=>{if(e.code==='ENOENT')return null;throw e;});
+  if(git)fail('private_directory_must_be_outside_git');
+  if(path.dirname(dir)===dir)break;
+ }
  const file=path.join(directory,'contributions.enc'),lock=path.join(directory,'contributions.lock');
  const secret=Buffer.from(key);let handle,state,closed=false,poisoned=false,tail=Promise.resolve();
  async function persist(next){
