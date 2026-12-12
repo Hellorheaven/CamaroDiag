@@ -35,10 +35,10 @@ function json(res,status,data){
  if(b.length>MAX_RESULT)return reply(res,503,'application/json; charset=utf-8','{"error":"result_too_large"}');
  reply(res,status,'application/json; charset=utf-8',b);
 }
-async function startChatGui({chat,language,sequence,scopeLabel,modelConfigured=false,assertCurrent=async()=>{},idleMs=15*60*1000}){
+async function startChatGui({chat,language,sequence,scopeLabel,modelConfigured=false,rankingMode='local',rankingCloud=false,assertCurrent=async()=>{},idleMs=15*60*1000}){
  if(!chat||!['ask','reset','close'].every(k=>typeof chat[k]==='function')||!['fr','en'].includes(language)||
    !Number.isSafeInteger(sequence)||sequence<1||typeof scopeLabel!=='string'||scopeLabel.length>300||
-   typeof assertCurrent!=='function'||!Number.isSafeInteger(idleMs)||idleMs<1000||idleMs>60*60*1000)fail('invalid_gui_config');
+   !['local','auto','crosscheck'].includes(rankingMode)||typeof rankingCloud!=='boolean'||rankingMode==='local'&&rankingCloud||rankingMode==='crosscheck'&&!rankingCloud||typeof assertCurrent!=='function'||!Number.isSafeInteger(idleMs)||idleMs<1000||idleMs>60*60*1000)fail('invalid_gui_config');
  const staticFiles=new Map();
  for(const [route,name,type] of [['/','desktop-chat.html','text/html; charset=utf-8'],['/app.js','desktop-chat.js','text/javascript; charset=utf-8'],['/app.css','desktop-chat.css','text/css; charset=utf-8']]){
   const data=await fs.readFile(path.join(__dirname,name));if(data.length>65536)fail('invalid_gui_assets');staticFiles.set(route,{type,data});
@@ -79,7 +79,7 @@ async function startChatGui({chat,language,sequence,scopeLabel,modelConfigured=f
    busy=true;
    try{
     try{await assertCurrent();}catch{fail('context_changed');}if(closed)fail('session_closed');
-    if(req.url==='/api/status')return json(res,200,{language,sequence,scopeLabel,modelConfigured:!!modelConfigured,maxTurns:16});
+    if(req.url==='/api/status')return json(res,200,{language,sequence,scopeLabel,modelConfigured:!!modelConfigured,rankingMode,rankingCloud,maxTurns:16});
     if(req.url==='/api/reset'){chat.reset();return json(res,200,{reset:true});}
     const answer=await chat.ask(data.question);
     await assertCurrent();if(closed)fail('session_closed');
@@ -88,7 +88,7 @@ async function startChatGui({chat,language,sequence,scopeLabel,modelConfigured=f
     // metadata; no model inputs, keys, host paths or command parameters.
     return json(res,200,{text:text.length>120000?text.slice(0,120000)+'\n[truncated]':text,turn:answer.turn,executionAuthorized:false,publicationAuthorized:false});
    }catch(e){
-    if(e?.code==='session_closed'||e?.code==='context_changed'){res.once('finish',()=>setImmediate(close));json(res,409,{error:'context_changed'});return;}
+    if(e?.code==='session_closed'||e?.code==='context_changed'||e?.code==='chat_invalidated'){res.once('finish',()=>setImmediate(close));json(res,409,{error:'context_changed'});return;}
     if(e?.code==='chat_limit')return json(res,409,{error:'chat_limit'});
     if(e?.code==='chat_busy')return json(res,409,{error:'busy'});
     return json(res,400,{error:'question_unavailable'});
