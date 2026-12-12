@@ -169,6 +169,20 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
   });},
   readReview(subject,id){return serial(()=>{const r=proposal(state,id);return r?.subject===subject&&r.payload?clone(r):null;});},
   listReviews(subject){return serial(()=>state.proposals.filter(r=>r.subject===subject).map(statusOf));},
+  // Trusted private reviewer only. No account IDs, request UUID or raw
+  // payload leave this service; this is not a client route.
+  independentReviews(limit=20){return serial(()=>{
+   if(!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_limit');
+   return state.proposals.filter(r=>r.status==='approval_required'&&r.decision?.reviewRoute!=='technical'&&allowed(state,r))
+    .slice(0,limit).map(r=>({id:r.id,revision:r.revision,digest:r.digest,route:r.decision.reviewRoute}));
+  });},
+  requeueIndependent({id,revision,digest:hash}){return serial(async()=>{
+   const next=clone(state),r=cas(next,id,revision,hash,'approval_required');
+   if(!['independent_assessment','privacy_remediation','rights_review'].includes(r.decision?.reviewRoute)||
+      !allowed(next,r)||!await entitlement(r.subject))fail('independent_review_required');
+   r.status='pending_validation';r.decision=null;updateRevision(r);
+   await persist(next);return statusOf(r);
+  });},
   pendingEvaluations(limit=20){return serial(()=>{if(!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_limit');return clone(state.proposals.filter(r=>r.status==='pending_validation').slice(0,limit));});},
   transitionEvaluation(input){return serial(async()=>{
    const next=clone(state),r=cas(next,input.id,input.expectedRevision,input.expectedDigest,'pending_validation');
