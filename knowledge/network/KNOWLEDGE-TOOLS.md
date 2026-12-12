@@ -334,3 +334,17 @@ and checks follow. /reset detaches the report. Only bounded aggregate
 facts and source references remain in memory. This route uses a
 deterministic explanation, never a local or cloud generative model.
 No live catalogue coverage or production qualification is implied.
+
+
+For an approved calibration pair, `asset-compare` additionally returns
+`tableComparison`: reviewed pair status, per-table axis alignment,
+engineering range of each image, changed value count and signed delta
+interval with unit. Separate file-relative encodings permit different
+layouts and lengths only when both images were independently reviewed.
+Unknown or ambiguous candidate identities return no interpreted tables.
+Cell deltas are withheld for unequal/missing axes; nonmonotonic or
+non-finite data are marked invalid. No tolerance, interpolation or map
+editing is applied. The existing `asset-chat-live` route explains a
+bounded selection of these summaries and retains source references;
+the full structured report remains in `asset-compare`. The chat does
+not send these summaries to any generative model or the community service.
