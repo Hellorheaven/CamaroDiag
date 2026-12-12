@@ -399,13 +399,14 @@ internal fun TableIdentityReport(report:KnowledgeTableIdentity.Report,french:Boo
     Text(tr("Correspondances binaires des champs documentés","Raw matches of reviewed fields"),fontWeight=FontWeight.Bold,fontSize=12.sp)
     Text(tr("Définitions présentées / recensées : ","Definitions shown / indexed: ")+report.reportedCount+" / "+report.definitionCount,fontSize=11.sp)
     var showAll by remember(report){mutableStateOf(false)}
-    val priority=report.rows.sortedBy{when(it.status){
-        KnowledgeTableIdentity.Status.SAME_POSITION_UNIQUE,KnowledgeTableIdentity.Status.RELOCATED_UNIQUE->0
-        KnowledgeTableIdentity.Status.AMBIGUOUS->1
-        else->2
+    fun unique(status:KnowledgeTableIdentity.Status?)=status==KnowledgeTableIdentity.Status.SAME_POSITION_UNIQUE||status==KnowledgeTableIdentity.Status.RELOCATED_UNIQUE
+    val priority=report.rows.sortedBy{when{
+        unique(it.status)->0
+        unique(it.axisHint?.status)->1
+        it.status==KnowledgeTableIdentity.Status.AMBIGUOUS||it.axisHint?.status==KnowledgeTableIdentity.Status.AMBIGUOUS->2
+        else->3
     }}
-    for(row in if(showAll)priority else priority.take(12)){
-        val status=when(row.status){
+    fun statusLabel(status:KnowledgeTableIdentity.Status)=when(status){
             KnowledgeTableIdentity.Status.SAME_POSITION_UNIQUE->tr("Correspondance unique à la position de référence","Unique match at reference position")
             KnowledgeTableIdentity.Status.RELOCATED_UNIQUE->tr("Correspondance unique déplacée","Unique relocated match")
             KnowledgeTableIdentity.Status.AMBIGUOUS->tr("Plusieurs correspondances","Multiple matches")
@@ -414,11 +415,16 @@ internal fun TableIdentityReport(report:KnowledgeTableIdentity.Report,french:Boo
             KnowledgeTableIdentity.Status.SCAN_BUDGET->tr("Budget de recherche atteint","Search budget reached")
             KnowledgeTableIdentity.Status.SEARCH_INCOMPLETE->tr("Recherche incomplète","Incomplete search")
         }
+    for(row in if(showAll)priority else priority.take(12)){
         Text(row.name.localized(french)+" · "+row.rows+" × "+row.columns,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
-        Text(status,fontSize=11.sp)
+        Text(statusLabel(row.status),fontSize=11.sp)
+        row.axisHint?.let{hint->
+            Text(tr("Recherche distincte des axes : ","Separate axis search: ")+statusLabel(hint.status),fontSize=11.sp)
+            if(unique(hint.status))Text(tr("Octets différents dans la zone présumée : ","Different bytes in hypothesized region: ")+hint.changedBytes+" / "+hint.comparedBytes,fontSize=11.sp)
+        }
     }
     if(priority.size>12)TextButton(onClick={showAll=!showAll}){Text(if(showAll)tr("Réduire","Show less")else tr("Afficher toutes les correspondances","Show all matches"))}
     if(report.truncated)Text(tr("Résultats partiels : aucune conclusion pour les recherches limitées.","Partial results: no conclusion for bounded searches."),fontSize=11.sp)
-    Text(tr("Correspondance des octets et de leurs distances relatives uniquement. Ni définition du fichier local ni fonction moteur validées.",
-        "Matching bytes and relative spacing only. No verified local definition or engine function."),fontSize=11.sp)
+    Text(tr("Des axes identiques ne valident pas la zone associée. Écarts en octets, pas en valeurs physiques. Ni définition locale ni fonction moteur validées.",
+        "Identical axes do not validate the associated region. Differences are bytes, not engineering values. No verified local definition or engine function."),fontSize=11.sp)
 }
