@@ -238,7 +238,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 for(b in row.bindings){
                     val obj=corpus.assets.objectFor(b.id)
                     Text(obj.size.toString()+" B · "+obj.sha256.take(16)+"…",fontSize=11.sp)
-                    if(corpus.assets.tablePairs.any{it.referenceBindingId==b.id})Text(tr("Comparaisons de tables documentées disponibles","Reviewed table comparisons available"),fontSize=11.sp)
+                    if(corpus.assets.tablePairs.any{it.referenceBindingId==b.id||it.candidateBindingId==b.id})Text(tr("Comparaisons de tables documentées disponibles","Reviewed table comparisons available"),fontSize=11.sp)
                     if(corpus.assets.layouts.any{it.bindingId==b.id})Text(tr("Zones de référence documentées disponibles","Reviewed reference regions available"),fontSize=11.sp)
                     OutlinedButton(enabled=signed&&client!=null&&!locked&&obj.size<=KnowledgeAssetDownload.MOBILE_MAX,onClick={
                         clearResults();selected=b;pending=true;pendingIdentify=false
@@ -349,6 +349,16 @@ internal fun BinaryStructureSummary(report:KnowledgeBinaryStructure.Report,frenc
     }
     Text(tr("Les alignements et encodages peuvent se recouvrir. Aucun axe ni dimension de table validés.",
         "Alignments and encodings may overlap. No verified axis or table dimensions."),fontSize=11.sp)
+    Text(tr("Hypothèses de grilles à deux axes","Two-axis grid hypotheses"),fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+    for(row in report.tableShapes.rows){
+        Text(row.encoding+" · "+tr("candidats examinés / recensés : ","candidates evaluated / eligible: ")+row.evaluated+" / "+row.eligible,fontSize=12.sp)
+        val top=row.shapes.sortedWith(compareByDescending<KnowledgeTableShapes.Shape>{it.count}.thenBy{it.firstAxisWords}.thenBy{it.secondAxisWords})
+        for(s in top.take(8))Text(s.firstAxisWords.toString()+" × "+s.secondAxisWords+" : "+s.count,fontSize=11.sp)
+        if(top.size>8)Text(tr("Autres dimensions dans le rapport local.","Other dimensions in the local report."),fontSize=11.sp)
+        if(row.truncated)Text(tr("Échantillonnage limité : résultats partiels.","Sampling limit reached: partial results."),fontSize=11.sp)
+    }
+    Text(tr("Les dimensions sont des indices statistiques, sans fonction ni unité validées.",
+        "Dimensions are statistical hints, with no verified function or unit."),fontSize=11.sp)
     Text(tr("Statistiques seulement : ni compression, ni chiffrement, ni tables, ni organisation ECU ne sont établis.",
         "Statistics only: compression, encryption, tables and ECU layout are not established."),fontSize=11.sp)
 }
