@@ -290,6 +290,11 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                 report.displayedComparisonCandidates+" / "+report.comparisonCandidateCount+" · "+tr("même taille : ","same size: ")+report.sameSizeComparisonCandidates,fontSize=12.sp)
             Text(tr("Le nombre de fichiers de même taille n’est pas une mesure de similarité.","The number of same-size files is not a similarity measure."),fontSize=12.sp)
         }
+        is KnowledgeAssetChatEvidence.Corroboration->{
+            val checked=remember(report){runCatching{KnowledgeTableCorroboration.validate(report.report)}.getOrNull()}
+            if(checked==null)Text(tr("Rapport incohérent : interprétation refusée.","Inconsistent report: interpretation refused."),color=MaterialTheme.colorScheme.error)
+            else TableCorroborationSummary(checked,french)
+        }
         is KnowledgeAssetChatEvidence.Structure->{
             BinaryStructureSummary(report.report,french)
             Text(tr("Analyse locale sans source documentaire associée.","Local inspection without associated documentary sources."),fontSize=12.sp)
