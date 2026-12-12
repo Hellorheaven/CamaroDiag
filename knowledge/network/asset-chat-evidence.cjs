@@ -21,8 +21,8 @@ function tableEvidence(t){
  if(t?.executionAuthorized!==false||!['no_reviewed_pair','unknown_candidate','ambiguous_candidate','reviewed_pair'].includes(t.status)||!Array.isArray(t.tables)||t.tables.length>128||t.status!=='reviewed_pair'&&t.tables.length)fail();
  const field=f=>{
   if(f===null)return null;
-  if(typeof f?.unit!=='string'||f.unit.length>32||!int(f.count)||!int(f.changedCount)||f.changedCount>f.count||![f.candidateMin,f.candidateMax,f.minDelta,f.maxDelta].every(Number.isFinite)||f.candidateMin>f.candidateMax||f.minDelta>f.maxDelta)fail();
-  return {unit:f.unit,count:f.count,changedCount:f.changedCount,minDelta:f.minDelta,maxDelta:f.maxDelta};
+  if(typeof f?.unit!=='string'||f.unit.length>32||!int(f.count)||!int(f.changedCount)||f.changedCount>f.count||![f.referenceMin,f.referenceMax,f.candidateMin,f.candidateMax,f.minDelta,f.maxDelta].every(Number.isFinite)||f.referenceMin>f.referenceMax||f.candidateMin>f.candidateMax||f.minDelta>f.maxDelta)fail();
+  return {unit:f.unit,count:f.count,changedCount:f.changedCount,referenceMin:f.referenceMin,referenceMax:f.referenceMax,candidateMin:f.candidateMin,candidateMax:f.candidateMax,minDelta:f.minDelta,maxDelta:f.maxDelta};
  };
  const tables=t.tables.map(row=>{
   if(!['aligned','axes_unaligned','invalid_numeric_data'].includes(row.status)||typeof row.name?.fr!=='string'||typeof row.name?.en!=='string'||row.name.fr.length>100||row.name.en.length>100||!int(row.rows)||!int(row.columns)||row.rows*row.columns>4096)fail();
@@ -74,7 +74,7 @@ function explainAssetEvidence(evidence,language){
    lines.push(tr('Tables documentées alignées : ','Aligned reviewed tables: ')+t.tables.filter(x=>x.status==='aligned').length+' / '+t.tables.length);
    for(const row of t.tables.slice(0,8)){
     const fields=[['X',row.xAxis],['Y',row.yAxis],[tr('valeurs','values'),row.values]].filter(x=>x[1]!==null);
-    const summary=fields.map(([name,f])=>name+' '+f.changedCount+'/'+f.count+' ('+f.unit+')').join(' · ');
+    const summary=fields.map(([name,f])=>name+' '+f.changedCount+'/'+f.count+' Δ['+Number(f.minDelta.toPrecision(6))+'; '+Number(f.maxDelta.toPrecision(6))+'] '+f.unit).join(' · ');
     lines.push(row.name[language]+': '+(row.status==='aligned'?summary:row.status==='axes_unaligned'?tr('axes différents ou incomplets','different or incomplete axes')+(summary?' · '+summary:''):tr('données numériques invalides','invalid numeric data')));
    }
    if(t.tables.length>8)lines.push(tr('Autres tables dans le rapport local complet.','Other tables in the full local report.'));
