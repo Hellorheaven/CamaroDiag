@@ -9,7 +9,7 @@ const {verifyTablePairChange,verifyTablePairExtension}=require('./ecu-table-comp
 const {verifyReferenceChange}=require('./ecu-reference-integration.cjs');
 const {verifyAttestation,reviewJobId,normalizeTrustedReviewers}=require('./table-review-attestation.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const REVIEW=new Set(['invalid_asset','invalid_asset_storage','invalid_asset_reference','missing_asset_reference','artifact_review_required','asset_storage_conflict','invalid_normalization','record_conflict','missing_source','review_required','invalid_patch','invalid_new_id','publication_privacy_not_cleared','missing_ecu_variant','reference_review_required','invalid_ecu_patch','invalid_ecu_source','invalid_ecu_catalogue','invalid_community_definition','definition_review_required','invalid_reference_layout','missing_layout_reference','layout_review_required','invalid_table_pair','missing_table_reference','table_pair_review_required','invalid_documentary_attestation','documentary_review_required','unknown_documentary_reviewer','invalid_documentary_reviewer','documentary_attestation_mismatch','invalid_documentary_signature']);
+const REVIEW=new Set(['invalid_asset','invalid_asset_storage','invalid_asset_reference','missing_asset_reference','artifact_review_required','asset_storage_conflict','invalid_normalization','record_conflict','missing_source','review_required','invalid_patch','invalid_new_id','publication_privacy_not_cleared','missing_ecu_variant','reference_review_required','invalid_ecu_patch','invalid_ecu_source','invalid_ecu_catalogue','invalid_community_definition','definition_review_required','invalid_reference_layout','missing_layout_reference','layout_review_required','invalid_table_pair','missing_table_reference','table_pair_review_required','invalid_documentary_attestation','documentary_review_required','unknown_documentary_reviewer','invalid_documentary_reviewer','documentary_attestation_mismatch','invalid_documentary_signature','invalid_table_review']);
 const MAX=1024*1024;
 function fail(code){throw Object.assign(Error(code),{code});}
 const FOLDERS=['firmware','cartography','definitions','community'];
@@ -67,7 +67,7 @@ function createGitHubPublicationQueue({repository,envelopes,maxAttempts=8,truste
   async function enqueueAttestedTableReview(id,bundle){
     if(!UUID.test(id)||!reviewers.size||typeof documentaryAdmissionCodec?.open!=='function')fail('documentary_attestation_required');
     const copy=structuredClone(bundle);
-    if(!copy?.change||!['ecu_table_pair','ecu_table_pair_extension'].includes(copy.change.kind))fail('invalid_documentary_attestation');
+    if(!copy?.change||Object.getPrototypeOf(copy)!==Object.prototype||Object.keys(copy).sort().join(',')!=='change,signature,statement'||!['ecu_table_pair','ecu_table_pair_extension'].includes(copy.change.kind))fail('invalid_documentary_attestation');
     verifyChange(copy.change);
     const hash=digest(copy.change);
     if(reviewJobId(hash)!==id)fail('invalid_queue_id');
