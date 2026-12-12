@@ -296,7 +296,7 @@ private fun ScanModelReview(group:KnowledgeScanGroup,context:KnowledgeScanContex
                 Text(tr("Ordre suggéré par l’IA, à vérifier :","AI-suggested order, to be verified:"),fontSize=12.sp)
                 result.checks.forEachIndexed{index,check->
                     Text((index+1).toString()+". "+scanReviewCheckLabel(check,french),fontSize=12.sp)
-                }}
+                }
             }
             AndroidKnowledgeModel.Outcome.UNAVAILABLE->Text(tr("Gemini Nano indisponible sur cet appareil ; analyse documentaire conservée.","Gemini Nano unavailable on this device; documentary analysis retained."),fontSize=12.sp)
             else->Text(tr("Priorisation IA indisponible ; analyse documentaire conservée.","AI prioritization unavailable; documentary analysis retained."),fontSize=12.sp)
