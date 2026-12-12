@@ -1,6 +1,6 @@
 "use strict";
 // Local conversation over a fixed host-selected vehicle. Free text is never
-// a scan, never a tool argument for an ECU, and never shared by this module.
+// a scan or an ECU argument. Only explicit minimized ranking may leave the host.
 const {advise}=require('./knowledge-advice.cjs');
 const {explainAssetEvidence}=require('./asset-chat-evidence.cjs');
 const MAX_TURNS=16;
@@ -30,8 +30,8 @@ const labels={
  en:{help:'Describe a symptom, ask about a DTC, sources, next checks, firmware or calibration files.',execution_unavailable:'I can search and compare references. This chat cannot send ECU commands or activate or program a calibration.',no_context:'Run a documentary search in this session first.',diagnose:'Documentary leads for the selected vehicle.',mentioned:'Codes mentioned in a question, not physically observed. Code combinations and prerequisites remain unverified.',missing:'No sufficient reference for this question.',identity_missing:'No structured ECU identity verified by the acquisition flow has been provided to the chat.',identity:'Catalogue identity lookup. A match does not establish byte equality or compatibility.',assets:'Catalogue references for this vehicle, without a compatibility guarantee.',sources:'Sources from the previous result.',checks:'Documentary checks to consider, without automatic commands.',limit:'Session limit reached.'}
 };
 function sourceList(rows){const out=new Map();for(const row of rows)for(const s of row.sourceReferences??[]){const key=JSON.stringify([s.id,s.locator??null]);if(!out.has(key))out.set(key,s);}return [...out.values()].slice(0,64);}
-function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentity=null,localModel=null,fileEvidence=null,assertActive=()=>{}}){
- if(!orchestrator||typeof orchestrator.run!=='function'||typeof assertActive!=='function'||!Object.hasOwn(labels,language)||localModel!==null&&typeof localModel.draft!=='function')fail('invalid_chat_host');
+function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentity=null,localModel=null,fileEvidence=null,rankingProvider=null,allowExternalRanking=false,assertActive=()=>{}}){
+ if(!orchestrator||typeof orchestrator.run!=='function'||typeof assertActive!=='function'||!Object.hasOwn(labels,language)||localModel!==null&&typeof localModel.draft!=='function'||rankingProvider!==null&&typeof rankingProvider.selectWithReport!=='function'||typeof allowExternalRanking!=='boolean'||fileEvidence!==null&&rankingProvider!==null)fail('invalid_chat_host');
  // Validate scope through the existing typed tool, without storing a VIN.
  orchestrator.run('list_assets',{vehicle:assetScope(vehicle),limit:1});
  const scope=structuredClone(vehicle),identity=verifiedIdentity===null?null:structuredClone(verifiedIdentity),l=labels[language];
@@ -41,9 +41,11 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
  function reset(){generation++;turns=0;last=null;revision=null;attachment=null;}
  function base(intent,message,data={}){return {schema:'camarodiag-chat-v1',intent,message,...data,executionAuthorized:false,publicationAuthorized:false,vehicleVerified:false};}
  return Object.freeze({reset,close(){closed=true;reset();},async ask(question){
-  if(closed||busy)fail(closed?'chat_closed':'chat_busy');assertActive();if(turns>=MAX_TURNS)fail('chat_limit');
+  if(closed||busy)fail(closed?'chat_closed':'chat_busy');if(turns>=MAX_TURNS)fail('chat_limit');
   const parsed=parseQuestion(question),token=generation;busy=true;
+  const current=async()=>{if(closed||generation!==token)fail('chat_invalidated');await assertActive();if(closed||generation!==token)fail('chat_invalidated');};
   try{
+   await current();
    let answer,next=last,nextRevision=revision;
    if(parsed.intent==='help'||parsed.intent==='execution_unavailable')answer=base(parsed.intent,l[parsed.intent]);
    else if(parsed.intent==='sources'||parsed.intent==='checks')answer=base(parsed.intent,last?l[parsed.intent]:l.no_context,last?{[parsed.intent]:last[parsed.intent]}:{});
@@ -58,7 +60,13 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
     const evidence=orchestrator.run(tool,args);
     if(revision!==null&&revision!==evidence.corpusRevision)fail('corpus_changed');
     nextRevision=evidence.corpusRevision;
-    const advice=await advise({orchestrator:{run:()=>evidence},tool,args});
+    // In a question, matching a DTC is not an observed ECU condition. Keep
+    // ranking off for file/identity/catalogue or safety-critical sessions.
+    const rankAllowed=rankingProvider!==null&&tool==='diagnose'&&attachment===null&&evidence.data.hits.every(h=>h.safetyCritical===false);
+    const questionEvidence=rankAllowed?{...evidence,data:{...evidence.data,hits:evidence.data.hits.map(h=>({...h,conditionMet:false,status:h.status==='documented_scope'?'scope_unconfirmed':h.status}))}}:evidence;
+    const advice=await advise({orchestrator:{run:()=>questionEvidence},tool,args,
+     provider:rankAllowed?rankingProvider:undefined,allowExternal:allowExternalRanking,assertActive:current});
+    await current();
     if(tool==='diagnose'){
      const hits=advice.selectedEvidence.map(h=>({...h,queryCodes:h.matchedDtcs,matchedDtcs:[],conditionMet:false,
       status:h.status==='documented_scope'?'scope_unconfirmed':h.status,
@@ -68,8 +76,9 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
       status:'community_question_lead',observationConfirmed:false,conditionMet:false}));
      const checks=hits.length||!communityLeads.length?advice.suggestedChecks:['verify_vehicle_scope','confirm_dtc_conditions','consult_documented_sources'];
      next={sources:sourceList([...hits,...communityLeads]),checks};
-     answer=base('diagnose',hits.length||communityLeads.length?l.diagnose+(parsed.codes.length?' '+l.mentioned:''):l.missing,{queryCodes:parsed.codes,evidence:hits,sources:next.sources,checks:next.checks,communityLeads,observationConfirmed:false});
+     answer=base('diagnose',hits.length||communityLeads.length?l.diagnose+(parsed.codes.length?' '+l.mentioned:''):l.missing,{queryCodes:parsed.codes,evidence:hits,sources:next.sources,checks:next.checks,communityLeads,observationConfirmed:false,...(advice.routing?{routing:advice.routing}:{}),...(rankAllowed&&advice.reason&&!advice.routing?{rankingFallback:true}:{})});
      if(localModel&&hits.length){
+      await current();
       try{const draft=await localModel.draft(structuredClone({...answer,communityLeads:[]}),language);if(draft)answer={...answer,modelDraft:draft};}
       catch{answer={...answer,modelFallback:'local_model_unavailable_or_invalid'};}
      }
@@ -81,7 +90,7 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
      answer=base('assets',evidence.data.total?l.assets:l.missing,{kind:parsed.kind,assets:evidence.data.assets,total:evidence.data.total,sources:next.sources,checks:next.checks});
     }
    }
-   assertActive();if(closed||generation!==token)fail('chat_invalidated');
+   await current();
    last=next===null?null:structuredClone(next);revision=nextRevision;turns++;return structuredClone({...answer,turn:turns,corpusRevision:revision});
   }finally{busy=false;}
  }});
