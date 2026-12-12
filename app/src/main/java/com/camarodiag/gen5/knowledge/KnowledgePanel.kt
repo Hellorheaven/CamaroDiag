@@ -166,6 +166,14 @@ internal fun KnowledgeResults(hits: List<KnowledgeHit>, french: Boolean) {
             Text(stringResource(R.string.knowledge_scope_unknown),fontWeight = FontWeight.Bold)
         if (hit.matchedDtcs.isNotEmpty()) Text((if(french) "Codes documentés : " else "Documented codes: ")+hit.matchedDtcs.sorted().joinToString(),fontSize=12.sp)
         if (!hit.conditionMet) Text(if(french) "Combinaison de codes requise non établie." else "Required code combination not established.",fontWeight=FontWeight.Bold,fontSize=12.sp)
+        val trace=hit.entry.traceability()
+        Text(if(french)
+            "Traçabilité : ${trace.uniqueSources} source(s), ${trace.sourcesWithLocator} avec localisation, ${trace.sourcesWithReviewDeclared} avec revue documentaire déclarée."
+            else "Traceability: ${trace.uniqueSources} source(s), ${trace.sourcesWithLocator} with locator, ${trace.sourcesWithReviewDeclared} with declared document review.",fontSize=12.sp)
+        if(trace.sourcesWithLocator<trace.uniqueSources||trace.sourcesWithReviewDeclared<trace.uniqueSources)
+            Text(if(french) "Métadonnées documentaires incomplètes ; vérifier les références originales."
+                else "Incomplete documentary metadata; check the original references.",fontSize=11.sp)
+        Text(if(french) "Ces indicateurs ne mesurent pas la probabilité d’une panne." else "These indicators do not measure fault probability.",fontSize=11.sp)
         Text(hit.entry.summary.localized(french))
         Text(stringResource(R.string.knowledge_limitations,hit.entry.limitations.localized(french)),fontSize = 12.sp)
         Text(hit.entry.scope.entries.joinToString(" · ") { it.key + ": " + it.value },fontSize = 11.sp)
