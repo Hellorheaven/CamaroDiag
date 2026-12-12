@@ -122,6 +122,23 @@ class KnowledgeTableComparisonTest {
         val altered=f.a.copyOf().also{it[0]=0}
         assertThrows(IllegalArgumentException::class.java){KnowledgeTableComparison.compare(f.catalog,leftId,altered,f.b)}
     }
+    @Test fun unknownImageIdentityHintsRemainSeparateFromEngineeringDefinitions(){
+        val f=fixture();val unknown=f.a.copyOf().also{it[0]=0}
+        val table=KnowledgeTableComparison.compare(f.catalog,leftId,f.a,unknown)
+        assertEquals(KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE,table.status)
+        val identity=KnowledgeTableComparison.identityHints(f.catalog,leftId,f.a,unknown)
+        assertEquals(2,identity.definitionCount)
+        assertTrue(identity.rows.all{it.status==KnowledgeTableIdentity.Status.INSUFFICIENT_PATTERN})
+        val report=KnowledgeAssetCrypto.compare(f.a,unknown).copy(tableComparison=table,tableIdentity=identity)
+        val evidence=KnowledgeAssetChatEvidence.comparison(report,listOf(source))
+        assertEquals(identity,evidence.tableIdentity)
+        assertFalse(evidence.tableIdentity!!.tableDefinitionsVerified)
+        assertFalse(evidence.toString().contains("offset="))
+        assertFalse(evidence.toString().contains(KnowledgeAssetCrypto.hash(unknown)))
+        assertThrows(IllegalArgumentException::class.java){
+            KnowledgeTableComparison.identityHints(f.catalog,leftId,unknown,f.b)
+        }
+    }
     @Test fun detachedChatReportContainsNoImageOrOffsetsAndCancellationEscapes(){
         val f=fixture()
         val report=KnowledgeAssetCrypto.compare(f.a,f.b).copy(tableComparison=compare(f))
