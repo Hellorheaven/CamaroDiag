@@ -28,6 +28,15 @@ class AndroidKnowledgeModelTest {
             guard();generated++;lastPrompt=prompt;operation();guard();return output
         }
     }
+    @Test fun contextBudgetReservesOutputAndRejectsInvalidCounts(){
+        assertTrue(AndroidKnowledgeModel.fitsContext(3488,4000))
+        assertFalse(AndroidKnowledgeModel.fitsContext(3489,4000))
+        assertFalse(AndroidKnowledgeModel.fitsContext(0,4000))
+        assertFalse(AndroidKnowledgeModel.fitsContext(-1,4000))
+        assertFalse(AndroidKnowledgeModel.fitsContext(1,512))
+        assertFalse(AndroidKnowledgeModel.fitsContext(Int.MAX_VALUE,4000))
+        assertFalse(AndroidKnowledgeModel.fitsContext(1,Int.MIN_VALUE))
+    }
     @Test fun explicitStatusAndDownloadNeverGenerateAndNoEvidenceNeverCallsModel()=runBlocking{
         val fake=Fake();val runner=AndroidKnowledgeModel.Runner(fake)
         assertEquals(AndroidKnowledgeModel.Availability.AVAILABLE,runner.status{})
