@@ -9,6 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -34,8 +37,19 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
     var checkingModel by remember{mutableStateOf(false)}
     var activeJob by remember{mutableStateOf<Job?>(null)}
     val modelAllowed=signed&&accountUid!=null
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
     val locked=busy||checkingModel
-    fun assertCurrent(){if(modelAllowed&&FirebaseAuth.getInstance().currentUser?.uid!=accountUid)throw CancellationException("Knowledge account changed")}
+    DisposableEffect(lifecycle){
+        val observer=LifecycleEventObserver{_,event->
+            if(event==Lifecycle.Event.ON_STOP){activeJob?.cancel();modelEnabled=false;modelStatus=null}
+        }
+        lifecycle.addObserver(observer)
+        onDispose{lifecycle.removeObserver(observer);activeJob?.cancel()}
+    }
+    fun assertCurrent(){
+        if(!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)||modelAllowed&&FirebaseAuth.getInstance().currentUser?.uid!=accountUid)
+            throw CancellationException("Knowledge context changed")
+    }
     fun checkModel(download:Boolean=false){
         if(!modelAllowed||locked)return
         checkingModel=true;modelProgress=null;modelEnabled=false
@@ -81,8 +95,8 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
             finally{busy=false;activeJob=null}
         }
     }
-    LaunchedEffect(exchanges.size){if(exchanges.isNotEmpty())scroll.animateScrollTo(scroll.maxValue)}
-    AlertDialog(onDismissRequest=close,title={Text(tr("Chat technique local","Local technical chat"))},text={
+    LaunchedEffect(exchanges.size,exchanges.lastOrNull()?.model){if(exchanges.isNotEmpty())scroll.animateScrollTo(scroll.maxValue)}
+    AlertDialog(onDismissRequest={activeJob?.cancel();close()},title={Text(tr("Chat technique local","Local technical chat"))},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(listOf(context.make,context.model,context.year?.toString().orEmpty(),context.engine)
                 .filter{it.isNotBlank()}.joinToString(" · "),fontWeight=FontWeight.Bold)
@@ -140,8 +154,8 @@ internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,
                 modifier=Modifier.fillMaxWidth()){Text(tr("Envoyer","Send"))}
             if(exchanges.size==KnowledgeDialogue.MAX_TURNS)Text(tr("Limite atteinte : réinitialisez la session.","Limit reached: reset the session."),fontSize=12.sp)
         }
-    },confirmButton={TextButton(onClick=close){Text(tr("Fermer","Close"))}},
-    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
+    },confirmButton={TextButton(onClick={activeJob?.cancel();close()}){Text(tr("Fermer","Close"))}},
+    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;modelEnabled=false;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
 }
 
 @Composable
