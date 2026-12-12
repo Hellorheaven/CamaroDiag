@@ -55,16 +55,19 @@ internal object KnowledgeTableCorroboration {
         if(ref==null||ref.hardware.isNullOrBlank()||ref.os.isNullOrBlank()||ref.variantIds.isEmpty())return null
         return Scope(ref.manufacturer,ref.family,ref.module,ref.hardware,ref.os,ref.variantIds.sorted())
     }
-    fun eligible(catalog:KnowledgeAssetCatalog,id:KnowledgeAssetAnalysis.Identification):List<KnowledgeAssetAnalysis.ComparisonCandidate>{
+    fun identifyEligible(catalog:KnowledgeAssetCatalog,bytes:ByteArray,context:KnowledgeContext,fuel:String,guard:()->Unit):KnowledgeAssetAnalysis.Identification{
         val refs=catalog.references.associateBy{it.id}
-        val bindings=catalog.bindings.associateBy{it.id}
         val reviewed=catalog.tablePairs.flatMap{listOf(it.referenceBindingId,it.candidateBindingId)}.toSet()
-        return id.comparisonCandidates.filter{lead->
-            val scope=scopeFor(refs[lead.referenceId])
-            val binding=bindings[lead.bindingId]
-            lead.kind=="calibration"&&lead.bindingId in reviewed&&scope!=null&&binding!=null&&
+        return KnowledgeAssetAnalysis.identifyFiltered(catalog,bytes,context,fuel,guard,{lead,binding,ref,_->
+            val scope=scopeFor(ref)
+            lead.kind=="calibration"&&lead.bindingId in reviewed&&scope!=null&&
                 binding.references.isNotEmpty()&&binding.references.all{scopeFor(refs[it])==scope}
-        }
+        },{lead->
+            val scope=requireNotNull(scopeFor(refs[lead.referenceId]))
+            // Length-prefixed strings avoid delimiter collisions.
+            (listOf(scope.manufacturer,scope.family,scope.module,scope.hardware,scope.os)+scope.variants)
+                .joinToString(""){it.length.toString()+":"+it}
+        })
     }
     fun summarize(references:List<Reference>):Report{
         require(references.size<=MAX_REFERENCES&&references.map{it.objectId}.distinct().size==references.size)
