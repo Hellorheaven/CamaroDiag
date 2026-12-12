@@ -20,11 +20,11 @@ function createContributionService({store,authenticate,clock=Date.now}){
   return {enabled:participationAllowed(p,subject),noticeVersion:NOTICE_VERSION,revision:p?.revision??0};
  }
  return Object.freeze({
-  async participation(credential){const a=await actor(credential,false);return projectPermission(await store.readParticipation(a.subject),a.subject);},
+  async participation(credential){const a=await actor(credential,false),p=await store.participationStatus(a.subject);return {...projectPermission(p.record,a.subject),cancellationPending:p.cancellationPending};},
   async changeParticipation(credential,body){
    if(!exact(body,['choice','noticeVersion'])||!['enable','disable'].includes(body.choice))fail('invalid_participation');
    const a=await actor(credential,body.choice==='enable');
-   const p=await participationChange(body,a,store,now());return {...projectPermission(p,a.subject),cancellation:p.cancellation};
+   const p=await participationChange(body,a,store,now());return {...projectPermission(p,a.subject),cancellationPending:0,cancellation:p.cancellation};
   },
   async submit(credential,body){return submitProposal(body,await actor(credential),store,now());},
   async reviews(credential){const a=await actor(credential,false);return store.listReviews(a.subject);},
@@ -33,6 +33,13 @@ function createContributionService({store,authenticate,clock=Date.now}){
    const a=await actor(credential,false),rows=await store.listReviews(a.subject);
    const items=rows.slice(body.offset,body.offset+body.limit),end=body.offset+items.length;
    return {items,nextOffset:end<rows.length?end:null};
+  },
+  async reviewDetail(credential,body){
+   if(!exact(body,['proposalId'])||!UUID.test(body.proposalId))fail('invalid_review_response');
+   const a=await actor(credential,false),record=await store.readReview(a.subject,body.proposalId);
+   if(!record)fail('not_found');
+   const {requestId,schema,userConfirmed,...technical}=record.payload;
+   return {id:record.id,revision:record.revision,status:record.status,decision:record.decision,technical};
   },
   async confirm(credential,body){
    if(!exact(body,['proposalId','revision'])||!UUID.test(body.proposalId)||!Number.isSafeInteger(body.revision)||body.revision<1)fail('invalid_review_response');
