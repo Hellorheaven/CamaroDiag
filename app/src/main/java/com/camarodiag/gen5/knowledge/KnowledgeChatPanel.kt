@@ -1,0 +1,130 @@
+package com.camarodiag.gen5.knowledge
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Separate free-text mode. Existing scan-derived dialogue remains available. */
+@Composable
+internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,close:()->Unit) {
+    fun tr(fr:String,en:String)=if(french)fr else en
+    data class Exchange(val question:String,val answer:KnowledgeChat.Result)
+    var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
+    var lastEvidence by remember(corpus,context){mutableStateOf<KnowledgeChat.Result?>(null)}
+    var question by remember(corpus,context){mutableStateOf("")}
+    var busy by remember(corpus,context){mutableStateOf(false)}
+    var failed by remember(corpus,context){mutableStateOf(false)}
+    val scope=rememberCoroutineScope()
+    val scroll=rememberScrollState()
+    val parsed=remember(question){runCatching{KnowledgeChat.parse(question)}.getOrNull()}
+    fun send(){
+        val query=parsed?:return
+        if(busy||exchanges.size>=KnowledgeDialogue.MAX_TURNS)return
+        val asked=question
+        val previous=lastEvidence
+        busy=true;failed=false
+        scope.launch {
+            try {
+                val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous)}
+                if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION))
+                    lastEvidence=answer
+                exchanges=exchanges+Exchange(asked,answer)
+                question=""
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failed=true}
+            finally{busy=false}
+        }
+    }
+    LaunchedEffect(exchanges.size){if(exchanges.isNotEmpty())scroll.animateScrollTo(scroll.maxValue)}
+    AlertDialog(onDismissRequest=close,title={Text(tr("Chat technique local","Local technical chat"))},text={
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(listOf(context.make,context.model,context.year?.toString().orEmpty(),context.engine)
+                .filter{it.isNotBlank()}.joinToString(" · "),fontWeight=FontWeight.Bold)
+            Text(tr("Recherche conversationnelle locale, sans modèle génératif sur Android. Aucun envoi ni historique enregistré.",
+                "Local conversational search, without a generative model on Android. No upload or saved history."),fontSize=12.sp)
+            Column(Modifier.weight(1f,fill=false).heightIn(max=360.dp).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                for((index,exchange) in exchanges.withIndex()){
+                    HorizontalDivider()
+                    Text(tr("Vous","You")+": "+exchange.question,fontWeight=FontWeight.SemiBold)
+                    if(index==exchanges.lastIndex) KnowledgeChatAnswer(exchange.answer,french)
+                    else Text(tr("Réponse précédente — "+exchange.answer.intent.name,"Previous answer — "+exchange.answer.intent.name),fontSize=11.sp)
+                }
+                if(exchanges.isEmpty())Text(tr("Exemples : Que signifie P0300 ? Quels firmwares ? Quelles cartographies ? Sources.",
+                    "Examples: What does P0300 mean? Which firmware files? Which calibrations? Sources."),fontSize=12.sp)
+            }
+            if(lastEvidence!=null&&exchanges.size<KnowledgeDialogue.MAX_TURNS)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                AssistChip(onClick={question=tr("Sources","Sources")},enabled=!busy,label={Text(tr("Sources","Sources"))})
+                AssistChip(onClick={question=tr("Que vérifier","What should I check")},enabled=!busy,label={Text(tr("Contrôles","Checks"))})
+            }
+            OutlinedTextField(question,{question=it.replace('\n',' ').replace('\r',' ').take(512);failed=false},
+                label={Text(tr("Question technique","Technical question"))},enabled=!busy,
+                modifier=Modifier.fillMaxWidth(),maxLines=3,
+                isError=question.isNotBlank()&&parsed==null)
+            if(question.isNotBlank()&&parsed==null)Text(tr("Question non admise : retirez les identifiants personnels et les liens.",
+                "Question not admitted: remove personal identifiers and links."),fontSize=11.sp,color=MaterialTheme.colorScheme.error)
+            if(failed)Text(tr("Recherche indisponible.","Search unavailable."),color=MaterialTheme.colorScheme.error)
+            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            Button(onClick=::send,enabled=!busy&&parsed!=null&&exchanges.size<KnowledgeDialogue.MAX_TURNS,
+                modifier=Modifier.fillMaxWidth()){Text(tr("Envoyer","Send"))}
+            if(exchanges.size==KnowledgeDialogue.MAX_TURNS)Text(tr("Limite atteinte : réinitialisez la session.","Limit reached: reset the session."),fontSize=12.sp)
+        }
+    },confirmButton={TextButton(onClick=close){Text(tr("Fermer","Close"))}},
+    dismissButton={TextButton(enabled=!busy,onClick={exchanges=emptyList();lastEvidence=null;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
+}
+
+@Composable
+private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
+    fun tr(fr:String,en:String)=if(french)fr else en
+    when(answer.intent){
+        KnowledgeChat.Intent.HELP->Text(tr("Décrivez un symptôme, un DTC ou une référence ECU à rechercher.","Describe a symptom, DTC or ECU reference to look up."))
+        KnowledgeChat.Intent.EXECUTION_UNAVAILABLE->Text(tr("Ce chat ne peut pas envoyer de commande ECU, programmer ou activer une calibration.",
+            "This chat cannot send ECU commands, program or activate a calibration."))
+        KnowledgeChat.Intent.IDENTITY->Text(tr("Utilisez l’identification ECU en lecture seule. Le chat ne dispose pas encore d’une identité ECU complète et vérifiée.",
+            "Use read-only ECU identification. The chat does not yet have a complete verified ECU identity."))
+        KnowledgeChat.Intent.SOURCES,KnowledgeChat.Intent.CHECKS->{
+            if(answer.noPriorContext)Text(tr("Effectuez d’abord une recherche documentaire.","Run a documentary search first."))
+            else if(answer.intent==KnowledgeChat.Intent.SOURCES){
+                if(answer.sources.isEmpty())Text(tr("Aucune source associée au résultat précédent.","No sources attached to the previous result."))
+                for(ref in answer.sources){Text(ref.source.title+" — "+ref.locator,fontSize=12.sp);Text(ref.source.url,fontSize=11.sp)}
+            }else KnowledgeChatChecks(answer.checks,french)
+        }
+        KnowledgeChat.Intent.DIAGNOSE->{
+            if(answer.queryCodes.isNotEmpty())Text(tr("Codes cités, non constatés par une lecture physique : ","Question codes, not physically observed: ")+answer.queryCodes.sorted().joinToString(),fontWeight=FontWeight.Bold)
+            KnowledgeResults(answer.hits,french)
+            KnowledgeChatChecks(answer.checks,french)
+        }
+        KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION->{
+            Text(tr("Références disponibles, sans garantie de compatibilité ou d’activation.","Available references, without compatibility or activation guarantees."),fontSize=12.sp)
+            if(answer.assets.isEmpty())Text(tr("Aucune référence pour le véhicule sélectionné.","No reference for the selected vehicle."))
+            for(row in answer.assets){
+                Text(row.reference.family+" · "+row.reference.module,fontWeight=FontWeight.SemiBold)
+                Text(listOfNotNull(row.reference.hardware,row.reference.software,row.reference.os).joinToString(" · "),fontSize=12.sp)
+                Text(tr("Fichiers référencés : ","Referenced files: ")+row.bindings.size,fontSize=11.sp)
+            }
+            Text(tr("Utilisez la bibliothèque ECU pour une comparaison locale explicite.","Use the ECU library for an explicit local comparison."),fontSize=11.sp)
+        }
+    }
+}
+
+@Composable
+private fun KnowledgeChatChecks(checks:List<KnowledgeDialogue.Check>,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    for(check in checks)Text(when(check){
+        KnowledgeDialogue.Check.SCOPE->tr("Vérifier le périmètre du véhicule.","Verify vehicle scope.")
+        KnowledgeDialogue.Check.COMBINATION->tr("Confirmer les DTC réellement relevés et leurs conditions.","Confirm physically observed DTCs and their conditions.")
+        KnowledgeDialogue.Check.FREEZE_FRAME->tr("Examiner les données figées disponibles.","Review available freeze-frame data.")
+        KnowledgeDialogue.Check.LIVE_DATA->tr("Examiner les mesures disponibles.","Review available measurements.")
+        KnowledgeDialogue.Check.SOURCES->tr("Vérifier la documentation avant toute intervention.","Verify documentation before intervention.")
+        KnowledgeDialogue.Check.INSUFFICIENT->tr("Éléments documentaires insuffisants.","Insufficient documentary evidence.")
+    },fontSize=12.sp)
+}
