@@ -6,14 +6,15 @@ import java.util.Locale
 /** Local free-text routing, distinct from physically observed diagnostics.
  * No model, network, ECU command, publication or persisted transcript here. */
 internal object KnowledgeChat {
-    enum class Intent { DIAGNOSE, SOURCES, CHECKS, FIRMWARE, CALIBRATION, IDENTITY, HELP, EXECUTION_UNAVAILABLE }
+    enum class Intent { DIAGNOSE, SOURCES, CHECKS, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, HELP, EXECUTION_UNAVAILABLE }
     data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="")
     data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
         val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
         val sources:List<KnowledgeReference> = emptyList(),val checks:List<KnowledgeDialogue.Check> = emptyList(),
         val requiresIdentity:Boolean=false,val noPriorContext:Boolean=false,
         val identityLeads:List<KnowledgeIdentityLookup.Lead> = emptyList(),
-        val communityQuestionLeads:List<KnowledgeCommunityRecord> = emptyList())
+        val communityQuestionLeads:List<KnowledgeCommunityRecord> = emptyList(),
+        val fileEvidence:KnowledgeAssetChatEvidence?=null)
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -28,6 +29,7 @@ internal object KnowledgeChat {
         val mentioned=codes.findAll(input).map { it.value.uppercase(Locale.ROOT) }.toSet()
         require(mentioned.size<=32)
         if(operation.containsMatchIn(q))return Question(Intent.EXECUTION_UNAVAILABLE)
+        if(q in setOf("expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known"))return Question(Intent.FILE_ANALYSIS)
         if(mentioned.isNotEmpty())return Question(Intent.DIAGNOSE,mentioned,codes.replace(input," ").trim().take(256))
         if(q in setOf("source","sources","reference","references","quelle source","quelles sources","what sources","show sources","d ou viennent ces informations"))return Question(Intent.SOURCES)
         if(q in setOf("quoi verifier","que verifier","quels controles","what should i check","what next","next steps","et ensuite","que faire ensuite"))return Question(Intent.CHECKS)
@@ -37,11 +39,14 @@ internal object KnowledgeChat {
         val terms=q.split(" ").filter{it.length>=3&&it !in stop}.joinToString(" ").take(256)
         return Question(if(terms.isBlank())Intent.HELP else Intent.DIAGNOSE,terms=terms)
     }
-    fun answer(corpus:KnowledgeCorpus,context:KnowledgeContext,input:Question,previous:Result?,identity:KnowledgeIdentityObservation?=null):Result {
+    fun answer(corpus:KnowledgeCorpus,context:KnowledgeContext,input:Question,previous:Result?,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null):Result {
         return when(input.intent) {
             Intent.HELP,Intent.EXECUTION_UNAVAILABLE->Result(input.intent)
             Intent.SOURCES,Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null)
+            Intent.FILE_ANALYSIS->Result(input.intent,fileEvidence=fileEvidence,
+                sources=fileEvidence?.sourceIds.orEmpty().mapNotNull{corpus.sourceIndex[it]}.take(64),
+                checks=if(fileEvidence==null)listOf(KnowledgeDialogue.Check.INSUFFICIENT)else listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             Intent.IDENTITY->{
                 if(identity==null)Result(input.intent,requiresIdentity=true)
                 else {
