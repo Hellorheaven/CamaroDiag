@@ -22,15 +22,31 @@ const stop=new Set('the and for with from that this des les une dans pour sur av
 const words=s=>new Set(norm(s).split(' ').filter(x=>x.length>=3&&!stop.has(x)));
 const overlap=(a,b)=>[...a].filter(x=>b.has(x)).length;
 function compare(a,b){if(!norm(a)||!norm(b))return 'unknown';return norm(a)===norm(b)?'match':'conflict';}
-function matchScope(v,q,module){const checks=[];function add(a,b){if(a!==null&&a!==undefined&&a!=='')checks.push(compare(a,b));}
- add(v.make,q.make);add(v.model,q.model);add(v.market,q.market);add(v.generation,q.generation);add(module,q.module);
- const lo=v.model_year?.from,hi=v.model_year?.to;checks.push(Number.isInteger(lo)&&Number.isInteger(hi)&&q.year? q.year>=lo&&q.year<=hi?'match':'conflict':'unknown');
- const p=v.powertrain??{};if(p.engine_codes?.length){checks.push(q.engine?p.engine_codes.some(x=>compare(x,q.engine)==='match')?'match':'unknown':'unknown');}else if(p.engine_descriptor){checks.push(['all','all engines','all documented'].includes(norm(p.engine_descriptor))?'unknown':compare(p.engine_descriptor,q.engine));}
- add(p.transmission_descriptor,q.transmission);add(p.propulsion,q.propulsion);add(p.injection_type,q.injectionType);add(p.fuel_system,q.fuelSystem);add(p.aspiration,q.aspiration);
- if(p.fuels?.length)checks.push(!q.fuel?'unknown':p.fuels.some(f=>compare(f,q.fuel)==='match')?'match':'conflict');
- // Restrictions not expressed by the host must remain unknown, not be dropped.
- if(v.scope_status!=='documented_scope'||!v.make||!v.model||v.body_descriptor||v.vehicle_category||v.build_until||v.equipment?.length||v.option_codes?.length||v.restrictions?.length||p.flex_fuel!==null&&p.flex_fuel!==undefined||p.displacement_cm3||p.cylinders||p.conversion_status||p.ethanol_max_percent!==null&&p.ethanol_max_percent!==undefined||p.transmission_codes?.length||p.transmission_type)checks.push('unknown');
- return checks.includes('conflict')?'conflict':checks.length&&!checks.includes('unknown')?'match':'unknown';}
+function inspectScope(v,q,module){
+ const checks=[];function add(key,a,b){if(a!==null&&a!==undefined&&a!=='')checks.push([key,compare(a,b)]);}
+ add('make',v.make,q.make);add('model',v.model,q.model);add('market',v.market,q.market);add('generation',v.generation,q.generation);add('module',module,q.module);
+ const lo=v.model_year?.from,hi=v.model_year?.to;
+ checks.push(['model_year',Number.isInteger(lo)&&Number.isInteger(hi)&&q.year?q.year>=lo&&q.year<=hi?'match':'conflict':'unknown']);
+ const p=v.powertrain??{};
+ if(p.engine_codes?.length)checks.push(['engine',q.engine?p.engine_codes.some(x=>compare(x,q.engine)==='match')?'match':'unknown':'unknown']);
+ else if(p.engine_descriptor)checks.push(['engine',['all','all engines','all documented'].includes(norm(p.engine_descriptor))?'unknown':compare(p.engine_descriptor,q.engine)]);
+ add('transmission',p.transmission_descriptor,q.transmission);add('propulsion',p.propulsion,q.propulsion);
+ add('injection_type',p.injection_type,q.injectionType);add('fuel_system',p.fuel_system,q.fuelSystem);add('aspiration',p.aspiration,q.aspiration);
+ if(p.fuels?.length)checks.push(['fuels',!q.fuel?'unknown':p.fuels.some(f=>compare(f,q.fuel)==='match')?'match':'conflict']);
+ // Preserve unknown restrictions as separate, named prerequisites. Never
+ // turn a missing qualifier into an exact match or silently drop it.
+ const unknown=(key,condition)=>{if(condition)checks.push([key,'unknown']);};
+ unknown('documented_scope',v.scope_status!=='documented_scope'||!v.make||!v.model);
+ for(const key of ['body_descriptor','vehicle_category','build_until'])unknown(key,v[key]);
+ for(const key of ['equipment','option_codes','restrictions'])unknown(key,v[key]?.length);
+ for(const key of ['flex_fuel','ethanol_max_percent'])unknown(key,p[key]!==null&&p[key]!==undefined);
+ for(const key of ['displacement_cm3','cylinders','conversion_status','transmission_type'])unknown(key,p[key]);
+ unknown('transmission_codes',p.transmission_codes?.length);
+ const missing=checks.filter(x=>x[1]==='unknown').map(x=>x[0]);
+ const conflicting=checks.filter(x=>x[1]==='conflict').map(x=>x[0]);
+ return {status:conflicting.length?'conflict':checks.length&&!missing.length?'match':'unknown',missing,conflicting};
+}
+function matchScope(v,q,module){return inspectScope(v,q,module).status;}
 function evidenceSource(s){return {id:s.id,url:s.url??null,locator:s.locator??null,verification:s.verification??null};}
 function traceability(evidence,recordVerification){
  const grouped=new Map();
@@ -70,7 +86,8 @@ function diagnosticTool(corpus,input,definitions){shape(input,['vehicle','dtcs',
   if(codes.length?!matched.length:symptomScore<1)continue;
   const primaryOrCondition=matched.some(x=>x===primary||conditions.includes(x));
   const conditionMet=conditions.filter(x=>codes.includes(x)).length>=d.condition.minimum_matching;
-  let states=variants.map(v=>matchScope(v,q,d.module_descriptor));
+  const scopeDetails=variants.map(v=>inspectScope(v,q,d.module_descriptor));
+  let states=scopeDetails.map(v=>v.status);
   let status=states.includes('match')?'documented_scope':states.includes('unknown')?'scope_unconfirmed':'conflict';
   if(status==='documented_scope'&&(!conditionMet||codes.length&&!primaryOrCondition||r.applicability.requires_individual_verification||d.symptom_bytes?.length||d.protocol_status))status='scope_unconfirmed';
   if(status==='conflict'){
@@ -82,8 +99,19 @@ function diagnosticTool(corpus,input,definitions){shape(input,['vehicle','dtcs',
    if(d.safety_critical===true||!diagnosticTopic||!conditionMet||codes.length&&(!primaryOrCondition||matched.some(x=>!/^P0[0-9A-F]{3}$/.test(x))||codes.some(x=>!/^P0[0-9A-F]{3}$/.test(x)))||!codes.length&&!(sameEngine&&symptomScore>=2))continue;
    status='analogy';
   }
+  const prerequisites=[];
+  if(!conditionMet)prerequisites.push('required_dtc_combination');
+  if(codes.length&&!primaryOrCondition)prerequisites.push('primary_dtc_unconfirmed');
+  if(r.applicability.requires_individual_verification)prerequisites.push('individual_verification');
+  if(d.symptom_bytes?.length)prerequisites.push('symptom_bytes');
+  if(d.protocol_status)prerequisites.push('protocol_status');
+  // Keep alternative variants separate. A missing qualifier from one
+  // alternative must not become a requirement for every other variant.
+  const relevant=scopeDetails.filter(v=>v.status=== (states.includes('match')?'match':states.includes('unknown')?'unknown':'conflict'));
+  const uniqueScopeDetails=[...new Map(relevant.map(v=>[JSON.stringify(v),v])).values()];
+  const qualification={scopeOptions:uniqueScopeDetails.slice(0,8),scopeOptionCount:uniqueScopeDetails.length,prerequisites};
   const evidence=r.evidence.references.map(ref=>({...evidenceSource(sourceMap.get(ref.source_id)),locator:ref.locator??sourceMap.get(ref.source_id).locator??null}));
-  result.push({recordId:row.id,status,score:matched.length*10+(primaryOrCondition?5:0)+symptomScore,matchedDtcs:matched,conditionMet,topic:r.topic,originalText:content.slice(0,2500),safetyCritical:d.safety_critical===true,modelExcerptEligible:content.length<=2500,scope:variants,sourceReferences:evidence,evidenceStatus:r.evidence.record_verification,traceability:traceability(evidence,r.evidence.record_verification),vehicleVerified:false,executionAuthorized:false,limitations:status==='analogy'?'Hypothesis only: do not transfer thresholds, addresses, pinouts, calibration values or procedures.':status==='scope_unconfirmed'?'Applicability or code prerequisites unconfirmed. Verify on this vehicle.':'Documented scope is not a diagnosis confirmed on this vehicle.'});
+  result.push({recordId:row.id,status,score:matched.length*10+(primaryOrCondition?5:0)+symptomScore,matchedDtcs:matched,conditionMet,topic:r.topic,originalText:content.slice(0,2500),safetyCritical:d.safety_critical===true,modelExcerptEligible:content.length<=2500,scope:variants,qualification,sourceReferences:evidence,evidenceStatus:r.evidence.record_verification,traceability:traceability(evidence,r.evidence.record_verification),vehicleVerified:false,executionAuthorized:false,limitations:status==='analogy'?'Hypothesis only: do not transfer thresholds, addresses, pinouts, calibration values or procedures.':status==='scope_unconfirmed'?'Applicability or code prerequisites unconfirmed. Verify on this vehicle.':'Documented scope is not a diagnosis confirmed on this vehicle.'});
  }
  const rank={documented_scope:0,scope_unconfirmed:1,analogy:2};result.sort((a,b)=>rank[a.status]-rank[b.status]||b.score-a.score||a.recordId.localeCompare(b.recordId));
  const communityLeads=[],outcomes=new Map(),findingKeys=new Map();for(const row of communityRows){const scopes=communityScopes.get(row.variantId);if(!scopes?.length||!scopes.every(x=>x==='match')||!row.dtcs.length||!row.dtcs.every(x=>codes.includes(x)))continue;const finding=definitions.get(row.findingId),resolution=definitions.get(row.resolutionId);
