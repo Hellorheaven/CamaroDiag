@@ -12,7 +12,8 @@ internal sealed interface KnowledgeAssetChatEvidence {
         KnowledgeAssetChatEvidence
     data class Comparison(val referenceSize:Int,val localSize:Int,val changedBytes:Int,val changedRanges:Int,
         val identical:Boolean,val regions:KnowledgeAssetAnalysis.RegionComparison,
-        override val sourceIds:List<String>,val tables:KnowledgeTableComparison.Report = KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.NO_REVIEWED_PAIR)):KnowledgeAssetChatEvidence
+        override val sourceIds:List<String>,val tables:KnowledgeTableComparison.Report = KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.NO_REVIEWED_PAIR),
+        val tableIdentity:KnowledgeTableIdentity.Report?=null):KnowledgeAssetChatEvidence
     data class CandidateGroup(val kind:String,val rankedCount:Int,val closestCount:Int,val minimumChangedBytes:Int?,
         val differentSizeCount:Int,val unavailableCount:Int)
     data class Candidates(val localSize:Int,val candidateCount:Int,val attemptedCount:Int,val comparedCount:Int,
@@ -42,6 +43,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
             report.referenceRegions.copy(regions=report.referenceRegions.regions.toList(),
                 sourceIds=report.referenceRegions.sourceIds.toList()),
             (report.tableComparison.sourceIds+report.referenceRegions.sourceIds+referenceSources).distinct().take(64),
-            report.tableComparison.copy(tables=report.tableComparison.tables.toList(),sourceIds=report.tableComparison.sourceIds.toList())).also{KnowledgeAssetInsights.analyze(it)}
+            report.tableComparison.copy(tables=report.tableComparison.tables.toList(),sourceIds=report.tableComparison.sourceIds.toList()),
+            report.tableIdentity?.let{it.copy(rows=it.rows.toList())}).also{KnowledgeAssetInsights.analyze(it)}
     }
 }
