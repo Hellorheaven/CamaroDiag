@@ -18,7 +18,7 @@ function exact(x,keys){if(!x||Object.getPrototypeOf(x)!==Object.prototype||Objec
 function verifyReview(packet,{publicKey,payloadDigest,bundleDigest,revision,now}){
  exact(packet,['statement','signature']);const s=packet.statement;
  exact(s,['schema','payloadDigest','bundleDigest','corpusRevision','issuedAt','expiresAt','risk',...CHECKS]);
- if(s.schema!==ATTESTATION||s.payloadDigest!==payloadDigest||s.bundleDigest!==bundleDigest||s.corpusRevision!==revision||s.risk!=='low'||
+ if(!Number.isSafeInteger(now)||now<=0||s.schema!==ATTESTATION||s.payloadDigest!==payloadDigest||s.bundleDigest!==bundleDigest||s.corpusRevision!==revision||s.risk!=='low'||
    CHECKS.some(k=>s[k]!==true)||!Number.isSafeInteger(s.issuedAt)||!Number.isSafeInteger(s.expiresAt)||s.issuedAt>now||
    s.expiresAt<=now||s.expiresAt-s.issuedAt>MAX_AGE||s.issuedAt<=0||typeof packet.signature!=='string')fail('invalid_novel_review');
  const signature=Buffer.from(packet.signature,'base64');
