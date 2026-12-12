@@ -95,3 +95,23 @@ On Android, the corresponding button opens the deterministic local chat
 without model synthesis. No documentary source is attributed to these
 statistical observations. A validated reference layout or table pair remains
 a separate, reviewed knowledge object.
+
+### Numeric sequence motifs in unknown images
+
+The same local inspection now reports strictly increasing and decreasing
+numeric sequences of 16 words under four 16-bit interpretations:
+U16LE, U16BE, S16LE and S16BE. Each interpretation separates constant
+nonzero step sequences from variable step sequences. The windows are
+32 bytes long, non-overlapping and aligned from the start of the file.
+Trailing bytes are counted but not inspected as a partial sequence.
+
+The four interpretations concern the same underlying bytes; their counts
+are not additive evidence. Flat and non-monotone windows are excluded.
+The detector can miss shorter, differently aligned or non-monotone
+structures; it can also flag unrelated program code or test patterns.
+No offset, decoded value, scaling, unit or table definition is returned.
+The counts may help prioritize subsequent documentary review, but cannot
+identify a physical ECU axis, imply a tune, or authorize publication.
+
+The existing Android inspection UI and both local desktop chat modes
+display the detached counts. No generative model receives the binary.
