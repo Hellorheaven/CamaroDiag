@@ -41,8 +41,6 @@ const response=selection=>new Response(JSON.stringify({done:true,done_reason:'st
 const selection={tables:[{token:'T1',status:'possible_support',references:['E1']}]};
 test('semantic packet includes only relevant exact-scope excerpts, without private or binary fields',()=>{
  const {corpus,dossier}=fixture();
- // The unrelated record shares the generic word Synthetic; remove it from this fixture.
- corpus.entries.pop();
  const prepared=prepareSemanticPacket(corpus,dossier);
  assert.equal(prepared.packet.tables.length,1);assert.equal(prepared.mapping[0].rows.length,1);
  assert.equal(prepared.mapping[0].rows[0].recordId,'fixture.good');
@@ -54,7 +52,7 @@ test('semantic packet includes only relevant exact-scope excerpts, without priva
  assert.equal(result.documentaryDefinitionsVerified,false);assert.equal(result.publicationAuthorized,false);
 });
 test('unknown tokens, false authority and invalid numeric proposal are rejected',()=>{
- const {corpus,dossier}=fixture();corpus.entries.pop();
+ const {corpus,dossier}=fixture();
  const p=prepareSemanticPacket(corpus,dossier);
  for(const bad of [{tables:[]},{tables:[{...selection.tables[0],references:['E2']}]},
   {tables:[{...selection.tables[0],status:'verified'}]},{tables:[{...selection.tables[0],references:[]}]},
@@ -63,7 +61,7 @@ test('unknown tokens, false authority and invalid numeric proposal are rejected'
  assert.throws(()=>prepareSemanticPacket(corpus,invalid),/invalid_documentary_advisory/);
 });
 test('local model adapter sends only packet to fixed loopback endpoint and validates response',async()=>{
- const {corpus,dossier}=fixture();corpus.entries.pop();
+ const {corpus,dossier}=fixture();
  const calls=[];
  const advisor=createLocalDocumentaryAdvisor({model:'fixture',localOnlyAcknowledged:true,fetchImpl:async(url,options)=>{
   calls.push({url,options});return response(selection);
@@ -80,7 +78,7 @@ test('local model adapter sends only packet to fixed loopback endpoint and valid
  await assert.rejects(advisor.advise(corpus,dossier,{signal:ac.signal}),{name:'AbortError'});
 });
 test('annotation preserves unsigned proposal when model fails and rejects foreign references',async()=>{
- const {corpus,dossier}=fixture();corpus.entries.pop();
+ const {corpus,dossier}=fixture();
  const advisor=createLocalDocumentaryAdvisor({model:'fixture',localOnlyAcknowledged:true,fetchImpl:async()=>response(selection)});
  const good=await annotateDossier(corpus,dossier,advisor);
  assert.equal(good.semanticAdvisory.rows[0].status,'possible_support');assert.equal(good.publicationAuthorized,false);
