@@ -74,3 +74,26 @@ test('configuration is explicit, bounded and never discovers cloud credentials a
  assert.throws(()=>configuredProvider({...env,CAMARODIAG_AI_PROVIDER:'crosscheck'},noFetch));
  assert.throws(()=>configuredProvider({...both,CAMARODIAG_AI_PROVIDER:'crosscheck',CAMARODIAG_AI_MAX_CLOUD_CALLS:'0'},noFetch));
 });
+
+test('direct model adapters enforce identical ranking output contracts',async()=>{
+ const {createOpenAIProvider,createGeminiProvider}=require('./knowledge-model-provider.cjs');
+ const make=(name,value)=>{
+  const raw=JSON.stringify(value);
+  const fetchImpl=async()=>new Response(JSON.stringify(name==='openai'?
+   {status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:raw}]}]}:
+   name==='gemini'?{candidates:[{finishReason:'STOP',content:{role:'model',parts:[{text:raw}]}}]}:
+   {done:true,done_reason:'stop',message:{role:'assistant',content:raw}}));
+  if(name==='openai')return createOpenAIProvider({apiKey:'fixture-not-real-key',model:'fixture',fetchImpl});
+  if(name==='gemini')return createGeminiProvider({apiKey:'fixture-not-real-key',model:'gemini-fixture',fetchImpl});
+  return createOllamaProvider({model:'gemma3:4b',localOnlyAcknowledged:true,fetchImpl});
+ };
+ for(const name of ['openai','gemini','ollama']){
+  assert.deepEqual(await make(name,ok).select(packet),ok);
+  for(const invalid of [
+   null,{...ok,extra:true},{...ok,selected:['E1','E1']},
+   {...ok,selected:['E1','E9']},{...ok,selected:['E1']},
+   {...ok,checks:[]},{...ok,checks:['flash']},
+   {...ok,checks:['read_freeze_frame','read_freeze_frame']}
+  ])await assert.rejects(make(name,invalid).select(packet),/model_provider_unavailable/,name);
+ }
+});
