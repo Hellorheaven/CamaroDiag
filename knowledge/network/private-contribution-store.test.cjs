@@ -186,3 +186,47 @@ test('table review requests stay private, deduplicate detached targets, and resp
  assert.deepEqual(await h.store.tableReviewTargets(),[]);
  assert.deepEqual(await h.store.listOutbox(),[]);
 });
+
+test('documentary reconciliation is terminal, private, retry-safe and respects participation',async t=>{
+ const h=await harness(t);await h.enable();
+ const a='asset-ref.'+'a'.repeat(64),b='asset-ref.'+'b'.repeat(64);
+ const request={schema:'camarodiag-table-review-request-v1',requestId:crypto.randomUUID(),
+  kind:'table_review_request',userConfirmed:true,referenceBindingId:b,candidateBindingId:a};
+ let currentSequence=10;
+ const baseline={sequence:10,referenceBindingId:a,candidateBindingId:b,pairId:null,tableIds:[],sourceIds:[]};
+ const service=()=>createContributionService({store:h.store,authenticate:async credential=>credential==='owner'?actor:
+  credential==='other'?{...actor,subject:'other-fixture'}:null,clock:()=>1000,
+  assertTableTarget:async()=>({...baseline,sequence:currentSequence})});
+ let s=service();
+ await s.changeParticipation('other',{choice:'enable',noticeVersion:NOTICE_VERSION});
+ const first=await s.submit('owner',request);
+ const second=await s.submit('other',{...request,requestId:crypto.randomUUID()});
+ currentSequence=11;
+ assert.equal((await s.submit('owner',request)).id,first.id);
+ assert.equal((await h.store.pendingEvaluations()).find(r=>r.id===first.id).tableBaseline.sequence,10);
+ await h.worker().runOnce();
+ assert.equal(await h.store.hasTableReviewBaselines(),true);
+ assert.deepEqual(await h.store.reconcileTableReviews(()=>null),{resolved:0});
+ await assert.rejects(h.store.reconcileTableReviews(()=>({sequence:10,addedTableCount:1})),/invalid_coverage_receipt/);
+ const other=(await s.reviews('other'))[0];
+ await s.withdraw('other',{proposalId:second.id,revision:other.revision});
+ h.setEntitled(false);
+ assert.deepEqual(await h.store.reconcileTableReviews(()=>({sequence:11,addedTableCount:1})),{resolved:0});
+ h.setEntitled(true);
+ await h.reopen();s=service();
+ assert.deepEqual(await h.store.reconcileTableReviews((base,target)=>{
+  assert.deepEqual(base,baseline);assert.deepEqual(target,{referenceBindingId:a,candidateBindingId:b});
+  return {sequence:11,addedTableCount:2};
+ }),{resolved:1});
+ const resolved=(await s.reviews('owner'))[0];
+ assert.equal(resolved.status,'documentary_resolved');assert.equal(resolved.decision.addedTableCount,2);
+ assert.equal(resolved.decision.sequence,11);assert.equal(resolved.decision.executionAuthorized,false);
+ assert.equal(await h.store.readReview(subject,first.id),null);
+ assert.deepEqual(await h.store.tableReviewTargets(),[]);assert.deepEqual(await h.store.listOutbox(),[]);
+ assert.equal(await h.store.hasTableReviewBaselines(),false);
+ assert.deepEqual(await h.store.reconcileTableReviews(()=>{throw Error('unexpected');}),{resolved:0});
+ assert.equal((await s.withdraw('owner',{proposalId:first.id,revision:resolved.revision})).status,'documentary_resolved');
+ await h.disable();
+ assert.equal((await s.reviews('owner'))[0].status,'documentary_resolved');
+ assert.equal(h.q.corpus().revision,9);
+});
