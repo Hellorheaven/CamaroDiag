@@ -6,7 +6,7 @@ import java.util.Locale
 /** Local free-text routing, distinct from physically observed diagnostics.
  * No model, network, ECU command, publication or persisted transcript here. */
 internal object KnowledgeChat {
-    enum class Intent { DIAGNOSE, SOURCES, CHECKS, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, HELP, EXECUTION_UNAVAILABLE }
+    enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, HELP, EXECUTION_UNAVAILABLE }
     data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="")
     data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
         val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
@@ -33,6 +33,7 @@ internal object KnowledgeChat {
         if(mentioned.isNotEmpty())return Question(Intent.DIAGNOSE,mentioned,codes.replace(input," ").trim().take(256))
         if(q in setOf("source","sources","reference","references","quelle source","quelles sources","what sources","show sources","d ou viennent ces informations"))return Question(Intent.SOURCES)
         if(q in setOf("quoi verifier","que verifier","quels controles","what should i check","what next","next steps","et ensuite","que faire ensuite"))return Question(Intent.CHECKS)
+        if(q in setOf("resume","resumer","fais un resume","resume du diagnostic","synthese","synthese du diagnostic","explique ces resultats","explique les resultats","quelles sont les causes possibles","causes possibles","summary","summarize","summarise","summarize diagnosis","diagnostic summary","explain these results","explain the results","possible causes","what are the possible causes"))return Question(Intent.SUMMARY)
         if(identity.containsMatchIn(q)&&identityIntent.containsMatchIn(q))return Question(Intent.IDENTITY)
         if(Regex("\\b(cartographies?|calibrations?|maps?)\\b").containsMatchIn(q))return Question(Intent.CALIBRATION)
         if(Regex("\\b(firmwares?|micrologiciels?)\\b").containsMatchIn(q))return Question(Intent.FIRMWARE)
@@ -44,6 +45,9 @@ internal object KnowledgeChat {
             Intent.HELP,Intent.EXECUTION_UNAVAILABLE->Result(input.intent)
             Intent.SOURCES,Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null)
+            Intent.SUMMARY->if(previous?.intent==Intent.DIAGNOSE)
+                previous.copy(intent=Intent.SUMMARY)
+                else Result(input.intent,noPriorContext=true)
             Intent.FILE_ANALYSIS->Result(input.intent,fileEvidence=fileEvidence,
                 sources=fileEvidence?.sourceIds.orEmpty().mapNotNull{corpus.sourceIndex[it]}.take(64),
                 checks=if(fileEvidence==null)listOf(KnowledgeDialogue.Check.INSUFFICIENT)else listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
