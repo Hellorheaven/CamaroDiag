@@ -5,10 +5,12 @@
 const {inspectReviewTarget,preflightTableReview}=require('./ecu-table-review.cjs');
 const {verifyAttestation,reviewJobId,normalizeTrustedReviewers}=require('./table-review-attestation.cjs');
 const {isDeepStrictEqual}=require('node:util');
+const {prepareReviewDossier}=require('./table-review-dossier.cjs');
 const fail=code=>{throw Object.assign(Error(code),{code});};
-function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue}){
+function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue,deliverDossier}){
  if(typeof loadSnapshot!=='function'||typeof openReader!=='function'||typeof resolveReview!=='function'||
     !(trustedReviewers instanceof Map)||!trustedReviewers.size||typeof queue?.enqueueAttestedTableReview!=='function')fail('invalid_documentary_worker');
+ if(deliverDossier!==undefined&&typeof deliverDossier!=='function')fail('invalid_documentary_worker');
  const keys=normalizeTrustedReviewers(trustedReviewers);
  let busy=false;
  return Object.freeze({async run(targets,{limit=4,signal}={}){
@@ -16,6 +18,7 @@ function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedR
   if(!Array.isArray(targets)||targets.length>100||!Number.isInteger(limit)||limit<1||limit>4)fail('invalid_documentary_batch');
   busy=true;
   const counts={attempted:0,waiting:0,held:0,queued:0,alreadyIntegrated:0,failed:0};
+  if(deliverDossier)counts.dossiersPrepared=0;
   try{
    signal?.throwIfAborted();
    if(!targets.length)return counts;
@@ -36,7 +39,19 @@ function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedR
      // participant details, scores or model credentials.
      const bundle=await resolveReview(structuredClone(target),{sequence,signal});
      signal?.throwIfAborted();
-     if(bundle==null){counts.waiting++;continue;}
+     if(bundle==null){
+      if(deliverDossier){
+       // A missing independent review can trigger an unsigned dossier only.
+       // Never pass a participant record or manufacture an attestation.
+       reader??=await openReader(snapshot);
+       const dossier=await prepareReviewDossier({corpus,sequence,request,reader,signal});
+       signal?.throwIfAborted();
+       await deliverDossier(dossier,{signal});
+       signal?.throwIfAborted();
+       counts.dossiersPrepared++;
+      }
+      counts.waiting++;continue;
+     }
      const attested=structuredClone(bundle);
      const reviewed=verifyAttestation({corpus,sequence,request,bundle:attested,trustedReviewers:keys});
      reader??=await openReader(snapshot);
