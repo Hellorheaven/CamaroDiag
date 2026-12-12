@@ -24,8 +24,9 @@ function createRankingRouter({mode='auto',local=null,cloud=null,maxCloudCalls=3}
  // lifetime of this router (one CLI operation/session), not a billing guarantee.
  const localEntry=local&&Object.freeze({...local}),cloudEntry=cloud&&Object.freeze({...cloud});
  let used=0,busy=false;
- async function selectWithReport(packet,{allowExternal=false}={}){
-  if(busy)fail();
+ async function selectWithReport(packet,{allowExternal=false,assertActive=()=>{}}={}){
+  if(busy||typeof assertActive!=='function')fail();
+  assertActive();
   busy=true;
   const attempts=[];
   const report=(selection,status)=>({selection,routing:{mode,status,attempts:attempts.slice(),cloudCallsUsed:used,cloudCallLimit:maxCloudCalls}});
@@ -34,15 +35,20 @@ function createRankingRouter({mode='auto',local=null,cloud=null,maxCloudCalls=3}
    const original=structuredClone(packet);
    async function run(entry){
     if(!entry)return null;
+    assertActive();
     if(entry.provider.external){
      if(allowExternal!==true){attempts.push({provider:entry.name,outcome:'not_enabled'});return null;}
      if(used>=maxCloudCalls){attempts.push({provider:entry.name,outcome:'budget_exhausted'});return null;}
      used++;
     }
-    try{
-     const answer=normalize(await entry.provider.select(structuredClone(original)),original);
-     attempts.push({provider:entry.name,outcome:'accepted'});return answer;
-    }catch{attempts.push({provider:entry.name,outcome:'unavailable_or_invalid'});return null;}
+    let answer;
+    try{answer=normalize(await entry.provider.select(structuredClone(original)),original);}
+    catch{answer=null;}
+    // A changed account/session must stop the routing sequence, not be treated
+    // as a model outage which could trigger another (possibly paid) request.
+    assertActive();
+    attempts.push({provider:entry.name,outcome:answer?'accepted':'unavailable_or_invalid'});
+    return answer;
    }
    const first=await run(localEntry);
    if(mode==='auto'){
