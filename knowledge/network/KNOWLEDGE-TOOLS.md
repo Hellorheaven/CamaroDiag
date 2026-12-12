@@ -517,3 +517,26 @@ deterministic and read-only; there is no generative model request, file
 upload, corpus publication or ECU operation. Synthetic regression cases
 cover equality, unequal lengths, partial region coverage and table status
 counts; grouped test execution and real-world validation remain pending.
+
+### Unknown binary reference shortlist
+
+Offline identification now returns up to twelve distinct catalogue objects
+to consider when no exact digest match exists. The shortlist is restricted
+to reviewed binary firmware/calibration references with an exact documentary
+vehicle scope (including engine and fuel). Unknown or conflicting scopes
+are excluded. Duplicate logical bindings to the same content object are
+collapsed. Same-size objects appear first, with deterministic tie breaking;
+different-size objects may also be listed. The count is the number of unique
+eligible objects, not a probability of identity or compatibility.
+
+The desktop asset-identify command includes comparisonCandidates and
+comparisonCandidateCount. Android displays candidate reference metadata
+and an explicit file-picker comparison action using the selected signed
+binding. A new local file selection is required; the previous local bytes
+are not retained. No automatic download, similarity search by remote hash,
+upload, ECU operation or corpus publication occurs. The chat receives only
+aggregate candidate counts, not binding IDs or local file information.
+Actual similarity requires an independent comparison; table interpretation
+still requires an exact reviewed pair. Synthetic tests cover scope exclusion,
+length differences, deduplication and absence of local hashes; grouped
+execution and real-world qualification remain pending.
