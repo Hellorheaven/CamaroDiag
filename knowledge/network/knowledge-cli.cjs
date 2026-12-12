@@ -73,9 +73,19 @@ compares a selected signed binding. The file is released before chat starts; onl
 bounded aggregate report is attached. Ask 'Explain file analysis'; /reset clears it.
 A match is a catalogue lead, not physical identity or compatibility. No local capture or key is sent to GitHub. Asset commands require a release floor
 from the trusted host; optional KNOWLEDGE_MINIMUM_MANIFEST_SHA256 binds that floor.
-To explicitly enable optional external ranking (advise/dialogue only), set\nCAMARODIAG_AI_PROVIDER=openai or gemini, CAMARODIAG_AI_MODEL and the corresponding\nOPENAI_API_KEY or GEMINI_API_KEY in the process environment. No automatic fallback\nto another paid provider. The model
-receives only minimized candidate status/code/count data, not source text or
-vehicle IDs. External API usage may be billed and subject to provider data handling terms. No command authorizes ECU writes.`;
+Optional ranking for advise/cache-advise/dialogue/cache-dialogue:
+CAMARODIAG_AI_PROVIDER=local (default), ollama, openai, gemini, auto or crosscheck.
+Ollama requires CAMARODIAG_LOCAL_MODEL and CAMARODIAG_LOCAL_ONLY_ACK=1.
+Direct OpenAI/Gemini require CAMARODIAG_AI_MODEL and OPENAI_API_KEY/GEMINI_API_KEY.
+Auto tries the configured local model first; crosscheck requires local and cloud.
+Both routed modes allow a single explicitly configured cloud:
+CAMARODIAG_AI_CLOUD_PROVIDER=openai or gemini, CAMARODIAG_AI_ALLOW_CLOUD=1,
+CAMARODIAG_AI_MODEL, corresponding API key and CAMARODIAG_AI_MAX_CLOUD_CALLS
+(0-16 per CLI process, default 3). Without consent or quota, no routed cloud call.
+Crosscheck disagreement returns documentary advice, not a model verdict.
+No automatic fallback to a second paid provider. Models receive only minimized
+candidate status/code/count data, not source text or vehicle IDs. External API
+usage may be billed and subject to provider data handling terms. No command authorizes ECU writes.`;
 async function graphicalChat({chat,request,sequence,modelConfigured=false,assertCurrent=async()=>{}}){
  const scopeLabel=[request.vehicle.make,request.vehicle.model,request.vehicle.year,request.vehicle.engine].filter(x=>x!==undefined&&x!=='').join(' · ');
  const session=await startChatGui({chat,language:request.language,sequence,scopeLabel,modelConfigured,assertCurrent});
