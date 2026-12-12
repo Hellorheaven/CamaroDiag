@@ -40,10 +40,33 @@ function applyReviewedChange(corpus,change){
     if(r.referenceIds.some(x=>!corpus.sources.some(s=>s.id===x)))fail('missing_source');
     const rows=next.community_entries??[];const old=index(rows).get(r.id);
     if(old&&!isDeepStrictEqual(old,r))fail('record_conflict');
+    // Compare against the current verified corpus on every CAS attempt. An
+    // earlier evaluator snapshot cannot rule out a concurrent publication.
+    const {id,...candidate}=r;
+    const incomingDefinitions=Object.hasOwn(change,'definitions')||Object.hasOwn(change,'definitionAssessment')
+      ?validateDefinitionPatch(candidate,change.definitions,change.definitionAssessment):[];
+    if(!old){
+      const existingDefinitions=index(next.community_definitions??[]);
+      const incomingById=index(incomingDefinitions);
+      const sameConcept=(a,b)=>{
+        if(a===b)return true;
+        const left=existingDefinitions.get(a),right=incomingById.get(b);
+        return !!left&&!!right&&left.kind===right.kind&&isDeepStrictEqual(left.text,right.text);
+      };
+      for(const row of rows){
+        if(row.kind!==r.kind||row.variantId!==r.variantId||!isDeepStrictEqual(row.dtcs,r.dtcs)||
+           !sameConcept(row.findingId,r.findingId))continue;
+        if(!sameConcept(row.resolutionId,r.resolutionId))continue;
+        // Already integrated when no new reference is supplied. New references
+        // require explicit reconciliation; never drop them or create a second
+        // apparent independent observation solely from a reference difference.
+        if(r.referenceIds.every(ref=>row.referenceIds.includes(ref)))return {changed:false,corpus};
+        fail('community_reference_reconciliation_required');
+      }
+    }
     let changed=!old;
     if(Object.hasOwn(change,'definitions')||Object.hasOwn(change,'definitionAssessment')){
-      const {id,...candidate}=r;
-      const definitions=validateDefinitionPatch(candidate,change.definitions,change.definitionAssessment);
+      const definitions=incomingDefinitions;
       const byId=index(next.community_definitions??[]);
       for(const row of definitions){
         const prior=byId.get(row.id);
