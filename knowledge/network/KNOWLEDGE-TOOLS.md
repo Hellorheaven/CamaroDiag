@@ -277,3 +277,12 @@ preserved. Citation membership does not prove truth. Invalid responses and
 service failures fall back to the documentary answer; no generated claim
 is published, treated as a confirmed diagnosis or executed.
 A live local model integration test and native desktop GUI remain pending.
+
+Community observations with independently reviewed bilingual definitions
+are now resolved by the local evidence engine. The diagnostic result
+returns them in `communityLeads`, separate from `hits`. The chat and
+interactive console retain the corresponding sources and display a
+reported finding/outcome only as a question-code match; `matchedDtcs`
+is empty and `conditionMet`/ `observationConfirmed` are false for
+question-only leads. The optional local model does not receive community
+definitions. Legacy unresolved observations remain reference-only.
