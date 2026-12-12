@@ -62,9 +62,9 @@ function variantIds(corpus){
  return result;
 }
 function validateCommunityDefinitions(corpus){
- const defs=corpus.community_definitions??[];
+ const defs=Object.hasOwn(corpus,'community_definitions')?corpus.community_definitions:[];
  if(!Array.isArray(defs)||defs.length>20000)fail('invalid_community_definition');
- const byId=new Map(),variants=variantIds(corpus),sources=new Set((corpus.sources??[]).map(s=>s.id));
+ const byId=new Map(),variants=defs.length?variantIds(corpus):new Set(),sources=new Set((corpus.sources??[]).map(s=>s.id));
  for(const raw of defs){
   const row=validateDefinition(raw);
   if(byId.has(row.id)||!variants.has(row.variantId)||row.referenceIds.some(id=>!sources.has(id)))fail('invalid_community_definition');
@@ -73,7 +73,12 @@ function validateCommunityDefinitions(corpus){
  const used=new Set();
  for(const row of corpus.community_entries??[]){
   const f=byId.get(row.findingId),r=byId.get(row.resolutionId);
-  if(!f&&!r)continue; // Legacy unresolved references remain readable.
+  if(!f&&!r){
+   // Reserve content-addressed definition IDs for rows that actually carry
+   // both definitions. Old opaque catalogue IDs remain unresolved.
+   if(/^finding\.[a-f0-9]{64}$/.test(row.findingId)||/^resolution\.[a-f0-9]{64}$/.test(row.resolutionId))fail('invalid_community_definition');
+   continue;
+  }
   if(!f||!r)fail('invalid_community_definition');
   const candidate=makeCandidate({kind:row.kind,variantId:row.variantId,dtcs:row.dtcs,findingId:row.findingId,resolutionId:row.resolutionId,referenceIds:row.referenceIds},
    {variantIds:variants,findingIds:new Set([f.id]),resolutionIds:new Set([r.id]),referenceIds:sources});
