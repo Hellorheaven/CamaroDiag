@@ -574,9 +574,83 @@ and a 1 MiB size bound. The signed provider reads only
 must supply a trusted `deliverDossier` callback to enable this option.
 
 Automatic preparation is off by default and bounded by the existing
-four-target worker tick. Repeated waiting targets may be prepared again;
-there is no persistent draft cache yet. No user snapshot, fingerprint,
+four-target worker tick. Waiting targets use a bounded in-memory delivery cache described below;
+there is no persistent draft cache. No user snapshot, fingerprint,
 account identity or private request record is supplied to the dossier
 provider. The separate independent reviewer and production keys must
 still be provisioned; the worker does not autonomously attest previously
 unknown engineering definitions.
+
+### Cached dossiers, source file verification and local semantic advice
+
+The optional documentary worker keeps an in-memory LRU of successfully
+delivered dossier targets (64 entries by default, configurable via
+`documentaryReview.dossierCacheLimit` from 0 to 256). It is invalidated
+whenever the signed release sequence or canonical catalogue digest changes.
+Ordinary deliveries expire after six hours; deliveries whose optional model
+was unavailable expire after ten minutes, avoiding repeated binary downloads
+during a model outage. A failed delivery is not cached. The independent
+signed-review provider is still consulted on every selected target. The
+cache contains no raw bytes or private request records, is not persistent
+across a restart and does not authorize or accelerate signed publication.
+
+For optional local verification of source evidence, configure
+`documentaryReview.documentsDirectory` on the trusted runtime, or
+`KNOWLEDGE_DOCUMENTARY_DIRECTORY` for the signed review CLI commands.
+The administrator provisions the exact independently reviewed source
+documents in a private absolute directory outside Git. The filename is
+`documentFileName(sourceId)` from `table-review-documents.cjs`, not a
+user-provided path or original filename. It is derived from the canonical
+source ID. The verifier checks regular private files (0600 on POSIX),
+rejects symlinks and hard links, streams SHA-256 without exporting document
+contents, and limits each document to 32 MiB, each review to eight documents
+and a total of 128 MiB. A missing or mismatching file holds the review
+before numeric preflight and queue admission. This optional gate runs
+on the admitting host, not on the final GitHub publisher; the latter
+continues to verify the attestation and source catalogue records.
+A matching file proves byte identity only, not origin, semantic accuracy,
+privacy clearance or redistribution rights.
+
+For optional semantic advice on unsigned dossiers, the trusted host may
+configure:
+
+```js
+documentaryReview: {
+  // Existing signed-review provider and independent public keys required.
+  directory: "/srv/camarodiag/private-reviews",
+  trustedReviewers: reviewerPublicKeys,
+  prepareDossiers: true,
+  dossierCacheLimit: 64,
+  documentsDirectory: "/srv/camarodiag/private-documents",
+  localAdvisor: {
+    model: "your-installed-local-model",
+    localOnlyAcknowledged: true,
+    timeoutMs: 30000
+  }
+}
+```
+
+The existing local Ollama adapter uses the fixed loopback endpoint. The
+host must independently ensure the installed model is local-only; loopback
+alone is not proof of no upstream access. No remote model fallback is
+enabled for this review path. The model receives at most twelve proposed
+table labels and units and three short excerpts per table from signed
+documentary records with shared sources and exact documented variants.
+It never receives image bytes, field offsets, binding IDs, private request
+records or vehicle captures. Generic lexical matches, sensitive strings
+and operational instructions are excluded from excerpt selection. Lexical
+retrieval is deliberately conservative; no eligible evidence is a valid
+outcome.
+
+The model returns only table and excerpt tokens and one of three statuses:
+`possible_support`, `possible_conflict` or `insufficient_evidence`.
+The host validates the token references and adds the advisory to the
+unsigned dossier, with independent review and publication restrictions
+unchanged. A missing model or invalid response leaves the original
+proposal available with `model_unavailable`; no model output can sign
+or publish a definition. This is documentary label/units triage, not
+autonomous reverse engineering, nor an independent semantic attestation.
+
+These options are disabled unless configured by the trusted host. No
+production model, evidence files, reviewer keys or cloud deployment
+are provisioned by this change.
