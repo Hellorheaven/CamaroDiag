@@ -44,6 +44,46 @@ class KnowledgeTableIdentityTest {
         val capped=KnowledgeTableIdentity.inspect(reference,reference,List(65){definition})
         assertEquals(65,capped.definitionCount);assertEquals(64,capped.reportedCount);assertTrue(capped.truncated)
     }
+    private fun axisFixture():Triple<ByteArray,KnowledgeTableIdentity.Definition,ByteArray>{
+        val a=ByteArray(112){238.toByte()}
+        for(i in 0 until 64)a[24+i]=(i+1).toByte()
+        for(i in 0 until 8){a[4+i]=(100+i).toByte();a[96+i]=(150+i).toByte()}
+        val d=KnowledgeTableIdentity.Definition(KnowledgeText("Grille fictive","Synthetic grid"),8,8,
+            listOf(KnowledgeTableIdentity.Field(24,64),KnowledgeTableIdentity.Field(4,8),KnowledgeTableIdentity.Field(96,8)),true)
+        val b=a.copyOf().also{it[30]=200.toByte();it[70]=201.toByte()}
+        return Triple(a,d,b)
+    }
+    @Test fun unchangedAxesAndModifiedRegion(){
+        val (a,d,b)=axisFixture()
+        val shifted=ByteArray(130);b.copyInto(shifted,13)
+        for((local,expected) in listOf(b to KnowledgeTableIdentity.Status.SAME_POSITION_UNIQUE,shifted to KnowledgeTableIdentity.Status.RELOCATED_UNIQUE)){
+            val row=KnowledgeTableIdentity.inspect(a,local,listOf(d)).rows.single()
+            assertEquals(KnowledgeTableIdentity.Status.NOT_FOUND,row.status)
+            assertEquals(KnowledgeTableIdentity.AxisHint(expected,64,2),row.axisHint)
+        }
+        assertNull(KnowledgeTableIdentity.inspect(a,a,listOf(d)).rows.single().axisHint)
+    }
+    @Test fun ambiguousAndChangedAxesNeverReportCounts(){
+        val (a,d,b)=axisFixture()
+        fun hint(local:ByteArray,definition:KnowledgeTableIdentity.Definition=d)=KnowledgeTableIdentity.inspect(a,local,listOf(definition)).rows.single().axisHint
+        assertEquals(KnowledgeTableIdentity.AxisHint(KnowledgeTableIdentity.Status.AMBIGUOUS),hint(b+b))
+        val changed=b.copyOf().also{it[96]=0}
+        assertEquals(KnowledgeTableIdentity.AxisHint(KnowledgeTableIdentity.Status.NOT_FOUND),hint(changed))
+        val weak=d.copy(fields=listOf(d.fields[0],KnowledgeTableIdentity.Field(4,4),KnowledgeTableIdentity.Field(96,4)))
+        assertNull(hint(b,weak))
+    }
+    @Test fun weakAnchorAndHitCap(){
+        val (a,d,b)=axisFixture()
+        val many=ByteArray(112*258);b.copyInto(many)
+        for(i in 1 until 258)a.copyInto(many,i*112+4,4,12)
+        val report=KnowledgeTableIdentity.inspect(a,many,listOf(d))
+        assertEquals(KnowledgeTableIdentity.AxisHint(KnowledgeTableIdentity.Status.SEARCH_INCOMPLETE),report.rows.single().axisHint)
+        assertTrue(report.truncated)
+        a.fill(0,24,88)
+        val row=KnowledgeTableIdentity.inspect(a,a,listOf(d)).rows.single()
+        assertEquals(KnowledgeTableIdentity.Status.INSUFFICIENT_PATTERN,row.status)
+        assertEquals(KnowledgeTableIdentity.AxisHint(KnowledgeTableIdentity.Status.SAME_POSITION_UNIQUE,64,0),row.axisHint)
+    }
     @Test fun invalidInputAndCancellation(){
         assertThrows(IllegalArgumentException::class.java){status(ByteArray(0))}
         assertThrows(IllegalArgumentException::class.java){status(reference,definition.copy(fields=listOf(KnowledgeTableIdentity.Field(79,2))))}
