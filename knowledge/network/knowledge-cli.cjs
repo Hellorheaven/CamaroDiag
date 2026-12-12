@@ -11,7 +11,7 @@ const {runChatConsole}=require('./knowledge-chat-console.cjs');
 const {startChatGui}=require('./desktop-chat-gui.cjs');
 const {identificationEvidence,comparisonEvidence}=require('./asset-chat-evidence.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
-const {createOpenAIProvider}=require('./knowledge-model-provider.cjs');
+const {configuredProvider}=require('./knowledge-model-provider.cjs');
 const {createDesktopCache}=require('./desktop-package-cache.cjs');
 const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
 const LIMIT=64*1024*1024;
@@ -73,10 +73,9 @@ compares a selected signed binding. The file is released before chat starts; onl
 bounded aggregate report is attached. Ask 'Explain file analysis'; /reset clears it.
 A match is a catalogue lead, not physical identity or compatibility. No local capture or key is sent to GitHub. Asset commands require a release floor
 from the trusted host; optional KNOWLEDGE_MINIMUM_MANIFEST_SHA256 binds that floor.
-To explicitly enable optional external ranking, set CAMARODIAG_AI_PROVIDER=openai,
-CAMARODIAG_AI_MODEL and OPENAI_API_KEY in the process environment. The model
+To explicitly enable optional external ranking (advise/dialogue only), set\nCAMARODIAG_AI_PROVIDER=openai or gemini, CAMARODIAG_AI_MODEL and the corresponding\nOPENAI_API_KEY or GEMINI_API_KEY in the process environment. No automatic fallback\nto another paid provider. The model
 receives only minimized candidate status/code/count data, not source text or
-vehicle IDs. External API usage may be billed. No command authorizes ECU writes.`;
+vehicle IDs. External API usage may be billed and subject to provider data handling terms. No command authorizes ECU writes.`;
 async function graphicalChat({chat,request,sequence,modelConfigured=false,assertCurrent=async()=>{}}){
  const scopeLabel=[request.vehicle.make,request.vehicle.model,request.vehicle.year,request.vehicle.engine].filter(x=>x!==undefined&&x!=='').join(' · ');
  const session=await startChatGui({chat,language:request.language,sequence,scopeLabel,modelConfigured,assertCurrent});
@@ -159,13 +158,13 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
    }finally{chat.close();}
   }else if(cmd==='query'||cmd==='cache-query')console.log(JSON.stringify({sequence,manifestHash,...orchestrator.run(request.tool,request.args)}));
   else {
-   const configured=process.env.CAMARODIAG_AI_PROVIDER;let provider;
-   if(configured&&configured!=='local'){if(configured!=='openai')throw Error('unsupported_provider');provider=createOpenAIProvider({apiKey:process.env.OPENAI_API_KEY,model:process.env.CAMARODIAG_AI_MODEL});}
+   const provider=configuredProvider();
+   const allowExternal=provider?.external===true;
    if(dialogueCommand){
-    const dialogue=createDiagnosticDialogue({orchestrator,provider,allowExternal:configured==='openai'}),results=[];
+    const dialogue=createDiagnosticDialogue({orchestrator,provider,allowExternal}),results=[];
     try{for(const turn of request.turns)results.push(await dialogue.turn(turn));console.log(JSON.stringify({sequence,manifestHash,results}));}
     finally{dialogue.close();}
-   }else console.log(JSON.stringify({sequence,manifestHash,...await advise({orchestrator,tool:request.tool,args:request.args,provider,allowExternal:configured==='openai'})}));
+   }else console.log(JSON.stringify({sequence,manifestHash,...await advise({orchestrator,tool:request.tool,args:request.args,provider,allowExternal})}));
   }
  }finally{key?.fill(0);}
 }
