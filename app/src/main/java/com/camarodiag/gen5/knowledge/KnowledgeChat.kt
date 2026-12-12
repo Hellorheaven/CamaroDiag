@@ -6,7 +6,7 @@ import java.util.Locale
 /** Local free-text routing, distinct from physically observed diagnostics.
  * No model, network, ECU command, publication or persisted transcript here. */
 internal object KnowledgeChat {
-    enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, HELP, EXECUTION_UNAVAILABLE }
+    enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, COVERAGE, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, HELP, EXECUTION_UNAVAILABLE }
     data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="")
     data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
         val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
@@ -14,7 +14,7 @@ internal object KnowledgeChat {
         val requiresIdentity:Boolean=false,val noPriorContext:Boolean=false,
         val identityLeads:List<KnowledgeIdentityLookup.Lead> = emptyList(),
         val communityQuestionLeads:List<KnowledgeCommunityRecord> = emptyList(),
-        val fileEvidence:KnowledgeAssetChatEvidence?=null)
+        val fileEvidence:KnowledgeAssetChatEvidence?=null,val coverage:KnowledgeCoverage.Report?=null)
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -33,6 +33,7 @@ internal object KnowledgeChat {
         if(mentioned.isNotEmpty())return Question(Intent.DIAGNOSE,mentioned,codes.replace(input," ").trim().take(256))
         if(q in setOf("source","sources","reference","references","quelle source","quelles sources","what sources","show sources","d ou viennent ces informations"))return Question(Intent.SOURCES)
         if(q in setOf("quoi verifier","que verifier","quels controles","what should i check","what next","next steps","et ensuite","que faire ensuite"))return Question(Intent.CHECKS)
+        if(q in setOf("couverture","couverture documentaire","connaissances manquantes","quelles informations manquent","quelles references manquent","coverage","documentary coverage","missing knowledge","what information is missing","what references are missing"))return Question(Intent.COVERAGE)
         if(q in setOf("resume","resumer","fais un resume","resume du diagnostic","synthese","synthese du diagnostic","explique ces resultats","explique les resultats","quelles sont les causes possibles","causes possibles","summary","summarize","summarise","summarize diagnosis","diagnostic summary","explain these results","explain the results","possible causes","what are the possible causes"))return Question(Intent.SUMMARY)
         if(identity.containsMatchIn(q)&&identityIntent.containsMatchIn(q))return Question(Intent.IDENTITY)
         if(Regex("\\b(cartographies?|calibrations?|maps?)\\b").containsMatchIn(q))return Question(Intent.CALIBRATION)
@@ -45,6 +46,8 @@ internal object KnowledgeChat {
             Intent.HELP,Intent.EXECUTION_UNAVAILABLE->Result(input.intent)
             Intent.SOURCES,Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null)
+            Intent.COVERAGE->Result(input.intent,coverage=previous?.takeIf{it.intent==Intent.DIAGNOSE}?.coverage,
+                noPriorContext=previous?.intent!=Intent.DIAGNOSE)
             Intent.SUMMARY->if(previous?.intent==Intent.DIAGNOSE)
                 previous.copy(intent=Intent.SUMMARY)
                 else Result(input.intent,noPriorContext=true)
@@ -69,16 +72,16 @@ internal object KnowledgeChat {
                     checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             }
             Intent.DIAGNOSE->{
-                val hits=if(input.queryCodes.isNotEmpty())KnowledgeIndex.diagnose(corpus,input.queryCodes,context,input.terms)
-                    else KnowledgeIndex.search(corpus,input.terms,context,includeUnknown=true,includeAnalogy=true)
+                val analysis=KnowledgeCoverage.evaluate(corpus,context,input.queryCodes,input.terms,questionOnly=true)
+                val hits=analysis.hits
                 // Never promote prose to an observed code or a matched combination.
                 val leads=hits.map { it.copy(applicability=if(it.applicability==KnowledgeApplicability.MATCH)
                     KnowledgeApplicability.UNKNOWN else it.applicability,matchedDtcs=emptySet(),conditionMet=false) }
-                val community=KnowledgeCommunity.leads(corpus,context,input.queryCodes)
+                val community=analysis.community
                 val sources=(leads.flatMap { it.entry.references }+community.flatMap{r->r.references.map{source->
                     corpus.sourceIndex[source.id]?:KnowledgeReference(source,"—") }}).distinct().take(64)
                 Result(input.intent,leads,input.queryCodes,
-                    sources=sources,communityQuestionLeads=community,
+                    sources=sources,communityQuestionLeads=community,coverage=analysis.coverage,
                     checks=if(leads.isEmpty()&&community.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
                     else buildList {
                         add(KnowledgeDialogue.Check.SCOPE)
