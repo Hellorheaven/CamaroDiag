@@ -237,3 +237,43 @@ Rows are validated against the shared technical schema, digest and source
 index; unresolved finding/resolution codes are never interpreted. The optional
 external ranking provider does not receive community leads. An independently
 reviewed catalogue is still required to interpret the actual observations.
+
+## Natural-language technical chat (local)
+
+The new `chat`, `cache-chat`, `chat-live` and `cache-chat-live` commands
+use the signed package/cache and a fixed make/model/year scope.
+Example vehicle.json:
+
+```json
+{"vehicle":{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX"},"language":"fr"}
+```
+
+```sh
+node knowledge-cli.cjs chat-live /path/to/authorized-package vehicle.json 9
+```
+
+Ask about a DTC, symptom, firmware, calibration, sources or next checks.
+Use /reset and /quit in the terminal. The batch variants take the same
+fields plus a questions array (maximum 16). Natural-language routing is
+deterministic and bounded, not an unrestricted agent. DTCs mentioned in
+questions are not scan evidence; no code combination or community repair is
+confirmed. The structured diagnostic dialogue remains separate. No paths,
+commands, publication, flash or automatic download can be selected by the
+conversation. No transcript is saved by the client.
+
+Optional local generative draft: separately install and configure Ollama
+with cloud access disabled and an installed local model. Set
+CAMARODIAG_LOCAL_MODEL to that model and CAMARODIAG_LOCAL_ONLY_ACK=1.
+The client uses only http://127.0.0.1:11434/api/chat and rejects redirects.
+This is an explicit host configuration, not a proof of the server's own
+cloud-disabled configuration. Never point a proxy or cloud-enabled service
+at that port. See https://docs.ollama.com/api/chat for the API contract.
+No raw question, transcript, vehicle scope, source URLs, personal
+identifiers, keys or binary data are sent by the client. A bounded set of
+documentary excerpts and code tokens is passed to the configured local
+service. Claims must cite supplied ephemeral tokens, then are displayed
+separately as an **unverified model draft**, with original evidence
+preserved. Citation membership does not prove truth. Invalid responses and
+service failures fall back to the documentary answer; no generated claim
+is published, treated as a confirmed diagnosis or executed.
+A live local model integration test and native desktop GUI remain pending.
