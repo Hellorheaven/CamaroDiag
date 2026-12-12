@@ -25,13 +25,15 @@ internal data class KnowledgeScanContext(
     val freezeFramePids:Set<Int>,
     val fuelTrims:List<ObdJ1979OperatingContext.TrimSignal>,
     val liveMeasurements:List<KnowledgeScanMeasurement> = emptyList(),
-    val frozenMeasurements:List<KnowledgeScanMeasurement> = emptyList()
+    val frozenMeasurements:List<KnowledgeScanMeasurement> = emptyList(),
+    val advertisedWithoutVerifiedMeasurement:Set<Int> = emptySet()
 )
 internal object KnowledgeScanEvidence {
     private val code=Regex("[PBCU][0-3][0-9A-F]{3}")
     private val address=Regex("(?:[0-7][0-9A-F]{2}|[01][0-9A-F]{7})")
     // Subset of the existing J1979 scalar decoder. Require exact width and
     // retain encoding extremes as observations, never as fault thresholds.
+    private val contextPids=setOf(0x04,0x05,0x0B,0x0C,0x0D,0x0F,0x10,0x11,0x33,0x42,0x44,0x46,0x5C)
     private fun measurement(pid:Int,bytes:List<Int>):KnowledgeScanMeasurement? {
         val width=when(pid){0x04,0x05,0x0B,0x0D,0x0F,0x11,0x33,0x46,0x5C->1
             0x0C,0x10,0x42,0x44->2
@@ -90,8 +92,11 @@ internal object KnowledgeScanEvidence {
         val trims=report.operatingContextsByResponder[group.responder]?.fuelTrims.orEmpty()
             .filter{it.frame==null}.groupBy{it.requestHex}.values.mapNotNull{it.singleOrNull()}
             .flatMap{it.signals}.filter{it.attribution=="DEFINED"&&it.number?.isFinite()==true}
-        return KnowledgeScanContext(matched,pids,trims,liveMeasurements(report,group.responder),
-            pids.mapNotNull{pid->report.freezeFrame[pid]?.let{measurement(pid,it)}})
+        val live=liveMeasurements(report,group.responder)
+        val missing=(report.supportedPidsByResponder[group.responder].orEmpty().intersect(contextPids)-
+            live.map{it.pid}.toSet()).toSortedSet()
+        return KnowledgeScanContext(matched,pids,trims,live,
+            pids.mapNotNull{pid->report.freezeFrame[pid]?.let{measurement(pid,it)}},missing)
     }
     fun groups(reads:List<ObdDtcModeRead>,verifiedModes:Set<Int>):List<KnowledgeScanGroup> {
         return reads.groupBy { it.mode }.toSortedMap().flatMap { (mode,attempts) ->
@@ -173,6 +178,9 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
                         for(signal in evidence.fuelTrims)Text(signal.name+" : "+
                             String.format(if(french)Locale.FRANCE else Locale.ROOT,"%.1f",signal.number)+" "+signal.unit,fontSize=12.sp)
                     }
+                    if(evidence.advertisedWithoutVerifiedMeasurement.isNotEmpty())
+                        Text(tr("PID annoncés sans mesure actuelle vérifiée : ","Advertised PIDs without verified current measurement: ")+
+                            evidence.advertisedWithoutVerifiedMeasurement.joinToString{"%02X".format(Locale.ROOT,it)},fontSize=12.sp)
                     Text(tr("Mesures descriptives, sans conclusion de panne ni seuil supposé.","Descriptive measurements, without inferred fault or assumed threshold."),fontSize=11.sp)
                 }
                 result?.let { KnowledgeResults(it.first,french); KnowledgeCommunityResults(it.second,french) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
