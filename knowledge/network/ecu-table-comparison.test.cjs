@@ -115,3 +115,23 @@ test('encrypted publication queue carries reviewed pair and authenticated reader
  assert(!JSON.stringify(evidence).includes('"offset"'));assert(!JSON.stringify(evidence).includes(hash(f.b)));
  assert.equal(answer.executionAuthorized,false);assert.equal(calls,0);
 });
+
+test('reviewed pair is reversible without redefining axes, scales or units',async()=>{
+ const f=await fixture(),corpus=applyReviewedChange(f.corpus,f.change).corpus,pairs=validateTablePairs(corpus);
+ const result=compareTablePairs(corpus,pairs,f.candidateBindingId,f.b,f.a);
+ assert.equal(result.status,'reviewed_pair');assert.equal(result.tables[0].status,'aligned');
+ assert.deepEqual(result.tables[0].values,{unit:'unit',count:4,changedCount:2,referenceMin:11,referenceMax:40,candidateMin:10,candidateMax:40,minDelta:-2,maxDelta:0});
+ assert.equal(result.tables[1].values.minDelta,-1);
+ assert.deepEqual(result.sourceIds,[source.id]);
+ const altered=Buffer.from(f.a);altered[0]^=1;
+ assert.equal(compareTablePairs(corpus,pairs,f.candidateBindingId,f.b,altered).status,'unknown_candidate');
+ const input={...f.change.input,referenceBindingId:f.candidateBindingId,candidateBindingId:f.referenceBindingId,
+  referenceSize:f.b.length,candidateSize:f.a.length,tables:f.change.input.tables.map(t=>{
+   const swap=x=>x===null?null:field(x.unit,x.candidate,x.reference);
+   return {...t,values:swap(t.values),xAxis:swap(t.xAxis),yAxis:swap(t.yAxis)};
+  })};
+ const reviewed=makePair(input,corpus);
+ const reverseChange={...f.change,input,assessment:{...f.change.assessment,pairDigest:reviewed.id.slice(11)}};
+ const both=applyReviewedChange(corpus,reverseChange).corpus;
+ assert.equal(compareTablePairs(both,validateTablePairs(both),f.candidateBindingId,f.b,f.a).status,'ambiguous_candidate');
+});
