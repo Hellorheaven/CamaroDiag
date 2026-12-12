@@ -11,11 +11,13 @@ const int=x=>Number.isSafeInteger(x)&&x>=0;
 function identificationEvidence(report){
  if(report?.schema!=='camarodiag-local-asset-identification-v1'||report.executionAuthorized!==false||
    ![report.localSizeBytes,report.matchedReferenceCount,report.exactScopeSameSizeObjects,report.exactScopeOtherSizeObjects].every(int)||!Array.isArray(report.matches)||report.matches.length>30)fail();
+ const leads=report.comparisonCandidates??[],leadCount=report.comparisonCandidateCount??0;
+ if(!Array.isArray(leads)||leads.length>12||!int(leadCount)||leadCount<leads.length||report.matchedReferenceCount&&(leadCount||leads.length)||leads.some(x=>x.scopeStatus!=='match'||!['firmware','calibration'].includes(x.kind)||typeof x.sameSize!=='boolean'||!int(x.referenceSizeBytes)||x.sameSize!==(x.referenceSizeBytes===report.localSizeBytes)||x.referenceBytesCompared!==false||x.compatibilityConfirmed!==false||x.executionAuthorized!==false))fail();
  const counts={match:0,unknown:0,other:0};
  for(const m of report.matches){if(!Object.hasOwn(counts,m.scopeStatus))fail();counts[m.scopeStatus]++;}
  return {kind:'identification',localSizeBytes:report.localSizeBytes,matchedReferenceCount:report.matchedReferenceCount,
   displayedReferenceCount:report.matches.length,scopeCounts:counts,sameSizeObjects:report.exactScopeSameSizeObjects,
-  otherSizeObjects:report.exactScopeOtherSizeObjects,sources:sources(report.matches.flatMap(m=>m.sources)),executionAuthorized:false};
+  otherSizeObjects:report.exactScopeOtherSizeObjects,comparisonCandidateCount:leadCount,displayedComparisonCandidates:leads.length,sameSizeComparisonCandidates:leads.filter(x=>x.sameSize).length,sources:sources(report.matches.flatMap(m=>m.sources)),executionAuthorized:false};
 }
 function tableEvidence(t){
  if(t===undefined)return {status:'no_reviewed_pair',tables:[]};
@@ -61,6 +63,7 @@ function explainAssetEvidence(evidence,language){
    tr('Fichier absent de cet index ; cela ne prouve pas une modification.','File absent from this index; this does not prove modification.'));
   lines.push(tr('Références : ','References: ')+evidence.matchedReferenceCount+' ('+evidence.displayedReferenceCount+tr(' affichées)',' displayed)'));
   lines.push(tr('Périmètre exact / incomplet / autre : ','Exact / incomplete / other scope: ')+Object.values(evidence.scopeCounts).join(' / '));
+  if(evidence.comparisonCandidateCount)lines.push(tr('Références binaires à comparer, sans mesure de similitude : ','Binary references to compare, without similarity measurement: ')+evidence.displayedComparisonCandidates+' / '+evidence.comparisonCandidateCount+' · '+tr('de même taille parmi les références affichées : ','same size among displayed references: ')+evidence.sameSizeComparisonCandidates);
   lines.push(tr('Une taille commune ne prouve pas une similitude.','A common size does not establish similarity.'));
  }else if(evidence.kind==='comparison'){
   const insights=analyzeComparison(evidence);
