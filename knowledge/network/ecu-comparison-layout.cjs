@@ -65,13 +65,16 @@ function mergeLayout(corpus,change){
 // Output contains only aggregate region categories/counts, no offsets/bytes.
 function compareReferenceRegions(reference,observed,layout){
  if(!Buffer.isBuffer(reference)||!Buffer.isBuffer(observed)||!reference.length||!observed.length||reference.length>MAX||observed.length>MAX)fail('invalid_local_buffers');
- const unavailable=status=>({status,regions:[],unclassifiedComparedBytes:null,unclassifiedChangedBytes:null,candidateLayoutVerified:false,executionAuthorized:false});
+ const unavailable=status=>({status,regions:[],unclassifiedComparedBytes:null,unclassifiedChangedBytes:null,sourceIds:[],candidateLayoutVerified:false,executionAuthorized:false});
  if(!layout)return unavailable('no_reviewed_layout');
  if(layout.referenceSize!==reference.length)fail('invalid_reference_layout');
  if(reference.length!==observed.length)return unavailable('different_length');
- let totalChanged=0,covered=0,classifiedChanged=0,index=0;
+ if(!Array.isArray(layout.regions)||!layout.regions.length||layout.regions.length>256)fail('invalid_reference_layout');
+ let totalChanged=0,covered=0,classifiedChanged=0,index=0,previousEnd=0;
  const counts=new Map();
  for(const region of layout.regions){
+  if(!KINDS.has(region.kind)||!Number.isSafeInteger(region.offset)||!Number.isSafeInteger(region.length)||region.offset<previousEnd||region.length<1||region.offset+region.length>reference.length)fail('invalid_reference_layout');
+  previousEnd=region.offset+region.length;
   const n=counts.get(region.kind)??{kind:region.kind,regionCount:0,comparedBytes:0,changedBytes:0};
   n.regionCount++;n.comparedBytes+=region.length;counts.set(region.kind,n);covered+=region.length;
  }
@@ -83,7 +86,7 @@ function compareReferenceRegions(reference,observed,layout){
   if(r&&i>=r.offset){counts.get(r.kind).changedBytes++;classifiedChanged++;}
  }
  return {status:'reference_regions_only',regions:[...counts.values()].sort((a,b)=>a.kind.localeCompare(b.kind)),
-   unclassifiedComparedBytes:reference.length-covered,unclassifiedChangedBytes:totalChanged-classifiedChanged,
+   unclassifiedComparedBytes:reference.length-covered,unclassifiedChangedBytes:totalChanged-classifiedChanged,sourceIds:layout.sourceIds.slice(),
    candidateLayoutVerified:false,executionAuthorized:false};
 }
 module.exports={makeLayout,verifyLayoutChange,validateLayouts,mergeLayout,compareReferenceRegions};
