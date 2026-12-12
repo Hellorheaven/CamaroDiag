@@ -19,10 +19,10 @@ async function prepareReviewDossier({corpus,sequence,request,reader,signal}){
    inspectPairNumerics(corpus,input,reference,candidate,{tableIds:selected,guard:()=>signal?.throwIfAborted()}),signal),signal);
  signal?.throwIfAborted();
  const index=new Map((corpus.sources??[]).map(s=>[s.id,s]));
- const sources=input.sourceIds.map(id=>{
+ const describeSource=id=>{
   const source=index.get(id);if(!source)fail('missing_source');
   return {sourceId:id,catalogueDigest:digest(source),documentDigestRequired:true};
- });
+ };
  const pass=new Set(report.rows.filter(t=>t.passed).map(t=>t.tableId));
  const old=new Set(draft.target.existingTableIds);
  const tables=input.tables.filter(t=>old.has(t.id)||pass.has(t.id));
@@ -35,9 +35,10 @@ async function prepareReviewDossier({corpus,sequence,request,reader,signal}){
   const next={...input,tables,sourceIds};
   const pair=makePair(next,corpus);
   proposal={kind:prior?'ecu_table_pair_extension':'ecu_table_pair',expectedPairId:prior?.id??null,
-   pairId:pair.id,input:next,evidence:retainedEvidence};
+   pairId:pair.id,input:next,evidence:retainedEvidence,sources:sourceIds.map(describeSource)};
  }
  return {...base,status:proposal?'documentary_review_required':'numeric_review_required',draft,numericPreflight:report,
-  proposal,sources};
+  proposal,sources:(proposal?.input.sourceIds??input.sourceIds).map(describeSource),
+  excludedSourceIds:proposal?input.sourceIds.filter(id=>!proposal.input.sourceIds.includes(id)):[]};
 }
 module.exports={prepareReviewDossier};
