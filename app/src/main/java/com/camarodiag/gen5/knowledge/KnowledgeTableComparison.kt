@@ -73,8 +73,8 @@ internal object KnowledgeTableComparison {
             val a=o.getString("referenceBindingId");val b=o.getString("candidateBindingId")
             val aSize=o.int("referenceSize",1,KnowledgeAssetCrypto.MAX);val bSize=o.int("candidateSize",1,KnowledgeAssetCrypto.MAX)
             val (ao,ar)=resolve(a,aSize);val (bo,br)=resolve(b,bSize)
-            require(a!=b&&ao.id!=bo.id&&ar.any{left->br.any{right->sameController(left,right)}})
-            val allowed=ar.flatMap{it.sourceIds}.toSet().intersect(br.flatMap{it.sourceIds}.toSet())
+            val allowed=ar.flatMap{left->br.filter{right->sameController(left,right)}.flatMap{right->left.sourceIds.intersect(right.sourceIds.toSet())}}.toSet()
+            require(a!=b&&ao.id!=bo.id&&allowed.isNotEmpty())
             val s=o.getJSONArray("sourceIds");require(s.length() in 1..8)
             val sources=(0 until s.length()).map{s.get(it) as? String?:error("Invalid source")}
             require(sources==sources.distinct().sorted()&&sources.all{it in allowed&&it.matches(Regex("[a-z0-9][a-z0-9.-]{0,159}"))&&
@@ -114,13 +114,20 @@ internal object KnowledgeTableComparison {
         if(!value.isFinite())throw InvalidNumeric()
         return value
     }
-    private fun compare(a:ByteBuffer,b:ByteBuffer,f:Field,n:Int,guard:()->Unit):FieldReport{
+    private fun compare(a:ByteBuffer,b:ByteBuffer,f:Field,n:Int,guard:()->Unit,axis:Boolean=false):FieldReport{
         var changed=0;var low=Double.POSITIVE_INFINITY;var high=Double.NEGATIVE_INFINITY
         var minDelta=Double.POSITIVE_INFINITY;var maxDelta=Double.NEGATIVE_INFINITY
+        var previousLeft=0.0;var previousRight=0.0;var leftDirection=0.0;var rightDirection=0.0
         for(i in 0 until n){
             if(i%256==0)guard()
             val x=read(a,f.reference,i);val y=read(b,f.candidate,i);val delta=y-x
             if(!delta.isFinite())throw InvalidNumeric()
+            if(axis&&i>0){
+                val ld=kotlin.math.sign(x-previousLeft);val rd=kotlin.math.sign(y-previousRight)
+                if(ld==0.0||rd==0.0||i>1&&(ld!=leftDirection||rd!=rightDirection))throw InvalidNumeric()
+                leftDirection=ld;rightDirection=rd
+            }
+            previousLeft=x;previousRight=y
             if(x!=y)changed++
             low=minOf(low,y);high=maxOf(high,y);minDelta=minOf(minDelta,delta);maxDelta=maxOf(maxDelta,delta)
         }
@@ -141,8 +148,8 @@ internal object KnowledgeTableComparison {
         val reports=pair.tables.map{t->
             guard()
             try{
-                val x=t.xAxis?.let{compare(a,b,it,t.columns,guard)}
-                val y=t.yAxis?.let{compare(a,b,it,t.rows,guard)}
+                val x=t.xAxis?.let{compare(a,b,it,t.columns,guard,true)}
+                val y=t.yAxis?.let{compare(a,b,it,t.rows,guard,true)}
                 val aligned=(t.columns==1||x?.changedCount==0)&&(t.rows==1||y?.changedCount==0)&&
                     (x==null||x.changedCount==0)&&(y==null||y.changedCount==0)
                 TableReport(t.id,t.name,t.rows,t.columns,if(aligned)TableStatus.ALIGNED else TableStatus.AXES_UNALIGNED,
