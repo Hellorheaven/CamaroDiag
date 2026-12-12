@@ -190,6 +190,9 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                 AssistChip(onClick={question=tr("Que vérifier","What should I check")},enabled=!locked,label={Text(tr("Contrôles","Checks"))})
                 if(lastEvidence?.intent==KnowledgeChat.Intent.DIAGNOSE)AssistChip(onClick={question=tr("Résumé","Summary")},enabled=!locked,label={Text(tr("Résumé","Summary"))})
             }
+            if(lastEvidence?.intent==KnowledgeChat.Intent.DIAGNOSE&&exchanges.size<KnowledgeDialogue.MAX_TURNS)
+                AssistChip(onClick={question=tr("Couverture documentaire","Documentary coverage")},enabled=!locked,
+                    label={Text(tr("Connaissances manquantes","Missing knowledge"))})
             OutlinedTextField(question,{question=it.replace('\n',' ').replace('\r',' ').take(512);failed=false},
                 label={Text(tr("Question technique","Technical question"))},enabled=!locked,
                 modifier=Modifier.fillMaxWidth(),maxLines=3,
@@ -246,6 +249,12 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
                 for(ref in answer.sources){Text(ref.source.title+" — "+ref.locator,fontSize=12.sp);Text(ref.source.url,fontSize=11.sp)}
             }else KnowledgeChatChecks(answer.checks,french)
         }
+        KnowledgeChat.Intent.COVERAGE->{
+            val coverage=answer.coverage
+            if(answer.noPriorContext||coverage==null)Text(tr("Effectuez d’abord une recherche documentaire.","Run a documentary search first."))
+            else if(coverage.codes.isEmpty())Text(tr("Aucun DTC cité dans la recherche précédente.","No DTC mentioned in the previous search."))
+            else KnowledgeCoverageResults(coverage,french)
+        }
         KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.SUMMARY->{
             if(answer.intent==KnowledgeChat.Intent.SUMMARY){
                 if(answer.noPriorContext){
@@ -255,6 +264,7 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
                 Text(tr("Synthèse des pistes précédentes, sans nouvelle lecture du véhicule.","Summary of previous leads, without a new vehicle reading."),fontSize=12.sp)
             }
             if(answer.queryCodes.isNotEmpty())Text(tr("Codes cités, non constatés par une lecture physique : ","Question codes, not physically observed: ")+answer.queryCodes.sorted().joinToString(),fontWeight=FontWeight.Bold)
+            answer.coverage?.let{KnowledgeCoverageResults(it,french)}
             if(answer.hits.isNotEmpty()||answer.communityQuestionLeads.isEmpty())KnowledgeResults(answer.hits,french)
             if(answer.communityQuestionLeads.isNotEmpty()){
                 Text(tr("Correspondance avec les codes de la question uniquement ; aucune lecture physique confirmée.","Question-code match only; no physical read confirmed."),fontSize=12.sp)
