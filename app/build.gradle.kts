@@ -173,6 +173,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Optional on-device inference, no Firebase model or cloud fallback.
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.2")
     
     // Material Components remains compatible with the project Android Gradle Plugin baseline.
