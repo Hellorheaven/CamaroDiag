@@ -28,6 +28,12 @@ function createContributionService({store,authenticate,clock=Date.now}){
   },
   async submit(credential,body){return submitProposal(body,await actor(credential),store,now());},
   async reviews(credential){const a=await actor(credential,false);return store.listReviews(a.subject);},
+  async reviewPage(credential,body){
+   if(!exact(body,['offset','limit'])||!Number.isInteger(body.offset)||body.offset<0||body.offset>10000||!Number.isInteger(body.limit)||body.limit<1||body.limit>100)fail('invalid_page');
+   const a=await actor(credential,false),rows=await store.listReviews(a.subject);
+   const items=rows.slice(body.offset,body.offset+body.limit),end=body.offset+items.length;
+   return {items,nextOffset:end<rows.length?end:null};
+  },
   async confirm(credential,body){
    if(!exact(body,['proposalId','revision'])||!UUID.test(body.proposalId)||!Number.isSafeInteger(body.revision)||body.revision<1)fail('invalid_review_response');
    return respondToTechnicalReview({...body,choice:'confirm'},await actor(credential),store);
