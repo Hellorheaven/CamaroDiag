@@ -57,4 +57,43 @@ class KnowledgeCommunityTest {
         assertEquals(1,c.unresolvedCommunityCount)
         assertTrue(KnowledgeCommunity.leads(c,context,setOf("P0300","P0301")).isEmpty())
     }
+    private fun resolvedFixture():JSONObject {
+        val root=fixture()
+        val old=row(root)
+        fun definition(kind:String,fr:String,en:String):JSONObject {
+            val d=JSONObject().put("schema","camarodiag-community-definition-v1").put("kind",kind)
+                .put("variantId",old.getString("variantId")).put("dtcs",old.getJSONArray("dtcs"))
+                .put("referenceIds",old.getJSONArray("referenceIds")).put("text",JSONObject().put("fr",fr).put("en",en))
+                .put("executionAuthorized",false)
+            return d.put("id",kind+"."+KnowledgeAssetCrypto.hash(KnowledgeAssetParser.canonical(d).toByteArray(Charsets.UTF_8)))
+        }
+        val f=definition("finding","Anomalie de contact","Contact fault")
+        val r=definition("resolution","Connexion remise en état","Connection restored")
+        val serialized="""{"schema":"camarodiag-shared-technical-v1","kind":"repair_confirmed","variantId":"${old.getString("variantId")}","dtcs":["P0300","P0301"],"findingId":"${f.getString("id")}","resolutionId":"${r.getString("id")}","referenceIds":["fixture"],"evidenceStatus":"community_observation","executionAuthorized":false}"""
+        val row=JSONObject(serialized).put("id","community."+KnowledgeAssetCrypto.hash(serialized.toByteArray(Charsets.UTF_8)))
+        return root.put("community_entries",JSONArray().put(row)).put("community_definitions",JSONArray().put(f).put(r))
+    }
+    @Test fun reviewedDefinitionsRemainSeparateFromDocumentaryHitsAndQuestionCodes(){
+        val c=parse(resolvedFixture())
+        assertEquals(0,c.unresolvedCommunityCount)
+        val lead=KnowledgeCommunity.leads(c,context,setOf("P0300","P0301")).single()
+        assertTrue(lead.definitionsResolved)
+        assertEquals("Anomalie de contact",lead.finding!!.fr)
+        assertEquals("Connection restored",lead.resolution!!.en)
+        val answer=KnowledgeChat.answer(c,context,KnowledgeChat.parse("P0300 P0301"),null)
+        assertEquals(listOf(lead),answer.communityQuestionLeads)
+        assertTrue(answer.hits.all{it.matchedDtcs.isEmpty()&&!it.conditionMet})
+        assertTrue(answer.sources.any{it.source.id=="fixture"})
+        assertTrue(KnowledgeChat.answer(c,context,KnowledgeChat.parse("P0300"),null).communityQuestionLeads.isEmpty())
+        assertTrue(KnowledgeChat.answer(c,context.copy(year=2013),KnowledgeChat.parse("P0300 P0301"),null).communityQuestionLeads.isEmpty())
+    }
+    @Test fun missingOrTamperedDefinitionsRejectEntireCorpus(){
+        for(root in listOf(
+            resolvedFixture().also{it.remove("community_definitions")},
+            resolvedFixture().also{it.getJSONArray("community_definitions").remove(1)},
+            resolvedFixture().also{it.getJSONArray("community_definitions").getJSONObject(0).getJSONObject("text").put("fr","Modified")},
+            resolvedFixture().also{it.getJSONArray("community_definitions").getJSONObject(0).put("uid","private")},
+            resolvedFixture().also{it.put("community_entries",JSONArray())}
+        ))assertThrows(Exception::class.java){parse(root)}
+    }
 }
