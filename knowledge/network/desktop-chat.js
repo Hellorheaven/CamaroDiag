@@ -24,9 +24,9 @@
  }
  async function request(route,body={}){
   if(!/^[A-Za-z0-9_-]{43}$/.test(token))throw Error('forbidden');
-  const r=await fetch('/api/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-   body:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error'});
-  const data=await r.json();if(!r.ok)throw Error(data.error??'unavailable');return data;
+  let r,data;try{r=await fetch('/api/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+   body:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error'});data=await r.json();}
+  catch{throw Error('context_changed');}if(!r.ok)throw Error(data.error??'unavailable');return data;
  }
  function append(kind,label,text){
   const node=document.createElement('p');node.className='message '+kind;
@@ -72,6 +72,7 @@
  (async()=>{
   try{
    const data=await request('status');
+   if(!['fr','en'].includes(data.language)||data.maxTurns!==16||!Number.isSafeInteger(data.sequence)||data.sequence<1||typeof data.scopeLabel!=='string')throw Error('context_changed');
    fr=data.language==='fr';maxTurns=data.maxTurns;localize();
    byId('scope').textContent=data.scopeLabel+' · '+tr('Corpus vérifié','Verified corpus')+' #'+data.sequence;
    byId('mode').textContent=data.modelConfigured?tr('Modèle local configuré ; brouillons non vérifiés, sans cloud.','Local model configured; unverified drafts, no cloud.'):
