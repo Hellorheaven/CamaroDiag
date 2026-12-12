@@ -30,4 +30,5 @@ jobs:
           KNOWLEDGE_SIGNING_PRIVATE_KEY: ${{ secrets.KNOWLEDGE_SIGNING_PRIVATE_KEY }}
           KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
           KNOWLEDGE_QUEUE_KEY: ${{ secrets.KNOWLEDGE_QUEUE_KEY }}
+          KNOWLEDGE_DOCUMENTARY_REVIEWERS: ${{ secrets.KNOWLEDGE_DOCUMENTARY_REVIEWERS }}
         run: node knowledge/network/run-publication.cjs
