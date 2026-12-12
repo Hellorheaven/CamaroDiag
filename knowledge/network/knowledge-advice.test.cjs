@@ -66,3 +66,19 @@ test('Gemini direct egress rejects arbitrary text and URL-like model identifiers
  assert.throws(()=>configuredProvider({CAMARODIAG_AI_PROVIDER:'gemini',CAMARODIAG_AI_MODEL:geminiModel,OPENAI_API_KEY:geminiKey},noFetch));
  assert.equal(configuredProvider({CAMARODIAG_AI_PROVIDER:'gemini',CAMARODIAG_AI_MODEL:geminiModel,GEMINI_API_KEY:geminiKey},noFetch).external,true);
 });
+
+test('model packet limit does not discard additional documentary results',async()=>{
+ const expanded={...corpus,entries:Array.from({length:20},(_,i)=>{
+  const {diagnostic_v2,...row}=corpus.entries[0];return {...row,id:'fixture.extra-'+String(i).padStart(2,'0')};
+ })};
+ expanded.entries=standardize(expanded);
+ const input={orchestrator:createOrchestrator(expanded),tool:'diagnose',args:{...args,limit:20}};
+ const baseline=await advise(input);assert.equal(baseline.selectedEvidence.length,20);
+ const assisted=await advise({...input,provider:{external:false,select:async packet=>{
+  assert.equal(packet.candidates.length,12);
+  return {selected:packet.candidates.map(c=>c.token).reverse(),checks:['consult_documented_sources']};
+ }}});
+ assert.equal(assisted.mode,'model_assisted');assert.equal(assisted.selectedEvidence.length,20);
+ assert.deepEqual(new Set(assisted.selectedEvidence.map(h=>h.recordId)),new Set(baseline.selectedEvidence.map(h=>h.recordId)));
+ assert.deepEqual(assisted.selectedEvidence.slice(12),baseline.selectedEvidence.slice(12));
+});
