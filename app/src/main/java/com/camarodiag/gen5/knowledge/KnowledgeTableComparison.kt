@@ -16,7 +16,7 @@ internal object KnowledgeTableComparison {
     data class Table(val id:String,val name:KnowledgeText,val rows:Int,val columns:Int,val values:Field,val xAxis:Field?,val yAxis:Field?)
     data class PairDefinition(val id:String,val referenceBindingId:String,val candidateBindingId:String,val referenceSize:Int,val candidateSize:Int,
         val sourceIds:List<String>,val tables:List<Table>)
-    data class FieldReport(val unit:String,val count:Int,val changedCount:Int,val candidateMin:Double,val candidateMax:Double,
+    data class FieldReport(val unit:String,val count:Int,val changedCount:Int,val referenceMin:Double,val referenceMax:Double,val candidateMin:Double,val candidateMax:Double,
         val minDelta:Double,val maxDelta:Double)
     data class TableReport(val id:String,val name:KnowledgeText,val rows:Int,val columns:Int,val status:TableStatus,
         val xAxis:FieldReport?,val yAxis:FieldReport?,val values:FieldReport?)
@@ -116,6 +116,7 @@ internal object KnowledgeTableComparison {
     }
     private fun compare(a:ByteBuffer,b:ByteBuffer,f:Field,n:Int,guard:()->Unit,axis:Boolean=false):FieldReport{
         var changed=0;var low=Double.POSITIVE_INFINITY;var high=Double.NEGATIVE_INFINITY
+        var referenceMin=Double.POSITIVE_INFINITY;var referenceMax=Double.NEGATIVE_INFINITY
         var minDelta=Double.POSITIVE_INFINITY;var maxDelta=Double.NEGATIVE_INFINITY
         var previousLeft=0.0;var previousRight=0.0;var leftDirection=0.0;var rightDirection=0.0
         for(i in 0 until n){
@@ -129,9 +130,10 @@ internal object KnowledgeTableComparison {
             }
             previousLeft=x;previousRight=y
             if(x!=y)changed++
+            referenceMin=minOf(referenceMin,x);referenceMax=maxOf(referenceMax,x)
             low=minOf(low,y);high=maxOf(high,y);minDelta=minOf(minDelta,delta);maxDelta=maxOf(maxDelta,delta)
         }
-        return FieldReport(f.unit,n,changed,low,high,minDelta,maxDelta)
+        return FieldReport(f.unit,n,changed,referenceMin,referenceMax,low,high,minDelta,maxDelta)
     }
     fun compare(catalog:KnowledgeAssetCatalog,bindingId:String,reference:ByteArray,local:ByteArray,guard:()->Unit={}):Report{
         guard();require(reference.size in 1..KnowledgeAssetCrypto.MAX&&local.size in 1..KnowledgeAssetCrypto.MAX)
