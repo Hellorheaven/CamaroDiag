@@ -29,6 +29,7 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs cache-evict <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs compare <reference-file> <observed-file>
   node knowledge-cli.cjs advise <package-directory> <request.json> [minimum-sequence]
+  node knowledge-cli.cjs asset-identify <package-directory> <local-file> <vehicle.json> <minimum-sequence>
   node knowledge-cli.cjs asset-download <package-directory> <binding-id> <new-encrypted-file> <minimum-sequence>
   node knowledge-cli.cjs asset-compare <package-directory> <binding-id> <local-file> <minimum-sequence> [cached-encrypted-file]
 
@@ -57,7 +58,8 @@ KNOWLEDGE_MINIMUM_MANIFEST_SHA256 pin at the supplied release floor.
 asset-download verifies a signed library binding and stores ciphertext only,
 without overwriting an existing file. asset-compare downloads a verified
 reference (or reads a verified encrypted cache) and compares in memory.
-No local capture or key is sent to GitHub. Asset commands require a release floor
+asset-identify performs local catalogue digest matching; no local digest, filename or bytes in output.
+A match is a catalogue lead, not physical identity or compatibility. No local capture or key is sent to GitHub. Asset commands require a release floor
 from the trusted host; optional KNOWLEDGE_MINIMUM_MANIFEST_SHA256 binds that floor.
 To explicitly enable optional external ranking, set CAMARODIAG_AI_PROVIDER=openai,
 CAMARODIAG_AI_MODEL and OPENAI_API_KEY in the process environment. The model
@@ -65,10 +67,10 @@ receives only minimized candidate status/code/count data, not source text or
 vehicle IDs. External API usage may be billed. No command authorizes ECU writes.`;
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
- const assetCommand=['asset-download','asset-compare'].includes(cmd);
+ const assetCommand=['asset-download','asset-compare','asset-identify'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
- if(assetCommand?!(cmd==='asset-download'?[4]:[4,5]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
+ if(assetCommand?!(cmd==='asset-compare'?[4,5]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
  const [dir,requestFile]=args,min=assetCommand?args[3]:cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
  if(!cacheOnly&&(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??'')))throw Error('missing_key');
  const key=cacheOnly?null:Buffer.from(encoded,'base64');try{if(key&&(key.length!==32||key.toString('base64')!==encoded))throw Error('missing_key');
@@ -82,7 +84,9 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   const files=cacheCommand?null:await readPackage(dir);
   if(assetCommand){
    const reader=await openAssetReader(files,opts);
-   if(cmd==='asset-download'){
+   if(cmd==='asset-identify'){
+    let local,scopeBytes;try{local=await readFile(requestFile,LIMIT);scopeBytes=await readFile(args[2],8192);const vehicle=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));console.log(JSON.stringify(reader.identifyLocal(local,vehicle)));}finally{local?.fill(0);scopeBytes?.fill(0);}
+   }else if(cmd==='asset-download'){
     const result=await reader.withAsset(requestFile,undefined,async({metadata,cipher})=>{const target=await fs.open(args[2],'wx',0o600);try{await target.writeFile(cipher);await target.sync();}finally{await target.close();}return metadata;});
     console.log(JSON.stringify({metadata:result,encryptedCache:true,manifestHash:reader.manifestHash}));
    }else{let local,cached;try{local=await readFile(args[2],LIMIT);if(args[4])cached=await readFile(args[4],LIMIT+29);console.log(JSON.stringify({...await reader.compare(requestFile,local,cached),manifestHash:reader.manifestHash}));}finally{local?.fill(0);cached?.fill(0);}}
