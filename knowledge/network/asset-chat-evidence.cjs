@@ -55,6 +55,32 @@ function comparisonEvidence(report){
   tables:tableEvidence(report.tableComparison),sources:sources(m.sourceReferences??[]),executionAuthorized:false};
  analyzeComparison(evidence);return evidence;
 }
+function candidateEvidence(report){
+ if(report?.schema!=='camarodiag-local-candidate-comparison-v1'||report.compatibilityConfirmed!==false||report.executionAuthorized!==false||report.publicationAuthorized!==false||
+   ![report.localSizeBytes,report.candidateCount,report.attemptedCount,report.comparedCount].every(int)||report.localSizeBytes<1||report.localSizeBytes>64*1024*1024||
+   report.comparedCount>report.attemptedCount||report.attemptedCount>12||report.attemptedCount>report.candidateCount||
+   !Array.isArray(report.groups)||report.groups.length!==2||!Array.isArray(report.sources)||report.sources.length>64)fail();
+ const seen=new Set(),groups=[];
+ for(const kind of ['firmware','calibration']){
+  const g=report.groups.find(x=>x.kind===kind);
+  if(!g||!Array.isArray(g.ranked)||!Array.isArray(g.unranked)||g.ranked.length+g.unranked.length>12||!int(g.closestCount))fail();
+  for(const [ranked,rows] of [[true,g.ranked],[false,g.unranked]])for(const row of rows){
+   if(row?.kind!==kind||typeof row.bindingId!=='string'||seen.has(row.bindingId)||!int(row.referenceSize)||row.referenceSize<1||row.referenceSize>64*1024*1024||
+    row.sameSize!==(row.referenceSize===report.localSizeBytes)||!['compared','unavailable'].includes(row.status)||ranked!==(row.status==='compared'&&row.sameSize))fail();
+   seen.add(row.bindingId);
+   if(row.status==='compared'&&(!int(row.changedBytes)||row.commonBytes!==Math.min(report.localSizeBytes,row.referenceSize)||row.changedBytes>row.commonBytes||
+     !int(row.changedRanges)||row.changedRanges>Math.min(row.changedBytes,row.commonBytes-row.changedBytes+1)||(row.changedBytes===0)!==(row.changedRanges===0)||
+     row.identical!==(row.sameSize&&row.changedBytes===0)))fail();
+  }
+  const min=g.ranked.length?Math.min(...g.ranked.map(x=>x.changedBytes)):null;
+  if(g.closestCount!==(min===null?0:g.ranked.filter(x=>x.changedBytes===min).length))fail();
+  groups.push({kind,rankedCount:g.ranked.length,closestCount:g.closestCount,minimumChangedBytes:min,
+   differentSizeCount:g.unranked.filter(x=>x.status==='compared').length,unavailableCount:g.unranked.filter(x=>x.status==='unavailable').length});
+ }
+ if(seen.size!==report.attemptedCount||groups.reduce((n,g)=>n+g.rankedCount+g.differentSizeCount,0)!==report.comparedCount)fail();
+ return {kind:'candidate_comparison',localSizeBytes:report.localSizeBytes,candidateCount:report.candidateCount,attemptedCount:report.attemptedCount,
+  comparedCount:report.comparedCount,groups,sources:sources(report.sources),executionAuthorized:false};
+}
 function explainAssetEvidence(evidence,language){
  if(!['fr','en'].includes(language)||evidence?.executionAuthorized!==false)fail();
  const fr=language==='fr',tr=(f,e)=>fr?f:e,lines=[];
@@ -65,6 +91,13 @@ function explainAssetEvidence(evidence,language){
   lines.push(tr('Périmètre exact / incomplet / autre : ','Exact / incomplete / other scope: ')+Object.values(evidence.scopeCounts).join(' / '));
   if(evidence.comparisonCandidateCount)lines.push(tr('Références binaires à comparer, sans mesure de similitude : ','Binary references to compare, without similarity measurement: ')+evidence.displayedComparisonCandidates+' / '+evidence.comparisonCandidateCount+' · '+tr('de même taille parmi les références affichées : ','same size among displayed references: ')+evidence.sameSizeComparisonCandidates);
   lines.push(tr('Une taille commune ne prouve pas une similitude.','A common size does not establish similarity.'));
+ }else if(evidence.kind==='candidate_comparison'){
+  lines.push(tr('Références comparées / tentées / recensées : ','References compared / attempted / indexed: ')+[evidence.comparedCount,evidence.attemptedCount,evidence.candidateCount].join(' / '));
+  for(const g of evidence.groups){
+   lines.push((g.kind==='firmware'?'Firmware':tr('Cartographie','Calibration'))+': '+g.rankedCount+tr(' classées, ',' ranked, ')+g.differentSizeCount+tr(' de taille différente, ',' of different size, ')+g.unavailableCount+tr(' indisponibles.',' unavailable.'));
+   if(g.minimumChangedBytes!==null)lines.push(tr('Distance minimale en octets : ','Minimum byte distance: ')+g.minimumChangedBytes+' / '+evidence.localSizeBytes+' · '+tr('références ex æquo : ','tied references: ')+g.closestCount);
+  }
+  lines.push(tr('Classement limité aux références comparées de même type et taille, sans interprétation des zones inconnues.','Ranking limited to compared references of equal kind and size, without interpretation of unknown regions.'));
  }else if(evidence.kind==='comparison'){
   const insights=analyzeComparison(evidence);
   lines.push(evidence.identical?tr('Les fichiers comparés sont identiques octet par octet.','Compared files are byte-for-byte identical.'):
@@ -93,4 +126,4 @@ function explainAssetEvidence(evidence,language){
  lines.push(tr('Origine physique, activation E85, stratégie moteur, checksums ECU et compatibilité non établis.','Physical origin, E85 activation, engine strategy, ECU checksums and compatibility are unverified.'));
  return {message:lines.join('\n'),sources:evidence.sources,executionAuthorized:false,publicationAuthorized:false,vehicleVerified:false};
 }
-module.exports={identificationEvidence,comparisonEvidence,explainAssetEvidence};
+module.exports={identificationEvidence,comparisonEvidence,candidateEvidence,explainAssetEvidence};
