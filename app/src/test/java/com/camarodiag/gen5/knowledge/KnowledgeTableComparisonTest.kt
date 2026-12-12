@@ -62,7 +62,7 @@ class KnowledgeTableComparisonTest {
         val grid=r.tables[0];assertEquals(KnowledgeTableComparison.TableStatus.ALIGNED,grid.status)
         assertEquals(0,grid.xAxis!!.changedCount);assertEquals(0,grid.yAxis!!.changedCount)
         val v=grid.values!!
-        assertEquals(2,v.changedCount);assertEquals(11.0,v.candidateMin,0.0);assertEquals(40.0,v.candidateMax,0.0)
+        assertEquals(2,v.changedCount);assertEquals(10.0,v.referenceMin,0.0);assertEquals(40.0,v.referenceMax,0.0);assertEquals(11.0,v.candidateMin,0.0);assertEquals(40.0,v.candidateMax,0.0)
         assertEquals(0.0,v.minDelta,0.0);assertEquals(2.0,v.maxDelta,0.0)
         assertEquals(1.0,r.tables[1].values!!.maxDelta,0.0)
         assertArrayEquals(a,f.a);assertArrayEquals(b,f.b)
