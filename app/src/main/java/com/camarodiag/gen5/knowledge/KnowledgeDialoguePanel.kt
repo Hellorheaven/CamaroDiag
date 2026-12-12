@@ -47,6 +47,7 @@ internal fun KnowledgeDialoguePanel(corpus: KnowledgeCorpus, context: KnowledgeC
                     Text(tr("Références : ","References: ")+turn.hits.size,fontSize=12.sp)
                     // Keep the full evidence for the latest turn only in the visible UI.
                     if(turn==turns.last()) {
+                        turn.coverage?.let{KnowledgeCoverageResults(it,french)}
                         KnowledgeResults(turn.hits,french)
                         KnowledgeCommunityResults(turn.communityLeads,french)
                         for(check in turn.checks) Text(when(check) {
