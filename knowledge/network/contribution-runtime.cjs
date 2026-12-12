@@ -15,7 +15,7 @@ const {captureBaseline,createCoverageResolver}=require('./table-review-coverage.
 const {createTableReviewWorker}=require('./table-review-worker.cjs');
 const {deriveTableReviewDraft}=require('./table-review-draft.cjs');
 const {prepareReviewDossier}=require('./table-review-dossier.cjs');
-const {createDirectoryReviewProvider}=require('./table-review-directory.cjs');
+const {createDirectoryReviewProvider,createDirectoryDossierSink}=require('./table-review-directory.cjs');
 const {normalizeTrustedReviewers}=require('./table-review-attestation.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 async function openContributionRuntime({directory,privateKey,queueKey,contentKey,create=false,authenticate,assertEntitled,
@@ -50,8 +50,12 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
   if(documentaryReview!==undefined&&(!documentaryReview||typeof documentaryReview!=='object'||
     (typeof documentaryReview.resolveReview==='function')===(typeof documentaryReview.directory==='string')))throw Error('invalid_documentary_provider');
   const documentaryProvider=documentaryReview===undefined?null:documentaryReview.resolveReview??await createDirectoryReviewProvider(documentaryReview.directory);
+  if(documentaryReview?.prepareDossiers!==undefined&&typeof documentaryReview.prepareDossiers!=='boolean')throw Error('invalid_documentary_provider');
+  if(documentaryReview?.deliverDossier!==undefined&&typeof documentaryReview.deliverDossier!=='function')throw Error('invalid_documentary_provider');
+  if(documentaryReview?.deliverDossier&&documentaryReview.prepareDossiers!==true)throw Error('invalid_documentary_provider');
+  const dossierSink=documentaryReview?.prepareDossiers===true?(documentaryReview.deliverDossier??await createDirectoryDossierSink(documentaryReview.directory)):undefined;
   const documentaryWorker=documentaryReview===undefined?null:createTableReviewWorker({
-   resolveReview:documentaryProvider,trustedReviewers:reviewers,queue,
+   resolveReview:documentaryProvider,trustedReviewers:reviewers,queue,deliverDossier:dossierSink,
    loadSnapshot:async()=>{
     const files=(await repo.readHead()).files;
     const {corpus,manifest}=await actualCodec.open(files);
