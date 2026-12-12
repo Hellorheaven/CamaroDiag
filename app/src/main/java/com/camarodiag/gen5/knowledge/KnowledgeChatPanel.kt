@@ -289,6 +289,11 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
             Text(tr("Le nombre de fichiers de même taille n’est pas une mesure de similarité.","The number of same-size files is not a similarity measure."),fontSize=12.sp)
         }
         is KnowledgeAssetChatEvidence.Comparison->{
+            val insight=remember(report){runCatching{KnowledgeAssetInsights.analyze(report)}.getOrNull()}
+            if(insight==null){
+                Text(tr("Rapport incohérent : interprétation refusée.","Inconsistent report: interpretation refused."),color=MaterialTheme.colorScheme.error)
+                return
+            }
             Text(if(report.identical)tr("Les deux fichiers comparés sont identiques octet par octet.","Both compared files are byte-for-byte identical.")
                 else tr("Les deux fichiers comparés présentent des différences.","The compared files differ."))
             Text(tr("Octets modifiés dans la partie commune : ","Changed bytes in common length: ")+report.changedBytes+" · "+tr("plages : ","ranges: ")+report.changedRanges)
@@ -298,6 +303,22 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                 Text(tr("Octets différents non classifiés : ","Unclassified changed bytes: ")+report.regions.unclassifiedChangedBytes)
                 Text(tr("Ces catégories décrivent la référence, pas la structure validée du fichier local.","These categories describe the reference, not a validated local file layout."),fontSize=12.sp)
             }else Text(tr("Aucune définition de zones vérifiée : pas de classification par zones.","No verified region definition: no region classification."),fontSize=12.sp)
+            Text(tr("Partie commune : ","Common length: ")+insight.commonBytes+" B · "+
+                tr("écarts : ","differences: ")+String.format(if(french)java.util.Locale.FRANCE else java.util.Locale.ROOT,"%.2f",insight.differencePercent)+" %",fontSize=12.sp)
+            if(insight.appendedBytes>0||insight.missingBytes>0)Text(tr("Octets supplémentaires / manquants : ","Appended / missing bytes: ")+
+                insight.appendedBytes+" / "+insight.missingBytes,fontSize=12.sp)
+            insight.coverage?.let{coverage->
+                Text(tr("Couverture des zones de référence : ","Reference region coverage: ")+coverage.classifiedBytes+"/"+coverage.totalBytes+" B",fontSize=12.sp)
+                Text(tr("Écarts classifiés : ","Classified differences: ")+coverage.classifiedChangedBytes+"/"+insight.changedBytes,fontSize=12.sp)
+                if(coverage.unclassifiedChangedBytes>0)Text(tr("Une partie des écarts reste sans interprétation documentaire.","Some differences lack documentary interpretation."),fontSize=11.sp)
+                if(insight.affectedRegions.isNotEmpty())Text(tr("Zones de référence touchées : ","Affected reference regions: ")+insight.affectedRegions.joinToString(),fontSize=12.sp)
+            }
+            if(insight.tableStatus==KnowledgeTableComparison.Status.REVIEWED_PAIR){
+                val t=insight.tables
+                Text(tr("Tables alignées modifiées / inchangées : ","Aligned changed / unchanged tables: ")+t.alignedChanged+" / "+t.alignedUnchanged,fontSize=12.sp)
+                Text(tr("Axes non alignés / données invalides : ","Unaligned axes / invalid data: ")+t.axesUnaligned+" / "+t.invalidNumeric,fontSize=12.sp)
+            }
+            Text(tr("Le pourcentage d’écarts binaires ne mesure ni la compatibilité ni un changement de comportement.","Binary difference percentage measures neither compatibility nor behavioral change."),fontSize=11.sp)
             ReviewedTableReport(report.tables,french)
         }
     }
