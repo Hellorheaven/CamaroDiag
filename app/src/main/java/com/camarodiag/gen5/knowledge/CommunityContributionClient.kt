@@ -68,7 +68,7 @@ internal object CommunityContributionContract {
     fun admissibleReference(idValue:String)=id.matches(idValue)&&!suspect.containsMatchIn(idValue)
 }
 internal data class CommunityPermission(val enabled:Boolean,val revision:Long,val cancellationPending:Int)
-internal data class CommunityReview(val id:String,val revision:Long,val status:String,val route:String?,val canConfirm:Boolean)
+internal data class CommunityReview(val id:String,val revision:Long,val status:String,val route:String?,val canConfirm:Boolean,val addedTableCount:Int?=null,val coverageSequence:Long?=null)
 internal data class CommunityReviewPage(val rows:List<CommunityReview>,val nextOffset:Int?)
 internal data class CommunityReviewDetail(val review:CommunityReview,val observation:String,val resolution:String,val dtcs:List<String>)
 internal class CommunityServiceException(val code:String):IllegalStateException("Community service unavailable")
@@ -142,11 +142,17 @@ internal class CommunityContributionClient(origin:String,private val uid:String)
         val id=obj.getString("id");val revision=obj.getLong("revision")
         CommunityContributionContract.reviewKey(id,revision)
         val status=obj.getString("status")
-        require(status in setOf("pending_validation","auto_accepted","approval_required","publication_review","rejected","withdrawal_pending","withdrawn","published"))
+        require(status in setOf("pending_validation","auto_accepted","approval_required","publication_review","rejected","withdrawal_pending","withdrawn","published","documentary_resolved"))
         val decision=obj.optJSONObject("decision")
         val route=decision?.optString("reviewRoute")?.takeIf{it.isNotBlank()&&it!="null"}
+        val resolved=status=="documentary_resolved"
+        val count=if(resolved)requireNotNull(decision).getInt("addedTableCount").also{require(it in 1..128)}else null
+        val sequence=if(resolved)requireNotNull(decision).getLong("sequence").also{require(it in 1..9007199254740991L)}else null
+        if(resolved){val d=requireNotNull(decision);require(d.getString("decision")=="documentary_resolved"&&
+            d.getString("evidenceStatus")=="documentary_coverage"&&d.getBoolean("executionAuthorized")==false&&
+            d.getBoolean("userApprovalCanResolve")==false)}
         return CommunityReview(id,revision,status,route,status=="approval_required"&&route=="technical"&&
-            decision?.optBoolean("userApprovalCanResolve",false)==true)
+            decision?.optBoolean("userApprovalCanResolve",false)==true,count,sequence)
     }
     fun participation()=permission(request("participation",JSONObject()))
     fun setParticipation(enabled:Boolean)=permission(request("participation/change",JSONObject()
