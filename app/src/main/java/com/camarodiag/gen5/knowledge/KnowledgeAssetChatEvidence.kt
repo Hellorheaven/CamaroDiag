@@ -1,0 +1,28 @@
+package com.camarodiag.gen5.knowledge
+
+/** Detached aggregate result from an explicit local file operation.
+ * Never holds bytes, a URI, local filename or local digest. This is not a
+ * vehicle observation, publication proposal or model input. */
+internal sealed interface KnowledgeAssetChatEvidence {
+    val sourceIds:List<String>
+    data class Identification(val localSize:Int,val matchedCount:Int,val matchingScope:Int,
+        val incompleteScope:Int,val otherScope:Int,val shownCount:Int,
+        val sameSizeObjects:Int,val otherSizeObjects:Int,override val sourceIds:List<String>):
+        KnowledgeAssetChatEvidence
+    data class Comparison(val referenceSize:Int,val localSize:Int,val changedBytes:Int,val changedRanges:Int,
+        val identical:Boolean,val regions:KnowledgeAssetAnalysis.RegionComparison,
+        override val sourceIds:List<String>):KnowledgeAssetChatEvidence
+    companion object {
+        fun identification(report:KnowledgeAssetAnalysis.Identification)=Identification(report.localSize,
+            report.matchedReferenceCount,report.matches.count{it.scope==KnowledgeAssetAnalysis.Scope.MATCH},
+            report.matches.count{it.scope==KnowledgeAssetAnalysis.Scope.UNKNOWN},
+            report.matches.count{it.scope==KnowledgeAssetAnalysis.Scope.OTHER},report.matches.size,
+            report.exactScopeSameSizeObjects,report.exactScopeOtherSizeObjects,
+            report.matches.flatMap{it.reference.sourceIds}.distinct().take(64))
+        fun comparison(report:AssetComparison,referenceSources:List<String>)=Comparison(
+            report.referenceSize,report.observedSize,report.changedBytes,report.changedRanges,report.identical,
+            report.referenceRegions.copy(regions=report.referenceRegions.regions.toList(),
+                sourceIds=report.referenceRegions.sourceIds.toList()),
+            (referenceSources+report.referenceRegions.sourceIds).distinct().take(64))
+    }
+}
