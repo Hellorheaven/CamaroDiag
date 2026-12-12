@@ -35,7 +35,12 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
   const worker=createContributionWorker({store,evaluator,catalog:trustedCatalog,queue,codec:actualCodec});
   const handler=createContributionHttpHandler({service,maxConcurrent});
   let closed=false;
-  return Object.freeze({handler,runOnce:options=>{
+  return Object.freeze({handler,
+   // These methods belong exclusively to the private trusted host. No HTTP
+   // route accepts review digests, reviewer decisions or requeue requests.
+   independentReviews:limit=>{if(closed)throw Error('runtime_closed');return store.independentReviews(limit);},
+   requeueIndependent:record=>{if(closed)throw Error('runtime_closed');return store.requeueIndependent(record);},
+   runOnce:options=>{
    if(closed)throw Error('runtime_closed');return worker.runOnce(options);
   },async close(){
    // Host must first stop accepting HTTP requests and await its worker tick.
