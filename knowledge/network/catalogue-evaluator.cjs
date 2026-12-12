@@ -11,8 +11,8 @@ const fail=code=>{throw Object.assign(Error(code),{code});};
 const CHECKS=['scopeEstablished','evidenceCorroborated','consistentWithReferences','privacyCleared','rightsCleared','noExecutableInstructions'];
 const PUB=['trustedEvaluator','noPersonalData','reidentificationRiskCleared','catalogueDescriptionsCleared','technicalScopeCleared','rightsCleared','noExecutableInstructions'];
 function technicalTemplate(p){return {kind:p.kind,vehicle:p.vehicle,dtcs:p.dtcs,referenceIds:p.referenceIds,observation:p.observation,resolution:p.resolution};}
-function createCatalogueEvaluator({catalog,rules,checkPublication,checkDuplicate}){
- if(!catalog||!Array.isArray(rules)||rules.length>10000||typeof checkPublication!=='function'||typeof checkDuplicate!=='function')fail('invalid_evaluator_config');
+function createCatalogueEvaluator({catalog,rules,checkPublication,checkDuplicate,checkObservation}){
+ if(!catalog||!Array.isArray(rules)||rules.length>10000||typeof checkPublication!=='function'||typeof checkDuplicate!=='function'||typeof checkObservation!=='function')fail('invalid_evaluator_config');
  // The host loads only independently authenticated, current private rules.
  // It must never accept this configuration from an intake request or model.
  const trustedCatalog=Object.fromEntries(['variantIds','findingIds','resolutionIds','referenceIds'].map(k=>{
@@ -21,7 +21,8 @@ function createCatalogueEvaluator({catalog,rules,checkPublication,checkDuplicate
  const byDigest=new Map();
  for(const rule of rules){
   const {template,mapping,attestation}=structuredClone(rule);
-  const p=validateProposal({schema:'camarodiag-contribution-v2',requestId:'00000000-0000-4000-8000-000000000000',userConfirmed:true,...template});
+  if(!template||Object.getPrototypeOf(template)!==Object.prototype||Object.keys(template).sort().join(',')!=='dtcs,kind,observation,referenceIds,resolution,vehicle')fail('invalid_evaluator_rule');
+  const p=validateProposal({...template,schema:'camarodiag-contribution-v2',requestId:'00000000-0000-4000-8000-000000000000',userConfirmed:true});
   const canonical=technicalTemplate(p),digest=sha(canonical),candidate=makeCandidate(mapping,trustedCatalog),candidateDigest=digestCandidate(candidate);
   if(byDigest.has(digest)||candidate.kind!==canonical.kind||JSON.stringify(candidate.dtcs)!==JSON.stringify(canonical.dtcs)||
      candidate.referenceIds.length<1||JSON.stringify(candidate.referenceIds)!==JSON.stringify(canonical.referenceIds)||
@@ -43,6 +44,14 @@ function createCatalogueEvaluator({catalog,rules,checkPublication,checkDuplicate
     return {payloadDigest,assessment:{...assessment,privacyCleared:false,publicationMappingUnverified:true}};
    const duplicate=await checkDuplicate(structuredClone(rule.candidate));
    if(duplicate!==false)return {payloadDigest,assessment:{...assessment,privacyCleared:true,rightsCleared:true,noExecutableInstructions:true,notDuplicateOrAbusive:false}};
+   // A reviewed template validates the technical mapping, not the fact that
+   // the reported event actually happened. An independent evidence check is
+   // required for each private proposal; no repeated user confirmation can
+   // substitute for it. Never send this payload to an external model.
+   const observed=await checkObservation({technical:technicalTemplate(p),payloadDigest});
+   if(!observed||observed.payloadDigest!==payloadDigest||observed.independentEvidenceVerified!==true||observed.scopeEstablished!==true){
+    return {payloadDigest,assessment:{...assessment,privacyCleared:true,rightsCleared:true,noExecutableInstructions:true,notDuplicateOrAbusive:true,risk:'unknown'}};
+   }
    const publicationAssessment={candidateDigest:rule.candidateDigest};for(const k of PUB)publicationAssessment[k]=true;
    return {payloadDigest,assessment:{...assessment,uncertain:false,...Object.fromEntries(CHECKS.map(k=>[k,true])),notDuplicateOrAbusive:true},
     mapping:structuredClone(rule.mapping),publicationAssessment};
