@@ -213,6 +213,7 @@ private fun communityReviewLabel(status:String,french:Boolean):String=when(statu
     "pending_validation"->if(french)"En attente de validation" else "Pending evaluation"
     "auto_accepted"->if(french)"Validée, publication en attente" else "Accepted, awaiting publication"
     "approval_required"->if(french)"Vérification requise" else "Review required"
+    "publication_review"->if(french)"Publication suspendue : vérification indépendante" else "Publication held for independent review"
     "rejected"->if(french)"Rejetée" else "Rejected"
     "withdrawal_pending"->if(french)"Retrait à confirmer" else "Withdrawal pending"
     "withdrawn"->if(french)"Retirée" else "Withdrawn"
