@@ -36,7 +36,7 @@ function tableEvidence(t){
  return {status:t.status,tables};
 }
 const identityStatuses=['same_position_unique','relocated_unique','ambiguous','not_found','insufficient_pattern','scan_budget','search_incomplete'];
-function tableIdentityEvidence(report){
+function tableIdentityEvidence(report,referenceSize,localSize){
  if(report?.schema!=='camarodiag-local-table-identity-v1'||!['tableDefinitionsVerified','compatibilityConfirmed','executionAuthorized','publicationAuthorized'].every(k=>report[k]===false)||
    !int(report.definitionCount)||report.definitionCount>1280000||!Array.isArray(report.rows)||report.rows.length!==Math.min(report.definitionCount,64)||
    report.reportedCount!==report.rows.length||report.truncated!==(report.definitionCount>report.rows.length||report.rows.some(r=>['scan_budget','search_incomplete'].includes(r?.status)||['scan_budget','search_incomplete'].includes(r?.axisHint?.status))))fail();
@@ -49,7 +49,7 @@ function tableIdentityEvidence(report){
    if(!['not_found','insufficient_pattern'].includes(r.status)||r.rows*r.columns===1||!h||!identityStatuses.includes(h.status)||h.status==='insufficient_pattern')fail();
    if(['same_position_unique','relocated_unique'].includes(h.status)){
     if(!int(h.comparedBytes)||!int(h.changedBytes)||h.comparedBytes<r.rows*r.columns||
-       ![1,2,4].includes(h.comparedBytes/(r.rows*r.columns))||h.changedBytes>h.comparedBytes||r.status==='not_found'&&h.changedBytes===0)fail();
+       ![1,2,4].includes(h.comparedBytes/(r.rows*r.columns))||h.comparedBytes+16>Math.min(referenceSize,localSize)||h.changedBytes>h.comparedBytes||r.status==='not_found'&&h.changedBytes===0)fail();
     row.axisHint={status:h.status,comparedBytes:h.comparedBytes,changedBytes:h.changedBytes};
    }else{
     if(h.comparedBytes!==undefined||h.changedBytes!==undefined)fail();
@@ -79,7 +79,7 @@ function comparisonEvidence(report){
   changedRanges:d.changedRanges,identical:d.identical===true,regionStatus:r.status,regions,
   unclassifiedChangedBytes:r.unclassifiedChangedBytes,unclassifiedComparedBytes:r.unclassifiedComparedBytes,
   tables:tableEvidence(report.tableComparison),sources:sources(m.sourceReferences??[]),executionAuthorized:false};
- if(report.tableIdentity!==undefined){if(evidence.tables.status!=='unknown_candidate')fail();evidence.tableIdentity=tableIdentityEvidence(report.tableIdentity);}
+ if(report.tableIdentity!==undefined){if(evidence.tables.status!=='unknown_candidate')fail();evidence.tableIdentity=tableIdentityEvidence(report.tableIdentity,d.referenceSize,d.observedSize);}
  analyzeComparison(evidence);return evidence;
 }
 function candidateEvidence(report){
@@ -252,7 +252,7 @@ function explainAssetEvidence(evidence,language){
   else lines.push(tr('Aucune paire de tables vérifiée.','No reviewed table pair.'));
   if(evidence.tableIdentity!==undefined){
    if(t.status!=='unknown_candidate')fail();
-   const h=tableIdentityEvidence(evidence.tableIdentity);
+   const h=tableIdentityEvidence(evidence.tableIdentity,evidence.referenceSize,evidence.localSizeBytes);
    lines.push(tr('Correspondances binaires de champs documentés : ','Raw matches of reviewed fields: ')+h.reportedCount+' / '+h.definitionCount);
    const statuses={same_position_unique:tr('unique à la position de référence','unique at reference position'),
     relocated_unique:tr('unique déplacée','unique relocated'),ambiguous:tr('plusieurs correspondances','multiple matches'),
