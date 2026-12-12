@@ -70,6 +70,29 @@ class KnowledgeTableComparisonTest {
         assertEquals(KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE,KnowledgeTableComparison.compare(f.catalog,leftId,a,unknown).status)
         assertEquals(KnowledgeTableComparison.Status.NO_REVIEWED_PAIR,KnowledgeTableComparison.compare(f.catalog.copy(tablePairs=emptyList()),leftId,a,b).status)
     }
+    @Test fun reverseComparisonReorientsReviewedFieldsAndRejectsAmbiguousPairs(){
+        val f=fixture()
+        val r=KnowledgeTableComparison.compare(f.catalog,rightId,f.b,f.a)
+        assertEquals(KnowledgeTableComparison.Status.REVIEWED_PAIR,r.status)
+        val v=r.tables[0].values!!
+        assertEquals(2,v.changedCount);assertEquals(11.0,v.referenceMin,0.0)
+        assertEquals(10.0,v.candidateMin,0.0)
+        assertEquals(-2.0,v.minDelta,0.0);assertEquals(0.0,v.maxDelta,0.0)
+        assertEquals(-1.0,r.tables[1].values!!.minDelta,0.0)
+        assertEquals(listOf(source),r.sourceIds)
+        val unknown=f.a.copyOf().also{it[0]=0}
+        assertEquals(KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE,
+            KnowledgeTableComparison.compare(f.catalog,rightId,f.b,unknown).status)
+        val forward=f.catalog.tablePairs.single()
+        fun swap(field:KnowledgeTableComparison.Field)=field.copy(reference=field.candidate,candidate=field.reference)
+        val reverse=forward.copy(id="reverse-fixture",referenceBindingId=rightId,candidateBindingId=leftId,
+            referenceSize=f.b.size,candidateSize=f.a.size,tables=forward.tables.map{t->
+                t.copy(values=swap(t.values),xAxis=t.xAxis?.let{swap(it)},yAxis=t.yAxis?.let{swap(it)})
+            })
+        val both=f.catalog.copy(tablePairs=listOf(forward,reverse))
+        assertEquals(KnowledgeTableComparison.Status.AMBIGUOUS_CANDIDATE,
+            KnowledgeTableComparison.compare(both,rightId,f.b,f.a).status)
+    }
     @Test fun differentOrMissingAxesNeverProduceCellDeltas(){
         for(f in listOf(fixture(changedAxis=true),fixture(missingAxis=true))){
             val grid=compare(f).tables[0]
