@@ -10,6 +10,7 @@ function renderAnswer(answer,language){
   lines.push('['+clean(hit.status)+'] '+clean(hit.recordId)+' — '+clean(hit.originalText));
   if(hit.limitations)lines.push('  '+clean(hit.limitations));
  }
+ if(answer.communityLeads?.some(lead=>lead.alternativeOutcome))lines.push(fr?'Plusieurs résolutions rapportées pour un même constat et périmètre : pistes alternatives, pas un consensus.':'Several outcomes reported for the same finding and scope: alternatives, not a consensus.');
  for(const lead of answer.communityLeads??[]){
   lines.push((fr?'Piste communautaire, non constatée : ':'Community lead, not observed: ')+clean(lead.recordId));
   if(lead.findingResolved&&lead.resolutionResolved){
