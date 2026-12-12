@@ -132,7 +132,15 @@ test('reviewed pair is reversible without redefining axes, scales or units',asyn
   })};
  const reviewed=makePair(input,corpus);
  const reverseChange={...f.change,input,assessment:{...f.change.assessment,pairDigest:reviewed.id.slice(11)}};
- const both=applyReviewedChange(corpus,reverseChange).corpus;
+ const replay=applyReviewedChange(corpus,reverseChange);
+ assert.equal(replay.changed,false);
+ assert.equal(replay.corpus.revision,corpus.revision);
+ const conflicting=structuredClone(reverseChange);
+ conflicting.input.tables[0].name.fr='Conflit de définition';
+ conflicting.assessment.pairDigest=makePair(conflicting.input,corpus).id.slice(11);
+ assert.throws(()=>applyReviewedChange(corpus,conflicting),/record_conflict/);
+ // Previously published contradictory pairs remain readable but ambiguous.
+ const both={...corpus,ecu_table_pairs:[...corpus.ecu_table_pairs,reviewed]};
  assert.equal(compareTablePairs(both,validateTablePairs(both),f.candidateBindingId,f.b,f.a).status,'ambiguous_candidate');
 });
 
