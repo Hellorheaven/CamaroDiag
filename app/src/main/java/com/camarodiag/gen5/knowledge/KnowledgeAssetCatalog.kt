@@ -32,7 +32,8 @@ internal data class KnowledgeAssetCatalog(val references:List<AssetReference> = 
 }
 internal data class AssetComparison(val referenceSize:Int,val observedSize:Int,val changedBytes:Int,val changedRanges:Int,val identical:Boolean,
     val referenceRegions:KnowledgeAssetAnalysis.RegionComparison = KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT),
-    val tableComparison:KnowledgeTableComparison.Report = KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.NO_REVIEWED_PAIR))
+    val tableComparison:KnowledgeTableComparison.Report = KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.NO_REVIEWED_PAIR),
+    val tableIdentity:KnowledgeTableIdentity.Report?=null)
 /** Same wire format as ecu-asset-library.cjs. Only an authenticated catalogue
  * object may be passed by the trusted sync client. No ECU operations. */
 internal object KnowledgeAssetCrypto {
