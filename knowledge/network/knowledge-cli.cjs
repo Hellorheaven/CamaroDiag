@@ -9,7 +9,7 @@ const {createKnowledgeChat}=require('./knowledge-chat.cjs');
 const {createLocalModel}=require('./knowledge-local-model.cjs');
 const {runChatConsole}=require('./knowledge-chat-console.cjs');
 const {startChatGui}=require('./desktop-chat-gui.cjs');
-const {identificationEvidence,comparisonEvidence}=require('./asset-chat-evidence.cjs');
+const {identificationEvidence,comparisonEvidence,candidateEvidence}=require('./asset-chat-evidence.cjs');
 const {analyzeComparison}=require('./asset-comparison-insights.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {configuredProvider}=require('./knowledge-model-provider.cjs');
@@ -36,6 +36,8 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs advise <package-directory> <request.json> [minimum-sequence]
   node knowledge-cli.cjs asset-identify <package-directory> <local-file> <vehicle.json> <minimum-sequence>
   node knowledge-cli.cjs asset-compare-candidates <package-directory> <local-file> <vehicle.json> <minimum-sequence>
+  node knowledge-cli.cjs asset-candidates-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
+  node knowledge-cli.cjs asset-candidates-chat-gui <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
   node knowledge-cli.cjs asset-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence> [binding-id] [cached-encrypted-file]
   node knowledge-cli.cjs asset-chat-gui <package-directory> <local-file> <chat-scope.json> <minimum-sequence> [binding-id] [cached-encrypted-file]
   node knowledge-cli.cjs asset-download <package-directory> <binding-id> <new-encrypted-file> <minimum-sequence>
@@ -77,6 +79,8 @@ asset-identify performs local catalogue digest matching; no local digest, filena
 asset-compare-candidates downloads up to 12 signed candidate references sequentially,
 compares a single local snapshot, ranks equal-size results by kind and byte distance,
 and reports failures and ties without inferring ECU compatibility.
+asset-candidates-chat-live and asset-candidates-chat-gui open local chat with only
+aggregate comparison counts, minimum distances, ties and verified source links.
 asset-chat-live and asset-chat-gui accept {vehicle,language}, opens an explicit local file and optionally
 compares a selected signed binding. The file is released before chat starts; only a
 bounded aggregate report is attached. Ask 'Explain file analysis'; /reset clears it.
@@ -107,7 +111,7 @@ async function graphicalChat({chat,request,sequence,modelConfigured=false,rankin
 }
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
- const assetCommand=['asset-download','asset-compare','asset-identify','asset-compare-candidates','asset-chat-live','asset-chat-gui'].includes(cmd);
+ const assetCommand=['asset-download','asset-compare','asset-identify','asset-compare-candidates','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-chat-gui','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
  if(assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
@@ -124,7 +128,7 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   const files=cacheCommand?null:await readPackage(dir);
   if(assetCommand){
    const reader=await openAssetReader(files,opts);
-   if(['asset-chat-live','asset-chat-gui'].includes(cmd)){
+   if(['asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui'].includes(cmd)){
     let local,scopeBytes,cached,request,fileEvidence;
     try{
      scopeBytes=await readFile(args[2],8192);request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));
@@ -133,13 +137,14 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
      local=await readFile(requestFile,LIMIT);
      // Always validate the file/scope locally first. No remote lookup uses its digest.
      const identified=reader.identifyLocal(local,v);
-     if(args[4]){if(args[5])cached=await readFile(args[5],LIMIT+29);fileEvidence=comparisonEvidence(await reader.compare(args[4],local,cached));}
+     if(cmd.startsWith('asset-candidates-'))fileEvidence=candidateEvidence(await reader.compareCandidates(local,v));
+     else if(args[4]){if(args[5])cached=await readFile(args[5],LIMIT+29);fileEvidence=comparisonEvidence(await reader.compare(args[4],local,cached));}
      else fileEvidence=identificationEvidence(identified);
     }finally{local?.fill(0);scopeBytes?.fill(0);cached?.fill(0);}
     const {orchestrator,sequence}=await openOrchestrator(files,opts);
     const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language,fileEvidence});
     process.stderr.write(request.language==='fr'?"Rapport local joint. Demandez : Expliquer l’analyse du fichier.\n":"Local report attached. Ask: Explain file analysis.\n");
-    try{if(cmd==='asset-chat-gui')await graphicalChat({chat,request,sequence});else await runChatConsole({chat,language:request.language});}finally{chat.close();}
+    try{if(cmd.endsWith('-gui'))await graphicalChat({chat,request,sequence});else await runChatConsole({chat,language:request.language});}finally{chat.close();}
    }else if(cmd==='asset-identify'||cmd==='asset-compare-candidates'){
     let local,scopeBytes;try{local=await readFile(requestFile,LIMIT);scopeBytes=await readFile(args[2],8192);const vehicle=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));console.log(JSON.stringify(cmd==='asset-identify'?reader.identifyLocal(local,vehicle):await reader.compareCandidates(local,vehicle)));}finally{local?.fill(0);scopeBytes?.fill(0);}
    }else if(cmd==='asset-download'){
