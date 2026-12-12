@@ -50,13 +50,15 @@ async function submitProposal(input,actor,store,now,{assertTableTarget}={}){
   const participation=await store.readParticipation(actor.subject);
   if(!participationAllowed(participation,actor.subject))fail("participation_disabled");
   const payload=validateProposal(input);
+  let tableBaseline=null;
   if(payload.schema===TABLE_SCHEMA){
     if(typeof assertTableTarget!=='function')fail('table_review_unavailable');
-    await assertTableTarget(payload);
+    tableBaseline=(await assertTableTarget(payload))??null;
   }
   const digest=createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   return store.acceptOnce({subject:actor.subject,requestId:payload.requestId,digest,payload,
-    createdAt:now,status:"pending_validation",dailyLimit:20,expectedParticipationRevision:participation.revision});
+    createdAt:now,status:"pending_validation",dailyLimit:20,expectedParticipationRevision:participation.revision,
+    ...(payload.schema===TABLE_SCHEMA?{tableBaseline}:{})});
 }
 /**
  * Only a server worker may invoke this with its independently obtained
