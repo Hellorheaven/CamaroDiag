@@ -19,8 +19,8 @@ function variantStatus(v,q){
  const eq=(a,b)=>norm(a)===norm(b);
  const lo=v.model_year?.from,hi=v.model_year?.to,p=v.powertrain??{};
  if(!eq(v.make,q.make)||!eq(v.model,q.model)||Number.isInteger(lo)&&Number.isInteger(hi)&&(q.year<lo||q.year>hi))return 'other';
- if(!Number.isInteger(lo)||!Number.isInteger(hi)||!norm(q.engine)||!norm(q.fuel))return 'unknown';
- const engines=p.engine_codes?.length?p.engine_codes:p.engine_descriptor?[p.engine_descriptor]:[];
+ if(!Number.isInteger(lo)||!Number.isInteger(hi)||!norm(q.engine)||!norm(q.fuel)||['unknown','inconnu'].includes(norm(q.fuel))||['unknown','inconnu'].includes(norm(q.engine)))return 'unknown';
+ const engines=(p.engine_codes?.length?p.engine_codes:p.engine_descriptor?[p.engine_descriptor]:[]).filter(e=>!['all','all engines','all documented','unknown'].includes(norm(e)));
  if(engines.length&&!engines.some(e=>eq(e,q.engine)))return 'other';
  if(p.fuels?.length&&!p.fuels.some(f=>eq(f,q.fuel)))return 'other';
  if(!engines.length||!p.fuels?.length||v.market||v.generation||v.vehicle_category||v.body_descriptor||v.build_until||
@@ -46,22 +46,24 @@ function createAssetIdentifier(corpus){
   if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>MAX)fail('invalid_local_buffers');
   const q=scope(input),hash=createHash('sha256').update(bytes).digest('hex');
   const object=objects.get('object.'+hash),exact=object?.sizeBytes===bytes.length?object:null;
-  const rows=[];const sameSize=new Set(),otherSize=new Set();
+  const rows=[];let matchedCount=0;const sameSize=new Set(),otherSize=new Set(),scopeByRef=new Map();
+  const rank={match:0,unknown:1,other:2};
+  const order=(a,b)=>rank[a.scopeStatus]-rank[b.scopeStatus]||a.referenceId.localeCompare(b.referenceId)||a.bindingId.localeCompare(b.bindingId);
   for(const b of bindings){
    const o=objects.get(b.objectId);if(!o)fail('invalid_asset_reference');
    for(const id of b.referenceIds){
     const r=refs.get(id);if(!r)fail('invalid_asset_reference');
-    const statuses=r.variantIds.map(id=>{const row=variants.get(id);if(!row)return 'unknown';const status=variantStatus(row.v,q);return row.ambiguous&&status==='match'?'unknown':status;});
-    const status=statuses.includes('match')?'match':statuses.includes('unknown')||!statuses.length?'unknown':'other';
+    let status=scopeByRef.get(id);
+    if(status===undefined){const statuses=r.variantIds.map(id=>{const row=variants.get(id);if(!row)return 'unknown';const status=variantStatus(row.v,q);return row.ambiguous&&status==='match'?'unknown':status;});
+     status=statuses.includes('match')?'match':statuses.includes('unknown')||!statuses.length?'unknown':'other';scopeByRef.set(id,status);}
     if(status==='match')(o.sizeBytes===bytes.length?sameSize:otherSize).add(o.id);
-    if(exact&&o.id===exact.id)rows.push({bindingId:b.id,referenceId:r.id,kind:r.kind,format:r.format,
+    if(exact&&o.id===exact.id){matchedCount++;rows.push({bindingId:b.id,referenceId:r.id,kind:r.kind,format:r.format,
       controllerFamily:r.controller.family,module:r.controller.module,scopeStatus:status,origin:r.origin,
-      sources:r.sourceIds.map(id=>{const s=sources.get(id);return {id,url:s?.url??null,locator:s?.locator??null};})});
+      sources:r.sourceIds.map(id=>{const s=sources.get(id);return {id,url:s?.url??null,locator:s?.locator??null};})});rows.sort(order);if(rows.length>30)rows.pop();}
    }
   }
-  rows.sort((a,b)=>({match:0,unknown:1,other:2}[a.scopeStatus]-{match:0,unknown:1,other:2}[b.scopeStatus])||a.referenceId.localeCompare(b.referenceId)||a.bindingId.localeCompare(b.bindingId));
   return {schema:'camarodiag-local-asset-identification-v1',corpusRevision:corpus.revision,localSizeBytes:bytes.length,
-   status:rows.length?'catalogue_digest_match':'not_indexed',matchedReferenceCount:rows.length,matches:rows.slice(0,30),
+   status:matchedCount?'catalogue_digest_match':'not_indexed',matchedReferenceCount:matchedCount,matches:rows,
    exactScopeSameSizeObjects:sameSize.size,exactScopeOtherSizeObjects:otherSize.size,
    referenceBytesCompared:false,physicalOriginVerified:false,compatibilityConfirmed:false,executionAuthorized:false};
  };
