@@ -94,3 +94,20 @@ test('traceability distinguishes declared source review, locator and vehicle app
  assert.match(renderAnswer({evidence:[unknown]},'fr'),/Métadonnées documentaires incomplètes/);
  assert.match(renderAnswer({evidence:[unknown]},'en'),/Incomplete documentary metadata/);
 });
+
+test('coverage counts all eligible local references before limit and identifies codes with no matching record',()=>{
+ const corpus=fixture();
+ corpus.entries=standardize({...corpus,entries:[
+  ...Array.from({length:35},(_,i)=>entry('fixture.covered-'+String(i).padStart(2,'0'))),
+  entry('fixture.analogy',{make:'Other A',model:'Other X',topic:'dtc:P0300'})
+ ]});
+ const r=createOrchestrator(corpus).run('diagnose',{...request(vehicle,['P0299','P0300','P0123']),limit:1}).data;
+ assert.equal(r.hits.length,1);
+ assert.equal(r.coverage.totalDocumentaryMatches,36);
+ const rows=Object.fromEntries(r.coverage.codes.map(c=>[c.code,c]));
+ assert.equal(rows.P0299.documentaryMatches,35);
+ assert.equal(rows.P0299.status,'documented_scope');
+ assert.equal(rows.P0300.status,'analogy');
+ assert.equal(rows.P0123.status,'no_matching_reference');
+ assert.equal(r.coverage.vehicleVerified,false);
+});
