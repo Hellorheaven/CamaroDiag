@@ -65,11 +65,29 @@ function inspectTableIdentity(reference,local,definitions,guard=()=>{}){
     }
    }
   }
+  // Complementary evidence: an unchanged values field may survive changes
+  // to the axes. Search it independently, but never decode the presumed axes.
+  if(exact.status==='not_found'&&fields.length>1&&(!row.axisHint||row.axisHint.status==='not_found')){
+   const axes=fields.slice(1),minimumAxes=(d.columns>1?1:0)+(d.rows>1?1:0);
+   if(minimumAxes>0&&axes.length>=minimumAxes){
+    const found=run(anchor,[anchor],fields);
+    row.valuesHint={status:found.status};
+    if(found.displacement!==undefined){
+     let comparedBytes=0,changedBytes=0,changedFields=0;
+     for(const axis of axes){
+      let changed=0;
+      for(let i=0;i<axis.length;i++)if(reference[axis.offset+i]!==local[axis.offset+found.displacement+i])changed++;
+      comparedBytes+=axis.length;changedBytes+=changed;if(changed)changedFields++;
+     }
+     row.valuesHint={status:found.status,comparedBytes,changedBytes,axisCount:axes.length,changedFields};
+    }
+   }
+  }
   rows.push(row);
  }
  guard();
  return {schema:'camarodiag-local-table-identity-v1',definitionCount:definitions.length,reportedCount:rows.length,
-  truncated:definitions.length>rows.length||rows.some(r=>['scan_budget','search_incomplete'].includes(r.status)||['scan_budget','search_incomplete'].includes(r.axisHint?.status)),
+  truncated:definitions.length>rows.length||rows.some(r=>['scan_budget','search_incomplete'].includes(r.status)||['scan_budget','search_incomplete'].includes(r.axisHint?.status)||['scan_budget','search_incomplete'].includes(r.valuesHint?.status)),
   rows,tableDefinitionsVerified:false,compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
 }
 module.exports={inspectTableIdentity,MAX_DEFINITIONS};
