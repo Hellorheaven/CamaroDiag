@@ -2,6 +2,7 @@
 const {createHash}=require("node:crypto");
 const {LEVEL,decideContribution}=require("./validation-policy.cjs");
 const {participationAllowed}=require("./participation-policy.cjs");
+const {SCHEMA:TABLE_SCHEMA,validateTableReviewRequest}=require('./table-review-request.cjs');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const DTC=/^[PBCU][0-3][0-9A-F]{3}$/;
 const ID=/^[a-z0-9][a-z0-9.-]{0,159}$/;
@@ -21,6 +22,7 @@ function strings(v,pattern,max){
   return [...new Set(v)].sort();
 }
 function validateProposal(p){
+  if(p?.schema===TABLE_SCHEMA)return validateTableReviewRequest(p);
   exactObject(p,["schema","requestId","kind","userConfirmed","vehicle","dtcs","referenceIds","observation","resolution"]);
   if(p.schema!=="camarodiag-contribution-v2"||typeof p.requestId!=="string"||!UUID.test(p.requestId)||
       !KINDS.has(p.kind)||p.userConfirmed!==true)fail("invalid_confirmation");
@@ -43,11 +45,15 @@ function actorAllowed(actor){
  * Admission MUST atomically compare the current enabled participation revision.
  * A timeout may be retried using the same requestId without duplicate records.
  */
-async function submitProposal(input,actor,store,now){
+async function submitProposal(input,actor,store,now,{assertTableTarget}={}){
   if(!actorAllowed(actor))fail("not_authorized");
   const participation=await store.readParticipation(actor.subject);
   if(!participationAllowed(participation,actor.subject))fail("participation_disabled");
   const payload=validateProposal(input);
+  if(payload.schema===TABLE_SCHEMA){
+    if(typeof assertTableTarget!=='function')fail('table_review_unavailable');
+    await assertTableTarget(payload);
+  }
   const digest=createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   return store.acceptOnce({subject:actor.subject,requestId:payload.requestId,digest,payload,
     createdAt:now,status:"pending_validation",dailyLimit:20,expectedParticipationRevision:participation.revision});
