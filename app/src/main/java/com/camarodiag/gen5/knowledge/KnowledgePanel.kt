@@ -273,7 +273,7 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
     }
     if (chatOpen) ui.corpus?.let { corpus ->
         key(corpus,ui.remoteActive,vehicle,communityUid,fileEvidence) {
-            KnowledgeChatPanel(corpus,knowledgeContext(vehicle),french,identity,fileEvidence) { chatOpen=false;fileEvidence=null }
+            KnowledgeChatPanel(corpus,knowledgeContext(vehicle),french,identity,fileEvidence,signed=ui.remoteActive,accountUid=communityUid) { chatOpen=false;fileEvidence=null }
         }
     }
     if (dialogueOpen) ui.corpus?.let { corpus ->
