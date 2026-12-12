@@ -63,6 +63,39 @@ class KnowledgeAssetAnalysisTest {
         assertEquals(1,KnowledgeAssetAnalysis.identify(duplicate,different,context,"gasoline").comparisonCandidateCount)
     }
 
+    @Test fun reviewedSelectionFiltersBeforeCapAndPrioritizesComparableGroups(){
+        val base=catalog()
+        val objects=(0 until 20).map{i->
+            val id=i.toString().padStart(3,'0')
+            base.objects.single().copy(id="fixture.object."+id,size=if(i<13)bytes.size else bytes.size+1)
+        }
+        val refs=(0 until 20).map{i->
+            val id=i.toString().padStart(3,'0')
+            base.references.single().copy(id="fixture.ref."+id,kind=if(i<13)"firmware" else "calibration",
+                os=if(i>=15)"COMMON" else "OTHER-"+id)
+        }
+        val bindings=(0 until 20).map{i->
+            val id=i.toString().padStart(3,'0')
+            base.bindings.single().copy(id="fixture.binding."+id,objectId=objects[i].id,kind=refs[i].kind,references=listOf(refs[i].id))
+        }
+        val c=KnowledgeAssetCatalog(refs,objects,bindings)
+        val local=bytes.copyOf().also{it[5]=0}
+        val generic=KnowledgeAssetAnalysis.identify(c,local,context,"gasoline")
+        assertEquals(20,generic.comparisonCandidateCount)
+        assertTrue(generic.comparisonCandidates.all{it.kind=="firmware"})
+        val reviewed=KnowledgeAssetAnalysis.identifyFiltered(c,local,context,"gasoline",{},
+            {lead,_,_,_->lead.kind=="calibration"},
+            {lead->requireNotNull(refs.single{it.id==lead.referenceId}.os)})
+        assertEquals(7,reviewed.comparisonCandidateCount)
+        assertEquals(listOf("fixture.ref.015","fixture.ref.016","fixture.ref.017","fixture.ref.018"),
+            reviewed.comparisonCandidates.take(4).map{it.referenceId})
+        val alias=bindings[15].copy(id="fixture.binding.000alias",kind="firmware",references=listOf(refs[0].id))
+        val aliased=KnowledgeAssetAnalysis.identifyFiltered(c.copy(bindings=listOf(alias)+bindings),local,context,"gasoline",{},
+            {lead,_,_,_->lead.kind=="calibration"})
+        assertEquals(7,aliased.comparisonCandidateCount)
+        assertTrue(aliased.comparisonCandidates.any{it.bindingId=="fixture.binding.015"})
+    }
+
     @Test fun reviewedReferenceRegionsDoNotInterpretCandidateLayout(){
         val layout=KnowledgeAssetAnalysis.parseLayouts(layoutRoot(),catalog()).single()
         val changed=bytes.copyOf().also{for(i in listOf(0,5,9,13))it[i]=(it[i].toInt() xor 1).toByte()}
