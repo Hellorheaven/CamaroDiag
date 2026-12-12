@@ -38,3 +38,42 @@ test('community references are isolated, scope-bound and require every observed 
   assert.equal(o.run('diagnose',query).data.communityLeads.length,0);
  assert.throws(()=>createOrchestrator({...shared,community_entries:[{...shared.community_entries[0],uid:'private'}]}),/invalid_community/);
 });
+
+test('alternative community outcomes remain separate and are surfaced even when display is limited',()=>{
+ const {makeDefinition,definitionBundleDigest}=require('./community-definitions.cjs');
+ const extra={id:'fixture.second',url:'https://example.invalid/second'};
+ const corpus=fixture();corpus.sources.push(extra);
+ const variantId='variant.'+digest(corpus.entries[0].diagnostic_v2.applicability.variants[0]);
+ function job(resolution,referenceIds=[source.id],dtcs=['P0299']){
+  const scope={variantId,dtcs,referenceIds};
+  const definitions=[makeDefinition({kind:'finding',...scope,text:{fr:'Anomalie de contact',en:'Contact fault'}}),
+    makeDefinition({kind:'resolution',...scope,text:resolution})];
+  const input={kind:'repair_confirmed',...scope,findingId:definitions[0].id,resolutionId:definitions[1].id};
+  const catalog={variantIds:new Set([variantId]),findingIds:new Set([input.findingId]),resolutionIds:new Set([input.resolutionId]),referenceIds:new Set([source.id,extra.id])};
+  const candidate=communityCandidate(input,catalog);
+  const assessment={trustedEvaluator:true,candidateDigest:communityDigest(candidate),noPersonalData:true,
+   reidentificationRiskCleared:true,catalogueDescriptionsCleared:true,technicalScopeCleared:true,rightsCleared:true,noExecutableInstructions:true};
+  const definitionAssessment={bundleDigest:definitionBundleDigest(candidate,definitions),trustedEvaluator:true,noPersonalData:true,
+   reidentificationRiskCleared:true,technicalScopeCleared:true,rightsCleared:true,noExecutableInstructions:true,independentReview:true};
+  return {kind:'community',input,catalog,assessment,definitions,definitionAssessment};
+ }
+ const outcome={fr:'Connexion remise en état',en:'Connection restored'};
+ const first=applyReviewedChange(corpus,job(outcome,[source.id,extra.id].sort())).corpus;
+ // Content-addressed definition IDs change when references change. Exact
+ // bilingual definitions still identify an equivalent technical observation.
+ assert.equal(applyReviewedChange(first,job(outcome)).changed,false);
+ const onlyOne=applyReviewedChange(corpus,job(outcome)).corpus;
+ assert.throws(()=>applyReviewedChange(onlyOne,job(outcome,[extra.id])),{code:'community_reference_reconciliation_required'});
+ const other={fr:'Connecteur remplacé',en:'Connector replaced'};
+ const shared=applyReviewedChange(first,job(other)).corpus;
+ const o=createOrchestrator(shared);
+ const result=o.run('diagnose',request()).data;
+ assert.equal(result.communityLeads.length,2);
+ assert(result.communityLeads.every(x=>x.alternativeOutcome===true&&!x.vehicleVerified&&!x.executionAuthorized));
+ const limited=o.run('diagnose',{...request(),limit:1}).data;
+ assert.equal(limited.communityLeads.length,1);assert.equal(limited.communityLeads[0].alternativeOutcome,true);
+ const {renderAnswer}=require('./knowledge-chat-console.cjs');
+ assert.match(renderAnswer({communityLeads:result.communityLeads},'fr'),/pistes alternatives/);
+ assert.match(renderAnswer({communityLeads:result.communityLeads},'en'),/alternatives, not a consensus/);
+ assert.equal(createOrchestrator(first).run('diagnose',request()).data.communityLeads[0].alternativeOutcome,undefined);
+});
