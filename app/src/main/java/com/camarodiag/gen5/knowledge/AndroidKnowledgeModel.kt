@@ -90,6 +90,11 @@ internal object AndroidKnowledgeModel {
         else->Availability.UNAVAILABLE
     }
 
+    private const val OUTPUT_TOKENS=512
+    // Use the active device limit, not a guessed Gemini generation or phone model.
+    internal fun fitsContext(inputTokens:Int,limit:Int):Boolean =
+        inputTokens>0 && limit>OUTPUT_TOKENS && inputTokens<=limit-OUTPUT_TOKENS
+
     private object Aicore:Backend{
         override suspend fun status(guard:suspend ()->Unit):Availability{
             guard()
@@ -122,11 +127,18 @@ internal object AndroidKnowledgeModel {
             try{
                 if(availability(model.checkStatus())!=Availability.AVAILABLE)return null
                 guard()
-                val response=model.generateContent(generateContentRequest(TextPart(prompt)){
+                val request=generateContentRequest(TextPart(prompt)){
                     temperature=0.1f
                     candidateCount=1
-                    maxOutputTokens=512
-                })
+                    maxOutputTokens=OUTPUT_TOKENS
+                }
+                val limit=model.getTokenLimit()
+                guard()
+                val inputTokens=model.countTokens(request).totalTokens
+                guard()
+                // No silent truncation: it could remove an evidence reference.
+                require(fitsContext(inputTokens,limit)) { "Local context budget exceeded" }
+                val response=model.generateContent(request)
                 guard()
                 return response.candidates.singleOrNull()?.text?:error("Invalid candidate")
             }finally{model.close()}
