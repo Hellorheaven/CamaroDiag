@@ -4,6 +4,8 @@ import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdDtcModeRead
 import com.camarodiag.gen5.data.obd.ObdMode09IdentityEvidence
 import com.camarodiag.gen5.data.obd.ObdScanReport
+import com.camarodiag.gen5.data.obd.ObdMode01Observation
+import com.camarodiag.gen5.data.obd.ObdMode01Read
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -56,4 +58,20 @@ class KnowledgeScanComparisonTest {
                 recordsByResponder=mapOf(source to listOf(vin)),unresolvedResponders=setOf(source))))))
             assertNull(KnowledgeScanComparison.compare(before,invalid,vin))
     }
+    @Test fun comparesOnlyCommonVerifiedMeasurementsAndExcludesEncodingLimits(){
+        fun sample(pid:Int,raw:String,bytes:List<Int>)=
+            ObdMode01Read(pid,raw,listOf(ObdMode01Observation(source,bytes,true,1)))
+        val first=report().copy(supportedPidsByResponder=mapOf(source to setOf(5,12,15)),
+            mode01Reads=listOf(sample(5,"7E8 03 41 05 82",listOf(130)),
+                sample(12,"7E8 04 41 0C 0C 80",listOf(12,128)),
+                sample(15,"7E8 03 41 0F 50",listOf(80))))
+        val second=report().copy(supportedPidsByResponder=mapOf(source to setOf(5,12,15)),
+            mode01Reads=listOf(sample(5,"7E8 03 41 05 FF",listOf(255)),
+                sample(12,"7E8 04 41 0C 0B B8",listOf(11,184))))
+        val result=requireNotNull(KnowledgeScanComparison.compare(first,second,vin))
+        val row=result.measurements.single()
+        assertEquals(12,row.pid);assertEquals(800.0,row.reference,0.001)
+        assertEquals(750.0,row.current,0.001);assertEquals(-50.0,row.delta,0.001)
+    }
+
 }
