@@ -185,6 +185,27 @@ internal fun KnowledgeResults(hits: List<KnowledgeHit>, french: Boolean) {
 }
 
 @Composable
+internal fun KnowledgeCoverageResults(report:KnowledgeCoverage.Report,french:Boolean){
+    if(report.codes.isEmpty())return
+    fun tr(fr:String,en:String)=if(french)fr else en
+    Text(tr("Couverture du corpus local","Local corpus coverage"),fontWeight=FontWeight.Bold)
+    for(row in report.codes){
+        val status=when(row.status){
+            KnowledgeCoverage.Status.DOCUMENTED_SCOPE->tr("Périmètre documentaire correspondant","Matching documentary scope")
+            KnowledgeCoverage.Status.SCOPE_UNCONFIRMED->tr("Périmètre à confirmer","Scope requires verification")
+            KnowledgeCoverage.Status.ANALOGY->tr("Analogie uniquement","Analogy only")
+            KnowledgeCoverage.Status.COMMUNITY_ONLY->tr("Piste communautaire uniquement","Community lead only")
+            KnowledgeCoverage.Status.NO_MATCHING_REFERENCE->tr("Aucune référence correspondante","No matching reference")
+        }
+        Text(row.code+" — "+status+" ("+row.documentaryMatches+tr(" fiche(s), "," record(s), ")+
+            row.communityMatches+tr(" piste(s) communautaire(s))"," community lead(s))")+
+            if(row.metadataIncomplete)tr(" ; métadonnées incomplètes"," ; incomplete metadata")else "",fontSize=12.sp)
+    }
+    Text(tr("La couverture n’est ni une mesure physique ni une preuve de panne.",
+        "Coverage is neither a physical observation nor proof of a fault."),fontSize=11.sp)
+}
+
+@Composable
 internal fun KnowledgeCommunityResults(leads:List<KnowledgeCommunityRecord>,french:Boolean) {
     if(leads.isEmpty())return
     HorizontalDivider()
