@@ -1,6 +1,7 @@
 "use strict";
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createKnowledgeChat,parseQuestion,MAX_TURNS}=require('./knowledge-chat.cjs');
+const {createRankingRouter}=require('./knowledge-model-router.cjs');
 const {createOrchestrator}=require('./knowledge-orchestrator.cjs');
 const {standardize}=require('./diagnostic-standard.cjs');
 const source={id:'fixture.source',url:'https://example.invalid/ref'};
@@ -47,4 +48,43 @@ test('no change in revision can be silently added to a conversation',async()=>{
  let revision=7;const proxy={run(...args){return {...orchestrator.run(...args),corpusRevision:revision};}};
  const chat=createKnowledgeChat({orchestrator:proxy,vehicle});await chat.ask('P0300');revision++;
  await assert.rejects(chat.ask('P0301'),/corpus_changed/);
+});
+
+test('optional ranking sends question codes as unconfirmed technical leads only',async()=>{
+ let calls=0;
+ const provider=createRankingRouter({cloud:{name:'gemini',provider:{external:true,select:async p=>{
+  calls++;assert.equal(p.operation,'diagnose');assert.equal(p.candidates[0].conditionMet,false);
+  assert.equal(p.candidates[0].status,'scope_unconfirmed');assert.deepEqual(p.candidates[0].dtcs,['P0300']);
+  for(const s of ['Fixture','private symptom','Synthetic diagnostic record','fixture.source'])assert(!JSON.stringify(p).includes(s));
+  return {selected:p.candidates.map(c=>c.token),checks:['consult_documented_sources']};
+ }}}});
+ const chat=createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider,allowExternalRanking:true});
+ const result=await chat.ask('P0300 private symptom');
+ assert.equal(result.routing.status,'cloud_model');assert.equal(result.observationConfirmed,false);
+ assert.equal(result.evidence[0].conditionMet,false);assert.deepEqual(result.evidence[0].matchedDtcs,[]);
+ assert.equal(result.executionAuthorized,false);assert.equal(result.publicationAuthorized,false);
+ for(const q of ['Sources','Que vérifier','Which firmware files?','ECU identity','Clear P0300','Explain file analysis','P0123'])await chat.ask(q);
+ assert.equal(calls,1);
+});
+test('chat ranking preserves local results without cloud permission or when quota is exhausted',async()=>{
+ let calls=0;
+ const provider=createRankingRouter({maxCloudCalls:1,cloud:{name:'gemini',provider:{external:true,select:async p=>{calls++;return {selected:p.candidates.map(c=>c.token),checks:['consult_documented_sources']};}}}});
+ const offline=createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider});
+ const a=await offline.ask('P0300');assert.equal(a.routing.status,'documentary_fallback');assert.equal(a.routing.attempts[0].outcome,'not_enabled');assert.equal(calls,0);
+ const chat=createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider,allowExternalRanking:true});
+ assert.equal((await chat.ask('P0300')).routing.status,'cloud_model');
+ chat.reset();const b=await chat.ask('P0300');assert.equal(b.routing.attempts[0].outcome,'budget_exhausted');assert.equal(b.evidence.length,1);assert.equal(calls,1);
+});
+test('asynchronous cache invalidation between local and cloud ranking prevents cloud egress',async()=>{
+ let finish,entered,calls=0,active=true;const ready=new Promise(r=>{entered=r;});
+ const provider=createRankingRouter({
+  local:{name:'ollama',provider:{external:false,select:async()=>{entered();return new Promise(r=>{finish=r;});}}},
+  cloud:{name:'gemini',provider:{external:true,select:async()=>{calls++;return {selected:['E1'],checks:['consult_documented_sources']};}}}});
+ const chat=createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider,allowExternalRanking:true,assertActive:async()=>{if(!active)throw Object.assign(Error('context_changed'),{code:'context_changed'});}});
+ const work=chat.ask('P0300');await ready;active=false;finish({selected:['E9'],checks:['consult_documented_sources']});
+ await assert.rejects(work,/context_changed/);assert.equal(calls,0);
+});
+test('file-attached sessions reject a ranking provider at construction',()=>{
+ const provider=createRankingRouter();
+ assert.throws(()=>createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider,fileEvidence:{}}),/invalid_chat_host/);
 });
