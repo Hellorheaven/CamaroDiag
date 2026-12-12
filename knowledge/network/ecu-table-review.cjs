@@ -2,7 +2,7 @@
 // Server-only preparation of a documentary review. This is not an ingestion
 // endpoint. Only signed catalogue binding IDs and independently sourced
 // definitions are eligible; no user snapshot, free text or local file digest.
-const {makePair,validateTablePairs,verifyTablePairChange,verifyTablePairExtension,mergeTablePairExtension}=require('./ecu-table-comparison.cjs');
+const {makePair,validateTablePairs,verifyTablePairChange,verifyTablePairExtension,mergeTablePairExtension,inspectPairNumerics}=require('./ecu-table-comparison.cjs');
 const {digest}=require('./ecu-reference.cjs');
 const ID=/^asset-ref\.[a-f0-9]{64}$/;
 function fail(code){throw Object.assign(Error(code),{code});}
@@ -43,10 +43,10 @@ function inspectReviewTarget(corpus,request){
 // A reviewed definition is supplied by the independent evaluator, not
 // synthesized from a client report. This function merely checks the binding
 // and routes an already-attested change to the existing publication queue.
-async function enqueueTableReview({corpus,request,change,queue,jobId}){
+function prepareTableReview(corpus,request,change){
  const target=inspectReviewTarget(corpus,request);
  if(target.status==='ambiguous_existing_pair')return {status:'review_required',reason:'ambiguous_existing_pair'};
- if(!change||!queue||typeof queue.enqueueReviewed!=='function')fail('invalid_table_review');
+ if(!change)fail('invalid_table_review');
  const input=change.input;
  if(input?.referenceBindingId!==target.referenceBindingId||input.candidateBindingId!==target.candidateBindingId)fail('invalid_table_review');
  if(input.sourceIds?.some(s=>!target.sourceIds.includes(s)))fail('missing_table_reference');
@@ -65,6 +65,23 @@ async function enqueueTableReview({corpus,request,change,queue,jobId}){
   // Exercise the same additive validation as the publication worker.
   mergeTablePairExtension(corpus,change);
  }
+ const existing=new Set(target.existingTableIds);
+ return {status:'prepared',tableIds:pair.tables.filter(t=>!existing.has(t.id)).map(t=>t.id)};
+}
+async function preflightTableReview({corpus,request,change,reader,signal}){
+ const prepared=prepareTableReview(corpus,request,change);
+ if(prepared.status!=='prepared')return prepared;
+ if(!reader||typeof reader.withAsset!=='function')fail('invalid_table_review');
+ const {referenceBindingId,candidateBindingId}=change.input;
+ const report=await reader.withAsset(referenceBindingId,undefined,({plain:reference})=>
+  reader.withAsset(candidateBindingId,undefined,({plain:candidate})=>
+   inspectPairNumerics(corpus,change.input,reference,candidate,{tableIds:prepared.tableIds,guard:()=>signal?.throwIfAborted()}),signal),signal);
+ return {status:report.tableCount>0&&report.passedCount===report.tableCount?'numeric_preflight_passed':'review_required',report};
+}
+async function enqueueTableReview({corpus,request,change,queue,jobId}){
+ if(!queue||typeof queue.enqueueReviewed!=='function')fail('invalid_table_review');
+ const prepared=prepareTableReview(corpus,request,change);
+ if(prepared.status!=='prepared')return prepared;
  return queue.enqueueReviewed(jobId,change);
 }
-module.exports={inspectReviewTarget,enqueueTableReview};
+module.exports={inspectReviewTarget,prepareTableReview,preflightTableReview,enqueueTableReview};
