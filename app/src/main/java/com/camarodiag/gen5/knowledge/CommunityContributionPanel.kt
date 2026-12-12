@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
  * Nothing is uploaded simply by asking an AI question or scanning a car. */
 @Composable
 internal fun CommunityContributionPanel(client:CommunityContributionClient,corpus:KnowledgeCorpus?,
-    context:KnowledgeContext,french:Boolean,close:()->Unit){
+    context:KnowledgeContext,french:Boolean,initialCodes:List<String> = emptyList(),initialObservation:String = "",close:()->Unit){
     fun tr(fr:String,en:String)=if(french)fr else en
     val scope=rememberCoroutineScope()
     var permission by remember{mutableStateOf<CommunityPermission?>(null)}
@@ -28,8 +28,9 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf(false)}
     var notice by remember{mutableStateOf("")}
-    var codes by remember{mutableStateOf("")}
-    var observation by remember{mutableStateOf("")}
+    var codes by remember{mutableStateOf(initialCodes.joinToString(" "))}
+    var observation by remember{mutableStateOf(initialObservation)}
+    var comparisonConfirmed by remember{mutableStateOf(false)}
     var resolution by remember{mutableStateOf("")}
     var references by remember{mutableStateOf<Set<String>>(emptySet())}
     var requestId by remember{mutableStateOf(CommunityContributionContract.newRequestId())}
@@ -46,7 +47,7 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
     var showTableTargets by remember{mutableStateOf(false)}
     // A changed form receives a new request ID. A lost acknowledgement for
     // an unchanged form is retried using the original ID, not a second job.
-    fun changed(){requestId=CommunityContributionContract.newRequestId();submitted=null;notice="";error=false}
+    fun changed(){requestId=CommunityContributionContract.newRequestId();submitted=null;notice="";error=false;comparisonConfirmed=false}
     fun refresh(){
         if(busy)return
         busy=true;error=false
@@ -125,6 +126,10 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                 Text(listOf(context.make,context.model,context.year?.toString().orEmpty(),context.engine).joinToString(" · "),fontSize=12.sp)
                 Text(tr("Décrivez uniquement le constat et le résultat réellement vérifiés. Ne collez pas de rapport, de VIN, de coordonnées ni de conversation.",
                     "Describe only the verified observation and outcome. Do not paste reports, VINs, contact details or conversations."),fontSize=12.sp)
+                if(initialObservation.isNotEmpty()){
+                    Text(tr("Constat prérempli depuis la comparaison, sans preuve de réparation. Complétez la solution réellement appliquée et vérifiez le résultat.",
+                        "Observation prefilled from comparison, without proof of repair. Enter the actual solution and verify its outcome."),fontSize=12.sp)
+                }
                 OutlinedTextField(codes,{codes=it.take(80);references=emptySet();changed()},label={Text(tr("DTC constatés (facultatifs)","Observed DTCs (optional)"))},
                     singleLine=true,isError=parsedCodes==null,enabled=!busy,modifier=Modifier.fillMaxWidth())
                 if(references.any { id->offered.none{it.source.id==id} })TextButton(enabled=!busy,onClick={references=emptySet();changed()}){Text(tr("Effacer les références devenues indisponibles","Clear unavailable references"))}
@@ -140,7 +145,14 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                     label={Text(tr("Constat technique","Technical observation"))},enabled=!busy,modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(resolution,{resolution=it.replace('\n',' ').replace('\r',' ').take(1000);changed()},
                     label={Text(tr("Solution et résultat vérifié","Solution and verified outcome"))},enabled=!busy,modifier=Modifier.fillMaxWidth())
-                Button(enabled=!busy&&valid&&submitted==null,onClick={
+                if(initialObservation.isNotEmpty()){
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        Checkbox(checked=comparisonConfirmed,onCheckedChange={comparisonConfirmed=it},enabled=!busy)
+                        Text(tr("Je confirme avoir vérifié le résultat technique décrit et la solution appliquée.",
+                            "I confirm that I verified the described technical outcome and the applied solution."),fontSize=12.sp,modifier=Modifier.weight(1f))
+                    }
+                }
+                Button(enabled=!busy&&valid&&submitted==null&&(initialObservation.isEmpty()||comparisonConfirmed),onClick={
                     val dtcs=parsedCodes?:return@Button
                     val id=requestId;val refs=references.toList();val obs=observation;val sol=resolution
                     perform{
