@@ -110,20 +110,22 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
     const guard=()=>signal?.throwIfAborted();
     try{
       guard();
-      const identification=identify(snapshot,vehicle);
       const reviewed=new Set([...tablePairs.values()].flatMap(p=>[p.referenceBindingId,p.candidateBindingId]));
       const scopeFor=ref=>{
         const controller=ref?.controller;
         if(!controller?.hardwarePartNumber||!ref.software.osId||!ref.variantIds.length)return null;
         return JSON.stringify([controller.manufacturer,controller.family,controller.module,controller.hardwarePartNumber,ref.software.osId,[...ref.variantIds].sort()]);
       };
-      const eligible=identification.comparisonCandidates.filter(lead=>{
-        if(lead.kind!=='calibration'||!reviewed.has(lead.bindingId))return false;
-        const scope=scopeFor(refs.get(lead.referenceId)),binding=bindings.get(lead.bindingId);
-        // A shared binary may have several documentary identities. Do not
-        // assign all its reviewed definitions to one arbitrarily chosen scope.
-        return scope!==null&&binding.referenceIds.every(id=>scopeFor(refs.get(id))===scope);
+      const identification=identify(snapshot,vehicle,{
+        candidateFilter:(lead,binding,ref)=>{
+          if(lead.kind!=='calibration'||!reviewed.has(lead.bindingId))return false;
+          const scope=scopeFor(ref);
+          // Apply eligibility before object deduplication and the 12-item cap.
+          return scope!==null&&binding.referenceIds.every(id=>scopeFor(refs.get(id))===scope);
+        },
+        candidateGroup:lead=>scopeFor(refs.get(lead.referenceId))
       });
+      const eligible=identification.comparisonCandidates;
       const seen=new Set();
       for(const lead of eligible.slice(0,MAX_REFERENCES)){
         guard();
