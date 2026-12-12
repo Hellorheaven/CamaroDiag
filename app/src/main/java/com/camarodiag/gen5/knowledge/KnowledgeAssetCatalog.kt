@@ -14,13 +14,14 @@ internal data class AssetObject(val id:String,val sha256:String,val size:Int,val
 internal data class AssetBinding(val id:String,val objectId:String,val kind:String,val format:String,val origin:String,val references:List<String>)
 internal data class AssetRow(val reference:AssetReference,val variant:AssetVariant,val bindings:List<AssetBinding>)
 internal data class KnowledgeAssetCatalog(val references:List<AssetReference> = emptyList(),val objects:List<AssetObject> = emptyList(),val bindings:List<AssetBinding> = emptyList()) {
-    fun browse(make:String,model:String,year:Int?,fuel:String,kind:String?,limit:Int=100):List<AssetRow> {
+    fun browse(make:String,model:String,year:Int?,fuel:String,kind:String?,limit:Int=100,engine:String=""):List<AssetRow> {
         require(limit in 1..100)
         fun matches(query:String,value:String)=query.isBlank()||query.trim().equals(value.trim(),ignoreCase=true)
         val links=bindings.flatMap { b->b.references.map { it to b } }.groupBy({it.first},{it.second})
         return references.asSequence().filter { kind==null||it.kind==kind }.flatMap { r->
             r.variants.asSequence().filter { v->matches(make,v.make)&&matches(model,v.model)&&(year==null||year in v.from..v.to)&&
-                (fuel.isBlank()||if(fuel.equals("unknown",true))v.fuels.isEmpty() else v.fuels.any{matches(fuel,it)}) }
+                (fuel.isBlank()||if(fuel.equals("unknown",true))v.fuels.isEmpty() else v.fuels.any{matches(fuel,it)}) &&
+                (engine.isBlank()||v.engine==null||matches(engine,v.engine)) }
                 .map { AssetRow(r,it,links[r.id].orEmpty()) }
         }.take(limit).toList()
     }
