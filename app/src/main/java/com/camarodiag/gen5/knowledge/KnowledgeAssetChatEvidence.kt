@@ -13,7 +13,20 @@ internal sealed interface KnowledgeAssetChatEvidence {
     data class Comparison(val referenceSize:Int,val localSize:Int,val changedBytes:Int,val changedRanges:Int,
         val identical:Boolean,val regions:KnowledgeAssetAnalysis.RegionComparison,
         override val sourceIds:List<String>,val tables:KnowledgeTableComparison.Report = KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.NO_REVIEWED_PAIR)):KnowledgeAssetChatEvidence
+    data class CandidateGroup(val kind:String,val rankedCount:Int,val closestCount:Int,val minimumChangedBytes:Int?,
+        val differentSizeCount:Int,val unavailableCount:Int)
+    data class Candidates(val localSize:Int,val candidateCount:Int,val attemptedCount:Int,val comparedCount:Int,
+        val groups:List<CandidateGroup>,override val sourceIds:List<String>):KnowledgeAssetChatEvidence
     companion object {
+        fun candidates(report:KnowledgeAssetCandidates.Report,catalog:KnowledgeAssetCatalog):Candidates {
+            val successful=report.groups.flatMap{it.ranked+it.unranked.filter{row->row.comparison!=null}}
+            val refIds=successful.flatMap{row->catalog.bindings.single{it.id==row.lead.bindingId}.references}.toSet()
+            return Candidates(report.identification.localSize,report.identification.comparisonCandidateCount,
+                report.attemptedCount,report.comparedCount,report.groups.map{g->
+                    CandidateGroup(g.kind,g.ranked.size,g.closestCount,g.ranked.firstOrNull()?.comparison?.changedBytes,
+                        g.unranked.count{it.comparison!=null},g.unranked.count{it.comparison==null})
+                },catalog.references.filter{it.id in refIds}.flatMap{it.sourceIds}.distinct().take(64))
+        }
         fun identification(report:KnowledgeAssetAnalysis.Identification)=Identification(report.localSize,
             report.matchedReferenceCount,report.matches.count{it.scope==KnowledgeAssetAnalysis.Scope.MATCH},
             report.matches.count{it.scope==KnowledgeAssetAnalysis.Scope.UNKNOWN},
