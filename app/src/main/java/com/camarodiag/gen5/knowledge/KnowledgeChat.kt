@@ -76,7 +76,8 @@ internal object KnowledgeChat {
                 val hits=analysis.hits
                 // Never promote prose to an observed code or a matched combination.
                 val leads=hits.map { it.copy(applicability=if(it.applicability==KnowledgeApplicability.MATCH)
-                    KnowledgeApplicability.UNKNOWN else it.applicability,matchedDtcs=emptySet(),conditionMet=false) }
+                    KnowledgeApplicability.UNKNOWN else it.applicability,matchedDtcs=emptySet(),conditionMet=false,
+                    qualification=it.qualification?.let{q->q.copy(prerequisites=(q.prerequisites+"physical_observation_unconfirmed").distinct())}) }
                 val community=analysis.community
                 val sources=(leads.flatMap { it.entry.references }+community.flatMap{r->r.references.map{source->
                     corpus.sourceIndex[source.id]?:KnowledgeReference(source,"—") }}).distinct().take(64)
