@@ -161,15 +161,6 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
    const payload=validateProposal(input.payload);if(input.requestId!==payload.requestId||input.digest!==digest(payload))fail('payload_changed');
    const old=state.proposals.find(r=>r.subject===input.subject&&r.requestId===input.requestId);
    if(old){if(old.digest!==input.digest)fail('idempotency_conflict');return statusOf(old);}
-   // Repeated catalogue-only requests by the same participant in the same
-   // participation revision are idempotent even with a fresh request UUID.
-   // Never reveal another participant's request or count.
-   if(payload.schema===TABLE_SCHEMA){
-    const same=state.proposals.find(r=>r.subject===input.subject&&r.participationRevision===p.revision&&
-      ['pending_validation','approval_required'].includes(r.status)&&r.payload?.schema===TABLE_SCHEMA&&
-      r.payload.referenceBindingId===payload.referenceBindingId&&r.payload.candidateBindingId===payload.candidateBindingId);
-    if(same)return statusOf(same);
-   }
    const day=Math.floor(input.createdAt/DAY);
    if(state.proposals.filter(r=>r.subject===input.subject&&Math.floor(r.createdAt/DAY)===day).length>=20)fail('rate_limit');
    if(state.proposals.length>=MAX_ROWS)fail('private_store_full');
@@ -183,7 +174,7 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
   // payload leave this service; this is not a client route.
   independentReviews(limit=20){return serial(()=>{
    if(!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_limit');
-   return state.proposals.filter(r=>r.status==='approval_required'&&r.decision?.reviewRoute!=='technical'&&allowed(state,r))
+   return state.proposals.filter(r=>r.status==='approval_required'&&r.payload?.schema!==TABLE_SCHEMA&&r.decision?.reviewRoute!=='technical'&&allowed(state,r))
     .slice(0,limit).map(r=>({id:r.id,revision:r.revision,digest:r.digest,route:r.decision.reviewRoute}));
   });},
   // Trusted host only. Return distinct public catalogue targets, not
