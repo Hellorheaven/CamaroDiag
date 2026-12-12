@@ -2,6 +2,7 @@
 // Local descriptive statistics only. No raw bytes, offsets, hashes, addresses,
 // table definitions, ECU semantics, programming or publication permissions.
 const {inspectNumericPatterns}=require('./binary-numeric-patterns.cjs');
+const {inspectNumericRuns}=require('./binary-numeric-runs.cjs');
 const MAX=64*1024*1024,BLOCK=4096,MIN_SAMPLE=256;
 function inspectBinary(bytes,{guard=()=>{}}={}){
  if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>MAX||typeof guard!=='function')throw Error('invalid_local_buffers');
@@ -26,7 +27,7 @@ function inspectBinary(bytes,{guard=()=>{}}={}){
   guard();
   return {schema:'camarodiag-local-binary-structure-v1',localSizeBytes:bytes.length,blockSize:BLOCK,
    minimumSampleBytes:MIN_SAMPLE,blockCount:blocks,zeroBytes,ffBytes,counts,
-   numericPatterns:inspectNumericPatterns(bytes,guard),
+   numericPatterns:inspectNumericPatterns(bytes,guard),numericRuns:inspectNumericRuns(bytes,guard),
    layoutVerified:false,tableDefinitionsVerified:false,compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
  }finally{histogram.fill(0);}
 }
