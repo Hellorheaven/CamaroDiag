@@ -8,11 +8,12 @@ const {isDeepStrictEqual}=require('node:util');
 const {prepareReviewDossier}=require('./table-review-dossier.cjs');
 const {digest}=require('./ecu-reference.cjs');
 const fail=code=>{throw Object.assign(Error(code),{code});};
-function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue,deliverDossier,dossierCacheLimit=64,verifyDocuments}){
+function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue,deliverDossier,dossierCacheLimit=64,verifyDocuments,semanticAdvisor}){
  if(typeof loadSnapshot!=='function'||typeof openReader!=='function'||typeof resolveReview!=='function'||
     !(trustedReviewers instanceof Map)||!trustedReviewers.size||typeof queue?.enqueueAttestedTableReview!=='function')fail('invalid_documentary_worker');
  if(deliverDossier!==undefined&&typeof deliverDossier!=='function')fail('invalid_documentary_worker');
  if(verifyDocuments!==undefined&&typeof verifyDocuments!=='function')fail('invalid_documentary_worker');
+ if(semanticAdvisor!==undefined&&(typeof semanticAdvisor?.advise!=='function'||!deliverDossier))fail('invalid_documentary_worker');
  if(!Number.isInteger(dossierCacheLimit)||dossierCacheLimit<0||dossierCacheLimit>256)fail('invalid_documentary_worker');
  const keys=normalizeTrustedReviewers(trustedReviewers);
  // Cache only successful deliveries, never raw images or private requests.
@@ -26,6 +27,7 @@ function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedR
   const counts={attempted:0,waiting:0,held:0,queued:0,alreadyIntegrated:0,failed:0};
   if(deliverDossier){counts.dossiersPrepared=0;counts.dossiersReused=0;}
   if(verifyDocuments)counts.documentaryFilesHeld=0;
+  if(semanticAdvisor)counts.semanticAdviceUnavailable=0;
   try{
    signal?.throwIfAborted();
    if(!targets.length)return counts;
@@ -57,12 +59,18 @@ function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedR
        // A missing independent review can trigger an unsigned dossier only.
        // Never pass a participant record or manufacture an attestation.
        reader??=await openReader(snapshot);
-       const dossier=await prepareReviewDossier({corpus,sequence,request,reader,signal});
+       let dossier=await prepareReviewDossier({corpus,sequence,request,reader,signal});
+       signal?.throwIfAborted();
+       if(semanticAdvisor){
+        const {annotateDossier}=require('./table-review-semantic.cjs');
+        dossier=await annotateDossier(corpus,dossier,semanticAdvisor,{signal});
+        if(dossier.semanticAdvisory.status==='model_unavailable')counts.semanticAdviceUnavailable++;
+       }
        signal?.throwIfAborted();
        await deliverDossier(dossier,{signal});
        signal?.throwIfAborted();
        counts.dossiersPrepared++;
-       if(dossierCacheLimit){delivered.add(key);while(delivered.size>dossierCacheLimit)delivered.delete(delivered.values().next().value);}
+       if(dossierCacheLimit&&dossier.semanticAdvisory?.status!=='model_unavailable'){delivered.add(key);while(delivered.size>dossierCacheLimit)delivered.delete(delivered.values().next().value);}
       }
       counts.waiting++;continue;
      }
