@@ -88,6 +88,8 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
     if(tool==='diagnose'){
      const hits=advice.selectedEvidence.map(h=>({...h,queryCodes:h.matchedDtcs,matchedDtcs:[],conditionMet:false,
       status:h.status==='documented_scope'?'scope_unconfirmed':h.status,
+      ...(h.qualification?{qualification:{...h.qualification,
+       prerequisites:[...new Set([...h.qualification.prerequisites,'physical_observation_unconfirmed'])]}}:{}),
       limitations:'Question-only documentary lead. Observed codes and prerequisites are unverified.'}));
      // A complete query combination is a retrieval filter only, not a scan.
      const communityLeads=(evidence.data.communityLeads??[]).map(h=>({...h,queryCodes:h.matchedDtcs,matchedDtcs:[],
