@@ -13,6 +13,11 @@ import com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus
 import com.camarodiag.gen5.data.obd.ObdJ1979OperatingContext
 import com.camarodiag.gen5.data.obd.CamaroUdsProtocol
 import com.camarodiag.gen5.domain.model.VehicleProfile
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -115,7 +120,7 @@ internal object KnowledgeScanEvidence {
 }
 
 @Composable
-internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,vehicle:VehicleProfile,french:Boolean) {
+internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,vehicle:VehicleProfile,french:Boolean,signed:Boolean=false,accountUid:String?=null) {
     fun tr(fr:String,en:String)=if(french)fr else en
     // Do not associate a retained or unattributed scan with a different vehicle.
     val vin=vehicle.vin.trim().uppercase(Locale.ROOT)
@@ -183,8 +188,74 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
                             evidence.advertisedWithoutVerifiedMeasurement.joinToString{"%02X".format(Locale.ROOT,it)},fontSize=12.sp)
                     Text(tr("Mesures descriptives, sans conclusion de panne ni seuil supposé.","Descriptive measurements, without inferred fault or assumed threshold."),fontSize=11.sp)
                 }
-                result?.let { KnowledgeResults(it.first,french); KnowledgeCommunityResults(it.second,french) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
+                result?.let { analysis ->
+                    KnowledgeResults(analysis.first,french); KnowledgeCommunityResults(analysis.second,french)
+                    val group=selected
+                    if(signed&&accountUid!=null&&group!=null)key(report,vehicle,corpus,group,accountUid,french){
+                        ScanModelReview(group,analysis.third,analysis.first,accountUid,french)
+                    }
+                } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
             }
+        }
+    }
+}
+
+/** Model work is scoped to the current report, ECU group and account. */
+@Composable
+private fun ScanModelReview(group:KnowledgeScanGroup,context:KnowledgeScanContext,hits:List<KnowledgeHit>,accountUid:String,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    val auth=remember{FirebaseAuth.getInstance()}
+    var requested by remember{mutableStateOf(false)}
+    var outcome by remember{mutableStateOf<AndroidKnowledgeModel.ScanReviewResult?>(null)}
+    fun invalidate(){requested=false;outcome=null}
+    fun guard(){
+        if(!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)||auth.currentUser?.uid!=accountUid)
+            throw CancellationException("Scan review context changed")
+    }
+    DisposableEffect(lifecycle,accountUid){
+        val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP)invalidate()}
+        val listener=FirebaseAuth.AuthStateListener{if(it.currentUser?.uid!=accountUid)invalidate()}
+        lifecycle.addObserver(observer);auth.addAuthStateListener(listener)
+        onDispose{lifecycle.removeObserver(observer);auth.removeAuthStateListener(listener)}
+    }
+    LaunchedEffect(requested){
+        if(requested){
+            try{
+                guard()
+                val response=AndroidKnowledgeModel.reviewScan(group,context,hits,::guard)
+                guard()
+                outcome=response
+            }catch(e:CancellationException){throw e}
+            finally{requested=false}
+        }
+    }
+    val eligible=remember(group,context,hits){runCatching{KnowledgeScanModel.prepare(group,context,hits)!=null}.getOrDefault(false)}
+    if(!eligible)return
+    HorizontalDivider()
+    Text(tr("Priorisation IA des vérifications (Gemini Nano local)","AI review prioritization (local Gemini Nano)"),fontWeight=FontWeight.SemiBold)
+    Text(tr("Aucune donnée envoyée au cloud. Les mesures et les pistes d’origine restent visibles.",
+        "No cloud upload. Original measurements and leads remain visible."),fontSize=11.sp)
+    OutlinedButton(enabled=!requested,onClick={outcome=null;requested=true}){Text(tr("Prioriser les vérifications","Prioritize checks"))}
+    if(requested){
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        TextButton(onClick={invalidate()}){Text(tr("Annuler","Cancel"))}
+    }
+    outcome?.let{result->
+        when(result.outcome){
+            AndroidKnowledgeModel.Outcome.GENERATED->{
+                Text(tr("Ordre suggéré par l’IA, à vérifier :","AI-suggested order, to be verified:"),fontSize=12.sp)
+                result.checks.forEachIndexed{index,check->Text((index+1).toString()+". "+when(check){
+                    KnowledgeScanModel.Check.DOCUMENTATION->tr("Consulter les références documentaires des DTC","Consult documentary DTC references")
+                    KnowledgeScanModel.Check.OPERATING_CONDITIONS->tr("Examiner les conditions des mesures actuelles","Review current measurement conditions")
+                    KnowledgeScanModel.Check.SENSOR_PLAUSIBILITY->tr("Vérifier la plausibilité des valeurs aux limites d’encodage","Check plausibility of encoding-limit readings")
+                    KnowledgeScanModel.Check.FREEZE_FRAME->tr("Examiner le contexte historique du défaut","Review historical fault context")
+                    KnowledgeScanModel.Check.FUEL_TRIMS->tr("Examiner les corrections carburant par banc","Review fuel trims by bank")
+                    KnowledgeScanModel.Check.MISSING_MEASUREMENTS->tr("Vérifier les mesures annoncées mais manquantes","Review advertised but missing measurements")
+                },fontSize=12.sp)}
+            }
+            AndroidKnowledgeModel.Outcome.UNAVAILABLE->Text(tr("Gemini Nano indisponible sur cet appareil ; analyse documentaire conservée.","Gemini Nano unavailable on this device; documentary analysis retained."),fontSize=12.sp)
+            else->Text(tr("Priorisation IA indisponible ; analyse documentaire conservée.","AI prioritization unavailable; documentary analysis retained."),fontSize=12.sp)
         }
     }
 }
