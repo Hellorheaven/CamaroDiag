@@ -23,7 +23,7 @@ import kotlinx.coroutines.ensureActive
 
 /** Bibliographic browsing and explicitly selected local comparison only. */
 @Composable
-internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContext,signed:Boolean,french:Boolean,close:()->Unit){
+internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContext,signed:Boolean,french:Boolean,onExplain:(KnowledgeAssetChatEvidence)->Unit={},close:()->Unit){
     fun tr(fr:String,en:String)=if(french)fr else en
     val context=LocalContext.current.applicationContext
     val uid=FirebaseAuth.getInstance().currentUser?.uid
@@ -75,6 +75,8 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     val validYear=year.isBlank()||year.toIntOrNull()?.let{it in 1886..2100}==true
     val canIdentify=validYear&&year.isNotBlank()&&make.isNotBlank()&&model.isNotBlank()
     val locked=busy||pending
+    val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
+        year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
     fun clearResults(){selected=null;result=null;identification=null;failed=false}
     val rows=remember(corpus,make,model,year,fuel,kind,engine){
         if(validYear)corpus.assets.browse(make,model,year.toIntOrNull(),fuel,kind,30,engine)else emptyList()
@@ -121,6 +123,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                     Text("OS: "+(match.reference.os?:"?")+" · SW: "+(match.reference.software?:"?"),fontSize=11.sp)
                     for(id in match.reference.sourceIds){corpus.sourceIndex[id]?.let{ref->Text(ref.source.title,fontSize=11.sp);Text(ref.source.url,fontSize=10.sp)}}
                 }
+                if(sameContext)OutlinedButton(enabled=!locked,onClick={onExplain(KnowledgeAssetChatEvidence.identification(r))}){Text(tr("Expliquer dans le chat local","Explain in local chat"))}
                 Text(tr("Une empreinte correspondante n’est pas une comparaison octet par octet avec le fichier distant. Origine physique, compatibilité et calibration active non établies.",
                     "A matching digest is not a byte-for-byte comparison with the remote file. Physical origin, compatibility and active calibration are unverified."),fontSize=11.sp)
             }
@@ -133,6 +136,10 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                     " · "+tr("plages : ","ranges: ")+r.changedRanges)
                 Text(if(r.identical)tr("Identiques octet par octet.","Byte-for-byte identical.")else tr("Fichiers différents.","Different files."))
                 ReferenceRegionReport(r.referenceRegions,corpus,french)
+                if(sameContext)OutlinedButton(enabled=!locked,onClick={
+                    val refs=corpus.assets.references.filter{it.id in selected?.references.orEmpty()}.flatMap{it.sourceIds}
+                    onExplain(KnowledgeAssetChatEvidence.comparison(r,refs))
+                }){Text(tr("Expliquer dans le chat local","Explain in local chat"))}
             }
             HorizontalDivider()
             for((value,label) in listOf(null to tr("Tous","All"),"firmware" to "Firmware","calibration" to tr("Cartographie","Calibration"),"calibration_definition" to tr("Définitions de cartographie","Calibration definitions"),"diagnostic_definition" to tr("Définitions diagnostic","Diagnostic definitions"),"memory_layout" to tr("Organisation mémoire","Memory layout"))){
@@ -164,7 +171,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
 }
 
 @Composable
-private fun ReferenceRegionReport(report:KnowledgeAssetAnalysis.RegionComparison,corpus:KnowledgeCorpus,french:Boolean){
+internal fun ReferenceRegionReport(report:KnowledgeAssetAnalysis.RegionComparison,corpus:KnowledgeCorpus,french:Boolean){
     fun tr(fr:String,en:String)=if(french)fr else en
     when(report.status){
         KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT->Text(tr("Aucune définition de zones vérifiée : comparaison binaire seulement.","No reviewed region layout: binary comparison only."),fontSize=12.sp)
