@@ -2,9 +2,8 @@
 // Server-only preparation of a documentary review. This is not an ingestion
 // endpoint. Only signed catalogue binding IDs and independently sourced
 // definitions are eligible; no user snapshot, free text or local file digest.
-const {makePair,validateTablePairs,verifyTablePairChange,verifyTablePairExtension}=require('./ecu-table-comparison.cjs');
+const {makePair,validateTablePairs,verifyTablePairChange,verifyTablePairExtension,mergeTablePairExtension}=require('./ecu-table-comparison.cjs');
 const {digest}=require('./ecu-reference.cjs');
-const {isDeepStrictEqual}=require('node:util');
 const ID=/^asset-ref\.[a-f0-9]{64}$/;
 function fail(code){throw Object.assign(Error(code),{code});}
 function exact(x,keys){if(!x||Object.getPrototypeOf(x)!==Object.prototype||Object.keys(x).sort().join(',')!==keys.slice().sort().join(','))fail('invalid_table_review');}
@@ -63,10 +62,8 @@ async function enqueueTableReview({corpus,request,change,queue,jobId}){
   }
   if(change.expectedPairId!==target.expectedPairId)fail('record_conflict');
   verifyTablePairExtension(change,corpus);
-  const old=validateTablePairs(corpus).get(target.referenceBindingId+'\0'+target.candidateBindingId);
-  const next=new Map(pair.tables.map(t=>[t.id,t]));
-  if(pair.tables.length<=old.tables.length||old.sourceIds.some(s=>!pair.sourceIds.includes(s))||
-    old.tables.some(t=>!isDeepStrictEqual(t,next.get(t.id))))fail('record_conflict');
+  // Exercise the same additive validation as the publication worker.
+  mergeTablePairExtension(corpus,change);
  }
  return queue.enqueueReviewed(jobId,change);
 }
