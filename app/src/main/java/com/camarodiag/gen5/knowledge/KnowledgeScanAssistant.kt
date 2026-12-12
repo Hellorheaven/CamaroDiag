@@ -11,6 +11,7 @@ import com.camarodiag.gen5.data.obd.ObdDtcModeRead
 import com.camarodiag.gen5.data.obd.ObdScanReport
 import com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus
 import com.camarodiag.gen5.data.obd.ObdJ1979OperatingContext
+import com.camarodiag.gen5.data.obd.CamaroUdsProtocol
 import com.camarodiag.gen5.domain.model.VehicleProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,14 +19,59 @@ import java.util.Locale
 
 /** No merging between responders, modes, retries or headerless records. */
 internal data class KnowledgeScanGroup(val mode:Int,val responder:String,val codes:Set<String>)
+internal data class KnowledgeScanMeasurement(val pid:Int,val label:KnowledgeText,val value:Double,val unit:String,val encodingLimit:Boolean)
 internal data class KnowledgeScanContext(
     val freezeFrameMatched:Boolean,
     val freezeFramePids:Set<Int>,
-    val fuelTrims:List<ObdJ1979OperatingContext.TrimSignal>
+    val fuelTrims:List<ObdJ1979OperatingContext.TrimSignal>,
+    val liveMeasurements:List<KnowledgeScanMeasurement> = emptyList(),
+    val frozenMeasurements:List<KnowledgeScanMeasurement> = emptyList()
 )
 internal object KnowledgeScanEvidence {
     private val code=Regex("[PBCU][0-3][0-9A-F]{3}")
     private val address=Regex("(?:[0-7][0-9A-F]{2}|[01][0-9A-F]{7})")
+    // Subset of the existing J1979 scalar decoder. Require exact width and
+    // retain encoding extremes as observations, never as fault thresholds.
+    private fun measurement(pid:Int,bytes:List<Int>):KnowledgeScanMeasurement? {
+        val width=when(pid){0x04,0x05,0x0B,0x0D,0x0F,0x11,0x33,0x46,0x5C->1
+            0x0C,0x10,0x42,0x44->2
+            else->return null}
+        if(bytes.size!=width||bytes.any{it !in 0..255})return null
+        val a=bytes[0];val word=if(width==2)(a shl 8) or bytes[1] else a
+        fun row(fr:String,en:String,value:Double,unit:String,limit:Boolean=false)=
+            KnowledgeScanMeasurement(pid,KnowledgeText(fr,en),value,unit,limit)
+        val extreme=a in setOf(0,255)
+        return when(pid){
+            0x04->row("Charge moteur calculée","Calculated engine load",a*100.0/255,"%")
+            0x05->row("Température liquide de refroidissement","Coolant temperature",(a-40).toDouble(),"°C",extreme)
+            0x0B->row("Pression collecteur admission","Intake manifold pressure",a.toDouble(),"kPa")
+            0x0C->row("Régime moteur","Engine speed",word/4.0,"rpm")
+            0x0D->row("Vitesse véhicule","Vehicle speed",a.toDouble(),"km/h")
+            0x0F->row("Température air admission","Intake air temperature",(a-40).toDouble(),"°C",extreme)
+            0x10->row("Débit massique air","Mass air flow",word/100.0,"g/s")
+            0x11->row("Position papillon","Throttle position",a*100.0/255,"%")
+            0x33->row("Pression barométrique","Barometric pressure",a.toDouble(),"kPa")
+            0x42->row("Tension calculateur","Control module voltage",word/1000.0,"V")
+            0x44->row("Rapport d’équivalence commandé","Commanded equivalence ratio",word/32768.0,"lambda")
+            0x46->row("Température ambiante","Ambient air temperature",(a-40).toDouble(),"°C",extreme)
+            0x5C->row("Température huile moteur","Engine oil temperature",(a-40).toDouble(),"°C",extreme)
+            else->null
+        }
+    }
+    private fun liveMeasurements(report:ObdScanReport,source:String):List<KnowledgeScanMeasurement> =
+        report.mode01Reads.groupBy{it.pid}.toSortedMap().mapNotNull{(pid,reads)->
+            if(pid !in report.supportedPidsByResponder[source].orEmpty())return@mapNotNull null
+            val read=reads.singleOrNull()?:return@mapNotNull null
+            val row=read.observations.filter{it.responder==source}.singleOrNull()?:return@mapNotNull null
+            if(!row.eligibleForDecode||row.decodedValueCount!=1||row.wireRecordCount!=1)return@mapNotNull null
+            val raw=CamaroUdsProtocol.parsePidObservations(read.rawResponse,"%02X".format(Locale.ROOT,pid))
+            val addressed=raw.any{it.responder!=null}
+            if(report.physicalCanResponder!=null&&(report.physicalCanResponder!=source||raw.any{it.responder!=null&&it.responder!=source}))return@mapNotNull null
+            val record=raw.filter{it.responder==source||it.responder==null&&!addressed&&report.physicalCanResponder==source}.singleOrNull()
+                ?:return@mapNotNull null
+            if(record.bytes!=row.bytes)return@mapNotNull null
+            measurement(pid,row.bytes)
+        }
     /** Relate existing measurements to a selected attributed group only.
      * Live measurements are not freeze-frame data or proof of a fault. */
     fun context(report:ObdScanReport,group:KnowledgeScanGroup):KnowledgeScanContext {
@@ -44,7 +90,8 @@ internal object KnowledgeScanEvidence {
         val trims=report.operatingContextsByResponder[group.responder]?.fuelTrims.orEmpty()
             .filter{it.frame==null}.groupBy{it.requestHex}.values.mapNotNull{it.singleOrNull()}
             .flatMap{it.signals}.filter{it.attribution=="DEFINED"&&it.number?.isFinite()==true}
-        return KnowledgeScanContext(matched,pids,trims)
+        return KnowledgeScanContext(matched,pids,trims,liveMeasurements(report,group.responder),
+            pids.mapNotNull{pid->report.freezeFrame[pid]?.let{measurement(pid,it)}})
     }
     fun groups(reads:List<ObdDtcModeRead>,verifiedModes:Set<Int>):List<KnowledgeScanGroup> {
         return reads.groupBy { it.mode }.toSortedMap().flatMap { (mode,attempts) ->
@@ -111,6 +158,16 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
                     if(evidence.freezeFramePids.isNotEmpty())
                         Text(tr("PID figés vérifiés : ","Verified freeze-frame PIDs: ")+
                             evidence.freezeFramePids.joinToString{ "%02X".format(Locale.ROOT,it) },fontSize=12.sp)
+                    for((title,measurements) in listOf(
+                        tr("Mesures actuelles attribuées","Attributed current measurements") to evidence.liveMeasurements,
+                        tr("Mesures figées associées au défaut","Freeze-frame measurements associated with DTC") to evidence.frozenMeasurements)){
+                        if(measurements.isNotEmpty()){
+                            Text(title,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                            for(m in measurements)Text(m.label.localized(french)+" : "+
+                                String.format(if(french)Locale.FRANCE else Locale.ROOT,"%.3f",m.value)+" "+m.unit+
+                                if(m.encodingLimit)tr(" — limite d’encodage"," — encoding limit")else "",fontSize=12.sp)
+                        }
+                    }
                     if(evidence.fuelTrims.isNotEmpty()){
                         Text(tr("Corrections carburant actuelles (distinctes des données figées) :","Current fuel trims (separate from freeze-frame data):"),fontSize=12.sp)
                         for(signal in evidence.fuelTrims)Text(signal.name+" : "+
