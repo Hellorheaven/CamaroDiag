@@ -207,3 +207,27 @@ comparison and the desktop asset-compare command display these hints;
 the local comparison chat receives a detached report. Existing multicandidate
 ranking does not trigger this additional scan. No publication or ECU operation
 is authorized by a raw match.
+
+### Unchanged axes with a potentially modified region
+
+When the exact values-field search finds no match or its anchor is too weak,
+the local matcher may perform a separate search of the reviewed axes. The
+required axes must exist and all reviewed fields must be nonoverlapping.
+The largest axis must contain at least eight bytes and four distinct byte
+values, and the total axis size must be at least sixteen bytes. Scalar
+definitions are not eligible. The same relative spacing is required and
+the entire presumed values field must fit in the local image.
+
+The axis search shares the existing 256 MiB cumulative scan budget and
+256-hit cap per search. A unique complete axis match permits only a count
+of changed and compared bytes in the presumed values region. Multiple
+matches, missing axes, weak patterns, exhausted budgets and incomplete
+searches do not produce a numerical difference count. Exact matching and
+axis-only observations remain separate statuses; the latter cannot promote
+an unknown file to a reviewed table pair. No local displacement, decoded
+value, physical unit or calibration instruction is returned. The detailed
+comparison and local chat display the observations on Android and desktop.
+
+Thresholds are conservative heuristics, not a calibrated confidence score.
+They may miss valid tables or find unrelated repeated axes, and do not
+establish that the presumed region implements the reviewed table's function.
