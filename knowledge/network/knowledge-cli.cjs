@@ -6,6 +6,7 @@ const {openOrchestrator,compareLocal}=require('./knowledge-orchestrator.cjs');
 const {advise}=require('./knowledge-advice.cjs');
 const {createDiagnosticDialogue,MAX_TURNS}=require('./knowledge-dialogue.cjs');
 const {createKnowledgeChat}=require('./knowledge-chat.cjs');
+const {createLocalModel}=require('./knowledge-local-model.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {createOpenAIProvider}=require('./knowledge-model-provider.cjs');
 const {createDesktopCache}=require('./desktop-package-cache.cjs');
@@ -32,7 +33,11 @@ query accepts JSON {"tool":"diagnose"|"identify_ecu"|"list_assets","args":{...}}
 dialogue accepts {"turns":[{"action":"start","vehicle":{},"dtcs":["P0300"],"symptoms":""},
 {"action":"refine","dtcs":["P0301"]}]}; up to 16 turns, local memory only.
 chat accepts {"vehicle":{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX"},"language":"fr","questions":["Que signifie P0300 ?","Sources","Quels contrôles"]}.
-Chat is local-only; question codes are not physical observations. No external model call.
+Chat is local-only; question codes are not physical observations. No cloud model call.
+Optional Ollama: configure a separately installed local-only service (cloud disabled),
+CAMARODIAG_LOCAL_MODEL=<installed-model> and CAMARODIAG_LOCAL_ONLY_ACK=1.
+Only bounded documentary excerpts and code tokens go to the local service, not the question.
+Generated drafts are unverified and never used for publication or vehicle operations.
 Requires an authorized local package (knowledge.enc, manifest.json, manifest.sig)
 and its matching content key via KNOWLEDGE_ENCRYPTION_KEY and KNOWLEDGE_CONTENT_KEY_ID.
 Never pass secrets on the command line. No GitHub token or signing key needed.
@@ -86,7 +91,9 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   else if(!request||Object.keys(request).sort().join(',')!=='args,tool'||!['diagnose','identify_ecu','list_assets'].includes(request.tool))throw Error('invalid_request');
   const {sequence,manifestHash,orchestrator}=cacheCommand?await cache.open():await openOrchestrator(files,opts);
   if(chatCommand){
-   const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language}),results=[];
+   const configuredLocal=process.env.CAMARODIAG_LOCAL_MODEL;
+   const localModel=configuredLocal?createLocalModel({model:configuredLocal,localOnlyAcknowledged:process.env.CAMARODIAG_LOCAL_ONLY_ACK==='1'}):null;
+   const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language,localModel}),results=[];
    try{for(const question of request.questions)results.push(await chat.ask(question));console.log(JSON.stringify({sequence,manifestHash,results}));}
    finally{chat.close();}
   }else if(cmd==='query'||cmd==='cache-query')console.log(JSON.stringify({sequence,manifestHash,...orchestrator.run(request.tool,request.args)}));
