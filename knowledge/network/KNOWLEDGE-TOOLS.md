@@ -540,3 +540,44 @@ Actual similarity requires an independent comparison; table interpretation
 still requires an exact reviewed pair. Synthetic tests cover scope exclusion,
 length differences, deduplication and absence of local hashes; grouped
 execution and real-world qualification remain pending.
+
+
+### Diagnostic coverage and qualification
+
+The local diagnostic engine now reports coverage for every requested DTC
+before truncating display results or constructing bounded model packets.
+Each code distinguishes matching documentary scope, scope requiring
+verification, analogy, community-only evidence and no matching local
+reference. Counts are eligible records, not independent evidence sources;
+documentary metadata completeness is separate from vehicle applicability.
+A corpus gap is not a diagnosis and does not establish that no documentation
+exists elsewhere. Android uses its existing scoped retrieval rules, including
+per-code fallback analogies for mixed inventories; counts may differ from
+desktop when the underlying scope rules or corpus snapshots differ.
+
+The Android scan assistant, structured dialogue and technical chat display
+these coverage results. The desktop CLI, structured dialogue and local
+browser/terminal chat expose the corresponding reports. Ask "Couverture
+documentaire", "Connaissances manquantes", "Documentary coverage" or
+"Missing knowledge" to retrieve the latest diagnostic search's coverage
+without a new lookup or model call. Summary preserves the same report;
+reset and a new catalogue or identity query invalidate that context.
+Question coverage remains a retrieval result, not a physical observation.
+
+Documentary hits also explain named missing or conflicting vehicle qualifiers
+per alternative documented scope. Year, market, engine, transmission and
+other applicability constraints are not silently merged across alternatives.
+The result preserves required DTC combinations and unconfirmed physical
+conditions. The UI shows at most three distinct alternatives and indicates
+additional options. No confidence percentage, confirmed fault, external
+research, background upload, community publication or ECU operation is
+inferred from a coverage gap. Follow-up research and independent validation
+remain distinct tasks.
+
+The structured PC dialogue preserves baseline documentary checks alongside
+optional model suggestions and awaits the host's session authorization
+before, between and after inference. Busy admission covers asynchronous
+authorization; reset and context invalidation discard in-flight answers.
+Synthetic regression tests cover mixed code inventories, truncated displays,
+contextual follow-ups, alternative scopes and authorization races. Grouped
+compilation and test execution are still required.
