@@ -16,17 +16,17 @@ internal object KnowledgeModelRanking {
         "review_supported_live_data" to KnowledgeDialogue.Check.LIVE_DATA,
         "consult_documented_sources" to KnowledgeDialogue.Check.SOURCES
     )
-    data class Candidate(val token:String,val index:Int,val status:String,val sourceCount:Int)
+    data class Candidate(val token:String,val index:Int,val status:String,val sourceCount:Int,val retrievalScore:Int)
     data class Packet(val candidates:List<Candidate>,val allowedChecks:List<String>){
         fun prompt():String{
             val rows=JSONArray()
             candidates.forEach{rows.put(JSONObject().put("token",it.token).put("status",it.status)
-                .put("conditionMet",false).put("sourceCount",it.sourceCount))}
+                .put("conditionMet",false).put("sourceCount",it.sourceCount).put("retrievalScore",it.retrievalScore))}
             val payload=JSONObject().put("schema","camarodiag-local-ranking-v1").put("operation","diagnose")
                 .put("candidates",rows).put("allowedChecks",JSONArray(allowedChecks))
             return "Rank these documentary leads, not observed faults. Return exactly one JSON object "+
                 "with selected (all candidate tokens exactly once) and checks (one to four distinct allowed check tokens). "+
-                "Never return text, repairs, commands, or claims of verification. Data: "+payload
+                "Prefer stronger documentary scope, retrieval relevance and cited sources; scores are not probabilities. Never return text, repairs, commands, or claims of verification. Data: "+payload
         }
     }
     data class Selection(val orderedIndices:List<Int>,val suggestedChecks:List<KnowledgeDialogue.Check>){
@@ -42,7 +42,7 @@ internal object KnowledgeModelRanking {
         val candidates=answer.hits.take(12).mapIndexedNotNull{index,hit->
             if(hit.entry.references.isEmpty())null else Candidate("",index,
                 if(hit.applicability==KnowledgeApplicability.ANALOGY)"analogy" else "scope_unconfirmed",
-                hit.entry.references.size.coerceAtMost(32))
+                hit.entry.references.size.coerceAtMost(32),hit.score.coerceIn(0,1000))
         }.mapIndexed{n,c->c.copy(token="E"+(n+1))}
         if(candidates.isEmpty())return null
         val checks=checkTokens.filterValues{it in answer.checks}.keys.toList()
