@@ -191,11 +191,12 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
   });},
   withPublicationAdmission(id,fn){return serial(async()=>{
    const t=ticket(state,id),r=t&&proposal(state,t.proposalId);
-   if(!t||!r||!['ready','pending','review'].includes(t.status)||r.status!=='auto_accepted'||!allowed(state,r)||!await entitlement(r.subject))fail('publication_not_admitted');
+   if(!t||!r||!['ready','pending'].includes(t.status)||r.status!=='auto_accepted'||!allowed(state,r)||!await entitlement(r.subject))fail('publication_not_admitted');
    const result=await fn({queueId:t.queueId,change:clone(t.change)});
    if(!['pending','review','published','cancelled'].includes(result?.status))fail('invalid_queue_receipt');
    const next=clone(state),fresh=ticket(next,id),record=proposal(next,fresh.proposalId);
    fresh.status=result.status;if(['published','cancelled'].includes(result.status)){fresh.change=null;record.status=result.status==='published'?'published':'withdrawn';record.payload=null;updateRevision(record);}
+   else if(result.status==='review'){record.status='publication_review';updateRevision(record);}
    await persist(next);return {status:result.status,...(Number.isSafeInteger(result.sequence)?{sequence:result.sequence}:{})};
   });},
   // The trusted worker must use this for the actual Git CAS, not only enqueue.
@@ -208,6 +209,7 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
    const next=clone(state),fresh=ticket(next,id),record=proposal(next,fresh.proposalId);
    fresh.status=result.status==='not_found'?'ready':result.status;
    if(['published','cancelled'].includes(result.status)){fresh.change=null;record.status=result.status==='published'?'published':'withdrawn';record.payload=null;updateRevision(record);}
+   else if(result.status==='review'){record.status='publication_review';updateRevision(record);}
    await persist(next);return {status:result.status,...(Number.isSafeInteger(result.sequence)?{sequence:result.sequence}:{})};
   });},
   withCancellationAdmission(id,fn){return serial(()=>cancelTicket(id,fn));},
