@@ -50,12 +50,32 @@ function deriveTableReviewDraft(corpus,request){
  const rightNeighbours=neighbours(b);
  const intermediates=[...neighbours(a)].filter(x=>x!==a&&x!==b&&rightNeighbours.has(x)).sort();
  const candidates=new Map(),conflicts=new Set();
- let examined=0,truncated=intermediates.length>MAX_INTERMEDIATES;
+ const bindings=new Map((corpus.ecu_asset_bindings??[]).map(b=>[b.id,b])),refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r]));
+ const scopeCache=new Map();
+ function scopes(bindingId,sourceId){
+  const key=JSON.stringify([bindingId,sourceId]);
+  if(!scopeCache.has(key)){
+   const result=new Set();
+   for(const id of bindings.get(bindingId).referenceIds){
+    const r=refs.get(id);
+    if(!r?.controller.hardwarePartNumber||!r.software.osId||!r.sourceIds.includes(sourceId))continue;
+    for(const v of r.variantIds)result.add(JSON.stringify([r.controller.manufacturer,r.controller.family,r.controller.module,r.controller.hardwarePartNumber,r.software.osId,v]));
+   }
+   scopeCache.set(key,result);
+  }
+  return scopeCache.get(key);
+ }
+ function commonTriple(via,sourceId){
+  const sets=[scopes(a,sourceId),scopes(via,sourceId),scopes(b,sourceId)].sort((x,y)=>x.size-y.size);
+  for(const key of sets[0])if(sets[1].has(key)&&sets[2].has(key))return true;
+  return false;
+ }
+ let examined=0,ambiguousIntermediateCount=0,scopeExcludedCount=0,truncated=intermediates.length>MAX_INTERMEDIATES;
  for(const via of intermediates.slice(0,MAX_INTERMEDIATES)){
   const p=uniquePair(a,via),q=uniquePair(via,b);
-  if(!p||!q)continue;
-  const shared=p.sourceIds.filter(s=>q.sourceIds.includes(s)&&target.sourceIds.includes(s));
-  if(!shared.length)continue;
+  if(!p||!q){ambiguousIntermediateCount++;continue;}
+  const shared=p.sourceIds.filter(s=>q.sourceIds.includes(s)&&target.sourceIds.includes(s)&&commonTriple(via,s));
+  if(!shared.length){scopeExcludedCount++;continue;}
   examined++;
   const left=orient(p,a),right=orient(q,via),rightTables=new Map(right.tables.map(t=>[t.id,t]));
   for(const t of left.tables){
@@ -99,6 +119,6 @@ function deriveTableReviewDraft(corpus,request){
   makePair(input,corpus);
  }
  return {...base,status:input?'draft_available':'no_unambiguous_additions',intermediateCount:intermediates.length,
-  examinedIntermediateCount:examined,truncated,input,evidence,held};
+  examinedIntermediateCount:examined,ambiguousIntermediateCount,scopeExcludedCount,truncated,input,evidence,held};
 }
 module.exports={deriveTableReviewDraft};
