@@ -533,3 +533,50 @@ independent evaluator is provisioned by this change. Autonomous
 interpretation of previously undocumented tables, acquisition of
 redistributable source documents, external semantic review and the
 production deployment remain separate work.
+
+### Unsigned review dossiers and automated preparation
+
+For a candidate documentary pair, the trusted maintainer can run:
+
+```sh
+node knowledge/network/enqueue-table-review.cjs dossier <binding-a> <binding-b>
+node knowledge/network/enqueue-table-review.cjs verify-signed <signed-dossier.json>
+node knowledge/network/enqueue-table-review.cjs enqueue-signed <signed-dossier.json>
+```
+
+The dossier command derives a documentary draft from previously reviewed
+pairs and preflights the proposed additions against both authenticated
+generic images. Only additions passing numeric validation appear in
+`proposal.input`; failed additions remain visible in the draft and
+numeric report. Existing definitions and their sources are retained.
+The proposal identifies its exact prior pair and canonical next pair
+digest. Its source list is limited to sources needed by the retained
+proposal, and identifies the catalogue digest and required external
+document digest for each source.
+
+The dossier contains no independent assessment, signature or authority
+to publish. Numeric validation alone never establishes documentary
+meaning, scope, privacy or redistribution rights. A dossier can be used
+as a starting point for the independent review described above, not as
+a reviewed change. Signed verification and signed enqueue both require
+`KNOWLEDGE_DOCUMENTARY_REVIEWERS` and check the current signed package,
+independent signature and numeric preflight. Signed enqueue uses the
+attested queue admission and its deterministic job ID.
+
+The trusted runtime exposes `tableReviewDossier(request, {signal})`
+for explicit preparation. With the optional documentary worker configured,
+`documentaryReview.prepareDossiers: true` additionally prepares a dossier
+when the independent provider returns no signed review. When using the
+private directory provider, the runtime writes a separate
+`draft-<pair-digest>.json` file with mode 0600 on POSIX, atomic replacement
+and a 1 MiB size bound. The signed provider reads only
+`review-<pair-digest>.json`, never the draft. A callback-based provider
+must supply a trusted `deliverDossier` callback to enable this option.
+
+Automatic preparation is off by default and bounded by the existing
+four-target worker tick. Repeated waiting targets may be prepared again;
+there is no persistent draft cache yet. No user snapshot, fingerprint,
+account identity or private request record is supplied to the dossier
+provider. The separate independent reviewer and production keys must
+still be provisioned; the worker does not autonomously attest previously
+unknown engineering definitions.
