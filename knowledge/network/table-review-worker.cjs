@@ -8,10 +8,11 @@ const {isDeepStrictEqual}=require('node:util');
 const {prepareReviewDossier}=require('./table-review-dossier.cjs');
 const {digest}=require('./ecu-reference.cjs');
 const fail=code=>{throw Object.assign(Error(code),{code});};
-function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue,deliverDossier,dossierCacheLimit=64}){
+function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue,deliverDossier,dossierCacheLimit=64,verifyDocuments}){
  if(typeof loadSnapshot!=='function'||typeof openReader!=='function'||typeof resolveReview!=='function'||
     !(trustedReviewers instanceof Map)||!trustedReviewers.size||typeof queue?.enqueueAttestedTableReview!=='function')fail('invalid_documentary_worker');
  if(deliverDossier!==undefined&&typeof deliverDossier!=='function')fail('invalid_documentary_worker');
+ if(verifyDocuments!==undefined&&typeof verifyDocuments!=='function')fail('invalid_documentary_worker');
  if(!Number.isInteger(dossierCacheLimit)||dossierCacheLimit<0||dossierCacheLimit>256)fail('invalid_documentary_worker');
  const keys=normalizeTrustedReviewers(trustedReviewers);
  // Cache only successful deliveries, never raw images or private requests.
@@ -24,6 +25,7 @@ function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedR
   busy=true;
   const counts={attempted:0,waiting:0,held:0,queued:0,alreadyIntegrated:0,failed:0};
   if(deliverDossier){counts.dossiersPrepared=0;counts.dossiersReused=0;}
+  if(verifyDocuments)counts.documentaryFilesHeld=0;
   try{
    signal?.throwIfAborted();
    if(!targets.length)return counts;
@@ -67,6 +69,11 @@ function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedR
      delivered.delete(key);
      const attested=structuredClone(bundle);
      const reviewed=verifyAttestation({corpus,sequence,request,bundle:attested,trustedReviewers:keys});
+     if(verifyDocuments){
+      const report=await verifyDocuments(structuredClone(attested.statement.evidence),{signal});
+      signal?.throwIfAborted();
+      if(report?.allMatched!==true){counts.held++;counts.documentaryFilesHeld++;continue;}
+     }
      reader??=await openReader(snapshot);
      const preflight=await preflightTableReview({corpus,request,change:reviewed.change,reader,signal});
      signal?.throwIfAborted();
