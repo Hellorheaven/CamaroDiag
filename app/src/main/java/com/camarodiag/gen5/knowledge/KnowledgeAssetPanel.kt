@@ -339,6 +339,16 @@ internal fun BinaryStructureSummary(report:KnowledgeBinaryStructure.Report,frenc
     }
     Text(tr("Les encodages interprètent les mêmes octets. Ne pas additionner les résultats : aucun axe ni unité vérifiés.",
         "Encodings interpret the same bytes. Do not sum results: no verified axis or unit."),fontSize=11.sp)
+    val runs=report.numericRuns
+    Text(tr("Suites monotones maximales (tous alignements)","Maximal monotone runs (all alignments)"),fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+    Text(tr("Longueur minimale : ","Minimum length: ")+runs.minimumWords,fontSize=11.sp)
+    for(row in runs.rows){
+        Text(row.encoding+" · "+tr("croissantes / décroissantes : ","increasing / decreasing: ")+row.increasing+" / "+row.decreasing,fontSize=12.sp)
+        Text(tr("Pas constant / variable : ","Constant / variable step: ")+row.constantStep+" / "+row.variableStep+
+            " · "+tr("plus longue : ","longest: ")+row.longestWords,fontSize=11.sp)
+    }
+    Text(tr("Les alignements et encodages peuvent se recouvrir. Aucun axe ni dimension de table validés.",
+        "Alignments and encodings may overlap. No verified axis or table dimensions."),fontSize=11.sp)
     Text(tr("Statistiques seulement : ni compression, ni chiffrement, ni tables, ni organisation ECU ne sont établis.",
         "Statistics only: compression, encryption, tables and ECU layout are not established."),fontSize=11.sp)
 }
