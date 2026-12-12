@@ -46,14 +46,17 @@ function validateSelection(result,prepared){exact(result,['selected','checks']);
   if(!tokens.length&&!result.checks.includes('no_sufficient_evidence'))fail('invalid_model_selection');
   return {selected,checks:result.checks};
 }
-async function advise({orchestrator,tool,args,localBuffers,provider,allowExternal=false}){
+async function advise({orchestrator,tool,args,localBuffers,provider,allowExternal=false,assertActive=()=>{}}){
+  if(typeof assertActive!=='function')fail('invalid_advice_host');
+  assertActive();
   const evidence=orchestrator.run(tool,args,localBuffers),prepared=prepare(evidence);let result=fallback(prepared),mode='local',reason=null,routing;
   // Local comparison results never cross a model boundary. No provider call on
   // an empty candidate set. Host opt-in is separate from sharing contributions.
+  assertActive();
   if(provider&&tool!=='compare_local'&&prepared.rows.length){
     if(typeof provider.selectWithReport==='function'){
       try{
-        const response=await provider.selectWithReport(structuredClone(prepared.packet),{allowExternal:allowExternal===true});
+        const response=await provider.selectWithReport(structuredClone(prepared.packet),{allowExternal:allowExternal===true,assertActive});
         const r=response.routing;
         // Only fixed metadata can enter the answer, never backend error strings.
         exact(r,['mode','status','attempts','cloudCallsUsed','cloudCallLimit']);
@@ -69,6 +72,7 @@ async function advise({orchestrator,tool,args,localBuffers,provider,allowExterna
     }else if(provider.external===true&&allowExternal!==true)reason='external_not_enabled';
     else{try{result=validateSelection(await provider.select(structuredClone(prepared.packet)),prepared);mode='model_assisted';}catch{reason='provider_unavailable_or_invalid';}}
   }
+  assertActive();
   const byToken=new Map(prepared.rows.map(r=>[r.token,r.item]));
   return {schema:'camarodiag-advice-v1',mode,reason,...(routing?{routing}:{}),corpusRevision:evidence.corpusRevision,operation:tool,selectedEvidence:result.selected.map(t=>byToken.get(t)),suggestedChecks:result.checks,localEvidence:evidence,requiresIndependentVerification:true,executionAuthorized:false,publicationAuthorized:false};
 }
