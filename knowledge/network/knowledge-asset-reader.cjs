@@ -46,11 +46,54 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
       const metadata=Object.freeze({schema:'camarodiag-verified-asset-v1',sequence:manifest.sequence,bindingId:b.id,kind:b.kind,format:b.format,sizeBytes:o.sizeBytes,referenceIds:b.referenceIds.slice(),sourceReferences:[...new Set(b.referenceIds.flatMap(id=>refs.get(id).sourceIds))].map(id=>{const s=sources.get(id);return {id,url:s.url??null,locator:s.locator??null};}),compatibilityConfirmed:false,executionAuthorized:false});
       return await consume({metadata,plain,cipher});
     }finally{key?.fill(0);plain?.fill(0);cipher?.fill(0);}}
+  async function compare(bindingId,local,cachedCipher){
+    if(!Buffer.isBuffer(local)||!local.length||local.length>MAX)fail('invalid_local_buffers');
+    return withAsset(bindingId,cachedCipher,({metadata,plain})=>({metadata,data:compareLocal(plain,local),referenceRegions:compareReferenceRegions(plain,local,layouts.get(bindingId)),tableComparison:compareTablePairs(corpus,tablePairs,bindingId,plain,local)}));
+  }
+  // Trusted host invocation only. Recompute candidates from the same local
+  // snapshot; never accept model-supplied identifiers or upload local bytes.
+  async function compareCandidates(local,vehicle,{limit=12,signal}={}){
+    if(!Buffer.isBuffer(local)||!local.length||local.length>MAX||!Number.isInteger(limit)||limit<1||limit>12)fail('invalid_candidate_request');
+    const snapshot=Buffer.from(local);
+    try{
+      signal?.throwIfAborted();
+      const identification=identify(snapshot,vehicle);
+      const candidates=identification.comparisonCandidates.slice(0,limit);
+      const rows=[];
+      for(const lead of candidates){
+        signal?.throwIfAborted();
+        try{
+          const report=await compare(lead.bindingId,snapshot);
+          signal?.throwIfAborted();
+          const d=report.data;
+          rows.push({bindingId:lead.bindingId,kind:lead.kind,status:'compared',referenceSize:d.referenceSize,
+            commonBytes:d.comparedBytes,changedBytes:d.changedBytes,changedRanges:d.changedRanges,
+            sameSize:d.referenceSize===snapshot.length,identical:d.identical});
+        }catch(e){
+          signal?.throwIfAborted();
+          rows.push({bindingId:lead.bindingId,kind:lead.kind,status:'unavailable',referenceSize:lead.referenceSizeBytes,sameSize:lead.sameSize});
+        }
+      }
+      // Only equal-length comparisons within the same kind are ranked by
+      // positional byte distance. Different sizes and failures remain unranked.
+      const groups=['firmware','calibration'].map(kind=>{
+        const comparable=rows.filter(x=>x.kind===kind&&x.status==='compared'&&x.sameSize);
+        comparable.sort((a,b)=>a.changedBytes-b.changedBytes||a.bindingId.localeCompare(b.bindingId));
+        const minimum=comparable[0]?.changedBytes;
+        return {kind,ranked:comparable,closestCount:minimum===undefined?0:comparable.filter(x=>x.changedBytes===minimum).length,
+          unranked:rows.filter(x=>x.kind===kind&&!(x.status==='compared'&&x.sameSize))};
+      });
+      return {schema:'camarodiag-local-candidate-comparison-v1',localSizeBytes:snapshot.length,
+        candidateCount:identification.comparisonCandidateCount,attemptedCount:rows.length,
+        comparedCount:rows.filter(x=>x.status==='compared').length,groups,
+        compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
+    }finally{snapshot.fill(0);}
+  }
   return Object.freeze({sequence:manifest.sequence,manifestHash:hash(files['manifest.json']),
     // Callback belongs to the trusted native host. Neither buffer is a model tool.
     withAsset,
     identifyLocal:(local,vehicle)=>identify(local,vehicle),
-    compare:async(bindingId,local,cachedCipher)=>{if(!Buffer.isBuffer(local)||!local.length||local.length>MAX)fail('invalid_local_buffers');return withAsset(bindingId,cachedCipher,({metadata,plain})=>({metadata,data:compareLocal(plain,local),referenceRegions:compareReferenceRegions(plain,local,layouts.get(bindingId)),tableComparison:compareTablePairs(corpus,tablePairs,bindingId,plain,local)}));}
+    compare,compareCandidates
   });
 }
 module.exports={openAssetReader,publicAssetTransport};
