@@ -2,8 +2,8 @@
 const NAMES=['knowledge.enc','manifest.json','manifest.sig'];
 const SHA=/^[a-f0-9]{40}$/;
 const UUID='[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
-const QUEUE_PATH=new RegExp('^(?:(?:pending|review)/(?:firmware/|cartography/|definitions/)?|receipts/)'+UUID+'\\.enc$');
-const QUEUE_DIR=/^(?:(?:pending|review)(?:\/(?:firmware|cartography|definitions))?|receipts)$/;
+const QUEUE_PATH=new RegExp('^(?:(?:pending|review)/(?:firmware/|cartography/|definitions/|community/)?|receipts/)'+UUID+'\\.enc$');
+const QUEUE_DIR=/^(?:(?:pending|review)(?:\/(?:firmware|cartography|definitions|community))?|receipts)$/;
 const allowed=p=>NAMES.includes(p)||QUEUE_PATH.test(p);
 const limit=p=>p==='knowledge.enc'?16*1024*1024:NAMES.includes(p)?65536:2*1024*1024;
 function createGitHubPackageStore({token,repository='Hellorheaven/CamaroDiag-Knowledge',fetchImpl=fetch}){
