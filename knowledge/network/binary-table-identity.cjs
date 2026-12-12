@@ -27,9 +27,9 @@ function search(reference,local,anchor,required,extent,guard){
   return matches===0?{status:'not_found'}:{status:displacement===0?'same_position_unique':'relocated_unique',displacement};
  }finally{prefix.fill(0);}
 }
-function inspectTableIdentity(reference,local,definitions,guard=()=>{}){
+function inspectTableIdentity(reference,local,definitions,guard=()=>{},observe=()=>{}){
  if(!Buffer.isBuffer(reference)||!Buffer.isBuffer(local)||!reference.length||!local.length||
-    reference.length>MAX||local.length>MAX||!Array.isArray(definitions)||typeof guard!=='function')throw Error('invalid_local_buffers');
+    reference.length>MAX||local.length>MAX||!Array.isArray(definitions)||typeof guard!=='function'||typeof observe!=='function')throw Error('invalid_local_buffers');
  let scanned=0;const rows=[];
  const distinct=f=>new Set(reference.subarray(f.offset,f.offset+f.length)).size;
  function run(anchor,required,extent){
@@ -49,6 +49,9 @@ function inspectTableIdentity(reference,local,definitions,guard=()=>{}){
   }
   const exact=anchor.length>=16&&distinct(anchor)>=4?run(anchor,fields,fields):{status:'insufficient_pattern'};
   const row=result(exact.status);
+  // Trusted in-process aggregation only; no coordinates in the returned report.
+  const record=(match,kind)=>{if(match.displacement!==undefined)observe(d,kind,fields.map(f=>({role:f.role??null,offset:f.offset+match.displacement,length:f.length})));};
+  record(exact,'exact');
   // Only investigate unchanged axes after no exact match or weak values anchor.
   // Never infer that the surrounding bytes are an active calibration.
   if(['not_found','insufficient_pattern'].includes(exact.status)){
@@ -62,6 +65,7 @@ function inspectTableIdentity(reference,local,definitions,guard=()=>{}){
      let changedBytes=0;
      for(let i=0;i<anchor.length;i++)if(reference[anchor.offset+i]!==local[anchor.offset+found.displacement+i])changedBytes++;
      row.axisHint={status:found.status,comparedBytes:anchor.length,changedBytes};
+     record(found,'axes');
     }
    }
   }
@@ -80,6 +84,7 @@ function inspectTableIdentity(reference,local,definitions,guard=()=>{}){
       comparedBytes+=axis.length;changedBytes+=changed;if(changed)changedFields++;
      }
      row.valuesHint={status:found.status,comparedBytes,changedBytes,axisCount:axes.length,changedFields};
+     record(found,'values');
     }
    }
   }
