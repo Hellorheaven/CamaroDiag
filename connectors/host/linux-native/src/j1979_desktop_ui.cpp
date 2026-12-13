@@ -523,6 +523,7 @@ class Window final:public QMainWindow{
         for(const auto& [key,widget]:widgets_){
             if(auto* check=qobject_cast<QCheckBox*>(widget))out.emplace(key,check->isChecked()?"true":"false");
             else if(auto* edit=qobject_cast<QLineEdit*>(widget))out.emplace(key,u(edit->text().trimmed()));
+            else if(auto* combo=qobject_cast<QComboBox*>(widget))out.emplace(key,u(combo->currentData().toString()));
         }
         return out;
     }
@@ -545,6 +546,18 @@ class Window final:public QMainWindow{
                 auto* check=new QCheckBox(q(f.label));
                 widgets_.emplace(f.key,check);fields_->addRow("",check);
                 connect(check,&QCheckBox::toggled,this,[this]{show_preview();});continue;
+            }
+            // Only the SocketCAN operations whose CLI accepts auto expose this selector.
+            // Never apply CAN bus rates to the separate serial-adapter baud field.
+            if(f.key=="baud"&&f.kind==FieldKind::text&&f.placeholder=="auto"){
+                auto* combo=new QComboBox;
+                combo->addItem("Automatique (débit configuré par Linux)",QStringLiteral("auto"));
+                combo->addItem("250 kbit/s",QStringLiteral("250000"));
+                combo->addItem("500 kbit/s",QStringLiteral("500000"));
+                combo->setToolTip("Lecture du débit configuré par le noyau ; aucune reconfiguration du bus. En cas d’échec, choisissez un débit compatible.");
+                widgets_.emplace(f.key,combo);fields_->addRow(q(f.label),combo);
+                connect(combo,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int){show_preview();});
+                continue;
             }
             auto* edit=new QLineEdit;edit->setMaxLength(4096);edit->setPlaceholderText(q(f.placeholder));
             widgets_.emplace(f.key,edit);
