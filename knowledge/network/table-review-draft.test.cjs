@@ -90,3 +90,18 @@ test('alias bindings of the same intermediate object never inflate documentary w
  assert.equal(report.input,null);
  assert.equal(report.held[0].tableId,'fixture.scalar');
 });
+
+test('overlap on either endpoint holds new payload definitions without deleting prior definitions',()=>{
+ const {corpus,pair}=fixture();
+ // Only the reference payload overlaps the old reviewed definition.
+ corpus.ecu_table_pairs.push(pair(a,b,[table('fixture.old',2,16)]));
+ let report=deriveTableReviewDraft(corpus,request);
+ assert.equal(report.input,null);
+ assert.equal(report.held[0].tableId,'fixture.scalar');
+ assert.equal(corpus.ecu_table_pairs[2].tables[0].id,'fixture.old');
+ // Adjacent, nonoverlapping payloads remain eligible.
+ corpus.ecu_table_pairs[2]=pair(a,b,[table('fixture.old',3,5)]);
+ report=deriveTableReviewDraft(corpus,request);
+ assert.equal(report.status,'draft_available');
+ assert.deepEqual(report.input.tables.map(t=>t.id),['fixture.old','fixture.scalar']);
+});

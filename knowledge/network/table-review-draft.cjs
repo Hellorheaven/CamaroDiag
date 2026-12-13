@@ -14,8 +14,30 @@ const orient=(p,first)=>p.referenceBindingId===first?p:{
  referenceSize:p.candidateSize,candidateSize:p.referenceSize,
  tables:p.tables.map(t=>({...t,values:swap(t.values),xAxis:swap(t.xAxis),yAxis:swap(t.yAxis)}))
 };
-const geometry=t=>JSON.stringify([t.values.reference.offset,t.rows*t.columns*WIDTH[t.values.reference.type],
- t.values.candidate.offset,t.rows*t.columns*WIDTH[t.values.candidate.type]]);
+const range=(t,side)=>{
+ const e=t.values[side];
+ return [e.offset,e.offset+t.rows*t.columns*WIDTH[e.type]];
+};
+// Two distinct semantic payload definitions overlapping on either endpoint
+// are not automatically interchangeable. Shared axes are intentionally
+// excluded: legitimate tables may reference the same axis.
+function holdOverlappingPayloads(old,candidates,conflicts){
+ for(const side of ['reference','candidate']){
+  const rows=[...old.values()].map(t=>({id:t.id,span:range(t,side),prior:true}))
+   .concat([...candidates.values()].map(r=>({id:r.table.id,span:range(r.table,side),prior:false})))
+   .sort((a,b)=>a.span[0]-b.span[0]||a.span[1]-b.span[1]||a.id.localeCompare(b.id));
+  let active=[];
+  for(const row of rows){
+   active=active.filter(r=>r.span[1]>row.span[0]);
+   for(const other of active){
+    if(row.id===other.id||row.prior&&other.prior)continue;
+    if(!row.prior)conflicts.add(row.id);
+    if(!other.prior)conflicts.add(other.id);
+   }
+   active.push(row);
+  }
+ }
+}
 function compose(left,right){
  if(left.id!==right.id||left.rows!==right.rows||left.columns!==right.columns||!isDeepStrictEqual(left.name,right.name))return null;
  const fields={};
@@ -111,13 +133,7 @@ function deriveTableReviewDraft(corpus,request){
    candidates.set(t.id,row);
   }
  }
- const geometryIds=new Map();
- for(const t of old.values())geometryIds.set(geometry(t),new Set([t.id]));
- for(const [id,row] of candidates){
-  const key=geometry(row.table),ids=geometryIds.get(key)??new Set();
-  ids.add(id);geometryIds.set(key,ids);
- }
- for(const ids of geometryIds.values())if(ids.size>1)for(const id of ids)if(!old.has(id))conflicts.add(id);
+ holdOverlappingPayloads(old,candidates,conflicts);
  const tables=[...old.values()],evidence=[],sourceIds=new Set(prior?.sourceIds??[]);
  let cells=tables.reduce((n,t)=>n+t.rows*t.columns,0);
  for(const id of [...candidates.keys()].sort()){
