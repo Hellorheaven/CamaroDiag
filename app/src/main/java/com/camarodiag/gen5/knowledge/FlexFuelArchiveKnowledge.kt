@@ -5,8 +5,14 @@ package com.camarodiag.gen5.knowledge
 internal object FlexFuelArchiveKnowledge {
     enum class Scope { ENGINE_MATCH, ENGINE_UNCONFIRMED, OTHER }
     data class Match(val reference:AssetReference,val scope:Scope)
+    data class FamilyCandidates(val family:String,val total:Int,val leads:List<KnowledgeAssetAnalysis.ComparisonCandidate>)
     data class Report(val size:Int,val totalMatches:Int,val matches:List<Match>,
-        val sameSizeCandidates:Int,val otherSizeCandidates:Int){
+        val sameSizeCandidates:Int,val otherSizeCandidates:Int,val families:List<FamilyCandidates> = emptyList()){
+        fun batch(family:String):KnowledgeAssetAnalysis.Identification{
+            val group=families.single{it.family==family}
+            return KnowledgeAssetAnalysis.Identification(size,emptyList(),0,
+                sameSizeCandidates,otherSizeCandidates,group.leads,group.total)
+        }
         val physicalOriginVerified get()=false
         val compatibilityConfirmed get()=false
     }
@@ -36,6 +42,9 @@ internal object FlexFuelArchiveKnowledge {
         val matches=linkedMapOf<String,Match>()
         val same=mutableSetOf<String>();val other=mutableSetOf<String>()
         val scopes=mutableMapOf<String,Scope>()
+        val grouped=mutableMapOf<String,MutableMap<String,KnowledgeAssetAnalysis.ComparisonCandidate>>()
+        val order=compareByDescending<KnowledgeAssetAnalysis.ComparisonCandidate>{it.sameSize}
+            .thenBy{it.kind}.thenBy{it.bindingId}.thenBy{it.referenceId}
         for(binding in catalog.bindings){
             guard()
             if(binding.format!="bin"||binding.kind !in setOf("firmware","calibration"))continue
@@ -48,11 +57,26 @@ internal object FlexFuelArchiveKnowledge {
                 if(exact)matches[id]=Match(ref,level)
                 else if(level==Scope.ENGINE_MATCH&&obj.id!=key){
                     if(obj.size==bytes.size)same.add(obj.id)else other.add(obj.id)
+                    val family=ref.family.uppercase(java.util.Locale.ROOT)
+                    val group=grouped.getOrPut(family){mutableMapOf()}
+                    val lead=KnowledgeAssetAnalysis.ComparisonCandidate(binding.id,ref.id,ref.kind,obj.size==bytes.size,obj.size)
+                    // Same content is one candidate per kind and controller family.
+                    val groupKey=ref.kind+":"+obj.id
+                    val prior=group[groupKey]
+                    if(prior==null||order.compare(lead,prior)<0)group[groupKey]=lead
                 }
             }
         }
         guard()
         return Report(bytes.size,matches.size,matches.values.sortedWith(
-            compareBy<Match>{it.scope.ordinal}.thenBy{it.reference.id}).take(30),same.size,other.size)
+            compareBy<Match>{it.scope.ordinal}.thenBy{it.reference.id}).take(30),same.size,other.size,
+            grouped.entries.sortedBy{it.key}.map{(family,items)->
+                val leads=items.values.sortedWith(order)
+                // Bound each explicit network operation and preserve both kinds.
+                val chosen=listOf("firmware","calibration").flatMap{kind->
+                    leads.filter{it.kind==kind&&it.referenceSize<=KnowledgeAssetDownload.MOBILE_MAX}.take(4)
+                }
+                FamilyCandidates(family,leads.size,chosen)
+            })
     }
 }

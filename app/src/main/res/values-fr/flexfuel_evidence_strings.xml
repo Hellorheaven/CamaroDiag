@@ -22,4 +22,9 @@
     <string name="flexfuel_archive_scope_other">Autre véhicule ou périmètre non documenté</string>
     <string name="flexfuel_archive_identify_candidates">Autres objets indexés : %1$d de même taille · %2$d de taille différente</string>
     <string name="flexfuel_archive_identify_notice">Recherche locale par empreinte. Les autres objets ne sont pas comparés ; carburant, matériel, logiciel et compatibilité physique restent à vérifier.</string>
+    <string name="flexfuel_archive_compare_catalogue">Comparer les candidats %1$s du catalogue (%2$d)</string>
+    <string name="flexfuel_archive_catalogue_result">%1$s : %2$d comparés / %3$d tentés / %4$d indexés</string>
+    <string name="flexfuel_archive_catalogue_distance">%1$s : %2$d octets différents</string>
+    <string name="flexfuel_archive_catalogue_unranked">Taille différente ou indisponibles : %1$d</string>
+    <string name="flexfuel_archive_catalogue_notice">Seules les références de même taille, type et famille sélectionnée sont classées. La compatibilité carburant et matérielle reste inconnue. Les références signées sont téléchargées ; le fichier importé reste local.</string>
 </resources>

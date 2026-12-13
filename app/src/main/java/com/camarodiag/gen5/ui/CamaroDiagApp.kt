@@ -1075,7 +1075,8 @@ fun CamaroDiagApp(
                             }
                             item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext(), ::withExportFolder,
                                 corpus=privateKnowledge?.corpus,
-                                french=LocalConfiguration.current.locales[0].language.equals("fr",ignoreCase=true)) }
+                                french=LocalConfiguration.current.locales[0].language.equals("fr",ignoreCase=true),
+                                signedCorpus=privateKnowledge?.remoteActive==true) }
                             if(privateKnowledge!=null) item {
                                 // Only current, verified physical PID availability enters the local
                                 // documentary panel, never values, raw responses or personal identity.

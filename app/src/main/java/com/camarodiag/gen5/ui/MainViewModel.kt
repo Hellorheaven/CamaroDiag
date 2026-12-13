@@ -1322,7 +1322,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         workingSelection = flexFuelArchiveStore.selected(token.scope, ::guard),
                         exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path,
                         integrityAudit = (outcome as? FlexFuelArchiveOutcome.Integrity)?.audit,
-                        identification=outcome as? FlexFuelArchiveOutcome.Identification)
+                        identification=outcome as? FlexFuelArchiveOutcome.Identification,
+                        catalogueComparison=outcome as? FlexFuelArchiveOutcome.CatalogueComparison)
                 }
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
             } catch (cancelled: CancellationException) {
@@ -1406,6 +1407,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 FlexFuelArchiveOutcome.Identification(entry,corpus,report)
             }finally{bytes.fill(0)}
         }
+
+    internal fun compareFlexFuelCatalogue(token:FlexFuelArchiveContext,entry:FlexFuelArchiveStore.Entry,
+        corpus:com.camarodiag.gen5.knowledge.KnowledgeCorpus,family:String){
+        if(family !in setOf("E39","E39A"))return
+        runFlexFuelArchive(token,cancellable=true){scope,guard->
+            val bytes=flexFuelArchiveStore.exportBytes(scope,entry,guard)
+            try{
+                require(bytes.size<=com.camarodiag.gen5.knowledge.KnowledgeAssetDownload.MOBILE_MAX)
+                val report=com.camarodiag.gen5.knowledge.FlexFuelArchiveKnowledge.identify(
+                    corpus.assets,bytes,com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),guard)
+                val candidates=report.batch(family)
+                require(candidates.comparisonCandidates.isNotEmpty())
+                val client=com.camarodiag.gen5.knowledge.KnowledgeSyncClient(
+                    com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(token.scope.owner),
+                    com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(getApplication<Application>(),token.scope.owner))
+                val compared=com.camarodiag.gen5.knowledge.KnowledgeAssetCandidates.compare(candidates,guard){lead->
+                    client.compareAsset(lead.bindingId,corpus.revision,bytes,guard)
+                }
+                FlexFuelArchiveOutcome.CatalogueComparison(entry,corpus,family,compared)
+            }finally{bytes.fill(0)}
+        }
+    }
 
     internal fun compareFlexFuelArchive(token: FlexFuelArchiveContext,
         reference: FlexFuelArchiveStore.Entry, candidate: FlexFuelArchiveStore.Entry) =

@@ -30,7 +30,7 @@ private fun archiveRoleLabel(role: FlexFuelArchiveStore.Role): String = stringRe
 internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchiveContext?,
     withExportFolder: (() -> Unit) -> Unit,
     corpus:com.camarodiag.gen5.knowledge.KnowledgeCorpus?=null,
-    french:Boolean=false) {
+    french:Boolean=false,signedCorpus:Boolean=false) {
     val observed by viewModel.flexFuelArchive.collectAsState()
     val workspace by viewModel.calibrationWorkspace.collectAsState()
     val state = observed.takeIf { it.context == token } ?: FlexFuelArchiveState()
@@ -39,6 +39,7 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
     var reference by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
     var candidate by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
     var explain by remember(token,corpus,state.comparison,state.busy){mutableStateOf(false)}
+    var explainCatalogue by remember(token,corpus,state.catalogueComparison,signedCorpus){mutableStateOf(false)}
     var pendingDelete by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
     // Preserve the actual originating account/vehicle, never rebind a returned URI.
     var pendingImport by remember { mutableStateOf<Pair<FlexFuelArchiveContext, FlexFuelArchiveStore.Role>?>(null) }
@@ -164,6 +165,31 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                         }
                         Text(stringResource(R.string.flexfuel_archive_identify_candidates,report.sameSizeCandidates,report.otherSizeCandidates),fontSize=11.sp)
                         Text(stringResource(R.string.flexfuel_archive_identify_notice),color=TextMuted,fontSize=11.sp)
+                        if(signedCorpus&&entry.size<=com.camarodiag.gen5.knowledge.KnowledgeAssetDownload.MOBILE_MAX){
+                            report.families.filter{it.leads.isNotEmpty()}.forEach{group->
+                                OutlinedButton(onClick={viewModel.compareFlexFuelCatalogue(token,entry,corpus,group.family)},
+                                    enabled=!state.busy,modifier=Modifier.fillMaxWidth()){
+                                    Text(stringResource(R.string.flexfuel_archive_compare_catalogue,group.family,group.leads.size))
+                                }
+                            }
+                        }
+                    }
+                }
+                state.catalogueComparison?.takeIf{it.entry==entry&&it.corpus===corpus&&signedCorpus&&!state.busy}?.let{batch->
+                    val report=batch.report
+                    Text(stringResource(R.string.flexfuel_archive_catalogue_result,batch.family,report.comparedCount,report.attemptedCount,
+                        report.identification.comparisonCandidateCount),fontSize=12.sp)
+                    report.groups.forEach{group->
+                        Text(group.kind,fontWeight=FontWeight.SemiBold,fontSize=11.sp)
+                        group.ranked.take(4).forEach{row->
+                            Text(stringResource(R.string.flexfuel_archive_catalogue_distance,row.lead.referenceId,
+                                requireNotNull(row.comparison).changedBytes),fontSize=11.sp)
+                        }
+                        Text(stringResource(R.string.flexfuel_archive_catalogue_unranked,group.unranked.size),fontSize=11.sp)
+                    }
+                    Text(stringResource(R.string.flexfuel_archive_catalogue_notice),color=TextMuted,fontSize=11.sp)
+                    if(report.comparedCount>0)OutlinedButton(onClick={explainCatalogue=true},modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.flexfuel_archive_explain_local))
                     }
                 }
                 TextButton(onClick = { pendingDelete = entry }, enabled = !state.busy) {
@@ -224,6 +250,14 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
         }else AlertDialog(onDismissRequest={explain=false},
             title={Text(stringResource(R.string.flexfuel_archive_failed))},
             confirmButton={TextButton(onClick={explain=false}){Text(stringResource(R.string.functional_evap_cancel))}})
+    }
+    val batch=state.catalogueComparison?.takeIf{it.corpus===corpus&&it.entry in state.entries&&signedCorpus&&!state.busy}
+    if(explainCatalogue&&token!=null&&corpus!=null&&batch!=null&&
+        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid==token.scope.owner){
+        val evidence=remember(batch){com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.candidates(batch.report,corpus.assets)}
+        com.camarodiag.gen5.knowledge.KnowledgeChatPanel(corpus,
+            com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
+            fileEvidence=evidence,signed=false,accountUid=token.scope.owner){explainCatalogue=false}
     }
     pendingDelete?.let { entry ->
         if (token != null) AlertDialog(

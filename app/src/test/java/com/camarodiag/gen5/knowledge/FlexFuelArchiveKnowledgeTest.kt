@@ -22,5 +22,11 @@ class FlexFuelArchiveKnowledgeTest {
         assertEquals(1,report.sameSizeCandidates)
         assertEquals(1,report.otherSizeCandidates)
         assertFalse(report.compatibilityConfirmed)
+        assertEquals(listOf("E39A"),report.families.map{it.family})
+        val batch=report.batch("E39A")
+        assertEquals(2,batch.comparisonCandidateCount)
+        assertEquals(2,batch.comparisonCandidates.size)
+        assertTrue(batch.comparisonCandidates.first().sameSize)
+        assertFalse(batch.comparisonCandidates.last().sameSize)
     }
 }
