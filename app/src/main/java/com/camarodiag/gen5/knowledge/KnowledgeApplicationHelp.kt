@@ -187,14 +187,24 @@ internal object KnowledgeApplicationHelp {
 
 @Composable
 internal fun KnowledgeGuideAssistant(corpus:KnowledgeCorpus?,context:KnowledgeContext,french:Boolean,
-    ownerAllowed:Boolean,signed:Boolean=false,accountUid:String?=null){
+    ownerAllowed:Boolean,signed:Boolean=false,accountUid:String?=null,resourceId:Int?=null){
     val app=LocalContext.current.applicationContext
-    val local=remember(corpus,app,ownerAllowed){KnowledgeApplicationHelp.augment(corpus,app,ownerAllowed)}
-    var open by remember(local,context,accountUid,signed){mutableStateOf(false)}
-    Text(if(french)"Assistant IA — aide à l’utilisation" else "AI assistant — application help")
-    Text(if(french)"Posez une question sur les écrans, adaptateurs ou fonctions. Aide locale, aucune commande véhicule."
-        else "Ask about screens, adapters or functions. Local help, no vehicle command.",fontSize=12.sp)
-    OutlinedButton(onClick={open=true}){Text(if(french)"Ouvrir l’assistant" else "Open assistant")}
-    if(open)KnowledgeChatPanel(local,context,french,signed=signed&&corpus!=null,accountUid=accountUid,
-        initialQuestion=if(french)"guide adaptateur" else "guide adapter"){open=false}
+    val resource=resourceId?.let{id->KnowledgeApplicationHelp.resources.singleOrNull{it.body==id}}
+    if(resourceId!=null&&resource==null)return
+    var open by remember(corpus,context,accountUid,signed,ownerAllowed,resourceId){mutableStateOf(false)}
+    if(resource==null){
+        Text(if(french)"Assistant IA — aide à l’utilisation" else "AI assistant — application help")
+        Text(if(french)"Posez une question sur les écrans, adaptateurs ou fonctions. Aide locale, aucune commande véhicule."
+            else "Ask about screens, adapters or functions. Local help, no vehicle command.",fontSize=12.sp)
+        OutlinedButton(onClick={open=true}){Text(if(french)"Ouvrir l’assistant" else "Open assistant")}
+    }else{
+        TextButton(onClick={open=true}){Text(if(french)"Aide IA" else "AI help")}
+    }
+    if(open){
+        // Build the projection only when opened, not once per live signal.
+        val local=remember(corpus,app,ownerAllowed){KnowledgeApplicationHelp.augment(corpus,app,ownerAllowed)}
+        KnowledgeChatPanel(local,context,french,signed=signed&&corpus!=null,accountUid=accountUid,
+            initialQuestion=resource?.let{"guide ref "+it.key}
+                ?:if(french)"guide adaptateur" else "guide adapter"){open=false}
+    }
 }
