@@ -1971,4 +1971,6 @@
     <string name="flexfuel_context_closed_fault">Boucle fermée, défaut de retour</string>
     <string name="flexfuel_context_reserved">Code réservé ou inconnu</string>
     <string name="flexfuel_context_notice">Lectures successives des PID standard, non simultanées. L’état de régulation ne valide ni une calibration ni la configuration du capteur.</string>
+    <string name="flexfuel_context_endpoint_title">Contexte moteur avant et après</string>
+    <string name="flexfuel_context_endpoint_notice">Les écarts de carburant et de richesse ne peuvent pas être attribués à la seule calibration ; les conditions des deux relevés ne sont pas établies comme équivalentes.</string>
 </resources>

@@ -1968,4 +1968,6 @@
     <string name="flexfuel_context_closed_fault">Closed loop, feedback fault</string>
     <string name="flexfuel_context_reserved">Reserved or unknown code</string>
     <string name="flexfuel_context_notice">Sequential standard PID readings, not a simultaneous trace. The reported loop status does not establish a safe calibration or sensor configuration.</string>
+    <string name="flexfuel_context_endpoint_title">Operating context before and after</string>
+    <string name="flexfuel_context_endpoint_notice">Fuel and trim differences are not attributable to calibration alone; the endpoint conditions are not proven equivalent.</string>
 </resources>

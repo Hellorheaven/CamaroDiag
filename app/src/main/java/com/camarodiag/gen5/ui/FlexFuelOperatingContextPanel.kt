@@ -18,25 +18,8 @@ internal fun FlexFuelOperatingContextPanel(readings:List<Lfx2012FuelReadOnly.Con
     Text(stringResource(R.string.flexfuel_context_title),fontWeight=FontWeight.Bold,color=CamaroAmber)
     if(!current)Text(stringResource(R.string.flexfuel_paired_not_current),color=CamaroAmber,fontSize=11.sp)
     readings.forEach{r->
-        val title=stringResource(when(r.pid){
-            LfxFuelOperatingContext.FUEL_SYSTEM->R.string.flexfuel_context_loop
-            LfxFuelOperatingContext.LOAD->R.string.flexfuel_context_load
-            LfxFuelOperatingContext.COOLANT->R.string.flexfuel_context_coolant
-            else->R.string.flexfuel_context_rpm
-        })
-        val value=r.value
-        val label=when{
-            r.availability==Lfx2012FuelReadOnly.Availability.UNSUPPORTED->stringResource(R.string.flexfuel_lfx2012_pid_unsupported)
-            r.availability!=Lfx2012FuelReadOnly.Availability.REPORTED->stringResource(R.string.flexfuel_lfx2012_pid_no_response)
-            r.pid==LfxFuelOperatingContext.FUEL_SYSTEM->stringResource(R.string.flexfuel_context_systems,
-                loopLabel(r.fuelSystem1),loopLabel(r.fuelSystem2))
-            value!=null->when(r.pid){
-                LfxFuelOperatingContext.LOAD->stringResource(R.string.flexfuel_lfx2012_reported_percent,value)
-                LfxFuelOperatingContext.COOLANT->stringResource(R.string.flexfuel_context_celsius,value)
-                else->stringResource(R.string.flexfuel_context_rpm_value,value)
-            }
-            else->stringResource(R.string.obd_not_available)
-        }
+        val title=fuelContextTitle(r.pid)
+        val label=fuelContextValue(r)
         Text("$title: $label",fontSize=12.sp,color=TextPrimary)
     }
     Text(stringResource(R.string.flexfuel_context_notice),fontSize=11.sp,color=TextMuted)
@@ -51,3 +34,29 @@ private fun loopLabel(loop:LfxFuelOperatingContext.Loop?):String=stringResource(
     LfxFuelOperatingContext.Loop.RESERVED->R.string.flexfuel_context_reserved
     else->R.string.obd_not_available
 })
+
+@Composable
+internal fun fuelContextTitle(pid:Int):String=stringResource(when(pid){
+            LfxFuelOperatingContext.FUEL_SYSTEM->R.string.flexfuel_context_loop
+            LfxFuelOperatingContext.LOAD->R.string.flexfuel_context_load
+            LfxFuelOperatingContext.COOLANT->R.string.flexfuel_context_coolant
+            else->R.string.flexfuel_context_rpm
+        })
+
+@Composable
+internal fun fuelContextValue(r:Lfx2012FuelReadOnly.ContextReading?):String{
+    if(r==null)return stringResource(R.string.obd_not_available)
+    val value=r.value
+    return when{
+            r.availability==Lfx2012FuelReadOnly.Availability.UNSUPPORTED->stringResource(R.string.flexfuel_lfx2012_pid_unsupported)
+            r.availability!=Lfx2012FuelReadOnly.Availability.REPORTED->stringResource(R.string.flexfuel_lfx2012_pid_no_response)
+            r.pid==LfxFuelOperatingContext.FUEL_SYSTEM->stringResource(R.string.flexfuel_context_systems,
+                loopLabel(r.fuelSystem1),loopLabel(r.fuelSystem2))
+            value!=null->when(r.pid){
+                LfxFuelOperatingContext.LOAD->stringResource(R.string.flexfuel_lfx2012_reported_percent,value)
+                LfxFuelOperatingContext.COOLANT->stringResource(R.string.flexfuel_context_celsius,value)
+                else->stringResource(R.string.flexfuel_context_rpm_value,value)
+            }
+            else->stringResource(R.string.obd_not_available)
+        }
+}

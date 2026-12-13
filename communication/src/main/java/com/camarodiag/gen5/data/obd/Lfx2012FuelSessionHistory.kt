@@ -65,10 +65,19 @@ object Lfx2012FuelSessionHistory {
         val deltaPercentagePoints:Double? get()=before.percent?.let { a->after.percent?.let { b->b-a } }
     }
 
+    data class ContextEndpoint(val pid:Int,val before:Lfx2012FuelReadOnly.ContextReading?,
+        val after:Lfx2012FuelReadOnly.ContextReading?) {
+        val delta:Double? get()=before?.value?.let{a->after?.value?.let{b->b-a}}
+        val rawEqual:Boolean? get()=before?.raw?.let{a->after?.raw?.let{b->a==b}}
+    }
+
     data class EndpointComparison(val beforeAtUtcMillis:Long,val afterAtUtcMillis:Long,
         val readings:List<EndpointReading>,val beforeFuelType:Lfx2012FuelReadOnly.FuelTypeReading?,
-        val afterFuelType:Lfx2012FuelReadOnly.FuelTypeReading?) {
+        val afterFuelType:Lfx2012FuelReadOnly.FuelTypeReading?,
+        val operatingContext:List<ContextEndpoint> = emptyList()) {
         val reportedFuelTypeChanged:Boolean? get()=beforeFuelType?.raw?.let { a->afterFuelType?.raw?.let { b->a!=b } }
+        /** Even identical sequential context values are not proof of equal engine load over time. */
+        val operatingConditionsEquivalent get()=false
         val activationVerified get()=false
     }
 
@@ -78,7 +87,10 @@ object Lfx2012FuelSessionHistory {
             before.snapshot.observedAtUtcMillis>=after.snapshot.observedAtUtcMillis)return null
         return EndpointComparison(before.snapshot.observedAtUtcMillis,after.snapshot.observedAtUtcMillis,
             Lfx2012FuelReadOnly.PIDS.map { pid->EndpointReading(pid,before.snapshot.reading(pid),after.snapshot.reading(pid)) },
-            before.snapshot.fuelType,after.snapshot.fuelType)
+            before.snapshot.fuelType,after.snapshot.fuelType,
+            if(before.snapshot.operatingContext.isEmpty()&&after.snapshot.operatingContext.isEmpty())emptyList()
+            else LfxFuelOperatingContext.PIDS.map{pid->ContextEndpoint(pid,
+                before.snapshot.operatingContext.firstOrNull{it.pid==pid},after.snapshot.operatingContext.firstOrNull{it.pid==pid})})
     }
 
     data class Report(

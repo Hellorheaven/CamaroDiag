@@ -3126,6 +3126,15 @@ private fun LfxFuelEndpointComparison(comparison:com.camarodiag.gen5.data.obd.Lf
     val beforeType=lfxEndpointFuelType(comparison.beforeFuelType)
     val afterType=lfxEndpointFuelType(comparison.afterFuelType)
     Text("PID 51: "+beforeType+" → "+afterType,fontSize=12.sp,color=TextPrimary)
+    if(comparison.operatingContext.isNotEmpty()){
+        HorizontalDivider()
+        Text(stringResource(R.string.flexfuel_context_endpoint_title),fontWeight=FontWeight.Bold)
+        for(row in comparison.operatingContext){
+            Text(fuelContextTitle(row.pid)+": "+fuelContextValue(row.before)+" → "+fuelContextValue(row.after),
+                fontSize=12.sp,color=TextPrimary)
+        }
+        Text(stringResource(R.string.flexfuel_context_endpoint_notice),fontSize=11.sp,color=CamaroAmber)
+    }
     Text(stringResource(R.string.flexfuel_endpoint_notice),fontSize=11.sp,color=CamaroAmber)
 }
 

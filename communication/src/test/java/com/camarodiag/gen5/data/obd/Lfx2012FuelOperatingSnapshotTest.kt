@@ -22,6 +22,27 @@ class Lfx2012FuelOperatingSnapshotTest {
         assertTrue(text.contains(",03,REPORTED,,enum,0200,CLOSED_FEEDBACK,NOT_REPORTED"))
         assertTrue(text.contains(",05,NO_VALID_RESPONSE,,degC,,,"))
     }
+    @Test fun endpointContextUsesOnlyExactFirstAndLastSurveys(){
+        val vin="2G1FA1XX0C0000001"
+        val identity=Lfx2012FuelSessionHistory.SessionIdentity(vin,"fixture",Lfx2012FuelReadOnly.Source.J2534,"7E8")
+        fun sample(time:Long,rpm:Int?):Lfx2012FuelSessionHistory.Sample{
+            val survey=Lfx2012FuelReadOnly.Survey(identity.source,setOf(12),Lfx2012FuelReadOnly.PIDS.associateWith{null},
+                verifiedVin=vin,verifiedResponder="7E8",contextRequested=true,
+                contextResponses=LfxFuelOperatingContext.PIDS.associateWith{if(it==12&&rpm!=null)"reported" else null},
+                verifiedContextBytes=if(rpm==null)emptyMap() else mapOf(12 to listOf(rpm shr 8,rpm and 255)))
+            return Lfx2012FuelSessionHistory.Sample(identity,Lfx2012FuelReadOnly.inspectVerified(survey,vin,time))
+        }
+        val first=sample(1,4000);val middle=sample(2,6000);val last=sample(3,null)
+        val report=Lfx2012FuelSessionHistory.summarize(listOf(first,middle,last)).endpoints!!
+        val rpm=report.operatingContext.single{it.pid==12}
+        assertEquals(1000.0,rpm.before!!.value!!,0.0)
+        assertNull(rpm.after!!.value)
+        assertNull(rpm.delta)
+        assertNull(rpm.rawEqual)
+        assertFalse(report.operatingConditionsEquivalent)
+        val compared=Lfx2012FuelSessionHistory.compareEndpoints(first,middle)!!
+        assertEquals(500.0,compared.operatingContext.single{it.pid==12}.delta!!,0.0)
+    }
     @Test fun optionalContextNeverInventsZeroAndUsesExactRawWidth(){
         val vin="2G1FA1XX0C0000001"
         val supported=setOf(3,5,12)
