@@ -1,0 +1,4596 @@
+{
+  "schema": "camarodiag-unreviewed-asset-source-index-v1",
+  "observedOn": "2026-12-13",
+  "state": "reference_only",
+  "publicationAuthorized": false,
+  "deduplication": "Same extension and Git blob SHA only; not a verified SHA-256 or proof of authenticity",
+  "sources": [
+    {
+      "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+      "branch": "master",
+      "treeSha": "aab180f370ebf84800295e0688f5c55e83b29786",
+      "rights": "unverified",
+      "category": "GM OEM and community archive",
+      "counts": {
+        "bin": 87,
+        "xdf": 36
+      },
+      "indexed": 122
+    },
+    {
+      "repository": "GT238/Tuning-Files",
+      "branch": "master",
+      "treeSha": "0f2e7794bcd7cd956227fd8685961f2454f3672e",
+      "rights": "archived files explicitly not licensed by repository",
+      "category": "GM and multi-make archive",
+      "counts": {
+        "xdf": 22,
+        "bin": 29
+      },
+      "indexed": 51
+    },
+    {
+      "repository": "speeduino/Tunes",
+      "branch": "main",
+      "treeSha": "99b2a62e402144fa38c911f937b2b6571c8a720a",
+      "rights": "CC-BY-NC-4.0; commercial redistribution not cleared",
+      "category": "aftermarket ECU base tunes",
+      "counts": {
+        "msq": 15
+      },
+      "indexed": 15
+    },
+    {
+      "repository": "speeduino/speeduino",
+      "branch": "master",
+      "treeSha": "ab1196359262dfcbd5630dd5f615d38784b02ff9",
+      "rights": "repository GPL-2.0; verify file and third-party terms",
+      "category": "aftermarket ECU source project",
+      "counts": {
+        "ini": 2,
+        "hex": 1
+      },
+      "indexed": 3
+    },
+    {
+      "repository": "rusefi/rusefi",
+      "branch": "master",
+      "treeSha": "a8f1284af11b7fb07dee3a39221cd2529f0f4625",
+      "rights": "repository GPL project; verify file and third-party terms",
+      "category": "aftermarket ECU source project",
+      "counts": {
+        "ini": 145,
+        "bin": 3,
+        "msq": 48
+      },
+      "indexed": 107
+    }
+  ],
+  "counts": {
+    "bin": 93,
+    "hex": 1,
+    "ini": 93,
+    "msq": 19,
+    "xdf": 46
+  },
+  "skipped": {
+    "sensitiveOrUnsupported": 0,
+    "nonAsset": 90
+  },
+  "records": [
+    {
+      "gitBlobSha": "09fab613e437a22dc4c5097639ee95c51bab7acb",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/'01 K2500 8.1L18 0s12208322.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0a0b19bcada0df2c9fecd0520fa41ee87aace2c4",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Supported_OS/OS_12202088/01 LM7 12202088 (1).bin"
+        },
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Supported_OS/OS_12202088/01 LM7 12202088.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0a1d6a755a31d47416e2450c73bc2eaae70994ef",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2006/Unsupported_OS/OS_126196213/2006_Silverado_5.3_Auto_OS12619623.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0a1fafe879ea5e96b4efe4e63c6faca1ab0a157e",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/05 Chevy 1500 4x2 LM7 12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0c2f39cbb8f3128f0e2722f73d3344cdf0473eda",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/05 Chevy 1500 4x4 MPV L59 12592618.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/stock/05 Chevy 1500 4x4 MPV L59 12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0db75097abd0c7ec37896fdf9f0fffdafdfb78f0",
+      "sizeBytes": 525854,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Unverified/12595726/stock/2005 TrailblazerI6Auto.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0deb76c08485a95db7d2da316f742e1f263e0383",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/05 Escalade 6.0L 4x4 os12592618 (1).bin"
+        },
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/05 Escalade 6.0L 4x4 os12592618.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/stock/05 Escalade 6.0L 4x4 os12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0e8feff77d2ceb19df7a94e9ad9193af47dae8cd",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2006/Unsupported_OS/OS_12613246/2006 Silverado K2500HD 6.0L 4L80E 12613246.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "1089ad19755742857913861875c4a0e8f1e0a928",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Unverified/12594527/stock/05_Impala_3400_LA1  os 12594527.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "114ebdd89a174432890f787c0d158588b01c74c3",
+      "sizeBytes": 1278976,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Unverified/unknown/stock/05 TRAILBLAZER 5.3.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "12e7b33d29ff7ac1426680da38d5905dc7fe31e1",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2006/Unsupported_OS/OS_12606807/2006 Express 2500 4.8L DBC 4L80E 12606807.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "1c72ca494294f22d6ab9ff52805dca4cf0215f97",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/'01 K1500 4.8 LR4 os12208322.bin"
+        },
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/20014.84x4 12208322.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "234ad2b463311d8f0a5fdd6cc0edc40835a743a8",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/'05 Chevy MPV  Half ton4x4 LM7 os 12592618.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/stock/'05 Chevy MPV  Half ton4x4 LM7 os 12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "296374a063d226923469994ef96c52418464dbe3",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Supported_OS/OS_12202088/2001 Chevy S-10 L35 4.3L 4L60E (12202088).bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "3621b460c9b85031170fd4c53b74fc911c78c1e8",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12593058/'03 K1500 6.0L os12593058.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "387e1853cdbfc6689d9d1221cf331da344b3b0b3",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/05 Chevy 1500 4X4 6.0L  12592618.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/stock/05 Chevy 1500 4X4 6.0L  12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "38b3766b1aa5ed9786ce706883971bbaae0c6895",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12593058/2003_jimmy_5.3_auto_4x4_Stock_OS12593058.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "3d05f19c1bbd9c1cb809ea28083006d310b9ea13",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Supported_OS/OS_12212156/2002 Chevrolet Express Van Automatic L31 5.7L 4L60e 2wd (12212156) Lean Cruise (1).bin"
+        },
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Supported_OS/OS_12212156/2002 Chevrolet Express Van Automatic L31 5.7L 4L60e 2wd (12212156) Lean Cruise.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "40dec62951ba4cb3d3151a1542d23f9252fac283",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Car-LS/12587604/stock/Read 2004 GTO.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "415e7ef9f80733d5321086667ad8a86533c5b76d",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Car-V6/12600191/stock/2005 Monte Carlo L67 12600191.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "4212dbe2b41ab11c301763d41ffeadfab6979728",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Supported_OS/OS_12212156/2002 Chevrolet Silverado Truck Manual LM7 5.3 Litre (12212156) (1).bin"
+        },
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Supported_OS/OS_12212156/2002 Chevrolet Silverado Truck Manual LM7 5.3 Litre (12212156).bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "449f8842ac1828277f0273931032536fc5ff28c3",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Unsopported_OS/OS_12592433/'04 CTS-V LS6 M6 os12592433.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Car-LS/12592433/stock/'04 CTS-V LS6 M6 os12592433.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "4527fadde7c4aefd64f5b11e614ff024fb68c485",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Car-LS/12587603/stock/'04 Corvette M6 os12587603.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "45d8008268d72ceb2ec42c1b77838e1259033bb7",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2006/Unsupported_OS/OS_12587811/2006 Yukon XL Denali 6.0L AWD 4L60E 12587811.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "484737fd032326a7e0be5a9b76d01d64137caeb0",
+      "sizeBytes": 21768,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "misc/encedo_hex2dfu/hex2dfu.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "484a1d1fa3c647882ddba3d8a646fe1623b2d9c0",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Supported_OS/OS_12212156/2002 Chevrolet Silverado Truck Auto LM7 5.3L (12212156) (1).bin"
+        },
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Supported_OS/OS_12212156/2002 Chevrolet Silverado Truck Auto LM7 5.3L (12212156).bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "4935d72a4da6adc82fa2caa2ecd9832e3db7cf04",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2006/Unsupported_OS/OS_12606807/2006 Silverado K2500HD 6.0L 4L80E 12606807.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "515cb4a9129f060c48de6cd29f168a9a8b045468",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12587603/stock/2004 Silverado 4X4 60 4L80.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "524967dd5c59586e6ebd405396833c7350a60b7d",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/'01 GMC c1500 LM7 os 12208322.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "540cf158f017ff5998f90e6ea6974d8672a40b6e",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Car-LS/12587604/stock/'04 GTO M6 os12587604.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "583acc91f3dfdea0469e33fa87c673cebe272e0c",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Supoorted_OS/OS_12587603/2004 Corvette M6 Stock.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "5968d164f5cebdb208c0a9405d8e80defb758321",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/'05 Chevy 1500 4x4 os 12592618.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/stock/'05 Chevy 1500 4x4 os 12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "5b1e755ed594469c185f275af6823319150d924e",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12593058/'03 Chevy Half T 4x4 6.0L os12593058.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "5fe0e8458741cc119985c45de5d5ff59c0a007f4",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12579405/'03 Chevy Half 4x2 6.0 LQ4 os12579405.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "648c5cfecf818a5c2b490e9ba750b06a16e704a9",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/2001 Chevy 1500 4x2 4.8 LR4 12208322.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "681148283e5be16e33586b83a801609380290ef4",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Supported_OS/OS_12202088/2001 Chevy Tahoe LM7 5.3L Auto (12202088).bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "69e6707a061251bb35328138f2bf5abb1f8a2841",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Unsopported_OS/OS_12585950/Chevy_2500_4x4_LQ4_OS12585950.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12585950/stock/04 Chevy 2500 4x4 LQ4 6.0L os12585950.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6d197d92a5cd29223c8dfd7673bddd8f0c03ba51",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12579405/'03 Chevy 4x2  6.0L os12579405.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6d30b61b997089fdec05f18efd75cbd58eedeb81",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12579405/2003 Express Van 6.0 DBC 4L80E OS 12579405.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "7103c5939bdd88377da715a307cf6bf6f2a2d448",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Unverified/unknown/stock/2005 saab 9-7x 4.2 12595726_exported.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "7861b5b6cc97fcc2572f89b4d1e693f042f01d88",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Unsupported_OS/OS_1226125/2002 5.3L Flex 2wd with Traction Stock 12216125.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "79fdc05d8d751f1d21b0214fb3940afad6561dd9",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12579405/'03 Chevy 1500 4x4 LM7 os12579405.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "7cf8277b4976013d29d9c934b4e3edd8b835398a",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Supported_OS/OS_12202088/2001_6.0_2500_2wd _Cal_OS12202088.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "7f78138559f4cfed40ce5fd4fff816cb252d677b",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12587603/stock/Stock_2004_GMC_Sierra_1500_4x4_Lm7_4l60e_truck_copy(12587603).bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "81823761d8611481a4a4f6591364e84ccb6cfaf1",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/'01 C1500 LM7 os12208322.bin"
+        },
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/'01 LM7 os12208322.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "8d7a4cf625a94663a1aab6291738a5d82e62fc0b",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12579405/'03 Chevy MPV Half T 4x2 4.8 LR4 os12579405.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "8e5c31f11f7a641b7094dddbea1f323e088dd174",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/'05Chevy 1500 4x44.8 LR4  12592618.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/stock/'05Chevy 1500 4x44.8 LR4  12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "8f911454ed1fbc2608811ad6d38e6d3d6261cf8f",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/'01K2500 6.0L os12208322.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "90786b6dc8b1a128a730e94ddb6a3f355f84ede1",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Unsupported_OS/OS_1226125/'02 Chevy K1500 5.3L os12216125 (1).bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "912ad2f7449e048c61c005ad7e6a0055a7af025d",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Supported_OS/OS_12212156/2002 Chevrolet Express Van L31 5.7 Litre 4L80E(12212156).bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "93349945f039f628731bc6b6ad85e0a04f2b5ee3",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/2001 Chevrolet Silverado Truck Automatic LQ4 6.0 Litre (12208322).bin"
+        },
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/2001_6.0_OS12208322.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "93a9f07b92ae1924d300ea99b412bb8a9b231aed",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Supported_OS/OS_12212156/2002 Chevy S-10 L35 4.3L 4L60E (12212156)Lean Cruise.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "98c05b8ab73c27bd3feeca39207a1472cd980f85",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2006/Unsupported_OS/OS_12613246/2006 Silverado K1500 5.3L 4L60E 12613246.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "99aac5357c2969429bf389f08f244f43ce29f549",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2006/Unsupported_OS/OS_12587811/2006 Silverado C2500HD 6.0L 4L80E 12587811.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "99c9e7e7474f835b3208b31362379195d94e0451",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/'05 Chevy MPV 4x2 1500 4.8L 12592618.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/stock/'05 Chevy MPV 4x2 1500 4.8L 12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "9c219a7dcf88761bb6774ef909d68c5d759daf35",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Supoorted_OS/OS_12587603/2004 2500 LQ4 Auto 2wd stock OS12587603.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a313233ca9234176802451d1d25a4267a9ebb5fc",
+      "sizeBytes": 656384,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/TCM/n-a/stock/05TRAILBLAZER 5.3 TCM.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a5b3e22f1523df55c47a7ea16bad419ffc577aa9",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/'01C1500 LM7 os12208322.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a7d63f12b581b308a000c9ff0be5fe9598d585d4",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/2005_5.3_Auto_4X4_OS12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a820bf5ee5f5c940ea53b1f28d18897b974ad165",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/05 Escalade 4x4 6.0L os12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a8896569f6190a7be3d991912fb47545e5b670a6",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Supoorted_OS/OS_12587603/'04 Chevy MPV  4x4 Half Ton LM7 os12587603.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "aa39adaf0acd281e242b58dad7db33052c064335",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Supported_OS/OS_12212156/2002 Chevy S-10 L35 4.3L 4L60E (12212156).bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "ae0d0661e5c5e0abfa40d9440ae7b59c2a4a06a8",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12579405/2003SuburbanDBW5.3FlexFuel_OS12579405.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "b10ab099d2e1559b70a80c9d92b287c14298e9ff",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/05 Hummer H2 6.0 LQ4 os12592618.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/stock/05 Hummer H2 6.0 LQ4 os12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "b19c4c362f33934f516cc647a8a2702c0e3f44d6",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/'05 Cadillac CTS-V LS6 M6 os12592618.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Car-LS/12592618/stock/'05 Cadillac CTS-V LS6 M6 os12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "bdffe76612cea470d301d59f7e9edce010a86e5c",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Duramax-LLY/15193885/stock/2005 LLY_15193885.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c151528bdca41a0bd8da7036558cef78bd06951a",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Supoorted_OS/OS_12587603/Chevy_1500_4x4_MPV_L59_12587603.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c1bd71a96712efb508c13f3e173d3617288cb721",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12579405/'03 K1500 6.0L os12579405.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c29cc14c2b6d8de8668ba6afc4a29c0c68d8f83e",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Unsopported_OS/OS_12585950/04 Chevy half Ton 4x4 6.0L 12585950.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12585950/stock/04 Chevy half Ton 4x4 6.0L 12585950.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c2ce2ae889775bc466cf3ab2be54e1a62484e0d9",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/stock/2005 2500expressDBC(12592618).bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c7cd013c9adfe53c7aefde57b685a1529bb098c1",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Supoorted_OS/OS_12587603/2004 Escalade 5.3AutoStock OS12587603.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c8963e2d63fae1145fed02cce5ae25649ec496d0",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12589463/05 Chevy 1Ton 6.0LQ4 12589463.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/stock/05 Chevy 1Ton 6.0LQ4 12589463.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c8b64261437184032155d9c746bc33f03cc170b8",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Car-V6/12594382/stock/2005 Venture 3400 stock.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "ce31fdecba06d791524e860c7db50365bfeedce4",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Unsupported_OS/OS_1226125/2002 5.3L 2wd Stock DBC No EGR 12212156.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "d048c2c7f796bf1edb84dade75f29500b2ef1aef",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Supoorted_OS/OS_12587603/'04 GMC 1T 4x4 8.1 L18 os12587603.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "d634ebf25aba05c3538114cb8a0b5df04c7e1d43",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/2001 5.3 Auto OS12208322.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "d744ada4972c5369f41dc6853e3c6032f456f644",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/2001 8.1 12208322.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "d7ba395c31f702c2b9f2fa4dfaf41af80ae3365f",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2006/Unsupported_OS/OS_12587811/2006 Silverado K1500 5.3L 4L60E 12587811.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "da9583d54ac86bf9d8099c68c856ca076dd4c6fa",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Unsupported_OS/OS_1226125/2002 4.8L LR4 4x2 1-2T MANUAL TRANS os12212156.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "deb2d6034941fb32c07b60f9ab9c811d001cbbe0",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2001/Unsupported_OS/OS_12208322/01 chevy MPV 4x4 Half T LM7 os12208322.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "decbbc9350b5b63bc1cead73fa10fda76926408e",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2006/Unsupported_OS/OS_126196213/2006_Tahoe_5.3_Auto_4x4_OS12619623.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "df87e53b2911b5428123aabd77343e908f48465a",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Supoorted_OS/OS_12587603/Chevy_1500_4x2_LM7 _OS12587603.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "e26decb362d4371b91078c3bd42f20b41d75136c",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2005/Unsupported_OS/OS_12592618/'05 GMC MPV 4x2 2500 6.0 LQ4 os12592618.bin"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/stock/'05 GMC MPV 4x2 2500 6.0 LQ4 os12592618.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "e46fc0ce88b957c5968acd058e914834f9892f21",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Unsupported_OS/OS_1226125/2002 1500 5.3 12216125.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "e876e4db1837a70ba452a25af7f251d639055470",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2006/Unsupported_OS/OS_12613246/2006 Silverado C2500HD 6.0L 4L80E 12613246.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "eb4a004ea25b21490d6f9ecc9524f0cad530e68e",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Supoorted_OS/OS_12587603/C1500_5.3L_OS12587603.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "ee15f8c1441b15e0fe1a11c60ddc52cc129b7f89",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Unsopported_OS/OS_12585950/'04K1500 6.0L os12585950.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "ef1ba4c1eabf168a977b10ba2c9853d26d37518e",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12579405/03 Chevy 2500 4x2 6.0 LQ4 os12579405.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "f0c5c9a0b68244cf0baaea0c8067be49b3abe49f",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2003/Unsupported_OS/OS 12579405/03 Chevy 1500 4x2 6.0 LQ4 12579405.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "f48c58f775300575840779f2503a9eac44769c88",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Unsupported_OS/OS_1226125/'02 Chevy 2500 4x4 8.1 L18 os12216125 (1).bin"
+        },
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P01_512Kb/Stock/2002/Unsupported_OS/OS_1226125/'02 Chevy 2500 4x4 8.1 L18 os12216125.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "f5b724d4a890b11f2ee0a734e20f3f633989b3de",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Unsopported_OS/OS_12585950/Chevy_4x4_Half_T_6.0L_OS12585950.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "fc664dbf4bf1d6f28fa380de2e1522a488a648cd",
+      "sizeBytes": 1048576,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".BIN Files/P59_1Mb/Stock/2004/Unsopported_OS/OS_12585950/04 Silverado SS 11.8.13 Stock OS12585950.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "febd15c774621e9d11892c5b31e57c54dc08586a",
+      "sizeBytes": 524288,
+      "extension": "bin",
+      "kind": "binary_image_unclassified",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Car-V6/12594385/stock/2005 Grand Am GT LA1 12594385.bin"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6925ec8908e22841ad94ab0def04c17efc930825",
+      "sizeBytes": 10988,
+      "extension": "hex",
+      "kind": "firmware_candidate",
+      "locations": [
+        {
+          "repository": "speeduino/speeduino",
+          "ref": "master",
+          "path": "reference/bootloaders/Speeduino-usbserial-atmega16u2-Mega2560-Rev3.hex"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0623f75ac0b8309ebda9fcff6e2c4163f8ac686a",
+      "sizeBytes": 1148,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/super-uaefi/board_commands.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "07249d8d8d598e0ba5766b09045c0228a553881b",
+      "sizeBytes": 49,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-2chan/board_menu.ini"
+        },
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-4K-GDI/board_menu.ini"
+        },
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-4chan/board_menu.ini"
+        },
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-8chan-revA/board_menu.ini"
+        },
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-8chan/board_menu.ini"
+        },
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-gold/board_menu.ini"
+        },
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-silver-revA/board_menu.ini"
+        },
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-silver/board_menu.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0889459e5d21cbabad131d62470e1bb28793c654",
+      "sizeBytes": 944375,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_proteus_f4.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "18650cc5cc17695fd3f674d5b01cbc05927fbe73",
+      "sizeBytes": 170,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/uaefi/board_panels.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "1d86e74b1532f06fab451add61ae6e5165c52714",
+      "sizeBytes": 44,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/hellen-112-17/board_constants_extensions.ini"
+        },
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/hellen-honda-k/board_constants_extensions.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "22894bab12fdce10c7ee9db5b4e5bf48f9de5968",
+      "sizeBytes": 336,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/hellen154hyundai/board_commands.ini"
+        },
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/hellen154hyundai_f7/board_commands.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "285abcc833e4b714f250e7b43744ac2b0ff9a86d",
+      "sizeBytes": 183,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/main_page_gauges.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "2bba250bd57441f0fca5d45bab53e7854574e69f",
+      "sizeBytes": 95,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/hellen-honda-k/board_panels.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "2c39acc7509b31149d7678663d23bb11d828e022",
+      "sizeBytes": 1323,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/WueAnalyze.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "307932cbdf55ed9c2200fe643f756f3b68d6b2ae",
+      "sizeBytes": 931413,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_f407-discovery.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "31b7e0ad80817340382be934b18dc669ae49536e",
+      "sizeBytes": 360,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/proteus/board_popular_vehicles.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "3346372e120b972c1a53b51387b4d8512231416b",
+      "sizeBytes": 944506,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_uaefi121.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "34316517e2fe316def26ed76ee227a0ca80298af",
+      "sizeBytes": 2862,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/console/binary/generated/fancy_menu.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "3526118415627cb3fe466eef273d8bdff0d026b8",
+      "sizeBytes": 402,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-silver-revA/board_options.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "3663c0af8778e80cb30e72a2b469f9b10e54fdcf",
+      "sizeBytes": 350,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-4K-GDI/board_popular_vehicles.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "373fc727b9b6a8a379fe9cb583c440a73c4c3e29",
+      "sizeBytes": 921819,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_alphax-silver.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "3b360d42cd08bf406d5c6c4dfbdb1f24ffd7b409",
+      "sizeBytes": 93,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/f407-discovery/board_popular_vehicles.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "3c7bd18cfae8dc22bd6375534386c2a2ee6019e6",
+      "sizeBytes": 1016,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-gold/board_options.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "3edee857bbf8ec526de9c0ce29a96694d5a112ae",
+      "sizeBytes": 810738,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_hellen-gm-e67.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "40b94c24237013d041c9f8037c6a11ff31e2c96c",
+      "sizeBytes": 927324,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_hellen128.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "41613c1cfb18e33e6489ba45afd09a551f5002df",
+      "sizeBytes": 926632,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_frankenso_na6.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "46a8d2e31526a7b43ff2ead17ee4b8d53dcaa3de",
+      "sizeBytes": 929129,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_f429-discovery.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "4ac4e6c0982c50ea6ed878338b6ec60c040ce8bd",
+      "sizeBytes": 1026,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/uaefi/board_commands.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "4b7c9abd89aa95f2c46cc0d89d7f368ce32e7278",
+      "sizeBytes": 82,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/microrusefi/board_popular_vehicles.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "502128abdfd787b025bb8c5d19e47d740cf470b1",
+      "sizeBytes": 477201,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "speeduino/speeduino",
+          "ref": "master",
+          "path": "reference/speeduino.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "50753c39efe10b89be0fb8cbed4ecf1f32aac0ff",
+      "sizeBytes": 822960,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_premium-quick-test.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "5565f9996f68e299f2e49b429da89004e22ba8e2",
+      "sizeBytes": 520,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/uaefi/board_popular_vehicles.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "5d2904ec15c36db0a83a640d74bc66502ad4f764",
+      "sizeBytes": 566,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/super-uaefi/board_popular_vehicles.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6154c3766dd72def770237b7ae04e9b34f44f7ae",
+      "sizeBytes": 1097,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/controllers/actuators/boost_control.curves.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6340040ecd3abe1175a0efa82262b285b7d1d635",
+      "sizeBytes": 171,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/f407-discovery/board_commands.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "63411c64b976aefcc44b96727241a74cb0de9bb5",
+      "sizeBytes": 762,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-4K-GDI/board_commands.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "65fe31894e776e8d3b9c84da0d59696435148308",
+      "sizeBytes": 476,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-8chan/board_popular_vehicles.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "665a8d17e43d023046906cfa6b33521dbea4ed3c",
+      "sizeBytes": 370,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-2chan/board_options.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "66bd35fb19fb9e618394d0b05125723fc936ca1d",
+      "sizeBytes": 932463,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_alphax-4chan_f7.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "68faffb0294517a16a78da7d1c1e60f6409831f6",
+      "sizeBytes": 312,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/uaefi/board_tables.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "69f78e918a409f1a9cf69244f73ae28592ee24ff",
+      "sizeBytes": 37695,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/console/binary/generated/fancy_content.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6ae709863185c01b27a88fc2e9d07eba99cd9854",
+      "sizeBytes": 913086,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_t-b-g.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6cb038830dfff97c01bea8f4c5d7139bb6f1c728",
+      "sizeBytes": 929143,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_stm32f767_nucleo.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6db22cd3d5da3df41344fa775f93a3de04e68835",
+      "sizeBytes": 931554,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_alphax-8chan.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6de52ae7393bd8d79027dde3de4db318de740589",
+      "sizeBytes": 927697,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_mre_f7.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6e5c57003cb633ed2df3cb29101d2bca86e7f7ee",
+      "sizeBytes": 919197,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_alphax-2chan.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "7964487892120a7a4afb8777f9457812e6d88823",
+      "sizeBytes": 888533,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_hellen-honda-k.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "79b8e65a9806985baf0b5679777b6e3a24b19505",
+      "sizeBytes": 932097,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_subaru_eg33_f7.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "7c899d8141195a1f0de770d53e94ea37d4cb6b52",
+      "sizeBytes": 408845,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/tunerstudio.template.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "7fda912a1503bff0dada56887de29994da80a32c",
+      "sizeBytes": 284,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/tuning.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "824b2647f39dba93fb046d2c0ac4d1b9fc963200",
+      "sizeBytes": 80,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/small-can-board/board_popular_vehicles.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "86d93e33412f6ef7aab77d46fbdc1b005bb5975d",
+      "sizeBytes": 927697,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_mre_f4.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "87326afd6c4a8b42983449b61ead1e048c9ae961",
+      "sizeBytes": 927704,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_mre-legacy_f4.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "875472d7b6e4601871ab179d7f77bc7b05cb9658",
+      "sizeBytes": 944458,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_proteus_f7.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "8a74389781fedb4965f1e9d4e6268d13bb54e16e",
+      "sizeBytes": 916070,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_hellen154hyundai.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "8a91a2c96dd60b74073ab84d602563be904b524c",
+      "sizeBytes": 43160,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/gauge_declarations.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "8fc7aa94cfdccfdb1ef28c6a264c79da27366ee3",
+      "sizeBytes": 919733,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_alphax-silver-a.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "956693154fb363f672fa5d0fe28dbb7c097380e3",
+      "sizeBytes": 926685,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_hellenNA8_96.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "9b31e698faca428314f8f9f8a6c96c80a2b10851",
+      "sizeBytes": 25134,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/top_level_menu.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "9d3253ec5587bd51fa59450655c79a84c1d00ad0",
+      "sizeBytes": 918662,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_alphax-4k-gdi.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "9eed1c2a893ba2e394d89b9d087bf9348a8c4c85",
+      "sizeBytes": 263,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/uaefi121/board_popular_vehicles.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a004746f0b5d3cf3fc9b8d265e0940fe828aaa27",
+      "sizeBytes": 115,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-4K-GDI/board_options.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a01148d6afe9a71a4ad6a57a5544df57fc04bf5d",
+      "sizeBytes": 746,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/proteus/board_commands.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a1d65a0cc530a13ff2df6d9ef773431365ef27fa",
+      "sizeBytes": 928334,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_hellen72.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a281da39a738d54e4268ab26fcc86218b8cfd8ae",
+      "sizeBytes": 922682,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_hellen121nissan.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a53517318542d6e7e9f09605e54e38755261f679",
+      "sizeBytes": 361,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-silver/board_options.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a5fabe8c79c67a58de8f3abc0a8074f6127dc149",
+      "sizeBytes": 913082,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_hellen154hyundai_f7.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a8327a5e7bcd314800837e074087e1fdeaf93cc5",
+      "sizeBytes": 931642,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_alphax-8chan_f7.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a8d189beb3a8b582e6658de2f452f2617aad99e5",
+      "sizeBytes": 567,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-8chan-revA/board_options.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "b0952b86ba93b166f5e023314dabfd2c1b0518b1",
+      "sizeBytes": 927466,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_hellenNA6.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "b65873dd77edd7cd7de815112630cc14ae7d13f2",
+      "sizeBytes": 923531,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_small-can-board.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "b8712e794b33a33ab25c3e752e6aec82ad08d642",
+      "sizeBytes": 166,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/hellen154hyundai/board_popular_vehicles.ini"
+        },
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/hellen154hyundai_f7/board_popular_vehicles.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "b91901f775d29381ad05c40930d701e311e8b636",
+      "sizeBytes": 151,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/microrusefi/board_commands.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "ba9d94ebaa0d55e27c0b583aca29b46191dd8c18",
+      "sizeBytes": 752,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-8chan/board_options.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "bcac8788fbfb2c7f27ba0e0a1903a06b5f3ae6b2",
+      "sizeBytes": 946354,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_uaefi_pro.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c3b36b7392e4a8b32217ffc361e49f1a7d7eccea",
+      "sizeBytes": 928989,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_stm32f429_nucleo.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c7a62f964238c027641b42e39e076b612348d530",
+      "sizeBytes": 52602,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/console/binary/generated/live_data_fragments.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c7caeb09dcad1f212b6a781d3c83f2c3e59f5646",
+      "sizeBytes": 932460,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_alphax-4chan.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c87a712c997d65a0054c447920bb053bfaf845f3",
+      "sizeBytes": 927364,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_hellen121vag.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c9424799cff1118b168bdd1fc3f39f450b244568",
+      "sizeBytes": 133,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/uaefi/board_menu.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "ca51b026aecb8031039df3778a0ef2f782c80534",
+      "sizeBytes": 55,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/hellen-112-17/board_panel_can_main.ini"
+        },
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/hellen-honda-k/board_panel_can_main.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "d534f49528785089ee36a6fa7ad4fc5d5b4b3f78",
+      "sizeBytes": 1107,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-8chan/board_commands.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "d66411fb44513a7aa52871f623af8a71e6bb7d77",
+      "sizeBytes": 7688,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "speeduino/speeduino",
+          "ref": "master",
+          "path": "platformio.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "dda8e0aaf8489f7e8eb92633bd8f9b772fa87c2b",
+      "sizeBytes": 2670,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/transient_gauges.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "e086feba48f4615ec7a179b44dc7d7bf1a318d79",
+      "sizeBytes": 20861,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/transient_fueling.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "e26cc60d8c5883309c72fe9915a09bdb41a9ee13",
+      "sizeBytes": 68779,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/console/binary/generated/data_logs.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "e5af9d99930d62dfd036b0c9fc4cd9f571331880",
+      "sizeBytes": 925495,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_alphax-gold.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "sizeBytes": 0,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/empty_board_options.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "ec6d2c40c52df099f9742f1bd36e781149fd151d",
+      "sizeBytes": 926753,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_hellen-nb1.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "f2e9d9a5c9bc13a760bad51c3b516c8ddedf5cdd",
+      "sizeBytes": 434,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/uaefi121/board_commands.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "f4e2aff22d332aa42ae19f0ceec38914d1d0f478",
+      "sizeBytes": 690,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/alphax-4chan/board_options.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "f5434ca6b7e42621ef0360f27efdc60292a87ba9",
+      "sizeBytes": 37,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/hellen-honda-k/board_menu.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "f67da718a6b460c416f4a1037efd147cdcc31c3f",
+      "sizeBytes": 6477,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/console/binary/generated/gauges.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "f99343a0cfd0af0652e25e6006ead1bfadd290b3",
+      "sizeBytes": 4264,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/controllers/modules/fan_control/fan_control.dialogs.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "fa0678a68668ab4d005c832954ad9258bc42c0dd",
+      "sizeBytes": 167,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/config/boards/hellen/small-can-board/board_commands.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "fbe30d7760eb05f4eab553fef80503bd680892f4",
+      "sizeBytes": 923833,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_super-uaefi.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "fee12aee1deca565fb76fb0cd900a05e2af1cc1d",
+      "sizeBytes": 24418,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/secondary_panels.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "ff93946881a4cddef96a20cfe3742bc3c74ea746",
+      "sizeBytes": 946300,
+      "extension": "ini",
+      "kind": "configuration_definition",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "firmware/tunerstudio/generated/rusefi_uaefi.ini"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "237b8f1981e3724384c87a8ee79cf2b28e99e9b2",
+      "sizeBytes": 88510,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "BMW/M43_PnP.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "2cabcf209966186d634cf163a8cc3fd07dc6258c",
+      "sizeBytes": 97252,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "Generic/Speeduino base tune.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "2e45f6b77b61ae4432b3685708aab6eae352b580",
+      "sizeBytes": 216440,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "simulator/generated/simulator_tune_HONDA_OBD1.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "3204574b99c59945c787b8467be8d66a58cc655c",
+      "sizeBytes": 63386,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "Generic/Speeduino base tune with wmi.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "416a1f700a27fe4ef28d3b223c441912a96e87f3",
+      "sizeBytes": 216671,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "simulator/generated/simulator_tune_HYUNDAI_PB.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "46d801efd586799af1ebf202f4a7ca1f83bede58",
+      "sizeBytes": 88675,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "BMW/M50TU_PnP.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "52a3bbd35359e2b73467bf43da855d3bccb97f5b",
+      "sizeBytes": 80289,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "Mazda/Miata_PNP96-98_SpeedyEFI.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "7873b0202cb22c964204f176c8774579a0432382",
+      "sizeBytes": 81319,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "Mitsubishi/4g93_stock.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "8bb0991fe32f20aa3ec103c6e893e407af730084",
+      "sizeBytes": 98995,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "Audi/Audi_A4_B5_1.8t.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "9ccfdeaee1fd7c270403329f9c7f52535d426452",
+      "sizeBytes": 97649,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "Mazda/NA6 PNP base tune.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a2d24816d72e330fdfb0e25f31bb873d64bf32fa",
+      "sizeBytes": 216558,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "simulator/generated/simulator_tune_HONDA_K.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a848603feb42330780305f52af0bf91728054446",
+      "sizeBytes": 86166,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "Mazda/NB8B PNP base tune.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a9b33c744848cddc5c599ce2ea59df51adcc9eb0",
+      "sizeBytes": 216384,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "rusefi/rusefi",
+          "ref": "master",
+          "path": "simulator/generated/simulator_tune.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "b6b86b3e753103ac59870e65082175d05b96c90c",
+      "sizeBytes": 89384,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "BMW/M52TU_PnP.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "bb142c521502ac127b68107e6717e6ab5bacfb34",
+      "sizeBytes": 88598,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "BMW/M60_PnP.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "be4bcb0567b555a619e5868d622d6a0a21483a5d",
+      "sizeBytes": 88605,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "BMW/M52_PnP.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c82c1dde9a7f5046f5d847f5078bd0d6b7894a8f",
+      "sizeBytes": 97662,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "Mazda/NA8 PNP base tune.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "cbc176051793fad0b4e632b2f15cb2e1a3d4d159",
+      "sizeBytes": 88725,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "BMW/M50NV_PnP.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "f31381f017c4fc0e74b62fca1fe6ea63c464eec0",
+      "sizeBytes": 89215,
+      "extension": "msq",
+      "kind": "aftermarket_calibration",
+      "locations": [
+        {
+          "repository": "speeduino/Tunes",
+          "ref": "main",
+          "path": "Mazda/Miata_PNP99-00_SpeedyEFI.msq"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "03e03a59aa97d6a8b3eaca11e7a6827cec267b44",
+      "sizeBytes": 2032,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/Various/misc/xdf/Lean Cruise.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0555bbec5e890cb5007cab6a2ebdb24196f5e2d1",
+      "sizeBytes": 623933,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/512K-PCM/1250001/xdf/COS 1 - 1250001 - 512Kb PCM - based on 12202088 - 2001 model year.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "05ba84242d70a07448f0cbfdd0e5f47de90ae6b7",
+      "sizeBytes": 623195,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12593358/No Password - Operating System 12593358 - 512Kb PCM - Corvette 2001 to 2003 model years.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0d94c1753be19216777a3c03c273496b84024d00",
+      "sizeBytes": 1687463,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12212156/OS12212156 - 2002 512kB PCM - v6 - no password.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0e2379301d1fa69234e876719eab315205150d5a",
+      "sizeBytes": 632321,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12208322/XDF for Operating System 12208322 - 2001 512Kb PCM - Version 5.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0e39a622311ae23cb5df981135e1c044756219e8",
+      "sizeBytes": 1273255,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12212156/OS12212156 - 2002 512kB PCM - v5_old.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "0f1ea71469ce6d06b1b6d13104f1d08ff4b6bf8b",
+      "sizeBytes": 632026,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12202088/No Password - XDF for Operating System 12202088 - 2001 512Kb PCM - Version 5.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "18f7ce191a9d8d312fd40f077947ae8c6f654327",
+      "sizeBytes": 643408,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12216125/No Password - Operating System 12216125 - 512Kb PCM - 2002 model year - 5.3L Flex Fuel and 8.1L engines.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "1c12ad94670c5fd532629e6a46b2d118185f44ba",
+      "sizeBytes": 631750,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P59_1Mb/No Password - Operating System 12587603 - 1Mb PCM - 2004 model year.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "202d193e05f68bdd3567073c67912ec7d86076e1",
+      "sizeBytes": 620841,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12202088/No Password - Operating System 12202088 - 512Kb PCM - 2001 model year.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "28267bbc957205a29c599655ab7485ed6a60903d",
+      "sizeBytes": 637621,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/512K-PCM/1290003/xdf/COS 3 - 1290003 - 512Kb PCM - based on 12225074 - 2001 to 2004 Holden model years.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "30a5862d47e95949160d93028580bcd805896965",
+      "sizeBytes": 618128,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12209203/No Password - Operating System 12209203 - 512Kb PCM - 2002 model year.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "351e90dd7078f4eeb16732e93f0138131878bce2",
+      "sizeBytes": 632321,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12202088/XDF for Operating System 12202088 - 2001 512Kb PCM - Version 5.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "3c67f57a07ef35e60c19951044ca259570908fa9",
+      "sizeBytes": 1888142,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12606807/xdf/12606807 OS 2025-07-17.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "40632347e852b5aa5a7fc4e4bb7ea0b278c42d48",
+      "sizeBytes": 643716,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12216125/Operating System 12216125 - 512Kb PCM - 2002 model year - 5.3L Flex Fuel and 8.1L engines.xdf"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/512K-PCM/12216125/xdf/Operating System 12216125 - 512Kb PCM - 2002 model year - 5.3L Flex Fuel and 8.1L engines.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "42685b83d33228fb99fb045a460da6ee59a7bc1d",
+      "sizeBytes": 646217,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": "Operating System 12587603 - 1Mb PCM - 2004 model year_unlocked.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "4409a5ae40c7dfd8058814606bc6b68e2d29fb8a",
+      "sizeBytes": 602221,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/12209203 - 2002 512k V1.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "4d45164a307a029b7924276f74fc13b9d6c667b9",
+      "sizeBytes": 623195,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12221588/No Password - Operating System 12221588 - 512Kb PCM - Corvette 2001 to 2003 model years.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "5119e4202146c63dee5c4e37b5ab0c1a26530ca9",
+      "sizeBytes": 602206,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/12212156 - 2002 512k V1.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "59997fc7613c93f7e02029e78448513669f2ba18",
+      "sizeBytes": 623503,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12221588/Operating System 12221588 - 512Kb PCM - Corvette 2001 to 2003 model years.xdf"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/512K-PCM/12221588/xdf/Operating System 12221588 - 512Kb PCM - Corvette 2001 to 2003 model years.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "60752eb46191fa599a3413f2751796551215aaf0",
+      "sizeBytes": 618194,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12225074/No Password - Operating System 12225074 - 512Kb PCM - 2001 to 2004 Holden model years.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "655a632a3a8c2c29f1e73304385ef48ff7d67d1a",
+      "sizeBytes": 621149,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12202088/Operating System 12202088 - 512Kb PCM - 2001 model year.xdf"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/512K-PCM/12202088/xdf/Operating System 12202088 - 512Kb PCM - 2001 model year.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6a2bf084b299b3f2c59d86c263dd5c118199f7a3",
+      "sizeBytes": 1873836,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12613246/xdf/12613246 OS 2025-07-17.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "6a70308c81f4db261aa74fe8421cf99a21a0581c",
+      "sizeBytes": 632026,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12208322/No Password - XDF for Operating System 12208322 - 2001 512Kb PCM - Version 5.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "74d9ef1a7ba3086dbee19499cbf4de99b57fceeb",
+      "sizeBytes": 618112,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12212156/No Password - __Operating System 12212156 - 512Kb PCM - 2002 model year.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "76387fe9fb2bd4d79697dce32a966100cc5a0b69",
+      "sizeBytes": 632290,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/12202088 - 2001 512k.xdf"
+        },
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12202088/12202088 - 2001 512k.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "78bd407b53225b0c2838c8daaf2709ceea84336d",
+      "sizeBytes": 623503,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12593358/Operating System 12593358 - 512Kb PCM - Corvette 2001 to 2003 model years.xdf"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/512K-PCM/12593358/xdf/Operating System 12593358 - 512Kb PCM - Corvette 2001 to 2003 model years.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "883c7abc5992903eb169544940c81da1df7cad21",
+      "sizeBytes": 621149,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12208322/Operating System 12208322 - 512Kb PCM - 2001 model year.xdf"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/512K-PCM/12208322/xdf/Operating System 12208322 - 512Kb PCM - 2001 model year.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "9345abc0529541e1d60d5b4f174da9772cb1713d",
+      "sizeBytes": 619252,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P59_1Mb/Experimental- Need Testing/12592433-imperial.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "9433e007815b11f288c1eb45757dbf7b439f42bb",
+      "sizeBytes": 695,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12216125/12216125_TCS.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "999792c8d3b4b07badc359f873940f741993a07a",
+      "sizeBytes": 801440,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P59_1Mb/Experimental- Need Testing/12587603 - 2004 1mb.xdf"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12587603/xdf/12587603 - 2004 1mb.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a040b6a72d90825139a3bd2c6c85f81c4815b4ca",
+      "sizeBytes": 1272938,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12212156/No Password - OS12212156 - 2002 512kB PCM - v5_old.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "a61a3cbaa93ed9b5fb359549cb66a5009c5dc9c2",
+      "sizeBytes": 618436,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12209203/Operating System 12209203 - 512Kb PCM - 2002 model year.xdf"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/512K-PCM/12209203/xdf/Operating System 12209203 - 512Kb PCM - 2002 model year.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "b16339f7930778114c8d080a0f2c7501ec2dc174",
+      "sizeBytes": 44915,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12592618/xdf/Operating System 12592618 1Mb PCM- 2005 VR1.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "b4df82180187c298d0e449007433c9527d2e1afc",
+      "sizeBytes": 618502,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12225074/Operating System 12225074 - 512Kb PCM - 2001 to 2004 Holden model years.xdf"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/512K-PCM/12225074/xdf/Operating System 12225074 - 512Kb PCM - 2001 to 2004 Holden model years.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "c568070b28ae69f2449adcfcf0c66ecd2cacf988",
+      "sizeBytes": 1782712,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12587603/xdf/12587603 - Release.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "cd7fb0415256c3460f7d3f1fa6dc74c40e249d99",
+      "sizeBytes": 611995,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P59_1Mb/Experimental- Need Testing/12592433-metric.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "cf089584c70928dad7699147150b290254a599c4",
+      "sizeBytes": 632058,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P59_1Mb/Operating System 12587603 - 1Mb PCM - 2004 model year.xdf"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12587603/xdf/Operating System 12587603 - 1Mb PCM - 2004 model year.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "cfe5e8b200fa59a88be4208da152f898f5463da5",
+      "sizeBytes": 1687775,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/512K-PCM/12212156/xdf/OS12212156 - 2002 512kB PCM - v6.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "d890c4662f1abdd4e4118173d0091e6ee77eb47f",
+      "sizeBytes": 2014074,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12587603/xdf/12587603 -Latest Release.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "d8b69d0118316351400de16d1c3fc01d5e38a374",
+      "sizeBytes": 632290,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/12208322 - 2001 512k.xdf"
+        },
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12208322/12208322 - 2001 512k.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "db8b0b8c77542f02b14ca815583974d4a1b73bf1",
+      "sizeBytes": 1807368,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12587811/xdf/12587811 OS 2025-07-17.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "e22e29dbb9e5f685dcaf49fa4b8cb992c455e038",
+      "sizeBytes": 618420,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12212156/~~Operating System 12212156 - 512Kb PCM - 2002 model year.xdf"
+        },
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/512K-PCM/12212156/xdf/Operating System 12212156 - 512Kb PCM - 2002 model year.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "e7d575fcbba19ee819529dc1791749fa6d3041ca",
+      "sizeBytes": 620841,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "BoredTruckOwner/LS_Based_Engine_Repository",
+          "ref": "master",
+          "path": ".XDF Files/P01_512Kb/Experimental-Need Testing/OS 12208322/No Password - Operating System 12208322 - 512Kb PCM - 2001 model year.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "eaff5ed192a14866a77f4986d4032b735115fb35",
+      "sizeBytes": 1875152,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12605114/xdf/12605114 OS 2025-07-17.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    },
+    {
+      "gitBlobSha": "ef290351d7e87003e60c9fd8d6d9d7bfd7852e49",
+      "sizeBytes": 1873315,
+      "extension": "xdf",
+      "kind": "calibration_definition",
+      "locations": [
+        {
+          "repository": "GT238/Tuning-Files",
+          "ref": "master",
+          "path": "files/GM/P59/12639623/xdf/12639623 OS 2025-07-17.xdf"
+        }
+      ],
+      "status": "unreviewed_reference",
+      "downloaded": false,
+      "redistributionAuthorized": false,
+      "compatibilityConfirmed": false
+    }
+  ]
+}
