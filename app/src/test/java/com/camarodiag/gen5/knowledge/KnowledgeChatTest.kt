@@ -44,6 +44,30 @@ class KnowledgeChatTest {
         assertEquals(KnowledgeChat.Intent.FLEXFUEL_COVERAGE,KnowledgeChat.parse("Tables documentées E39A").intent)
         assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Activer FlexFuel E39").intent)
     }
+    @Test fun physicallyObservedOsIdIsEnoughForDocumentaryIdentityLookup(){
+        fun reference(id:String,family:String,os:String)=AssetReference(id,"firmware","bin","GM",family,"ECM",
+            "HW","SW",os,emptyList(),listOf(AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),
+                "LFX",scopeRestricted=false)),listOf(source.id),"manufacturer")
+        val data=corpus.copy(assets=KnowledgeAssetCatalog(references=listOf(
+            reference("a","E39","12648907"),reference("b","E39A","12648908"))),
+            sourceIndex=mapOf(source.id to ref))
+        val query=KnowledgeChat.parse("E39 ou E39A ?")
+        val result=KnowledgeChat.answer(data,context,query,null,observedOsId=12648907L)
+        assertFalse(result.requiresIdentity)
+        assertEquals(12648907L,result.observedOsId)
+        assertEquals(listOf("E39"),requireNotNull(result.familyAssessment).candidates)
+        assertEquals(listOf(ref),result.sources)
+        assertFalse(result.familyAssessment!!.hardwareConfirmed)
+        assertTrue(result.identityLeads.isEmpty())
+        assertTrue(KnowledgeChat.answer(data,context,query,null,observedOsId=0).requiresIdentity)
+        val unknown=KnowledgeChat.answer(data,context,query,null,observedOsId=12648909L)
+        assertFalse(unknown.requiresIdentity)
+        assertTrue(requireNotNull(unknown.familyAssessment).candidates.isEmpty())
+        val fuel=KnowledgeChat.answer(data,context,KnowledgeChat.parse("Paramètre FlexFuel ?"),null,observedOsId=12648907L)
+        assertEquals(12648907L,requireNotNull(fuel.fuelTableEvidence).observedOsId)
+        assertTrue(fuel.fuelActivationUndetermined)
+        assertTrue(KnowledgeChat.answer(data,context,KnowledgeChat.parse("OSID connu 12648907"),null).requiresIdentity)
+    }
     @Test fun firmwareQuestionUsesExactSelectedVehicleAndSourceIndex(){
         fun reference(id:String,engine:String)=AssetReference(id,"firmware","bin","GM","E39","ECM",
             null,"SW",null,emptyList(),listOf(AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),engine)),listOf(source.id),"manufacturer")

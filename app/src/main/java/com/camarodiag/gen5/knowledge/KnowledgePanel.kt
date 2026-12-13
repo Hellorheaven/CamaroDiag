@@ -263,7 +263,7 @@ internal fun KnowledgeCommunityResults(leads:List<KnowledgeCommunityRecord>,fren
 
 @Composable
 internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, french: Boolean,
-    identity:KnowledgeIdentityObservation?=null,flexFuelReview:Boolean=false) {
+    identity:KnowledgeIdentityObservation?=null,flexFuelReview:Boolean=false,observedOsId:Long?=null) {
     val communityUid=FirebaseAuth.getInstance().currentUser?.uid
     val communityClient=remember(communityUid) {
         if(communityUid!=null&&BuildConfig.COMMUNITY_ORIGIN.isNotBlank())
@@ -342,8 +342,8 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
         }
     }
     if (chatOpen) ui.corpus?.let { corpus ->
-        key(corpus,ui.remoteActive,vehicle,communityUid,fileEvidence) {
-            KnowledgeChatPanel(corpus,knowledgeContext(vehicle),french,identity,fileEvidence,signed=ui.remoteActive,accountUid=communityUid) { chatOpen=false;fileEvidence=null }
+        key(corpus,ui.remoteActive,vehicle,communityUid,fileEvidence,observedOsId) {
+            KnowledgeChatPanel(corpus,knowledgeContext(vehicle),french,identity,fileEvidence,signed=ui.remoteActive,accountUid=communityUid,observedOsId=observedOsId) { chatOpen=false;fileEvidence=null }
         }
     }
     if (dialogueOpen) ui.corpus?.let { corpus ->

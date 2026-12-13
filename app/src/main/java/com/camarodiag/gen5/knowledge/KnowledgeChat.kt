@@ -20,7 +20,7 @@ internal object KnowledgeChat {
         // A documentary question does not have a qualified ECU activation observation.
         val fuelActivationUndetermined:Boolean=false,
         val familyAssessment:KnowledgeIdentityLookup.FamilyAssessment?=null,
-        val fuelTableEvidence:FlexFuelTableEvidence.Report?=null)
+        val fuelTableEvidence:FlexFuelTableEvidence.Report?=null,val observedOsId:Long?=null)
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -71,7 +71,8 @@ internal object KnowledgeChat {
         val terms=q.split(" ").filter{it.length>=3&&it !in stop}.joinToString(" ").take(256)
         return Question(if(terms.isBlank()&&fuelTopics.isEmpty())Intent.HELP else Intent.DIAGNOSE,terms=terms,fuelTopics=fuelTopics)
     }
-    fun answer(corpus:KnowledgeCorpus,context:KnowledgeContext,input:Question,previous:Result?,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null):Result {
+    fun answer(corpus:KnowledgeCorpus,context:KnowledgeContext,input:Question,previous:Result?,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,observedOsId:Long?=null):Result {
+        val physicalOs=observedOsId?.takeIf{it in 1L..0xFFFFFFFEL}
         return when(input.intent) {
             Intent.HELP,Intent.EXECUTION_UNAVAILABLE->Result(input.intent)
             Intent.FLEXFUEL_COVERAGE->{
@@ -101,11 +102,11 @@ internal object KnowledgeChat {
                 sources=fileEvidence?.sourceIds.orEmpty().mapNotNull{corpus.sourceIndex[it]}.take(64),
                 checks=if(fileEvidence==null)listOf(KnowledgeDialogue.Check.INSUFFICIENT)else listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             Intent.IDENTITY->{
-                if(identity==null)Result(input.intent,requiresIdentity=true)
+                if(identity==null&&physicalOs==null)Result(input.intent,requiresIdentity=true)
                 else {
-                    val leads=KnowledgeIdentityLookup.find(corpus,context,identity)
-                    val families=KnowledgeIdentityLookup.assessFamilies(corpus.assets,context,identity,null)
-                    Result(input.intent,identityLeads=leads,familyAssessment=families,
+                    val leads=identity?.let{KnowledgeIdentityLookup.find(corpus,context,it)}.orEmpty()
+                    val families=KnowledgeIdentityLookup.assessFamilies(corpus.assets,context,identity,physicalOs)
+                    Result(input.intent,identityLeads=leads,familyAssessment=families,observedOsId=physicalOs,
                         sources=(families.sourceIds+leads.flatMap { it.reference.sourceIds })
                         .distinct().mapNotNull{corpus.sourceIndex[it]}.take(64),
                         checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
@@ -124,7 +125,7 @@ internal object KnowledgeChat {
                     val prior=previous?.takeIf{it.intent==Intent.DIAGNOSE&&!it.applicationHelpOnly&&it.queryCodes.isNotEmpty()}
                         ?:return Result(input.intent,noPriorContext=true,checks=listOf(KnowledgeDialogue.Check.INSUFFICIENT))
                     require(input.queryCodes.isEmpty()&&input.terms.isNotBlank())
-                    return answer(corpus,context,input.copy(queryCodes=prior.queryCodes,refinePrevious=false),null,identity,fileEvidence)
+                    return answer(corpus,context,input.copy(queryCodes=prior.queryCodes,refinePrevious=false),null,identity,fileEvidence,physicalOs)
                 }
                 val analysis=if(input.applicationHelpOnly){
                     val exact=input.applicationHelpKey?.let{"help:"+it.replace('_','-')}
@@ -142,9 +143,9 @@ internal object KnowledgeChat {
                     KnowledgeApplicability.UNKNOWN else it.applicability,matchedDtcs=emptySet(),conditionMet=false,
                     qualification=it.qualification?.let{q->q.copy(prerequisites=(q.prerequisites+"physical_observation_unconfirmed").distinct())}) }
                 val community=analysis.community
-                // The chat has no physically observed OSID; preserve separate
-                // profile-scoped evidence instead of assuming installed firmware.
-                val fuelTables=if(input.fuelActivationQuestion)FlexFuelTableEvidence.inspect(corpus.assets,context) else null
+                // The detached host-provided OSID narrows the lookup. Never
+                // derive an observed identifier from user text or a profile.
+                val fuelTables=if(input.fuelActivationQuestion)FlexFuelTableEvidence.inspect(corpus.assets,context,physicalOs) else null
                 val sources=(leads.flatMap { it.entry.references }+community.flatMap{r->r.references.map{source->
                     corpus.sourceIndex[source.id]?:KnowledgeReference(source,"—") }}+
                     fuelTables?.sourceIds.orEmpty().mapNotNull{corpus.sourceIndex[it]}).distinct().take(64)

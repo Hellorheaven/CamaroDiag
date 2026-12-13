@@ -23,16 +23,16 @@ import kotlinx.coroutines.withContext
 
 /** Separate free-text mode. Existing scan-derived dialogue remains available. */
 @Composable
-internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,signed:Boolean=false,accountUid:String?=null,initialQuestion:String="",autoSearchInitial:Boolean=false,legacyDtcVehicle:VehicleProfile?=null,close:()->Unit) {
+internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,signed:Boolean=false,accountUid:String?=null,initialQuestion:String="",autoSearchInitial:Boolean=false,legacyDtcVehicle:VehicleProfile?=null,observedOsId:Long?=null,close:()->Unit) {
     // Dispose the old coroutine scope and every exchange when evidence, vehicle,
     // authorization or attached file changes. Never render a stale model result.
-    key(corpus,context,identity,fileEvidence,signed,accountUid,french,initialQuestion,autoSearchInitial,legacyDtcVehicle){
-        KnowledgeChatSession(corpus,context,french,identity,fileEvidence,signed,accountUid,initialQuestion,autoSearchInitial,legacyDtcVehicle,close)
+    key(corpus,context,identity,fileEvidence,signed,accountUid,french,initialQuestion,autoSearchInitial,legacyDtcVehicle,observedOsId){
+        KnowledgeChatSession(corpus,context,french,identity,fileEvidence,signed,accountUid,initialQuestion,autoSearchInitial,legacyDtcVehicle,observedOsId,close)
     }
 }
 
 @Composable
-private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?,fileEvidence:KnowledgeAssetChatEvidence?,signed:Boolean,accountUid:String?,initialQuestion:String,autoSearchInitial:Boolean,legacyDtcVehicle:VehicleProfile?,close:()->Unit) {
+private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?,fileEvidence:KnowledgeAssetChatEvidence?,signed:Boolean,accountUid:String?,initialQuestion:String,autoSearchInitial:Boolean,legacyDtcVehicle:VehicleProfile?,observedOsId:Long?,close:()->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
     data class Exchange(val question:String,val answer:KnowledgeChat.Result,val model:AndroidKnowledgeModel.Result?=null,val ranking:AndroidKnowledgeModel.RankingResult?=null)
     var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
@@ -117,7 +117,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                         lookupCodes.sorted().fold(corpus){acc,code->
                             KnowledgeLegacyDtc.augment(acc,legacyDtcVehicle,"",code,false)
                         }
-                    KnowledgeChat.answer(expanded,context,query,previous,identity,attachment)
+                    KnowledgeChat.answer(expanded,context,query,previous,identity,attachment,observedOsId)
                 }
                 assertCurrent()
                 if(!answer.noPriorContext&&(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS,KnowledgeChat.Intent.FLEXFUEL_COVERAGE)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity))
@@ -287,10 +287,11 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
                     for(row in assessment.rows){
                         val reported=if(row.reportedByEcu)tr("oui","yes") else tr("non","no")
                         Text(row.family+" · "+tr("nom ECU : ","ECU name: ")+reported+
-                            " · CALID/CVN: "+row.inventoryReferences,fontSize=11.sp)
+                            " · OSID: "+row.osReferences+" · CALID/CVN: "+row.inventoryReferences,fontSize=11.sp)
                     }
-                    Text(tr("Matériel non confirmé. L’OSID n’est pas transmis à ce chat ; consultez le panneau FlexFuel pour cette lecture.",
-                        "Hardware not confirmed. OSID is not passed to this chat; see the FlexFuel panel for that reading."),fontSize=11.sp)
+                    answer.observedOsId?.let{Text("OSID: "+it,fontSize=12.sp)}
+                    Text(tr("Matériel non confirmé. Les sources sont indépendantes ; aucune identité binaire n’est établie.",
+                        "Hardware not confirmed. Sources are independent; binary identity is not established."),fontSize=11.sp)
                 }
                 if(answer.identityLeads.isEmpty()&&answer.familyAssessment?.sourceIds.orEmpty().isEmpty())Text(tr("Aucune correspondance documentaire dans ce périmètre.","No documentary match in this scope."))
                 for(lead in answer.identityLeads){
