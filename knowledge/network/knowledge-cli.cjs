@@ -9,7 +9,7 @@ const {createKnowledgeChat}=require('./knowledge-chat.cjs');
 const {createLocalModel}=require('./knowledge-local-model.cjs');
 const {runChatConsole}=require('./knowledge-chat-console.cjs');
 const {startChatGui}=require('./desktop-chat-gui.cjs');
-const {identificationEvidence,comparisonEvidence,candidateEvidence,structureEvidence,corroborationEvidence}=require('./asset-chat-evidence.cjs');
+const {identificationEvidence,comparisonEvidence,candidateEvidence,structureEvidence,corroborationEvidence,cohortEvidence}=require('./asset-chat-evidence.cjs');
 const {analyzeComparison}=require('./asset-comparison-insights.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {inspectBinary}=require('./binary-structure.cjs');
@@ -38,6 +38,8 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs cache-evict <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs compare <reference-file> <observed-file>
   node knowledge-cli.cjs compare-cohort <reference-file> <alternative-1> <alternative-2> [alternative-3]
+  node knowledge-cli.cjs cohort-chat-live <package-directory> <chat-scope.json> <minimum-sequence> <reference-file> <alternative-1> <alternative-2> [alternative-3]
+  node knowledge-cli.cjs cohort-chat-gui <package-directory> <chat-scope.json> <minimum-sequence> <reference-file> <alternative-1> <alternative-2> [alternative-3]
   node knowledge-cli.cjs asset-inspect-local <local-file>
   node knowledge-cli.cjs asset-review-shapes <package-directory> <binding-id> <local-file> <minimum-sequence>
   node knowledge-cli.cjs asset-inspect-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
@@ -151,11 +153,12 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   return;
  }
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
+ const cohortChat=['cohort-chat-live','cohort-chat-gui'].includes(cmd);
  const assetCommand=['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets','asset-download','asset-review-shapes','asset-compare','asset-identify','asset-compare-candidates','asset-corroborate-tables','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-corroboration-chat-live','asset-corroboration-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-chat-gui','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
- if(assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?[3]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
- const [dir,requestFile]=args,min=assetCommand?(['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?args[2]:args[3]):cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
+ if(cohortChat?![6,7].includes(args.length):assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?[3]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
+ const [dir,requestFile]=args,min=cohortChat?args[2]:assetCommand?(['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?args[2]:args[3]):cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
  if(!cacheOnly&&(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??'')))throw Error('missing_key');
  const key=cacheOnly?null:Buffer.from(encoded,'base64');try{if(key&&(key.length!==32||key.toString('base64')!==encoded))throw Error('missing_key');
   const opts={trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(!key||id!==keyId)throw Error('wrong_key');return key;},minimumSequence,expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256};
@@ -166,6 +169,23 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
    console.log(JSON.stringify({schema:'camarodiag-desktop-cache-status-v1',state}));return;
   }
   const files=cacheCommand?null:await readPackage(dir);
+  if(cohortChat){
+   let scopeBytes,request,fileEvidence;
+   const buffers=[];
+   try{
+    scopeBytes=await readFile(requestFile,8192);
+    request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));
+    if(!request||Object.keys(request).sort().join(',')!=='language,vehicle'||!['fr','en'].includes(request.language))throw Error('invalid_request');
+    for(const file of args.slice(3))buffers.push(await readFile(file,COHORT_MAX));
+    fileEvidence=cohortEvidence(compareCohort(buffers[0],buffers.slice(1)));
+   }finally{scopeBytes?.fill(0);buffers.forEach(b=>b.fill(0));}
+   const {orchestrator,sequence}=await openOrchestrator(files,opts);
+   const chat=createKnowledgeChat({orchestrator,vehicle:request.vehicle,language:request.language,fileEvidence});
+   process.stderr.write(request.language==='fr'?'Rapport collectif local joint. Demandez : Expliquer l’analyse du fichier.\n':'Local collective report attached. Ask: Explain file analysis.\n');
+   try{if(cmd.endsWith('-gui'))await graphicalChat({chat,request,sequence});else await runChatConsole({chat,language:request.language});}
+   finally{chat.close();}
+   return;
+  }
   if(assetCommand){
    const reader=await openAssetReader(files,opts);
    if(cmd==='community-gui'){

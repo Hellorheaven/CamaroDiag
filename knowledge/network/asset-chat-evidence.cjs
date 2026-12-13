@@ -3,6 +3,10 @@
 // evidence never includes a file name, path, local hash, raw bytes or offsets.
 const fail=()=>{throw Error('invalid_asset_report');};
 const {analyzeComparison,explainComparisonInsights}=require('./asset-comparison-insights.cjs');
+const {validateCohortReport}=require('./calibration-cohort.cjs');
+function cohortEvidence(report){
+ return {kind:'calibration_cohort',report:validateCohortReport(report),sources:[],executionAuthorized:false};
+}
 function sources(rows){
  const out=new Map();for(const s of rows){if(typeof s?.id!=='string')fail();if(!out.has(s.id))out.set(s.id,{id:s.id,url:s.url??null,locator:s.locator??null});}
  return [...out.values()].slice(0,64);
@@ -229,6 +233,18 @@ function explainAssetEvidence(evidence,language){
   lines.push(tr('Périmètre exact / incomplet / autre : ','Exact / incomplete / other scope: ')+Object.values(evidence.scopeCounts).join(' / '));
   if(evidence.comparisonCandidateCount)lines.push(tr('Références binaires à comparer, sans mesure de similitude : ','Binary references to compare, without similarity measurement: ')+evidence.displayedComparisonCandidates+' / '+evidence.comparisonCandidateCount+' · '+tr('de même taille parmi les références affichées : ','same size among displayed references: ')+evidence.sameSizeComparisonCandidates);
   lines.push(tr('Une taille commune ne prouve pas une similitude.','A common size does not establish similarity.'));
+ }else if(evidence.kind==='calibration_cohort'){
+  if(Object.keys(evidence).sort().join(',')!=='executionAuthorized,kind,report,sources'||
+     !Array.isArray(evidence.sources)||evidence.sources.length)fail();
+  const r=validateCohortReport(evidence.report),h=r.changedByExactly;
+  lines.push(tr('Comparaison collective locale','Local collective comparison')+' · '+r.candidateCount+tr(' variantes distinctes',' distinct alternatives')+' · '+r.commonBytes+' B');
+  lines.push(tr('Inchangés dans toutes les variantes : ','Unchanged in all alternatives: ')+h[0]);
+  lines.push(tr('Modifiés dans certaines variantes : ','Changed in some alternatives: ')+(r.commonBytes-h[0]-h[r.candidateCount]));
+  lines.push(tr('Modifiés partout, même valeur : ','Changed everywhere, same value: ')+r.unanimousChangedBytes);
+  lines.push(tr('Modifiés partout, valeurs divergentes : ','Changed everywhere, divergent values: ')+r.conflictingChangedBytes);
+  for(const [n,count] of h.entries())lines.push(tr('Nombre de variantes modifiées : ','Number of changed alternatives: ')+n+' · '+count+' B');
+  lines.push(tr('Accord binaire positionnel seulement. Aucune fonction moteur, table ou compatibilité établie.',
+    'Positional binary agreement only. No engine function, table or compatibility established.'));
  }else if(evidence.kind==='binary_structure'){
   lines.push(tr('Inspection statistique locale : ','Local statistical inspection: ')+evidence.localSizeBytes+' B · '+evidence.blockCount+tr(' blocs de 4 Kio maximum.',' blocks up to 4 KiB.'));
   lines.push(tr('Octets 00 / FF : ','00 / FF bytes: ')+evidence.zeroBytes+' / '+evidence.ffBytes);
@@ -344,4 +360,4 @@ function explainAssetEvidence(evidence,language){
  lines.push(tr('Origine physique, activation E85, stratégie moteur, checksums ECU et compatibilité non établis.','Physical origin, E85 activation, engine strategy, ECU checksums and compatibility are unverified.'));
  return {message:lines.join('\n'),sources:evidence.kind==='table_corroboration'?[]:evidence.sources,executionAuthorized:false,publicationAuthorized:false,vehicleVerified:false};
 }
-module.exports={identificationEvidence,comparisonEvidence,candidateEvidence,structureEvidence,corroborationEvidence,explainAssetEvidence};
+module.exports={identificationEvidence,comparisonEvidence,candidateEvidence,structureEvidence,corroborationEvidence,cohortEvidence,explainAssetEvidence};

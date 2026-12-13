@@ -209,3 +209,18 @@ test('FlexFuel documentary coverage is local, independent of previous diagnosis 
   assert.equal(r.publicationAuthorized,false);
  }
 });
+
+test('collective calibration report is explained without transmitting or retaining raw file data',async()=>{
+ const {compareCohort}=require('./calibration-cohort.cjs');
+ const {cohortEvidence,explainAssetEvidence}=require('./asset-chat-evidence.cjs');
+ const report=compareCohort(Buffer.alloc(3),[Buffer.from([1,2,0]),Buffer.from([1,3,4])]);
+ const evidence=cohortEvidence(report);
+ const chat=createKnowledgeChat({orchestrator,vehicle,language:'en',fileEvidence:evidence,
+  localModel:{draft:async()=>{throw Error('must not call model');}}});
+ const result=await chat.ask('Explain file analysis');
+ assert.match(result.message,/Changed everywhere, same value: 1/);
+ assert.match(result.message,/Changed everywhere, divergent values: 1/);
+ assert.deepEqual(result.sources,[]);assert.equal(result.executionAuthorized,false);
+ assert.throws(()=>explainAssetEvidence({...evidence,raw:'private'},'en'),/invalid_asset_report/);
+ assert.throws(()=>cohortEvidence({...report,publicationAuthorized:true}),/invalid_calibration_cohort/);
+});
