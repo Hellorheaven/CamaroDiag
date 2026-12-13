@@ -39,7 +39,7 @@ jobs:
           export KNOWLEDGE_INTAKE_DIR="$RUNNER_TEMP/legacy-help-intake"
           export CAMARODIAG_LEGACY_HELP_OUTPUT="$RUNNER_TEMP/legacy-help/legacy-help.json"
           export CAMARODIAG_LEGACY_HELP_REVISION="$GITHUB_SHA"
-          node --test knowledge/network/legacy-help-import.test.cjs knowledge/network/application-help-import.test.cjs
+          node --test knowledge/network/legacy-help-import.test.cjs knowledge/network/application-help-import.test.cjs knowledge/network/archive-legacy-help.test.cjs
           gradle wrapper --gradle-version 8.11.1
           ./gradlew :app:testDebugUnitTest --tests 'com.camarodiag.gen5.knowledge.LegacyHelpExportTest'
           test -s "$CAMARODIAG_LEGACY_HELP_OUTPUT"
