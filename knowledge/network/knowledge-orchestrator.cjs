@@ -2,6 +2,7 @@
 // Local, deterministic evidence tools. No ECU transport, publication, secrets,
 // arbitrary model-selected files, network access or model-provider dependency.
 const {validate}=require('./publication-engine.cjs');
+const {validTopics}=require('./flexfuel-topics.cjs');
 const {validateCommunityDefinitions}=require('./community-definitions.cjs');
 const {createHash}=require('node:crypto');
 const {normalize}=require('./diagnostic-standard.cjs');
@@ -75,7 +76,10 @@ function coverageReport(codes,hits,community){
  return {codes:[...byCode.values()].map(row=>({...row,status:row.bestScope??(row.communityMatches?'community_only':'no_matching_reference')})),
   totalDocumentaryMatches:hits.length,totalCommunityMatches:community.length,vehicleVerified:false};
 }
-function diagnosticTool(corpus,input,definitions){shape(input,['vehicle','dtcs','symptoms','limit'],['vehicle','dtcs','symptoms']);const q=vehicle(input.vehicle),codes=queryCodes(input.dtcs),symptoms=text(input.symptoms,512),terms=words(symptoms),limit=input.limit??12;if(!Number.isInteger(limit)||limit<1||limit>30||!codes.length&&!terms.size)fail('invalid_tool_request');
+function diagnosticTool(corpus,input,definitions){shape(input,['vehicle','dtcs','symptoms','limit','fuelTopics'],['vehicle','dtcs','symptoms']);const q=vehicle(input.vehicle),codes=queryCodes(input.dtcs),symptoms=text(input.symptoms,512),terms=words(symptoms),limit=input.limit??12;
+ const fuelTopics=input.fuelTopics;
+ if(fuelTopics!==undefined&&(!validTopics(fuelTopics)||codes.length))fail('invalid_tool_request');
+ if(!Number.isInteger(limit)||limit<1||limit>30||!codes.length&&!terms.size&&!fuelTopics)fail('invalid_tool_request');
  const sourceMap=new Map(corpus.sources.map(s=>[s.id,s]));const result=[];const communityScopes=new Map();const communityRows=corpus.community_entries??[];const wantedVariants=new Set(communityRows.map(x=>x.variantId));
  for(const row of corpus.entries){const r=row.diagnostic_v2??normalize(row,sourceMap),d=r.diagnostic,variants=r.applicability.variants;
   if(wantedVariants.size&&row.diagnostic_v2)for(const v of variants){if(v.scope_status==='documented_scope'&&v.make&&v.model&&Number.isInteger(v.model_year?.from)&&Number.isInteger(v.model_year?.to)){const key='variant.'+variantDigest(v);if(!wantedVariants.has(key))continue;const status=matchScope(v,q,d.module_descriptor);const current=communityScopes.get(key)??[];current.push(r.applicability.requires_individual_verification||d.protocol_status||d.symptom_bytes?.length?'unknown':status);communityScopes.set(key,current);}}
@@ -83,7 +87,9 @@ function diagnosticTool(corpus,input,definitions){shape(input,['vehicle','dtcs',
   const explicit=new Set([...(primary?[primary]:[]),...conditions,...related]);const matched=codes.filter(x=>explicit.has(x));
   const content=excerpt(r);const symptomScore=overlap(terms,words([row.topic,content,...(row.keywords??[])].join(' ')));
   // Match a documented code, never just a coincidental code mention in free text.
-  if(codes.length?!matched.length:symptomScore<1)continue;
+  if(fuelTopics){
+   if(!fuelTopics.includes(String(r.topic).toLowerCase())||conditions.length||primary)continue;
+  }else if(codes.length?!matched.length:symptomScore<1)continue;
   const primaryOrCondition=matched.some(x=>x===primary||conditions.includes(x));
   const conditionMet=conditions.filter(x=>codes.includes(x)).length>=d.condition.minimum_matching;
   const scopeDetails=variants.map(v=>inspectScope(v,q,d.module_descriptor));
@@ -91,6 +97,7 @@ function diagnosticTool(corpus,input,definitions){shape(input,['vehicle','dtcs',
   let status=states.includes('match')?'documented_scope':states.includes('unknown')?'scope_unconfirmed':'conflict';
   if(status==='documented_scope'&&(!conditionMet||codes.length&&!primaryOrCondition||r.applicability.requires_individual_verification||d.symptom_bytes?.length||d.protocol_status))status='scope_unconfirmed';
   if(status==='conflict'){
+   if(fuelTopics)continue;
    // Across vehicles only documented generic P0 codes, or a meaningful symptom
    // match with the same manufacturer and explicit engine. No safety-critical
    // or manufacturer-specific diagnostic/flash/electrical procedures transfer.

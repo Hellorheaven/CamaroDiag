@@ -2,6 +2,7 @@
 // Local conversation over a fixed host-selected vehicle. Free text is never
 // a scan or an ECU argument. Only explicit minimized ranking may leave the host.
 const {advise}=require('./knowledge-advice.cjs');
+const {questionTopics}=require('./flexfuel-topics.cjs');
 const {explainAssetEvidence}=require('./asset-chat-evidence.cjs');
 const MAX_TURNS=16;
 const codePattern=/\b[PBCU][0-3][0-9A-F]{3}\b/gi;
@@ -25,7 +26,8 @@ function parseQuestion(question){
  // Remove generic question words; a greeting or empty query is not evidence.
  const stop=new Set('bonjour salut hello hi merci thanks pourquoi comment quoi quel quelle quels quelles est ce que je mon ma mes le la les des de du un une et ou sur pour avec dans au aux what why how is are the a an my of to in on for with please peux tu peut vous me expliquer explain tell moi probleme problem'.split(' '));
  const terms=q.split(' ').filter(x=>x.length>=3&&!stop.has(x));
- return {intent:terms.length?'diagnose':'help',codes:[],symptoms:terms.join(' ').slice(0,512)};
+ const fuelTopics=questionTopics(q);
+ return {intent:terms.length||fuelTopics.length?'diagnose':'help',codes:[],symptoms:terms.join(' ').slice(0,512),...(fuelTopics.length?{fuelTopics}:{})};
 }
 const labels={
  fr:{help:'Décrivez un symptôme, demandez la signification d’un DTC, les sources, les contrôles suivants, les firmwares ou les cartographies.',execution_unavailable:'Je peux rechercher et comparer des références. Ce chat ne peut ni envoyer une commande ECU ni activer ou programmer une calibration.',no_context:'Il faut d’abord une recherche documentaire dans cette session.',diagnose:'Pistes documentaires pour le véhicule sélectionné.',mentioned:'Codes cités dans une question, non constatés par une lecture physique. Les combinaisons et les conditions restent à vérifier.',missing:'Aucune référence suffisante pour cette question.',identity_missing:'Aucune identité ECU structurée et vérifiée par le parcours de lecture n’a été fournie au chat.',identity:'Recherche d’identité dans le catalogue. Une correspondance ne prouve pas l’égalité des octets ni la compatibilité.',assets:'Références disponibles dans le catalogue du véhicule, sans garantie de compatibilité.',sources:'Sources des résultats précédents.',checks:'Contrôles documentaires à envisager, sans commande automatique.',limit:'La session a atteint sa limite.'},
@@ -74,13 +76,13 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
    }
    else {
     const tool=parsed.intent==='diagnose'?'diagnose':parsed.intent==='identity'?'identify_ecu':'list_assets';
-    const args=tool==='diagnose'?{vehicle:scope,dtcs:parsed.codes,symptoms:parsed.symptoms}:tool==='identify_ecu'?identity:{vehicle:assetScope(scope),kind:parsed.kind};
+    const args=tool==='diagnose'?{vehicle:scope,dtcs:parsed.codes,symptoms:parsed.symptoms,...(parsed.fuelTopics?{fuelTopics:parsed.fuelTopics}:{})}:tool==='identify_ecu'?identity:{vehicle:assetScope(scope),kind:parsed.kind};
     const evidence=orchestrator.run(tool,args);
     if(revision!==null&&revision!==evidence.corpusRevision)fail('corpus_changed');
     nextRevision=evidence.corpusRevision;
     // In a question, matching a DTC is not an observed ECU condition. Keep
     // ranking off for file/identity/catalogue or safety-critical sessions.
-    const rankAllowed=rankingProvider!==null&&tool==='diagnose'&&attachment===null&&evidence.data.hits.every(h=>h.safetyCritical===false);
+    const rankAllowed=rankingProvider!==null&&tool==='diagnose'&&!parsed.fuelTopics&&attachment===null&&evidence.data.hits.every(h=>h.safetyCritical===false);
     const questionEvidence=rankAllowed?{...evidence,data:{...evidence.data,hits:evidence.data.hits.map(h=>({...h,conditionMet:false,status:h.status==='documented_scope'?'scope_unconfirmed':h.status}))}}:evidence;
     const advice=await advise({orchestrator:{run:()=>questionEvidence},tool,args,
      provider:rankAllowed?rankingProvider:undefined,allowExternal:allowExternalRanking,assertActive:current});
@@ -94,7 +96,7 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
      // A complete query combination is a retrieval filter only, not a scan.
      const communityLeads=(evidence.data.communityLeads??[]).map(h=>({...h,queryCodes:h.matchedDtcs,matchedDtcs:[],
       status:'community_question_lead',observationConfirmed:false,conditionMet:false}));
-     const checks=hits.length||!communityLeads.length?[...new Set([...advice.documentaryChecks,...advice.suggestedChecks])]:['verify_vehicle_scope','confirm_dtc_conditions','consult_documented_sources'];
+     const checks=parsed.fuelTopics?(hits.length?['verify_vehicle_scope','review_supported_live_data','consult_documented_sources']:['no_sufficient_evidence','verify_vehicle_scope']):hits.length||!communityLeads.length?[...new Set([...advice.documentaryChecks,...advice.suggestedChecks])]:['verify_vehicle_scope','confirm_dtc_conditions','consult_documented_sources'];
      // The query may match a documented scope without observing the code
      // combination on the physical vehicle. Keep both concepts separate.
      const coverage=evidence.data.coverage?{...structuredClone(evidence.data.coverage),questionOnly:true}:null;
