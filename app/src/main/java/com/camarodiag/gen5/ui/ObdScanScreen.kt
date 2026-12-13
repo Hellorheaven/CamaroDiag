@@ -78,14 +78,23 @@ fun ObdScanScreen(
     knowledgeModelAllowed:Boolean=false,
     knowledgeContribution:(@Composable (List<String>,String,()->Unit)->Unit)?=null,
     dtcAssistant:(@Composable (ObdDtc,Boolean)->Unit)?=null,
-    pidAssistant:(@Composable (Int)->Unit)?=null
+    pidAssistant:(@Composable (Int)->Unit)?=null,
+    referenceReport:ObdScanReport?=null,
+    onReferenceChange:((ObdScanReport?)->Unit)?=null,
+    comparisonAllowed:Boolean=true
 ) {
     val frenchComparison=LocalConfiguration.current.locales[0].language=="fr"
-    var diagnosticReference by remember(accountUid,savedVehicleId,vehicle.vin) {
+    var localReference by remember(accountUid,savedVehicleId,vehicle,comparisonAllowed) {
         mutableStateOf<ObdScanReport?>(null,referentialEqualityPolicy())
     }
-    val comparisonEligible=remember(report,vehicle.vin){
-        report?.let{KnowledgeScanComparison.eligible(it,vehicle.vin)}==true
+    val diagnosticReference=if(!comparisonAllowed)null else
+        if(onReferenceChange!=null)referenceReport else localReference
+    fun retainReference(value:ObdScanReport?){
+        if(!comparisonAllowed&&value!=null)return
+        if(onReferenceChange!=null)onReferenceChange(value)else localReference=value
+    }
+    val comparisonEligible=remember(report,vehicle.vin,comparisonAllowed){
+        comparisonAllowed&&report?.let{KnowledgeScanComparison.eligible(it,vehicle.vin)}==true
     }
     val diagnosticComparison=remember(diagnosticReference,report,vehicle.vin){
         val before=diagnosticReference
@@ -480,18 +489,18 @@ fun ObdScanScreen(
             }
             if (knowledgeAssistant != null && !isScanning) {
                 item { knowledgeAssistant(report) }
-                item {
+                if(comparisonAllowed)item {
                     Card {
                         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                             fun tr(fr:String,en:String)=if(frenchComparison)fr else en
                             Text(tr("Comparaison de diagnostics","Diagnostic comparison"),fontWeight=FontWeight.Bold)
                             Text(tr("Conservez le scan de référence, puis effectuez un nouveau scan. Comparaison locale, non enregistrée.",
                                 "Retain a reference scan, then run a new scan. Local, unsaved comparison."),fontSize=12.sp)
-                            Button(enabled=comparisonEligible,onClick={diagnosticReference=report}){
+                            Button(enabled=comparisonEligible,onClick={retainReference(report)}){
                                 Text(tr("Retenir comme référence","Retain as reference"))
                             }
                             if(diagnosticReference!=null){
-                                TextButton(onClick={diagnosticReference=null}){Text(tr("Oublier la référence","Discard reference"))}
+                                TextButton(onClick={retainReference(null)}){Text(tr("Oublier la référence","Discard reference"))}
                                 val comparison=diagnosticComparison
                                 if(diagnosticReference===report)Text(tr("Référence retenue. Effectuez un autre scan.","Reference retained. Run another scan."))
                                 else if(comparison==null)Text(tr("Comparaison indisponible : identité ou transport non concordant, ou données incomplètes.",
