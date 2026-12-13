@@ -159,6 +159,31 @@ class FlexFuelArchiveStoreTest {
         assertNull(store.selected(firstScope))
     }
 
+    @Test fun selectionChecksEntireMultiChunkArchiveAndCanBeCancelled(){
+        val store=store()
+        val bytes=ByteArray(32768){(it%251).toByte()}
+        val entry=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,bytes)
+        store.select(firstScope,entry){}
+        var calls=0
+        assertThrows(CancellationException::class.java){
+            store.selected(firstScope){
+                if(++calls==5)throw CancellationException("Cancel during streamed verification")
+            }
+        }
+        assertEquals(entry,store.selected(firstScope))
+        val archived=folder.root.walkTopDown().single{it.name==entry.id+".bin"}
+        java.io.RandomAccessFile(archived,"rw").use{
+            it.seek(entry.size-1)
+            it.writeByte(255)
+        }
+        assertNull(store.selected(firstScope))
+        assertThrows(IllegalStateException::class.java){store.select(firstScope,entry){}}
+        assertThrows(IllegalStateException::class.java){
+            add(store,firstScope,entry.role,bytes)
+        }
+        assertEquals(listOf(entry),store.list(firstScope))
+    }
+
     @Test fun comparisonCancellationLeavesBothArchiveEntriesAndSelectionIntact() {
         val store = store()
         val stock = add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,ByteArray(32768) { 1 })
