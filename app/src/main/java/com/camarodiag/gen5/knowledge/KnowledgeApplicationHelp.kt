@@ -229,6 +229,6 @@ internal fun KnowledgeGuideAssistant(corpus:KnowledgeCorpus?,context:KnowledgeCo
         val local=remember(corpus,app,ownerAllowed){KnowledgeApplicationHelp.augment(corpus,app,ownerAllowed)}
         KnowledgeChatPanel(local,context,french,signed=signed&&corpus!=null,accountUid=accountUid,
             initialQuestion=resource?.let{"guide ref "+it.key}
-                ?:if(french)"guide adaptateur" else "guide adapter"){open=false}
+                ?:if(french)"guide adaptateur" else "guide adapter",autoSearchInitial=true){open=false}
     }
 }
