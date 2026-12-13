@@ -184,8 +184,8 @@ internal object KnowledgeScanModel {
             .put("before",fuel(row.before)).put("after",fuel(row.after)))
         val operating=JSONArray()
         for(row in pair.operatingContext){
-            require(row.before==null||row.before.pid==row.pid)
-            require(row.after==null||row.after.pid==row.pid)
+            require(row.before?.let{it.pid==row.pid}!=false)
+            require(row.after?.let{it.pid==row.pid}!=false)
             operating.put(JSONObject().put("pid",row.pid).put("before",context(row.before)).put("after",context(row.after)))
         }
         fun type(row:Lfx2012FuelReadOnly.FuelTypeReading?)=JSONObject()
