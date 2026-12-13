@@ -88,9 +88,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                             }
                             val id=if(identify||compareBatch)KnowledgeAssetAnalysis.identify(corpus.assets,observed,criteria,requestedFuel,guard)else null
                             val comparison=if(identify||compareBatch)null else requireNotNull(client).compareAssetDetailed(requireNotNull(binding).id,corpus.revision,observed,guard)
-                            val compared=if(compareBatch)KnowledgeAssetCandidates.compare(requireNotNull(id),guard){lead->
-                                requireNotNull(client).compareAsset(lead.bindingId,corpus.revision,observed,guard)
-                            }else null
+                            val compared=if(compareBatch)requireNotNull(client).compareCandidates(corpus,requireNotNull(id),observed,guard)else null
                             guard()
                             AssetOperationResult(id,comparison,compared)
                         }finally{observed.fill(0)}

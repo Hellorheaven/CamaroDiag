@@ -36,9 +36,10 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
         compareAssetInternal(bindingId,revision,observed,false,guard)
     fun compareAssetDetailed(bindingId:String,revision:Int,observed:ByteArray,guard:()->Unit={}):AssetComparison =
         compareAssetInternal(bindingId,revision,observed,true,guard)
-    private fun compareAssetInternal(bindingId:String,revision:Int,observed:ByteArray,discoverTables:Boolean,guard:()->Unit):AssetComparison {
+    private fun compareAssetInternal(bindingId:String,revision:Int,observed:ByteArray,discoverTables:Boolean,guard:()->Unit,
+        expectedSequence:Long?=null):AssetComparison {
         require(observed.size in 1..KnowledgeAssetDownload.MOBILE_MAX)
-        return withVerifiedAsset(bindingId,revision,guard){catalog,clear->
+        return withVerifiedAsset(bindingId,revision,guard,expectedSequence){catalog,clear->
             val result=KnowledgeAssetCrypto.compare(clear,observed,guard)
             val regions=KnowledgeAssetAnalysis.compare(clear,observed,catalog.layouts.singleOrNull{it.bindingId==bindingId},guard)
             val tables=KnowledgeTableComparison.compare(catalog,bindingId,clear,observed,guard)
@@ -47,6 +48,35 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
             result.copy(referenceRegions=regions,tableComparison=tables,tableIdentity=identity)
         }
     }
+    /** All candidate comparisons use one authenticated release. A sync or
+     * release rotation invalidates the batch instead of mixing distances. */
+    fun compareCandidates(corpus:KnowledgeCorpus,identification:KnowledgeAssetAnalysis.Identification,
+        observed:ByteArray,guard:()->Unit={}):KnowledgeAssetCandidates.Report{
+        guard();account()
+        require(observed.size==identification.localSize)
+        val cached=store.load()?:error("No signed cache")
+        val verified=requireNotNull(cached.corpus)
+        require(verified.revision==corpus.revision&&verified.assets==corpus.assets)
+        KnowledgeAssetCandidates.requireCatalogueCandidates(verified.assets,identification)
+        fun checkRelease(){
+            guard();account()
+            val head=access.readHead()
+            guard();KnowledgeReleaseVerifier.checkProgress(head,cached.sequence,cached.manifestHash)
+            require(head.sequence==cached.sequence&&head.revision==corpus.revision)
+            val latest=store.load()?:error("No signed cache")
+            require(latest.sequence==cached.sequence&&latest.manifestHash==cached.manifestHash)
+        }
+        checkRelease()
+        val snapshot=observed.copyOf()
+        try{
+            val result=KnowledgeAssetCandidates.compare(identification,guard){lead->
+                compareAssetInternal(lead.bindingId,corpus.revision,snapshot,false,guard,cached.sequence.toLong())
+            }
+            checkRelease()
+            return result
+        }finally{snapshot.fill(0)}
+    }
+
     private fun <T> withVerifiedAsset(bindingId:String,revision:Int,guard:()->Unit,expectedSequence:Long?=null,
         consume:(KnowledgeAssetCatalog,ByteArray)->T):T {
         guard();account()

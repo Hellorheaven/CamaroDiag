@@ -10,6 +10,23 @@ internal object KnowledgeAssetCandidates {
         val attemptedCount get()=groups.sumOf{it.ranked.size+it.unranked.size}
         val comparedCount get()=groups.sumOf{g->g.ranked.size+g.unranked.count{it.comparison!=null}}
     }
+    /** Validate detached leads against the exact signed catalogue used to
+     * resolve bytes. Same object in different kinds remains a separate group. */
+    fun requireCatalogueCandidates(catalog:KnowledgeAssetCatalog,identification:KnowledgeAssetAnalysis.Identification){
+        val leads=identification.comparisonCandidates
+        require(identification.localSize in 1..KnowledgeAssetDownload.MOBILE_MAX&&
+            leads.size<=12&&identification.comparisonCandidateCount>=leads.size)
+        val seen=mutableSetOf<Pair<String,String>>()
+        for(lead in leads){
+            val binding=catalog.bindings.single{it.id==lead.bindingId}
+            val reference=catalog.references.single{it.id==lead.referenceId}
+            val obj=catalog.objectFor(binding.id)
+            require(binding.kind in setOf("firmware","calibration")&&binding.format=="bin"&&
+                reference.kind==binding.kind&&reference.id in binding.references&&lead.kind==binding.kind&&
+                obj.size==lead.referenceSize&&lead.sameSize==(obj.size==identification.localSize)&&
+                seen.add(binding.kind to obj.id))
+        }
+    }
     fun compare(identification:KnowledgeAssetAnalysis.Identification,guard:()->Unit,
         load:(KnowledgeAssetAnalysis.ComparisonCandidate)->AssetComparison):Report {
         guard()

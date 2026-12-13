@@ -1432,9 +1432,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val client=com.camarodiag.gen5.knowledge.KnowledgeSyncClient(
                     com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(token.scope.owner),
                     com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(getApplication<Application>(),token.scope.owner))
-                val compared=com.camarodiag.gen5.knowledge.KnowledgeAssetCandidates.compare(candidates,guard){lead->
-                    client.compareAsset(lead.bindingId,corpus.revision,bytes,guard)
-                }
+                val compared=client.compareCandidates(corpus,candidates,bytes,guard)
                 FlexFuelArchiveOutcome.CatalogueComparison(entry,corpus,family,compared)
             }finally{bytes.fill(0)}
         }

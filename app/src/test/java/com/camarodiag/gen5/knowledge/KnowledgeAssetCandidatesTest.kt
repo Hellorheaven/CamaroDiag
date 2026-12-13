@@ -31,6 +31,22 @@ class KnowledgeAssetCandidatesTest {
             }
         }
     }
+    @Test fun validatesSelectedLeadsAndRejectsDuplicateObjectAliases(){
+        val r=AssetReference("a","firmware","bin","GM","E39","ECM",null,null,null,
+            emptyList(),emptyList(),emptyList(),"manufacturer")
+        val h="a".repeat(64)
+        val obj=AssetObject("object."+h,h,16,1,1,"fixture","0".repeat(64),45,"0".repeat(32))
+        val b=AssetBinding("a",obj.id,"firmware","bin","manufacturer",listOf(r.id))
+        val catalog=KnowledgeAssetCatalog(listOf(r),listOf(obj),listOf(b,b.copy(id="alias")))
+        val valid=lead("a")
+        KnowledgeAssetCandidates.requireCatalogueCandidates(catalog,identification(listOf(valid)))
+        for(rows in listOf(listOf(valid,valid.copy(bindingId="alias")),listOf(valid.copy(kind="calibration")),
+            listOf(valid.copy(referenceSize=15)),listOf(valid.copy(sameSize=false)))){
+            assertThrows(IllegalArgumentException::class.java){
+                KnowledgeAssetCandidates.requireCatalogueCandidates(catalog,identification(rows))
+            }
+        }
+    }
     @Test fun refusesUnboundedBatch(){
         assertThrows(IllegalArgumentException::class.java){
             KnowledgeAssetCandidates.compare(identification((1..13).map{lead(it.toString())}),{}){
