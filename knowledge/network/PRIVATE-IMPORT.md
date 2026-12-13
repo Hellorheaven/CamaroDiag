@@ -65,3 +65,15 @@ The bounded tar parser checks every member before importing any content,
 rejects links, traversal and duplicate paths, and does not extract paths
 onto disk. Each source remains awaiting review. Reruns deduplicate bytes
 and source records. The historical remote backup is unchanged.
+
+### Local research candidate inventory
+
+`knowledge-import.cjs analyze <record-id> [offset] [limit]` provides a
+bounded private review inventory for OBDex DTC JSONL and OBDb research
+signal JSON. The parser preserves original title, source references,
+license attribution, format and scope hints. Exact duplicate candidates
+are counted and conflicting definitions are explicitly held. The inventory
+never runs a diagnostic command or evaluates a supplied formula. It does
+not infer vehicle applicability from source names or upstream review.
+Unsupported documents, archives and binaries remain manual review items.
+These reports are private and unsigned; they cannot be promoted as-is.

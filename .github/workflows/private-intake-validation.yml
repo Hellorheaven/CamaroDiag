@@ -8,6 +8,7 @@ on:
       - 'knowledge/network/research-intake-promotion*'
       - 'knowledge/network/knowledge-import*'
       - 'knowledge/network/research-archive-intake*'
+      - 'knowledge/network/research-candidate-analysis*'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,7 +26,7 @@ jobs:
           node-version: '22.16.0'
       - name: Native private import and publication regression tests
         run: |
-          node --test knowledge/network/private-research-intake.test.cjs knowledge/network/research-intake-promotion.test.cjs knowledge/network/knowledge-import.test.cjs knowledge/network/research-archive-intake.test.cjs knowledge/network/migrate-research-quarantine.test.cjs knowledge/network/ecu-asset-library.test.cjs knowledge/network/github-publication-queue.test.cjs
+          node --test knowledge/network/private-research-intake.test.cjs knowledge/network/research-intake-promotion.test.cjs knowledge/network/knowledge-import.test.cjs knowledge/network/research-archive-intake.test.cjs knowledge/network/research-candidate-analysis.test.cjs knowledge/network/migrate-research-quarantine.test.cjs knowledge/network/ecu-asset-library.test.cjs knowledge/network/github-publication-queue.test.cjs
       - name: Verify the historical archive parser without uploading any data
         run: |
           node <<'NODE'
