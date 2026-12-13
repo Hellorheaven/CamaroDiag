@@ -197,6 +197,19 @@ class CanConsolePrimaryActionsTest {
         assertFalse(source.contains("selectableCanProfiles.minOrNull()"))
     }
 
+    @Test fun automaticFailureLocksOnlyAutomaticModeUntilContextReset() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        assertTrue(model.contains("val autoCanProfileLocked: Boolean = false"))
+        assertTrue(model.contains("if (state.autoCanProfileLocked || state.isCapturing"))
+        assertTrue(model.contains("autoCanProfileFailed = true, autoCanProfileLocked = true"))
+        assertTrue(model.contains("autoCanProfileLocked = false,"))
+        assertTrue(source.contains("enabled = !state.autoCanProfileLocked"))
+        val manual = model.substringAfter("fun setCanConsoleMonitorProfile(")
+            .substringBefore("fun setCanConsoleBitrate(")
+        assertFalse(manual.contains("autoCanProfileLocked = false"))
+        assertTrue(source.contains("enabled = selected in selectableCanProfiles"))
+    }
+
     @Test fun autoLabelShowsSpeedAndFormatOnlyWhenTrafficConfirmsTheProfile() {
         assertTrue(source.contains("state.autoCanProfile && state.autoCanProfileConfirmed && !state.autoCanProfileFailed"))
         assertTrue(source.contains("\$automaticLabel — \$profileLabel"))
@@ -213,7 +226,7 @@ class CanConsolePrimaryActionsTest {
     @Test fun monitorRefusalDoesNotRevokeTransmitProfileSelectionOrHideStop() {
         assertTrue(source.contains("val selectableCanProfiles = availableRawCanProfiles + transmitRawCanProfiles"))
         assertTrue(source.contains("listedCanProfiles.sorted().forEach"))
-        assertTrue(source.contains("isAvailable && (state.autoCanProfile || selectedMonitorProfile in availableRawCanProfiles)"))
+        assertTrue(source.contains("isAvailable && (if (state.autoCanProfile) !state.autoCanProfileLocked else selectedMonitorProfile in availableRawCanProfiles)"))
         assertTrue(source.contains("enabled = state.isDoIpActive || (state.isCapturing && state.capturePhase != CanCapturePhase.RESTORING)"))
         val start = source.substringAfter("// Keep Start/Stop and the adapter status in view during setup.")
             .substringBefore("enabled = !externalBusy && isAvailable")
@@ -310,7 +323,7 @@ class CanConsolePrimaryActionsTest {
         val recovery = source.substringAfter("if (!canReadObdAvailable && onOpenAdapter != null)").substringBefore("Text(\n")
         assertTrue(recovery.contains("OutlinedButton(onClick = onOpenAdapter"))
         assertTrue(recovery.contains("!externalBusy && !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive"))
-        assertTrue(source.contains("enabled = !externalBusy && isAvailable && (state.autoCanProfile || selectedMonitorProfile in availableRawCanProfiles)"))
+        assertTrue(source.contains("enabled = !externalBusy && isAvailable && (if (state.autoCanProfile) !state.autoCanProfileLocked else selectedMonitorProfile in availableRawCanProfiles)"))
     }
 
     @Test fun disabledCanStartShowsActionableReasonBeforeAnyTransportCommand() {
