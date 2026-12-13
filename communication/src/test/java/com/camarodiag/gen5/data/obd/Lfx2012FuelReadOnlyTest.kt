@@ -276,4 +276,20 @@ class Lfx2012FuelReadOnlyTest {
         )
     }
 
+
+    @Test fun allRawFuelBytesDecodeConsistentlyAndRejectForgedPercentages(){
+        for(pid in Lfx2012FuelReadOnly.PIDS)for(raw in 0..255){
+            val expected=if(pid==Lfx2012FuelReadOnly.ETHANOL)raw*100.0/255.0 else raw*100.0/128.0-100.0
+            val row=Lfx2012FuelReadOnly.Reading(pid,Lfx2012FuelReadOnly.Availability.REPORTED,expected,raw)
+            assertEquals(expected,requireNotNull(row.percent),0.0)
+            for(invalid in listOf(expected+0.01,Double.NaN,Double.POSITIVE_INFINITY)){
+                assertThrows(IllegalArgumentException::class.java){
+                    Lfx2012FuelReadOnly.Reading(pid,Lfx2012FuelReadOnly.Availability.REPORTED,invalid,raw)
+                }
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java){
+            Lfx2012FuelReadOnly.Reading(0x52,Lfx2012FuelReadOnly.Availability.REPORTED,-10.0,0)
+        }
+    }
 }
