@@ -278,7 +278,21 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
             else{
                 Text(tr("Comparaison des inventaires CALID et CVN indépendants. Aucun appariement par position, aucune preuve d’égalité binaire ni de compatibilité.",
                     "Independent CALID and CVN inventories. No positional pairing, byte equality or compatibility established."),fontSize=12.sp)
-                if(answer.identityLeads.isEmpty())Text(tr("Aucune correspondance documentaire dans ce périmètre.","No documentary match in this scope."))
+                answer.familyAssessment?.let{assessment->
+                    Text(when(assessment.candidates.size){
+                        0->tr("Famille non identifiée","Family not identified")
+                        1->tr("Famille candidate : ","Candidate family: ")+assessment.candidates.single()
+                        else->tr("Familles contradictoires ou ambiguës : ","Conflicting or ambiguous families: ")+assessment.candidates.joinToString()
+                    },fontWeight=FontWeight.Bold)
+                    for(row in assessment.rows){
+                        val reported=if(row.reportedByEcu)tr("oui","yes") else tr("non","no")
+                        Text(row.family+" · "+tr("nom ECU : ","ECU name: ")+reported+
+                            " · CALID/CVN: "+row.inventoryReferences,fontSize=11.sp)
+                    }
+                    Text(tr("Matériel non confirmé. L’OSID n’est pas transmis à ce chat ; consultez le panneau FlexFuel pour cette lecture.",
+                        "Hardware not confirmed. OSID is not passed to this chat; see the FlexFuel panel for that reading."),fontSize=11.sp)
+                }
+                if(answer.identityLeads.isEmpty()&&answer.familyAssessment?.sourceIds.orEmpty().isEmpty())Text(tr("Aucune correspondance documentaire dans ce périmètre.","No documentary match in this scope."))
                 for(lead in answer.identityLeads){
                     Text(lead.reference.family+" · "+lead.reference.id,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
                     Text("CALID: "+lead.matchingCalIds+" · CVN: "+lead.matchingCvns,fontSize=12.sp)

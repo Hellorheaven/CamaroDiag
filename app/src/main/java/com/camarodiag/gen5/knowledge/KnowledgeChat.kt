@@ -18,7 +18,8 @@ internal object KnowledgeChat {
         val fileEvidence:KnowledgeAssetChatEvidence?=null,val coverage:KnowledgeCoverage.Report?=null,
         val flexFuelCoverage:FlexFuelKnowledge.ReviewCoverageReport?=null,val applicationHelpOnly:Boolean=false,
         // A documentary question does not have a qualified ECU activation observation.
-        val fuelActivationUndetermined:Boolean=false)
+        val fuelActivationUndetermined:Boolean=false,
+        val familyAssessment:KnowledgeIdentityLookup.FamilyAssessment?=null)
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -58,7 +59,10 @@ internal object KnowledgeChat {
         val activationState=Regex("""\b(activation|activee?|actif|inactive?|inactivee|inactif|desactivee?|enabled|disabled|enablement|status|statut|etat|on|off|fonctionne|fonctionnel|working|running|en service|hors service)\b""").containsMatchIn(q)
         if(activationSubject&&activationState)return Question(Intent.DIAGNOSE,
             fuelTopics=setOf("flexfuel","pid:01:51","pid:01:52"),fuelActivationQuestion=true)
-        if(identity.containsMatchIn(q)&&identityIntent.containsMatchIn(q))return Question(Intent.IDENTITY)
+        val familyMention=Regex("""\b(e39a?|famille (?:du )?calculateur|famille ecu|ecu family|controller family)\b""").containsMatchIn(q)
+        val familyQuestion=Regex("""\b(quel|quelle|lequel|which|identify|identifier|identification|version|family|famille|calculateur|ecu|controller|e39a? ou e39a?|e39a? or e39a?)\b""").containsMatchIn(q)
+        if((familyMention&&familyQuestion)||q in setOf("e39","e39a")||
+            (identity.containsMatchIn(q)&&identityIntent.containsMatchIn(q)))return Question(Intent.IDENTITY)
         if(Regex("\\b(cartographies?|calibrations?|maps?)\\b").containsMatchIn(q))return Question(Intent.CALIBRATION)
         if(Regex("\\b(firmwares?|micrologiciels?)\\b").containsMatchIn(q))return Question(Intent.FIRMWARE)
         val fuelTopics=FlexFuelKnowledge.questionTopics(q)
@@ -96,7 +100,9 @@ internal object KnowledgeChat {
                 if(identity==null)Result(input.intent,requiresIdentity=true)
                 else {
                     val leads=KnowledgeIdentityLookup.find(corpus,context,identity)
-                    Result(input.intent,identityLeads=leads,sources=leads.flatMap { it.reference.sourceIds }
+                    val families=KnowledgeIdentityLookup.assessFamilies(corpus.assets,context,identity,null)
+                    Result(input.intent,identityLeads=leads,familyAssessment=families,
+                        sources=(families.sourceIds+leads.flatMap { it.reference.sourceIds })
                         .distinct().mapNotNull{corpus.sourceIndex[it]}.take(64),
                         checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
                 }

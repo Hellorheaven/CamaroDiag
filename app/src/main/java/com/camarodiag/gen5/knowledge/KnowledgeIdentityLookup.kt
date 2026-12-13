@@ -68,7 +68,7 @@ internal object KnowledgeIdentityLookup {
      * not proof of hardware identity or permission to program. */
     data class FamilyEvidence(val family:String,val reportedByEcu:Boolean,
         val osReferences:Int,val inventoryReferences:Int)
-    data class FamilyAssessment(val rows:List<FamilyEvidence>) {
+    data class FamilyAssessment(val rows:List<FamilyEvidence>,val sourceIds:List<String> = emptyList()) {
         val candidates get()=rows.filter{it.reportedByEcu||it.osReferences>0||it.inventoryReferences>0}
             .map{it.family}
         val ambiguous get()=candidates.size>1
@@ -95,10 +95,14 @@ internal object KnowledgeIdentityLookup {
             ids.isNotEmpty()&&ids.size==cvns.size&&counts(ids)==counts(observation.calIds)&&
                 counts(cvns)==counts(observation.cvns.map{it.uppercase(Locale.ROOT)})
         }
+        val relevant=eligible.filter{r->
+            r.family.trim().uppercase(Locale.ROOT) in setOf("E39","E39A")&&
+                (r in inventory||(osId!=null&&numericOs(r.os)==osId))
+        }
         return FamilyAssessment(listOf("E39","E39A").map{family->
             FamilyEvidence(family,family in observation?.reportedFamilies.orEmpty(),
                 os[family]?.referenceCount?:0,inventory.filter{eq(it.family,family)}.map{it.id}.distinct().size)
-        })
+        },relevant.flatMap{it.sourceIds}.distinct().sorted().take(64))
     }
 
     private fun counts(values:List<String>)=values.groupingBy{it}.eachCount()

@@ -32,6 +32,18 @@ class KnowledgeChatTest {
         assertEquals(KnowledgeChat.Intent.HELP,KnowledgeChat.parse("Bonjour").intent)
         assertTrue(KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Sources"),null).noPriorContext)
     }
+    @Test fun controllerFamilyQuestionsRequirePhysicalIdentityInsteadOfGuessing(){
+        for(q in listOf("E39 ou E39A ?","Quel calculateur E39 ai-je ?","Which ECU family?","E39A","Quelle version E39A ?")){
+            val parsed=KnowledgeChat.parse(q)
+            assertEquals(q,KnowledgeChat.Intent.IDENTITY,parsed.intent)
+            val answer=KnowledgeChat.answer(corpus,context,parsed,null)
+            assertTrue(answer.requiresIdentity)
+            assertNull(answer.familyAssessment)
+            assertTrue(answer.assets.isEmpty())
+        }
+        assertEquals(KnowledgeChat.Intent.FLEXFUEL_COVERAGE,KnowledgeChat.parse("Tables documentées E39A").intent)
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Activer FlexFuel E39").intent)
+    }
     @Test fun firmwareQuestionUsesExactSelectedVehicleAndSourceIndex(){
         fun reference(id:String,engine:String)=AssetReference(id,"firmware","bin","GM","E39","ECM",
             null,"SW",null,emptyList(),listOf(AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),engine)),listOf(source.id),"manufacturer")
