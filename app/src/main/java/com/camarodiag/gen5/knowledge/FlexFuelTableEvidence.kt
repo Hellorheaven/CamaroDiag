@@ -8,8 +8,9 @@ import java.util.Locale
  * A scalar called an enable switch does not establish its actual semantics,
  * encoding, installed value or permission to write. */
 internal object FlexFuelTableEvidence {
-    enum class Category { ACTIVATION_SCALAR, ETHANOL_TABLE, GASOLINE_TABLE, AMBIGUOUS_FUEL_TABLE }
-    data class Row(val family:String,val category:Category,val definitionCount:Int,val pairCount:Int)
+    enum class Category { ACTIVATION_SCALAR, SENSOR_PARAMETER, ETHANOL_TABLE, GASOLINE_TABLE, AMBIGUOUS_FUEL_TABLE }
+    data class Row(val family:String,val hardware:String,val osId:Long,val category:Category,
+        val definitionCount:Int,val pairCount:Int)
     data class Report(val rows:List<Row>,val observedOsId:Long?,val sourceIds:List<String>){
         val activationVerified get()=false
         val gasolineUnchangedVerified get()=false
@@ -22,15 +23,19 @@ internal object FlexFuelTableEvidence {
     private fun same(a:String,b:String)=a.trim().equals(b.trim(),true)
     private val ethanol=Regex("""\b(ethanol|bioethanol|e85|flex ?fuel|alcohol|alcool)\b""")
     private val gasoline=Regex("""\b(gasoline|petrol|essence)\b""")
-    private val activation=Regex("""\b(enable|enabled|disable|disabled|activation|enablement|switch|activer|desactiver|interrupteur)\b""")
+    private val activation=Regex("""\b(enable|enabled|disable|disabled|activation|enablement|switch|activer|desactiver|interrupteur|option)\b""")
+    private val sensor=Regex("""\b(sensor|capteur|frequency|frequence|hertz)\b""")
+    private val qualifier=Regex("""\b(diagnostic|diagnostics|dtc|fault|defaut|learning|learn|apprentissage|reset|purge|fallback|threshold|seuil)\b""")
 
     internal fun classify(table:KnowledgeTableComparison.Table):Category? {
         val label=norm(table.id+" "+table.name.fr+" "+table.name.en)
         val e=ethanol.containsMatchIn(label)
         val g=gasoline.containsMatchIn(label)
         if(e&&g)return Category.AMBIGUOUS_FUEL_TABLE
-        if(e&&activation.containsMatchIn(label)&&table.rows==1&&table.columns==1&&
-            table.xAxis==null&&table.yAxis==null)return Category.ACTIVATION_SCALAR
+        if(e&&sensor.containsMatchIn(label))return Category.SENSOR_PARAMETER
+        if(e&&activation.containsMatchIn(label)&&!qualifier.containsMatchIn(label)&&
+            table.rows==1&&table.columns==1&&table.xAxis==null&&table.yAxis==null)
+            return Category.ACTIVATION_SCALAR
         return when { e->Category.ETHANOL_TABLE;g->Category.GASOLINE_TABLE;else->null }
     }
 
@@ -60,8 +65,8 @@ internal object FlexFuelTableEvidence {
             val list=b.references.map{refs[it]?:return null}
             return obj to list
         }
-        val definitions=linkedMapOf<Pair<String,Category>,MutableSet<Pair<String,String>>>()
-        val pairs=linkedMapOf<Pair<String,Category>,MutableSet<String>>()
+        val definitions=linkedMapOf<Pair<Controller,Category>,MutableSet<Pair<String,String>>>()
+        val pairs=linkedMapOf<Pair<Controller,Category>,MutableSet<String>>()
         val sources=linkedSetOf<String>()
         for(pair in catalog.tablePairs){
             val (leftObj,left)=bound(pair.referenceBindingId,pair.referenceSize)?:continue
@@ -76,14 +81,15 @@ internal object FlexFuelTableEvidence {
                 pair.sourceIds.all{it in a.sourceIds&&it in b.sourceIds}}})continue
             for(table in pair.tables){
                 val category=classify(table)?:continue
-                val group=key.family to category
+                val group=key to category
                 definitions.getOrPut(group){linkedSetOf()}.add(pair.id to table.id)
                 pairs.getOrPut(group){linkedSetOf()}.add(pair.id)
                 sources.addAll(pair.sourceIds)
             }
         }
-        val rows=definitions.map{(key,ids)->Row(key.first,key.second,ids.size,pairs.getValue(key).size)}
-            .sortedWith(compareBy<Row>{it.family}.thenBy{it.category.ordinal})
+        val rows=definitions.map{(key,ids)->
+            Row(key.first.family,key.first.hardware,key.first.os,key.second,ids.size,pairs.getValue(key).size)
+        }.sortedWith(compareBy<Row>{it.family}.thenBy{it.osId}.thenBy{it.hardware}.thenBy{it.category.ordinal})
         return Report(rows,observedOsId,sources.sorted().take(64))
     }
 }

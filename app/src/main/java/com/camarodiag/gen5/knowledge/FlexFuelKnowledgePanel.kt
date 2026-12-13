@@ -171,11 +171,12 @@ internal fun FlexFuelTableEvidenceSummary(report:FlexFuelTableEvidence.Report,fr
     for(row in report.rows){
         val label=when(row.category){
             FlexFuelTableEvidence.Category.ACTIVATION_SCALAR->if(french)"Paramètre d’activation candidat" else "Candidate activation parameter"
+            FlexFuelTableEvidence.Category.SENSOR_PARAMETER->if(french)"Paramètre du capteur éthanol" else "Ethanol sensor parameter"
             FlexFuelTableEvidence.Category.ETHANOL_TABLE->if(french)"Table éthanol" else "Ethanol table"
             FlexFuelTableEvidence.Category.GASOLINE_TABLE->if(french)"Table essence" else "Gasoline table"
             FlexFuelTableEvidence.Category.AMBIGUOUS_FUEL_TABLE->if(french)"Table carburant ambiguë" else "Ambiguous fuel table"
         }
-        Text(row.family+" · "+label+" : "+row.definitionCount+" / "+row.pairCount+
+        Text(row.family+" · HW "+row.hardware+" · OS "+row.osId+" · "+label+" : "+row.definitionCount+" / "+row.pairCount+
             (if(french)" paires" else " pairs"),fontSize=11.sp)
     }
     Text(if(french)"Classement par libellé documentaire. Ni l’activation réelle ni la préservation des tables essence ne sont prouvées."

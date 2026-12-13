@@ -13,6 +13,10 @@ class FlexFuelTableEvidenceTest {
     @Test fun onlyExplicitScalarFuelSwitchIsAnActivationCandidate(){
         val classify=FlexFuelTableEvidence::classify
         assertEquals(FlexFuelTableEvidence.Category.ACTIVATION_SCALAR,classify(table("flexfuel-enable","FlexFuel activation")))
+        assertEquals(FlexFuelTableEvidence.Category.ACTIVATION_SCALAR,classify(table("flex-fuel-option","Flex Fuel Option")))
+        assertEquals(FlexFuelTableEvidence.Category.SENSOR_PARAMETER,classify(table("flexfuel-sensor-enable","Flex Fuel Sensor Enable")))
+        assertEquals(FlexFuelTableEvidence.Category.SENSOR_PARAMETER,classify(table("ethanol-frequency","Ethanol frequency",2,3)))
+        assertEquals(FlexFuelTableEvidence.Category.ETHANOL_TABLE,classify(table("flexfuel-diagnostic-enable","FlexFuel diagnostic enable")))
         assertEquals(FlexFuelTableEvidence.Category.ETHANOL_TABLE,classify(table("e85","E85",2,3)))
         assertEquals(FlexFuelTableEvidence.Category.ETHANOL_TABLE,classify(table("e85-switch","E85 switch",2,3)))
         assertEquals(FlexFuelTableEvidence.Category.GASOLINE_TABLE,classify(table("essence","Essence")))
@@ -33,7 +37,7 @@ class FlexFuelTableEvidenceTest {
         val catalog=KnowledgeAssetCatalog(listOf(ref("ra"),ref("rb")),objects,listOf(a,b),tablePairs=listOf(pair))
         val report=FlexFuelTableEvidence.inspect(catalog,context,12648907)
         assertEquals(3,report.rows.size)
-        assertTrue(report.rows.all{it.family=="E39"&&it.definitionCount==1&&it.pairCount==1})
+        assertTrue(report.rows.all{it.family=="E39"&&it.hardware=="HW"&&it.osId==12648907L&&it.definitionCount==1&&it.pairCount==1})
         assertEquals(listOf("source"),report.sourceIds)
         assertFalse(report.activationVerified)
         assertFalse(report.gasolineUnchangedVerified)
@@ -44,5 +48,14 @@ class FlexFuelTableEvidenceTest {
         val e39a=catalog.copy(references=listOf(ref("ra","E39A"),ref("rb","E39A")))
         assertTrue(FlexFuelTableEvidence.inspect(e39a,context).rows.all{it.family=="E39A"})
         assertEquals(3,FlexFuelTableEvidence.inspect(e39a,context).rows.size)
+        val secondRefs=listOf(ref("rc",os="12648908"),ref("rd",os="12648908"))
+        val secondBindings=listOf(a.copy(id="c",references=listOf("rc")),b.copy(id="d",references=listOf("rd")))
+        val secondPair=pair.copy(id="pair2",referenceBindingId="c",candidateBindingId="d")
+        val multi=catalog.copy(references=catalog.references+secondRefs,
+            bindings=catalog.bindings+secondBindings,tablePairs=catalog.tablePairs+secondPair)
+        val all=FlexFuelTableEvidence.inspect(multi,context)
+        assertEquals(6,all.rows.size)
+        assertEquals(setOf(12648907L,12648908L),all.rows.map{it.osId}.toSet())
+        assertEquals(3,FlexFuelTableEvidence.inspect(multi,context,12648907L).rows.size)
     }
 }
