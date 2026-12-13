@@ -141,8 +141,29 @@ class Lfx2012FuelHistoryWindowTest {
         assertEquals(100.0,requireNotNull(endpoint.readings.first().deltaPercentagePoints),0.0)
         assertEquals(512,window.copySamples().size)
         assertEquals(2L,window.copySamples().first().snapshot.observedAtUtcMillis)
+        val pair=window.copyPinnedPair()
+        assertEquals(listOf(1L,513L),pair.map{it.snapshot.observedAtUtcMillis})
+        val csv=java.io.StringWriter()
+        Lfx2012FuelHistoryCsv.exportDetailed(pair,csv)
+        assertTrue(csv.toString().startsWith("schema,vin,session_id,source,utc_millis"))
+        assertEquals(11,csv.toString().trimEnd().lines().size)
+        assertTrue(Lfx2012FuelHistoryExportPolicy.canPublish(pair,window.copyPinnedPair(),false))
+        assertFalsePairPublication(window,pair)
         assertNull(window.clearReference()?.pinnedReferenceAtUtcMillis)
         assertNull(window.reportOrNull()?.pinnedEndpoints)
+    }
+
+    private fun assertFalsePairPublication(window:Lfx2012FuelHistoryWindow,pair:List<Lfx2012FuelSessionHistory.Sample>){
+        assertTrue(!Lfx2012FuelHistoryExportPolicy.canPublish(pair,window.copyPinnedPair(),true))
+        val exposed=pair.first().snapshot.readings
+        (exposed as? MutableList<Lfx2012FuelReadOnly.Reading>)?.let{
+            it[0]=verified(1,128).readings[0]
+        }
+        assertEquals(0.0,window.copyPinnedPair().first().snapshot.ethanolPercent!!,0.0)
+        val captured=window.copyPinnedPair()
+        window.pinLatest(verifiedIdentity,513)
+        assertTrue(window.copyPinnedPair().isEmpty())
+        assertTrue(!Lfx2012FuelHistoryExportPolicy.canPublish(captured,window.copyPinnedPair(),false))
     }
 
     @Test fun staleUnverifiedAndEmptySurveysCannotPinOrOverwriteReference(){
