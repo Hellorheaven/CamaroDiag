@@ -1,0 +1,16 @@
+{
+  "schema": "camarodiag-generic-dtc-research-index-v1",
+  "repository": "foerbsnavi/obdex",
+  "ref": "main",
+  "sourcePath": "data/generic/P0xxx_enriched.yaml",
+  "sourceGitBlobSha": "f8ce4913a8ef25684406c1f560027923a47debdd",
+  "license": "CC0-1.0",
+  "observedOn": "2026-12-13",
+  "recordCount": 3705,
+  "sourceLinkCount": 12656,
+  "rejectedUrls": 2,
+  "scope": "generic_reference_only",
+  "status": "unreviewed_by_camarodiag",
+  "publicationAuthorized": false,
+  "notes": "Titles and source links extracted from upstream; full descriptions available in source. Neither upstream review nor generic title establishes manufacturer applicability."
+}
