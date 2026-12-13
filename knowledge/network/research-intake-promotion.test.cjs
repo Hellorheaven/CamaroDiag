@@ -5,8 +5,8 @@ const {statement,signedBytes,verifyReview,jobIdFor,createIntakePromoter}=require
 const record={recordId:'a'.repeat(64),objectId:'b'.repeat(64),sizeBytes:12};
 function fixture(){
  const {privateKey,publicKey}=c.generateKeyPairSync('ed25519'),trustedReviewers=new Map([['fixture',publicKey]]);
- const sources=[{id:'fixture.source',url:'https://example.invalid/ref'}];
- const entries=[{id:'fixture.entry',make:'Fixture',model:'Model',year:2013,engine:'diesel',topic:'general:pressure',text:'Synthetic documentation.',source_ids:['fixture.source'],execution_authorized:false}];
+ const sources=[{expectedDigest:null,record:{id:'fixture.source',url:'https://example.invalid/ref'}}];
+ const entries=[{expectedDigest:null,record:{id:'fixture.entry',make:'Fixture',model:'Model',year:2013,engine:'diesel',topic:'general:pressure',text:'Synthetic documentation.',source_ids:['fixture.source'],execution_authorized:false}}];
  const payload={kind:'documentary',entries,sources,assessment:{trustedEvaluator:true,privacyCleared:true,rightsCleared:true,scopeCleared:true,noExecutableInstructions:true,patchDigest:digest({entries,sources})}};
  const corpus={schema:'camarodiag-knowledge-seed-v1',revision:1,sources:[],entries:[]};
  function bundle(p=payload,seq=1){const s=statement(record,seq,p,'fixture');return {statement:s,payload:p,signature:c.sign(null,signedBytes(s),privateKey).toString('base64')};}
@@ -22,7 +22,7 @@ test('independent review binds exact local object, approved output, key and cata
  a.throws(()=>verifyReview({...record,recordId:'c'.repeat(64)},1,b,f.trustedReviewers),/intake_review_mismatch/);
  a.throws(()=>verifyReview(record,2,b,f.trustedReviewers),/invalid_intake_review/);
  a.throws(()=>verifyReview(record,1,b,new Map()),/unknown_intake_reviewer/);
- const modified=structuredClone(b);modified.payload.entries[0].text='Changed';
+ const modified=structuredClone(b);modified.payload.entries[0].record.text='Changed';
  a.throws(()=>verifyReview(record,1,modified,f.trustedReviewers),/intake_review_mismatch/);
  a.throws(()=>verifyReview(record,1,{...b,signature:Buffer.alloc(64).toString('base64')},f.trustedReviewers),/invalid_intake_signature/);
 });

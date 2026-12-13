@@ -1,0 +1,55 @@
+# Private Knowledge import
+
+Unreviewed research is plaintext **only on a trusted private POSIX host**.
+It must not be committed to CamaroDiag, Knowledge, uploaded as a GitHub
+artifact, or shared with ordinary clients. The historical encrypted research
+archive remains unchanged. This importer does not accept raw user ECU
+captures over a network. Windows and Android clients do not host the
+private intake; Windows ACL qualification is not implemented.
+
+```sh
+install -d -m 700 /srv/camarodiag-intake
+export KNOWLEDGE_INTAKE_DIR=/srv/camarodiag-intake
+node knowledge/network/knowledge-import.cjs --help
+node knowledge/network/knowledge-import.cjs import /private/source.pdf /private/metadata.json
+node knowledge/network/knowledge-import.cjs batch /private/manifest.json
+node knowledge/network/knowledge-import.cjs list
+```
+
+Files are identified by their SHA-256 inside the private host. Exact bytes
+are stored once even when different sources refer to them. Provenance records
+and immutable submission receipts are separate. A format hint is not a
+semantic classification or permission to redistribute. No archive is
+automatically extracted. Batch manifests list at most 100 explicit relative
+files, and each file is bounded to 64 MiB.
+
+A trusted independent reviewer prepares a documentary patch in the existing
+`{kind:"documentary",entries,sources,assessment}` format (entries and
+sources use `{expectedDigest,record}` operations), or an asset review in
+`{kind:"asset",descriptor,assessment,referenceIds}` format. Review the
+actual source bytes, provenance, scope, privacy, rights and technical output.
+The application does not assert these checks merely because the model
+suggests them. The reviewer signs the exact statement from:
+
+```sh
+node knowledge/network/knowledge-import.cjs review-statement <record-id> /private/approved-payload.json <reviewer-key-id>
+node knowledge/network/knowledge-import.cjs promote <record-id> /private/signed-review.json
+```
+
+The signed review is exactly `{statement,payload,signature}` with the
+base64 Ed25519 signature over the returned UTF-8 signingBytes. The host
+uses the existing independent public-key allowlist. It requires the
+existing protected repository token and content key, and for promotion
+the existing queue key. No production signing private key is required.
+The local review binds the original bytes and exact approved output;
+raw source IDs and private provenance are never copied to the queue.
+Documentary patches are prevalidated against the signed catalogue.
+Approved generic assets use the existing encrypted object store and
+deduplication; the existing publisher signs the next corpus. A local
+submission receipt is not a publication receipt. It prevents exact
+replays from duplicating work after an acknowledged admission.
+
+This is a trusted host CLI, not an Internet upload endpoint or a deployed
+service. Keep the directory on a protected host and back it up according
+to the local data policy. No automated semantic approval, source acquisition
+or client binary upload is enabled by this change.

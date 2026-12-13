@@ -1,0 +1,102 @@
+"use strict";
+// A single maintainer CLI. Import and inventory need no remote credentials.
+// Only explicit reviewed promotion opens the protected Knowledge connection.
+const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const {openPrivateIntake,readFile}=require('./private-research-intake.cjs');
+const {statement,signedBytes,createIntakePromoter}=require('./research-intake-promotion.cjs');
+const {createReader}=require('./encrypted-codec.cjs');
+const {createGitHubPackageStore}=require('./github-package-store.cjs');
+const {createGitHubAssetStore}=require('./github-asset-store.cjs');
+const {createObjectCodec}=require('./ecu-asset-library.cjs');
+const {keyBytes,envelopeCodec,createGitHubPublicationQueue}=require('./github-publication-queue.cjs');
+const {parseTrustedReviewers}=require('./table-review-attestation.cjs');
+const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
+const exact=(x,keys)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
+const fail=code=>{throw Object.assign(Error(code),{code});};
+const HELP=`Private Knowledge import (trusted POSIX host only)
+Set KNOWLEDGE_INTAKE_DIR to an existing absolute 0700 directory outside Git.
+
+  knowledge-import.cjs import <file> <metadata.json>
+  knowledge-import.cjs batch <manifest.json>
+  knowledge-import.cjs list [offset] [limit]
+  knowledge-import.cjs inspect <record-id>
+  knowledge-import.cjs review-statement <record-id> <approved-payload.json> <reviewer-key-id>
+  knowledge-import.cjs promote <record-id> <signed-review.json>
+
+Metadata: {"kindHint":"documentation","origin":"public_document","sourceRef":"source locator"}
+Batch: {"files":[{"file":"relative/path","metadata":{...}}]} (paths relative to manifest).
+Review statement uses a verified current catalogue; sign the returned signingBytes
+with the separately held Ed25519 reviewer key, then form {statement,payload,signature}.
+The approved payload is the existing documentary patch or {kind:"asset",descriptor,assessment,referenceIds}.
+Promotion uses protected KNOWLEDGE_REPO_TOKEN, KNOWLEDGE_ENCRYPTION_KEY,
+KNOWLEDGE_CONTENT_KEY_ID, KNOWLEDGE_QUEUE_KEY and KNOWLEDGE_DOCUMENTARY_REVIEWERS.
+No release signing private key needed. Unreviewed input never leaves the local host.
+Use inspect only in a private terminal; its provenance and hashes are not shareable.`;
+async function json(file,max=1024*1024){const bytes=await readFile(file,max);try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}finally{bytes.fill(0);}}
+const integer=(s,min,max)=>{if(typeof s!=='string'||! /^(0|[1-9][0-9]*)$/.test(s)||!Number.isSafeInteger(Number(s))||Number(s)<min||Number(s)>max)fail('invalid_intake_page');return Number(s);};
+async function batchImport(store,manifestPath){
+ const manifest=await json(manifestPath,256*1024);
+ if(!exact(manifest,['files'])||!Array.isArray(manifest.files)||manifest.files.length<1||manifest.files.length>100)fail('invalid_intake_manifest');
+ const root=await fs.realpath(path.dirname(path.resolve(manifestPath))),files=[];
+ for(const item of manifest.files){
+  if(!exact(item,['file','metadata'])||typeof item.file!=='string'||!item.file||path.isAbsolute(item.file)||
+     item.file.split(/[\\/]/).some(s=>s==='..'||s==='.'||!s))fail('invalid_intake_manifest');
+  let file=root;
+  for(const segment of item.file.split(/[\\/]/)){
+   file=path.join(file,segment);if((await fs.lstat(file)).isSymbolicLink())fail('invalid_intake_manifest');
+  }
+  const real=await fs.realpath(file);
+  if(!real.startsWith(root+path.sep))fail('invalid_intake_manifest');
+  files.push({file:real,metadata:item.metadata});
+ }
+ const items=[];
+ for(const [index,item] of files.entries()){
+  try{items.push({index,...await store.importFile(item.file,item.metadata)});}
+  catch{items.push({index,status:'import_failed'});}
+ }
+ return {items,imported:items.filter(x=>x.status!=='import_failed').length,failed:items.filter(x=>x.status==='import_failed').length};
+}
+async function withRemote(env,needQueue,consume){
+ let content,queueKey;
+ try{
+  content=keyBytes(env.KNOWLEDGE_ENCRYPTION_KEY);
+  const id=env.KNOWLEDGE_CONTENT_KEY_ID,token=env.KNOWLEDGE_REPO_TOKEN;
+  if(!/^[a-f0-9]{32}$/.test(id??'')||!token)fail('missing_configuration');
+  const repository=createGitHubPackageStore({token}),reader=createReader({trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',
+   resolveKey:async keyId=>{if(keyId!==id)fail('unknown_content_key');return content;}});
+  const loadSnapshot=async()=>{const {corpus,manifest}=await reader.open((await repository.readHead()).files);return {corpus,sequence:manifest.sequence};};
+  if(!needQueue)return await consume({loadSnapshot});
+  queueKey=keyBytes(env.KNOWLEDGE_QUEUE_KEY);if(crypto.timingSafeEqual(content,queueKey))fail('invalid_keys');
+  const trustedReviewers=parseTrustedReviewers(env.KNOWLEDGE_DOCUMENTARY_REVIEWERS,{releasePublicKey:PUBLIC_KEY});
+  const queue=createGitHubPublicationQueue({repository,envelopes:envelopeCodec(queueKey)});
+  return await consume({loadSnapshot,queue,queueKey,trustedReviewers,releasePublicKey:PUBLIC_KEY,objectCodec:createObjectCodec(content,id),storage:createGitHubAssetStore({token})});
+ }finally{content?.fill(0);queueKey?.fill(0);}
+}
+async function run(args,{env=process.env,openStore=openPrivateIntake,remote=withRemote}={}){
+ const [cmd,a,b,c]=args;
+ if(!cmd||cmd==='--help')return {help:HELP};
+ const sizes={import:[3],batch:[2],list:[1,2,3],inspect:[2],'review-statement':[4],promote:[3]};
+ if(!Object.hasOwn(sizes,cmd)||!sizes[cmd].includes(args.length))fail('invalid_intake_command');
+ const store=await openStore(env.KNOWLEDGE_INTAKE_DIR);
+ switch(cmd){
+  case 'import':return store.importFile(a,await json(b,16384));
+  case 'batch':return batchImport(store,a);
+  case 'list':return store.list({offset:a===undefined?0:integer(a,0,10000),limit:b===undefined?50:integer(b,1,100)});
+  case 'inspect':return store.inspect(a);
+  case 'review-statement':{
+   const payload=await json(b);
+   return remote(env,false,async({loadSnapshot})=>store.withBytes(a,async(_,record)=>{
+    const snapshot=await loadSnapshot(),s=statement(record,snapshot.sequence,payload,c);
+    return {statement:s,signingBytes:signedBytes(s).toString('utf8')};
+   }));
+  }
+  case 'promote':{
+   const bundle=await json(b,2*1024*1024);
+   return remote(env,true,options=>createIntakePromoter({store,...options}).promote(a,bundle));
+  }
+ }
+}
+if(require.main===module)run(process.argv.slice(2)).then(r=>{
+ if(r.help)console.log(r.help);else console.log(JSON.stringify(r));if(r.failed)process.exitCode=2;
+}).catch(e=>{console.error('Knowledge import operation not completed. '+(/^[a-z_]{1,64}$/.test(e?.code??'')?e.code:'Check local configuration and review.'));process.exitCode=1;});
+module.exports={run,batchImport};
