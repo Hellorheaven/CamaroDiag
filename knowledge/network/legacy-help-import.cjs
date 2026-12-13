@@ -49,8 +49,11 @@ function buildDrafts(input){
   let summary,details={...limits},ref,locator=code;
   if(k==='explanation'){
    const m=text(row.meaning),severity=text(row.severity),causes=lines(row.causes),checks=lines(row.checks),app=text(row.applicability,true);
-   summary={fr:[m.fr,'Gravité : '+severity.fr,'Causes possibles : '+causes.fr.join(' ; ')].join('\n'),
-    en:[m.en,'Severity: '+severity.en,'Possible causes: '+causes.en.join(' ; ')].join('\n')};
+   // Match the embedded assistant's descriptive excerpt shape. The local
+   // model rejects control characters before inference; ordered checks stay
+   // in the separate documentary fields, never in the model excerpt.
+   summary={fr:[m.fr,'Gravité : '+severity.fr,'Causes possibles : '+causes.fr.join(' ; ')].join(' '),
+    en:[m.en,'Severity: '+severity.en,'Possible causes: '+causes.en.join(' ; ')].join(' ')};
    details={fr:[limits.fr,app.fr,'Contrôles documentés : '+checks.fr.join(' ; ')].filter(Boolean).join('\n'),
     en:[limits.en,app.en,'Documented checks: '+checks.en.join(' ; ')].filter(Boolean).join('\n')};
    ref=source('CamaroDtcCatalog.kt','Embedded vehicle DTC catalogue / dispatch',code);
