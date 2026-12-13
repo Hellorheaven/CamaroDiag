@@ -1880,9 +1880,14 @@ class BluetoothObdManager(context: Context) {
                     val commands = CanMonitorProtocolPolicy.restoreCommands(
                         isStnAdapter, originalProfile.protocol, dlcWasEnabled = dlcConfirmed
                     )
-                    // Record restoration as well as setup. A timeout or rejected
-                    // restoration must remain visible after the adapter disconnects.
+                    // If ESC never returned a prompt, the adapter may still
+                    // be streaming. Do not send configuration commands into
+                    // an unverified command mode or extend the failed cleanup.
+                    if (!restored) onDiagnostic("OBD restoration skipped: monitor interrupt not acknowledged", false)
+                    // Stop at the first failed configuration exchange. The
+                    // original session is disconnected below, never reused.
                     for (command in commands) {
+                        if (!restored) break
                         onDiagnostic("> $command (restore OBD)", true)
                         val result = runCatching { boundCommand(command, 1_000L) }
                         val answer = result.getOrNull()

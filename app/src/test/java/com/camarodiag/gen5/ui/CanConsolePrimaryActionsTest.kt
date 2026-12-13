@@ -399,6 +399,20 @@ class CanConsolePrimaryActionsTest {
         assertTrue(restore.contains("if (!restored)"))
     }
 
+    @Test fun failedMonitorInterruptNeverSendsConfigurationIntoAnUnverifiedCommandMode() {
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+            .substringAfter("suspend fun captureCanMonitor(")
+            .substringBefore("suspend fun sendRawCanFrameWithStatus(")
+        val restore = manager.substringAfter("val interrupt = runCatching")
+        val refusal = restore.indexOf("restored = interrupt.isSuccess")
+        val skip = restore.indexOf("if (!restored) break")
+        val command = restore.indexOf("val result = runCatching { boundCommand(command, 1_000L) }")
+        val disconnect = restore.indexOf("disconnect()")
+        assertTrue(refusal >= 0 && skip > refusal && command > skip && disconnect > command)
+        assertTrue(restore.contains("OBD restoration skipped: monitor interrupt not acknowledged"))
+        assertTrue(restore.contains("if (!accepted) restored = false"))
+    }
+
     @Test fun monitorAdmissionIsBoundedAndDisconnectIsScopedToCurrentTransport() {
         val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
             .substringAfter("suspend fun captureCanMonitor(")
