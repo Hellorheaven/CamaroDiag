@@ -87,7 +87,8 @@ object Lfx2012FuelSessionHistory {
         val startedAtUtcMillis: Long,
         val endedAtUtcMillis: Long,
         val readings: List<PidSummary>,
-        val endpoints: EndpointComparison? = null
+        val endpoints: EndpointComparison? = null,
+        val pairedEvidence: Lfx2012FuelEvidence.Report? = null
     ) {
         /** PID readings alone cannot verify a physical sensor or E85 calibration. */
         val sensorOrFlexFuelCalibrationVerified: Boolean get() = false
@@ -138,7 +139,7 @@ object Lfx2012FuelSessionHistory {
             first.identity, samples.size,
             first.snapshot.observedAtUtcMillis,
             samples.last().snapshot.observedAtUtcMillis,
-            readings,compareEndpoints(first,samples.last())
+            readings,compareEndpoints(first,samples.last()),Lfx2012FuelEvidence.summarize(samples)
         )
     }
 }
