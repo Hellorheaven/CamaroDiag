@@ -10,7 +10,8 @@ internal object E39FlexFuelBinaryEvidence {
     const val SIZE = 0x300000
     enum class State { DISABLED, ENABLED, UNKNOWN }
     enum class Sensor { VIRTUAL, PHYSICAL, UNKNOWN }
-    data class Snapshot(val activation: State, val sensor: Sensor, val diagnostic: State, val defaultFrequencyHz: Double)
+    data class Snapshot(val activation: State, val sensor: Sensor, val diagnostic: State, val defaultFrequencyHz: Double, val compositionThresholdPercent: Double,
+        val delayVolumeLiters: Double, val transitionVolumeLiters: Double)
     data class Delta(val offset: Int, val before: Int, val after: Int)
     data class Comparison(val before: Snapshot, val after: Snapshot,
         val parameterChanges: List<Delta>, val controlChanges: List<Delta>,
@@ -19,7 +20,7 @@ internal object E39FlexFuelBinaryEvidence {
         val checksumVerified get() = false
         val executionAuthorized get() = false
     }
-    private val parameters = setOf(0x48328, 0x48329, 0x29B3E, 0x4831E, 0x4831F)
+    private val parameters = setOf(0x48328, 0x48329, 0x29B3E, 0x4831E, 0x4831F, 0x4831C, 0x4831D) + (0x48310..0x48317)
     private val controls = setOf(0x28000, 0x28001, 0x28020, 0x28021,
         0x38000, 0x38001, 0x38020, 0x38021)
     private fun supported(bytes: ByteArray, os: Long, family: String): Boolean =
@@ -38,6 +39,8 @@ internal object E39FlexFuelBinaryEvidence {
         asciiAt(bytes, 0x28010, "12655337") && asciiAt(bytes, 0x38010, "12650588")
     private fun word(bytes: ByteArray, offset: Int) =
         (value(bytes, offset) shl 8) or value(bytes, offset + 1)
+    private fun unsignedDword(bytes: ByteArray, offset: Int): Long =
+        (word(bytes, offset).toLong() shl 16) or word(bytes, offset + 2).toLong()
     private fun additiveValid(bytes: ByteArray, start: Int, end: Int): Boolean {
         var sum = 0
         for (i in start until end step 2) sum = (sum + word(bytes, i)) and 0xffff
@@ -53,7 +56,10 @@ internal object E39FlexFuelBinaryEvidence {
                 0 -> Sensor.VIRTUAL
                 1 -> Sensor.PHYSICAL
                 else -> Sensor.UNKNOWN
-            }, state(value(bytes, 0x29B3E)), word(bytes, 0x4831E) / 8.0)
+            }, state(value(bytes, 0x29B3E)), word(bytes, 0x4831E) / 8.0,
+            word(bytes, 0x4831C) * 100.0 / 65536.0,
+            unsignedDword(bytes, 0x48310) / 4194304.0,
+            unsignedDword(bytes, 0x48314) / 4194304.0)
     }
     fun compare(original: ByteArray, candidate: ByteArray, os: Long, family: String): Comparison? {
         val before = inspect(original, os, family) ?: return null
