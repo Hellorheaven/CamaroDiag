@@ -25,7 +25,21 @@ internal class CanConsoleEventJournalStore(private val directory: File) {
     private var failed = false
     private var disposed = false
     private var generation = 0L
+    // Unlike the export revision, this token changes only when the
+    // journal is discarded. Old transport callbacks cannot append to a
+    // new account/vehicle journal after reset.
+    private var sessionGeneration = 0L
     private var committedSizeBytes = 0L
+
+    @Synchronized
+    fun sessionToken():Long = sessionGeneration
+
+    @Synchronized
+    fun appendForSession(token:Long,events:List<CanConsoleHistoryEntry>):Boolean {
+        if(disposed||token!=sessionGeneration)return false
+        append(events)
+        return true
+    }
 
     @Synchronized
     fun append(events: List<CanConsoleHistoryEntry>) {
@@ -173,6 +187,7 @@ internal class CanConsoleEventJournalStore(private val directory: File) {
             committedSizeBytes = 0L
             failed = false
             generation++
+            sessionGeneration++
             old?.delete()
         }
     }
