@@ -211,6 +211,8 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                         Text(stringResource(R.string.flexfuel_archive_identify_notice),color=TextMuted,fontSize=11.sp)
                         if(signedCorpus&&entry.size<=com.camarodiag.gen5.knowledge.KnowledgeAssetDownload.MOBILE_MAX){
                             report.families.filter{it.leads.isNotEmpty()}.forEach{group->
+                                Text(group.family+" · "+stringResource(R.string.flexfuel_archive_identify_candidates,
+                                    group.sameSizeObjects,group.otherSizeObjects),fontSize=11.sp)
                                 OutlinedButton(onClick={viewModel.compareFlexFuelCatalogue(token,entry,corpus,group.family)},
                                     enabled=!state.busy,modifier=Modifier.fillMaxWidth()){
                                     Text(stringResource(R.string.flexfuel_archive_compare_catalogue,group.family,group.leads.size))

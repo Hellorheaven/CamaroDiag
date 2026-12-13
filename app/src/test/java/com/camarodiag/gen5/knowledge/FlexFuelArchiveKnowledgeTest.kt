@@ -9,7 +9,7 @@ class FlexFuelArchiveKnowledgeTest {
         val hash=KnowledgeAssetCrypto.hash(bytes)
         fun obj(h:String,size:Int)=AssetObject("object."+h,h,size,1,1,"fixture","0".repeat(64),size+29,"0".repeat(32))
         fun ref(id:String,family:String,engine:String?)=AssetReference(id,"calibration","bin","GM",family,"ECM",
-            null,null,null,emptyList(),listOf(AssetVariant("Chevrolet","Camaro",2012,2012,emptyList(),engine,scopeRestricted=false)),emptyList(),"manufacturer")
+            null,null,null,emptyList(),listOf(AssetVariant("Chevrolet","Camaro",2012,2012,emptyList(),engine,scopeRestricted=false)),listOf("source"),"manufacturer")
         val objects=listOf(obj(hash,3),obj("1".repeat(64),3),obj("2".repeat(64),4),obj("3".repeat(64),3))
         val refs=listOf(ref("exact","E39","LFX"),ref("other","E38","LS3"),ref("candidate","E39A","LFX"),ref("unknown","E39",null))
         fun link(n:Int,o:Int,vararg ids:String)=AssetBinding("link"+n,objects[o].id,"calibration","bin","manufacturer",ids.toList())
@@ -33,6 +33,30 @@ class FlexFuelArchiveKnowledgeTest {
         assertNull(report.detailedCandidate("E39",lead.bindingId,lead.referenceId))
         assertNull(report.detailedCandidate("E39A",lead.bindingId,"different"))
     }
+    @Test fun candidateBatchesCountOnlyTheirOwnFamilyAndExcludeMixedBindings(){
+        val bytes=byteArrayOf(1,2,3)
+        fun obj(h:String,size:Int)=AssetObject("object."+h,h,size,1,1,"fixture","0".repeat(64),size+29,"0".repeat(32))
+        val objects=listOf(obj("1".repeat(64),3),obj("2".repeat(64),4),obj("3".repeat(64),3))
+        val v=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
+        fun ref(id:String,family:String)=AssetReference(id,"calibration","bin","GM",family,"ECM",
+            "HW","SW","12648907",emptyList(),listOf(v),listOf("source"),"manufacturer")
+        val e39=ref("e39","E39");val e39a=ref("e39a","E39A")
+        fun link(n:Int,vararg ids:String)=AssetBinding("link"+n,objects[n].id,"calibration","bin","manufacturer",ids.toList())
+        val catalog=KnowledgeAssetCatalog(listOf(e39,e39a),objects,listOf(link(0,e39.id),link(1,e39a.id),link(2,e39.id,e39a.id)))
+        val report=FlexFuelArchiveKnowledge.identify(catalog,bytes,KnowledgeContext("Chevrolet","Camaro",2012,"LFX"))
+        assertEquals(1,report.sameSizeCandidates)
+        assertEquals(1,report.otherSizeCandidates)
+        assertEquals(listOf("E39","E39A"),report.families.map{it.family})
+        val first=report.families.first();val second=report.families.last()
+        assertEquals(1,first.sameSizeObjects);assertEquals(0,first.otherSizeObjects)
+        assertEquals(0,second.sameSizeObjects);assertEquals(1,second.otherSizeObjects)
+        assertEquals(listOf("link0"),report.batch("E39").comparisonCandidates.map{it.bindingId})
+        assertEquals(listOf("link1"),report.batch("E39A").comparisonCandidates.map{it.bindingId})
+        val unsourced=catalog.copy(references=listOf(e39.copy(sourceIds=emptyList()),e39a))
+        assertEquals(listOf("E39A"),FlexFuelArchiveKnowledge.identify(unsourced,bytes,
+            KnowledgeContext("Chevrolet","Camaro",2012,"LFX")).families.map{it.family})
+    }
+
     @Test fun restrictedOrNonEngineReferencesCannotBecomeComparisonCandidates(){
         val bytes=byteArrayOf(1,2,3)
         val hash=KnowledgeAssetCrypto.hash(bytes)
