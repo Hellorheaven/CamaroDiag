@@ -4,7 +4,7 @@
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {openPrivateIntake,readFile}=require('./private-research-intake.cjs');
 const {importHistoricalArchive}=require('./research-archive-intake.cjs');
-const {acquireIndexedAsset,acquisitionStatus,indexLocalAssets}=require('./research-asset-acquisition.cjs');
+const {acquireIndexedAsset,acquireIndexedBatch,acquisitionStatus,indexLocalAssets}=require('./research-asset-acquisition.cjs');
 const {analyzeResearch}=require('./research-candidate-analysis.cjs');
 const {scanIntake,pageInventory}=require('./research-global-inventory.cjs');
 const {compareInventory,pageComparison}=require('./research-corpus-comparison.cjs');
@@ -41,6 +41,7 @@ Set KNOWLEDGE_INTAKE_DIR to an existing absolute 0700 directory outside Git.
   knowledge-import.cjs draft-documentary <record-id> <selection.json>
   knowledge-import.cjs index-local-assets <absolute-local-checkout> <source.json>
   knowledge-import.cjs acquire-indexed-asset <index-record-id> <selection.json> <absolute-local-checkout>
+  knowledge-import.cjs acquire-indexed-batch <index-record-id> <selections.json> <absolute-local-checkout>
   knowledge-import.cjs asset-acquisition-status <index-record-id> [offset] [limit]
   knowledge-import.cjs asset-check <record-id> [vehicle.json]
   knowledge-import.cjs asset-structure <record-id>
@@ -55,6 +56,7 @@ Local index source: {"repository":"owner/repo","ref":"main","treeSha":"<40 hex c
 The index reads a pinned Git tree and is stored privately; no file content is downloaded.
 Acquisition selection: {"gitBlobSha":"<40 hex characters>","repository":"owner/repo","ref":"main","path":"generic.bin","permissionToCopy":true}.
 Only use permissionToCopy when the maintainer actually has permission to copy the file.
+Batch selections.json is an array of 1–50 explicit selections from the same repository (256 MiB total maximum).
 The checkout must already exist, with the indexed tree/blob locally available; no network fetch.
 This imports unreviewed content into private intake, not Knowledge. Git identity is not a rights review.
 Review statement uses a verified current catalogue; sign the returned signingBytes
@@ -115,7 +117,7 @@ async function lookupRemoteQueue(env,items){
 async function run(args,{env=process.env,openStore=openPrivateIntake,remote=withRemote,lookupQueue=lookupRemoteQueue}={}){
  const [cmd,a,b,c]=args;
  if(!cmd||cmd==='--help')return {help:HELP};
- const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],submissions:[2],'publication-status':[2],analyze:[2,3,4],inventory:[1,2,3,4],'compare-corpus':[1,2,3,4],'review-dossier':[2,3,4],'draft-documentary':[3],'index-local-assets':[3],'acquire-indexed-asset':[4],'asset-acquisition-status':[2,3,4],'asset-check':[2,3],'asset-structure':[2],'asset-compare':[3],'asset-compare-cohort':[4,5],'review-statement':[4],promote:[3]};
+ const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],submissions:[2],'publication-status':[2],analyze:[2,3,4],inventory:[1,2,3,4],'compare-corpus':[1,2,3,4],'review-dossier':[2,3,4],'draft-documentary':[3],'index-local-assets':[3],'acquire-indexed-asset':[4],'acquire-indexed-batch':[4],'asset-acquisition-status':[2,3,4],'asset-check':[2,3],'asset-structure':[2],'asset-compare':[3],'asset-compare-cohort':[4,5],'review-statement':[4],promote:[3]};
  if(!Object.hasOwn(sizes,cmd)||!sizes[cmd].includes(args.length))fail('invalid_intake_command');
  const store=await openStore(env.KNOWLEDGE_INTAKE_DIR);
  switch(cmd){
@@ -139,6 +141,7 @@ async function run(args,{env=process.env,openStore=openPrivateIntake,remote=with
   case 'publication-status':return publicationStatus(store,a,items=>lookupQueue(env,items));
   case 'index-local-assets':return indexLocalAssets({store,repositoryDirectory:a,source:await json(b,8192)});
   case 'acquire-indexed-asset':return acquireIndexedAsset({store,indexRecordId:a,selection:await json(b,8192),repositoryDirectory:c});
+  case 'acquire-indexed-batch':return acquireIndexedBatch({store,indexRecordId:a,selections:await json(b,128*1024),repositoryDirectory:c});
   case 'asset-acquisition-status':return acquisitionStatus(store,a,{offset:b===undefined?0:integer(b,0,10000),limit:c===undefined?50:integer(c,1,100)});
   case 'asset-check':{
    const vehicle=b===undefined?undefined:await json(b,8192);

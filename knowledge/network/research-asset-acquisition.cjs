@@ -32,34 +32,48 @@ async function localGitReader(repositoryDirectory,repository,signal){
  if(!allowed.some(s=>origin.toLowerCase()===s.toLowerCase()||origin.toLowerCase()===(s+'.git').toLowerCase()))fail('source_repository_mismatch');
  return git;
 }
-async function acquireIndexedAsset({store,indexRecordId,selection,repositoryDirectory,signal}){
+function requireSelection(selection){
+ if(!exact(selection,['gitBlobSha','repository','ref','path','permissionToCopy'])||
+    !HEX.test(selection.gitBlobSha??'')||selection.permissionToCopy!==true||
+    typeof selection.repository!=='string'||typeof selection.ref!=='string'||typeof selection.path!=='string')fail('invalid_source_selection');
+}
+function resolveSelection(parsed,selection){
+ requireSelection(selection);
+ const candidates=[];
+ for(const row of parsed.rows){
+  if(row.gitBlobSha!==selection.gitBlobSha)continue;
+  const matching=row.locations.filter(l=>l.repository===selection.repository&&l.ref===selection.ref&&l.path===selection.path);
+  if(matching.length&&row.status!=='awaiting_review')fail('ambiguous_source_blob');
+  for(const location of matching)candidates.push({location,sizeBytes:row.sizeBytes,gitBlobSha:row.gitBlobSha});
+ }
+ if(candidates.length!==1)fail(candidates.length?'ambiguous_source_blob':'invalid_source_selection');
+ return candidates[0];
+}
+async function loadSourceIndex(store,indexRecordId){
  if(typeof store?.withBytes!=='function'||typeof store.importBytes!=='function'||
-    !/^[a-f0-9]{64}$/.test(indexRecordId??'')||!path.isAbsolute(repositoryDirectory??'')||
-    !exact(selection,['gitBlobSha','repository','ref','path','permissionToCopy'])||
-    !HEX.test(selection.gitBlobSha??'')||selection.permissionToCopy!==true)fail('invalid_source_selection');
+    !/^[a-f0-9]{64}$/.test(indexRecordId??''))fail('invalid_source_selection');
+ return store.withBytes(indexRecordId,bytes=>parseAssetSourceIndex(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+}
+async function acquireIndexedAsset({store,indexRecordId,selection,repositoryDirectory,signal}){
+ requireSelection(selection);selection=structuredClone(selection);
  signal?.throwIfAborted();
- const selected=await store.withBytes(indexRecordId,bytes=>{
-  const parsed=parseAssetSourceIndex(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-  const rows=parsed.rows.filter(r=>r.gitBlobSha===selection.gitBlobSha);
-  if(rows.length!==1||rows[0].status!=='awaiting_review')fail('ambiguous_source_blob');
-  const row=rows[0];
-  const loc=row.locations.filter(l=>l.repository===selection.repository&&l.ref===selection.ref&&l.path===selection.path);
-  if(loc.length!==1)fail('invalid_source_selection');
-  return {location:loc[0],sizeBytes:row.sizeBytes};
- });
+ const selected=resolveSelection(await loadSourceIndex(store,indexRecordId),selection);
+ const git=await localGitReader(repositoryDirectory,selected.location.repository,signal);
+ return acquireSelected(store,selected,git,signal);
+}
+async function acquireSelected(store,selected,git,signal){
  const l=selected.location;
  const sourceRef=sourceLocator(l);
  if(sourceRef.length>512)fail('source_locator_too_long');
- const git=await localGitReader(repositoryDirectory,l.repository,signal);
  const entry=await git(['ls-tree','--full-tree','-z',l.treeSha,'--',':(literal)'+l.path]);
  let bytes;
  try{
-  const header='100644 blob '+selection.gitBlobSha+'\t'+l.path+'\0';
+  const header='100644 blob '+selected.gitBlobSha+'\t'+l.path+'\0';
   if(!entry.equals(Buffer.from(header)))fail('source_tree_mismatch');
-  const size=(await git(['cat-file','-s',selection.gitBlobSha])).toString('ascii').trim();
+  const size=(await git(['cat-file','-s',selected.gitBlobSha])).toString('ascii').trim();
   if(size!==String(selected.sizeBytes))fail('source_size_mismatch');
-  bytes=await git(['cat-file','blob',selection.gitBlobSha],selected.sizeBytes+1024);
-  if(bytes.length!==selected.sizeBytes||gitBlobHash(bytes)!==selection.gitBlobSha)fail('source_blob_mismatch');
+  bytes=await git(['cat-file','blob',selected.gitBlobSha],selected.sizeBytes+1024);
+  if(bytes.length!==selected.sizeBytes||gitBlobHash(bytes)!==selected.gitBlobSha)fail('source_blob_mismatch');
   signal?.throwIfAborted();
   const admitted=await store.importBytes(bytes,{kindHint:'unknown',origin:'manual_review',sourceRef});
   return {schema:'camarodiag-private-source-acquisition-v1',recordId:admitted.recordId,sizeBytes:admitted.sizeBytes,
@@ -67,6 +81,32 @@ async function acquireIndexedAsset({store,indexRecordId,selection,repositoryDire
    repositoryOriginMatched:true,gitTreeMatched:true,gitBlobMatched:true,redistributionAuthorized:false,
    applicabilityVerified:false,executionAuthorized:false,publicationAuthorized:false};
  }finally{entry.fill(0);bytes?.fill(0);}
+}
+// Batch validates every explicit selection before the first private write,
+// and resolves the source index and local checkout once. Retry remains idempotent.
+async function acquireIndexedBatch({store,indexRecordId,selections,repositoryDirectory,signal}){
+ if(!Array.isArray(selections)||selections.length<1||selections.length>50)fail('invalid_source_selection');
+ for(const s of selections)requireSelection(s);
+ selections=structuredClone(selections);
+ signal?.throwIfAborted();
+ const parsed=await loadSourceIndex(store,indexRecordId),resolved=selections.map(s=>resolveSelection(parsed,s));
+ const repo=resolved[0].location.repository;
+ if(resolved.some(r=>r.location.repository!==repo||sourceLocator(r.location).length>512)||
+    new Set(resolved.map(r=>sourceLocator(r.location))).size!==resolved.length||
+    resolved.reduce((n,r)=>n+r.sizeBytes,0)>256*1024*1024)fail('invalid_source_selection');
+ const git=await localGitReader(repositoryDirectory,repo,signal),items=[];
+ for(const [index,selected] of resolved.entries()){
+  signal?.throwIfAborted();
+  try{items.push({index,...await acquireSelected(store,selected,git,signal)});}
+  catch(e){
+   signal?.throwIfAborted();
+   const allowed=['source_tree_mismatch','source_size_mismatch','source_blob_mismatch','source_git_object_unavailable'];
+   items.push({index,status:'acquisition_failed',reason:allowed.includes(e?.code)?e.code:'private_admission_failed'});
+  }
+ }
+ return {schema:'camarodiag-private-acquisition-batch-v1',items,
+  acquired:items.filter(i=>i.status==='awaiting_review').length,failed:items.filter(i=>i.status==='acquisition_failed').length,
+  independentReviewRequired:true,executionAuthorized:false,publicationAuthorized:false};
 }
 // Private reconciliation: verify bytes again, never trust an intake filename
 // or a mere presence of a source locator as proof of acquired content.
@@ -181,4 +221,4 @@ async function indexLocalAssets({store,repositoryDirectory,source,signal}){
    redistributionAuthorized:false,applicabilityVerified:false,executionAuthorized:false,publicationAuthorized:false};
  }finally{listing.fill(0);encoded?.fill(0);}
 }
-module.exports={acquireIndexedAsset,acquisitionStatus,indexLocalAssets,gitBlobHash,sourceLocator};
+module.exports={acquireIndexedAsset,acquireIndexedBatch,acquisitionStatus,indexLocalAssets,gitBlobHash,sourceLocator};

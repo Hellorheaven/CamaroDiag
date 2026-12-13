@@ -2,7 +2,7 @@
 const test=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {execFileSync}=require('node:child_process');
 const {openPrivateIntake}=require('./private-research-intake.cjs');
-const {acquireIndexedAsset,acquisitionStatus,indexLocalAssets,gitBlobHash}=require('./research-asset-acquisition.cjs');
+const {acquireIndexedAsset,acquireIndexedBatch,acquisitionStatus,indexLocalAssets,gitBlobHash}=require('./research-asset-acquisition.cjs');
 async function fixture(t){
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'camarodiag-acquisition-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
  const checkout=path.join(root,'checkout'),intake=path.join(root,'intake');
@@ -73,4 +73,20 @@ test('local discovery indexes the pinned tree rather than mutable working files'
  });
  const status=await acquisitionStatus(h.store,r.recordId);a.equal(status.counts.missing,1);
  await a.rejects(indexLocalAssets({store:h.store,repositoryDirectory:h.checkout,source:{...source,treeSha:h.selection.gitBlobSha}}),/source_tree_mismatch/);
+});
+
+test('batch prevalidates every permission and preserves private provenance while deduplicating bytes',async t=>{
+ const h=await fixture(t);await fs.writeFile(path.join(h.checkout,'copy.hex'),h.bytes);h.git('add','copy.hex');
+ const s=h.input.sources[0],source={repository:s.repository,ref:s.branch,treeSha:h.git('write-tree'),rights:s.rights,category:s.category};
+ const index=await indexLocalAssets({store:h.store,repositoryDirectory:h.checkout,source});
+ const a1=h.selection,a2={...a1,path:'copy.hex'};
+ const args={store:h.store,indexRecordId:index.recordId,repositoryDirectory:h.checkout};
+ await a.rejects(acquireIndexedBatch({...args,selections:[a1,{...a2,permissionToCopy:false}]}),/invalid_source_selection/);
+ a.equal((await h.store.list()).items.length,2);
+ const r=await acquireIndexedBatch({...args,selections:[a1,a2]});
+ a.equal(r.acquired,2);a.equal(r.failed,0);a.equal(r.items[1].duplicateObject,true);
+ a.notEqual(r.items[1].recordId,r.items[0].recordId);
+ a.equal((await acquisitionStatus(h.store,index.recordId)).counts.uniqueAcquiredObjects,1);
+ a.equal((await acquireIndexedAsset({...args,selection:a2})).duplicateRecord,true);
+ await a.rejects(acquireIndexedBatch({...args,selections:[a1,a1]}),/invalid_source_selection/);
 });
