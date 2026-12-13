@@ -32,19 +32,33 @@ internal object KnowledgeGuidedChecks {
 
     fun counts(steps:List<Step>,annotations:Map<Step,Status>):Map<Status,Int> =
         steps.groupingBy{annotations[it]?:Status.NOT_CHECKED}.eachCount()
+
+    fun nextUnchecked(steps:List<Step>,annotations:Map<Step,Status>,after:Int=-1):Int? {
+        if(steps.isEmpty())return null
+        require(after in -1..steps.lastIndex)
+        return ((after+1..steps.lastIndex).asSequence()+(0..after).asSequence())
+            .firstOrNull{(annotations[steps[it]]?:Status.NOT_CHECKED)==Status.NOT_CHECKED}
+    }
 }
 
 @Composable
 internal fun KnowledgeGuidedChecksPanel(hits:List<KnowledgeHit>,french:Boolean,
     statuses:Map<KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status>,
-    onStatusChange:(KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status)->Unit){
+    onStatusChange:(KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status)->Unit,
+    editable:Boolean=true,initiallyExpanded:Boolean=true){
     fun tr(fr:String,en:String)=if(french)fr else en
     val steps=remember(hits,french){KnowledgeGuidedChecks.steps(hits,french)}
     if(steps.isEmpty())return
-    var index by remember(steps){mutableIntStateOf(0)}
+    var expanded by remember(steps,initiallyExpanded){mutableStateOf(initiallyExpanded)}
+    val completed=steps.count{(statuses[it]?:KnowledgeGuidedChecks.Status.NOT_CHECKED)!=KnowledgeGuidedChecks.Status.NOT_CHECKED}
+    OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()){
+        Text((if(expanded)tr("Masquer les contrôles documentés","Hide documented checks")
+            else tr("Ouvrir les contrôles guidés","Open guided checks"))+" · "+completed+"/"+steps.size)
+    }
+    if(!expanded)return
+    var index by remember(steps){mutableIntStateOf(KnowledgeGuidedChecks.nextUnchecked(steps,statuses)?:0)}
     val step=steps[index]
     val status=statuses[step]?:KnowledgeGuidedChecks.Status.NOT_CHECKED
-    val completed=steps.count{(statuses[it]?:KnowledgeGuidedChecks.Status.NOT_CHECKED)!=KnowledgeGuidedChecks.Status.NOT_CHECKED}
     HorizontalDivider()
     Text(tr("Contrôles documentés — suivi local","Documented checks — local tracking"),fontWeight=FontWeight.Bold)
     Text(tr("Les résultats sont déclarés manuellement. Vérifiez le périmètre et les précautions de la source avant toute intervention. Aucune commande, mesure ou validation de réparation automatique.",
@@ -65,7 +79,7 @@ internal fun KnowledgeGuidedChecksPanel(hits:List<KnowledgeHit>,french:Boolean,
             KnowledgeGuidedChecks.Status.NOT_APPLICABLE->tr("Non applicable déclaré","Reported not applicable")
         }
         Row(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-            RadioButton(selected=status==option,onClick={onStatusChange(step,option)})
+            RadioButton(selected=status==option,onClick={onStatusChange(step,option)},enabled=editable)
             Text(label,fontSize=12.sp)
         }
     }
@@ -73,6 +87,11 @@ internal fun KnowledgeGuidedChecksPanel(hits:List<KnowledgeHit>,french:Boolean,
         OutlinedButton(onClick={index--},enabled=index>0){Text(tr("Précédent","Previous"))}
         OutlinedButton(onClick={index++},enabled=index<steps.lastIndex){Text(tr("Suivant","Next"))}
     }
+    val next=KnowledgeGuidedChecks.nextUnchecked(steps,statuses,index)
+    if(next!=null)TextButton(onClick={index=next}){
+        Text(tr("Prochain contrôle non renseigné","Next unannotated check"))
+    }else Text(tr("Tous les contrôles ont une annotation. Aucune réparation n’est certifiée.",
+        "All checks have annotations. No repair is certified."),fontSize=12.sp)
     val counts=KnowledgeGuidedChecks.counts(steps,statuses)
     Text(tr("Conformes déclarés : ","Reported normal: ")+(counts[KnowledgeGuidedChecks.Status.REPORTED_NORMAL]?:0)+
         " · "+tr("Anomalies déclarées : ","Reported abnormal: ")+(counts[KnowledgeGuidedChecks.Status.REPORTED_ABNORMAL]?:0)+
