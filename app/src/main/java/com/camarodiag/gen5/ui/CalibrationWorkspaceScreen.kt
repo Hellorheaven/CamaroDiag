@@ -2834,6 +2834,16 @@ internal fun Lfx2012FlexFuelCard(
                     LfxFuelEndpointComparison(comparison)
                 }
             }
+            state.fuelHistorySummary?.takeIf { report ->
+                profileMatches && report.session.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+            }?.let { history ->
+                history.pairedEvidence?.let { evidence ->
+                    FlexFuelEvidencePanel(evidence,current = !state.isFuelSnapshotReading &&
+                        state.fuelSnapshotError.isBlank() &&
+                        state.fuelReadOnlySnapshot?.observedAtUtcMillis == history.endedAtUtcMillis &&
+                        isConnected)
+                }
+            }
             if (state.fuelHistoryCount > 0) {
                 OutlinedButton(
                     onClick = onExportLfx2012FuelHistory,

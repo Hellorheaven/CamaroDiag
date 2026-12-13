@@ -1932,4 +1932,15 @@
     <string name="flexfuel_endpoint_dates">First: %1$s — Latest: %2$s</string>
     <string name="flexfuel_endpoint_delta">Difference: %1$+.2f percentage points</string>
     <string name="flexfuel_endpoint_notice">These observations do not verify FlexFuel activation, a physical ethanol sensor or calibration changes.</string>
+    <string name="flexfuel_paired_title">Paired fuel-trim observations</string>
+    <string name="flexfuel_paired_verified">Physically attributed surveys: %1$d / %2$d</string>
+    <string name="flexfuel_paired_coverage">Ethanol reported: %1$d surveys · Fuel type reported: %2$d</string>
+    <string name="flexfuel_paired_not_current">Historical observations only; no current verified survey.</string>
+    <string name="flexfuel_paired_stft">Short-term correction (STFT)</string>
+    <string name="flexfuel_paired_ltft">Long-term correction (LTFT)</string>
+    <string name="flexfuel_paired_summary">%1$d pairs · B1 − B2: min %2$.1f, max %3$.1f, mean %4$.1f pp</string>
+    <string name="flexfuel_paired_none">No complete verified pair.</string>
+    <string name="flexfuel_paired_current">Latest: B1 %1$.1f%% · B2 %2$.1f%% · difference %3$.1f pp</string>
+    <string name="flexfuel_paired_no_current">No complete current pair.</string>
+    <string name="flexfuel_paired_limit">The two banks are read sequentially. These differences are descriptive, not a diagnosis, a tuning target or proof of FlexFuel activation.</string>
 </resources>

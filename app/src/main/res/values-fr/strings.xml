@@ -1935,4 +1935,15 @@
     <string name="flexfuel_endpoint_dates">Premier : %1$s — Dernier : %2$s</string>
     <string name="flexfuel_endpoint_delta">Écart : %1$+.2f points de pourcentage</string>
     <string name="flexfuel_endpoint_notice">Ces observations ne prouvent ni l’activation FlexFuel, ni la présence d’un capteur d’éthanol, ni une modification de calibration.</string>
+    <string name="flexfuel_paired_title">Corrections de richesse des deux bancs</string>
+    <string name="flexfuel_paired_verified">Relevés attribués au calculateur physique : %1$d / %2$d</string>
+    <string name="flexfuel_paired_coverage">Éthanol renseigné : %1$d relevés · Type de carburant renseigné : %2$d</string>
+    <string name="flexfuel_paired_not_current">Observations historiques uniquement ; aucun relevé actuel vérifié.</string>
+    <string name="flexfuel_paired_stft">Correction à court terme (STFT)</string>
+    <string name="flexfuel_paired_ltft">Correction à long terme (LTFT)</string>
+    <string name="flexfuel_paired_summary">%1$d paires · B1 − B2 : min %2$.1f, max %3$.1f, moyenne %4$.1f points</string>
+    <string name="flexfuel_paired_none">Aucune paire complète vérifiée.</string>
+    <string name="flexfuel_paired_current">Dernier relevé : B1 %1$.1f%% · B2 %2$.1f%% · écart %3$.1f points</string>
+    <string name="flexfuel_paired_no_current">Aucune paire complète actuelle.</string>
+    <string name="flexfuel_paired_limit">Les deux bancs sont lus successivement. Ces écarts sont descriptifs : ils ne constituent ni un diagnostic, ni une cible de réglage, ni une preuve d’activation FlexFuel.</string>
 </resources>
