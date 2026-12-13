@@ -148,6 +148,9 @@ data class LiveCanMonitorState(
     val bitrate: Int = 500_000,
     /** Explicit passive CAN framing selection, not inferred from bitrate alone. */
     val monitorCan29Bit: Boolean = false,
+    val autoCanProfile: Boolean = true,
+    val autoCanProfileFailed: Boolean = false,
+    val autoCanProfileConfirmed: Boolean = false,
     val rawText: String = "",
     /** Number of physically parsed frames in this capture, independent of the
      * bounded 300-event UI window and truncated raw trace preview. */
@@ -1218,6 +1221,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _liveCanMonitorState.value = if (preserveCanConsole) {
             _liveCanMonitorState.value.copy(
                 consoleContextGeneration = newCanContext,
+                autoCanProfile = true, autoCanProfileFailed = false, autoCanProfileConfirmed = false,
                 isCapturing = false,
                 isSendingRequest = false,
                 rawArchiveFailed = CanConsoleExportPolicy.archiveFailedAfterDisconnect(
@@ -3699,7 +3703,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 (availableMonitorCanProfiles() + availableRawCanProfiles())) return
         val state = _liveCanMonitorState.value
         if (state.isDoIpActive || state.isCapturing || state.isSendingRequest ||
-            (state.bitrate == bitrate && state.monitorCan29Bit == can29Bit) ||
+            (!state.autoCanProfile && state.bitrate == bitrate && state.monitorCan29Bit == can29Bit) ||
             canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
             detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
         // An archive or RAW preview from the previous CAN bus must not be
@@ -3709,6 +3713,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         activeCanCaptureFile = null
         _liveCanMonitorState.value = state.copy(
             bitrate = bitrate, monitorCan29Bit = can29Bit,
+            autoCanProfile = false, autoCanProfileFailed = false, autoCanProfileConfirmed = false,
             consoleContextGeneration = ++canConsoleContextGeneration,
             rawText = "", captureArchiveRequired = false, rawArchiveFailed = false,
             passiveMonitorCommandRejected = false,
@@ -3725,12 +3730,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** UI starts only the profile that survived the current session's admission
      * checks, not an outdated Compose callback captured before recomposition. */
+    fun selectAutomaticCanProfile() {
+        val state = _liveCanMonitorState.value
+        if (state.isCapturing || state.isSendingRequest || state.isDoIpActive ||
+            canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
+            detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
+        _liveCanMonitorState.value = state.copy(autoCanProfile = true, autoCanProfileFailed = false,
+            autoCanProfileConfirmed = false, consoleContextGeneration = ++canConsoleContextGeneration,
+            message = null)
+    }
+
     fun startSelectedCanMonitor() {
-        startCanMonitor(can29Bit = _liveCanMonitorState.value.monitorCan29Bit)
+        startCanMonitor(can29Bit = _liveCanMonitorState.value.monitorCan29Bit,
+            automatic = _liveCanMonitorState.value.autoCanProfile)
     }
 
     /** Starts passive monitoring until Stop, disconnect, adapter exit or an explicit timeout. */
-    fun startCanMonitor(durationMs: Long = Long.MAX_VALUE, can29Bit: Boolean = false) {
+    fun startCanMonitor(durationMs: Long = Long.MAX_VALUE, can29Bit: Boolean = false, automatic: Boolean = false) {
         if (!requirePremiumLicense()) {
             appendCanConsoleSystemEvent(localizedContext.getString(R.string.license_required_for_feature), succeeded = false)
             return
@@ -3745,7 +3761,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
             return
         }
-        if (DiagnosticRouteSelector.rawCanProfile(can29Bit, _liveCanMonitorState.value.bitrate) !in availableMonitorCanProfiles()) {
+        if (_liveCanMonitorState.value.isSendingRequest) return
+        val autoProfile = if (automatic) obdManager.negotiatedMonitorCanProfile() else null
+        if (automatic && autoProfile == null) {
+            val message = localizedContext.getString(R.string.can_auto_profile_failed)
+            _liveCanMonitorState.update { it.copy(autoCanProfileFailed = true,
+                autoCanProfileConfirmed = false, message = message) }
+            appendCanConsoleSystemEvent(message, succeeded = false)
+            return
+        }
+        val captureExtended = autoProfile?.let { it in setOf(7, 9) } ?: can29Bit
+        val captureBitrate = autoProfile?.let { if (it in setOf(8, 9)) 250_000 else 500_000 }
+            ?: _liveCanMonitorState.value.bitrate
+        if (DiagnosticRouteSelector.rawCanProfile(captureExtended, captureBitrate) !in availableMonitorCanProfiles()) {
             val unavailable = when {
                 !obdManager.isObdCommandChannelAvailable ->
                     localizedContext.getString(R.string.can_monitor_no_physical_channel)
@@ -3764,18 +3792,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // archive exportable as if it belonged to this recording.
         activeCanCaptureFile?.delete()
         activeCanCaptureFile = null
-        val previousState = _liveCanMonitorState.value
+        val previousState = _liveCanMonitorState.value.copy(bitrate = captureBitrate, monitorCan29Bit = captureExtended)
         val startEvent = CanConsoleHistoryEntry(
             id = nextCanConsoleEventId(),
             direction = "SYSTEM",
             timestampMillis = System.currentTimeMillis(),
             content = if (previousState.bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
-                localizedContext.getString(R.string.can_console_swcan_profile, if (can29Bit) 29 else 11)
-                else localizedContext.getString(R.string.can_console_capture_profile, previousState.bitrate / 1000, if (can29Bit) 29 else 11)
+                localizedContext.getString(R.string.can_console_swcan_profile, if (captureExtended) 29 else 11)
+                else localizedContext.getString(R.string.can_console_capture_profile, previousState.bitrate / 1000, if (captureExtended) 29 else 11)
         )
         _liveCanMonitorState.value = previousState.copy(
             consoleContextGeneration = ++canConsoleContextGeneration,
             isCapturing = true,
+            autoCanProfileFailed = false, autoCanProfileConfirmed = false,
             capturePhase = CanCapturePhase.PREPARING,
             rawArchiveFailed = false,
             passiveMonitorCommandRejected = false,
@@ -3797,6 +3826,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         monitorJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val framer = CanConsoleStreamFramer()
             val preview = CanConsolePreviewAccumulator()
+            val autoTrafficSeen = java.util.concurrent.atomic.AtomicBoolean(false)
+            val autoTimedOut = java.util.concurrent.atomic.AtomicBoolean(false)
+            var autoProbeTimeout: Job? = null
             fun ownsCapture(live:LiveCanMonitorState):Boolean =
                 canMonitorJob===monitorJob&&live.isCapturing&&live.consoleContextGeneration==captureGeneration
             fun publishCaptureDiagnostic(message:String,accepted:Boolean){
@@ -3814,6 +3846,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         rawText = (live.rawText + batch.rawText).takeLast(131_072),
                         consoleHistory = (live.consoleHistory + batch.events).takeLast(300),
                         receivedFrameCount = live.receivedFrameCount + batch.received,
+                        autoCanProfileConfirmed = live.autoCanProfileConfirmed || (automatic && batch.received > 0),
                         observedCanIds = (live.observedCanIds.asSequence()+batch.observedIds.asSequence())
                             .distinct().take(4_096).toSet()
                     )
@@ -3827,6 +3860,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             fun finishPreview() {
                 previewPublisher.cancel()
+                autoProbeTimeout?.cancel()
                 preview.close(::publishPreview)
             }
             val unparsedDlc = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -3872,7 +3906,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 captureArchive = archiveStream
                 val captured = archiveStream.use { writer ->
-                    obdManager.captureCanMonitor(durationMs, can29Bit, previousState.bitrate,
+                    obdManager.captureCanMonitor(durationMs, captureExtended, previousState.bitrate,
                         onDiagnostic = { message, accepted ->
                             preview.drain(::publishPreview)
                             publishCaptureDiagnostic(message,accepted)
@@ -3884,6 +3918,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }, onMonitorAttempt = {
                             monitorAttempted.set(true)
                             setCapturePhase(CanCapturePhase.MONITORING)
+                            if (automatic) autoProbeTimeout = launch {
+                                delay(4_000L)
+                                if (ownsCapture(_liveCanMonitorState.value) && !autoTrafficSeen.get()) {
+                                    autoTimedOut.set(true)
+                                    monitorJob.cancel()
+                                }
+                            }
                         }, onMonitorFailure = { monitorFailed.set(true) },
                         onRestoring = { setCapturePhase(CanCapturePhase.RESTORING) }) { chunk ->
                     if (ownsCapture(_liveCanMonitorState.value)) {
@@ -3893,6 +3934,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         // Parse complete lines before enforcing the incomplete-line limit.
                         // The raw archive always receives the original unmodified chunk.
                         val receiveEvents = framedEvents(framer.append(chunk))
+                        if (automatic && receiveEvents.any { it.direction == "RX" && it.succeeded }) autoTrafficSeen.set(true)
                         recordConsoleEvents(receiveEvents,journalToken)
                         preview.append(chunk,receiveEvents)
                     }
@@ -3916,12 +3958,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
-                        content = localizedContext.getString(R.string.can_sniffer_capture_complete)
+                        content = localizedContext.getString(if (automatic && !autoTrafficSeen.get() && trailingEvents.none { it.direction == "RX" && it.succeeded }) R.string.can_auto_profile_failed else R.string.can_sniffer_capture_complete)
                     )
                     recordConsoleEvents(trailingEvents+completeEvent,journalToken)
                     _liveCanMonitorState.update { live ->
                         if(!ownsCapture(live))live else live.copy(
                             isCapturing = false,rawText = raw,report = report,
+                            autoCanProfileConfirmed = automatic && (autoTrafficSeen.get() || trailingEvents.any { it.direction == "RX" && it.succeeded }),
+                            autoCanProfileFailed = automatic && !autoTrafficSeen.get() && trailingEvents.none { it.direction == "RX" && it.succeeded },
                             receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
                             message = completeEvent.content,
                             consoleHistory = (live.consoleHistory + trailingEvents + completeEvent).takeLast(300),
@@ -3947,7 +3991,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = localizedContext.getString(
-                            if (archiveFailed) R.string.can_sniffer_capture_failed
+                            if (automatic && autoTimedOut.get()) R.string.can_auto_profile_failed
+                            else if (archiveFailed) R.string.can_sniffer_capture_failed
                             else R.string.can_sniffer_stop
                         ),
                         succeeded = !archiveFailed
@@ -3964,6 +4009,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             if(!ownsCapture(live))live else live.copy(
                                 isCapturing = false,rawText = raw,report = report,
                                 receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
+                                autoCanProfileFailed = automatic && (autoTimedOut.get() || archiveFailed),
+                                autoCanProfileConfirmed = automatic && !archiveFailed && !autoTimedOut.get() && autoTrafficSeen.get(),
                                 message = stoppedEvent.content,rawArchiveFailed = archiveFailed,
                                 passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
                                 consoleHistory = (live.consoleHistory + trailingEvents + stoppedEvent).takeLast(300),
@@ -3995,6 +4042,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         if(!ownsCapture(live))live else live.copy(
                             isCapturing = false,rawText = raw,
                             receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
+                            autoCanProfileFailed = automatic, autoCanProfileConfirmed = false,
                             message = failureMessage,rawArchiveFailed = true,
                             passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
                             consoleHistory = (live.consoleHistory + trailingEvents + failureEvent).takeLast(300),
@@ -4197,7 +4245,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 frame = frame,
                 pendingContextGeneration = expectedContextGeneration,
                 currentContextGeneration = state.consoleContextGeneration,
-                monitorAvailable = frame != null && state.bitrate in setOf(250_000, 500_000) &&
+                monitorAvailable = frame != null && (!state.autoCanProfile || state.autoCanProfileConfirmed) && state.bitrate in setOf(250_000, 500_000) &&
                     DiagnosticRouteSelector.rawCanProfile(frame.isExtended, state.bitrate) in availableRawCanProfiles(),
                 canTransmit = _adapter.value.supportsCanTransmit,
                 busy = functionalCampaignBlocked()
