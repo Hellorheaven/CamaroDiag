@@ -460,6 +460,24 @@ class CanConsoleRecordParserTest {
         assertFalse(tracker.explicitlyRefused)
     }
 
+    @Test fun laterTrafficRevokesProvisionalRefusalButNotCaptureFailure() {
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("ATMA\r?")
+        assertTrue(tracker.explicitlyRefused)
+        tracker.append("\r7E8 03 41 0D 00\r")
+        assertTrue(tracker.hasFailureAtEnd())
+        assertFalse(tracker.explicitlyRefused)
+    }
+
+    @Test fun overflowingRefusalPrefixCannotProveUnsupportedCapability() {
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("?")
+        assertTrue(tracker.explicitlyRefused)
+        tracker.append("X".repeat(257))
+        assertTrue(tracker.hasFailureAtEnd())
+        assertFalse(tracker.explicitlyRefused)
+    }
+
     @Test fun monitorTerminalErrorDoesNotNeedToWaitForCaptureEnd() {
         val tracker = CanMonitorErrorTracker()
         tracker.append("7E8 03 41 0C 1A\r")
