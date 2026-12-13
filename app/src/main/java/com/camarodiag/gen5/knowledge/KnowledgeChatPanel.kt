@@ -134,7 +134,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                 question=""
                 // Documentary results are visible immediately and retained even
                 // if the optional model fails, times out or is cancelled.
-                if(useRanking&&answer.intent==KnowledgeChat.Intent.DIAGNOSE){
+                if(useRanking&&answer.intent==KnowledgeChat.Intent.DIAGNOSE&&!answer.noPriorContext){
                     val ranking=AndroidKnowledgeModel.rank(answer,::assertCurrent)
                     assertCurrent()
                     val ranked=ranking.selection?.let{KnowledgeModelRanking.apply(answer,it)}?:answer
@@ -143,7 +143,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                     lastEvidence=ranked
                     exchanges=exchanges.dropLast(1)+Exchange(asked,ranked,ranking=ranking)
                     if(ranking.outcome==AndroidKnowledgeModel.Outcome.UNAVAILABLE){modelEnabled=false;modelStatus=null}
-                }else if(useModel&&answer.intent==KnowledgeChat.Intent.DIAGNOSE){
+                }else if(useModel&&answer.intent==KnowledgeChat.Intent.DIAGNOSE&&!answer.noPriorContext){
                     val draft=AndroidKnowledgeModel.draft(answer,french,::assertCurrent)
                     assertCurrent()
                     exchanges=exchanges.dropLast(1)+Exchange(asked,answer,draft)
