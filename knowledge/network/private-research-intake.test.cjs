@@ -26,6 +26,9 @@ test('local plaintext intake deduplicates bytes and preserves separate source re
 test('submission receipts are immutable, and data tampering fails closed',async t=>{
  const h=await fixture(t),first=await h.store.importFile(h.file,meta);
  const receipt={jobId:'00000000-0000-4000-8000-000000000001',reviewDigest:'a'.repeat(64)};
+ await a.rejects(h.store.markSubmitted(first.recordId,receipt),/intake_intent_required/);
+ await h.store.prepareSubmission(first.recordId,{...receipt,changeDigest:'c'.repeat(64)});
+ a.equal((await h.store.list()).items[0].status,'submission_prepared');
  await h.store.markSubmitted(first.recordId,receipt);await h.store.markSubmitted(first.recordId,receipt);
  a.equal((await h.store.list()).items[0].status,'submitted_for_publication');
  await a.rejects(h.store.markSubmitted(first.recordId,{...receipt,reviewDigest:'b'.repeat(64)}),/intake_conflict/);

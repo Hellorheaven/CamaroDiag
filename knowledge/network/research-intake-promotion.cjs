@@ -41,22 +41,29 @@ function jobIdFor(payload,queueKey){
 function createIntakePromoter({store,loadSnapshot,queue,queueKey,objectCodec,storage,trustedReviewers,releasePublicKey}){
  const keys=normalizeTrustedReviewers(trustedReviewers,{releasePublicKey});
  if(!keys.size||typeof loadSnapshot!=='function'||typeof store?.withBytes!=='function'||
-    typeof store.markSubmitted!=='function'||typeof queue?.enqueueReviewed!=='function'||
+    typeof store.markSubmitted!=='function'||typeof store.prepareSubmission!=='function'||typeof queue?.enqueueReviewed!=='function'||typeof queue.lookupReviewed!=='function'||
     !Buffer.isBuffer(queueKey)||queueKey.length!==32)fail('invalid_intake_promoter');
  let busy=false;
  return Object.freeze({async promote(recordId,bundle){
   if(busy)fail('intake_promotion_busy');busy=true;
   try{
    const copy=structuredClone(bundle);
-   const result=await store.withBytes(recordId,async(bytes,record,prior)=>{
+   const result=await store.withBytes(recordId,async(bytes,record,prior,intent)=>{
     const snapshot=await loadSnapshot();
     // An already admitted exact review remains replayable; new reviews
     // require the current catalogue. No raw object ID or provenance goes out.
-    const verified=verifyReview(record,snapshot.sequence,copy,keys,{allowEarlier:!!prior});
+    const verified=verifyReview(record,snapshot.sequence,copy,keys,{allowEarlier:!!prior||!!intent});
     const {payload,reviewDigest}=verified,jobId=jobIdFor(payload,queueKey);
     if(prior){
      if(prior.jobId!==jobId||prior.reviewDigest!==reviewDigest)fail('intake_already_submitted');
      return {jobId,reviewDigest,status:'already_submitted'};
+    }
+    if(intent){
+     if(intent.jobId!==jobId||intent.reviewDigest!==reviewDigest)fail('intake_submission_conflict');
+     const found=await queue.lookupReviewed(jobId,intent.changeDigest);
+     if(['pending','review','published'].includes(found?.status))return {jobId,reviewDigest,status:found.status};
+     if(found?.status!=='not_found')fail('intake_not_admitted');
+     if(copy.statement.sequence!==snapshot.sequence)fail('intake_review_refresh_required');
     }
     let change;
     if(payload.kind==='documentary'){
@@ -68,10 +75,19 @@ function createIntakePromoter({store,loadSnapshot,queue,queueKey,objectCodec,sto
      change=await stageReviewedAsset({...review,bytes,corpus:snapshot.corpus,objectCodec,storage});
      applyReviewedChange(snapshot.corpus,change);
     }
-    const queued=await queue.enqueueReviewed(jobId,change);
-    if(!['pending','review','published'].includes(queued?.status))fail('intake_not_admitted');
-    return {jobId,reviewDigest,status:queued.status};
+    const changeDigest=digest(change);
+    if(intent&&intent.changeDigest!==changeDigest)fail('intake_submission_conflict');
+    return {jobId,reviewDigest,changeDigest,change};
    });
+   if(result.change){
+    // Commit local intent before the first queue write. If the response is
+    // lost, a subsequent call can authenticate the exact remote job even
+    // if the signed catalogue has advanced in the meantime.
+    await store.prepareSubmission(recordId,{jobId:result.jobId,reviewDigest:result.reviewDigest,changeDigest:result.changeDigest});
+    const queued=await queue.enqueueReviewed(result.jobId,result.change);
+    if(!['pending','review','published'].includes(queued?.status))fail('intake_not_admitted');
+    result.status=queued.status;
+   }
    await store.markSubmitted(recordId,{jobId:result.jobId,reviewDigest:result.reviewDigest});
    return {recordId,jobId:result.jobId,status:result.status};
   }finally{busy=false;}

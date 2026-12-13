@@ -77,3 +77,13 @@ never runs a diagnostic command or evaluates a supplied formula. It does
 not infer vehicle applicability from source names or upstream review.
 Unsupported documents, archives and binaries remain manual review items.
 These reports are private and unsigned; they cannot be promoted as-is.
+
+### Durable promotion retries
+
+Before submitting a reviewed change, the local host stores an immutable
+intent containing the queue job ID and exact approved change digest. If an
+acknowledgement is lost, the same signed review can recover the authenticated
+remote status without re-uploading. An earlier review may recover an existing
+job but cannot admit a new job after the catalogue changes; a current
+signature is required when the remote job is absent. Neither the local
+intent nor raw source metadata is copied into the shared corpus.

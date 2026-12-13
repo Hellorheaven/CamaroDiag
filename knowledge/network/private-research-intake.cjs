@@ -82,7 +82,7 @@ async function openPrivateIntake(root){
  if(typeof root!=='string'||!path.isAbsolute(root))fail('invalid_intake_directory');
  const original=await privateDir(root),real=await fs.realpath(root);
  await outsideGit(real);
- const dirs={objects:path.join(real,'objects'),records:path.join(real,'records'),receipts:path.join(real,'receipts')};
+ const dirs={objects:path.join(real,'objects'),records:path.join(real,'records'),receipts:path.join(real,'receipts'),intents:path.join(real,'intents')};
  const identities={};for(const [k,p] of Object.entries(dirs))identities[k]=await privateDir(p,true);
  let busy=false;
  async function check(){
@@ -108,6 +108,13 @@ async function openPrivateIntake(root){
     !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(r.jobId)||!HEX.test(r.reviewDigest)))fail('invalid_intake_receipt');
   return r;
  }
+ async function intent(recordId){
+  const r=await readJson(dirs.intents,id(recordId)+'.json').catch(e=>{if(e.code==='ENOENT')return null;throw e;});
+  if(r&&(!exact(r,['schema','recordId','jobId','reviewDigest','changeDigest'])||r.schema!=='camarodiag-intake-intent-v1'||r.recordId!==recordId||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(r.jobId)||!HEX.test(r.reviewDigest)||!HEX.test(r.changeDigest)))fail('invalid_intake_intent');
+  return r;
+ }
+ async function state(recordId){return (await receipt(recordId))?'submitted_for_publication':(await intent(recordId))?'submission_prepared':'awaiting_review';}
  async function admit(bytes,input){
    const m=metadata(input);
    if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>MAX)fail('invalid_intake_file');
@@ -117,7 +124,7 @@ async function openPrivateIntake(root){
    if(!existing&&(await fs.readdir(dirs.records)).filter(n=>/^[a-f0-9]{64}\.json$/.test(n)).length>=MAX_ITEMS)fail('intake_capacity');
    const objectCreated=await createOnce(dirs.objects,objectId+'.bin',bytes);
    const recordCreated=await createOnce(dirs.records,recordId+'.json',Buffer.from(JSON.stringify(r)));
-   return {recordId,formatHint:r.formatHint,sizeBytes:r.sizeBytes,duplicateObject:!objectCreated,duplicateRecord:!recordCreated,status:(await receipt(recordId))?'submitted_for_publication':'awaiting_review'};
+   return {recordId,formatHint:r.formatHint,sizeBytes:r.sizeBytes,duplicateObject:!objectCreated,duplicateRecord:!recordCreated,status:await state(recordId)};
  }
  return Object.freeze({
   importFile(file,input){return serial(async()=>{
@@ -129,25 +136,34 @@ async function openPrivateIntake(root){
    const copy=Buffer.from(bytes);
    try{return await admit(copy,input);}finally{copy.fill(0);}
   });},
-  inspect(recordId){return serial(async()=>({...await record(recordId),publication:await receipt(recordId)}));},
+  inspect(recordId){return serial(async()=>({...await record(recordId),publication:await receipt(recordId),intent:await intent(recordId)}));},
   list({offset=0,limit=50}={}){return serial(async()=>{
    if(!Number.isInteger(offset)||offset<0||offset>MAX_ITEMS||!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_intake_page');
    const names=(await fs.readdir(dirs.records)).filter(n=>/^[a-f0-9]{64}\.json$/.test(n)).sort();
    if(names.length>MAX_ITEMS)fail('intake_capacity');
    const items=[];for(const name of names.slice(offset,offset+limit)){
-    const r=await record(name.slice(0,-5));items.push({recordId:r.recordId,sizeBytes:r.sizeBytes,formatHint:r.formatHint,kindHint:r.metadata.kindHint,status:(await receipt(r.recordId))?'submitted_for_publication':'awaiting_review'});
+    const r=await record(name.slice(0,-5));items.push({recordId:r.recordId,sizeBytes:r.sizeBytes,formatHint:r.formatHint,kindHint:r.metadata.kindHint,status:await state(r.recordId)});
    }
    return {items,nextOffset:offset+items.length<names.length?offset+items.length:null};
   });},
   withBytes(recordId,consume){return serial(async()=>{
    if(typeof consume!=='function')fail('invalid_intake_consumer');
    const r=await record(recordId),bytes=await readFile(path.join(dirs.objects,r.objectId+'.bin'),MAX,{privateOnly:true});
-   try{if(bytes.length!==r.sizeBytes||sha(bytes)!==r.objectId)fail('intake_integrity_failed');return await consume(bytes,structuredClone(r),await receipt(recordId));}
+   try{if(bytes.length!==r.sizeBytes||sha(bytes)!==r.objectId)fail('intake_integrity_failed');return await consume(bytes,structuredClone(r),await receipt(recordId),await intent(recordId));}
    finally{bytes.fill(0);}
+  });},
+  prepareSubmission(recordId,{jobId,reviewDigest,changeDigest}){return serial(async()=>{
+   await record(recordId);
+   if(typeof jobId!=='string'||! /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(jobId)||
+      typeof reviewDigest!=='string'||!HEX.test(reviewDigest)||typeof changeDigest!=='string'||!HEX.test(changeDigest))fail('invalid_intake_intent');
+   const r={schema:'camarodiag-intake-intent-v1',recordId,jobId,reviewDigest,changeDigest};
+   await createOnce(dirs.intents,recordId+'.json',Buffer.from(JSON.stringify(r)));return r;
   });},
   markSubmitted(recordId,{jobId,reviewDigest}){return serial(async()=>{
    await record(recordId);
    if(typeof jobId!=='string'||! /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(jobId)||!HEX.test(reviewDigest))fail('invalid_intake_receipt');
+   const prepared=await intent(recordId),old=await receipt(recordId);
+   if(!old&&(!prepared||prepared.jobId!==jobId||prepared.reviewDigest!==reviewDigest))fail('intake_intent_required');
    const r={schema:'camarodiag-intake-receipt-v1',recordId,jobId,reviewDigest};
    await createOnce(dirs.receipts,recordId+'.json',Buffer.from(JSON.stringify(r)));return r;
   });}

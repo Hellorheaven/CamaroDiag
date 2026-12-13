@@ -9,6 +9,7 @@ on:
       - 'knowledge/network/knowledge-import*'
       - 'knowledge/network/research-archive-intake*'
       - 'knowledge/network/research-candidate-analysis*'
+      - 'knowledge/network/github-publication-queue*'
   workflow_dispatch:
 permissions:
   contents: read

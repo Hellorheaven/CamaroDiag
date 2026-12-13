@@ -10,11 +10,11 @@ function fixture(){
  const payload={kind:'documentary',entries,sources,assessment:{trustedEvaluator:true,privacyCleared:true,rightsCleared:true,scopeCleared:true,noExecutableInstructions:true,patchDigest:digest({entries,sources})}};
  const corpus={schema:'camarodiag-knowledge-seed-v1',revision:1,sources:[],entries:[]};
  function bundle(p=payload,seq=1){const s=statement(record,seq,p,'fixture');return {statement:s,payload:p,signature:c.sign(null,signedBytes(s),privateKey).toString('base64')};}
- let prior=null,seq=1,queueStatus='pending',calls=[];
+ let prior=null,intent=null,seq=1,queueStatus='pending',calls=[],remoteJob=null,loseAck=false;
  const queueKey=c.randomBytes(32);
- const store={withBytes:async(id,fn)=>fn(Buffer.from('fixture data'),record,prior),markSubmitted:async(id,r)=>{prior=r;}};
- const promoter=createIntakePromoter({store,loadSnapshot:async()=>({sequence:seq,corpus}),queue:{enqueueReviewed:async(id,change)=>{calls.push({id,change});return {status:queueStatus};}},queueKey,trustedReviewers});
- return {trustedReviewers,bundle,payload,promoter,calls,queueKey,setSequence:n=>seq=n,setQueueStatus:s=>queueStatus=s,getPrior:()=>prior};
+ const store={withBytes:async(id,fn)=>fn(Buffer.from('fixture data'),record,prior,intent),prepareSubmission:async(id,r)=>{intent=r;},markSubmitted:async(id,r)=>{prior=r;}};
+ const promoter=createIntakePromoter({store,loadSnapshot:async()=>({sequence:seq,corpus}),queue:{enqueueReviewed:async(id,change)=>{calls.push({id,change});if(queueStatus==='pending')remoteJob={id,hash:digest(change)};if(loseAck)throw Error('lost acknowledgement');return {status:queueStatus};},lookupReviewed:async(id,hash)=>remoteJob?.id===id&&remoteJob.hash===hash?{status:'pending'}:{status:'not_found'}},queueKey,trustedReviewers});
+ return {trustedReviewers,bundle,payload,promoter,calls,queueKey,setSequence:n=>seq=n,setQueueStatus:s=>queueStatus=s,getPrior:()=>prior,getIntent:()=>intent,loseAck:()=>{loseAck=true;}};
 }
 test('independent review binds exact local object, approved output, key and catalogue sequence',()=>{
  const f=fixture(),b=f.bundle();
@@ -41,4 +41,22 @@ test('unadmitted job, invalid review and modified approved bytes never mark a re
  const invalid=structuredClone(f.payload);invalid.assessment.rightsCleared=false;
  await a.rejects(f.promoter.promote(record.recordId,f.bundle(invalid)),/review_required/);a.equal(f.getPrior(),null);
  a.throws(()=>statement(record,1,{kind:'asset',descriptor:{sha256:'c'.repeat(64),sizeBytes:12},assessment:{},referenceIds:[]},'fixture'),/intake_review_mismatch/);
+});
+
+test('a lost queue acknowledgement is recovered across catalogue changes without re-upload',async()=>{
+ const f=fixture(),bundle=f.bundle();f.loseAck();
+ await a.rejects(f.promoter.promote(record.recordId,bundle),/lost acknowledgement/);
+ a(f.getIntent());a.equal(f.getPrior(),null);a.equal(f.calls.length,1);
+ f.setSequence(2);
+ const recovered=await f.promoter.promote(record.recordId,bundle);
+ a.equal(recovered.status,'pending');a.equal(f.calls.length,1);a(f.getPrior());
+});
+test('prepared but absent remote job needs a current review before retry',async()=>{
+ const f=fixture(),bundle=f.bundle();f.setQueueStatus('cancelled');
+ await a.rejects(f.promoter.promote(record.recordId,bundle),/intake_not_admitted/);
+ f.setSequence(2);f.setQueueStatus('pending');
+ await a.rejects(f.promoter.promote(record.recordId,bundle),/intake_review_refresh_required/);
+ a.equal(f.calls.length,1);
+ const result=await f.promoter.promote(record.recordId,f.bundle(f.payload,2));
+ a.equal(result.status,'pending');a.equal(f.calls.length,2);
 });

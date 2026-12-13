@@ -52,6 +52,17 @@ function createGitHubPublicationQueue({repository,envelopes,maxAttempts=8,truste
   }
   async function retry(fn){for(let i=0;i<maxAttempts;i++){const s=await repository.readSnapshot();try{const r=await fn(s);if(r!==null)return r;}catch(e){if(e.code!=='ambiguous_publish')throw e;}}fail('queue_retry_required');}
   async function read(s,id,loc){const value=envelopes.open(id,loc.state==='receipts'?'receipt':'job',await repository.readFile(s,loc.path));return loc.state==='receipts'?value:checkJob(value,id,loc);}
+  // Trusted host read-only recovery of an exact previously prepared job.
+  // Never return the change, raw review data or another job's status.
+  async function lookupReviewed(id,hash){
+   if(!UUID.test(id)||typeof hash!=='string'||! /^[a-f0-9]{64}$/.test(hash))fail('invalid_queue_id');
+   const s=await repository.readSnapshot(),loc=locations(s,id);
+   if(!loc)return {status:'not_found'};
+   const old=await read(s,id,loc);
+   if(old.schema===2||old.attestationHash)fail('documentary_attestation_required');
+   if(old.hash!==hash&&!(loc.state==='receipts'&&old.status==='cancelled'&&old.hash===null))fail('idempotency_conflict');
+   return {status:loc.state==='receipts'?old.status:loc.state};
+  }
   async function enqueueReviewed(id,change){if(!UUID.test(id))fail('invalid_queue_id');verifyChange(change);const hash=digest(change),job={schema:1,hash,change};return retry(async s=>{
     const loc=locations(s,id);if(loc){const old=await read(s,id,loc);if(old.schema===2||old.attestationHash)fail('documentary_attestation_required');if(old.hash!==hash&&!(loc.state==='receipts'&&old.status==='cancelled'&&old.hash===null))fail('idempotency_conflict');return {status:loc.state==='receipts'?old.status:loc.state};}
     const commit=await repository.commitCAS(s,{[path('pending',id,folderFor(change))]:envelopes.seal(id,'job',job)});return commit?{status:'pending'}:null;});}
@@ -110,6 +121,6 @@ function createGitHubPublicationQueue({repository,envelopes,maxAttempts=8,truste
     const commit=await repository.commitCAS(s,{...files,[loc.path]:null,[path('receipts',id)]:envelopes.seal(id,'receipt',{hash:job.hash,status:'published',sequence,...proof(job)})});return commit?{status:'published',sequence}:null;
   });}
   async function drain(codec,{maxJobs=50}={}){if(!Number.isInteger(maxJobs)||maxJobs<1||maxJobs>500)fail('invalid_batch');const s=await repository.readSnapshot();const ids=[...new Set([...s.rows.keys()].filter(x=>x.startsWith('pending/')&&!x.startsWith('pending/community/')).map(x=>x.split('/').pop().slice(0,-4)).filter(x=>UUID.test(x)))].sort().slice(0,maxJobs);const counts={published:0,review:0,cancelled:0,not_found:0,deferred:0,failed:0};for(const id of ids){try{const r=await processOne(id,codec);counts[r.status]++;}catch{counts.failed++;}}return counts;}
-  return {enqueueReviewed,enqueueAttestedTableReview,cancel,replaceReviewed,processOne,drain};
+  return {enqueueReviewed,lookupReviewed,enqueueAttestedTableReview,cancel,replaceReviewed,processOne,drain};
 }
 module.exports={keyBytes,envelopeCodec,createGitHubPublicationQueue};
