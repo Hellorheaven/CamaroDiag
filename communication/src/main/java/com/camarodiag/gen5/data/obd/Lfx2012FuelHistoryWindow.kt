@@ -40,9 +40,21 @@ class Lfx2012FuelHistoryWindow {
         return requireNotNull(reportOrNull())
     }
 
+    private fun detached(sample:Lfx2012FuelSessionHistory.Sample)=sample.copy(
+        snapshot=sample.snapshot.copy(readings=sample.snapshot.readings.toList(),
+            operatingContext=sample.snapshot.operatingContext.toList()))
+
     @Synchronized
-    fun copySamples(): List<Lfx2012FuelSessionHistory.Sample> = samples.map { sample ->
-        sample.copy(snapshot = sample.snapshot.copy(readings = sample.snapshot.readings.toList(), operatingContext = sample.snapshot.operatingContext.toList()))
+    fun copySamples(): List<Lfx2012FuelSessionHistory.Sample> = samples.map(::detached)
+
+    /** Separate export of the exact selected reference and latest verified
+     * survey. Does not insert an evicted reference into the rolling history. */
+    @Synchronized
+    fun copyPinnedPair():List<Lfx2012FuelSessionHistory.Sample> {
+        val before=reference?:return emptyList()
+        val after=samples.lastOrNull()?:return emptyList()
+        if(Lfx2012FuelSessionHistory.compareEndpoints(before,after)==null)return emptyList()
+        return listOf(detached(before),detached(after))
     }
 
     /** Pin exactly the displayed, latest, physically verified survey. A
