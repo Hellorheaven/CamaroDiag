@@ -41,6 +41,30 @@ class FlexFuelKnowledgeTest {
             FlexFuelKnowledge.observedPidCoverage(corpus,context,setOf(0xff))
         }
     }
+    @Test fun familyCoverageDoesNotMixControllersOrUnknownEngineBinaryObjects(){
+        fun reference(id:String,family:String,engine:String?,kind:String="firmware")=
+            AssetReference(id,kind,"bin","GM",family,"ECM",null,null,null,emptyList(),
+                listOf(AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),engine)),emptyList(),"manufacturer")
+        val refs=listOf(reference("a","E39","LFX"),reference("b","E39","LFX","calibration"),
+            reference("c","E39",null),reference("d","E39A","LFX"),
+            reference("e","E39","LS3"),reference("f","E38","LFX"))
+        fun obj(id:String)=AssetObject(id,"0".repeat(64),100,1,1,"fixture","0".repeat(64),129,"0".repeat(32))
+        fun link(id:String,obj:String,ref:String)=AssetBinding(id,obj,"firmware","bin","manufacturer",listOf(ref))
+        val catalog=KnowledgeAssetCatalog(refs,listOf(obj("one"),obj("two"),obj("three")),
+            listOf(link("la","one","a"),link("lb","one","b"),link("lc","two","c"),link("ld","three","d")),
+            layouts=listOf(KnowledgeAssetAnalysis.Layout("layout","la",100,emptyList(),emptyList())))
+        val rows=FlexFuelKnowledge.familyCoverage(catalog,context)
+        val e39=rows.first()
+        assertEquals("E39",e39.family)
+        assertEquals(2,e39.exactEngineReferences)
+        assertEquals(1,e39.unconfirmedEngineReferences)
+        assertEquals(1,e39.uniqueBinaryObjects)
+        assertEquals(1,e39.reviewedLayouts)
+        assertEquals(0,e39.reviewedTablePairs)
+        assertEquals(1,rows.last().uniqueBinaryObjects)
+        assertFalse(e39.compatibilityConfirmed)
+    }
+
     @Test fun unknownScopeRemainsUnknownAndCountIsBeforeLimit(){
         val corpus=KnowledgeCorpus(1,listOf(entry("one","flexfuel"),entry("two","pid:01:51",scope+("market" to "US"))))
         val r=FlexFuelKnowledge.find(corpus,context,1)

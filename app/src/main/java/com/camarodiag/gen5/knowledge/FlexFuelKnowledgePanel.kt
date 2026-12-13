@@ -23,6 +23,7 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
     val coverage=remember(corpus,context,reportedPids){
         corpus?.let{FlexFuelKnowledge.observedPidCoverage(it,context,reportedPids)}
     }
+    val families=remember(corpus,context){corpus?.let{FlexFuelKnowledge.familyCoverage(it.assets,context)}.orEmpty()}
     val leads=remember(corpus,context,identity){
         if(corpus!=null&&identity!=null)KnowledgeIdentityLookup.find(corpus,context,identity) else emptyList()
     }
@@ -44,6 +45,18 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
                             row.scopedReferences,row.unconfirmedReferences),fontSize=11.sp)
                         if(row.total==0)Text(stringResource(R.string.flexfuel_knowledge_observed_missing),fontSize=11.sp)
                     }
+                }
+                if(families.isNotEmpty()){
+                    HorizontalDivider()
+                    Text(stringResource(R.string.flexfuel_family_coverage_title),fontWeight=FontWeight.SemiBold)
+                    for(family in families){
+                        Text(family.family,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                        Text(stringResource(R.string.flexfuel_family_coverage_references,family.exactEngineReferences,
+                            family.unconfirmedEngineReferences,family.firmwareReferences,family.calibrationReferences),fontSize=11.sp)
+                        Text(stringResource(R.string.flexfuel_family_coverage_assets,family.uniqueBinaryObjects,
+                            family.reviewedLayouts,family.reviewedTablePairs),fontSize=11.sp)
+                    }
+                    Text(stringResource(R.string.flexfuel_family_coverage_notice),fontSize=11.sp)
                 }
                 if(!ui.remoteActive)Text(stringResource(R.string.flexfuel_knowledge_local_notice),fontSize=11.sp)
                 OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()){

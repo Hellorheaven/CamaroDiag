@@ -3,6 +3,48 @@ package com.camarodiag.gen5.knowledge
 /** Exact documentary topic selection for the FlexFuel workspace. No
  * inferred activation status, vehicle writes, raw measurements or VIN. */
 internal object FlexFuelKnowledge {
+    /** Count catalogue evidence by separate candidate controller family.
+     * A vehicle/engine match is not a fuel, hardware, software or binary match. */
+    data class FamilyCoverage(val family:String,val exactEngineReferences:Int,val unconfirmedEngineReferences:Int,
+        val firmwareReferences:Int,val calibrationReferences:Int,val uniqueBinaryObjects:Int,
+        val reviewedLayouts:Int,val reviewedTablePairs:Int){
+        val compatibilityConfirmed get()=false
+    }
+    fun familyCoverage(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<FamilyCoverage>{
+        val year=context.year
+        if(year==null||context.make.isBlank()||context.model.isBlank()||context.engine.isBlank())return emptyList()
+        fun eq(a:String,b:String)=a.trim().equals(b.trim(),ignoreCase=true)
+        fun variantEngine(v:AssetVariant):Int{
+            if(!eq(v.make,context.make)||!eq(v.model,context.model)||year !in v.from..v.to)return 0
+            val engines=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}
+                .filterNot{it.trim().lowercase(java.util.Locale.ROOT) in setOf("","all","all engines","all documented","unknown","inconnu")}
+            return when{
+                engines.isEmpty()->1
+                engines.any{eq(it,context.engine)}->2
+                else->0
+            }
+        }
+        val objects=catalog.objects.map{it.id}.toSet()
+        return listOf("E39","E39A").map{family->
+            val candidates=catalog.references.filter{r->eq(r.family,family)&&
+                r.kind in setOf("firmware","calibration")}.mapNotNull{r->
+                val level=r.variants.maxOfOrNull(::variantEngine)?:0
+                if(level==0)null else r to level
+            }.distinctBy{it.first.id}
+            val exact=candidates.filter{it.second==2}.map{it.first.id}.toSet()
+            // Only exact engine candidates enter file/layout/pair counts; unknowns
+            // remain visible as documentary gaps and never inflate binary coverage.
+            val links=catalog.bindings.filter{it.format=="bin"&&it.objectId in objects&&
+                it.references.any{ref->ref in exact}}
+            val bindingIds=links.map{it.id}.toSet()
+            FamilyCoverage(family,exact.size,candidates.size-exact.size,
+                candidates.count{it.first.kind=="firmware"},candidates.count{it.first.kind=="calibration"},
+                links.map{it.objectId}.distinct().size,
+                catalog.layouts.count{it.bindingId in bindingIds},
+                catalog.tablePairs.count{it.referenceBindingId in bindingIds&&it.candidateBindingId in bindingIds})
+        }
+    }
+
     data class PidCoverage(val pid:Int,val scopedReferences:Int,val unconfirmedReferences:Int){
         val total:Int get()=scopedReferences+unconfirmedReferences
     }

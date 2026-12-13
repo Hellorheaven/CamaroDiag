@@ -11,4 +11,8 @@
     <string name="flexfuel_archive_explain_local">Expliquer cette comparaison dans le chat technique local</string>
     <string name="flexfuel_archive_distribution">Blocs de 4 Kio différents : %1$d / %2$d · plus longue suite différente : %3$d octets · maximum différent par bloc : %4$d octets</string>
     <string name="flexfuel_archive_distribution_notice">Les blocs positionnels décrivent seulement la partie commune des fichiers. Ils ne constituent pas des secteurs ECU ni des tables de cartographie vérifiés.</string>
+    <string name="flexfuel_family_coverage_title">Couverture du catalogue E39 / E39A</string>
+    <string name="flexfuel_family_coverage_references">Références : %1$d moteur correspondant · %2$d moteur à confirmer · %3$d firmwares · %4$d cartographies</string>
+    <string name="flexfuel_family_coverage_assets">Objets binaires uniques : %1$d · plans de zones revus : %2$d · paires de tables revues : %3$d</string>
+    <string name="flexfuel_family_coverage_notice">Les comptages binaires exigent une référence véhicule et moteur correspondante. Carburant, matériel, logiciel et compatibilité physique restent à vérifier. Un objet indexé ne prouve pas sa disponibilité locale.</string>
 </resources>
