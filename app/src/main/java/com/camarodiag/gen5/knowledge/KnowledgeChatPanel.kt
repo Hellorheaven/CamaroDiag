@@ -37,6 +37,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
     data class Exchange(val question:String,val answer:KnowledgeChat.Result,val model:AndroidKnowledgeModel.Result?=null,val ranking:AndroidKnowledgeModel.RankingResult?=null)
     var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
     var lastEvidence by remember(corpus,context){mutableStateOf<KnowledgeChat.Result?>(null)}
+    var guidedStatuses by remember(corpus,context){mutableStateOf<Map<KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status>>(emptyMap())}
     var question by remember(corpus,context,fileEvidence){mutableStateOf(if(fileEvidence!=null)tr("Expliquer l’analyse du fichier","Explain file analysis")else initialQuestion.take(512))}
     var busy by remember(corpus,context){mutableStateOf(false)}
     var failed by remember(corpus,context){mutableStateOf(false)}
@@ -55,7 +56,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
         val auth=FirebaseAuth.getInstance()
         val listener=FirebaseAuth.AuthStateListener{current->
             if(accountUid!=null&&current.currentUser?.uid!=accountUid){
-                activeJob?.cancel();exchanges=emptyList();lastEvidence=null;attachedFile=null;question="";modelEnabled=false;modelStatus=null;close()
+                activeJob?.cancel();exchanges=emptyList();lastEvidence=null;guidedStatuses=emptyMap();attachedFile=null;question="";modelEnabled=false;modelStatus=null;close()
             }
         }
         auth.addAuthStateListener(listener)
@@ -120,8 +121,12 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                 }
                 assertCurrent()
                 if(!answer.noPriorContext&&(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS,KnowledgeChat.Intent.FLEXFUEL_COVERAGE)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity))
-                    lastEvidence=answer
-                if(answer.intent==KnowledgeChat.Intent.IDENTITY&&answer.requiresIdentity)lastEvidence=null
+                    {
+                        guidedStatuses=KnowledgeGuidedChecks.reconcile(guidedStatuses,previous?.queryCodes.orEmpty(),
+                            answer.queryCodes,KnowledgeGuidedChecks.steps(answer.hits,french))
+                        lastEvidence=answer
+                    }
+                if(answer.intent==KnowledgeChat.Intent.IDENTITY&&answer.requiresIdentity){lastEvidence=null;guidedStatuses=emptyMap()}
                 val reused=answer.intent==KnowledgeChat.Intent.SUMMARY&&!answer.noPriorContext
                 exchanges=exchanges+Exchange(asked,answer,
                     model=if(reused)priorDiagnostic?.model else null,
@@ -133,6 +138,8 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                     val ranking=AndroidKnowledgeModel.rank(answer,::assertCurrent)
                     assertCurrent()
                     val ranked=ranking.selection?.let{KnowledgeModelRanking.apply(answer,it)}?:answer
+                    guidedStatuses=KnowledgeGuidedChecks.reconcile(guidedStatuses,answer.queryCodes,ranked.queryCodes,
+                        KnowledgeGuidedChecks.steps(ranked.hits,french))
                     lastEvidence=ranked
                     exchanges=exchanges.dropLast(1)+Exchange(asked,ranked,ranking=ranking)
                     if(ranking.outcome==AndroidKnowledgeModel.Outcome.UNAVAILABLE){modelEnabled=false;modelStatus=null}
@@ -196,7 +203,9 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                     HorizontalDivider()
                     Text(tr("Vous","You")+": "+exchange.question,fontWeight=FontWeight.SemiBold)
                     if(index==exchanges.lastIndex){
-                        KnowledgeChatAnswer(exchange.answer,french)
+                        KnowledgeChatAnswer(exchange.answer,french,guidedStatuses){step,status->
+                            guidedStatuses=guidedStatuses+(step to status)
+                        }
                         exchange.model?.let{ModelDraftAnswer(it,exchange.answer,french)}
                         exchange.ranking?.let{ModelRankingAnswer(it,french)}
                     }
@@ -237,11 +246,13 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
             if(exchanges.size==KnowledgeDialogue.MAX_TURNS)Text(tr("Limite atteinte : réinitialisez la session.","Limit reached: reset the session."),fontSize=12.sp)
         }
     },confirmButton={TextButton(onClick={activeJob?.cancel();close()}){Text(tr("Fermer","Close"))}},
-    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;modelEnabled=false;rankMode=false;modelStatus=null;question=initialQuestion.take(512);failed=false}){Text(tr("Réinitialiser","Reset"))}})
+    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;guidedStatuses=emptyMap();attachedFile=null;modelEnabled=false;rankMode=false;modelStatus=null;question=initialQuestion.take(512);failed=false}){Text(tr("Réinitialiser","Reset"))}})
 }
 
 @Composable
-private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
+private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
+    guidedStatuses:Map<KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status>,
+    onGuidedStatus:(KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status)->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
     when(answer.intent){
         KnowledgeChat.Intent.FLEXFUEL_COVERAGE->{
@@ -280,7 +291,7 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
                 for(ref in answer.sources){Text(ref.source.title+" — "+ref.locator,fontSize=12.sp);Text(ref.source.url,fontSize=11.sp)}
             }else{
                 KnowledgeChatChecks(answer.checks,french)
-                KnowledgeGuidedChecksPanel(answer.hits,french)
+                KnowledgeGuidedChecksPanel(answer.hits,french,guidedStatuses,onGuidedStatus)
                 if(answer.hits.isNotEmpty()){
                     Text(tr("Contrôles et restrictions issus des références précédentes, à confirmer avant intervention.",
                         "Checks and limitations from previous references, to be verified before intervention."),fontSize=12.sp)
