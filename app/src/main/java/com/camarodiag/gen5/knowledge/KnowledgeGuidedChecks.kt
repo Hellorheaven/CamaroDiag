@@ -22,15 +22,26 @@ internal object KnowledgeGuidedChecks {
                     Step(hit.entry.id,index,text,hit.entry.references,hit.applicability)
                 }
             }.take(128)
+
+    /** Annotations survive documentary follow-ups only for identical steps
+     * and an unchanged question code set. They are never diagnostic evidence. */
+    fun reconcile(previous:Map<Step,Status>,previousCodes:Set<String>,nextCodes:Set<String>,
+        nextSteps:List<Step>):Map<Step,Status> =
+        if(previousCodes!=nextCodes||nextCodes.isEmpty())emptyMap()
+        else previous.filterKeys{it in nextSteps}
+
+    fun counts(steps:List<Step>,annotations:Map<Step,Status>):Map<Status,Int> =
+        steps.groupingBy{annotations[it]?:Status.NOT_CHECKED}.eachCount()
 }
 
 @Composable
-internal fun KnowledgeGuidedChecksPanel(hits:List<KnowledgeHit>,french:Boolean){
+internal fun KnowledgeGuidedChecksPanel(hits:List<KnowledgeHit>,french:Boolean,
+    statuses:Map<KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status>,
+    onStatusChange:(KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status)->Unit){
     fun tr(fr:String,en:String)=if(french)fr else en
     val steps=remember(hits,french){KnowledgeGuidedChecks.steps(hits,french)}
     if(steps.isEmpty())return
     var index by remember(steps){mutableIntStateOf(0)}
-    var statuses by remember(steps){mutableStateOf<Map<KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status>>(emptyMap())}
     val step=steps[index]
     val status=statuses[step]?:KnowledgeGuidedChecks.Status.NOT_CHECKED
     val completed=steps.count{(statuses[it]?:KnowledgeGuidedChecks.Status.NOT_CHECKED)!=KnowledgeGuidedChecks.Status.NOT_CHECKED}
@@ -54,7 +65,7 @@ internal fun KnowledgeGuidedChecksPanel(hits:List<KnowledgeHit>,french:Boolean){
             KnowledgeGuidedChecks.Status.NOT_APPLICABLE->tr("Non applicable déclaré","Reported not applicable")
         }
         Row(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-            RadioButton(selected=status==option,onClick={statuses=statuses+(step to option)})
+            RadioButton(selected=status==option,onClick={onStatusChange(step,option)})
             Text(label,fontSize=12.sp)
         }
     }
@@ -62,5 +73,10 @@ internal fun KnowledgeGuidedChecksPanel(hits:List<KnowledgeHit>,french:Boolean){
         OutlinedButton(onClick={index--},enabled=index>0){Text(tr("Précédent","Previous"))}
         OutlinedButton(onClick={index++},enabled=index<steps.lastIndex){Text(tr("Suivant","Next"))}
     }
-    Text(tr("Annotations temporaires, non enregistrées ni partagées.","Temporary annotations, not saved or shared."),fontSize=11.sp)
+    val counts=KnowledgeGuidedChecks.counts(steps,statuses)
+    Text(tr("Conformes déclarés : ","Reported normal: ")+(counts[KnowledgeGuidedChecks.Status.REPORTED_NORMAL]?:0)+
+        " · "+tr("Anomalies déclarées : ","Reported abnormal: ")+(counts[KnowledgeGuidedChecks.Status.REPORTED_ABNORMAL]?:0)+
+        " · "+tr("Non applicables : ","Not applicable: ")+(counts[KnowledgeGuidedChecks.Status.NOT_APPLICABLE]?:0),fontSize=12.sp)
+    Text(tr("Annotations temporaires, conservées pendant les échanges sur ces mêmes défauts. Non enregistrées ni partagées.",
+        "Temporary annotations retained during follow-ups on the same faults. Not saved or shared."),fontSize=11.sp)
 }
