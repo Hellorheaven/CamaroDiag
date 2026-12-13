@@ -15,7 +15,7 @@ internal object KnowledgeChat {
         val identityLeads:List<KnowledgeIdentityLookup.Lead> = emptyList(),
         val communityQuestionLeads:List<KnowledgeCommunityRecord> = emptyList(),
         val fileEvidence:KnowledgeAssetChatEvidence?=null,val coverage:KnowledgeCoverage.Report?=null,
-        val flexFuelCoverage:FlexFuelKnowledge.ReviewCoverageReport?=null)
+        val flexFuelCoverage:FlexFuelKnowledge.ReviewCoverageReport?=null,val applicationHelpOnly:Boolean=false)
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -60,8 +60,12 @@ internal object KnowledgeChat {
                     checks=if(report.rows.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
                     else listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             }
-            Intent.SOURCES,Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
+            Intent.SOURCES->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null)
+            Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
+                checks=previous?.checks.orEmpty(),noPriorContext=previous==null,
+                hits=previous?.hits.orEmpty().filter{it.applicability!=KnowledgeApplicability.ANALOGY}.take(12),
+                applicationHelpOnly=previous?.applicationHelpOnly==true)
             Intent.COVERAGE->Result(input.intent,coverage=previous?.takeIf{it.intent==Intent.DIAGNOSE}?.coverage,
                 noPriorContext=previous?.intent!=Intent.DIAGNOSE)
             Intent.SUMMARY->if(previous?.intent==Intent.DIAGNOSE)
@@ -108,6 +112,7 @@ internal object KnowledgeChat {
                     corpus.sourceIndex[source.id]?:KnowledgeReference(source,"—") }}).distinct().take(64)
                 Result(input.intent,leads,input.queryCodes,
                     sources=sources,communityQuestionLeads=community,coverage=analysis.coverage,
+                    applicationHelpOnly=input.applicationHelpOnly,
                     checks=if(leads.isEmpty()&&community.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
                     else buildList {
                         add(KnowledgeDialogue.Check.SCOPE)
