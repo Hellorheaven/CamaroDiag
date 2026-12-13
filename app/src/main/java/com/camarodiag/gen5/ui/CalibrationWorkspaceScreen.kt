@@ -2857,7 +2857,7 @@ internal fun Lfx2012FlexFuelCard(
                         fontSize=11.sp,color=TextMuted)
                 }
                 var replace by remember(vehicle,pinned,freshSample?.observedAtUtcMillis){mutableStateOf(false)}
-                OutlinedButton(enabled=!busy&&freshSample?.readings?.any{it.raw!=null}==true&&
+                OutlinedButton(enabled=!busy&&freshSample?.hasReportedFuelData==true&&
                     freshSample?.observedAtUtcMillis!=pinned,onClick={
                     if(pinned==null)onPinFuelReference()else replace=true
                 },modifier=Modifier.fillMaxWidth()){

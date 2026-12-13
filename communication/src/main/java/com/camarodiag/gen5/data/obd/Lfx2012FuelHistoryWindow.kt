@@ -66,7 +66,7 @@ class Lfx2012FuelHistoryWindow {
         if(latest.identity!=expectedIdentity||latest.snapshot.observedAtUtcMillis!=expectedTimestamp||
             expectedIdentity.responder==null||latest.snapshot.verifiedVin!=expectedIdentity.vin||
             latest.snapshot.verifiedResponder!=expectedIdentity.responder||
-            latest.snapshot.readings.none{it.availability==Lfx2012FuelReadOnly.Availability.REPORTED})return null
+            !latest.snapshot.hasReportedFuelData)return null
         reference=latest
         return reportOrNull()
     }

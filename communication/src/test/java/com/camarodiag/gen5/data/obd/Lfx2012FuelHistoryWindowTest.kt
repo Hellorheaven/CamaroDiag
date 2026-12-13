@@ -183,6 +183,32 @@ class Lfx2012FuelHistoryWindowTest {
         assertNull(window.reportOrNull()?.pinnedEndpoints?.readings?.first()?.deltaPercentagePoints)
     }
 
+    @Test fun fuelTypeOnlySurveyCanBePinnedAndComparedWithoutInventingEthanol(){
+        val window=Lfx2012FuelHistoryWindow()
+        fun typeOnly(time:Long,raw:Int)=verified(time,null).copy(
+            readings=Lfx2012FuelReadOnly.PIDS.map{
+                Lfx2012FuelReadOnly.Reading(it,Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE)
+            },
+            fuelType=Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.REPORTED,raw)
+        )
+        val before=typeOnly(1,1)
+        assertTrue(before.hasReportedFuelData)
+        window.append(verifiedIdentity,before)
+        assertEquals(1L,window.pinLatest(verifiedIdentity,1)?.pinnedReferenceAtUtcMillis)
+        val after=typeOnly(2,11)
+        val comparison=requireNotNull(window.append(verifiedIdentity,after).pinnedEndpoints)
+        assertEquals(true,comparison.reportedFuelTypeChanged)
+        assertTrue(comparison.readings.all{it.deltaPercentagePoints==null})
+        assertTrue(!comparison.activationVerified)
+        assertEquals(2,window.copyPinnedPair().size)
+        val missing=after.copy(observedAtUtcMillis=3,
+            fuelType=Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE))
+        assertTrue(!missing.hasReportedFuelData)
+        window.append(verifiedIdentity,missing)
+        assertNull(window.pinLatest(verifiedIdentity,3))
+        assertEquals(1L,window.reportOrNull()?.pinnedReferenceAtUtcMillis)
+    }
+
     @Test fun referenceIsRevokedForNewConnectionResponderOrTimestampReversal(){
         val window=Lfx2012FuelHistoryWindow()
         window.append(verifiedIdentity,verified(10,0))

@@ -162,6 +162,9 @@ object Lfx2012FuelReadOnly {
         }
         fun reading(pid: Int): Reading = readings.first { it.pid == pid }
         val ethanolPercent: Double? get() = reading(ETHANOL).percent
+        /** A fuel-type-only survey is useful evidence even without ethanol or trim data. */
+        val hasReportedFuelData: Boolean get() = readings.any { it.availability == Availability.REPORTED } ||
+            fuelType?.availability == Availability.REPORTED
         /** Always false: physical PID support is not evidence of FlexFuel activation. */
         val flexFuelCalibratedOrSensorVerified: Boolean get() = false
     }
