@@ -77,10 +77,23 @@ internal object KnowledgeScanComparison {
         }
         return out
     }
-    fun eligible(report:ObdScanReport,selectedVin:String):Boolean {
-        val vin=normalize(selectedVin)?:return false
-        return scope(report,vin)!=null&&inventory(report,vin).isNotEmpty()
+    /** Shared admission for scan-driven help, repair reference and comparison.
+     * A displayed VIN alone cannot authenticate a different responding ECU. */
+    fun attributedInventory(report:ObdScanReport,selectedVin:String):Map<Key,Set<String>> {
+        val vin=normalize(selectedVin)?:return emptyMap()
+        if(scope(report,vin)==null)return emptyMap()
+        return inventory(report,vin)
     }
+    fun eligible(report:ObdScanReport,selectedVin:String):Boolean =
+        attributedInventory(report,selectedVin).isNotEmpty()
+    fun groups(report:ObdScanReport,selectedVin:String,focusedCode:String?=null):List<KnowledgeScanGroup> =
+        attributedInventory(report,selectedVin).mapNotNull{(key,codes)->
+            if(codes.isEmpty()||focusedCode!=null&&focusedCode !in codes)null
+            else KnowledgeScanGroup(key.mode,key.responder,codes)
+        }
+    fun eligibleReferenceForFault(report:ObdScanReport,selectedVin:String,code:String,
+        responder:String?=null):Boolean =
+        groups(report,selectedVin,code).any{it.mode==3&&(responder==null||it.responder==responder)}
     fun compare(reference:ObdScanReport,current:ObdScanReport,selectedVin:String):Result?{
         if(reference===current)return null
         val vin=normalize(selectedVin)?:return null
