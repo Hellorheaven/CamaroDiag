@@ -73,10 +73,15 @@ function prepareSemanticPacket(corpus,dossier){
  for(const e of proposal.evidence){
   if(!Array.isArray(e.witnesses)||!e.witnesses.length||e.witnesses.length>32)fail();
   const tableScopes=new Map(),seenVia=new Set();
+  const endpointObjects=new Set([bindings.get(pair.referenceBindingId)?.objectId,bindings.get(pair.candidateBindingId)?.objectId]);
+  const seenObjects=new Set();
   for(const w of e.witnesses){
    if(!exact(w,['viaBindingId','leftPairId','rightPairId','sourceIds'])||seenVia.has(w.viaBindingId)||
       w.viaBindingId===pair.referenceBindingId||w.viaBindingId===pair.candidateBindingId||
       !Array.isArray(w.sourceIds)||!w.sourceIds.length||w.sourceIds.length>8||new Set(w.sourceIds).size!==w.sourceIds.length)fail();
+   const objectId=bindings.get(w.viaBindingId)?.objectId;
+   if(!objectId||endpointObjects.has(objectId)||seenObjects.has(objectId))fail();
+   seenObjects.add(objectId);
    seenVia.add(w.viaBindingId);
    const p=uniquePath(pair.referenceBindingId,w.viaBindingId,w.leftPairId),q=uniquePath(w.viaBindingId,pair.candidateBindingId,w.rightPairId);
    if(!agrees(proposedTables.get(e.tableId),orientedTable(p,pair.referenceBindingId,e.tableId),orientedTable(q,w.viaBindingId,e.tableId)))fail();
@@ -122,7 +127,7 @@ function prepareSemanticPacket(corpus,dossier){
  const mapping=[],tables=[];
  let eligibleCount=0;
  for(const table of pair.tables.filter(t=>ids.includes(t.id))){
-  if(!safe(table.name.fr,100)||!safe(table.name.en,100)||!safe(table.values.unit,40))continue;
+  if(!safe(table.name.fr,100)||!safe(table.name.en,100)||!safe(table.values.unit,32))continue;
   const words=tokens(table.name.fr+' '+table.name.en);
   if(!words.length)continue;
   const tableScopes=scopesByTable.get(table.id);

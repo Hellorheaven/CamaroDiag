@@ -195,3 +195,16 @@ test('documentary evidence must use a variant common to both endpoints and the i
  assert.equal(prepared.mapping[0].rows.length,1);
  assert.equal(prepared.mapping[0].rows[0].recordId,'fixture.good');
 });
+
+test('semantic model boundary rejects repeated binary witnesses even with distinct binding identifiers',()=>{
+ const {corpus,dossier}=fixture(),alias='asset-ref.'+'d'.repeat(64);
+ const witness=dossier.proposal.evidence[0].witnesses[0];
+ corpus.ecu_asset_bindings.push({...corpus.ecu_asset_bindings[2],id:alias});
+ const rewrite=p=>{const {id,schema,executionAuthorized,...input}=p;
+  return makePair({...input,referenceBindingId:input.referenceBindingId===via?alias:input.referenceBindingId,
+   candidateBindingId:input.candidateBindingId===via?alias:input.candidateBindingId},corpus);};
+ const left=rewrite(corpus.ecu_table_pairs[0]),right=rewrite(corpus.ecu_table_pairs[1]);
+ corpus.ecu_table_pairs.push(left,right);
+ dossier.proposal.evidence[0].witnesses.push({...witness,viaBindingId:alias,leftPairId:left.id,rightPairId:right.id});
+ assert.throws(()=>prepareSemanticPacket(corpus,dossier),/invalid_documentary_advisory/);
+});
