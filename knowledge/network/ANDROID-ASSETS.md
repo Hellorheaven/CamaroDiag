@@ -718,3 +718,24 @@ request UUID. Repeat the same UUID after an uncertain response. No local
 file is sent and no model can invoke these commands. The server independently
 checks participation, entitlement, current catalogue and review state.
 The existing `community-confirm` command cannot resolve a documentary review.
+Use `community-detail <proposal-uuid>` to inspect the exact validated technical
+payload and current revision before confirming an eligible technical observation.
+
+For a separate graphical session, supply a signed package and a local
+`chat-scope.json` containing exactly `{vehicle,language}` with make, model,
+year, engine and fuel in the vehicle scope:
+
+```sh
+node knowledge-cli.cjs asset-review-targets <package-directory> <vehicle.json> <minimum-sequence>
+node knowledge-cli.cjs community-gui <package-directory> <chat-scope.json> <minimum-sequence>
+```
+
+Open the printed private loopback URL. The browser receives a temporary
+session token, not the authenticated account bearer. The host preselects
+at most twelve documentary pairs from the signed catalogue; no file capture
+or binary download is needed. The GUI supports participation, requests,
+review history, detail, technical confirmation and withdrawal. A request
+UUID remains stable during the session; copy it if a lost acknowledgement
+requires explicit retry from the CLI. The GUI closes on credential change
+or inactivity. No browser storage, remote browser API or chat/model access
+is enabled. This does not implement desktop account login.

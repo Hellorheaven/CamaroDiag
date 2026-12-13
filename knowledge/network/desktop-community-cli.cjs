@@ -3,6 +3,7 @@
 // Credential acquisition is delegated to the authenticated desktop host.
 const {createContributionClient}=require('./contribution-client.cjs');
 const {NOTICE_VERSION}=require('./participation-policy.cjs');
+const {projectPermission,projectReview,projectReviewPage,projectReviewDetail}=require('./desktop-community-state.cjs');
 const {validateTableReviewRequest,SCHEMA,KIND}=require('./table-review-request.cjs');
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const fail=code=>{throw Object.assign(Error(code),{code});};
@@ -14,6 +15,7 @@ const HELP=`Community commands (explicit operator action; not a chat tool):
   community-enable ${ACCEPT}
   community-disable --confirm
   community-reviews [offset] [limit]
+  community-detail <proposal-uuid>
   community-request-table <request-uuid> <binding-a> <binding-b> --confirm
   community-withdraw <proposal-uuid> <revision> --confirm
   community-confirm <proposal-uuid> <revision> --confirm
@@ -33,7 +35,7 @@ Configure CAMARODIAG_COMMUNITY_ORIGIN and CAMARODIAG_COMMUNITY_TOKEN in
 the authenticated host environment. Never supply the bearer on a command
 line, in a request JSON file or in a chat. No account login is implemented
 by this CLI. No local cache or credentials are persisted.`;
-const COMMANDS=new Set(['community-status','community-enable','community-disable','community-reviews','community-request-table','community-withdraw','community-confirm']);
+const COMMANDS=new Set(['community-status','community-enable','community-disable','community-reviews','community-detail','community-request-table','community-withdraw','community-confirm']);
 function parseCommunityCommand(command,args){
  if(!COMMANDS.has(command)||!Array.isArray(args))fail('invalid_request');
  switch(command){
@@ -41,6 +43,7 @@ function parseCommunityCommand(command,args){
   case 'community-enable':if(args.length===1&&args[0]===ACCEPT)return {method:'setParticipation',args:['enable']};break;
   case 'community-disable':if(args.length===1&&args[0]==='--confirm')return {method:'setParticipation',args:['disable']};break;
   case 'community-reviews':if(args.length<=2)return {method:'reviews',args:[args.length?integer(args[0],0,10000):0,args.length===2?integer(args[1],1,100):50]};break;
+  case 'community-detail':if(args.length===1)return {method:'detail',args:[id(args[0])]};break;
   case 'community-request-table':
    if(args.length===4&&args[3]==='--confirm'){
     const p=validateTableReviewRequest({schema:SCHEMA,kind:KIND,userConfirmed:true,requestId:id(args[0]),referenceBindingId:args[1],candidateBindingId:args[2]});
@@ -61,8 +64,14 @@ function openDesktopCommunityClient({env=process.env,fetchImpl=fetch}={}){
 }
 async function runCommunityCommand(command,args,options){
  const op=parseCommunityCommand(command,args),{client,assertCurrent}=openDesktopCommunityClient(options);
- const result=await client[op.method](...op.args);
+ if(op.method==='confirm'){
+  const detail=projectReviewDetail(await client.detail(op.args[0]),op.args[0]);
+  if(!detail.canConfirm||detail.revision!==op.args[1])fail('independent_review_required');
+ }
+ const raw=await client[op.method](...op.args);
  await assertCurrent();
+ const result=['participation','setParticipation'].includes(op.method)?projectPermission(raw):op.method==='reviews'?projectReviewPage(raw,...op.args):
+  op.method==='detail'?projectReviewDetail(raw,op.args[0]):projectReview(raw);
  return {schema:'camarodiag-desktop-community-result-v1',operation:command,result};
 }
 module.exports={HELP,COMMANDS,parseCommunityCommand,runCommunityCommand,openDesktopCommunityClient};

@@ -7,27 +7,11 @@ const {NOTICE_VERSION}=require('./participation-policy.cjs');
 const MAX_BODY=4096,MAX_RESULT=256*1024;
 const ID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const BINDING=/^asset-ref\.[a-f0-9]{64}$/;
-const statuses=new Set(['pending_validation','approval_required','auto_accepted','publication_pending','published','documentary_resolved','withdrawal_pending','withdrawn','rejected']);
-const routes=new Set(['technical','documentary_table_review','independent_assessment','privacy_remediation','rights_review']);
+const {projectPermission:permission,projectReview:review,projectReviewPage,projectReviewDetail}=require('./desktop-community-state.cjs');
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const exact=(x,keys)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
 const integer=(n,min,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const label=s=>typeof s==='string'&&s.length>=1&&s.length<=96&&!/[\p{C}]|@|https?:\/\/|\b[A-HJ-NPR-Z0-9]{17}\b/iu.test(s);
-function review(r){
- if(!ID.test(r?.id??'')||!integer(r.revision,1)||!statuses.has(r.status))fail('invalid_service_response');
- const d=r.decision,route=d?.reviewRoute??null;
- if(route!==null&&!routes.has(route))fail('invalid_service_response');
- const row={id:r.id,revision:r.revision,status:r.status,route};
- if(r.status==='documentary_resolved'){
-  if(d?.decision!=='documentary_resolved'||!integer(d.sequence,1)||!integer(d.addedTableCount,1,128)||d.executionAuthorized!==false)fail('invalid_service_response');
-  row.sequence=d.sequence;row.addedTableCount=d.addedTableCount;
- }
- return row;
-}
-function permission(p){
- if(typeof p?.enabled!=='boolean'||p.noticeVersion!==NOTICE_VERSION||!integer(p.revision,0)||!integer(p.cancellationPending,0))fail('invalid_service_response');
- return {enabled:p.enabled,revision:p.revision,cancellationPending:p.cancellationPending};
-}
 function targetsForSession(report){
  if(report?.schema!=='camarodiag-documentary-target-list-v1'||!Array.isArray(report.targets)||report.targets.length>12||
     typeof report.truncated!=='boolean'||report.compatibilityConfirmed!==false||report.publicationAuthorized!==false)fail('invalid_catalogue_targets');
@@ -63,9 +47,9 @@ async function readBody(req){
  finally{b.fill(0);}
 }
 async function startCommunityGui({client,assertCurrent,report,language,sequence,idleMs=15*60*1000}){
- if(!client||!['participation','setParticipation','requestTableReview','reviews','withdraw'].every(k=>typeof client[k]==='function')||
+ if(!client||!['participation','setParticipation','requestTableReview','reviews','withdraw','detail','confirm'].every(k=>typeof client[k]==='function')||
     typeof assertCurrent!=='function'||!['fr','en'].includes(language)||!integer(sequence,1)||!integer(idleMs,1000,60*60*1000))fail('invalid_gui_config');
- const targets=targetsForSession(report),byIndex=new Map(targets.map(t=>[t.index,t])),reviewed=new Map(),submitted=new Map();
+ const targets=targetsForSession(report),byIndex=new Map(targets.map(t=>[t.index,t])),reviewed=new Map(),submitted=new Map(),openedDetails=new Map();
  const assets=new Map();
  for(const [url,name,type] of [['/','desktop-community.html','text/html; charset=utf-8'],['/app.js','desktop-community.js','text/javascript; charset=utf-8'],['/app.css','desktop-chat.css','text/css; charset=utf-8']]){
   const data=await fs.readFile(path.join(__dirname,name));if(data.length>65536)fail('invalid_gui_assets');assets.set(url,{type,data});
@@ -73,14 +57,14 @@ async function startCommunityGui({client,assertCurrent,report,language,sequence,
  const token=crypto.randomBytes(32).toString('base64url'),secret=Buffer.from(token);
  let host,origin,closed=false,busy=false,timer,settled,started=false;
  const done=new Promise(r=>{settled=r;});
- function close(){if(closed)return;closed=true;clearTimeout(timer);secret.fill(0);reviewed.clear();submitted.clear();if(started){server.close(()=>settled());server.closeAllConnections();}else settled();}
+ function close(){if(closed)return;closed=true;clearTimeout(timer);secret.fill(0);reviewed.clear();submitted.clear();openedDetails.clear();if(started){server.close(()=>settled());server.closeAllConnections();}else settled();}
  function touch(){clearTimeout(timer);timer=setTimeout(close,idleMs);timer.unref();}
  function authorized(req){
   const supplied=req.headers.authorization;
   if(typeof supplied!=='string'||!/^Bearer [A-Za-z0-9_-]{43}$/.test(supplied))return false;
   const b=Buffer.from(supplied.slice(7));try{return crypto.timingSafeEqual(b,secret);}finally{b.fill(0);}
  }
- const allowedRoutes=new Set(['/api/status','/api/participation','/api/submit','/api/reviews','/api/withdraw','/api/close']);
+ const allowedRoutes=new Set(['/api/status','/api/participation','/api/submit','/api/reviews','/api/detail','/api/confirm','/api/withdraw','/api/close']);
  const safe=new Set(['not_authorized','participation_disabled','participation_not_admitted','rate_limit','idempotency_conflict','stale_private_record','stale_review','independent_review_required','missing_table_reference','table_review_unavailable','service_unavailable']);
  const server=http.createServer({maxHeaderSize:8192,requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
   try{
@@ -120,17 +104,32 @@ async function startCommunityGui({client,assertCurrent,report,language,sequence,
      }
      case '/api/reviews':{
       if(!exact(data,['offset'])||!integer(data.offset,0,10000))fail('invalid_request');
-      const page=await client.reviews(data.offset,25);
-      if(!Array.isArray(page?.items)||page.items.length>25||!(page.nextOffset===null||integer(page.nextOffset,data.offset+1,10000)))fail('invalid_service_response');
-      const items=page.items.map(review);if(data.offset===0)reviewed.clear();
-      for(const row of items)reviewed.set(row.id,row);
-      result={items,nextOffset:page.nextOffset};break;
+      const page=projectReviewPage(await client.reviews(data.offset,25),data.offset,25);
+      if(data.offset===0){reviewed.clear();openedDetails.clear();}
+      for(const row of page.items)reviewed.set(row.id,row);
+      result=page;break;
+     }
+     case '/api/detail':{
+      if(!exact(data,['id','revision'])||!ID.test(data.id)||!integer(data.revision,1))fail('invalid_request');
+      const known=reviewed.get(data.id);
+      if(!known||known.revision!==data.revision)fail('stale_review');
+      const detail=projectReviewDetail(await client.detail(data.id),data.id);
+      if(detail.revision!==known.revision)fail('stale_review');
+      openedDetails.set(detail.id,detail);result=detail;break;
+     }
+     case '/api/confirm':{
+      if(!exact(data,['id','revision','confirmed'])||data.confirmed!==true||!ID.test(data.id)||!integer(data.revision,1))fail('invalid_request');
+      const known=openedDetails.get(data.id);
+      if(!known?.canConfirm||known.revision!==data.revision)fail('independent_review_required');
+      const current=projectReviewDetail(await client.detail(data.id),data.id);
+      if(!current.canConfirm||current.revision!==known.revision)fail('stale_review');
+      result=review(await client.confirm(data.id,data.revision));reviewed.set(result.id,result);openedDetails.delete(data.id);break;
      }
      case '/api/withdraw':{
       if(!exact(data,['id','revision','confirmed'])||data.confirmed!==true||!ID.test(data.id)||!integer(data.revision,1))fail('invalid_request');
       const row=reviewed.get(data.id);
       if(!row||row.revision!==data.revision||['published','documentary_resolved','withdrawn','rejected'].includes(row.status))fail('stale_review');
-      result=review(await client.withdraw(data.id,data.revision));reviewed.set(result.id,result);break;
+      result=review(await client.withdraw(data.id,data.revision));reviewed.set(result.id,result);openedDetails.delete(data.id);break;
      }
     }
     await assertCurrent();if(closed)fail('context_changed');

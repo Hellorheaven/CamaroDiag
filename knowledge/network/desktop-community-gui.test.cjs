@@ -7,15 +7,16 @@ const report={schema:'camarodiag-documentary-target-list-v1',truncated:false,com
 async function harness(t){
  let enabled=false,revision=1,current=true;const calls=[];
  let row={id,revision:1,status:'pending_validation',decision:null,secret:'must-not-expose'};
+ const technical={kind:'repair_confirmed',vehicle:{make:'Fixture',model:'Model',year:2013,engine:'Engine',market:'EU',module:'ECM'},dtcs:['P0300'],referenceIds:[],observation:'Synthetic observation',resolution:'Synthetic resolution'};
  const client={participation:async()=>({enabled,noticeVersion:'community-sharing-v1',revision,cancellationPending:0}),
  setParticipation:async choice=>{calls.push(['participation',choice]);enabled=choice==='enable';revision++;},
  requestTableReview:async(...args)=>{calls.push(['submit',...args]);return row;},
- reviews:async()=>({items:[row],nextOffset:null}),withdraw:async(...args)=>{calls.push(['withdraw',...args]);row={...row,revision:2,status:'withdrawn'};return row;}};
+ reviews:async()=>({items:[row],nextOffset:null}),detail:async()=>({...row,technical}),confirm:async(...args)=>{calls.push(['confirm',...args]);row={...row,revision:row.revision+1,status:'pending_validation',decision:null};return row;},withdraw:async(...args)=>{calls.push(['withdraw',...args]);row={...row,revision:2,status:'withdrawn'};return row;}};
  const session=await startCommunityGui({client,assertCurrent:async()=>{if(!current)throw Object.assign(Error('private'),{code:'context_changed'});},report,language:'en',sequence:10});
  t.after(async()=>{session.close();await session.done;});
  const u=new URL(session.url),origin=u.origin,token=u.hash.slice(1);
  const post=(route,body={},headers={})=>fetch(origin+'/api/'+route,{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token,'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
- return {session,origin,token,post,calls,change:()=>{current=false;}};
+ return {session,origin,token,post,calls,change:()=>{current=false;},setRow:r=>{row=r;}};
 }
 test('local GUI protects authenticated routes and never sends service token or account data',async t=>{
  const h=await harness(t),html=await(await fetch(h.origin)).text();
@@ -45,4 +46,19 @@ test('explicit participation, canonical request, stable retry and revision-gated
 test('changed host authentication closes session rather than exposing stale account status',async t=>{
  const h=await harness(t);h.change();
  const r=await h.post('status');a.equal(r.status,409);a.deepEqual(await r.json(),{error:'context_changed'});await h.session.done;
+});
+
+test('technical confirmation requires opened current detail; documentary review never becomes confirmable',async t=>{
+ const h=await harness(t);
+ h.setRow({id,revision:2,status:'approval_required',decision:{decision:'approval_required',reviewRoute:'technical',userApprovalCanResolve:true,executionAuthorized:false}});
+ await h.post('reviews',{offset:0});
+ a.equal((await h.post('confirm',{id,revision:2,confirmed:true})).status,400);
+ const detail=await(await h.post('detail',{id,revision:2})).json();
+ a.equal(detail.canConfirm,true);a.equal(detail.technical.observation,'Synthetic observation');
+ a.equal((await h.post('confirm',{id,revision:2,confirmed:true})).status,200);
+ a.equal(h.calls.filter(c=>c[0]==='confirm').length,1);
+ h.setRow({id,revision:4,status:'approval_required',decision:{decision:'approval_required',reviewRoute:'documentary_table_review',userApprovalCanResolve:false,executionAuthorized:false}});
+ await h.post('reviews',{offset:0});
+ const independent=await(await h.post('detail',{id,revision:4})).json();a.equal(independent.canConfirm,false);
+ a.equal((await h.post('confirm',{id,revision:4,confirmed:true})).status,400);
 });

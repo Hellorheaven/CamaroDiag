@@ -1,7 +1,7 @@
 "use strict";
 (()=>{
  const $=id=>document.getElementById(id);
- let token=location.hash.slice(1),active=false,busy=false,fr=true,state=null,page=null;
+ let token=location.hash.slice(1),active=false,busy=false,fr=true,state=null,page=null,detail=null;
  history.replaceState(null,'',location.pathname);
  const tr=(a,b)=>fr?a:b;
  function message(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
@@ -43,16 +43,24 @@
   $('reviews').replaceChildren();
   for(const row of page?.items??[]){
    const box=document.createElement('div');box.className='message';
-   const labels={pending_validation:tr('Validation en attente','Pending validation'),approval_required:tr('Revue requise','Review required'),auto_accepted:tr('Acceptée','Accepted'),publication_pending:tr('Publication en attente','Publication pending'),published:tr('Publiée','Published'),documentary_resolved:tr('Couverture documentaire enrichie','Documentary coverage updated'),withdrawal_pending:tr('Retrait en attente','Withdrawal pending'),withdrawn:tr('Retirée','Withdrawn'),rejected:tr('Refusée','Rejected')};
+   const labels={pending_validation:tr('Validation en attente','Pending validation'),approval_required:tr('Revue requise','Review required'),auto_accepted:tr('Acceptée','Accepted'),publication_review:tr('Publication à réexaminer','Publication requires review'),published:tr('Publiée','Published'),documentary_resolved:tr('Couverture documentaire enrichie','Documentary coverage updated'),withdrawal_pending:tr('Retrait en attente','Withdrawal pending'),withdrawn:tr('Retirée','Withdrawn'),rejected:tr('Refusée','Rejected')};
    box.append(p(labels[row.status]??row.status),p(row.id+' · #'+row.revision));
    if(row.status==='documentary_resolved')box.append(p(tr('Nouvelles tables : ','New tables: ')+row.addedTableCount+' · '+tr('Synchroniser la version ','Sync release ')+row.sequence));
-   if(!['published','documentary_resolved','withdrawn','rejected'].includes(row.status))
+   if(!['published','documentary_resolved','withdrawn','rejected'].includes(row.status)){
+    box.append(button(tr('Détails','Details'),()=>run(async()=>{detail=await post('detail',{id:row.id,revision:row.revision});}),busy));
     box.append(button(tr('Retirer','Withdraw'),()=>mutate('withdraw',{id:row.id,revision:row.revision,confirmed:true},tr('Retirer cette demande ?','Withdraw this request?')),busy));
+   }
+   if(detail?.id===row.id&&detail.revision===row.revision){
+    const t=detail.technical;
+    if(t.kind==='table_review_request')box.append(p(tr('Revue indépendante : ','Independent review: ')+t.referenceBindingId+' / '+t.candidateBindingId));
+    else{box.append(p([t.vehicle.make,t.vehicle.model,t.vehicle.year,t.vehicle.engine].join(' · ')),p(t.dtcs.join(' / ')),p(t.observation),p(t.resolution));}
+    if(detail.canConfirm)box.append(button(tr('Confirmer le constat','Confirm the observation'),()=>mutate('confirm',{id:row.id,revision:row.revision,confirmed:true},tr('Confirmer uniquement un résultat réellement vérifié ?','Confirm only a genuinely verified result?')),busy));
+   }
    $('reviews').append(box);
   }
   $('more').disabled=busy||page?.nextOffset==null;
  }
- function invalidate(){active=false;token='';state=null;page=null;$('targets').replaceChildren();$('reviews').replaceChildren();lock();}
+ function invalidate(){active=false;token='';state=null;page=null;detail=null;$('targets').replaceChildren();$('reviews').replaceChildren();lock();}
  async function run(fn){
   if(!active||busy)return;
   busy=true;lock();
@@ -61,12 +69,12 @@
    else message(tr('Opération non confirmée. Actualisez ou réessayez avec le même identifiant.','Operation not confirmed. Refresh or retry with the same ID.'),true);}
   finally{busy=false;render();}
  }
- async function refresh(){state=await post('status');fr=state.language==='fr';page=await post('reviews',{offset:0});}
+ async function refresh(){state=await post('status');fr=state.language==='fr';page=await post('reviews',{offset:0});detail=null;}
  function mutate(route,data,question){if(!active||busy||!window.confirm(question))return;run(async()=>{await post(route,data);await refresh();});}
  $('enable').addEventListener('click',()=>mutate('participation',{choice:'enable',noticeVersion:state.noticeVersion,confirmed:true},$('notice').textContent));
  $('disable').addEventListener('click',()=>mutate('participation',{choice:'disable',noticeVersion:state.noticeVersion,confirmed:true},tr('Désactiver la participation et annuler les contributions non publiées ?','Disable participation and cancel unpublished contributions?')));
  $('refresh').addEventListener('click',()=>run(refresh));
- $('more').addEventListener('click',()=>run(async()=>{if(page?.nextOffset!=null)page=await post('reviews',{offset:page.nextOffset});}));
+ $('more').addEventListener('click',()=>run(async()=>{if(page?.nextOffset!=null){page=await post('reviews',{offset:page.nextOffset});detail=null;}}));
  $('close').addEventListener('click',async()=>{if(!active)return;try{await post('close');}catch{}finally{invalidate();message(tr('Session fermée.','Session closed.'));}});
  active=true;run(refresh);
 })();
