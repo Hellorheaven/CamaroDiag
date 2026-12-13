@@ -24,7 +24,11 @@ internal object KnowledgeScanComparison {
         result.changes.filter{it.key.mode==3&&it.noLongerObserved.size in 1..8&&
             it.persistent.isEmpty()&&it.newlyObserved.isEmpty()&&
             it.noLongerObserved.all{code.matches(it)}&&
-            result.unavailable.none{k->k.responder==it.key.responder}}
+            result.unavailable.none{k->k.responder==it.key.responder}&&
+            result.repairReview.singleOrNull{row->row.responder==it.key.responder}?.let{row->
+                row.referenceCodes==it.noLongerObserved&&
+                    row.status==KnowledgeRepairReview.Status.TARGET_NOT_REOBSERVED
+            }==true}
             .map{change->
                 val codes=change.noLongerObserved.sorted()
                 ContributionDraft(change.key,codes,KnowledgeText(
