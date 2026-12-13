@@ -2878,7 +2878,7 @@ internal fun Lfx2012FlexFuelCard(
                         else "Run a new survey to compare.",fontSize=12.sp,color=TextMuted)
                     if(onExportFuelComparison!=null)OutlinedButton(
                         onClick=onExportFuelComparison,
-                        enabled=!busy&&history.pinnedEndpoints!=null&&freshSample?.observedAtUtcMillis==history.pinnedEndpoints.afterAtUtcMillis,
+                        enabled=!busy&&history.pinnedEndpoints?.afterAtUtcMillis?.let{freshSample?.observedAtUtcMillis==it}==true,
                         modifier=Modifier.fillMaxWidth()){
                         Text(if(french)"Exporter la comparaison avant/après" else "Export before/after comparison")
                     }
