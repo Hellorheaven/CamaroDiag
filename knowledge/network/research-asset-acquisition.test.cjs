@@ -2,7 +2,7 @@
 const test=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {execFileSync}=require('node:child_process');
 const {openPrivateIntake}=require('./private-research-intake.cjs');
-const {acquireIndexedAsset,gitBlobHash}=require('./research-asset-acquisition.cjs');
+const {acquireIndexedAsset,acquisitionStatus,gitBlobHash}=require('./research-asset-acquisition.cjs');
 async function fixture(t){
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'camarodiag-acquisition-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
  const checkout=path.join(root,'checkout'),intake=path.join(root,'intake');
@@ -37,4 +37,20 @@ test('refuses unapproved copying, missing tree paths, wrong origin and cancellat
  await a.rejects(acquireIndexedAsset(args),/source_repository_mismatch/);
  const ac=new AbortController();ac.abort();await a.rejects(acquireIndexedAsset({...args,signal:ac.signal}),{name:'AbortError'});
  a.equal((await h.store.list()).items.length,1);
+});
+
+test('reconciliation distinguishes available verified local copies from index links and false locators',async t=>{
+ const h=await fixture(t),args={store:h.store,indexRecordId:h.record.recordId,selection:h.selection,repositoryDirectory:h.checkout};
+ let status=await acquisitionStatus(h.store,h.record.recordId);
+ a.equal(status.counts.missing,1);a.equal(status.counts.acquired,0);
+ const sourceRef='git:'+h.input.sources[0].repository+'@'+h.input.sources[0].treeSha+':generic.bin';
+ await h.store.importBytes(Buffer.alloc(4,9),{kindHint:'unknown',origin:'manual_review',sourceRef});
+ status=await acquisitionStatus(h.store,h.record.recordId);
+ a.equal(status.counts.integrityConflicts,1);a.equal(status.counts.acquired,0);
+ await acquireIndexedAsset(args);
+ status=await acquisitionStatus(h.store,h.record.recordId);
+ a.equal(status.counts.acquired,1);a.equal(status.counts.uniqueAcquiredObjects,1);
+ a.equal(status.items[0].status,'acquired_awaiting_review');a.equal(status.items[0].acquiredLocationCount,1);
+ a.equal(status.items[0].publicationAuthorized,false);
+ a.deepEqual((await acquisitionStatus(h.store,h.record.recordId,{offset:1,limit:1})).items,[]);
 });

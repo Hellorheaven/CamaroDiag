@@ -62,4 +62,62 @@ async function acquireIndexedAsset({store,indexRecordId,selection,repositoryDire
    applicabilityVerified:false,executionAuthorized:false,publicationAuthorized:false};
  }finally{entry.fill(0);bytes?.fill(0);}
 }
-module.exports={acquireIndexedAsset,gitBlobHash,sourceLocator};
+// Private reconciliation: verify bytes again, never trust an intake filename
+// or a mere presence of a source locator as proof of acquired content.
+async function acquisitionStatus(store,indexRecordId,{offset=0,limit=50,signal}={}){
+ if(typeof store?.list!=='function'||typeof store.inspect!=='function'||typeof store.withBytes!=='function'||
+    !/^[a-f0-9]{64}$/.test(indexRecordId??'')||!Number.isInteger(offset)||offset<0||offset>10000||
+    !Number.isInteger(limit)||limit<1||limit>100)fail('invalid_source_selection');
+ const parsed=await store.withBytes(indexRecordId,bytes=>parseAssetSourceIndex(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+ const rows=parsed.rows.map(r=>({gitBlobSha:r.gitBlobSha,extension:r.extension,sizeBytes:r.sizeBytes,
+  assetKind:r.assetKind,locationCount:r.locations.length,matchedLocations:new Set(),matchedRecords:new Set(),status:r.status}));
+ const byLocator=new Map();
+ for(const [i,row] of parsed.rows.entries()){
+  if(row.status!=='awaiting_review')continue;
+  for(const loc of row.locations){
+   const key=sourceLocator(loc),targets=byLocator.get(key)??[];
+   targets.push(i);byLocator.set(key,targets);
+  }
+ }
+ let cursor=0,scanned=0,checkedBytes=0,unmatchedRecords=0,integrityConflicts=0;
+ const seen=new Set(),matchedObjects=new Set();
+ for(;;){
+  signal?.throwIfAborted();
+  const page=await store.list({offset:cursor,limit:100});
+  if(!Array.isArray(page?.items)||page.items.length>100)fail('invalid_intake_page');
+  for(const item of page.items){
+   signal?.throwIfAborted();
+   if(++scanned>10000||seen.has(item.recordId))fail('intake_changed');
+   seen.add(item.recordId);
+   if(item.recordId===indexRecordId)continue;
+   const record=await store.inspect(item.recordId);
+   const locator=record.metadata?.sourceRef,targets=byLocator.get(locator);
+   if(!targets?.length)continue;
+   if(!Number.isSafeInteger(record.sizeBytes)||record.sizeBytes<1||record.sizeBytes>MAX)fail('invalid_intake_record');
+   if((checkedBytes+=record.sizeBytes)>512*1024*1024)fail('research_acquisition_budget');
+   const actual=await store.withBytes(item.recordId,(bytes,current)=>{
+    if(current.metadata?.sourceRef!==locator||current.sizeBytes!==record.sizeBytes)fail('intake_changed');
+    return {hash:gitBlobHash(bytes),size:bytes.length,objectId:current.objectId};
+   });
+   const matching=targets.filter(i=>rows[i].gitBlobSha===actual.hash&&rows[i].sizeBytes===actual.size);
+   if(!matching.length){unmatchedRecords++;integrityConflicts++;continue;}
+   for(const i of matching){rows[i].matchedRecords.add(item.recordId);rows[i].matchedLocations.add(locator);}
+   matchedObjects.add(actual.objectId);
+  }
+  if(page.nextOffset===null)break;
+  if(!page.items.length||page.nextOffset!==cursor+page.items.length)fail('invalid_intake_page');
+  cursor=page.nextOffset;
+ }
+ signal?.throwIfAborted();
+ const results=rows.map(({matchedLocations,matchedRecords,status,...r})=>({...r,
+  acquiredLocationCount:matchedLocations.size,acquiredRecordCount:matchedRecords.size,
+  status:status==='conflicting_candidates'?'classification_review_required':matchedRecords.size?'acquired_awaiting_review':'not_acquired',
+  redistributionAuthorized:false,applicabilityVerified:false,executionAuthorized:false,publicationAuthorized:false}));
+ const counts={indexed:results.length,acquired:results.filter(r=>r.status==='acquired_awaiting_review').length,
+  missing:results.filter(r=>r.status==='not_acquired').length,conflicting:results.filter(r=>r.status==='classification_review_required').length,
+  uniqueAcquiredObjects:matchedObjects.size,unmatchedRecords,integrityConflicts,invalidIndexRows:parsed.invalidCount};
+ const items=results.slice(offset,offset+limit);
+ return {schema:'camarodiag-private-acquisition-status-v1',counts,items,nextOffset:offset+items.length<results.length?offset+items.length:null,
+  independentReviewRequired:true,executionAuthorized:false,publicationAuthorized:false};
+}
+module.exports={acquireIndexedAsset,acquisitionStatus,gitBlobHash,sourceLocator};
