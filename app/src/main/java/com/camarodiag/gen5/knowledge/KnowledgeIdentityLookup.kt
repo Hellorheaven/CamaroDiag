@@ -2,6 +2,7 @@ package com.camarodiag.gen5.knowledge
 
 import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
 import com.camarodiag.gen5.data.obd.Lfx2012ControllerReferences
+import com.camarodiag.gen5.data.obd.Lfx2012OperatingSystemReferences
 import java.util.Locale
 
 /** Detached technical observation only. The physical VIN is checked at the
@@ -68,9 +69,10 @@ internal object KnowledgeIdentityLookup {
      * not proof of hardware identity or permission to program. */
     data class FamilyEvidence(val family:String,val reportedByEcu:Boolean,
         val osReferences:Int,val inventoryReferences:Int)
-    data class FamilyAssessment(val rows:List<FamilyEvidence>,val sourceIds:List<String> = emptyList()) {
-        val candidates get()=rows.filter{it.reportedByEcu||it.osReferences>0||it.inventoryReferences>0}
-            .map{it.family}
+    data class FamilyAssessment(val rows:List<FamilyEvidence>,val sourceIds:List<String> = emptyList(),
+        val publicOsReferences:List<Lfx2012OperatingSystemReferences.Reference> = emptyList()) {
+        val candidates get()=(rows.filter{it.reportedByEcu||it.osReferences>0||it.inventoryReferences>0}
+            .map{it.family}+publicOsReferences.map{it.family}).distinct().sorted()
         val ambiguous get()=candidates.size>1
         val hardwareConfirmed get()=false
     }
@@ -102,7 +104,8 @@ internal object KnowledgeIdentityLookup {
         return FamilyAssessment(listOf("E39","E39A").map{family->
             FamilyEvidence(family,family in observation?.reportedFamilies.orEmpty(),
                 os[family]?.referenceCount?:0,inventory.filter{eq(it.family,family)}.map{it.id}.distinct().size)
-        },relevant.flatMap{it.sourceIds}.distinct().sorted().take(64))
+        },relevant.flatMap{it.sourceIds}.distinct().sorted().take(64),
+            osId?.let{Lfx2012OperatingSystemReferences.lookup(it).references}.orEmpty())
     }
 
     private fun counts(values:List<String>)=values.groupingBy{it}.eachCount()

@@ -84,7 +84,8 @@ internal object KnowledgeChat {
             Intent.SOURCES->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null,
                 fuelActivationUndetermined=previous?.fuelActivationUndetermined==true,
-                fuelTableEvidence=previous?.fuelTableEvidence)
+                fuelTableEvidence=previous?.fuelTableEvidence,familyAssessment=previous?.familyAssessment,
+                observedOsId=previous?.observedOsId)
             Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null,
                 hits=previous?.hits.orEmpty().filter{

@@ -290,10 +290,12 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
                             " · OSID: "+row.osReferences+" · CALID/CVN: "+row.inventoryReferences,fontSize=11.sp)
                     }
                     answer.observedOsId?.let{Text("OSID: "+it,fontSize=12.sp)}
+                    PublicOsReferenceSummary(assessment,french)
                     Text(tr("Matériel non confirmé. Les sources sont indépendantes ; aucune identité binaire n’est établie.",
                         "Hardware not confirmed. Sources are independent; binary identity is not established."),fontSize=11.sp)
                 }
-                if(answer.identityLeads.isEmpty()&&answer.familyAssessment?.sourceIds.orEmpty().isEmpty())Text(tr("Aucune correspondance documentaire dans ce périmètre.","No documentary match in this scope."))
+                if(answer.identityLeads.isEmpty()&&answer.familyAssessment?.sourceIds.orEmpty().isEmpty()&&
+                    answer.familyAssessment?.publicOsReferences.orEmpty().isEmpty())Text(tr("Aucune correspondance documentaire dans ce périmètre.","No documentary match in this scope."))
                 for(lead in answer.identityLeads){
                     Text(lead.reference.family+" · "+lead.reference.id,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
                     Text("CALID: "+lead.matchingCalIds+" · CVN: "+lead.matchingCvns,fontSize=12.sp)
@@ -314,7 +316,9 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
 
             if(answer.noPriorContext)Text(tr("Effectuez d’abord une recherche documentaire.","Run a documentary search first."))
             else if(answer.intent==KnowledgeChat.Intent.SOURCES){
-                if(answer.sources.isEmpty())Text(tr("Aucune source associée au résultat précédent.","No sources attached to the previous result."))
+                if(answer.sources.isEmpty()&&answer.familyAssessment?.publicOsReferences.orEmpty().isEmpty())
+                    Text(tr("Aucune source associée au résultat précédent.","No sources attached to the previous result."))
+                answer.familyAssessment?.let{PublicOsReferenceSummary(it,french)}
                 for(ref in answer.sources){Text(ref.source.title+" — "+ref.locator,fontSize=12.sp);Text(ref.source.url,fontSize=11.sp)}
             }else{
                 KnowledgeChatChecks(answer.checks,french)

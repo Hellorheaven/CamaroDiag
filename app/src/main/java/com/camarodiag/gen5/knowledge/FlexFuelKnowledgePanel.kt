@@ -71,6 +71,7 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
                         Text(row.family+" · "+(if(french)"nom ECU : " else "ECU name: ")+name+
                             " · OSID: "+row.osReferences+" · CALID/CVN: "+row.inventoryReferences,fontSize=11.sp)
                     }
+                    PublicOsReferenceSummary(assessment,french)
                     Text(if(french)"Indices indépendants, matériel non confirmé. Les inventaires CALID/CVN ne sont pas appariés."
                         else "Independent evidence, hardware not confirmed. CALID/CVN inventories are not paired.",fontSize=11.sp)
                 }
@@ -184,4 +185,16 @@ internal fun FlexFuelTableEvidenceSummary(report:FlexFuelTableEvidence.Report,fr
     Text(if(report.observedOsId==null){
         if(french)"Périmètre du véhicule sélectionné ; OSID physique non disponible ici." else "Selected vehicle scope; no physical OSID available here."
     }else "OSID: "+report.observedOsId,fontSize=11.sp)
+}
+
+/** Public OS references do not establish applicability to the selected car. */
+@Composable
+internal fun PublicOsReferenceSummary(assessment:KnowledgeIdentityLookup.FamilyAssessment,french:Boolean){
+    if(assessment.publicOsReferences.isNotEmpty()){
+        Text(if(french)"Références OS publiques (hors périmètre véhicule confirmé)"
+            else "Public OS references (vehicle applicability unconfirmed)",fontWeight=FontWeight.SemiBold,fontSize=11.sp)
+        for(reference in assessment.publicOsReferences){
+            Text(reference.family+" · EFILive "+reference.release+" · "+reference.url,fontSize=10.sp)
+        }
+    }
 }
