@@ -37,7 +37,7 @@ std::vector<Field> socket_monitor_fields(std::string_view selection,bool elm=fal
     std::vector<Field> fields;
     if(elm)fields={port(),f("baud","Vitesse série (bit/s)","--serial-baud",K::decimal,"38400",true,1200,1000000),profile(),tx(),rx()};
     else fields={interface(),tx(),rx(),
-        f("baud","Débit CAN (250000 ou 500000 bit/s)","--baud",K::decimal,"500000",true,250000,500000)};
+        f("baud","Débit CAN (auto, 250000 ou 500000 bit/s)","--baud",K::text,"auto",false)};
     fields.push_back(f("timeout","Délai global de lecture (ms)","--timeout-ms",K::decimal,"10000",true,100,30000));
     if(selection=="pid"){
         fields.push_back(f("mode","Mode SAE J1979 (1 ou 2)","--j1979-mode",K::decimal,"1",true,1,2));
@@ -450,6 +450,8 @@ Invocation prepare(const Operation& supplied,const Values& values){
         require(clean(value),"Valeur invalide : "+field.label);
         if(field.kind==K::vin)require(value.size()==17&&j1979_can_valid_vin(value.c_str()),"VIN invalide");
         else if(field.kind==K::text){
+            if(field.key=="baud")require(value=="auto"||value=="250000"||value=="500000",
+                "Débit CAN auto, 250000 ou 500000 requis");
             if(field.key=="mid"){
                 const auto n=parse(value,16,1,255,"MID invalide");
                 require(value.size()==2&&n%32!=0,"MID de test sur deux chiffres requis, hors bitmap");
