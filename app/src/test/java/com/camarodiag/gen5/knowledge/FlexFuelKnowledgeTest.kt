@@ -78,7 +78,7 @@ class FlexFuelKnowledgeTest {
     @Test fun donorLeadsRequireExplicitFuelAndExactHardwareOsWithoutClaimingCompatibility(){
         val target=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
         val donor=AssetVariant("Chevrolet","Impala",2012,2013,listOf("e85"),"LFX",scopeRestricted=false)
-        fun ref(id:String,v:AssetVariant,family:String="E39",hw:String="HW",os:String="OS")=
+        fun ref(id:String,v:AssetVariant,family:String="E39",hw:String="HW",os:String="12648907")=
             AssetReference(id,"calibration","bin","GM",family,"ECM",hw,"SW",os,
                 emptyList(),listOf(v),listOf("source"),"manufacturer")
         val refs=listOf(ref("target",target),ref("donor",donor),ref("wrong-os",donor,os="OTHER"),
@@ -96,6 +96,28 @@ class FlexFuelKnowledgeTest {
         assertFalse(lead.activationConfirmed)
         assertTrue(FlexFuelKnowledge.donorLeads(KnowledgeAssetCatalog(references=refs.drop(1)),context).leads.isEmpty())
         assertTrue(FlexFuelKnowledge.donorLeads(KnowledgeAssetCatalog(references=refs),context.copy(year=2014)).leads.isEmpty())
+    }
+
+    @Test fun donorLookupRejectsPlaceholderOsMixedFuelTargetsAndAmbiguousBinaryBindings(){
+        val target=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
+        val donor=target.copy(model="Impala",fuels=listOf("gasoline","e85"))
+        fun ref(id:String,v:AssetVariant,os:String="12648907",family:String="E39")=
+            AssetReference(id,"calibration","bin","GM",family,"ECM","HW","SW",os,emptyList(),
+                listOf(v),listOf("source"),"manufacturer")
+        val t=ref("target",target);val d=ref("donor",donor);val other=ref("other",donor,family="E39A")
+        val obj=AssetObject("object","0".repeat(64),128,1,1,"fixture","0".repeat(64),157,"0".repeat(32))
+        val link=AssetBinding("link",obj.id,"calibration","bin","manufacturer",listOf(d.id,other.id))
+        val catalog=KnowledgeAssetCatalog(references=listOf(t,d,other),objects=listOf(obj),bindings=listOf(link))
+        assertFalse(FlexFuelKnowledge.donorLeads(catalog,context).leads.single().binaryIndexed)
+        val scoped=catalog.copy(bindings=listOf(link.copy(references=listOf(d.id))))
+        assertTrue(FlexFuelKnowledge.donorLeads(scoped,context).leads.single().binaryIndexed)
+        val unknown=KnowledgeAssetCatalog(references=listOf(t.copy(os="OS"),d.copy(os="OS")))
+        assertTrue(FlexFuelKnowledge.donorLeads(unknown,context).leads.isEmpty())
+        val mixed=KnowledgeAssetCatalog(references=listOf(t.copy(variants=listOf(target.copy(
+            fuels=listOf("gasoline","e85")))),d))
+        assertEquals(0,FlexFuelKnowledge.donorLeads(mixed,context).targetReferenceCount)
+        val wrongFormat=KnowledgeAssetCatalog(references=listOf(t,d.copy(format="json")))
+        assertTrue(FlexFuelKnowledge.donorLeads(wrongFormat,context).leads.isEmpty())
     }
 
     @Test fun physicalOsRestrictsDonorLeadsWithoutMixingE39AndE39A(){

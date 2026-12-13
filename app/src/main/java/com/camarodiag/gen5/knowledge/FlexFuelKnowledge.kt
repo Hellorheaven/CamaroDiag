@@ -53,36 +53,42 @@ internal object FlexFuelKnowledge {
         val activationConfirmed get()=false
     }
     data class DonorReport(val targetReferenceCount:Int,val leads:List<DonorLead>,val totalLeads:Int)
-    private data class DonorKey(val family:String,val module:String,val hardware:String,val os:String)
+    private data class DonorKey(val family:String,val module:String,val hardware:String,val os:Long)
     fun donorLeads(catalog:KnowledgeAssetCatalog,context:KnowledgeContext,observedOsId:Long?=null):DonorReport {
         fun norm(value:String?)=value.orEmpty().trim().lowercase(java.util.Locale.ROOT)
         fun key(r:AssetReference):DonorKey? {
-            val family=norm(r.family);val hw=norm(r.hardware);val os=norm(r.os)
+            val family=norm(r.family);val hw=norm(r.hardware)
             if(norm(r.manufacturer)!="gm"||family !in setOf("e39","e39a")||
-                norm(r.module)!="ecm"||r.kind!="calibration"||r.sourceIds.isEmpty()||
-                hw in setOf("","unknown","n/a","inconnu","none")||
-                os in setOf("","unknown","n/a","inconnu","none"))return null
-            val parsedOs=KnowledgeIdentityLookup.numericOs(r.os)
+                norm(r.module)!="ecm"||r.kind!="calibration"||r.format!="bin"||r.sourceIds.isEmpty()||
+                hw in setOf("","unknown","n/a","inconnu","none","all","generic"))return null
+            val parsedOs=KnowledgeIdentityLookup.numericOs(r.os)?:return null
             if(observedOsId!=null&&parsedOs!=observedOsId)return null
-            return DonorKey(family,"ecm",hw,parsedOs?.toString()?:os)
+            return DonorKey(family,"ecm",hw,parsedOs)
         }
         if(context.year==null||norm(context.make).isBlank()||norm(context.model).isBlank()||
             norm(context.engine)!="lfx")return DonorReport(0,emptyList(),0)
+        val gasoline=setOf("gasoline","petrol","essence")
+        val flex=setOf("flexfuel","flex fuel","flex-fuel","e85","ethanol-flexfuel")
         val targets=catalog.references.mapNotNull{r->
             val k=key(r)?:return@mapNotNull null
-            if(r.variants.none{v->v.fuels.any{f->norm(f) in setOf("gasoline","petrol","essence")&&
-                KnowledgeAssetAnalysis.variantScope(v,context,f)==KnowledgeAssetAnalysis.Scope.MATCH}})null
+            if(r.variants.none{v->v.fuels.isNotEmpty()&&v.fuels.all{norm(it) in gasoline}&&
+                v.fuels.any{f->KnowledgeAssetAnalysis.variantScope(v,context,f)==KnowledgeAssetAnalysis.Scope.MATCH}})null
             else k to r.id
         }.distinct()
         val targetsByKey=targets.groupBy({it.first},{it.second})
-        val objects=catalog.objects.map{it.id}.toSet()
-        val indexed=catalog.bindings.filter{it.kind=="calibration"&&it.format=="bin"&&it.objectId in objects}
-            .flatMap{it.references}.toSet()
+        val objects=catalog.objects.associateBy{it.id}
+        val refs=catalog.references.associateBy{it.id}
+        val indexed=catalog.bindings.filter{b->
+            val obj=objects[b.objectId]
+            val keys=b.references.map{refs[it]?.let(::key)}.distinct()
+            b.kind=="calibration"&&b.format=="bin"&&obj!=null&&obj.size>0&&
+                keys.size==1&&keys.single()!=null
+        }.flatMap{it.references}.toSet()
         val leads=catalog.references.flatMap{r->
             val targetIds=targetsByKey[key(r)].orEmpty().filter{it!=r.id}.distinct().sorted()
             if(targetIds.isEmpty())emptyList() else r.variants.mapNotNull{v->
                 val engine=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.map(::norm)
-                val explicitFuel=v.fuels.any{norm(it) in setOf("flexfuel","flex fuel","flex-fuel","e85","ethanol-flexfuel")}
+                val explicitFuel=v.fuels.any{norm(it) in flex}
                 if(v.scopeRestricted||norm(v.make).isBlank()||norm(v.model).isBlank()||
                     v.from>v.to||"lfx" !in engine||!explicitFuel)null
                 else DonorLead(r,v,targetIds.take(12),r.id in indexed)
