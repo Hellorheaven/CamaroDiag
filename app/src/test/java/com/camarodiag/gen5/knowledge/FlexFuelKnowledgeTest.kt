@@ -98,6 +98,26 @@ class FlexFuelKnowledgeTest {
         assertTrue(FlexFuelKnowledge.donorLeads(KnowledgeAssetCatalog(references=refs),context.copy(year=2014)).leads.isEmpty())
     }
 
+    @Test fun physicalOsRestrictsDonorLeadsWithoutMixingE39AndE39A(){
+        val target=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
+        val donor=target.copy(model="Impala",fuels=listOf("e85"))
+        fun ref(id:String,v:AssetVariant,family:String,os:String)=
+            AssetReference(id,"calibration","bin","GM",family,"ECM","HW","SW",os,
+                emptyList(),listOf(v),listOf("source"),"manufacturer")
+        val refs=listOf(ref("t39",target,"E39","12648907"),
+            ref("d39",donor,"E39","0x"+12648907.toString(16)),
+            ref("ta",target,"E39A","12648908"),ref("da",donor,"E39A","12648908"),
+            ref("wrong-family",donor,"E39A","12648907"))
+        val catalog=KnowledgeAssetCatalog(references=refs)
+        assertEquals(setOf("d39","da"),FlexFuelKnowledge.donorLeads(catalog,context).leads.map{it.reference.id}.toSet())
+        val e39=FlexFuelKnowledge.donorLeads(catalog,context,12648907L)
+        assertEquals(1,e39.targetReferenceCount)
+        assertEquals(listOf("d39"),e39.leads.map{it.reference.id})
+        assertEquals(listOf("da"),FlexFuelKnowledge.donorLeads(catalog,context,12648908L).leads.map{it.reference.id})
+        assertTrue(FlexFuelKnowledge.donorLeads(catalog,context,12648909L).leads.isEmpty())
+        assertFalse(e39.leads.single().compatibilityConfirmed)
+    }
+
     @Test fun reviewCoverageReportsUnreviewedPairWithoutAssumingFuel(){
         val v=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
         val refs=listOf("a","b").map{id->AssetReference(id,"calibration","bin","GM","E39","ECM",

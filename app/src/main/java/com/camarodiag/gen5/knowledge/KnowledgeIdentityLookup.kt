@@ -37,6 +37,15 @@ internal object KnowledgeIdentityLookup {
         capture?.identity?.takeIf{physicallyCurrent&&it.vin==selectedVin.trim().uppercase(Locale.ROOT)&&
             !it.flashQualified}?.operatingSystemId
 
+    internal fun numericOs(value:String?):Long? {
+        val s=value?.trim().orEmpty()
+        val number=when{
+            s.matches(Regex("(?i)0x[0-9a-f]{1,8}"))->s.drop(2).toLongOrNull(16)
+            s.matches(Regex("[0-9]{1,10}"))->s.toLongOrNull()
+            else->null
+        }
+        return number?.takeIf{it in 1L..0xFFFFFFFEL}
+    }
     data class OsFamilyLead(val family:String,val referenceCount:Int)
     /** Compare OS fields only, never CALIDs or service numbers. Keep conflicting
      * families visible and never present a catalogue match as hardware proof. */
@@ -44,11 +53,6 @@ internal object KnowledgeIdentityLookup {
         val year=context.year?:return emptyList()
         if(osId !in 1L..0xFFFFFFFEL||context.make.isBlank()||context.model.isBlank()||context.engine.isBlank())return emptyList()
         fun eq(a:String,b:String)=a.trim().equals(b.trim(),ignoreCase=true)
-        fun numericOs(value:String?):Long? {
-            val s=value?.trim().orEmpty()
-            return if(s.startsWith("0x",true))s.drop(2).toLongOrNull(16)
-                else if(s.matches(Regex("[0-9]{1,10}")))s.toLongOrNull() else null
-        }
         return catalog.references.filter{r->
             r.kind in setOf("firmware","calibration")&&eq(r.manufacturer,"GM")&&eq(r.module,"ECM")&&
                 r.family.trim().uppercase(Locale.ROOT) in setOf("E39","E39A")&&r.sourceIds.isNotEmpty()&&

@@ -31,7 +31,7 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
         if(corpus!=null&&observedOsId!=null)KnowledgeIdentityLookup.osFamilies(corpus.assets,context,observedOsId)
         else emptyList()
     }
-    val donors=remember(corpus,context){corpus?.let{FlexFuelKnowledge.donorLeads(it.assets,context)}}
+    val donors=remember(corpus,context,observedOsId){corpus?.let{FlexFuelKnowledge.donorLeads(it.assets,context,observedOsId)}}
     var showReviewCoverage by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
     var reviewReport by remember(corpus,context,ui.remoteActive){mutableStateOf<FlexFuelKnowledge.ReviewCoverageReport?>(null)}
     var reviewFailed by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
@@ -91,6 +91,10 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
                     HorizontalDivider()
                     Text(stringResource(R.string.flexfuel_donor_title),fontWeight=FontWeight.SemiBold)
                     Text(stringResource(R.string.flexfuel_donor_count,report.targetReferenceCount,report.totalLeads),fontSize=11.sp)
+                    if(observedOsId!=null)Text(if(french)"Recherche limitée à l’OSID lu : "+observedOsId
+                        else "Search limited to the observed OSID: "+observedOsId,fontSize=11.sp)
+                    else Text(if(french)"Recherche par profil véhicule, aucun OSID physique confirmé."
+                        else "Vehicle-profile search; no confirmed physical OSID.",fontSize=11.sp)
                     Text(stringResource(R.string.flexfuel_donor_notice),fontSize=11.sp)
                     if(report.leads.isEmpty())Text(stringResource(R.string.flexfuel_donor_empty),fontSize=11.sp)
                     for(lead in report.leads){

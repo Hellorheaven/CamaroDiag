@@ -54,7 +54,7 @@ internal object FlexFuelKnowledge {
     }
     data class DonorReport(val targetReferenceCount:Int,val leads:List<DonorLead>,val totalLeads:Int)
     private data class DonorKey(val family:String,val module:String,val hardware:String,val os:String)
-    fun donorLeads(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):DonorReport {
+    fun donorLeads(catalog:KnowledgeAssetCatalog,context:KnowledgeContext,observedOsId:Long?=null):DonorReport {
         fun norm(value:String?)=value.orEmpty().trim().lowercase(java.util.Locale.ROOT)
         fun key(r:AssetReference):DonorKey? {
             val family=norm(r.family);val hw=norm(r.hardware);val os=norm(r.os)
@@ -62,7 +62,9 @@ internal object FlexFuelKnowledge {
                 norm(r.module)!="ecm"||r.kind!="calibration"||r.sourceIds.isEmpty()||
                 hw in setOf("","unknown","n/a","inconnu","none")||
                 os in setOf("","unknown","n/a","inconnu","none"))return null
-            return DonorKey(family,"ecm",hw,os)
+            val parsedOs=KnowledgeIdentityLookup.numericOs(r.os)
+            if(observedOsId!=null&&parsedOs!=observedOsId)return null
+            return DonorKey(family,"ecm",hw,parsedOs?.toString()?:os)
         }
         if(context.year==null||norm(context.make).isBlank()||norm(context.model).isBlank()||
             norm(context.engine)!="lfx")return DonorReport(0,emptyList(),0)
