@@ -73,6 +73,13 @@ class PilotageWiringTest {
         assertTrue(screen.contains("probe.plan.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT)"))
     }
 
+    @Test fun pilotageDistinguishesPartialInventoryAndInterruptedHistory(){
+        assertTrue(screen.contains("report.pidInventoryComplete != true || report.pidAttributionIncomplete"))
+        assertTrue(screen.contains("the displayed count is observed, not exhaustive"))
+        assertTrue(screen.contains("else if (bodyProbeBusy) \"RUNNING\""))
+        assertTrue(screen.contains("Interrupted / incomplete observation"))
+    }
+
     @Test fun scanErrorDoesNotOverwriteReplacementSession() {
         val scan = model.substringAfter("fun runFullObdScan()")
         assertTrue(scan.contains("if (current()) _obdScanMessage.value = localizedContext.getString(R.string.msg_full_scan_failed)"))
