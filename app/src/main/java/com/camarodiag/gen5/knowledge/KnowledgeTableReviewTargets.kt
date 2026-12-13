@@ -106,11 +106,24 @@ internal object KnowledgeTableReviewTargets {
         for(e in eligible){if(objectIds.add(e.binding.objectId))first.add(e)else aliases.add(e)}
         val shortlist=(first+aliases).take(MAX_BINDINGS)
         val byId=eligible.associateBy{it.binding.id}
+        // Count conflicting definitions by content, not just by catalogue alias.
+        // Only definitions with eligible endpoints and a shared documented scope
+        // participate; unrelated controller families must not block each other.
+        val reviewedByObject=catalog.tablePairs.mapNotNull{p->
+            val a=byId[p.referenceBindingId]?:return@mapNotNull null
+            val b=byId[p.candidateBindingId]?:return@mapNotNull null
+            if(a.binding.objectId==b.binding.objectId||
+                a.scopes.keys.intersect(b.scopes.keys).none{it.source in p.sourceIds})return@mapNotNull null
+            listOf(a.binding.objectId,b.binding.objectId).sorted() to p
+        }.groupBy({it.first},{it.second})
+        val ambiguousObjects=reviewedByObject.filterValues{it.size>1}.keys
         val graph=mutableMapOf<String,MutableMap<String,KnowledgeTableComparison.PairDefinition>>()
         for((_,pairs) in reviewed){
             val pair=pairs.singleOrNull()?:continue
             val a=pair.referenceBindingId;val b=pair.candidateBindingId
             if(a !in byId||b !in byId||pair.tables.isEmpty())continue
+            val objectKey=listOf(byId.getValue(a).binding.objectId,byId.getValue(b).binding.objectId).sorted()
+            if(objectKey in ambiguousObjects)continue
             graph.getOrPut(a){mutableMapOf()}[b]=pair
             graph.getOrPut(b){mutableMapOf()}[a]=pair
         }
@@ -127,15 +140,19 @@ internal object KnowledgeTableReviewTargets {
             return found.size
         }
         val results=mutableMapOf<List<String>,Target>()
-        var ambiguous=0
+        val ambiguous=mutableSetOf<List<String>>()
         for(i in shortlist.indices)for(j in i+1 until shortlist.size){
             val a=shortlist[i];val b=shortlist[j]
             if(a.binding.objectId==b.binding.objectId)continue
             val common=a.scopes.keys.intersect(b.scopes.keys)
             if(common.isEmpty())continue
             val key=listOf(a.binding.id,b.binding.id).sorted()
+            val objectKey=listOf(a.binding.objectId,b.binding.objectId).sorted()
             val pairs=reviewed[key].orEmpty()
-            if(pairs.size>1){ambiguous++;continue}
+            if(pairs.size>1||objectKey in ambiguousObjects){ambiguous.add(objectKey);continue}
+            // If one reviewed definition already exists for these objects,
+            // prefer its actual binding pair instead of offering a new alias.
+            if(reviewedByObject[objectKey].orEmpty().isNotEmpty()&&pairs.isEmpty())continue
             val p=pairs.singleOrNull()
             val firstId=p?.referenceBindingId?:key[0]
             val (left,right)=if(a.binding.id==firstId)a to b else b to a
@@ -143,12 +160,11 @@ internal object KnowledgeTableReviewTargets {
                 .thenBy{it.hardware}.thenBy{it.os}.thenBy{it.variant}.thenBy{it.source}).first()
             val target=Target(left.binding,right.binding,left.scopes.getValue(shared),right.scopes.getValue(shared),
                 p?.tables?.size?:0,common.map{it.source}.distinct().size,intermediates(a,b,common))
-            val objectKey=listOf(a.binding.objectId,b.binding.objectId).sorted()
             val prior=results[objectKey]
             if(prior==null||order.compare(target,prior)<0)results[objectKey]=target
         }
         val ordered=results.values.sortedWith(order)
-        return Selection(ordered.take(MAX_TARGETS),eligible.size,objectIds.size,shortlist.size,ambiguous,ordered.size,
+        return Selection(ordered.take(MAX_TARGETS),eligible.size,objectIds.size,shortlist.size,ambiguous.size,ordered.size,
             eligible.size>shortlist.size||ordered.size>MAX_TARGETS)
     }
 }

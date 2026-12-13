@@ -101,6 +101,10 @@ class KnowledgeTableReviewTargetsTest {
         val reverse=pair.copy(id="fixture.reverse",referenceBindingId=pair.candidateBindingId,candidateBindingId=pair.referenceBindingId)
         val ambiguous=KnowledgeTableReviewTargets.select(reviewed.copy(tablePairs=listOf(pair,reverse)),context)
         assertEquals(1,ambiguous.ambiguousPairCount)
-        assertFalse(ambiguous.targets.any{it.key==listOf(c.bindings[0].id,c.bindings[1].id)})
+        assertTrue(ambiguous.targets.isEmpty())
+        val aliasPair=pair.copy(id="fixture.alias",candidateBindingId=alias.id)
+        val aliasConflict=KnowledgeTableReviewTargets.select(reviewed.copy(tablePairs=listOf(pair,aliasPair)),context)
+        assertEquals(1,aliasConflict.ambiguousPairCount)
+        assertTrue(aliasConflict.targets.isEmpty())
     }
 }
