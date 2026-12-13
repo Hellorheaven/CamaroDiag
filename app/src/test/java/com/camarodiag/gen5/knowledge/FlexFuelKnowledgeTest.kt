@@ -54,7 +54,7 @@ class FlexFuelKnowledgeTest {
     @Test fun familyCoverageDoesNotMixControllersOrUnknownEngineBinaryObjects(){
         fun reference(id:String,family:String,engine:String?,kind:String="firmware")=
             AssetReference(id,kind,"bin","GM",family,"ECM",null,null,null,emptyList(),
-                listOf(AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),engine)),emptyList(),"manufacturer")
+                listOf(AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),engine,scopeRestricted=false)),listOf("source"),"manufacturer")
         val refs=listOf(reference("a","E39","LFX"),reference("b","E39","LFX","calibration"),
             reference("c","E39",null),reference("d","E39A","LFX"),
             reference("e","E39","LS3"),reference("f","E38","LFX"))
@@ -73,6 +73,31 @@ class FlexFuelKnowledgeTest {
         assertEquals(0,e39.reviewedTablePairs)
         assertEquals(1,rows.last().uniqueBinaryObjects)
         assertFalse(e39.compatibilityConfirmed)
+    }
+
+    @Test fun coverageDoesNotQualifyRestrictedUnsourcedOrMixedControllerBindings(){
+        val v=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
+        fun ref(id:String,family:String="E39")=AssetReference(id,"calibration","bin","GM",family,"ECM",
+            "HW","SW","12648907",emptyList(),listOf(v),listOf("source"),"manufacturer")
+        val exact=ref("exact")
+        val restricted=ref("restricted").copy(variants=listOf(v.copy(scopeRestricted=true)))
+        val unsourced=ref("unsourced").copy(sourceIds=emptyList())
+        val other=ref("other","E39A")
+        val transmission=ref("tcm").copy(module="TCM")
+        val foreign=ref("foreign").copy(manufacturer="Other")
+        val json=ref("json").copy(format="json")
+        val obj=AssetObject("object","0".repeat(64),128,1,1,"fixture","0".repeat(64),157,"0".repeat(32))
+        val mixed=AssetBinding("mixed",obj.id,"calibration","bin","manufacturer",listOf(exact.id,other.id))
+        val bad=AssetBinding("bad",obj.id,"calibration","bin","manufacturer",listOf(json.id))
+        val catalog=KnowledgeAssetCatalog(references=listOf(exact,restricted,unsourced,other,transmission,foreign,json),
+            objects=listOf(obj),bindings=listOf(mixed,bad))
+        val e39=FlexFuelKnowledge.familyCoverage(catalog,context).first()
+        assertEquals(2,e39.exactEngineReferences)
+        assertEquals(2,e39.unconfirmedEngineReferences)
+        assertEquals(0,e39.uniqueBinaryObjects)
+        assertEquals(0,FlexFuelKnowledge.familyCoverage(catalog,context).last().uniqueBinaryObjects)
+        val valid=catalog.copy(bindings=listOf(mixed.copy(references=listOf(exact.id))))
+        assertEquals(1,FlexFuelKnowledge.familyCoverage(valid,context).first().uniqueBinaryObjects)
     }
 
     @Test fun donorLeadsRequireExplicitFuelAndExactHardwareOsWithoutClaimingCompatibility(){

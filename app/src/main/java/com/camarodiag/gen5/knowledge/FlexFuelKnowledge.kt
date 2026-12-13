@@ -20,22 +20,24 @@ internal object FlexFuelKnowledge {
                 .filterNot{it.trim().lowercase(java.util.Locale.ROOT) in setOf("","all","all engines","all documented","unknown","inconnu")}
             return when{
                 engines.isEmpty()->1
-                engines.any{eq(it,context.engine)}->2
+                engines.any{eq(it,context.engine)}->if(v.scopeRestricted)1 else 2
                 else->0
             }
         }
         val objects=catalog.objects.map{it.id}.toSet()
         return listOf("E39","E39A").map{family->
             val candidates=catalog.references.filter{r->eq(r.family,family)&&
-                r.kind in setOf("firmware","calibration")}.mapNotNull{r->
+                eq(r.manufacturer,"GM")&&eq(r.module,"ECM")&&r.kind in setOf("firmware","calibration")}.mapNotNull{r->
                 val level=r.variants.maxOfOrNull(::variantEngine)?:0
-                if(level==0)null else r to level
+                if(level==0)null else r to if(r.sourceIds.isEmpty())1 else level
             }.distinctBy{it.first.id}
-            val exact=candidates.filter{it.second==2}.associate{it.first.id to it.first.kind}
-            // Only exact engine candidates enter file/layout/pair counts; unknowns
-            // and contradictory binding kinds never inflate binary coverage.
+            val exact=candidates.filter{it.second==2}.associate{it.first.id to it.first}
+            // All references associated with a binary binding must be scoped
+            // consistently. A single matching reference cannot qualify a mixed binding.
             val links=catalog.bindings.filter{it.format=="bin"&&it.objectId in objects&&
-                it.references.any{ref->exact[ref]==it.kind}}
+                it.references.isNotEmpty()&&it.references.all{ref->
+                    exact[ref]?.let{r->r.kind==it.kind&&r.format=="bin"}==true
+                }}
             val bindingIds=links.map{it.id}.toSet()
             FamilyCoverage(family,exact.size,candidates.size-exact.size,
                 candidates.count{it.first.kind=="firmware"},candidates.count{it.first.kind=="calibration"},
