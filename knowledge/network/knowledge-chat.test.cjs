@@ -176,8 +176,8 @@ test('FlexFuel chat routes exact bilingual PID topics without physical claims or
  const raw={schema:'camarodiag-knowledge-seed-v1',revision:7,sources:[source],entries:[
   ['fuel','flexfuel',vehicle.model],['ethanol','pid:01:52',vehicle.model],
   ['coolant','pid:01:05',vehicle.model],['other','flexfuel','Other model'],
-  ['unrelated','general',vehicle.model]
- ].map(([id,topic,model])=>({id:'fixture.'+id,make:vehicle.make,model,year:2013,engine:'LFX',topic,text:'Synthetic diagnostic record',source_ids:[source.id],execution_authorized:false}))};
+  ['unrelated','general',vehicle.model],['wrongengine','flexfuel',vehicle.model,'LS3']
+ ].map(([id,topic,model,engine='LFX'])=>({id:'fixture.'+id,make:vehicle.make,model,year:2013,engine,topic,text:'Synthetic diagnostic record',source_ids:[source.id],execution_authorized:false}))};
  raw.entries=standardize(raw);
  const fuelOrchestrator=createOrchestrator(raw);
  let calls=0;
@@ -191,7 +191,9 @@ test('FlexFuel chat routes exact bilingual PID topics without physical claims or
  assert.equal(calls,0);
  assert.deepEqual(parseQuestion('E85 P0300').codes,['P0300']);
  assert.equal(parseQuestion('E85 P0300').fuelTopics,undefined);
- assert.deepEqual(parseQuestion('PID 01 0C').fuelTopics,['pid:01:0c']);
+ for(const q of ['PID 01 0C','PID 010C','PID 0x0C','PID 0C'])
+  assert.deepEqual(parseQuestion(q).fuelTopics,['pid:01:0c']);
+ assert.equal(parseQuestion('PID 01520').fuelTopics,undefined);
  assert.throws(()=>fuelOrchestrator.run('diagnose',{vehicle,dtcs:[],symptoms:'',fuelTopics:['arbitrary']}),/invalid_tool_request/);
  assert.throws(()=>fuelOrchestrator.run('diagnose',{vehicle,dtcs:['P0300'],symptoms:'',fuelTopics:['flexfuel']}),/invalid_tool_request/);
 });

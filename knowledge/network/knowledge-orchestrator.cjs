@@ -92,7 +92,17 @@ function diagnosticTool(corpus,input,definitions){shape(input,['vehicle','dtcs',
   }else if(codes.length?!matched.length:symptomScore<1)continue;
   const primaryOrCondition=matched.some(x=>x===primary||conditions.includes(x));
   const conditionMet=conditions.filter(x=>codes.includes(x)).length>=d.condition.minimum_matching;
-  const scopeDetails=variants.map(v=>inspectScope(v,q,d.module_descriptor));
+  const scopeDetails=variants.map(v=>{
+   const detail=inspectScope(v,q,d.module_descriptor);
+   // Exact fuel topics are not generic DTC analogies. If a variant declares
+   // only other engines, do not count it as merely unconfirmed.
+   if(fuelTopics&&q.engine&&v.powertrain?.engine_codes?.length){
+    const engines=v.powertrain.engine_codes.filter(e=>!['','all','all engines','all documented','unknown','inconnu'].includes(norm(e)));
+    if(engines.length&&!engines.some(e=>compare(e,q.engine)==='match'))
+     return {...detail,status:'conflict',conflicting:[...new Set([...detail.conflicting,'engine'])],missing:detail.missing.filter(k=>k!=='engine')};
+   }
+   return detail;
+  });
   let states=scopeDetails.map(v=>v.status);
   let status=states.includes('match')?'documented_scope':states.includes('unknown')?'scope_unconfirmed':'conflict';
   if(status==='documented_scope'&&(!conditionMet||codes.length&&!primaryOrCondition||r.applicability.requires_individual_verification||d.symptom_bytes?.length||d.protocol_status))status='scope_unconfirmed';

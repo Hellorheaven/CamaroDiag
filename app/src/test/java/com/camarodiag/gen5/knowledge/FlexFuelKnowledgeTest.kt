@@ -21,7 +21,9 @@ class FlexFuelKnowledgeTest {
     @Test fun bilingualFuelTopicsAreExplicitAndIncludeContextOnlyWhenRelevant(){
         assertEquals(setOf("flexfuel","pid:01:51","pid:01:52","pid:01:05","pid:01:03"),
             FlexFuelKnowledge.questionTopics("e85 liquide de refroidissement boucle fermee"))
-        assertEquals(setOf("pid:01:0c"),FlexFuelKnowledge.questionTopics("pid 01 0c"))
+        for(query in listOf("pid 01 0c","pid 010c","pid 0x0c","pid 0c"))
+            assertEquals(setOf("pid:01:0c"),FlexFuelKnowledge.questionTopics(query))
+        assertTrue(FlexFuelKnowledge.questionTopics("pid 01520").isEmpty())
         assertTrue(FlexFuelKnowledge.questionTopics("regime moteur").isEmpty())
         assertEquals(setOf("pid:01:06","pid:01:07","pid:01:08","pid:01:09"),
             FlexFuelKnowledge.questionTopics("fuel trims"))
