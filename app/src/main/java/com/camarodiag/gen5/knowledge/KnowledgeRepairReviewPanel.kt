@@ -1,7 +1,7 @@
 package com.camarodiag.gen5.knowledge
 
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -55,4 +55,45 @@ internal fun KnowledgeRepairReviewPanel(rows:List<KnowledgeRepairReview.Row>,fre
     }
     Text(tr("Un nouveau scan ne démontre ni les conditions de roulage, ni la cause initiale, ni une réparation durable.",
         "A new scan does not establish driving conditions, the original cause, or a lasting repair."),fontSize=11.sp)
+}
+
+@Composable
+internal fun KnowledgeMonitorComparisonPanel(rows:List<KnowledgeMonitorComparison.Row>,french:Boolean){
+    if(rows.isEmpty())return
+    fun tr(fr:String,en:String)=if(french)fr else en
+    HorizontalDivider()
+    Text(tr("Comparaison Mode 06","Mode 06 comparison"),fontWeight=FontWeight.Bold)
+    Text(tr("Résultats de moniteurs attribués, sans assimilation à un test de réparation.",
+        "Attributed monitor results, not a repair test."),fontSize=12.sp)
+    var expanded by androidx.compose.runtime.remember(rows){androidx.compose.runtime.mutableStateOf(false)}
+    val comparable=rows.count{it.status==KnowledgeMonitorComparison.Status.COMPARABLE}
+    Text(tr("Comparables : ","Comparable: ")+comparable+" / "+rows.size,fontSize=12.sp)
+    TextButton(onClick={expanded=!expanded}){
+        Text(if(expanded)tr("Masquer les résultats","Hide results")else tr("Afficher les résultats","Show results"))
+    }
+    if(!expanded)return
+    val locale=if(french)Locale.FRANCE else Locale.ROOT
+    for(row in rows.take(64)){
+        Text(row.responder+" · MID/TID/UASID "+"%02X/%02X/%02X".format(Locale.ROOT,row.key.mid,row.key.tid,row.key.uasid),
+            fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+        val label=(row.after?:row.before)?.let{it.monitor+" / "+it.test}
+        if(label!=null)Text(label,fontSize=12.sp)
+        fun format(m:KnowledgeMonitorMeasurement?)=m?.let{
+            String.format(locale,"%.3f %s [%.3f ; %.3f]",it.value,it.unit,it.minimum,it.maximum)+" · "+it.numericRelation
+        }?:tr("Non vérifié","Unverified")
+        if(row.status!=KnowledgeMonitorComparison.Status.INVALID_OR_AMBIGUOUS){
+            Text(tr("Référence : ","Reference: ")+format(row.before),fontSize=12.sp)
+            Text(tr("Actuel : ","Current: ")+format(row.after),fontSize=12.sp)
+        }
+        Text(when(row.status){
+            KnowledgeMonitorComparison.Status.COMPARABLE->tr("Écart : ","Difference: ")+
+                (row.delta?.let{String.format(locale,"%+.3f",it)}?:"—")
+            KnowledgeMonitorComparison.Status.LIMITS_CHANGED->tr("Limites différentes : écart non interprété","Different limits: difference not interpreted")
+            KnowledgeMonitorComparison.Status.DEFINITION_CHANGED->tr("Définition ou unité différente","Different definition or unit")
+            KnowledgeMonitorComparison.Status.REFERENCE_ONLY->tr("Résultat actuel non vérifié","Current result unverified")
+            KnowledgeMonitorComparison.Status.CURRENT_ONLY->tr("Référence non vérifiée","Reference result unverified")
+            KnowledgeMonitorComparison.Status.INVALID_OR_AMBIGUOUS->tr("Résultat ambigu ou invalide","Ambiguous or invalid result")
+        },fontSize=11.sp)
+    }
+    if(rows.size>64)Text(tr("Affichage limité aux 64 premiers résultats.","Display limited to first 64 results."),fontSize=11.sp)
 }
