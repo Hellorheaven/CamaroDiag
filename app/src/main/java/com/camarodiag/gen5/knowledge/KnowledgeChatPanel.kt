@@ -22,21 +22,21 @@ import kotlinx.coroutines.withContext
 
 /** Separate free-text mode. Existing scan-derived dialogue remains available. */
 @Composable
-internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,signed:Boolean=false,accountUid:String?=null,close:()->Unit) {
+internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,signed:Boolean=false,accountUid:String?=null,initialQuestion:String="",close:()->Unit) {
     // Dispose the old coroutine scope and every exchange when evidence, vehicle,
     // authorization or attached file changes. Never render a stale model result.
-    key(corpus,context,identity,fileEvidence,signed,accountUid,french){
-        KnowledgeChatSession(corpus,context,french,identity,fileEvidence,signed,accountUid,close)
+    key(corpus,context,identity,fileEvidence,signed,accountUid,french,initialQuestion){
+        KnowledgeChatSession(corpus,context,french,identity,fileEvidence,signed,accountUid,initialQuestion,close)
     }
 }
 
 @Composable
-private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?,fileEvidence:KnowledgeAssetChatEvidence?,signed:Boolean,accountUid:String?,close:()->Unit) {
+private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?,fileEvidence:KnowledgeAssetChatEvidence?,signed:Boolean,accountUid:String?,initialQuestion:String,close:()->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
     data class Exchange(val question:String,val answer:KnowledgeChat.Result,val model:AndroidKnowledgeModel.Result?=null,val ranking:AndroidKnowledgeModel.RankingResult?=null)
     var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
     var lastEvidence by remember(corpus,context){mutableStateOf<KnowledgeChat.Result?>(null)}
-    var question by remember(corpus,context,fileEvidence){mutableStateOf(if(fileEvidence!=null)tr("Expliquer l’analyse du fichier","Explain file analysis")else "")}
+    var question by remember(corpus,context,fileEvidence){mutableStateOf(if(fileEvidence!=null)tr("Expliquer l’analyse du fichier","Explain file analysis")else initialQuestion.take(512))}
     var busy by remember(corpus,context){mutableStateOf(false)}
     var failed by remember(corpus,context){mutableStateOf(false)}
     var attachedFile by remember(corpus,context,fileEvidence){mutableStateOf(fileEvidence)}
