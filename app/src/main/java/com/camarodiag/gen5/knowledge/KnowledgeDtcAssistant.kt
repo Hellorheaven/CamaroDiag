@@ -109,7 +109,7 @@ internal fun KnowledgeDtcAssistant(corpus:KnowledgeCorpus?,vehicle:VehicleProfil
         Text(if(french)"Analyser ce défaut avec l’assistant" else "Analyze this fault with the assistant")
     }
     if(open)KnowledgeChatPanel(local,context,french,signed=signed&&corpus!=null,accountUid=accountUid,
-        initialQuestion=normalized){open=false}
+        initialQuestion=normalized,autoSearchInitial=true){open=false}
     scanReport?.takeIf{it.nativeUsbEvidence==null&&
         !it.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED",ignoreCase=true)}?.let{report->
         var review by remember(report,vehicle,normalized,accountUid){mutableStateOf(false)}
