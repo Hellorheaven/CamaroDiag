@@ -177,11 +177,34 @@ internal object KnowledgeApplicationHelp {
         })
         val french=localized(Locale.FRENCH)
         val english=localized(Locale.ENGLISH)
-        val existing=original.entries.map{it.id}.toHashSet()
-        val rows=resources.filter{ownerAllowed||!it.key.startsWith("functional_")&&it.key!="guide_tests_body"}
-            .filter{recordId(it.key) !in existing}.map{entry(it.key,french.getString(it.body),english.getString(it.body))}
-        return original.copy(entries=original.entries+rows,
-            sourceIndex=rows.flatMap{it.references}.associateBy{it.source.id}+original.sourceIndex)
+        return merge(original,ownerAllowed){resource->
+            entry(resource.key,french.getString(resource.body),english.getString(resource.body))
+        }
+    }
+
+    private fun ownerOnly(key:String)=key.startsWith("functional_")||key=="guide_tests_body"
+    /** A remote row can replace a local resource only with traceable review
+     * metadata and matching topic. Preserve local safety classification. */
+    internal fun merge(original:KnowledgeCorpus,ownerAllowed:Boolean,
+        fallback:(Resource)->KnowledgeEntry):KnowledgeCorpus {
+        val byId=resources.associateBy{recordId(it.key)}
+        val existing=original.entries.associateBy{it.id}
+        val retained=original.entries.filter{it.id !in byId}
+        val rows=resources.filter{ownerAllowed||!ownerOnly(it.key)}.map{resource->
+            val row=existing[recordId(resource.key)]
+            if(row!=null&&row.topic=="help:"+resource.key.replace('_','-')&&
+                row.recordVerification=="document_reviewed"&&row.references.isNotEmpty()&&
+                row.references.all{it.source.verification=="document_reviewed"&&it.locatorRecorded}){
+                row.copy(safetyCritical=row.safetyCritical||sensitive(resource.key))
+            }else fallback(resource)
+        }
+        val visible=retained+rows
+        val excludedIds=original.entries.filter{it.id in byId&&visible.none{v->v.id==it.id}}
+            .flatMap{it.references}.map{it.source.id}.toSet()
+        val visibleSourceIds=visible.flatMap{it.references}.map{it.source.id}.toSet()
+        return original.copy(entries=visible,sourceIndex=
+            original.sourceIndex.filterKeys{it !in excludedIds||it in visibleSourceIds}+
+                rows.flatMap{it.references}.associateBy{it.source.id})
     }
 }
 
@@ -191,6 +214,7 @@ internal fun KnowledgeGuideAssistant(corpus:KnowledgeCorpus?,context:KnowledgeCo
     val app=LocalContext.current.applicationContext
     val resource=resourceId?.let{id->KnowledgeApplicationHelp.resources.singleOrNull{it.body==id}}
     if(resourceId!=null&&resource==null)return
+    if(!ownerAllowed&&resource?.key?.let{it.startsWith("functional_")||it=="guide_tests_body"}==true)return
     var open by remember(corpus,context,accountUid,signed,ownerAllowed,resourceId){mutableStateOf(false)}
     if(resource==null){
         Text(if(french)"Assistant IA — aide à l’utilisation" else "AI assistant — application help")
