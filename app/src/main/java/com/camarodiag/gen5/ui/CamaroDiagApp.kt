@@ -1931,6 +1931,11 @@ fun VehicleControlsScreen(
                         Text(stringResource(R.string.control_scan_responders,
                             report.respondingEcuAddresses.distinct().sorted().joinToString(", ").ifBlank { "—" }), fontSize = 12.sp)
                         Text(stringResource(R.string.control_scan_pids, report.supportedPids.size), fontSize = 12.sp)
+                        if (report.pidInventoryComplete != true || report.pidAttributionIncomplete) {
+                            Text(if (french) "Inventaire PID partiel ou attribution ECU incomplète : le nombre affiché est observé, pas exhaustif."
+                                else "Partial PID inventory or incomplete ECU attribution: the displayed count is observed, not exhaustive.",
+                                color = CamaroAmber, fontSize = 12.sp)
+                        }
                         for ((mode, label, count) in listOf(
                             Triple(3, R.string.obd_confirmed, report.confirmedDtcs.size),
                             Triple(7, R.string.obd_pending, report.pendingDtcs.size),
@@ -1992,7 +1997,10 @@ fun VehicleControlsScreen(
                         Text(stringResource(if (probe.identityConflict) R.string.control_bcm_conflict
                             else if (probe.vinRechecked) R.string.control_bcm_identity_rechecked
                             else R.string.control_bcm_identity_unverified), fontSize = 12.sp)
-                        Text(probe.stopReason ?: if (probe.completed) "COMPLETE" else "RUNNING", fontSize = 12.sp)
+                        Text(probe.stopReason ?: if (probe.completed) "COMPLETE"
+                            else if (bodyProbeBusy) "RUNNING"
+                            else if (french) "Observation interrompue / incomplète" else "Interrupted / incomplete observation",
+                            fontSize = 12.sp)
                         probe.context.forEach { row ->
                             Text("${row.requestHex} · ${row.status} · ${row.responseHex.orEmpty().take(96)}",
                                 fontFamily = FontFamily.Monospace, fontSize = 11.sp)
