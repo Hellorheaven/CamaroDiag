@@ -638,9 +638,29 @@ table labels and units and three short excerpts per table from signed
 documentary records with shared sources and exact documented variants.
 It never receives image bytes, field offsets, binding IDs, private request
 records or vehicle captures. Generic lexical matches, sensitive strings
-and operational instructions are excluded from excerpt selection. Lexical
-retrieval is deliberately conservative; no eligible evidence is a valid
-outcome.
+and operational instructions are excluded from excerpt selection. Each
+proposed table must have a real reviewed intermediary witness: both
+catalogue pairs must be unambiguous and their table IDs, labels, shapes
+and intermediary field encodings must agree with the exact proposal.
+An excerpt must cite a source shared by that table's witness, with a
+documented variant common to all three bindings. Sources carried over
+from previously reviewed tables do not qualify on that basis alone.
+
+The normalized record and source metadata must both declare the source
+reviewed (`document_reviewed`) and provide a nonblank source locator.
+Indexed excerpts, diagnostic-code-dependent records, protocol or
+symptom conditions, explicitly safety-critical content and records
+requiring individual applicability verification are excluded. This is
+a conservative evidence selection policy, not a guarantee of document
+accuracy. No eligible evidence is a valid outcome.
+
+The production adapter receives only a validated token packet. The host
+keeps the mapping to catalogue records and validates all returned tokens.
+The local provider also validates the packet again at its own egress
+boundary; additional fields or unknown tokens are rejected. The older
+trusted host advisor interface remains supported with detached copies,
+but the built-in provider does not receive the corpus or full dossier
+when called by the annotation path.
 
 The model returns only table and excerpt tokens and one of three statuses:
 `possible_support`, `possible_conflict` or `insufficient_evidence`.
@@ -654,3 +674,24 @@ autonomous reverse engineering, nor an independent semantic attestation.
 These options are disabled unless configured by the trusted host. No
 production model, evidence files, reviewer keys or cloud deployment
 are provisioned by this change.
+
+### Explicit local documentary advisory command
+
+The trusted maintainer can prepare an annotated unsigned dossier without
+starting the community runtime:
+
+```sh
+# Configure the already installed local-only Ollama model.
+export CAMARODIAG_LOCAL_MODEL=your-installed-local-model
+export CAMARODIAG_LOCAL_ONLY_ACK=1
+node knowledge/network/enqueue-table-review.cjs dossier-advice <binding-a> <binding-b>
+```
+
+The same protected signed catalogue configuration as the ordinary
+`dossier` command is required. The model path is opt-in; the original
+`dossier` command does not invoke a model. No queue key or reviewer private
+key is needed. The command performs authenticated numeric preflight,
+selects only qualifying documentary evidence, and returns an unsigned
+dossier with the advisory or a no-evidence/model-unavailable status.
+It never enqueues a publication. The local model and source corpus
+must be provisioned independently.
