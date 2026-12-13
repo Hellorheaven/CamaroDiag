@@ -1,20 +1,31 @@
 "use strict";
 const test=require('node:test'),assert=require('node:assert/strict');
 const {digest}=require('./ecu-reference.cjs');
+const {normalize}=require('./diagnostic-standard.cjs');
 const {makePair}=require('./ecu-table-comparison.cjs');
 const {prepareSemanticPacket,interpretSemanticSelection,annotateDossier}=require('./table-review-semantic.cjs');
 const {createLocalDocumentaryAdvisor}=require('./knowledge-local-model.cjs');
 const [a,b]=['a','b'].map(x=>'asset-ref.'+x.repeat(64));
 function fixture(){
- const variant={scope_status:'documented_scope',make:'Fixture',model:'Synthetic',model_year:{from:2012,to:2013}};
+ const source={id:'fixture.source',verification:'document_reviewed',locator:'Synthetic fixture'};
+ const base={make:'Fixture',model:'Synthetic',year_from:2012,year_to:2013,engine:'diesel',topic:'general:pressure',text:'Synthetic pressure description.',source_ids:[source.id],execution_authorized:false};
+ const variant=normalize({...base,id:'fixture.base'},new Map([[source.id,source]])).applicability.variants[0];
  const variantId='variant.'+digest(variant);
  const ref={id:'fixture.ref',controller:{manufacturer:'Fixture',family:'Family',module:'ECM',hardwarePartNumber:'HW'},
   software:{osId:'OS'},variantIds:[variantId],sourceIds:['fixture.source']};
- const entry=(id,text,options={})=>({id,execution_authorized:false,diagnostic_v2:{
-  applicability:{variants:[options.variant??variant],requires_individual_verification:options.uncertain??false},
-  diagnostic:{safety_critical:options.critical??false},content:{original_text:text},
-  evidence:{execution_authorized:false,references:[{source_id:options.source??'fixture.source'}]}}});
- const corpus={sources:[{id:'fixture.source'}],ecu_references:[ref],
+ const indexed={id:'fixture.indexed',verification:'indexed_excerpt',locator:'Index only'};
+ const other={id:'fixture.other',verification:'document_reviewed',locator:'Other document'};
+ const sourceIndex=new Map([source,indexed,other].map(s=>[s.id,s]));
+ const entry=(id,text,options={})=>{
+  const raw={...base,id,text,model:options.variant?.model??base.model,
+   topic:options.dtc?'dtc:P0300':base.topic,source_ids:[options.source??source.id],
+   ...(options.critical?{safety_critical:true}:{}),...(options.uncertain?{applicability:['specific equipment']}:{}),
+   ...(options.protocol?{protocol_status:'unconfirmed'}:{})};
+  const d=normalize(raw,sourceIndex);
+  if(options.noLocator)d.evidence.references[0].locator=null;
+  return {...raw,diagnostic_v2:d};
+ };
+ const corpus={sources:[source,indexed,other],ecu_references:[ref],
   ecu_binary_objects:[{id:'object.a',sizeBytes:32},{id:'object.b',sizeBytes:32}],
   ecu_asset_bindings:[a,b].map((id,i)=>({id,objectId:i?'object.b':'object.a',kind:'calibration',format:'bin',referenceIds:[ref.id],executionAuthorized:false})),
   entries:[
@@ -25,7 +36,11 @@ function fixture(){
    entry('fixture.critical','Pressure label concerns safety.',{critical:true}),
    entry('fixture.private','Pressure label contact test@example.invalid.'),
    entry('fixture.operational','Pressure label write operation.'),
-   entry('fixture.unrelated','Synthetic colour description.')
+   entry('fixture.unrelated','Synthetic colour description.'),
+   entry('fixture.dtc','Pressure label under a diagnostic code.',{dtc:true}),
+   entry('fixture.protocol','Pressure label with unverified protocol.',{protocol:true}),
+   entry('fixture.nolocator','Pressure label with no locator.',{noLocator:true}),
+   entry('fixture.indexonly','Pressure label indexed only.',{source:indexed.id})
   ]};
  const enc=offset=>({offset,type:'U8',endian:'LE',scaleNumerator:1,biasNumerator:0,denominator:1});
  const input={referenceBindingId:a,candidateBindingId:b,referenceSize:32,candidateSize:32,sourceIds:['fixture.source'],
@@ -88,4 +103,20 @@ test('annotation preserves unsigned proposal when model fails and rejects foreig
  const bad=await annotateDossier(corpus,dossier,{advise:async()=>contaminated});
  assert.equal(bad.semanticAdvisory.status,'model_unavailable');
  assert(!JSON.stringify(bad).includes('"private"'));
+});
+
+test('a signed but unreviewed source is not eligible even when both bindings cite it',()=>{
+ const {corpus,dossier}=fixture();
+ corpus.sources[0].verification='indexed_excerpt';
+ for(const row of corpus.entries)for(const ref of row.diagnostic_v2.evidence.references)
+  if(ref.source_id==='fixture.source')ref.verification='indexed_excerpt';
+ assert.equal(prepareSemanticPacket(corpus,dossier).mapping.length,0);
+});
+test('injected advisor cannot mutate the original proposal or catalogue',async()=>{
+ const {corpus,dossier}=fixture(),before=JSON.stringify({corpus,dossier});
+ const annotated=await annotateDossier(corpus,dossier,{advise:async(c,d)=>{
+  c.entries.length=0;d.proposal.input.tables[0].name.fr='Modified';throw Error('offline');
+ }});
+ assert.equal(annotated.semanticAdvisory.status,'model_unavailable');
+ assert.equal(JSON.stringify({corpus,dossier}),before);
 });
