@@ -305,7 +305,7 @@ class J2534BridgeTransport(
     /** Preserve a real ECU refusal for an advertised fuel PID without
      * aborting the remaining independent read-only measurements. */
     suspend fun readFuelSurveyPid(pid: Int, requireCurrent: () -> Unit): String {
-        require(pid in Lfx2012FuelReadOnly.PIDS || pid == Lfx2012FuelReadOnly.FUEL_TYPE)
+        require(pid in Lfx2012FuelReadOnly.PIDS || pid == Lfx2012FuelReadOnly.FUEL_TYPE || pid in LfxFuelOperatingContext.PIDS)
         requireCurrent()
         val scope = standardScope()
         val current = { requireCurrent(); requireStandardScope(scope) }

@@ -1293,6 +1293,18 @@ class Obd2FeatureEngine(
         return envelope.observations.map { it.bytes }.distinct().singleOrNull()?.singleOrNull()
     }
 
+    /** Companion context uses exactly the same addressed live-envelope
+     * boundary as the fuel data. No anonymous or foreign responder values. */
+    fun verifiedFuelContextBytes(raw:String,pid:Int,identity:PrimaryFuelIdentity):List<Int>? {
+        if (LfxFuelOperatingContext.width(pid)==null ||
+            identity.responder !in setOf("7E8","18DAF110") ||
+            !physicalElmHeaders || !ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)) return null
+        val envelope=mode01Envelope(raw,pid,identity.responder,primaryOnly=true)
+        if(envelope.incomplete||envelope.observations.any{it.responder!=identity.responder})return null
+        return envelope.observations.map{it.bytes}.distinct().singleOrNull()
+            ?.takeIf{LfxFuelOperatingContext.valid(pid,it)}
+    }
+
     suspend fun readStandardOdometerObservation(requireCurrent: () -> Unit = {}): StandardOdometerObservation {
         val before = readMileageVin(requireCurrent)
         val support = discoverPidAvailabilityScoped(requireCurrent = requireCurrent,

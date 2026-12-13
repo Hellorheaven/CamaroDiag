@@ -765,6 +765,15 @@ class BluetoothObdManager(context: Context) {
                 val fuelTypeByte = fuelTypeRaw?.let {
                     CamaroUdsProtocol.parseLfxFuelPidBytes(it, fuelTypePid)?.singleOrNull()
                 }
+                val contextReplies=linkedMapOf<Int,String?>()
+                val contextVerified=linkedMapOf<Int,List<Int>>()
+                for(pid in LfxFuelOperatingContext.PIDS){
+                    guard()
+                    val raw=if(pid in supported)bridge.readFuelSurveyPid(pid,::guard)else null
+                    guard()
+                    contextReplies[pid]=raw
+                    if(raw!=null)LfxFuelOperatingContext.parsePinnedReply(pid,raw)?.let{contextVerified[pid]=it}
+                }
                 val after = bridge.readStandardObdVin(::guard)
                 guard()
                 check(J2534StandardObd.stableOdometerVin(before, after) == expectedVin) {
@@ -773,7 +782,8 @@ class BluetoothObdManager(context: Context) {
                 Lfx2012FuelReadOnly.Survey(
                     Lfx2012FuelReadOnly.Source.J2534, supported, replies,
                     verifiedVin = expectedVin, verifiedResponder = responder, verifiedBytes = verified,
-                    fuelTypeRequested = true, fuelTypeResponse = fuelTypeRaw, verifiedFuelTypeByte = fuelTypeByte
+                    fuelTypeRequested = true, fuelTypeResponse = fuelTypeRaw, verifiedFuelTypeByte = fuelTypeByte,
+                    contextRequested=true,contextResponses=contextReplies,verifiedContextBytes=contextVerified
                 )
             }
         }
@@ -810,13 +820,23 @@ class BluetoothObdManager(context: Context) {
             val fuelTypeRaw = engine.readMode01PidIfSupported(fuelTypePid, supported)
             guard()
             val fuelTypeByte = fuelTypeRaw?.let { engine.verifiedFuelPidByte(it, fuelTypePid, before) }
+            val contextReplies=linkedMapOf<Int,String?>()
+            val contextVerified=linkedMapOf<Int,List<Int>>()
+            for(pid in LfxFuelOperatingContext.PIDS){
+                guard()
+                val raw=if(unresolved==null||pid<unresolved)engine.readMode01PidIfSupported(pid,supported)else null
+                guard()
+                contextReplies[pid]=raw
+                if(raw!=null)engine.verifiedFuelContextBytes(raw,pid,before)?.let{contextVerified[pid]=it}
+            }
             val after = engine.readPrimaryFuelIdentity(::guard)
             guard()
             check(after == before) { "Primary ECU VIN/address could not be matched after fuel acquisition." }
             Lfx2012FuelReadOnly.Survey(
                 Lfx2012FuelReadOnly.Source.ELM, supported, replies, unresolved,
                 verifiedVin = before.vin, verifiedResponder = before.responder, verifiedBytes = verified,
-                fuelTypeRequested = true, fuelTypeResponse = fuelTypeRaw, verifiedFuelTypeByte = fuelTypeByte
+                fuelTypeRequested = true, fuelTypeResponse = fuelTypeRaw, verifiedFuelTypeByte = fuelTypeByte,
+                    contextRequested=true,contextResponses=contextReplies,verifiedContextBytes=contextVerified
             )
         }
     }

@@ -49,7 +49,10 @@ object Lfx2012FuelReadOnly {
         val verifiedBytes: Map<Int, Int> = emptyMap(),
         val fuelTypeRequested: Boolean = false,
         val fuelTypeResponse: String? = null,
-        val verifiedFuelTypeByte: Int? = null
+        val verifiedFuelTypeByte: Int? = null,
+        val contextRequested:Boolean=false,
+        val contextResponses:Map<Int,String?> = emptyMap(),
+        val verifiedContextBytes:Map<Int,List<Int>> = emptyMap()
     ) {
         init {
             require(responses.keys == PIDS.toSet()) {
@@ -68,6 +71,12 @@ object Lfx2012FuelReadOnly {
             require(fuelTypeResponse == null || FUEL_TYPE in supportedPids)
             require(verifiedFuelTypeByte == null || (verifiedVin != null && fuelTypeRequested &&
                 !fuelTypeResponse.isNullOrBlank() && verifiedFuelTypeByte in 0..255))
+            require(if(contextRequested) contextResponses.keys==LfxFuelOperatingContext.PIDS.toSet()
+                else contextResponses.isEmpty()&&verifiedContextBytes.isEmpty())
+            require(contextResponses.all{(pid,reply)->pid in supportedPids||reply==null})
+            require(verifiedContextBytes.isEmpty()||verifiedVin!=null)
+            require(verifiedContextBytes.all{(pid,data)->pid in supportedPids&&
+                !contextResponses[pid].isNullOrBlank()&&LfxFuelOperatingContext.valid(pid,data)})
         }
     }
 
@@ -102,19 +111,42 @@ object Lfx2012FuelReadOnly {
         "BI_MIX", "HYB_GAS", "HYB_ETH", "HYB_DSL", "HYB_ELEC", "HYB_MIX", "HYB_REG", "BI_DSL"
     )
 
+    /** Raw context is stored as an immutable packed integer (one or two
+     * bytes); numeric accessors do not invent unavailable measurements. */
+    data class ContextReading(val pid:Int,val availability:Availability,val raw:Int?=null){
+        init{
+            val width=requireNotNull(LfxFuelOperatingContext.width(pid))
+            require((availability==Availability.REPORTED)==(raw!=null))
+            require(raw==null||raw in 0..(if(width==1)255 else 65535))
+        }
+        val value:Double? get()=raw?.let{v->when(pid){
+            LfxFuelOperatingContext.LOAD->v*100.0/255
+            LfxFuelOperatingContext.COOLANT->v-40.0
+            LfxFuelOperatingContext.RPM->v/4.0
+            else->null
+        }}
+        val fuelSystem1:LfxFuelOperatingContext.Loop? get()=
+            raw?.takeIf{pid==LfxFuelOperatingContext.FUEL_SYSTEM}?.let{LfxFuelOperatingContext.loop(it shr 8)}
+        val fuelSystem2:LfxFuelOperatingContext.Loop? get()=
+            raw?.takeIf{pid==LfxFuelOperatingContext.FUEL_SYSTEM}?.let{LfxFuelOperatingContext.loop(it and 255)}
+    }
+
     data class Snapshot(
         val source: Source,
         val observedAtUtcMillis: Long,
         val readings: List<Reading>,
         val verifiedVin: String? = null,
         val verifiedResponder: String? = null,
-        val fuelType: FuelTypeReading? = null
+        val fuelType: FuelTypeReading? = null,
+        val operatingContext:List<ContextReading> = emptyList()
     ) {
         init {
             require(observedAtUtcMillis > 0L)
             require((verifiedVin == null) == (verifiedResponder == null))
             require(verifiedVin == null || verifiedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
             require(verifiedResponder == null || verifiedResponder in setOf("7E8", "18DAF110"))
+            require(operatingContext.isEmpty()||operatingContext.map{it.pid}==LfxFuelOperatingContext.PIDS)
+            require(operatingContext.isEmpty()||verifiedVin!=null)
             require(readings.map { it.pid } == PIDS) {
                 "Missing or reordered physical fuel readings."
             }
@@ -141,8 +173,18 @@ object Lfx2012FuelReadOnly {
                 else -> FuelTypeReading(Availability.REPORTED, survey.verifiedFuelTypeByte)
             }
         } else null
+        val context=if(survey.contextRequested)LfxFuelOperatingContext.PIDS.map{pid->
+            val data=survey.verifiedContextBytes[pid]
+            when{
+                survey.firstUnresolvedPid!=null&&pid>=survey.firstUnresolvedPid->ContextReading(pid,Availability.NO_VALID_RESPONSE)
+                pid !in survey.supportedPids->ContextReading(pid,Availability.UNSUPPORTED)
+                data==null->ContextReading(pid,Availability.NO_VALID_RESPONSE)
+                else->ContextReading(pid,Availability.REPORTED,data.fold(0){acc,v->(acc shl 8) or v})
+            }
+        }else emptyList()
         return inspect(survey, rawData, observedAtUtcMillis).copy(
-            verifiedVin = survey.verifiedVin, verifiedResponder = survey.verifiedResponder, fuelType = fuelType)
+            verifiedVin = survey.verifiedVin, verifiedResponder = survey.verifiedResponder, fuelType = fuelType,
+            operatingContext=context)
     }
 
     /** Invalid raw payload is explicitly unavailable, never 0%. */

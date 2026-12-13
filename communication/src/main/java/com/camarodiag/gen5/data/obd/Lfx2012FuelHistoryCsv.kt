@@ -24,7 +24,7 @@ object Lfx2012FuelHistoryCsv {
         // is exporting; never mix validated rows with later mutations.
         val frozen = samples.map { sample ->
             sample.copy(snapshot = sample.snapshot.copy(
-                readings = sample.snapshot.readings.toList()
+                readings = sample.snapshot.readings.toList(), operatingContext = sample.snapshot.operatingContext.toList()
             ))
         }
         // Validates VIN/session/source, strict chronology and size before
