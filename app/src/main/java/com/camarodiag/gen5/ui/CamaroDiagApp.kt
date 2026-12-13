@@ -1268,7 +1268,7 @@ fun CamaroDiagApp(
                         bodyProbe = mileageExploration,
                         bodyProbeBusy = mileageExploreBusy,
                         bodyProbeMessage = mileageExploreMessage,
-                        onStopBodyProbe = viewModel::stopMileageExploration,
+                        onStopBodyProbe = { viewModel.stopPilotageBodyProbe(connectionGeneration, vehicle) },
                         onStopBlockingConsole=stopBlockingConsole,
                         onOpenAdapter = { currentTab = DiagTab.ADAPTER },
                         onOpenModules = { currentTab = DiagTab.MODULES },
@@ -1976,13 +1976,13 @@ fun VehicleControlsScreen(
                     if (busy) Text(stringResource(R.string.can_sniffer_busy), color = TextMuted, fontSize = 12.sp)
                     Button(onClick = { pendingBodyProbe = true }, enabled = bodyAvailable && !busy,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_bcm_probe)) }
-                    if (bodyProbeBusy && (currentBody != null || bodyRequestedAt != null)) {
+                    if (bodyProbeBusy && currentBody != null) {
                         Text(stringResource(R.string.mileage_audit_running))
                         OutlinedButton(onClick = onStopBodyProbe, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.can_sniffer_stop))
                         }
                     }
-                    if ((bodyRequestedAt != null || currentBody != null) && bodyProbeMessage.isNotBlank())
+                    if ((currentBody != null || (bodyRequestedAt != null && !bodyProbeBusy)) && bodyProbeMessage.isNotBlank())
                         Text(bodyProbeMessage, color = TextMuted, fontSize = 12.sp)
                     currentBody?.let { probe ->
                         if (!bodyProbeBusy && bodyRequestedAt?.let { probe.startedAtMs >= it } != true) {

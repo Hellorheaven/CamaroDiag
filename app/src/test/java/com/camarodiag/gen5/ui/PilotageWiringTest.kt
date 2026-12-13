@@ -112,7 +112,7 @@ class PilotageWiringTest {
     @Test fun pilotageRetainsOnlyScopedBodyObservationsAndLinksOwnerTests() {
         assertTrue(app.contains("onOpenFunctionalTests = { currentTab = DiagTab.FUNCTIONAL_TESTS }"))
         assertTrue(screen.contains("if (ownerAllowed) OutlinedButton(onClick = onOpenFunctionalTests"))
-        assertTrue(screen.contains("if (bodyProbeBusy && (currentBody != null || bodyRequestedAt != null))"))
+        assertTrue(screen.contains("if (bodyProbeBusy && currentBody != null)"))
         assertTrue(screen.contains("Last retained observation — not a new read."))
         val scoped = screen.substringAfter("val currentBody =").substringBefore("val capabilities =")
         assertTrue(scoped.contains("probe.plan.identityOnly"))
@@ -135,6 +135,17 @@ class PilotageWiringTest {
             assertTrue(name, admission.contains("if (functionalCampaignBlocked())"))
             assertTrue(name, admission.contains("R.string.can_sniffer_busy"))
         }
+    }
+
+    @Test fun pilotageStopCannotCancelAnotherMileageRouteOrReplacementConnection(){
+        assertTrue(app.contains("onStopBodyProbe = { viewModel.stopPilotageBodyProbe(connectionGeneration, vehicle) }"))
+        val stop=model.substringAfter("fun stopPilotageBodyProbe(").substringBefore("fun restoreMileageExploration()")
+        assertTrue(stop.contains("confirmedConnection!=connectionAttemptGeneration"))
+        assertTrue(stop.contains("confirmedVehicle!=_vehicle.value"))
+        assertTrue(stop.contains("!_mileageExploreBusy.value"))
+        assertTrue(stop.contains("!plan.identityOnly||plan.route!=MileageAuditEngine.Route.BCM"))
+        assertTrue(stop.contains("plan.vin!=confirmedVehicle.vin.trim().uppercase"))
+        assertTrue(stop.contains("stopMileageExploration()"))
     }
 
     @Test fun unavailableBodyCommandsAreNotPromotedByIdentityProbe() {

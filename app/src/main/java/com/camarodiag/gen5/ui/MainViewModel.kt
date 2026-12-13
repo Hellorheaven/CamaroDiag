@@ -6856,6 +6856,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if(_mileageExploreBusy.value)enhancedUdsJob?.cancel()
     }
 
+    /** Only the active BCM identity probe can be stopped from Pilotage. */
+    fun stopPilotageBodyProbe(confirmedConnection:Long,confirmedVehicle:VehicleProfile){
+        if(confirmedConnection!=connectionAttemptGeneration||confirmedVehicle!=_vehicle.value||
+            !_mileageExploreBusy.value)return
+        val plan=_mileageExploration.value?.plan?:return
+        if(!plan.identityOnly||plan.route!=MileageAuditEngine.Route.BCM||
+            plan.vin!=confirmedVehicle.vin.trim().uppercase(java.util.Locale.ROOT))return
+        stopMileageExploration()
+    }
+
     /** Local history is a past observation, never a new ECU exchange.
      * The account and vehicle scope are independent of OBD availability. */
     fun restoreMileageExploration() {
