@@ -4091,6 +4091,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Cancels monitor capture; the transport sends ESC in a non-cancellable cleanup block. */
     fun stopCanMonitor() {
         val activeJob = canMonitorJob ?: return
+        val stoppedGeneration=_liveCanMonitorState.value.consoleContextGeneration
+        val journalToken=consoleEventJournal.sessionToken()
         _liveCanMonitorState.update { live ->
             if (live.isCapturing && canMonitorJob === activeJob)
                 live.copy(capturePhase = CanCapturePhase.RESTORING) else live
@@ -4101,12 +4103,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // the join fallback clears that case without enabling export too early.
         viewModelScope.launch {
             activeJob.join()
-            if (canMonitorJob === activeJob) {
+            if(canMonitorJob===activeJob){
                 // A LAZY coroutine cancelled before its first instruction never
                 // executes its use/finally cleanup or appends a Stop event.
                 // Treat that case as an aborted capture, not a successful one.
-                canMonitorJob = null
-                val current = _liveCanMonitorState.value
+                val current=_liveCanMonitorState.value
+                if(current.consoleContextGeneration!=stoppedGeneration||!current.isCapturing){
+                    if(canMonitorJob===activeJob)canMonitorJob=null
+                    return@launch
+                }
                 val failureMessage = localizedContext.getString(R.string.can_sniffer_capture_failed)
                 val event = CanConsoleHistoryEntry(
                     id = nextCanConsoleEventId(),
@@ -4115,15 +4120,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     content = failureMessage,
                     succeeded = false
                 )
-                recordConsoleEvents(listOf(event))
-                _liveCanMonitorState.value = current.copy(
-                    isCapturing = false,
-                    rawArchiveFailed = CanConsoleExportPolicy.archiveFailedAfterStop(
-                        current.rawArchiveFailed, writerCompleted = false
-                    ),
-                    message = failureMessage,
-                    consoleHistory = (current.consoleHistory + event).takeLast(300)
-                )
+                recordConsoleEvents(listOf(event),journalToken)
+                _liveCanMonitorState.update{live->
+                    if(canMonitorJob!==activeJob||live.consoleContextGeneration!=stoppedGeneration||!live.isCapturing)live
+                    else live.copy(isCapturing=false,
+                        rawArchiveFailed=CanConsoleExportPolicy.archiveFailedAfterStop(live.rawArchiveFailed,writerCompleted=false),
+                        message=failureMessage,consoleHistory=(live.consoleHistory+event).takeLast(300))
+                }
+                // Release the operation slot only after the terminal state.
+                if(canMonitorJob===activeJob)canMonitorJob=null
             }
         }
         // Do not detach: a later request must not overtake the adapter cleanup.
