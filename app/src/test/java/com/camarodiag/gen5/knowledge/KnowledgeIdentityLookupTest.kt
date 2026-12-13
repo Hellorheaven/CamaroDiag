@@ -61,9 +61,10 @@ class KnowledgeIdentityLookupTest {
     }
     @Test fun independentFamilyEvidenceShowsContradictionsAndRejectsPartialMatches(){
         val observed=requireNotNull(KnowledgeIdentityObservation.fromCapture(capture(),vin,true))
-        val exact=reference("exact",ids.zip(cvns),family="E39A")
-        val os=reference("os",emptyList(),family="E39").copy(os="12648907")
-        val partial=reference("partial",listOf(ids[0] to cvns[0]),family="E39")
+        fun unrestricted(r:AssetReference)=r.copy(variants=r.variants.map{it.copy(scopeRestricted=false)})
+        val exact=unrestricted(reference("exact",ids.zip(cvns),family="E39A"))
+        val os=unrestricted(reference("os",emptyList(),family="E39").copy(os="12648907"))
+        val partial=unrestricted(reference("partial",listOf(ids[0] to cvns[0]),family="E39"))
         val restricted=exact.copy(id="restricted",variants=exact.variants.map{it.copy(scopeRestricted=true)})
         val report=KnowledgeIdentityLookup.assessFamilies(
             KnowledgeAssetCatalog(references=listOf(exact,os,partial,restricted)),context,observed,12648907L)
