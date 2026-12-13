@@ -245,4 +245,30 @@ class CanConsoleEventJournalStoreTest {
             directory.deleteRecursively()
         }
     }
+
+    @Test fun delayedCaptureCallbacksCannotAppendOrInvalidateReplacementJournal(){
+        val directory=Files.createTempDirectory("console-session-admission").toFile()
+        try{
+            val store=CanConsoleEventJournalStore(directory)
+            val first=store.sessionToken()
+            assertTrue(store.appendForSession(first,listOf(event(0))))
+            assertTrue(store.appendForSession(first,listOf(event(1))))
+            assertEquals(first,store.sessionToken())
+            store.reset()
+            val second=store.sessionToken()
+            assertTrue(first!=second)
+            assertFalse(store.appendForSession(first,listOf(event(2))))
+            assertNull(store.snapshot())
+            assertFalse(store.hasFailed())
+            assertTrue(store.appendForSession(second,listOf(event(100))))
+            val retained=requireNotNull(store.snapshot())
+            assertFalse(store.appendForSession(first,listOf(event(3))))
+            assertTrue(store.isCurrent(retained))
+            assertEquals(1L,retained.eventCount)
+            assertTrue(retained.file.readText().contains("event-100"))
+            store.dispose()
+            assertFalse(store.appendForSession(second,listOf(event(101))))
+            assertNull(store.snapshot())
+        }finally{directory.deleteRecursively()}
+    }
 }
