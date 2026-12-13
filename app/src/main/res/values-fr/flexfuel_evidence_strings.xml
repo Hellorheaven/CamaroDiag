@@ -37,4 +37,5 @@
     <string name="flexfuel_archive_cohort_candidate">Sélectionner pour la comparaison collective</string>
     <string name="flexfuel_archive_cohort_compare">Comparer la référence avec les variantes (%1$d / 3)</string>
     <string name="flexfuel_archive_cohort_notice">Sélectionnez une référence et deux ou trois variantes distinctes de même taille (16 Mio maximum chacune). Un accord positionnel ne permet pas d’identifier une cartographie carburant.</string>
+    <string name="flexfuel_archive_request_documentary_review">Demander une revue documentaire des références génériques</string>
 </resources>

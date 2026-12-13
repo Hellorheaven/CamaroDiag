@@ -1026,7 +1026,7 @@ fun CamaroDiagApp(
                                 CommunityContributionClient(com.camarodiag.gen5.BuildConfig.COMMUNITY_ORIGIN,accountUid)
                             }
                             CommunityContributionPanel(client,privateKnowledge.corpus,knowledgeContext(vehicle),
-                                LocalConfiguration.current.locales[0].language=="fr",codes,observation,close)
+                                LocalConfiguration.current.locales[0].language=="fr",codes,observation,close=close)
                         }
                     }else null
                 )

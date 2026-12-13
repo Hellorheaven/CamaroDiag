@@ -19,7 +19,8 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun CommunityContributionPanel(client:CommunityContributionClient,corpus:KnowledgeCorpus?,
     context:KnowledgeContext,french:Boolean,initialCodes:List<String> = emptyList(),initialObservation:String = "",
-    flexFuelReview:Boolean=false,close:()->Unit){
+    flexFuelReview:Boolean=false,initialReviewScope:KnowledgeTableReviewTargets.FuelScope?=null,
+    reviewOnly:Boolean=false,close:()->Unit){
     fun tr(fr:String,en:String)=if(french)fr else en
     val scope=rememberCoroutineScope()
     var permission by remember{mutableStateOf<CommunityPermission?>(null)}
@@ -41,9 +42,13 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
     var fuelScopes by remember(corpus,context,flexFuelReview){mutableStateOf<List<KnowledgeTableReviewTargets.FuelScope>?>(null)}
     var selectedFuelScope by remember(corpus,context,flexFuelReview){mutableStateOf<KnowledgeTableReviewTargets.FuelScope?>(null)}
     var scopeFailed by remember(corpus,context,flexFuelReview){mutableStateOf(false)}
-    LaunchedEffect(corpus,context,flexFuelReview){
+    LaunchedEffect(corpus,context,flexFuelReview,initialReviewScope){
         if(flexFuelReview&&corpus!=null){
-            try{fuelScopes=withContext(Dispatchers.Default){KnowledgeTableReviewTargets.flexFuelScopes(corpus.assets,context)}}
+            try{
+                val choices=withContext(Dispatchers.Default){KnowledgeTableReviewTargets.flexFuelScopes(corpus.assets,context)}
+                fuelScopes=choices
+                if(selectedFuelScope==null&&initialReviewScope in choices)selectedFuelScope=initialReviewScope
+            }
             catch(e:CancellationException){throw e}
             catch(_:Exception){scopeFailed=true}
         }
@@ -65,7 +70,7 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
     var tableSelection by remember(tableTargets,selectedFuelScope){mutableStateOf<KnowledgeTableReviewTargets.Target?>(null)}
     var tableRequestId by remember(tableTargets,selectedFuelScope){mutableStateOf(CommunityContributionContract.newRequestId())}
     var tableSubmitted by remember(tableTargets,selectedFuelScope){mutableStateOf<CommunityReview?>(null)}
-    var showTableTargets by remember{mutableStateOf(false)}
+    var showTableTargets by remember{mutableStateOf(reviewOnly)}
     // A changed form receives a new request ID. A lost acknowledgement for
     // an unchanged form is retried using the original ID, not a second job.
     fun changed(){requestId=CommunityContributionContract.newRequestId();submitted=null;notice="";error=false;comparisonConfirmed=false}
@@ -141,7 +146,7 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                 }
             }
             if(p?.enabled==true&&p.cancellationPending==0&&corpus==null)Text(tr("Synchronisez un corpus signé pour proposer un résultat. Le retrait et les réglages restent accessibles.","Sync a signed corpus to submit an outcome. Withdrawal and settings remain available."),fontSize=12.sp)
-            if(p?.enabled==true&&p.cancellationPending==0&&corpus!=null){
+            if(!reviewOnly&&p?.enabled==true&&p.cancellationPending==0&&corpus!=null){
                 HorizontalDivider()
                 Text(tr("Confirmer une résolution technique","Confirm a technical resolution"),fontWeight=FontWeight.Bold)
                 Text(listOf(context.make,context.model,context.year?.toString().orEmpty(),context.engine).joinToString(" · "),fontSize=12.sp)

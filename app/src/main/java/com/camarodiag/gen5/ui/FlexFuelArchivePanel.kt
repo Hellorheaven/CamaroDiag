@@ -53,6 +53,10 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
     }
     var corroborationEntry by remember(token,corpus,signedCorpus){mutableStateOf<FlexFuelArchiveStore.Entry?>(null)}
     var explainCorroboration by remember(token,corpus,state.corroboration,signedCorpus){mutableStateOf(false)}
+    var reviewCorroboration by remember(token,corpus,state.corroboration,signedCorpus){mutableStateOf(false)}
+    val canReview=signedCorpus&&token!=null&&corpus!=null&&
+        com.camarodiag.gen5.BuildConfig.COMMUNITY_ORIGIN.isNotBlank()&&
+        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid==token.scope.owner
     var pendingDelete by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
     // Preserve the actual originating account/vehicle, never rebind a returned URI.
     var pendingImport by remember { mutableStateOf<Pair<FlexFuelArchiveContext, FlexFuelArchiveStore.Role>?>(null) }
@@ -262,6 +266,9 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                     OutlinedButton(onClick={explainCorroboration=true},modifier=Modifier.fillMaxWidth()){
                         Text(stringResource(R.string.flexfuel_archive_explain_local))
                     }
+                    if(canReview)OutlinedButton(onClick={reviewCorroboration=true},modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.flexfuel_archive_request_documentary_review))
+                    }
                 }
                 TextButton(onClick = { pendingDelete = entry }, enabled = !state.busy) {
                     Text(stringResource(R.string.flexfuel_archive_delete), color = WarnRed)
@@ -385,6 +392,21 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
             com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
             fileEvidence=com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.Corroboration(corroboration.result),
             signed=false,accountUid=token.scope.owner){explainCorroboration=false}
+    }
+    if(reviewCorroboration&&canReview&&token!=null&&corpus!=null&&corroboration!=null){
+        val client=remember(token.scope.owner){
+            com.camarodiag.gen5.knowledge.CommunityContributionClient(
+                com.camarodiag.gen5.BuildConfig.COMMUNITY_ORIGIN,token.scope.owner)
+        }
+        // Only a generic catalogue scope is passed, not the local report or entry.
+        val selection=corroboration.selection
+        key(client,token,corpus,selection){
+            com.camarodiag.gen5.knowledge.CommunityContributionPanel(client,corpus,
+                com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
+                flexFuelReview=true,
+                initialReviewScope=com.camarodiag.gen5.knowledge.KnowledgeTableReviewTargets.FuelScope(selection.family,selection.fuel),
+                reviewOnly=true){reviewCorroboration=false}
+        }
     }
     val cohort=state.cohort?.takeIf{it.reference==reference&&it.candidates==cohortCandidates&&
         it.reference in state.entries&&it.candidates.all{entry->entry in state.entries}&&!state.busy}

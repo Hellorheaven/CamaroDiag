@@ -37,4 +37,5 @@
     <string name="flexfuel_archive_cohort_candidate">Select for collective comparison</string>
     <string name="flexfuel_archive_cohort_compare">Compare reference with alternatives (%1$d / 3)</string>
     <string name="flexfuel_archive_cohort_notice">Select a reference and two or three distinct, equal-size alternative files (up to 16 MiB each). Positional agreement does not identify a fuel calibration.</string>
+    <string name="flexfuel_archive_request_documentary_review">Request a documentary review of generic references</string>
 </resources>
