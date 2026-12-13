@@ -3761,10 +3761,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         monitorJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val framer = CanConsoleStreamFramer()
             val preview = CanConsolePreviewAccumulator()
+            fun ownsCapture(live:LiveCanMonitorState):Boolean =
+                canMonitorJob===monitorJob&&live.isCapturing&&live.consoleContextGeneration==captureGeneration
             fun publishPreview(batch:CanConsolePreviewAccumulator.Batch) {
                 _liveCanMonitorState.update { live ->
-                    if (canMonitorJob !== monitorJob || !live.isCapturing ||
-                        live.consoleContextGeneration != captureGeneration) live
+                    if (!ownsCapture(live)) live
                     else live.copy(
                         rawText = (live.rawText + batch.rawText).takeLast(131_072),
                         consoleHistory = (live.consoleHistory + batch.events).takeLast(300),
@@ -3864,43 +3865,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 check(archiveStream.isComplete) {
                     "CAN capture archive did not finish writing successfully"
                 }
-                if (canMonitorJob === monitorJob) {
+                if (ownsCapture(_liveCanMonitorState.value)) {
                     val raw = captured.takeLast(131_072)
-                    val currentBeforeReport = _liveCanMonitorState.value
                     val trailingEvents = framedEvents(framer.drainTrailing())
-                    recordConsoleEvents(trailingEvents)
-                    val historyWithTrailing =
-                        (currentBeforeReport.consoleHistory + trailingEvents).takeLast(300)
                     val report = if (unparsedDlc.get()) null else CanTraceAnalyzer.analyze(
                         raw.replace("\r\n", "\n").replace('\r', '\n'),
                         "live-can-monitor.txt"
                     )
-                    val current = _liveCanMonitorState.value.copy(
-                        consoleHistory = historyWithTrailing.takeLast(300),
-                        observedCanIds = retainObservedCanIds(
-                            currentBeforeReport.observedCanIds, trailingEvents
-                        )
-                    )
+                    if(!ownsCapture(_liveCanMonitorState.value))return@launch
                     val completeEvent = CanConsoleHistoryEntry(
                         id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
                         content = localizedContext.getString(R.string.can_sniffer_capture_complete)
                     )
-                    recordConsoleEvents(listOf(completeEvent))
-                    _liveCanMonitorState.value = current.copy(
-                        isCapturing = false,
-                        rawText = raw,
-                        report = report,
-                        receivedFrameCount = current.receivedFrameCount +
-                            trailingEvents.count { it.direction == "RX" },
-                        message = completeEvent.content,
-                        consoleHistory = (current.consoleHistory + completeEvent).takeLast(300)
-                    )
+                    recordConsoleEvents(trailingEvents+completeEvent)
+                    _liveCanMonitorState.update { live ->
+                        if(!ownsCapture(live))live else live.copy(
+                            isCapturing = false,rawText = raw,report = report,
+                            receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
+                            message = completeEvent.content,
+                            consoleHistory = (live.consoleHistory + trailingEvents + completeEvent).takeLast(300),
+                            observedCanIds = retainObservedCanIds(live.observedCanIds,trailingEvents)
+                        )
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 finishPreview()
-                if (canMonitorJob === monitorJob) {
+                if (ownsCapture(_liveCanMonitorState.value)) {
                     val current = _liveCanMonitorState.value
                     // Raw chunks were archived before parsing. Drain only the
                     // unframed final line; do not append it to rawText a second time.
@@ -3921,30 +3913,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         ),
                         succeeded = !archiveFailed
                     )
-                    recordConsoleEvents(trailingEvents + stoppedEvent)
                     val report = if (unparsedDlc.get()) null else runCatching {
                         CanTraceAnalyzer.analyze(
                             raw.replace("\r\n", "\n").replace('\r', '\n'),
                             "live-can-monitor.txt"
                         )
                     }.getOrNull()
-                    _liveCanMonitorState.value = current.copy(
-                        isCapturing = false,
-                        rawText = raw,
-                        report = report,
-                        receivedFrameCount = current.receivedFrameCount +
-                            trailingEvents.count { it.direction == "RX" },
-                        message = stoppedEvent.content,
-                        rawArchiveFailed = archiveFailed,
-                        passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
-                        consoleHistory = (current.consoleHistory + trailingEvents + stoppedEvent).takeLast(300),
-                        observedCanIds = retainObservedCanIds(current.observedCanIds, trailingEvents)
-                    )
+                    if(ownsCapture(_liveCanMonitorState.value)){
+                        recordConsoleEvents(trailingEvents + stoppedEvent)
+                        _liveCanMonitorState.update { live ->
+                            if(!ownsCapture(live))live else live.copy(
+                                isCapturing = false,rawText = raw,report = report,
+                                receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
+                                message = stoppedEvent.content,rawArchiveFailed = archiveFailed,
+                                passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
+                                consoleHistory = (live.consoleHistory + trailingEvents + stoppedEvent).takeLast(300),
+                                observedCanIds = retainObservedCanIds(live.observedCanIds, trailingEvents)
+                            )
+                        }
+                    }
                 }
                 throw cancelled
             } catch (error: Exception) {
                 finishPreview()
-                if (canMonitorJob === monitorJob) {
+                if (ownsCapture(_liveCanMonitorState.value)) {
                     val current = _liveCanMonitorState.value
                     // Raw chunks were archived before parsing. Drain only the
                     // unframed final line; do not append it to rawText a second time.
@@ -3960,22 +3952,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         succeeded = false
                     )
                     recordConsoleEvents(trailingEvents + failureEvent)
-                    _liveCanMonitorState.value = current.copy(
-                        isCapturing = false,
-                        rawText = raw,
-                        receivedFrameCount = current.receivedFrameCount +
-                            trailingEvents.count { it.direction == "RX" },
-                        message = failureMessage,
-                        // Any abnormal capture termination leaves the physical stream incomplete.
-                        // Keep partial RX visible for diagnostics, but never advertise
-                        // its archive as a completed physical CAN acquisition.
-                        rawArchiveFailed = true,
-                        passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
-                        consoleHistory = (current.consoleHistory + trailingEvents + failureEvent).takeLast(300),
-                        observedCanIds = retainObservedCanIds(current.observedCanIds, trailingEvents)
-                    )
-                    // Publish terminal evidence before connection-loss cleanup detaches this job.
-                    reportConnectionLoss(error)
+                    _liveCanMonitorState.update { live ->
+                        if(!ownsCapture(live))live else live.copy(
+                            isCapturing = false,rawText = raw,
+                            receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
+                            message = failureMessage,rawArchiveFailed = true,
+                            passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
+                            consoleHistory = (live.consoleHistory + trailingEvents + failureEvent).takeLast(300),
+                            observedCanIds = retainObservedCanIds(live.observedCanIds, trailingEvents)
+                        )
+                    }
+                    // An old transport failure must not disconnect a replacement session.
+                    if(canMonitorJob===monitorJob&&_liveCanMonitorState.value.consoleContextGeneration==captureGeneration)
+                        reportConnectionLoss(error)
                 }
             } finally {
                 finishPreview()
