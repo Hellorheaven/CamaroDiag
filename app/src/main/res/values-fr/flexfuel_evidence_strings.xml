@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flexfuel_context_coverage_title">Couverture du contexte moteur</string>
+    <string name="flexfuel_context_coverage_complete">Relevés vérifiés avec éthanol, quatre corrections et quatre réponses de contexte : %1$d / %2$d</string>
+    <string name="flexfuel_context_coverage_row">%1$s : %2$d reçues · %3$d non prises en charge · %4$d sans réponse valide · %5$d non demandées</string>
+    <string name="flexfuel_context_coverage_limit">Ces comptages décrivent des réponses séquentielles, pas des mesures simultanées ni des conditions moteur équivalentes vérifiées.</string>
+</resources>

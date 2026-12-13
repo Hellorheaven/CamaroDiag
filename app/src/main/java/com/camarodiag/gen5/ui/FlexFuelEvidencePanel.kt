@@ -40,6 +40,17 @@ internal fun FlexFuelEvidencePanel(report: Lfx2012FuelEvidence.Report, current: 
                     fontSize=12.sp)
             else Text(stringResource(R.string.flexfuel_paired_no_current),color=TextMuted,fontSize=11.sp)
         }
+        if(report.contextCoverage.isNotEmpty()){
+            Text(stringResource(R.string.flexfuel_context_coverage_title),fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+            Text(stringResource(R.string.flexfuel_context_coverage_complete,
+                report.contextualFuelSurveyCount,report.identityVerifiedCount),fontSize=11.sp)
+            report.contextCoverage.forEach{item->
+                Text(stringResource(R.string.flexfuel_context_coverage_row,fuelContextTitle(item.pid),
+                    item.reported,item.unsupported,item.noResponse,item.notRequested),
+                    color=TextMuted,fontSize=11.sp)
+            }
+            Text(stringResource(R.string.flexfuel_context_coverage_limit),color=TextMuted,fontSize=11.sp)
+        }
         Text(stringResource(R.string.flexfuel_paired_limit),color=TextMuted,fontSize=11.sp)
     }
 }

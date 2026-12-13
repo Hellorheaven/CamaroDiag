@@ -19,6 +19,11 @@ object Lfx2012FuelEvidence {
         val lastPairAtUtcMillis: Long?
     )
 
+    data class ContextCoverage(val pid:Int,val reported:Int,val unsupported:Int,
+        val noResponse:Int,val notRequested:Int) {
+        val total:Int get()=reported+unsupported+noResponse+notRequested
+    }
+
     data class Report(
         val surveyCount: Int,
         val identityVerifiedCount: Int,
@@ -26,7 +31,9 @@ object Lfx2012FuelEvidence {
         val fuelTypeReportedCount: Int,
         val shortTerm: PairSummary,
         val longTerm: PairSummary,
-        val latestSurveyVerified: Boolean
+        val latestSurveyVerified: Boolean,
+        val contextCoverage:List<ContextCoverage> = emptyList(),
+        val contextualFuelSurveyCount:Int = 0
     ) {
         val activationVerified: Boolean get() = false
         val sensorVerified: Boolean get() = false
@@ -56,10 +63,24 @@ object Lfx2012FuelEvidence {
                 pair(samples.last(),b1,b2),observations.lastOrNull()?.first)
         }
         val qualified = samples.filter(::verified)
+        val coverage=LfxFuelOperatingContext.PIDS.map{pid->
+            val statuses=qualified.map{s->s.snapshot.operatingContext.firstOrNull{it.pid==pid}?.availability}
+            ContextCoverage(pid,statuses.count{it==Lfx2012FuelReadOnly.Availability.REPORTED},
+                statuses.count{it==Lfx2012FuelReadOnly.Availability.UNSUPPORTED},
+                statuses.count{it==Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE},
+                statuses.count{it==null})
+        }
+        // Count only co-observed replies in one verified sequential survey; do not
+        // interpret fuel system numbers as banks or infer comparable load.
+        val contextual=qualified.count{s->
+            s.snapshot.readings.all{it.availability==Lfx2012FuelReadOnly.Availability.REPORTED} &&
+                s.snapshot.operatingContext.size==LfxFuelOperatingContext.PIDS.size &&
+                s.snapshot.operatingContext.all{it.availability==Lfx2012FuelReadOnly.Availability.REPORTED}
+        }
         return Report(samples.size,qualified.size,qualified.count { it.snapshot.ethanolPercent != null },
             qualified.count { it.snapshot.fuelType?.raw != null },
             pairs(Lfx2012FuelReadOnly.STFT_BANK_1,Lfx2012FuelReadOnly.STFT_BANK_2),
             pairs(Lfx2012FuelReadOnly.LTFT_BANK_1,Lfx2012FuelReadOnly.LTFT_BANK_2),
-            verified(samples.last()))
+            verified(samples.last()),coverage,contextual)
     }
 }

@@ -34,6 +34,31 @@ class Lfx2012FuelEvidenceTest {
         assertFalse(r.activationVerified)
     }
 
+    @Test fun operatingContextCoverageSeparatesMissingUnsupportedAndReported(){
+        val complete=sample(1,mapOf(6 to 128,7 to 128,8 to 128,9 to 128,82 to 0))
+        val context=LfxFuelOperatingContext.PIDS.map{pid->
+            Lfx2012FuelReadOnly.ContextReading(pid,Lfx2012FuelReadOnly.Availability.REPORTED,0)
+        }
+        val first=complete.copy(snapshot=complete.snapshot.copy(operatingContext=context))
+        val second=sample(2,mapOf(82 to 0))
+        val third=sample(3,mapOf(82 to 0)).let{s->
+            s.copy(snapshot=s.snapshot.copy(operatingContext=LfxFuelOperatingContext.PIDS.map{pid->
+                Lfx2012FuelReadOnly.ContextReading(pid,
+                    if(pid==LfxFuelOperatingContext.RPM)Lfx2012FuelReadOnly.Availability.UNSUPPORTED
+                    else Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE)
+            }))
+        }
+        val result=Lfx2012FuelEvidence.summarize(listOf(first,second,third))
+        assertEquals(1,result.contextualFuelSurveyCount)
+        val rpm=result.contextCoverage.single{it.pid==LfxFuelOperatingContext.RPM}
+        assertEquals(1,rpm.reported)
+        assertEquals(1,rpm.unsupported)
+        assertEquals(0,rpm.noResponse)
+        assertEquals(1,rpm.notRequested)
+        assertTrue(result.contextCoverage.all{it.total==3})
+        assertFalse(result.activationVerified)
+    }
+
     @Test fun unverifiedSurveyIsNotEvidenceAndNoMissingBankIsFilled() {
         val r=Lfx2012FuelEvidence.summarize(listOf(sample(1,mapOf(6 to 128,8 to 128,82 to 0),false)))
         assertEquals(0,r.identityVerifiedCount)
