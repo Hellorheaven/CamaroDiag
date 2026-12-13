@@ -208,9 +208,15 @@ internal object KnowledgeParser {
                 KnowledgeReference(byId[r.text("source_id",160)] ?: error("Unknown source"),r.text("locator",512))
             }
             if(e.has("safety_critical"))require(e.get("safety_critical") is Boolean)
+            val documentedChecks=if(e.has("documented_checks")){
+                val checks=e.getJSONObject("documented_checks")
+                require(checks.keys().asSequence().toSet()==setOf("fr","en"))
+                KnowledgeDocumentedChecks(checks.strings("fr"),checks.strings("en"))
+            }else null
             KnowledgeEntry(e.id(), e.text("topic",160), values, words, e.bilingual("summary"),e.bilingual("limitations"),refs,
                 safetyCritical=e.optBoolean("safety_critical",false),
-                recordVerification=if(e.has("verification")&&!e.isNull("verification"))e.text("verification",160)else e.text("evidence_status",160))
+                recordVerification=if(e.has("verification")&&!e.isNull("verification"))e.text("verification",160)else e.text("evidence_status",160),
+                documentedChecks=documentedChecks)
         }
         require(entries.map { it.id }.toSet().size == entries.size)
         // Community findings remain unresolved; only independently linked scope
