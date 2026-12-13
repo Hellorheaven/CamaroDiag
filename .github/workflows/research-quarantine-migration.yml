@@ -40,6 +40,8 @@ jobs:
           umask 077
           node knowledge/network/migrate-research-quarantine.cjs > "$RUNNER_TEMP/research-quarantine-receipt.json"
           node -e 'const r=require(process.env.RUNNER_TEMP+"/research-quarantine-receipt.json");if(r.status!=="encrypted_archive_verified")process.exit(1);console.log("Encrypted archive verified, chunks: "+r.partCount)'
+          node knowledge/network/migrate-research-quarantine.cjs recover-receipt > "$RUNNER_TEMP/research-quarantine-recovered.json"
+          node -e 'const a=require(process.env.RUNNER_TEMP+"/research-quarantine-receipt.json"),b=require(process.env.RUNNER_TEMP+"/research-quarantine-recovered.json");require("node:assert/strict").deepEqual(a,b);console.log("Remote receipt recovery verified")'
       - name: Retain opaque encrypted archive receipt
         uses: actions/upload-artifact@v4
         with:

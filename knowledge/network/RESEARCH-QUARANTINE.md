@@ -56,3 +56,25 @@ A successful run retains an opaque receipt as a workflow artifact for
 workflow never receives the production signing key or content key. No
 history rewrite is automated. A failed or skipped run is not proof of
 migration.
+
+## Migration verified on 2026-12-13
+
+GitHub Actions run 49081140563 on main completed successfully: two
+native Node tests, the pinned snapshot check, and encrypted transfer
+with remote read-back verification. The 56 original files are in one
+compressed encrypted data chunk plus the encrypted manifest in the
+Knowledge prerelease `research-quarantine-v1`. Receipt artifact
+16662331982 expires on 2027-03-13. The plaintext guard also passed on main.
+
+A receipt can be reconstructed without the expiring artifact or the old
+Git snapshot by using the existing protected queue key and repo token:
+
+```sh
+node knowledge/network/migrate-research-quarantine.cjs recover-receipt
+```
+
+This scans only bounded candidate encrypted manifests in the isolated
+quarantine release, authenticates the fixed snapshot's manifest, verifies
+every chunk and returns an opaque receipt. It refuses ambiguous archives,
+incorrect keys, damaged data and excessive downloads. No plaintext is
+written. History cleanup has not been performed.
