@@ -946,6 +946,7 @@ fun CamaroDiagApp(
                     onInspectConnection = { viewModel.inspectCanConsoleConnection() },
                     onOpenAdapter = { currentTab = DiagTab.ADAPTER },
                     onProfileChange = viewModel::setCanConsoleMonitorProfile,
+                    onAutomaticProfile = viewModel::selectAutomaticCanProfile,
                     onStop = { if (liveCanMonitorState.isDoIpActive) viewModel.cancelDirectDoIp() else viewModel.stopCanMonitor() },
                     onSendRequest = { viewModel.sendCanConsoleInput(it) },
                     onConfirmRawFrame = { frame, epoch, approval ->
@@ -2577,6 +2578,7 @@ fun CanSnifferScreen(
     onStart: () -> Unit,
     onInspectConnection: () -> Unit,
     onProfileChange: (Boolean, Int) -> Unit,
+    onAutomaticProfile: () -> Unit,
     onStop: () -> Unit,
     onSendRequest: (String) -> Unit,
     onConfirmRawFrame: (String, Long, EcuWriteConsentFlow.Approval) -> Unit,
@@ -2656,21 +2658,9 @@ fun CanSnifferScreen(
     val selectedMonitorProfile = profile(monitorCan29Bit, state.bitrate)
     // Selection describes a network, not permission to start a passive monitor.
     val selectableCanProfiles = availableRawCanProfiles + transmitRawCanProfiles
-    val rawProfileAvailable = state.bitrate != 33_333 && parsedRawFrame?.let {
+    val rawProfileAvailable = (!state.autoCanProfile || state.autoCanProfileConfirmed) && state.bitrate != 33_333 && parsedRawFrame?.let {
         profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
     } == true
-    LaunchedEffect(selectableCanProfiles, state.bitrate, state.monitorCan29Bit,
-        state.isCapturing, state.isSendingRequest, state.isDoIpActive, state.captureArchiveRequired,externalBusy) {
-        // A refusal can remove the selected passive-only profile. Do not silently
-        // change buses and discard the captured archive or its failure evidence.
-        // Initial selection is automatic; changing an existing capture is explicit.
-        if (!externalBusy && !state.captureArchiveRequired &&
-            !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
-            selectedMonitorProfile !in selectableCanProfiles && selectableCanProfiles.isNotEmpty()) {
-            val selected = selectableCanProfiles.minOrNull() ?: return@LaunchedEffect
-            onProfileChange(selected in setOf(7, 9, 62), speedForProfile(selected))
-        }
-    }
     val unsafeRawCanInput = remember(requestInput) {
         RawCanFrameParser.parse(requestInput)?.let {
             !SafeRawCanTransmitPolicy.allows(it)
@@ -2749,13 +2739,18 @@ fun CanSnifferScreen(
                         OutlinedButton(onClick = { monitorFormatMenuExpanded = true },
                             enabled = !externalBusy && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest && selectableCanProfiles.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth()) {
-                            Text(if (selectedMonitorProfile in selectableCanProfiles)
+                            Text(if (state.autoCanProfile) stringResource(R.string.can_auto_profile)
+                            else if (selectedMonitorProfile in selectableCanProfiles)
                                 if (state.bitrate == 33_333) stringResource(R.string.can_console_swcan_profile, if (monitorCan29Bit) 29 else 11)
                                 else stringResource(R.string.can_console_capture_profile, state.bitrate / 1000, if (monitorCan29Bit) 29 else 11)
                             else stringResource(R.string.cal_choose_compatible_profile))
                         }
                         DropdownMenu(expanded = monitorFormatMenuExpanded,
                             onDismissRequest = { monitorFormatMenuExpanded = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.can_auto_profile)) }, onClick = {
+                                onAutomaticProfile()
+                                monitorFormatMenuExpanded = false
+                            })
                             selectableCanProfiles.sorted().forEach { selected ->
                                 val extended = selected in setOf(7, 9, 62)
                                 val speed = speedForProfile(selected)
@@ -2768,6 +2763,16 @@ fun CanSnifferScreen(
                                 })
                             }
                         }
+                    }
+                    if (state.autoCanProfile) {
+                        val autoStatus = when {
+                            state.autoCanProfileFailed -> R.string.can_auto_profile_failed
+                            state.autoCanProfileConfirmed -> R.string.can_auto_profile_confirmed
+                            state.isCapturing -> R.string.can_auto_profile_waiting
+                            else -> null
+                        }
+                        if (autoStatus != null) Text(stringResource(autoStatus),
+                            color = if (state.autoCanProfileConfirmed) OkGreen else CamaroAmber, fontSize = 12.sp)
                     }
                     Text(stringResource(R.string.can_capture_frame_summary,
                         maxOf(state.receivedFrameCount, report?.frames?.size?.toLong() ?: 0L)),
@@ -2787,7 +2792,7 @@ fun CanSnifferScreen(
                                 // Keep Start/Stop and the adapter status in view during setup.
                                 onStart()
                             },
-                            enabled = !externalBusy && isAvailable && selectedMonitorProfile in availableRawCanProfiles && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
+                            enabled = !externalBusy && isAvailable && (state.autoCanProfile || selectedMonitorProfile in availableRawCanProfiles) && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null)
