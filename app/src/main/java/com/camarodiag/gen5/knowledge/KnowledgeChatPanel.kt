@@ -111,8 +111,9 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                     // Additional codes explicitly typed by the user have no
                     // physical ECU attribution. Retrieve only generic local help
                     // for these codes, never a new confirmed vehicle-specific row.
+                    val lookupCodes=if(query.refinePrevious)previous?.queryCodes.orEmpty() else query.queryCodes
                     val expanded=if(legacyDtcVehicle==null)corpus else
-                        query.queryCodes.sorted().fold(corpus){acc,code->
+                        lookupCodes.sorted().fold(corpus){acc,code->
                             KnowledgeLegacyDtc.augment(acc,legacyDtcVehicle,"",code,false)
                         }
                     KnowledgeChat.answer(expanded,context,query,previous,identity,attachment)
