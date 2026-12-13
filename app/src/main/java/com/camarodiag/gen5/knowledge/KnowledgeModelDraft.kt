@@ -34,7 +34,7 @@ internal object KnowledgeModelDraft {
     private val operations=Regex("(?i)\\b(flash|flasher|reprogram|reprogrammer|bypass|contourner|erase|effacer|write|ecrire|activer|activate|desactiver|deactivate|disable|neutraliser)\\b|\\b0x[0-9a-f]+\\b|\\b(?:[0-9a-f]{2} ){3,}[0-9a-f]{2}\\b")
     private fun normalized(s:String)=Normalizer.normalize(s,Normalizer.Form.NFD).replace(Regex("\\p{M}"),"").lowercase(Locale.ROOT)
     fun prepare(answer:KnowledgeChat.Result,french:Boolean):Packet?{
-        if(answer.intent!=KnowledgeChat.Intent.DIAGNOSE)return null
+        if(answer.intent!=KnowledgeChat.Intent.DIAGNOSE||answer.noPriorContext)return null
         val rows=mutableListOf<Source>()
         for(h in answer.hits){
             if(rows.size==6)break
