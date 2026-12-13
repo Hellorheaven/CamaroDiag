@@ -263,7 +263,7 @@ internal fun KnowledgeCommunityResults(leads:List<KnowledgeCommunityRecord>,fren
 
 @Composable
 internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, french: Boolean,
-    identity:KnowledgeIdentityObservation?=null) {
+    identity:KnowledgeIdentityObservation?=null,flexFuelReview:Boolean=false) {
     val communityUid=FirebaseAuth.getInstance().currentUser?.uid
     val communityClient=remember(communityUid) {
         if(communityUid!=null&&BuildConfig.COMMUNITY_ORIGIN.isNotBlank())
@@ -320,8 +320,9 @@ internal fun KnowledgePanel(ui: PrivateKnowledgeUi, vehicle: VehicleProfile, fre
             }
         }
     }
-    if(communityOpen&&communityClient!=null) key(communityClient,vehicle) {
-        CommunityContributionPanel(communityClient,if(ui.remoteActive)ui.corpus else null,knowledgeContext(vehicle),french) { communityOpen=false }
+    if(communityOpen&&communityClient!=null) key(communityClient,vehicle,ui.corpus,ui.remoteActive,flexFuelReview) {
+        CommunityContributionPanel(communityClient,if(ui.remoteActive)ui.corpus else null,knowledgeContext(vehicle),french,
+            flexFuelReview=flexFuelReview) { communityOpen=false }
     }
     if (confirmReplace || confirmDelete) AlertDialog(
         onDismissRequest = { confirmReplace = false; confirmDelete = false },

@@ -85,5 +85,5 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
     }
     // Shared local chat, asset tools and community controls remain subject
     // to the existing owner/account boundary rather than a second service.
-    KnowledgePanel(ui,vehicle,french,identity)
+    KnowledgePanel(ui,vehicle,french,identity,flexFuelReview=true)
 }

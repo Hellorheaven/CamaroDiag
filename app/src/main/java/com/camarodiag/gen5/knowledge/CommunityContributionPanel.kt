@@ -18,7 +18,8 @@ import kotlinx.coroutines.withContext
  * Nothing is uploaded simply by asking an AI question or scanning a car. */
 @Composable
 internal fun CommunityContributionPanel(client:CommunityContributionClient,corpus:KnowledgeCorpus?,
-    context:KnowledgeContext,french:Boolean,initialCodes:List<String> = emptyList(),initialObservation:String = "",close:()->Unit){
+    context:KnowledgeContext,french:Boolean,initialCodes:List<String> = emptyList(),initialObservation:String = "",
+    flexFuelReview:Boolean=false,close:()->Unit){
     fun tr(fr:String,en:String)=if(french)fr else en
     val scope=rememberCoroutineScope()
     var permission by remember{mutableStateOf<CommunityPermission?>(null)}
@@ -37,17 +38,33 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
     var submitted by remember{mutableStateOf<CommunityReview?>(null)}
     var pendingChoice by remember{mutableStateOf<Boolean?>(null)}
     var pendingWithdraw by remember{mutableStateOf<CommunityReview?>(null)}
-    var tableScan by remember(corpus,context){mutableStateOf<KnowledgeTableReviewTargets.Selection?>(null)}
-    var tableScanFailed by remember(corpus,context){mutableStateOf(false)}
-    LaunchedEffect(corpus,context){
-        try{tableScan=corpus?.let{withContext(Dispatchers.Default){KnowledgeTableReviewTargets.select(it.assets,context)}}}
-        catch(e:CancellationException){throw e}
-        catch(_:Exception){tableScanFailed=true}
+    var fuelScopes by remember(corpus,context,flexFuelReview){mutableStateOf<List<KnowledgeTableReviewTargets.FuelScope>?>(null)}
+    var selectedFuelScope by remember(corpus,context,flexFuelReview){mutableStateOf<KnowledgeTableReviewTargets.FuelScope?>(null)}
+    var scopeFailed by remember(corpus,context,flexFuelReview){mutableStateOf(false)}
+    LaunchedEffect(corpus,context,flexFuelReview){
+        if(flexFuelReview&&corpus!=null){
+            try{fuelScopes=withContext(Dispatchers.Default){KnowledgeTableReviewTargets.flexFuelScopes(corpus.assets,context)}}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){scopeFailed=true}
+        }
+    }
+    var tableScan by remember(corpus,context,flexFuelReview,selectedFuelScope){mutableStateOf<KnowledgeTableReviewTargets.Selection?>(null)}
+    var tableScanFailed by remember(corpus,context,flexFuelReview,selectedFuelScope){mutableStateOf(false)}
+    LaunchedEffect(corpus,context,flexFuelReview,selectedFuelScope){
+        val selected=selectedFuelScope
+        if(!flexFuelReview||selected!=null){
+            try{tableScan=corpus?.let{withContext(Dispatchers.Default){
+                if(flexFuelReview)KnowledgeTableReviewTargets.selectFlexFuel(it.assets,context,requireNotNull(selected))
+                else KnowledgeTableReviewTargets.select(it.assets,context)
+            }}}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){tableScanFailed=true}
+        }
     }
     val tableTargets=tableScan?.targets.orEmpty()
-    var tableSelection by remember(tableTargets){mutableStateOf<KnowledgeTableReviewTargets.Target?>(null)}
-    var tableRequestId by remember(tableTargets){mutableStateOf(CommunityContributionContract.newRequestId())}
-    var tableSubmitted by remember(tableTargets){mutableStateOf<CommunityReview?>(null)}
+    var tableSelection by remember(tableTargets,selectedFuelScope){mutableStateOf<KnowledgeTableReviewTargets.Target?>(null)}
+    var tableRequestId by remember(tableTargets,selectedFuelScope){mutableStateOf(CommunityContributionContract.newRequestId())}
+    var tableSubmitted by remember(tableTargets,selectedFuelScope){mutableStateOf<CommunityReview?>(null)}
     var showTableTargets by remember{mutableStateOf(false)}
     // A changed form receives a new request ID. A lost acknowledgement for
     // an unchanged form is retried using the original ID, not a second job.
@@ -176,7 +193,22 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                 Text(tr("Enrichir les définitions de cartographie","Improve calibration definitions"),fontWeight=FontWeight.Bold)
                 Text(tr("Demandez une revue documentaire de deux références génériques du catalogue. Aucun fichier local, empreinte ou résultat binaire n’est transmis.",
                     "Request a documentary review of two generic catalogue references. No local file, fingerprint or binary result is submitted."),fontSize=12.sp)
-                if(tableScanFailed)Text(tr("Sélection documentaire indisponible.","Documentary selection unavailable."),fontSize=12.sp)
+                if(flexFuelReview){
+                    Text(tr("Sélectionnez le carburant documenté et la famille des références, sans présumer du carburant actuel du véhicule.",
+                        "Select the documented fuel and reference family, without assuming the vehicle's current fuel."),fontSize=11.sp)
+                    when{
+                        scopeFailed->Text(tr("Périmètres indisponibles.","Scopes unavailable."),fontSize=12.sp)
+                        fuelScopes==null->Text(tr("Recherche des périmètres…","Finding scopes…"),fontSize=12.sp)
+                        fuelScopes.orEmpty().isEmpty()->Text(tr("Aucun périmètre E39/E39A documenté dans le corpus.","No documented E39/E39A scope in the corpus."),fontSize=12.sp)
+                    }
+                    for(choice in fuelScopes.orEmpty()){
+                        FilterChip(selected=selectedFuelScope==choice,enabled=!busy,onClick={
+                            selectedFuelScope=choice;showTableTargets=false;notice="";error=false
+                        },label={Text(choice.family+" · "+choice.fuel)})
+                    }
+                }
+                if(flexFuelReview&&selectedFuelScope==null)Text(tr("Choisissez un périmètre pour rechercher les paires.","Choose a scope to find pairs."),fontSize=12.sp)
+                else if(tableScanFailed)Text(tr("Sélection documentaire indisponible.","Documentary selection unavailable."),fontSize=12.sp)
                 else if(tableScan==null)Text(tr("Recherche des références documentaires…","Finding documentary references…"),fontSize=12.sp)
                 else{
                     val scan=requireNotNull(tableScan)
@@ -184,8 +216,8 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                     if(scan.truncated)Text(tr("Sélection limitée ; d’autres paires peuvent exister.","Bounded selection; other pairs may exist."),fontSize=11.sp)
                     if(scan.ambiguousPairCount>0)Text(tr("Paires contradictoires écartées : ","Conflicting pairs excluded: ")+scan.ambiguousPairCount,fontSize=11.sp)
                 }
-                if(tableScan!=null&&tableTargets.isEmpty())Text(tr("Aucune paire documentaire exacte disponible. Renseignez moteur et carburant.","No exact documentary pair available. Specify engine and fuel."),fontSize=12.sp)
-                else {
+                if(tableScan!=null&&tableTargets.isEmpty())Text(tr("Aucune paire documentaire exacte disponible pour ce périmètre.","No exact documentary pair available for this scope."),fontSize=12.sp)
+                else if(tableScan!=null) {
                     TextButton(enabled=!busy,onClick={showTableTargets=!showTableTargets}){
                         Text(if(showTableTargets)tr("Masquer les paires","Hide pairs")else tr("Choisir une paire documentaire","Choose documentary pair"))
                     }
