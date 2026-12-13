@@ -33,18 +33,25 @@ internal object FlexFuelComparisonSummary {
             .replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+")," ")
         return torquePower.containsMatchIn(label)
     }
+    private fun validField(f:KnowledgeTableComparison.FieldReport):Boolean =
+        f.count>0 && f.changedCount in 0..f.count && f.unit.isNotBlank() &&
+            listOf(f.referenceMin,f.referenceMax,f.candidateMin,f.candidateMax,f.minDelta,f.maxDelta).all{it.isFinite()} &&
+            f.referenceMin<=f.referenceMax && f.candidateMin<=f.candidateMax && f.minDelta<=f.maxDelta &&
+            (f.changedCount!=0 || (f.referenceMin==f.candidateMin && f.referenceMax==f.candidateMax &&
+                f.minDelta==0.0 && f.maxDelta==0.0))
     private fun state(t:KnowledgeTableComparison.TableReport):State {
         val v=t.values?:return State.NOT_COMPARABLE
         if(t.status!=KnowledgeTableComparison.TableStatus.ALIGNED||
             t.rows !in 1..256||t.columns !in 1..256||v.count!=t.rows*t.columns||
-            v.changedCount !in 0..v.count||
+            !validField(v)||
             t.columns>1&&t.xAxis==null||t.rows>1&&t.yAxis==null||
-            t.xAxis?.let{it.count!=t.columns||it.changedCount!=0}==true||
-            t.yAxis?.let{it.count!=t.rows||it.changedCount!=0}==true)return State.NOT_COMPARABLE
+            t.xAxis?.let{it.count!=t.columns||it.changedCount!=0||!validField(it)}==true||
+            t.yAxis?.let{it.count!=t.rows||it.changedCount!=0||!validField(it)}==true)return State.NOT_COMPARABLE
         return if(v.changedCount==0)State.UNCHANGED else State.CHANGED
     }
     fun inspect(comparison:KnowledgeTableComparison.Report):Report?{
-        if(comparison.status!=KnowledgeTableComparison.Status.REVIEWED_PAIR||comparison.tables.isEmpty())return null
+        if(comparison.status!=KnowledgeTableComparison.Status.REVIEWED_PAIR||comparison.tables.isEmpty()||
+            comparison.tables.map{it.id}.distinct().size!=comparison.tables.size)return null
         val classified=comparison.tables.map{it to group(it)}
         if(classified.none{it.second!=Group.UNCLASSIFIED||isTorquePower(it.first)})return null
         val counts=linkedMapOf<Group,IntArray>()

@@ -41,6 +41,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
     var question by remember(corpus,context,fileEvidence){mutableStateOf(if(fileEvidence!=null)tr("Expliquer l’analyse du fichier","Explain file analysis")else initialQuestion.take(512))}
     var busy by remember(corpus,context){mutableStateOf(false)}
     var failed by remember(corpus,context){mutableStateOf(false)}
+    var cancelled by remember(corpus,context){mutableStateOf(false)}
     var attachedFile by remember(corpus,context,fileEvidence){mutableStateOf(fileEvidence)}
     val scope=rememberCoroutineScope()
     var modelStatus by remember(signed,accountUid){mutableStateOf<AndroidKnowledgeModel.Availability?>(null)}
@@ -68,7 +69,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
     }
     fun checkModel(download:Boolean=false){
         if(!modelAllowed||busy||checkingModel)return
-        checkingModel=true;modelProgress=null;modelEnabled=false;modelStatus=null
+        checkingModel=true;modelProgress=null;modelEnabled=false;modelStatus=null;cancelled=false
         activeJob=scope.launch{
             try{
                 assertCurrent()
@@ -104,7 +105,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
         val useModel=modelAllowed&&modelEnabled&&modelStatus==AndroidKnowledgeModel.Availability.AVAILABLE&&fileEvidence==null
         val useRanking=useModel&&rankMode
         val attachment=attachedFile
-        busy=true;failed=false
+        busy=true;failed=false;cancelled=false
         activeJob=scope.launch {
             try {
                 assertCurrent()
@@ -149,7 +150,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                     exchanges=exchanges.dropLast(1)+Exchange(asked,answer,draft)
                     if(draft.outcome==AndroidKnowledgeModel.Outcome.UNAVAILABLE){modelEnabled=false;modelStatus=null}
                 }
-            }catch(e:CancellationException){throw e}
+            }catch(e:CancellationException){cancelled=true;throw e}
             catch(_:Exception){failed=true}
             finally{busy=false;activeJob=null}
         }
@@ -233,13 +234,15 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                         fontSize=11.sp)
                 }
             }
-            OutlinedTextField(question,{question=it.replace('\n',' ').replace('\r',' ').take(512);failed=false},
+            OutlinedTextField(question,{question=it.replace('\n',' ').replace('\r',' ').take(512);failed=false;cancelled=false},
                 label={Text(tr("Question technique","Technical question"))},enabled=!locked,
                 modifier=Modifier.fillMaxWidth(),maxLines=3,
                 isError=question.isNotBlank()&&parsed==null)
             if(question.isNotBlank()&&parsed==null)Text(tr("Question non admise : retirez les identifiants personnels et les liens.",
                 "Question not admitted: remove personal identifiers and links."),fontSize=11.sp,color=MaterialTheme.colorScheme.error)
             if(failed)Text(tr("Recherche indisponible.","Search unavailable."),color=MaterialTheme.colorScheme.error)
+            if(cancelled)Text(tr("Recherche annulée. Les résultats documentaires déjà affichés sont conservés.",
+                "Search cancelled. Documentary results already shown are retained."),fontSize=11.sp)
             if(locked){
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 modelProgress?.let{Text(tr("Téléchargé : ","Downloaded: ")+(it/1048576)+" MiB",fontSize=11.sp)}
@@ -250,7 +253,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
             if(exchanges.size==KnowledgeDialogue.MAX_TURNS)Text(tr("Limite atteinte : réinitialisez la session.","Limit reached: reset the session."),fontSize=12.sp)
         }
     },confirmButton={TextButton(onClick={activeJob?.cancel();close()}){Text(tr("Fermer","Close"))}},
-    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;guidedStatuses=emptyMap();attachedFile=null;modelEnabled=false;rankMode=false;modelStatus=null;question=initialQuestion.take(512);failed=false}){Text(tr("Réinitialiser","Reset"))}})
+    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;guidedStatuses=emptyMap();attachedFile=fileEvidence;modelEnabled=false;rankMode=false;question=if(fileEvidence!=null)tr("Expliquer l’analyse du fichier","Explain file analysis")else initialQuestion.take(512);failed=false;cancelled=false}){Text(tr("Réinitialiser","Reset"))}})
 }
 
 @Composable

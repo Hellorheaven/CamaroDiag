@@ -5,7 +5,7 @@ import org.junit.Test
 
 class FlexFuelComparisonSummaryTest {
     private fun field(count:Int,changed:Int)=KnowledgeTableComparison.FieldReport("unit",count,changed,
-        1.0,2.0,1.0,2.0,0.0,1.0)
+        1.0,2.0,1.0,2.0,0.0,if(changed==0)0.0 else 1.0)
     private fun table(id:String,name:String,changed:Int?,status:KnowledgeTableComparison.TableStatus=
         KnowledgeTableComparison.TableStatus.ALIGNED)=KnowledgeTableComparison.TableReport(
         id,KnowledgeText(name,name),1,1,status,null,null,changed?.let{field(1,it)})
@@ -42,6 +42,21 @@ class FlexFuelComparisonSummaryTest {
         assertNull(FlexFuelComparisonSummary.inspect(reviewed(table("other","Unlabeled",0))))
         assertNull(FlexFuelComparisonSummary.inspect(KnowledgeTableComparison.Report(
             KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE)))
+    }
+    @Test fun malformedNumericReportsAndDuplicateTablesCannotProveEquality(){
+        val nominal=table("gasoline","Gasoline",0)
+        val values=requireNotNull(nominal.values)
+        for(bad in listOf(values.copy(maxDelta=1.0),values.copy(referenceMin=Double.NaN),
+            values.copy(candidateMin=0.0),values.copy(minDelta=2.0,maxDelta=1.0),
+            values.copy(candidateMax=Double.POSITIVE_INFINITY),values.copy(unit=""))){
+            val report=requireNotNull(FlexFuelComparisonSummary.inspect(reviewed(nominal.copy(values=bad))))
+            assertEquals(1,report.rows.single().notComparable)
+            assertEquals(0,report.rows.single().unchanged)
+        }
+        val axis=values.copy(count=2,maxDelta=1.0)
+        val map=nominal.copy(columns=2,values=field(2,0),xAxis=axis)
+        assertEquals(1,requireNotNull(FlexFuelComparisonSummary.inspect(reviewed(map))).rows.single().notComparable)
+        assertNull(FlexFuelComparisonSummary.inspect(reviewed(nominal,nominal)))
     }
     @Test fun incompleteAxesAndMalformedCountsNeverCountAsEqual(){
         val t=table("gasoline","Gasoline",0).copy(rows=2,values=field(2,0))
