@@ -295,6 +295,8 @@ fun CalibrationWorkspaceScreen(
     onReadLfx2012FuelSnapshot: () -> Unit,
     onStopLfx2012FuelSnapshot: () -> Unit,
     onExportLfx2012FuelHistory: () -> Unit,
+    onPinFuelReference: (() -> Unit)? = null,
+    onClearFuelReference: (() -> Unit)? = null,
     onExportIdentification: () -> Unit,
     onCreateVehicleFromEcuVin: (String) -> Unit,
     onSyncVehicleVinFromEcu: (String) -> Unit,
@@ -1260,7 +1262,8 @@ fun CalibrationWorkspaceScreen(
                 Lfx2012FlexFuelCard(state, vehicle, isConnected, onReadIdentification,
                     onExportIdentification, onReadLfx2012FuelSnapshot, onStopLfx2012FuelSnapshot,
                     onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading,
-                    fuelSurveyAvailable = fuelSurveyAvailable)
+                    fuelSurveyAvailable = fuelSurveyAvailable,
+                    onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference)
             }
         }
         item(key = "coverage") {
@@ -2720,8 +2723,11 @@ internal fun Lfx2012FlexFuelCard(
     onStopLfx2012FuelSnapshot: () -> Unit,
     onExportLfx2012FuelHistory: () -> Unit,
     busy: Boolean = false,
-    fuelSurveyAvailable: Boolean
+    fuelSurveyAvailable: Boolean,
+    onPinFuelReference: (() -> Unit)? = null,
+    onClearFuelReference: (() -> Unit)? = null
 ) {
+    val french=androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language=="fr"
     val profileMatches = Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vehicle.vin)
     val unavailable = stringResource(R.string.obd_not_available)
     val recognizedEcuName = state.ecuNameResponse.trim()
@@ -2827,12 +2833,50 @@ internal fun Lfx2012FlexFuelCard(
                         color = TextMuted, fontSize = 11.sp
                     )
                 }
-            state.fuelHistorySummary?.endpoints?.let { comparison ->
-                // A failed/cancelled or ongoing read does not become a fresh endpoint.
-                if(!state.isFuelSnapshotReading && state.fuelSnapshotError.isBlank() &&
-                    state.fuelReadOnlySnapshot?.observedAtUtcMillis==comparison.afterAtUtcMillis) {
-                    LfxFuelEndpointComparison(comparison)
+            val history=state.fuelHistorySummary?.takeIf{profileMatches&&
+                it.session.vin==vehicle.vin.trim().uppercase(java.util.Locale.ROOT)}
+            val freshSample=state.fuelReadOnlySnapshot?.takeIf{sample->
+                isConnected&&fuelSurveyAvailable&&!state.isFuelSnapshotReading&&state.fuelSnapshotError.isBlank()&&
+                    sample.verifiedVin==history?.session?.vin&&sample.verifiedResponder!=null&&
+                    sample.verifiedResponder==history?.session?.responder&&
+                    sample.observedAtUtcMillis==history?.endedAtUtcMillis
+            }
+            if(history!=null&&onPinFuelReference!=null){
+                Text(if(french)"Référence carburant avant intervention" else "Pre-intervention fuel reference",fontWeight=FontWeight.Bold)
+                val pinned=history.pinnedReferenceAtUtcMillis
+                if(pinned!=null){
+                    Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(pinned)),
+                        fontSize=12.sp,color=TextMuted)
+                    Text(if(french)"Référence locale temporaire, conservée même si elle sort de l’historique glissant. L’export CSV porte uniquement sur l’historique glissant."
+                        else "Temporary local reference retained even after rolling history eviction. CSV export covers the rolling history only.",
+                        fontSize=11.sp,color=TextMuted)
                 }
+                var replace by remember(vehicle,pinned,freshSample?.observedAtUtcMillis){mutableStateOf(false)}
+                OutlinedButton(enabled=!busy&&freshSample?.readings?.any{it.raw!=null}==true&&
+                    freshSample?.observedAtUtcMillis!=pinned,onClick={
+                    if(pinned==null)onPinFuelReference()else replace=true
+                },modifier=Modifier.fillMaxWidth()){
+                    Text(if(pinned==null){if(french)"Retenir la mesure actuelle" else "Retain current survey"}
+                        else if(french)"Remplacer la référence" else "Replace reference")
+                }
+                if(replace)AlertDialog(onDismissRequest={replace=false},
+                    title={Text(if(french)"Remplacer la référence carburant ?" else "Replace fuel reference?")},
+                    text={Text(if(french)"La comparaison utilisera la dernière mesure vérifiée." else "Comparison will use the last verified survey.")},
+                    confirmButton={TextButton(onClick={replace=false;onPinFuelReference()}){
+                        Text(if(french)"Remplacer" else "Replace")
+                    }},dismissButton={TextButton(onClick={replace=false}){Text(if(french)"Annuler" else "Cancel")}})
+                if(pinned!=null&&onClearFuelReference!=null){
+                    TextButton(onClick=onClearFuelReference,enabled=!busy&&!state.isFuelSnapshotReading){
+                        Text(if(french)"Supprimer la référence" else "Clear reference")
+                    }
+                    if(history.pinnedEndpoints==null)Text(if(french)"Effectuez une nouvelle lecture pour comparer."
+                        else "Run a new survey to compare.",fontSize=12.sp,color=TextMuted)
+                }
+            }
+            val comparison=if(history?.pinnedReferenceAtUtcMillis!=null)history.pinnedEndpoints else history?.endpoints
+            comparison?.let {
+                // A failed/cancelled or ongoing read does not become a fresh endpoint.
+                if(freshSample?.observedAtUtcMillis==it.afterAtUtcMillis)LfxFuelEndpointComparison(it)
             }
             state.fuelHistorySummary?.takeIf { report ->
                 profileMatches && report.session.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
