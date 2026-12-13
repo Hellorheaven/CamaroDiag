@@ -203,8 +203,11 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                     HorizontalDivider()
                     Text(tr("Vous","You")+": "+exchange.question,fontWeight=FontWeight.SemiBold)
                     if(index==exchanges.lastIndex){
-                        KnowledgeChatAnswer(exchange.answer,french,guidedStatuses){step,status->
-                            guidedStatuses=guidedStatuses+(step to status)
+                        KnowledgeChatAnswer(exchange.answer,french,guidedStatuses,!locked){step,status->
+                            val evidence=lastEvidence
+                            if(!locked&&evidence!=null&&evidence.queryCodes.isNotEmpty()&&
+                                step in KnowledgeGuidedChecks.steps(evidence.hits,french))
+                                guidedStatuses=guidedStatuses+(step to status)
                         }
                         exchange.model?.let{ModelDraftAnswer(it,exchange.answer,french)}
                         exchange.ranking?.let{ModelRankingAnswer(it,french)}
@@ -252,6 +255,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
 @Composable
 private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
     guidedStatuses:Map<KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status>,
+    guidedEditable:Boolean,
     onGuidedStatus:(KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status)->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
     when(answer.intent){
@@ -291,7 +295,7 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
                 for(ref in answer.sources){Text(ref.source.title+" — "+ref.locator,fontSize=12.sp);Text(ref.source.url,fontSize=11.sp)}
             }else{
                 KnowledgeChatChecks(answer.checks,french)
-                KnowledgeGuidedChecksPanel(answer.hits,french,guidedStatuses,onGuidedStatus)
+                KnowledgeGuidedChecksPanel(answer.hits,french,guidedStatuses,onGuidedStatus,editable=guidedEditable)
                 if(answer.hits.isNotEmpty()){
                     Text(tr("Contrôles et restrictions issus des références précédentes, à confirmer avant intervention.",
                         "Checks and limitations from previous references, to be verified before intervention."),fontSize=12.sp)
@@ -339,6 +343,9 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
             }
             if(answer.queryCodes.isNotEmpty())Text(tr("Codes cités, non constatés par une lecture physique : ","Question codes, not physically observed: ")+answer.queryCodes.sorted().joinToString(),fontWeight=FontWeight.Bold)
             answer.coverage?.let{KnowledgeCoverageResults(it,french)}
+            if(answer.queryCodes.isNotEmpty())
+                KnowledgeGuidedChecksPanel(answer.hits,french,guidedStatuses,onGuidedStatus,
+                    editable=guidedEditable,initiallyExpanded=false)
             if(answer.hits.isNotEmpty()||answer.communityQuestionLeads.isEmpty())KnowledgeResults(answer.hits,french)
             if(answer.communityQuestionLeads.isNotEmpty()){
                 Text(tr("Correspondance avec les codes de la question uniquement ; aucune lecture physique confirmée.","Question-code match only; no physical read confirmed."),fontSize=12.sp)
