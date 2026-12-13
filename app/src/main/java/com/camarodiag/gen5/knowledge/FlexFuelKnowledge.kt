@@ -31,11 +31,11 @@ internal object FlexFuelKnowledge {
                 val level=r.variants.maxOfOrNull(::variantEngine)?:0
                 if(level==0)null else r to level
             }.distinctBy{it.first.id}
-            val exact=candidates.filter{it.second==2}.map{it.first.id}.toSet()
+            val exact=candidates.filter{it.second==2}.associate{it.first.id to it.first.kind}
             // Only exact engine candidates enter file/layout/pair counts; unknowns
-            // remain visible as documentary gaps and never inflate binary coverage.
+            // and contradictory binding kinds never inflate binary coverage.
             val links=catalog.bindings.filter{it.format=="bin"&&it.objectId in objects&&
-                it.references.any{ref->ref in exact}}
+                it.references.any{ref->exact[ref]==it.kind}}
             val bindingIds=links.map{it.id}.toSet()
             FamilyCoverage(family,exact.size,candidates.size-exact.size,
                 candidates.count{it.first.kind=="firmware"},candidates.count{it.first.kind=="calibration"},
