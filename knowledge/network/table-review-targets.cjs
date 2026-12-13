@@ -6,9 +6,33 @@ const {validateTablePairs}=require('./ecu-table-comparison.cjs');
 const MAX_BINDINGS=24,MAX_TARGETS=12;
 const order=(a,b)=>a<b?-1:a>b?1:0;
 const fail=code=>{throw Object.assign(Error(code),{code});};
-function listTableReviewTargets(corpus,vehicle,{limit=MAX_TARGETS}={}){
+const flexFamilies=new Set(['E39','E39A']);
+function listFlexFuelReviewScopes(corpus,vehicle){
+ const q=validateAssetScope(vehicle),variants=assetVariantIndex(corpus);
+ const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r]));
+ const objects=new Set((corpus.ecu_binary_objects??[]).map(o=>o.id));
+ const scopes=new Map();
+ for(const binding of corpus.ecu_asset_bindings??[]){
+  if(binding.kind!=='calibration'||binding.format!=='bin'||binding.executionAuthorized!==false||!objects.has(binding.objectId))continue;
+  for(const id of binding.referenceIds){
+   const ref=refs.get(id),family=ref?.controller?.family?.toUpperCase();
+   if(!ref||ref.kind!=='calibration'||!flexFamilies.has(family)||!ref.controller.hardwarePartNumber||!ref.software.osId||!ref.sourceIds?.length)continue;
+   for(const variantId of ref.variantIds){
+    const row=variants.get(variantId);if(!row||row.ambiguous)continue;
+    for(const fuel of row.v.powertrain?.fuels??[]){
+     if(typeof fuel!=='string'||!fuel.trim()||variantStatus(row.v,{...q,fuel})!=='match')continue;
+     const normalized=fuel.trim().toLowerCase(),key=JSON.stringify([family,normalized]);
+     if(!scopes.has(key))scopes.set(key,{family,fuel:normalized});
+    }
+   }
+  }
+ }
+ return [...scopes.values()].sort((a,b)=>order(a.family,b.family)||order(a.fuel,b.fuel));
+}
+function listTableReviewTargets(corpus,vehicle,{limit=MAX_TARGETS,family=null}={}){
  const q=validateAssetScope(vehicle);
  if(!Number.isInteger(limit)||limit<1||limit>MAX_TARGETS)fail('invalid_review_limit');
+ if(family!==null&&!flexFamilies.has(family))fail('invalid_controller_family');
  const variants=assetVariantIndex(corpus),matched=new Set();
  for(const [id,row] of variants)if(!row.ambiguous&&variantStatus(row.v,q)==='match')matched.add(id);
  const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r]));
@@ -23,7 +47,7 @@ function listTableReviewTargets(corpus,vehicle,{limit=MAX_TARGETS}={}){
   for(const id of b.referenceIds){
    const r=refs.get(id);if(!r)fail('invalid_asset_reference');
    const c=r.controller,os=r.software.osId;
-   if(!c.hardwarePartNumber||!os)continue;
+   if(r.kind!=='calibration'||!c.hardwarePartNumber||!os||family!==null&&c.family.toUpperCase()!==family)continue;
    for(const v of r.variantIds)if(matched.has(v))for(const s of r.sourceIds){
     const key=JSON.stringify([c.manufacturer,c.family,c.module,c.hardwarePartNumber,os,v,s]);
     scope.set(key,{sourceId:s,controllerFamily:c.family,module:c.module,osId:os});
@@ -67,4 +91,4 @@ function listTableReviewTargets(corpus,vehicle,{limit=MAX_TARGETS}={}){
 }
 function compare(a,b){return Number(b.status==='extension_available')-Number(a.status==='extension_available')||
  b.sharedSourceCount-a.sharedSourceCount||order(a.referenceBindingId,b.referenceBindingId)||order(a.candidateBindingId,b.candidateBindingId);}
-module.exports={listTableReviewTargets};
+module.exports={listTableReviewTargets,listFlexFuelReviewScopes};

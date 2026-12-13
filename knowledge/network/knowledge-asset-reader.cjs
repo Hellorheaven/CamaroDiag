@@ -7,7 +7,7 @@ const {compareLocal}=require('./knowledge-orchestrator.cjs');
 const {inspectTableShapes}=require('./binary-table-shapes.cjs');
 const {reviewedShapeOverlap}=require('./table-shape-review.cjs');
 const {createAssetIdentifier}=require('./asset-identification.cjs');
-const {listTableReviewTargets}=require('./table-review-targets.cjs');
+const {listTableReviewTargets,listFlexFuelReviewScopes}=require('./table-review-targets.cjs');
 const {validateLayouts,compareReferenceRegions}=require('./ecu-comparison-layout.cjs');
 const {validateTablePairs,compareTablePairs,findTableIdentityHints}=require('./ecu-table-comparison.cjs');
 const {summarizeCorroboration,MAX_REFERENCES}=require('./table-corroboration.cjs');
@@ -153,6 +153,7 @@ async function openAssetReader(files,{trustedPublicKey,signingKeyId,resolveKey,m
     withAsset,
     identifyLocal:(local,vehicle)=>identify(local,vehicle),
     listTableReviewTargets:(vehicle,options)=>listTableReviewTargets(corpus,vehicle,options),
+    listFlexFuelReviewScopes:vehicle=>listFlexFuelReviewScopes(corpus,vehicle),
     reviewShapeHints:(bindingId,local)=>{
       const {b}=select(bindingId);
       if(b.kind!=='calibration'||b.format!=='bin')fail('invalid_asset_reference');

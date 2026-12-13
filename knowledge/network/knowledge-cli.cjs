@@ -43,6 +43,8 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs advise <package-directory> <request.json> [minimum-sequence]
   node knowledge-cli.cjs asset-identify <package-directory> <local-file> <vehicle.json> <minimum-sequence>
   node knowledge-cli.cjs asset-review-targets <package-directory> <vehicle.json> <minimum-sequence>
+  node knowledge-cli.cjs flexfuel-review-scopes <package-directory> <vehicle.json> <minimum-sequence>
+  node knowledge-cli.cjs flexfuel-review-targets <package-directory> <scope.json> <minimum-sequence>
   node knowledge-cli.cjs community-gui <package-directory> <chat-scope.json> <minimum-sequence>
   node knowledge-cli.cjs asset-compare-candidates <package-directory> <local-file> <vehicle.json> <minimum-sequence>
   node knowledge-cli.cjs asset-corroborate-tables <package-directory> <local-file> <vehicle.json> <minimum-sequence>
@@ -96,6 +98,7 @@ without overwriting an existing file. asset-compare downloads a verified
 reference (or reads a verified encrypted cache) and compares in memory.
 asset-identify performs local catalogue digest matching; no local digest, filename or bytes in output.
 asset-review-targets lists bounded signed generic documentary pairs for the selected vehicle scope.
+flexfuel-review-scopes lists documented E39/E39A and fuel choices. flexfuel-review-targets accepts {"family":"E39","vehicle":{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","fuel":"gasoline"}}. Choices depend on signed catalogue coverage.
 It requires no vehicle capture and does not download binaries or submit a community request.
 asset-compare-candidates downloads up to 12 signed candidate references sequentially,
 compares a single local snapshot, ranks equal-size results by kind and byte distance,
@@ -139,11 +142,11 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
  if(communityCommands.has(cmd)){console.log(JSON.stringify(await runCommunityCommand(cmd,args)));return;}
  if(cmd==='asset-inspect-local'&&args.length===1){let local;try{local=await readFile(args[0],LIMIT);console.log(JSON.stringify(inspectBinary(local)));}finally{local?.fill(0);}return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
- const assetCommand=['community-gui','asset-review-targets','asset-download','asset-review-shapes','asset-compare','asset-identify','asset-compare-candidates','asset-corroborate-tables','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-corroboration-chat-live','asset-corroboration-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
+ const assetCommand=['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets','asset-download','asset-review-shapes','asset-compare','asset-identify','asset-compare-candidates','asset-corroborate-tables','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-corroboration-chat-live','asset-corroboration-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-chat-gui','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
- if(assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:['community-gui','asset-review-targets'].includes(cmd)?[3]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
- const [dir,requestFile]=args,min=assetCommand?(['community-gui','asset-review-targets'].includes(cmd)?args[2]:args[3]):cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
+ if(assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?[3]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
+ const [dir,requestFile]=args,min=assetCommand?(['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?args[2]:args[3]):cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
  if(!cacheOnly&&(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??'')))throw Error('missing_key');
  const key=cacheOnly?null:Buffer.from(encoded,'base64');try{if(key&&(key.length!==32||key.toString('base64')!==encoded))throw Error('missing_key');
   const opts={trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(!key||id!==keyId)throw Error('wrong_key');return key;},minimumSequence,expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256};
@@ -164,6 +167,20 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
     const stop=()=>session.close();process.once('SIGINT',stop);process.once('SIGTERM',stop);
     try{process.stderr.write((request.language==='fr'?'Ouvrez cette adresse locale privée (ne la partagez pas) : ':'Open this private local address (do not share it): ')+session.url+'\n');await session.done;}
     finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);session.close();}
+   }else if(cmd==='flexfuel-review-scopes'||cmd==='flexfuel-review-targets'){
+    let scopeBytes;try{
+     scopeBytes=await readFile(requestFile,8192);
+     const request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));
+     const meta={sequence:reader.sequence,manifestHash:reader.manifestHash};
+     if(cmd==='flexfuel-review-scopes'){
+      console.log(JSON.stringify({...meta,scopes:reader.listFlexFuelReviewScopes(request)}));
+     }else{
+      if(!request||Object.keys(request).sort().join(',')!=='family,vehicle'||!['E39','E39A'].includes(request.family))throw Error('invalid_request');
+      const available=reader.listFlexFuelReviewScopes(request.vehicle);
+      if(!available.some(s=>s.family===request.family&&s.fuel===request.vehicle.fuel?.trim().toLowerCase()))throw Error('invalid_request');
+      console.log(JSON.stringify({...meta,...reader.listTableReviewTargets(request.vehicle,{family:request.family})}));
+     }
+    }finally{scopeBytes?.fill(0);}
    }else if(cmd==='asset-review-targets'){
     let scopeBytes;try{scopeBytes=await readFile(requestFile,8192);const vehicle=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));
      console.log(JSON.stringify({sequence:reader.sequence,manifestHash:reader.manifestHash,...reader.listTableReviewTargets(vehicle)}));

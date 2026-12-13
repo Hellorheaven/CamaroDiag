@@ -1,7 +1,7 @@
 "use strict";
 const test=require('node:test'),a=require('node:assert/strict');
 const {digest}=require('./ecu-reference.cjs'),{makePair}=require('./ecu-table-comparison.cjs');
-const {listTableReviewTargets}=require('./table-review-targets.cjs');
+const {listTableReviewTargets,listFlexFuelReviewScopes}=require('./table-review-targets.cjs');
 const ids=['a','b','c','d','e'].map(x=>'asset-ref.'+x.repeat(64));
 const variant={scope_status:'documented_scope',make:'Fixture',model:'Model',model_year:{from:2012,to:2013},powertrain:{engine_codes:['Engine'],fuels:['gasoline']}};
 const variantId='variant.'+digest(variant);
@@ -44,4 +44,15 @@ test('bounded shortlist, source scope and ambiguity are explicit',()=>{
  c.entries[0].diagnostic_v2.applicability.requires_individual_verification=true;
  a.equal(listTableReviewTargets(c,vehicle).eligibleBindingCount,0);
  a.throws(()=>listTableReviewTargets(c,vehicle,{limit:13}),/invalid_review_limit/);
+});
+
+test('FlexFuel scopes and explicit family selection do not require existing table definitions',()=>{
+ const c=fixture(),q={...vehicle,fuel:''};
+ c.ecu_references.forEach((r,i)=>r.controller.family=i===2?'E39A':'E39');
+ a.deepEqual(listFlexFuelReviewScopes(c,q),[{family:'E39',fuel:'gasoline'},{family:'E39A',fuel:'gasoline'}]);
+ a.equal(listTableReviewTargets(c,vehicle,{family:'E39'}).targets.length,1);
+ a.equal(listTableReviewTargets(c,vehicle,{family:'E39A'}).targets.length,0);
+ a.throws(()=>listTableReviewTargets(c,vehicle,{family:'E38'}),/invalid_controller_family/);
+ c.entries[0].diagnostic_v2.applicability.requires_individual_verification=true;
+ a.deepEqual(listFlexFuelReviewScopes(c,q),[]);
 });
