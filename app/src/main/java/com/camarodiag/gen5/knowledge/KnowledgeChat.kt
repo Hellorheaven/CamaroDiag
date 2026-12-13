@@ -82,6 +82,12 @@ internal object KnowledgeChat {
     }
     fun answer(corpus:KnowledgeCorpus,context:KnowledgeContext,input:Question,previous:Result?,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,observedOsId:Long?=null):Result {
         val physicalOs=observedOsId?.takeIf{it in 1L..0xFFFFFFFEL}
+        // A follow-up may only reuse evidence still attached to the current host context.
+        val currentPrevious=previous?.takeUnless { prior ->
+            (prior.fileEvidence!=null && prior.fileEvidence!=fileEvidence) ||
+            ((prior.familyAssessment!=null || prior.fuelTableEvidence!=null || prior.observedOsId!=null) &&
+                prior.observedOsId!=physicalOs)
+        }
         return when(input.intent) {
             Intent.HELP,Intent.EXECUTION_UNAVAILABLE->Result(input.intent)
             Intent.FLEXFUEL_COVERAGE->{
@@ -90,26 +96,26 @@ internal object KnowledgeChat {
                     checks=if(report.rows.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
                     else listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             }
-            Intent.SOURCES->Result(input.intent,sources=previous?.sources.orEmpty(),
-                checks=previous?.checks.orEmpty(),noPriorContext=previous==null,
-                fuelActivationUndetermined=previous?.fuelActivationUndetermined==true,
-                fuelTableEvidence=previous?.fuelTableEvidence,familyAssessment=previous?.familyAssessment,
-                observedOsId=previous?.observedOsId)
-            Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
-                checks=previous?.checks.orEmpty(),noPriorContext=previous==null,
-                hits=previous?.hits.orEmpty().filter{
+            Intent.SOURCES->Result(input.intent,sources=currentPrevious?.sources.orEmpty(),
+                checks=currentPrevious?.checks.orEmpty(),noPriorContext=currentPrevious==null,
+                fuelActivationUndetermined=currentPrevious?.fuelActivationUndetermined==true,
+                fuelTableEvidence=currentPrevious?.fuelTableEvidence,familyAssessment=currentPrevious?.familyAssessment,
+                observedOsId=currentPrevious?.observedOsId,fileEvidence=currentPrevious?.fileEvidence)
+            Intent.CHECKS->Result(input.intent,sources=currentPrevious?.sources.orEmpty(),
+                checks=currentPrevious?.checks.orEmpty(),noPriorContext=currentPrevious==null,
+                hits=currentPrevious?.hits.orEmpty().filter{
                     it.applicability in setOf(KnowledgeApplicability.MATCH,KnowledgeApplicability.UNKNOWN)
                 }.take(12),
-                applicationHelpOnly=previous?.applicationHelpOnly==true,
-                fuelActivationUndetermined=previous?.fuelActivationUndetermined==true,
-                fuelTableEvidence=previous?.fuelTableEvidence,familyAssessment=previous?.familyAssessment,
-                observedOsId=previous?.observedOsId)
-            Intent.COVERAGE->Result(input.intent,coverage=previous?.takeIf{it.intent==Intent.DIAGNOSE}?.coverage,
-                noPriorContext=previous?.intent!=Intent.DIAGNOSE)
-            Intent.SUMMARY->if(previous!=null&&(previous.intent==Intent.DIAGNOSE||
-                previous.intent==Intent.IDENTITY&&!previous.requiresIdentity&&previous.familyAssessment!=null||
-                previous.intent==Intent.FILE_ANALYSIS&&previous.fileEvidence!=null&&previous.fileEvidence==fileEvidence))
-                previous.copy(intent=Intent.SUMMARY)
+                applicationHelpOnly=currentPrevious?.applicationHelpOnly==true,
+                fuelActivationUndetermined=currentPrevious?.fuelActivationUndetermined==true,
+                fuelTableEvidence=currentPrevious?.fuelTableEvidence,familyAssessment=currentPrevious?.familyAssessment,
+                observedOsId=currentPrevious?.observedOsId,fileEvidence=currentPrevious?.fileEvidence)
+            Intent.COVERAGE->Result(input.intent,coverage=currentPrevious?.takeIf{it.intent==Intent.DIAGNOSE}?.coverage,
+                noPriorContext=currentPrevious?.intent!=Intent.DIAGNOSE)
+            Intent.SUMMARY->if(currentPrevious!=null&&(currentPrevious.intent==Intent.DIAGNOSE||
+                currentPrevious.intent==Intent.IDENTITY&&!currentPrevious.requiresIdentity&&currentPrevious.familyAssessment!=null||
+                currentPrevious.intent==Intent.FILE_ANALYSIS&&currentPrevious.fileEvidence!=null&&currentPrevious.fileEvidence==fileEvidence))
+                currentPrevious.copy(intent=Intent.SUMMARY)
                 else Result(input.intent,noPriorContext=true)
             Intent.FILE_ANALYSIS->Result(input.intent,fileEvidence=fileEvidence,
                 sources=fileEvidence?.sourceIds.orEmpty().mapNotNull{corpus.sourceIndex[it]}.take(64),
@@ -135,7 +141,7 @@ internal object KnowledgeChat {
             }
             Intent.DIAGNOSE->{
                 if(input.refinePrevious){
-                    val prior=previous?.takeIf{it.intent==Intent.DIAGNOSE&&!it.applicationHelpOnly&&it.queryCodes.isNotEmpty()}
+                    val prior=currentPrevious?.takeIf{it.intent==Intent.DIAGNOSE&&!it.applicationHelpOnly&&it.queryCodes.isNotEmpty()}
                         ?:return Result(input.intent,noPriorContext=true,checks=listOf(KnowledgeDialogue.Check.INSUFFICIENT))
                     require(input.queryCodes.isEmpty()&&input.terms.isNotBlank())
                     return answer(corpus,context,input.copy(queryCodes=prior.queryCodes,refinePrevious=false),null,identity,fileEvidence,physicalOs)
@@ -166,6 +172,7 @@ internal object KnowledgeChat {
                     sources=sources,communityQuestionLeads=community,coverage=analysis.coverage,
                     applicationHelpOnly=input.applicationHelpOnly,
                     fuelActivationUndetermined=input.fuelActivationQuestion,fuelTableEvidence=fuelTables,
+                    observedOsId=physicalOs.takeIf{input.fuelActivationQuestion},
                     checks=if(leads.isEmpty()&&community.isEmpty()&&fuelTables?.rows.orEmpty().isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
                     else buildList {
                         add(KnowledgeDialogue.Check.SCOPE)

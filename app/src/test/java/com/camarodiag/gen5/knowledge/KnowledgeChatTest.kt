@@ -243,6 +243,40 @@ class KnowledgeChatTest {
         assertTrue(KnowledgeChat.answer(corpus,context,query,first.copy(applicationHelpOnly=true)).noPriorContext)
         assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Symptôme effacer P0300").intent)
     }
+    @Test fun followupsInvalidateDetachedFileAndChangedObservedOs(){
+        val report=KnowledgeAssetChatEvidence.Comparison(100,100,0,0,true,
+            KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT),
+            emptyList())
+        val file=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Analyse du fichier"),null,fileEvidence=report)
+        val sources=KnowledgeChat.parse("Sources")
+        val checks=KnowledgeChat.parse("Que vérifier ?")
+        val attached=KnowledgeChat.answer(corpus,context,sources,file,fileEvidence=report)
+        assertFalse(attached.noPriorContext)
+        assertEquals(report,attached.fileEvidence)
+        for(query in listOf(sources,checks,KnowledgeChat.parse("Résumé"))){
+            assertTrue(KnowledgeChat.answer(corpus,context,query,file).noPriorContext)
+            assertTrue(KnowledgeChat.answer(corpus,context,query,file,
+                fileEvidence=report.copy(identical=false,changedBytes=1,changedRanges=1)).noPriorContext)
+        }
+        assertTrue(KnowledgeChat.answer(corpus,context,checks,attached).noPriorContext)
+        val fuel=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Paramètre FlexFuel ?"),null,
+            observedOsId=12648907L)
+        assertEquals(12648907L,fuel.observedOsId)
+        for(query in listOf(sources,checks,KnowledgeChat.parse("Résumé"))){
+            val same=KnowledgeChat.answer(corpus,context,query,fuel,observedOsId=12648907L)
+            assertFalse(same.noPriorContext)
+            assertEquals(fuel.fuelTableEvidence,same.fuelTableEvidence)
+            for(os in listOf(null,0L,12648908L)){
+                val changed=KnowledgeChat.answer(corpus,context,query,fuel,observedOsId=os)
+                assertTrue(changed.noPriorContext)
+                assertNull(changed.fuelTableEvidence)
+                assertTrue(changed.sources.isEmpty())
+            }
+        }
+        val unknown=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Paramètre FlexFuel ?"),null)
+        assertTrue(KnowledgeChat.answer(corpus,context,sources,unknown,observedOsId=12648907L).noPriorContext)
+    }
+
     @Test fun informationalActivationQuestionsNeverClaimPhysicalActivation(){
         for(q in listOf("Quel paramètre permet d’activer le FlexFuel ?",
             "Quel paramètre permet d’activer l’E85 ?", "Which parameter enables flex fuel?")){
