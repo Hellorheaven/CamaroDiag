@@ -75,7 +75,8 @@ fun ObdScanScreen(
     onStopStandardScan: (() -> Unit)? = null,
     knowledgeAssistant: (@Composable (ObdScanReport) -> Unit)? = null,
     knowledgeModelAllowed:Boolean=false,
-    knowledgeContribution:(@Composable (List<String>,String,()->Unit)->Unit)?=null
+    knowledgeContribution:(@Composable (List<String>,String,()->Unit)->Unit)?=null,
+    dtcAssistant:(@Composable (ObdDtc,Boolean)->Unit)?=null
 ) {
     val frenchComparison=LocalConfiguration.current.locales[0].language=="fr"
     var diagnosticReference by remember(accountUid,savedVehicleId,vehicle.vin) {
@@ -573,8 +574,10 @@ fun ObdScanScreen(
                     simulation = isSimulated
                 )
                 items(allCodes.distinctBy { it.code to it.status }, key = { "${it.code}-${it.status}" }) { dtc ->
-                    DtcResultCard(dtc, vehicle, matchesVehicle &&
-                        ObdDtcGuidancePolicy.hasEcmDtcEvidence(dtc,report.dtcModeReads))
+                    androidx.compose.runtime.key(report,vehicle,accountUid){
+                        DtcResultCard(dtc, vehicle, matchesVehicle &&
+                            ObdDtcGuidancePolicy.hasEcmDtcEvidence(dtc,report.dtcModeReads),dtcAssistant)
+                    }
                 }
             }
 
@@ -915,7 +918,8 @@ private fun ObdValueCard(value: ObdValue) {
 private fun DtcResultCard(
     dtc: ObdDtc,
     vehicle: VehicleProfile,
-    vehicleEcuIdentityConfirmed: Boolean
+    vehicleEcuIdentityConfirmed: Boolean,
+    dtcAssistant:(@Composable (ObdDtc,Boolean)->Unit)?=null
 ) {
     val isFrench = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
     val normalizedCode = dtc.code.substringBefore('-')
@@ -971,6 +975,7 @@ private fun DtcResultCard(
                         Text(stringResource(R.string.dtc_gm_monitor_source, gmSource, monitor.sourcePage),
                             color = TextMuted, fontSize = 11.sp)
                     }
+                    dtcAssistant?.invoke(dtc,vehicleEcuIdentityConfirmed)
                 }
             },
             confirmButton = {
