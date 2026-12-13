@@ -162,7 +162,8 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
     // Do not associate a retained or unattributed scan with a different vehicle.
     val vin=vehicle.vin.trim().uppercase(Locale.ROOT)
     val matchingVehicle=vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
-        report.vin?.trim()?.uppercase(Locale.ROOT)==vin
+        report.vin?.trim()?.uppercase(Locale.ROOT)==vin && report.nativeUsbEvidence==null &&
+        !report.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED",ignoreCase=true)
     val groups=remember(report,matchingVehicle,focusedCode) {
         if(matchingVehicle) KnowledgeScanEvidence.groups(report.dtcModeReads,report.verifiedDtcModes-report.unavailableDtcModes)
             .filter{focusedCode==null||focusedCode in it.codes}
@@ -179,8 +180,20 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
     LaunchedEffect(report,vehicle,corpus,selected) {
         selected?.let { g ->
             result=withContext(Dispatchers.Default) {
-                val context=knowledgeContext(vehicle)
-                KnowledgeCoverage.evaluate(corpus,context,g.codes) to KnowledgeScanEvidence.context(report,g)
+                // Recover the existing help for every code in this verified
+                // group, without carrying a different ECU's scoped help over.
+                val ecmMatched=com.camarodiag.gen5.ui.ObdDtcGuidancePolicy.hasMatchedEcm(
+                    vehicle.vin,report.vin,report.respondingEcuAddresses,false) && g.responder=="7E8"
+                val records=report.dtcModeReads.singleOrNull{it.mode==g.mode}
+                    ?.recordsByResponder?.get(g.responder).orEmpty()
+                val module=if(ecmMatched)"ECM" else ""
+                val combined=g.codes.sorted().fold(corpus){acc,code->
+                    val attributed=ecmMatched&&records.any{it.code.equals(code,true)&&
+                        com.camarodiag.gen5.ui.ObdDtcGuidancePolicy.hasEcmDtcEvidence(it,report.dtcModeReads)}
+                    KnowledgeLegacyDtc.augment(acc,vehicle,module,code,attributed)
+                }
+                val context=knowledgeContext(vehicle,module)
+                KnowledgeCoverage.evaluate(combined,context,g.codes) to KnowledgeScanEvidence.context(report,g)
             }
         }
     }
