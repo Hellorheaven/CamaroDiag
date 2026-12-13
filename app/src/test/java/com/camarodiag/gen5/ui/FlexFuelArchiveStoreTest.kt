@@ -332,4 +332,21 @@ class FlexFuelArchiveStoreTest {
         assertEquals(stock,store.selected(firstScope))
         assertEquals(1,store.audit(firstScope) {}.verifiedCount)
     }
+
+    @Test fun cohortResultRetainsExactOriginalSelectionWhenCallerListChanges(){
+        val store=store()
+        val baseline=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(0,0,0))
+        val a=add(store,firstScope,FlexFuelArchiveStore.Role.GASOLINE,byteArrayOf(1,2,0))
+        val b=add(store,firstScope,FlexFuelArchiveStore.Role.E85,byteArrayOf(1,3,4))
+        val other=add(store,firstScope,FlexFuelArchiveStore.Role.OTHER,byteArrayOf(9,8,7))
+        val mutable=mutableListOf(a,b)
+        var calls=0
+        val compared=store.compareCohort(firstScope,baseline,mutable){
+            if(++calls==2){mutable.clear();mutable.add(other)}
+        }
+        assertEquals(listOf(a,b),compared.candidates)
+        assertEquals(1,compared.result.unanimousChangedBytes)
+        assertEquals(1,compared.result.conflictingChangedBytes)
+        assertEquals(listOf(other),mutable)
+    }
 }
