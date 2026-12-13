@@ -6,7 +6,7 @@ import java.util.Locale
 /** Local free-text routing, distinct from physically observed diagnostics.
  * No model, network, ECU command, publication or persisted transcript here. */
 internal object KnowledgeChat {
-    enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, COVERAGE, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, HELP, EXECUTION_UNAVAILABLE }
+    enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, COVERAGE, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, FLEXFUEL_COVERAGE, HELP, EXECUTION_UNAVAILABLE }
     data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="",val fuelTopics:Set<String> = emptySet())
     data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
         val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
@@ -14,7 +14,8 @@ internal object KnowledgeChat {
         val requiresIdentity:Boolean=false,val noPriorContext:Boolean=false,
         val identityLeads:List<KnowledgeIdentityLookup.Lead> = emptyList(),
         val communityQuestionLeads:List<KnowledgeCommunityRecord> = emptyList(),
-        val fileEvidence:KnowledgeAssetChatEvidence?=null,val coverage:KnowledgeCoverage.Report?=null)
+        val fileEvidence:KnowledgeAssetChatEvidence?=null,val coverage:KnowledgeCoverage.Report?=null,
+        val flexFuelCoverage:List<FlexFuelKnowledge.ReviewCoverage> = emptyList())
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -31,6 +32,7 @@ internal object KnowledgeChat {
         if(operation.containsMatchIn(q))return Question(Intent.EXECUTION_UNAVAILABLE)
         if(q in setOf("expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known"))return Question(Intent.FILE_ANALYSIS)
         if(mentioned.isNotEmpty())return Question(Intent.DIAGNOSE,mentioned,codes.replace(input," ").trim().take(256))
+        if(FlexFuelKnowledge.coverageQuestion(q))return Question(Intent.FLEXFUEL_COVERAGE)
         if(q in setOf("source","sources","reference","references","quelle source","quelles sources","what sources","show sources","d ou viennent ces informations"))return Question(Intent.SOURCES)
         if(q in setOf("quoi verifier","que verifier","quels controles","what should i check","what next","next steps","et ensuite","que faire ensuite"))return Question(Intent.CHECKS)
         if(q in setOf("couverture","couverture documentaire","connaissances manquantes","quelles informations manquent","quelles references manquent","coverage","documentary coverage","missing knowledge","what information is missing","what references are missing"))return Question(Intent.COVERAGE)
@@ -45,6 +47,12 @@ internal object KnowledgeChat {
     fun answer(corpus:KnowledgeCorpus,context:KnowledgeContext,input:Question,previous:Result?,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null):Result {
         return when(input.intent) {
             Intent.HELP,Intent.EXECUTION_UNAVAILABLE->Result(input.intent)
+            Intent.FLEXFUEL_COVERAGE->{
+                val rows=FlexFuelKnowledge.reviewCoverage(corpus.assets,context)
+                Result(input.intent,flexFuelCoverage=rows,
+                    checks=if(rows.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
+                    else listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
+            }
             Intent.SOURCES,Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null)
             Intent.COVERAGE->Result(input.intent,coverage=previous?.takeIf{it.intent==Intent.DIAGNOSE}?.coverage,

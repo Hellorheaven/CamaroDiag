@@ -45,6 +45,30 @@ internal object FlexFuelKnowledge {
         }
     }
 
+    data class ReviewCoverage(val family:String,val fuel:String,val eligibleObjects:Int,
+        val reviewedObjects:Int,val proposedPairs:Int,val proposedNewPairs:Int,val proposedExtensions:Int,
+        val ambiguousPairs:Int,val searchLimited:Boolean){
+        val compatibilityConfirmed get()=false
+        val publicationAuthorized get()=false
+    }
+    /** Catalogue-only coverage; no claim about the fuel actually used.
+     * Bounded pair selection counts are kept separate from indexed objects. */
+    fun reviewCoverage(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<ReviewCoverage>{
+        val reviewed=KnowledgeTableCorroboration.selections(catalog,context)
+            .associateBy{it.family to it.fuel}
+        return KnowledgeTableReviewTargets.flexFuelScopes(catalog,context).take(16).map{scope->
+            val selection=KnowledgeTableReviewTargets.selectFlexFuel(catalog,context,scope)
+            ReviewCoverage(scope.family,scope.fuel,selection.eligibleObjectCount,
+                reviewed[scope.family to scope.fuel]?.uniqueObjects?:0,
+                selection.targets.size,selection.targets.count{it.existingTableCount==0},
+                selection.targets.count{it.existingTableCount>0},selection.ambiguousPairCount,selection.truncated)
+        }
+    }
+    fun coverageQuestion(normalized:String):Boolean{
+        val fuel=Regex("""\b(flex ?fuel|e85|ethanol|e39a?)\b""").containsMatchIn(normalized)
+        val coverage=Regex("""\b(couverture|coverage|connaissances manquantes|missing knowledge|tables? documentees?|documented tables?)\b""").containsMatchIn(normalized)
+        return fuel&&coverage
+    }
     data class PidCoverage(val pid:Int,val scopedReferences:Int,val unconfirmedReferences:Int){
         val total:Int get()=scopedReferences+unconfirmedReferences
     }

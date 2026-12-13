@@ -72,6 +72,17 @@ class KnowledgeChatTest {
         assertEquals(listOf(ref),result.sources)
         assertEquals(setOf("P0300"),KnowledgeChat.parse("E85 P0300").queryCodes)
     }
+    @Test fun flexFuelCoverageIsIndependentOfPreviousDiagnosisAndDoesNotAssumeFuel(){
+        for(q in listOf("Couverture FlexFuel","Tables documentées E39A","E85 documentary coverage")){
+            val parsed=KnowledgeChat.parse(q)
+            assertEquals(KnowledgeChat.Intent.FLEXFUEL_COVERAGE,parsed.intent)
+            val result=KnowledgeChat.answer(corpus,context,parsed,null)
+            assertTrue(result.flexFuelCoverage.isEmpty())
+            assertTrue(result.checks.contains(KnowledgeDialogue.Check.INSUFFICIENT))
+            assertTrue(result.sources.isEmpty())
+        }
+        assertEquals(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.parse("E85 P0300").intent)
+    }
     @Test fun coverageFollowupIsScopedToPreviousDiagnosticQuestion(){
         val first=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("P0300 P0123"),null)
         val report=requireNotNull(first.coverage)

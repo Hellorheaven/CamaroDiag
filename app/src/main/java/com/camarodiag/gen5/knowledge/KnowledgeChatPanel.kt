@@ -108,7 +108,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                 assertCurrent()
                 val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous,identity,attachment)}
                 assertCurrent()
-                if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity)
+                if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS,KnowledgeChat.Intent.FLEXFUEL_COVERAGE)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity)
                     lastEvidence=answer
                 if(answer.intent==KnowledgeChat.Intent.IDENTITY&&answer.requiresIdentity)lastEvidence=null
                 val reused=answer.intent==KnowledgeChat.Intent.SUMMARY&&!answer.noPriorContext
@@ -218,6 +218,10 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
 private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
     fun tr(fr:String,en:String)=if(french)fr else en
     when(answer.intent){
+        KnowledgeChat.Intent.FLEXFUEL_COVERAGE->{
+            FlexFuelReviewCoverageSummary(answer.flexFuelCoverage,french)
+            KnowledgeChatChecks(answer.checks,french)
+        }
         KnowledgeChat.Intent.FILE_ANALYSIS->{
             val report=answer.fileEvidence
             if(report==null)Text(tr("Effectuez une identification ou comparaison locale et transmettez explicitement son rapport au chat.","Run local identification or comparison and explicitly share its report with the chat."))
@@ -450,4 +454,23 @@ internal fun CalibrationCohortSummary(report:com.camarodiag.gen5.data.obd.Calibr
     }
     Text(tr("Accord binaire positionnel seulement. Aucune fonction moteur, table ou compatibilité établie.",
         "Positional binary agreement only. No engine function, table or compatibility established."),fontSize=11.sp)
+}
+
+@Composable
+internal fun FlexFuelReviewCoverageSummary(rows:List<FlexFuelKnowledge.ReviewCoverage>,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    Text(tr("Couverture documentaire FlexFuel","FlexFuel documentary coverage"),fontWeight=FontWeight.Bold)
+    if(rows.isEmpty())Text(tr("Aucun périmètre exact E39/E39A documenté pour ce moteur et cette année.",
+        "No exact documented E39/E39A scope for this engine and year."))
+    for(row in rows){
+        Text(row.family+" · "+row.fuel,fontWeight=FontWeight.SemiBold)
+        Text(tr("Objets éligibles / avec tables revues : ","Eligible objects / with reviewed tables: ")+
+            row.eligibleObjects+" / "+row.reviewedObjects,fontSize=12.sp)
+        Text(tr("Paires proposées (nouvelles / extensions) : ","Suggested pairs (new / extensions): ")+
+            row.proposedNewPairs+" / "+row.proposedExtensions,fontSize=12.sp)
+        if(row.ambiguousPairs>0)Text(tr("Paires ambiguës écartées : ","Ambiguous pairs excluded: ")+row.ambiguousPairs,fontSize=11.sp)
+        if(row.searchLimited)Text(tr("Sélection limitée, couverture non exhaustive.","Bounded selection, not exhaustive coverage."),fontSize=11.sp)
+    }
+    Text(tr("Périmètre de références génériques uniquement. Aucune compatibilité ou activation confirmée.",
+        "Generic reference scope only. No compatibility or activation confirmed."),fontSize=11.sp)
 }
