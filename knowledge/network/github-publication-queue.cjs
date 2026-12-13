@@ -54,14 +54,39 @@ function createGitHubPublicationQueue({repository,envelopes,maxAttempts=8,truste
   async function read(s,id,loc){const value=envelopes.open(id,loc.state==='receipts'?'receipt':'job',await repository.readFile(s,loc.path));return loc.state==='receipts'?value:checkJob(value,id,loc);}
   // Trusted host read-only recovery of an exact previously prepared job.
   // Never return the change, raw review data or another job's status.
-  async function lookupReviewed(id,hash){
-   if(!UUID.test(id)||typeof hash!=='string'||! /^[a-f0-9]{64}$/.test(hash))fail('invalid_queue_id');
-   const s=await repository.readSnapshot(),loc=locations(s,id);
-   if(!loc)return {status:'not_found'};
+  function checkLookup(id,hash){
+   if(typeof id!=='string'||!UUID.test(id)||typeof hash!=='string'||! /^[a-f0-9]{64}$/.test(hash))fail('invalid_queue_id');
+  }
+  async function lookupAt(s,id,hash,{includeSequence=false}={}){
+   const loc=locations(s,id);if(!loc)return {status:'not_found'};
    const old=await read(s,id,loc);
    if(old.schema===2||old.attestationHash)fail('documentary_attestation_required');
    if(old.hash!==hash&&!(loc.state==='receipts'&&old.status==='cancelled'&&old.hash===null))fail('idempotency_conflict');
-   return {status:loc.state==='receipts'?old.status:loc.state};
+   const result={status:loc.state==='receipts'?old.status:loc.state};
+   if(includeSequence&&result.status==='published'){
+    if(!Number.isSafeInteger(old.sequence)||old.sequence<1)fail('invalid_queue_receipt');
+    result.sequence=old.sequence;
+   }
+   if(!['pending','review','published','cancelled'].includes(result.status))fail('invalid_queue_receipt');
+   return result;
+  }
+  async function lookupReviewed(id,hash){
+   checkLookup(id,hash);return lookupAt(await repository.readSnapshot(),id,hash);
+  }
+  // One consistent repository snapshot for all local reviewed batches.
+  async function lookupReviewedBatch(items){
+   if(!Array.isArray(items)||items.length<1||items.length>101)fail('invalid_queue_lookup');
+   const ids=new Set();
+   for(const item of items){
+    if(!item||Object.getPrototypeOf(item)!==Object.prototype||Object.keys(item).sort().join(',')!=='hash,id'||ids.has(item.id))fail('invalid_queue_lookup');
+    checkLookup(item.id,item.hash);ids.add(item.id);
+   }
+   const snapshot=await repository.readSnapshot(),results=[];
+   for(const item of items){
+    try{results.push({id:item.id,...await lookupAt(snapshot,item.id,item.hash,{includeSequence:true})});}
+    catch(e){if(e.code==='idempotency_conflict'||e.code==='documentary_attestation_required')results.push({id:item.id,status:'different_review'});else throw e;}
+   }
+   return results;
   }
   async function enqueueReviewed(id,change){if(!UUID.test(id))fail('invalid_queue_id');verifyChange(change);const hash=digest(change),job={schema:1,hash,change};return retry(async s=>{
     const loc=locations(s,id);if(loc){const old=await read(s,id,loc);if(old.schema===2||old.attestationHash)fail('documentary_attestation_required');if(old.hash!==hash&&!(loc.state==='receipts'&&old.status==='cancelled'&&old.hash===null))fail('idempotency_conflict');return {status:loc.state==='receipts'?old.status:loc.state};}
@@ -121,6 +146,6 @@ function createGitHubPublicationQueue({repository,envelopes,maxAttempts=8,truste
     const commit=await repository.commitCAS(s,{...files,[loc.path]:null,[path('receipts',id)]:envelopes.seal(id,'receipt',{hash:job.hash,status:'published',sequence,...proof(job)})});return commit?{status:'published',sequence}:null;
   });}
   async function drain(codec,{maxJobs=50}={}){if(!Number.isInteger(maxJobs)||maxJobs<1||maxJobs>500)fail('invalid_batch');const s=await repository.readSnapshot();const ids=[...new Set([...s.rows.keys()].filter(x=>x.startsWith('pending/')&&!x.startsWith('pending/community/')).map(x=>x.split('/').pop().slice(0,-4)).filter(x=>UUID.test(x)))].sort().slice(0,maxJobs);const counts={published:0,review:0,cancelled:0,not_found:0,deferred:0,failed:0};for(const id of ids){try{const r=await processOne(id,codec);counts[r.status]++;}catch{counts.failed++;}}return counts;}
-  return {enqueueReviewed,lookupReviewed,enqueueAttestedTableReview,cancel,replaceReviewed,processOne,drain};
+  return {enqueueReviewed,lookupReviewed,lookupReviewedBatch,enqueueAttestedTableReview,cancel,replaceReviewed,processOne,drain};
 }
 module.exports={keyBytes,envelopeCodec,createGitHubPublicationQueue};

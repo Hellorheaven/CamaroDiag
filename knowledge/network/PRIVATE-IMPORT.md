@@ -115,3 +115,7 @@ A private source may be reviewed incrementally. Each independently signed output
 ### Private binary identification and comparison
 
 `knowledge-import.cjs asset-check <record-id> [vehicle.json]` compares an imported file's verified local SHA-256 and length against the signed generic asset catalogue. Exact matches include documented logical vehicle paths; same-size counts alone never establish identity. The optional scope uses the existing exact vehicle identification rules. `asset-structure <record-id>` and `asset-compare <reference-record-id> <candidate-record-id>` run locally without keys or network, returning aggregate binary structure or positional comparison. Raw bytes, fingerprints and decoded values are not exported. A comparison cannot establish physical origin, ECU compatibility or publication rights. Text formats and archives are not treated as raw binary images.
+
+### Publication status after admission
+
+`knowledge-import.cjs publication-status <record-id>` checks all exact prepared batches in one authenticated remote queue snapshot using only the existing queue key and repo token. It distinguishes pending, held for review, published (with signed release sequence), cancelled, missing and changed review. Local receipts are not modified; legacy jobs without the original change digest remain unconfirmed. The operation never resubmits, writes to Git, decrypts the production corpus or declares the entire source reviewed.

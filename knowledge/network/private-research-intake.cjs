@@ -153,19 +153,19 @@ async function openPrivateIntake(root){
   if(create&&!prepared&&!prior&&new Set(names.map(n=>n.slice(0,64))).size>=100)fail('intake_submission_capacity');
   return {legacy:false,dir,prior,prepared};
  }
- async function allSubmissions(recordId){
+ async function allSubmissions(recordId,{includeChangeDigest=false}={}){
   const rows=[],oldReceipt=await receipt(recordId),oldIntent=await intent(recordId);
   if(oldReceipt||oldIntent){
    const reviewDigest=(oldReceipt??oldIntent).reviewDigest;
    if(oldReceipt&&oldIntent&&(oldReceipt.reviewDigest!==oldIntent.reviewDigest||oldReceipt.jobId!==oldIntent.jobId))fail('invalid_intake_submission');
-   rows.push({reviewDigest,jobId:(oldReceipt??oldIntent).jobId,status:oldReceipt?'submitted_for_publication':'submission_prepared'});
+   rows.push({reviewDigest,jobId:(oldReceipt??oldIntent).jobId,status:oldReceipt?'submitted_for_publication':'submission_prepared',...(includeChangeDigest?{changeDigest:oldIntent?.changeDigest??null}:{})});
   }
   const {names}=await slotRows(recordId);
   for(const reviewDigest of new Set(names.map(n=>n.slice(0,64)))){
    if(rows.some(r=>r.reviewDigest===reviewDigest))fail('intake_submission_conflict');
    const slot=await reviewSlot(recordId,reviewDigest);
    if(!slot.prior&&!slot.prepared)fail('invalid_intake_submission');
-   rows.push({reviewDigest,jobId:(slot.prior??slot.prepared).jobId,status:slot.prior?'submitted_for_publication':'submission_prepared'});
+   rows.push({reviewDigest,jobId:(slot.prior??slot.prepared).jobId,status:slot.prior?'submitted_for_publication':'submission_prepared',...(includeChangeDigest?{changeDigest:slot.prepared.changeDigest}:{})});
   }
   return rows.sort((a,b)=>a.reviewDigest.localeCompare(b.reviewDigest,'en'));
  }
@@ -204,7 +204,7 @@ async function openPrivateIntake(root){
    }
    return {items,nextOffset:offset+items.length<names.length?offset+items.length:null};
   });},
-  submissions(recordId){return serial(async()=>{await record(recordId);return {recordId,items:await allSubmissions(recordId),sourceFullyReviewed:false};});},
+  submissions(recordId,{includeChangeDigest=false}={}){return serial(async()=>{await record(recordId);return {recordId,items:await allSubmissions(recordId,{includeChangeDigest}),sourceFullyReviewed:false};});},
   withBytes(recordId,consume,{reviewDigest}={}){return serial(async()=>{
    if(typeof consume!=='function')fail('invalid_intake_consumer');
    const r=await record(recordId),bytes=await readFile(path.join(dirs.objects,r.objectId+'.bin'),MAX,{privateOnly:true});

@@ -9,6 +9,7 @@ const {scanIntake,pageInventory}=require('./research-global-inventory.cjs');
 const {compareInventory,pageComparison}=require('./research-corpus-comparison.cjs');
 const {createSourceDossier,draftDocumentary}=require('./research-review-dossier.cjs');
 const {inspectPrivateAsset,inspectPrivateStructure,compareIntake}=require('./research-private-assets.cjs');
+const {publicationStatus}=require('./research-publication-status.cjs');
 const {recoverResearchReceipt,restoreResearch}=require('./migrate-research-quarantine.cjs');
 const {createResearchQuarantineStore}=require('./github-asset-store.cjs');
 const {statement,signedBytes,createIntakePromoter}=require('./research-intake-promotion.cjs');
@@ -31,6 +32,7 @@ Set KNOWLEDGE_INTAKE_DIR to an existing absolute 0700 directory outside Git.
   knowledge-import.cjs list [offset] [limit]
   knowledge-import.cjs inspect <record-id>
   knowledge-import.cjs submissions <record-id>
+  knowledge-import.cjs publication-status <record-id>
   knowledge-import.cjs analyze <record-id> [offset] [limit]
   knowledge-import.cjs inventory [all|dtc|signal|generic_pid|asset_reference] [offset] [limit]
   knowledge-import.cjs compare-corpus [priority] [offset] [limit]
@@ -91,10 +93,18 @@ async function withRemote(env,needQueue,consume){
   return await consume({loadSnapshot,queue,queueKey,trustedReviewers,releasePublicKey:PUBLIC_KEY,objectCodec:createObjectCodec(content,id),storage:createGitHubAssetStore({token})});
  }finally{content?.fill(0);queueKey?.fill(0);}
 }
-async function run(args,{env=process.env,openStore=openPrivateIntake,remote=withRemote}={}){
+async function lookupRemoteQueue(env,items){
+ const key=keyBytes(env.KNOWLEDGE_QUEUE_KEY);
+ try{
+  const repository=createGitHubPackageStore({token:env.KNOWLEDGE_REPO_TOKEN});
+  const queue=createGitHubPublicationQueue({repository,envelopes:envelopeCodec(key)});
+  return await queue.lookupReviewedBatch(items);
+ }finally{key.fill(0);}
+}
+async function run(args,{env=process.env,openStore=openPrivateIntake,remote=withRemote,lookupQueue=lookupRemoteQueue}={}){
  const [cmd,a,b,c]=args;
  if(!cmd||cmd==='--help')return {help:HELP};
- const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],submissions:[2],analyze:[2,3,4],inventory:[1,2,3,4],'compare-corpus':[1,2,3,4],'review-dossier':[2,3,4],'draft-documentary':[3],'asset-check':[2,3],'asset-structure':[2],'asset-compare':[3],'review-statement':[4],promote:[3]};
+ const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],submissions:[2],'publication-status':[2],analyze:[2,3,4],inventory:[1,2,3,4],'compare-corpus':[1,2,3,4],'review-dossier':[2,3,4],'draft-documentary':[3],'asset-check':[2,3],'asset-structure':[2],'asset-compare':[3],'review-statement':[4],promote:[3]};
  if(!Object.hasOwn(sizes,cmd)||!sizes[cmd].includes(args.length))fail('invalid_intake_command');
  const store=await openStore(env.KNOWLEDGE_INTAKE_DIR);
  switch(cmd){
@@ -115,6 +125,7 @@ async function run(args,{env=process.env,openStore=openPrivateIntake,remote=with
   case 'list':return store.list({offset:a===undefined?0:integer(a,0,10000),limit:b===undefined?50:integer(b,1,100)});
   case 'inspect':return store.inspect(a);
   case 'submissions':return store.submissions(a);
+  case 'publication-status':return publicationStatus(store,a,items=>lookupQueue(env,items));
   case 'asset-check':{
    const vehicle=b===undefined?undefined:await json(b,8192);
    return remote(env,false,async({loadSnapshot})=>{

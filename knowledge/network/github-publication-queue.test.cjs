@@ -39,3 +39,13 @@ test('exact read-only recovery returns status only and rejects mismatched payloa
  assert.deepEqual(await h.queue.lookupReviewed(k.id,digest(k.change)),{status:'cancelled'});
  assert.equal(h.corpus().entries.length,2);
 });
+
+test('batch lookup uses one snapshot, distinguishes exact publication and different reviewed jobs',async()=>{
+ const h=harness(),a=fixture(),b=fixture(),missing=fixture();
+ await h.queue.enqueueReviewed(a.id,a.change);await h.queue.enqueueReviewed(b.id,b.change);
+ await h.queue.processOne(a.id,h.codec);
+ let reads=0;const original=h.repository.readSnapshot;h.repository.readSnapshot=async()=>{reads++;return original();};
+ const rows=await h.queue.lookupReviewedBatch([{id:a.id,hash:digest(a.change)},{id:b.id,hash:'f'.repeat(64)},{id:missing.id,hash:digest(missing.change)}]);
+ assert.equal(reads,1);assert.deepEqual(rows,[{id:a.id,status:'published',sequence:8},{id:b.id,status:'different_review'},{id:missing.id,status:'not_found'}]);
+ await assert.rejects(h.queue.lookupReviewedBatch([{id:a.id,hash:digest(a.change)},{id:a.id,hash:digest(a.change)}]),/invalid_queue_lookup/);
+});
