@@ -29,8 +29,10 @@ function buildDrafts(input){
  const root='https://github.com/Hellorheaven/CamaroDiag/blob/'+revision+'/core/src/main/java/com/camarodiag/gen5/domain/model/';
  const limits={fr:'Fiche embarquée à relire : vérifier la source, le périmètre et les mesures. Aucun ordre ECU ni panne confirmée.',
   en:'Embedded guidance pending review: verify source, scope and measurements. No ECU command or confirmed fault.'};
- const source=(file,label,locator)=>{
-  const raw={publisher:'CamaroDiag',title:label,url:root+file,locator,verification:'unreviewed_candidate'};
+ const source=(file,label)=>{
+  // A single immutable documentary source per file and label. The code
+  // and page remain on each reference; never allocate a source per engine/year.
+  const raw={publisher:'CamaroDiag',title:label,url:root+file,verification:'unreviewed_candidate'};
   const id='legacy-help.source.'+digest(raw);
   sources.set(id,{id,...raw});return id;
  };
