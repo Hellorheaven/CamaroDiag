@@ -207,7 +207,9 @@ internal object KnowledgeParser {
             val refs = e.getJSONArray("references").objects(32).map { r ->
                 KnowledgeReference(byId[r.text("source_id",160)] ?: error("Unknown source"),r.text("locator",512))
             }
+            if(e.has("safety_critical"))require(e.get("safety_critical") is Boolean)
             KnowledgeEntry(e.id(), e.text("topic",160), values, words, e.bilingual("summary"),e.bilingual("limitations"),refs,
+                safetyCritical=e.optBoolean("safety_critical",false),
                 recordVerification=if(e.has("verification")&&!e.isNull("verification"))e.text("verification",160)else e.text("evidence_status",160))
         }
         require(entries.map { it.id }.toSet().size == entries.size)
