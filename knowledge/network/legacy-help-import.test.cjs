@@ -25,6 +25,7 @@ test('drafts preserve scope, bilingual causes, checks, GM locator and no review 
  assert.equal(result.independentReviewRequired,true);assert.equal(batch.assessment,undefined);
  const e=rows.find(x=>x.id.endsWith('.explanation'));
  assert.deepEqual(e.scope,scope);assert.match(e.summary.fr,/Cause A/);assert.match(e.limitations.en,/Check B/);
+ assert.deepEqual(e.documented_checks,{fr:['Contrôle A'],en:['Check B']});
  const g=rows.find(x=>x.id.endsWith('.generic'));assert.deepEqual(g.scope,{unverified_scope:'true'});
  const monitor=rows.find(x=>x.id.endsWith('.monitor'));assert.match(monitor.references[0].locator,/12OBDG01 p\. 12/);
  assert.ok(batch.sources.every(x=>x.record.url.includes('a'.repeat(40))));
