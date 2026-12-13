@@ -1322,6 +1322,11 @@ fun CamaroDiagApp(
                     val controlBusy = diagnosticAdmissionBlocked || isBusy || isObdScanning || functionalTests.running ||
                         mileageExploreBusy || mileageAuditBusy || liveCanMonitorState.isCapturing ||
                         liveCanMonitorState.isSendingRequest || liveCanMonitorState.isDoIpActive
+                    val bodyVin=vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+                    fun matchesBody(probe:MileageAuditEngine.Exploration)=
+                        probe.plan.vin==bodyVin&&probe.plan.route==MileageAuditEngine.Route.BCM&&probe.plan.identityOnly
+                    val activeBody=mileageExploration?.takeIf(::matchesBody)
+                    val retainedBody=activeBody?:mileageHistory.filter(::matchesBody).maxByOrNull{it.startedAtMs}
                     VehicleControlsScreen(
                         vehicle = vehicle,
                         connectionGeneration = connectionGeneration,
@@ -1333,9 +1338,11 @@ fun CamaroDiagApp(
                         bodyRoute = viewModel.mileageRouteInventory().firstOrNull {
                             it.route == MileageAuditEngine.Route.BCM
                         },
-                        bodyProbe = mileageExploration,
-                        bodyProbeBusy = mileageExploreBusy,
-                        bodyProbeMessage = mileageExploreMessage,
+                        bodyProbe = retainedBody,
+                        bodyProbeBusy = mileageExploreBusy&&activeBody!=null,
+                        // The exploration status belongs to its current route, not
+                        // to a retained BCM observation from an unrelated audit.
+                        bodyProbeMessage = if(activeBody!=null)mileageExploreMessage else "",
                         onStopBodyProbe = { viewModel.stopPilotageBodyProbe(connectionGeneration, vehicle) },
                         onStopBlockingConsole=stopBlockingConsole,
                         onOpenAdapter = { currentTab = DiagTab.ADAPTER },
@@ -2055,8 +2062,15 @@ fun VehicleControlsScreen(
                             Text(stringResource(R.string.can_sniffer_stop))
                         }
                     }
-                    if ((currentBody != null || (bodyRequestedAt != null && !bodyProbeBusy)) && bodyProbeMessage.isNotBlank())
+                    val requestedBody=bodyRequestedAt?.let{requested->
+                        currentBody?.startedAtMs?.let{it>=requested}==true
+                    }==true
+                    if ((bodyProbeBusy || requestedBody) && bodyProbeMessage.isNotBlank())
                         Text(bodyProbeMessage, color = TextMuted, fontSize = 12.sp)
+                    if(bodyRequestedAt!=null&&!bodyProbeBusy&&!requestedBody)
+                        Text(if(french)"Aucune nouvelle observation BCM disponible. Vérifiez la liaison et relancez le contrôle."
+                            else "No new BCM observation available. Check the connection and retry the probe.",
+                            color=TextMuted,fontSize=12.sp)
                     currentBody?.let { probe ->
                         if (!bodyProbeBusy && bodyRequestedAt?.let { probe.startedAtMs >= it } != true) {
                             Text(if (french) "Dernière observation conservée — pas une nouvelle lecture." else
