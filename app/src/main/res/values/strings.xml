@@ -1953,4 +1953,19 @@
     <string name="flexfuel_knowledge_scope_match">Documented scope match</string>
     <string name="flexfuel_knowledge_scope_unknown">Scope requires verification</string>
     <string name="flexfuel_knowledge_identity_overlap">Reported identifiers in common: %1$d CALID · %2$d CVN</string>
+    <string name="flexfuel_context_title">Operating context of the fuel survey</string>
+    <string name="flexfuel_context_loop">Fuel-system status</string>
+    <string name="flexfuel_context_load">Calculated engine load</string>
+    <string name="flexfuel_context_coolant">Coolant temperature</string>
+    <string name="flexfuel_context_rpm">Engine speed</string>
+    <string name="flexfuel_context_systems">System 1: %1$s · System 2: %2$s</string>
+    <string name="flexfuel_context_celsius">%1$.1f °C</string>
+    <string name="flexfuel_context_rpm_value">%1$.1f rpm</string>
+    <string name="flexfuel_context_open_warmup">Open loop, warm-up</string>
+    <string name="flexfuel_context_closed">Closed loop, feedback</string>
+    <string name="flexfuel_context_open_load">Open loop, load/deceleration</string>
+    <string name="flexfuel_context_open_fault">Open loop, system fault</string>
+    <string name="flexfuel_context_closed_fault">Closed loop, feedback fault</string>
+    <string name="flexfuel_context_reserved">Reserved or unknown code</string>
+    <string name="flexfuel_context_notice">Sequential standard PID readings, not a simultaneous trace. The reported loop status does not establish a safe calibration or sensor configuration.</string>
 </resources>

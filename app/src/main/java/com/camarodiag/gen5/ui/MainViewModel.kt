@@ -3145,7 +3145,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     beforePublish = { check(current()) }
                 ) { stream ->
                     java.io.OutputStreamWriter(stream, Charsets.UTF_8).apply {
-                        Lfx2012FuelHistoryCsv.export(observed, this)
+                        if(observed.any{it.snapshot.operatingContext.isNotEmpty()})
+                            Lfx2012FuelHistoryCsv.exportDetailed(observed,this)
+                        else Lfx2012FuelHistoryCsv.export(observed, this)
                         flush()
                     }
                 }

@@ -1956,4 +1956,19 @@
     <string name="flexfuel_knowledge_scope_match">Périmètre documentaire correspondant</string>
     <string name="flexfuel_knowledge_scope_unknown">Périmètre à vérifier</string>
     <string name="flexfuel_knowledge_identity_overlap">Identifiants lus en commun : %1$d CALID · %2$d CVN</string>
+    <string name="flexfuel_context_title">Contexte moteur du relevé carburant</string>
+    <string name="flexfuel_context_loop">État des systèmes carburant</string>
+    <string name="flexfuel_context_load">Charge moteur calculée</string>
+    <string name="flexfuel_context_coolant">Température du liquide de refroidissement</string>
+    <string name="flexfuel_context_rpm">Régime moteur</string>
+    <string name="flexfuel_context_systems">Système 1 : %1$s · Système 2 : %2$s</string>
+    <string name="flexfuel_context_celsius">%1$.1f °C</string>
+    <string name="flexfuel_context_rpm_value">%1$.1f tr/min</string>
+    <string name="flexfuel_context_open_warmup">Boucle ouverte, réchauffement</string>
+    <string name="flexfuel_context_closed">Boucle fermée, régulation</string>
+    <string name="flexfuel_context_open_load">Boucle ouverte, charge/décélération</string>
+    <string name="flexfuel_context_open_fault">Boucle ouverte, défaut système</string>
+    <string name="flexfuel_context_closed_fault">Boucle fermée, défaut de retour</string>
+    <string name="flexfuel_context_reserved">Code réservé ou inconnu</string>
+    <string name="flexfuel_context_notice">Lectures successives des PID standard, non simultanées. L’état de régulation ne valide ni une calibration ni la configuration du capteur.</string>
 </resources>

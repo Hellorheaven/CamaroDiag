@@ -2939,6 +2939,8 @@ internal fun Lfx2012FlexFuelCard(
                     Text(stringResource(R.string.flexfuel_lfx2012_vin_unverified),
                         color = WarnRed, fontSize = 11.sp)
                 }
+                FlexFuelOperatingContextPanel(fuelSnapshot.operatingContext,
+                    current=physicalVinMatched && isConnected && !state.isFuelSnapshotReading && state.fuelSnapshotError.isBlank())
                 Text(stringResource(R.string.flexfuel_lfx2012_observation_warning),
                     color = CamaroAmber, fontSize = 11.sp)
                 Text(stringResource(R.string.flexfuel_lfx2012_continuous_telemetry),

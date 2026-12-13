@@ -70,6 +70,40 @@ object Lfx2012FuelHistoryCsv {
         output.flush()
     }
 
+    /** V2 keeps the original export method stable. Different physical
+     * dimensions are never placed in the legacy reported_percent column. */
+    fun exportDetailed(samples:List<Lfx2012FuelSessionHistory.Sample>,output:Writer) {
+        require(samples.size in 1..MAX_ROWS)
+        val frozen=samples.map{s->s.copy(snapshot=s.snapshot.copy(
+            readings=s.snapshot.readings.toList(),operatingContext=s.snapshot.operatingContext.toList()))}
+        Lfx2012FuelSessionHistory.summarize(frozen)
+        output.write("schema,vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,value,unit,raw_hex,fuel_system_1,fuel_system_2\n")
+        for(s in frozen){
+            fun row(pid:Int,availability:Lfx2012FuelReadOnly.Availability,value:Double?,unit:String,raw:Int?,width:Int,
+                loop1:String="",loop2:String=""){
+                val fields=listOf("lfx-fuel-v2",csv(s.identity.vin),csv(s.identity.sessionId),s.identity.source.name,
+                    s.snapshot.observedAtUtcMillis.toString(),s.identity.responder.orEmpty(),
+                    String.format(Locale.ROOT,"%02X",pid),availability.name,
+                    value?.let{String.format(Locale.ROOT,"%.8f",it)}.orEmpty(),unit,
+                    raw?.let{String.format(Locale.ROOT,if(width==2)"%04X" else "%02X",it)}.orEmpty(),loop1,loop2)
+                output.write(fields.joinToString(",")+"\n")
+            }
+            for(r in s.snapshot.readings)row(r.pid,r.availability,r.percent,"percent",r.raw,1)
+            s.snapshot.fuelType?.let{row(Lfx2012FuelReadOnly.FUEL_TYPE,it.availability,null,"enum",it.raw,1)}
+            for(r in s.snapshot.operatingContext){
+                val unit=when(r.pid){
+                    LfxFuelOperatingContext.FUEL_SYSTEM->"enum"
+                    LfxFuelOperatingContext.LOAD->"percent"
+                    LfxFuelOperatingContext.COOLANT->"degC"
+                    else->"rpm"
+                }
+                row(r.pid,r.availability,r.value,unit,r.raw,requireNotNull(LfxFuelOperatingContext.width(r.pid)),
+                    r.fuelSystem1?.name.orEmpty(),r.fuelSystem2?.name.orEmpty())
+            }
+        }
+        output.flush()
+    }
+
     private fun csv(value: String): String {
         // Prevent CSV formulas in arbitrary session IDs without altering the
         // underlying stored identity. Double-quote escaping is standard CSV.
