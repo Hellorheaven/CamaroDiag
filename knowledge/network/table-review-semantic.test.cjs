@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {digest}=require('./ecu-reference.cjs');
 const {normalize}=require('./diagnostic-standard.cjs');
 const {makePair}=require('./ecu-table-comparison.cjs');
-const {prepareSemanticPacket,interpretSemanticSelection,annotateDossier}=require('./table-review-semantic.cjs');
+const {prepareSemanticPacket,validateSemanticPacket,interpretSemanticSelection,annotateDossier}=require('./table-review-semantic.cjs');
 const {createLocalDocumentaryAdvisor}=require('./knowledge-local-model.cjs');
 const [a,b]=['a','b'].map(x=>'asset-ref.'+x.repeat(64));
 function fixture(){
@@ -119,4 +119,36 @@ test('injected advisor cannot mutate the original proposal or catalogue',async()
  }});
  assert.equal(annotated.semanticAdvisory.status,'model_unavailable');
  assert.equal(JSON.stringify({corpus,dossier}),before);
+});
+
+test('packet-only advisor cannot access catalogue, binary fields, or undocumented source IDs',async()=>{
+ const {corpus,dossier}=fixture(),before=JSON.stringify(dossier),packets=[];
+ const result=await annotateDossier(corpus,dossier,{select:async(packet)=>{
+  packets.push(structuredClone(packet));
+  packet.tables[0].label.fr='Modified';
+  return selection;
+ },advise:async()=>{throw Error('legacy adapter must not be used');}});
+ assert.equal(result.semanticAdvisory.rows[0].status,'possible_support');
+ assert.equal(JSON.stringify(dossier),before);
+ assert.deepEqual(packets[0],prepareSemanticPacket(corpus,dossier).packet);
+ assert(!JSON.stringify(packets).includes('fixture.source'));
+});
+test('direct model selection rejects additional or sensitive fields before egress',async()=>{
+ const {corpus,dossier}=fixture(),packet=prepareSemanticPacket(corpus,dossier).packet;
+ const calls=[];
+ const advisor=createLocalDocumentaryAdvisor({model:'fixture',localOnlyAcknowledged:true,fetchImpl:async(url,options)=>{
+  calls.push({url,options});return response(selection);
+ }});
+ for(const bad of [
+  {...packet,privateField:'private'}, {...packet,tables:[]},
+  {...packet,tables:[{...packet.tables[0],offset:12}]},
+  {...packet,tables:[{...packet.tables[0],excerpts:[{token:'E1',text:'Send mail to test@example.invalid'}]}]},
+  {...packet,tables:[{...packet.tables[0],excerpts:[{token:'E2',text:'Synthetic pressure description'}]}]}
+ ]){
+  assert.throws(()=>validateSemanticPacket(bad),/invalid_documentary_advisory/);
+  await assert.rejects(advisor.select(bad),/invalid_documentary_advisory/);
+ }
+ assert.equal(calls.length,0);
+ assert.deepEqual(await advisor.select(packet),selection);
+ assert.equal(calls.length,1);
 });
