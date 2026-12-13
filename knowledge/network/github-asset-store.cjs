@@ -6,13 +6,13 @@ const fail=code=>{throw Object.assign(Error(code),{code});};
 const integer=n=>Number.isSafeInteger(n)&&n>0;
 // Only approved encrypted objects, never plaintext. No caller-supplied URLs,
 // release IDs from another repository, token redirects or automatic deletions.
-function createGitHubAssetStore({token,repository='Hellorheaven/CamaroDiag-Knowledge',tag='technical-objects-v1',fetchImpl=fetch}){
- if(typeof token!=='string'||!token||!/^[-A-Za-z0-9_.]+\/[-A-Za-z0-9_.]+$/.test(repository)||!/^technical-objects-v[1-9][0-9]*$/.test(tag))fail('invalid_asset_store');
+function createReleaseStore({token,repository='Hellorheaven/CamaroDiag-Knowledge',tag,fetchImpl=fetch,quarantine=false}){
+ if(typeof token!=='string'||!token||!/^[-A-Za-z0-9_.]+\/[-A-Za-z0-9_.]+$/.test(repository)||!(quarantine?tag==='research-quarantine-v1':/^technical-objects-v[1-9][0-9]*$/.test(tag)))fail('invalid_asset_store');
  const api='https://api.github.com/repos/'+repository,upload='https://uploads.github.com/repos/'+repository;
  const headers={Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',Accept:'application/vnd.github+json'};
  async function request(url,options={}){try{return await fetchImpl(url,{...options,signal:AbortSignal.timeout(120000),redirect:'manual'});}catch{fail('asset_transport_failure');}}
  async function json(path,method='GET',body){const r=await request(api+path,{method,headers:{...headers,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok)throw Object.assign(Error('asset_http_failure'),{code:'asset_http_failure',status:r.status});return r.json();}
- async function getRelease(){let r;try{r=await json('/releases/tags/'+tag);}catch(e){if(e.status!==404)throw e;try{r=await json('/releases','POST',{tag_name:tag,target_commitish:'main',name:'Encrypted technical objects',body:'Encrypted technical objects.',draft:false,prerelease:false,make_latest:'false'});}catch(e2){if(![422,409].includes(e2.status)&&e2.code!=='asset_transport_failure')throw e2;r=await json('/releases/tags/'+tag);}}if(!integer(r.id)||r.tag_name!==tag||r.draft!==false)fail('invalid_asset_release');return r.id;}
+ async function getRelease(){let r;try{r=await json('/releases/tags/'+tag);}catch(e){if(e.status!==404)throw e;try{r=await json('/releases','POST',{tag_name:tag,target_commitish:'main',name:quarantine?'Encrypted research quarantine':'Encrypted technical objects',body:quarantine?'Unreviewed encrypted research. Not part of the production corpus.':'Encrypted technical objects.',draft:false,prerelease:quarantine,make_latest:'false'});}catch(e2){if(![422,409].includes(e2.status)&&e2.code!=='asset_transport_failure')throw e2;r=await json('/releases/tags/'+tag);}}if(!integer(r.id)||r.tag_name!==tag||r.draft!==false)fail('invalid_asset_release');return r.id;}
  async function list(releaseId){if(!integer(releaseId))fail('invalid_asset_release');const rows=[];for(let page=1;page<=10;page++){const found=await json('/releases/'+releaseId+'/assets?per_page=100&page='+page);if(!Array.isArray(found)||found.length>100)fail('invalid_asset_release');rows.push(...found);if(found.length<100)return rows;}return rows;}
  async function bounded(r,expected){if(!r.ok||!r.body)fail('asset_download_failure');const len=r.headers.get('content-length');if(len!==null&&Number(len)!==expected)fail('asset_size_mismatch');const chunks=[];const reader=r.body.getReader();let total=0;try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>expected){await reader.cancel();fail('asset_size_mismatch');}chunks.push(Buffer.from(value));}if(total!==expected)fail('asset_size_mismatch');return Buffer.concat(chunks,total);}finally{reader.releaseLock();}}
  async function read(s){if(!integer(s.releaseId)||!integer(s.assetId)||!NAME.test(s.name)||!Number.isSafeInteger(s.encryptedSize)||s.encryptedSize<30||s.encryptedSize>MAX_CIPHER)fail('invalid_asset_storage');const found=(await list(s.releaseId)).find(x=>x.id===s.assetId);if(!found||found.name!==s.name||found.size!==s.encryptedSize||found.state!=='uploaded')fail('asset_missing');
@@ -26,4 +26,6 @@ function createGitHubAssetStore({token,repository='Hellorheaven/CamaroDiag-Knowl
  }
  return {ensure,read};
 }
-module.exports={createGitHubAssetStore};
+function createGitHubAssetStore(options){return createReleaseStore({...options,tag:options.tag??'technical-objects-v1',quarantine:false});}
+function createResearchQuarantineStore(options){return createReleaseStore({...options,repository:'Hellorheaven/CamaroDiag-Knowledge',tag:'research-quarantine-v1',quarantine:true});}
+module.exports={createGitHubAssetStore,createResearchQuarantineStore};

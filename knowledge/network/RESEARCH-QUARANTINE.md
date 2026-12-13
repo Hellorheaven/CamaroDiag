@@ -1,0 +1,31 @@
+# Research quarantine migration
+
+The original research intake was removed from the active software branch.
+The exact recoverable source snapshot is `10407ba24de6630658d5a1ceb858dae2e131d439`, path
+`knowledge/research/`. This is a historical plaintext snapshot, not an
+encrypted backup. Do not purge it until the encrypted copy is verified.
+
+Run from a trusted checkout with the snapshot available in Git:
+
+```sh
+node knowledge/network/migrate-research-quarantine.cjs
+```
+
+Supply existing protected `KNOWLEDGE_QUEUE_KEY` and
+`KNOWLEDGE_REPO_TOKEN` through the trusted host environment. Do not
+copy either into source code, arguments, or chat. The script archives
+the pinned snapshot in memory, derives a domain-separated key from the
+existing server-only queue key, and uses the existing AES-256-GCM queue
+envelope codec. It uploads only encrypted chunks and an encrypted
+manifest to the separate Knowledge release `research-quarantine-v1`.
+The release is not a production client release and no signed corpus
+or queue files are modified. Source names and plaintext hashes remain
+inside encrypted objects. The command verifies remote bytes and the
+full archive digest before emitting an encrypted manifest receipt.
+Retain that receipt and the protected queue key.
+
+Status at implementation: migration command added; actual transfer
+requires the protected host. Git history still contains the original
+plaintext data. Coordinate history cleanup across existing branches,
+pull requests, clones and caches only after verified encrypted backup.
+Never add research snapshots in plaintext to the software repository.
