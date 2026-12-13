@@ -18,6 +18,14 @@ class FlexFuelKnowledgeTest {
         assertEquals(setOf("ff","pid"),r.hits.map{it.entry.id}.toSet())
         assertEquals(2,r.total)
     }
+    @Test fun bilingualFuelTopicsAreExplicitAndIncludeContextOnlyWhenRelevant(){
+        assertEquals(setOf("flexfuel","pid:01:51","pid:01:52","pid:01:05","pid:01:03"),
+            FlexFuelKnowledge.questionTopics("e85 liquide de refroidissement boucle fermee"))
+        assertEquals(setOf("pid:01:0c"),FlexFuelKnowledge.questionTopics("pid 01 0c"))
+        assertTrue(FlexFuelKnowledge.questionTopics("regime moteur").isEmpty())
+        assertEquals(setOf("pid:01:06","pid:01:07","pid:01:08","pid:01:09"),
+            FlexFuelKnowledge.questionTopics("fuel trims"))
+    }
     @Test fun unknownScopeRemainsUnknownAndCountIsBeforeLimit(){
         val corpus=KnowledgeCorpus(1,listOf(entry("one","flexfuel"),entry("two","pid:01:51",scope+("market" to "US"))))
         val r=FlexFuelKnowledge.find(corpus,context,1)

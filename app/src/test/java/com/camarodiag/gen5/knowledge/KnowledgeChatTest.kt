@@ -59,6 +59,19 @@ class KnowledgeChatTest {
         assertEquals(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.parse("Résumé P0301").intent)
     }
 
+    @Test fun flexFuelQuestionUsesExactTopicsAndNeverClaimsPhysicalMeasurement(){
+        val scope=entry("P0300").scope
+        fun fuel(id:String,topic:String)=KnowledgeEntry(id,topic,scope,emptyList(),
+            KnowledgeText("Fixture","Fixture"),KnowledgeText("Limite","Limit"),listOf(ref))
+        val data=corpus.copy(entries=corpus.entries+listOf(fuel("fuel","flexfuel"),
+            fuel("ethanol","pid:01:52"),fuel("temperature","pid:01:05")))
+        val result=KnowledgeChat.answer(data,context,KnowledgeChat.parse("E85 ?"),null)
+        assertEquals(setOf("fuel","ethanol"),result.hits.map{it.entry.id}.toSet())
+        assertTrue(result.hits.all{it.applicability==KnowledgeApplicability.UNKNOWN&&!it.conditionMet})
+        assertEquals(2,result.coverage?.totalDocumentaryMatches)
+        assertEquals(listOf(ref),result.sources)
+        assertEquals(setOf("P0300"),KnowledgeChat.parse("E85 P0300").queryCodes)
+    }
     @Test fun coverageFollowupIsScopedToPreviousDiagnosticQuestion(){
         val first=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("P0300 P0123"),null)
         val report=requireNotNull(first.coverage)

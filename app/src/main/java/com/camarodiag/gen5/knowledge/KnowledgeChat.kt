@@ -7,7 +7,7 @@ import java.util.Locale
  * No model, network, ECU command, publication or persisted transcript here. */
 internal object KnowledgeChat {
     enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, COVERAGE, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, HELP, EXECUTION_UNAVAILABLE }
-    data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="")
+    data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="",val fuelTopics:Set<String> = emptySet())
     data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
         val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
         val sources:List<KnowledgeReference> = emptyList(),val checks:List<KnowledgeDialogue.Check> = emptyList(),
@@ -38,8 +38,9 @@ internal object KnowledgeChat {
         if(identity.containsMatchIn(q)&&identityIntent.containsMatchIn(q))return Question(Intent.IDENTITY)
         if(Regex("\\b(cartographies?|calibrations?|maps?)\\b").containsMatchIn(q))return Question(Intent.CALIBRATION)
         if(Regex("\\b(firmwares?|micrologiciels?)\\b").containsMatchIn(q))return Question(Intent.FIRMWARE)
+        val fuelTopics=FlexFuelKnowledge.questionTopics(q)
         val terms=q.split(" ").filter{it.length>=3&&it !in stop}.joinToString(" ").take(256)
-        return Question(if(terms.isBlank())Intent.HELP else Intent.DIAGNOSE,terms=terms)
+        return Question(if(terms.isBlank()&&fuelTopics.isEmpty())Intent.HELP else Intent.DIAGNOSE,terms=terms,fuelTopics=fuelTopics)
     }
     fun answer(corpus:KnowledgeCorpus,context:KnowledgeContext,input:Question,previous:Result?,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null):Result {
         return when(input.intent) {
@@ -72,7 +73,11 @@ internal object KnowledgeChat {
                     checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             }
             Intent.DIAGNOSE->{
-                val analysis=KnowledgeCoverage.evaluate(corpus,context,input.queryCodes,input.terms,questionOnly=true)
+                val analysis=if(input.queryCodes.isEmpty()&&input.fuelTopics.isNotEmpty()){
+                    val fuel=FlexFuelKnowledge.find(corpus,context,selectedTopics=input.fuelTopics)
+                    KnowledgeCoverage.Result(fuel.hits,emptyList(),
+                        KnowledgeCoverage.Report(emptyList(),fuel.total,0,questionOnly=true))
+                }else KnowledgeCoverage.evaluate(corpus,context,input.queryCodes,input.terms,questionOnly=true)
                 val hits=analysis.hits
                 // Never promote prose to an observed code or a matched combination.
                 val leads=hits.map { it.copy(applicability=if(it.applicability==KnowledgeApplicability.MATCH)
