@@ -42,15 +42,19 @@ internal object KnowledgeLegacyDtc {
         if(vehicleEcuIdentityConfirmed&&module.equals("ECM",true)){
             val specific=CamaroDtcCatalog.find(normalized,vehicle)
             if(specific!=null){
-                fun format(meaning:String,severity:String,causes:List<String>,checks:List<String>,fr:Boolean)=
+                // The optional model receives descriptive hypotheses only.
+                // Keep legacy procedural checks in the documentary display,
+                // outside the excerpt passed to Gemini Nano.
+                fun format(meaning:String,severity:String,causes:List<String>,fr:Boolean)=
                     listOf(meaning,(if(fr)"Gravité : " else "Severity: ")+severity,
-                        (if(fr)"Causes possibles : " else "Possible causes: ")+causes.joinToString(" ; "),
-                        (if(fr)"Contrôles documentés : " else "Documented checks: ")+checks.joinToString(" ; ")).joinToString("\n")
+                        (if(fr)"Causes possibles : " else "Possible causes: ")+causes.joinToString(" ; ")).joinToString(" ")
                 add("explanation",KnowledgeText(
-                    format(specific.meaningFr,specific.severityFr,specific.causesFr,specific.checksFr,true),
-                    format(specific.meaningEn,specific.severityEn,specific.causesEn,specific.checksEn,false)),
-                    KnowledgeText(listOfNotNull(specific.applicabilityFr,"Fiche embarquée ; contrôler la procédure et les mesures avant intervention.").joinToString(" "),
-                        listOfNotNull(specific.applicabilityEn,"Embedded guidance; verify procedures and measurements before work.").joinToString(" ")),
+                    format(specific.meaningFr,specific.severityFr,specific.causesFr,true),
+                    format(specific.meaningEn,specific.severityEn,specific.causesEn,false)),
+                    KnowledgeText(listOfNotNull(specific.applicabilityFr,"Fiche embarquée ; contrôler la procédure et les mesures avant intervention.",
+                        "Contrôles documentés : "+specific.checksFr.joinToString(" ; ")).joinToString("\n"),
+                        listOfNotNull(specific.applicabilityEn,"Embedded guidance; verify procedures and measurements before work.",
+                        "Documented checks: "+specific.checksEn.joinToString(" ; ")).joinToString("\n")),
                     KnowledgeReference(KnowledgeSource("bundled-dtc-explanations","CamaroDiag","Embedded vehicle DTC guidance",
                         root+"CamaroDtcCatalog.kt"),normalized),scope)
             }
