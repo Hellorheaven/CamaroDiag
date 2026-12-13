@@ -83,4 +83,14 @@ class MileagePilotageAdmissionTest {
         assertTrue(screen.contains("if (item.kmValue != null && usableKm == null)"))
         assertTrue(screen.contains("R.string.mileage_bcm_storage_reference"))
     }
+
+    @Test fun pilotageRetainsItsOwnBcmHistoryAndNeverDisplaysAnotherRouteAsRunning(){
+        val route=source.substringAfter("DiagTab.CONTROL -> key(accountUid)").substringBefore("DiagTab.SETTINGS ->")
+        assertTrue(route.contains("probe.plan.vin==bodyVin"))
+        assertTrue(route.contains("probe.plan.route==MileageAuditEngine.Route.BCM&&probe.plan.identityOnly"))
+        assertTrue(route.contains("mileageHistory.filter(::matchesBody).maxByOrNull{it.startedAtMs}"))
+        assertTrue(route.contains("bodyProbeBusy = mileageExploreBusy&&activeBody!=null"))
+        assertTrue(route.contains("bodyProbeMessage = if(activeBody!=null)mileageExploreMessage else"))
+        assertTrue(source.contains("remember(accountUid, connectionGeneration, vehicle, simulationProfile)"))
+    }
 }
