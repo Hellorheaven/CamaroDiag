@@ -299,6 +299,8 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
                 for(lead in answer.identityLeads){
                     Text(lead.reference.family+" · "+lead.reference.id,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
                     Text("CALID: "+lead.matchingCalIds+" · CVN: "+lead.matchingCvns,fontSize=12.sp)
+                    if(lead.reportedFamilyConflict)Text(tr("Famille différente du nom ECU : contradiction à vérifier.",
+                        "Family differs from the ECU name: conflict requires review."),fontSize=11.sp)
                     if(lead.sameIndependentInventories)Text(tr("Inventaires indépendants identiques ; association CALID/CVN non établie.",
                         "Independent inventories match; CALID/CVN pairing not established."),fontSize=11.sp)
                 }

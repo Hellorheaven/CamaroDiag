@@ -27,7 +27,7 @@ internal data class KnowledgeIdentityObservation private constructor(
  * A matching inventory cannot establish the binary or authorize programming. */
 internal object KnowledgeIdentityLookup {
     data class Lead(val reference:AssetReference,val matchingCalIds:Int,val matchingCvns:Int,
-        val sameIndependentInventories:Boolean) {
+        val sameIndependentInventories:Boolean,val reportedFamilyConflict:Boolean=false) {
         val pairedIdentityVerified get()=false
         val binaryIdentical get()=false
         val flashAuthorized get()=false
@@ -47,21 +47,24 @@ internal object KnowledgeIdentityLookup {
         }
         return number?.takeIf{it in 1L..0xFFFFFFFEL}
     }
-    data class OsFamilyLead(val family:String,val referenceCount:Int)
-    /** Compare OS fields only, never CALIDs or service numbers. Keep conflicting
-     * families visible and never present a catalogue match as hardware proof. */
-    fun osFamilies(catalog:KnowledgeAssetCatalog,context:KnowledgeContext,osId:Long):List<OsFamilyLead>{
+    private fun eligibleReferences(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<AssetReference>{
         val year=context.year?:return emptyList()
-        if(osId !in 1L..0xFFFFFFFEL||context.make.isBlank()||context.model.isBlank()||context.engine.isBlank())return emptyList()
+        if(context.make.isBlank()||context.model.isBlank()||context.engine.isBlank())return emptyList()
         fun eq(a:String,b:String)=a.trim().equals(b.trim(),ignoreCase=true)
         return catalog.references.filter{r->
             r.kind in setOf("firmware","calibration")&&eq(r.manufacturer,"GM")&&eq(r.module,"ECM")&&
                 r.family.trim().uppercase(Locale.ROOT) in setOf("E39","E39A")&&r.sourceIds.isNotEmpty()&&
-                numericOs(r.os)==osId&&r.variants.any{v->
-                    !v.scopeRestricted&&eq(v.make,context.make)&&eq(v.model,context.model)&&year in v.from..v.to&&
-                        v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.any{eq(it,context.engine)}
-                }
-        }.groupBy{it.family.trim().uppercase(Locale.ROOT)}.map{(family,refs)->
+                r.variants.any{v->!v.scopeRestricted&&eq(v.make,context.make)&&eq(v.model,context.model)&&
+                    year in v.from..v.to&&v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.any{eq(it,context.engine)}}
+        }
+    }
+
+    data class OsFamilyLead(val family:String,val referenceCount:Int)
+    /** Compare OS fields only, never CALIDs or service numbers. Keep conflicting
+     * families visible and never present a catalogue match as hardware proof. */
+    fun osFamilies(catalog:KnowledgeAssetCatalog,context:KnowledgeContext,osId:Long):List<OsFamilyLead>{
+        if(osId !in 1L..0xFFFFFFFEL)return emptyList()
+        return eligibleReferences(catalog,context).filter{numericOs(it.os)==osId}.groupBy{it.family.trim().uppercase(Locale.ROOT)}.map{(family,refs)->
             OsFamilyLead(family,refs.map{it.id}.distinct().size)
         }.sortedBy{it.family}
     }
@@ -79,16 +82,8 @@ internal object KnowledgeIdentityLookup {
     fun assessFamilies(catalog:KnowledgeAssetCatalog,context:KnowledgeContext,
         observation:KnowledgeIdentityObservation?,osId:Long?):FamilyAssessment {
         val os=osId?.let{osFamilies(catalog,context,it)}.orEmpty().associateBy{it.family}
-        val year=context.year
         fun eq(a:String,b:String)=a.trim().equals(b.trim(),ignoreCase=true)
-        val eligible=if(year==null||context.make.isBlank()||context.model.isBlank()||context.engine.isBlank())
-            emptyList() else catalog.references.filter{r->
-                eq(r.manufacturer,"GM")&&eq(r.module,"ECM")&&r.kind in setOf("firmware","calibration")&&
-                    r.sourceIds.isNotEmpty()&&r.variants.any{v->
-                        !v.scopeRestricted&&eq(v.make,context.make)&&eq(v.model,context.model)&&year in v.from..v.to&&
-                            v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.any{eq(it,context.engine)}
-                    }
-            }
+        val eligible=eligibleReferences(catalog,context)
         // Do not filter by the reported name: doing so would hide contradictory
         // catalogue evidence. Partial matches and positional pairing are excluded.
         val inventory=if(observation==null)emptyList() else eligible.filter{r->
@@ -114,24 +109,20 @@ internal object KnowledgeIdentityLookup {
         return x.entries.sumOf { (key,n)->minOf(n,y[key]?:0) }
     }
     fun find(corpus:KnowledgeCorpus,context:KnowledgeContext,observation:KnowledgeIdentityObservation):List<Lead> {
-        val year=context.year?:return emptyList()
-        if(context.make.isBlank()||context.model.isBlank()||context.engine.isBlank())return emptyList()
-        fun eq(a:String,b:String)=a.equals(b,ignoreCase=true)
         val cvns=observation.cvns.map{it.uppercase(Locale.ROOT)}
-        return corpus.assets.references.asSequence().filter { r->
-            r.kind in setOf("firmware","calibration")&&
-                (observation.familyHint==null||eq(r.family,observation.familyHint))&&
-                r.variants.any { v->eq(v.make,context.make)&&eq(v.model,context.model)&&year in v.from..v.to&&
-                    v.engine!=null&&eq(v.engine,context.engine) }
-        }.mapNotNull{r->
+        return eligibleReferences(corpus.assets,context).asSequence().mapNotNull{r->
             val cal=r.calibrations.map{it.first}
             val refCvns=r.calibrations.mapNotNull{it.second?.uppercase(Locale.ROOT)}
             val idMatches=overlap(observation.calIds,cal)
             val cvnMatches=overlap(cvns,refCvns)
-            if(idMatches==0&&cvnMatches==0)null
-            else Lead(r,idMatches,cvnMatches,cal.isNotEmpty()&&refCvns.size==cal.size&&
-                counts(observation.calIds)==counts(cal)&&counts(cvns)==counts(refCvns))
-        }.sortedWith(compareByDescending<Lead>{it.sameIndependentInventories}
+            val complete=cal.isNotEmpty()&&refCvns.size==cal.size&&
+                counts(observation.calIds)==counts(cal)&&counts(cvns)==counts(refCvns)
+            val conflict=observation.familyHint?.let{!it.equals(r.family.trim(),ignoreCase=true)}==true
+            // Partial overlap from another family is not sufficient evidence.
+            // A complete contradictory inventory must remain visible for review.
+            if(idMatches==0&&cvnMatches==0||conflict&&!complete)null
+            else Lead(r,idMatches,cvnMatches,complete,conflict)
+        }.distinctBy{it.reference.id}.sortedWith(compareByDescending<Lead>{it.sameIndependentInventories}
             .thenByDescending{it.matchingCalIds+it.matchingCvns}.thenBy{it.reference.id}).take(30).toList()
     }
 }

@@ -21,7 +21,7 @@ class KnowledgeIdentityLookupTest {
     }
     private fun reference(id:String,calibrations:List<Pair<String,String?>>,engine:String="LFX",family:String="E39")=
         AssetReference(id,"firmware","bin","GM",family,"ECM",null,null,null,calibrations,
-            listOf(AssetVariant("Chevrolet","Camaro",2012,2012,emptyList(),engine)),listOf(source.id),"manufacturer")
+            listOf(AssetVariant("Chevrolet","Camaro",2012,2012,emptyList(),engine,scopeRestricted=false)),listOf(source.id),"manufacturer")
     @Test fun independentInventoryMatchNeverBecomesPairedIdentityOrBinaryMatch(){
         val observed=requireNotNull(KnowledgeIdentityObservation.fromCapture(capture(),vin,true))
         val swapped=reference("fixture.swapped",listOf(ids[0] to cvns[1],ids[1] to cvns[0]))
@@ -44,6 +44,26 @@ class KnowledgeIdentityLookupTest {
         assertEquals(source,chat.sources.single().source)
         assertFalse(observed.toString().contains(vin))
     }
+    @Test fun inventoryLookupRejectsUnscopedReferencesAndKeepsCompleteContradictions(){
+        val observed=requireNotNull(KnowledgeIdentityObservation.fromCapture(capture(),vin,true))
+        val exact=reference("exact",ids.zip(cvns))
+        val conflict=reference("conflict",ids.zip(cvns),family="E39A")
+        val unrelated=exact.copy(id="other-module",module="TCM")
+        val restricted=exact.copy(id="restricted",variants=exact.variants.map{it.copy(scopeRestricted=true)})
+        val foreign=exact.copy(id="foreign",manufacturer="Other")
+        val unsourced=exact.copy(id="no-source",sourceIds=emptyList())
+        val engineCodes=exact.copy(id="engine-codes",variants=exact.variants.map{
+            it.copy(engine=null,engineCodes=listOf("LFX"))
+        })
+        val wrongFamily=exact.copy(id="other-family",family="E38")
+        val data=KnowledgeCorpus(1,emptyList(),assets=KnowledgeAssetCatalog(references=listOf(
+            exact,conflict,unrelated,restricted,foreign,unsourced,engineCodes,wrongFamily)))
+        val rows=KnowledgeIdentityLookup.find(data,context,observed)
+        assertEquals(setOf("exact","conflict","engine-codes"),rows.map{it.reference.id}.toSet())
+        assertEquals(listOf("conflict"),rows.filter{it.reportedFamilyConflict}.map{it.reference.id})
+        assertTrue(rows.all{it.sameIndependentInventories&&!it.flashAuthorized})
+    }
+
     @Test fun osFamilyLookupUsesExactOsAndDoesNotHideAmbiguousFamilies(){
         fun osRef(id:String,family:String,os:String?,engine:String="LFX",restricted:Boolean=false)=
             reference(id,listOf("12648907" to null),engine,family).copy(os=os,

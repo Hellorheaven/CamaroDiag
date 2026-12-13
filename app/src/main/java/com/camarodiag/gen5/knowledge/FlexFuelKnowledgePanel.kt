@@ -152,6 +152,8 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
                     leads.take(6).forEach{lead->
                         Text(lead.reference.family+" · "+lead.reference.module,fontWeight=FontWeight.SemiBold)
                         Text(stringResource(R.string.flexfuel_knowledge_identity_overlap,lead.matchingCalIds,lead.matchingCvns),fontSize=11.sp)
+                        if(lead.reportedFamilyConflict)Text(if(french)"Contradiction avec le nom ECU."
+                            else "Conflict with reported ECU name.",fontSize=11.sp)
                     }
                 }
             }
