@@ -42,4 +42,15 @@ class KnowledgeGuidedChecksTest {
         assertEquals(1,counts[KnowledgeGuidedChecks.Status.NOT_CHECKED])
         assertEquals(1,counts[KnowledgeGuidedChecks.Status.REPORTED_ABNORMAL])
     }
+
+    @Test fun nextUncheckedResumesInDocumentOrderAndNeverCallsAReportedOutcomeVerified(){
+        val steps=KnowledgeGuidedChecks.steps(listOf(KnowledgeHit(entry,KnowledgeApplicability.UNKNOWN,1)),true)
+        val first=steps[0];val second=steps[1]
+        assertEquals(0,KnowledgeGuidedChecks.nextUnchecked(steps,emptyMap()))
+        assertEquals(1,KnowledgeGuidedChecks.nextUnchecked(steps,mapOf(first to KnowledgeGuidedChecks.Status.REPORTED_NORMAL)))
+        assertEquals(0,KnowledgeGuidedChecks.nextUnchecked(steps,mapOf(second to KnowledgeGuidedChecks.Status.REPORTED_ABNORMAL),1))
+        assertNull(KnowledgeGuidedChecks.nextUnchecked(steps,mapOf(first to KnowledgeGuidedChecks.Status.REPORTED_NORMAL,
+            second to KnowledgeGuidedChecks.Status.NOT_APPLICABLE)))
+        assertNull(KnowledgeGuidedChecks.nextUnchecked(emptyList(),emptyMap()))
+    }
 }
