@@ -1569,21 +1569,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val consoleEventIds = java.util.concurrent.atomic.AtomicLong()
     private fun nextCanConsoleEventId():Long = consoleEventIds.incrementAndGet()
     private val consoleEventJournal = CanConsoleEventJournalStore(application.cacheDir)
-    @Volatile private var consoleEventJournalFailed = false
+    private val consoleEventJournalFailed get() = consoleEventJournal.hasFailed()
 
-    /** Persistence failures affect export completeness, never adapter communications. */
-    private fun recordConsoleEvents(events: List<CanConsoleHistoryEntry>) {
-        if (events.isEmpty() || consoleEventJournalFailed) return
+    /** Persistence failures affect export completeness, never adapter communications.
+     * The journal itself latches failures under the same lock as append/reset. */
+    private fun recordConsoleEvents(events: List<CanConsoleHistoryEntry>,
+        journalToken:Long=consoleEventJournal.sessionToken()) {
+        if(events.isEmpty())return
         try {
-            consoleEventJournal.append(events)
+            consoleEventJournal.appendForSession(journalToken,events)
         } catch (_: Exception) {
-            consoleEventJournalFailed = true
+            // The store has already invalidated this journal; do not mark
+            // a replacement session failed because an old callback threw.
         }
     }
 
     private fun resetConsoleEventJournal() {
         consoleEventJournal.reset()
-        consoleEventJournalFailed = false
     }
     @Volatile private var canRequestJob: Job? = null
         set(value) {
@@ -3781,7 +3783,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             message = null,
             consoleHistory = (previousState.consoleHistory + startEvent).takeLast(300)
         )
-        recordConsoleEvents(listOf(startEvent))
+        val journalToken=consoleEventJournal.sessionToken()
+        recordConsoleEvents(listOf(startEvent),journalToken)
         val captureGeneration = _liveCanMonitorState.value.consoleContextGeneration
         // Install the job reference before it can execute. A lazy start also lets the
         // finally block compare its identity, so an older cancelled capture cannot clear
@@ -3792,6 +3795,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val preview = CanConsolePreviewAccumulator()
             fun ownsCapture(live:LiveCanMonitorState):Boolean =
                 canMonitorJob===monitorJob&&live.isCapturing&&live.consoleContextGeneration==captureGeneration
+            fun publishCaptureDiagnostic(message:String,accepted:Boolean){
+                if(!ownsCapture(_liveCanMonitorState.value))return
+                val event=CanConsoleHistoryEntry(nextCanConsoleEventId(),"SYSTEM",System.currentTimeMillis(),message,accepted)
+                recordConsoleEvents(listOf(event),journalToken)
+                _liveCanMonitorState.update{live->
+                    if(!ownsCapture(live))live else live.copy(consoleHistory=(live.consoleHistory+event).takeLast(300))
+                }
+            }
             fun publishPreview(batch:CanConsolePreviewAccumulator.Batch) {
                 _liveCanMonitorState.update { live ->
                     if (!ownsCapture(live)) live
@@ -3860,30 +3871,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     obdManager.captureCanMonitor(durationMs, can29Bit, previousState.bitrate,
                         onDiagnostic = { message, accepted ->
                             preview.drain(::publishPreview)
-                            if (canMonitorJob === monitorJob)
-                                appendCanConsoleSystemEvent(message, succeeded = accepted)
+                            publishCaptureDiagnostic(message,accepted)
                         },
                         onUnparsedMonitor = {
                             preview.drain(::publishPreview)
                             unparsedDlc.set(true)
-                            if (canMonitorJob === monitorJob)
-                                appendCanConsoleSystemEvent(
-                                    localizedContext.getString(R.string.can_sniffer_dlc_unavailable),
-                                    succeeded = false
-                                )
+                            publishCaptureDiagnostic(localizedContext.getString(R.string.can_sniffer_dlc_unavailable),false)
                         }, onMonitorAttempt = {
                             monitorAttempted.set(true)
                             setCapturePhase(CanCapturePhase.MONITORING)
                         }, onMonitorFailure = { monitorFailed.set(true) },
                         onRestoring = { setCapturePhase(CanCapturePhase.RESTORING) }) { chunk ->
-                    if (canMonitorJob === monitorJob) {
+                    if (ownsCapture(_liveCanMonitorState.value)) {
                         writer.append(chunk)
                         // Keep the raw stream unchanged, but decode only complete lines:
                         // Bluetooth/USB reads may split a CAN record at any character.
                         // Parse complete lines before enforcing the incomplete-line limit.
                         // The raw archive always receives the original unmodified chunk.
                         val receiveEvents = framedEvents(framer.append(chunk))
-                        recordConsoleEvents(receiveEvents)
+                        recordConsoleEvents(receiveEvents,journalToken)
                         preview.append(chunk,receiveEvents)
                     }
                     }
@@ -3908,7 +3914,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         timestampMillis = System.currentTimeMillis(),
                         content = localizedContext.getString(R.string.can_sniffer_capture_complete)
                     )
-                    recordConsoleEvents(trailingEvents+completeEvent)
+                    recordConsoleEvents(trailingEvents+completeEvent,journalToken)
                     _liveCanMonitorState.update { live ->
                         if(!ownsCapture(live))live else live.copy(
                             isCapturing = false,rawText = raw,report = report,
@@ -3949,7 +3955,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }.getOrNull()
                     if(ownsCapture(_liveCanMonitorState.value)){
-                        recordConsoleEvents(trailingEvents + stoppedEvent)
+                        recordConsoleEvents(trailingEvents + stoppedEvent,journalToken)
                         _liveCanMonitorState.update { live ->
                             if(!ownsCapture(live))live else live.copy(
                                 isCapturing = false,rawText = raw,report = report,
@@ -3980,7 +3986,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         content = failureMessage,
                         succeeded = false
                     )
-                    recordConsoleEvents(trailingEvents + failureEvent)
+                    recordConsoleEvents(trailingEvents + failureEvent,journalToken)
                     _liveCanMonitorState.update { live ->
                         if(!ownsCapture(live))live else live.copy(
                             isCapturing = false,rawText = raw,
@@ -9964,7 +9970,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         bluetoothDiscoveryJob = null
         activeJobs.forEach(Job::cancel)
         consoleEventJournal.dispose()
-        consoleEventJournalFailed = true
         if (activeJobs.isEmpty()) {
             obdManager.disconnect()
         } else {
