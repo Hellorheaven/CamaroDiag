@@ -1,6 +1,8 @@
 #include "j1979_mode08_definition.hpp"
 #include "firmware_usb_serial.hpp"
 #include "j1979_desktop_commands.hpp"
+#include "j1979_socketcan_bitrate.hpp"
+#include <QSignalBlocker>
 #include "j1979_desktop_process.hpp"
 #include "j1979_monitor_availability.hpp"
 #include "j1979_monitor_scaling.h"
@@ -515,7 +517,8 @@ class Window final:public QMainWindow{
     cd::desktop::Process process_;
     QString output_;
     QString executable_;
-    bool physical_{},closing_{};
+    bool physical_{},closing_{},cancel_requested_{};
+    QString blocked_auto_interface_,launched_auto_interface_;
     cd::desktop::Consent consent_{cd::desktop::Consent::none};
     const Operation& selected()const{return cd::desktop::operations().at(static_cast<std::size_t>(operation_->currentIndex()));}
     Values values()const{
@@ -527,9 +530,50 @@ class Window final:public QMainWindow{
         }
         return out;
     }
+    QString tr2(const char* fr,const char* en)const{
+        return QString::fromUtf8(QLocale().language()==QLocale::French?fr:en);
+    }
+    QComboBox* auto_selector()const{
+        const auto i=widgets_.find("baud");
+        return i==widgets_.end()?nullptr:qobject_cast<QComboBox*>(i->second);
+    }
+    QString selected_interface()const{
+        const auto i=widgets_.find("interface");
+        if(i==widgets_.end())return {};
+        const auto* edit=qobject_cast<QLineEdit*>(i->second);
+        return edit?edit->text().trimmed():QString{};
+    }
+    QString automatic_label()const{
+        return tr2("Automatique (débit configuré par Linux)","Automatic (Linux configured bitrate)");
+    }
+    void refresh_auto_selector(){
+        auto* combo=auto_selector();
+        if(!combo)return;
+        const auto name=selected_interface();
+        // Editing unrelated fields must not release the failure lock.
+        // A nonempty different interface represents a fresh link context.
+        if(!name.isEmpty()&&!blocked_auto_interface_.isEmpty()&&name!=blocked_auto_interface_)
+            blocked_auto_interface_.clear();
+        const QSignalBlocker guard(combo);
+        const auto index=combo->findData(QStringLiteral("auto"));
+        if(!blocked_auto_interface_.isEmpty()&&(name.isEmpty()||name==blocked_auto_interface_)){
+            if(index>=0){
+                const bool was_auto=combo->currentIndex()==index;
+                combo->removeItem(index);
+                if(was_auto)combo->setCurrentIndex(-1);
+            }
+        }else if(index<0){
+            combo->insertItem(0,automatic_label(),QStringLiteral("auto"));
+            combo->setCurrentIndex(0);
+        }
+    }
     void show_preview(){
         if(process_.running())return;
+        refresh_auto_selector();
         try{
+            if(auto* combo=auto_selector();combo&&combo->currentIndex()<0)
+                throw std::invalid_argument(u(tr2("Auto indisponible : choisissez explicitement 250 ou 500 kbit/s.",
+                    "Auto unavailable: explicitly choose 250 or 500 kbit/s.")));
             auto inv=cd::desktop::prepare(selected(),values());
             preview_->setPlainText(q(cd::desktop::preview(inv)));start_->setEnabled(!firmware_busy_);
             status_->setText(firmware_busy_?"Maintenance du connecteur en cours.":inv.physical?"Paramètres valides. Autorisation interactive requise.":"Paramètres valides. Analyse hors ligne.");
@@ -551,10 +595,11 @@ class Window final:public QMainWindow{
             // Never apply CAN bus rates to the separate serial-adapter baud field.
             if(f.key=="baud"&&f.kind==FieldKind::text&&f.placeholder=="auto"){
                 auto* combo=new QComboBox;
-                combo->addItem("Automatique (débit configuré par Linux)",QStringLiteral("auto"));
+                combo->addItem(automatic_label(),QStringLiteral("auto"));
                 combo->addItem("250 kbit/s",QStringLiteral("250000"));
                 combo->addItem("500 kbit/s",QStringLiteral("500000"));
-                combo->setToolTip("Lecture du débit configuré par le noyau ; aucune reconfiguration du bus. En cas d’échec, choisissez un débit compatible.");
+                combo->setToolTip(tr2("Lecture du débit configuré par le noyau ; aucune reconfiguration du bus. En cas d’échec, choisissez un débit compatible.",
+                    "Reads the kernel-configured bitrate without reconfiguring the bus. If unavailable, choose a compatible bitrate."));
                 widgets_.emplace(f.key,combo);fields_->addRow(q(f.label),combo);
                 connect(combo,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int){show_preview();});
                 continue;
@@ -606,6 +651,8 @@ class Window final:public QMainWindow{
     void launch(){
         if(firmware_busy_||process_.running())return;
         try{
+            if(auto* combo=auto_selector();combo&&combo->currentIndex()<0)return;
+            const auto operation_id=selected().id;
             const auto current=values();const auto inv=cd::desktop::prepare(selected(),current);
             output_=q(current.at("output"));physical_=inv.physical;
             consent_=cd::desktop::consent_for(selected());
@@ -631,7 +678,11 @@ class Window final:public QMainWindow{
             console_->clear();append_console(q(cd::desktop::preview(inv))+"\n");
             // Modal consent dialogs can run a nested event loop. Recheck the
             // shared local operation gate just before starting a child.
-            if(firmware_busy_||process_.running())return;
+            if(firmware_busy_||process_.running()||selected().id!=operation_id||values()!=current)return;
+            launched_auto_interface_.clear();
+            if(auto* combo=auto_selector();combo&&combo->currentData().toString()=="auto")
+                launched_auto_interface_=selected_interface();
+            cancel_requested_=false;
             process_.start(u(executable_),inv);
             set_running(true);tabs_->setCurrentIndex(0);timer_->start(40);
             status_->setText(physical_?"En attente du moteur et de son consentement.":"Analyse hors ligne en cours.");
@@ -648,6 +699,17 @@ class Window final:public QMainWindow{
             timer_->stop();set_running(false);
             status_->setText(code==0?"Commande terminée avec code 0 — examiner le rapport.":
                 QString("Commande interrompue ou incomplète (code %1). Aucun réessai automatique.").arg(code));
+            if(code==cd::j1979::socketcan::automatic_bitrate_unavailable_exit&&
+                !cancel_requested_&&!launched_auto_interface_.isEmpty()&&
+                selected_interface()==launched_auto_interface_){
+                blocked_auto_interface_=launched_auto_interface_;
+                show_preview();
+                status_->setText(tr2("Autodétection indisponible. Sélectionnez un débit manuel compatible ; aucune requête envoyée.",
+                    "Auto-detection unavailable. Select a compatible manual bitrate; no request sent."));
+            }else if(auto* combo=auto_selector();combo&&combo->currentIndex()<0){
+                start_->setEnabled(false);
+            }
+            launched_auto_interface_.clear();
             append_console(QString("\n[Code de sortie : %1]\n").arg(code));
             if(QFileInfo(output_).isFile()){report_->load(output_);tabs_->setCurrentIndex(1);}
             if(closing_)close();
@@ -664,13 +726,34 @@ protected:
         if(!process_.running()){event->accept();return;}
         if(QMessageBox::question(this,"Campagne active","Demander l’arrêt local puis fermer après la sortie du moteur ?",
             QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes){
-            closing_=true;process_.cancel();confirm_->setEnabled(false);cancel_->setEnabled(false);
+            closing_=true;cancel_requested_=true;process_.cancel();confirm_->setEnabled(false);cancel_->setEnabled(false);
         }
         event->ignore();
     }
 public:
     ~Window()override{if(about_)about_->on_firmware_busy({});}
-    bool self_test_ui(){return about_&&about_->self_test_firmware_gate();}
+    bool self_test_ui(){
+        if(!about_||!about_->self_test_firmware_gate())return false;
+        const auto& ops=cd::desktop::operations();
+        const auto found=std::find_if(ops.begin(),ops.end(),[](const auto& op){return op.id=="can-mode06-read";});
+        if(found==ops.end())return false;
+        operation_->setCurrentIndex(static_cast<int>(found-ops.begin()));
+        auto* combo=auto_selector();
+        auto* link=qobject_cast<QLineEdit*>(widgets_.at("interface"));
+        if(!combo||!link||combo->currentData().toString()!="auto")return false;
+        link->setText("can0");
+        blocked_auto_interface_="can0";
+        show_preview();
+        if(combo->count()!=2||combo->findData(QStringLiteral("auto"))!=-1||
+            combo->currentIndex()!=-1||start_->isEnabled())return false;
+        combo->setCurrentIndex(0);
+        if(combo->currentData().toString()!="250000")return false;
+        qobject_cast<QLineEdit*>(widgets_.at("tx"))->setText("7E0");
+        if(combo->findData(QStringLiteral("auto"))!=-1)return false;
+        link->setText("can1");
+        if(combo->count()!=3||combo->currentData().toString()!="auto")return false;
+        return true;
+    }
     Window(){
         setWindowTitle("CamaroDiag — SAE J1979 Linux");resize(1180,820);
         executable_=QDir(QCoreApplication::applicationDirPath()).filePath("camarodiag-native");
@@ -716,7 +799,7 @@ public:
             confirm_->setEnabled(false);
         });
         connect(cancel_,&QPushButton::clicked,this,[this]{
-            process_.cancel();confirm_->setEnabled(false);cancel_->setEnabled(false);status_->setText("Arrêt demandé au moteur ; attendre la fin de la commande.");
+            cancel_requested_=true;process_.cancel();confirm_->setEnabled(false);cancel_->setEnabled(false);status_->setText("Arrêt demandé au moteur ; attendre la fin de la commande.");
         });
         connect(open_,&QPushButton::clicked,this,[this]{
             const auto path=QFileDialog::getOpenFileName(this,"Ouvrir un rapport local",{}, "Rapports (*.json *.csv);;Tous les fichiers (*)");

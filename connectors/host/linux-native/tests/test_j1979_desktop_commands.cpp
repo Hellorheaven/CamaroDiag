@@ -483,6 +483,13 @@ int main(){
     Values socket_monitor{{"interface","can0"},{"tx","7E0"},{"rx","7E8"},{"baud","500000"},
         {"timeout","10000"},{"mid","21"},{"output",proof}};
     const auto physical_monitor=prepare(find("can-mode06-read"),socket_monitor);
+    auto automatic_monitor=socket_monitor;automatic_monitor["baud"]="auto";
+    const auto automatic_args=prepare(find("can-mode06-read"),automatic_monitor).args;
+    const auto auto_flag=std::find(automatic_args.begin(),automatic_args.end(),"--baud");
+    assert(auto_flag!=automatic_args.end()&&auto_flag+1!=automatic_args.end()&&*(auto_flag+1)=="auto");
+    automatic_monitor.erase("baud");
+    const auto default_args=prepare(find("can-mode06-read"),automatic_monitor).args;
+    assert(std::find(default_args.begin(),default_args.end(),"--baud")==default_args.end());
     assert(physical_monitor.physical&&physical_monitor.confirmation=="--confirm-physical-channel");
     assert((physical_monitor.args==std::vector<std::string>{
         "--j1979-mode06-read","--interface","can0","--tx","7E0","--rx","7E8","--baud","500000",

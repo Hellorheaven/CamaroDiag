@@ -281,9 +281,10 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
         if(o.baud==0){
             const bool at250=cd::j1979::socketcan::matches_configured_bitrate(o.interface,250000);
             const bool at500=cd::j1979::socketcan::matches_configured_bitrate(o.interface,500000);
-            if(cancelled||at250==at500){
+            if(cancelled)return 2;
+            if(at250==at500){
                 std::cerr<<"Auto bitrate unavailable: select a verified physical interface and manual baud; no request sent\n";
-                return 2;
+                return cd::j1979::socketcan::automatic_bitrate_unavailable_exit;
             }
             o.baud=at250?250000:500000;
             std::cerr<<"Auto: SocketCAN configured bitrate "<<o.baud<<" bit/s; "
