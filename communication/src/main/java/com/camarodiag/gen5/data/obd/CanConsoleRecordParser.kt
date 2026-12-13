@@ -205,16 +205,14 @@ class CanMonitorErrorTracker {
         if (!initialReplyOverflow && initialReply.length + chunk.length <= 256)
             initialReply.append(chunk)
         else initialReplyOverflow = true
-        if ('?' in chunk) {
-            // A standalone refusal (with optional command echo) revokes
-            // passive-monitor capability. Corrupt/mixed output terminates
-            // this capture but is not proof of an unsupported command.
-            if (!initialReplyOverflow)
-                explicitlyRefused = ElmObdSessionProfile.monitorCommandExplicitlyRejected(
-                    initialReply.toString(), "ATMA") ||
-                    ElmObdSessionProfile.monitorCommandExplicitlyRejected(initialReply.toString(), "STM")
-            failed = true
-        }
+        if ('?' in chunk) failed = true
+        // Re-evaluate on every fragment: a bare '?' can be followed by
+        // mixed traffic. Keep the capture failed, but do not permanently
+        // revoke capability based on an incomplete or overflowing prefix.
+        explicitlyRefused = !initialReplyOverflow && '?' in initialReply &&
+            (ElmObdSessionProfile.monitorCommandExplicitlyRejected(
+                initialReply.toString(), "ATMA") ||
+                ElmObdSessionProfile.monitorCommandExplicitlyRejected(initialReply.toString(), "STM"))
         val batch = framer.append(chunk)
         // Unknown discarded monitor content cannot justify a valid capture.
         if (batch.discardedLines > 0) failed = true
