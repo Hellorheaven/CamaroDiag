@@ -37,8 +37,15 @@ function indexCorpus(corpus){
 function compareInventory(inventory,corpus,sequence){
  if(inventory?.schema!=='camarodiag-private-research-inventory-v1'||!Array.isArray(inventory.rows)||
     !Number.isSafeInteger(sequence)||sequence<1)fail('invalid_research_comparison');
- const index=indexCorpus(corpus),counts={newIdentifier:0,existingPrimary:0,relatedOnly:0,existingSignal:0,existingGenericPid:0,exactLabelReference:0,conflictingCandidates:0};
+ const index=indexCorpus(corpus),counts={newIdentifier:0,existingPrimary:0,relatedOnly:0,existingSignal:0,existingGenericPid:0,assetReferences:0,exactLabelReference:0,conflictingCandidates:0};
+ const sizes=new Map();for(const o of corpus.ecu_binary_objects??[])sizes.set(o.sizeBytes,(sizes.get(o.sizeBytes)??0)+1);
  const rows=inventory.rows.map(g=>{
+  if(g.kind==='asset_reference'){
+   counts.assetReferences++;if(g.status==='conflicting_candidates')counts.conflictingCandidates++;
+   return {groupId:g.groupId,kind:g.kind,extension:g.extension,sizeBytes:g.sizeBytes,state:'reference_only',
+    priority:g.status==='conflicting_candidates'?'conflict_review':'asset_source_review',variantCount:g.variants.length,
+    sameSizeCatalogueObjectCount:sizes.get(g.sizeBytes)??0,binaryIdentityVerified:false,applicabilityVerified:false,executionAuthorized:false};
+  }
   const direct=g.kind==='dtc'?(index.primary.get(g.code)??[]):g.kind==='generic_pid'?(index.genericPid.get(g.mode+':'+g.parameter)??[]):(index.signal.get(JSON.stringify([g.repository,g.header,g.mode,g.parameter,g.signalId]))??[]);
   const related=g.kind==='dtc'?(index.related.get(g.code)??[]):[];
   const state=direct.length?(g.kind==='dtc'?'existing_primary':g.kind==='generic_pid'?'existing_generic_pid':'existing_signal'):related.length?'related_only':'new_identifier';
@@ -59,12 +66,12 @@ function compareInventory(inventory,corpus,sequence){
    state,priority,variantCount:g.variants.length,primaryReferenceCount:direct.length,relatedReferenceCount:related.length,
    relatedRecordIds:related.map(r=>r.recordId).sort(order).slice(0,MAX_MATCHES),variants,applicabilityVerified:false,executionAuthorized:false};
  });
- const rank={conflict_review:0,new_coverage:1,primary_coverage_gap:2,existing_definition_check:3,existing_label_check:4};
+ const rank={conflict_review:0,new_coverage:1,primary_coverage_gap:2,existing_definition_check:3,existing_label_check:4,asset_source_review:5};
  rows.sort((a,b)=>rank[a.priority]-rank[b.priority]||order(a.groupId,b.groupId));
  return {schema:'camarodiag-private-research-comparison-v1',sequence,counts,rows,publicationAuthorized:false,independentReviewRequired:true,executionAuthorized:false};
 }
 function pageComparison(report,{priority='all',offset=0,limit=50}={}){
- if(!['all','conflict_review','new_coverage','primary_coverage_gap','existing_definition_check','existing_label_check'].includes(priority)||
+ if(!['all','conflict_review','new_coverage','primary_coverage_gap','existing_definition_check','existing_label_check','asset_source_review'].includes(priority)||
     !Number.isInteger(offset)||offset<0||offset>50000||!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_comparison_page');
  const {rows,...base}=report,filtered=rows.filter(r=>priority==='all'||r.priority===priority),items=filtered.slice(offset,offset+limit);
  return {...base,priority,total:filtered.length,items,nextOffset:offset+items.length<filtered.length?offset+items.length:null};

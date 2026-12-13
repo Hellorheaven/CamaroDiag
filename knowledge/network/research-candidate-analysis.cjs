@@ -3,6 +3,7 @@
 // corpus entries, active diagnostic definitions or commands to execute.
 const {digest}=require('./ecu-reference.cjs');
 const {parseGenericPid}=require('./research-generic-pid.cjs');
+const {parseAssetSourceIndex}=require('./research-asset-references.cjs');
 const MAX_TEXT=8*1024*1024,MAX_ROWS=20000;
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const exact=(x,keys)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
@@ -89,9 +90,10 @@ function extractResearch(bytes,record){
  else if(record.metadata.kindHint==='pid'&&/(?:^|\/)mode0[19]\.ya?ml$/i.test(record.metadata.sourceRef)){
   const mode=record.metadata.sourceRef.match(/mode(0[19])\.ya?ml$/i)[1];result=parseGenericPid(bytes,mode);
  }
- else if(record.metadata.kindHint==='pid'&&record.formatHint==='json_candidate'){
+ else if(record.formatHint==='json_candidate'&&['pid','unknown','firmware','calibration','definition'].includes(record.metadata.kindHint)){
   let probe;try{probe=JSON.parse(text);}catch{}
-  if(probe?.schema==='camarodiag-obdb-research-v1')result=signalCandidates(text);
+  if(record.metadata.kindHint==='pid'&&probe?.schema==='camarodiag-obdb-research-v1')result=signalCandidates(text);
+  else if(probe?.schema==='camarodiag-unreviewed-asset-source-index-v1')result=parseAssetSourceIndex(text);
  }
  if(!result)return {...base,kind:'manual_review',reason:'unsupported_source_format',rows:[]};
  return {...base,...result};

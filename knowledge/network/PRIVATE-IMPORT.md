@@ -99,3 +99,7 @@ intent nor raw source metadata is copied into the shared corpus.
 ### Generic PID definitions
 
 The collected OBDex Mode 01 and Mode 09 YAML subset is parsed without a general YAML runtime. Formula text is preserved, never evaluated. Generic PID identities are separate from manufacturer-specific signal definitions; the corpus comparison only recognizes explicit `pid:<mode>:<parameter>` topics. Identifier-bearing Mode 09 definitions are tagged; no VIN or serial values are read or collected. The parser reports the exact Git blob hash of the input without asserting its upstream provenance or license. All definitions remain unsigned review candidates.
+
+### Firmware and calibration source references
+
+The historical asset source index is integrated as `asset_reference` groups. The parser retains repository, branch, pinned tree, path, claimed rights, declared size and Git blob SHA. Empty, malformed or unsupported files are excluded with a count. References are not downloads. Identical SHA-1/extension/size metadata is only an index grouping, not verified binary deduplication. The corpus comparison counts same-size objects but never claims binary identity or compatibility. Source review is required before actual authorized files can be imported and checked.

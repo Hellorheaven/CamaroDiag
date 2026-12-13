@@ -29,7 +29,7 @@ Set KNOWLEDGE_INTAKE_DIR to an existing absolute 0700 directory outside Git.
   knowledge-import.cjs list [offset] [limit]
   knowledge-import.cjs inspect <record-id>
   knowledge-import.cjs analyze <record-id> [offset] [limit]
-  knowledge-import.cjs inventory [all|dtc|signal|generic_pid] [offset] [limit]
+  knowledge-import.cjs inventory [all|dtc|signal|generic_pid|asset_reference] [offset] [limit]
   knowledge-import.cjs compare-corpus [priority] [offset] [limit]
   knowledge-import.cjs review-statement <record-id> <approved-payload.json> <reviewer-key-id>
   knowledge-import.cjs promote <record-id> <signed-review.json>
