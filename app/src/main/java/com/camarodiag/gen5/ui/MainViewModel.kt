@@ -3897,7 +3897,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         rawText = (live.rawText + batch.rawText).takeLast(131_072),
                         consoleHistory = (live.consoleHistory + batch.events).takeLast(300),
                         receivedFrameCount = live.receivedFrameCount + batch.received,
-                        autoCanProfileConfirmed = live.autoCanProfileConfirmed || (automatic && batch.received > 0),
+                        autoCanProfileConfirmed = live.autoCanProfileConfirmed || (automatic && autoTrafficSeen.get()),
                         observedCanIds = (live.observedCanIds.asSequence()+batch.observedIds.asSequence())
                             .distinct().take(4_096).toSet()
                     )
@@ -3962,9 +3962,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         fun observeProbe(lines: String) {
                             if (!dlcVerified) return
                             matchingFrame = matchingFrame || CanConsoleRecordParser.parse(lines).any { record ->
-                                record.direction == "RX" && record.succeeded &&
-                                    record.content.substringAfter("CAN ID=").substringBefore(' ').length ==
-                                        (if (extended) 8 else 3)
+                                isMatchingAutoCanFrame(record.direction, record.succeeded, record.content, extended)
                             }
                         }
                         publishCaptureDiagnostic(localizedContext.getString(
@@ -4059,7 +4057,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         // Parse complete lines before enforcing the incomplete-line limit.
                         // The raw archive always receives the original unmodified chunk.
                         val receiveEvents = framedEvents(framer.append(chunk))
-                        if (automatic && receiveEvents.any { it.direction == "RX" && it.succeeded }) autoTrafficSeen.set(true)
+                        if (automatic && receiveEvents.any { isMatchingAutoCanFrame(it.direction, it.succeeded, it.content, selectedExtended) }) autoTrafficSeen.set(true)
                         recordConsoleEvents(receiveEvents,journalToken)
                         preview.append(chunk,receiveEvents)
                     }
@@ -4074,6 +4072,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (ownsCapture(_liveCanMonitorState.value)) {
                     val raw = captured.takeLast(131_072)
                     val trailingEvents = framedEvents(framer.drainTrailing())
+                    val autoConfirmed = automatic && !unparsedDlc.get() && !monitorFailed.get() &&
+                        (autoTrafficSeen.get() || trailingEvents.any {
+                            isMatchingAutoCanFrame(it.direction, it.succeeded, it.content, selectedExtended)
+                        })
                     val report = if (unparsedDlc.get()) null else CanTraceAnalyzer.analyze(
                         raw.replace("\r\n", "\n").replace('\r', '\n'),
                         "live-can-monitor.txt"
@@ -4083,15 +4085,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
-                        content = localizedContext.getString(if (automatic && !autoTrafficSeen.get() && trailingEvents.none { it.direction == "RX" && it.succeeded }) R.string.can_auto_profile_failed else R.string.can_sniffer_capture_complete)
+                        content = localizedContext.getString(if (automatic && !autoConfirmed) R.string.can_auto_profile_failed else R.string.can_sniffer_capture_complete)
                     )
                     recordConsoleEvents(trailingEvents+completeEvent,journalToken)
                     _liveCanMonitorState.update { live ->
                         if(!ownsCapture(live))live else live.copy(
                             isCapturing = false,rawText = raw,report = report,
-                            autoCanProfileConfirmed = automatic && (autoTrafficSeen.get() || trailingEvents.any { it.direction == "RX" && it.succeeded }),
-                            autoCanProfileFailed = automatic && !autoTrafficSeen.get() && trailingEvents.none { it.direction == "RX" && it.succeeded },
-                            autoCanProfileLocked = live.autoCanProfileLocked || (automatic && !autoTrafficSeen.get() && trailingEvents.none { it.direction == "RX" && it.succeeded }),
+                            autoCanProfileConfirmed = autoConfirmed,
+                            autoCanProfileFailed = automatic && !autoConfirmed,
+                            autoCanProfileLocked = live.autoCanProfileLocked || (automatic && !autoConfirmed),
                             receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
                             message = completeEvent.content,
                             consoleHistory = (live.consoleHistory + trailingEvents + completeEvent).takeLast(300),
@@ -4152,7 +4154,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
                                 autoCanProfileFailed = automatic && (autoTimedOut.get() || archiveFailed),
                                 autoCanProfileLocked = live.autoCanProfileLocked || (automatic && autoTimedOut.get()),
-                                autoCanProfileConfirmed = automatic && !archiveFailed && !autoTimedOut.get() && autoTrafficSeen.get(),
+                                autoCanProfileConfirmed = automatic && !archiveFailed && !autoTimedOut.get() && !unparsedDlc.get() && autoTrafficSeen.get(),
                                 message = stoppedEvent.content,rawArchiveFailed = archiveFailed,
                                 passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
                                 consoleHistory = (live.consoleHistory + trailingEvents + stoppedEvent).takeLast(300),
