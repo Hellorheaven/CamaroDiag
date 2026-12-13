@@ -2442,7 +2442,7 @@ fun LiveDataScreen(
                 }
             }
         }
-        items(visiblePids,key={it.id}) { pid ->
+        items(visiblePids) { pid ->
             val displayVal = if (units == UnitSystem.METRIC) pid.metricValue else pid.imperialValue
             val displayUnit = if (units == UnitSystem.METRIC) pid.metricUnit else pid.imperialUnit
             Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
