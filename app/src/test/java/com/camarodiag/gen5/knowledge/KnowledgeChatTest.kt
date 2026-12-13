@@ -89,6 +89,24 @@ class KnowledgeChatTest {
         assertEquals(KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.parse("Quelles cartographies E85 ?").intent)
         assertFalse(KnowledgeChat.parse("E85 ?").fuelActivationQuestion)
     }
+    @Test fun activationUncertaintySurvivesSourceAndCheckFollowups(){
+        for(q in listOf("Le FlexFuel fonctionne-t-il ?", "FlexFuel en service ?", "Is FlexFuel on?", "E85 off?")){
+            val parsed=KnowledgeChat.parse(q)
+            assertTrue(q,parsed.fuelActivationQuestion)
+            val result=KnowledgeChat.answer(corpus,context,parsed,null)
+            assertTrue(result.fuelActivationUndetermined)
+            for(followup in listOf("Sources","Que vérifier ?","Fais un résumé")){
+                val answer=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse(followup),result)
+                assertTrue(followup,answer.fuelActivationUndetermined)
+                assertFalse(answer.noPriorContext)
+                assertTrue(answer.hits.all{!it.conditionMet})
+            }
+        }
+        val ordinary=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("P0300"),null)
+        assertFalse(KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Que vérifier ?"),ordinary).fuelActivationUndetermined)
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Activer FlexFuel").intent)
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Deactivate FlexFuel").intent)
+    }
     @Test fun flexFuelCoverageIsIndependentOfPreviousDiagnosisAndDoesNotAssumeFuel(){
         for(q in listOf("Couverture FlexFuel","Tables documentées E39A","E85 documentary coverage")){
             val parsed=KnowledgeChat.parse(q)

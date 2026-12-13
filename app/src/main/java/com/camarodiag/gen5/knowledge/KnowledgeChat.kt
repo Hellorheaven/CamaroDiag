@@ -55,7 +55,7 @@ internal object KnowledgeChat {
         // A status question about a FlexFuel calibration must not silently
         // become a binary-catalogue search or an instruction to program an ECU.
         val activationSubject=Regex("""\b(flex ?fuel|e85|ethanol|bioethanol)\b""").containsMatchIn(q)
-        val activationState=Regex("""\b(activation|activee?|actif|inactive?|inactivee|inactif|desactivee?|enabled|disabled|enablement|status|statut|etat)\b""").containsMatchIn(q)
+        val activationState=Regex("""\b(activation|activee?|actif|inactive?|inactivee|inactif|desactivee?|enabled|disabled|enablement|status|statut|etat|on|off|fonctionne|fonctionnel|working|running|en service|hors service)\b""").containsMatchIn(q)
         if(activationSubject&&activationState)return Question(Intent.DIAGNOSE,
             fuelTopics=setOf("flexfuel","pid:01:51","pid:01:52"),fuelActivationQuestion=true)
         if(identity.containsMatchIn(q)&&identityIntent.containsMatchIn(q))return Question(Intent.IDENTITY)
@@ -75,13 +75,15 @@ internal object KnowledgeChat {
                     else listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             }
             Intent.SOURCES->Result(input.intent,sources=previous?.sources.orEmpty(),
-                checks=previous?.checks.orEmpty(),noPriorContext=previous==null)
+                checks=previous?.checks.orEmpty(),noPriorContext=previous==null,
+                fuelActivationUndetermined=previous?.fuelActivationUndetermined==true)
             Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null,
                 hits=previous?.hits.orEmpty().filter{
                     it.applicability in setOf(KnowledgeApplicability.MATCH,KnowledgeApplicability.UNKNOWN)
                 }.take(12),
-                applicationHelpOnly=previous?.applicationHelpOnly==true)
+                applicationHelpOnly=previous?.applicationHelpOnly==true,
+                fuelActivationUndetermined=previous?.fuelActivationUndetermined==true)
             Intent.COVERAGE->Result(input.intent,coverage=previous?.takeIf{it.intent==Intent.DIAGNOSE}?.coverage,
                 noPriorContext=previous?.intent!=Intent.DIAGNOSE)
             Intent.SUMMARY->if(previous?.intent==Intent.DIAGNOSE)

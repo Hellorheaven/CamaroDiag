@@ -289,6 +289,13 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
             }
         }
         KnowledgeChat.Intent.SOURCES,KnowledgeChat.Intent.CHECKS->{
+            if(answer.fuelActivationUndetermined){
+                Text(tr("État FlexFuel : indéterminé","FlexFuel status: undetermined"),
+                    fontWeight=FontWeight.Bold)
+                Text(tr("Une référence de cartographie, le PID 51 ou une teneur en éthanol au PID 52 ne prouvent pas l’activation. Vérifiez l’identité physique du calculateur et les données de calibration correspondant à sa version exacte dans FlexFuel.",
+                    "A calibration reference, PID 51 or ethanol content from PID 52 does not prove activation. Check the physical ECU identity and calibration evidence for its exact version in FlexFuel."),fontSize=12.sp)
+            }
+
             if(answer.noPriorContext)Text(tr("Effectuez d’abord une recherche documentaire.","Run a documentary search first."))
             else if(answer.intent==KnowledgeChat.Intent.SOURCES){
                 if(answer.sources.isEmpty())Text(tr("Aucune source associée au résultat précédent.","No sources attached to the previous result."))
