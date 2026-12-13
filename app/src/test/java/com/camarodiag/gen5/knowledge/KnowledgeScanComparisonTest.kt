@@ -111,7 +111,15 @@ class KnowledgeScanComparisonTest {
     @Test fun contributionDraftContainsOnlyNonReobservedConfirmedCodesAndNoIdentifiers(){
         val key=KnowledgeScanComparison.Key(3,source)
         val change=KnowledgeScanComparison.Change(key,emptySet(),emptySet(),setOf("P0301","P0300"))
-        val result=KnowledgeScanComparison.Result(listOf(change),emptySet())
+        fun readyReview(c:KnowledgeScanComparison.Change)=KnowledgeRepairReview.evaluate(
+            mapOf(c.key to c.noLongerObserved),
+            listOf(3,7,10).associate{KnowledgeScanComparison.Key(it,c.key.responder) to emptySet<String>()}
+        ){KnowledgeRepairReview.MonitorState(false,0,KnowledgeRepairReview.Readiness.COMPLETE)}.single()
+        val result=KnowledgeScanComparison.Result(listOf(change),emptySet(),repairReview=listOf(readyReview(change)))
+        assertTrue(KnowledgeScanComparison.contributionDrafts(result.copy(repairReview=emptyList())).isEmpty())
+        assertTrue(KnowledgeScanComparison.contributionDrafts(result.copy(repairReview=result.repairReview.map{
+            it.copy(status=KnowledgeRepairReview.Status.TARGET_PENDING_OR_PERMANENT)
+        })).isEmpty())
         val draft=KnowledgeScanComparison.contributionDrafts(result).single()
         assertEquals(listOf("P0300","P0301"),draft.codes)
         assertTrue(draft.observation.fr.contains("non retrouvés"))
@@ -130,7 +138,8 @@ class KnowledgeScanComparisonTest {
             unavailable=setOf(KnowledgeScanComparison.Key(7,source)))).isEmpty())
         val peer=change.copy(key=key.copy(responder="7E9"),noLongerObserved=setOf("P0420"))
         assertEquals(listOf(listOf("P0300","P0301"),listOf("P0420")),
-            KnowledgeScanComparison.contributionDrafts(result.copy(changes=listOf(change,peer))).map{it.codes})
+            KnowledgeScanComparison.contributionDrafts(result.copy(changes=listOf(change,peer),
+                repairReview=listOf(readyReview(change),readyReview(peer)))).map{it.codes})
     }
 
 }
