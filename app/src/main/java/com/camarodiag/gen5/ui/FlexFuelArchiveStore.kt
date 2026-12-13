@@ -130,6 +130,41 @@ internal class FlexFuelArchiveStore(private val root: File) {
         } catch (e: Throwable) { bytes.fill(0); throw e }
     }
 
+    /** Selection and duplicate admission only need integrity, not a full
+     * binary copy. Keep the memory footprint bounded even for 32 MiB images. */
+    private fun verifyWithoutCopy(scope: Scope, entry: Entry, guard: () -> Unit) {
+        guard()
+        val source = file(scope, entry)
+        check(entry.validSize && source.isFile && source.length() == entry.size) {
+            "Archived file missing or changed"
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(8192)
+        try {
+            source.inputStream().use { input ->
+                var remaining = entry.size
+                while (remaining > 0) {
+                    guard()
+                    val n = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                    check(n > 0) { "Truncated archived file" }
+                    digest.update(buffer, 0, n)
+                    remaining -= n.toLong()
+                }
+                check(input.read() == -1) { "Archived file grew during read" }
+            }
+            guard()
+            val hash = digest.digest().joinToString("") {
+                "%02x".format(Locale.ROOT, it.toInt() and 0xFF)
+            }
+            check(source.isFile && source.length() == entry.size && hash == entry.sha256) {
+                "Archived file integrity mismatch"
+            }
+            guard()
+        } finally {
+            buffer.fill(0)
+        }
+    }
+
     @Synchronized
     fun importBinary(scope: Scope, role: Role, displayName: String, input: InputStream, guard: () -> Unit): Entry {
         guard()
@@ -167,7 +202,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
             // Keep the first known import method. A later duplicate cannot
             // retroactively give a legacy file an asserted provenance.
             check(duplicate.size == entry.size) { "Archived duplicate has changed size" }
-            readVerified(scope, duplicate, guard).fill(0)
+            verifyWithoutCopy(scope, duplicate, guard)
             return duplicate
         }
         require(existing.size < MAX_ENTRIES) { "Archive is full" }
@@ -267,7 +302,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
         // Leave damaged entries visible for explicit deletion, but do not
         // restore their selection after a restart or archive refresh.
         return try {
-            readVerified(scope, entry, guard).fill(0)
+            verifyWithoutCopy(scope, entry, guard)
             entry
         } catch (cancelled: java.util.concurrent.CancellationException) {
             throw cancelled
@@ -287,7 +322,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
             return
         }
         require(entry in list(scope))
-        readVerified(scope, entry, guard).fill(0)
+        verifyWithoutCopy(scope, entry, guard)
         val staged = File.createTempFile("selection_", ".tmp", folder(scope))
         try {
             staged.outputStream().use { output ->
