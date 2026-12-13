@@ -59,7 +59,7 @@ function prepareSemanticPacket(corpus,dossier){
   const raw=d.content?.original_text;
   if(typeof raw!=='string'||raw.length>2500)continue;
   const excerpt=raw.replace(/\s+/g,' ').trim();
-  if(!safe(excerpt,2500))continue;
+  if(!safe(excerpt,2500)||!safe(excerpt.slice(0,MAX_EXCERPT),MAX_EXCERPT))continue;
   entries.push({recordId:row.id,sources:[...new Set(sources)].sort(),excerpt:excerpt.slice(0,MAX_EXCERPT),
    words:new Set(tokens(excerpt.slice(0,MAX_EXCERPT)))});
  }
@@ -81,6 +81,20 @@ function prepareSemanticPacket(corpus,dossier){
    excerpts:rows.map(({token,excerpt})=>({token,text:excerpt}))});
  }
  return {packet:{schema:'camarodiag-documentary-advisory-v1',tables},mapping,eligibleCount,skippedCount:ids.length-tables.length};
+}
+// Validate the minimized packet again at the actual model boundary.
+function validateSemanticPacket(packet){
+ if(!exact(packet,['schema','tables'])||packet.schema!=='camarodiag-documentary-advisory-v1'||
+    !Array.isArray(packet.tables)||packet.tables.length<1||packet.tables.length>MAX_TABLES)fail();
+ for(const [i,t] of packet.tables.entries()){
+  if(!exact(t,['token','label','unit','excerpts'])||t.token!=='T'+(i+1)||
+     !exact(t.label,['fr','en'])||!safe(t.label.fr,100)||!safe(t.label.en,100)||!safe(t.unit,32)||
+     !Array.isArray(t.excerpts)||!t.excerpts.length||t.excerpts.length>MAX_RECORDS)fail();
+  for(const [j,e] of t.excerpts.entries()){
+   if(!exact(e,['token','text'])||e.token!=='E'+(j+1)||!safe(e.text,MAX_EXCERPT))fail();
+  }
+ }
+ return structuredClone(packet);
 }
 function interpretSemanticSelection(selection,prepared){
  if(!exact(selection,['tables'])||!Array.isArray(selection.tables)||selection.tables.length!==prepared.mapping.length)fail();
@@ -109,6 +123,12 @@ async function annotateDossier(corpus,dossier,advisor,{signal}={}){
  let semanticAdvisory={...base,status:'no_eligible_evidence',rows:[]};
  if(prepared.mapping.length){
   try{
+   if(typeof advisor?.select==='function'){
+    const selection=await advisor.select(validateSemanticPacket(prepared.packet),{signal});
+    signal?.throwIfAborted();
+    semanticAdvisory=interpretSemanticSelection(selection,prepared);
+    return {...dossier,semanticAdvisory};
+   }
    const result=await advisor.advise(structuredClone(corpus),structuredClone(dossier),{signal});
    signal?.throwIfAborted();
    if(result?.schema!==base.schema||result.status!=='unverified_model_advice'||result.independentReviewRequired!==true||
@@ -130,4 +150,4 @@ async function annotateDossier(corpus,dossier,advisor,{signal}={}){
  }
  return {...dossier,semanticAdvisory};
 }
-module.exports={prepareSemanticPacket,interpretSemanticSelection,annotateDossier};
+module.exports={prepareSemanticPacket,validateSemanticPacket,interpretSemanticSelection,annotateDossier};
