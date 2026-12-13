@@ -186,15 +186,16 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
             result=withContext(Dispatchers.Default) {
                 // Recover the existing help for every code in this verified
                 // group, without carrying a different ECU's scoped help over.
-                val ecmMatched=com.camarodiag.gen5.ui.ObdDtcGuidancePolicy.hasMatchedEcm(
-                    vehicle.vin,report.vin,report.respondingEcuAddresses,false) && g.responder=="7E8"
                 val records=report.dtcModeReads.singleOrNull{it.mode==g.mode}
                     ?.recordsByResponder?.get(g.responder).orEmpty()
-                val module=if(ecmMatched)"ECM" else ""
+                val verifiedCodes=if(g.responder=="7E8")records.filter{
+                    com.camarodiag.gen5.ui.ObdDtcGuidancePolicy.hasVerifiedEcmDtc(vehicle.vin,report,it)
+                }.map{it.code.uppercase(Locale.ROOT)}.toSet() else emptySet()
+                // If one selected code is ambiguous, keep the documentary
+                // context unconfirmed instead of promoting the whole group.
+                val module=if(verifiedCodes.containsAll(g.codes))"ECM" else ""
                 val combined=g.codes.sorted().fold(corpus){acc,code->
-                    val attributed=ecmMatched&&records.any{it.code.equals(code,true)&&
-                        com.camarodiag.gen5.ui.ObdDtcGuidancePolicy.hasEcmDtcEvidence(it,report.dtcModeReads)}
-                    KnowledgeLegacyDtc.augment(acc,vehicle,module,code,attributed)
+                    KnowledgeLegacyDtc.augment(acc,vehicle,if(code in verifiedCodes)"ECM" else "",code,code in verifiedCodes)
                 }
                 val context=knowledgeContext(vehicle,module)
                 KnowledgeCoverage.evaluate(combined,context,g.codes) to KnowledgeScanEvidence.context(report,g)
