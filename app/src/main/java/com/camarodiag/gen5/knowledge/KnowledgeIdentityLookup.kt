@@ -7,17 +7,19 @@ import java.util.Locale
 /** Detached technical observation only. The physical VIN is checked at the
  * host boundary and deliberately not carried into the chat or shared corpus. */
 internal data class KnowledgeIdentityObservation private constructor(
-    val familyHint:String?,val calIds:List<String>,val cvns:List<String>,val source:String
+    val familyHint:String?,val calIds:List<String>,val cvns:List<String>,val source:String,
+    val reportedFamilies:Set<String>
 ) {
     companion object {
         fun fromCapture(capture:Lfx2012IdentityComparison.Capture?,selectedVin:String,
             physicallyCurrent:Boolean):KnowledgeIdentityObservation? {
             if(!physicallyCurrent||capture==null||capture.vin!=selectedVin.trim().uppercase(Locale.ROOT))return null
-            val family=capture.ecuName?.takeIf{Lfx2012ControllerReferences.hasCandidateE39FamilyLabel(it)}
-                ?.let{Regex("(?i)(?:^|[^A-Z0-9])(E39A?)(?:$|[^A-Z0-9])").find(it)?.groupValues?.get(1)}
-                ?.uppercase(Locale.ROOT)
+            val families=capture.ecuName?.takeIf{Lfx2012ControllerReferences.hasCandidateE39FamilyLabel(it)}
+                ?.let{Regex("(?i)(?<![A-Z0-9])E39A?(?![A-Z0-9])").findAll(it)
+                    .map{match->match.value.uppercase(Locale.ROOT)}.toSet()}.orEmpty()
+            val family=families.singleOrNull()
             if(capture.calibrationIds.isEmpty()||capture.cvns.isEmpty())return null
-            return KnowledgeIdentityObservation(family,capture.calibrationIds.toList(),capture.cvns.toList(),capture.source.name)
+            return KnowledgeIdentityObservation(family,capture.calibrationIds.toList(),capture.cvns.toList(),capture.source.name,families)
         }
     }
 }
@@ -64,6 +66,43 @@ internal object KnowledgeIdentityLookup {
             OsFamilyLead(family,refs.map{it.id}.distinct().size)
         }.sortedBy{it.family}
     }
+    /** Separate evidence channels; even agreement is a documentary candidate,
+     * not proof of hardware identity or permission to program. */
+    data class FamilyEvidence(val family:String,val reportedByEcu:Boolean,
+        val osReferences:Int,val inventoryReferences:Int)
+    data class FamilyAssessment(val rows:List<FamilyEvidence>) {
+        val candidates get()=rows.filter{it.reportedByEcu||it.osReferences>0||it.inventoryReferences>0}
+            .map{it.family}
+        val ambiguous get()=candidates.size>1
+        val hardwareConfirmed get()=false
+    }
+    fun assessFamilies(catalog:KnowledgeAssetCatalog,context:KnowledgeContext,
+        observation:KnowledgeIdentityObservation?,osId:Long?):FamilyAssessment {
+        val os=osId?.let{osFamilies(catalog,context,it)}.orEmpty().associateBy{it.family}
+        val year=context.year
+        fun eq(a:String,b:String)=a.trim().equals(b.trim(),ignoreCase=true)
+        val eligible=if(year==null||context.make.isBlank()||context.model.isBlank()||context.engine.isBlank())
+            emptyList() else catalog.references.filter{r->
+                eq(r.manufacturer,"GM")&&eq(r.module,"ECM")&&r.kind in setOf("firmware","calibration")&&
+                    r.sourceIds.isNotEmpty()&&r.variants.any{v->
+                        !v.scopeRestricted&&eq(v.make,context.make)&&eq(v.model,context.model)&&year in v.from..v.to&&
+                            v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.any{eq(it,context.engine)}
+                    }
+            }
+        // Do not filter by the reported name: doing so would hide contradictory
+        // catalogue evidence. Partial matches and positional pairing are excluded.
+        val inventory=if(observation==null)emptyList() else eligible.filter{r->
+            val ids=r.calibrations.map{it.first}
+            val cvns=r.calibrations.mapNotNull{it.second?.uppercase(Locale.ROOT)}
+            ids.isNotEmpty()&&ids.size==cvns.size&&counts(ids)==counts(observation.calIds)&&
+                counts(cvns)==counts(observation.cvns.map{it.uppercase(Locale.ROOT)})
+        }
+        return FamilyAssessment(listOf("E39","E39A").map{family->
+            FamilyEvidence(family,family in observation?.reportedFamilies.orEmpty(),
+                os[family]?.referenceCount?:0,inventory.filter{eq(it.family,family)}.map{it.id}.distinct().size)
+        })
+    }
+
     private fun counts(values:List<String>)=values.groupingBy{it}.eachCount()
     private fun overlap(a:List<String>,b:List<String>):Int {
         val x=counts(a);val y=counts(b)

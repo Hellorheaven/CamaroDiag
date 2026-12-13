@@ -12,10 +12,10 @@ class KnowledgeIdentityLookupTest {
     private val source=KnowledgeSource("fixture","Fixture","Fixture","https://example.invalid/ref")
     private val ids=listOf("12612345","12612346")
     private val cvns=listOf("1234ABCD","5678ABCD")
-    private fun capture():Lfx2012IdentityComparison.Capture {
+    private fun capture(name:String="ECM E39"):Lfx2012IdentityComparison.Capture {
         fun record(values:List<String>)=ObdMode09IdentityEvidence(recordsByResponder=mapOf("7E8" to values))
-        val observed=ObdEcuIdentification(vin,ids,cvns,listOf("ECM E39"),listOf("7E8"),
-            mapOf(2 to record(listOf(vin)),4 to record(ids),6 to record(cvns),10 to record(listOf("ECM E39"))))
+        val observed=ObdEcuIdentification(vin,ids,cvns,listOf(name),listOf("7E8"),
+            mapOf(2 to record(listOf(vin)),4 to record(ids),6 to record(cvns),10 to record(listOf(name))))
         val candidate=Lfx2012IdentityComparison.capture(observed,vin,Lfx2012IdentityComparison.Source.ELM,false,1L)
         return requireNotNull(Lfx2012IdentityComparison.confirmStableCapture(candidate,vin,"7E8",vin,"7E8"))
     }
@@ -58,6 +58,28 @@ class KnowledgeIdentityLookupTest {
         assertEquals(listOf("E39"),KnowledgeIdentityLookup.osFamilies(KnowledgeAssetCatalog(references=listOf(a)),context,12648907L).map{it.family})
         assertTrue(KnowledgeIdentityLookup.osFamilies(KnowledgeAssetCatalog(references=refs),context.copy(year=2013),12648907L).isEmpty())
         assertNull(KnowledgeIdentityLookup.currentOsId(null,vin,true))
+    }
+    @Test fun independentFamilyEvidenceShowsContradictionsAndRejectsPartialMatches(){
+        val observed=requireNotNull(KnowledgeIdentityObservation.fromCapture(capture(),vin,true))
+        val exact=reference("exact",ids.zip(cvns),family="E39A")
+        val os=reference("os",emptyList(),family="E39").copy(os="12648907")
+        val partial=reference("partial",listOf(ids[0] to cvns[0]),family="E39")
+        val restricted=exact.copy(id="restricted",variants=exact.variants.map{it.copy(scopeRestricted=true)})
+        val report=KnowledgeIdentityLookup.assessFamilies(
+            KnowledgeAssetCatalog(references=listOf(exact,os,partial,restricted)),context,observed,12648907L)
+        assertEquals(listOf("E39","E39A"),report.candidates)
+        assertTrue(report.ambiguous)
+        assertFalse(report.hardwareConfirmed)
+        assertEquals(KnowledgeIdentityLookup.FamilyEvidence("E39",true,1,0),report.rows[0])
+        assertEquals(KnowledgeIdentityLookup.FamilyEvidence("E39A",false,0,1),report.rows[1])
+    }
+    @Test fun mixedReportedNamesRemainAmbiguousWithoutCatalogueMatches(){
+        val observed=requireNotNull(KnowledgeIdentityObservation.fromCapture(capture("ECM E39/E39A"),vin,true))
+        assertNull(observed.familyHint)
+        val result=KnowledgeIdentityLookup.assessFamilies(KnowledgeAssetCatalog(),context,observed,null)
+        assertTrue(result.ambiguous)
+        assertEquals(listOf("E39","E39A"),result.candidates)
+        assertFalse(result.hardwareConfirmed)
     }
     @Test fun staleOrWrongVehicleCaptureNeverReachesChat(){
         assertNull(KnowledgeIdentityObservation.fromCapture(null,vin,true))

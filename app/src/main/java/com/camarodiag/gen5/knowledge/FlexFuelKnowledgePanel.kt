@@ -27,9 +27,8 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
         corpus?.let{FlexFuelKnowledge.observedPidCoverage(it,context,reportedPids)}
     }
     val families=remember(corpus,context){corpus?.let{FlexFuelKnowledge.familyCoverage(it.assets,context)}.orEmpty()}
-    val osFamilies=remember(corpus,context,observedOsId){
-        if(corpus!=null&&observedOsId!=null)KnowledgeIdentityLookup.osFamilies(corpus.assets,context,observedOsId)
-        else emptyList()
+    val familyAssessment=remember(corpus,context,identity,observedOsId){
+        corpus?.let{KnowledgeIdentityLookup.assessFamilies(it.assets,context,identity,observedOsId)}
     }
     val donors=remember(corpus,context,observedOsId){corpus?.let{FlexFuelKnowledge.donorLeads(it.assets,context,observedOsId)}}
     var showReviewCoverage by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
@@ -54,15 +53,20 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
             else {
                 Text(stringResource(R.string.flexfuel_knowledge_coverage,result?.total?:0,result?.unknownCount?:0),fontSize=12.sp)
                 Text(stringResource(R.string.flexfuel_knowledge_identity_count,leads.size),fontSize=12.sp)
-                if(observedOsId!=null){
-                    Text("OSID: "+observedOsId,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
-                    Text(when(osFamilies.size){
-                        0->if(french)"Aucune famille documentée pour cet OSID." else "No documented family for this OSID."
-                        1->if(french)"Famille candidate : "+osFamilies.single().family else "Candidate family: "+osFamilies.single().family
-                        else->if(french)"Familles ambiguës : "+osFamilies.joinToString{it.family} else "Ambiguous families: "+osFamilies.joinToString{it.family}
-                    },fontSize=12.sp)
-                    Text(if(french)"Correspondance documentaire uniquement, matériel non confirmé."
-                        else "Catalogue match only; hardware not confirmed.",fontSize=11.sp)
+                if(observedOsId!=null)Text("OSID: "+observedOsId,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                if(observedOsId!=null||identity!=null)familyAssessment?.let{assessment->
+                    Text(when(assessment.candidates.size){
+                        0->if(french)"Aucune famille identifiée." else "No family identified."
+                        1->if(french)"Famille candidate : "+assessment.candidates.single() else "Candidate family: "+assessment.candidates.single()
+                        else->if(french)"Identification ambiguë : "+assessment.candidates.joinToString() else "Ambiguous identity: "+assessment.candidates.joinToString()
+                    },fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                    for(row in assessment.rows){
+                        val name=if(row.reportedByEcu) if(french)"oui" else "yes" else if(french)"non" else "no"
+                        Text(row.family+" · "+(if(french)"nom ECU : " else "ECU name: ")+name+
+                            " · OSID: "+row.osReferences+" · CALID/CVN: "+row.inventoryReferences,fontSize=11.sp)
+                    }
+                    Text(if(french)"Indices indépendants, matériel non confirmé. Les inventaires CALID/CVN ne sont pas appariés."
+                        else "Independent evidence, hardware not confirmed. CALID/CVN inventories are not paired.",fontSize=11.sp)
                 }
                 if(!coverage.isNullOrEmpty()){
                     HorizontalDivider()
