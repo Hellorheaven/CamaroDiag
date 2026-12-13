@@ -76,7 +76,8 @@ fun ObdScanScreen(
     knowledgeAssistant: (@Composable (ObdScanReport) -> Unit)? = null,
     knowledgeModelAllowed:Boolean=false,
     knowledgeContribution:(@Composable (List<String>,String,()->Unit)->Unit)?=null,
-    dtcAssistant:(@Composable (ObdDtc,Boolean)->Unit)?=null
+    dtcAssistant:(@Composable (ObdDtc,Boolean)->Unit)?=null,
+    pidAssistant:(@Composable (Int)->Unit)?=null
 ) {
     val frenchComparison=LocalConfiguration.current.locales[0].language=="fr"
     var diagnosticReference by remember(accountUid,savedVehicleId,vehicle.vin) {
@@ -435,7 +436,7 @@ fun ObdScanScreen(
                 items(report.liveData.filter { !selectionApplied || it.pid in chosenPids }, key = {
                     "${it.responder.orEmpty()}:${it.pid}:${it.name}:${it.unit}"
                 }) { value ->
-                    ObdValueCard(value)
+                    ObdValueCard(value,pidAssistant)
                 }
             }
 
@@ -858,38 +859,42 @@ private fun InfoLine(label: String, value: String) {
 private fun localizedObdPidName(value: ObdValue): String = localizedObdPidName(value.pid)
 
 @Composable
-private fun localizedObdPidName(pid: Int): String = when (pid) {
-    0x03 -> stringResource(R.string.live_pid_fuel_system_status)
-    0x04 -> stringResource(R.string.live_pid_load)
-    0x05 -> stringResource(R.string.live_pid_ect)
-    0x06 -> stringResource(R.string.live_pid_stft)
-    0x07 -> stringResource(R.string.live_pid_ltft)
-    0x0B -> stringResource(R.string.live_pid_map)
-    0x0C -> stringResource(R.string.live_pid_rpm)
-    0x0D -> stringResource(R.string.live_pid_speed)
-    0x0F -> stringResource(R.string.live_pid_iat)
-    0x10 -> stringResource(R.string.live_pid_maf)
-    0x11 -> stringResource(R.string.live_pid_throttle)
-    0x1C -> stringResource(R.string.obd_pid_standard)
-    0x1F -> stringResource(R.string.obd_pid_runtime)
-    0x21 -> stringResource(R.string.obd_pid_mil_distance)
-    0x30 -> stringResource(R.string.obd_pid_warmups)
-    0x31 -> stringResource(R.string.obd_pid_clear_distance)
-    0x42 -> stringResource(R.string.live_pid_bat)
-    0x43 -> stringResource(R.string.live_pid_abs_load)
-    0x44 -> stringResource(R.string.live_pid_eq_ratio)
-    0x46 -> stringResource(R.string.live_pid_ambient)
-    0x49 -> stringResource(R.string.live_pid_app_d)
-    0x4A -> stringResource(R.string.live_pid_app_e)
-    0xA6 -> stringResource(R.string.obd_pid_odometer)
-    0x5B -> stringResource(R.string.live_pid_hybrid_bat_life)
-    0x52 -> stringResource(R.string.live_pid_ethanol)
-    else -> stringResource(R.string.obd_pid_generic, pid)
+private fun localizedObdPidName(pid: Int): String =
+    obdPidLabelResource(pid)?.let{stringResource(it)}?:stringResource(R.string.obd_pid_generic,pid)
+
+private fun obdPidLabelResource(pid:Int):Int? = when(pid){
+    0x03 -> R.string.live_pid_fuel_system_status
+    0x04 -> R.string.live_pid_load
+    0x05 -> R.string.live_pid_ect
+    0x06 -> R.string.live_pid_stft
+    0x07 -> R.string.live_pid_ltft
+    0x0B -> R.string.live_pid_map
+    0x0C -> R.string.live_pid_rpm
+    0x0D -> R.string.live_pid_speed
+    0x0F -> R.string.live_pid_iat
+    0x10 -> R.string.live_pid_maf
+    0x11 -> R.string.live_pid_throttle
+    0x1C -> R.string.obd_pid_standard
+    0x1F -> R.string.obd_pid_runtime
+    0x21 -> R.string.obd_pid_mil_distance
+    0x30 -> R.string.obd_pid_warmups
+    0x31 -> R.string.obd_pid_clear_distance
+    0x42 -> R.string.live_pid_bat
+    0x43 -> R.string.live_pid_abs_load
+    0x44 -> R.string.live_pid_eq_ratio
+    0x46 -> R.string.live_pid_ambient
+    0x49 -> R.string.live_pid_app_d
+    0x4A -> R.string.live_pid_app_e
+    0xA6 -> R.string.obd_pid_odometer
+    0x5B -> R.string.live_pid_hybrid_bat_life
+    0x52 -> R.string.live_pid_ethanol
+    else -> null
 }
 
 @Composable
-private fun ObdValueCard(value: ObdValue) {
+private fun ObdValueCard(value: ObdValue,pidAssistant:(@Composable (Int)->Unit)?=null) {
     Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+        Column {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(stringResource(R.string.obd_pid_generic, value.pid), color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 11.sp)
@@ -910,6 +915,9 @@ private fun ObdValueCard(value: ObdValue) {
             Text("${value.value} ${value.unit}",
                 color = if (value.temperatureAtEncodingLimit || value.fuelTrimAtEncodingLimit) CamaroAmber else TextPrimary,
                 fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+        }
+        // Only a known label is passed; no measured values, VIN or capture.
+        obdPidLabelResource(value.pid)?.let{pidAssistant?.invoke(it)}
         }
     }
 }
