@@ -1016,9 +1016,11 @@ fun CamaroDiagApp(
                     onStopNativeScan = if(functionalTests.running && isObdScanning &&
                         functionalTests.context?.transport=="NATIVE_USB_CU1") viewModel::cancelFunctionalTests else null,
                     onStopStandardScan = if (viewModel.canStopFullObdScan()) viewModel::stopFullObdScan else null,
-                    knowledgeAssistant = if (privateKnowledge?.corpus != null) {
-                        { report -> com.camarodiag.gen5.knowledge.KnowledgeScanAssistant(privateKnowledge.corpus, report, vehicle, LocalConfiguration.current.locales[0].language == "fr", signed = privateKnowledge.remoteActive, accountUid = accountUid) }
-                    } else null,
+                    knowledgeAssistant = { report ->
+                        val base=remember(privateKnowledge?.corpus){privateKnowledge?.corpus?:KnowledgeCorpus(0,emptyList())}
+                        KnowledgeScanAssistant(base,report,vehicle,LocalConfiguration.current.locales[0].language=="fr",
+                            signed=privateKnowledge?.remoteActive==true,accountUid=accountUid)
+                    },
                     knowledgeModelAllowed = privateKnowledge?.remoteActive == true,
                     dtcAssistant = { dtc, confirmed ->
                         KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,if(confirmed)"ECM" else "",dtc.code,confirmed,
