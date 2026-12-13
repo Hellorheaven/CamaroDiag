@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire du 13/12/2026 — connexion VXDIAG native indépendante du pont Windows
+
+- Conserver le pont Windows J2534 existant et ajouter une voie directe Android (USB OTG et Wi-Fi pour les modèles équipés), puis Linux, pour le VCX Nano GM et les autres variantes qualifiées. Le pilote natif ne doit pas dépendre de VX Manager ni d'un PC pendant la connexion directe. Ne pas remplacer la voie Windows ni confondre le protocole USB/Wi-Fi propriétaire avec le contrat J2534.
+- Évaluer d'abord le SDK officiel et les spécifications redistribuables : https://vxdiag.com/pages/vcx-nano-products-features ; la page VCX-FD https://vxdiag.com/pages/vcx-fd-products-features annonce des API Android/Linux mais ne garantit pas leur compatibilité avec Nano. Étudier aussi https://github.com/erik683/OpenVCX (pilote Windows indépendant, LGPL-3.0-only selon son README ; Ford/Honda, CH343 USB, SW-CAN non pris en charge). Vérifier la licence de chaque composant avant réutilisation, ne pas copier de code incompatible, ne pas présumer que les commandes et broches sont identiques sur le Nano GM.
+- Prévoir un transport USB Android indépendant du transport ELM et un transport réseau spécifique, avec découverte de l'appareil, identification de modèle/firmware, session exclusive, capacités réellement observées, délais bornés et fermeture fiable. Ne jamais injecter de commandes ELM ou de trames propriétaires supposées. Respecter les droits/licences de l'appareil sans modifier son firmware ni les contourner.
+- Recette initiale sur banc : détection USB/Wi-Fi et version, ouverture/fermeture, lecture seule CAN/ISO-TP, puis qualification GMLAN/SW-CAN, K-Line et J1850 sur le matériel exact. Auto par défaut, résultat affiché, choix manuel compatible et échec explicite conformément à la règle transversale. Ne pas annoncer de pilote fonctionnel tant que le transport réel n'est pas implémenté et qualifié. Garder les correctifs, FlexFuel et IA dans le train existant.
+
 ## Décision propriétaire du 13/12/2026 — auto-détection transversale de tous les protocoles
 
 - Toute interface de communication proposant plusieurs paramètres/modes (protocole, débit, format d'identifiant, initialisation, transport ou autre profil) doit proposer l'auto-détection par défaut, avec choix manuels compatibles toujours accessibles. Appliquer aux interfaces existantes et à chaque nouveau protocole, Android, Windows, Linux, CLI et connecteurs selon leurs capacités réelles.
