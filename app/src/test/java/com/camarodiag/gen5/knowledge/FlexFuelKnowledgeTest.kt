@@ -26,6 +26,21 @@ class FlexFuelKnowledgeTest {
         assertEquals(setOf("pid:01:06","pid:01:07","pid:01:08","pid:01:09"),
             FlexFuelKnowledge.questionTopics("fuel trims"))
     }
+    @Test fun measuredPidCoveragePreservesUnconfirmedAndMissingReferences(){
+        val corpus=KnowledgeCorpus(1,listOf(entry("exact","pid:01:52"),
+            entry("unknown","pid:01:52",scope+("market" to "US")),
+            entry("conditional","pid:01:52",dtcs=setOf("P0001")),
+            entry("unrelated","flexfuel")))
+        val rows=FlexFuelKnowledge.observedPidCoverage(corpus,context,setOf(0x52,0x05))
+        assertEquals(listOf(0x05,0x52),rows.map{it.pid})
+        assertEquals(0,rows.first().total)
+        assertEquals(1,rows.last().scopedReferences)
+        assertEquals(1,rows.last().unconfirmedReferences)
+        assertTrue(FlexFuelKnowledge.observedPidCoverage(corpus,context,emptySet()).isEmpty())
+        assertThrows(IllegalArgumentException::class.java){
+            FlexFuelKnowledge.observedPidCoverage(corpus,context,setOf(0xff))
+        }
+    }
     @Test fun unknownScopeRemainsUnknownAndCountIsBeforeLimit(){
         val corpus=KnowledgeCorpus(1,listOf(entry("one","flexfuel"),entry("two","pid:01:51",scope+("market" to "US"))))
         val r=FlexFuelKnowledge.find(corpus,context,1)

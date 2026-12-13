@@ -3,6 +3,31 @@ package com.camarodiag.gen5.knowledge
 /** Exact documentary topic selection for the FlexFuel workspace. No
  * inferred activation status, vehicle writes, raw measurements or VIN. */
 internal object FlexFuelKnowledge {
+    data class PidCoverage(val pid:Int,val scopedReferences:Int,val unconfirmedReferences:Int){
+        val total:Int get()=scopedReferences+unconfirmedReferences
+    }
+    /** Local catalogue coverage only. No raw reading, VIN, timestamps, account or model input. */
+    fun observedPidCoverage(corpus:KnowledgeCorpus,context:KnowledgeContext,reportedPids:Set<Int>):List<PidCoverage>{
+        require(reportedPids.size<=10)
+        val byTopic=reportedPids.associateBy{pid->"pid:01:"+pid.toString(16).padStart(2,'0')}
+        require(byTopic.keys.all{it in topics})
+        val counts=mutableMapOf<Int,Pair<Int,Int>>()
+        corpus.entries.forEach{entry->
+            val pid=byTopic[entry.topic.lowercase(java.util.Locale.ROOT)]?:return@forEach
+            if(entry.requiredDtcs.isNotEmpty())return@forEach
+            val previous=counts[pid]?: (0 to 0)
+            when(KnowledgeIndex.applicability(entry,context)){
+                KnowledgeApplicability.MATCH->counts[pid]=(previous.first+1) to previous.second
+                KnowledgeApplicability.UNKNOWN->counts[pid]=previous.first to (previous.second+1)
+                else->Unit
+            }
+        }
+        return reportedPids.sorted().map{pid->
+            val (matched,unknown)=counts[pid]?: (0 to 0)
+            PidCoverage(pid,matched,unknown)
+        }
+    }
+
     private val topics = setOf("flexfuel","pid:01:06","pid:01:07","pid:01:08",
         "pid:01:09","pid:01:51","pid:01:52","pid:01:03","pid:01:04","pid:01:05","pid:01:0c")
     /** Bilingual documentary routing, never a physical PID observation. Input is normalized by KnowledgeChat. */

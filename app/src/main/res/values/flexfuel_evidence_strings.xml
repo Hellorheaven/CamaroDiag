@@ -4,4 +4,8 @@
     <string name="flexfuel_context_coverage_complete">Verified surveys with ethanol, all four trims and all four context PID replies: %1$d / %2$d</string>
     <string name="flexfuel_context_coverage_row">%1$s: %2$d reported · %3$d unsupported · %4$d no valid response · %5$d not requested</string>
     <string name="flexfuel_context_coverage_limit">Counts describe sequential replies, not simultaneous measurements or verified equivalent engine conditions.</string>
+    <string name="flexfuel_knowledge_observed_title">References for reported PIDs</string>
+    <string name="flexfuel_knowledge_observed_notice">Current physical replies are matched locally to documentary topics. Counts are not proof of sensor presence or conversion.</string>
+    <string name="flexfuel_knowledge_observed_row">PID %1$s: %2$d matching scope · %3$d unconfirmed scope</string>
+    <string name="flexfuel_knowledge_observed_missing">No matching reference in the current corpus.</string>
 </resources>

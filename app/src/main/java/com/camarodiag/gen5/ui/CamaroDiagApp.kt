@@ -1075,12 +1075,26 @@ fun CamaroDiagApp(
                             }
                             item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext(), ::withExportFolder) }
                             if(privateKnowledge!=null) item {
+                                // Only current, verified physical PID availability enters the local
+                                // documentary panel, never values, raw responses or personal identity.
+                                val currentFuel=calibrationWorkspace.fuelReadOnlySnapshot?.takeIf{sample->
+                                    !fuelBusy && !simulationActive && viewModel.canReadPhysicalFuelSurvey() &&
+                                        !calibrationWorkspace.isFuelSnapshotReading && calibrationWorkspace.fuelSnapshotError.isBlank() &&
+                                        sample.verifiedVin==vehicle.vin.trim().uppercase(java.util.Locale.ROOT) &&
+                                        sample.verifiedResponder!=null
+                                }
+                                val reportedFuelPids=buildSet<Int>{
+                                    currentFuel?.readings?.filter{it.raw!=null}?.forEach{add(it.pid)}
+                                    currentFuel?.operatingContext?.filter{it.raw!=null}?.forEach{add(it.pid)}
+                                    if(currentFuel?.fuelType?.raw!=null)add(0x51)
+                                }
                                 com.camarodiag.gen5.knowledge.FlexFuelKnowledgePanel(privateKnowledge,vehicle,
                                     LocalConfiguration.current.locales[0].language.equals("fr",ignoreCase=true),
                                     com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation.fromCapture(
                                         calibrationWorkspace.fuelIdentityCurrent,vehicle.vin,
                                         !calibrationWorkspace.isReading && !calibrationWorkspace.ecuIdentityFromSimulation &&
-                                        !simulationActive && viewModel.canReadPhysicalFuelSurvey()))
+                                        !simulationActive && viewModel.canReadPhysicalFuelSurvey()),
+                                    reportedPids=reportedFuelPids)
                             }
                         }
                         item {

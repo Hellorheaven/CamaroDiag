@@ -15,11 +15,14 @@ import com.camarodiag.gen5.domain.model.VehicleProfile
  * Never automatically submit fuel readings, VIN or calibration bytes. */
 @Composable
 internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile,
-    french:Boolean,identity:KnowledgeIdentityObservation?) {
+    french:Boolean,identity:KnowledgeIdentityObservation?,reportedPids:Set<Int> = emptySet()) {
     val context=remember(vehicle){knowledgeContext(vehicle)}
     val corpus=ui.corpus
     var expanded by remember(vehicle,corpus,ui.remoteActive){mutableStateOf(false)}
     val result=remember(corpus,context){corpus?.let{FlexFuelKnowledge.find(it,context)}}
+    val coverage=remember(corpus,context,reportedPids){
+        corpus?.let{FlexFuelKnowledge.observedPidCoverage(it,context,reportedPids)}
+    }
     val leads=remember(corpus,context,identity){
         if(corpus!=null&&identity!=null)KnowledgeIdentityLookup.find(corpus,context,identity) else emptyList()
     }
@@ -31,6 +34,17 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
             else {
                 Text(stringResource(R.string.flexfuel_knowledge_coverage,result?.total?:0,result?.unknownCount?:0),fontSize=12.sp)
                 Text(stringResource(R.string.flexfuel_knowledge_identity_count,leads.size),fontSize=12.sp)
+                if(!coverage.isNullOrEmpty()){
+                    HorizontalDivider()
+                    Text(stringResource(R.string.flexfuel_knowledge_observed_title),fontWeight=FontWeight.SemiBold)
+                    Text(stringResource(R.string.flexfuel_knowledge_observed_notice),fontSize=11.sp)
+                    coverage.forEach{row->
+                        Text(stringResource(R.string.flexfuel_knowledge_observed_row,
+                            "01 "+row.pid.toString(16).uppercase(java.util.Locale.ROOT).padStart(2,'0'),
+                            row.scopedReferences,row.unconfirmedReferences),fontSize=11.sp)
+                        if(row.total==0)Text(stringResource(R.string.flexfuel_knowledge_observed_missing),fontSize=11.sp)
+                    }
+                }
                 if(!ui.remoteActive)Text(stringResource(R.string.flexfuel_knowledge_local_notice),fontSize=11.sp)
                 OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()){
                     Text(stringResource(if(expanded)R.string.flexfuel_knowledge_hide else R.string.flexfuel_knowledge_show))
