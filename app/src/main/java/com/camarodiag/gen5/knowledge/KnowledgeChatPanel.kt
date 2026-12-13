@@ -260,7 +260,21 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
             else if(answer.intent==KnowledgeChat.Intent.SOURCES){
                 if(answer.sources.isEmpty())Text(tr("Aucune source associée au résultat précédent.","No sources attached to the previous result."))
                 for(ref in answer.sources){Text(ref.source.title+" — "+ref.locator,fontSize=12.sp);Text(ref.source.url,fontSize=11.sp)}
-            }else KnowledgeChatChecks(answer.checks,french)
+            }else{
+                KnowledgeChatChecks(answer.checks,french)
+                if(answer.hits.isNotEmpty()){
+                    Text(tr("Contrôles et restrictions issus des références précédentes, à confirmer avant intervention.",
+                        "Checks and limitations from previous references, to be verified before intervention."),fontSize=12.sp)
+                    for(hit in answer.hits){
+                        HorizontalDivider()
+                        Text(hit.entry.id,fontWeight=FontWeight.SemiBold,fontSize=11.sp)
+                        Text(hit.entry.limitations.localized(french),fontSize=12.sp)
+                        hit.entry.references.forEach{ref->
+                            Text(ref.source.title+" — "+ref.locator,fontSize=11.sp)
+                        }
+                    }
+                }
+            }
         }
         KnowledgeChat.Intent.COVERAGE->{
             val coverage=answer.coverage
@@ -275,6 +289,18 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
                     return
                 }
                 Text(tr("Synthèse des pistes précédentes, sans nouvelle lecture du véhicule.","Summary of previous leads, without a new vehicle reading."),fontSize=12.sp)
+            }
+            if(answer.applicationHelpOnly){
+                Text(tr("Aide à l’utilisation — aucune mesure véhicule analysée.",
+                    "Application guidance — no vehicle measurements analyzed."),fontSize=12.sp)
+                if(answer.hits.isEmpty())Text(tr("Aucune aide correspondante.","No matching help."))
+                for(hit in answer.hits){
+                    HorizontalDivider()
+                    Text(hit.entry.summary.localized(french))
+                    Text(hit.entry.limitations.localized(french),fontSize=12.sp)
+                    Text(tr("Source : ","Source: ")+hit.entry.references.joinToString{it.source.title+" — "+it.locator},fontSize=11.sp)
+                }
+                return
             }
             if(answer.queryCodes.isNotEmpty())Text(tr("Codes cités, non constatés par une lecture physique : ","Question codes, not physically observed: ")+answer.queryCodes.sorted().joinToString(),fontWeight=FontWeight.Bold)
             answer.coverage?.let{KnowledgeCoverageResults(it,french)}
