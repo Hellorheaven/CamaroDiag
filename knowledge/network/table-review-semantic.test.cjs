@@ -5,7 +5,7 @@ const {normalize}=require('./diagnostic-standard.cjs');
 const {makePair}=require('./ecu-table-comparison.cjs');
 const {prepareSemanticPacket,validateSemanticPacket,interpretSemanticSelection,annotateDossier}=require('./table-review-semantic.cjs');
 const {createLocalDocumentaryAdvisor}=require('./knowledge-local-model.cjs');
-const [a,b]=['a','b'].map(x=>'asset-ref.'+x.repeat(64));
+const [a,b,via]=['a','b','c'].map(x=>'asset-ref.'+x.repeat(64));
 function fixture(){
  const source={id:'fixture.source',verification:'document_reviewed',locator:'Synthetic fixture'};
  const base={make:'Fixture',model:'Synthetic',year_from:2012,year_to:2013,engine:'diesel',topic:'general:pressure',text:'Synthetic pressure description.',source_ids:[source.id],execution_authorized:false};
@@ -26,8 +26,8 @@ function fixture(){
   return {...raw,diagnostic_v2:d};
  };
  const corpus={sources:[source,indexed,other],ecu_references:[ref],
-  ecu_binary_objects:[{id:'object.a',sizeBytes:32},{id:'object.b',sizeBytes:32}],
-  ecu_asset_bindings:[a,b].map((id,i)=>({id,objectId:i?'object.b':'object.a',kind:'calibration',format:'bin',referenceIds:[ref.id],executionAuthorized:false})),
+  ecu_binary_objects:['a','b','c'].map(id=>({id:'object.'+id,sizeBytes:32})),
+  ecu_asset_bindings:[a,b,via].map((id,i)=>({id,objectId:'object.'+['a','b','c'][i],kind:'calibration',format:'bin',referenceIds:[ref.id],executionAuthorized:false})),
   entries:[
    entry('fixture.good','Synthetic pressure label is associated with a pressure unit.'),
    entry('fixture.wrongscope','Pressure label uses a different scope.',{variant:{...variant,model:'Other'}}),
@@ -46,9 +46,14 @@ function fixture(){
  const input={referenceBindingId:a,candidateBindingId:b,referenceSize:32,candidateSize:32,sourceIds:['fixture.source'],
   tables:[{id:'fixture.pressure',name:{fr:'Pression fictive',en:'Synthetic pressure'},rows:1,columns:1,
    values:{unit:'unit',reference:enc(0),candidate:enc(1)},xAxis:null,yAxis:null}]};
+ const intermediate=(x,y,from,to)=>makePair({...input,referenceBindingId:x,candidateBindingId:y,
+  tables:[{...input.tables[0],values:{unit:'unit',reference:enc(from),candidate:enc(to)}}]},corpus);
+ const leftPair=intermediate(a,via,0,4),rightPair=intermediate(via,b,4,1);
+ corpus.ecu_table_pairs=[leftPair,rightPair];
+ const witness={viaBindingId:via,leftPairId:leftPair.id,rightPairId:rightPair.id,sourceIds:['fixture.source']};
  const dossier={schema:'camarodiag-documentary-dossier-v1',status:'documentary_review_required',
   independentReviewRequired:true,documentaryDefinitionsVerified:false,executionAuthorized:false,publicationAuthorized:false,
-  proposal:{input,pairId:makePair(input,corpus).id,evidence:[{tableId:'fixture.pressure'}]},
+  proposal:{input,pairId:makePair(input,corpus).id,evidence:[{tableId:'fixture.pressure',witnesses:[witness]}]},
   numericPreflight:{rows:[{tableId:'fixture.pressure',passed:true}]}};
  return {corpus,dossier};
 }
@@ -151,4 +156,42 @@ test('direct model selection rejects additional or sensitive fields before egres
  assert.equal(calls.length,0);
  assert.deepEqual(await advisor.select(packet),selection);
  assert.equal(calls.length,1);
+});
+
+test('each table is restricted to its own signed witness sources, not earlier pair sources',()=>{
+ const {corpus,dossier}=fixture();
+ corpus.ecu_references[0].sourceIds.push('fixture.other');
+ dossier.proposal.input.sourceIds=['fixture.other','fixture.source'];
+ dossier.proposal.pairId=makePair(dossier.proposal.input,corpus).id;
+ const prepared=prepareSemanticPacket(corpus,dossier);
+ assert.equal(prepared.mapping[0].rows.length,1);
+ assert.deepEqual(prepared.mapping[0].rows[0].sourceIds,['fixture.source']);
+ assert.equal(prepared.mapping[0].rows[0].recordId,'fixture.good');
+});
+test('witness must identify a real matching intermediary and exact shared field encoding',()=>{
+ const {corpus,dossier}=fixture();
+ for(const alter of [
+  d=>{d.proposal.evidence[0].witnesses[0].leftPairId='missing';},
+  d=>{d.proposal.evidence[0].witnesses[0].viaBindingId=a;},
+  d=>{d.proposal.evidence[0].witnesses[0].sourceIds=['fixture.other'];},
+  d=>{d.proposal.evidence[0].witnesses=[];},
+  d=>{d.proposal.input.tables[0].values.candidate.offset=2;d.proposal.pairId=makePair(d.proposal.input,corpus).id;}
+ ]){
+  const modified=structuredClone(dossier);alter(modified);
+  assert.throws(()=>prepareSemanticPacket(corpus,modified),/invalid_documentary_advisory/);
+ }
+});
+test('documentary evidence must use a variant common to both endpoints and the intermediary',()=>{
+ const {corpus,dossier}=fixture();
+ const alternate=structuredClone(corpus.entries[0]);
+ alternate.id='fixture.alt';alternate.diagnostic_v2.record_id=alternate.id;
+ alternate.diagnostic_v2.applicability.variants[0].powertrain.engine_descriptor='Another documented engine';
+ const altVariant='variant.'+digest(alternate.diagnostic_v2.applicability.variants[0]);
+ const end=structuredClone(corpus.ecu_references[0]);end.id='fixture.ref.end';end.variantIds.push(altVariant);
+ corpus.ecu_references.push(end);
+ corpus.ecu_asset_bindings[0].referenceIds=[end.id];corpus.ecu_asset_bindings[1].referenceIds=[end.id];
+ corpus.entries.push(alternate);
+ const prepared=prepareSemanticPacket(corpus,dossier);
+ assert.equal(prepared.mapping[0].rows.length,1);
+ assert.equal(prepared.mapping[0].rows[0].recordId,'fixture.good');
 });
