@@ -134,7 +134,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                 question=""
                 // Documentary results are visible immediately and retained even
                 // if the optional model fails, times out or is cancelled.
-                if(useRanking&&answer.intent==KnowledgeChat.Intent.DIAGNOSE&&!answer.noPriorContext){
+                if(useRanking&&answer.intent==KnowledgeChat.Intent.DIAGNOSE&&!answer.noPriorContext&&!answer.fuelActivationUndetermined){
                     val ranking=AndroidKnowledgeModel.rank(answer,::assertCurrent)
                     assertCurrent()
                     val ranked=ranking.selection?.let{KnowledgeModelRanking.apply(answer,it)}?:answer
@@ -143,7 +143,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                     lastEvidence=ranked
                     exchanges=exchanges.dropLast(1)+Exchange(asked,ranked,ranking=ranking)
                     if(ranking.outcome==AndroidKnowledgeModel.Outcome.UNAVAILABLE){modelEnabled=false;modelStatus=null}
-                }else if(useModel&&answer.intent==KnowledgeChat.Intent.DIAGNOSE&&!answer.noPriorContext){
+                }else if(useModel&&answer.intent==KnowledgeChat.Intent.DIAGNOSE&&!answer.noPriorContext&&!answer.fuelActivationUndetermined){
                     val draft=AndroidKnowledgeModel.draft(answer,french,::assertCurrent)
                     assertCurrent()
                     exchanges=exchanges.dropLast(1)+Exchange(asked,answer,draft)
@@ -328,6 +328,12 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
                     return
                 }
                 Text(tr("Synthèse des pistes précédentes, sans nouvelle lecture du véhicule.","Summary of previous leads, without a new vehicle reading."),fontSize=12.sp)
+            }
+            if(answer.fuelActivationUndetermined){
+                Text(tr("État FlexFuel : indéterminé","FlexFuel status: undetermined"),
+                    fontWeight=FontWeight.Bold)
+                Text(tr("Une référence de cartographie, le PID 51 ou une teneur en éthanol au PID 52 ne prouvent pas l’activation. Vérifiez l’identité physique du calculateur et les données de calibration correspondant à sa version exacte dans FlexFuel.",
+                    "A calibration reference, PID 51 or ethanol content from PID 52 does not prove activation. Check the physical ECU identity and calibration evidence for its exact version in FlexFuel."),fontSize=12.sp)
             }
             if(answer.applicationHelpOnly){
                 Text(tr("Aide à l’utilisation — aucune mesure véhicule analysée.",

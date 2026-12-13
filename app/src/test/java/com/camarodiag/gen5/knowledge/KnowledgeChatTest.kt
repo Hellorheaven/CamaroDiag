@@ -72,6 +72,23 @@ class KnowledgeChatTest {
         assertEquals(listOf(ref),result.sources)
         assertEquals(setOf("P0300"),KnowledgeChat.parse("E85 P0300").queryCodes)
     }
+    @Test fun activationStatusQuestionsCannotBeConfusedWithCalibrationCatalogueOrWrite(){
+        for(q in listOf("Ma cartographie FlexFuel est-elle activée ?","Is my E85 calibration enabled?",
+            "État FlexFuel","FlexFuel désactivé ?","FlexFuel actif ?")){
+            val query=KnowledgeChat.parse(q)
+            assertEquals(KnowledgeChat.Intent.DIAGNOSE,query.intent)
+            assertTrue(query.fuelActivationQuestion)
+            assertEquals(setOf("flexfuel","pid:01:51","pid:01:52"),query.fuelTopics)
+            val result=KnowledgeChat.answer(corpus,context,query,null)
+            assertTrue(result.fuelActivationUndetermined)
+            assertTrue(result.assets.isEmpty())
+            assertTrue(result.queryCodes.isEmpty())
+            assertTrue(result.hits.all{!it.conditionMet})
+        }
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Activer FlexFuel").intent)
+        assertEquals(KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.parse("Quelles cartographies E85 ?").intent)
+        assertFalse(KnowledgeChat.parse("E85 ?").fuelActivationQuestion)
+    }
     @Test fun flexFuelCoverageIsIndependentOfPreviousDiagnosisAndDoesNotAssumeFuel(){
         for(q in listOf("Couverture FlexFuel","Tables documentées E39A","E85 documentary coverage")){
             val parsed=KnowledgeChat.parse(q)

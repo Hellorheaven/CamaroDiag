@@ -7,7 +7,8 @@ import java.util.Locale
  * No model, network, ECU command, publication or persisted transcript here. */
 internal object KnowledgeChat {
     enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, COVERAGE, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, FLEXFUEL_COVERAGE, HELP, EXECUTION_UNAVAILABLE }
-    data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="",val fuelTopics:Set<String> = emptySet(),val applicationHelpOnly:Boolean=false,val applicationHelpKey:String?=null,val refinePrevious:Boolean=false)
+    data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="",val fuelTopics:Set<String> = emptySet(),val applicationHelpOnly:Boolean=false,val applicationHelpKey:String?=null,val refinePrevious:Boolean=false,
+        val fuelActivationQuestion:Boolean=false)
     data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
         val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
         val sources:List<KnowledgeReference> = emptyList(),val checks:List<KnowledgeDialogue.Check> = emptyList(),
@@ -15,7 +16,9 @@ internal object KnowledgeChat {
         val identityLeads:List<KnowledgeIdentityLookup.Lead> = emptyList(),
         val communityQuestionLeads:List<KnowledgeCommunityRecord> = emptyList(),
         val fileEvidence:KnowledgeAssetChatEvidence?=null,val coverage:KnowledgeCoverage.Report?=null,
-        val flexFuelCoverage:FlexFuelKnowledge.ReviewCoverageReport?=null,val applicationHelpOnly:Boolean=false)
+        val flexFuelCoverage:FlexFuelKnowledge.ReviewCoverageReport?=null,val applicationHelpOnly:Boolean=false,
+        // A documentary question does not have a qualified ECU activation observation.
+        val fuelActivationUndetermined:Boolean=false)
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -49,6 +52,12 @@ internal object KnowledgeChat {
         if(q in setOf("quoi verifier","que verifier","quels controles","what should i check","what next","next steps","et ensuite","que faire ensuite"))return Question(Intent.CHECKS)
         if(q in setOf("couverture","couverture documentaire","connaissances manquantes","quelles informations manquent","quelles references manquent","coverage","documentary coverage","missing knowledge","what information is missing","what references are missing"))return Question(Intent.COVERAGE)
         if(q in setOf("resume","resumer","fais un resume","resume du diagnostic","synthese","synthese du diagnostic","explique ces resultats","explique les resultats","quelles sont les causes possibles","causes possibles","summary","summarize","summarise","summarize diagnosis","diagnostic summary","explain these results","explain the results","possible causes","what are the possible causes"))return Question(Intent.SUMMARY)
+        // A status question about a FlexFuel calibration must not silently
+        // become a binary-catalogue search or an instruction to program an ECU.
+        val activationSubject=Regex("""\b(flex ?fuel|e85|ethanol|bioethanol)\b""").containsMatchIn(q)
+        val activationState=Regex("""\b(activation|activee?|actif|inactive?|inactivee|inactif|desactivee?|enabled|disabled|enablement|status|statut|etat)\b""").containsMatchIn(q)
+        if(activationSubject&&activationState)return Question(Intent.DIAGNOSE,
+            fuelTopics=setOf("flexfuel","pid:01:51","pid:01:52"),fuelActivationQuestion=true)
         if(identity.containsMatchIn(q)&&identityIntent.containsMatchIn(q))return Question(Intent.IDENTITY)
         if(Regex("\\b(cartographies?|calibrations?|maps?)\\b").containsMatchIn(q))return Question(Intent.CALIBRATION)
         if(Regex("\\b(firmwares?|micrologiciels?)\\b").containsMatchIn(q))return Question(Intent.FIRMWARE)
@@ -126,6 +135,7 @@ internal object KnowledgeChat {
                 Result(input.intent,leads,input.queryCodes,
                     sources=sources,communityQuestionLeads=community,coverage=analysis.coverage,
                     applicationHelpOnly=input.applicationHelpOnly,
+                    fuelActivationUndetermined=input.fuelActivationQuestion,
                     checks=if(leads.isEmpty()&&community.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
                     else buildList {
                         add(KnowledgeDialogue.Check.SCOPE)
