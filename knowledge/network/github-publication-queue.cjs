@@ -16,13 +16,7 @@ const FOLDERS=['firmware','cartography','definitions','community'];
 const path=(state,id,folder=null)=>`${state}/${folder?folder+'/':''}${id}.enc`;
 function folderFor(change){if(change.kind==='community')return 'community';if(['ecu_comparison_layout','ecu_table_pair','ecu_table_pair_extension'].includes(change.kind))return 'definitions';const k=change.kind==='ecu_artifact'?change.descriptor.kind:change.kind==='ecu_reference'?change.input.kind:null;return k==='firmware'?'firmware':k==='calibration'?'cartography':k?'definitions':null;}
 function locations(s,id){const found=[];for(const state of ['receipts','pending','review'])for(const folder of state==='receipts'?[null]:[null,...FOLDERS]){const p=path(state,id,folder);if(s.rows.has(p))found.push({state,folder,path:p});}if(found.length>1)fail('duplicate_queue_id');return found[0]??null;}
-function keyBytes(s){if(typeof s!=='string'||! /^[A-Za-z0-9+/]{43}=$/.test(s))fail('invalid_queue_key');const b=Buffer.from(s,'base64');if(b.length!==32||b.toString('base64')!==s)fail('invalid_queue_key');return b;}
-function envelopeCodec(key){if(!Buffer.isBuffer(key)||key.length!==32)fail('invalid_queue_key');
-  function aad(id,type){if(!UUID.test(id)||!['job','receipt'].includes(type))fail('invalid_queue_id');return Buffer.from('camarodiag-queue-v1:'+type+':'+id);}
-  function seal(id,type,value){const a=aad(id,type),plain=Buffer.from(JSON.stringify(value));try{if(plain.length>MAX)fail('queue_payload_too_large');const nonce=c.randomBytes(12),cipher=c.createCipheriv('aes-256-gcm',key,nonce);cipher.setAAD(a);return Buffer.concat([Buffer.from([1]),nonce,cipher.update(plain),cipher.final(),cipher.getAuthTag()]);}finally{plain.fill(0);}}
-  function open(id,type,b){const a=aad(id,type);if(!Buffer.isBuffer(b)||b.length<30||b.length>MAX+29||b[0]!==1)fail('invalid_queue_envelope');let p;try{const d=c.createDecipheriv('aes-256-gcm',key,b.subarray(1,13));d.setAAD(a);d.setAuthTag(b.subarray(-16));p=Buffer.concat([d.update(b.subarray(13,-16)),d.final()]);return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(p));}catch{fail('invalid_queue_envelope');}finally{p?.fill(0);}}
-  return {seal,open};
-}
+const {keyBytes,envelopeCodec}=require('./queue-envelope-codec.cjs');
 const CATALOG=['variantIds','findingIds','resolutionIds','referenceIds'];
 function restore(change){if(change.kind==='documentary'||change.kind==='ecu_reference'||change.kind==='ecu_artifact'||change.kind==='ecu_comparison_layout'||change.kind==='ecu_table_pair'||change.kind==='ecu_table_pair_extension')return change;if(change.kind!=='community')fail('invalid_patch');const catalog={};for(const name of CATALOG){if(!Array.isArray(change.catalog?.[name])||change.catalog[name].length>10000)fail('invalid_catalogue');catalog[name]=new Set(change.catalog[name]);}return {...change,catalog};}
 // TRUST BOUNDARY: this module is server-only. Never pass a request body or a

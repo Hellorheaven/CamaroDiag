@@ -44,3 +44,15 @@ full archive digest, then writes a new 0600 file in a private directory
 outside a Git checkout. It never extracts files automatically. Keep the
 queue key version needed to decrypt the archive. The repository guard
 rejects any tracked file under the old plaintext intake directory.
+
+## Protected GitHub execution
+
+The main-only `Encrypt historical research quarantine` workflow runs
+native Node tests before the step that receives the existing repository
+token and queue key. It checks the fixed historical snapshot, never
+executes code from that snapshot, and uploads only the encrypted archive.
+A successful run retains an opaque receipt as a workflow artifact for
+90 days; download and retain it securely with the key version. The
+workflow never receives the production signing key or content key. No
+history rewrite is automated. A failed or skipped run is not proof of
+migration.

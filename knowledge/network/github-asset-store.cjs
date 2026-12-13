@@ -1,5 +1,5 @@
 "use strict";
-const {MAX}=require('./ecu-asset-library.cjs');
+const MAX=64*1024*1024; // Shared reviewed-object upper bound; quarantine chunks are smaller.
 const MAX_CIPHER=MAX+29;
 const NAME=/^object-[a-f0-9]{64}\.enc$/;
 const fail=code=>{throw Object.assign(Error(code),{code});};

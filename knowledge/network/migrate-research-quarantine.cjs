@@ -2,7 +2,7 @@
 // Trusted maintainer only. Never copy unreviewed research into the signed
 // corpus or the reviewed technical-object release. No source bytes in Git.
 const crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
-const {envelopeCodec,keyBytes}=require('./github-publication-queue.cjs');
+const {envelopeCodec,keyBytes}=require('./queue-envelope-codec.cjs');
 const {createResearchQuarantineStore}=require('./github-asset-store.cjs');
 const SNAPSHOT='10407ba24de6630658d5a1ceb858dae2e131d439',MAX_ARCHIVE=64*1024*1024,CHUNK=512*1024;
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
