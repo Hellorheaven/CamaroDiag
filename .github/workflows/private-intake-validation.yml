@@ -33,15 +33,26 @@ jobs:
           node <<'NODE'
           const {spawnSync}=require('node:child_process');
           const {importHistoricalArchive}=require('./knowledge/network/research-archive-intake.cjs');
+          const {analyzeResearch}=require('./knowledge/network/research-candidate-analysis.cjs');
+          const {classify}=require('./knowledge/network/private-research-intake.cjs');
           const assert=require('node:assert/strict');
           (async()=>{
             const archived=spawnSync('git',['archive','--format=tar.gz','10407ba24de6630658d5a1ceb858dae2e131d439','knowledge/research/'],{maxBuffer:64*1024*1024});
             assert.equal(archived.status,0);
-            let count=0;
+            let count=0,dtcs=0,signals=0,dtcFiles=0,signalFiles=0;
             try{
-              const result=await importHistoricalArchive({importBytes:async()=>{count++;return {duplicateObject:false};}},archived.stdout);
+              const result=await importHistoricalArchive({importBytes:async(bytes,metadata)=>{
+                count++;
+                const report=analyzeResearch(bytes,{metadata,formatHint:classify(bytes),recordId:'fixture'},{limit:1});
+                if(report.kind==='dtc_candidates'){dtcs+=report.candidateCount;dtcFiles++;}
+                if(report.kind==='signal_candidates'){signals+=report.candidateCount;signalFiles++;}
+                assert.equal(report.publicationAuthorized,false);
+                return {duplicateObject:false};
+              }},archived.stdout);
               assert.equal(result.fileCount,56);assert.equal(count,56);
+              assert(dtcs>0&&signals>0&&dtcFiles>0&&signalFiles>0);
               console.log('Historical archive: 56 members validated; no files uploaded.');
+              console.log('Private candidates: '+dtcs+' DTC across '+dtcFiles+' files; '+signals+' signals across '+signalFiles+' files.');
             }finally{archived.stdout.fill(0);}
           })().catch(()=>{console.error('Historical archive validation failed.');process.exitCode=1;});
           NODE

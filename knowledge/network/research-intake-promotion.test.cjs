@@ -39,7 +39,9 @@ test('unadmitted job, invalid review and modified approved bytes never mark a re
  const f=fixture();f.setQueueStatus('cancelled');
  await a.rejects(f.promoter.promote(record.recordId,f.bundle()),/intake_not_admitted/);a.equal(f.getPrior(),null);
  const invalid=structuredClone(f.payload);invalid.assessment.rightsCleared=false;
- await a.rejects(f.promoter.promote(record.recordId,f.bundle(invalid)),/review_required/);a.equal(f.getPrior(),null);
+ await a.rejects(f.promoter.promote(record.recordId,f.bundle(invalid)),/intake_submission_conflict/);
+ const fresh=fixture();
+ await a.rejects(fresh.promoter.promote(record.recordId,fresh.bundle(invalid)),/review_required/);a.equal(fresh.getPrior(),null);a.equal(fresh.getIntent(),null);
  a.throws(()=>statement(record,1,{kind:'asset',descriptor:{sha256:'c'.repeat(64),sizeBytes:12},assessment:{},referenceIds:[]},'fixture'),/intake_review_mismatch/);
 });
 

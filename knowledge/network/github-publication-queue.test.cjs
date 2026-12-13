@@ -26,3 +26,16 @@ test('missing source or unknown variant is held for review',async()=>{const h=ha
 test('raw captures and altered source review cannot be queued',async()=>{const h=harness(),a=ecuFixture();a.change.input.filename='raw.bin';await assert.rejects(h.queue.enqueueReviewed(a.id,a.change));const b=ecuFixture('CAL-200','new.ref');b.change.sources=[{id:'new.ref',url:'https://example.invalid/technical.pdf',verification:'page_reviewed',reviewed_on:'2026-12-11',locator:'page 2'}];await assert.rejects(h.queue.enqueueReviewed(b.id,b.change),/reference_review_required/);assert.equal(h.paths().length,1);});
 test('cancellation wins against stale ECU integration',async()=>{const h=harness(),a=ecuFixture();await h.queue.enqueueReviewed(a.id,a.change);h.before(()=>h.queue.cancel(a.id));assert.equal((await h.queue.processOne(a.id,h.codec)).status,'cancelled');assert.equal(h.corpus().ecu_references,undefined);});
 test('stored ECU reference tampering fails corpus validation',async()=>{const h=harness(),a=ecuFixture();await h.queue.enqueueReviewed(a.id,a.change);await h.queue.processOne(a.id,h.codec);const changed=h.corpus();changed.ecu_references[0].software.calibrations[0].cvn='FFFFFFFF';assert.throws(()=>require('./publication-engine.cjs').validate(changed),/invalid_ecu_catalogue/);});
+
+test('exact read-only recovery returns status only and rejects mismatched payloads',async()=>{
+ const h=harness(),j=fixture(),hash=digest(j.change);
+ assert.deepEqual(await h.queue.lookupReviewed(j.id,hash),{status:'not_found'});
+ await h.queue.enqueueReviewed(j.id,j.change);
+ assert.deepEqual(await h.queue.lookupReviewed(j.id,hash),{status:'pending'});
+ await assert.rejects(h.queue.lookupReviewed(j.id,'a'.repeat(64)),/idempotency_conflict/);
+ await h.queue.processOne(j.id,h.codec);
+ assert.deepEqual(await h.queue.lookupReviewed(j.id,hash),{status:'published'});
+ const k=fixture();await h.queue.cancel(k.id);
+ assert.deepEqual(await h.queue.lookupReviewed(k.id,digest(k.change)),{status:'cancelled'});
+ assert.equal(h.corpus().entries.length,2);
+});
