@@ -1123,6 +1123,8 @@ fun CamaroDiagApp(
                                 } },
                                 onReadLfx2012FuelSnapshot = { if (!fuelBusy) viewModel.readLfx2012FuelSnapshot() },
                                 onStopLfx2012FuelSnapshot = viewModel::stopLfx2012FuelSnapshot,
+                                onPinFuelReference=viewModel::pinLfx2012FuelReference,
+                                onClearFuelReference=viewModel::clearLfx2012FuelReference,
                                 onExportLfx2012FuelHistory = { withExportFolder {
                                     viewModel.exportLfx2012FuelHistory("CamaroDiag_LFX_fuel_${System.currentTimeMillis()}.csv")
                                 } })
@@ -1191,6 +1193,8 @@ fun CamaroDiagApp(
                     onReadGmlanIdentification = { viewModel.readGmlanIdentification() },
                     onReadLfx2012FuelSnapshot = { viewModel.readLfx2012FuelSnapshot() },
                     onStopLfx2012FuelSnapshot = viewModel::stopLfx2012FuelSnapshot,
+                    onPinFuelReference=viewModel::pinLfx2012FuelReference,
+                    onClearFuelReference=viewModel::clearLfx2012FuelReference,
                     onExportLfx2012FuelHistory = {
                         withExportFolder {
                             viewModel.exportLfx2012FuelHistory("CamaroDiag_LFX_fuel_${System.currentTimeMillis()}.csv")
