@@ -48,9 +48,21 @@ function deriveTableReviewDraft(corpus,request){
   return forward&&reverse?null:forward??reverse??null;
  };
  const rightNeighbours=neighbours(b);
- const intermediates=[...neighbours(a)].filter(x=>x!==a&&x!==b&&rightNeighbours.has(x)).sort();
- const candidates=new Map(),conflicts=new Set();
  const bindings=new Map((corpus.ecu_asset_bindings??[]).map(b=>[b.id,b])),refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r]));
+ const endpoints=new Set([bindings.get(a).objectId,bindings.get(b).objectId]);
+ const rawIntermediates=[...neighbours(a)].filter(x=>x!==a&&x!==b&&rightNeighbours.has(x)).sort();
+ // Different binding IDs can point to the exact same generic object.
+ // An endpoint alias is not an intermediary. Prioritize distinct objects
+ // within the bounded scan, but examine remaining aliases for conflicts.
+ const seenObjects=new Set(),distinct=[],aliases=[];
+ for(const id of rawIntermediates){
+  const objectId=bindings.get(id).objectId;
+  if(endpoints.has(objectId))continue;
+  if(seenObjects.has(objectId))aliases.push(id);
+  else{seenObjects.add(objectId);distinct.push(id);}
+ }
+ const intermediates=[...distinct,...aliases];
+ const candidates=new Map(),conflicts=new Set();
  const scopeCache=new Map();
  function scopes(bindingId,sourceId){
   const key=JSON.stringify([bindingId,sourceId]);
@@ -88,8 +100,14 @@ function deriveTableReviewDraft(corpus,request){
    }
    const hash=digest(candidate),previous=candidates.get(t.id);
    if(previous&&previous.hash!==hash){conflicts.add(t.id);continue;}
-   const row=previous??{hash,table:candidate,witnesses:[]};
-   row.witnesses.push({viaBindingId:via,leftPairId:p.id,rightPairId:q.id,sourceIds:shared.slice()});
+   const row=previous??{hash,table:candidate,witnesses:[],witnessObjects:new Set()};
+   const objectId=bindings.get(via).objectId;
+   // Count a repeated object only once. Never combine source IDs from
+   // different alias paths into a fabricated documentary witness.
+   if(!row.witnessObjects.has(objectId)){
+    row.witnessObjects.add(objectId);
+    row.witnesses.push({viaBindingId:via,leftPairId:p.id,rightPairId:q.id,sourceIds:shared.slice()});
+   }
    candidates.set(t.id,row);
   }
  }
@@ -119,6 +137,8 @@ function deriveTableReviewDraft(corpus,request){
   makePair(input,corpus);
  }
  return {...base,status:input?'draft_available':'no_unambiguous_additions',intermediateCount:intermediates.length,
+  distinctIntermediateObjectCount:distinct.length,aliasIntermediateCount:aliases.length,
+  endpointAliasExcludedCount:rawIntermediates.length-intermediates.length,
   examinedIntermediateCount:examined,ambiguousIntermediateCount,scopeExcludedCount,truncated,input,evidence,held};
 }
 module.exports={deriveTableReviewDraft};

@@ -73,3 +73,20 @@ test('two exact witnesses corroborate a draft without creating independent attes
  assert.equal(report.evidence[0].witnesses.length,2);
  assert.equal(report.documentaryDefinitionsVerified,false);
 });
+
+test('alias bindings of the same intermediate object never inflate documentary witnesses',()=>{
+ const {corpus,pair}=fixture();
+ corpus.ecu_asset_bindings[3].objectId=corpus.ecu_asset_bindings[2].objectId;
+ corpus.ecu_table_pairs.push(pair(a,d,[table('fixture.scalar',2,8)]),pair(d,b,[table('fixture.scalar',8,4)]));
+ let report=deriveTableReviewDraft(corpus,request);
+ assert.equal(report.intermediateCount,2);
+ assert.equal(report.distinctIntermediateObjectCount,1);
+ assert.equal(report.aliasIntermediateCount,1);
+ assert.equal(report.evidence[0].witnesses.length,1);
+ assert.equal(report.evidence[0].witnesses[0].viaBindingId,c);
+ // Disagreeing alias paths are still contradictory, not silently ignored.
+ corpus.ecu_table_pairs[2]=pair(a,d,[table('fixture.scalar',3,8)]);
+ report=deriveTableReviewDraft(corpus,request);
+ assert.equal(report.input,null);
+ assert.equal(report.held[0].tableId,'fixture.scalar');
+});
