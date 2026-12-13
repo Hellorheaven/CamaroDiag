@@ -38,4 +38,11 @@
     <string name="flexfuel_archive_cohort_compare">Comparer la référence avec les variantes (%1$d / 3)</string>
     <string name="flexfuel_archive_cohort_notice">Sélectionnez une référence et deux ou trois variantes distinctes de même taille (16 Mio maximum chacune). Un accord positionnel ne permet pas d’identifier une cartographie carburant.</string>
     <string name="flexfuel_archive_request_documentary_review">Demander une revue documentaire des références génériques</string>
+    <string name="flexfuel_type_evidence_title">Type de carburant déclaré par le calculateur (PID 51)</string>
+    <string name="flexfuel_type_evidence_counts">Reçus : %1$d · reconnus : %2$d · non pris en charge : %3$d · sans réponse valide : %4$d · non demandés : %5$d</string>
+    <string name="flexfuel_type_evidence_row">0x%1$s · %2$s · %3$d relevés</string>
+    <string name="flexfuel_type_evidence_unknown">Non reconnu ou non précisé</string>
+    <string name="flexfuel_type_evidence_latest">Dernier relevé : 0x%1$s · %2$s</string>
+    <string name="flexfuel_type_evidence_no_current">Aucune réponse de type carburant vérifiée et actuelle.</string>
+    <string name="flexfuel_type_evidence_activation_unknown">Activation FlexFuel : indéterminée. Le type de carburant et la teneur en éthanol ne prouvent pas l’activation de la cartographie.</string>
 </resources>

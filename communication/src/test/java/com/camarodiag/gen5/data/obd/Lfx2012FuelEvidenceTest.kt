@@ -59,6 +59,41 @@ class Lfx2012FuelEvidenceTest {
         assertFalse(result.activationVerified)
     }
 
+    @Test fun fuelTypeEvidenceSeparatesRecognizedReservedMissingAndLatest() {
+        val A=Lfx2012FuelReadOnly.Availability.REPORTED
+        fun withType(time:Long,reading:Lfx2012FuelReadOnly.FuelTypeReading?)=
+            sample(time,mapOf(82 to 0)).let{it.copy(snapshot=it.snapshot.copy(fuelType=reading))}
+        fun reported(code:Int)=Lfx2012FuelReadOnly.FuelTypeReading(A,code)
+        val rows=listOf(withType(1,reported(1)),withType(2,reported(1)),
+            withType(3,reported(3)),withType(4,reported(0)),withType(5,reported(255)),
+            withType(6,Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.UNSUPPORTED)),
+            withType(7,null),
+            withType(8,Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE)))
+        val report=Lfx2012FuelEvidence.summarize(rows)
+        val types=requireNotNull(report.fuelTypeEvidence)
+        assertEquals(8,types.total)
+        assertEquals(5,types.reported)
+        assertEquals(3,types.recognized)
+        assertEquals(2,types.distinctRecognizedTypes)
+        assertEquals(listOf(0,1,3,255),types.counts.map{it.raw})
+        assertEquals(listOf(1,2,1,1),types.counts.map{it.count})
+        assertEquals(1,types.unsupported)
+        assertEquals(1,types.notRequested)
+        assertEquals(1,types.noResponse)
+        assertNull(types.latest?.raw)
+        assertFalse(report.activationVerified)
+    }
+
+    @Test fun unverifiedFuelTypeNeverContributesToCoverage(){
+        val original=sample(1,mapOf(82 to 0),false)
+        val withType=original.copy(snapshot=original.snapshot.copy(fuelType=
+            Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.REPORTED,3)))
+        val types=requireNotNull(Lfx2012FuelEvidence.summarize(listOf(withType)).fuelTypeEvidence)
+        assertEquals(0,types.total)
+        assertNull(types.latest)
+        assertTrue(types.counts.isEmpty())
+    }
+
     @Test fun unverifiedSurveyIsNotEvidenceAndNoMissingBankIsFilled() {
         val r=Lfx2012FuelEvidence.summarize(listOf(sample(1,mapOf(6 to 128,8 to 128,82 to 0),false)))
         assertEquals(0,r.identityVerifiedCount)

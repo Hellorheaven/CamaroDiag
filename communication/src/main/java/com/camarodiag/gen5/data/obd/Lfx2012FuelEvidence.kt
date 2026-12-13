@@ -24,6 +24,19 @@ object Lfx2012FuelEvidence {
         val total:Int get()=reported+unsupported+noResponse+notRequested
     }
 
+    data class FuelTypeCount(val raw:Int,val mnemonic:String?,val count:Int) {
+        val recognized:Boolean get()=mnemonic!=null&&mnemonic!="NONE"
+    }
+
+    /** Coverage of the ECU's declared fuel type, not a sensor or calibration test. */
+    data class FuelTypeEvidence(val counts:List<FuelTypeCount>,val unsupported:Int,
+        val noResponse:Int,val notRequested:Int,val latest:Lfx2012FuelReadOnly.FuelTypeReading?) {
+        val reported:Int get()=counts.sumOf{it.count}
+        val recognized:Int get()=counts.filter{it.recognized}.sumOf{it.count}
+        val total:Int get()=reported+unsupported+noResponse+notRequested
+        val distinctRecognizedTypes:Int get()=counts.count{it.recognized}
+    }
+
     data class Report(
         val surveyCount: Int,
         val identityVerifiedCount: Int,
@@ -33,7 +46,8 @@ object Lfx2012FuelEvidence {
         val longTerm: PairSummary,
         val latestSurveyVerified: Boolean,
         val contextCoverage:List<ContextCoverage> = emptyList(),
-        val contextualFuelSurveyCount:Int = 0
+        val contextualFuelSurveyCount:Int = 0,
+        val fuelTypeEvidence:FuelTypeEvidence? = null
     ) {
         val activationVerified: Boolean get() = false
         val sensorVerified: Boolean get() = false
@@ -77,10 +91,19 @@ object Lfx2012FuelEvidence {
                 s.snapshot.operatingContext.size==LfxFuelOperatingContext.PIDS.size &&
                 s.snapshot.operatingContext.all{it.availability==Lfx2012FuelReadOnly.Availability.REPORTED}
         }
+        val fuelTypes=qualified.map{it.snapshot.fuelType}
+        val typeCounts=fuelTypes.filterNotNull().filter{it.raw!=null}
+            .groupBy{requireNotNull(it.raw)}.toSortedMap().map{(raw,rows)->
+                FuelTypeCount(raw,rows.first().mnemonic,rows.size)
+            }
+        val typeEvidence=FuelTypeEvidence(typeCounts,
+            fuelTypes.count{it?.availability==Lfx2012FuelReadOnly.Availability.UNSUPPORTED},
+            fuelTypes.count{it?.availability==Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE},
+            fuelTypes.count{it==null},samples.last().takeIf(::verified)?.snapshot?.fuelType)
         return Report(samples.size,qualified.size,qualified.count { it.snapshot.ethanolPercent != null },
             qualified.count { it.snapshot.fuelType?.raw != null },
             pairs(Lfx2012FuelReadOnly.STFT_BANK_1,Lfx2012FuelReadOnly.STFT_BANK_2),
             pairs(Lfx2012FuelReadOnly.LTFT_BANK_1,Lfx2012FuelReadOnly.LTFT_BANK_2),
-            verified(samples.last()),coverage,contextual)
+            verified(samples.last()),coverage,contextual,typeEvidence)
     }
 }

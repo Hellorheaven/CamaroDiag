@@ -107,9 +107,11 @@ internal object FlexFuelKnowledge {
         val selected=linkedSetOf<String>()
         fun match(pattern:String)=Regex(pattern).containsMatchIn(normalized)
         if(match("""\b(flex ?fuel|e85|ethanol|bioethanol)\b"""))selected+=setOf("flexfuel","pid:01:51","pid:01:52")
+        if(match("""\b(fuel type|type de carburant|carburant reconnu|carburant declare|bi ?carburant|bi ?fuel)\b"""))
+            selected+=setOf("flexfuel","pid:01:51")
         if(match("""\b(stft|ltft|fuel trims?|corrections? (d injection|de carburant|carburant))\b"""))
             selected+=setOf("pid:01:06","pid:01:07","pid:01:08","pid:01:09")
-        Regex("""\bpid (?:01 ?|0x)?(03|04|05|06|07|08|09|0c|51|52)\b""").findAll(normalized)
+        Regex("""\bpid\s+(?:01[\s:_-]*|0x)?(03|04|05|06|07|08|09|0c|51|52)\b""").findAll(normalized)
             .forEach{selected+="pid:01:"+it.groupValues[1]}
         if(selected.isNotEmpty()){
             if(match("""\b(rpm|regime moteur|engine speed)\b"""))selected+="pid:01:0c"

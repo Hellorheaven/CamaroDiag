@@ -28,6 +28,14 @@ class FlexFuelKnowledgeTest {
         assertEquals(setOf("pid:01:06","pid:01:07","pid:01:08","pid:01:09"),
             FlexFuelKnowledge.questionTopics("fuel trims"))
     }
+    @Test fun fuelTypeQuestionsAndSeparatedPidNotationRouteLocally(){
+        for(query in listOf("type de carburant","fuel type","carburant declare","bi carburant"))
+            assertEquals(setOf("flexfuel","pid:01:51"),FlexFuelKnowledge.questionTopics(query))
+        for(query in listOf("pid 01:51","pid 01-51","pid 01  51","pid 0151"))
+            assertEquals(setOf("pid:01:51"),FlexFuelKnowledge.questionTopics(query))
+        assertTrue(FlexFuelKnowledge.questionTopics("pid 01:510").isEmpty())
+    }
+
     @Test fun measuredPidCoveragePreservesUnconfirmedAndMissingReferences(){
         val corpus=KnowledgeCorpus(1,listOf(entry("exact","pid:01:52"),
             entry("unknown","pid:01:52",scope+("market" to "US")),

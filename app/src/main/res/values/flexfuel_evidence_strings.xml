@@ -38,4 +38,11 @@
     <string name="flexfuel_archive_cohort_compare">Compare reference with alternatives (%1$d / 3)</string>
     <string name="flexfuel_archive_cohort_notice">Select a reference and two or three distinct, equal-size alternative files (up to 16 MiB each). Positional agreement does not identify a fuel calibration.</string>
     <string name="flexfuel_archive_request_documentary_review">Request a documentary review of generic references</string>
+    <string name="flexfuel_type_evidence_title">Fuel type reported by the ECU (PID 51)</string>
+    <string name="flexfuel_type_evidence_counts">Reported: %1$d · recognized: %2$d · unsupported: %3$d · no valid response: %4$d · not requested: %5$d</string>
+    <string name="flexfuel_type_evidence_row">0x%1$s · %2$s · %3$d surveys</string>
+    <string name="flexfuel_type_evidence_unknown">Unrecognized or unspecified</string>
+    <string name="flexfuel_type_evidence_latest">Latest: 0x%1$s · %2$s</string>
+    <string name="flexfuel_type_evidence_no_current">No current verified fuel type reply.</string>
+    <string name="flexfuel_type_evidence_activation_unknown">FlexFuel activation: undetermined. Fuel type and ethanol replies do not establish calibration activation.</string>
 </resources>
