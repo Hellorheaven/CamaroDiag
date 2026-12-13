@@ -962,7 +962,13 @@ fun CamaroDiagApp(
                     com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation.fromCapture(
                         calibrationWorkspace.fuelIdentityCurrent,vehicle.vin,
                         !calibrationWorkspace.isReading && !calibrationWorkspace.ecuIdentityFromSimulation &&
-                            !simulationActive && viewModel.canReadPhysicalFuelSurvey()), knowledgeAccountUid=accountUid)
+                            !simulationActive && viewModel.canReadPhysicalFuelSurvey()), knowledgeAccountUid=accountUid,
+                    retainedObdScan=obdScanReport.takeUnless{simulationActive||isObdScanning},
+                    referenceReport=repairReference,
+                    onRetainReference=if(simulationActive||isObdScanning)null else { candidate ->
+                        if(candidate===obdScanReport&&KnowledgeScanComparison.eligible(candidate,vehicle.vin))
+                            repairReference=candidate
+                    })
                 DiagTab.MILEAGE -> {
                     // Entering the odometer screen performs one read-only audit
                     // when the current physical session has no result. It never
@@ -3580,7 +3586,10 @@ private fun localizedDtcDescription(dtc: DiagnosticDtc): String {
 @Composable
 internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparison: VehicleVinComparison?, connectionGeneration: Long, scanNotice: String?, onScan: () -> Unit, onClear: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit, privateKnowledge: PrivateKnowledgeUi? = null,
     knowledgeIdentity:com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation?=null,
-    knowledgeAccountUid:String?=null) {
+    knowledgeAccountUid:String?=null,
+    retainedObdScan:com.camarodiag.gen5.data.obd.ObdScanReport?=null,
+    referenceReport:com.camarodiag.gen5.data.obd.ObdScanReport?=null,
+    onRetainReference:((com.camarodiag.gen5.data.obd.ObdScanReport)->Unit)?=null) {
     var confirmClear by remember { mutableStateOf(false) }
     var pendingClearGeneration by remember { mutableStateOf<Long?>(null) }
     var pendingClearVehicle by remember { mutableStateOf<VehicleProfile?>(null) }
@@ -3612,7 +3621,13 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(localizedDtcDescription(selected))
                     KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,selected.module,selected.code,
-                        mayApply,isFrench,signed=privateKnowledge?.remoteActive==true,accountUid=knowledgeAccountUid)
+                        mayApply,isFrench,signed=privateKnowledge?.remoteActive==true,accountUid=knowledgeAccountUid,
+                        // The independent OBD scan is not the selected enhanced DTC
+                        // reading. Only associate it with the matching ECM and code.
+                        scanReport=retainedObdScan?.takeIf{mayApply&&selected.module.equals("ECM",true)&&
+                            KnowledgeScanComparison.groups(it,vehicle.vin,selected.code.substringBefore('-').uppercase(java.util.Locale.ROOT))
+                                .any{group->group.responder=="7E8"}},
+                        referenceReport=referenceReport,onRetainReference=onRetainReference)
                     var showLegacy by remember(selected,vehicle,connectionGeneration){mutableStateOf(false)}
                     OutlinedButton(onClick={showLegacy=!showLegacy}){
                         Text(if(isFrench) "Références détaillées embarquées" else "Embedded detailed references")
