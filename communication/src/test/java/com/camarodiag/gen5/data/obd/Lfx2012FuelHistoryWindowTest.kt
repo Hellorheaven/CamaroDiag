@@ -120,4 +120,61 @@ class Lfx2012FuelHistoryWindowTest {
         assertEquals(1, window.copySamples().size)
     }
 
+
+    private val verifiedIdentity=identity.copy(responder="7E8")
+    private fun verified(time:Long,ethanol:Int?)=observation(time,ethanol).copy(
+        verifiedVin=vin,verifiedResponder="7E8")
+
+    @Test fun explicitBaselineSurvivesRollingEvictionWithoutChangingTheExportWindow(){
+        val window=Lfx2012FuelHistoryWindow()
+        window.append(verifiedIdentity,verified(1,0))
+        val pinned=requireNotNull(window.pinLatest(verifiedIdentity,1))
+        assertEquals(1L,pinned.pinnedReferenceAtUtcMillis)
+        assertNull(pinned.pinnedEndpoints)
+        for(time in 2L..513L)window.append(verifiedIdentity,verified(time,255))
+        val report=requireNotNull(window.reportOrNull())
+        assertEquals(2L,report.startedAtUtcMillis)
+        assertEquals(1L,report.pinnedReferenceAtUtcMillis)
+        val endpoint=requireNotNull(report.pinnedEndpoints)
+        assertEquals(1L,endpoint.beforeAtUtcMillis)
+        assertEquals(513L,endpoint.afterAtUtcMillis)
+        assertEquals(100.0,requireNotNull(endpoint.readings.first().deltaPercentagePoints),0.0)
+        assertEquals(512,window.copySamples().size)
+        assertEquals(2L,window.copySamples().first().snapshot.observedAtUtcMillis)
+        assertNull(window.clearReference()?.pinnedReferenceAtUtcMillis)
+        assertNull(window.reportOrNull()?.pinnedEndpoints)
+    }
+
+    @Test fun staleUnverifiedAndEmptySurveysCannotPinOrOverwriteReference(){
+        val window=Lfx2012FuelHistoryWindow()
+        window.append(identity,observation(1,0))
+        assertNull(window.pinLatest(identity,1))
+        window.append(verifiedIdentity,verified(2,0))
+        assertNull(window.pinLatest(verifiedIdentity,1))
+        assertNull(window.pinLatest(verifiedIdentity.copy(sessionId="other"),2))
+        assertEquals(2L,window.pinLatest(verifiedIdentity,2)?.pinnedReferenceAtUtcMillis)
+        val unavailable=verified(3,null).copy(readings=Lfx2012FuelReadOnly.PIDS.map{
+            Lfx2012FuelReadOnly.Reading(it,Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE)
+        })
+        window.append(verifiedIdentity,unavailable)
+        assertNull(window.pinLatest(verifiedIdentity,3))
+        assertEquals(2L,window.reportOrNull()?.pinnedReferenceAtUtcMillis)
+        assertNull(window.reportOrNull()?.pinnedEndpoints?.readings?.first()?.deltaPercentagePoints)
+    }
+
+    @Test fun referenceIsRevokedForNewConnectionResponderOrTimestampReversal(){
+        val window=Lfx2012FuelHistoryWindow()
+        window.append(verifiedIdentity,verified(10,0))
+        window.pinLatest(verifiedIdentity,10)
+        val changed=verifiedIdentity.copy(sessionId="session-2")
+        assertNull(window.append(changed,verified(11,255)).pinnedReferenceAtUtcMillis)
+        window.pinLatest(changed,11)
+        assertNull(window.append(changed,verified(9,128)).pinnedReferenceAtUtcMillis)
+        window.pinLatest(changed,9)
+        val other=changed.copy(responder="18DAF110")
+        assertNull(window.append(other,verified(12,128).copy(verifiedResponder="18DAF110")).pinnedReferenceAtUtcMillis)
+        window.pinLatest(other,12)
+        window.clear()
+        assertNull(window.reportOrNull())
+    }
 }
