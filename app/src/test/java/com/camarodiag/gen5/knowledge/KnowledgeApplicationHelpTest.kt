@@ -74,5 +74,7 @@ class KnowledgeApplicationHelpTest {
         assertEquals(first.hits,follow.hits)
         val analogous=first.copy(hits=first.hits.map{it.copy(applicability=KnowledgeApplicability.ANALOGY)})
         assertTrue(KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Que vérifier"),analogous).hits.isEmpty())
+        val conflicting=first.copy(hits=first.hits.map{it.copy(applicability=KnowledgeApplicability.CONFLICT)})
+        assertTrue(KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Que vérifier"),conflicting).hits.isEmpty())
     }
 }
