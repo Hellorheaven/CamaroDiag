@@ -940,6 +940,12 @@ private fun DtcResultCard(
                 Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (generic != null) Text(if (isFrench) generic.second else generic.first)
+                    dtcAssistant?.invoke(dtc,vehicleEcuIdentityConfirmed)
+                    var showLegacy by remember(dtc,vehicle,vehicleEcuIdentityConfirmed){mutableStateOf(false)}
+                    if(dtcAssistant!=null) OutlinedButton(onClick={showLegacy=!showLegacy}){
+                        Text(if(isFrench) "Références détaillées embarquées" else "Embedded detailed references")
+                    }
+                    if(showLegacy||dtcAssistant==null){
                     if (specific == null && monitor == null && generic == null) {
                         Text(stringResource(R.string.obd_dtc_help_unavailable))
                     }
@@ -975,7 +981,7 @@ private fun DtcResultCard(
                         Text(stringResource(R.string.dtc_gm_monitor_source, gmSource, monitor.sourcePage),
                             color = TextMuted, fontSize = 11.sp)
                     }
-                    dtcAssistant?.invoke(dtc,vehicleEcuIdentityConfirmed)
+                    }
                 }
             },
             confirmButton = {
