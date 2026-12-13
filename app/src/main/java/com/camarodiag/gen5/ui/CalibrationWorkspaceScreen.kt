@@ -297,6 +297,7 @@ fun CalibrationWorkspaceScreen(
     onExportLfx2012FuelHistory: () -> Unit,
     onPinFuelReference: (() -> Unit)? = null,
     onClearFuelReference: (() -> Unit)? = null,
+    onExportFuelComparison: (() -> Unit)? = null,
     onExportIdentification: () -> Unit,
     onCreateVehicleFromEcuVin: (String) -> Unit,
     onSyncVehicleVinFromEcu: (String) -> Unit,
@@ -1263,7 +1264,8 @@ fun CalibrationWorkspaceScreen(
                     onExportIdentification, onReadLfx2012FuelSnapshot, onStopLfx2012FuelSnapshot,
                     onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading,
                     fuelSurveyAvailable = fuelSurveyAvailable,
-                    onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference)
+                    onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference,
+                    onExportFuelComparison=onExportFuelComparison)
             }
         }
         item(key = "coverage") {
@@ -2725,7 +2727,8 @@ internal fun Lfx2012FlexFuelCard(
     busy: Boolean = false,
     fuelSurveyAvailable: Boolean,
     onPinFuelReference: (() -> Unit)? = null,
-    onClearFuelReference: (() -> Unit)? = null
+    onClearFuelReference: (() -> Unit)? = null,
+    onExportFuelComparison: (() -> Unit)? = null
 ) {
     val french=androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language=="fr"
     val profileMatches = Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vehicle.vin)
@@ -2847,8 +2850,8 @@ internal fun Lfx2012FlexFuelCard(
                 if(pinned!=null){
                     Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(pinned)),
                         fontSize=12.sp,color=TextMuted)
-                    Text(if(french)"Référence locale temporaire, conservée même si elle sort de l’historique glissant. L’export CSV porte uniquement sur l’historique glissant."
-                        else "Temporary local reference retained even after rolling history eviction. CSV export covers the rolling history only.",
+                    Text(if(french)"Référence locale temporaire, conservée même si elle sort de l’historique glissant. La comparaison possède son propre export CSV."
+                        else "Temporary local reference retained even after rolling history eviction. The comparison has its own CSV export.",
                         fontSize=11.sp,color=TextMuted)
                 }
                 var replace by remember(vehicle,pinned,freshSample?.observedAtUtcMillis){mutableStateOf(false)}
@@ -2871,6 +2874,12 @@ internal fun Lfx2012FlexFuelCard(
                     }
                     if(history.pinnedEndpoints==null)Text(if(french)"Effectuez une nouvelle lecture pour comparer."
                         else "Run a new survey to compare.",fontSize=12.sp,color=TextMuted)
+                    if(onExportFuelComparison!=null)OutlinedButton(
+                        onClick=onExportFuelComparison,
+                        enabled=!busy&&history.pinnedEndpoints!=null&&freshSample?.observedAtUtcMillis==history.pinnedEndpoints.afterAtUtcMillis,
+                        modifier=Modifier.fillMaxWidth()){
+                        Text(if(french)"Exporter la comparaison avant/après" else "Export before/after comparison")
+                    }
                 }
             }
             val comparison=if(history?.pinnedReferenceAtUtcMillis!=null)history.pinnedEndpoints else history?.endpoints
