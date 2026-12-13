@@ -1252,7 +1252,11 @@ fun CamaroDiagApp(
                     },
                     onClearFile = { viewModel.clearCalibrationFile() }
                 )
-                DiagTab.GUIDE -> HardwareGuideScreen(ownerTestsAllowed) { target ->
+                DiagTab.GUIDE -> HardwareGuideScreen(ownerTestsAllowed,guideAssistant={
+                    KnowledgeGuideAssistant(privateKnowledge?.corpus,knowledgeContext(vehicle),
+                        LocalConfiguration.current.locales[0].language=="fr",ownerTestsAllowed,
+                        signed=privateKnowledge?.remoteActive==true,accountUid=accountUid)
+                }) { target ->
                     if (target !in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.OBD_SIMULATOR) || ownerTestsAllowed) {
                         currentTab = if (!premiumAllowed && target in premiumTabs) DiagTab.LICENSE else target
                     }
@@ -4384,8 +4388,11 @@ internal fun guideTasks(ownerTestsAllowed: Boolean): List<GuideTask> = buildList
 }
 
 @Composable
-fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false, onOpen: (DiagTab) -> Unit = {}) {
+fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false,
+    guideAssistant:(@Composable ()->Unit)?=null,onOpen: (DiagTab) -> Unit = {}) {
     var showAdapterDetails by remember { mutableStateOf(false) }
+    var showLegacyGuide by remember(ownerTestsAllowed){mutableStateOf(false)}
+    val french=LocalConfiguration.current.locales[0].language=="fr"
     var search by remember { mutableStateOf("") }
     val quickStart = listOf(
         GuideTask(R.string.guide_vehicle_step_title, R.string.guide_vehicle_step_body, DiagTab.SETUP),
@@ -4408,11 +4415,17 @@ fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false, onOpen: (DiagTab) ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.guide_title))
                 Text(stringResource(R.string.guide_intro), color = TextPrimary, fontSize = 14.sp)
-                OutlinedTextField(value = search, onValueChange = { search = it.take(80) },
+                if(guideAssistant!=null)guideAssistant()
+                else KnowledgeGuideAssistant(null,KnowledgeContext(),french,ownerTestsAllowed)
+                OutlinedButton(onClick={showLegacyGuide=!showLegacyGuide},modifier=Modifier.fillMaxWidth()){
+                    Text(if(french) "Guide détaillé et raccourcis" else "Detailed guide and shortcuts")
+                }
+                if(showLegacyGuide) OutlinedTextField(value = search, onValueChange = { search = it.take(80) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.guide_search_tasks)) })
             }
         }
+        if(showLegacyGuide){
         item {
             Text(
                 stringResource(R.string.guide_quick_start),
@@ -4447,6 +4460,8 @@ fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false, onOpen: (DiagTab) ->
             item { GuideTopicCard(R.string.guide_adapter_native_title, R.string.guide_adapter_native_body, DiagTab.UPDATES, onOpen) }
             item { GuideTopicCard(R.string.guide_adapter_advanced_title, R.string.guide_adapter_advanced_body) }
         }
+        }
+        // Mandatory safety guidance is never hidden behind model availability.
         item { GuideTopicCard(R.string.guide_safety_title, R.string.guide_safety_body) }
     }
 }
