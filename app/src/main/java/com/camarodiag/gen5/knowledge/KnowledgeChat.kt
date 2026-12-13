@@ -19,7 +19,8 @@ internal object KnowledgeChat {
         val flexFuelCoverage:FlexFuelKnowledge.ReviewCoverageReport?=null,val applicationHelpOnly:Boolean=false,
         // A documentary question does not have a qualified ECU activation observation.
         val fuelActivationUndetermined:Boolean=false,
-        val familyAssessment:KnowledgeIdentityLookup.FamilyAssessment?=null)
+        val familyAssessment:KnowledgeIdentityLookup.FamilyAssessment?=null,
+        val fuelTableEvidence:FlexFuelTableEvidence.Report?=null)
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -57,7 +58,8 @@ internal object KnowledgeChat {
         // become a binary-catalogue search or an instruction to program an ECU.
         val activationSubject=Regex("""\b(flex ?fuel|e85|ethanol|bioethanol)\b""").containsMatchIn(q)
         val activationState=Regex("""\b(activation|activee?|actif|inactive?|inactivee|inactif|desactivee?|enabled|disabled|enablement|status|statut|etat|on|off|fonctionne|fonctionnel|working|running|en service|hors service)\b""").containsMatchIn(q)
-        if(activationSubject&&activationState)return Question(Intent.DIAGNOSE,
+        val activationParameter=Regex("""\b(parametre|parameter|switch|interrupteur|option)\b""").containsMatchIn(q)
+        if(activationSubject&&(activationState||activationParameter))return Question(Intent.DIAGNOSE,
             fuelTopics=setOf("flexfuel","pid:01:51","pid:01:52"),fuelActivationQuestion=true)
         val familyMention=Regex("""\b(e39a?|famille (?:du )?calculateur|famille ecu|ecu family|controller family)\b""").containsMatchIn(q)
         val familyQuestion=Regex("""\b(quel|quelle|lequel|which|identify|identifier|identification|version|family|famille|calculateur|ecu|controller|e39a? ou e39a?|e39a? or e39a?)\b""").containsMatchIn(q)
@@ -80,14 +82,16 @@ internal object KnowledgeChat {
             }
             Intent.SOURCES->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null,
-                fuelActivationUndetermined=previous?.fuelActivationUndetermined==true)
+                fuelActivationUndetermined=previous?.fuelActivationUndetermined==true,
+                fuelTableEvidence=previous?.fuelTableEvidence)
             Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null,
                 hits=previous?.hits.orEmpty().filter{
                     it.applicability in setOf(KnowledgeApplicability.MATCH,KnowledgeApplicability.UNKNOWN)
                 }.take(12),
                 applicationHelpOnly=previous?.applicationHelpOnly==true,
-                fuelActivationUndetermined=previous?.fuelActivationUndetermined==true)
+                fuelActivationUndetermined=previous?.fuelActivationUndetermined==true,
+                fuelTableEvidence=previous?.fuelTableEvidence)
             Intent.COVERAGE->Result(input.intent,coverage=previous?.takeIf{it.intent==Intent.DIAGNOSE}?.coverage,
                 noPriorContext=previous?.intent!=Intent.DIAGNOSE)
             Intent.SUMMARY->if(previous?.intent==Intent.DIAGNOSE)
@@ -138,13 +142,17 @@ internal object KnowledgeChat {
                     KnowledgeApplicability.UNKNOWN else it.applicability,matchedDtcs=emptySet(),conditionMet=false,
                     qualification=it.qualification?.let{q->q.copy(prerequisites=(q.prerequisites+"physical_observation_unconfirmed").distinct())}) }
                 val community=analysis.community
+                // The chat has no physically observed OSID; preserve separate
+                // profile-scoped evidence instead of assuming installed firmware.
+                val fuelTables=if(input.fuelActivationQuestion)FlexFuelTableEvidence.inspect(corpus.assets,context) else null
                 val sources=(leads.flatMap { it.entry.references }+community.flatMap{r->r.references.map{source->
-                    corpus.sourceIndex[source.id]?:KnowledgeReference(source,"—") }}).distinct().take(64)
+                    corpus.sourceIndex[source.id]?:KnowledgeReference(source,"—") }}+
+                    fuelTables?.sourceIds.orEmpty().mapNotNull{corpus.sourceIndex[it]}).distinct().take(64)
                 Result(input.intent,leads,input.queryCodes,
                     sources=sources,communityQuestionLeads=community,coverage=analysis.coverage,
                     applicationHelpOnly=input.applicationHelpOnly,
-                    fuelActivationUndetermined=input.fuelActivationQuestion,
-                    checks=if(leads.isEmpty()&&community.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
+                    fuelActivationUndetermined=input.fuelActivationQuestion,fuelTableEvidence=fuelTables,
+                    checks=if(leads.isEmpty()&&community.isEmpty()&&fuelTables?.rows.orEmpty().isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
                     else buildList {
                         add(KnowledgeDialogue.Check.SCOPE)
                         if(input.queryCodes.isNotEmpty()){add(KnowledgeDialogue.Check.COMBINATION);add(KnowledgeDialogue.Check.FREEZE_FRAME)}

@@ -99,22 +99,7 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
                 }
                 tableEvidence?.let{report->
                     HorizontalDivider()
-                    Text(if(french)"Définitions FlexFuel documentées" else "Documented FlexFuel definitions",
-                        fontWeight=FontWeight.SemiBold)
-                    if(report.rows.isEmpty())Text(if(french)"Aucune définition de table qualifiée dans ce périmètre."
-                        else "No qualified table definition in this scope.",fontSize=11.sp)
-                    for(row in report.rows){
-                        val label=when(row.category){
-                            FlexFuelTableEvidence.Category.ACTIVATION_SCALAR->if(french)"Paramètre d’activation candidat" else "Candidate activation parameter"
-                            FlexFuelTableEvidence.Category.ETHANOL_TABLE->if(french)"Table éthanol" else "Ethanol table"
-                            FlexFuelTableEvidence.Category.GASOLINE_TABLE->if(french)"Table essence" else "Gasoline table"
-                            FlexFuelTableEvidence.Category.AMBIGUOUS_FUEL_TABLE->if(french)"Table carburant ambiguë" else "Ambiguous fuel table"
-                        }
-                        Text(row.family+" · "+label+" : "+row.definitionCount+" / "+row.pairCount+
-                            (if(french)" paires" else " pairs"),fontSize=11.sp)
-                    }
-                    Text(if(french)"Classement par libellé documentaire. Ni l’activation réelle ni la préservation des tables essence ne sont prouvées."
-                        else "Documentary label classification. Neither actual activation nor unchanged gasoline tables is proven.",fontSize=11.sp)
+                    FlexFuelTableEvidenceSummary(report,french)
                 }
                 donors?.let { report ->
                     HorizontalDivider()
@@ -174,4 +159,28 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
     // Shared local chat, asset tools and community controls remain subject
     // to the existing owner/account boundary rather than a second service.
     KnowledgePanel(ui,vehicle,french,identity,flexFuelReview=true)
+}
+
+/** Shared documentary view for the FlexFuel screen and technical chat. */
+@Composable
+internal fun FlexFuelTableEvidenceSummary(report:FlexFuelTableEvidence.Report,french:Boolean){
+    Text(if(french)"Définitions FlexFuel documentées" else "Documented FlexFuel definitions",
+        fontWeight=FontWeight.SemiBold)
+    if(report.rows.isEmpty())Text(if(french)"Aucune définition de table qualifiée dans ce périmètre."
+        else "No qualified table definition in this scope.",fontSize=11.sp)
+    for(row in report.rows){
+        val label=when(row.category){
+            FlexFuelTableEvidence.Category.ACTIVATION_SCALAR->if(french)"Paramètre d’activation candidat" else "Candidate activation parameter"
+            FlexFuelTableEvidence.Category.ETHANOL_TABLE->if(french)"Table éthanol" else "Ethanol table"
+            FlexFuelTableEvidence.Category.GASOLINE_TABLE->if(french)"Table essence" else "Gasoline table"
+            FlexFuelTableEvidence.Category.AMBIGUOUS_FUEL_TABLE->if(french)"Table carburant ambiguë" else "Ambiguous fuel table"
+        }
+        Text(row.family+" · "+label+" : "+row.definitionCount+" / "+row.pairCount+
+            (if(french)" paires" else " pairs"),fontSize=11.sp)
+    }
+    Text(if(french)"Classement par libellé documentaire. Ni l’activation réelle ni la préservation des tables essence ne sont prouvées."
+        else "Documentary label classification. Neither actual activation nor unchanged gasoline tables is proven.",fontSize=11.sp)
+    Text(if(report.observedOsId==null){
+        if(french)"Périmètre du véhicule sélectionné ; OSID physique non disponible ici." else "Selected vehicle scope; no physical OSID available here."
+    }else "OSID: "+report.observedOsId,fontSize=11.sp)
 }

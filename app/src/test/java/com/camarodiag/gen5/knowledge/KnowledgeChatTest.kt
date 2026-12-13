@@ -101,6 +101,21 @@ class KnowledgeChatTest {
         assertEquals(KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.parse("Quelles cartographies E85 ?").intent)
         assertFalse(KnowledgeChat.parse("E85 ?").fuelActivationQuestion)
     }
+    @Test fun activationParameterQuestionsIncludeDocumentaryInventoryWithoutPhysicalClaim(){
+        for(q in listOf("Paramètre FlexFuel ?","Quel paramètre d’activation FlexFuel ?","E85 enable switch?")){
+            val query=KnowledgeChat.parse(q)
+            assertTrue(q,query.fuelActivationQuestion)
+            val answer=KnowledgeChat.answer(corpus,context,query,null)
+            val report=requireNotNull(answer.fuelTableEvidence)
+            assertNull(report.observedOsId)
+            assertTrue(report.rows.isEmpty())
+            assertFalse(report.activationVerified)
+            assertTrue(answer.fuelActivationUndetermined)
+            for(followup in listOf("Sources","Que vérifier ?","Fais un résumé"))
+                assertEquals(report,KnowledgeChat.answer(corpus,context,KnowledgeChat.parse(followup),answer).fuelTableEvidence)
+        }
+        assertNull(KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("P0300"),null).fuelTableEvidence)
+    }
     @Test fun activationUncertaintySurvivesSourceAndCheckFollowups(){
         for(q in listOf("Le FlexFuel fonctionne-t-il ?", "FlexFuel en service ?", "Is FlexFuel on?", "E85 off?")){
             val parsed=KnowledgeChat.parse(q)
