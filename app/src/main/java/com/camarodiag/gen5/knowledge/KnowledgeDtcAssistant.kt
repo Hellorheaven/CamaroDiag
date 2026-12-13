@@ -1,0 +1,96 @@
+package com.camarodiag.gen5.knowledge
+
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.camarodiag.gen5.domain.model.CamaroDtcCatalog
+import com.camarodiag.gen5.domain.model.DtcCatalogRegistry
+import com.camarodiag.gen5.domain.model.GmEngineMonitorCatalog
+import com.camarodiag.gen5.domain.model.VehicleProfile
+import java.util.Locale
+
+/** Session-local projection of the existing compiled catalogues. Never persisted,
+ * synchronized, published, or represented as a signed remote Knowledge record. */
+internal object KnowledgeLegacyDtc {
+    fun normalize(code:String):String? = code.substringBefore('-').trim().uppercase(Locale.ROOT)
+        .takeIf { it.matches(Regex("[PBCU][0-3][0-9A-F]{3}")) }
+
+    fun augment(base:KnowledgeCorpus?,vehicle:VehicleProfile,module:String,code:String,
+        vehicleEcuIdentityConfirmed:Boolean):KnowledgeCorpus {
+        val original=base?:KnowledgeCorpus(0,emptyList())
+        val normalized=normalize(code)?:return original
+        val entries=mutableListOf<KnowledgeEntry>()
+        val context=knowledgeContext(vehicle,module)
+        val scope=mapOf("make" to context.make,"model" to context.model,
+            "year_from" to vehicle.modelYear.toString(),"year_to" to vehicle.modelYear.toString(),
+            "engine" to context.engine,"module" to module)
+        val prefix="bundled-dtc."+normalized.lowercase(Locale.ROOT)
+        val root="https://github.com/Hellorheaven/CamaroDiag/blob/main/core/src/main/java/com/camarodiag/gen5/domain/model/"
+        fun add(suffix:String,summary:KnowledgeText,limits:KnowledgeText,ref:KnowledgeReference,
+            scoped:Map<String,String>) {
+            val id=prefix+"."+suffix
+            if(original.entries.none{it.id==id})entries+=KnowledgeEntry(id,"dtc:"+normalized,
+                scoped,listOf(normalized),summary,limits,listOf(ref),recordVerification="bundled_catalog")
+        }
+        val generic=DtcCatalogRegistry.genericDescription(normalized)
+        if(generic!=null)add("generic",KnowledgeText(generic.second,generic.first),
+            KnowledgeText("Description générique, pas une cause confirmée.",
+                "Generic description, not a confirmed cause."),
+            KnowledgeReference(KnowledgeSource("bundled-dtc-registry","CamaroDiag","Embedded DTC registry",
+                root+"DtcCatalogRegistry.kt"),normalized),emptyMap())
+        if(vehicleEcuIdentityConfirmed&&module.equals("ECM",true)){
+            val specific=CamaroDtcCatalog.find(normalized,vehicle)
+            if(specific!=null){
+                fun format(meaning:String,severity:String,causes:List<String>,checks:List<String>,fr:Boolean)=
+                    listOf(meaning,(if(fr)"Gravité : " else "Severity: ")+severity,
+                        (if(fr)"Causes possibles : " else "Possible causes: ")+causes.joinToString(" ; "),
+                        (if(fr)"Contrôles documentés : " else "Documented checks: ")+checks.joinToString(" ; ")).joinToString("\n")
+                add("explanation",KnowledgeText(
+                    format(specific.meaningFr,specific.severityFr,specific.causesFr,specific.checksFr,true),
+                    format(specific.meaningEn,specific.severityEn,specific.causesEn,specific.checksEn,false)),
+                    KnowledgeText(listOfNotNull(specific.applicabilityFr,"Fiche embarquée ; contrôler la procédure et les mesures avant intervention.").joinToString(" "),
+                        listOfNotNull(specific.applicabilityEn,"Embedded guidance; verify procedures and measurements before work.").joinToString(" ")),
+                    KnowledgeReference(KnowledgeSource("bundled-dtc-explanations","CamaroDiag","Embedded vehicle DTC guidance",
+                        root+"CamaroDtcCatalog.kt"),normalized),scope)
+            }
+            val monitor=GmEngineMonitorCatalog.find(normalized,vehicle)
+            if(monitor!=null){
+                val label=GmEngineMonitorCatalog.sourceLabel(vehicle)?:"GM"
+                add("monitor",KnowledgeText(
+                    listOf(monitor.componentFr,monitor.strategyFr,monitor.malfunctionCriteriaFr,monitor.enableConditionsFr,
+                        monitor.failureCriteriaFr,monitor.milClassification).joinToString("\n"),
+                    listOf(monitor.componentEn,monitor.strategyEn,monitor.malfunctionCriteriaEn,monitor.enableConditionsEn,
+                        monitor.failureCriteriaEn,monitor.milClassification).joinToString("\n")),
+                    KnowledgeText("Critères du moniteur, pas un arbre de réparation ni une preuve de panne.",
+                        "Monitor criteria, not a repair tree or proof of failure."),
+                    KnowledgeReference(KnowledgeSource("bundled-dtc-gm-monitor-"+vehicle.engine.name.lowercase(Locale.ROOT),
+                        "CamaroDiag / GM",label,root+"GmLltMonitorCatalog.kt"),"p. "+monitor.sourcePage),scope)
+            }
+        }
+        if(entries.isEmpty())return original
+        val sources=entries.flatMap{it.references}.associateBy{it.source.id}
+        return original.copy(entries=original.entries+entries,sourceIndex=sources+original.sourceIndex)
+    }
+}
+
+/** Same entry point for the DTC tab and full OBD scan. */
+@Composable
+internal fun KnowledgeDtcAssistant(corpus:KnowledgeCorpus?,vehicle:VehicleProfile,module:String,code:String,
+    vehicleEcuIdentityConfirmed:Boolean,french:Boolean,signed:Boolean=false,accountUid:String?=null){
+    val normalized=KnowledgeLegacyDtc.normalize(code)?:return
+    val context=remember(vehicle,module){knowledgeContext(vehicle,module)}
+    val local=remember(corpus,vehicle,module,normalized,vehicleEcuIdentityConfirmed){
+        KnowledgeLegacyDtc.augment(corpus,vehicle,module,normalized,vehicleEcuIdentityConfirmed)
+    }
+    var open by remember(local,context,normalized,accountUid,signed){mutableStateOf(false)}
+    HorizontalDivider()
+    Text(if(french)"Assistant IA de diagnostic" else "AI diagnostic assistant",fontWeight=FontWeight.Bold)
+    Text(if(french)"Réutilise les fiches embarquées et les références Knowledge disponibles. Les pistes restent à vérifier."
+        else "Uses embedded guidance and available Knowledge references. Leads still require verification.",fontSize=12.sp)
+    OutlinedButton(onClick={open=true}){
+        Text(if(french)"Analyser ce défaut avec l’assistant" else "Analyze this fault with the assistant")
+    }
+    if(open)KnowledgeChatPanel(local,context,french,signed=signed&&corpus!=null,accountUid=accountUid,
+        initialQuestion=normalized){open=false}
+}
