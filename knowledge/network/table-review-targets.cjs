@@ -65,11 +65,28 @@ function listTableReviewTargets(corpus,vehicle,{limit=MAX_TARGETS,family=null}={
   else{objectsSeen.add(e.object.id);first.push(e);}
  }
  const shortlist=[...first,...aliases].slice(0,MAX_BINDINGS);
+ const byId=new Map(eligible.map(e=>[e.binding.id,e])),graph=new Map();
+ function addEdge(a,b,p){if(!graph.has(a))graph.set(a,new Map());graph.get(a).set(b,p);}
+ for(const p of pairIndex.values()){
+  const a=p.referenceBindingId,b=p.candidateBindingId;
+  if(!byId.has(a)||!byId.has(b)||!p.tables.length||pairIndex.has(b+'\0'+a))continue;
+  addEdge(a,b,p);addEdge(b,a,p);
+ }
+ function intermediates(a,b,common){
+  const left=graph.get(a.binding.id)??new Map(),right=graph.get(b.binding.id)??new Map(),found=new Set();
+  for(const [id,p] of left){
+   const q=right.get(id),middle=byId.get(id);
+   if(!q||!middle||middle.object.id===a.object.id||middle.object.id===b.object.id)continue;
+   if(common.some(([key,s])=>middle.scope.has(key)&&p.sourceIds.includes(s.sourceId)&&q.sourceIds.includes(s.sourceId)))found.add(middle.object.id);
+  }
+  return found.size;
+ }
  const targets=new Map();let ambiguousCount=0;
  for(let i=0;i<shortlist.length;i++)for(let j=i+1;j<shortlist.length;j++){
   const a=shortlist[i],b=shortlist[j];
   if(a.object.id===b.object.id)continue;
-  const common=[...a.scope].filter(([key])=>b.scope.has(key)).map(([,s])=>s);
+  const commonEntries=[...a.scope].filter(([key])=>b.scope.has(key));
+  const common=commonEntries.map(([,s])=>s);
   if(!common.length)continue;
   const [x,y]=[a.binding.id,b.binding.id].sort(),forward=pairIndex.get(x+'\0'+y),reverse=pairIndex.get(y+'\0'+x);
   if(forward&&reverse){ambiguousCount++;continue;}
@@ -78,6 +95,7 @@ function listTableReviewTargets(corpus,vehicle,{limit=MAX_TARGETS,family=null}={
   const item={referenceBindingId:left,candidateBindingId:right,referenceSizeBytes:leftObj.sizeBytes,candidateSizeBytes:rightObj.sizeBytes,
    status:existing?'extension_available':'new_pair',existingTableCount:existing?.tables.length??0,
    sharedSourceCount:new Set(common.map(s=>s.sourceId)).size,sharedScopeCount:common.length,
+   intermediateObjectCount:intermediates(a,b,commonEntries),
    controllerFamilies:[...new Set(common.map(s=>s.controllerFamily))].sort(),modules:[...new Set(common.map(s=>s.module))].sort(),
    osIds:[...new Set(common.map(s=>s.osId))].sort(),independentReviewRequired:true,compatibilityConfirmed:false,executionAuthorized:false};
   const key=JSON.stringify([a.object.id,b.object.id].sort()),prior=targets.get(key);
@@ -89,7 +107,7 @@ function listTableReviewTargets(corpus,vehicle,{limit=MAX_TARGETS,family=null}={
   truncated:eligible.length>shortlist.length||rows.length>limit,targets:rows.slice(0,limit),
   physicalOriginVerified:false,compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
 }
-function compare(a,b){return Number(b.status==='extension_available')-Number(a.status==='extension_available')||
+function compare(a,b){return b.intermediateObjectCount-a.intermediateObjectCount||Number(b.status==='extension_available')-Number(a.status==='extension_available')||
  b.sharedSourceCount-a.sharedSourceCount||order(a.referenceBindingId,b.referenceBindingId)||order(a.candidateBindingId,b.candidateBindingId);}
 function flexFuelReviewCoverage(corpus,vehicle){
  const q=validateAssetScope(vehicle),scopes=listFlexFuelReviewScopes(corpus,q);

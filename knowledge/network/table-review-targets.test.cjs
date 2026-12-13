@@ -67,3 +67,15 @@ test('coverage separates reviewed objects from suggested documentary pairs',()=>
  a.equal(r.rows[1].proposedPairs,0);
  a.equal(r.compatibilityConfirmed,false);
 });
+
+test('new pair with a shared reviewed intermediary is prioritized before extensions',()=>{
+ const c=fixture(),enc={offset:0,type:'U8',endian:'LE',scaleNumerator:1,biasNumerator:0,denominator:1};
+ c.ecu_references[2].controller.hardwarePartNumber='HW';
+ const table={id:'fixture.scalar',name:{fr:'Scalaire fictif',en:'Synthetic scalar'},rows:1,columns:1,
+  values:{unit:'unit',reference:enc,candidate:enc},xAxis:null,yAxis:null};
+ for(const i of [0,1])c.ecu_table_pairs.push(makePair({referenceBindingId:ids[i],candidateBindingId:ids[2],
+  referenceSize:32,candidateSize:32,sourceIds:['fixture.source'],tables:[table]},c));
+ const r=listTableReviewTargets(c,vehicle);
+ a.equal(r.targets[0].referenceBindingId,ids[0]);a.equal(r.targets[0].candidateBindingId,ids[1]);
+ a.equal(r.targets[0].intermediateObjectCount,1);a.equal(r.targets[0].status,'new_pair');
+});

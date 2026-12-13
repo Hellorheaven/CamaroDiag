@@ -238,6 +238,7 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                                 Text((target.firstReference.software?:"?")+" / "+(target.secondReference.software?:"?")+" · "+
                                     target.first.id.takeLast(8)+" / "+target.second.id.takeLast(8),fontSize=11.sp)
                                 Text(tr("Tables déjà documentées : ","Already documented tables: ")+target.existingTableCount+" · "+tr("sources communes : ","shared sources: ")+target.sharedSourceCount,fontSize=11.sp)
+                                if(target.intermediateObjectCount>0)Text(tr("Binaires intermédiaires documentés : ","Documented intermediary binaries: ")+target.intermediateObjectCount,fontSize=11.sp)
                             }
                         }
                     }

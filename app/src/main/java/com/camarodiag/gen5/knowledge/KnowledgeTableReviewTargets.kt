@@ -6,7 +6,8 @@ internal object KnowledgeTableReviewTargets {
     private const val MAX_BINDINGS=24
     private const val MAX_TARGETS=12
     data class Target(val first:AssetBinding,val second:AssetBinding,val firstReference:AssetReference,
-        val secondReference:AssetReference,val existingTableCount:Int,val sharedSourceCount:Int){
+        val secondReference:AssetReference,val existingTableCount:Int,val sharedSourceCount:Int,
+        val intermediateObjectCount:Int=0){
         val key get()=listOf(first.id,second.id).sorted()
     }
     data class Selection(val targets:List<Target> = emptyList(),val eligibleBindingCount:Int=0,
@@ -15,7 +16,7 @@ internal object KnowledgeTableReviewTargets {
     private data class Scope(val manufacturer:String,val family:String,val module:String,val hardware:String,
         val os:String,val variant:String,val source:String)
     private data class Eligible(val binding:AssetBinding,val scopes:Map<Scope,AssetReference>)
-    private val order=compareByDescending<Target>{it.existingTableCount>0}.thenByDescending{it.sharedSourceCount}
+    private val order=compareByDescending<Target>{it.intermediateObjectCount}.thenByDescending{it.existingTableCount>0}.thenByDescending{it.sharedSourceCount}
         .thenBy{it.first.id}.thenBy{it.second.id}
     fun options(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<Target> = select(catalog,context).targets
     data class FuelScope(val family:String,val fuel:String)
@@ -71,6 +72,27 @@ internal object KnowledgeTableReviewTargets {
         val objectIds=mutableSetOf<String>();val first=mutableListOf<Eligible>();val aliases=mutableListOf<Eligible>()
         for(e in eligible){if(objectIds.add(e.binding.objectId))first.add(e)else aliases.add(e)}
         val shortlist=(first+aliases).take(MAX_BINDINGS)
+        val byId=eligible.associateBy{it.binding.id}
+        val graph=mutableMapOf<String,MutableMap<String,KnowledgeTableComparison.PairDefinition>>()
+        for((_,pairs) in reviewed){
+            val pair=pairs.singleOrNull()?:continue
+            val a=pair.referenceBindingId;val b=pair.candidateBindingId
+            if(a !in byId||b !in byId||pair.tables.isEmpty())continue
+            graph.getOrPut(a){mutableMapOf()}[b]=pair
+            graph.getOrPut(b){mutableMapOf()}[a]=pair
+        }
+        fun intermediates(a:Eligible,b:Eligible,common:Set<Scope>):Int{
+            val left=graph[a.binding.id].orEmpty();val right=graph[b.binding.id].orEmpty()
+            val found=mutableSetOf<String>()
+            for((via,p) in left){
+                val q=right[via]?:continue
+                val middle=byId[via]?:continue
+                if(middle.binding.objectId==a.binding.objectId||middle.binding.objectId==b.binding.objectId)continue
+                if(common.any{it in middle.scopes&&it.source in p.sourceIds&&it.source in q.sourceIds})
+                    found.add(middle.binding.objectId)
+            }
+            return found.size
+        }
         val results=mutableMapOf<List<String>,Target>()
         var ambiguous=0
         for(i in shortlist.indices)for(j in i+1 until shortlist.size){
@@ -87,7 +109,7 @@ internal object KnowledgeTableReviewTargets {
             val shared=common.sortedWith(compareBy<Scope>{it.manufacturer}.thenBy{it.family}.thenBy{it.module}
                 .thenBy{it.hardware}.thenBy{it.os}.thenBy{it.variant}.thenBy{it.source}).first()
             val target=Target(left.binding,right.binding,left.scopes.getValue(shared),right.scopes.getValue(shared),
-                p?.tables?.size?:0,common.map{it.source}.distinct().size)
+                p?.tables?.size?:0,common.map{it.source}.distinct().size,intermediates(a,b,common))
             val objectKey=listOf(a.binding.objectId,b.binding.objectId).sorted()
             val prior=results[objectKey]
             if(prior==null||order.compare(target,prior)<0)results[objectKey]=target

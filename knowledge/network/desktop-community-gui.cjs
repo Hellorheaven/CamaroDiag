@@ -17,10 +17,11 @@ function targetsForSession(report){
     typeof report.truncated!=='boolean'||report.compatibilityConfirmed!==false||report.publicationAuthorized!==false)fail('invalid_catalogue_targets');
  return report.targets.map((t,index)=>{
   if(!BINDING.test(t.referenceBindingId)||!BINDING.test(t.candidateBindingId)||t.referenceBindingId===t.candidateBindingId||
-     !integer(t.existingTableCount,0,128)||!integer(t.sharedSourceCount,1,10000)||t.compatibilityConfirmed!==false||
+     !integer(t.existingTableCount,0,128)||!integer(t.sharedSourceCount,1,10000)||
+     !integer(t.intermediateObjectCount??0,0,10000)||t.compatibilityConfirmed!==false||
      ![t.controllerFamilies,t.modules,t.osIds].every(x=>Array.isArray(x)&&x.length>=1&&x.length<=128&&x.every(label)))fail('invalid_catalogue_targets');
   return {index,referenceBindingId:t.referenceBindingId,candidateBindingId:t.candidateBindingId,existingTableCount:t.existingTableCount,
-   sharedSourceCount:t.sharedSourceCount,controllerFamilies:t.controllerFamilies.slice(),modules:t.modules.slice(),osIds:t.osIds.slice(),
+   sharedSourceCount:t.sharedSourceCount,intermediateObjectCount:t.intermediateObjectCount??0,controllerFamilies:t.controllerFamilies.slice(),modules:t.modules.slice(),osIds:t.osIds.slice(),
    requestId:crypto.randomUUID()};
  });
 }

@@ -36,6 +36,7 @@
    box.append(p(t.controllerFamilies.join(' / ')+' · '+t.modules.join(' / ')+' · OS '+t.osIds.join(' / ')),
     p(t.referenceBindingId.slice(-12)+' / '+t.candidateBindingId.slice(-12)),
     p(tr('Tables existantes : ','Existing tables: ')+t.existingTableCount+' · '+tr('Sources communes : ','Shared sources: ')+t.sharedSourceCount),
+    p(tr('Binaires intermédiaires documentés : ','Documented intermediary binaries: ')+t.intermediateObjectCount),
     p(tr('Identifiant de demande (réutiliser après échec) : ','Request ID (reuse after failure): ')+t.requestId));
    box.append(button(t.submitted?tr('Demande envoyée','Request sent'):tr('Demander une revue','Request review'),()=>mutate('submit',{index:t.index,confirmed:true},tr('Transmettre uniquement les deux références génériques ?','Submit only the two generic references?')),busy||!permission.enabled||permission.cancellationPending>0||t.submitted));
    $('targets').append(box);

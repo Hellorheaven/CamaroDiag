@@ -48,6 +48,22 @@ class KnowledgeTableReviewTargetsTest {
         }
     }
 
+    @Test fun prioritizesNewPairWithCommonDocumentedIntermediateObject(){
+        val original=catalog()
+        val c=original.copy(references=original.references.mapIndexed{i,r->
+            if(i==2)r.copy(hardware="HW")else r
+        })
+        val table=KnowledgeTableComparison.Table("fixture.scalar",KnowledgeText("Scalaire","Scalar"),1,1,
+            KnowledgeTableComparison.Field("unit",KnowledgeTableComparison.Encoding(0,KnowledgeTableComparison.Type.U8,true,1,0,1),
+                KnowledgeTableComparison.Encoding(0,KnowledgeTableComparison.Type.U8,true,1,0,1)),null,null)
+        fun pair(i:Int,j:Int)=KnowledgeTableComparison.PairDefinition("pair.$i.$j",c.bindings[i].id,c.bindings[j].id,
+            32,32,listOf("fixture.source"),listOf(table))
+        val report=KnowledgeTableReviewTargets.select(c.copy(tablePairs=listOf(pair(0,2),pair(1,2))),context)
+        assertEquals(listOf(c.bindings[0].id,c.bindings[1].id),report.targets.first().key)
+        assertEquals(1,report.targets.first().intermediateObjectCount)
+        assertEquals(0,report.targets.first().existingTableCount)
+    }
+
     @Test fun aliasesAndExistingOrientationRemainDeterministic(){
         val c=catalog()
         val alias=c.bindings[0].copy(id="asset-ref."+"f".repeat(64))
