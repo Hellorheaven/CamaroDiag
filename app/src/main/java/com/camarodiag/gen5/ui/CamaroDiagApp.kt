@@ -123,6 +123,25 @@ enum class DiagTab(val labelEn: String, val labelFr: String, val labelResourceId
     SETTINGS("Settings", "Réglages", R.string.tab_settings)
 }
 
+/** Documentary context only: never grants access to a protected screen or operation. */
+internal fun screenHelpResource(tab:DiagTab,ownerAllowed:Boolean):Int? = when(tab){
+    DiagTab.SETUP -> R.string.guide_vehicle_step_body
+    DiagTab.ADAPTER -> R.string.guide_connect_step_body
+    DiagTab.MODULES -> R.string.guide_modules_body
+    DiagTab.LIVE -> R.string.guide_live_body
+    DiagTab.CAN_SNIFFER -> R.string.guide_can_body
+    DiagTab.DTCS -> R.string.guide_codes_body
+    DiagTab.MILEAGE -> R.string.guide_mileage_body
+    DiagTab.CALIBRATION -> R.string.guide_maps_body
+    DiagTab.FLEXFUEL -> R.string.flexfuel_knowledge_notice
+    DiagTab.OBD_SCAN -> R.string.guide_scan_step_body
+    DiagTab.FUNCTIONAL_TESTS -> if(ownerAllowed)R.string.guide_tests_body else null
+    DiagTab.CONTROL -> R.string.control_gm_body_notice
+    DiagTab.UPDATES -> R.string.guide_updates_body
+    DiagTab.ABOUT -> R.string.guide_about_body
+    else -> null
+}
+
 /** Navigation grouped by task rather than the order in which features were added. */
 internal data class ActionMenuSection(val titleRes: Int, val tabs: List<DiagTab>)
 
@@ -712,9 +731,18 @@ fun CamaroDiagApp(
                         }
                     }
                 }
+            val effectiveTab=if(!premiumAllowed&&currentTab in premiumTabs)DiagTab.LICENSE else currentTab
+            screenHelpResource(effectiveTab,ownerTestsAllowed)?.let{helpResource->
+                key(effectiveTab,accountUid,connectionGeneration,vehicle){
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+                        KnowledgeGuideAssistant(privateKnowledge?.corpus,knowledgeContext(vehicle),
+                            LocalConfiguration.current.locales[0].language=="fr",ownerTestsAllowed,
+                            signed=privateKnowledge?.remoteActive==true,accountUid=accountUid,resourceId=helpResource)
+                    }
+                }
+            }
             Box(modifier = Modifier.fillMaxSize().weight(1f)) {
-            when (if (!premiumAllowed && currentTab in premiumTabs)
-                DiagTab.LICENSE else currentTab) {
+            when (effectiveTab) {
                 DiagTab.SETUP -> VehicleSetupScreen(
                     vehicle = vehicle,
                     savedVehicles = savedVehicles,
