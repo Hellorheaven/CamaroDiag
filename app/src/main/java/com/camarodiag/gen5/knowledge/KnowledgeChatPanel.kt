@@ -280,6 +280,7 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
                 for(ref in answer.sources){Text(ref.source.title+" — "+ref.locator,fontSize=12.sp);Text(ref.source.url,fontSize=11.sp)}
             }else{
                 KnowledgeChatChecks(answer.checks,french)
+                KnowledgeGuidedChecksPanel(answer.hits,french)
                 if(answer.hits.isNotEmpty()){
                     Text(tr("Contrôles et restrictions issus des références précédentes, à confirmer avant intervention.",
                         "Checks and limitations from previous references, to be verified before intervention."),fontSize=12.sp)
