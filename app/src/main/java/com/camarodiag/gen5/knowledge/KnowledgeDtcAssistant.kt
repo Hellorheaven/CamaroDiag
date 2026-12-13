@@ -105,7 +105,8 @@ internal fun KnowledgeDtcAssistant(corpus:KnowledgeCorpus?,vehicle:VehicleProfil
             Text(if(french)"Analyser les mesures et défauts associés" else "Review associated measurements and faults")
         }
         if(review)key(report,vehicle,normalized,accountUid){
-            KnowledgeScanAssistant(local,report,vehicle,french,signed=signed&&corpus!=null,
+            val base=remember(corpus){corpus?:KnowledgeCorpus(0,emptyList())}
+            KnowledgeScanAssistant(base,report,vehicle,french,signed=signed&&corpus!=null,
                 accountUid=accountUid,focusedCode=normalized)
         }
     }
