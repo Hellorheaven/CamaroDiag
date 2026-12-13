@@ -4232,6 +4232,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val confirmedAccountGeneration = accountSessionGeneration
         val confirmedAdapterGeneration = connectionAttemptGeneration
         val confirmedVehicle = _vehicle.value
+        val confirmedProfile=currentSimulationProfile
+        val journalToken=consoleEventJournal.sessionToken()
         val txEvent = CanConsoleHistoryEntry(
             id = nextCanConsoleEventId(),
             direction = "TX",
@@ -4244,18 +4246,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             message = null,
             consoleHistory = (currentState.consoleHistory + txEvent).takeLast(300)
         )
-        recordConsoleEvents(listOf(txEvent))
+        recordConsoleEvents(listOf(txEvent),journalToken)
         lateinit var requestJob: Job
         requestJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val rawRxStream = CanConsoleRawRxStream()
             var rxStreamFinished = false
+            fun ownsRequest(live:LiveCanMonitorState):Boolean =
+                canRequestJob===requestJob&&confirmedConsoleGeneration==live.consoleContextGeneration&&
+                    isCurrentAccountGeneration(confirmedAccountGeneration)&&
+                    confirmedAdapterGeneration==connectionAttemptGeneration&&confirmedVehicle==_vehicle.value&&
+                    confirmedProfile==currentSimulationProfile&&hasPremiumLicense()
             fun persistResponseBatch(batch: CanConsoleRawRxStream.Batch) {
-                if (canRequestJob !== requestJob ||
-                    confirmedConsoleGeneration != _liveCanMonitorState.value.consoleContextGeneration ||
-                    !isCurrentAccountGeneration(confirmedAccountGeneration) ||
-                    confirmedAdapterGeneration != connectionAttemptGeneration ||
-                    confirmedVehicle != _vehicle.value
-                ) return
+                if(!ownsRequest(_liveCanMonitorState.value))return
                 val records = batch.records.map { received ->
                     CanConsoleHistoryEntry(
                         id = nextCanConsoleEventId(),
@@ -4280,10 +4282,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // physical RX immediately to the bounded on-screen history.
                 // Terminal success/error must not append these events a second time.
                 val arriving = records + discarded
-                recordConsoleEvents(arriving)
+                recordConsoleEvents(arriving,journalToken)
                 if (arriving.isNotEmpty()) _liveCanMonitorState.update { live ->
-                    if (canRequestJob !== requestJob ||
-                        live.consoleContextGeneration != confirmedConsoleGeneration) live
+                    if (!ownsRequest(live)) live
                     else live.copy(
                         consoleHistory = (live.consoleHistory + arriving).takeLast(300),
                         observedCanIds = retainObservedCanIds(live.observedCanIds, records)
@@ -4297,6 +4298,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             try {
+                if(!ownsRequest(_liveCanMonitorState.value))return@launch
                 val transmission = obdManager.sendRawCanFrameWithStatus(
                     frame, approval,
                     bitrate = currentState.bitrate,
@@ -4304,16 +4306,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         persistResponseBatch(rawRxStream.append(chunk, receivedAtMillis))
                     }
                 ) {
-                    isCurrentAccountGeneration(confirmedAccountGeneration) &&
-                        confirmedAdapterGeneration == connectionAttemptGeneration &&
-                        confirmedVehicle == _vehicle.value &&
-                        confirmedConsoleGeneration == _liveCanMonitorState.value.consoleContextGeneration &&
-                        currentState.bitrate == _liveCanMonitorState.value.bitrate
+                    ownsRequest(_liveCanMonitorState.value)&&currentState.bitrate==_liveCanMonitorState.value.bitrate
                 }
                 drainResponseStream()
                 val response = transmission.adapterOutput
-                if (canRequestJob === requestJob) {
-                    val current = _liveCanMonitorState.value
+                if (ownsRequest(_liveCanMonitorState.value)) {
                     val diagnosticStatus = transmission.diagnosticStatus
                     val streamedRecords = transmission.receivedRecords
                     // Only frames observed through the physical receive callback
@@ -4345,25 +4342,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // Callback RX is already visible and journaled; append
                     // only the fallback result when the physical stream was empty.
                     val terminalEvents = if (rawRxStream.recordCount == 0L) displayedReceivedEvents else emptyList()
-                    if (terminalEvents.isNotEmpty()) recordConsoleEvents(terminalEvents)
-                    _liveCanMonitorState.value = current.copy(
-                        isSendingRequest = false,
-                        consoleHistory = (
-                            current.consoleHistory.map { if (it.id == txEvent.id) it.copy(succeeded = true) else it } +
-                                terminalEvents
-                        ).takeLast(300),
-                        observedCanIds = retainObservedCanIds(current.observedCanIds, terminalEvents),
-                        message = localizedContext.getString(when (diagnosticStatus) {
-                            CanConsoleDiagnosticStatus.POSITIVE -> R.string.can_sniffer_request_complete
-                            CanConsoleDiagnosticStatus.NEGATIVE -> R.string.can_console_negative_ecu_response
-                            CanConsoleDiagnosticStatus.NONE -> R.string.can_console_tx_ack_only
-                        })
-                    )
+                    if (terminalEvents.isNotEmpty()) recordConsoleEvents(terminalEvents,journalToken)
+                    _liveCanMonitorState.update{live->
+                        if(!ownsRequest(live))live else live.copy(
+                            isSendingRequest = false,
+                            consoleHistory = (live.consoleHistory.map{
+                                if(it.id==txEvent.id)it.copy(succeeded=true)else it
+                            }+terminalEvents).takeLast(300),
+                            observedCanIds=retainObservedCanIds(live.observedCanIds,terminalEvents),
+                            message=localizedContext.getString(when(diagnosticStatus){
+                                CanConsoleDiagnosticStatus.POSITIVE->R.string.can_sniffer_request_complete
+                                CanConsoleDiagnosticStatus.NEGATIVE->R.string.can_console_negative_ecu_response
+                                CanConsoleDiagnosticStatus.NONE->R.string.can_console_tx_ack_only
+                            })
+                        )
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 drainResponseStream()
-                if (canRequestJob === requestJob) {
-                    val current = _liveCanMonitorState.value
+                if (ownsRequest(_liveCanMonitorState.value)) {
                     val receivedEvents = (cancelled as? CanConsolePhysicalExchangeCancelled)
                         ?.receivedRecords.orEmpty().map { timed ->
                             CanConsoleHistoryEntry(
@@ -4375,20 +4372,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         }
                     val terminalEvents = if (rawRxStream.recordCount == 0L) receivedEvents else emptyList()
-                    if (terminalEvents.isNotEmpty()) recordConsoleEvents(terminalEvents)
-                    // A cancelled TX stays pending/unsuccessful, and already
-                    // streamed RX must not be added to the screen twice.
-                    _liveCanMonitorState.value = current.copy(
-                        isSendingRequest = false,
-                        consoleHistory = (current.consoleHistory + terminalEvents).takeLast(300),
-                        observedCanIds = retainObservedCanIds(current.observedCanIds, terminalEvents)
-                    )
+                    if (terminalEvents.isNotEmpty()) recordConsoleEvents(terminalEvents,journalToken)
+                    // A cancelled TX stays unsuccessful. Do not lose concurrent journal events.
+                    _liveCanMonitorState.update{live->
+                        if(!ownsRequest(live))live else live.copy(isSendingRequest=false,
+                            consoleHistory=(live.consoleHistory+terminalEvents).takeLast(300),
+                            observedCanIds=retainObservedCanIds(live.observedCanIds,terminalEvents))
+                    }
                 }
                 throw cancelled
             } catch (error: Exception) {
                 drainResponseStream()
-                if (canRequestJob === requestJob) {
-                    val current = _liveCanMonitorState.value
+                if (ownsRequest(_liveCanMonitorState.value)) {
                     val receivedEvents = (error as? CanConsolePhysicalExchangeException)
                         ?.receivedRecords.orEmpty().map { timed ->
                             CanConsoleHistoryEntry(
@@ -4415,22 +4410,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // Physical RX was published as it arrived; only a
                     // missing fallback and the terminal error are new.
                     val terminalEvents = if (rawRxStream.recordCount == 0L) receivedEvents else emptyList()
-                    recordConsoleEvents(terminalEvents + errorEvent)
-                    _liveCanMonitorState.value = current.copy(
-                        isSendingRequest = false,
-                        consoleHistory = (
-                            current.consoleHistory.map {
-                                if (it.id == txEvent.id) it.copy(succeeded = false) else it
-                            } + terminalEvents + errorEvent
-                        ).takeLast(300),
-                        observedCanIds = retainObservedCanIds(current.observedCanIds, terminalEvents),
-                        message = errorMessage
-                    )
-                    // Preserve terminal evidence before detaching the failed request.
-                    reportConnectionLoss(error)
+                    recordConsoleEvents(terminalEvents+errorEvent,journalToken)
+                    _liveCanMonitorState.update{live->
+                        if(!ownsRequest(live))live else live.copy(
+                            isSendingRequest=false,
+                            consoleHistory=(live.consoleHistory.map{
+                                if(it.id==txEvent.id)it.copy(succeeded=false)else it
+                            }+terminalEvents+errorEvent).takeLast(300),
+                            observedCanIds=retainObservedCanIds(live.observedCanIds,terminalEvents),
+                            message=errorMessage
+                        )
+                    }
+                    if(ownsRequest(_liveCanMonitorState.value))reportConnectionLoss(error)
                 }
             } finally {
-                if (canRequestJob === requestJob) canRequestJob = null
+                if(canRequestJob===requestJob){
+                    _liveCanMonitorState.update{live->
+                        if(live.consoleContextGeneration!=confirmedConsoleGeneration)live else live.copy(isSendingRequest=false)
+                    }
+                    canRequestJob=null
+                }
             }
         }
         canRequestJob = requestJob
