@@ -517,6 +517,26 @@ internal sealed partial class J2534Device : IDisposable
         return records;
     }
 
+    /// <summary>Confirm an explicitly addressed standard OBD CAN profile using
+    /// a fresh, correlated read-only Mode 01 PID 00 response. An open driver
+    /// channel, timeout or negative response alone is not physical evidence.
+    /// </summary>
+    internal bool ConfirmStandardObdProfile(int timeoutMs)
+    {
+        EnsureOpen();
+        if (!IsStandardObdReadEnabled || _memoryReadScope is not null)
+            throw new InvalidOperationException("Automatic detection requires a standard physical OBD address pair.");
+        ClearNativeReceiveQueue();
+        try
+        {
+            return IsStandardObdProfileReply(Exchange([0x01, 0x00], timeoutMs));
+        }
+        catch (TimeoutException) { return false; }
+    }
+
+    internal static bool IsStandardObdProfileReply(ReadOnlySpan<byte> reply) =>
+        reply.Length == 6 && reply[0] == 0x41 && reply[1] == 0x00;
+
     /// <summary>Explicit emissions DTC reset only; no UDS clear or flash.</summary>
     internal void ClearStandardObdDtcs(bool locallyEnabled)
     {
