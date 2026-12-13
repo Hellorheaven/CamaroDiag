@@ -6,6 +6,7 @@ const {hierarchy}=require('./ecu-asset-library.cjs');
 const {createAssetIdentifier}=require('./asset-identification.cjs');
 const {inspectBinary}=require('./binary-structure.cjs');
 const {compareLocal}=require('./knowledge-orchestrator.cjs');
+const {compareCohort,MAX_FILE_BYTES}=require('./calibration-cohort.cjs');
 const MAX=64*1024*1024;
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const allowed=new Set(['unknown','firmware','calibration','definition']);
@@ -56,4 +57,26 @@ async function compareIntake(store,referenceId,candidateId){
   return await store.withBytes(candidateId,(bytes,r)=>comparePrivateAssets(reference,record,bytes,r));
  }finally{reference?.fill(0);}
 }
-module.exports={inspectPrivateAsset,inspectPrivateStructure,comparePrivateAssets,compareIntake};
+async function compareIntakeCohort(store,referenceId,candidateIds,{signal}={}){
+ const ids=[referenceId,...(Array.isArray(candidateIds)?candidateIds:[])];
+ if(!Array.isArray(candidateIds)||candidateIds.length<2||candidateIds.length>3||
+    ids.some(id=>typeof id!=='string'||! /^[a-f0-9]{64}$/.test(id))||new Set(ids).size!==ids.length||
+    typeof store?.withBytes!=='function')fail('invalid_private_asset');
+ const buffers=[],objects=new Set();
+ const guard=()=>signal?.throwIfAborted();
+ try{
+  for(const id of ids){
+   guard();
+   await store.withBytes(id,(bytes,record)=>{
+    guard();check(bytes,record);
+    if(record.formatHint!=='unknown'||!['unknown','calibration'].includes(record.metadata.kindHint)||
+       bytes.length>MAX_FILE_BYTES||objects.has(record.objectId)||
+       buffers.length&&buffers[0].length!==bytes.length)fail('invalid_calibration_cohort');
+    objects.add(record.objectId);buffers.push(Buffer.from(bytes));
+   });
+  }
+  guard();
+  return {schema:'camarodiag-private-asset-cohort-v1',comparison:compareCohort(buffers[0],buffers.slice(1),{guard}),...flags};
+ }finally{buffers.forEach(b=>b.fill(0));objects.clear();}
+}
+module.exports={inspectPrivateAsset,inspectPrivateStructure,comparePrivateAssets,compareIntake,compareIntakeCohort};

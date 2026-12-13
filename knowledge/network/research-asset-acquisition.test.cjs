@@ -6,7 +6,7 @@ const {acquireIndexedAsset,acquisitionStatus,gitBlobHash}=require('./research-as
 async function fixture(t){
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'camarodiag-acquisition-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
  const checkout=path.join(root,'checkout'),intake=path.join(root,'intake');
- await fs.mkdir(checkout);
+ await fs.mkdir(checkout);await fs.mkdir(intake,{mode:0o700});
  const git=(...args)=>execFileSync('git',['-C',checkout,...args],{encoding:'utf8'}).trim();
  git('init','-q');git('remote','add','origin','https://github.com/Fixture/Repo.git');
  const bytes=Buffer.from([1,2,3,4]);await fs.writeFile(path.join(checkout,'generic.bin'),bytes);

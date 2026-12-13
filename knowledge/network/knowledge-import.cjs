@@ -9,7 +9,7 @@ const {analyzeResearch}=require('./research-candidate-analysis.cjs');
 const {scanIntake,pageInventory}=require('./research-global-inventory.cjs');
 const {compareInventory,pageComparison}=require('./research-corpus-comparison.cjs');
 const {createSourceDossier,draftDocumentary}=require('./research-review-dossier.cjs');
-const {inspectPrivateAsset,inspectPrivateStructure,compareIntake}=require('./research-private-assets.cjs');
+const {inspectPrivateAsset,inspectPrivateStructure,compareIntake,compareIntakeCohort}=require('./research-private-assets.cjs');
 const {publicationStatus}=require('./research-publication-status.cjs');
 const {recoverResearchReceipt,restoreResearch}=require('./migrate-research-quarantine.cjs');
 const {createResearchQuarantineStore}=require('./github-asset-store.cjs');
@@ -44,6 +44,7 @@ Set KNOWLEDGE_INTAKE_DIR to an existing absolute 0700 directory outside Git.
   knowledge-import.cjs asset-check <record-id> [vehicle.json]
   knowledge-import.cjs asset-structure <record-id>
   knowledge-import.cjs asset-compare <reference-record-id> <candidate-record-id>
+  knowledge-import.cjs asset-compare-cohort <reference-record-id> <candidate-1> <candidate-2> [candidate-3]
   knowledge-import.cjs review-statement <record-id> <approved-payload.json> <reviewer-key-id>
   knowledge-import.cjs promote <record-id> <signed-review.json>
 
@@ -111,7 +112,7 @@ async function lookupRemoteQueue(env,items){
 async function run(args,{env=process.env,openStore=openPrivateIntake,remote=withRemote,lookupQueue=lookupRemoteQueue}={}){
  const [cmd,a,b,c]=args;
  if(!cmd||cmd==='--help')return {help:HELP};
- const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],submissions:[2],'publication-status':[2],analyze:[2,3,4],inventory:[1,2,3,4],'compare-corpus':[1,2,3,4],'review-dossier':[2,3,4],'draft-documentary':[3],'acquire-indexed-asset':[4],'asset-acquisition-status':[2,3,4],'asset-check':[2,3],'asset-structure':[2],'asset-compare':[3],'review-statement':[4],promote:[3]};
+ const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],submissions:[2],'publication-status':[2],analyze:[2,3,4],inventory:[1,2,3,4],'compare-corpus':[1,2,3,4],'review-dossier':[2,3,4],'draft-documentary':[3],'acquire-indexed-asset':[4],'asset-acquisition-status':[2,3,4],'asset-check':[2,3],'asset-structure':[2],'asset-compare':[3],'asset-compare-cohort':[4,5],'review-statement':[4],promote:[3]};
  if(!Object.hasOwn(sizes,cmd)||!sizes[cmd].includes(args.length))fail('invalid_intake_command');
  const store=await openStore(env.KNOWLEDGE_INTAKE_DIR);
  switch(cmd){
@@ -144,6 +145,7 @@ async function run(args,{env=process.env,openStore=openPrivateIntake,remote=with
   }
   case 'asset-structure':return store.withBytes(a,(bytes,record)=>inspectPrivateStructure(bytes,record));
   case 'asset-compare':return compareIntake(store,a,b);
+  case 'asset-compare-cohort':return compareIntakeCohort(store,a,args.slice(2));
   case 'review-dossier':
   case 'draft-documentary':{
    const selection=cmd==='draft-documentary'?await json(b,128*1024):null,inventory=await scanIntake(store);

@@ -1,6 +1,6 @@
 "use strict";
 const test=require('node:test'),a=require('node:assert/strict'),c=require('node:crypto'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
-const {inspectPrivateAsset,inspectPrivateStructure,compareIntake}=require('./research-private-assets.cjs');
+const {inspectPrivateAsset,inspectPrivateStructure,compareIntake,compareIntakeCohort}=require('./research-private-assets.cjs');
 const {openPrivateIntake}=require('./private-research-intake.cjs');
 const {digest,makeCandidate,buildReference}=require('./ecu-reference.cjs');
 const {standardize}=require('./diagnostic-standard.cjs');
@@ -50,4 +50,19 @@ test('two actual private intake objects compare without remote access or raw byt
  a.equal(r.comparison.changedBytes,2);a.equal(r.comparison.changedRanges,2);
  a.equal(r.compatibilityConfirmed,false);a.equal(r.publicationAuthorized,false);
  a.equal((await compareIntake(store,first.recordId,first.recordId)).comparison.identical,true);
+});
+
+test('private cohort uses verified distinct intake bytes and returns only detached statistics',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'cd-private-cohort-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const store=await openPrivateIntake(root),m={kindHint:'calibration',origin:'manual_review',sourceRef:'Fixture'};
+ const ids=[];
+ for(const raw of [[0,0,0,0],[1,2,0,0],[1,3,4,0]])ids.push((await store.importBytes(Buffer.from(raw),m)).recordId);
+ const r=await compareIntakeCohort(store,ids[0],ids.slice(1));
+ a.deepEqual(r.comparison.changedByExactly,[1,1,2]);a.equal(r.comparison.unanimousChangedBytes,1);
+ a.equal(r.comparison.conflictingChangedBytes,1);a.equal(r.publicationAuthorized,false);
+ for(const id of ids)a(!JSON.stringify(r).includes(id));
+ const alias=await store.importBytes(Buffer.from([1,2,0,0]),{...m,sourceRef:'Alias'});
+ await a.rejects(compareIntakeCohort(store,ids[0],[ids[1],alias.recordId]),/invalid_calibration_cohort/);
+ const ac=new AbortController();ac.abort();
+ await a.rejects(compareIntakeCohort(store,ids[0],ids.slice(1),{signal:ac.signal}),{name:'AbortError'});
 });
