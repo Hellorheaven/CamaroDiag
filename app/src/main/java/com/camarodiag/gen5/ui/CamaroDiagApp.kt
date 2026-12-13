@@ -1127,6 +1127,7 @@ fun CamaroDiagApp(
                                 onStopLfx2012FuelSnapshot = viewModel::stopLfx2012FuelSnapshot,
                                 onPinFuelReference=viewModel::pinLfx2012FuelReference,
                                 onClearFuelReference=viewModel::clearLfx2012FuelReference,
+                                fuelModelAccountUid=accountUid.takeIf{privateKnowledge?.remoteActive==true&&!simulationActive},
                                 onExportFuelComparison={withExportFolder{
                                     viewModel.exportLfx2012FuelHistory("CamaroDiag_LFX_comparison_${System.currentTimeMillis()}.csv",pinnedComparison=true)
                                 }},
@@ -1200,6 +1201,7 @@ fun CamaroDiagApp(
                     onStopLfx2012FuelSnapshot = viewModel::stopLfx2012FuelSnapshot,
                     onPinFuelReference=viewModel::pinLfx2012FuelReference,
                     onClearFuelReference=viewModel::clearLfx2012FuelReference,
+                    fuelModelAccountUid=accountUid.takeIf{privateKnowledge?.remoteActive==true&&!simulationActive},
                     onExportFuelComparison={withExportFolder{
                         viewModel.exportLfx2012FuelHistory("CamaroDiag_LFX_comparison_${System.currentTimeMillis()}.csv",pinnedComparison=true)
                     }},
