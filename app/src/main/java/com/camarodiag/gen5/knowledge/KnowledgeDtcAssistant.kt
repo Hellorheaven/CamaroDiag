@@ -104,7 +104,9 @@ internal object KnowledgeLegacyDtc {
 @Composable
 internal fun KnowledgeDtcAssistant(corpus:KnowledgeCorpus?,vehicle:VehicleProfile,module:String,code:String,
     vehicleEcuIdentityConfirmed:Boolean,french:Boolean,signed:Boolean=false,accountUid:String?=null,
-    scanReport:com.camarodiag.gen5.data.obd.ObdScanReport?=null){
+    scanReport:com.camarodiag.gen5.data.obd.ObdScanReport?=null,
+    referenceReport:com.camarodiag.gen5.data.obd.ObdScanReport?=null,
+    onRetainReference:((com.camarodiag.gen5.data.obd.ObdScanReport)->Unit)?=null){
     val normalized=KnowledgeLegacyDtc.normalize(code)?:return
     val context=remember(vehicle,module,vehicleEcuIdentityConfirmed){
         knowledgeContext(vehicle,if(vehicleEcuIdentityConfirmed)module else "")
@@ -124,8 +126,40 @@ internal fun KnowledgeDtcAssistant(corpus:KnowledgeCorpus?,vehicle:VehicleProfil
         initialQuestion=normalized,autoSearchInitial=true,legacyDtcVehicle=vehicle){open=false}
     scanReport?.takeIf{it.nativeUsbEvidence==null&&
         !it.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED",ignoreCase=true)}?.let{report->
+        val targetResponder=if(vehicleEcuIdentityConfirmed&&module.equals("ECM",true))"7E8" else null
+        val attributed=remember(report,vehicle,normalized,targetResponder){
+            KnowledgeScanComparison.groups(report,vehicle.vin,normalized)
+                .filter{targetResponder==null||it.responder==targetResponder}
+        }
+        val canRetain=attributed.any{it.mode==3}&&onRetainReference!=null
+        var replaceReference by remember(report,referenceReport,vehicle,accountUid,normalized){mutableStateOf(false)}
+        if(canRetain){
+            OutlinedButton(enabled=referenceReport!==report,onClick={
+                if(referenceReport==null)onRetainReference?.invoke(report)else replaceReference=true
+            }){
+                Text(if(referenceReport===report){
+                    if(french)"Scan de référence retenu" else "Reference scan retained"
+                }else if(french)"Retenir ce scan avant intervention" else "Retain this pre-intervention scan")
+            }
+            if(replaceReference)AlertDialog(
+                onDismissRequest={replaceReference=false},
+                title={Text(if(french)"Remplacer le scan de référence ?" else "Replace reference scan?")},
+                text={Text(if(french)"La comparaison précédente sera remplacée pour tout le véhicule."
+                    else "The previous comparison will be replaced for the entire vehicle.")},
+                confirmButton={TextButton(onClick={replaceReference=false;onRetainReference?.invoke(report)}){
+                    Text(if(french)"Remplacer" else "Replace")
+                }},
+                dismissButton={TextButton(onClick={replaceReference=false}){Text(if(french)"Annuler" else "Cancel")}})
+        }
+        val comparison=remember(referenceReport,report,vehicle){
+            referenceReport?.let{KnowledgeScanComparison.compare(it,report,vehicle.vin)}
+        }
+        val focusedReview=comparison?.repairReview.orEmpty().filter{
+            normalized in it.referenceCodes&&(targetResponder==null||it.responder==targetResponder)
+        }
+        if(focusedReview.isNotEmpty())KnowledgeRepairReviewPanel(focusedReview,french)
         var review by remember(report,vehicle,normalized,accountUid){mutableStateOf(false)}
-        OutlinedButton(onClick={review=!review}){
+        OutlinedButton(enabled=attributed.isNotEmpty(),onClick={review=!review}){
             Text(if(french)"Analyser les mesures et défauts associés" else "Review associated measurements and faults")
         }
         if(review)key(report,vehicle,normalized,accountUid){
