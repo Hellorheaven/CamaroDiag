@@ -107,4 +107,16 @@ class MileagePilotageAdmissionTest {
         assertTrue(screen.contains("retainedVerifiedReport?.takeIf"))
         assertTrue(screen.contains("enabled=report!=null&&!standardAuditBusy&&!exploring"))
     }
+
+    @Test fun refreshRequiresReadChannelAndPilotageExposesStopDuringStartup() {
+        val mileage=source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
+        assertTrue(mileage.contains("onRefreshAudit,enabled=standardReadAvailable&&!exploring&&!externalBusy"))
+        val controls=source.substringAfter("fun VehicleControlsScreen(").substringBefore("\n@Composable")
+        assertTrue(controls.contains("LaunchedEffect(evapAvailable, busy, ownerAllowed, validVin)"))
+        assertTrue(controls.contains("if (!evapAvailable || busy || !ownerAllowed || !validVin) pendingEvap = null"))
+        val stop=controls.substringAfter("if (bodyProbeBusy) {").substringBefore("val requestedBody")
+        assertTrue(stop.contains("onClick = onStopBodyProbe"))
+        assertFalse(controls.contains("if (bodyProbeBusy && currentBody != null)"))
+    }
+
 }

@@ -1922,8 +1922,8 @@ fun VehicleControlsScreen(
     LaunchedEffect(bodyAvailable, busy) {
         if (!bodyAvailable || busy) pendingBodyProbe = false
     }
-    LaunchedEffect(evapAvailable, busy, ownerAllowed) {
-        if (!evapAvailable || busy || !ownerAllowed) pendingEvap = null
+    LaunchedEffect(evapAvailable, busy, ownerAllowed, validVin) {
+        if (!evapAvailable || busy || !ownerAllowed || !validVin) pendingEvap = null
     }
     if (pendingBodyProbe) {
         AlertDialog(
@@ -2077,7 +2077,7 @@ fun VehicleControlsScreen(
                     if (busy) Text(stringResource(R.string.can_sniffer_busy), color = TextMuted, fontSize = 12.sp)
                     Button(onClick = { pendingBodyProbe = true }, enabled = bodyAvailable && !busy,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_bcm_probe)) }
-                    if (bodyProbeBusy && currentBody != null) {
+                    if (bodyProbeBusy) {
                         Text(stringResource(R.string.mileage_audit_running))
                         OutlinedButton(onClick = onStopBodyProbe, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.can_sniffer_stop))
@@ -2117,6 +2117,7 @@ fun VehicleControlsScreen(
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.functional_evap_run), fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.control_evap_notice), fontSize = 12.sp, color = TextMuted)
+                    if (!validVin) Text(stringResource(R.string.control_body_vin_required), color = CamaroAmber, fontSize = 12.sp)
                     if (!evapAvailable) Text(if (french) "Test indisponible : vérifiez la liaison compatible et l'absence d'une autre opération." else "Test unavailable: check the compatible connection and that no other operation is running.",
                         color = CamaroAmber, fontSize = 12.sp)
                     Button(onClick = { pendingEvap = EcuWriteConsentFlow.Step.WARNING },
@@ -4079,7 +4080,7 @@ fun MileageScreen(
                             Text(stringResource(R.string.can_sniffer_stop))
                         }
                     } else {
-                        OutlinedButton(onClick = onRefreshAudit,enabled=!exploring&&!externalBusy,
+                        OutlinedButton(onClick = onRefreshAudit,enabled=standardReadAvailable&&!exploring&&!externalBusy,
                             modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.mileage_reread))
                         }
