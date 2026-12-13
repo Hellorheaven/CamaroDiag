@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.camarodiag.gen5.domain.model.VehicleProfile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -22,16 +23,16 @@ import kotlinx.coroutines.withContext
 
 /** Separate free-text mode. Existing scan-derived dialogue remains available. */
 @Composable
-internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,signed:Boolean=false,accountUid:String?=null,initialQuestion:String="",autoSearchInitial:Boolean=false,close:()->Unit) {
+internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,signed:Boolean=false,accountUid:String?=null,initialQuestion:String="",autoSearchInitial:Boolean=false,legacyDtcVehicle:VehicleProfile?=null,close:()->Unit) {
     // Dispose the old coroutine scope and every exchange when evidence, vehicle,
     // authorization or attached file changes. Never render a stale model result.
-    key(corpus,context,identity,fileEvidence,signed,accountUid,french,initialQuestion,autoSearchInitial){
-        KnowledgeChatSession(corpus,context,french,identity,fileEvidence,signed,accountUid,initialQuestion,autoSearchInitial,close)
+    key(corpus,context,identity,fileEvidence,signed,accountUid,french,initialQuestion,autoSearchInitial,legacyDtcVehicle){
+        KnowledgeChatSession(corpus,context,french,identity,fileEvidence,signed,accountUid,initialQuestion,autoSearchInitial,legacyDtcVehicle,close)
     }
 }
 
 @Composable
-private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?,fileEvidence:KnowledgeAssetChatEvidence?,signed:Boolean,accountUid:String?,initialQuestion:String,autoSearchInitial:Boolean,close:()->Unit) {
+private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?,fileEvidence:KnowledgeAssetChatEvidence?,signed:Boolean,accountUid:String?,initialQuestion:String,autoSearchInitial:Boolean,legacyDtcVehicle:VehicleProfile?,close:()->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
     data class Exchange(val question:String,val answer:KnowledgeChat.Result,val model:AndroidKnowledgeModel.Result?=null,val ranking:AndroidKnowledgeModel.RankingResult?=null)
     var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
@@ -106,7 +107,16 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
         activeJob=scope.launch {
             try {
                 assertCurrent()
-                val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous,identity,attachment)}
+                val answer=withContext(Dispatchers.Default){
+                    // Additional codes explicitly typed by the user have no
+                    // physical ECU attribution. Retrieve only generic local help
+                    // for these codes, never a new confirmed vehicle-specific row.
+                    val expanded=if(legacyDtcVehicle==null)corpus else
+                        query.queryCodes.sorted().fold(corpus){acc,code->
+                            KnowledgeLegacyDtc.augment(acc,legacyDtcVehicle,"",code,false)
+                        }
+                    KnowledgeChat.answer(expanded,context,query,previous,identity,attachment)
+                }
                 assertCurrent()
                 if(!answer.noPriorContext&&(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS,KnowledgeChat.Intent.FLEXFUEL_COVERAGE)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity))
                     lastEvidence=answer
