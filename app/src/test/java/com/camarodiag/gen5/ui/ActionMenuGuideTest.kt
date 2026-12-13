@@ -132,4 +132,18 @@ class ActionMenuGuideTest {
                 required.all { !labels[it].isNullOrBlank() })
         }
     }
+
+    @Test fun contextualHelpUsesRegisteredResourcesWithoutOpeningProtectedScreens(){
+        val registered=com.camarodiag.gen5.knowledge.KnowledgeApplicationHelp.resources.map{it.body}.toSet()
+        val normal=DiagTab.entries.mapNotNull{tab->screenHelpResource(tab,false)?.let{tab to it}}.toMap()
+        val owner=DiagTab.entries.mapNotNull{tab->screenHelpResource(tab,true)?.let{tab to it}}.toMap()
+        assertEquals(13,normal.size)
+        assertEquals(14,owner.size)
+        assertTrue(owner.values.all{it in registered})
+        assertFalse(DiagTab.FUNCTIONAL_TESTS in normal)
+        for(tab in listOf(DiagTab.LICENSE,DiagTab.FIREBASE_TESTS,DiagTab.OBD_SIMULATOR,DiagTab.DEBUG_DOWNLOADS))
+            assertFalse(tab in owner)
+        assertEquals(com.camarodiag.gen5.R.string.control_gm_body_notice,normal[DiagTab.CONTROL])
+        assertEquals(com.camarodiag.gen5.R.string.flexfuel_knowledge_notice,normal[DiagTab.FLEXFUEL])
+    }
 }
