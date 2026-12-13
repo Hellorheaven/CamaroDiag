@@ -1946,4 +1946,14 @@
     <string name="flexfuel_paired_current">Dernier relevé : B1 %1$.1f%% · B2 %2$.1f%% · écart %3$.1f points</string>
     <string name="flexfuel_paired_no_current">Aucune paire complète actuelle.</string>
     <string name="flexfuel_paired_limit">Les deux bancs sont lus successivement. Ces écarts sont descriptifs : ils ne constituent ni un diagnostic, ni une cible de réglage, ni une preuve d’activation FlexFuel.</string>
+    <string name="flexfuel_knowledge_title">Références documentaires FlexFuel</string>
+    <string name="flexfuel_knowledge_notice">Le périmètre documentaire ne prouve ni la calibration installée ni une configuration FlexFuel active.</string>
+    <string name="flexfuel_knowledge_coverage">%1$d documents pertinents · %2$d de périmètre non confirmé</string>
+    <string name="flexfuel_knowledge_identity_count">%1$d pistes du catalogue à partir des identifiants ECU actuellement lus</string>
+    <string name="flexfuel_knowledge_local_notice">Corpus local sélectionné ; statut signé distant non établi.</string>
+    <string name="flexfuel_knowledge_hide">Masquer le détail documentaire</string>
+    <string name="flexfuel_knowledge_show">Afficher le détail documentaire</string>
+    <string name="flexfuel_knowledge_scope_match">Périmètre documentaire correspondant</string>
+    <string name="flexfuel_knowledge_scope_unknown">Périmètre à vérifier</string>
+    <string name="flexfuel_knowledge_identity_overlap">Identifiants lus en commun : %1$d CALID · %2$d CVN</string>
 </resources>

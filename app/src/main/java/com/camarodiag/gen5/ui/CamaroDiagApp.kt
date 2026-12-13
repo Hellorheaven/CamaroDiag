@@ -1074,6 +1074,14 @@ fun CamaroDiagApp(
                                     onClearOs = viewModel::clearFlexFuelOperatingSystemBaseline)
                             }
                             item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext(), ::withExportFolder) }
+                            if(privateKnowledge!=null) item {
+                                com.camarodiag.gen5.knowledge.FlexFuelKnowledgePanel(privateKnowledge,vehicle,
+                                    LocalConfiguration.current.locales[0].language.equals("fr",ignoreCase=true),
+                                    com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation.fromCapture(
+                                        calibrationWorkspace.fuelIdentityCurrent,vehicle.vin,
+                                        !calibrationWorkspace.isReading && !calibrationWorkspace.ecuIdentityFromSimulation &&
+                                        !simulationActive && viewModel.canReadPhysicalFuelSurvey()))
+                            }
                         }
                         item {
                             if (calibrationWorkspace.message.isNotBlank())

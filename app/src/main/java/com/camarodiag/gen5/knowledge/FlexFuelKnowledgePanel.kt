@@ -1,0 +1,62 @@
+package com.camarodiag.gen5.knowledge
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.camarodiag.gen5.R
+import com.camarodiag.gen5.domain.model.VehicleProfile
+
+/** Reuse the already loaded private corpus and shared technical chat.
+ * Never automatically submit fuel readings, VIN or calibration bytes. */
+@Composable
+internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile,
+    french:Boolean,identity:KnowledgeIdentityObservation?) {
+    val context=remember(vehicle){knowledgeContext(vehicle)}
+    val corpus=ui.corpus
+    var expanded by remember(vehicle,corpus,ui.remoteActive){mutableStateOf(false)}
+    val result=remember(corpus,context){corpus?.let{FlexFuelKnowledge.find(it,context)}}
+    val leads=remember(corpus,context,identity){
+        if(corpus!=null&&identity!=null)KnowledgeIdentityLookup.find(corpus,context,identity) else emptyList()
+    }
+    Card {
+        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Text(stringResource(R.string.flexfuel_knowledge_title),fontWeight=FontWeight.Bold)
+            Text(stringResource(R.string.flexfuel_knowledge_notice),fontSize=12.sp)
+            if(corpus==null)Text(stringResource(R.string.knowledge_no_corpus))
+            else {
+                Text(stringResource(R.string.flexfuel_knowledge_coverage,result?.total?:0,result?.unknownCount?:0),fontSize=12.sp)
+                Text(stringResource(R.string.flexfuel_knowledge_identity_count,leads.size),fontSize=12.sp)
+                if(!ui.remoteActive)Text(stringResource(R.string.flexfuel_knowledge_local_notice),fontSize=11.sp)
+                OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(if(expanded)R.string.flexfuel_knowledge_hide else R.string.flexfuel_knowledge_show))
+                }
+                if(expanded){
+                    result?.hits?.forEach { hit ->
+                        HorizontalDivider()
+                        Text(hit.entry.topic,fontWeight=FontWeight.SemiBold)
+                        Text(stringResource(if(hit.applicability==KnowledgeApplicability.MATCH)
+                            R.string.flexfuel_knowledge_scope_match else R.string.flexfuel_knowledge_scope_unknown),fontSize=11.sp)
+                        Text(hit.entry.summary.localized(french),fontSize=12.sp)
+                        Text(hit.entry.limitations.localized(french),fontSize=11.sp)
+                        hit.entry.references.take(8).forEach{ref->
+                            Text(ref.source.title+" · "+ref.locator,fontSize=11.sp)
+                            Text(ref.source.url,fontSize=10.sp)
+                        }
+                    }
+                    leads.take(6).forEach{lead->
+                        Text(lead.reference.family+" · "+lead.reference.module,fontWeight=FontWeight.SemiBold)
+                        Text(stringResource(R.string.flexfuel_knowledge_identity_overlap,lead.matchingCalIds,lead.matchingCvns),fontSize=11.sp)
+                    }
+                }
+            }
+        }
+    }
+    // Shared local chat, asset tools and community controls remain subject
+    // to the existing owner/account boundary rather than a second service.
+    KnowledgePanel(ui,vehicle,french,identity)
+}

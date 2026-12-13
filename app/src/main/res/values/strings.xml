@@ -1943,4 +1943,14 @@
     <string name="flexfuel_paired_current">Latest: B1 %1$.1f%% · B2 %2$.1f%% · difference %3$.1f pp</string>
     <string name="flexfuel_paired_no_current">No complete current pair.</string>
     <string name="flexfuel_paired_limit">The two banks are read sequentially. These differences are descriptive, not a diagnosis, a tuning target or proof of FlexFuel activation.</string>
+    <string name="flexfuel_knowledge_title">FlexFuel documentary references</string>
+    <string name="flexfuel_knowledge_notice">Documented scope is not proof of an installed calibration or active FlexFuel configuration.</string>
+    <string name="flexfuel_knowledge_coverage">%1$d relevant documents · %2$d with unconfirmed scope</string>
+    <string name="flexfuel_knowledge_identity_count">%1$d catalogue leads from current reported ECU identifiers</string>
+    <string name="flexfuel_knowledge_local_notice">Local corpus selected; signed remote status is not established.</string>
+    <string name="flexfuel_knowledge_hide">Hide documentary details</string>
+    <string name="flexfuel_knowledge_show">Show documentary details</string>
+    <string name="flexfuel_knowledge_scope_match">Documented scope match</string>
+    <string name="flexfuel_knowledge_scope_unknown">Scope requires verification</string>
+    <string name="flexfuel_knowledge_identity_overlap">Reported identifiers in common: %1$d CALID · %2$d CVN</string>
 </resources>
