@@ -14,6 +14,7 @@ on:
       - 'knowledge/network/research-generic-pid*'
       - 'knowledge/network/research-asset-references*'
       - 'knowledge/network/research-review-dossier*'
+      - 'knowledge/network/research-private-assets*'
       - 'knowledge/network/github-publication-queue*'
   workflow_dispatch:
 permissions:
@@ -32,7 +33,7 @@ jobs:
           node-version: '22.16.0'
       - name: Native private import and publication regression tests
         run: |
-          node --test knowledge/network/private-research-intake.test.cjs knowledge/network/research-intake-promotion.test.cjs knowledge/network/knowledge-import.test.cjs knowledge/network/research-archive-intake.test.cjs knowledge/network/research-candidate-analysis.test.cjs knowledge/network/research-global-inventory.test.cjs knowledge/network/research-corpus-comparison.test.cjs knowledge/network/research-generic-pid.test.cjs knowledge/network/research-asset-references.test.cjs knowledge/network/research-review-dossier.test.cjs knowledge/network/migrate-research-quarantine.test.cjs knowledge/network/ecu-asset-library.test.cjs knowledge/network/github-publication-queue.test.cjs
+          node --test knowledge/network/private-research-intake.test.cjs knowledge/network/research-intake-promotion.test.cjs knowledge/network/knowledge-import.test.cjs knowledge/network/research-archive-intake.test.cjs knowledge/network/research-candidate-analysis.test.cjs knowledge/network/research-global-inventory.test.cjs knowledge/network/research-corpus-comparison.test.cjs knowledge/network/research-generic-pid.test.cjs knowledge/network/research-asset-references.test.cjs knowledge/network/research-review-dossier.test.cjs knowledge/network/research-private-assets.test.cjs knowledge/network/migrate-research-quarantine.test.cjs knowledge/network/ecu-asset-library.test.cjs knowledge/network/github-publication-queue.test.cjs
       - name: Verify the historical archive parser without uploading any data
         run: |
           node <<'NODE'

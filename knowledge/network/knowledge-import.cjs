@@ -8,6 +8,7 @@ const {analyzeResearch}=require('./research-candidate-analysis.cjs');
 const {scanIntake,pageInventory}=require('./research-global-inventory.cjs');
 const {compareInventory,pageComparison}=require('./research-corpus-comparison.cjs');
 const {createSourceDossier,draftDocumentary}=require('./research-review-dossier.cjs');
+const {inspectPrivateAsset,inspectPrivateStructure,compareIntake}=require('./research-private-assets.cjs');
 const {recoverResearchReceipt,restoreResearch}=require('./migrate-research-quarantine.cjs');
 const {createResearchQuarantineStore}=require('./github-asset-store.cjs');
 const {statement,signedBytes,createIntakePromoter}=require('./research-intake-promotion.cjs');
@@ -35,6 +36,9 @@ Set KNOWLEDGE_INTAKE_DIR to an existing absolute 0700 directory outside Git.
   knowledge-import.cjs compare-corpus [priority] [offset] [limit]
   knowledge-import.cjs review-dossier <record-id> [offset] [limit]
   knowledge-import.cjs draft-documentary <record-id> <selection.json>
+  knowledge-import.cjs asset-check <record-id> [vehicle.json]
+  knowledge-import.cjs asset-structure <record-id>
+  knowledge-import.cjs asset-compare <reference-record-id> <candidate-record-id>
   knowledge-import.cjs review-statement <record-id> <approved-payload.json> <reviewer-key-id>
   knowledge-import.cjs promote <record-id> <signed-review.json>
 
@@ -90,7 +94,7 @@ async function withRemote(env,needQueue,consume){
 async function run(args,{env=process.env,openStore=openPrivateIntake,remote=withRemote}={}){
  const [cmd,a,b,c]=args;
  if(!cmd||cmd==='--help')return {help:HELP};
- const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],submissions:[2],analyze:[2,3,4],inventory:[1,2,3,4],'compare-corpus':[1,2,3,4],'review-dossier':[2,3,4],'draft-documentary':[3],'review-statement':[4],promote:[3]};
+ const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],submissions:[2],analyze:[2,3,4],inventory:[1,2,3,4],'compare-corpus':[1,2,3,4],'review-dossier':[2,3,4],'draft-documentary':[3],'asset-check':[2,3],'asset-structure':[2],'asset-compare':[3],'review-statement':[4],promote:[3]};
  if(!Object.hasOwn(sizes,cmd)||!sizes[cmd].includes(args.length))fail('invalid_intake_command');
  const store=await openStore(env.KNOWLEDGE_INTAKE_DIR);
  switch(cmd){
@@ -111,6 +115,15 @@ async function run(args,{env=process.env,openStore=openPrivateIntake,remote=with
   case 'list':return store.list({offset:a===undefined?0:integer(a,0,10000),limit:b===undefined?50:integer(b,1,100)});
   case 'inspect':return store.inspect(a);
   case 'submissions':return store.submissions(a);
+  case 'asset-check':{
+   const vehicle=b===undefined?undefined:await json(b,8192);
+   return remote(env,false,async({loadSnapshot})=>{
+    const {corpus,sequence}=await loadSnapshot();
+    return store.withBytes(a,(bytes,record)=>inspectPrivateAsset(bytes,record,corpus,sequence,{vehicle}));
+   });
+  }
+  case 'asset-structure':return store.withBytes(a,(bytes,record)=>inspectPrivateStructure(bytes,record));
+  case 'asset-compare':return compareIntake(store,a,b);
   case 'review-dossier':
   case 'draft-documentary':{
    const selection=cmd==='draft-documentary'?await json(b,128*1024):null,inventory=await scanIntake(store);
