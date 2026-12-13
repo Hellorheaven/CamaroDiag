@@ -168,7 +168,7 @@ class FlexFuelKnowledgeTest {
     @Test fun reviewCoverageReportsUnreviewedPairWithoutAssumingFuel(){
         val v=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
         val refs=listOf("a","b").map{id->AssetReference(id,"calibration","bin","GM","E39","ECM",
-            "HW","SW","OS",emptyList(),listOf(v),listOf("source"),"manufacturer",listOf("variant.fixture"))}
+            "HW","SW","12648907",emptyList(),listOf(v),listOf("source"),"manufacturer",listOf("variant.fixture"))}
         val objects=refs.mapIndexed{i,_->val h=(i+1).toString().repeat(64)
             AssetObject("object."+h,h,128,1,1,"fixture","0".repeat(64),157,"0".repeat(32))}
         val links=refs.mapIndexed{i,r->AssetBinding("link"+i,objects[i].id,"calibration","bin","manufacturer",listOf(r.id))}

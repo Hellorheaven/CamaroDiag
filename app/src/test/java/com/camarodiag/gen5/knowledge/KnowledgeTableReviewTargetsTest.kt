@@ -32,7 +32,7 @@ class KnowledgeTableReviewTargetsTest {
         val c=catalog()
         val lfx=variant.copy(make="Chevrolet",model="Camaro",engine="LFX")
         val revised=c.copy(references=c.references.mapIndexed{i,r->
-            r.copy(family=if(i==2)"E39A" else "E39",variants=listOf(lfx))
+            r.copy(manufacturer="GM",family=if(i==2)"E39A" else "E39",os="12648907",variants=listOf(lfx))
         })
         val ctx=KnowledgeContext("Chevrolet","Camaro",2013,"LFX")
         assertTrue(KnowledgeTableReviewTargets.select(revised,ctx).targets.isEmpty())
@@ -46,6 +46,28 @@ class KnowledgeTableReviewTargetsTest {
         assertThrows(IllegalArgumentException::class.java){
             KnowledgeTableReviewTargets.selectFlexFuel(revised,ctx,KnowledgeTableReviewTargets.FuelScope("E39","e85"))
         }
+    }
+
+    @Test fun flexFuelTargetsRejectMixedAliasesUnknownOsAndNonGmReferences(){
+        val original=catalog()
+        val lfx=variant.copy(make="Chevrolet",model="Camaro",engine="LFX")
+        val ctx=KnowledgeContext("Chevrolet","Camaro",2013,"LFX")
+        val c=original.copy(references=original.references.mapIndexed{i,r->
+            r.copy(manufacturer="GM",family=if(i==2)"E39A" else "E39",os="12648907",variants=listOf(lfx))
+        })
+        val scope=KnowledgeTableReviewTargets.FuelScope("E39","gasoline")
+        val mixed=c.copy(bindings=c.bindings.mapIndexed{i,b->
+            if(i==0)b.copy(references=b.references+c.references[2].id)else b
+        })
+        assertTrue(KnowledgeTableReviewTargets.selectFlexFuel(mixed,ctx,scope).targets.isEmpty())
+        val placeholder=c.copy(references=c.references.map{it.copy(os="OS")})
+        assertTrue(KnowledgeTableReviewTargets.flexFuelScopes(placeholder,ctx).isEmpty())
+        val foreign=c.copy(references=c.references.map{it.copy(manufacturer="Other")})
+        assertTrue(KnowledgeTableReviewTargets.flexFuelScopes(foreign,ctx).isEmpty())
+        val conflicting=c.copy(bindings=c.bindings.mapIndexed{i,b->
+            if(i==0)b.copy(references=b.references+c.references[3].id)else b
+        })
+        assertTrue(KnowledgeTableReviewTargets.selectFlexFuel(conflicting,ctx,scope).targets.isEmpty())
     }
 
     @Test fun prioritizesNewPairWithCommonDocumentedIntermediateObject(){

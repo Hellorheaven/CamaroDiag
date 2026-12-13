@@ -22,6 +22,35 @@ internal object KnowledgeTableReviewTargets {
     data class FuelScope(val family:String,val fuel:String)
     /** Unlike corroboration, a documentary review can start with two
      * known generic binaries that have no reviewed table definitions yet. */
+    private fun validFlexReference(r:AssetReference,family:String):Boolean =
+        r.manufacturer=="GM"&&r.module=="ECM"&&r.family==family&&
+            r.kind=="calibration"&&r.format=="bin"&&
+            r.hardware?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty() !in
+                setOf("","unknown","n/a","none","inconnu","all","generic")&&
+            KnowledgeIdentityLookup.numericOs(r.os)!=null&&r.sourceIds.isNotEmpty()&&
+            r.variantIds.size==r.variants.size&&r.variantIds.isNotEmpty()
+
+    /** All aliases on a FlexFuel binding must support at least one common
+     * documented controller, variant and source for the requested fuel. Keep
+     * raw identifiers here because the reviewed-pair schema uses exact strings. */
+    private fun flexBindingScopes(binding:AssetBinding,refs:Map<String,AssetReference>,
+        context:KnowledgeContext,family:String,fuel:String):Map<Scope,AssetReference>{
+        if(binding.references.isEmpty())return emptyMap()
+        val maps=binding.references.map{id->
+            val r=refs[id]?:return emptyMap()
+            if(!validFlexReference(r,family))return emptyMap()
+            val scopes=linkedMapOf<Scope,AssetReference>()
+            for((v,variant) in r.variants.zip(r.variantIds)){
+                if(variant.isBlank()||KnowledgeAssetAnalysis.variantScope(v,context,fuel)!=KnowledgeAssetAnalysis.Scope.MATCH)continue
+                for(source in r.sourceIds)scopes[Scope(r.manufacturer,r.family,r.module,
+                    requireNotNull(r.hardware),requireNotNull(r.os),variant,source)]=r
+            }
+            scopes
+        }
+        val common=maps.drop(1).fold(maps.first().keys.toSet()){keys,map->keys.intersect(map.keys)}
+        return maps.first().filterKeys{it in common}
+    }
+
     fun flexFuelScopes(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<FuelScope>{
         val refs=catalog.references.associateBy{it.id}
         val objects=catalog.objects.map{it.id}.toSet()
@@ -30,13 +59,13 @@ internal object KnowledgeTableReviewTargets {
             if(binding.kind!="calibration"||binding.format!="bin"||binding.objectId !in objects)continue
             for(id in binding.references){
                 val ref=refs[id]?:continue
-                val family=ref.family.uppercase(java.util.Locale.ROOT)
-                if(family !in setOf("E39","E39A")||ref.kind!="calibration"||
-                    ref.hardware.isNullOrBlank()||ref.os.isNullOrBlank()||
-                    ref.sourceIds.isEmpty()||ref.variantIds.size!=ref.variants.size)continue
-                for(variant in ref.variants)for(fuel in variant.fuels){
-                    if(fuel.isNotBlank()&&KnowledgeAssetAnalysis.variantScope(variant,context,fuel)==KnowledgeAssetAnalysis.Scope.MATCH)
-                        scopes.add(FuelScope(family,fuel.trim().lowercase(java.util.Locale.ROOT)))
+                val family=ref.family
+                if(family !in setOf("E39","E39A")||!validFlexReference(ref,family))continue
+                for(variant in ref.variants)for(rawFuel in variant.fuels){
+                    val fuel=rawFuel.trim().lowercase(java.util.Locale.ROOT)
+                    val scope=FuelScope(family,fuel)
+                    if(fuel.isNotBlank()&&scope !in scopes&&flexBindingScopes(binding,refs,context,family,fuel).isNotEmpty())
+                        scopes.add(scope)
                 }
             }
         }
@@ -55,6 +84,10 @@ internal object KnowledgeTableReviewTargets {
         val reviewedIds=reviewed.keys.flatten().toSet()
         val eligible=catalog.bindings.asSequence().filter{it.kind=="calibration"&&it.format=="bin"}.mapNotNull{b->
             if(b.objectId !in objects)return@mapNotNull null
+            if(family in setOf("E39","E39A")){
+                val scopes=flexBindingScopes(b,refs,context,requireNotNull(family),fuel)
+                return@mapNotNull if(scopes.isEmpty())null else Eligible(b,scopes)
+            }
             val scopes=linkedMapOf<Scope,AssetReference>()
             for(id in b.references){
                 val r=refs[id]?:continue
