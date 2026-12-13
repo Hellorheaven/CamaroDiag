@@ -29,3 +29,18 @@ requires the protected host. Git history still contains the original
 plaintext data. Coordinate history cleanup across existing branches,
 pull requests, clones and caches only after verified encrypted backup.
 Never add research snapshots in plaintext to the software repository.
+
+## Restore and guard
+
+Keep the JSON receipt returned by migration in a protected directory. To
+recover the exact gzip archive, with the same server queue key and repo token:
+
+```sh
+node knowledge/network/migrate-research-quarantine.cjs restore /private/receipt.json /private/research.tar.gz
+```
+
+The restore command verifies the encrypted manifest, every chunk and the
+full archive digest, then writes a new 0600 file in a private directory
+outside a Git checkout. It never extracts files automatically. Keep the
+queue key version needed to decrypt the archive. The repository guard
+rejects any tracked file under the old plaintext intake directory.

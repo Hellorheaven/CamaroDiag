@@ -58,16 +58,75 @@ async function archiveResearch(archive,queueKey,storage,{snapshot=SNAPSHOT}={}){
   return {status:'encrypted_archive_verified',snapshot,partCount:parts.length,receipt};
  }finally{key.fill(0);}
 }
+async function restoreResearch(receipt,queueKey,storage){
+ const validReceipt=p=>p&&Object.getPrototypeOf(p)===Object.prototype&&Object.keys(p).sort().join(',')==='assetId,encryptedSha256,encryptedSize,id,name,releaseId'&&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/.test(p.id)&&/^object-[0-9a-f]{64}\.enc$/.test(p.name)&&
+  /^[0-9a-f]{64}$/.test(p.encryptedSha256)&&Number.isSafeInteger(p.encryptedSize)&&p.encryptedSize>=30&&p.encryptedSize<=1024*1024+29&&
+  [p.releaseId,p.assetId].every(n=>Number.isSafeInteger(n)&&n>0);
+ if(!validReceipt(receipt))throw Error('invalid_research_receipt');
+ const key=researchKey(queueKey),codec=envelopeCodec(key);let archive;
+ async function read(p){
+  if(!validReceipt(p)||p.releaseId!==receipt.releaseId)throw Error('invalid_research_receipt');
+  const bytes=await storage.read(p);
+  try{
+   if(bytes.length!==p.encryptedSize||sha(bytes)!==p.encryptedSha256)throw Error('research_integrity_failed');
+   return codec.open(p.id,'job',bytes);
+  }finally{bytes.fill(0);}
+ }
+ try{
+  const m=await read(receipt);
+  if(m?.schema!=='camarodiag-research-archive-v1'||m.publicationAuthorized!==false||
+   !/^[a-f0-9]{40}$/.test(m.snapshot)||! /^[a-f0-9]{64}$/.test(m.archiveDigest)||
+   !Number.isSafeInteger(m.archiveSize)||m.archiveSize<1||m.archiveSize>MAX_ARCHIVE||
+   !Array.isArray(m.parts)||m.parts.length!==Math.ceil(m.archiveSize/CHUNK))throw Error('invalid_research_manifest');
+  const id=identity(key,m.archiveDigest,'manifest');
+  if(id.id!==receipt.id||id.name!==receipt.name)throw Error('research_integrity_failed');
+  archive=Buffer.alloc(m.archiveSize);
+  for(const [index,p] of m.parts.entries()){
+   const expected=identity(key,m.archiveDigest,'part:'+index);
+   if(p?.id!==expected.id||p.name!==expected.name)throw Error('research_integrity_failed');
+   const chunk=await read(p);
+   if(chunk?.schema!=='camarodiag-research-chunk-v1'||chunk.index!==index||typeof chunk.data!=='string')throw Error('research_integrity_failed');
+   const data=Buffer.from(chunk.data,'base64');
+   try{
+    if(data.toString('base64')!==chunk.data||data.length!==Math.min(CHUNK,archive.length-index*CHUNK))throw Error('research_integrity_failed');
+    data.copy(archive,index*CHUNK);
+   }finally{data.fill(0);}
+  }
+  if(sha(archive)!==m.archiveDigest)throw Error('research_integrity_failed');
+  const result=archive;archive=null;return result;
+ }finally{archive?.fill(0);key.fill(0);}
+}
 async function main(){
- if(process.argv.length!==2)throw Error('usage');
+ const args=process.argv.slice(2);
+ if(args.length!==0&&!(args.length===3&&args[0]==='restore'))throw Error('usage');
  const queueKey=keyBytes(process.env.KNOWLEDGE_QUEUE_KEY);let archive;
  try{
+  const storage=createResearchQuarantineStore({token:process.env.KNOWLEDGE_REPO_TOKEN});
+  if(args[0]==='restore'){
+   const fs=require('node:fs/promises'),path=require('node:path');
+   const out=path.resolve(args[2]),dir=await fs.realpath(path.dirname(out));
+   // Restore only into an existing private directory outside a checkout.
+   const st=await fs.stat(dir);
+   if(!st.isDirectory()||(process.platform!=='win32'&&(st.mode&0o077)!==0))throw Error('invalid_restore_directory');
+   for(let p=dir;;p=path.dirname(p)){
+    if(await fs.lstat(path.join(p,'.git')).catch(e=>{if(e.code==='ENOENT')return null;throw e;}))throw Error('invalid_restore_directory');
+    if(path.dirname(p)===p)break;
+   }
+   const f=await fs.open(args[1],'r');let receipt;
+   try{const st=await f.stat();if(!st.isFile()||st.size<1||st.size>8192)throw Error('invalid_research_receipt');
+    receipt=JSON.parse(await f.readFile('utf8')).receipt;
+   }finally{await f.close();}
+   archive=await restoreResearch(receipt,queueKey,storage);
+   const target=path.join(dir,path.basename(out)),h=await fs.open(target,'wx',0o600);
+   try{await h.writeFile(archive);await h.sync();}catch(e){await h.close();await fs.unlink(target);throw e;}finally{await h.close().catch(()=>{});}
+   console.log(JSON.stringify({status:'research_archive_restored'}));return;
+  }
   const result=spawnSync('git',['archive','--format=tar.gz',SNAPSHOT,'knowledge/research/'],{maxBuffer:MAX_ARCHIVE,stdio:['ignore','pipe','pipe']});
   archive=result.stdout;
   if(result.status!==0||result.error||!archive?.length)throw Error('research_snapshot_unavailable');
-  const storage=createResearchQuarantineStore({token:process.env.KNOWLEDGE_REPO_TOKEN});
   console.log(JSON.stringify(await archiveResearch(archive,queueKey,storage)));
  }finally{archive?.fill(0);queueKey.fill(0);}
 }
-if(require.main===module)main().catch(()=>{console.error('Research migration not verified. Check protected configuration and the original Git snapshot.');process.exitCode=1;});
-module.exports={archiveResearch,researchKey,identity};
+if(require.main===module)main().catch(()=>{console.error('Research migration or restoration not verified. Check protected configuration and the original Git snapshot or receipt.');process.exitCode=1;});
+module.exports={archiveResearch,restoreResearch,researchKey,identity};
