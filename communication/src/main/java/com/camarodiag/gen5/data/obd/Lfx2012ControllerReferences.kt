@@ -172,10 +172,16 @@ object Lfx2012ControllerReferences {
 
     /** Candidate E39/E39A family label, not proof of a specific physical ECU or firmware. */
     fun hasCandidateE39FamilyLabel(ecuName: String?): Boolean =
-        ecuName?.let { name ->
-            hasMeaningfulComponent(name) &&
-                Regex("(?i)(?:^|[^A-Z0-9])E39A?(?:$|[^A-Z0-9])").containsMatchIn(name)
-        } ?: false
+        candidateFamilyLabels(ecuName).isNotEmpty()
+
+    /** All explicit family tokens in a single reported ECU name. Do not select
+     * the first token of an ambiguous label or treat a catalog part as a name. */
+    fun candidateFamilyLabels(ecuName: String?): Set<String> {
+        val name = ecuName ?: return emptySet()
+        if (name.any { it !in ' '..'~' } || !isMeaningfulIdentifier(name)) return emptySet()
+        return Regex("(?i)(?<![A-Z0-9])E39A?(?![A-Z0-9])").findAll(name)
+            .map { it.value.uppercase(java.util.Locale.ROOT) }.toSet()
+    }
 
     /**
      * Distinguishes an unknown, single or mixed responder set observed during Mode 09.

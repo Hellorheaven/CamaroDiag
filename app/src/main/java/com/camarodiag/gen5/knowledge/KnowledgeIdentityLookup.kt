@@ -14,9 +14,7 @@ internal data class KnowledgeIdentityObservation private constructor(
         fun fromCapture(capture:Lfx2012IdentityComparison.Capture?,selectedVin:String,
             physicallyCurrent:Boolean):KnowledgeIdentityObservation? {
             if(!physicallyCurrent||capture==null||capture.vin!=selectedVin.trim().uppercase(Locale.ROOT))return null
-            val families=capture.ecuName?.takeIf{Lfx2012ControllerReferences.hasCandidateE39FamilyLabel(it)}
-                ?.let{Regex("(?i)(?<![A-Z0-9])E39A?(?![A-Z0-9])").findAll(it)
-                    .map{match->match.value.uppercase(Locale.ROOT)}.toSet()}.orEmpty()
+            val families=Lfx2012ControllerReferences.candidateFamilyLabels(capture.ecuName)
             val family=families.singleOrNull()
             if(capture.calibrationIds.isEmpty()||capture.cvns.isEmpty())return null
             return KnowledgeIdentityObservation(family,capture.calibrationIds.toList(),capture.cvns.toList(),capture.source.name,families)

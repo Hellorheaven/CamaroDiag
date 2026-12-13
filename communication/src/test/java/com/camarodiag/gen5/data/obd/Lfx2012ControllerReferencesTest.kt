@@ -119,6 +119,18 @@ class Lfx2012ControllerReferencesTest {
         assertFalse(Lfx2012ControllerReferences.hasCandidateE39FamilyLabel(null))
     }
 
+    @Test fun familyTokensPreserveAmbiguityAndRejectUntrustedLabels() {
+        val labels = Lfx2012ControllerReferences::candidateFamilyLabels
+        assertEquals(setOf("E39", "E39A"), labels("E39/E39A"))
+        assertEquals(setOf("E39A"), labels("ecm e39a"))
+        assertEquals(setOf("E39"), labels("E39 E39"))
+        assertTrue(labels("E39A2").isEmpty())
+        assertTrue(labels("12648907").isEmpty())
+        assertTrue(labels("DEMO E39A").isEmpty())
+        assertTrue(labels("UNKNOWN\nE39").isEmpty())
+        assertTrue(labels(null).isEmpty())
+    }
+
     @Test fun ecuResponderProvenanceRequiresReadableCanAddresses() {
         val classify = Lfx2012ControllerReferences::classifyResponderAttribution
         val none = Lfx2012ControllerReferences.ResponderAttribution.NO_VALID_CAN_ADDRESS

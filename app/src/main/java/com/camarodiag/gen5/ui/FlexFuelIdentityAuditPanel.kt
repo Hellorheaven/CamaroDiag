@@ -5,6 +5,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
+import com.camarodiag.gen5.data.obd.Lfx2012ControllerReferences
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -136,6 +138,15 @@ private fun IdentityCaptureDetails(title: String, capture: Lfx2012IdentityCompar
     Text("${capture.source.name} · CAN RX ${capture.responder} · " +
         java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis)), fontSize = 11.sp)
     capture.ecuName?.let { Text("ECU: $it", fontSize = 12.sp) }
+    val french = LocalConfiguration.current.locales[0].language == "fr"
+    val families = Lfx2012ControllerReferences.candidateFamilyLabels(capture.ecuName)
+    Text(when (families.size) {
+        0 -> if (french) "Famille non indiquée dans le nom ECU." else "No family in reported ECU name."
+        1 -> (if (french) "Famille indiquée : " else "Reported family: ") + families.single()
+        else -> (if (french) "Nom ECU ambigu : " else "Ambiguous ECU name: ") + families.sorted().joinToString()
+    }, fontSize = 12.sp, color = CamaroAmber)
+    Text(if (french) "Information issue de ce relevé, pas une confirmation matérielle."
+        else "Information from this capture, not hardware confirmation.", fontSize = 11.sp, color = TextMuted)
     Text("CALID: " + capture.calibrationIds.joinToString(", "), fontSize = 12.sp)
     Text("CVN: " + capture.cvns.joinToString(", "), fontSize = 12.sp)
 }
