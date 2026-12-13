@@ -977,7 +977,7 @@ fun CamaroDiagApp(
                     val auditBlocked = diagnosticAdmissionBlocked || isBusy || mileageAuditBusy || isObdScanning ||
                         functionalTests.running || mileageExploreBusy || liveCanMonitorState.isCapturing ||
                         liveCanMonitorState.isSendingRequest || liveCanMonitorState.isDoIpActive
-                    var autoAuditRequested by remember(accountUid, connectionGeneration, vehicle) {
+                    var autoAuditRequested by remember(accountUid, connectionGeneration, vehicle, simulationProfile) {
                         mutableStateOf(false)
                     }
                     LaunchedEffect(accountUid, vehicle, licenseLevel, licenseConfirmed, simulationProfile) {
