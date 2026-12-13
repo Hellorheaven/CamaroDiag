@@ -298,6 +298,7 @@ fun CalibrationWorkspaceScreen(
     onPinFuelReference: (() -> Unit)? = null,
     onClearFuelReference: (() -> Unit)? = null,
     onExportFuelComparison: (() -> Unit)? = null,
+    fuelModelAccountUid:String?=null,
     onExportIdentification: () -> Unit,
     onCreateVehicleFromEcuVin: (String) -> Unit,
     onSyncVehicleVinFromEcu: (String) -> Unit,
@@ -1265,7 +1266,7 @@ fun CalibrationWorkspaceScreen(
                     onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading,
                     fuelSurveyAvailable = fuelSurveyAvailable,
                     onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference,
-                    onExportFuelComparison=onExportFuelComparison)
+                    onExportFuelComparison=onExportFuelComparison,fuelModelAccountUid=fuelModelAccountUid)
             }
         }
         item(key = "coverage") {
@@ -2728,7 +2729,8 @@ internal fun Lfx2012FlexFuelCard(
     fuelSurveyAvailable: Boolean,
     onPinFuelReference: (() -> Unit)? = null,
     onClearFuelReference: (() -> Unit)? = null,
-    onExportFuelComparison: (() -> Unit)? = null
+    onExportFuelComparison: (() -> Unit)? = null,
+    fuelModelAccountUid:String?=null
 ) {
     val french=androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language=="fr"
     val profileMatches = Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vehicle.vin)
@@ -2885,7 +2887,12 @@ internal fun Lfx2012FlexFuelCard(
             val comparison=if(history?.pinnedReferenceAtUtcMillis!=null)history.pinnedEndpoints else history?.endpoints
             comparison?.let {
                 // A failed/cancelled or ongoing read does not become a fresh endpoint.
-                if(freshSample?.observedAtUtcMillis==it.afterAtUtcMillis)LfxFuelEndpointComparison(it)
+                if(freshSample?.observedAtUtcMillis==it.afterAtUtcMillis){
+                    LfxFuelEndpointComparison(it)
+                    if(!busy&&!fuelModelAccountUid.isNullOrBlank()){
+                        com.camarodiag.gen5.knowledge.KnowledgeFuelComparisonReview(it,fuelModelAccountUid,french)
+                    }
+                }
             }
             state.fuelHistorySummary?.takeIf { report ->
                 profileMatches && report.session.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
