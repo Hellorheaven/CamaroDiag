@@ -100,7 +100,10 @@ object Lfx2012FuelSessionHistory {
         val endedAtUtcMillis: Long,
         val readings: List<PidSummary>,
         val endpoints: EndpointComparison? = null,
-        val pairedEvidence: Lfx2012FuelEvidence.Report? = null
+        val pairedEvidence: Lfx2012FuelEvidence.Report? = null,
+        /** Explicit reference kept independently of the bounded rolling history. */
+        val pinnedReferenceAtUtcMillis: Long? = null,
+        val pinnedEndpoints: EndpointComparison? = null
     ) {
         /** PID readings alone cannot verify a physical sensor or E85 calibration. */
         val sensorOrFlexFuelCalibrationVerified: Boolean get() = false
