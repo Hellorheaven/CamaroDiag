@@ -924,7 +924,7 @@ fun CamaroDiagApp(
                     com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation.fromCapture(
                         calibrationWorkspace.fuelIdentityCurrent,vehicle.vin,
                         !calibrationWorkspace.isReading && !calibrationWorkspace.ecuIdentityFromSimulation &&
-                            !simulationActive && viewModel.canReadPhysicalFuelSurvey()))
+                            !simulationActive && viewModel.canReadPhysicalFuelSurvey()), knowledgeAccountUid=accountUid)
                 DiagTab.MILEAGE -> {
                     // Entering the odometer screen performs one read-only audit
                     // when the current physical session has no result. It never
@@ -1020,6 +1020,10 @@ fun CamaroDiagApp(
                         { report -> com.camarodiag.gen5.knowledge.KnowledgeScanAssistant(privateKnowledge.corpus, report, vehicle, LocalConfiguration.current.locales[0].language == "fr", signed = privateKnowledge.remoteActive, accountUid = accountUid) }
                     } else null,
                     knowledgeModelAllowed = privateKnowledge?.remoteActive == true,
+                    dtcAssistant = { dtc, confirmed ->
+                        KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,"ECM",dtc.code,confirmed,
+                            LocalConfiguration.current.locales[0].language=="fr",signed=privateKnowledge?.remoteActive==true,accountUid=accountUid)
+                    },
                     knowledgeContribution = if(privateKnowledge?.remoteActive==true&&privateKnowledge.corpus!=null&&
                         accountUid!=null&&com.camarodiag.gen5.BuildConfig.COMMUNITY_ORIGIN.isNotBlank()){
                         { codes,observation,close ->
@@ -3509,7 +3513,8 @@ private fun localizedDtcDescription(dtc: DiagnosticDtc): String {
 
 @Composable
 internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparison: VehicleVinComparison?, connectionGeneration: Long, scanNotice: String?, onScan: () -> Unit, onClear: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit, privateKnowledge: PrivateKnowledgeUi? = null,
-    knowledgeIdentity:com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation?=null) {
+    knowledgeIdentity:com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation?=null,
+    knowledgeAccountUid:String?=null) {
     var confirmClear by remember { mutableStateOf(false) }
     var pendingClearGeneration by remember { mutableStateOf<Long?>(null) }
     var pendingClearVehicle by remember { mutableStateOf<VehicleProfile?>(null) }
@@ -3521,7 +3526,7 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
         clearConsentStep = EcuWriteConsentFlow.Step.WARNING
     }
     val isFrench = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
-    var selectedDtc by remember { mutableStateOf<DiagnosticDtc?>(null) }
+    var selectedDtc by remember(vehicle,connectionGeneration,knowledgeAccountUid) { mutableStateOf<DiagnosticDtc?>(null) }
     selectedDtc?.let { selected ->
         val mayApply = DtcCatalogRegistry.mayApplyVehicleSpecificDefinitions(
             vehicle, selected.module, ecuVinComparison
@@ -3575,9 +3580,8 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
                         Text(stringResource(R.string.dtc_gm_monitor_source, gmSourceLabel, gmMonitor.sourcePage),
                             color = TextMuted, fontSize = 10.sp)
                     }
-                    if (mayApply) privateKnowledge?.corpus?.let { corpus ->
-                        ContextualKnowledge(corpus, vehicle, selected.module, selected.code, isFrench)
-                    }
+                    KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,selected.module,selected.code,
+                        mayApply,isFrench,signed=privateKnowledge?.remoteActive==true,accountUid=knowledgeAccountUid)
                 }
             },
             confirmButton = {
