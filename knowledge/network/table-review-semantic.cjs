@@ -3,6 +3,7 @@
 // by shared source and exact documented variant. No raw image or user context.
 const {digest}=require('./ecu-reference.cjs');
 const {makePair}=require('./ecu-table-comparison.cjs');
+const {isDeepStrictEqual}=require('node:util');
 const MAX_TABLES=12,MAX_RECORDS=3,MAX_EXCERPT=640;
 const {SCHEMA:DIAGNOSTIC_SCHEMA}=require('./diagnostic-standard.cjs');
 const fail=()=>{throw Error('invalid_documentary_advisory');};
@@ -27,14 +28,69 @@ function prepareSemanticPacket(corpus,dossier){
  if(new Set(ids).size!==ids.length||ids.some(id=>!passed.has(id)||!pair.tables.some(t=>t.id===id)))fail();
  const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r]));
  const bindings=new Map((corpus.ecu_asset_bindings??[]).map(b=>[b.id,b]));
- const left=bindings.get(pair.referenceBindingId).referenceIds.map(id=>refs.get(id));
- const right=bindings.get(pair.candidateBindingId).referenceIds.map(id=>refs.get(id));
- const scopes=new Map(pair.sourceIds.map(s=>[s,new Set()]));
- const same=(x,y)=>x.controller.hardwarePartNumber&&x.software.osId&&
-  ['manufacturer','family','module','hardwarePartNumber'].every(k=>x.controller[k]===y.controller[k])&&x.software.osId===y.software.osId;
- for(const x of left)for(const y of right)if(same(x,y)){
-  for(const s of pair.sourceIds)if(x.sourceIds.includes(s)&&y.sourceIds.includes(s))
-   for(const v of x.variantIds)if(y.variantIds.includes(v))scopes.get(s).add(v);
+ const pairIndex=new Map((corpus.ecu_table_pairs??[]).map(p=>[p.id,p]));
+ const pairsByBindings=new Map((corpus.ecu_table_pairs??[]).map(p=>[p.referenceBindingId+'\0'+p.candidateBindingId,p]));
+ const scopeCache=new Map();
+ function scopesFor(bindingId,sourceId){
+  const key=JSON.stringify([bindingId,sourceId]);
+  if(!scopeCache.has(key)){
+   const result=new Map(),binding=bindings.get(bindingId);
+   if(!binding)fail();
+   for(const id of binding.referenceIds){
+    const r=refs.get(id);
+    if(!r?.controller.hardwarePartNumber||!r.software.osId||!r.sourceIds.includes(sourceId))continue;
+    for(const variant of r.variantIds){
+     const scope=JSON.stringify([r.controller.manufacturer,r.controller.family,r.controller.module,r.controller.hardwarePartNumber,r.software.osId,variant]);
+     result.set(scope,variant);
+    }
+   }
+   scopeCache.set(key,result);
+  }
+  return scopeCache.get(key);
+ }
+ function uniquePath(x,y,id){
+  const forward=pairsByBindings.get(x+'\0'+y),reverse=pairsByBindings.get(y+'\0'+x);
+  if(forward&&reverse||!(forward??reverse)|| (forward??reverse).id!==id||!pairIndex.has(id))fail();
+  return forward??reverse;
+ }
+ const sourceScopes=new Map(),scopesByTable=new Map(),proposedTables=new Map(pair.tables.map(t=>[t.id,t]));
+ const swap=f=>f===null?null:{unit:f.unit,reference:f.candidate,candidate:f.reference};
+ function orientedTable(p,first,id){
+  const t=p.tables.find(t=>t.id===id);
+  if(!t)fail();
+  return p.referenceBindingId===first?t:{...t,values:swap(t.values),xAxis:swap(t.xAxis),yAxis:swap(t.yAxis)};
+ }
+ function agrees(t,l,r){
+  if(t.rows!==l.rows||t.rows!==r.rows||t.columns!==l.columns||t.columns!==r.columns||
+     !isDeepStrictEqual(t.name,l.name)||!isDeepStrictEqual(t.name,r.name))return false;
+  return ['values','xAxis','yAxis'].every(k=>{
+   const a=l[k],b=r[k],v=t[k];
+   if(!a||!b||!v)return a===null&&b===null&&v===null;
+   return a.unit===b.unit&&a.unit===v.unit&&isDeepStrictEqual(a.candidate,b.reference)&&
+    isDeepStrictEqual(a.reference,v.reference)&&isDeepStrictEqual(b.candidate,v.candidate);
+  });
+ }
+ for(const e of proposal.evidence){
+  if(!Array.isArray(e.witnesses)||!e.witnesses.length||e.witnesses.length>32)fail();
+  const tableScopes=new Map(),seenVia=new Set();
+  for(const w of e.witnesses){
+   if(!exact(w,['viaBindingId','leftPairId','rightPairId','sourceIds'])||seenVia.has(w.viaBindingId)||
+      w.viaBindingId===pair.referenceBindingId||w.viaBindingId===pair.candidateBindingId||
+      !Array.isArray(w.sourceIds)||!w.sourceIds.length||w.sourceIds.length>8||new Set(w.sourceIds).size!==w.sourceIds.length)fail();
+   seenVia.add(w.viaBindingId);
+   const p=uniquePath(pair.referenceBindingId,w.viaBindingId,w.leftPairId),q=uniquePath(w.viaBindingId,pair.candidateBindingId,w.rightPairId);
+   if(!agrees(proposedTables.get(e.tableId),orientedTable(p,pair.referenceBindingId,e.tableId),orientedTable(q,w.viaBindingId,e.tableId)))fail();
+   for(const s of w.sourceIds){
+    if(!pair.sourceIds.includes(s)||!p.sourceIds.includes(s)||!q.sourceIds.includes(s))fail();
+    const a=scopesFor(pair.referenceBindingId,s),b=scopesFor(pair.candidateBindingId,s),via=scopesFor(w.viaBindingId,s);
+    const valid=[...via].filter(([key])=>a.has(key)&&b.has(key)).map(([,variant])=>variant);
+    if(!valid.length)fail();
+    const perTable=tableScopes.get(s)??new Set(),all=sourceScopes.get(s)??new Set();
+    for(const v of valid){perTable.add(v);all.add(v);}
+    tableScopes.set(s,perTable);sourceScopes.set(s,all);
+   }
+  }
+  scopesByTable.set(e.tableId,tableScopes);
  }
  const sourceIndex=new Map((corpus.sources??[]).map(s=>[s.id,s]));
  const entries=[];
@@ -54,13 +110,13 @@ function prepareSemanticPacket(corpus,dossier){
    const source=sourceIndex.get(r.source_id);
    return source?.verification==='document_reviewed'&&r.verification==='document_reviewed'&&
     typeof r.locator==='string'&&r.locator.trim()!==''&&r.locator!=='—';
-  }).map(r=>r.source_id).filter(s=>scopes.has(s)&&variants.some(v=>scopes.get(s).has(v)));
+  }).map(r=>r.source_id).filter(s=>sourceScopes.has(s)&&variants.some(v=>sourceScopes.get(s).has(v)));
   if(!sources.length)continue;
   const raw=d.content?.original_text;
   if(typeof raw!=='string'||raw.length>2500)continue;
   const excerpt=raw.replace(/\s+/g,' ').trim();
   if(!safe(excerpt,2500)||!safe(excerpt.slice(0,MAX_EXCERPT),MAX_EXCERPT))continue;
-  entries.push({recordId:row.id,sources:[...new Set(sources)].sort(),excerpt:excerpt.slice(0,MAX_EXCERPT),
+  entries.push({recordId:row.id,sources:[...new Set(sources)].sort(),variants,excerpt:excerpt.slice(0,MAX_EXCERPT),
    words:new Set(tokens(excerpt.slice(0,MAX_EXCERPT)))});
  }
  const mapping=[],tables=[];
@@ -69,13 +125,14 @@ function prepareSemanticPacket(corpus,dossier){
   if(!safe(table.name.fr,100)||!safe(table.name.en,100)||!safe(table.values.unit,40))continue;
   const words=tokens(table.name.fr+' '+table.name.en);
   if(!words.length)continue;
-  const matches=entries.map(e=>({e,score:words.filter(w=>e.words.has(w)).length})).filter(x=>x.score>0)
+  const tableScopes=scopesByTable.get(table.id);
+  const matches=entries.map(e=>({e,sourceIds:e.sources.filter(s=>tableScopes.has(s)&&e.variants.some(v=>tableScopes.get(s).has(v))),score:words.filter(w=>e.words.has(w)).length})).filter(x=>x.score>0&&x.sourceIds.length)
    .sort((a,b)=>b.score-a.score||(a.e.recordId<b.e.recordId?-1:1)).slice(0,MAX_RECORDS);
   if(!matches.length)continue;
   eligibleCount++;
   if(tables.length>=MAX_TABLES)continue;
   const token='T'+(tables.length+1);
-  const rows=matches.map(({e},i)=>({token:'E'+(i+1),recordId:e.recordId,sourceIds:e.sources,excerpt:e.excerpt}));
+  const rows=matches.map(({e,sourceIds},i)=>({token:'E'+(i+1),recordId:e.recordId,sourceIds,excerpt:e.excerpt}));
   mapping.push({token,tableId:table.id,rows});
   tables.push({token,label:{fr:table.name.fr,en:table.name.en},unit:table.values.unit,
    excerpts:rows.map(({token,excerpt})=>({token,text:excerpt}))});
