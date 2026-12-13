@@ -1071,7 +1071,12 @@ fun CamaroDiagApp(
                     dtcAssistant = { dtc, confirmed ->
                         KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,if(confirmed)"ECM" else "",dtc.code,confirmed,
                             LocalConfiguration.current.locales[0].language=="fr",signed=privateKnowledge?.remoteActive==true,
-                            accountUid=accountUid,scanReport=obdScanReport)
+                            accountUid=accountUid,scanReport=obdScanReport.takeUnless{simulationActive},
+                            referenceReport=repairReference,
+                            onRetainReference=if(simulationActive||isObdScanning)null else { candidate ->
+                                if(candidate===obdScanReport&&KnowledgeScanComparison.eligible(candidate,vehicle.vin))
+                                    repairReference=candidate
+                            })
                     },
                     knowledgeContribution = if(privateKnowledge?.remoteActive==true&&privateKnowledge.corpus!=null&&
                         accountUid!=null&&com.camarodiag.gen5.BuildConfig.COMMUNITY_ORIGIN.isNotBlank()){
