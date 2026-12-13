@@ -1,0 +1,48 @@
+package com.camarodiag.gen5.knowledge
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class FlexFuelTableEvidenceTest {
+    private val context=KnowledgeContext("Chevrolet","Camaro",2012,"LFX")
+    private fun table(id:String,name:String,rows:Int=1,cols:Int=1):KnowledgeTableComparison.Table{
+        val enc=KnowledgeTableComparison.Encoding(0,KnowledgeTableComparison.Type.U8,true,1,0,1)
+        return KnowledgeTableComparison.Table(id,KnowledgeText(name,name),rows,cols,
+            KnowledgeTableComparison.Field("unit",enc,enc),null,null)
+    }
+    @Test fun onlyExplicitScalarFuelSwitchIsAnActivationCandidate(){
+        val classify=FlexFuelTableEvidence::classify
+        assertEquals(FlexFuelTableEvidence.Category.ACTIVATION_SCALAR,classify(table("flexfuel-enable","FlexFuel activation")))
+        assertEquals(FlexFuelTableEvidence.Category.ETHANOL_TABLE,classify(table("e85","E85",2,3)))
+        assertEquals(FlexFuelTableEvidence.Category.ETHANOL_TABLE,classify(table("e85-switch","E85 switch",2,3)))
+        assertEquals(FlexFuelTableEvidence.Category.GASOLINE_TABLE,classify(table("essence","Essence")))
+        assertEquals(FlexFuelTableEvidence.Category.AMBIGUOUS_FUEL_TABLE,classify(table("fuel","Essence et éthanol")))
+        assertNull(classify(table("enable","Enable")))
+        assertNull(classify(table("e850","Generic")))
+    }
+    @Test fun reviewRequiresUnambiguousScopeAndNeverVerifiesActivation(){
+        val v=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
+        fun ref(id:String,family:String="E39",os:String="12648907")=AssetReference(id,"calibration","bin","GM",
+            family,"ECM","HW","SW",os,emptyList(),listOf(v),listOf("source"),"manufacturer",listOf("variant"))
+        fun obj(id:String)=AssetObject(id,"0".repeat(64),128,1,1,"fixture","0".repeat(64),157,"0".repeat(32))
+        val objects=listOf(obj("one"),obj("two"))
+        val a=AssetBinding("a","one","calibration","bin","manufacturer",listOf("ra"))
+        val b=AssetBinding("b","two","calibration","bin","manufacturer",listOf("rb"))
+        val pair=KnowledgeTableComparison.PairDefinition("pair","a","b",128,128,listOf("source"),
+            listOf(table("flexfuel-enable","FlexFuel enable"),table("ethanol","Ethanol",2,3),table("gasoline","Gasoline")))
+        val catalog=KnowledgeAssetCatalog(listOf(ref("ra"),ref("rb")),objects,listOf(a,b),tablePairs=listOf(pair))
+        val report=FlexFuelTableEvidence.inspect(catalog,context,12648907)
+        assertEquals(3,report.rows.size)
+        assertTrue(report.rows.all{it.family=="E39"&&it.definitionCount==1&&it.pairCount==1})
+        assertEquals(listOf("source"),report.sourceIds)
+        assertFalse(report.activationVerified)
+        assertFalse(report.gasolineUnchangedVerified)
+        assertFalse(report.executionAuthorized)
+        assertTrue(FlexFuelTableEvidence.inspect(catalog,context,12648908).rows.isEmpty())
+        assertTrue(FlexFuelTableEvidence.inspect(catalog.copy(references=listOf(ref("ra"),ref("rb","E39A"))),context).rows.isEmpty())
+        assertTrue(FlexFuelTableEvidence.inspect(catalog.copy(references=listOf(ref("ra"),ref("rb").copy(variants=listOf(v.copy(scopeRestricted=true)))) ,context).rows.isEmpty())
+        val e39a=catalog.copy(references=listOf(ref("ra","E39A"),ref("rb","E39A")))
+        assertTrue(FlexFuelTableEvidence.inspect(e39a,context).rows.all{it.family=="E39A"})
+        assertEquals(3,FlexFuelTableEvidence.inspect(e39a,context).rows.size)
+    }
+}

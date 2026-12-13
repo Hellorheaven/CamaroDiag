@@ -31,6 +31,12 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
         corpus?.let{KnowledgeIdentityLookup.assessFamilies(it.assets,context,identity,observedOsId)}
     }
     val donors=remember(corpus,context,observedOsId){corpus?.let{FlexFuelKnowledge.donorLeads(it.assets,context,observedOsId)}}
+    var tableEvidence by remember(corpus,context,observedOsId){mutableStateOf<FlexFuelTableEvidence.Report?>(null)}
+    LaunchedEffect(corpus,context,observedOsId){
+        if(corpus!=null)tableEvidence=withContext(Dispatchers.Default){
+            FlexFuelTableEvidence.inspect(corpus.assets,context,observedOsId)
+        }
+    }
     var showReviewCoverage by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
     var reviewReport by remember(corpus,context,ui.remoteActive){mutableStateOf<FlexFuelKnowledge.ReviewCoverageReport?>(null)}
     var reviewFailed by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
@@ -90,6 +96,25 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
                             family.reviewedLayouts,family.reviewedTablePairs),fontSize=11.sp)
                     }
                     Text(stringResource(R.string.flexfuel_family_coverage_notice),fontSize=11.sp)
+                }
+                tableEvidence?.let{report->
+                    HorizontalDivider()
+                    Text(if(french)"Définitions FlexFuel documentées" else "Documented FlexFuel definitions",
+                        fontWeight=FontWeight.SemiBold)
+                    if(report.rows.isEmpty())Text(if(french)"Aucune définition de table qualifiée dans ce périmètre."
+                        else "No qualified table definition in this scope.",fontSize=11.sp)
+                    for(row in report.rows){
+                        val label=when(row.category){
+                            FlexFuelTableEvidence.Category.ACTIVATION_SCALAR->if(french)"Paramètre d’activation candidat" else "Candidate activation parameter"
+                            FlexFuelTableEvidence.Category.ETHANOL_TABLE->if(french)"Table éthanol" else "Ethanol table"
+                            FlexFuelTableEvidence.Category.GASOLINE_TABLE->if(french)"Table essence" else "Gasoline table"
+                            FlexFuelTableEvidence.Category.AMBIGUOUS_FUEL_TABLE->if(french)"Table carburant ambiguë" else "Ambiguous fuel table"
+                        }
+                        Text(row.family+" · "+label+" : "+row.definitionCount+" / "+row.pairCount+
+                            (if(french)" paires" else " pairs"),fontSize=11.sp)
+                    }
+                    Text(if(french)"Classement par libellé documentaire. Ni l’activation réelle ni la préservation des tables essence ne sont prouvées."
+                        else "Documentary label classification. Neither actual activation nor unchanged gasoline tables is proven.",fontSize=11.sp)
                 }
                 donors?.let { report ->
                     HorizontalDivider()

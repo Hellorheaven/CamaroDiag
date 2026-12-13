@@ -1,0 +1,89 @@
+package com.camarodiag.gen5.knowledge
+
+import java.text.Normalizer
+import java.util.Locale
+
+/** Documentary inventory of reviewed table definitions, not an activation detector.
+ * Only explicitly named tables in scoped calibration pairs are counted.
+ * A scalar called an enable switch does not establish its actual semantics,
+ * encoding, installed value or permission to write. */
+internal object FlexFuelTableEvidence {
+    enum class Category { ACTIVATION_SCALAR, ETHANOL_TABLE, GASOLINE_TABLE, AMBIGUOUS_FUEL_TABLE }
+    data class Row(val family:String,val category:Category,val definitionCount:Int,val pairCount:Int)
+    data class Report(val rows:List<Row>,val observedOsId:Long?,val sourceIds:List<String>){
+        val activationVerified get()=false
+        val gasolineUnchangedVerified get()=false
+        val executionAuthorized get()=false
+    }
+
+    private fun norm(s:String)=Normalizer.normalize(s,Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT)
+        .replace(Regex("[^a-z0-9]+")," ").trim()
+    private fun same(a:String,b:String)=a.trim().equals(b.trim(),true)
+    private val ethanol=Regex("""\b(ethanol|bioethanol|e85|flex ?fuel|alcohol|alcool)\b""")
+    private val gasoline=Regex("""\b(gasoline|petrol|essence)\b""")
+    private val activation=Regex("""\b(enable|enabled|disable|disabled|activation|enablement|switch|activer|desactiver|interrupteur)\b""")
+
+    internal fun classify(table:KnowledgeTableComparison.Table):Category? {
+        val label=norm(table.id+" "+table.name.fr+" "+table.name.en)
+        val e=ethanol.containsMatchIn(label)
+        val g=gasoline.containsMatchIn(label)
+        if(e&&g)return Category.AMBIGUOUS_FUEL_TABLE
+        if(e&&activation.containsMatchIn(label)&&table.rows==1&&table.columns==1&&
+            table.xAxis==null&&table.yAxis==null)return Category.ACTIVATION_SCALAR
+        return when { e->Category.ETHANOL_TABLE;g->Category.GASOLINE_TABLE;else->null }
+    }
+
+    private data class Controller(val family:String,val hardware:String,val os:Long)
+    fun inspect(catalog:KnowledgeAssetCatalog,context:KnowledgeContext,observedOsId:Long?=null):Report {
+        val year=context.year
+        if(year==null||context.make.isBlank()||context.model.isBlank()||context.engine.isBlank())
+            return Report(emptyList(),observedOsId,emptyList())
+        val refs=catalog.references.associateBy{it.id}
+        val bindings=catalog.bindings.associateBy{it.id}
+        val objects=catalog.objects.associateBy{it.id}
+        fun controller(r:AssetReference):Controller?{
+            val family=r.family.trim().uppercase(Locale.ROOT)
+            val hardware=r.hardware.orEmpty().trim().uppercase(Locale.ROOT)
+            val os=KnowledgeIdentityLookup.numericOs(r.os)?:return null
+            if(!same(r.manufacturer,"GM")||!same(r.module,"ECM")||family !in setOf("E39","E39A")||
+                r.kind!="calibration"||r.format!="bin"||hardware in setOf("","UNKNOWN","N/A","NONE","INCONNU")||
+                r.sourceIds.isEmpty()||observedOsId!=null&&os!=observedOsId)return null
+            if(r.variants.none{v->!v.scopeRestricted&&same(v.make,context.make)&&same(v.model,context.model)&&
+                year in v.from..v.to&&v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.any{same(it,context.engine)}})return null
+            return Controller(family,hardware,os)
+        }
+        fun bound(id:String,size:Int):Pair<AssetObject,List<AssetReference>>?{
+            val b=bindings[id]?:return null
+            val obj=objects[b.objectId]?:return null
+            if(b.kind!="calibration"||b.format!="bin"||obj.size!=size||b.references.isEmpty())return null
+            val list=b.references.map{refs[it]?:return null}
+            return obj to list
+        }
+        val definitions=linkedMapOf<Pair<String,Category>,MutableSet<Pair<String,String>>>()
+        val pairs=linkedMapOf<Pair<String,Category>,MutableSet<String>>()
+        val sources=linkedSetOf<String>()
+        for(pair in catalog.tablePairs){
+            val (leftObj,left)=bound(pair.referenceBindingId,pair.referenceSize)?:continue
+            val (rightObj,right)=bound(pair.candidateBindingId,pair.candidateSize)?:continue
+            if(leftObj.id==rightObj.id||pair.sourceIds.isEmpty())continue
+            val all=left+right
+            val keys=all.map{controller(it)}
+            val key=keys.distinct().singleOrNull()?:continue
+            // All bound references must agree on family, hardware and OS.
+            // Source and variant linkage must hold for both sides.
+            if(!left.any{a->right.any{b->a.variantIds.any{it in b.variantIds}&&
+                pair.sourceIds.all{it in a.sourceIds&&it in b.sourceIds}}})continue
+            for(table in pair.tables){
+                val category=classify(table)?:continue
+                val group=key.family to category
+                definitions.getOrPut(group){linkedSetOf()}.add(pair.id to table.id)
+                pairs.getOrPut(group){linkedSetOf()}.add(pair.id)
+                sources.addAll(pair.sourceIds)
+            }
+        }
+        val rows=definitions.map{(key,ids)->Row(key.first,key.second,ids.size,pairs.getValue(key).size)}
+            .sortedWith(compareBy<Row>{it.family}.thenBy{it.category.ordinal})
+        return Report(rows,observedOsId,sources.sorted().take(64))
+    }
+}
