@@ -161,13 +161,13 @@ internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,
     fun tr(fr:String,en:String)=if(french)fr else en
     // Do not associate a retained or unattributed scan with a different vehicle.
     val vin=vehicle.vin.trim().uppercase(Locale.ROOT)
-    val matchingVehicle=vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
-        report.vin?.trim()?.uppercase(Locale.ROOT)==vin && report.nativeUsbEvidence==null &&
-        !report.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED",ignoreCase=true)
-    val groups=remember(report,matchingVehicle,focusedCode) {
-        if(matchingVehicle) KnowledgeScanEvidence.groups(report.dtcModeReads,report.verifiedDtcModes-report.unavailableDtcModes)
-            .filter{focusedCode==null||focusedCode in it.codes}
-        else emptyList()
+    val attributed=remember(report,vin){KnowledgeScanComparison.attributedInventory(report,vin)}
+    val matchingVehicle=attributed.isNotEmpty()
+    val groups=remember(attributed,focusedCode){
+        attributed.mapNotNull{(key,codes)->
+            if(codes.isEmpty()||focusedCode!=null&&focusedCode !in codes)null
+            else KnowledgeScanGroup(key.mode,key.responder,codes)
+        }
     }
     // A single unambiguous group opens directly from its DTC. If several
     // responders/modes contain the same code, require an explicit choice.
