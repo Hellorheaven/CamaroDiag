@@ -3,6 +3,9 @@
 // Only explicit reviewed promotion opens the protected Knowledge connection.
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {openPrivateIntake,readFile}=require('./private-research-intake.cjs');
+const {importHistoricalArchive}=require('./research-archive-intake.cjs');
+const {recoverResearchReceipt,restoreResearch}=require('./migrate-research-quarantine.cjs');
+const {createResearchQuarantineStore}=require('./github-asset-store.cjs');
 const {statement,signedBytes,createIntakePromoter}=require('./research-intake-promotion.cjs');
 const {createReader}=require('./encrypted-codec.cjs');
 const {createGitHubPackageStore}=require('./github-package-store.cjs');
@@ -18,6 +21,8 @@ Set KNOWLEDGE_INTAKE_DIR to an existing absolute 0700 directory outside Git.
 
   knowledge-import.cjs import <file> <metadata.json>
   knowledge-import.cjs batch <manifest.json>
+  knowledge-import.cjs import-archive <restored-research.tar.gz>
+  knowledge-import.cjs recover-historical
   knowledge-import.cjs list [offset] [limit]
   knowledge-import.cjs inspect <record-id>
   knowledge-import.cjs review-statement <record-id> <approved-payload.json> <reviewer-key-id>
@@ -75,12 +80,24 @@ async function withRemote(env,needQueue,consume){
 async function run(args,{env=process.env,openStore=openPrivateIntake,remote=withRemote}={}){
  const [cmd,a,b,c]=args;
  if(!cmd||cmd==='--help')return {help:HELP};
- const sizes={import:[3],batch:[2],list:[1,2,3],inspect:[2],'review-statement':[4],promote:[3]};
+ const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],'review-statement':[4],promote:[3]};
  if(!Object.hasOwn(sizes,cmd)||!sizes[cmd].includes(args.length))fail('invalid_intake_command');
  const store=await openStore(env.KNOWLEDGE_INTAKE_DIR);
  switch(cmd){
   case 'import':return store.importFile(a,await json(b,16384));
   case 'batch':return batchImport(store,a);
+  case 'import-archive':{
+   const bytes=await readFile(a,64*1024*1024);try{return await importHistoricalArchive(store,bytes);}finally{bytes.fill(0);}
+  }
+  case 'recover-historical':{
+   const key=keyBytes(env.KNOWLEDGE_QUEUE_KEY);let bytes;
+   try{
+    const storage=createResearchQuarantineStore({token:env.KNOWLEDGE_REPO_TOKEN});
+    const {receipt}=await recoverResearchReceipt(key,storage);
+    bytes=await restoreResearch(receipt,key,storage);
+    return await importHistoricalArchive(store,bytes);
+   }finally{bytes?.fill(0);key.fill(0);}
+  }
   case 'list':return store.list({offset:a===undefined?0:integer(a,0,10000),limit:b===undefined?50:integer(b,1,100)});
   case 'inspect':return store.inspect(a);
   case 'review-statement':{

@@ -108,16 +108,26 @@ async function openPrivateIntake(root){
     !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(r.jobId)||!HEX.test(r.reviewDigest)))fail('invalid_intake_receipt');
   return r;
  }
+ async function admit(bytes,input){
+   const m=metadata(input);
+   if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>MAX)fail('invalid_intake_file');
+   const objectId=sha(bytes),recordId=sha(JSON.stringify({objectId,metadata:m}));
+   const r={schema:'camarodiag-private-intake-v1',recordId,objectId,sizeBytes:bytes.length,formatHint:classify(bytes),metadata:m,status:'awaiting_review'};
+   const existing=await fs.lstat(path.join(dirs.records,recordId+'.json')).catch(e=>{if(e.code==='ENOENT')return null;throw e;});
+   if(!existing&&(await fs.readdir(dirs.records)).filter(n=>/^[a-f0-9]{64}\.json$/.test(n)).length>=MAX_ITEMS)fail('intake_capacity');
+   const objectCreated=await createOnce(dirs.objects,objectId+'.bin',bytes);
+   const recordCreated=await createOnce(dirs.records,recordId+'.json',Buffer.from(JSON.stringify(r)));
+   return {recordId,formatHint:r.formatHint,sizeBytes:r.sizeBytes,duplicateObject:!objectCreated,duplicateRecord:!recordCreated,status:(await receipt(recordId))?'submitted_for_publication':'awaiting_review'};
+ }
  return Object.freeze({
   importFile(file,input){return serial(async()=>{
-   const m=metadata(input),bytes=await readFile(file,MAX);
-   try{
-    const objectId=sha(bytes),recordId=sha(JSON.stringify({objectId,metadata:m}));
-    const r={schema:'camarodiag-private-intake-v1',recordId,objectId,sizeBytes:bytes.length,formatHint:classify(bytes),metadata:m,status:'awaiting_review'};
-    const objectCreated=await createOnce(dirs.objects,objectId+'.bin',bytes);
-    const recordCreated=await createOnce(dirs.records,recordId+'.json',Buffer.from(JSON.stringify(r)));
-    return {recordId,formatHint:r.formatHint,sizeBytes:r.sizeBytes,duplicateObject:!objectCreated,duplicateRecord:!recordCreated,status:(await receipt(recordId))?'submitted_for_publication':'awaiting_review'};
-   }finally{bytes.fill(0);}
+   metadata(input);const bytes=await readFile(file,MAX);
+   try{return await admit(bytes,input);}finally{bytes.fill(0);}
+  });},
+  importBytes(bytes,input){return serial(async()=>{
+   if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>MAX)fail('invalid_intake_file');
+   const copy=Buffer.from(bytes);
+   try{return await admit(copy,input);}finally{copy.fill(0);}
   });},
   inspect(recordId){return serial(async()=>({...await record(recordId),publication:await receipt(recordId)}));},
   list({offset=0,limit=50}={}){return serial(async()=>{

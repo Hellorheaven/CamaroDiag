@@ -53,3 +53,15 @@ This is a trusted host CLI, not an Internet upload endpoint or a deployed
 service. Keep the directory on a protected host and back it up according
 to the local data policy. No automated semantic approval, source acquisition
 or client binary upload is enabled by this change.
+
+### Historical research recovery
+
+On the protected intake host, `knowledge-import.cjs recover-historical`
+recovers and authenticates the existing encrypted historical archive, then
+imports its individual files into the private plaintext intake. It uses
+only the existing protected queue key and repo token. Alternatively,
+`import-archive <restored-research.tar.gz>` reads a local restored archive.
+The bounded tar parser checks every member before importing any content,
+rejects links, traversal and duplicate paths, and does not extract paths
+onto disk. Each source remains awaiting review. Reruns deduplicate bytes
+and source records. The historical remote backup is unchanged.
