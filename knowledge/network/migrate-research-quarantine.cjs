@@ -97,12 +97,47 @@ async function restoreResearch(receipt,queueKey,storage){
   const result=archive;archive=null;return result;
  }finally{archive?.fill(0);key.fill(0);}
 }
+// Recover the receipt directly from authenticated remote ciphertext, even
+// after the CI artifact expires or the original Git history is removed.
+async function recoverResearchReceipt(queueKey,storage,{snapshot=SNAPSHOT}={}){
+ if(!/^[a-f0-9]{40}$/.test(snapshot)||typeof storage?.listResearchObjects!=='function')throw Error('invalid_research_recovery');
+ const key=researchKey(queueKey),codec=envelopeCodec(key);
+ try{
+  const rows=await storage.listResearchObjects();
+  if(!Array.isArray(rows)||rows.length>899)throw Error('invalid_research_recovery');
+  const candidates=[];let total=0;
+  for(const row of rows){
+   if(!/^object-[0-9a-f]{64}\.enc$/.test(row?.name??'')||!Number.isSafeInteger(row.encryptedSize)||row.encryptedSize<30||
+      ![row.releaseId,row.assetId].every(n=>Number.isSafeInteger(n)&&n>0))throw Error('invalid_research_recovery');
+   // A manifest has at most 128 chunk receipts; larger objects cannot
+   // be valid manifests. Bound aggregate downloads even for hostile stores.
+   if(row.encryptedSize>128*1024)continue;
+   total+=row.encryptedSize;if(total>32*1024*1024)throw Error('research_recovery_budget');
+   const h=row.name.slice(7,71),id=h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-8'+h.slice(17,20)+'-'+h.slice(20,32);
+   const encrypted=await storage.read(row);
+   try{
+    if(encrypted.length!==row.encryptedSize)throw Error('research_integrity_failed');
+    let m;try{m=codec.open(id,'job',encrypted);}catch(e){if(e.code==='invalid_queue_envelope')continue;throw e;}
+    if(m?.schema!=='camarodiag-research-archive-v1'||m.snapshot!==snapshot)continue;
+    if(!/^[0-9a-f]{64}$/.test(m.archiveDigest??''))throw Error('invalid_research_manifest');
+    const expected=identity(key,m.archiveDigest,'manifest');
+    if(expected.id!==id||expected.name!==row.name)throw Error('research_integrity_failed');
+    candidates.push({snapshot,receipt:{...row,id,encryptedSha256:sha(encrypted)}});
+   }finally{encrypted.fill(0);}
+  }
+  if(candidates.length!==1)throw Error(candidates.length?'ambiguous_research_manifest':'research_manifest_not_found');
+  const {receipt}=candidates[0],archive=await restoreResearch(receipt,queueKey,storage);
+  try{return {status:'encrypted_archive_verified',snapshot,partCount:Math.ceil(archive.length/CHUNK),receipt};}
+  finally{archive.fill(0);}
+ }finally{key.fill(0);}
+}
 async function main(){
  const args=process.argv.slice(2);
- if(args.length!==0&&!(args.length===3&&args[0]==='restore'))throw Error('usage');
+ if(args.length!==0&&!(args.length===3&&args[0]==='restore')&&!(args.length===1&&args[0]==='recover-receipt'))throw Error('usage');
  const queueKey=keyBytes(process.env.KNOWLEDGE_QUEUE_KEY);let archive;
  try{
   const storage=createResearchQuarantineStore({token:process.env.KNOWLEDGE_REPO_TOKEN});
+  if(args[0]==='recover-receipt'){console.log(JSON.stringify(await recoverResearchReceipt(queueKey,storage)));return;}
   if(args[0]==='restore'){
    const fs=require('node:fs/promises'),path=require('node:path');
    const out=path.resolve(args[2]),dir=await fs.realpath(path.dirname(out));
@@ -129,4 +164,4 @@ async function main(){
  }finally{archive?.fill(0);queueKey.fill(0);}
 }
 if(require.main===module)main().catch(()=>{console.error('Research migration or restoration not verified. Check protected configuration and the original Git snapshot or receipt.');process.exitCode=1;});
-module.exports={archiveResearch,restoreResearch,researchKey,identity};
+module.exports={archiveResearch,restoreResearch,recoverResearchReceipt,researchKey,identity};
