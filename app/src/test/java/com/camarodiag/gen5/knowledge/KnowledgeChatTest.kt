@@ -77,7 +77,7 @@ class KnowledgeChatTest {
             val parsed=KnowledgeChat.parse(q)
             assertEquals(KnowledgeChat.Intent.FLEXFUEL_COVERAGE,parsed.intent)
             val result=KnowledgeChat.answer(corpus,context,parsed,null)
-            assertTrue(result.flexFuelCoverage.isEmpty())
+            assertTrue(requireNotNull(result.flexFuelCoverage).rows.isEmpty())
             assertTrue(result.checks.contains(KnowledgeDialogue.Check.INSUFFICIENT))
             assertTrue(result.sources.isEmpty())
         }

@@ -51,18 +51,24 @@ internal object FlexFuelKnowledge {
         val compatibilityConfirmed get()=false
         val publicationAuthorized get()=false
     }
+    data class ReviewCoverageReport(val rows:List<ReviewCoverage>,val scopeCount:Int){
+        val scopeListLimited get()=scopeCount>rows.size
+    }
     /** Catalogue-only coverage; no claim about the fuel actually used.
      * Bounded pair selection counts are kept separate from indexed objects. */
-    fun reviewCoverage(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<ReviewCoverage>{
+    fun reviewCoverage(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):ReviewCoverageReport{
         val reviewed=KnowledgeTableCorroboration.selections(catalog,context)
             .associateBy{it.family to it.fuel}
-        return KnowledgeTableReviewTargets.flexFuelScopes(catalog,context).take(16).map{scope->
-            val selection=KnowledgeTableReviewTargets.selectFlexFuel(catalog,context,scope)
+        val scopes=KnowledgeTableReviewTargets.flexFuelScopes(catalog,context)
+        val rows=scopes.take(16).map{scope->
+            val selection=KnowledgeTableReviewTargets.select(catalog,
+                context.copy(other=context.other+("fuel" to scope.fuel)),scope.family)
             ReviewCoverage(scope.family,scope.fuel,selection.eligibleObjectCount,
                 reviewed[scope.family to scope.fuel]?.uniqueObjects?:0,
                 selection.targets.size,selection.targets.count{it.existingTableCount==0},
                 selection.targets.count{it.existingTableCount>0},selection.ambiguousPairCount,selection.truncated)
         }
+        return ReviewCoverageReport(rows,scopes.size)
     }
     fun coverageQuestion(normalized:String):Boolean{
         val fuel=Regex("""\b(flex ?fuel|e85|ethanol|e39a?)\b""").containsMatchIn(normalized)

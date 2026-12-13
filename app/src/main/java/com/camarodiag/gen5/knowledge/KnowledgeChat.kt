@@ -15,7 +15,7 @@ internal object KnowledgeChat {
         val identityLeads:List<KnowledgeIdentityLookup.Lead> = emptyList(),
         val communityQuestionLeads:List<KnowledgeCommunityRecord> = emptyList(),
         val fileEvidence:KnowledgeAssetChatEvidence?=null,val coverage:KnowledgeCoverage.Report?=null,
-        val flexFuelCoverage:List<FlexFuelKnowledge.ReviewCoverage> = emptyList())
+        val flexFuelCoverage:FlexFuelKnowledge.ReviewCoverageReport?=null)
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -48,9 +48,9 @@ internal object KnowledgeChat {
         return when(input.intent) {
             Intent.HELP,Intent.EXECUTION_UNAVAILABLE->Result(input.intent)
             Intent.FLEXFUEL_COVERAGE->{
-                val rows=FlexFuelKnowledge.reviewCoverage(corpus.assets,context)
-                Result(input.intent,flexFuelCoverage=rows,
-                    checks=if(rows.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
+                val report=FlexFuelKnowledge.reviewCoverage(corpus.assets,context)
+                Result(input.intent,flexFuelCoverage=report,
+                    checks=if(report.rows.isEmpty())listOf(KnowledgeDialogue.Check.INSUFFICIENT,KnowledgeDialogue.Check.SCOPE)
                     else listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             }
             Intent.SOURCES,Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),

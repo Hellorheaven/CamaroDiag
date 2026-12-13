@@ -10,7 +10,7 @@ function renderAnswer(answer,language){
  if(flex){
   if(!flex.rows.length)lines.push(fr?'Aucun périmètre exact E39/E39A documenté.':'No exact documented E39/E39A scope.');
   for(const row of flex.rows){
-   lines.push(clean(row.family)+' · '+clean(row.fuel)+' — '+(fr?'objets éligibles / avec tables revues : ':'eligible objects / with reviewed tables: ')+row.eligibleObjects+' / '+row.reviewedObjects);
+   lines.push(clean(row.family)+' · '+clean(row.fuel)+' — '+(fr?'objets éligibles / recoupables sur mobile : ':'eligible objects / eligible for mobile corroboration: ')+row.eligibleObjects+' / '+row.reviewedObjects);
    lines.push((fr?'  Paires nouvelles / extensions : ':'  New pairs / extensions: ')+row.proposedNewPairs+' / '+row.proposedExtensions);
    if(row.ambiguousPairs)lines.push((fr?'  Paires ambiguës écartées : ':'  Ambiguous pairs excluded: ')+row.ambiguousPairs);
    if(row.searchLimited)lines.push(fr?'  Sélection limitée.':'  Bounded selection.');

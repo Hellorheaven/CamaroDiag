@@ -10,6 +10,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.domain.model.VehicleProfile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Reuse the already loaded private corpus and shared technical chat.
  * Never automatically submit fuel readings, VIN or calibration bytes. */
@@ -24,6 +27,17 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
         corpus?.let{FlexFuelKnowledge.observedPidCoverage(it,context,reportedPids)}
     }
     val families=remember(corpus,context){corpus?.let{FlexFuelKnowledge.familyCoverage(it.assets,context)}.orEmpty()}
+    var showReviewCoverage by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
+    var reviewReport by remember(corpus,context,ui.remoteActive){mutableStateOf<FlexFuelKnowledge.ReviewCoverageReport?>(null)}
+    var reviewFailed by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
+    LaunchedEffect(corpus,context,showReviewCoverage,ui.remoteActive){
+        if(showReviewCoverage&&corpus!=null&&reviewReport==null){
+            reviewFailed=false
+            try{reviewReport=withContext(Dispatchers.Default){FlexFuelKnowledge.reviewCoverage(corpus.assets,context)}}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){reviewFailed=true}
+        }
+    }
     val leads=remember(corpus,context,identity){
         if(corpus!=null&&identity!=null)KnowledgeIdentityLookup.find(corpus,context,identity) else emptyList()
     }
@@ -57,6 +71,18 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
                             family.reviewedLayouts,family.reviewedTablePairs),fontSize=11.sp)
                     }
                     Text(stringResource(R.string.flexfuel_family_coverage_notice),fontSize=11.sp)
+                }
+                OutlinedButton(onClick={showReviewCoverage=!showReviewCoverage},modifier=Modifier.fillMaxWidth()){
+                    Text(if(showReviewCoverage){
+                        if(french)"Masquer les besoins documentaires" else "Hide documentary gaps"
+                    }else if(french)"Analyser les connaissances manquantes" else "Analyze missing knowledge")
+                }
+                if(showReviewCoverage){
+                    when{
+                        reviewFailed->Text(if(french)"Analyse documentaire indisponible." else "Documentary analysis unavailable.",fontSize=12.sp)
+                        reviewReport==null->LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else->FlexFuelReviewCoverageSummary(requireNotNull(reviewReport),french)
+                    }
                 }
                 if(!ui.remoteActive)Text(stringResource(R.string.flexfuel_knowledge_local_notice),fontSize=11.sp)
                 OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()){
