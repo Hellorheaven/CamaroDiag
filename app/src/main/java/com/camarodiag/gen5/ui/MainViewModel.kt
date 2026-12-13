@@ -4060,6 +4060,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (cancelled: CancellationException) {
                 finishPreview()
+                // Stop during automatic discovery is not an exhausted search
+                // or a failed recording: no capture archive has started yet.
+                if (automatic && captureArchive == null && !autoTimedOut.get() &&
+                    ownsCapture(_liveCanMonitorState.value)) {
+                    val message = localizedContext.getString(R.string.can_sniffer_stop)
+                    publishCaptureDiagnostic(message, true)
+                    _liveCanMonitorState.update { live ->
+                        if (!ownsCapture(live)) live else live.copy(
+                            isCapturing = false, autoCanProfileFailed = false,
+                            autoCanProfileConfirmed = false, captureArchiveRequired = false,
+                            message = message
+                        )
+                    }
+                    throw cancelled
+                }
                 if (ownsCapture(_liveCanMonitorState.value)) {
                     val current = _liveCanMonitorState.value
                     // Raw chunks were archived before parsing. Drain only the
