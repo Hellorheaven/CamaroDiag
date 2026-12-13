@@ -58,7 +58,10 @@ internal object AndroidKnowledgeModel {
                 withTimeoutOrNull(900000L){
                     lock.withLock{
                         guard(assertCurrent)
-                        backend.download({guard(assertCurrent)},onProgress).also{guard(assertCurrent)}
+                        backend.download({guard(assertCurrent)}) { progress ->
+                            assertCurrent()
+                            onProgress(progress)
+                        }.also{guard(assertCurrent)}
                     }
                 }?:Availability.ERROR
             }catch(e:CancellationException){throw e}
@@ -67,14 +70,14 @@ internal object AndroidKnowledgeModel {
         }
         suspend fun rank(answer:KnowledgeChat.Result,assertCurrent:()->Unit):RankingResult{
             guard(assertCurrent)
-            val packet=KnowledgeModelRanking.prepare(answer)?:return RankingResult(Outcome.NO_EVIDENCE)
             return try{
+                val packet=KnowledgeModelRanking.prepare(answer)?:return RankingResult(Outcome.NO_EVIDENCE)
                 withTimeoutOrNull(generationTimeoutMs){
                     lock.withLock{
                         guard(assertCurrent)
                         val raw=backend.generate(packet.prompt()){guard(assertCurrent)}
-                            ?:return@withLock RankingResult(Outcome.UNAVAILABLE)
                         guard(assertCurrent)
+                        if(raw==null)return@withLock RankingResult(Outcome.UNAVAILABLE)
                         val selection=KnowledgeModelRanking.validate(raw,packet)
                         guard(assertCurrent)
                         RankingResult(Outcome.GENERATED,selection)
@@ -97,8 +100,8 @@ internal object AndroidKnowledgeModel {
                     lock.withLock{
                         guard(assertCurrent)
                         val raw=backend.generate(packet.prompt()){guard(assertCurrent)}
-                            ?:return@withLock ScanReviewResult(Outcome.UNAVAILABLE)
                         guard(assertCurrent)
+                        if(raw==null)return@withLock ScanReviewResult(Outcome.UNAVAILABLE)
                         val checks=KnowledgeScanModel.validate(raw,packet)
                         guard(assertCurrent)
                         ScanReviewResult(Outcome.GENERATED,checks)
@@ -110,14 +113,14 @@ internal object AndroidKnowledgeModel {
         }
         suspend fun draft(answer:KnowledgeChat.Result,french:Boolean,assertCurrent:()->Unit):Result{
             guard(assertCurrent)
-            val packet=KnowledgeModelDraft.prepare(answer,french)?:return Result(Outcome.NO_EVIDENCE)
             return try{
+                val packet=KnowledgeModelDraft.prepare(answer,french)?:return Result(Outcome.NO_EVIDENCE)
                 withTimeoutOrNull(generationTimeoutMs){
                     lock.withLock{
                         guard(assertCurrent)
                         val text=backend.generate(packet.prompt()){guard(assertCurrent)}
-                            ?:return@withLock Result(Outcome.UNAVAILABLE)
                         guard(assertCurrent)
+                        if(text==null)return@withLock Result(Outcome.UNAVAILABLE)
                         val draft=KnowledgeModelDraft.validate(text,packet)
                         guard(assertCurrent)
                         Result(Outcome.GENERATED,draft)
