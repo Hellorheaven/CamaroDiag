@@ -52,13 +52,17 @@ function parseCommunityCommand(command,args){
  }
  fail('explicit_choice_required');
 }
-async function runCommunityCommand(command,args,{env=process.env,fetchImpl=fetch}={}){
- const op=parseCommunityCommand(command,args),origin=env.CAMARODIAG_COMMUNITY_ORIGIN,token=env.CAMARODIAG_COMMUNITY_TOKEN;
+function openDesktopCommunityClient({env=process.env,fetchImpl=fetch}={}){
+ const origin=env.CAMARODIAG_COMMUNITY_ORIGIN,token=env.CAMARODIAG_COMMUNITY_TOKEN;
  if(typeof token!=='string'||!token)fail('not_authorized');
  const assertCurrent=async()=>{if(env.CAMARODIAG_COMMUNITY_ORIGIN!==origin||env.CAMARODIAG_COMMUNITY_TOKEN!==token)fail('context_changed');};
  const client=createContributionClient({origin,getCredential:async()=>token,assertCurrent,fetchImpl});
+ return Object.freeze({client,assertCurrent});
+}
+async function runCommunityCommand(command,args,options){
+ const op=parseCommunityCommand(command,args),{client,assertCurrent}=openDesktopCommunityClient(options);
  const result=await client[op.method](...op.args);
  await assertCurrent();
  return {schema:'camarodiag-desktop-community-result-v1',operation:command,result};
 }
-module.exports={HELP,COMMANDS,parseCommunityCommand,runCommunityCommand};
+module.exports={HELP,COMMANDS,parseCommunityCommand,runCommunityCommand,openDesktopCommunityClient};
