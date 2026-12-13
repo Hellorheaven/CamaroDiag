@@ -22,7 +22,8 @@ internal object FlexFuelArchiveKnowledge {
     }
     private fun eq(a:String,b:String)=a.trim().equals(b.trim(),true)
     private fun scope(reference:AssetReference,context:KnowledgeContext):Scope{
-        if(reference.family.uppercase(java.util.Locale.ROOT) !in setOf("E39","E39A"))return Scope.OTHER
+        if(reference.family.trim().uppercase(java.util.Locale.ROOT) !in setOf("E39","E39A")||
+            !eq(reference.manufacturer,"GM")||!eq(reference.module,"ECM"))return Scope.OTHER
         val year=context.year?:return Scope.OTHER
         val levels=reference.variants.filter{eq(it.make,context.make)&&eq(it.model,context.model)&&year in it.from..it.to}.map{v->
             val engines=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.filterNot{
@@ -30,7 +31,7 @@ internal object FlexFuelArchiveKnowledge {
             }
             when{
                 context.engine.isBlank()||engines.isEmpty()->Scope.ENGINE_UNCONFIRMED
-                engines.any{eq(it,context.engine)}->Scope.ENGINE_MATCH
+                engines.any{eq(it,context.engine)}->if(v.scopeRestricted)Scope.ENGINE_UNCONFIRMED else Scope.ENGINE_MATCH
                 else->Scope.OTHER
             }
         }
@@ -56,12 +57,12 @@ internal object FlexFuelArchiveKnowledge {
             val exact=obj.id==key&&obj.size==bytes.size&&obj.sha256==key.removePrefix("object.")
             for(id in binding.references){
                 val ref=refs[id]?:continue
-                if(ref.kind!=binding.kind)continue
+                if(ref.kind!=binding.kind||ref.format!="bin")continue
                 val level=scopes.getOrPut(id){scope(ref,context)}
                 if(exact)matches[id]=Match(ref,level)
                 else if(level==Scope.ENGINE_MATCH&&obj.id!=key){
                     if(obj.size==bytes.size)same.add(obj.id)else other.add(obj.id)
-                    val family=ref.family.uppercase(java.util.Locale.ROOT)
+                    val family=ref.family.trim().uppercase(java.util.Locale.ROOT)
                     val group=grouped.getOrPut(family){mutableMapOf()}
                     val lead=KnowledgeAssetAnalysis.ComparisonCandidate(binding.id,ref.id,ref.kind,obj.size==bytes.size,obj.size)
                     // Same content is one candidate per kind and controller family.
