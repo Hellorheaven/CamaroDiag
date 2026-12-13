@@ -1,0 +1,49 @@
+name: Encrypt historical research quarantine
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/research-quarantine-migration.yml'
+      - 'knowledge/network/migrate-research-quarantine.cjs'
+      - 'knowledge/network/migrate-research-quarantine.test.cjs'
+      - 'knowledge/network/queue-envelope-codec.cjs'
+      - 'knowledge/network/github-asset-store.cjs'
+permissions:
+  contents: read
+concurrency:
+  group: research-quarantine-migration
+  cancel-in-progress: false
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Test encryption and verify pinned historical snapshot
+        run: |
+          node --test knowledge/network/migrate-research-quarantine.test.cjs
+          git cat-file -e 10407ba24de6630658d5a1ceb858dae2e131d439:knowledge/research
+      - name: Transfer and verify encrypted archive
+        env:
+          KNOWLEDGE_REPO_TOKEN: ${{ secrets.KNOWLEDGE_REPO_TOKEN }}
+          KNOWLEDGE_QUEUE_KEY: ${{ secrets.KNOWLEDGE_QUEUE_KEY }}
+        shell: bash
+        run: |
+          umask 077
+          node knowledge/network/migrate-research-quarantine.cjs > "$RUNNER_TEMP/research-quarantine-receipt.json"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/research-quarantine-receipt.json");if(r.status!=="encrypted_archive_verified")process.exit(1);console.log("Encrypted archive verified, chunks: "+r.partCount)'
+      - name: Retain opaque encrypted archive receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-quarantine-receipt
+          path: ${{ runner.temp }}/research-quarantine-receipt.json
+          if-no-files-found: error
+          retention-days: 90

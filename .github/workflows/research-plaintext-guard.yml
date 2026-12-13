@@ -1,0 +1,18 @@
+name: Reject plaintext research intake
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reject tracked plaintext research directory
+        shell: bash
+        run: |
+          if [ -n "$(git ls-files -- knowledge/research/)" ]; then
+            echo "Plaintext research intake is forbidden; use encrypted Knowledge quarantine."
+            exit 1
+          fi
