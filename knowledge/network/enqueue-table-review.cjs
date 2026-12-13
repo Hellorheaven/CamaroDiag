@@ -11,6 +11,8 @@ const {deriveTableReviewDraft}=require('./table-review-draft.cjs');
 const {prepareReviewDossier}=require('./table-review-dossier.cjs');
 const {parseTrustedReviewers,verifyAttestation,reviewJobId}=require('./table-review-attestation.cjs');
 const {createDocumentEvidenceVerifier}=require('./table-review-documents.cjs');
+const {createLocalDocumentaryAdvisor}=require('./knowledge-local-model.cjs');
+const {annotateDossier}=require('./table-review-semantic.cjs');
 const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 async function readReview(file){
@@ -29,10 +31,10 @@ async function readReview(file){
 async function main(args=process.argv.slice(2)){
  const [cmd,a,b]=args;
  if(cmd==='--help'){
-  console.log('inspect <reference-binding-id> <candidate-binding-id>\ndraft <reference-binding-id> <candidate-binding-id>\ndossier <reference-binding-id> <candidate-binding-id>\nverify-signed <signed-dossier.json>\nenqueue-signed <signed-dossier.json>\npreflight <independently-reviewed-change.json>\nenqueue <job-uuid> <independently-reviewed-change.json>\nUses protected KNOWLEDGE_REPO_TOKEN, KNOWLEDGE_CONTENT_KEY_ID, KNOWLEDGE_ENCRYPTION_KEY and (enqueue or enqueue-signed) KNOWLEDGE_QUEUE_KEY. Signed commands also require KNOWLEDGE_DOCUMENTARY_REVIEWERS. Optional KNOWLEDGE_DOCUMENTARY_DIRECTORY checks local source files.');
+  console.log('inspect <reference-binding-id> <candidate-binding-id>\ndraft <reference-binding-id> <candidate-binding-id>\ndossier <reference-binding-id> <candidate-binding-id>\ndossier-advice <reference-binding-id> <candidate-binding-id>\nverify-signed <signed-dossier.json>\nenqueue-signed <signed-dossier.json>\npreflight <independently-reviewed-change.json>\nenqueue <job-uuid> <independently-reviewed-change.json>\nUses protected KNOWLEDGE_REPO_TOKEN, KNOWLEDGE_CONTENT_KEY_ID, KNOWLEDGE_ENCRYPTION_KEY and (enqueue or enqueue-signed) KNOWLEDGE_QUEUE_KEY. Signed commands also require KNOWLEDGE_DOCUMENTARY_REVIEWERS. Optional KNOWLEDGE_DOCUMENTARY_DIRECTORY checks local source files. dossier-advice requires CAMARODIAG_LOCAL_MODEL and CAMARODIAG_LOCAL_ONLY_ACK=1.');
   return;
  }
- if(!['inspect','draft','dossier','preflight','enqueue','verify-signed','enqueue-signed'].includes(cmd)||!a||args.length!==(['preflight','verify-signed','enqueue-signed'].includes(cmd)?2:3)||cmd==='enqueue'&&!UUID.test(a))throw Error('usage');
+ if(!['inspect','draft','dossier','dossier-advice','preflight','enqueue','verify-signed','enqueue-signed'].includes(cmd)||!a||args.length!==(['preflight','verify-signed','enqueue-signed'].includes(cmd)?2:3)||cmd==='enqueue'&&!UUID.test(a))throw Error('usage');
  let content,queueKey;
  try{
   content=keyBytes(process.env.KNOWLEDGE_ENCRYPTION_KEY);
@@ -53,9 +55,14 @@ async function main(args=process.argv.slice(2)){
   }
   const openReader=()=>openAssetReader(files,{trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',
    minimumSequence:manifest.sequence,resolveKey:async id=>{if(id!==idKey)throw Error('unknown_key');return content;}});
-  if(cmd==='dossier'){
-   const reader=await openReader();
-   console.log(JSON.stringify(await prepareReviewDossier({corpus,sequence:manifest.sequence,request:{referenceBindingId:a,candidateBindingId:b},reader,signal:AbortSignal.timeout(240000)})));return;
+  if(cmd==='dossier'||cmd==='dossier-advice'){
+   const advisor=cmd==='dossier-advice'?createLocalDocumentaryAdvisor({
+    model:process.env.CAMARODIAG_LOCAL_MODEL,localOnlyAcknowledged:process.env.CAMARODIAG_LOCAL_ONLY_ACK==='1'
+   }):null;
+   const signal=AbortSignal.timeout(240000),reader=await openReader();
+   let dossier=await prepareReviewDossier({corpus,sequence:manifest.sequence,request:{referenceBindingId:a,candidateBindingId:b},reader,signal});
+   if(advisor)dossier=await annotateDossier(corpus,dossier,advisor,{signal});
+   console.log(JSON.stringify(dossier));return;
   }
   if(cmd==='verify-signed'||cmd==='enqueue-signed'){
    const bundle=await readReview(a),request={referenceBindingId:bundle?.change?.input?.referenceBindingId,candidateBindingId:bundle?.change?.input?.candidateBindingId};
