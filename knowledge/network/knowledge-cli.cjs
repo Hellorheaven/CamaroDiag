@@ -50,6 +50,7 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs flexfuel-review-scopes <package-directory> <vehicle.json> <minimum-sequence>
   node knowledge-cli.cjs flexfuel-review-targets <package-directory> <scope.json> <minimum-sequence>
   node knowledge-cli.cjs community-gui <package-directory> <chat-scope.json> <minimum-sequence>
+  node knowledge-cli.cjs flexfuel-community-gui <package-directory> <flexfuel-scope.json> <minimum-sequence>
   node knowledge-cli.cjs asset-compare-candidates <package-directory> <local-file> <vehicle.json> <minimum-sequence>
   node knowledge-cli.cjs asset-corroborate-tables <package-directory> <local-file> <vehicle.json> <minimum-sequence>
   node knowledge-cli.cjs asset-corroboration-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
@@ -61,7 +62,8 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs asset-download <package-directory> <binding-id> <new-encrypted-file> <minimum-sequence>
   node knowledge-cli.cjs asset-compare <package-directory> <binding-id> <local-file> <minimum-sequence> [cached-encrypted-file]
 
-query accepts JSON {"tool":"diagnose"|"identify_ecu"|"list_assets","args":{...}}.
+query accepts JSON {"tool":"diagnose"|"identify_ecu"|"list_assets"|"flexfuel_coverage","args":{...}}.
+For read-only FlexFuel coverage use {"tool":"flexfuel_coverage","args":{"vehicle":{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX"}}}. No model or cloud call is used.
 dialogue accepts {"turns":[{"action":"start","vehicle":{},"dtcs":["P0300"],"symptoms":""},
 {"action":"refine","dtcs":["P0301"]}]}; up to 16 turns, local memory only.
 chat accepts {"vehicle":{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX"},"language":"fr","questions":["Que signifie P0300 ?","Sources","Quels contrôles"]}.
@@ -103,6 +105,7 @@ reference (or reads a verified encrypted cache) and compares in memory.
 asset-identify performs local catalogue digest matching; no local digest, filename or bytes in output.
 asset-review-targets lists bounded signed generic documentary pairs for the selected vehicle scope.
 flexfuel-review-scopes lists documented E39/E39A and fuel choices. flexfuel-review-targets accepts {"family":"E39","vehicle":{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","fuel":"gasoline"}}. Choices depend on signed catalogue coverage.
+flexfuel-community-gui accepts {"family":"E39","language":"fr","vehicle":{"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","fuel":"gasoline"}}. It opens the existing private community review interface scoped to the selected family; no local file is submitted.
 It requires no vehicle capture and does not download binaries or submit a community request.
 asset-compare-candidates downloads up to 12 signed candidate references sequentially,
 compares a single local snapshot, ranks equal-size results by kind and byte distance,
@@ -154,11 +157,11 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
  }
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
  const cohortChat=['cohort-chat-live','cohort-chat-gui'].includes(cmd);
- const assetCommand=['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets','asset-download','asset-review-shapes','asset-compare','asset-identify','asset-compare-candidates','asset-corroborate-tables','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-corroboration-chat-live','asset-corroboration-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
+ const assetCommand=['community-gui','flexfuel-community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets','asset-download','asset-review-shapes','asset-compare','asset-identify','asset-compare-candidates','asset-corroborate-tables','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-corroboration-chat-live','asset-corroboration-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-chat-gui','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
- if(cohortChat?![6,7].includes(args.length):assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?[3]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
- const [dir,requestFile]=args,min=cohortChat?args[2]:assetCommand?(['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?args[2]:args[3]):cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
+ if(cohortChat?![6,7].includes(args.length):assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:['community-gui','flexfuel-community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?[3]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
+ const [dir,requestFile]=args,min=cohortChat?args[2]:assetCommand?(['community-gui','flexfuel-community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?args[2]:args[3]):cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
  if(!cacheOnly&&(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??'')))throw Error('missing_key');
  const key=cacheOnly?null:Buffer.from(encoded,'base64');try{if(key&&(key.length!==32||key.toString('base64')!==encoded))throw Error('missing_key');
   const opts={trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(!key||id!==keyId)throw Error('wrong_key');return key;},minimumSequence,expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256};
@@ -188,10 +191,11 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   }
   if(assetCommand){
    const reader=await openAssetReader(files,opts);
-   if(cmd==='community-gui'){
+   if(cmd==='community-gui'||cmd==='flexfuel-community-gui'){
     let scopeBytes,request;try{scopeBytes=await readFile(requestFile,8192);request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(scopeBytes));}finally{scopeBytes?.fill(0);}
-    if(!request||Object.keys(request).sort().join(',')!=='language,vehicle'||!['fr','en'].includes(request.language))throw Error('invalid_request');
-    const report=reader.listTableReviewTargets(request.vehicle);
+    const flex=cmd==='flexfuel-community-gui';
+    if(!request||Object.keys(request).sort().join(',')!==(flex?'family,language,vehicle':'language,vehicle')||!['fr','en'].includes(request.language))throw Error('invalid_request');
+    const report=flex?reader.selectFlexFuelReviewTargets({family:request.family,vehicle:request.vehicle}):reader.listTableReviewTargets(request.vehicle);
     const host=openDesktopCommunityClient(),session=await startCommunityGui({...host,report,language:request.language,sequence:reader.sequence});
     const stop=()=>session.close();process.once('SIGINT',stop);process.once('SIGTERM',stop);
     try{process.stderr.write((request.language==='fr'?'Ouvrez cette adresse locale privée (ne la partagez pas) : ':'Open this private local address (do not share it): ')+session.url+'\n');await session.done;}
@@ -204,10 +208,7 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
      if(cmd==='flexfuel-review-scopes'){
       console.log(JSON.stringify({...meta,scopes:reader.listFlexFuelReviewScopes(request)}));
      }else{
-      if(!request||Object.keys(request).sort().join(',')!=='family,vehicle'||!['E39','E39A'].includes(request.family))throw Error('invalid_request');
-      const available=reader.listFlexFuelReviewScopes(request.vehicle);
-      if(!available.some(s=>s.family===request.family&&s.fuel===request.vehicle.fuel?.trim().toLowerCase()))throw Error('invalid_request');
-      console.log(JSON.stringify({...meta,...reader.listTableReviewTargets(request.vehicle,{family:request.family})}));
+      console.log(JSON.stringify({...meta,...reader.selectFlexFuelReviewTargets(request)}));
      }
     }finally{scopeBytes?.fill(0);}
    }else if(cmd==='asset-review-targets'){
@@ -253,7 +254,7 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   if(liveChat){if(!request||Object.keys(request).sort().join(',')!=='language,vehicle')throw Error('invalid_request');}
   else if(chatCommand){if(!request||Object.keys(request).sort().join(',')!=='language,questions,vehicle'||!Array.isArray(request.questions)||!request.questions.length||request.questions.length>MAX_TURNS)throw Error('invalid_request');}
   else if(dialogueCommand){if(!request||Object.keys(request).join(',')!=='turns'||!Array.isArray(request.turns)||!request.turns.length||request.turns.length>MAX_TURNS)throw Error('invalid_request');}
-  else if(!request||Object.keys(request).sort().join(',')!=='args,tool'||!['diagnose','identify_ecu','list_assets'].includes(request.tool))throw Error('invalid_request');
+  else if(!request||Object.keys(request).sort().join(',')!=='args,tool'||!(['query','cache-query'].includes(cmd)?['diagnose','identify_ecu','list_assets','flexfuel_coverage']:['diagnose','identify_ecu','list_assets']).includes(request.tool))throw Error('invalid_request');
   const {sequence,manifestHash,orchestrator}=cacheCommand?await cache.open():await openOrchestrator(files,opts);
   if(chatCommand){
    const configuredLocal=process.env.CAMARODIAG_LOCAL_MODEL;

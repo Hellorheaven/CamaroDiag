@@ -1,7 +1,7 @@
 "use strict";
 const test=require('node:test'),a=require('node:assert/strict');
 const {digest}=require('./ecu-reference.cjs'),{makePair}=require('./ecu-table-comparison.cjs');
-const {listTableReviewTargets,listFlexFuelReviewScopes,flexFuelReviewCoverage}=require('./table-review-targets.cjs');
+const {listTableReviewTargets,listFlexFuelReviewScopes,selectFlexFuelReviewTargets,flexFuelReviewCoverage}=require('./table-review-targets.cjs');
 const ids=['a','b','c','d','e'].map(x=>'asset-ref.'+x.repeat(64));
 const variant={scope_status:'documented_scope',make:'Fixture',model:'Model',model_year:{from:2012,to:2013},powertrain:{engine_codes:['Engine'],fuels:['gasoline']}};
 const variantId='variant.'+digest(variant);
@@ -78,4 +78,12 @@ test('new pair with a shared reviewed intermediary is prioritized before extensi
  const r=listTableReviewTargets(c,vehicle);
  a.equal(r.targets[0].referenceBindingId,ids[0]);a.equal(r.targets[0].candidateBindingId,ids[1]);
  a.equal(r.targets[0].intermediateObjectCount,1);a.equal(r.targets[0].status,'new_pair');
+});
+
+test('scoped desktop review request uses exact documented choices and no additional fields',()=>{
+ const c=fixture();c.ecu_references.forEach((r,i)=>r.controller.family=i===2?'E39A':'E39');
+ a.equal(selectFlexFuelReviewTargets(c,{family:'E39',vehicle}).targets.length,1);
+ for(const request of [{family:'E39',vehicle:{...vehicle,fuel:'e85'}},{family:'E38',vehicle},
+  {family:'E39',vehicle,localHash:'private'},{family:'E39',vehicle:{...vehicle,vin:'private'}}])
+  a.throws(()=>selectFlexFuelReviewTargets(c,request));
 });

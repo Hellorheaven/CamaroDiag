@@ -107,6 +107,14 @@ function listTableReviewTargets(corpus,vehicle,{limit=MAX_TARGETS,family=null}={
   truncated:eligible.length>shortlist.length||rows.length>limit,targets:rows.slice(0,limit),
   physicalOriginVerified:false,compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
 }
+function selectFlexFuelReviewTargets(corpus,request){
+ if(!request||Object.getPrototypeOf(request)!==Object.prototype||Object.keys(request).sort().join(',')!=='family,vehicle'||
+    !flexFamilies.has(request.family))fail('invalid_flexfuel_review_scope');
+ const vehicle=validateAssetScope(request.vehicle);
+ const fuel=typeof vehicle.fuel==='string'?vehicle.fuel.trim().toLowerCase():'';
+ if(!listFlexFuelReviewScopes(corpus,vehicle).some(s=>s.family===request.family&&s.fuel===fuel))fail('invalid_flexfuel_review_scope');
+ return listTableReviewTargets(corpus,vehicle,{family:request.family});
+}
 function compare(a,b){return b.intermediateObjectCount-a.intermediateObjectCount||Number(b.status==='extension_available')-Number(a.status==='extension_available')||
  b.sharedSourceCount-a.sharedSourceCount||order(a.referenceBindingId,b.referenceBindingId)||order(a.candidateBindingId,b.candidateBindingId);}
 function flexFuelReviewCoverage(corpus,vehicle){
@@ -142,4 +150,4 @@ function flexFuelReviewCoverage(corpus,vehicle){
  return {rows,scopeCount:scopes.length,scopeListLimited:scopes.length>rows.length,
   compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
 }
-module.exports={listTableReviewTargets,listFlexFuelReviewScopes,flexFuelReviewCoverage};
+module.exports={listTableReviewTargets,listFlexFuelReviewScopes,selectFlexFuelReviewTargets,flexFuelReviewCoverage};
