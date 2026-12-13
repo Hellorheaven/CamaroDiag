@@ -10,6 +10,13 @@ class FlexFuelSnapshotWiringTest {
         val flow = model.substringAfter("fun readFlexFuelIdentification()")
             .substringBefore("fun readCalibrationIdentification()")
         assertTrue(flow.indexOf("readCalibrationIdentification()") < flow.indexOf("job.join()"))
+        val fallback = flow.substringAfter("// Preserve the generic identification path")
+            .substringBefore("val account = accountSessionGeneration")
+        assertTrue(fallback.contains("!obdManager.isPhysicalFuelSurveyAvailable()"))
+        assertTrue(fallback.contains("!obdManager.isJ2534BridgeConnected()"))
+        assertTrue(fallback.contains("readCalibrationIdentification()"))
+        assertFalse(fallback.contains("readGmlanIdentification()"))
+        assertTrue(fallback.contains("return"))
         assertTrue(flow.indexOf("job.join()") < flow.indexOf("readGmlanIdentification()"))
         for (guard in listOf("request != calibrationIdentityGeneration", "connection != connectionAttemptGeneration",
             "isCurrentAccountGeneration(account)", "selected != _vehicle.value", "job.isCancelled",

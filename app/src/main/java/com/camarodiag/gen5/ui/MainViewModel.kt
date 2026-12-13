@@ -3369,10 +3369,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun readFlexFuelIdentification() {
         val selected = _vehicle.value
         val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
-        if (!requirePremiumLicense() || !Lfx2012FuelReadOnly.isTargetProfile(
-                selected.modelYear, selected.engine.rpo, expectedVin) ||
-            !obdManager.isPhysicalFuelSurveyAvailable() || functionalCampaignBlocked() ||
+        if (!requirePremiumLicense() || functionalCampaignBlocked() ||
             _calibrationWorkspace.value.isReading || _calibrationWorkspace.value.isGmlanReading) return
+        // Preserve the generic identification path on adapters without the
+        // advanced physical route, or before the selected VIN is configured.
+        // Such a read is informational only and never schedules a GM query.
+        if (!Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear, selected.engine.rpo, expectedVin) ||
+            !obdManager.isPhysicalFuelSurveyAvailable() || !obdManager.isJ2534BridgeConnected()) {
+            readCalibrationIdentification()
+            return
+        }
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val before = calibrationIdentityGeneration
