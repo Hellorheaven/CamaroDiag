@@ -15,7 +15,8 @@ internal object KnowledgeScanComparison {
         val delta:Double get()=current-reference
     }
     data class Result(val changes:List<Change>,val unavailable:Set<Key>,
-        val measurements:List<MeasurementChange> = emptyList())
+        val measurements:List<MeasurementChange> = emptyList(),
+        val repairReview:List<KnowledgeRepairReview.Row> = emptyList())
     data class ContributionDraft(val key:Key,val codes:List<String>,val observation:KnowledgeText)
     /** Pre-fill a technical observation only. Never infer a repair or combine
      * independent ECU inventories. The user must supply the actual resolution. */
@@ -98,6 +99,9 @@ internal object KnowledgeScanComparison {
                 else MeasurementChange(source,pid,a.label,a.value,b.value,a.unit)
             }
         }
-        return Result(changes,(first.keys+second.keys).toSet()-common,measurements)
+        val repairReview=KnowledgeRepairReview.evaluate(first,second){source->
+            KnowledgeRepairReview.monitorState(current,source)
+        }
+        return Result(changes,(first.keys+second.keys).toSet()-common,measurements,repairReview)
     }
 }
