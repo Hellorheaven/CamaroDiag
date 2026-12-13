@@ -34,4 +34,7 @@
     <string name="flexfuel_archive_corroborate_unavailable">Aucune référence de table revue avec motorisation exacte et carburant documenté dans ce catalogue.</string>
     <string name="flexfuel_archive_corroborate_notice">Sélectionnez une famille de références et un carburant documenté, sans présumer du carburant du fichier importé. Au maximum quatre fichiers signés distincts sont analysés localement. Aucune définition de table ni compatibilité confirmée.</string>
     <string name="flexfuel_archive_corroborate_selection">%1$s · %2$s (%3$d objets indexés)</string>
+    <string name="flexfuel_archive_cohort_candidate">Sélectionner pour la comparaison collective</string>
+    <string name="flexfuel_archive_cohort_compare">Comparer la référence avec les variantes (%1$d / 3)</string>
+    <string name="flexfuel_archive_cohort_notice">Sélectionnez une référence et deux ou trois variantes distinctes de même taille (16 Mio maximum chacune). Un accord positionnel ne permet pas d’identifier une cartographie carburant.</string>
 </resources>

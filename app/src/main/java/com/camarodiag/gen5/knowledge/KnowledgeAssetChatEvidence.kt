@@ -22,6 +22,9 @@ internal sealed interface KnowledgeAssetChatEvidence {
     data class Corroboration(val report:KnowledgeTableCorroboration.Result):KnowledgeAssetChatEvidence {
         override val sourceIds:List<String> get()=emptyList()
     }
+    data class Cohort(val report:com.camarodiag.gen5.data.obd.CalibrationCohortComparer.Report):KnowledgeAssetChatEvidence {
+        override val sourceIds:List<String> get()=emptyList()
+    }
     data class Structure(val report:KnowledgeBinaryStructure.Report):KnowledgeAssetChatEvidence {
         override val sourceIds:List<String> get()=emptyList()
     }

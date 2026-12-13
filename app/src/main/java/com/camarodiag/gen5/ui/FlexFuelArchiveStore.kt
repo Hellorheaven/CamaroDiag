@@ -42,6 +42,8 @@ internal class FlexFuelArchiveStore(private val root: File) {
     }
 
     data class Compared(val reference: Entry, val candidate: Entry, val result: CalibrationComparison)
+    data class ComparedCohort(val reference:Entry,val candidates:List<Entry>,
+        val result:com.camarodiag.gen5.data.obd.CalibrationCohortComparer.Report)
     enum class Integrity { VERIFIED_BYTES, INVALID_SIZE, CHANGED_BYTES, UNREADABLE }
     data class IntegrityRow(val entry:Entry,val status:Integrity)
     data class Audit(val rows:List<IntegrityRow>) {
@@ -320,6 +322,23 @@ internal class FlexFuelArchiveStore(private val root: File) {
     }
 
     @Synchronized
+    fun compareCohort(scope:Scope,reference:Entry,candidates:List<Entry>,guard:()->Unit):ComparedCohort{
+        val engine=com.camarodiag.gen5.data.obd.CalibrationCohortComparer
+        require(candidates.size in engine.MIN_CANDIDATES..engine.MAX_CANDIDATES)
+        val selected=listOf(reference)+candidates
+        require(selected.map{it.sha256}.distinct().size==selected.size)
+        require(reference.size in 1L..engine.MAX_FILE_BYTES.toLong()&&selected.all{it.size==reference.size})
+        val entries=list(scope)
+        require(selected.all{it in entries})
+        val buffers=mutableListOf<ByteArray>()
+        try{
+            for(entry in selected){guard();buffers.add(exportBytes(scope,entry,guard))}
+            val result=engine.compare(buffers.first(),buffers.drop(1),guard)
+            return ComparedCohort(reference,candidates.toList(),result)
+        }finally{buffers.forEach{it.fill(0)}}
+    }
+
+    @Synchronized
     fun compare(scope: Scope, reference: Entry, candidate: Entry, guard: () -> Unit): Compared {
         require(reference != candidate) { "Select two different archive entries" }
         guard()
@@ -393,7 +412,8 @@ internal data class FlexFuelArchiveState(
     val catalogueComparison:FlexFuelArchiveOutcome.CatalogueComparison?=null,
     val catalogueDetail:FlexFuelArchiveOutcome.CatalogueDetail?=null,
     val structure:FlexFuelArchiveOutcome.Structure?=null,
-    val corroboration:FlexFuelArchiveOutcome.Corroboration?=null
+    val corroboration:FlexFuelArchiveOutcome.Corroboration?=null,
+    val cohort:FlexFuelArchiveStore.ComparedCohort?=null
 )
 
 internal sealed interface FlexFuelArchiveOutcome {
@@ -413,6 +433,7 @@ internal sealed interface FlexFuelArchiveOutcome {
         val corpus:com.camarodiag.gen5.knowledge.KnowledgeCorpus,
         val selection:com.camarodiag.gen5.knowledge.KnowledgeTableCorroboration.Selection,
         val result:com.camarodiag.gen5.knowledge.KnowledgeTableCorroboration.Result):FlexFuelArchiveOutcome
+    data class Cohort(val comparison:FlexFuelArchiveStore.ComparedCohort):FlexFuelArchiveOutcome
     data class Integrity(val audit: FlexFuelArchiveStore.Audit) : FlexFuelArchiveOutcome
     data class Exported(val path: String) : FlexFuelArchiveOutcome
     data class Recovery(val entry: FlexFuelArchiveStore.Entry,

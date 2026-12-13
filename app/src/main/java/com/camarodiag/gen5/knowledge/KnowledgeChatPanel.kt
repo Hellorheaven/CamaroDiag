@@ -319,6 +319,7 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
             if(checked==null)Text(tr("Rapport incohérent : interprétation refusée.","Inconsistent report: interpretation refused."),color=MaterialTheme.colorScheme.error)
             else TableCorroborationSummary(checked,french)
         }
+        is KnowledgeAssetChatEvidence.Cohort->CalibrationCohortSummary(report.report,french)
         is KnowledgeAssetChatEvidence.Structure->{
             BinaryStructureSummary(report.report,french)
             Text(tr("Analyse locale sans source documentaire associée.","Local inspection without associated documentary sources."),fontSize=12.sp)
@@ -426,4 +427,27 @@ internal fun AssetInsightsSummary(insight:KnowledgeAssetInsights.Report,french:B
         Text(tr("Axes non alignés / données invalides : ","Unaligned axes / invalid data: ")+t.axesUnaligned+" / "+t.invalidNumeric,fontSize=12.sp)
     }
     Text(tr("Le pourcentage d’écarts binaires ne mesure ni la compatibilité ni un changement de comportement.","Binary difference percentage measures neither compatibility nor behavioral change."),fontSize=11.sp)
+}
+
+/** Same detached statistics in archive and technical chat. */
+@Composable
+internal fun CalibrationCohortSummary(report:com.camarodiag.gen5.data.obd.CalibrationCohortComparer.Report,french:Boolean){
+    fun tr(fr:String,en:String)=if(french)fr else en
+    val checked=remember(report){runCatching{com.camarodiag.gen5.data.obd.CalibrationCohortComparer.validate(report)}.getOrNull()}
+    if(checked==null){
+        Text(tr("Rapport incohérent : interprétation refusée.","Inconsistent report: interpretation refused."),color=MaterialTheme.colorScheme.error)
+        return
+    }
+    Text(tr("Comparaison collective locale","Local collective comparison"),fontWeight=FontWeight.Bold)
+    Text(tr("Variantes distinctes : ","Distinct alternatives: ")+checked.candidateCount+" · "+
+        tr("octets comparés : ","bytes compared: ")+checked.commonBytes,fontSize=12.sp)
+    Text(tr("Inchangés dans toutes les variantes : ","Unchanged in all alternatives: ")+checked.unchangedBytes,fontSize=12.sp)
+    Text(tr("Modifiés dans certaines variantes : ","Changed in some alternatives: ")+checked.partialChangedBytes,fontSize=12.sp)
+    Text(tr("Modifiés partout, même valeur : ","Changed everywhere, same value: ")+checked.unanimousChangedBytes,fontSize=12.sp)
+    Text(tr("Modifiés partout, valeurs divergentes : ","Changed everywhere, divergent values: ")+checked.conflictingChangedBytes,fontSize=12.sp)
+    for((n,count) in checked.changedByExactly.withIndex()){
+        Text(tr("Nombre de variantes modifiées : ","Number of changed alternatives: ")+n+" · "+count+" B",fontSize=11.sp)
+    }
+    Text(tr("Accord binaire positionnel seulement. Aucune fonction moteur, table ou compatibilité établie.",
+        "Positional binary agreement only. No engine function, table or compatibility established."),fontSize=11.sp)
 }

@@ -34,4 +34,7 @@
     <string name="flexfuel_archive_corroborate_unavailable">No reviewed table references with exact engine and documented fuel scope in this catalogue.</string>
     <string name="flexfuel_archive_corroborate_notice">Select a documented reference family and fuel, not an assertion about the imported file. Up to four distinct signed reference files are analyzed locally. No table definition or compatibility is confirmed.</string>
     <string name="flexfuel_archive_corroborate_selection">%1$s · %2$s (%3$d indexed objects)</string>
+    <string name="flexfuel_archive_cohort_candidate">Select for collective comparison</string>
+    <string name="flexfuel_archive_cohort_compare">Compare reference with alternatives (%1$d / 3)</string>
+    <string name="flexfuel_archive_cohort_notice">Select a reference and two or three distinct, equal-size alternative files (up to 16 MiB each). Positional agreement does not identify a fuel calibration.</string>
 </resources>

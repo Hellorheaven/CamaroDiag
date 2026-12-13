@@ -1327,7 +1327,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             ?: (outcome as? FlexFuelArchiveOutcome.CatalogueDetail)?.batch,
                         catalogueDetail=outcome as? FlexFuelArchiveOutcome.CatalogueDetail,
                         structure=outcome as? FlexFuelArchiveOutcome.Structure,
-                        corroboration=outcome as? FlexFuelArchiveOutcome.Corroboration)
+                        corroboration=outcome as? FlexFuelArchiveOutcome.Corroboration,
+                        cohort=(outcome as? FlexFuelArchiveOutcome.Cohort)?.comparison)
                 }
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
             } catch (cancelled: CancellationException) {
@@ -1483,6 +1484,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val result=client.corroborateTablesForFamily(corpus.revision,bytes,context,selection.fuel,selection.family,guard)
                 FlexFuelArchiveOutcome.Corroboration(entry,corpus,selection,result)
             }finally{bytes.fill(0)}
+        }
+
+    internal fun compareFlexFuelCohort(token:FlexFuelArchiveContext,reference:FlexFuelArchiveStore.Entry,
+        candidates:List<FlexFuelArchiveStore.Entry>)=
+        runFlexFuelArchive(token,cancellable=true){scope,guard->
+            FlexFuelArchiveOutcome.Cohort(flexFuelArchiveStore.compareCohort(scope,reference,candidates.toList(),guard))
         }
 
     internal fun compareFlexFuelArchive(token: FlexFuelArchiveContext,

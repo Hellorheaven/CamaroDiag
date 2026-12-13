@@ -38,6 +38,8 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
     var menu by remember(token) { mutableStateOf(false) }
     var reference by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
     var candidate by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
+    var cohortCandidates by remember(token,reference){mutableStateOf<List<FlexFuelArchiveStore.Entry>>(emptyList())}
+    var explainCohort by remember(token,corpus,state.cohort,reference,cohortCandidates){mutableStateOf(false)}
     var explain by remember(token,corpus,state.comparison,state.busy){mutableStateOf(false)}
     var explainCatalogue by remember(token,corpus,state.catalogueComparison,signedCorpus){mutableStateOf(false)}
     var explainDetail by remember(token,corpus,state.catalogueDetail,signedCorpus){mutableStateOf(false)}
@@ -67,6 +69,7 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
         if (reference !in state.entries) reference = null
         if (candidate !in state.entries) candidate = null
         if (pendingDelete !in state.entries) pendingDelete = null
+        cohortCandidates=cohortCandidates.filter{it in state.entries}
     }
     Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -150,6 +153,16 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                     enabled = !state.busy && usable, label = { Text(stringResource(R.string.flexfuel_archive_select_reference)) })
                 FilterChip(selected = candidate == entry, onClick = { candidate = entry },
                     enabled = !state.busy && usable, label = { Text(stringResource(R.string.flexfuel_archive_select_candidate)) })
+                val baseline=reference
+                if(baseline!=null&&entry.sha256!=baseline.sha256&&entry.size==baseline.size&&
+                    entry.size<=com.camarodiag.gen5.data.obd.CalibrationCohortComparer.MAX_FILE_BYTES){
+                    val selected=entry in cohortCandidates
+                    FilterChip(selected=selected,onClick={
+                        cohortCandidates=if(selected)cohortCandidates-entry else cohortCandidates+entry
+                    },enabled=!state.busy&&usable&&(selected||cohortCandidates.size<3&&
+                        cohortCandidates.none{it.sha256==entry.sha256}),
+                        label={Text(stringResource(R.string.flexfuel_archive_cohort_candidate))})
+                }
                 FilterChip(selected = state.workingSelection == entry,
                     onClick = { viewModel.selectFlexFuelArchive(token, entry) },
                     enabled = !state.busy && usable,
@@ -264,6 +277,20 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.flexfuel_archive_compare))
             }
+            Text(stringResource(R.string.flexfuel_archive_cohort_notice),fontSize=11.sp,color=TextMuted)
+            OutlinedButton(onClick={
+                if(first!=null)viewModel.compareFlexFuelCohort(token,first,cohortCandidates)
+            },enabled=!state.busy&&first!=null&&first in state.entries&&first !in rejected&&
+                cohortCandidates.size in 2..3&&cohortCandidates.all{it in state.entries&&it !in rejected},
+                modifier=Modifier.fillMaxWidth()){
+                Text(stringResource(R.string.flexfuel_archive_cohort_compare,cohortCandidates.size))
+            }
+            state.cohort?.takeIf{it.reference==first&&it.candidates==cohortCandidates&&!state.busy}?.let{cohort->
+                com.camarodiag.gen5.knowledge.CalibrationCohortSummary(cohort.result,french)
+                if(corpus!=null)OutlinedButton(onClick={explainCohort=true},modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(R.string.flexfuel_archive_explain_local))
+                }
+            }
             state.comparison?.takeIf { it.reference == first && it.candidate == second }?.let { comparison ->
                 val result = comparison.result
                 Text(stringResource(if (result.identical) R.string.cal_comparison_identical
@@ -358,6 +385,15 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
             com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
             fileEvidence=com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.Corroboration(corroboration.result),
             signed=false,accountUid=token.scope.owner){explainCorroboration=false}
+    }
+    val cohort=state.cohort?.takeIf{it.reference==reference&&it.candidates==cohortCandidates&&
+        it.reference in state.entries&&it.candidates.all{entry->entry in state.entries}&&!state.busy}
+    if(explainCohort&&token!=null&&corpus!=null&&cohort!=null&&
+        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid==token.scope.owner){
+        com.camarodiag.gen5.knowledge.KnowledgeChatPanel(corpus,
+            com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
+            fileEvidence=com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.Cohort(cohort.result),
+            signed=false,accountUid=token.scope.owner){explainCohort=false}
     }
     pendingDelete?.let { entry ->
         if (token != null) AlertDialog(

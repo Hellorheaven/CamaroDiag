@@ -38,6 +38,22 @@ class FlexFuelArchiveStoreTest {
         }
     }
 
+    @Test fun collectiveComparisonIsScopedAndDoesNotCountDuplicateRoles(){
+        val store=store()
+        val baseline=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(0,0,0))
+        val a=add(store,firstScope,FlexFuelArchiveStore.Role.GASOLINE,byteArrayOf(1,2,0))
+        val b=add(store,firstScope,FlexFuelArchiveStore.Role.E85,byteArrayOf(1,3,4))
+        val duplicate=add(store,firstScope,FlexFuelArchiveStore.Role.OTHER,byteArrayOf(1,2,0))
+        val result=store.compareCohort(firstScope,baseline,listOf(a,b)){}.result
+        assertEquals(1,result.unanimousChangedBytes)
+        assertEquals(1,result.conflictingChangedBytes)
+        val evidence=com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.Cohort(result)
+        assertTrue(evidence.sourceIds.isEmpty())
+        assertFalse(evidence.toString().contains(b.sha256))
+        assertThrows(IllegalArgumentException::class.java){store.compareCohort(firstScope,baseline,listOf(a,duplicate)){}}
+        assertThrows(IllegalArgumentException::class.java){store.compareCohort(otherOwner,baseline,listOf(a,b)){}}
+    }
+
     @Test fun offlineStructureAnalysisUsesVerifiedArchiveBytesAndScope(){
         val store=store()
         val entry=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,ByteArray(4096))
