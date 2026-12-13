@@ -28,6 +28,26 @@ class KnowledgeTableReviewTargetsTest {
         val differentVariant=c.copy(references=c.references.mapIndexed{i,r->if(i==1)r.copy(variantIds=listOf("variant.other"))else r})
         assertTrue(KnowledgeTableReviewTargets.select(differentVariant,context).targets.isEmpty())
     }
+    @Test fun flexFuelReviewCanFindUnreviewedPairsWithoutAssumingFuelOrController(){
+        val c=catalog()
+        val lfx=variant.copy(make="Chevrolet",model="Camaro",engine="LFX")
+        val revised=c.copy(references=c.references.mapIndexed{i,r->
+            r.copy(family=if(i==2)"E39A" else "E39",variants=listOf(lfx))
+        })
+        val ctx=KnowledgeContext("Chevrolet","Camaro",2013,"LFX")
+        assertTrue(KnowledgeTableReviewTargets.select(revised,ctx).targets.isEmpty())
+        val choices=KnowledgeTableReviewTargets.flexFuelScopes(revised,ctx)
+        assertEquals(listOf(KnowledgeTableReviewTargets.FuelScope("E39","gasoline"),
+            KnowledgeTableReviewTargets.FuelScope("E39A","gasoline")),choices)
+        val chosen=KnowledgeTableReviewTargets.selectFlexFuel(revised,ctx,choices.first())
+        assertEquals(1,chosen.targets.size)
+        assertEquals(0,chosen.targets.single().existingTableCount)
+        assertTrue(KnowledgeTableReviewTargets.selectFlexFuel(revised,ctx,choices.last()).targets.isEmpty())
+        assertThrows(IllegalArgumentException::class.java){
+            KnowledgeTableReviewTargets.selectFlexFuel(revised,ctx,KnowledgeTableReviewTargets.FuelScope("E39","e85"))
+        }
+    }
+
     @Test fun aliasesAndExistingOrientationRemainDeterministic(){
         val c=catalog()
         val alias=c.bindings[0].copy(id="asset-ref."+"f".repeat(64))

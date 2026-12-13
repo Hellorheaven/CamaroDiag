@@ -18,7 +18,34 @@ internal object KnowledgeTableReviewTargets {
     private val order=compareByDescending<Target>{it.existingTableCount>0}.thenByDescending{it.sharedSourceCount}
         .thenBy{it.first.id}.thenBy{it.second.id}
     fun options(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<Target> = select(catalog,context).targets
-    fun select(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):Selection{
+    data class FuelScope(val family:String,val fuel:String)
+    /** Unlike corroboration, a documentary review can start with two
+     * known generic binaries that have no reviewed table definitions yet. */
+    fun flexFuelScopes(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<FuelScope>{
+        val refs=catalog.references.associateBy{it.id}
+        val objects=catalog.objects.map{it.id}.toSet()
+        val scopes=linkedSetOf<FuelScope>()
+        for(binding in catalog.bindings){
+            if(binding.kind!="calibration"||binding.format!="bin"||binding.objectId !in objects)continue
+            for(id in binding.references){
+                val ref=refs[id]?:continue
+                val family=ref.family.uppercase(java.util.Locale.ROOT)
+                if(family !in setOf("E39","E39A")||ref.kind!="calibration"||
+                    ref.hardware.isNullOrBlank()||ref.os.isNullOrBlank()||
+                    ref.sourceIds.isEmpty()||ref.variantIds.size!=ref.variants.size)continue
+                for(variant in ref.variants)for(fuel in variant.fuels){
+                    if(fuel.isNotBlank()&&KnowledgeAssetAnalysis.variantScope(variant,context,fuel)==KnowledgeAssetAnalysis.Scope.MATCH)
+                        scopes.add(FuelScope(family,fuel.trim().lowercase(java.util.Locale.ROOT)))
+                }
+            }
+        }
+        return scopes.sortedWith(compareBy<FuelScope>{it.family}.thenBy{it.fuel})
+    }
+    fun selectFlexFuel(catalog:KnowledgeAssetCatalog,context:KnowledgeContext,scope:FuelScope):Selection{
+        require(scope in flexFuelScopes(catalog,context))
+        return select(catalog,context.copy(other=context.other+("fuel" to scope.fuel)),scope.family)
+    }
+    fun select(catalog:KnowledgeAssetCatalog,context:KnowledgeContext,family:String?=null):Selection{
         if(context.make.isBlank()||context.model.isBlank()||context.year?.let{it in 1886..2100}!=true)return Selection()
         val fuel=context.other["fuel"].orEmpty()
         val refs=catalog.references.associateBy{it.id}
@@ -32,7 +59,8 @@ internal object KnowledgeTableReviewTargets {
                 val r=refs[id]?:continue
                 val hw=r.hardware?.takeIf{it.isNotBlank()}?:continue
                 val os=r.os?.takeIf{it.isNotBlank()}?:continue
-                if(r.kind!="calibration"||r.variants.size!=r.variantIds.size)continue
+                if(r.kind!="calibration"||r.variants.size!=r.variantIds.size||
+                    family!=null&&!r.family.equals(family,ignoreCase=true))continue
                 for((v,variant) in r.variants.zip(r.variantIds)){
                     if(KnowledgeAssetAnalysis.variantScope(v,context,fuel)!=KnowledgeAssetAnalysis.Scope.MATCH)continue
                     for(source in r.sourceIds)scopes.putIfAbsent(Scope(r.manufacturer,r.family,r.module,hw,os,variant,source),r)
