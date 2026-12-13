@@ -1,0 +1,43 @@
+package com.camarodiag.gen5.knowledge
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class FlexFuelComparisonSummaryTest {
+    private fun field(count:Int,changed:Int)=KnowledgeTableComparison.FieldReport("unit",count,changed,
+        1.0,2.0,1.0,2.0,0.0,1.0)
+    private fun table(id:String,name:String,changed:Int?,status:KnowledgeTableComparison.TableStatus=
+        KnowledgeTableComparison.TableStatus.ALIGNED)=KnowledgeTableComparison.TableReport(
+        id,KnowledgeText(name,name),1,1,status,null,null,changed?.let{field(1,it)})
+    private fun reviewed(vararg tables:KnowledgeTableComparison.TableReport)=
+        KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.REVIEWED_PAIR,tables.toList())
+    @Test fun distinguishesFuelAndTorqueChangesWithoutClaimingCompleteStockPreservation(){
+        val report=requireNotNull(FlexFuelComparisonSummary.inspect(reviewed(
+            table("enable","FlexFuel activation",1),table("sensor","Ethanol sensor",0),
+            table("ethanol-torque","Ethanol torque",1),table("gasoline-torque","Gasoline torque",0),
+            table("gasoline","Gasoline",null,KnowledgeTableComparison.TableStatus.AXES_UNALIGNED),
+            table("unknown","Unlabeled",0))))
+        val rows=report.rows.associateBy{it.group}
+        assertEquals(6,report.tableCount)
+        assertEquals(1,rows.getValue(FlexFuelComparisonSummary.Group.ACTIVATION).changed)
+        assertEquals(1,rows.getValue(FlexFuelComparisonSummary.Group.SENSOR).unchanged)
+        assertEquals(1,rows.getValue(FlexFuelComparisonSummary.Group.ETHANOL).changed)
+        val gasoline=rows.getValue(FlexFuelComparisonSummary.Group.GASOLINE)
+        assertEquals(1,gasoline.unchanged);assertEquals(1,gasoline.notComparable)
+        val torque=rows.getValue(FlexFuelComparisonSummary.Group.TORQUE_POWER)
+        assertEquals(1,torque.changed);assertEquals(1,torque.unchanged)
+        assertEquals(1,rows.getValue(FlexFuelComparisonSummary.Group.UNCLASSIFIED).unchanged)
+        assertFalse(report.fullStockPreservationProven);assertFalse(report.activationProven)
+    }
+    @Test fun unknownPairsAndAbsentFuelLabelsDoNotProduceSummary(){
+        assertNull(FlexFuelComparisonSummary.inspect(reviewed(table("torque","Torque",0))))
+        assertNull(FlexFuelComparisonSummary.inspect(KnowledgeTableComparison.Report(
+            KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE)))
+    }
+    @Test fun incompleteAxesAndMalformedCountsNeverCountAsEqual(){
+        val t=table("gasoline","Gasoline",0).copy(rows=2,values=field(2,0))
+        val bad=table("e85","E85",2)
+        val report=requireNotNull(FlexFuelComparisonSummary.inspect(reviewed(t,bad)))
+        assertTrue(report.rows.all{it.notComparable==1&&it.unchanged==0})
+    }
+}

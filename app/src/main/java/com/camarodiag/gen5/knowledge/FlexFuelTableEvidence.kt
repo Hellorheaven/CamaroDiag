@@ -27,14 +27,17 @@ internal object FlexFuelTableEvidence {
     private val sensor=Regex("""\b(sensor|capteur|frequency|frequence|hertz)\b""")
     private val qualifier=Regex("""\b(diagnostic|diagnostics|dtc|fault|defaut|learning|learn|apprentissage|reset|purge|fallback|threshold|seuil)\b""")
 
-    internal fun classify(table:KnowledgeTableComparison.Table):Category? {
-        val label=norm(table.id+" "+table.name.fr+" "+table.name.en)
+    internal fun classify(table:KnowledgeTableComparison.Table):Category? =
+        classify(table.id,table.name,table.rows,table.columns,table.xAxis!=null||table.yAxis!=null)
+
+    internal fun classify(id:String,name:KnowledgeText,rows:Int,columns:Int,hasAxes:Boolean):Category? {
+        val label=norm(id+" "+name.fr+" "+name.en)
         val e=ethanol.containsMatchIn(label)
         val g=gasoline.containsMatchIn(label)
         if(e&&g)return Category.AMBIGUOUS_FUEL_TABLE
         if(e&&sensor.containsMatchIn(label))return Category.SENSOR_PARAMETER
         if(e&&activation.containsMatchIn(label)&&!qualifier.containsMatchIn(label)&&
-            table.rows==1&&table.columns==1&&table.xAxis==null&&table.yAxis==null)
+            rows==1&&columns==1&&!hasAxes)
             return Category.ACTIVATION_SCALAR
         return when { e->Category.ETHANOL_TABLE;g->Category.GASOLINE_TABLE;else->null }
     }

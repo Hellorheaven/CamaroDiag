@@ -342,6 +342,26 @@ internal fun ReviewedTableReport(report:KnowledgeTableComparison.Report,french:B
         KnowledgeTableComparison.Status.REVIEWED_PAIR->{
             Text(tr("Tables documentées des deux images","Reviewed tables of both images"),fontWeight=FontWeight.Bold)
             Text(tr("Tables alignées : ","Aligned tables: ")+report.tables.count{it.status==KnowledgeTableComparison.TableStatus.ALIGNED}+" / "+report.tables.size,fontSize=12.sp)
+            remember(report){FlexFuelComparisonSummary.inspect(report)}?.let{summary->
+                Text(tr("Bilan numérique des tables par carburant","Numerical table summary by fuel"),fontWeight=FontWeight.SemiBold)
+                Text(tr("Tables documentées comparées ou recensées : ","Documented tables compared or listed: ")+summary.tableCount,fontSize=11.sp)
+                for(row in summary.rows){
+                    val label=when(row.group){
+                        FlexFuelComparisonSummary.Group.ACTIVATION->tr("Activation candidate","Candidate activation")
+                        FlexFuelComparisonSummary.Group.SENSOR->tr("Capteur","Sensor")
+                        FlexFuelComparisonSummary.Group.ETHANOL->tr("Éthanol","Ethanol")
+                        FlexFuelComparisonSummary.Group.GASOLINE->tr("Essence","Gasoline")
+                        FlexFuelComparisonSummary.Group.AMBIGUOUS->tr("Carburant ambigu","Ambiguous fuel")
+                        FlexFuelComparisonSummary.Group.UNCLASSIFIED->tr("Non classées","Unclassified")
+                        FlexFuelComparisonSummary.Group.TORQUE_POWER->tr("Couple / puissance (recoupement)","Torque / power (overlap)")
+                    }
+                    Text(label+" : "+row.changed+tr(" modifiées, "," changed, ")+row.unchanged+
+                        tr(" identiques numériquement, "," numerically equal, ")+row.notComparable+
+                        tr(" non comparables"," not comparable"),fontSize=11.sp)
+                }
+                Text(tr("Les tables non documentées restent inconnues. L’égalité numérique ne prouve ni l’intégrité de tous les réglages d’origine ni l’activation FlexFuel.",
+                    "Undocumented tables remain unknown. Numerical equality proves neither full stock preservation nor FlexFuel activation."),fontSize=11.sp)
+            }
             var showAll by remember(report){mutableStateOf(false)}
             for(t in if(showAll)report.tables else report.tables.take(12)){
                 Text(t.name.localized(french)+" · "+t.rows+" × "+t.columns,fontWeight=FontWeight.SemiBold,fontSize=12.sp)

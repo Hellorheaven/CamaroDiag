@@ -1,0 +1,60 @@
+package com.camarodiag.gen5.knowledge
+
+import java.text.Normalizer
+import java.util.Locale
+
+/** Numerical summary of an already reviewed pair, never a firmware patch or
+ * proof that all stock engine maps are unchanged. Labels are documentary. */
+internal object FlexFuelComparisonSummary {
+    enum class Group { ACTIVATION, SENSOR, ETHANOL, GASOLINE, AMBIGUOUS, UNCLASSIFIED, TORQUE_POWER }
+    enum class State { CHANGED, UNCHANGED, NOT_COMPARABLE }
+    data class Row(val group:Group,val changed:Int,val unchanged:Int,val notComparable:Int){
+        val total get()=changed+unchanged+notComparable
+    }
+    data class Report(val tableCount:Int,val rows:List<Row>){
+        val fullStockPreservationProven get()=false
+        val activationProven get()=false
+    }
+    private val torquePower=Regex("""\b(torque|couple|power|puissance|driver demand|demande conducteur)\b""")
+    private fun group(t:KnowledgeTableComparison.TableReport):Group =
+        when(FlexFuelTableEvidence.classify(t.id,t.name,t.rows,t.columns,t.xAxis!=null||t.yAxis!=null)){
+            FlexFuelTableEvidence.Category.ACTIVATION_SCALAR->Group.ACTIVATION
+            FlexFuelTableEvidence.Category.SENSOR_PARAMETER->Group.SENSOR
+            FlexFuelTableEvidence.Category.ETHANOL_TABLE->Group.ETHANOL
+            FlexFuelTableEvidence.Category.GASOLINE_TABLE->Group.GASOLINE
+            FlexFuelTableEvidence.Category.AMBIGUOUS_FUEL_TABLE->Group.AMBIGUOUS
+            null->Group.UNCLASSIFIED
+        }
+    private fun isTorquePower(t:KnowledgeTableComparison.TableReport):Boolean{
+        val label=Normalizer.normalize(t.id+" "+t.name.fr+" "+t.name.en,Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+")," ")
+        return torquePower.containsMatchIn(label)
+    }
+    private fun state(t:KnowledgeTableComparison.TableReport):State {
+        val v=t.values?:return State.NOT_COMPARABLE
+        if(t.status!=KnowledgeTableComparison.TableStatus.ALIGNED||
+            t.rows !in 1..256||t.columns !in 1..256||v.count!=t.rows*t.columns||
+            v.changedCount !in 0..v.count||
+            t.columns>1&&t.xAxis==null||t.rows>1&&t.yAxis==null||
+            t.xAxis?.let{it.count!=t.columns||it.changedCount!=0}==true||
+            t.yAxis?.let{it.count!=t.rows||it.changedCount!=0}==true)return State.NOT_COMPARABLE
+        return if(v.changedCount==0)State.UNCHANGED else State.CHANGED
+    }
+    fun inspect(comparison:KnowledgeTableComparison.Report):Report?{
+        if(comparison.status!=KnowledgeTableComparison.Status.REVIEWED_PAIR||comparison.tables.isEmpty())return null
+        val classified=comparison.tables.map{it to group(it)}
+        if(classified.none{it.second!=Group.UNCLASSIFIED})return null
+        val counts=linkedMapOf<Group,IntArray>()
+        fun add(group:Group,state:State){counts.getOrPut(group){IntArray(State.entries.size)}[state.ordinal]++}
+        for((table,group) in classified){
+            val state=state(table)
+            add(group,state)
+            // Independent overlay: an ethanol torque map belongs to both
+            // categories. Do not sum this overlay with the primary groups.
+            if(isTorquePower(table))add(Group.TORQUE_POWER,state)
+        }
+        return Report(comparison.tables.size,Group.entries.mapNotNull{g->counts[g]?.let{
+            Row(g,it[State.CHANGED.ordinal],it[State.UNCHANGED.ordinal],it[State.NOT_COMPARABLE.ordinal])
+        }})
+    }
+}
