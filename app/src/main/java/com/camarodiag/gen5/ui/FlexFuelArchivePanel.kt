@@ -28,7 +28,9 @@ private fun archiveRoleLabel(role: FlexFuelArchiveStore.Role): String = stringRe
 /** Local file selection is deliberately distinct from active ECU calibration. */
 @Composable
 internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchiveContext?,
-    withExportFolder: (() -> Unit) -> Unit) {
+    withExportFolder: (() -> Unit) -> Unit,
+    corpus:com.camarodiag.gen5.knowledge.KnowledgeCorpus?=null,
+    french:Boolean=false) {
     val observed by viewModel.flexFuelArchive.collectAsState()
     val workspace by viewModel.calibrationWorkspace.collectAsState()
     val state = observed.takeIf { it.context == token } ?: FlexFuelArchiveState()
@@ -36,6 +38,7 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
     var menu by remember(token) { mutableStateOf(false) }
     var reference by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
     var candidate by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
+    var explain by remember(token,corpus,state.comparison,state.busy){mutableStateOf(false)}
     var pendingDelete by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
     // Preserve the actual originating account/vehicle, never rebind a returned URI.
     var pendingImport by remember { mutableStateOf<Pair<FlexFuelArchiveContext, FlexFuelArchiveStore.Role>?>(null) }
@@ -170,11 +173,32 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 val more = result.omittedRangeCount + (result.changedRanges.size - 20).coerceAtLeast(0)
                 if (more > 0) Text(stringResource(R.string.cal_comparison_more_ranges, more))
                 Text(stringResource(R.string.flexfuel_archive_comparison_notice), color = TextMuted, fontSize = 12.sp)
+                if(corpus!=null && !state.busy && !state.failed && !state.cancelled &&
+                    comparison.reference in state.entries && comparison.candidate in state.entries){
+                    OutlinedButton(onClick={explain=true},modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.flexfuel_archive_explain_local))
+                    }
+                }
             }
             HorizontalDivider()
             FlexFuelRecoveryCorrelationPanel(viewModel, token, state, workspace, reference, withExportFolder)
 
         }
+    }
+    val attached=state.comparison?.takeIf{it.reference==reference&&it.candidate==candidate&&
+        it.reference in state.entries&&it.candidate in state.entries&&!state.busy&&!state.failed&&!state.cancelled}
+    if(explain&&token!=null&&corpus!=null&&attached!=null&&
+        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid==token.scope.owner){
+        val evidence=remember(attached){runCatching{
+            com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.privateArchive(attached.result)
+        }.getOrNull()}
+        if(evidence!=null){
+            com.camarodiag.gen5.knowledge.KnowledgeChatPanel(corpus,
+                com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
+                fileEvidence=evidence,signed=false,accountUid=token.scope.owner){explain=false}
+        }else AlertDialog(onDismissRequest={explain=false},
+            title={Text(stringResource(R.string.flexfuel_archive_failed))},
+            confirmButton={TextButton(onClick={explain=false}){Text(stringResource(R.string.functional_evap_cancel))}})
     }
     pendingDelete?.let { entry ->
         if (token != null) AlertDialog(

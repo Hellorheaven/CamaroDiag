@@ -1073,7 +1073,9 @@ fun CamaroDiagApp(
                                     onPinOs = viewModel::pinFlexFuelOperatingSystemBaseline,
                                     onClearOs = viewModel::clearFlexFuelOperatingSystemBaseline)
                             }
-                            item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext(), ::withExportFolder) }
+                            item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext(), ::withExportFolder,
+                                corpus=privateKnowledge?.corpus,
+                                french=LocalConfiguration.current.locales[0].language.equals("fr",ignoreCase=true)) }
                             if(privateKnowledge!=null) item {
                                 // Only current, verified physical PID availability enters the local
                                 // documentary panel, never values, raw responses or personal identity.

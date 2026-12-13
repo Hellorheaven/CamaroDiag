@@ -8,4 +8,5 @@
     <string name="flexfuel_knowledge_observed_notice">Current physical replies are matched locally to documentary topics. Counts are not proof of sensor presence or conversion.</string>
     <string name="flexfuel_knowledge_observed_row">PID %1$s: %2$d matching scope · %3$d unconfirmed scope</string>
     <string name="flexfuel_knowledge_observed_missing">No matching reference in the current corpus.</string>
+    <string name="flexfuel_archive_explain_local">Explain this comparison in the local technical chat</string>
 </resources>

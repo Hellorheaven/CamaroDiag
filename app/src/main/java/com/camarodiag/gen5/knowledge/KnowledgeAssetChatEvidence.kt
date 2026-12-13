@@ -25,6 +25,22 @@ internal sealed interface KnowledgeAssetChatEvidence {
         override val sourceIds:List<String> get()=emptyList()
     }
     companion object {
+        /** Convert a completed private archive comparison to the existing detached chat format.
+         * Neither the operator-assigned fuel role nor raw positions prove table identity. */
+        fun privateArchive(report:com.camarodiag.gen5.data.obd.CalibrationComparison):Comparison {
+            require(report.referenceSize in 1L..KnowledgeAssetCrypto.MAX.toLong() &&
+                report.modifiedSize in 1L..KnowledgeAssetCrypto.MAX.toLong())
+            require(report.comparedBytes==minOf(report.referenceSize,report.modifiedSize))
+            require(report.appendedBytes==maxOf(0L,report.modifiedSize-report.referenceSize))
+            require(report.missingBytes==maxOf(0L,report.referenceSize-report.modifiedSize))
+            require(report.changedBytes in 0L..report.comparedBytes && report.omittedRangeCount>=0)
+            val ranges=report.changedRanges.size.toLong()+report.omittedRangeCount
+            require(ranges<=Int.MAX_VALUE)
+            return Comparison(report.referenceSize.toInt(),report.modifiedSize.toInt(),
+                report.changedBytes.toInt(),ranges.toInt(),report.identical,
+                KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT),
+                emptyList()).also{KnowledgeAssetInsights.analyze(it)}
+        }
         fun candidates(report:KnowledgeAssetCandidates.Report,catalog:KnowledgeAssetCatalog):Candidates {
             val successful=report.groups.flatMap{it.ranked+it.unranked.filter{row->row.comparison!=null}}
             val refIds=successful.flatMap{row->catalog.bindings.single{it.id==row.lead.bindingId}.references}.toSet()

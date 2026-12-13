@@ -38,6 +38,22 @@ class FlexFuelArchiveStoreTest {
         }
     }
 
+    @Test fun archiveChatReceivesOnlyAggregateCountsAndNoFuelRoleOrHash(){
+        val store=store()
+        val stock=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,ByteArray(1200))
+        val e85=add(store,firstScope,FlexFuelArchiveStore.Role.E85,ByteArray(1201){if(it%2==0)1 else 0})
+        val comparison=store.compare(firstScope,stock,e85){}.result
+        val report=com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.privateArchive(comparison)
+        assertEquals(600,report.changedBytes)
+        assertEquals(600,report.changedRanges)
+        assertEquals(1201,report.localSize)
+        assertTrue(report.sourceIds.isEmpty())
+        assertFalse(report.toString().contains(stock.sha256))
+        assertFalse(report.toString().contains("E85"))
+        assertNull(report.tableIdentity)
+        assertEquals(com.camarodiag.gen5.knowledge.KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT,report.regions.status)
+    }
+
     @Test fun localSelectionPersistsAndIsScopedWithoutClaimingEcuActivation() {
         val store = store()
         val first = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, byteArrayOf(1,2,3))
