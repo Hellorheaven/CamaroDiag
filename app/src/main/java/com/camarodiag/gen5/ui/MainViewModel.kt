@@ -6859,7 +6859,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Local history is a past observation, never a new ECU exchange.
      * The account and vehicle scope are independent of OBD availability. */
     fun restoreMileageExploration() {
-        if(!requirePremiumLicense() || _mileageExploreBusy.value ||
+        if(!hasPremiumLicense() || _mileageExploreBusy.value ||
             mileageHistoryRestoreJob?.isActive==true)return
         val owner=authenticatedAccountUid?:return
         val generation=accountSessionGeneration

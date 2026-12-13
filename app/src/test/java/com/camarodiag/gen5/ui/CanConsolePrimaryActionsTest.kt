@@ -300,6 +300,16 @@ class CanConsolePrimaryActionsTest {
         assertTrue(model.contains("put(\"captureArchiveRequired\", snapshot.captureArchiveRequired)"))
     }
 
+    @Test fun disconnectedConsoleHasDirectAdapterRecoveryWithoutEnablingRawCommands() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val entry = ui.substringAfter("DiagTab.CAN_SNIFFER -> CanSnifferScreen(").substringBefore("DiagTab.DTCS ->")
+        assertTrue(entry.contains("onOpenAdapter = { currentTab = DiagTab.ADAPTER }"))
+        val recovery = source.substringAfter("if (!canReadObdAvailable && onOpenAdapter != null)").substringBefore("Text(\n")
+        assertTrue(recovery.contains("OutlinedButton(onClick = onOpenAdapter"))
+        assertTrue(recovery.contains("!externalBusy && !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive"))
+        assertTrue(source.contains("enabled = !externalBusy && isAvailable && selectedMonitorProfile in availableRawCanProfiles"))
+    }
+
     @Test fun disabledCanStartShowsActionableReasonBeforeAnyTransportCommand() {
         assertTrue(source.contains("monitorUnavailableReason: Int?"))
         assertTrue(source.contains("stringResource(monitorUnavailableReason ?: R.string.can_sniffer_unavailable)"))

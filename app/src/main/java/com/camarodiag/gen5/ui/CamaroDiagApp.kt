@@ -905,6 +905,7 @@ fun CamaroDiagApp(
                     externalBusy = diagnosticAdmissionBlocked,
                     onStart = { viewModel.startSelectedCanMonitor() },
                     onInspectConnection = { viewModel.inspectCanConsoleConnection() },
+                    onOpenAdapter = { currentTab = DiagTab.ADAPTER },
                     onProfileChange = viewModel::setCanConsoleMonitorProfile,
                     onStop = { if (liveCanMonitorState.isDoIpActive) viewModel.cancelDirectDoIp() else viewModel.stopCanMonitor() },
                     onSendRequest = { viewModel.sendCanConsoleInput(it) },
@@ -935,7 +936,7 @@ fun CamaroDiagApp(
                     var autoAuditRequested by remember(accountUid, connectionGeneration, vehicle) {
                         mutableStateOf(false)
                     }
-                    LaunchedEffect(accountUid, vehicle) {
+                    LaunchedEffect(accountUid, vehicle, licenseLevel, licenseConfirmed, simulationProfile) {
                         if (mileageHistory.isEmpty() && mileageExploration == null)
                             viewModel.restoreMileageExploration()
                     }
@@ -2470,7 +2471,8 @@ fun CanSnifferScreen(
     onClearHistory: () -> Unit,
     onExport: () -> Unit,
     onExportRecent: (() -> Unit)? = null,
-    externalBusy: Boolean = false
+    externalBusy: Boolean = false,
+    onOpenAdapter: (() -> Unit)? = null
 ) {
     var requestInput by remember { mutableStateOf("") }
     var showCaptureDetails by remember { mutableStateOf(false) }
@@ -2594,6 +2596,16 @@ fun CanSnifferScreen(
             Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle(stringResource(R.string.can_sniffer_title))
+                    // A refused passive monitor is not a failed standard OBD
+                    // channel. Recovery navigation must remain available even
+                    // when no raw profile can be selected.
+                    if (!canReadObdAvailable && onOpenAdapter != null) {
+                        OutlinedButton(onClick = onOpenAdapter,
+                            enabled = !externalBusy && !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive,
+                            modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.control_open_adapter))
+                        }
+                    }
                     Text(
                         stringResource(when {
                             !state.isCapturing -> R.string.can_capture_inactive
