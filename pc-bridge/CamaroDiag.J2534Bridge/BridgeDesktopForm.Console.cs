@@ -1543,7 +1543,7 @@ internal sealed partial class BridgeDesktopForm
                         var confirmed = await Task.Run(() =>
                         {
                             device.Open(chosen.RequestCanId, chosen.ResponseCanId,
-                                chosen.Can29Bit, chosen.ProtocolNumber);
+                                chosen.Can29Bit, chosen.ProtocolNumber, automaticDiscovery: automatic);
                             return !automatic || device.ConfirmStandardObdProfile(timeout);
                         });
                         if (!confirmed) continue;
@@ -1557,6 +1557,10 @@ internal sealed partial class BridgeDesktopForm
                             $"TX 0x{chosen.RequestCanId:X}, RX 0x{chosen.ResponseCanId:X}, " +
                             consoleDetectedProfile.Text, automatic ? Color.DarkGreen : Color.DarkSlateGray);
                         return;
+                    }
+                    catch (J2534Device.DiscoveryProfileRejectedException ex) when (automatic)
+                    {
+                        ConsoleLine("SYSTEM", "Profil non accepté : " + ex.Message, Color.DarkOrange);
                     }
                     finally
                     {
