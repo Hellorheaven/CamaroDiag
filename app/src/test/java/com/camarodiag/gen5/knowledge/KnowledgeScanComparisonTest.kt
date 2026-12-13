@@ -58,6 +58,40 @@ class KnowledgeScanComparisonTest {
                 recordsByResponder=mapOf(source to listOf(vin)),unresolvedResponders=setOf(source))))))
             assertNull(KnowledgeScanComparison.compare(before,invalid,vin))
     }
+    @Test fun rejectsCaseAmbiguousIdentityAndUnresolvedResponder(){
+        val baseline=report()
+        val invalidIdentities=listOf(
+            ObdMode09IdentityEvidence(recordsByResponder=mapOf(source to listOf(vin),"7e8" to listOf(vin))),
+            ObdMode09IdentityEvidence(recordsByResponder=mapOf(source to listOf(vin)),unresolvedResponders=setOf("7e8"))
+        )
+        for(identity in invalidIdentities){
+            val invalid=baseline.copy(mode09IdentityEvidence=mapOf(2 to identity))
+            assertFalse(KnowledgeScanComparison.eligible(invalid,vin))
+            assertNull(KnowledgeScanComparison.compare(baseline,invalid,vin))
+        }
+    }
+
+    @Test fun physicallySelectedScanCannotIncludePeerInventory(){
+        val peer="7E9"
+        fun physical(peerCode:String)=report().copy(
+            physicalCanResponder=source,
+            mode09IdentityEvidence=mapOf(2 to ObdMode09IdentityEvidence(
+                recordsByResponder=mapOf(source to listOf(vin),peer to listOf(vin)))),
+            dtcModeReads=listOf(read().copy(recordsByResponder=mapOf(
+                source to listOf(ObdDtc("P0300","fixture")),
+                peer to listOf(ObdDtc(peerCode,"fixture"))))))
+        val first=physical("P0301")
+        val second=physical("P0302")
+        val result=requireNotNull(KnowledgeScanComparison.compare(first,second,vin))
+        assertEquals(listOf(KnowledgeScanComparison.Key(3,source)),result.changes.map{it.key})
+        assertTrue(result.unavailable.isEmpty())
+        val peerOnly=second.copy(dtcModeReads=second.dtcModeReads.map{
+            it.copy(recordsByResponder=it.recordsByResponder.filterKeys{key->key==peer})
+        })
+        assertFalse(KnowledgeScanComparison.eligible(peerOnly,vin))
+        assertNull(KnowledgeScanComparison.compare(first,peerOnly,vin))
+    }
+
     @Test fun comparesOnlyCommonVerifiedMeasurementsAndExcludesEncodingLimits(){
         fun sample(pid:Int,raw:String,bytes:List<Int>)=
             ObdMode01Read(pid,raw,listOf(ObdMode01Observation(source,bytes,true,1)))
