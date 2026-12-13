@@ -22,16 +22,16 @@ import kotlinx.coroutines.withContext
 
 /** Separate free-text mode. Existing scan-derived dialogue remains available. */
 @Composable
-internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,signed:Boolean=false,accountUid:String?=null,initialQuestion:String="",close:()->Unit) {
+internal fun KnowledgeChatPanel(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?=null,fileEvidence:KnowledgeAssetChatEvidence?=null,signed:Boolean=false,accountUid:String?=null,initialQuestion:String="",autoSearchInitial:Boolean=false,close:()->Unit) {
     // Dispose the old coroutine scope and every exchange when evidence, vehicle,
     // authorization or attached file changes. Never render a stale model result.
-    key(corpus,context,identity,fileEvidence,signed,accountUid,french,initialQuestion){
-        KnowledgeChatSession(corpus,context,french,identity,fileEvidence,signed,accountUid,initialQuestion,close)
+    key(corpus,context,identity,fileEvidence,signed,accountUid,french,initialQuestion,autoSearchInitial){
+        KnowledgeChatSession(corpus,context,french,identity,fileEvidence,signed,accountUid,initialQuestion,autoSearchInitial,close)
     }
 }
 
 @Composable
-private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?,fileEvidence:KnowledgeAssetChatEvidence?,signed:Boolean,accountUid:String?,initialQuestion:String,close:()->Unit) {
+private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext,french:Boolean,identity:KnowledgeIdentityObservation?,fileEvidence:KnowledgeAssetChatEvidence?,signed:Boolean,accountUid:String?,initialQuestion:String,autoSearchInitial:Boolean,close:()->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
     data class Exchange(val question:String,val answer:KnowledgeChat.Result,val model:AndroidKnowledgeModel.Result?=null,val ranking:AndroidKnowledgeModel.RankingResult?=null)
     var exchanges by remember(corpus,context){mutableStateOf<List<Exchange>>(emptyList())}
@@ -134,6 +134,14 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
             }catch(e:CancellationException){throw e}
             catch(_:Exception){failed=true}
             finally{busy=false;activeJob=null}
+        }
+    }
+    var initialPending by remember{mutableStateOf(autoSearchInitial&&initialQuestion.isNotBlank()&&fileEvidence==null)}
+    LaunchedEffect(initialPending,checkingModel,question){
+        if(initialPending&&!checkingModel){
+            initialPending=false
+            // Only a local documentary lookup. The model stays opt-in.
+            if(question==initialQuestion&&exchanges.isEmpty()&&!modelEnabled)send()
         }
     }
     LaunchedEffect(exchanges.size,exchanges.lastOrNull()?.model,exchanges.lastOrNull()?.ranking){if(exchanges.isNotEmpty())scroll.animateScrollTo(scroll.maxValue)}
