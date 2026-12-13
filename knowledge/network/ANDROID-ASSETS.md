@@ -695,3 +695,26 @@ selects only qualifying documentary evidence, and returns an unsigned
 dossier with the advisory or a no-evidence/model-unavailable status.
 It never enqueues a publication. The local model and source corpus
 must be provisioned independently.
+
+### Desktop community operator commands (Windows and Linux)
+
+The local knowledge CLI now exposes the existing authenticated community API.
+Run `node knowledge-cli.cjs --help` for the participation notice and commands.
+The host supplies `CAMARODIAG_COMMUNITY_ORIGIN` and an already authenticated
+`CAMARODIAG_COMMUNITY_TOKEN` through the process environment. The CLI does not
+perform Firebase sign-in or persist the token. Use a private terminal.
+
+```sh
+node knowledge-cli.cjs community-status
+node knowledge-cli.cjs community-enable --accept-community-sharing-v1
+node knowledge-cli.cjs community-reviews 0 25
+node knowledge-cli.cjs community-request-table <request-uuid> <binding-a> <binding-b> --confirm
+node knowledge-cli.cjs community-withdraw <proposal-uuid> <revision> --confirm
+node knowledge-cli.cjs community-disable --confirm
+```
+
+A table review sends only the canonical generic catalogue binding IDs and
+request UUID. Repeat the same UUID after an uncertain response. No local
+file is sent and no model can invoke these commands. The server independently
+checks participation, entitlement, current catalogue and review state.
+The existing `community-confirm` command cannot resolve a documentary review.

@@ -15,6 +15,7 @@ const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {inspectBinary}=require('./binary-structure.cjs');
 const {configuredProvider}=require('./knowledge-model-provider.cjs');
 const {createDesktopCache}=require('./desktop-package-cache.cjs');
+const {HELP:communityHelp,COMMANDS:communityCommands,runCommunityCommand}=require('./desktop-community-cli.cjs');
 const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
 const LIMIT=64*1024*1024;
 async function readFile(file,max){const handle=await fs.open(file,'r');try{const st=await handle.stat();if(!st.isFile()||st.size<1||st.size>max)throw Error('invalid_file');const bytes=Buffer.alloc(st.size);let n=0;try{while(n<bytes.length){const r=await handle.read(bytes,n,bytes.length-n,n);if(!r.bytesRead)throw Error('changed_file');n+=r.bytesRead;}const tail=Buffer.alloc(1);if((await handle.read(tail,0,1,n)).bytesRead)throw Error('changed_file');return bytes;}catch(e){bytes.fill(0);throw e;}}finally{await handle.close();}}
@@ -118,7 +119,7 @@ CAMARODIAG_AI_MODEL, corresponding API key and CAMARODIAG_AI_MAX_CLOUD_CALLS
 Crosscheck disagreement returns documentary advice, not a model verdict.
 No automatic fallback to a second paid provider. Models receive only minimized
 candidate status/code/count data, not source text or vehicle IDs. External API
-usage may be billed and subject to provider data handling terms. No command authorizes ECU writes.`;
+usage may be billed and subject to provider data handling terms. No command authorizes ECU writes.\n\n${communityHelp}`;
 async function graphicalChat({chat,request,sequence,modelConfigured=false,rankingMode='local',rankingCloud=false,assertCurrent=async()=>{}}){
  const scopeLabel=[request.vehicle.make,request.vehicle.model,request.vehicle.year,request.vehicle.engine].filter(x=>x!==undefined&&x!=='').join(' · ');
  const session=await startChatGui({chat,language:request.language,sequence,scopeLabel,modelConfigured,rankingMode,rankingCloud,assertCurrent});
@@ -130,6 +131,7 @@ async function graphicalChat({chat,request,sequence,modelConfigured=false,rankin
  }finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);session.close();}
 }
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
+ if(communityCommands.has(cmd)){console.log(JSON.stringify(await runCommunityCommand(cmd,args)));return;}
  if(cmd==='asset-inspect-local'&&args.length===1){let local;try{local=await readFile(args[0],LIMIT);console.log(JSON.stringify(inspectBinary(local)));}finally{local?.fill(0);}return;}
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
  const assetCommand=['asset-download','asset-review-shapes','asset-compare','asset-identify','asset-compare-candidates','asset-corroborate-tables','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-corroboration-chat-live','asset-corroboration-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
