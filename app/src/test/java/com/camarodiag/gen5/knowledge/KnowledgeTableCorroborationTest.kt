@@ -89,6 +89,19 @@ class KnowledgeTableCorroborationTest {
             KnowledgeTableCorroboration.validate(report.copy(summary=summary.copy(partialReferenceCount=3)))
         }
     }
+    @Test fun labelsAndFieldBoundsAreCheckedBeforeLocalChat(){
+        val summary=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base))))
+        val report=KnowledgeTableCorroboration.Result(150,1,1,1,1,summary)
+        assertEquals(1,summary.supportCounts.getValue(KnowledgeTableCorroboration.SupportLevel.ISOLATED))
+        assertEquals(summary.rows.size,summary.supportCounts.values.sum())
+        for(label in listOf(" private ","Private@example.invalid","https://example.invalid","12345678","Line\nBreak","e\u0301")){
+            val name=KnowledgeText(base.name.fr,label)
+            assertThrows(IllegalArgumentException::class.java){KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base.copy(name=name)))))}
+            assertThrows(IllegalArgumentException::class.java){KnowledgeTableCorroboration.validate(report.copy(summary=summary.copy(rows=listOf(summary.rows.single().copy(name=name)))))}
+        }
+        val invalid=base.copy(fields=listOf(KnowledgeTableIdentity.Field(KnowledgeAssetDownload.MOBILE_MAX,1,"values")))
+        assertThrows(IllegalArgumentException::class.java){KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(invalid))))}
+    }
     @Test fun realMatcherEventsConvergeDespiteDifferentReferencePositions(){
         val a=ByteArray(112){238.toByte()}
         for(i in 0 until 64)a[24+i]=(i+1).toByte()

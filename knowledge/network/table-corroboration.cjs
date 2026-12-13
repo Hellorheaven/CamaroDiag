@@ -4,6 +4,7 @@
 // reference binary is not necessarily an independent documentary source.
 const MAX_REFERENCES=4,MAX_ROWS=64,MAX_GROUPS=MAX_REFERENCES*MAX_ROWS;
 const fail=()=>{throw Error('invalid_corroboration_observation');};
+const label=s=>typeof s==='string'&&s.length>=1&&s.length<=100&&s.trim()===s&&s.normalize('NFC')===s&&!/[\p{C}\p{Zl}\p{Zp}]|@|https?:\/\/|\b[A-HJ-NPR-Z0-9]{17}\b|\b[0-9]{6,}\b/iu.test(s);
 function summarizeCorroboration(references){
  if(!Array.isArray(references)||references.length>MAX_REFERENCES)fail();
  const groups=new Map(),seen=new Set();
@@ -17,9 +18,9 @@ function summarizeCorroboration(references){
   for(const o of ref.observations){
    if(!['exact','axes','values'].includes(o.kind)||typeof o.tableId!=='string'||
      !Number.isInteger(o.rows)||o.rows<1||o.rows>256||!Number.isInteger(o.columns)||o.columns<1||o.columns>256||o.rows*o.columns>4096||
-     typeof o.name?.fr!=='string'||typeof o.name?.en!=='string'||!Array.isArray(o.fields)||o.fields.length<1||o.fields.length>3||
+     !label(o.name?.fr)||!label(o.name?.en)||!Array.isArray(o.fields)||o.fields.length<1||o.fields.length>3||
      o.fields[0].role!=='values'||new Set(o.fields.map(f=>f.role)).size!==o.fields.length||
-     o.fields.some(f=>!['values','x','y'].includes(f.role)||!Number.isSafeInteger(f.offset)||f.offset<0||!Number.isSafeInteger(f.length)||f.length<1))fail();
+     o.fields.some(f=>!['values','x','y'].includes(f.role)||!Number.isSafeInteger(f.offset)||f.offset<0||!Number.isSafeInteger(f.length)||f.length<1||f.offset+f.length>64*1024*1024))fail();
    const key=JSON.stringify([ref.scope,o.tableId,o.name.fr,o.name.en,o.rows,o.columns]);
    let group=groups.get(key);
    if(!group){group={name:{fr:o.name.fr,en:o.name.en},rows:o.rows,columns:o.columns,locations:new Map(),references:new Set()};groups.set(key,group);}

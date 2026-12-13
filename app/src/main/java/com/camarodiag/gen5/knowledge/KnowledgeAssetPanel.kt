@@ -153,7 +153,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 HorizontalDivider()
                 TableCorroborationSummary(report,french)
                 if(sameContext)OutlinedButton(enabled=!locked,onClick={
-                    onExplain(KnowledgeAssetChatEvidence.Corroboration(KnowledgeTableCorroboration.validate(report)))
+                    onExplain(KnowledgeAssetChatEvidence.Corroboration(report))
                 }){Text(tr("Expliquer le recoupement dans le chat local","Explain corroboration in local chat"))}
             }
             structure?.let{report->
@@ -473,6 +473,16 @@ internal fun TableCorroborationSummary(result:KnowledgeTableCorroboration.Result
     Text(tr("Analyses partielles / références indisponibles : ","Partial analyses / unavailable references: ")+
         summary.partialReferenceCount+" / "+summary.unavailableReferenceCount,fontSize=11.sp)
     if(summary.rows.isEmpty())Text(tr("Aucune correspondance unique exploitable dans les références analysées.","No usable unique match in analyzed references."),fontSize=12.sp)
+    else{
+        val counts=summary.supportCounts
+        Text(tr("Correspondances complètes / partielles complémentaires / géométriques : ","Full / complementary partial / geometry matches: ")+
+            counts.getValue(KnowledgeTableCorroboration.SupportLevel.REPEATED_FULL)+" / "+
+            counts.getValue(KnowledgeTableCorroboration.SupportLevel.COMPLEMENTARY_PARTIAL)+" / "+
+            counts.getValue(KnowledgeTableCorroboration.SupportLevel.CONCORDANT_GEOMETRY),fontSize=11.sp)
+        Text(tr("Hypothèses isolées / concurrentes : ","Isolated / competing hypotheses: ")+
+            counts.getValue(KnowledgeTableCorroboration.SupportLevel.ISOLATED)+" / "+
+            counts.getValue(KnowledgeTableCorroboration.SupportLevel.COMPETING),fontSize=11.sp)
+    }
     var showAll by remember(result){mutableStateOf(false)}
     for(row in if(showAll)summary.rows else summary.rows.take(12)){
         Text(row.name.localized(french)+" · "+row.rows+" × "+row.columns,fontWeight=FontWeight.SemiBold,fontSize=12.sp)

@@ -80,6 +80,16 @@ test('chat detaches corroboration observations and refuses inconsistent support'
  }
 });
 
+test('private or malformed table labels and out-of-range observations are rejected before chat',()=>{
+ const {corroborationEvidence}=require('./asset-chat-evidence.cjs');
+ const report={schema:'camarodiag-local-table-corroboration-v1',localSizeBytes:150,candidateCount:1,shortlistCount:1,eligibleShortlistCount:1,attemptedCount:1,...summarizeCorroboration([ref('a',[base])])};
+ for(const name of [' private ','Private@example.invalid','https://example.invalid','12345678','Line\nBreak','e\u0301']){
+  assert.throws(()=>summarizeCorroboration([ref('a',[{...base,name:{...base.name,en:name}}])]),/invalid_corroboration_observation/);
+  assert.throws(()=>corroborationEvidence({...report,rows:[{...report.rows[0],name:{...base.name,en:name}}]}),/invalid_asset_report/);
+ }
+ assert.throws(()=>summarizeCorroboration([ref('a',[{...base,fields:[{role:'values',offset:64*1024*1024,length:1}]}])]),/invalid_corroboration_observation/);
+});
+
 test('support levels distinguish complementary partial matches from repeated full or competing matches',()=>{
  const axes={...base,kind:'axes'},values={...base,kind:'values'};
  const complementary=summarizeCorroboration([ref('a',[axes]),ref('b',[values])]).rows[0];

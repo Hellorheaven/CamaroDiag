@@ -1,9 +1,14 @@
 package com.camarodiag.gen5.knowledge
 
+import java.text.Normalizer
+
 /** Trusted in-process aggregation; only detached geometry-agreement counts leave it. */
 internal object KnowledgeTableCorroboration {
     const val MAX_REFERENCES=4
     private const val MAX_ROWS=64
+    private val privatePattern=Regex("(?i)[\\p{C}\\p{Zl}\\p{Zp}]|@|https?://|\\b[A-HJ-NPR-Z0-9]{17}\\b|\\b[0-9]{6,}\\b")
+    private fun validLabel(s:String)=s.length in 1..100&&s.trim()==s&&Normalizer.normalize(s,Normalizer.Form.NFC)==s&&!privatePattern.containsMatchIn(s)
+    private fun validName(n:KnowledgeText)=validLabel(n.fr)&&validLabel(n.en)
     data class Scope(val manufacturer:String,val family:String,val module:String,val hardware:String,val os:String,val variants:List<String>)
     data class Observation(val tableId:String,val name:KnowledgeText,val rows:Int,val columns:Int,
         val kind:KnowledgeTableIdentity.MatchKind,val fields:List<KnowledgeTableIdentity.Field>)
@@ -27,6 +32,7 @@ internal object KnowledgeTableCorroboration {
         val compatibilityConfirmed get()=false
         val executionAuthorized get()=false
         val publicationAuthorized get()=false
+        val supportCounts get()=SupportLevel.entries.associateWith{level->rows.count{it.supportLevel==level}}
     }
     data class Result(val localSize:Int,val candidateCount:Int,val shortlistCount:Int,val eligibleShortlistCount:Int,
         val attemptedCount:Int,val summary:Report)
@@ -39,7 +45,7 @@ internal object KnowledgeTableCorroboration {
             s.unavailableReferenceCount==result.attemptedCount-s.analyzedReferenceCount&&
             s.partialReferenceCount in 0..s.analyzedReferenceCount&&s.rows.size<=MAX_ROWS*s.analyzedReferenceCount)
         for(row in s.rows){
-            require(row.name.fr.length in 1..100&&row.name.en.length in 1..100&&
+            require(validName(row.name)&&
                 row.rows in 1..256&&row.columns in 1..256&&row.rows*row.columns<=4096)
             require(row.referenceCount in 1..s.analyzedReferenceCount&&row.locationCount in 1..MAX_ROWS*row.referenceCount&&
                 row.bestLocationReferenceCount in 1..row.referenceCount&&
@@ -88,9 +94,9 @@ internal object KnowledgeTableCorroboration {
             require(ref.observations.size<=MAX_ROWS)
             analyzed++;if(ref.truncated)partial++
             for(o in ref.observations){
-                require(o.tableId.isNotBlank()&&o.rows in 1..256&&o.columns in 1..256&&o.rows*o.columns<=4096)
+                require(o.tableId.isNotBlank()&&validName(o.name)&&o.rows in 1..256&&o.columns in 1..256&&o.rows*o.columns<=4096)
                 require(o.fields.size in 1..3&&o.fields.first().role=="values"&&o.fields.map{it.role}.distinct().size==o.fields.size)
-                require(o.fields.all{it.role in setOf("values","x","y")&&it.offset>=0&&it.length>0})
+                require(o.fields.all{it.role in setOf("values","x","y")&&it.offset>=0&&it.length>0&&it.offset.toLong()+it.length<=KnowledgeAssetDownload.MOBILE_MAX})
                 val group=groups.getOrPut(Key(scope,o.tableId,o.name,o.rows,o.columns)){Group()}
                 val location=group.locations.getOrPut(o.fields.toList()){linkedMapOf()}
                 location.getOrPut(ref.objectId){linkedSetOf()}.add(o.kind)

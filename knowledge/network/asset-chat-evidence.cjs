@@ -122,6 +122,7 @@ function candidateEvidence(report){
  return {kind:'candidate_comparison',localSizeBytes:report.localSizeBytes,candidateCount:report.candidateCount,attemptedCount:report.attemptedCount,
   comparedCount:report.comparedCount,groups,sources:sources(report.sources),executionAuthorized:false};
 }
+function corroborationLabel(s){return typeof s==='string'&&s.length>=1&&s.length<=100&&s.trim()===s&&s.normalize('NFC')===s&&!/[\p{C}\p{Zl}\p{Zp}]|@|https?:\/\/|\b[A-HJ-NPR-Z0-9]{17}\b|\b[0-9]{6,}\b/iu.test(s);}
 function corroborationEvidence(report){
  if(report?.schema!=='camarodiag-local-table-corroboration-v1'||
    !['independentSourcesVerified','tableDefinitionsVerified','compatibilityConfirmed','executionAuthorized','publicationAuthorized'].every(k=>report[k]===false)||
@@ -132,7 +133,7 @@ function corroborationEvidence(report){
    report.analyzedReferenceCount+report.unavailableReferenceCount!==report.attemptedCount||report.partialReferenceCount>report.analyzedReferenceCount||
    !Array.isArray(report.rows)||report.rows.length>64*report.analyzedReferenceCount)fail();
  const rows=report.rows.map(r=>{
-  if(typeof r?.name?.fr!=='string'||typeof r.name.en!=='string'||!r.name.fr.length||!r.name.en.length||r.name.fr.length>100||r.name.en.length>100||
+  if(!corroborationLabel(r?.name?.fr)||!corroborationLabel(r?.name?.en)||
     ![r.rows,r.columns,r.locationCount,r.referenceCount,r.bestLocationReferenceCount].every(int)||r.rows<1||r.columns<1||r.rows>256||r.columns>256||r.rows*r.columns>4096||
     r.locationCount<1||r.locationCount>64*r.referenceCount||r.referenceCount<1||r.referenceCount>report.analyzedReferenceCount||
     r.bestLocationReferenceCount<1||r.bestLocationReferenceCount>r.referenceCount||r.locationCount*r.bestLocationReferenceCount<r.referenceCount||

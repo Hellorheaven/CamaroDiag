@@ -104,8 +104,8 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
             val finalHead=access.readHead()
             KnowledgeReleaseVerifier.checkProgress(finalHead,cached.sequence,cached.manifestHash)
             require(finalHead.sequence==cached.sequence&&finalHead.revision==revision)
-            return KnowledgeTableCorroboration.Result(snapshot.size,identification.comparisonCandidateCount,
-                identification.comparisonCandidates.size,eligible.size,results.size,KnowledgeTableCorroboration.summarize(results))
+            return KnowledgeTableCorroboration.validate(KnowledgeTableCorroboration.Result(snapshot.size,identification.comparisonCandidateCount,
+                identification.comparisonCandidates.size,eligible.size,results.size,KnowledgeTableCorroboration.summarize(results)))
         }finally{snapshot.fill(0);results.clear()}
     }
 }
