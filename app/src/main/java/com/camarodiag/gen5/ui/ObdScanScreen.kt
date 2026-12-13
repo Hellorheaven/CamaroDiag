@@ -581,16 +581,11 @@ fun ObdScanScreen(
                     item { Text(stringResource(R.string.obd_no_dtcs), color = OkGreen) }
                 }
             } else {
-                val matchesVehicle = !nativeSnapshot && ObdDtcGuidancePolicy.hasMatchedEcm(
-                    selectedVin = vehicle.vin,
-                    reportedVin = report.vin,
-                    responderAddresses = report.respondingEcuAddresses,
-                    simulation = isSimulated
-                )
+                val physicalGuidanceAllowed = !nativeSnapshot && !isSimulated
                 items(allCodes.distinctBy { it.code to it.status }, key = { "${it.code}-${it.status}" }) { dtc ->
                     androidx.compose.runtime.key(report,vehicle,accountUid){
-                        DtcResultCard(dtc, vehicle, matchesVehicle &&
-                            ObdDtcGuidancePolicy.hasEcmDtcEvidence(dtc,report.dtcModeReads),dtcAssistant)
+                        DtcResultCard(dtc, vehicle, physicalGuidanceAllowed &&
+                            ObdDtcGuidancePolicy.hasVerifiedEcmDtc(vehicle.vin,report,dtc),dtcAssistant)
                     }
                 }
             }
