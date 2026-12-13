@@ -45,6 +45,7 @@ import com.camarodiag.gen5.data.obd.ObdMode08Definition
 import com.camarodiag.gen5.knowledge.KnowledgeScanComparison
 import com.camarodiag.gen5.knowledge.KnowledgeComparisonReview
 import com.camarodiag.gen5.knowledge.KnowledgeRepairReviewPanel
+import com.camarodiag.gen5.knowledge.KnowledgeMonitorComparisonPanel
 import com.camarodiag.gen5.data.obd.ObdValue
 import com.camarodiag.gen5.domain.model.CamaroDtcCatalog
 import com.camarodiag.gen5.domain.model.DtcCatalogRegistry
@@ -525,6 +526,7 @@ fun ObdScanScreen(
                                             "Measurements may have been taken under different conditions. A difference does not indicate improvement."),fontSize=11.sp)
                                     }
                                     KnowledgeRepairReviewPanel(comparison.repairReview,frenchComparison)
+                                    KnowledgeMonitorComparisonPanel(comparison.monitorChanges,frenchComparison)
                                     if(knowledgeContribution!=null){
                                         for(draft in KnowledgeScanComparison.contributionDrafts(comparison)){
                                             TextButton(onClick={contributionDraft=draft}){
