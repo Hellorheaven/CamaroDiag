@@ -1120,7 +1120,7 @@ fun CamaroDiagApp(
                                 isConnected = viewModel.canConsoleReadObd(),
                                 fuelSurveyAvailable = viewModel.canReadPhysicalFuelSurvey(),
                                 busy = fuelBusy,
-                                onReadIdentification = { if (!fuelBusy) viewModel.readCalibrationIdentification() },
+                                onReadIdentification = { if (!fuelBusy) viewModel.readFlexFuelIdentification() },
                                 onExportIdentification = { withExportFolder {
                                     viewModel.exportEcuIdentification("CamaroDiag_ECU_identity_${System.currentTimeMillis()}.json")
                                 } },

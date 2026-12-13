@@ -3363,12 +3363,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** One explicit request, sequential read-only identification. Never carry a
+     * request across another read, vehicle, adapter or login. The GM OS query
+     * is attempted only on the already supported physical J2534 route. */
+    fun readFlexFuelIdentification() {
+        val selected = _vehicle.value
+        val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
+        if (!requirePremiumLicense() || !Lfx2012FuelReadOnly.isTargetProfile(
+                selected.modelYear, selected.engine.rpo, expectedVin) ||
+            !obdManager.isPhysicalFuelSurveyAvailable() || functionalCampaignBlocked() ||
+            _calibrationWorkspace.value.isReading || _calibrationWorkspace.value.isGmlanReading) return
+        val account = accountSessionGeneration
+        val connection = connectionAttemptGeneration
+        val before = calibrationIdentityGeneration
+        readCalibrationIdentification()
+        val request = calibrationIdentityGeneration
+        val job = calibrationIdentityJob ?: return
+        if (request == before) return
+        viewModelScope.launch {
+            job.join()
+            if (!isCurrentAccountGeneration(account) || connection != connectionAttemptGeneration ||
+                request != calibrationIdentityGeneration || calibrationIdentityJob !== job ||
+                job.isCancelled || selected != _vehicle.value || !hasPremiumLicense() ||
+                functionalCampaignBlocked() || !obdManager.isJ2534BridgeConnected() ||
+                !hasMatchingPhysicalCamaro()) return@launch
+            val state = _calibrationWorkspace.value
+            if (state.isReading || state.isGmlanReading || state.ecuIdentityFromSimulation ||
+                state.ecuVinResponse != expectedVin || state.vinComparison?.matches != true) return@launch
+            readGmlanIdentification()
+        }
+    }
+
     fun readCalibrationIdentification() {
         if (!requirePremiumLicense()) return
         if (functionalCampaignBlocked() || _calibrationWorkspace.value.isReading) {
             _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
+        // A fresh Mode 09 request must not reuse a previously observed OSID as
+        // current evidence. Preserve the explicitly pinned comparison baseline.
+        _calibrationWorkspace.update { it.copy(gmlanIdentity = null,
+            gmlanIdentityFailed = false, fuelOsIdentityCurrent = null) }
         val startedGeneration = accountSessionGeneration
         val requestId = ++calibrationIdentityGeneration
         val startedConnection = connectionAttemptGeneration

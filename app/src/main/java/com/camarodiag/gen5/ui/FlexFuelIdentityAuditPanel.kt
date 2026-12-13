@@ -36,6 +36,10 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     else Text(stringResource(R.string.cal_gmlan_read_identity))
                 }
                 Text(stringResource(R.string.cal_gmlan_identity_notice), color = TextMuted, fontSize = 11.sp)
+                Text(if (LocalConfiguration.current.locales[0].language == "fr")
+                    "La lecture d’identification FlexFuel enchaîne automatiquement le relevé GM après vérification du VIN. Ce bouton permet de relancer uniquement le relevé GM."
+                    else "FlexFuel identification automatically follows the VIN check with the GM read. This button retries only the GM read.",
+                    color = TextMuted, fontSize = 11.sp)
                 if (!physicalMatch) Text(stringResource(R.string.msg_gm_identity_required), color = TextMuted)
                 if (state.gmlanIdentityFailed) Text(stringResource(R.string.cal_gmlan_identity_failed), color = WarnRed)
                 state.gmlanIdentity?.takeIf { it.vin == selectedVin.trim().uppercase(java.util.Locale.ROOT) }?.let {

@@ -5,6 +5,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlexFuelSnapshotWiringTest {
+    @Test fun flexFuelIdentificationSequencesCurrentMode09AndGmlanWithoutReusingOldOs() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val flow = model.substringAfter("fun readFlexFuelIdentification()")
+            .substringBefore("fun readCalibrationIdentification()")
+        assertTrue(flow.indexOf("readCalibrationIdentification()") < flow.indexOf("job.join()"))
+        assertTrue(flow.indexOf("job.join()") < flow.indexOf("readGmlanIdentification()"))
+        for (guard in listOf("request != calibrationIdentityGeneration", "connection != connectionAttemptGeneration",
+            "isCurrentAccountGeneration(account)", "selected != _vehicle.value", "job.isCancelled",
+            "state.ecuVinResponse != expectedVin", "state.vinComparison?.matches != true",
+            "obdManager.isJ2534BridgeConnected()", "hasMatchingPhysicalCamaro()"))
+            assertTrue(guard, flow.contains(guard))
+        val fresh = model.substringAfter("fun readCalibrationIdentification()")
+            .substringBefore("fun pinFlexFuelIdentityBaseline()")
+        assertTrue(fresh.contains("fuelOsIdentityCurrent = null"))
+        assertFalse(fresh.contains("fuelOsIdentityBaseline = null"))
+        val screen = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        assertTrue(screen.contains("if (!fuelBusy) viewModel.readFlexFuelIdentification()"))
+    }
+
     @Test fun identityBaselineActionsRequirePhysicalMatchingTarget() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         for ((start, end) in listOf(
