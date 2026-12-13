@@ -34,9 +34,17 @@ function parseAssetSourceIndex(text){
   const key=JSON.stringify([r.gitBlobSha,r.extension,r.sizeBytes]),old=groups.get(key);
   const normalized={gitBlobSha:r.gitBlobSha,extension:r.extension,sizeBytes:r.sizeBytes,assetKind:r.kind,
    locations:[...new Map(locs.map(x=>[digest(x),x])).values()].sort((a,b)=>digest(a).localeCompare(digest(b),'en'))};
-  if(old){if(digest(old.candidate)===digest(normalized)||old.alternatives.some(x=>digest(x)===digest(normalized)))duplicates++;else{
-   if(old.alternatives.length>=16)fail('research_candidate_budget');old.alternatives.push(normalized);
-  }}else groups.set(key,{candidate:normalized,alternatives:[]});
+  if(old){
+   const sameKind=[old.candidate,...old.alternatives].find(x=>x.assetKind===normalized.assetKind);
+   if(sameKind){
+    const unique=new Map([...sameKind.locations,...normalized.locations].map(x=>[digest(x),x]));
+    if(unique.size>128)fail('research_candidate_budget');
+    if(unique.size===sameKind.locations.length)duplicates++;
+    sameKind.locations=[...unique.values()].sort((a,b)=>digest(a).localeCompare(digest(b),'en'));
+   }else{
+    if(old.alternatives.length>=16)fail('research_candidate_budget');old.alternatives.push(normalized);
+   }
+  }else groups.set(key,{candidate:normalized,alternatives:[]});
  }
  for(const {candidate,alternatives} of groups.values())rows.push({...candidate,alternatives,status:alternatives.length?'conflicting_candidates':'awaiting_review',
   downloaded:false,redistributionAuthorized:false,applicabilityVerified:false,executionAuthorized:false});

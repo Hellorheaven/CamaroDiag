@@ -13,6 +13,7 @@ function gitBlobHash(bytes){
  if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>MAX)fail('invalid_source_blob');
  return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 }
+function sourceLocator(l){return 'git:'+l.repository+'@'+l.treeSha+':'+l.path;}
 async function acquireIndexedAsset({store,indexRecordId,selection,repositoryDirectory,signal}){
  if(typeof store?.withBytes!=='function'||typeof store.importBytes!=='function'||
     !/^[a-f0-9]{64}$/.test(indexRecordId??'')||!path.isAbsolute(repositoryDirectory??'')||
@@ -29,7 +30,7 @@ async function acquireIndexedAsset({store,indexRecordId,selection,repositoryDire
   return {location:loc[0],sizeBytes:row.sizeBytes};
  });
  const l=selected.location;
- const sourceRef='git:'+l.repository+'@'+l.treeSha+':'+l.path;
+ const sourceRef=sourceLocator(l);
  if(sourceRef.length>512)fail('source_locator_too_long');
  const env={PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,HOME:process.env.HOME,
   GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',
@@ -61,4 +62,4 @@ async function acquireIndexedAsset({store,indexRecordId,selection,repositoryDire
    applicabilityVerified:false,executionAuthorized:false,publicationAuthorized:false};
  }finally{entry.fill(0);bytes?.fill(0);}
 }
-module.exports={acquireIndexedAsset,gitBlobHash};
+module.exports={acquireIndexedAsset,gitBlobHash,sourceLocator};

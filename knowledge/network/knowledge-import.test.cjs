@@ -27,3 +27,11 @@ test('batch paths are relative, bounded and do not follow links',async t=>{
  await fs.writeFile(h.manifest,JSON.stringify({files:[{file:'link',metadata:h.metadata}]}));
  await a.rejects(h.exec(['batch',h.manifest]),/invalid_intake_manifest/);
 });
+
+test('indexed acquisition is a local command requiring explicit copying permission',async t=>{
+ const h=await fixture(t),first=await h.exec(['import',h.file,h.meta]);
+ await fs.writeFile(h.manifest,JSON.stringify({gitBlobSha:'a'.repeat(40),repository:'Fixture/Repo',ref:'main',path:'x.bin',permissionToCopy:false}));
+ await a.rejects(h.exec(['acquire-indexed-asset',first.recordId,h.manifest,h.root]),/invalid_source_selection/);
+ a((await h.exec(['--help'])).help.includes('acquire-indexed-asset'));
+ a.equal((await h.exec(['list'])).items.length,1);
+});

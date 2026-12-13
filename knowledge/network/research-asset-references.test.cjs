@@ -26,3 +26,12 @@ test('asset references are grouped separately in global private inventory',()=>{
  const r=i.finish();a.equal(r.counts.assetReferenceGroups,1);a.equal(r.counts.assetReferenceRows,2);
  a.equal(r.rows[0].variants[0].evidence.length,2);a.equal(r.publicationAuthorized,false);
 });
+
+test('multiple locations of one kind merge without inventing a classification conflict',()=>{
+ const second={...record,locations:[{...record.locations[0],path:'other.bin'}]};
+ const r=parseAssetSourceIndex(JSON.stringify({...input,records:[record,second,record]}));
+ a.equal(r.rows.length,1);a.equal(r.conflictCount,0);a.equal(r.duplicateCount,1);
+ a.equal(r.rows[0].locations.length,2);
+ const conflict=parseAssetSourceIndex(JSON.stringify({...input,records:[record,{...second,kind:'firmware_candidate'}]}));
+ a.equal(conflict.conflictCount,1);a.equal(conflict.rows[0].alternatives.length,1);
+});
