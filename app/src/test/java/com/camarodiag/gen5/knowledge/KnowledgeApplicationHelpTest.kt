@@ -37,4 +37,42 @@ class KnowledgeApplicationHelpTest {
         assertNull(KnowledgeModelDraft.prepare(answer,true))
         assertNull(KnowledgeModelRanking.prepare(answer))
     }
+
+    @Test fun reviewedCentralHelpWinsButNeverLowersLocalSafetyClassification(){
+        val key="control_windows_explanation"
+        val local=KnowledgeApplicationHelp.entry(key,"Local FR","Local EN")
+        val reviewed=local.copy(summary=KnowledgeText("Révision FR","Reviewed EN"),safetyCritical=false,
+            references=local.references.map{it.copy(source=it.source.copy(verification="document_reviewed"))},
+            recordVerification="document_reviewed")
+        fun merge(row:KnowledgeEntry)=KnowledgeApplicationHelp.merge(KnowledgeCorpus(2,listOf(row)),false){
+            KnowledgeApplicationHelp.entry(it.key,"Local FR","Local EN")
+        }.entries.single{it.id==local.id}
+        assertEquals("Reviewed EN",merge(reviewed).summary.en)
+        assertTrue(merge(reviewed).safetyCritical)
+        assertEquals("Local EN",merge(reviewed.copy(recordVerification="unreviewed_candidate")).summary.en)
+        assertEquals("Local EN",merge(reviewed.copy(topic="help:different")).summary.en)
+        assertEquals("Local EN",merge(reviewed.copy(references=emptyList())).summary.en)
+    }
+
+    @Test fun nonOwnerDoesNotRetrieveCentralOwnerTestHelp(){
+        val row=KnowledgeApplicationHelp.entry("guide_tests_body","Owner FR","Owner EN")
+        val corpus=KnowledgeCorpus(2,listOf(row))
+        val merged=KnowledgeApplicationHelp.merge(corpus,false){
+            KnowledgeApplicationHelp.entry(it.key,"FR","EN")
+        }
+        assertFalse(merged.entries.any{it.id==row.id||it.topic.startsWith("help:functional-")})
+        assertTrue(corpus.entries.contains(row))
+    }
+
+    @Test fun followUpRetainsApplicableOriginalControlsButNotAnalogy(){
+        val entry=KnowledgeApplicationHelp.entry("guide_connect_step_body","Connexion","Connection")
+        val corpus=KnowledgeCorpus(1,listOf(entry))
+        val context=KnowledgeContext()
+        val first=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("guide ref guide_connect_step_body"),null)
+        assertTrue(first.applicationHelpOnly)
+        val follow=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Que vérifier"),first)
+        assertEquals(first.hits,follow.hits)
+        val analogous=first.copy(hits=first.hits.map{it.copy(applicability=KnowledgeApplicability.ANALOGY)})
+        assertTrue(KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Que vérifier"),analogous).hits.isEmpty())
+    }
 }
