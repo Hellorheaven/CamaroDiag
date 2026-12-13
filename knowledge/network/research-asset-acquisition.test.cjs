@@ -2,7 +2,7 @@
 const test=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {execFileSync}=require('node:child_process');
 const {openPrivateIntake}=require('./private-research-intake.cjs');
-const {acquireIndexedAsset,acquisitionStatus,gitBlobHash}=require('./research-asset-acquisition.cjs');
+const {acquireIndexedAsset,acquisitionStatus,indexLocalAssets,gitBlobHash}=require('./research-asset-acquisition.cjs');
 async function fixture(t){
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'camarodiag-acquisition-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
  const checkout=path.join(root,'checkout'),intake=path.join(root,'intake');
@@ -53,4 +53,24 @@ test('reconciliation distinguishes available verified local copies from index li
  a.equal(status.items[0].status,'acquired_awaiting_review');a.equal(status.items[0].acquiredLocationCount,1);
  a.equal(status.items[0].publicationAuthorized,false);
  a.deepEqual((await acquisitionStatus(h.store,h.record.recordId,{offset:1,limit:1})).items,[]);
+});
+
+test('local discovery indexes the pinned tree rather than mutable working files',async t=>{
+ const h=await fixture(t);
+ await fs.writeFile(path.join(h.checkout,'copy.bin'),h.bytes);h.git('add','copy.bin');
+ await fs.writeFile(path.join(h.checkout,'notes.txt'),'not an asset');h.git('add','notes.txt');
+ const treeSha=h.git('write-tree');
+ await fs.writeFile(path.join(h.checkout,'untracked.bin'),Buffer.alloc(10));
+ const s=h.input.sources[0];
+ const source={repository:s.repository,ref:s.branch,treeSha,rights:s.rights,category:s.category};
+ const r=await indexLocalAssets({store:h.store,repositoryDirectory:h.checkout,source});
+ a.equal(r.indexedObjects,1);a.equal(r.inspectedEntries,3);a.equal(r.duplicateLocations,1);
+ a.equal(r.publicationAuthorized,false);
+ const {parseAssetSourceIndex}=require('./research-asset-references.cjs');
+ await h.store.withBytes(r.recordId,b=>{
+  const index=parseAssetSourceIndex(b.toString('utf8'));
+  a.deepEqual(index.rows[0].locations.map(x=>x.path).sort(),['copy.bin','generic.bin']);
+ });
+ const status=await acquisitionStatus(h.store,r.recordId);a.equal(status.counts.missing,1);
+ await a.rejects(indexLocalAssets({store:h.store,repositoryDirectory:h.checkout,source:{...source,treeSha:h.selection.gitBlobSha}}),/source_tree_mismatch/);
 });

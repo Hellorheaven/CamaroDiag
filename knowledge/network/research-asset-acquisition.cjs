@@ -14,6 +14,24 @@ function gitBlobHash(bytes){
  return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 }
 function sourceLocator(l){return 'git:'+l.repository+'@'+l.treeSha+':'+l.path;}
+async function localGitReader(repositoryDirectory,repository,signal){
+ if(typeof repositoryDirectory!=='string'||!path.isAbsolute(repositoryDirectory)||
+    typeof repository!=='string'||! /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repository))fail('invalid_source_selection');
+ const env={PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,HOME:process.env.HOME,
+  GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',
+  GIT_NO_REPLACE_OBJECTS:'1',GIT_NO_LAZY_FETCH:'1',GIT_ALLOW_PROTOCOL:'',GIT_TERMINAL_PROMPT:'0'};
+ async function git(args,maxBuffer=65536){
+  signal?.throwIfAborted();
+  try{return (await run('git',['--no-replace-objects','-C',repositoryDirectory,...args],
+   {encoding:'buffer',maxBuffer,timeout:30000,env,signal,windowsHide:true})).stdout;}
+  catch(e){signal?.throwIfAborted();fail('source_git_object_unavailable');}
+ }
+ // Local origin is a provenance consistency check, not a rights attestation.
+ const origin=(await git(['config','--local','--get','remote.origin.url'])).toString('utf8').trim();
+ const allowed=['https://github.com/'+repository,'git@github.com:'+repository,'ssh://git@github.com/'+repository];
+ if(!allowed.some(s=>origin.toLowerCase()===s.toLowerCase()||origin.toLowerCase()===(s+'.git').toLowerCase()))fail('source_repository_mismatch');
+ return git;
+}
 async function acquireIndexedAsset({store,indexRecordId,selection,repositoryDirectory,signal}){
  if(typeof store?.withBytes!=='function'||typeof store.importBytes!=='function'||
     !/^[a-f0-9]{64}$/.test(indexRecordId??'')||!path.isAbsolute(repositoryDirectory??'')||
@@ -32,20 +50,8 @@ async function acquireIndexedAsset({store,indexRecordId,selection,repositoryDire
  const l=selected.location;
  const sourceRef=sourceLocator(l);
  if(sourceRef.length>512)fail('source_locator_too_long');
- const env={PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,HOME:process.env.HOME,
-  GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',
-  GIT_NO_REPLACE_OBJECTS:'1',GIT_NO_LAZY_FETCH:'1',GIT_TERMINAL_PROMPT:'0'};
- async function git(args,maxBuffer=65536){
-  signal?.throwIfAborted();
-  try{return (await run('git',['--no-replace-objects','-C',repositoryDirectory,...args],
-   {encoding:'buffer',maxBuffer,timeout:30000,env,signal,windowsHide:true})).stdout;}
-  catch(e){signal?.throwIfAborted();fail('source_git_object_unavailable');}
- }
- // Local origin is a provenance consistency check, not a rights attestation.
- const origin=(await git(['config','--local','--get','remote.origin.url'])).toString('utf8').trim();
- const allowed=['https://github.com/'+l.repository,'git@github.com:'+l.repository,'ssh://git@github.com/'+l.repository];
- if(!allowed.some(s=>origin.toLowerCase()===s.toLowerCase()||origin.toLowerCase()===(s+'.git').toLowerCase()))fail('source_repository_mismatch');
- const entry=await git(['ls-tree','-z',l.treeSha,'--',':(literal)'+l.path]);
+ const git=await localGitReader(repositoryDirectory,l.repository,signal);
+ const entry=await git(['ls-tree','--full-tree','-z',l.treeSha,'--',':(literal)'+l.path]);
  let bytes;
  try{
   const header='100644 blob '+selection.gitBlobSha+'\t'+l.path+'\0';
@@ -120,4 +126,59 @@ async function acquisitionStatus(store,indexRecordId,{offset=0,limit=50,signal}=
  return {schema:'camarodiag-private-acquisition-status-v1',counts,items,nextOffset:offset+items.length<results.length?offset+items.length:null,
   independentReviewRequired:true,executionAuthorized:false,publicationAuthorized:false};
 }
-module.exports={acquireIndexedAsset,acquisitionStatus,gitBlobHash,sourceLocator};
+// Generate a private metadata index from an immutable locally present tree.
+// File extensions are hints, not binary classifications or license findings.
+async function indexLocalAssets({store,repositoryDirectory,source,signal}){
+ if(typeof store?.importBytes!=='function'||!exact(source,['repository','ref','treeSha','rights','category'])||
+    !HEX.test(source.treeSha??'')||typeof source.ref!=='string'||!source.ref.trim()||source.ref.length>200||
+    typeof source.rights!=='string'||!source.rights.trim()||source.rights.length>512||
+    typeof source.category!=='string'||!source.category.trim()||source.category.length>200||
+    [source.ref,source.rights,source.category].some(s=>/[\p{C}\p{Zl}\p{Zp}]/u.test(s)))fail('invalid_source_selection');
+ source=structuredClone(source);
+ const git=await localGitReader(repositoryDirectory,source.repository,signal);
+ if((await git(['cat-file','-t',source.treeSha])).toString('ascii').trim()!=='tree')fail('source_tree_mismatch');
+ const listing=await git(['ls-tree','--full-tree','-r','-l','-z',source.treeSha],16*1024*1024);
+ const groups=new Map();
+ let inspected=0,skipped=0,duplicateLocations=0,encoded;
+ const kinds={bin:'binary_image_unclassified',hex:'binary_image_unclassified',ini:'configuration_definition',msq:'aftermarket_calibration',xdf:'calibration_definition'};
+ try{
+  let pos=0;
+  while(pos<listing.length){
+   signal?.throwIfAborted();
+   const end=listing.indexOf(0,pos);
+   if(end<0||++inspected>100000)fail('research_candidate_budget');
+   const entry=listing.subarray(pos,end);pos=end+1;
+   let line;try{line=new TextDecoder('utf-8',{fatal:true}).decode(entry);}catch{skipped++;continue;}
+   const m=/^100644 blob ([a-f0-9]{40}) +([0-9]+)\t(.+)$/u.exec(line);
+   if(!m){skipped++;continue;}
+   const [,gitBlobSha,rawSize,filePath]=m,sizeBytes=Number(rawSize),extension=path.posix.extname(filePath).slice(1).toLowerCase();
+   if(!Object.hasOwn(kinds,extension)||!Number.isSafeInteger(sizeBytes)||sizeBytes<1||sizeBytes>MAX||
+      filePath.includes('\\')||/[\p{C}\p{Zl}\p{Zp}]/u.test(filePath)||filePath.split('/').some(s=>!s||s==='.'||s==='..')||
+      sourceLocator({repository:source.repository,treeSha:source.treeSha,path:filePath}).length>512){skipped++;continue;}
+   const loc={repository:source.repository,ref:source.ref,path:filePath},key=JSON.stringify([gitBlobSha,extension,sizeBytes]);
+   const old=groups.get(key);
+   if(old){if(old.locations.length>=128)fail('research_candidate_budget');old.locations.push(loc);duplicateLocations++;}
+   else{
+    if(groups.size>=10000)fail('research_candidate_budget');
+    groups.set(key,{gitBlobSha,sizeBytes,extension,kind:kinds[extension],locations:[loc],status:'unreviewed_reference',
+     downloaded:false,redistributionAuthorized:false,compatibilityConfirmed:false});
+   }
+  }
+  if(!groups.size)fail('no_indexable_assets');
+  const input={schema:'camarodiag-unreviewed-asset-source-index-v1',state:'reference_only',publicationAuthorized:false,
+   sources:[{repository:source.repository,branch:source.ref,treeSha:source.treeSha,rights:source.rights,category:source.category}],
+   records:[...groups.values()].sort((a,b)=>a.gitBlobSha.localeCompare(b.gitBlobSha)||a.extension.localeCompare(b.extension))};
+  encoded=Buffer.from(JSON.stringify(input));
+  if(encoded.length>MAX)fail('research_candidate_budget');
+  // Validate exactly the generated private index before admission.
+  const verified=parseAssetSourceIndex(encoded.toString('utf8'));
+  if(verified.invalidCount||verified.conflictCount||verified.rows.length!==groups.size)fail('invalid_asset_source_index');
+  signal?.throwIfAborted();
+  const admitted=await store.importBytes(encoded,{kindHint:'unknown',origin:'manual_review',
+   sourceRef:'git-index:'+source.repository+'@'+source.treeSha});
+  return {schema:'camarodiag-private-source-index-result-v1',recordId:admitted.recordId,indexedObjects:groups.size,
+   inspectedEntries:inspected,skippedEntries:skipped,duplicateLocations,duplicateRecord:admitted.duplicateRecord,
+   redistributionAuthorized:false,applicabilityVerified:false,executionAuthorized:false,publicationAuthorized:false};
+ }finally{listing.fill(0);encoded?.fill(0);}
+}
+module.exports={acquireIndexedAsset,acquisitionStatus,indexLocalAssets,gitBlobHash,sourceLocator};
