@@ -87,3 +87,7 @@ remote status without re-uploading. An earlier review may recover an existing
 job but cannot admit a new job after the catalogue changes; a current
 signature is required when the remote job is absent. Neither the local
 intent nor raw source metadata is copied into the shared corpus.
+
+### Global inventory
+
+`knowledge-import.cjs inventory [all|dtc|signal] [offset] [limit]` scans the private intake once per invocation. It groups generic DTC candidates by code and exact normalized bilingual label, and signal candidates by upstream repository, request header, mode, parameter and signal ID. Different format or scope constraints remain separate variants. Every variant retains its per-file source evidence; conflicting alternatives are not discarded. No group proves applicability or grants publication rights. Inventory is bounded to 1000 files, 256 MiB read and 50000 observations; it fails explicitly rather than silently dropping excess records.

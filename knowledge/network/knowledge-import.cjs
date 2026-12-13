@@ -5,6 +5,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('n
 const {openPrivateIntake,readFile}=require('./private-research-intake.cjs');
 const {importHistoricalArchive}=require('./research-archive-intake.cjs');
 const {analyzeResearch}=require('./research-candidate-analysis.cjs');
+const {scanIntake,pageInventory}=require('./research-global-inventory.cjs');
 const {recoverResearchReceipt,restoreResearch}=require('./migrate-research-quarantine.cjs');
 const {createResearchQuarantineStore}=require('./github-asset-store.cjs');
 const {statement,signedBytes,createIntakePromoter}=require('./research-intake-promotion.cjs');
@@ -27,6 +28,7 @@ Set KNOWLEDGE_INTAKE_DIR to an existing absolute 0700 directory outside Git.
   knowledge-import.cjs list [offset] [limit]
   knowledge-import.cjs inspect <record-id>
   knowledge-import.cjs analyze <record-id> [offset] [limit]
+  knowledge-import.cjs inventory [all|dtc|signal] [offset] [limit]
   knowledge-import.cjs review-statement <record-id> <approved-payload.json> <reviewer-key-id>
   knowledge-import.cjs promote <record-id> <signed-review.json>
 
@@ -82,7 +84,7 @@ async function withRemote(env,needQueue,consume){
 async function run(args,{env=process.env,openStore=openPrivateIntake,remote=withRemote}={}){
  const [cmd,a,b,c]=args;
  if(!cmd||cmd==='--help')return {help:HELP};
- const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],analyze:[2,3,4],'review-statement':[4],promote:[3]};
+ const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],analyze:[2,3,4],inventory:[1,2,3,4],'review-statement':[4],promote:[3]};
  if(!Object.hasOwn(sizes,cmd)||!sizes[cmd].includes(args.length))fail('invalid_intake_command');
  const store=await openStore(env.KNOWLEDGE_INTAKE_DIR);
  switch(cmd){
@@ -102,6 +104,7 @@ async function run(args,{env=process.env,openStore=openPrivateIntake,remote=with
   }
   case 'list':return store.list({offset:a===undefined?0:integer(a,0,10000),limit:b===undefined?50:integer(b,1,100)});
   case 'inspect':return store.inspect(a);
+  case 'inventory':return pageInventory(await scanIntake(store),{kind:a??'all',offset:b===undefined?0:integer(b,0,50000),limit:c===undefined?50:integer(c,1,100)});
   case 'analyze':return store.withBytes(a,(bytes,record)=>analyzeResearch(bytes,record,{offset:b===undefined?0:integer(b,0,20000),limit:c===undefined?50:integer(c,1,100)}));
   case 'review-statement':{
    const payload=await json(b);

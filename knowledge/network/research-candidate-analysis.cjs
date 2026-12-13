@@ -13,7 +13,7 @@ function sourceUrl(s){
 function dtcCandidates(text){
  const lines=text.split(/\r?\n/).filter(s=>s.trim());
  if(lines.length>MAX_ROWS)fail('research_candidate_budget');
- const rows=[],conflicts=new Set(),byCode=new Map();let invalid=0,duplicates=0;
+ const rows=[],conflicts=new Map(),byCode=new Map();let invalid=0,duplicates=0;
  for(const line of lines){
   let r;try{if(line.length>16384)throw Error();r=JSON.parse(line);}catch{invalid++;continue;}
   if(!exact(r,['code','title','sourceUrls','upstreamReviewedOn'])||! /^[PBCU][0-3][0-9A-F]{3}$/.test(r.code??'')||
@@ -25,10 +25,14 @@ function dtcCandidates(text){
   const normalized={code:r.code,title:{en:r.title.en,de:r.title.de},sourceUrls:[...new Set(r.sourceUrls)].sort(),
    upstreamReviewedOn:r.upstreamReviewedOn};
   const old=byCode.get(r.code);
-  if(old){if(digest(old)===digest(normalized))duplicates++;else conflicts.add(r.code);continue;}
+  if(old){if(digest(old)===digest(normalized))duplicates++;else{
+   const alternatives=conflicts.get(r.code)??[];
+   if(alternatives.some(x=>digest(x)===digest(normalized)))duplicates++;
+   else{if(alternatives.length>=16)fail('research_candidate_budget');alternatives.push(normalized);conflicts.set(r.code,alternatives);}
+  }continue;}
   byCode.set(r.code,normalized);
  }
- for(const r of byCode.values())rows.push({...r,status:conflicts.has(r.code)?'conflicting_candidates':'awaiting_review',applicabilityVerified:false,executionAuthorized:false});
+ for(const r of byCode.values())rows.push({...r,status:conflicts.has(r.code)?'conflicting_candidates':'awaiting_review',alternatives:conflicts.get(r.code)??[],applicabilityVerified:false,executionAuthorized:false});
  return {kind:'dtc_candidates',rows:rows.sort((a,b)=>a.code.localeCompare(b.code,'en')),invalidCount:invalid,duplicateCount:duplicates,conflictCount:conflicts.size};
 }
 function signalCandidates(text){
@@ -39,7 +43,7 @@ function signalCandidates(text){
     !sourceUrl(input.source.licenseUrl)||! /^[a-f0-9]{40}$/.test(input.source.gitBlobSha??''))fail('invalid_obdb_research');
  const provenance={repository:input.source.repository,path:input.source.path,gitBlobSha:input.source.gitBlobSha,
   license:input.source.license,licenseUrl:input.source.licenseUrl,attribution:input.source.attribution};
- const rows=[],byKey=new Map(),conflicts=new Set();let invalid=0,duplicates=0;
+ const rows=[],byKey=new Map(),conflicts=new Map();let invalid=0,duplicates=0;
  for(const command of input.commands){
   const cmd=command?.cmd,keys=cmd&&Object.keys(cmd);
   // Only already present read-only mode 01/22 definitions are inventory
@@ -60,30 +64,37 @@ function signalCandidates(text){
     path:s.path??null,suggestedMetric:s.suggestedMetric??null};
    if(Buffer.byteLength(JSON.stringify(row))>8192){invalid++;continue;}
    const key=JSON.stringify([row.header,row.mode,row.parameter,row.signalId]),old=byKey.get(key);
-   if(old){if(digest(old)===digest(row))duplicates++;else conflicts.add(key);continue;}
+   if(old){if(digest(old)===digest(row))duplicates++;else{
+    const alternatives=conflicts.get(key)??[];
+    if(alternatives.some(x=>digest(x)===digest(row)))duplicates++;
+    else{if(alternatives.length>=16)fail('research_candidate_budget');alternatives.push(row);conflicts.set(key,alternatives);}
+   }continue;}
    if(byKey.size>=MAX_ROWS)fail('research_candidate_budget');
    byKey.set(key,row);
   }
  }
- for(const [key,r] of byKey)rows.push({...r,status:conflicts.has(key)?'conflicting_candidates':'awaiting_review',applicabilityVerified:false,executionAuthorized:false});
+ for(const [key,r] of byKey)rows.push({...r,status:conflicts.has(key)?'conflicting_candidates':'awaiting_review',alternatives:conflicts.get(key)??[],applicabilityVerified:false,executionAuthorized:false});
  rows.sort((a,b)=>a.signalId.localeCompare(b.signalId,'en')||a.header.localeCompare(b.header,'en')||a.parameter.localeCompare(b.parameter,'en'));
  return {kind:'signal_candidates',provenance,rows,invalidCount:invalid,duplicateCount:duplicates,conflictCount:conflicts.size};
 }
-function analyzeResearch(bytes,record,{offset=0,limit=50}={}){
- if(!Buffer.isBuffer(bytes)||!record?.metadata||!Number.isInteger(offset)||offset<0||offset>MAX_ROWS||
-    !Number.isInteger(limit)||limit<1||limit>100)fail('invalid_research_analysis');
+function extractResearch(bytes,record){
+ if(!Buffer.isBuffer(bytes)||!record?.metadata)fail('invalid_research_analysis');
  const base={schema:'camarodiag-private-research-analysis-v1',recordId:record.recordId,
   publicationAuthorized:false,executionAuthorized:false,independentReviewRequired:true};
- if(bytes.length>MAX_TEXT)return {...base,kind:'manual_review',reason:'text_size_limit',candidateCount:0,items:[],nextOffset:null};
- let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{return {...base,kind:'manual_review',reason:'non_text',candidateCount:0,items:[],nextOffset:null};}
+ if(bytes.length>MAX_TEXT)return {...base,kind:'manual_review',reason:'text_size_limit',rows:[]};
+ let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{return {...base,kind:'manual_review',reason:'non_text',rows:[]};}
  let result;
  if(record.metadata.kindHint==='dtc'&&/\.jsonl$/i.test(record.metadata.sourceRef))result=dtcCandidates(text);
  else if(record.metadata.kindHint==='pid'&&record.formatHint==='json_candidate'){
   let probe;try{probe=JSON.parse(text);}catch{}
   if(probe?.schema==='camarodiag-obdb-research-v1')result=signalCandidates(text);
  }
- if(!result)return {...base,kind:'manual_review',reason:'unsupported_source_format',candidateCount:0,items:[],nextOffset:null};
- const {rows,...summary}=result,items=rows.slice(offset,offset+limit);
- return {...base,...summary,candidateCount:rows.length,items,nextOffset:offset+items.length<rows.length?offset+items.length:null};
+ if(!result)return {...base,kind:'manual_review',reason:'unsupported_source_format',rows:[]};
+ return {...base,...result};
 }
-module.exports={analyzeResearch,dtcCandidates,signalCandidates};
+function analyzeResearch(bytes,record,{offset=0,limit=50}={}){
+ if(!Number.isInteger(offset)||offset<0||offset>MAX_ROWS||!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_research_analysis');
+ const {rows,...summary}=extractResearch(bytes,record),items=rows.slice(offset,offset+limit);
+ return {...summary,candidateCount:rows.length,items,nextOffset:offset+items.length<rows.length?offset+items.length:null};
+}
+module.exports={analyzeResearch,extractResearch,dtcCandidates,signalCandidates};
