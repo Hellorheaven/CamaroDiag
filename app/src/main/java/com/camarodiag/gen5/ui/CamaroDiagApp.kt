@@ -1171,7 +1171,12 @@ fun CamaroDiagApp(
                                         calibrationWorkspace.fuelIdentityCurrent,vehicle.vin,
                                         !calibrationWorkspace.isReading && !calibrationWorkspace.ecuIdentityFromSimulation &&
                                         !simulationActive && viewModel.canReadPhysicalFuelSurvey()),
-                                    reportedPids=reportedFuelPids)
+                                    reportedPids=reportedFuelPids,
+                                    observedOsId=com.camarodiag.gen5.knowledge.KnowledgeIdentityLookup.currentOsId(
+                                        calibrationWorkspace.fuelOsIdentityCurrent,vehicle.vin,
+                                        !calibrationWorkspace.isReading&&!calibrationWorkspace.isGmlanReading&&
+                                        !calibrationWorkspace.gmlanIdentityFailed&&!calibrationWorkspace.ecuIdentityFromSimulation&&
+                                        !simulationActive&&viewModel.canReadPhysicalFuelSurvey()))
                             }
                         }
                         item {

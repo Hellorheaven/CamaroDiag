@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
  * Never automatically submit fuel readings, VIN or calibration bytes. */
 @Composable
 internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile,
-    french:Boolean,identity:KnowledgeIdentityObservation?,reportedPids:Set<Int> = emptySet()) {
+    french:Boolean,identity:KnowledgeIdentityObservation?,reportedPids:Set<Int> = emptySet(),observedOsId:Long? = null) {
     val context=remember(vehicle){knowledgeContext(vehicle)}
     val corpus=ui.corpus
     var expanded by remember(vehicle,corpus,ui.remoteActive){mutableStateOf(false)}
@@ -27,6 +27,10 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
         corpus?.let{FlexFuelKnowledge.observedPidCoverage(it,context,reportedPids)}
     }
     val families=remember(corpus,context){corpus?.let{FlexFuelKnowledge.familyCoverage(it.assets,context)}.orEmpty()}
+    val osFamilies=remember(corpus,context,observedOsId){
+        if(corpus!=null&&observedOsId!=null)KnowledgeIdentityLookup.osFamilies(corpus.assets,context,observedOsId)
+        else emptyList()
+    }
     val donors=remember(corpus,context){corpus?.let{FlexFuelKnowledge.donorLeads(it.assets,context)}}
     var showReviewCoverage by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
     var reviewReport by remember(corpus,context,ui.remoteActive){mutableStateOf<FlexFuelKnowledge.ReviewCoverageReport?>(null)}
@@ -50,6 +54,16 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
             else {
                 Text(stringResource(R.string.flexfuel_knowledge_coverage,result?.total?:0,result?.unknownCount?:0),fontSize=12.sp)
                 Text(stringResource(R.string.flexfuel_knowledge_identity_count,leads.size),fontSize=12.sp)
+                if(observedOsId!=null){
+                    Text("OSID: "+observedOsId,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                    Text(when(osFamilies.size){
+                        0->if(french)"Aucune famille documentée pour cet OSID." else "No documented family for this OSID."
+                        1->if(french)"Famille candidate : "+osFamilies.single().family else "Candidate family: "+osFamilies.single().family
+                        else->if(french)"Familles ambiguës : "+osFamilies.joinToString{it.family} else "Ambiguous families: "+osFamilies.joinToString{it.family}
+                    },fontSize=12.sp)
+                    Text(if(french)"Correspondance documentaire uniquement, matériel non confirmé."
+                        else "Catalogue match only; hardware not confirmed.",fontSize=11.sp)
+                }
                 if(!coverage.isNullOrEmpty()){
                     HorizontalDivider()
                     Text(stringResource(R.string.flexfuel_knowledge_observed_title),fontWeight=FontWeight.SemiBold)

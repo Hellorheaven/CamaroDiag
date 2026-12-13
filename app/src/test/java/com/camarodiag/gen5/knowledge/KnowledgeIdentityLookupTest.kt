@@ -44,6 +44,21 @@ class KnowledgeIdentityLookupTest {
         assertEquals(source,chat.sources.single().source)
         assertFalse(observed.toString().contains(vin))
     }
+    @Test fun osFamilyLookupUsesExactOsAndDoesNotHideAmbiguousFamilies(){
+        fun osRef(id:String,family:String,os:String?,engine:String="LFX",restricted:Boolean=false)=
+            reference(id,listOf("12648907" to null),engine,family).copy(os=os,
+                variants=listOf(AssetVariant("Chevrolet","Camaro",2012,2012,emptyList(),engine,scopeRestricted=restricted)))
+        val a=osRef("a","E39","12648907")
+        val b=osRef("b","E39A","0x"+12648907.toString(16))
+        val refs=listOf(a,b,osRef("wrong-os","E39A","12648908"),osRef("calid-only","E39A",null),
+            osRef("wrong-engine","E39A","12648907","LS3"),osRef("restricted","E39A","12648907",restricted=true))
+        val result=KnowledgeIdentityLookup.osFamilies(KnowledgeAssetCatalog(references=refs),context,12648907L)
+        assertEquals(listOf("E39","E39A"),result.map{it.family})
+        assertEquals(listOf(1,1),result.map{it.referenceCount})
+        assertEquals(listOf("E39"),KnowledgeIdentityLookup.osFamilies(KnowledgeAssetCatalog(references=listOf(a)),context,12648907L).map{it.family})
+        assertTrue(KnowledgeIdentityLookup.osFamilies(KnowledgeAssetCatalog(references=refs),context.copy(year=2013),12648907L).isEmpty())
+        assertNull(KnowledgeIdentityLookup.currentOsId(null,vin,true))
+    }
     @Test fun staleOrWrongVehicleCaptureNeverReachesChat(){
         assertNull(KnowledgeIdentityObservation.fromCapture(null,vin,true))
         assertNull(KnowledgeIdentityObservation.fromCapture(capture(),vin,false))

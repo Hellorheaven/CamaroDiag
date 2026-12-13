@@ -31,6 +31,35 @@ internal object KnowledgeIdentityLookup {
         val binaryIdentical get()=false
         val flashAuthorized get()=false
     }
+    /** Detached, physically read OSID only. No VIN leaves the host boundary. */
+    fun currentOsId(capture:Lfx2012IdentityComparison.OperatingSystemCapture?,
+        selectedVin:String,physicallyCurrent:Boolean):Long? =
+        capture?.identity?.takeIf{physicallyCurrent&&it.vin==selectedVin.trim().uppercase(Locale.ROOT)&&
+            !it.flashQualified}?.operatingSystemId
+
+    data class OsFamilyLead(val family:String,val referenceCount:Int)
+    /** Compare OS fields only, never CALIDs or service numbers. Keep conflicting
+     * families visible and never present a catalogue match as hardware proof. */
+    fun osFamilies(catalog:KnowledgeAssetCatalog,context:KnowledgeContext,osId:Long):List<OsFamilyLead>{
+        val year=context.year?:return emptyList()
+        if(osId !in 1L..0xFFFFFFFEL||context.make.isBlank()||context.model.isBlank()||context.engine.isBlank())return emptyList()
+        fun eq(a:String,b:String)=a.trim().equals(b.trim(),ignoreCase=true)
+        fun numericOs(value:String?):Long? {
+            val s=value?.trim().orEmpty()
+            return if(s.startsWith("0x",true))s.drop(2).toLongOrNull(16)
+                else if(s.matches(Regex("[0-9]{1,10}")))s.toLongOrNull() else null
+        }
+        return catalog.references.filter{r->
+            r.kind in setOf("firmware","calibration")&&eq(r.manufacturer,"GM")&&eq(r.module,"ECM")&&
+                r.family.trim().uppercase(Locale.ROOT) in setOf("E39","E39A")&&r.sourceIds.isNotEmpty()&&
+                numericOs(r.os)==osId&&r.variants.any{v->
+                    !v.scopeRestricted&&eq(v.make,context.make)&&eq(v.model,context.model)&&year in v.from..v.to&&
+                        v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.any{eq(it,context.engine)}
+                }
+        }.groupBy{it.family.trim().uppercase(Locale.ROOT)}.map{(family,refs)->
+            OsFamilyLead(family,refs.map{it.id}.distinct().size)
+        }.sortedBy{it.family}
+    }
     private fun counts(values:List<String>)=values.groupingBy{it}.eachCount()
     private fun overlap(a:List<String>,b:List<String>):Int {
         val x=counts(a);val y=counts(b)
