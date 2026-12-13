@@ -29,10 +29,12 @@ internal object KnowledgeChat {
         val q=normalize(input)
         val mentioned=codes.findAll(input).map { it.value.uppercase(Locale.ROOT) }.toSet()
         require(mentioned.size<=32)
-        if(operation.containsMatchIn(q))return Question(Intent.EXECUTION_UNAVAILABLE)
+        // Exact reference tokens select only a help record. They are never
+        // interpreted as an ECU operation (e.g. PID distance since DTC clear).
         val guideRef=Regex("(?i)^guide\\s+ref\\s+([a-z][a-z0-9_]{0,100})$").matchEntire(input.trim())
         if(guideRef!=null)return Question(Intent.DIAGNOSE,terms="guide",applicationHelpOnly=true,
             applicationHelpKey=guideRef.groupValues[1].lowercase(Locale.ROOT))
+        if(operation.containsMatchIn(q))return Question(Intent.EXECUTION_UNAVAILABLE)
         if(q=="guide"||q.startsWith("guide "))return Question(Intent.DIAGNOSE,
             terms=q.removePrefix("guide").trim().ifBlank{"guide"}.take(256),applicationHelpOnly=true)
         if(q in setOf("expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known"))return Question(Intent.FILE_ANALYSIS)
