@@ -9,13 +9,19 @@ internal data class KnowledgeReference(val source: KnowledgeSource, val locator:
 internal data class KnowledgeText(val fr: String, val en: String) {
     fun localized(french: Boolean) = if (french) fr else en
 }
+/** Original ordered documentary controls, not a command or inferred procedure. */
+internal data class KnowledgeDocumentedChecks(val fr:List<String>,val en:List<String>){
+    init { require(listOf(fr,en).all{rows->rows.size<=64&&rows.all{it.isNotBlank()&&it.length<=512}}) }
+    fun localized(french:Boolean)=if(french)fr else en
+}
 internal data class KnowledgeEntry(
     val id: String, val topic: String, val scope: Map<String, String>,
     val keywords: List<String>, val summary: KnowledgeText, val limitations: KnowledgeText,
     val references: List<KnowledgeReference>,
     val minimumMatchingDtcs: Int = 1, val requiredDtcs: Set<String> = emptySet(),
     val variants: List<Map<String,String>> = listOf(scope), val safetyCritical: Boolean = false,
-    val recordVerification:String? = null
+    val recordVerification:String? = null,
+    val documentedChecks:KnowledgeDocumentedChecks?=null
 )
 internal data class KnowledgeCorpus(val revision: Int, val entries: List<KnowledgeEntry>, val unresolvedCommunityCount: Int = 0, val assets: KnowledgeAssetCatalog = KnowledgeAssetCatalog(),
     val community: List<KnowledgeCommunityRecord> = emptyList(),
