@@ -3244,21 +3244,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Export only readings captured in the active vehicle/connection context.
      * This uses the same private export store as ECU identity reports.
      */
-    fun exportLfx2012FuelHistory(fileName: String) {
+    fun exportLfx2012FuelHistory(fileName: String,pinnedComparison:Boolean=false) {
         if (!requirePremiumLicense()) return
         val vehicle = _vehicle.value
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val generation = fuelSnapshotGeneration
         val profile = currentSimulationProfile
-        val observed = fuelHistory.copySamples()
+        fun selectedSamples()=if(pinnedComparison)fuelHistory.copyPinnedPair()else fuelHistory.copySamples()
+        val observed = selectedSamples()
         fun current() = isCurrentAccountGeneration(account) &&
             currentSimulationProfile == profile && !obdManager.isSimulationActive &&
             connectionAttemptGeneration == connection &&
             fuelSnapshotGeneration == generation &&
             _vehicle.value == vehicle && hasPremiumLicense() &&
             Lfx2012FuelHistoryExportPolicy.canPublish(
-                observed, fuelHistory.copySamples(),
+                observed, selectedSamples(),
                 _calibrationWorkspace.value.isFuelSnapshotReading
             )
         viewModelScope.launch(Dispatchers.IO) {
@@ -3276,25 +3277,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     beforePublish = { check(current()) }
                 ) { stream ->
                     java.io.OutputStreamWriter(stream, Charsets.UTF_8).apply {
-                        if(observed.any{it.snapshot.operatingContext.isNotEmpty()})
+                        if(pinnedComparison||observed.any{it.snapshot.operatingContext.isNotEmpty()})
                             Lfx2012FuelHistoryCsv.exportDetailed(observed,this)
                         else Lfx2012FuelHistoryCsv.export(observed, this)
                         flush()
                     }
                 }
-                if (current()) _calibrationWorkspace.value =
-                    _calibrationWorkspace.value.copy(
-                        message = getApplication<Application>()
-                            .getString(R.string.flexfuel_lfx2012_history_saved) + "\n" + path
-                    )
+                withContext(Dispatchers.Main){
+                    if(current())_calibrationWorkspace.update{it.copy(
+                        message=getApplication<Application>().getString(R.string.flexfuel_lfx2012_history_saved)+"\n"+path)}
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (current()) _calibrationWorkspace.value =
-                    _calibrationWorkspace.value.copy(
-                        message = getApplication<Application>()
-                            .getString(R.string.flexfuel_lfx2012_history_failed)
-                    )
+                withContext(Dispatchers.Main){
+                    if(current())_calibrationWorkspace.update{it.copy(
+                        message=getApplication<Application>().getString(R.string.flexfuel_lfx2012_history_failed))}
+                }
             }
         }
     }
