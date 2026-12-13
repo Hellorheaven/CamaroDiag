@@ -95,3 +95,7 @@ intent nor raw source metadata is copied into the shared corpus.
 ### Corpus coverage comparison
 
 `knowledge-import.cjs compare-corpus [priority] [offset] [limit]` reads the current signed catalogue using the existing content key. It distinguishes an exact primary DTC reference, a related/conditional mention, and an absent identifier. Signal matches require an explicit structured `signal_reference` with the exact upstream repository and addressing identity. Matching a label or URL never implies the same vehicle scope or proves a new candidate. Conflicts, new coverage and existing-definition checks are ranked separately. The report remains local and does not enqueue anything.
+
+### Generic PID definitions
+
+The collected OBDex Mode 01 and Mode 09 YAML subset is parsed without a general YAML runtime. Formula text is preserved, never evaluated. Generic PID identities are separate from manufacturer-specific signal definitions; the corpus comparison only recognizes explicit `pid:<mode>:<parameter>` topics. Identifier-bearing Mode 09 definitions are tagged; no VIN or serial values are read or collected. The parser reports the exact Git blob hash of the input without asserting its upstream provenance or license. All definitions remain unsigned review candidates.

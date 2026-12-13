@@ -8,7 +8,7 @@ const norm=s=>typeof s==='string'?s.normalize('NFC').trim().replace(/\s+/gu,' ')
 const order=(a,b)=>a<b?-1:a>b?1:0;
 const MAX_MATCHES=12;
 function indexCorpus(corpus){
- const sources=new Map(corpus.sources.map(s=>[s.id,s])),primary=new Map(),related=new Map(),signal=new Map();
+ const sources=new Map(corpus.sources.map(s=>[s.id,s])),primary=new Map(),related=new Map(),signal=new Map(),genericPid=new Map();
  function add(index,key,row){const rows=index.get(key)??[];rows.push(row);index.set(key,rows);}
  for(const raw of corpus.entries){
   const n=raw.diagnostic_v2??normalize(raw,sources),d=n.diagnostic;
@@ -24,26 +24,28 @@ function indexCorpus(corpus){
   for(const other of new Set([...d.condition.codes,...d.related_dtcs]))if(other!==code)add(related,other,row);
   // Only an explicitly structured signal identity is comparable. No
   // free-text matching, inference from a PID alone or guessed model names.
+  const pid=typeof raw.topic==='string'?/^pid:(0[19]):([0-9a-f]{2})$/i.exec(raw.topic):null;
+  if(pid)add(genericPid,pid[1]+':'+pid[2].toUpperCase(),row);
   const s=raw.signal_reference;
   if(s&&Object.getPrototypeOf(s)===Object.prototype&&Object.keys(s).sort().join(',')==='header,mode,parameter,repository,signalId'&&
    ['repository','header','mode','parameter','signalId'].every(k=>typeof s[k]==='string'&&s[k].length>0)){
    add(signal,JSON.stringify([s.repository,s.header,s.mode,s.parameter,s.signalId]),row);
   }
  }
- return {primary,related,signal};
+ return {primary,related,signal,genericPid};
 }
 function compareInventory(inventory,corpus,sequence){
  if(inventory?.schema!=='camarodiag-private-research-inventory-v1'||!Array.isArray(inventory.rows)||
     !Number.isSafeInteger(sequence)||sequence<1)fail('invalid_research_comparison');
- const index=indexCorpus(corpus),counts={newIdentifier:0,existingPrimary:0,relatedOnly:0,existingSignal:0,exactLabelReference:0,conflictingCandidates:0};
+ const index=indexCorpus(corpus),counts={newIdentifier:0,existingPrimary:0,relatedOnly:0,existingSignal:0,existingGenericPid:0,exactLabelReference:0,conflictingCandidates:0};
  const rows=inventory.rows.map(g=>{
-  const direct=g.kind==='dtc'?(index.primary.get(g.code)??[]):(index.signal.get(JSON.stringify([g.repository,g.header,g.mode,g.parameter,g.signalId]))??[]);
+  const direct=g.kind==='dtc'?(index.primary.get(g.code)??[]):g.kind==='generic_pid'?(index.genericPid.get(g.mode+':'+g.parameter)??[]):(index.signal.get(JSON.stringify([g.repository,g.header,g.mode,g.parameter,g.signalId]))??[]);
   const related=g.kind==='dtc'?(index.related.get(g.code)??[]):[];
-  const state=direct.length?(g.kind==='dtc'?'existing_primary':'existing_signal'):related.length?'related_only':'new_identifier';
-  counts[{existing_primary:'existingPrimary',existing_signal:'existingSignal',related_only:'relatedOnly',new_identifier:'newIdentifier'}[state]]++;
+  const state=direct.length?(g.kind==='dtc'?'existing_primary':g.kind==='generic_pid'?'existing_generic_pid':'existing_signal'):related.length?'related_only':'new_identifier';
+  counts[{existing_primary:'existingPrimary',existing_signal:'existingSignal',existing_generic_pid:'existingGenericPid',related_only:'relatedOnly',new_identifier:'newIdentifier'}[state]]++;
   if(g.status==='conflicting_candidates')counts.conflictingCandidates++;
   const variants=g.variants.map(v=>{
-   const labels=g.kind==='dtc'?[norm(v.candidate.title.en),norm(v.candidate.title.de)]:[norm(v.candidate.name)];
+   const labels=g.kind==='dtc'?[norm(v.candidate.title.en),norm(v.candidate.title.de)]:g.kind==='generic_pid'?[norm(v.candidate.name.en),norm(v.candidate.name.de)]:[norm(v.candidate.name)];
    const urls=new Set(v.evidence.flatMap(e=>e.sourceUrls??[]));
    const matches=direct.map(r=>({recordId:r.recordId,recordDigest:r.recordDigest,
     exactLabel:r.labels.some(s=>labels.includes(s)),sharedSourceCount:r.refs.filter(s=>urls.has(s.url)).length,
@@ -53,7 +55,7 @@ function compareInventory(inventory,corpus,sequence){
   });
   const exact=variants.some(v=>v.exactLabelReferenceCount>0);if(exact)counts.exactLabelReference++;
   const priority=g.status==='conflicting_candidates'?'conflict_review':state==='new_identifier'?'new_coverage':state==='related_only'?'primary_coverage_gap':exact?'existing_label_check':'existing_definition_check';
-  return {groupId:g.groupId,kind:g.kind,...g.kind==='dtc'?{code:g.code}:{repository:g.repository,signalId:g.signalId,mode:g.mode,parameter:g.parameter,header:g.header},
+  return {groupId:g.groupId,kind:g.kind,...(g.kind==='dtc'?{code:g.code}:g.kind==='generic_pid'?{mode:g.mode,parameter:g.parameter}:{repository:g.repository,signalId:g.signalId,mode:g.mode,parameter:g.parameter,header:g.header}),
    state,priority,variantCount:g.variants.length,primaryReferenceCount:direct.length,relatedReferenceCount:related.length,
    relatedRecordIds:related.map(r=>r.recordId).sort(order).slice(0,MAX_MATCHES),variants,applicabilityVerified:false,executionAuthorized:false};
  });

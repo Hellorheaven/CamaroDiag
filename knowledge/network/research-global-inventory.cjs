@@ -9,10 +9,12 @@ const order=(a,b)=>a<b?-1:a>b?1:0;
 const normalized=s=>s.normalize('NFC').trim().replace(/\s+/gu,' ').toLowerCase();
 function identity(report,row){
  if(report.kind==='dtc_candidates')return {kind:'dtc',code:row.code};
+ if(report.kind==='generic_pid_candidates')return {kind:'generic_pid',mode:row.mode,parameter:row.parameter};
  return {kind:'signal',repository:report.provenance.repository,header:row.header,mode:row.mode,parameter:row.parameter,signalId:row.signalId};
 }
 function semantic(key,row){
  if(key.kind==='dtc')return {title:{en:normalized(row.title.en),de:normalized(row.title.de)}};
+ if(key.kind==='generic_pid')return {name:{en:normalized(row.name.en),de:normalized(row.name.de)},bytes:row.bytes,unit:row.unit,formula:row.formula,range:row.range,identifierSensitive:row.identifierSensitive};
  // Different debug flags or applicability conditions are not interchangeable.
  return {name:normalized(row.name),responseHeader:row.responseHeader,format:row.format,debug:row.debug,
   scopeHints:row.scopeHints,path:row.path,suggestedMetric:row.suggestedMetric};
@@ -20,16 +22,16 @@ function semantic(key,row){
 function clean(row){const {status,applicabilityVerified,executionAuthorized,alternatives,...rest}=row;return rest;}
 function createInventory(){
  const groups=new Map(),seenRecords=new Set();
- const counts={files:0,manualFiles:0,dtcRows:0,signalRows:0,invalidRows:0,withinFileDuplicates:0,mergedObservations:0,alternativeObservations:0};
+ const counts={files:0,manualFiles:0,dtcRows:0,signalRows:0,genericPidRows:0,invalidRows:0,withinFileDuplicates:0,mergedObservations:0,alternativeObservations:0};
  let total=0;
  function add(report){
   if(!report||!Array.isArray(report.rows)||typeof report.recordId!=='string'||seenRecords.has(report.recordId)||
-     !['dtc_candidates','signal_candidates','manual_review'].includes(report.kind))fail('invalid_research_inventory');
+     !['dtc_candidates','signal_candidates','generic_pid_candidates','manual_review'].includes(report.kind))fail('invalid_research_inventory');
   if(seenRecords.size>=MAX_FILES)fail('research_inventory_budget');
   seenRecords.add(report.recordId);counts.files++;
   if(report.kind==='manual_review'){counts.manualFiles++;return;}
   counts.invalidRows+=report.invalidCount;counts.withinFileDuplicates+=report.duplicateCount;
-  counts[report.kind==='dtc_candidates'?'dtcRows':'signalRows']+=report.rows.length;
+  counts[report.kind==='dtc_candidates'?'dtcRows':report.kind==='generic_pid_candidates'?'genericPidRows':'signalRows']+=report.rows.length;
   for(const row of report.rows){
    const key=identity(report,row),groupId=digest(key);
    let g=groups.get(groupId);
@@ -38,8 +40,7 @@ function createInventory(){
     if(++total>MAX_ROWS)fail('research_inventory_budget');
     if(candidate!==undefined&&candidate!==null){
      const variantId=digest(semantic(key,candidate)),prior=g.variants.get(variantId);
-     const evidence={recordId:report.recordId,candidateDigest:digest(candidate),...key.kind==='dtc'?
-      {sourceUrls:candidate.sourceUrls,upstreamReviewedOn:candidate.upstreamReviewedOn}:{provenance:report.provenance}};
+     const evidence={recordId:report.recordId,candidateDigest:digest(candidate),...(key.kind==='dtc'?{sourceUrls:candidate.sourceUrls,upstreamReviewedOn:candidate.upstreamReviewedOn}:key.kind==='generic_pid'?{sourceUrls:candidate.sourceUrls,provenance:report.provenance}:{provenance:report.provenance})};
      if(prior){
       if(prior.evidence.length>=MAX_SOURCES)fail('research_inventory_budget');
       if(!prior.evidence.some(x=>digest(x)===digest(evidence)))prior.evidence.push(evidence);
@@ -56,9 +57,9 @@ function createInventory(){
  function finish(){
   const rows=[...groups.values()].map(({variants,...g})=>({...g,status:variants.size>1?'conflicting_candidates':'awaiting_review',
    variants:[...variants.values()].sort((a,b)=>order(a.variantId,b.variantId)).map(v=>({...v,evidence:v.evidence.sort((a,b)=>order(a.recordId,b.recordId)||order(a.candidateDigest,b.candidateDigest))})),
-   applicabilityVerified:false,executionAuthorized:false})).sort((a,b)=>order(a.kind,b.kind)||order(a.code??a.repository,b.code??b.repository)||order(a.groupId,b.groupId));
+   applicabilityVerified:false,executionAuthorized:false})).sort((a,b)=>order(a.kind,b.kind)||order(a.code??a.repository??a.mode+':'+a.parameter,b.code??b.repository??b.mode+':'+b.parameter)||order(a.groupId,b.groupId));
   return {schema:'camarodiag-private-research-inventory-v1',counts:{...counts,dtcGroups:rows.filter(r=>r.kind==='dtc').length,
-   signalGroups:rows.filter(r=>r.kind==='signal').length,conflictingGroups:rows.filter(r=>r.status==='conflicting_candidates').length},
+   signalGroups:rows.filter(r=>r.kind==='signal').length,genericPidGroups:rows.filter(r=>r.kind==='generic_pid').length,conflictingGroups:rows.filter(r=>r.status==='conflicting_candidates').length},
    rows,publicationAuthorized:false,executionAuthorized:false,independentReviewRequired:true};
  }
  return {add,finish};
@@ -80,7 +81,7 @@ async function scanIntake(store,{signal}={}){
  signal?.throwIfAborted();return index.finish();
 }
 function pageInventory(inventory,{kind='all',offset=0,limit=50}={}){
- if(!['all','dtc','signal'].includes(kind)||!Number.isInteger(offset)||offset<0||offset>MAX_ROWS||!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_inventory_page');
+ if(!['all','dtc','signal','generic_pid'].includes(kind)||!Number.isInteger(offset)||offset<0||offset>MAX_ROWS||!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_inventory_page');
  const {rows,...summary}=inventory,filtered=rows.filter(r=>kind==='all'||r.kind===kind),items=filtered.slice(offset,offset+limit);
  return {...summary,kind,total:filtered.length,items,nextOffset:offset+items.length<filtered.length?offset+items.length:null};
 }
