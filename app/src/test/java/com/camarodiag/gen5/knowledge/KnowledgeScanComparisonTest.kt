@@ -142,4 +142,20 @@ class KnowledgeScanComparisonTest {
                 repairReview=listOf(readyReview(change),readyReview(peer)))).map{it.codes})
     }
 
+
+    @Test fun assistantAndRepairReferenceUseTheSamePerEcuVinAdmission(){
+        val peer="7E9"
+        val baseline=report().copy(dtcModeReads=listOf(read().copy(recordsByResponder=mapOf(
+            source to listOf(ObdDtc("P0300","fixture")),
+            peer to listOf(ObdDtc("P0301","fixture"))))))
+        val groups=KnowledgeScanComparison.groups(baseline,vin)
+        assertEquals(listOf(KnowledgeScanGroup(3,source,setOf("P0300"))),groups)
+        assertTrue(KnowledgeScanComparison.eligibleReferenceForFault(baseline,vin,"P0300",source))
+        assertFalse(KnowledgeScanComparison.eligibleReferenceForFault(baseline,vin,"P0300",peer))
+        assertFalse(KnowledgeScanComparison.eligibleReferenceForFault(baseline,vin,"P0301"))
+        assertTrue(KnowledgeScanComparison.groups(baseline.copy(mode09IdentityEvidence=emptyMap()),vin).isEmpty())
+        val pendingOnly=report(listOf(read(7,listOf("P0300"))))
+        assertTrue(KnowledgeScanComparison.groups(pendingOnly,vin,"P0300").isNotEmpty())
+        assertFalse(KnowledgeScanComparison.eligibleReferenceForFault(pendingOnly,vin,"P0300"))
+    }
 }
