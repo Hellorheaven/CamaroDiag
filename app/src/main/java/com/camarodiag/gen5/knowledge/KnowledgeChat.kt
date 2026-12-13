@@ -7,7 +7,7 @@ import java.util.Locale
  * No model, network, ECU command, publication or persisted transcript here. */
 internal object KnowledgeChat {
     enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, COVERAGE, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, FLEXFUEL_COVERAGE, HELP, EXECUTION_UNAVAILABLE }
-    data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="",val fuelTopics:Set<String> = emptySet())
+    data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="",val fuelTopics:Set<String> = emptySet(),val applicationHelpOnly:Boolean=false)
     data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
         val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
         val sources:List<KnowledgeReference> = emptyList(),val checks:List<KnowledgeDialogue.Check> = emptyList(),
@@ -30,6 +30,8 @@ internal object KnowledgeChat {
         val mentioned=codes.findAll(input).map { it.value.uppercase(Locale.ROOT) }.toSet()
         require(mentioned.size<=32)
         if(operation.containsMatchIn(q))return Question(Intent.EXECUTION_UNAVAILABLE)
+        if(q=="guide"||q.startsWith("guide "))return Question(Intent.DIAGNOSE,
+            terms=q.removePrefix("guide").trim().ifBlank{"guide"}.take(256),applicationHelpOnly=true)
         if(q in setOf("expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known"))return Question(Intent.FILE_ANALYSIS)
         if(mentioned.isNotEmpty())return Question(Intent.DIAGNOSE,mentioned,codes.replace(input," ").trim().take(256))
         if(FlexFuelKnowledge.coverageQuestion(q))return Question(Intent.FLEXFUEL_COVERAGE)
@@ -81,7 +83,10 @@ internal object KnowledgeChat {
                     checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             }
             Intent.DIAGNOSE->{
-                val analysis=if(input.queryCodes.isEmpty()&&input.fuelTopics.isNotEmpty()){
+                val analysis=if(input.applicationHelpOnly){
+                    val help=corpus.copy(entries=corpus.entries.filter{it.topic.startsWith("help:")},community=emptyList())
+                    KnowledgeCoverage.evaluate(help,context,emptySet(),input.terms,questionOnly=true)
+                }else if(input.queryCodes.isEmpty()&&input.fuelTopics.isNotEmpty()){
                     val fuel=FlexFuelKnowledge.find(corpus,context,selectedTopics=input.fuelTopics)
                     KnowledgeCoverage.Result(fuel.hits,emptyList(),
                         KnowledgeCoverage.Report(emptyList(),fuel.total,0,questionOnly=true))
@@ -100,7 +105,8 @@ internal object KnowledgeChat {
                     else buildList {
                         add(KnowledgeDialogue.Check.SCOPE)
                         if(input.queryCodes.isNotEmpty()){add(KnowledgeDialogue.Check.COMBINATION);add(KnowledgeDialogue.Check.FREEZE_FRAME)}
-                        add(KnowledgeDialogue.Check.LIVE_DATA);add(KnowledgeDialogue.Check.SOURCES)
+                        if(!input.applicationHelpOnly)add(KnowledgeDialogue.Check.LIVE_DATA)
+                        add(KnowledgeDialogue.Check.SOURCES)
                     })
             }
         }
