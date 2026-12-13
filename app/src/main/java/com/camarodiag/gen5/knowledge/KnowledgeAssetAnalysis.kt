@@ -22,7 +22,7 @@ internal object KnowledgeAssetAnalysis {
         val compatibilityConfirmed get()=false
     }
     private fun eq(a:String,b:String)=a.trim().equals(b.trim(),ignoreCase=true)
-    private fun status(v:AssetVariant,context:KnowledgeContext,fuel:String):Scope{
+    internal fun variantScope(v:AssetVariant,context:KnowledgeContext,fuel:String):Scope{
         if(!eq(v.make,context.make)||!eq(v.model,context.model)||context.year?.let{it in v.from..v.to}!=true)return Scope.OTHER
         if(context.engine.isBlank()||fuel.isBlank()||context.engine.lowercase(Locale.ROOT) in setOf("unknown","inconnu")||fuel.lowercase(Locale.ROOT) in setOf("unknown","inconnu"))return Scope.UNKNOWN
         val engines=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.filter{it.lowercase(Locale.ROOT) !in setOf("all","all engines","all documented","unknown")}
@@ -58,7 +58,7 @@ internal object KnowledgeAssetAnalysis {
                 val ref=refs.getValue(id)
                 guard()
                 val scope=scopeByRef.getOrPut(id){
-                    val statuses=ref.variants.map{status(it,context,fuel)}
+                    val statuses=ref.variants.map{variantScope(it,context,fuel)}
                     when{
                         Scope.MATCH in statuses->Scope.MATCH
                         statuses.isEmpty()||Scope.UNKNOWN in statuses->Scope.UNKNOWN

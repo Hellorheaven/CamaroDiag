@@ -37,10 +37,14 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
     var submitted by remember{mutableStateOf<CommunityReview?>(null)}
     var pendingChoice by remember{mutableStateOf<Boolean?>(null)}
     var pendingWithdraw by remember{mutableStateOf<CommunityReview?>(null)}
-    var tableTargets by remember(corpus,context){mutableStateOf<List<KnowledgeTableReviewTargets.Target>>(emptyList())}
+    var tableScan by remember(corpus,context){mutableStateOf<KnowledgeTableReviewTargets.Selection?>(null)}
+    var tableScanFailed by remember(corpus,context){mutableStateOf(false)}
     LaunchedEffect(corpus,context){
-        tableTargets=corpus?.let{withContext(Dispatchers.Default){KnowledgeTableReviewTargets.options(it.assets,context)}}.orEmpty()
+        try{tableScan=corpus?.let{withContext(Dispatchers.Default){KnowledgeTableReviewTargets.select(it.assets,context)}}}
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){tableScanFailed=true}
     }
+    val tableTargets=tableScan?.targets.orEmpty()
     var tableSelection by remember(tableTargets){mutableStateOf<KnowledgeTableReviewTargets.Target?>(null)}
     var tableRequestId by remember(tableTargets){mutableStateOf(CommunityContributionContract.newRequestId())}
     var tableSubmitted by remember(tableTargets){mutableStateOf<CommunityReview?>(null)}
@@ -172,7 +176,15 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                 Text(tr("Enrichir les définitions de cartographie","Improve calibration definitions"),fontWeight=FontWeight.Bold)
                 Text(tr("Demandez une revue documentaire de deux références génériques du catalogue. Aucun fichier local, empreinte ou résultat binaire n’est transmis.",
                     "Request a documentary review of two generic catalogue references. No local file, fingerprint or binary result is submitted."),fontSize=12.sp)
-                if(tableTargets.isEmpty())Text(tr("Aucune paire documentaire disponible dans cette sélection.","No documentary pair available in this selection."),fontSize=12.sp)
+                if(tableScanFailed)Text(tr("Sélection documentaire indisponible.","Documentary selection unavailable."),fontSize=12.sp)
+                else if(tableScan==null)Text(tr("Recherche des références documentaires…","Finding documentary references…"),fontSize=12.sp)
+                else{
+                    val scan=requireNotNull(tableScan)
+                    Text(tr("Références binaires distinctes / paires proposées : ","Distinct binary references / proposed pairs: ")+scan.eligibleObjectCount+" / "+scan.targets.size,fontSize=11.sp)
+                    if(scan.truncated)Text(tr("Sélection limitée ; d’autres paires peuvent exister.","Bounded selection; other pairs may exist."),fontSize=11.sp)
+                    if(scan.ambiguousPairCount>0)Text(tr("Paires contradictoires écartées : ","Conflicting pairs excluded: ")+scan.ambiguousPairCount,fontSize=11.sp)
+                }
+                if(tableScan!=null&&tableTargets.isEmpty())Text(tr("Aucune paire documentaire exacte disponible. Renseignez moteur et carburant.","No exact documentary pair available. Specify engine and fuel."),fontSize=12.sp)
                 else {
                     TextButton(enabled=!busy,onClick={showTableTargets=!showTableTargets}){
                         Text(if(showTableTargets)tr("Masquer les paires","Hide pairs")else tr("Choisir une paire documentaire","Choose documentary pair"))
@@ -188,7 +200,7 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
                                 Text(target.firstReference.family+" · "+target.firstReference.module+" · OS "+(target.firstReference.os?:"?"),fontSize=12.sp)
                                 Text((target.firstReference.software?:"?")+" / "+(target.secondReference.software?:"?")+" · "+
                                     target.first.id.takeLast(8)+" / "+target.second.id.takeLast(8),fontSize=11.sp)
-                                Text(tr("Tables déjà documentées : ","Already documented tables: ")+target.existingTableCount,fontSize=11.sp)
+                                Text(tr("Tables déjà documentées : ","Already documented tables: ")+target.existingTableCount+" · "+tr("sources communes : ","shared sources: ")+target.sharedSourceCount,fontSize=11.sp)
                             }
                         }
                     }

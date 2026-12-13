@@ -1,0 +1,48 @@
+package com.camarodiag.gen5.knowledge
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class KnowledgeTableReviewTargetsTest {
+    private val variant=AssetVariant("Fixture","Model",2012,2013,listOf("gasoline"),"Engine",scopeRestricted=false)
+    private val context=KnowledgeContext("Fixture","Model",2013,"Engine",other=mapOf("fuel" to "gasoline"))
+    private fun catalog():KnowledgeAssetCatalog{
+        val objects=(0..4).map{i->AssetObject("object."+i,"a".repeat(64),32,1,2,"fixture","b".repeat(64),61,"c".repeat(32))}
+        val refs=(0..4).map{i->AssetReference("fixture.ref."+i,if(i==4)"firmware" else "calibration","bin","Fixture","Family","ECM",
+            if(i==2)"OTHER" else "HW","SW","OS",emptyList(),listOf(variant),listOf(if(i==3)"fixture.other" else "fixture.source"),
+            "open_licensed",listOf("variant.fixture"))}
+        val bindings=(0..4).map{i->AssetBinding("asset-ref."+('a'+i).toString().repeat(64),objects[i].id,refs[i].kind,"bin","open_licensed",listOf(refs[i].id))}
+        return KnowledgeAssetCatalog(refs,objects,bindings)
+    }
+    @Test fun requiresCommonDocumentedVariantHardwareAndSource(){
+        val c=catalog()
+        val result=KnowledgeTableReviewTargets.select(c,context)
+        assertEquals(4,result.eligibleBindingCount)
+        assertEquals(1,result.targets.size)
+        assertEquals(listOf(c.bindings[0].id,c.bindings[1].id),result.targets.single().key)
+        assertEquals(1,result.targets.single().sharedSourceCount)
+        assertTrue(KnowledgeTableReviewTargets.select(c,context.copy(engine="")).targets.isEmpty())
+        assertTrue(KnowledgeTableReviewTargets.select(c,context.copy(other=mapOf("fuel" to "diesel"))).targets.isEmpty())
+        val restricted=c.copy(references=c.references.map{it.copy(variants=listOf(variant.copy(scopeRestricted=true)))})
+        assertTrue(KnowledgeTableReviewTargets.select(restricted,context).targets.isEmpty())
+        val differentVariant=c.copy(references=c.references.mapIndexed{i,r->if(i==1)r.copy(variantIds=listOf("variant.other"))else r})
+        assertTrue(KnowledgeTableReviewTargets.select(differentVariant,context).targets.isEmpty())
+    }
+    @Test fun aliasesAndExistingOrientationRemainDeterministic(){
+        val c=catalog()
+        val alias=c.bindings[0].copy(id="asset-ref."+"f".repeat(64))
+        val table=KnowledgeTableComparison.Table("fixture.scalar",KnowledgeText("Scalaire","Scalar"),1,1,
+            KnowledgeTableComparison.Field("unit",KnowledgeTableComparison.Encoding(0,KnowledgeTableComparison.Type.U8,true,1,0,1),
+                KnowledgeTableComparison.Encoding(0,KnowledgeTableComparison.Type.U8,true,1,0,1)),null,null)
+        val pair=KnowledgeTableComparison.PairDefinition("fixture.pair",c.bindings[1].id,c.bindings[0].id,32,32,listOf("fixture.source"),listOf(table))
+        val reviewed=c.copy(bindings=c.bindings+alias,tablePairs=listOf(pair))
+        val result=KnowledgeTableReviewTargets.select(reviewed,context)
+        assertEquals(1,result.targets.size);assertEquals(4,result.eligibleObjectCount)
+        assertEquals(pair.referenceBindingId,result.targets.single().first.id)
+        assertEquals(1,result.targets.single().existingTableCount)
+        val reverse=pair.copy(id="fixture.reverse",referenceBindingId=pair.candidateBindingId,candidateBindingId=pair.referenceBindingId)
+        val ambiguous=KnowledgeTableReviewTargets.select(reviewed.copy(tablePairs=listOf(pair,reverse)),context)
+        assertEquals(1,ambiguous.ambiguousPairCount)
+        assertFalse(ambiguous.targets.any{it.key==listOf(c.bindings[0].id,c.bindings[1].id)})
+    }
+}

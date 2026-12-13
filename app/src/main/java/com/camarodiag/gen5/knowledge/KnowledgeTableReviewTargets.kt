@@ -1,38 +1,71 @@
 package com.camarodiag.gen5.knowledge
 
-/** Select documentary targets only from signed catalogue metadata.
- * This is a convenience shortlist, never a compatibility decision. */
+/** Bounded catalogue-only documentary selection, not vehicle compatibility.
+ * Reuses the same exact variant checks as local binary identification. */
 internal object KnowledgeTableReviewTargets {
+    private const val MAX_BINDINGS=24
+    private const val MAX_TARGETS=12
     data class Target(val first:AssetBinding,val second:AssetBinding,val firstReference:AssetReference,
-        val secondReference:AssetReference,val existingTableCount:Int){
+        val secondReference:AssetReference,val existingTableCount:Int,val sharedSourceCount:Int){
         val key get()=listOf(first.id,second.id).sorted()
     }
-    private fun compatible(a:AssetReference,b:AssetReference)=
-        a.kind=="calibration"&&b.kind=="calibration"&&a.hardware?.isNotBlank()==true&&a.os?.isNotBlank()==true&&
-        a.manufacturer==b.manufacturer&&a.family==b.family&&a.module==b.module&&a.hardware==b.hardware&&a.os==b.os&&
-        a.variantIds.any{it in b.variantIds}&&a.sourceIds.any{it in b.sourceIds}
-    fun options(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<Target>{
-        if(context.make.isBlank()||context.model.isBlank()||context.year==null)return emptyList()
+    data class Selection(val targets:List<Target> = emptyList(),val eligibleBindingCount:Int=0,
+        val eligibleObjectCount:Int=0,val scannedBindingCount:Int=0,val ambiguousPairCount:Int=0,
+        val distinctTargetCount:Int=0,val truncated:Boolean=false)
+    private data class Scope(val manufacturer:String,val family:String,val module:String,val hardware:String,
+        val os:String,val variant:String,val source:String)
+    private data class Eligible(val binding:AssetBinding,val scopes:Map<Scope,AssetReference>)
+    private val order=compareByDescending<Target>{it.existingTableCount>0}.thenByDescending{it.sharedSourceCount}
+        .thenBy{it.first.id}.thenBy{it.second.id}
+    fun options(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<Target> = select(catalog,context).targets
+    fun select(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):Selection{
+        if(context.make.isBlank()||context.model.isBlank()||context.year?.let{it in 1886..2100}!=true)return Selection()
+        val fuel=context.other["fuel"].orEmpty()
         val refs=catalog.references.associateBy{it.id}
-        val visible=catalog.browse(context.make,context.model,context.year,context.other["fuel"].orEmpty(),"calibration",30,context.engine)
-        val bindings=visible.asSequence().flatMap{it.bindings.asSequence()}.filter{it.kind=="calibration"&&it.format=="bin"}
-            .distinctBy{it.id}.take(24).sortedBy{it.id}.toList()
+        val objects=catalog.objects.associateBy{it.id}
         val reviewed=catalog.tablePairs.groupBy{listOf(it.referenceBindingId,it.candidateBindingId).sorted()}
-        val result=mutableListOf<Target>()
-        for(i in bindings.indices)for(j in i+1 until bindings.size){
-            val a=bindings[i];val b=bindings[j]
-            if(a.objectId==b.objectId)continue
-            val key=listOf(a.id,b.id)
-            val pairs=reviewed[key].orEmpty()
-            if(pairs.size>1)continue
-            val candidates=a.references.mapNotNull{refs[it]}.flatMap{left->
-                b.references.mapNotNull{refs[it]}.filter{right->compatible(left,right)}.map{left to it}
+        val reviewedIds=reviewed.keys.flatten().toSet()
+        val eligible=catalog.bindings.asSequence().filter{it.kind=="calibration"&&it.format=="bin"}.mapNotNull{b->
+            if(b.objectId !in objects)return@mapNotNull null
+            val scopes=linkedMapOf<Scope,AssetReference>()
+            for(id in b.references){
+                val r=refs[id]?:continue
+                val hw=r.hardware?.takeIf{it.isNotBlank()}?:continue
+                val os=r.os?.takeIf{it.isNotBlank()}?:continue
+                if(r.kind!="calibration"||r.variants.size!=r.variantIds.size)continue
+                for((v,variant) in r.variants.zip(r.variantIds)){
+                    if(KnowledgeAssetAnalysis.variantScope(v,context,fuel)!=KnowledgeAssetAnalysis.Scope.MATCH)continue
+                    for(source in r.sourceIds)scopes.putIfAbsent(Scope(r.manufacturer,r.family,r.module,hw,os,variant,source),r)
+                }
             }
-            val (left,right)=candidates.firstOrNull()?:continue
-            result.add(Target(a,b,left,right,pairs.singleOrNull()?.tables?.size?:0))
+            if(scopes.isEmpty())null else Eligible(b,scopes)
+        }.sortedWith(compareByDescending<Eligible>{it.binding.id in reviewedIds}.thenBy{it.binding.id}).toList()
+        val objectIds=mutableSetOf<String>();val first=mutableListOf<Eligible>();val aliases=mutableListOf<Eligible>()
+        for(e in eligible){if(objectIds.add(e.binding.objectId))first.add(e)else aliases.add(e)}
+        val shortlist=(first+aliases).take(MAX_BINDINGS)
+        val results=mutableMapOf<List<String>,Target>()
+        var ambiguous=0
+        for(i in shortlist.indices)for(j in i+1 until shortlist.size){
+            val a=shortlist[i];val b=shortlist[j]
+            if(a.binding.objectId==b.binding.objectId)continue
+            val common=a.scopes.keys.intersect(b.scopes.keys)
+            if(common.isEmpty())continue
+            val key=listOf(a.binding.id,b.binding.id).sorted()
+            val pairs=reviewed[key].orEmpty()
+            if(pairs.size>1){ambiguous++;continue}
+            val p=pairs.singleOrNull()
+            val firstId=p?.referenceBindingId?:key[0]
+            val (left,right)=if(a.binding.id==firstId)a to b else b to a
+            val shared=common.sortedWith(compareBy<Scope>{it.manufacturer}.thenBy{it.family}.thenBy{it.module}
+                .thenBy{it.hardware}.thenBy{it.os}.thenBy{it.variant}.thenBy{it.source}).first()
+            val target=Target(left.binding,right.binding,left.scopes.getValue(shared),right.scopes.getValue(shared),
+                p?.tables?.size?:0,common.map{it.source}.distinct().size)
+            val objectKey=listOf(a.binding.objectId,b.binding.objectId).sorted()
+            val prior=results[objectKey]
+            if(prior==null||order.compare(target,prior)<0)results[objectKey]=target
         }
-        // Prefer extending already documented pairs; stable ordering for retry.
-        return result.sortedWith(compareByDescending<Target>{it.existingTableCount>0}
-            .thenBy{it.first.id}.thenBy{it.second.id}).take(12)
+        val ordered=results.values.sortedWith(order)
+        return Selection(ordered.take(MAX_TARGETS),eligible.size,objectIds.size,shortlist.size,ambiguous,ordered.size,
+            eligible.size>shortlist.size||ordered.size>MAX_TARGETS)
     }
 }
