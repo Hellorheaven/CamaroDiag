@@ -34,7 +34,7 @@ internal object KnowledgeModelRanking {
         val publicationAuthorized get()=false
     }
     fun prepare(answer:KnowledgeChat.Result):Packet?{
-        if(answer.intent!=KnowledgeChat.Intent.DIAGNOSE||answer.fileEvidence!=null||answer.hits.isEmpty()||
+        if(answer.intent!=KnowledgeChat.Intent.DIAGNOSE||answer.noPriorContext||answer.fileEvidence!=null||answer.hits.isEmpty()||
             answer.hits.any{it.entry.safetyCritical||it.matchedDtcs.isNotEmpty()||it.conditionMet||
                 it.applicability !in setOf(KnowledgeApplicability.UNKNOWN,KnowledgeApplicability.ANALOGY)}||
             answer.queryCodes.any{!dtc.matches(it)}||
