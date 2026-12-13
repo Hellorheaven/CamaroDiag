@@ -93,4 +93,18 @@ class MileagePilotageAdmissionTest {
         assertTrue(route.contains("bodyProbeMessage = if(activeBody!=null)mileageExploreMessage else"))
         assertTrue(source.contains("remember(accountUid, connectionGeneration, vehicle, simulationProfile)"))
     }
+
+    @Test fun lastVerifiedMileageIsSeparateFromCurrentAuditAndClearedOnInvalidation(){
+        val vm=File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        assertTrue(vm.contains("private val _lastVerifiedMileageReport=MutableStateFlow<MileageAuditReport?>(null)"))
+        val audit=vm.substringAfter("fun runMileageAudit(): Boolean").substringBefore("/** Executes a complete")
+        assertTrue(audit.contains("evaluated.readings.any{it.moduleId==\"OBD_A6\"&&it.usableKmValue!=null}"))
+        assertTrue(audit.contains("_lastVerifiedMileageReport.value=evaluated"))
+        val invalidation=vm.substringAfter("private fun invalidateEnhancedUdsReads()").substringBefore("private fun launchEnhancedUdsRead(")
+        assertTrue(invalidation.contains("_lastVerifiedMileageReport.value=null"))
+        val screen=source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
+        assertTrue(screen.contains("Dernière mesure OBD vérifiée"))
+        assertTrue(screen.contains("retainedVerifiedReport?.takeIf"))
+        assertTrue(screen.contains("enabled=report!=null&&!standardAuditBusy&&!exploring"))
+    }
 }
