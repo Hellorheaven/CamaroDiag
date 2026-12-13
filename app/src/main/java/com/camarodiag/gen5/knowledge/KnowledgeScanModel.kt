@@ -82,11 +82,12 @@ internal object KnowledgeScanModel {
         return Packet(payload.toString(),checks)
     }
     fun prepareComparison(result:KnowledgeScanComparison.Result):Packet?{
-        if(result.changes.isEmpty())return null
+        if(result.changes.isEmpty()&&result.repairReview.isEmpty())return null
         // Ephemeral aliases preserve same-source grouping without disclosing
         // CAN addresses, vehicle identifiers or account information.
-        val sources=(result.changes.map{it.key.responder}+result.unavailable.map{it.responder}).distinct().sorted()
-        if(sources.size>16||result.changes.size>48||result.measurements.size>208)return null
+        val sources=(result.changes.map{it.key.responder}+result.unavailable.map{it.responder}+
+            result.repairReview.map{it.responder}+result.monitorChanges.map{it.responder}).distinct().sorted()
+        if(sources.size>16||result.changes.size>48||result.measurements.size>208||result.repairReview.size>16)return null
         val aliases=sources.withIndex().associate{it.value to "S"+(it.index+1)}
         val code=Regex("[PBCU][0-3][0-9A-F]{3}")
         val changes=JSONArray()
@@ -108,18 +109,51 @@ internal object KnowledgeScanModel {
             require(k.mode in setOf(3,7,10))
             missing.put(JSONObject().put("source",aliases.getValue(k.responder)).put("mode",k.mode))
         }
+        val repairRows=JSONArray()
+        for(row in result.repairReview){
+            require(row.referenceCodes.size<=32&&row.referenceCodes.all{code.matches(it)}&&row.missingModes.all{it in setOf(3,7,10)})
+            val modes=JSONArray()
+            for((mode,codes) in row.currentByMode.toSortedMap()){
+                require(mode in setOf(3,7,10)&&codes.size<=32&&codes.all{code.matches(it)})
+                modes.put(JSONObject().put("mode",mode).put("codes",JSONArray(codes.sorted())))
+            }
+            val item=JSONObject().put("source",aliases.getValue(row.responder))
+                .put("status",row.status.name).put("referenceCodes",JSONArray(row.referenceCodes.sorted()))
+                .put("currentByMode",modes).put("missingModes",JSONArray(row.missingModes.sorted()))
+            row.monitors?.let{monitor->item.put("milOn",monitor.milOn).put("reportedDtcCount",monitor.reportedDtcCount)
+                .put("readiness",monitor.readiness.name)}
+            repairRows.put(item)
+        }
+        val monitorRows=JSONArray()
+        for(row in result.monitorChanges.sortedBy{if(it.status==KnowledgeMonitorComparison.Status.COMPARABLE)1 else 0}.take(16)){
+            val key=row.key
+            require(key.mid in 1..255&&key.tid in 0..255&&key.uasid in 0..255)
+            val item=JSONObject().put("source",aliases.getValue(row.responder)).put("mid",key.mid)
+                .put("tid",key.tid).put("uasid",key.uasid).put("status",row.status.name)
+            if(row.status==KnowledgeMonitorComparison.Status.COMPARABLE){
+                val old=requireNotNull(row.before);val now=requireNotNull(row.after)
+                require(listOf(old.value,now.value,old.minimum,old.maximum).all{it.isFinite()})
+                item.put("reference",old.value).put("current",now.value).put("minimum",old.minimum).put("maximum",old.maximum)
+            }
+            monitorRows.put(item)
+        }
         val checks=buildList{
             add(Check.DOCUMENTATION)
             if(result.changes.any{it.persistent.isNotEmpty()})add(Check.PERSISTENT_CODES)
             if(result.changes.any{it.newlyObserved.isNotEmpty()})add(Check.NEW_CODES)
             if(result.changes.any{it.noLongerObserved.isNotEmpty()})add(Check.NON_REOBSERVED_CODES)
-            if(result.unavailable.isNotEmpty())add(Check.MISSING_MEASUREMENTS)
+            if(result.unavailable.isNotEmpty()||result.repairReview.any{it.missingModes.isNotEmpty()||it.monitors==null}||
+                result.monitorChanges.any{it.status!=KnowledgeMonitorComparison.Status.COMPARABLE})add(Check.MISSING_MEASUREMENTS)
             if(result.measurements.isNotEmpty())add(Check.COMPARE_CONDITIONS)
+            if(result.monitorChanges.isNotEmpty()||result.repairReview.any{it.monitors!=null})add(Check.MONITOR_RESULTS)
         }
         if(checks.size==1)return null
         val payload=JSONObject().put("schema","camarodiag-local-comparison-review-v1")
             .put("changes",changes).put("unavailable",missing).put("measurements",measurements)
-            .put("measurementCount",result.measurements.size).put("allowedChecks",JSONArray(checks.map{it.name}))
+            .put("measurementCount",result.measurements.size)
+            .put("postIntervention",repairRows).put("monitorChanges",monitorRows)
+            .put("monitorChangeCount",result.monitorChanges.size)
+            .put("allowedChecks",JSONArray(checks.map{it.name}))
         return Packet(payload.toString(),checks,comparison=true)
     }
     fun validate(raw:String,packet:Packet):List<Check>{
