@@ -28,7 +28,7 @@ internal object KnowledgeLegacyDtc {
         val prefix="bundled-dtc."+normalized.lowercase(Locale.ROOT)
         val root="https://github.com/Hellorheaven/CamaroDiag/blob/main/core/src/main/java/com/camarodiag/gen5/domain/model/"
         fun add(suffix:String,summary:KnowledgeText,limits:KnowledgeText,ref:KnowledgeReference,
-            scoped:Map<String,String>) {
+            scoped:Map<String,String>,checks:KnowledgeDocumentedChecks?=null) {
             val id=prefix+"."+suffix
             // A central, reviewed row for this exact profile takes precedence.
             // Never replace an offline fallback with an unreviewed candidate
@@ -40,11 +40,12 @@ internal object KnowledgeLegacyDtc {
                 row.id==centralId&&row.topic=="dtc:"+normalized&&
                     row.recordVerification=="document_reviewed"&&
                     row.references.isNotEmpty()&&row.references.all{it.source.verification=="document_reviewed"&&it.locatorRecorded}&&
+                    (checks==null||row.documentedChecks!=null)&&
                     (if(suffix=="generic")row.variants.all{variant->variant.keys.all{it=="unverified_scope"}}
                     else KnowledgeIndex.applicability(row,context)==KnowledgeApplicability.MATCH)
             }
             if(!central&&original.entries.none{it.id==id})entries+=KnowledgeEntry(id,"dtc:"+normalized,
-                scoped,listOf(normalized),summary,limits,listOf(ref),recordVerification="bundled_catalog")
+                scoped,listOf(normalized),summary,limits,listOf(ref),recordVerification="bundled_catalog",documentedChecks=checks)
         }
         val generic=DtcCatalogRegistry.genericDescription(normalized)
         if(generic!=null)add("generic",KnowledgeText(generic.second,generic.first),
@@ -76,7 +77,8 @@ internal object KnowledgeLegacyDtc {
                         listOfNotNull(specific.applicabilityEn,"Embedded guidance; verify procedures and measurements before work.",
                         "Documented checks: "+specific.checksEn.joinToString(" ; ")).joinToString("\n")),
                     KnowledgeReference(KnowledgeSource("bundled-dtc-explanations","CamaroDiag","Embedded vehicle DTC guidance",
-                        root+"CamaroDtcCatalog.kt"),normalized),scope)
+                        root+"CamaroDtcCatalog.kt"),normalized),scope,
+                    KnowledgeDocumentedChecks(specific.checksFr.toList(),specific.checksEn.toList()))
             }
             val monitor=GmEngineMonitorCatalog.find(normalized,vehicle)
             if(monitor!=null){
