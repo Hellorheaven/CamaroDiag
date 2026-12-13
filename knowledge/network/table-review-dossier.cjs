@@ -4,6 +4,8 @@
 const {deriveTableReviewDraft}=require('./table-review-draft.cjs');
 const {inspectPairNumerics,makePair}=require('./ecu-table-comparison.cjs');
 const {digest}=require('./ecu-reference.cjs');
+const {qualifyReviewDossier}=require('./table-review-qualification.cjs');
+const qualified=dossier=>({...dossier,qualification:qualifyReviewDossier(dossier)});
 const fail=code=>{throw Object.assign(Error(code),{code});};
 async function prepareReviewDossier({corpus,sequence,request,reader,signal}){
  if(!Number.isSafeInteger(sequence)||sequence<1)fail('invalid_documentary_sequence');
@@ -11,7 +13,7 @@ async function prepareReviewDossier({corpus,sequence,request,reader,signal}){
  const draft=deriveTableReviewDraft(corpus,request);
  const base={schema:'camarodiag-documentary-dossier-v1',sequence,target:draft.target,
   independentReviewRequired:true,documentaryDefinitionsVerified:false,executionAuthorized:false,publicationAuthorized:false};
- if(!draft.input)return {...base,status:draft.status,draft,numericPreflight:null,proposal:null,sources:[]};
+ if(!draft.input)return qualified({...base,status:draft.status,draft,numericPreflight:null,proposal:null,sources:[]});
  if(typeof reader?.withAsset!=='function')fail('invalid_documentary_reader');
  const input=draft.input,selected=draft.evidence.map(e=>e.tableId);
  const report=await reader.withAsset(input.referenceBindingId,undefined,({plain:reference})=>
@@ -37,8 +39,8 @@ async function prepareReviewDossier({corpus,sequence,request,reader,signal}){
   proposal={kind:prior?'ecu_table_pair_extension':'ecu_table_pair',expectedPairId:prior?.id??null,
    pairId:pair.id,input:next,evidence:retainedEvidence,sources:sourceIds.map(describeSource)};
  }
- return {...base,status:proposal?'documentary_review_required':'numeric_review_required',draft,numericPreflight:report,
+ return qualified({...base,status:proposal?'documentary_review_required':'numeric_review_required',draft,numericPreflight:report,
   proposal,sources:(proposal?.input.sourceIds??input.sourceIds).map(describeSource),
-  excludedSourceIds:proposal?input.sourceIds.filter(id=>!proposal.input.sourceIds.includes(id)):[]};
+  excludedSourceIds:proposal?input.sourceIds.filter(id=>!proposal.input.sourceIds.includes(id)):[]});
 }
 module.exports={prepareReviewDossier};

@@ -7,6 +7,7 @@ const {verifyAttestation,reviewJobId,normalizeTrustedReviewers}=require('./table
 const {isDeepStrictEqual}=require('node:util');
 const {prepareReviewDossier}=require('./table-review-dossier.cjs');
 const {digest}=require('./ecu-reference.cjs');
+const {qualifyReviewDossier}=require('./table-review-qualification.cjs');
 const fail=code=>{throw Object.assign(Error(code),{code});};
 function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedReviewers,queue,deliverDossier,dossierCacheLimit=64,verifyDocuments,semanticAdvisor,clock=Date.now}){
  if(typeof loadSnapshot!=='function'||typeof openReader!=='function'||typeof resolveReview!=='function'||
@@ -68,6 +69,7 @@ function createTableReviewWorker({loadSnapshot,openReader,resolveReview,trustedR
        if(semanticAdvisor){
         const {annotateDossier}=require('./table-review-semantic.cjs');
         dossier=await annotateDossier(corpus,dossier,semanticAdvisor,{signal});
+        dossier={...dossier,qualification:qualifyReviewDossier(dossier)};
         if(dossier.semanticAdvisory.status==='model_unavailable')counts.semanticAdviceUnavailable++;
        }
        signal?.throwIfAborted();

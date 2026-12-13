@@ -38,6 +38,10 @@ test('dossier retains only numerically valid additions and all prior reviewed ta
  assert.deepEqual(report.proposal.evidence.map(e=>e.tableId),['fixture.good']);
  assert.equal(report.numericPreflight.passedCount,1);
  assert.equal(report.numericPreflight.tableCount,2);
+ assert.equal(report.qualification.counts.numeric_conflict,1);
+ assert.equal(report.qualification.counts.single_reference_path,1);
+ assert.equal(report.qualification.independentSourcesVerified,false);
+ assert.equal(report.qualification.publicationAuthorized,false);
  assert.equal(report.proposal.kind,'ecu_table_pair_extension');
  assert.equal(report.proposal.expectedPairId,f.corpus.ecu_table_pairs[2].id);
  assert.equal(report.proposal.pairId,makePair(report.proposal.input,f.corpus).id);
@@ -68,4 +72,18 @@ test('no new candidate requires no downloads and cancellation or corrupted refer
  await assert.rejects(prepareReviewDossier({corpus:f.corpus,sequence:10,request,reader:f.reader}),/asset_hash_mismatch/);
  assert(f.released.every(buf=>buf.every(n=>n===0)));
  await assert.rejects(prepareReviewDossier({corpus:f.corpus,sequence:0,request,reader:f.reader}),/invalid_documentary_sequence/);
+});
+
+test('qualification distinguishes advisory conflict and incomplete search without authorizing publication',async()=>{
+ const f=fixture(),{qualifyReviewDossier}=require('./table-review-qualification.cjs');
+ const dossier=await prepareReviewDossier({corpus:f.corpus,sequence:10,request,reader:f.reader});
+ const advisory={status:'unverified_model_advice',publicationAuthorized:false,executionAuthorized:false,
+  independentReviewRequired:true,documentaryDefinitionsVerified:false,
+  rows:[{tableId:'fixture.good',status:'possible_conflict'}]};
+ const conflict=qualifyReviewDossier({...dossier,semanticAdvisory:advisory});
+ assert.equal(conflict.counts.semantic_conflict,1);
+ const incomplete=qualifyReviewDossier({...dossier,draft:{...dossier.draft,truncated:true}});
+ assert.equal(incomplete.counts.incomplete_search,1);
+ assert.equal(incomplete.searchComplete,false);
+ assert.throws(()=>qualifyReviewDossier({...dossier,publicationAuthorized:true}),/invalid_documentary_qualification/);
 });
