@@ -82,3 +82,15 @@ test('admission baseline is provided by the verified host, not part of the clien
  await assert.rejects(submitProposal({...p,tableBaseline:baseline},actor,store,3,{assertTableTarget:async()=>baseline}),/invalid_payload/);
  assert.equal(rows.length,2);
 });
+
+test('catalogue check failure can recover an identical concurrent admission but cannot create a new record',async()=>{
+ const p=request();let lookups=0,accepted=0;
+ const old={id:randomUUID(),revision:1,status:'pending_validation',decision:null};
+ const expected=createHash('sha256').update(JSON.stringify(validateProposal(p))).digest('hex');
+ const store={readParticipation:async()=>permission,
+  findAcceptedRequest:async query=>{assert.equal(query.subject,actor.subject);assert.equal(query.requestId,p.requestId);
+   assert.equal(query.digest,expected);assert.equal(query.expectedParticipationRevision,1);return ++lookups===2?old:null;},
+  acceptOnce:async()=>{accepted++;throw Error('unexpected');}};
+ const result=await submitProposal(p,actor,store,1,{assertTableTarget:async()=>{throw Error('missing_table_reference');}});
+ assert.deepEqual(result,old);assert.equal(lookups,2);assert.equal(accepted,0);
+});

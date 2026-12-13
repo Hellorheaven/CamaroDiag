@@ -50,12 +50,25 @@ async function submitProposal(input,actor,store,now,{assertTableTarget}={}){
   const participation=await store.readParticipation(actor.subject);
   if(!participationAllowed(participation,actor.subject))fail("participation_disabled");
   const payload=validateProposal(input);
+  const digest=createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   let tableBaseline=null;
   if(payload.schema===TABLE_SCHEMA){
-    if(typeof assertTableTarget!=='function')fail('table_review_unavailable');
-    tableBaseline=(await assertTableTarget(payload))??null;
+    // A lost acknowledgement must not require the original catalogue
+    // target to remain available. This read is account/consent gated and
+    // cannot create a record, modify the baseline, or resume a withdrawal.
+    const lookup=typeof store.findAcceptedRequest==='function'?()=>store.findAcceptedRequest({
+      subject:actor.subject,requestId:payload.requestId,digest,expectedParticipationRevision:participation.revision}):async()=>null;
+    const existing=await lookup();if(existing)return existing;
+    try{
+      if(typeof assertTableTarget!=='function')fail('table_review_unavailable');
+      tableBaseline=(await assertTableTarget(payload))??null;
+    }catch(e){
+      // A concurrent identical request may have been admitted while the
+      // external catalogue check failed. Recheck only the same UUID/digest.
+      const concurrent=await lookup();if(concurrent)return concurrent;
+      throw e;
+    }
   }
-  const digest=createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   return store.acceptOnce({subject:actor.subject,requestId:payload.requestId,digest,payload,
     createdAt:now,status:"pending_validation",dailyLimit:20,expectedParticipationRevision:participation.revision,
     ...(payload.schema===TABLE_SCHEMA?{tableBaseline}:{})});

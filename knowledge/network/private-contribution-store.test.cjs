@@ -230,3 +230,35 @@ test('documentary reconciliation is terminal, private, retry-safe and respects p
  assert.equal((await s.reviews('owner'))[0].status,'documentary_resolved');
  assert.equal(h.q.corpus().revision,9);
 });
+
+test('accepted documentary request is recoverable after catalogue change without changing private baseline',async t=>{
+ const h=await harness(t);await h.enable();
+ const a='asset-ref.'+'a'.repeat(64),b='asset-ref.'+'b'.repeat(64),c='asset-ref.'+'c'.repeat(64);
+ const request={schema:'camarodiag-table-review-request-v1',requestId:crypto.randomUUID(),kind:'table_review_request',
+  userConfirmed:true,referenceBindingId:b,candidateBindingId:a};
+ let unavailable=false,checks=0;
+ const service=()=>createContributionService({store:h.store,authenticate:async credential=>credential==='owner'?actor:
+  credential==='other'?{...actor,subject:'other-fixture'}:null,clock:()=>1000,
+  assertTableTarget:async()=>{checks++;if(unavailable)throw Error('missing_table_reference');
+   return {sequence:10,referenceBindingId:a,candidateBindingId:b,pairId:null,tableIds:[],sourceIds:[]};}});
+ let s=service();
+ const accepted=await s.submit('owner',request);assert.equal(checks,1);
+ unavailable=true;
+ await h.reopen();s=service();
+ assert.equal((await s.submit('owner',{...request,referenceBindingId:a,candidateBindingId:b})).id,accepted.id);
+ assert.equal(checks,1);
+ await assert.rejects(s.submit('owner',{...request,candidateBindingId:c}),/idempotency_conflict/);
+ assert.equal(checks,1);
+ await assert.rejects(s.submit('owner',{...request,requestId:crypto.randomUUID()}),/missing_table_reference/);
+ assert.equal(checks,2);
+ await s.changeParticipation('other',{choice:'enable',noticeVersion:NOTICE_VERSION});
+ await assert.rejects(s.submit('other',request),/missing_table_reference/);
+ assert.deepEqual(await s.reviews('other'),[]);
+ const pending=await h.store.pendingEvaluations();assert.equal(pending.length,1);assert.equal(pending[0].tableBaseline.sequence,10);
+ await h.disable();
+ await assert.rejects(s.submit('owner',request),/participation_disabled/);
+ await h.enable();
+ const withdrawn=await s.submit('owner',request);
+ assert.equal(withdrawn.status,'withdrawn');assert.equal(withdrawn.id,accepted.id);
+ assert.equal((await h.store.pendingEvaluations()).length,0);
+});

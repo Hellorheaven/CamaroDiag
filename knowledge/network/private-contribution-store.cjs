@@ -156,6 +156,17 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
    const cancelled=await flushCancellations(input.subject);
    return {...p,cancellation:cancelled};
   });},
+  findAcceptedRequest(input){return serial(async()=>{
+   if(!subjectOk(input?.subject)||!UUID.test(input.requestId??'')||typeof input.digest!=='string'||
+      !/^[a-f0-9]{64}$/.test(input.digest)||!Number.isSafeInteger(input.expectedParticipationRevision)||
+      !await entitlement(input.subject))fail('not_authorized');
+   const p=current(state,input.subject);
+   if(!participationAllowed(p,input.subject)||p.revision!==input.expectedParticipationRevision)fail('participation_disabled');
+   const old=state.proposals.find(r=>r.subject===input.subject&&r.requestId===input.requestId);
+   if(!old)return null;
+   if(old.digest!==input.digest)fail('idempotency_conflict');
+   return clone(statusOf(old));
+  });},
   acceptOnce(input){return serial(async()=>{
    if(!subjectOk(input.subject)||!timeOk(input.createdAt)||input.dailyLimit!==20||input.status!=='pending_validation'||!await entitlement(input.subject))fail('not_authorized');
    const p=current(state,input.subject);if(!participationAllowed(p,input.subject)||p.revision!==input.expectedParticipationRevision)fail('participation_disabled');

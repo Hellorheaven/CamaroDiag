@@ -739,3 +739,15 @@ UUID remains stable during the session; copy it if a lost acknowledgement
 requires explicit retry from the CLI. The GUI closes on credential change
 or inactivity. No browser storage, remote browser API or chat/model access
 is enabled. This does not implement desktop account login.
+
+### Documentary request retries across catalogue releases
+
+For a previously admitted request, a retry using the same account, UUID and
+canonical payload retrieves the existing private status before checking the
+current catalogue. This works even if a later signed release removes the
+target or the catalogue service is temporarily unavailable. New requests
+still require the current signed catalogue check. A changed payload under
+the same UUID is rejected. The read rechecks entitlement and enabled
+participation under the current revision; a withdrawn request remains
+withdrawn and is never restarted by a retry. The original signed baseline
+is not replaced. No extra private request data is returned.
