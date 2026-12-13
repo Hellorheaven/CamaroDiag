@@ -30,7 +30,19 @@ internal object KnowledgeLegacyDtc {
         fun add(suffix:String,summary:KnowledgeText,limits:KnowledgeText,ref:KnowledgeReference,
             scoped:Map<String,String>) {
             val id=prefix+"."+suffix
-            if(original.entries.none{it.id==id})entries+=KnowledgeEntry(id,"dtc:"+normalized,
+            // A central, reviewed row for this exact profile takes precedence.
+            // Never replace an offline fallback with an unreviewed candidate
+            // or a similar DTC for a different engine/model year.
+            val centralId="legacy-help."+(if(suffix=="generic")"generic"
+                else vehicle.engine.rpo.lowercase(Locale.ROOT)+"."+vehicle.modelYear)+"."+
+                normalized.lowercase(Locale.ROOT)+"."+suffix
+            val central=original.entries.any{row->
+                row.id==centralId&&row.topic=="dtc:"+normalized&&
+                    row.recordVerification=="document_reviewed"&&
+                    row.references.isNotEmpty()&&row.references.all{it.source.verification=="document_reviewed"}&&
+                    (suffix=="generic"||KnowledgeIndex.applicability(row,context)==KnowledgeApplicability.MATCH)
+            }
+            if(!central&&original.entries.none{it.id==id})entries+=KnowledgeEntry(id,"dtc:"+normalized,
                 scoped,listOf(normalized),summary,limits,listOf(ref),recordVerification="bundled_catalog")
         }
         val generic=DtcCatalogRegistry.genericDescription(normalized)
