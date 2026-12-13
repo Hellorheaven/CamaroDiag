@@ -1,0 +1,70 @@
+"use strict";
+// Catalogue-only shortlist for explicit documentary requests. A common scope
+// is not compatibility, interchangeability, or evidence of a user's file.
+const {assetVariantIndex,validateAssetScope,variantStatus}=require('./asset-identification.cjs');
+const {validateTablePairs}=require('./ecu-table-comparison.cjs');
+const MAX_BINDINGS=24,MAX_TARGETS=12;
+const order=(a,b)=>a<b?-1:a>b?1:0;
+const fail=code=>{throw Object.assign(Error(code),{code});};
+function listTableReviewTargets(corpus,vehicle,{limit=MAX_TARGETS}={}){
+ const q=validateAssetScope(vehicle);
+ if(!Number.isInteger(limit)||limit<1||limit>MAX_TARGETS)fail('invalid_review_limit');
+ const variants=assetVariantIndex(corpus),matched=new Set();
+ for(const [id,row] of variants)if(!row.ambiguous&&variantStatus(row.v,q)==='match')matched.add(id);
+ const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r]));
+ const objects=new Map((corpus.ecu_binary_objects??[]).map(o=>[o.id,o]));
+ const pairIndex=validateTablePairs(corpus),reviewed=new Set();
+ for(const p of pairIndex.values()){reviewed.add(p.referenceBindingId);reviewed.add(p.candidateBindingId);}
+ const eligible=[];
+ for(const b of corpus.ecu_asset_bindings??[]){
+  if(b.kind!=='calibration'||b.format!=='bin'||b.executionAuthorized!==false)continue;
+  const obj=objects.get(b.objectId);if(!obj)fail('invalid_asset_reference');
+  const scope=new Map();
+  for(const id of b.referenceIds){
+   const r=refs.get(id);if(!r)fail('invalid_asset_reference');
+   const c=r.controller,os=r.software.osId;
+   if(!c.hardwarePartNumber||!os)continue;
+   for(const v of r.variantIds)if(matched.has(v))for(const s of r.sourceIds){
+    const key=JSON.stringify([c.manufacturer,c.family,c.module,c.hardwarePartNumber,os,v,s]);
+    scope.set(key,{sourceId:s,controllerFamily:c.family,module:c.module,osId:os});
+   }
+  }
+  if(scope.size)eligible.push({binding:b,object:obj,scope});
+ }
+ // Prefer documented bindings, but prevent aliases of one physical object
+ // from occupying the entire bounded scan. Keep all eligible aliases in the
+ // count and explicitly mark when the shortlist could have missed pairs.
+ eligible.sort((a,b)=>Number(reviewed.has(b.binding.id))-Number(reviewed.has(a.binding.id))||order(a.binding.id,b.binding.id));
+ const objectsSeen=new Set(),first=[],aliases=[];
+ for(const e of eligible){
+  if(objectsSeen.has(e.object.id))aliases.push(e);
+  else{objectsSeen.add(e.object.id);first.push(e);}
+ }
+ const shortlist=[...first,...aliases].slice(0,MAX_BINDINGS);
+ const targets=new Map();let ambiguousCount=0;
+ for(let i=0;i<shortlist.length;i++)for(let j=i+1;j<shortlist.length;j++){
+  const a=shortlist[i],b=shortlist[j];
+  if(a.object.id===b.object.id)continue;
+  const common=[...a.scope].filter(([key])=>b.scope.has(key)).map(([,s])=>s);
+  if(!common.length)continue;
+  const [x,y]=[a.binding.id,b.binding.id].sort(),forward=pairIndex.get(x+'\0'+y),reverse=pairIndex.get(y+'\0'+x);
+  if(forward&&reverse){ambiguousCount++;continue;}
+  const existing=forward??reverse,left=existing?.referenceBindingId??x,right=existing?.candidateBindingId??y;
+  const leftObj=left===a.binding.id?a.object:b.object,rightObj=right===a.binding.id?a.object:b.object;
+  const item={referenceBindingId:left,candidateBindingId:right,referenceSizeBytes:leftObj.sizeBytes,candidateSizeBytes:rightObj.sizeBytes,
+   status:existing?'extension_available':'new_pair',existingTableCount:existing?.tables.length??0,
+   sharedSourceCount:new Set(common.map(s=>s.sourceId)).size,sharedScopeCount:common.length,
+   controllerFamilies:[...new Set(common.map(s=>s.controllerFamily))].sort(),modules:[...new Set(common.map(s=>s.module))].sort(),
+   osIds:[...new Set(common.map(s=>s.osId))].sort(),independentReviewRequired:true,compatibilityConfirmed:false,executionAuthorized:false};
+  const key=JSON.stringify([a.object.id,b.object.id].sort()),prior=targets.get(key);
+  if(!prior||compare(item,prior)<0)targets.set(key,item);
+ }
+ const rows=[...targets.values()].sort(compare);
+ return {schema:'camarodiag-documentary-target-list-v1',eligibleBindingCount:eligible.length,eligibleObjectCount:objectsSeen.size,
+  scannedBindingCount:shortlist.length,ambiguousPairCount:ambiguousCount,distinctTargetCount:rows.length,
+  truncated:eligible.length>shortlist.length||rows.length>limit,targets:rows.slice(0,limit),
+  physicalOriginVerified:false,compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
+}
+function compare(a,b){return Number(b.status==='extension_available')-Number(a.status==='extension_available')||
+ b.sharedSourceCount-a.sharedSourceCount||order(a.referenceBindingId,b.referenceBindingId)||order(a.candidateBindingId,b.candidateBindingId);}
+module.exports={listTableReviewTargets};

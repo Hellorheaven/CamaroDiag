@@ -29,9 +29,7 @@ function variantStatus(v,q){
     p.cylinders!=null||p.fuel_system||p.injection_type||p.aspiration||p.propulsion&&!eq(p.propulsion,'combustion'))return 'unknown';
  return 'match';
 }
-function createAssetIdentifier(corpus){
- const objects=new Map((corpus.ecu_binary_objects??[]).map(o=>[o.id,o]));
- const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r]));
+function assetVariantIndex(corpus){
  const variants=new Map();
  for(const entry of corpus.entries??[])for(const v of entry.diagnostic_v2?.applicability?.variants??[]){
   const id='variant.'+digest(v);
@@ -40,6 +38,12 @@ function createAssetIdentifier(corpus){
     !!entry.diagnostic_v2.diagnostic?.protocol_status||!!entry.diagnostic_v2.diagnostic?.symptom_bytes?.length;
   variants.set(id,{v,ambiguous:ambiguous||variants.get(id)?.ambiguous===true});
  }
+ return variants;
+}
+function createAssetIdentifier(corpus){
+ const objects=new Map((corpus.ecu_binary_objects??[]).map(o=>[o.id,o]));
+ const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r]));
+ const variants=assetVariantIndex(corpus);
  const bindings=(corpus.ecu_asset_bindings??[]).filter(b=>['firmware','calibration'].includes(b.kind));
  const sources=new Map(corpus.sources.map(s=>[s.id,s]));
  return function identify(bytes,input,{candidateFilter=()=>true,candidateGroup=null}={}){
@@ -100,4 +104,4 @@ function createAssetIdentifier(corpus){
    referenceBytesCompared:false,physicalOriginVerified:false,compatibilityConfirmed:false,executionAuthorized:false};
  };
 }
-module.exports={createAssetIdentifier};
+module.exports={createAssetIdentifier,assetVariantIndex,validateAssetScope:scope,variantStatus};
