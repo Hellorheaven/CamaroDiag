@@ -740,6 +740,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _mileageReport = MutableStateFlow<MileageAuditReport?>(null)
     val mileageReport: StateFlow<MileageAuditReport?> = _mileageReport.asStateFlow()
+    // One dated observation in the same live context, separate from a
+    // failed/current audit. Never used as the current result or export.
+    private val _lastVerifiedMileageReport=MutableStateFlow<MileageAuditReport?>(null)
+    val lastVerifiedMileageReport=_lastVerifiedMileageReport.asStateFlow()
     private val _mileageAuditBusy=MutableStateFlow(false)
     val mileageAuditBusy=_mileageAuditBusy.asStateFlow()
     private val _mileageAuditMessage = MutableStateFlow<String?>(null)
@@ -1690,6 +1694,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isObdScanning.value=false
         mileageAuditGeneration++
         mileageAuditJob?.cancel()
+        _lastVerifiedMileageReport.value=null
         _mileageAuditBusy.value=false
         _mileageAuditMessage.value=null
         _mileageExploreBusy.value=false
@@ -7059,7 +7064,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _mileageAuditBusy.value=true
             _mileageAuditMessage.value=null
             beginBusyOperation()
-            val previousReport = _mileageReport.value
             _mileageReport.value = null
             val readings = mutableListOf<MileageSourceReading>()
             var auditVin: String? = null
@@ -7176,7 +7180,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 if (!current()) return@launch
-                _mileageReport.value = MileageAuditEngine.evaluate(auditVin.orEmpty(), readings)
+                val evaluated=MileageAuditEngine.evaluate(auditVin.orEmpty(),readings)
+                _mileageReport.value=evaluated
+                if(!obdManager.isSimulationActive&&
+                    MileageAuditEngine.standardVinStatus(selectedVin,evaluated.vin)==MileageAuditEngine.StandardVinStatus.MATCHED&&
+                    evaluated.readings.any{it.moduleId=="OBD_A6"&&it.usableKmValue!=null})
+                    _lastVerifiedMileageReport.value=evaluated
                 auditVin?.let { vin ->
                     _observedStandardVin.value = vin
                     if (!VehicleVinMatcher.isCamaroCandidate(vin)) {
@@ -7189,9 +7198,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _connectionMessage.value = null
             } catch (cancelled: CancellationException) {
-                // A manual stop may retain the prior dated result, but never
-                // republish it into a replacement account or vehicle session.
-                if (current()) _mileageReport.value = previousReport
+                // Keep the separately dated last verified observation, not
+                // a stale report presented as the current audit.
+                if(current()){
+                    _mileageReport.value=null
+                    _mileageAuditMessage.value=localizedContext.getString(R.string.mileage_attempt_cancelled)
+                }
                 throw cancelled
             } catch (error: Exception) {
                 if (current()) {
