@@ -27,4 +27,19 @@ class KnowledgeGuidedChecksTest {
         assertThrows(IllegalArgumentException::class.java){KnowledgeDocumentedChecks(List(65){"Check"},emptyList())}
         assertThrows(IllegalArgumentException::class.java){KnowledgeDocumentedChecks(emptyList(),listOf("x".repeat(513)))}
     }
+
+    @Test fun retainsOnlyIdenticalStepsForUnchangedDiagnosticCodes(){
+        val steps=KnowledgeGuidedChecks.steps(listOf(KnowledgeHit(entry,KnowledgeApplicability.UNKNOWN,1)),true)
+        val before=mapOf(steps[0] to KnowledgeGuidedChecks.Status.REPORTED_ABNORMAL,
+            steps[1] to KnowledgeGuidedChecks.Status.REPORTED_NORMAL)
+        val codes=setOf("P0010")
+        assertEquals(before,KnowledgeGuidedChecks.reconcile(before,codes,codes,steps.reversed()))
+        assertEquals(mapOf(steps[0] to KnowledgeGuidedChecks.Status.REPORTED_ABNORMAL),
+            KnowledgeGuidedChecks.reconcile(before,codes,codes,listOf(steps[0],steps[1].copy(text="Changed text"))))
+        assertTrue(KnowledgeGuidedChecks.reconcile(before,codes,setOf("P0011"),steps).isEmpty())
+        assertTrue(KnowledgeGuidedChecks.reconcile(before,emptySet(),emptySet(),steps).isEmpty())
+        val counts=KnowledgeGuidedChecks.counts(steps,mapOf(steps[0] to KnowledgeGuidedChecks.Status.REPORTED_ABNORMAL))
+        assertEquals(1,counts[KnowledgeGuidedChecks.Status.NOT_CHECKED])
+        assertEquals(1,counts[KnowledgeGuidedChecks.Status.REPORTED_ABNORMAL])
+    }
 }
