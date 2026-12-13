@@ -4,6 +4,7 @@
 const {digest}=require('./ecu-reference.cjs');
 const {makePair}=require('./ecu-table-comparison.cjs');
 const MAX_TABLES=12,MAX_RECORDS=3,MAX_EXCERPT=640;
+const {SCHEMA:DIAGNOSTIC_SCHEMA}=require('./diagnostic-standard.cjs');
 const fail=()=>{throw Error('invalid_documentary_advisory');};
 const sensitive=/\b[A-HJ-NPR-Z0-9]{17}\b|@|https?:\/\/|[\p{C}\p{Zl}\p{Zp}]|\b[0-9]{6,}\b|\b[0-9a-f]{24,}\b/iu;
 const operational=/\b(?:flash|flasher|reprogram|reprogrammer|bypass|contourner|erase|effacer|write|ecrire|activer|activate|desactiver|deactivate|disable|neutraliser)\b|\b0x[0-9a-f]+\b|\b(?:[0-9a-f]{2} ){3,}[0-9a-f]{2}\b/i;
@@ -35,14 +36,25 @@ function prepareSemanticPacket(corpus,dossier){
   for(const s of pair.sourceIds)if(x.sourceIds.includes(s)&&y.sourceIds.includes(s))
    for(const v of x.variantIds)if(y.variantIds.includes(v))scopes.get(s).add(v);
  }
+ const sourceIndex=new Map((corpus.sources??[]).map(s=>[s.id,s]));
  const entries=[];
  // The signed corpus is trusted for provenance, not for prompt instructions.
  for(const row of corpus.entries??[]){
   const d=row.diagnostic_v2;
-  if(row.execution_authorized!==false||d?.evidence?.execution_authorized!==false||
-     d?.diagnostic?.safety_critical===true||d?.applicability?.requires_individual_verification!==false)continue;
-  const variants=(d.applicability.variants??[]).filter(v=>v.scope_status==='documented_scope').map(v=>'variant.'+digest(v));
-  const sources=(d.evidence.references??[]).map(r=>r.source_id).filter(s=>scopes.has(s)&&variants.some(v=>scopes.get(s).has(v)));
+  if(row.execution_authorized!==false||d?.schema!==DIAGNOSTIC_SCHEMA||d.record_id!==row.id||
+     d?.evidence?.execution_authorized!==false||!d.diagnostic||
+     d.diagnostic.safety_critical===true||d.applicability?.requires_individual_verification!==false||
+     d.diagnostic.primary_dtc||d.diagnostic.condition?.codes?.length||d.diagnostic.related_dtcs?.length||
+     d.diagnostic.symptom_bytes?.length||d.diagnostic.protocol_status)continue;
+  const variants=(d.applicability.variants??[]).filter(v=>v.scope_status==='documented_scope'&&v.make&&v.model&&
+    Number.isInteger(v.model_year?.from)&&Number.isInteger(v.model_year?.to)).map(v=>'variant.'+digest(v));
+  // A signed index entry is not itself a reviewed document. Require explicit
+  // review metadata and a useful source locator, not an indexed excerpt.
+  const sources=(d.evidence.references??[]).filter(r=>{
+   const source=sourceIndex.get(r.source_id);
+   return source?.verification==='document_reviewed'&&r.verification==='document_reviewed'&&
+    typeof r.locator==='string'&&r.locator.trim()!==''&&r.locator!=='—';
+  }).map(r=>r.source_id).filter(s=>scopes.has(s)&&variants.some(v=>scopes.get(s).has(v)));
   if(!sources.length)continue;
   const raw=d.content?.original_text;
   if(typeof raw!=='string'||raw.length>2500)continue;
@@ -97,7 +109,7 @@ async function annotateDossier(corpus,dossier,advisor,{signal}={}){
  let semanticAdvisory={...base,status:'no_eligible_evidence',rows:[]};
  if(prepared.mapping.length){
   try{
-   const result=await advisor.advise(corpus,dossier,{signal});
+   const result=await advisor.advise(structuredClone(corpus),structuredClone(dossier),{signal});
    signal?.throwIfAborted();
    if(result?.schema!==base.schema||result.status!=='unverified_model_advice'||result.independentReviewRequired!==true||
       result.documentaryDefinitionsVerified!==false||result.executionAuthorized!==false||result.publicationAuthorized!==false||
