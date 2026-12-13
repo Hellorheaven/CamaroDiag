@@ -15,4 +15,11 @@
     <string name="flexfuel_family_coverage_references">Références : %1$d moteur correspondant · %2$d moteur à confirmer · %3$d firmwares · %4$d cartographies</string>
     <string name="flexfuel_family_coverage_assets">Objets binaires uniques : %1$d · plans de zones revus : %2$d · paires de tables revues : %3$d</string>
     <string name="flexfuel_family_coverage_notice">Les comptages binaires exigent une référence véhicule et moteur correspondante. Carburant, matériel, logiciel et compatibilité physique restent à vérifier. Un objet indexé ne prouve pas sa disponibilité locale.</string>
+    <string name="flexfuel_archive_identify">Identifier dans le catalogue local de connaissances</string>
+    <string name="flexfuel_archive_identify_matches">Références avec empreinte indexée identique : %1$d</string>
+    <string name="flexfuel_archive_scope_match">Référence véhicule et moteur correspondante</string>
+    <string name="flexfuel_archive_scope_unknown">Référence moteur à confirmer</string>
+    <string name="flexfuel_archive_scope_other">Autre véhicule ou périmètre non documenté</string>
+    <string name="flexfuel_archive_identify_candidates">Autres objets indexés : %1$d de même taille · %2$d de taille différente</string>
+    <string name="flexfuel_archive_identify_notice">Recherche locale par empreinte. Les autres objets ne sont pas comparés ; carburant, matériel, logiciel et compatibilité physique restent à vérifier.</string>
 </resources>

@@ -1,0 +1,58 @@
+package com.camarodiag.gen5.knowledge
+
+/** Private archive identification. Matching bytes to a catalogue digest is
+ * distinct from verifying a physical ECU or a compatible fuel calibration. */
+internal object FlexFuelArchiveKnowledge {
+    enum class Scope { ENGINE_MATCH, ENGINE_UNCONFIRMED, OTHER }
+    data class Match(val reference:AssetReference,val scope:Scope)
+    data class Report(val size:Int,val totalMatches:Int,val matches:List<Match>,
+        val sameSizeCandidates:Int,val otherSizeCandidates:Int){
+        val physicalOriginVerified get()=false
+        val compatibilityConfirmed get()=false
+    }
+    private fun eq(a:String,b:String)=a.trim().equals(b.trim(),true)
+    private fun scope(reference:AssetReference,context:KnowledgeContext):Scope{
+        if(reference.family.uppercase(java.util.Locale.ROOT) !in setOf("E39","E39A"))return Scope.OTHER
+        val year=context.year?:return Scope.OTHER
+        val levels=reference.variants.filter{eq(it.make,context.make)&&eq(it.model,context.model)&&year in it.from..it.to}.map{v->
+            val engines=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.filterNot{
+                it.trim().lowercase(java.util.Locale.ROOT) in setOf("","all","all engines","all documented","unknown","inconnu")
+            }
+            when{
+                context.engine.isBlank()||engines.isEmpty()->Scope.ENGINE_UNCONFIRMED
+                engines.any{eq(it,context.engine)}->Scope.ENGINE_MATCH
+                else->Scope.OTHER
+            }
+        }
+        return levels.minByOrNull{it.ordinal}?:Scope.OTHER
+    }
+    fun identify(catalog:KnowledgeAssetCatalog,bytes:ByteArray,context:KnowledgeContext,guard:()->Unit={}):Report{
+        require(bytes.size in 1..KnowledgeAssetCrypto.MAX)
+        guard()
+        val key="object."+KnowledgeAssetCrypto.hash(bytes)
+        guard()
+        val refs=catalog.references.associateBy{it.id}
+        val objects=catalog.objects.associateBy{it.id}
+        val matches=linkedMapOf<String,Match>()
+        val same=mutableSetOf<String>();val other=mutableSetOf<String>()
+        val scopes=mutableMapOf<String,Scope>()
+        for(binding in catalog.bindings){
+            guard()
+            if(binding.format!="bin"||binding.kind !in setOf("firmware","calibration"))continue
+            val obj=objects[binding.objectId]?:continue
+            val exact=obj.id==key&&obj.size==bytes.size&&obj.sha256==key.removePrefix("object.")
+            for(id in binding.references){
+                val ref=refs[id]?:continue
+                if(ref.kind!=binding.kind)continue
+                val level=scopes.getOrPut(id){scope(ref,context)}
+                if(exact)matches[id]=Match(ref,level)
+                else if(level==Scope.ENGINE_MATCH&&obj.id!=key){
+                    if(obj.size==bytes.size)same.add(obj.id)else other.add(obj.id)
+                }
+            }
+        }
+        guard()
+        return Report(bytes.size,matches.size,matches.values.sortedWith(
+            compareBy<Match>{it.scope.ordinal}.thenBy{it.reference.id}).take(30),same.size,other.size)
+    }
+}

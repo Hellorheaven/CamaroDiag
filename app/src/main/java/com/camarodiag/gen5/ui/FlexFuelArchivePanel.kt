@@ -146,6 +146,26 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                     enabled = !state.busy && usable, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.flexfuel_archive_export_copy))
                 }
+                if(corpus!=null){
+                    OutlinedButton(onClick={viewModel.identifyFlexFuelArchive(token,entry,corpus)},
+                        enabled=!state.busy&&usable,modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.flexfuel_archive_identify))
+                    }
+                    state.identification?.takeIf{it.entry==entry&&it.corpus===corpus&&!state.busy}?.report?.let{report->
+                        Text(stringResource(R.string.flexfuel_archive_identify_matches,report.totalMatches),fontSize=12.sp)
+                        for(match in report.matches){
+                            Text(match.reference.family+" · "+match.reference.kind+" · "+match.reference.id,
+                                fontSize=11.sp)
+                            Text(stringResource(when(match.scope){
+                                com.camarodiag.gen5.knowledge.FlexFuelArchiveKnowledge.Scope.ENGINE_MATCH->R.string.flexfuel_archive_scope_match
+                                com.camarodiag.gen5.knowledge.FlexFuelArchiveKnowledge.Scope.ENGINE_UNCONFIRMED->R.string.flexfuel_archive_scope_unknown
+                                else->R.string.flexfuel_archive_scope_other
+                            }),fontSize=11.sp)
+                        }
+                        Text(stringResource(R.string.flexfuel_archive_identify_candidates,report.sameSizeCandidates,report.otherSizeCandidates),fontSize=11.sp)
+                        Text(stringResource(R.string.flexfuel_archive_identify_notice),color=TextMuted,fontSize=11.sp)
+                    }
+                }
                 TextButton(onClick = { pendingDelete = entry }, enabled = !state.busy) {
                     Text(stringResource(R.string.flexfuel_archive_delete), color = WarnRed)
                 }

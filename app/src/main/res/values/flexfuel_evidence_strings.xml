@@ -15,4 +15,11 @@
     <string name="flexfuel_family_coverage_references">References: %1$d engine match · %2$d engine unconfirmed · %3$d firmware · %4$d calibration</string>
     <string name="flexfuel_family_coverage_assets">Unique binary objects: %1$d · reviewed layouts: %2$d · reviewed table pairs: %3$d</string>
     <string name="flexfuel_family_coverage_notice">Binary counts require a matching vehicle and engine reference. Fuel, hardware, software and physical compatibility remain unverified. A listed object is not proof of local availability.</string>
+    <string name="flexfuel_archive_identify">Identify in local knowledge catalogue</string>
+    <string name="flexfuel_archive_identify_matches">Exact indexed digest references: %1$d</string>
+    <string name="flexfuel_archive_scope_match">Vehicle and engine reference match</string>
+    <string name="flexfuel_archive_scope_unknown">Engine reference unconfirmed</string>
+    <string name="flexfuel_archive_scope_other">Other or undocumented vehicle scope</string>
+    <string name="flexfuel_archive_identify_candidates">Other indexed objects: %1$d same size · %2$d different size</string>
+    <string name="flexfuel_archive_identify_notice">Local digest lookup only. Other objects have not been compared; fuel, hardware, software and physical compatibility remain unverified.</string>
 </resources>

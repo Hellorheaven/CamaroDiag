@@ -1321,7 +1321,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         recovery = outcome as? FlexFuelArchiveOutcome.Recovery,
                         workingSelection = flexFuelArchiveStore.selected(token.scope, ::guard),
                         exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path,
-                        integrityAudit = (outcome as? FlexFuelArchiveOutcome.Integrity)?.audit)
+                        integrityAudit = (outcome as? FlexFuelArchiveOutcome.Integrity)?.audit,
+                        identification=outcome as? FlexFuelArchiveOutcome.Identification)
                 }
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
             } catch (cancelled: CancellationException) {
@@ -1393,6 +1394,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 FlexFuelArchiveOutcome.Exported(path)
             } finally { bytes.fill(0) }
+        }
+
+    internal fun identifyFlexFuelArchive(token:FlexFuelArchiveContext,entry:FlexFuelArchiveStore.Entry,
+        corpus:com.camarodiag.gen5.knowledge.KnowledgeCorpus)=
+        runFlexFuelArchive(token,cancellable=true){scope,guard->
+            val bytes=flexFuelArchiveStore.exportBytes(scope,entry,guard)
+            try{
+                val report=com.camarodiag.gen5.knowledge.FlexFuelArchiveKnowledge.identify(
+                    corpus.assets,bytes,com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),guard)
+                FlexFuelArchiveOutcome.Identification(entry,corpus,report)
+            }finally{bytes.fill(0)}
         }
 
     internal fun compareFlexFuelArchive(token: FlexFuelArchiveContext,

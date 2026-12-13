@@ -379,11 +379,15 @@ internal data class FlexFuelArchiveState(
     val exportedPath: String? = null,
     val canCancel: Boolean = false,
     val cancelled: Boolean = false,
-    val integrityAudit: FlexFuelArchiveStore.Audit? = null
+    val integrityAudit: FlexFuelArchiveStore.Audit? = null,
+    val identification:FlexFuelArchiveOutcome.Identification?=null
 )
 
 internal sealed interface FlexFuelArchiveOutcome {
     data class Binary(val comparison: FlexFuelArchiveStore.Compared) : FlexFuelArchiveOutcome
+    data class Identification(val entry:FlexFuelArchiveStore.Entry,
+        val corpus:com.camarodiag.gen5.knowledge.KnowledgeCorpus,
+        val report:com.camarodiag.gen5.knowledge.FlexFuelArchiveKnowledge.Report):FlexFuelArchiveOutcome
     data class Integrity(val audit: FlexFuelArchiveStore.Audit) : FlexFuelArchiveOutcome
     data class Exported(val path: String) : FlexFuelArchiveOutcome
     data class Recovery(val entry: FlexFuelArchiveStore.Entry,
