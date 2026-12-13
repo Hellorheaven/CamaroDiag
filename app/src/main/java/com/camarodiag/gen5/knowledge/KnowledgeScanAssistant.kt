@@ -93,7 +93,8 @@ internal object KnowledgeScanEvidence {
     // Consume the scanner's attributed Mode 06 acquisition evidence, not
     // generic textual summaries or anonymous tests. Numeric relation is not
     // an OEM verdict: applicability and monitor execution conditions vary.
-    private fun monitors(report:ObdScanReport,source:String):KnowledgeMonitorContext {
+    fun monitors(report:ObdScanReport,source:String):KnowledgeMonitorContext {
+        if(report.physicalCanResponder!=null&&report.physicalCanResponder!=source)return KnowledgeMonitorContext()
         val scan=report.canMode06?:return KnowledgeMonitorContext()
         val advertised=scan.supportedMidsByResponder[source].orEmpty().filter{it in 1..255&&it%32!=0}.toSet()
         val accepted=mutableSetOf<Int>()
@@ -101,6 +102,9 @@ internal object KnowledgeScanEvidence {
             val read=attempts.singleOrNull()?:return@flatMap emptyList()
             if(mid !in advertised||!read.queried||!read.complete||source !in read.expectedResponders||
                 source in read.unexpectedResponders||source in read.unresolvedResponders)return@flatMap emptyList()
+            if(read.recordsByResponder.keys.count{it.equals(source,true)}!=1||
+                read.unresolvedResponders.any{it.equals(source,true)}||
+                read.unexpectedResponders.any{it.equals(source,true)})return@flatMap emptyList()
             val records=read.recordsByResponder[source].orEmpty()
             if(records.isEmpty()||records.any{it.mid!=mid}||
                 records.groupBy{it.tid to it.uasid}.values.any{it.size!=1})return@flatMap emptyList()
