@@ -197,3 +197,15 @@ test('FlexFuel chat routes exact bilingual PID topics without physical claims or
  assert.throws(()=>fuelOrchestrator.run('diagnose',{vehicle,dtcs:[],symptoms:'',fuelTopics:['arbitrary']}),/invalid_tool_request/);
  assert.throws(()=>fuelOrchestrator.run('diagnose',{vehicle,dtcs:['P0300'],symptoms:'',fuelTopics:['flexfuel']}),/invalid_tool_request/);
 });
+
+test('FlexFuel documentary coverage is local, independent of previous diagnosis and provider',async()=>{
+ const provider={selectWithReport:async()=>{throw Error('must not call ranking');}};
+ const chat=createKnowledgeChat({orchestrator,vehicle,rankingProvider:provider,localModel:{draft:async()=>{throw Error('must not call model');}}});
+ for(const question of ['Couverture FlexFuel','Tables documentées E39A','E85 documentary coverage']){
+  assert.equal(parseQuestion(question).intent,'flexfuel_coverage');
+  const r=await chat.ask(question);
+  assert.equal(r.intent,'flexfuel_coverage');
+  assert.deepEqual(r.flexFuelCoverage.rows,[]);
+  assert.equal(r.publicationAuthorized,false);
+ }
+});

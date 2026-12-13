@@ -91,4 +91,37 @@ function listTableReviewTargets(corpus,vehicle,{limit=MAX_TARGETS,family=null}={
 }
 function compare(a,b){return Number(b.status==='extension_available')-Number(a.status==='extension_available')||
  b.sharedSourceCount-a.sharedSourceCount||order(a.referenceBindingId,b.referenceBindingId)||order(a.candidateBindingId,b.candidateBindingId);}
-module.exports={listTableReviewTargets,listFlexFuelReviewScopes};
+function flexFuelReviewCoverage(corpus,vehicle){
+ const q=validateAssetScope(vehicle),scopes=listFlexFuelReviewScopes(corpus,q);
+ const refs=new Map((corpus.ecu_references??[]).map(r=>[r.id,r]));
+ const objects=new Map((corpus.ecu_binary_objects??[]).map(o=>[o.id,o]));
+ const variants=assetVariantIndex(corpus);
+ const reviewed=new Set([...validateTablePairs(corpus).values()].flatMap(p=>[p.referenceBindingId,p.candidateBindingId]));
+ function scopeFor(ref){
+  const c=ref?.controller;
+  if(!c?.hardwarePartNumber||!ref.software.osId||!ref.variantIds.length)return null;
+  return JSON.stringify([c.manufacturer,c.family,c.module,c.hardwarePartNumber,ref.software.osId,[...ref.variantIds].sort()]);
+ }
+ const rows=scopes.slice(0,16).map(scope=>{
+  const selected={...q,fuel:scope.fuel},coverage=listTableReviewTargets(corpus,selected,{family:scope.family});
+  const eligibleReviewed=new Set();
+  for(const b of corpus.ecu_asset_bindings??[]){
+   if(b.kind!=='calibration'||b.format!=='bin'||b.executionAuthorized!==false||!reviewed.has(b.id)||
+      !objects.has(b.objectId)||objects.get(b.objectId).sizeBytes>16*1024*1024)continue;
+   for(const id of b.referenceIds){
+    const ref=refs.get(id),key=scopeFor(ref);
+    if(!key||ref.kind!=='calibration'||ref.controller.family.toUpperCase()!==scope.family||
+       !b.referenceIds.every(id=>scopeFor(refs.get(id))===key))continue;
+    if(ref.variantIds.some(id=>{const row=variants.get(id);return row&&!row.ambiguous&&variantStatus(row.v,selected)==='match';}))
+     eligibleReviewed.add(b.objectId);
+   }
+  }
+  return {...scope,eligibleObjects:coverage.eligibleObjectCount,reviewedObjects:eligibleReviewed.size,
+   proposedPairs:coverage.targets.length,proposedNewPairs:coverage.targets.filter(t=>t.status==='new_pair').length,
+   proposedExtensions:coverage.targets.filter(t=>t.status==='extension_available').length,
+   ambiguousPairs:coverage.ambiguousPairCount,searchLimited:coverage.truncated};
+ });
+ return {rows,scopeCount:scopes.length,scopeListLimited:scopes.length>rows.length,
+  compatibilityConfirmed:false,executionAuthorized:false,publicationAuthorized:false};
+}
+module.exports={listTableReviewTargets,listFlexFuelReviewScopes,flexFuelReviewCoverage};

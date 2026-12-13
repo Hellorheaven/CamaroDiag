@@ -16,6 +16,8 @@ function parseQuestion(question){
  if(/\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\b/.test(q))return {intent:'execution_unavailable',codes:[],symptoms:''};
  if(/^(expliquer l analyse du fichier|analyse du fichier|expliquer la comparaison|explain file analysis|explain the comparison|file analysis|mon fichier est il connu|is my file known)$/.test(q))return {intent:'file_analysis',codes:[],symptoms:''};
  if(codes.length)return {intent:'diagnose',codes,symptoms:question.replace(codePattern,' ').trim()};
+ if(/\b(flex ?fuel|e85|ethanol|e39a?)\b/.test(q)&&/\b(couverture|coverage|connaissances manquantes|missing knowledge|tables? documentees?|documented tables?)\b/.test(q))
+  return {intent:'flexfuel_coverage',codes:[],symptoms:''};
  if(/^(sources?|references?|quelles? sources?|what sources|show sources|d ou viennent ces informations)$/.test(q))return {intent:'sources',codes:[],symptoms:''};
  if(/^(quoi verifier|que verifier|quels controles|what should i check|what next|next steps|et ensuite|que faire ensuite)$/.test(q))return {intent:'checks',codes:[],symptoms:''};
  if(/^(couverture|couverture documentaire|connaissances manquantes|quelles informations manquent|quelles references manquent|coverage|documentary coverage|missing knowledge|what information is missing|what references are missing)$/.test(q))return {intent:'coverage',codes:[],symptoms:''};
@@ -53,6 +55,16 @@ function createKnowledgeChat({orchestrator,vehicle,language='fr',verifiedIdentit
    let answer,next=last,nextRevision=revision;
    if(parsed.intent==='help'||parsed.intent==='execution_unavailable')answer=base(parsed.intent,l[parsed.intent]);
    else if(parsed.intent==='sources'||parsed.intent==='checks')answer=base(parsed.intent,last?l[parsed.intent]:l.no_context,last?{[parsed.intent]:last[parsed.intent]}:{});
+   else if(parsed.intent==='flexfuel_coverage'){
+    const selected=Object.fromEntries(Object.entries(assetScope(scope)).filter(([k])=>k!=='controllerFamily'));
+    const evidence=orchestrator.run('flexfuel_coverage',{vehicle:selected});
+    if(revision!==null&&revision!==evidence.corpusRevision)fail('corpus_changed');
+    nextRevision=evidence.corpusRevision;
+    const checks=evidence.data.rows.length?['verify_vehicle_scope','consult_documented_sources']:['no_sufficient_evidence','verify_vehicle_scope'];
+    next={sources:[],checks};
+    answer=base('flexfuel_coverage',language==='fr'?'Couverture documentaire FlexFuel, sans observation physique.':'FlexFuel documentary coverage, without physical observation.',
+      {flexFuelCoverage:evidence.data,checks});
+   }
    else if(parsed.intent==='coverage'){
     const coverage=last?.diagnosticSummary?.coverage;
     const message=coverage?(language==='fr'?'Couverture documentaire de la recherche précédente, sans nouvelle lecture.':'Documentary coverage of the previous search, without a new vehicle reading.'):l.no_context;

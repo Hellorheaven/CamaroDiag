@@ -3,6 +3,7 @@
 // arbitrary model-selected files, network access or model-provider dependency.
 const {validate}=require('./publication-engine.cjs');
 const {validTopics}=require('./flexfuel-topics.cjs');
+const {flexFuelReviewCoverage}=require('./table-review-targets.cjs');
 const {validateCommunityDefinitions}=require('./community-definitions.cjs');
 const {createHash}=require('node:crypto');
 const {normalize}=require('./diagnostic-standard.cjs');
@@ -160,8 +161,8 @@ function listAssets(corpus,input){shape(input,['vehicle','kind','limit'],['vehic
 function compareLocal(left,right){if(!Buffer.isBuffer(left)||!Buffer.isBuffer(right)||!left.length||!right.length||Math.max(left.length,right.length)>64*1024*1024)fail('invalid_local_buffers');let changed=0,ranges=0,active=false;const compared=Math.min(left.length,right.length);for(let i=0;i<compared;i++){if(left[i]!==right[i]){changed++;if(!active)ranges++;active=true;}else active=false;}return {referenceSize:left.length,observedSize:right.length,comparedBytes:compared,changedBytes:changed,changedRanges:ranges,appendedBytes:Math.max(0,right.length-left.length),missingBytes:Math.max(0,left.length-right.length),identical:changed===0&&left.length===right.length,compatibilityConfirmed:false,executionAuthorized:false};}
 function createOrchestrator(verifiedCorpus){const corpus=structuredClone(validate(verifiedCorpus));
  const definitions=validateCommunityDefinitions(corpus);
- const tools=Object.freeze(['diagnose','identify_ecu','list_assets','compare_local']);
- function run(name,args,localBuffers){let data;switch(name){case 'diagnose':data=diagnosticTool(corpus,args,definitions);break;case 'identify_ecu':data=identifyTool(corpus,args);break;case 'list_assets':data=listAssets(corpus,args);break;case 'compare_local':shape(args,[]);if(!localBuffers)fail('local_buffers_required');data=compareLocal(localBuffers.reference,localBuffers.observed);break;default:fail('unsupported_tool');}return {schema:SCHEMA,tool:name,corpusRevision:corpus.revision,evidenceOnly:true,executionAuthorized:false,data:structuredClone(data)};}
+ const tools=Object.freeze(['diagnose','identify_ecu','list_assets','compare_local','flexfuel_coverage']);
+ function run(name,args,localBuffers){let data;switch(name){case 'diagnose':data=diagnosticTool(corpus,args,definitions);break;case 'identify_ecu':data=identifyTool(corpus,args);break;case 'list_assets':data=listAssets(corpus,args);break;case 'flexfuel_coverage':shape(args,['vehicle'],['vehicle']);data=flexFuelReviewCoverage(corpus,args.vehicle);break;case 'compare_local':shape(args,[]);if(!localBuffers)fail('local_buffers_required');data=compareLocal(localBuffers.reference,localBuffers.observed);break;default:fail('unsupported_tool');}return {schema:SCHEMA,tool:name,corpusRevision:corpus.revision,evidenceOnly:true,executionAuthorized:false,data:structuredClone(data)};}
  return Object.freeze({tools,run});}
 async function openOrchestrator(files,{trustedPublicKey,signingKeyId,resolveKey,minimumSequence=1,expectedManifestHash}){
  if(!Number.isSafeInteger(minimumSequence)||minimumSequence<1)fail('invalid_minimum_sequence');

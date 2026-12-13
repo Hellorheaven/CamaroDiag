@@ -6,6 +6,18 @@ const clean=x=>String(x??'').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2
 function renderAnswer(answer,language){
  const fr=language==='fr',lines=String(answer.message??'').split('\n').slice(0,answer.intent==='file_analysis'?64:20).map(clean);
  if(answer.queryCodes?.length)lines.push((fr?'Codes cités : ':'Question codes: ')+answer.queryCodes.map(clean).join(', '));
+ const flex=answer.flexFuelCoverage;
+ if(flex){
+  if(!flex.rows.length)lines.push(fr?'Aucun périmètre exact E39/E39A documenté.':'No exact documented E39/E39A scope.');
+  for(const row of flex.rows){
+   lines.push(clean(row.family)+' · '+clean(row.fuel)+' — '+(fr?'objets éligibles / avec tables revues : ':'eligible objects / with reviewed tables: ')+row.eligibleObjects+' / '+row.reviewedObjects);
+   lines.push((fr?'  Paires nouvelles / extensions : ':'  New pairs / extensions: ')+row.proposedNewPairs+' / '+row.proposedExtensions);
+   if(row.ambiguousPairs)lines.push((fr?'  Paires ambiguës écartées : ':'  Ambiguous pairs excluded: ')+row.ambiguousPairs);
+   if(row.searchLimited)lines.push(fr?'  Sélection limitée.':'  Bounded selection.');
+  }
+  if(flex.scopeListLimited)lines.push(fr?'Liste de périmètres limitée.':'Scope list limited.');
+  lines.push(fr?'Aucune compatibilité ou activation confirmée.':'No compatibility or activation confirmed.');
+ }
  const coverage=answer.coverage;
  if(coverage?.codes?.length){
   lines.push(fr?'Couverture du corpus local :':'Local corpus coverage:');

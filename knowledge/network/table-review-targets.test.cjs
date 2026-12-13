@@ -1,7 +1,7 @@
 "use strict";
 const test=require('node:test'),a=require('node:assert/strict');
 const {digest}=require('./ecu-reference.cjs'),{makePair}=require('./ecu-table-comparison.cjs');
-const {listTableReviewTargets,listFlexFuelReviewScopes}=require('./table-review-targets.cjs');
+const {listTableReviewTargets,listFlexFuelReviewScopes,flexFuelReviewCoverage}=require('./table-review-targets.cjs');
 const ids=['a','b','c','d','e'].map(x=>'asset-ref.'+x.repeat(64));
 const variant={scope_status:'documented_scope',make:'Fixture',model:'Model',model_year:{from:2012,to:2013},powertrain:{engine_codes:['Engine'],fuels:['gasoline']}};
 const variantId='variant.'+digest(variant);
@@ -55,4 +55,15 @@ test('FlexFuel scopes and explicit family selection do not require existing tabl
  a.throws(()=>listTableReviewTargets(c,vehicle,{family:'E38'}),/invalid_controller_family/);
  c.entries[0].diagnostic_v2.applicability.requires_individual_verification=true;
  a.deepEqual(listFlexFuelReviewScopes(c,q),[]);
+});
+
+test('coverage separates reviewed objects from suggested documentary pairs',()=>{
+ const c=fixture(),q={...vehicle,fuel:''};
+ c.ecu_references.forEach((r,i)=>r.controller.family=i===2?'E39A':'E39');
+ const r=flexFuelReviewCoverage(c,q);
+ a.equal(r.rows[0].family,'E39');
+ a.equal(r.rows[0].reviewedObjects,0);
+ a.equal(r.rows[0].proposedNewPairs,1);
+ a.equal(r.rows[1].proposedPairs,0);
+ a.equal(r.compatibilityConfirmed,false);
 });
