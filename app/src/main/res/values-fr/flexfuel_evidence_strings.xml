@@ -45,4 +45,10 @@
     <string name="flexfuel_type_evidence_latest">Dernier relevé : 0x%1$s · %2$s</string>
     <string name="flexfuel_type_evidence_no_current">Aucune réponse de type carburant vérifiée et actuelle.</string>
     <string name="flexfuel_type_evidence_activation_unknown">Activation FlexFuel : indéterminée. Le type de carburant et la teneur en éthanol ne prouvent pas l’activation de la cartographie.</string>
+    <string name="flexfuel_donor_title">Références de cartographies FlexFuel donneuses</string>
+    <string name="flexfuel_donor_count">Références cibles : %1$d · pistes donneuses : %2$d (12 affichées au maximum)</string>
+    <string name="flexfuel_donor_notice">Matériel et OS correspondants dans le catalogue uniquement. Aucune preuve de structure des tables, d’activation, de compatibilité binaire ou de droit de copier les cartographies.</string>
+    <string name="flexfuel_donor_empty">Aucune référence correspondante documentée dans ce catalogue.</string>
+    <string name="flexfuel_donor_indexed">Binaire indexé ; disponibilité locale non prouvée.</string>
+    <string name="flexfuel_donor_reference_only">Référence documentaire uniquement ; aucun binaire indexé.</string>
 </resources>

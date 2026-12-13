@@ -45,6 +45,52 @@ internal object FlexFuelKnowledge {
         }
     }
 
+    /** Cross-model references are documentary leads only: matching hardware/OS
+     * does not establish matching memory layout, torque maps or activation. */
+    data class DonorLead(val reference:AssetReference,val variant:AssetVariant,
+        val targetReferenceIds:List<String>,val binaryIndexed:Boolean){
+        val compatibilityConfirmed get()=false
+        val activationConfirmed get()=false
+    }
+    data class DonorReport(val targetReferenceCount:Int,val leads:List<DonorLead>,val totalLeads:Int)
+    private data class DonorKey(val family:String,val module:String,val hardware:String,val os:String)
+    fun donorLeads(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):DonorReport {
+        fun norm(value:String?)=value.orEmpty().trim().lowercase(java.util.Locale.ROOT)
+        fun key(r:AssetReference):DonorKey? {
+            val family=norm(r.family);val hw=norm(r.hardware);val os=norm(r.os)
+            if(norm(r.manufacturer)!="gm"||family !in setOf("e39","e39a")||
+                norm(r.module)!="ecm"||r.kind!="calibration"||r.sourceIds.isEmpty()||
+                hw in setOf("","unknown","n/a","inconnu","none")||
+                os in setOf("","unknown","n/a","inconnu","none"))return null
+            return DonorKey(family,"ecm",hw,os)
+        }
+        if(context.year==null||norm(context.make).isBlank()||norm(context.model).isBlank()||
+            norm(context.engine)!="lfx")return DonorReport(0,emptyList(),0)
+        val targets=catalog.references.mapNotNull{r->
+            val k=key(r)?:return@mapNotNull null
+            if(r.variants.none{v->v.fuels.any{f->norm(f) in setOf("gasoline","petrol","essence")&&
+                KnowledgeAssetAnalysis.variantScope(v,context,f)==KnowledgeAssetAnalysis.Scope.MATCH}})null
+            else k to r.id
+        }.distinct()
+        val targetsByKey=targets.groupBy({it.first},{it.second})
+        val objects=catalog.objects.map{it.id}.toSet()
+        val indexed=catalog.bindings.filter{it.kind=="calibration"&&it.format=="bin"&&it.objectId in objects}
+            .flatMap{it.references}.toSet()
+        val leads=catalog.references.flatMap{r->
+            val targetIds=targetsByKey[key(r)].orEmpty().filter{it!=r.id}.distinct().sorted()
+            if(targetIds.isEmpty())emptyList() else r.variants.mapNotNull{v->
+                val engine=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.map(::norm)
+                val explicitFuel=v.fuels.any{norm(it) in setOf("flexfuel","flex fuel","flex-fuel","e85","ethanol-flexfuel")}
+                if(v.scopeRestricted||norm(v.make).isBlank()||norm(v.model).isBlank()||
+                    v.from>v.to||"lfx" !in engine||!explicitFuel)null
+                else DonorLead(r,v,targetIds.take(12),r.id in indexed)
+            }
+        }.distinctBy{it.reference.id to it.variant}
+            .sortedWith(compareByDescending<DonorLead>{it.binaryIndexed}.thenBy{it.reference.id}
+                .thenBy{it.variant.make}.thenBy{it.variant.model}.thenBy{it.variant.from})
+        return DonorReport(targets.map{it.second}.distinct().size,leads.take(12),leads.size)
+    }
+
     data class ReviewCoverage(val family:String,val fuel:String,val eligibleObjects:Int,
         val reviewedObjects:Int,val proposedPairs:Int,val proposedNewPairs:Int,val proposedExtensions:Int,
         val ambiguousPairs:Int,val searchLimited:Boolean){

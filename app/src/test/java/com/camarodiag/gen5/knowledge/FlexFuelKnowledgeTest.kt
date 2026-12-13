@@ -75,6 +75,29 @@ class FlexFuelKnowledgeTest {
         assertFalse(e39.compatibilityConfirmed)
     }
 
+    @Test fun donorLeadsRequireExplicitFuelAndExactHardwareOsWithoutClaimingCompatibility(){
+        val target=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
+        val donor=AssetVariant("Chevrolet","Impala",2012,2013,listOf("e85"),"LFX",scopeRestricted=false)
+        fun ref(id:String,v:AssetVariant,family:String="E39",hw:String="HW",os:String="OS")=
+            AssetReference(id,"calibration","bin","GM",family,"ECM",hw,"SW",os,
+                emptyList(),listOf(v),listOf("source"),"manufacturer")
+        val refs=listOf(ref("target",target),ref("donor",donor),ref("wrong-os",donor,os="OTHER"),
+            ref("wrong-hw",donor,hw="OTHER"),ref("wrong-family",donor,family="E39A"),
+            ref("wrong-engine",donor.copy(engine="LS3")),ref("uncertain",donor.copy(scopeRestricted=true)),
+            ref("gasoline",donor.copy(fuels=listOf("gasoline"))),ref("unknown",donor,hw="unknown"))
+        val report=FlexFuelKnowledge.donorLeads(KnowledgeAssetCatalog(references=refs),context)
+        assertEquals(1,report.targetReferenceCount)
+        assertEquals(1,report.totalLeads)
+        val lead=report.leads.single()
+        assertEquals("donor",lead.reference.id)
+        assertEquals(listOf("target"),lead.targetReferenceIds)
+        assertFalse(lead.binaryIndexed)
+        assertFalse(lead.compatibilityConfirmed)
+        assertFalse(lead.activationConfirmed)
+        assertTrue(FlexFuelKnowledge.donorLeads(KnowledgeAssetCatalog(references=refs.drop(1)),context).leads.isEmpty())
+        assertTrue(FlexFuelKnowledge.donorLeads(KnowledgeAssetCatalog(references=refs),context.copy(year=2014)).leads.isEmpty())
+    }
+
     @Test fun reviewCoverageReportsUnreviewedPairWithoutAssumingFuel(){
         val v=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
         val refs=listOf("a","b").map{id->AssetReference(id,"calibration","bin","GM","E39","ECM",

@@ -45,4 +45,10 @@
     <string name="flexfuel_type_evidence_latest">Latest: 0x%1$s · %2$s</string>
     <string name="flexfuel_type_evidence_no_current">No current verified fuel type reply.</string>
     <string name="flexfuel_type_evidence_activation_unknown">FlexFuel activation: undetermined. Fuel type and ethanol replies do not establish calibration activation.</string>
+    <string name="flexfuel_donor_title">FlexFuel donor calibration references</string>
+    <string name="flexfuel_donor_count">Target references: %1$d · donor leads: %2$d (up to 12 shown)</string>
+    <string name="flexfuel_donor_notice">Matching catalogue hardware and OS only. No proof of table layout, activation, binary compatibility or permission to copy maps.</string>
+    <string name="flexfuel_donor_empty">No documented matching reference in this catalogue.</string>
+    <string name="flexfuel_donor_indexed">Binary indexed; not proof of local availability.</string>
+    <string name="flexfuel_donor_reference_only">Documentary reference only; no indexed binary.</string>
 </resources>

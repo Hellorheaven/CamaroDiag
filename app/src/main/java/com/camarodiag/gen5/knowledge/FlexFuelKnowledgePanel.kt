@@ -27,6 +27,7 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
         corpus?.let{FlexFuelKnowledge.observedPidCoverage(it,context,reportedPids)}
     }
     val families=remember(corpus,context){corpus?.let{FlexFuelKnowledge.familyCoverage(it.assets,context)}.orEmpty()}
+    val donors=remember(corpus,context){corpus?.let{FlexFuelKnowledge.donorLeads(it.assets,context)}}
     var showReviewCoverage by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
     var reviewReport by remember(corpus,context,ui.remoteActive){mutableStateOf<FlexFuelKnowledge.ReviewCoverageReport?>(null)}
     var reviewFailed by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
@@ -71,6 +72,20 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
                             family.reviewedLayouts,family.reviewedTablePairs),fontSize=11.sp)
                     }
                     Text(stringResource(R.string.flexfuel_family_coverage_notice),fontSize=11.sp)
+                }
+                donors?.let { report ->
+                    HorizontalDivider()
+                    Text(stringResource(R.string.flexfuel_donor_title),fontWeight=FontWeight.SemiBold)
+                    Text(stringResource(R.string.flexfuel_donor_count,report.targetReferenceCount,report.totalLeads),fontSize=11.sp)
+                    Text(stringResource(R.string.flexfuel_donor_notice),fontSize=11.sp)
+                    if(report.leads.isEmpty())Text(stringResource(R.string.flexfuel_donor_empty),fontSize=11.sp)
+                    for(lead in report.leads){
+                        Text(lead.variant.make+" "+lead.variant.model+" · "+lead.variant.from+"–"+lead.variant.to+
+                            " · "+lead.reference.family,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                        Text(lead.reference.id+" · HW "+lead.reference.hardware+" · OS "+lead.reference.os,fontSize=11.sp)
+                        Text(stringResource(if(lead.binaryIndexed)R.string.flexfuel_donor_indexed
+                            else R.string.flexfuel_donor_reference_only),fontSize=11.sp)
+                    }
                 }
                 OutlinedButton(onClick={showReviewCoverage=!showReviewCoverage},modifier=Modifier.fillMaxWidth()){
                     Text(if(showReviewCoverage){
