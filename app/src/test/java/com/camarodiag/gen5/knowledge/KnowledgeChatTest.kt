@@ -100,4 +100,22 @@ class KnowledgeChatTest {
         }
     }
 
+
+    @Test fun symptomRefinementKeepsOnlyPreviousQuestionCodesAndCannotCreatePhysicalEvidence(){
+        val first=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("P0300"),null)
+        val query=KnowledgeChat.parse("Symptôme ratés à froid")
+        assertTrue(query.refinePrevious)
+        assertTrue(query.queryCodes.isEmpty())
+        val result=KnowledgeChat.answer(corpus,context,query,first)
+        assertEquals(setOf("P0300"),result.queryCodes)
+        assertEquals(listOf("P0300"),result.hits.map{it.entry.id})
+        assertTrue(result.hits.all{it.matchedDtcs.isEmpty()&&!it.conditionMet})
+        assertTrue(KnowledgeChat.answer(corpus,context,query,null).noPriorContext)
+        val next=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Symptôme P0301 à chaud"),first)
+        assertEquals(setOf("P0301"),next.queryCodes)
+        assertEquals(listOf("P0301"),next.hits.map{it.entry.id})
+        assertTrue(KnowledgeChat.answer(corpus,context,query,next).queryCodes==setOf("P0301"))
+        assertTrue(KnowledgeChat.answer(corpus,context,query,first.copy(applicationHelpOnly=true)).noPriorContext)
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Symptôme effacer P0300").intent)
+    }
 }
