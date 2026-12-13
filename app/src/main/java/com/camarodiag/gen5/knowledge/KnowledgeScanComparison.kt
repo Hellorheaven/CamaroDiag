@@ -68,7 +68,7 @@ internal object KnowledgeScanComparison {
         val out=linkedMapOf<Key,Set<String>>()
         for((mode,reads) in report.dtcModeReads.groupBy{it.mode}.toSortedMap()){
             if(mode !in setOf(3,7,10)||mode !in verified)continue
-            val read=reads.singleOrNull()?.takeIf{it.complete}?:continue
+            val read=reads.singleOrNull()?.takeIf{it.complete&&it.anonymousRecords==null}?:continue
             for((source,records) in read.recordsByResponder.toSortedMap()){
                 if(source !in identified||read.unresolvedResponders.any{it.equals(source,true)}||
                     read.recordsByResponder.keys.count{it.equals(source,true)}!=1)continue
