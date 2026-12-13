@@ -46,3 +46,18 @@ test('private root, links, metadata and path traversal are checked',async t=>{
  await fs.rm(path.join(h.root,'.git'),{recursive:true});await fs.chmod(h.root,0o755);
  await a.rejects(openPrivateIntake(h.root),/invalid_intake_directory/);await fs.chmod(h.root,0o700);
 });
+
+test('one source supports independent immutable submission slots and legacy replays',async t=>{
+ const h=await fixture(t),first=await h.store.importFile(h.file,meta),id=first.recordId;
+ const firstReview={jobId:'00000000-0000-4000-8000-000000000001',reviewDigest:'a'.repeat(64),changeDigest:'c'.repeat(64)};
+ const secondReview={jobId:'00000000-0000-4000-8000-000000000002',reviewDigest:'b'.repeat(64),changeDigest:'d'.repeat(64)};
+ await h.store.prepareSubmission(id,firstReview);await h.store.markSubmitted(id,firstReview);
+ await h.store.prepareSubmission(id,secondReview,{perReview:true});await h.store.markSubmitted(id,secondReview,{perReview:true});
+ const rows=await h.store.submissions(id);a.equal(rows.items.length,2);a.equal(rows.sourceFullyReviewed,false);
+ for(const expected of [firstReview,secondReview])await h.store.withBytes(id,(_,record,prior,intent)=>{
+  a.equal(prior.jobId,expected.jobId);a.equal(intent.changeDigest,expected.changeDigest);
+ },{reviewDigest:expected.reviewDigest});
+ await h.store.withBytes(id,(_,record,prior,intent)=>{a.equal(prior,null);a.equal(intent,null);},{reviewDigest:'e'.repeat(64)});
+ await a.rejects(h.store.prepareSubmission(id,{...secondReview,changeDigest:'f'.repeat(64)},{perReview:true}),/intake_conflict/);
+ const reopened=await openPrivateIntake(h.root);a.deepEqual(await reopened.submissions(id),rows);
+});

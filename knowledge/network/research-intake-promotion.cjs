@@ -48,6 +48,8 @@ function createIntakePromoter({store,loadSnapshot,queue,queueKey,objectCodec,sto
   if(busy)fail('intake_promotion_busy');busy=true;
   try{
    const copy=structuredClone(bundle);
+   if(!copy?.payload)fail('invalid_intake_review');
+   const reviewDigestHint=digest(copy.payload);
    const result=await store.withBytes(recordId,async(bytes,record,prior,intent)=>{
     const snapshot=await loadSnapshot();
     // An already admitted exact review remains replayable; new reviews
@@ -78,17 +80,17 @@ function createIntakePromoter({store,loadSnapshot,queue,queueKey,objectCodec,sto
     const changeDigest=digest(change);
     if(intent&&intent.changeDigest!==changeDigest)fail('intake_submission_conflict');
     return {jobId,reviewDigest,changeDigest,change};
-   });
+   },{reviewDigest:reviewDigestHint});
    if(result.change){
     // Commit local intent before the first queue write. If the response is
     // lost, a subsequent call can authenticate the exact remote job even
     // if the signed catalogue has advanced in the meantime.
-    await store.prepareSubmission(recordId,{jobId:result.jobId,reviewDigest:result.reviewDigest,changeDigest:result.changeDigest});
+    await store.prepareSubmission(recordId,{jobId:result.jobId,reviewDigest:result.reviewDigest,changeDigest:result.changeDigest},{perReview:true});
     const queued=await queue.enqueueReviewed(result.jobId,result.change);
     if(!['pending','review','published'].includes(queued?.status))fail('intake_not_admitted');
     result.status=queued.status;
    }
-   await store.markSubmitted(recordId,{jobId:result.jobId,reviewDigest:result.reviewDigest});
+   await store.markSubmitted(recordId,{jobId:result.jobId,reviewDigest:result.reviewDigest},{perReview:true});
    return {recordId,jobId:result.jobId,status:result.status};
   }finally{busy=false;}
  }});

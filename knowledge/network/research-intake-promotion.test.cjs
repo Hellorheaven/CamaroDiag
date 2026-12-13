@@ -62,3 +62,21 @@ test('prepared but absent remote job needs a current review before retry',async(
  const result=await f.promoter.promote(record.recordId,f.bundle(f.payload,2));
  a.equal(result.status,'pending');a.equal(f.calls.length,2);
 });
+
+test('actual private store admits two independently reviewed patches from the same source',async t=>{
+ const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+ const {openPrivateIntake}=require('./private-research-intake.cjs');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'cd-multiple-reviews-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const store=await openPrivateIntake(root);
+ const input=await store.importBytes(Buffer.from('fixture documentary source'),{kindHint:'documentation',origin:'manual_review',sourceRef:'Fixture'});
+ const record=await store.inspect(input.recordId),{privateKey,publicKey}=c.generateKeyPairSync('ed25519'),queueKey=c.randomBytes(32);
+ const f=fixture(),corpus={schema:'camarodiag-knowledge-seed-v1',revision:1,entries:[],sources:[]},calls=[];
+ const promoter=createIntakePromoter({store,queueKey,trustedReviewers:new Map([['fixture',publicKey]]),
+  loadSnapshot:async()=>({sequence:1,corpus}),queue:{lookupReviewed:async()=>({status:'not_found'}),enqueueReviewed:async(id,change)=>{calls.push({id,change});return {status:'pending'};}}});
+ const bundle=payload=>{const s=statement(record,1,payload,'fixture');return {statement:s,payload,signature:c.sign(null,signedBytes(s),privateKey).toString('base64')};};
+ const other=structuredClone(f.payload);other.entries[0].record.id='fixture.other';other.assessment.patchDigest=digest({entries:other.entries,sources:other.sources});
+ const one=await promoter.promote(input.recordId,bundle(f.payload)),two=await promoter.promote(input.recordId,bundle(other));
+ a.notEqual(one.jobId,two.jobId);a.equal(calls.length,2);
+ a.equal((await promoter.promote(input.recordId,bundle(f.payload))).status,'already_submitted');a.equal(calls.length,2);
+ a.equal((await store.submissions(input.recordId)).items.length,2);
+});

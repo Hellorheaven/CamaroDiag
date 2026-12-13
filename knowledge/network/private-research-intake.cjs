@@ -82,7 +82,7 @@ async function openPrivateIntake(root){
  if(typeof root!=='string'||!path.isAbsolute(root))fail('invalid_intake_directory');
  const original=await privateDir(root),real=await fs.realpath(root);
  await outsideGit(real);
- const dirs={objects:path.join(real,'objects'),records:path.join(real,'records'),receipts:path.join(real,'receipts'),intents:path.join(real,'intents')};
+ const dirs={objects:path.join(real,'objects'),records:path.join(real,'records'),receipts:path.join(real,'receipts'),intents:path.join(real,'intents'),submissions:path.join(real,'submissions')};
  const identities={};for(const [k,p] of Object.entries(dirs))identities[k]=await privateDir(p,true);
  let busy=false;
  async function check(){
@@ -114,7 +114,65 @@ async function openPrivateIntake(root){
     !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(r.jobId)||!HEX.test(r.reviewDigest)||!HEX.test(r.changeDigest)))fail('invalid_intake_intent');
   return r;
  }
- async function state(recordId){return (await receipt(recordId))?'submitted_for_publication':(await intent(recordId))?'submission_prepared':'awaiting_review';}
+ // Per-review slots are separate from legacy single-submission records.
+ // A source file may contain hundreds of independently reviewed definitions.
+ async function slotDir(recordId,create=false){
+  const dir=path.join(dirs.submissions,id(recordId));
+  try{await privateDir(dir,create);return dir;}catch(e){if(!create&&e.code==='ENOENT')return null;throw e;}
+ }
+ async function slotRows(recordId,create=false){
+  const dir=await slotDir(recordId,create);
+  if(!dir)return {dir:null,names:[]};
+  const names=(await fs.readdir(dir)).filter(n=>/^[a-f0-9]{64}\.(?:intent|receipt)\.json$/.test(n)).sort();
+  if(names.length>200)fail('intake_submission_capacity');
+  return {dir,names};
+ }
+ function checkSlot(r,recordId,reviewDigest,kind){
+  const isIntent=kind==='intent',keys=isIntent?['schema','recordId','jobId','reviewDigest','changeDigest']:['schema','recordId','jobId','reviewDigest'];
+  if(!exact(r,keys)||r.schema!==(isIntent?'camarodiag-intake-intent-v1':'camarodiag-intake-receipt-v1')||
+     r.recordId!==recordId||r.reviewDigest!==reviewDigest||typeof r.jobId!=='string'||
+     !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(r.jobId)||
+     isIntent&&!HEX.test(r.changeDigest))fail('invalid_intake_submission');
+  return r;
+ }
+ async function reviewSlot(recordId,reviewDigest,{create=false}={}){
+  id(reviewDigest);
+  const oldReceipt=await receipt(recordId),oldIntent=await intent(recordId);
+  if(oldReceipt?.reviewDigest===reviewDigest||oldIntent?.reviewDigest===reviewDigest){
+   if(oldReceipt&&oldReceipt.reviewDigest!==reviewDigest||oldIntent&&oldIntent.reviewDigest!==reviewDigest)fail('intake_submission_conflict');
+   return {legacy:true,prior:oldReceipt,prepared:oldIntent};
+  }
+  const {dir,names}=await slotRows(recordId,create);
+  const read=async kind=>{
+   if(!dir)return null;
+   const value=await readJson(dir,reviewDigest+'.'+kind+'.json').catch(e=>{if(e.code==='ENOENT')return null;throw e;});
+   return value?checkSlot(value,recordId,reviewDigest,kind):null;
+  };
+  const prepared=await read('intent'),prior=await read('receipt');
+  if(prior&&(!prepared||prepared.jobId!==prior.jobId))fail('invalid_intake_submission');
+  if(create&&!prepared&&!prior&&new Set(names.map(n=>n.slice(0,64))).size>=100)fail('intake_submission_capacity');
+  return {legacy:false,dir,prior,prepared};
+ }
+ async function allSubmissions(recordId){
+  const rows=[],oldReceipt=await receipt(recordId),oldIntent=await intent(recordId);
+  if(oldReceipt||oldIntent){
+   const reviewDigest=(oldReceipt??oldIntent).reviewDigest;
+   if(oldReceipt&&oldIntent&&(oldReceipt.reviewDigest!==oldIntent.reviewDigest||oldReceipt.jobId!==oldIntent.jobId))fail('invalid_intake_submission');
+   rows.push({reviewDigest,jobId:(oldReceipt??oldIntent).jobId,status:oldReceipt?'submitted_for_publication':'submission_prepared'});
+  }
+  const {names}=await slotRows(recordId);
+  for(const reviewDigest of new Set(names.map(n=>n.slice(0,64)))){
+   if(rows.some(r=>r.reviewDigest===reviewDigest))fail('intake_submission_conflict');
+   const slot=await reviewSlot(recordId,reviewDigest);
+   if(!slot.prior&&!slot.prepared)fail('invalid_intake_submission');
+   rows.push({reviewDigest,jobId:(slot.prior??slot.prepared).jobId,status:slot.prior?'submitted_for_publication':'submission_prepared'});
+  }
+  return rows.sort((a,b)=>a.reviewDigest.localeCompare(b.reviewDigest,'en'));
+ }
+ async function state(recordId){
+  const rows=await allSubmissions(recordId);
+  return rows.some(r=>r.status==='submitted_for_publication')?'submitted_for_publication':rows.length?'submission_prepared':'awaiting_review';
+ }
  async function admit(bytes,input){
    const m=metadata(input);
    if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>MAX)fail('invalid_intake_file');
@@ -146,26 +204,34 @@ async function openPrivateIntake(root){
    }
    return {items,nextOffset:offset+items.length<names.length?offset+items.length:null};
   });},
-  withBytes(recordId,consume){return serial(async()=>{
+  submissions(recordId){return serial(async()=>{await record(recordId);return {recordId,items:await allSubmissions(recordId),sourceFullyReviewed:false};});},
+  withBytes(recordId,consume,{reviewDigest}={}){return serial(async()=>{
    if(typeof consume!=='function')fail('invalid_intake_consumer');
    const r=await record(recordId),bytes=await readFile(path.join(dirs.objects,r.objectId+'.bin'),MAX,{privateOnly:true});
-   try{if(bytes.length!==r.sizeBytes||sha(bytes)!==r.objectId)fail('intake_integrity_failed');return await consume(bytes,structuredClone(r),await receipt(recordId),await intent(recordId));}
+   try{if(bytes.length!==r.sizeBytes||sha(bytes)!==r.objectId)fail('intake_integrity_failed');const slot=reviewDigest===undefined?{prior:await receipt(recordId),prepared:await intent(recordId)}:await reviewSlot(recordId,reviewDigest);
+    return await consume(bytes,structuredClone(r),slot.prior,slot.prepared);}
    finally{bytes.fill(0);}
   });},
-  prepareSubmission(recordId,{jobId,reviewDigest,changeDigest}){return serial(async()=>{
+  prepareSubmission(recordId,{jobId,reviewDigest,changeDigest},{perReview=false}={}){return serial(async()=>{
    await record(recordId);
    if(typeof jobId!=='string'||! /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(jobId)||
       typeof reviewDigest!=='string'||!HEX.test(reviewDigest)||typeof changeDigest!=='string'||!HEX.test(changeDigest))fail('invalid_intake_intent');
    const r={schema:'camarodiag-intake-intent-v1',recordId,jobId,reviewDigest,changeDigest};
-   await createOnce(dirs.intents,recordId+'.json',Buffer.from(JSON.stringify(r)));return r;
+   const slot=perReview?await reviewSlot(recordId,reviewDigest,{create:true}):{legacy:true};
+   if(slot.legacy)await createOnce(dirs.intents,recordId+'.json',Buffer.from(JSON.stringify(r)));
+   else await createOnce(slot.dir,reviewDigest+'.intent.json',Buffer.from(JSON.stringify(r)));
+   return r;
   });},
-  markSubmitted(recordId,{jobId,reviewDigest}){return serial(async()=>{
+  markSubmitted(recordId,{jobId,reviewDigest},{perReview=false}={}){return serial(async()=>{
    await record(recordId);
    if(typeof jobId!=='string'||! /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(jobId)||!HEX.test(reviewDigest))fail('invalid_intake_receipt');
-   const prepared=await intent(recordId),old=await receipt(recordId);
+   const slot=perReview?await reviewSlot(recordId,reviewDigest):{legacy:true,prepared:await intent(recordId),prior:await receipt(recordId)};
+   const {prepared,prior:old}=slot;
    if(!old&&(!prepared||prepared.jobId!==jobId||prepared.reviewDigest!==reviewDigest))fail('intake_intent_required');
    const r={schema:'camarodiag-intake-receipt-v1',recordId,jobId,reviewDigest};
-   await createOnce(dirs.receipts,recordId+'.json',Buffer.from(JSON.stringify(r)));return r;
+   if(slot.legacy)await createOnce(dirs.receipts,recordId+'.json',Buffer.from(JSON.stringify(r)));
+   else await createOnce(slot.dir,reviewDigest+'.receipt.json',Buffer.from(JSON.stringify(r)));
+   return r;
   });}
  });
 }

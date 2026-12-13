@@ -103,3 +103,7 @@ The collected OBDex Mode 01 and Mode 09 YAML subset is parsed without a general 
 ### Firmware and calibration source references
 
 The historical asset source index is integrated as `asset_reference` groups. The parser retains repository, branch, pinned tree, path, claimed rights, declared size and Git blob SHA. Empty, malformed or unsupported files are excluded with a count. References are not downloads. Identical SHA-1/extension/size metadata is only an index grouping, not verified binary deduplication. The corpus comparison counts same-size objects but never claims binary identity or compatibility. Source review is required before actual authorized files can be imported and checked.
+
+### Multiple reviewed batches per source
+
+A private source may be reviewed incrementally. Each independently signed output has an immutable local intent and receipt keyed by its approved payload digest. Legacy single-submission records remain replayable. `knowledge-import.cjs submissions <record-id>` lists each job and whether it is prepared or submitted. A receipt does not mark the entire source as reviewed, and does not prove publication. At most 100 additional distinct review slots are permitted per source.
