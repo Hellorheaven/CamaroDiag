@@ -93,10 +93,12 @@ internal object KnowledgeChat {
                 }.take(12),
                 applicationHelpOnly=previous?.applicationHelpOnly==true,
                 fuelActivationUndetermined=previous?.fuelActivationUndetermined==true,
-                fuelTableEvidence=previous?.fuelTableEvidence)
+                fuelTableEvidence=previous?.fuelTableEvidence,familyAssessment=previous?.familyAssessment,
+                observedOsId=previous?.observedOsId)
             Intent.COVERAGE->Result(input.intent,coverage=previous?.takeIf{it.intent==Intent.DIAGNOSE}?.coverage,
                 noPriorContext=previous?.intent!=Intent.DIAGNOSE)
-            Intent.SUMMARY->if(previous?.intent==Intent.DIAGNOSE)
+            Intent.SUMMARY->if(previous!=null&&(previous.intent==Intent.DIAGNOSE||
+                previous.intent==Intent.IDENTITY&&!previous.requiresIdentity&&previous.familyAssessment!=null))
                 previous.copy(intent=Intent.SUMMARY)
                 else Result(input.intent,noPriorContext=true)
             Intent.FILE_ANALYSIS->Result(input.intent,fileEvidence=fileEvidence,

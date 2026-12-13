@@ -78,6 +78,15 @@ class KnowledgeChatTest {
         val conflict=KnowledgeChat.answer(corpus,context,query,null,observedOsId=12655860L)
         assertTrue(requireNotNull(conflict.familyAssessment).ambiguous)
         assertEquals(listOf("E39","E39A"),conflict.familyAssessment!!.candidates)
+        for(q in listOf("Sources","Que vérifier ?","Fais un résumé")){
+            val followup=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse(q),conflict,observedOsId=12655860L)
+            assertFalse(q,followup.noPriorContext)
+            assertEquals(q,conflict.familyAssessment,followup.familyAssessment)
+            assertEquals(q,12655860L,followup.observedOsId)
+            assertFalse(requireNotNull(followup.familyAssessment).hardwareConfirmed)
+        }
+        val missing=KnowledgeChat.answer(corpus,context,query,null)
+        assertTrue(KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Résumé"),missing).noPriorContext)
     }
     @Test fun firmwareQuestionUsesExactSelectedVehicleAndSourceIndex(){
         fun reference(id:String,engine:String)=AssetReference(id,"firmware","bin","GM","E39","ECM",

@@ -220,7 +220,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
             if(lastEvidence!=null&&exchanges.size<KnowledgeDialogue.MAX_TURNS)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 AssistChip(onClick={question=tr("Sources","Sources")},enabled=!locked,label={Text(tr("Sources","Sources"))})
                 AssistChip(onClick={question=tr("Que vérifier","What should I check")},enabled=!locked,label={Text(tr("Contrôles","Checks"))})
-                if(lastEvidence?.intent==KnowledgeChat.Intent.DIAGNOSE)AssistChip(onClick={question=tr("Résumé","Summary")},enabled=!locked,label={Text(tr("Résumé","Summary"))})
+                if(lastEvidence?.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.IDENTITY))AssistChip(onClick={question=tr("Résumé","Summary")},enabled=!locked,label={Text(tr("Résumé","Summary"))})
             }
             if(lastEvidence?.intent==KnowledgeChat.Intent.DIAGNOSE&&exchanges.size<KnowledgeDialogue.MAX_TURNS){
                 AssistChip(onClick={question=tr("Couverture documentaire","Documentary coverage")},enabled=!locked,
@@ -258,7 +258,9 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
     guidedEditable:Boolean,
     onGuidedStatus:(KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status)->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
-    when(answer.intent){
+    val displayIntent=if(answer.intent==KnowledgeChat.Intent.SUMMARY&&answer.familyAssessment!=null)
+        KnowledgeChat.Intent.IDENTITY else answer.intent
+    when(displayIntent){
         KnowledgeChat.Intent.FLEXFUEL_COVERAGE->{
             answer.flexFuelCoverage?.let{FlexFuelReviewCoverageSummary(it,french)}
             KnowledgeChatChecks(answer.checks,french)
@@ -273,6 +275,8 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
         KnowledgeChat.Intent.EXECUTION_UNAVAILABLE->Text(tr("Ce chat ne peut pas envoyer de commande ECU, programmer ou activer une calibration.",
             "This chat cannot send ECU commands, program or activate a calibration."))
         KnowledgeChat.Intent.IDENTITY->{
+            if(answer.intent==KnowledgeChat.Intent.SUMMARY)
+                Text(tr("Synthèse du relevé précédent, sans nouvelle lecture.","Summary of the previous reading, without a new read."),fontSize=12.sp)
             if(answer.requiresIdentity)Text(tr("Effectuez une identification ECU physique en lecture seule dans FlexFuel.",
                 "Perform physical read-only ECU identification in FlexFuel."))
             else{
@@ -323,6 +327,12 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
                 answer.familyAssessment?.let{PublicOsReferenceSummary(it,french)}
                 for(ref in answer.sources){Text(ref.source.title+" — "+ref.locator,fontSize=12.sp);Text(ref.source.url,fontSize=11.sp)}
             }else{
+                answer.familyAssessment?.let{assessment->
+                    Text(tr("Contrôler la référence matérielle et l’OSID auprès du calculateur. Un rapprochement documentaire ne suffit pas à autoriser une programmation.",
+                        "Verify hardware identification and OSID against the ECU. A documentary match does not establish programming compatibility."),fontSize=12.sp)
+                    if(assessment.ambiguous)Text(tr("Résoudre les contradictions avant de sélectionner une calibration.",
+                        "Resolve contradictory references before selecting a calibration."),fontSize=12.sp)
+                }
                 KnowledgeChatChecks(answer.checks,french)
                 KnowledgeGuidedChecksPanel(answer.hits,french,guidedStatuses,onGuidedStatus,editable=guidedEditable)
                 if(answer.hits.isNotEmpty()){
