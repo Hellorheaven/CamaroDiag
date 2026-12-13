@@ -3126,7 +3126,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val generation = ++fuelSnapshotGeneration
+        val profile = currentSimulationProfile
         fun current() = isCurrentAccountGeneration(account) &&
+            currentSimulationProfile == profile && !obdManager.isSimulationActive &&
             generation == fuelSnapshotGeneration &&
             connection == connectionAttemptGeneration &&
             _vehicle.value == vehicle && hasPremiumLicense()
@@ -3201,6 +3203,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Pin a physical survey only while its exact displayed sample is current.
+     * The baseline is local and is invalidated with the connection history. */
+    fun pinLfx2012FuelReference() {
+        if(!hasPremiumLicense()||obdManager.isSimulationActive||!canReadPhysicalFuelSurvey()||
+            fuelSnapshotJob?.isCompleted==false)return
+        val state=_calibrationWorkspace.value
+        if(state.isFuelSnapshotReading||state.fuelSnapshotError.isNotBlank())return
+        val sample=state.fuelReadOnlySnapshot?:return
+        val history=state.fuelHistorySummary?:return
+        val selected=_vehicle.value
+        val vin=selected.vin.trim().uppercase(java.util.Locale.ROOT)
+        if(!Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear,selected.engine.rpo,vin)||
+            sample.verifiedVin!=vin||history.session.vin!=vin||
+            history.session.sessionId!="account-$accountSessionGeneration-connection-$connectionAttemptGeneration"||
+            history.session.source!=sample.source||history.session.responder!=sample.verifiedResponder)return
+        val pinned=fuelHistory.pinLatest(history.session,sample.observedAtUtcMillis)?:return
+        _calibrationWorkspace.update{it.copy(fuelHistorySummary=pinned)}
+    }
+
+    fun clearLfx2012FuelReference() {
+        if(!hasPremiumLicense()||fuelSnapshotJob?.isCompleted==false||_calibrationWorkspace.value.isFuelSnapshotReading)return
+        val report=fuelHistory.clearReference()
+        _calibrationWorkspace.update{it.copy(fuelHistorySummary=report)}
+    }
+
     /** Stop only the pending survey; retain exclusive ownership until cleanup. */
     fun stopLfx2012FuelSnapshot() {
         fuelSnapshotJob?.cancel()
@@ -3216,8 +3243,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val generation = fuelSnapshotGeneration
+        val profile = currentSimulationProfile
         val observed = fuelHistory.copySamples()
         fun current() = isCurrentAccountGeneration(account) &&
+            currentSimulationProfile == profile && !obdManager.isSimulationActive &&
             connectionAttemptGeneration == connection &&
             fuelSnapshotGeneration == generation &&
             _vehicle.value == vehicle && hasPremiumLicense() &&
