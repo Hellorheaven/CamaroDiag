@@ -21,7 +21,7 @@ internal object KnowledgeLegacyDtc {
         val original=base?:KnowledgeCorpus(0,emptyList())
         val normalized=normalize(code)?:return original
         val entries=mutableListOf<KnowledgeEntry>()
-        val context=knowledgeContext(vehicle,module)
+        val context=knowledgeContext(vehicle,if(vehicleEcuIdentityConfirmed)module else "")
         val scope=mapOf("make" to context.make,"model" to context.model,
             "year_from" to vehicle.modelYear.toString(),"year_to" to vehicle.modelYear.toString(),
             "engine" to context.engine,"module" to module)
@@ -39,8 +39,9 @@ internal object KnowledgeLegacyDtc {
             val central=original.entries.any{row->
                 row.id==centralId&&row.topic=="dtc:"+normalized&&
                     row.recordVerification=="document_reviewed"&&
-                    row.references.isNotEmpty()&&row.references.all{it.source.verification=="document_reviewed"}&&
-                    (suffix=="generic"||KnowledgeIndex.applicability(row,context)==KnowledgeApplicability.MATCH)
+                    row.references.isNotEmpty()&&row.references.all{it.source.verification=="document_reviewed"&&it.locatorRecorded}&&
+                    (if(suffix=="generic")row.variants.all{variant->variant.keys.all{it=="unverified_scope"}}
+                    else KnowledgeIndex.applicability(row,context)==KnowledgeApplicability.MATCH)
             }
             if(!central&&original.entries.none{it.id==id})entries+=KnowledgeEntry(id,"dtc:"+normalized,
                 scoped,listOf(normalized),summary,limits,listOf(ref),recordVerification="bundled_catalog")
@@ -52,6 +53,13 @@ internal object KnowledgeLegacyDtc {
             KnowledgeReference(KnowledgeSource("bundled-dtc-registry","CamaroDiag","Embedded DTC registry",
                 root+"DtcCatalogRegistry.kt"),normalized),emptyMap())
         if(vehicleEcuIdentityConfirmed&&module.equals("ECM",true)){
+            CamaroDtcCatalog.applicabilityNotice(normalized,vehicle)?.let{notice->
+                add("applicability",KnowledgeText(notice.first,notice.second),
+                    KnowledgeText("Restriction d’architecture documentée ; ne pas assimiler à une panne confirmée.",
+                        "Documented architecture restriction; not a confirmed fault."),
+                    KnowledgeReference(KnowledgeSource("bundled-dtc-applicability","CamaroDiag","Embedded architecture applicability warnings",
+                        root+"CamaroDtcCatalog.kt"),normalized),scope)
+            }
             val specific=CamaroDtcCatalog.find(normalized,vehicle)
             if(specific!=null){
                 // The optional model receives descriptive hypotheses only.
@@ -96,11 +104,13 @@ internal fun KnowledgeDtcAssistant(corpus:KnowledgeCorpus?,vehicle:VehicleProfil
     vehicleEcuIdentityConfirmed:Boolean,french:Boolean,signed:Boolean=false,accountUid:String?=null,
     scanReport:com.camarodiag.gen5.data.obd.ObdScanReport?=null){
     val normalized=KnowledgeLegacyDtc.normalize(code)?:return
-    val context=remember(vehicle,module){knowledgeContext(vehicle,module)}
+    val context=remember(vehicle,module,vehicleEcuIdentityConfirmed){
+        knowledgeContext(vehicle,if(vehicleEcuIdentityConfirmed)module else "")
+    }
     val local=remember(corpus,vehicle,module,normalized,vehicleEcuIdentityConfirmed){
         KnowledgeLegacyDtc.augment(corpus,vehicle,module,normalized,vehicleEcuIdentityConfirmed)
     }
-    var open by remember(local,context,normalized,accountUid,signed){mutableStateOf(false)}
+    var open by remember(local,context,normalized,accountUid,signed,vehicleEcuIdentityConfirmed){mutableStateOf(false)}
     HorizontalDivider()
     Text(if(french)"Assistant IA de diagnostic" else "AI diagnostic assistant",fontWeight=FontWeight.Bold)
     Text(if(french)"Réutilise les fiches embarquées et les références Knowledge disponibles. Les pistes restent à vérifier."
