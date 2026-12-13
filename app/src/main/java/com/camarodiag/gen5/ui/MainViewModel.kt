@@ -1455,7 +1455,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val client=com.camarodiag.gen5.knowledge.KnowledgeSyncClient(
                     com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(token.scope.owner),
                     com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(getApplication<Application>(),token.scope.owner))
-                val result=client.compareAssetDetailed(lead.bindingId,batch.corpus.revision,bytes,guard)
+                val result=client.compareAssetDetailed(lead.bindingId,batch.corpus,bytes,guard)
                 val previous=attempted.single{it.lead==lead}.comparison!!
                 require(result.referenceSize==previous.referenceSize&&result.observedSize==previous.observedSize&&
                     result.changedBytes==previous.changedBytes&&result.changedRanges==previous.changedRanges&&
@@ -1479,7 +1479,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val client=com.camarodiag.gen5.knowledge.KnowledgeSyncClient(
                     com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(token.scope.owner),
                     com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(getApplication<Application>(),token.scope.owner))
-                val result=client.corroborateTablesForFamily(corpus.revision,bytes,context,selection.fuel,selection.family,guard)
+                val result=client.corroborateTablesForFamily(corpus,bytes,context,selection.fuel,selection.family,guard)
                 FlexFuelArchiveOutcome.Corroboration(entry,corpus,selection,result)
             }finally{bytes.fill(0)}
         }

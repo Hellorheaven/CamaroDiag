@@ -36,6 +36,29 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
         compareAssetInternal(bindingId,revision,observed,false,guard)
     fun compareAssetDetailed(bindingId:String,revision:Int,observed:ByteArray,guard:()->Unit={}):AssetComparison =
         compareAssetInternal(bindingId,revision,observed,true,guard)
+    private fun requireSnapshot(corpus:KnowledgeCorpus,guard:()->Unit):RemoteKnowledgeStore.Cached{
+        guard();account()
+        val cached=store.load()?:error("No signed cache")
+        val verified=requireNotNull(cached.corpus)
+        require(verified.revision==corpus.revision&&verified.assets==corpus.assets)
+        checkSnapshot(cached,corpus.revision,guard)
+        return cached
+    }
+    private fun checkSnapshot(cached:RemoteKnowledgeStore.Cached,revision:Int,guard:()->Unit){
+        guard();account()
+        val head=access.readHead()
+        guard();KnowledgeReleaseVerifier.checkProgress(head,cached.sequence,cached.manifestHash)
+        require(head.sequence==cached.sequence&&head.revision==revision)
+        val latest=store.load()?:error("No signed cache")
+        require(latest.sequence==cached.sequence&&latest.manifestHash==cached.manifestHash)
+        guard();account()
+    }
+    fun compareAssetDetailed(bindingId:String,corpus:KnowledgeCorpus,observed:ByteArray,guard:()->Unit={}):AssetComparison{
+        val cached=requireSnapshot(corpus,guard)
+        val result=compareAssetInternal(bindingId,corpus.revision,observed,true,guard,cached.sequence)
+        checkSnapshot(cached,corpus.revision,guard)
+        return result
+    }
     private fun compareAssetInternal(bindingId:String,revision:Int,observed:ByteArray,discoverTables:Boolean,guard:()->Unit,
         expectedSequence:Long?=null):AssetComparison {
         require(observed.size in 1..KnowledgeAssetDownload.MOBILE_MAX)
@@ -54,25 +77,14 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
         observed:ByteArray,guard:()->Unit={}):KnowledgeAssetCandidates.Report{
         guard();account()
         require(observed.size==identification.localSize)
-        val cached=store.load()?:error("No signed cache")
-        val verified=requireNotNull(cached.corpus)
-        require(verified.revision==corpus.revision&&verified.assets==corpus.assets)
-        KnowledgeAssetCandidates.requireCatalogueCandidates(verified.assets,identification)
-        fun checkRelease(){
-            guard();account()
-            val head=access.readHead()
-            guard();KnowledgeReleaseVerifier.checkProgress(head,cached.sequence,cached.manifestHash)
-            require(head.sequence==cached.sequence&&head.revision==corpus.revision)
-            val latest=store.load()?:error("No signed cache")
-            require(latest.sequence==cached.sequence&&latest.manifestHash==cached.manifestHash)
-        }
-        checkRelease()
+        val cached=requireSnapshot(corpus,guard)
+        KnowledgeAssetCandidates.requireCatalogueCandidates(requireNotNull(cached.corpus).assets,identification)
         val snapshot=observed.copyOf()
         try{
             val result=KnowledgeAssetCandidates.compare(identification,guard){lead->
                 compareAssetInternal(lead.bindingId,corpus.revision,snapshot,false,guard,cached.sequence.toLong())
             }
-            checkRelease()
+            checkSnapshot(cached,corpus.revision,guard)
             return result
         }finally{snapshot.fill(0)}
     }
@@ -99,13 +111,19 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
     /** One explicit local snapshot; never called by background sync or ranking. */
     fun corroborateTables(revision:Int,observed:ByteArray,context:KnowledgeContext,fuel:String,guard:()->Unit={}):KnowledgeTableCorroboration.Result=
         corroborateTablesForFamily(revision,observed,context,fuel,null,guard)
+    fun corroborateTablesForFamily(corpus:KnowledgeCorpus,observed:ByteArray,context:KnowledgeContext,fuel:String,
+        family:String?,guard:()->Unit={}):KnowledgeTableCorroboration.Result=
+        corroborateTablesInternal(corpus.revision,observed,context,fuel,family,guard,requireSnapshot(corpus,guard))
     fun corroborateTablesForFamily(revision:Int,observed:ByteArray,context:KnowledgeContext,fuel:String,
-        family:String?,guard:()->Unit={}):KnowledgeTableCorroboration.Result{
+        family:String?,guard:()->Unit={}):KnowledgeTableCorroboration.Result=
+        corroborateTablesInternal(revision,observed,context,fuel,family,guard,null)
+    private fun corroborateTablesInternal(revision:Int,observed:ByteArray,context:KnowledgeContext,fuel:String,
+        family:String?,guard:()->Unit,expected:RemoteKnowledgeStore.Cached?):KnowledgeTableCorroboration.Result{
         guard();account();require(observed.size in 1..KnowledgeAssetDownload.MOBILE_MAX)
         val snapshot=observed.copyOf()
         val results=mutableListOf<KnowledgeTableCorroboration.Reference>()
         try{
-            val cached=store.load()?:error("No signed cache")
+            val cached=expected?:store.load()?:error("No signed cache")
             val corpus=cached.corpus?:error("No signed corpus")
             require(corpus.revision==revision)
             val initialHead=access.readHead()
@@ -137,9 +155,7 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
                 finally{observations.clear()}
             }
             guard();account()
-            val finalHead=access.readHead()
-            KnowledgeReleaseVerifier.checkProgress(finalHead,cached.sequence,cached.manifestHash)
-            require(finalHead.sequence==cached.sequence&&finalHead.revision==revision)
+            checkSnapshot(cached,revision,guard)
             return KnowledgeTableCorroboration.validate(KnowledgeTableCorroboration.Result(snapshot.size,identification.comparisonCandidateCount,
                 identification.comparisonCandidates.size,eligible.size,results.size,KnowledgeTableCorroboration.summarize(results)))
         }finally{snapshot.fill(0);results.clear()}

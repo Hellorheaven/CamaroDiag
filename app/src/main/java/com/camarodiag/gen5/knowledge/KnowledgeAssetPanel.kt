@@ -83,11 +83,11 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                                 return@withContext AssetOperationResult(structure=report)
                             }
                             if(corroborate){
-                                val report=requireNotNull(client).corroborateTables(corpus.revision,observed,criteria,requestedFuel,guard)
+                                val report=requireNotNull(client).corroborateTablesForFamily(corpus,observed,criteria,requestedFuel,null,guard)
                                 return@withContext AssetOperationResult(corroboration=report)
                             }
                             val id=if(identify||compareBatch)KnowledgeAssetAnalysis.identify(corpus.assets,observed,criteria,requestedFuel,guard)else null
-                            val comparison=if(identify||compareBatch)null else requireNotNull(client).compareAssetDetailed(requireNotNull(binding).id,corpus.revision,observed,guard)
+                            val comparison=if(identify||compareBatch)null else requireNotNull(client).compareAssetDetailed(requireNotNull(binding).id,corpus,observed,guard)
                             val compared=if(compareBatch)requireNotNull(client).compareCandidates(corpus,requireNotNull(id),observed,guard)else null
                             guard()
                             AssetOperationResult(id,comparison,compared)
