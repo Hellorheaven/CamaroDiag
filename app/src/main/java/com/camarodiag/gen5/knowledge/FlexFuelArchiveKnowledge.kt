@@ -8,6 +8,10 @@ internal object FlexFuelArchiveKnowledge {
     data class FamilyCandidates(val family:String,val total:Int,val leads:List<KnowledgeAssetAnalysis.ComparisonCandidate>)
     data class Report(val size:Int,val totalMatches:Int,val matches:List<Match>,
         val sameSizeCandidates:Int,val otherSizeCandidates:Int,val families:List<FamilyCandidates> = emptyList()){
+        fun detailedCandidate(family:String,bindingId:String,referenceId:String):KnowledgeAssetAnalysis.ComparisonCandidate?=
+            families.singleOrNull{it.family==family}?.leads?.singleOrNull{
+                it.bindingId==bindingId&&it.referenceId==referenceId
+            }
         fun batch(family:String):KnowledgeAssetAnalysis.Identification{
             val group=families.single{it.family==family}
             return KnowledgeAssetAnalysis.Identification(size,emptyList(),0,

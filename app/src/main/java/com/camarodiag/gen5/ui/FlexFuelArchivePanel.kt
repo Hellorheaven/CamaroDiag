@@ -40,6 +40,7 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
     var candidate by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
     var explain by remember(token,corpus,state.comparison,state.busy){mutableStateOf(false)}
     var explainCatalogue by remember(token,corpus,state.catalogueComparison,signedCorpus){mutableStateOf(false)}
+    var explainDetail by remember(token,corpus,state.catalogueDetail,signedCorpus){mutableStateOf(false)}
     var pendingDelete by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
     // Preserve the actual originating account/vehicle, never rebind a returned URI.
     var pendingImport by remember { mutableStateOf<Pair<FlexFuelArchiveContext, FlexFuelArchiveStore.Role>?>(null) }
@@ -184,11 +185,26 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                         group.ranked.take(4).forEach{row->
                             Text(stringResource(R.string.flexfuel_archive_catalogue_distance,row.lead.referenceId,
                                 requireNotNull(row.comparison).changedBytes),fontSize=11.sp)
+                            OutlinedButton(onClick={viewModel.detailFlexFuelCatalogue(token,batch,row.lead)},
+                                enabled=!state.busy,modifier=Modifier.fillMaxWidth()){
+                                Text(stringResource(R.string.flexfuel_archive_catalogue_detail))
+                            }
                         }
                         Text(stringResource(R.string.flexfuel_archive_catalogue_unranked,group.unranked.size),fontSize=11.sp)
                     }
                     Text(stringResource(R.string.flexfuel_archive_catalogue_notice),color=TextMuted,fontSize=11.sp)
                     if(report.comparedCount>0)OutlinedButton(onClick={explainCatalogue=true},modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.flexfuel_archive_explain_local))
+                    }
+                }
+                state.catalogueDetail?.takeIf{it.batch.entry==entry&&it.batch.corpus===corpus&&signedCorpus&&!state.busy}?.let{detail->
+                    HorizontalDivider()
+                    Text(detail.lead.referenceId,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                    val insight=remember(detail){com.camarodiag.gen5.knowledge.KnowledgeAssetInsights.analyze(detail.evidence)}
+                    com.camarodiag.gen5.knowledge.AssetInsightsSummary(insight,french)
+                    com.camarodiag.gen5.knowledge.ReviewedTableReport(detail.evidence.tables,french)
+                    detail.evidence.tableIdentity?.let{com.camarodiag.gen5.knowledge.TableIdentityReport(it,french)}
+                    OutlinedButton(onClick={explainDetail=true},modifier=Modifier.fillMaxWidth()){
                         Text(stringResource(R.string.flexfuel_archive_explain_local))
                     }
                 }
@@ -258,6 +274,13 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
         com.camarodiag.gen5.knowledge.KnowledgeChatPanel(corpus,
             com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
             fileEvidence=evidence,signed=false,accountUid=token.scope.owner){explainCatalogue=false}
+    }
+    val detail=state.catalogueDetail?.takeIf{it.batch.corpus===corpus&&it.batch.entry in state.entries&&signedCorpus&&!state.busy}
+    if(explainDetail&&token!=null&&corpus!=null&&detail!=null&&
+        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid==token.scope.owner){
+        com.camarodiag.gen5.knowledge.KnowledgeChatPanel(corpus,
+            com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
+            fileEvidence=detail.evidence,signed=false,accountUid=token.scope.owner){explainDetail=false}
     }
     pendingDelete?.let { entry ->
         if (token != null) AlertDialog(

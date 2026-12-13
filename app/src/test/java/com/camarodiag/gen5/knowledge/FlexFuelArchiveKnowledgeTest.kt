@@ -28,5 +28,9 @@ class FlexFuelArchiveKnowledgeTest {
         assertEquals(2,batch.comparisonCandidates.size)
         assertTrue(batch.comparisonCandidates.first().sameSize)
         assertFalse(batch.comparisonCandidates.last().sameSize)
+        val lead=batch.comparisonCandidates.first()
+        assertEquals(lead,report.detailedCandidate("E39A",lead.bindingId,lead.referenceId))
+        assertNull(report.detailedCandidate("E39",lead.bindingId,lead.referenceId))
+        assertNull(report.detailedCandidate("E39A",lead.bindingId,"different"))
     }
 }

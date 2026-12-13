@@ -27,4 +27,5 @@
     <string name="flexfuel_archive_catalogue_distance">%1$s : %2$d octets différents</string>
     <string name="flexfuel_archive_catalogue_unranked">Taille différente ou indisponibles : %1$d</string>
     <string name="flexfuel_archive_catalogue_notice">Seules les références de même taille, type et famille sélectionnée sont classées. La compatibilité carburant et matérielle reste inconnue. Les références signées sont téléchargées ; le fichier importé reste local.</string>
+    <string name="flexfuel_archive_catalogue_detail">Examiner les zones et les indices de tables documentés</string>
 </resources>

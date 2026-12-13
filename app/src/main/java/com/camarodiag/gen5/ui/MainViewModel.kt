@@ -1323,7 +1323,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path,
                         integrityAudit = (outcome as? FlexFuelArchiveOutcome.Integrity)?.audit,
                         identification=outcome as? FlexFuelArchiveOutcome.Identification,
-                        catalogueComparison=outcome as? FlexFuelArchiveOutcome.CatalogueComparison)
+                        catalogueComparison=(outcome as? FlexFuelArchiveOutcome.CatalogueComparison)
+                            ?: (outcome as? FlexFuelArchiveOutcome.CatalogueDetail)?.batch,
+                        catalogueDetail=outcome as? FlexFuelArchiveOutcome.CatalogueDetail)
                 }
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
             } catch (cancelled: CancellationException) {
@@ -1426,6 +1428,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     client.compareAsset(lead.bindingId,corpus.revision,bytes,guard)
                 }
                 FlexFuelArchiveOutcome.CatalogueComparison(entry,corpus,family,compared)
+            }finally{bytes.fill(0)}
+        }
+    }
+
+    internal fun detailFlexFuelCatalogue(token:FlexFuelArchiveContext,
+        batch:FlexFuelArchiveOutcome.CatalogueComparison,
+        lead:com.camarodiag.gen5.knowledge.KnowledgeAssetAnalysis.ComparisonCandidate){
+        val current=_flexFuelArchive.value
+        if(current.context!=token||current.catalogueComparison!==batch||current.busy)return
+        val attempted=batch.report.groups.flatMap{it.ranked+it.unranked}
+        if(attempted.none{it.lead==lead&&it.comparison!=null})return
+        runFlexFuelArchive(token,cancellable=true){scope,guard->
+            val bytes=flexFuelArchiveStore.exportBytes(scope,batch.entry,guard)
+            try{
+                require(bytes.size<=com.camarodiag.gen5.knowledge.KnowledgeAssetDownload.MOBILE_MAX)
+                val identified=com.camarodiag.gen5.knowledge.FlexFuelArchiveKnowledge.identify(
+                    batch.corpus.assets,bytes,com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),guard)
+                require(identified.detailedCandidate(batch.family,lead.bindingId,lead.referenceId)==lead)
+                val client=com.camarodiag.gen5.knowledge.KnowledgeSyncClient(
+                    com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(token.scope.owner),
+                    com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(getApplication<Application>(),token.scope.owner))
+                val result=client.compareAssetDetailed(lead.bindingId,batch.corpus.revision,bytes,guard)
+                val previous=attempted.single{it.lead==lead}.comparison!!
+                require(result.referenceSize==previous.referenceSize&&result.observedSize==previous.observedSize&&
+                    result.changedBytes==previous.changedBytes&&result.changedRanges==previous.changedRanges&&
+                    result.identical==previous.identical)
+                val sources=batch.corpus.assets.references.single{it.id==lead.referenceId}.sourceIds
+                val evidence=com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.comparison(result,sources)
+                FlexFuelArchiveOutcome.CatalogueDetail(batch,lead,evidence)
             }finally{bytes.fill(0)}
         }
     }
