@@ -9,8 +9,8 @@ class Lfx2012FlexFuelPreflightTest {
         modelYear = 2012,
         engineCode = "LFX",
         generation = 5,
-        selectedVin = "2G1TEST00C0000001",
-        ecuVin = "2G1TEST00C0000001"
+        selectedVin = "2G1FA1E3XC0000001",
+        ecuVin = "2G1FA1E3XC0000001"
     )
     private val evidence = Lfx2012FlexFuelPreflight.Evidence(
         controllerId = "unknown-controller",
@@ -45,6 +45,18 @@ class Lfx2012FlexFuelPreflightTest {
         assertFalse(Lfx2012FlexFuelPreflight.canWriteCalibration(
             vehicle.copy(selectedVin = wrongYear, ecuVin = wrongYear), evidence
         ))
+    }
+
+    @Test fun matchingNonCamaroVinCannotPassIdentityPreflight() {
+        val identified = evidence.copy(controllerId = "12600001", firmwareId = "CAL-12345")
+        for (wrongVin in listOf("WF0TK3SS7CMA00001", "2G1TEST00C0000001", "1G1FA1E3XC0000001")) {
+            val wrong = vehicle.copy(selectedVin = wrongVin, ecuVin = wrongVin)
+            assertTrue(Lfx2012FlexFuelPreflight.readOnlyIdentityWarnings(wrong, identified)
+                .contains(Lfx2012FlexFuelPreflight.Status.VIN_MISMATCH))
+            assertFalse(Lfx2012FlexFuelPreflight.canWriteCalibration(wrong, identified))
+        }
+        val normalized = vehicle.copy(selectedVin = " " + vehicle.selectedVin!!.lowercase() + " ")
+        assertTrue(Lfx2012FlexFuelPreflight.readOnlyIdentityWarnings(normalized, identified).isEmpty())
     }
 
     @Test fun placeholderControllerAndFirmwareNeverCountAsIdentity() {

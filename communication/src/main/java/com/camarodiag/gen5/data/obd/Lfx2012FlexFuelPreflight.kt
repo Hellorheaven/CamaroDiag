@@ -54,9 +54,10 @@ object Lfx2012FlexFuelPreflight {
         val problems = mutableListOf<Status>()
         val selectedVin = vehicle.selectedVin?.trim()?.uppercase(java.util.Locale.ROOT)
         val ecuVin = vehicle.ecuVin?.trim()?.uppercase(java.util.Locale.ROOT)
-        // The 10th VIN character C identifies model year 2012.
-        if (!isVin(selectedVin) || !isVin(ecuVin) || selectedVin != ecuVin ||
-            selectedVin?.getOrNull(9) != 'C'
+        // A matching VIN alone does not identify the intended Camaro.
+        // Share the read-only admission rule rather than accepting any 2012 VIN.
+        if (selectedVin != ecuVin ||
+            !Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engineCode.trim(), selectedVin)
         ) problems += Status.VIN_MISMATCH
         if (evidence.controllerId.isNullOrBlank() || evidence.firmwareId.isNullOrBlank()) {
             problems += Status.ECU_IDENTITY_MISSING
@@ -107,8 +108,4 @@ object Lfx2012FlexFuelPreflight {
         return bytes.isEmpty() || bytes.all { it == '0' } || bytes.all { it == 'f' }
     }
 
-    private fun isVin(value: String?): Boolean =
-        value != null && value.length == 17 && value.all {
-            it in 'A'..'Z' && it != 'I' && it != 'O' && it != 'Q' || it in '0'..'9'
-        }
 }
