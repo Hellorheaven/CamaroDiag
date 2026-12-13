@@ -142,6 +142,13 @@ class BluetoothObdManager(context: Context) {
         return standardElmProfile.passiveMonitorProfiles(availableRawCanProfiles())
     }
 
+    /** Reuse only a CAN protocol established by the physical OBD handshake.
+     * Accepted AT trial profiles alone are not evidence of vehicle traffic.
+     * No new diagnostic request or adapter configuration is issued here. */
+    fun negotiatedMonitorCanProfile(): Int? =
+        standardElmProfile.protocol.takeIf { it in 6..9 && it in availableMonitorCanProfiles() }
+
+
     /** A candidate is a configured software path, not proof of ECU response. */
     fun availableUdsReadProfiles(request: Int? = null, response: Int? = null): Set<Int> {
         if (request != null && response != null && request == response) return emptySet()
