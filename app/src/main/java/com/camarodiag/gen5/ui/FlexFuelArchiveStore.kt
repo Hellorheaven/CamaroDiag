@@ -311,6 +311,15 @@ internal class FlexFuelArchiveStore(private val root: File) {
     }
 
     @Synchronized
+    fun inspectStructure(scope:Scope,entry:Entry,guard:()->Unit):com.camarodiag.gen5.knowledge.KnowledgeBinaryStructure.Report{
+        require(entry.size in 1L..com.camarodiag.gen5.knowledge.KnowledgeAssetDownload.MOBILE_MAX.toLong())
+        val bytes=exportBytes(scope,entry,guard)
+        try{
+            return com.camarodiag.gen5.knowledge.KnowledgeBinaryStructure.inspect(bytes,guard)
+        }finally{bytes.fill(0)}
+    }
+
+    @Synchronized
     fun compare(scope: Scope, reference: Entry, candidate: Entry, guard: () -> Unit): Compared {
         require(reference != candidate) { "Select two different archive entries" }
         guard()
@@ -382,7 +391,8 @@ internal data class FlexFuelArchiveState(
     val integrityAudit: FlexFuelArchiveStore.Audit? = null,
     val identification:FlexFuelArchiveOutcome.Identification?=null,
     val catalogueComparison:FlexFuelArchiveOutcome.CatalogueComparison?=null,
-    val catalogueDetail:FlexFuelArchiveOutcome.CatalogueDetail?=null
+    val catalogueDetail:FlexFuelArchiveOutcome.CatalogueDetail?=null,
+    val structure:FlexFuelArchiveOutcome.Structure?=null
 )
 
 internal sealed interface FlexFuelArchiveOutcome {
@@ -396,6 +406,8 @@ internal sealed interface FlexFuelArchiveOutcome {
     data class CatalogueDetail(val batch:CatalogueComparison,
         val lead:com.camarodiag.gen5.knowledge.KnowledgeAssetAnalysis.ComparisonCandidate,
         val evidence:com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.Comparison):FlexFuelArchiveOutcome
+    data class Structure(val entry:FlexFuelArchiveStore.Entry,
+        val report:com.camarodiag.gen5.knowledge.KnowledgeBinaryStructure.Report):FlexFuelArchiveOutcome
     data class Integrity(val audit: FlexFuelArchiveStore.Audit) : FlexFuelArchiveOutcome
     data class Exported(val path: String) : FlexFuelArchiveOutcome
     data class Recovery(val entry: FlexFuelArchiveStore.Entry,

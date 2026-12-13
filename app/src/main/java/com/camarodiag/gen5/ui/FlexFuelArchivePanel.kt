@@ -41,6 +41,8 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
     var explain by remember(token,corpus,state.comparison,state.busy){mutableStateOf(false)}
     var explainCatalogue by remember(token,corpus,state.catalogueComparison,signedCorpus){mutableStateOf(false)}
     var explainDetail by remember(token,corpus,state.catalogueDetail,signedCorpus){mutableStateOf(false)}
+    var explainStructure by remember(token,corpus,state.structure){mutableStateOf(false)}
+    var showStructure by remember(token,state.structure){mutableStateOf(false)}
     var pendingDelete by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
     // Preserve the actual originating account/vehicle, never rebind a returned URI.
     var pendingImport by remember { mutableStateOf<Pair<FlexFuelArchiveContext, FlexFuelArchiveStore.Role>?>(null) }
@@ -147,6 +149,22 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 OutlinedButton(onClick = { withExportFolder { viewModel.exportFlexFuelArchive(token, entry) } },
                     enabled = !state.busy && usable, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.flexfuel_archive_export_copy))
+                }
+                OutlinedButton(onClick={viewModel.inspectFlexFuelStructure(token,entry)},
+                    enabled=!state.busy&&usable&&entry.size<=com.camarodiag.gen5.knowledge.KnowledgeAssetDownload.MOBILE_MAX,
+                    modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(R.string.flexfuel_archive_structure))
+                }
+                state.structure?.takeIf{it.entry==entry&&!state.busy}?.let{inspected->
+                    Text(stringResource(R.string.flexfuel_archive_structure_summary,inspected.report.localSizeBytes,
+                        inspected.report.blockCount),fontSize=12.sp)
+                    OutlinedButton(onClick={showStructure=!showStructure},modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(if(showStructure)R.string.flexfuel_knowledge_hide else R.string.flexfuel_knowledge_show))
+                    }
+                    if(showStructure)com.camarodiag.gen5.knowledge.BinaryStructureSummary(inspected.report,french)
+                    if(corpus!=null)OutlinedButton(onClick={explainStructure=true},modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.flexfuel_archive_explain_local))
+                    }
                 }
                 if(corpus!=null){
                     OutlinedButton(onClick={viewModel.identifyFlexFuelArchive(token,entry,corpus)},
@@ -281,6 +299,14 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
         com.camarodiag.gen5.knowledge.KnowledgeChatPanel(corpus,
             com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
             fileEvidence=detail.evidence,signed=false,accountUid=token.scope.owner){explainDetail=false}
+    }
+    val structure=state.structure?.takeIf{it.entry in state.entries&&!state.busy}
+    if(explainStructure&&token!=null&&corpus!=null&&structure!=null&&
+        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid==token.scope.owner){
+        com.camarodiag.gen5.knowledge.KnowledgeChatPanel(corpus,
+            com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
+            fileEvidence=com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.Structure(structure.report),
+            signed=false,accountUid=token.scope.owner){explainStructure=false}
     }
     pendingDelete?.let { entry ->
         if (token != null) AlertDialog(

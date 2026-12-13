@@ -38,6 +38,19 @@ class FlexFuelArchiveStoreTest {
         }
     }
 
+    @Test fun offlineStructureAnalysisUsesVerifiedArchiveBytesAndScope(){
+        val store=store()
+        val entry=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,ByteArray(4096))
+        val report=store.inspectStructure(firstScope,entry){}
+        assertEquals(4096,report.zeroBytes)
+        assertEquals(1,report.counts.uniformZero)
+        assertFalse(report.tableDefinitionsVerified)
+        assertThrows(IllegalArgumentException::class.java){store.inspectStructure(otherOwner,entry){}}
+        assertThrows(CancellationException::class.java){
+            store.inspectStructure(firstScope,entry){throw CancellationException("fixture")}
+        }
+    }
+
     @Test fun archiveChatReceivesOnlyAggregateCountsAndNoFuelRoleOrHash(){
         val store=store()
         val stock=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,ByteArray(1200))

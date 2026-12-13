@@ -1325,7 +1325,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         identification=outcome as? FlexFuelArchiveOutcome.Identification,
                         catalogueComparison=(outcome as? FlexFuelArchiveOutcome.CatalogueComparison)
                             ?: (outcome as? FlexFuelArchiveOutcome.CatalogueDetail)?.batch,
-                        catalogueDetail=outcome as? FlexFuelArchiveOutcome.CatalogueDetail)
+                        catalogueDetail=outcome as? FlexFuelArchiveOutcome.CatalogueDetail,
+                        structure=outcome as? FlexFuelArchiveOutcome.Structure)
                 }
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
             } catch (cancelled: CancellationException) {
@@ -1397,6 +1398,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 FlexFuelArchiveOutcome.Exported(path)
             } finally { bytes.fill(0) }
+        }
+
+    internal fun inspectFlexFuelStructure(token:FlexFuelArchiveContext,entry:FlexFuelArchiveStore.Entry)=
+        runFlexFuelArchive(token,cancellable=true){scope,guard->
+            FlexFuelArchiveOutcome.Structure(entry,flexFuelArchiveStore.inspectStructure(scope,entry,guard))
         }
 
     internal fun identifyFlexFuelArchive(token:FlexFuelArchiveContext,entry:FlexFuelArchiveStore.Entry,

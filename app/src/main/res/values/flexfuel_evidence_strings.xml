@@ -28,4 +28,6 @@
     <string name="flexfuel_archive_catalogue_unranked">Different size or unavailable: %1$d</string>
     <string name="flexfuel_archive_catalogue_notice">Only equal-size references of the same kind and selected family are ranked. Fuel and hardware compatibility are not established. The signed references are downloaded; the imported file stays local.</string>
     <string name="flexfuel_archive_catalogue_detail">Inspect reviewed regions and table evidence</string>
+    <string name="flexfuel_archive_structure">Inspect binary structure offline</string>
+    <string name="flexfuel_archive_structure_summary">Local structural analysis: %1$d bytes · %2$d blocks</string>
 </resources>
