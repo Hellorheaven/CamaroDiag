@@ -45,6 +45,19 @@ class FlexFuelTableEvidenceTest {
         assertTrue(FlexFuelTableEvidence.inspect(catalog,context,12648908).rows.isEmpty())
         assertTrue(FlexFuelTableEvidence.inspect(catalog.copy(references=listOf(ref("ra"),ref("rb","E39A"))),context).rows.isEmpty())
         assertTrue(FlexFuelTableEvidence.inspect(catalog.copy(references=listOf(ref("ra"),ref("rb").copy(variants=listOf(v.copy(scopeRestricted=true)))) ,context).rows.isEmpty())
+        val wrongVariant=v.copy(model="Impala")
+        val unrelatedCommon=catalog.copy(references=listOf(
+            ref("ra").copy(variants=listOf(v,wrongVariant),variantIds=listOf("camaro-a","impala")),
+            ref("rb").copy(variants=listOf(v,wrongVariant),variantIds=listOf("camaro-b","impala"))))
+        assertTrue(FlexFuelTableEvidence.inspect(unrelatedCommon,context).rows.isEmpty())
+        val alias=ref("alias").copy(sourceIds=listOf("other-source"))
+        val mixedSources=catalog.copy(references=catalog.references+alias,
+            bindings=listOf(a.copy(references=listOf("ra","alias")),b))
+        assertTrue(FlexFuelTableEvidence.inspect(mixedSources,context).rows.isEmpty())
+        val reverse=pair.copy(id="reverse",referenceBindingId="b",candidateBindingId="a")
+        assertTrue(FlexFuelTableEvidence.inspect(catalog.copy(tablePairs=listOf(pair,reverse)),context).rows.isEmpty())
+        val generic=catalog.copy(references=catalog.references.map{it.copy(hardware="generic")})
+        assertTrue(FlexFuelTableEvidence.inspect(generic,context).rows.isEmpty())
         val e39a=catalog.copy(references=listOf(ref("ra","E39A"),ref("rb","E39A")))
         assertTrue(FlexFuelTableEvidence.inspect(e39a,context).rows.all{it.family=="E39A"})
         assertEquals(3,FlexFuelTableEvidence.inspect(e39a,context).rows.size)

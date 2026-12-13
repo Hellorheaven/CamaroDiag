@@ -50,15 +50,21 @@ internal object FlexFuelTableEvidence {
         val refs=catalog.references.associateBy{it.id}
         val bindings=catalog.bindings.associateBy{it.id}
         val objects=catalog.objects.associateBy{it.id}
+        fun scopedVariants(r:AssetReference):Set<String>{
+            if(r.variants.size!=r.variantIds.size)return emptySet()
+            return r.variants.zip(r.variantIds).filter{(v,id)->
+                id.isNotBlank()&&!v.scopeRestricted&&same(v.make,context.make)&&same(v.model,context.model)&&
+                    year in v.from..v.to&&v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.any{same(it,context.engine)}
+            }.map{it.second}.toSet()
+        }
         fun controller(r:AssetReference):Controller?{
             val family=r.family.trim().uppercase(Locale.ROOT)
             val hardware=r.hardware.orEmpty().trim().uppercase(Locale.ROOT)
             val os=KnowledgeIdentityLookup.numericOs(r.os)?:return null
             if(!same(r.manufacturer,"GM")||!same(r.module,"ECM")||family !in setOf("E39","E39A")||
-                r.kind!="calibration"||r.format!="bin"||hardware in setOf("","UNKNOWN","N/A","NONE","INCONNU")||
+                r.kind!="calibration"||r.format!="bin"||hardware in setOf("","UNKNOWN","N/A","NONE","INCONNU","ALL","GENERIC")||
                 r.sourceIds.isEmpty()||observedOsId!=null&&os!=observedOsId)return null
-            if(r.variants.none{v->!v.scopeRestricted&&same(v.make,context.make)&&same(v.model,context.model)&&
-                year in v.from..v.to&&v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.any{same(it,context.engine)}})return null
+            if(scopedVariants(r).isEmpty())return null
             return Controller(family,hardware,os)
         }
         fun bound(id:String,size:Int):Pair<AssetObject,List<AssetReference>>?{
@@ -71,17 +77,19 @@ internal object FlexFuelTableEvidence {
         val definitions=linkedMapOf<Pair<Controller,Category>,MutableSet<Pair<String,String>>>()
         val pairs=linkedMapOf<Pair<Controller,Category>,MutableSet<String>>()
         val sources=linkedSetOf<String>()
-        for(pair in catalog.tablePairs){
+        val uniquePairs=catalog.tablePairs.groupBy{listOf(it.referenceBindingId,it.candidateBindingId).sorted()}
+            .values.mapNotNull{it.singleOrNull()}
+        for(pair in uniquePairs){
             val (leftObj,left)=bound(pair.referenceBindingId,pair.referenceSize)?:continue
             val (rightObj,right)=bound(pair.candidateBindingId,pair.candidateSize)?:continue
             if(leftObj.id==rightObj.id||pair.sourceIds.isEmpty())continue
             val all=left+right
             val keys=all.map{controller(it)}
             val key=keys.distinct().singleOrNull()?:continue
-            // All bound references must agree on family, hardware and OS.
-            // Source and variant linkage must hold for both sides.
-            if(!left.any{a->right.any{b->a.variantIds.any{it in b.variantIds}&&
-                pair.sourceIds.all{it in a.sourceIds&&it in b.sourceIds}}})continue
+            // All aliases must share a variant applicable to the selected
+            // vehicle, rather than a variant only applicable to another model.
+            val common=all.map(::scopedVariants).reduce{a,b->a.intersect(b)}
+            if(common.isEmpty()||all.any{r->!r.sourceIds.containsAll(pair.sourceIds)})continue
             for(table in pair.tables){
                 val category=classify(table)?:continue
                 val group=key to category
