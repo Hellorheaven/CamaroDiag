@@ -92,6 +92,9 @@ internal object AndroidKnowledgeModel {
         }
         suspend fun reviewComparison(result:KnowledgeScanComparison.Result,assertCurrent:()->Unit):ScanReviewResult=
             review({KnowledgeScanModel.prepareComparison(result)},assertCurrent)
+        suspend fun reviewFuelComparison(pair:com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory.EndpointComparison,
+            assertCurrent:()->Unit):ScanReviewResult =
+            review({KnowledgeScanModel.prepareFuelComparison(pair)},assertCurrent)
         private suspend fun review(prepare:()->KnowledgeScanModel.Packet?,assertCurrent:()->Unit):ScanReviewResult{
             guard(assertCurrent)
             return try{
@@ -200,4 +203,6 @@ internal object AndroidKnowledgeModel {
     suspend fun rank(answer:KnowledgeChat.Result,assertCurrent:()->Unit)=runner.rank(answer,assertCurrent)
     suspend fun reviewScan(group:KnowledgeScanGroup,context:KnowledgeScanContext,hits:List<KnowledgeHit>,assertCurrent:()->Unit)=runner.reviewScan(group,context,hits,assertCurrent)
     suspend fun reviewComparison(result:KnowledgeScanComparison.Result,assertCurrent:()->Unit)=runner.reviewComparison(result,assertCurrent)
+    suspend fun reviewFuelComparison(pair:com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory.EndpointComparison,
+        assertCurrent:()->Unit)=runner.reviewFuelComparison(pair,assertCurrent)
 }
