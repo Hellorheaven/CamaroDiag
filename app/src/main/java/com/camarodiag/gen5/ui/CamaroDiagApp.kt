@@ -277,6 +277,11 @@ fun CamaroDiagApp(
         viewModel.diagnosticAdmissionBlocked()
     }
     val obdScanReport by viewModel.obdScanReport.collectAsState()
+    // Keep an explicitly selected physical baseline while navigating other
+    // diagnostic screens, but never across account, profile or simulation changes.
+    var repairReference by remember(accountUid,selectedSavedVehicleId,vehicle,simulationActive){
+        mutableStateOf<com.camarodiag.gen5.data.obd.ObdScanReport?>(null,referentialEqualityPolicy())
+    }
     val obdScanMessage by viewModel.obdScanMessage.collectAsState()
     val isObdScanning by viewModel.isObdScanning.collectAsState()
     val functionalTests by viewModel.functionalTestState.collectAsState()
@@ -1039,6 +1044,9 @@ fun CamaroDiagApp(
                     vehicle = vehicle,
                     accountUid = accountUid,
                     savedVehicleId = selectedSavedVehicleId,
+                    referenceReport=repairReference,
+                    onReferenceChange={repairReference=it},
+                    comparisonAllowed=!simulationActive,
                     onRunScan = { viewModel.runFullObdScan() },
                     onExport = { report -> withExportFolder { viewModel.exportFullObdScan(report) } },
                     nativeUsbPanel = if(ownerTestsAllowed && adapter.tier==AdapterTier.DISCONNECTED &&
