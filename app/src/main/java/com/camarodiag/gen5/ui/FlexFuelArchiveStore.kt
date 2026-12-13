@@ -358,9 +358,13 @@ internal class FlexFuelArchiveStore(private val root: File) {
 
     @Synchronized
     fun compareCohort(scope:Scope,reference:Entry,candidates:List<Entry>,guard:()->Unit):ComparedCohort{
+        guard()
         val engine=com.camarodiag.gen5.data.obd.CalibrationCohortComparer
-        require(candidates.size in engine.MIN_CANDIDATES..engine.MAX_CANDIDATES)
-        val selected=listOf(reference)+candidates
+        // Freeze the selection before invoking callbacks. A mutable caller
+        // list must not change the labels of the binaries actually compared.
+        val requested=candidates.toList()
+        require(requested.size in engine.MIN_CANDIDATES..engine.MAX_CANDIDATES)
+        val selected=listOf(reference)+requested
         require(selected.map{it.sha256}.distinct().size==selected.size)
         require(reference.size in 1L..engine.MAX_FILE_BYTES.toLong()&&selected.all{it.size==reference.size})
         val entries=list(scope)
@@ -369,7 +373,8 @@ internal class FlexFuelArchiveStore(private val root: File) {
         try{
             for(entry in selected){guard();buffers.add(exportBytes(scope,entry,guard))}
             val result=engine.compare(buffers.first(),buffers.drop(1),guard)
-            return ComparedCohort(reference,candidates.toList(),result)
+            guard()
+            return ComparedCohort(reference,requested,result)
         }finally{buffers.forEach{it.fill(0)}}
     }
 
@@ -398,6 +403,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
         val image = readVerified(scope, entry, guard)
         try {
             val result = EcuBackupBinaryCorrelation.compare(image, baseAddress, region, report, guard)
+            guard()
             return FlexFuelArchiveOutcome.Recovery(entry, result)
         } finally { image.fill(0) }
     }
