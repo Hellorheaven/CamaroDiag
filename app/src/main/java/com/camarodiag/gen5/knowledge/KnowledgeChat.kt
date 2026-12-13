@@ -7,7 +7,7 @@ import java.util.Locale
  * No model, network, ECU command, publication or persisted transcript here. */
 internal object KnowledgeChat {
     enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, COVERAGE, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, FLEXFUEL_COVERAGE, HELP, EXECUTION_UNAVAILABLE }
-    data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="",val fuelTopics:Set<String> = emptySet(),val applicationHelpOnly:Boolean=false,val applicationHelpKey:String?=null)
+    data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="",val fuelTopics:Set<String> = emptySet(),val applicationHelpOnly:Boolean=false,val applicationHelpKey:String?=null,val refinePrevious:Boolean=false)
     data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
         val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
         val sources:List<KnowledgeReference> = emptyList(),val checks:List<KnowledgeDialogue.Check> = emptyList(),
@@ -39,6 +39,11 @@ internal object KnowledgeChat {
             terms=q.removePrefix("guide").trim().ifBlank{"guide"}.take(256),applicationHelpOnly=true)
         if(q in setOf("expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known"))return Question(Intent.FILE_ANALYSIS)
         if(mentioned.isNotEmpty())return Question(Intent.DIAGNOSE,mentioned,codes.replace(input," ").trim().take(256))
+        // Explicit symptom refinement reuses only the prior question's DTCs,
+        // never an observed inventory and never an implicit union of scans.
+        val refinement=listOf("symptome ","symptomes ","symptom ","symptoms ","precision ","refine ").firstOrNull{q.startsWith(it)}
+        if(refinement!=null)return Question(Intent.DIAGNOSE,
+            terms=q.removePrefix(refinement).take(256),refinePrevious=true)
         if(FlexFuelKnowledge.coverageQuestion(q))return Question(Intent.FLEXFUEL_COVERAGE)
         if(q in setOf("source","sources","reference","references","quelle source","quelles sources","what sources","show sources","d ou viennent ces informations"))return Question(Intent.SOURCES)
         if(q in setOf("quoi verifier","que verifier","quels controles","what should i check","what next","next steps","et ensuite","que faire ensuite"))return Question(Intent.CHECKS)
@@ -92,6 +97,12 @@ internal object KnowledgeChat {
                     checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             }
             Intent.DIAGNOSE->{
+                if(input.refinePrevious){
+                    val prior=previous?.takeIf{it.intent==Intent.DIAGNOSE&&!it.applicationHelpOnly&&it.queryCodes.isNotEmpty()}
+                        ?:return Result(input.intent,noPriorContext=true,checks=listOf(KnowledgeDialogue.Check.INSUFFICIENT))
+                    require(input.queryCodes.isEmpty()&&input.terms.isNotBlank())
+                    return answer(corpus,context,input.copy(queryCodes=prior.queryCodes,refinePrevious=false),null,identity,fileEvidence)
+                }
                 val analysis=if(input.applicationHelpOnly){
                     val exact=input.applicationHelpKey?.let{"help:"+it.replace('_','-')}
                     val help=corpus.copy(entries=corpus.entries.filter{it.topic.startsWith("help:")&&
