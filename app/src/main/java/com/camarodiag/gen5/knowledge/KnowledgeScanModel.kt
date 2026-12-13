@@ -1,5 +1,8 @@
 package com.camarodiag.gen5.knowledge
 
+import com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly
+import com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory
+import com.camarodiag.gen5.data.obd.LfxFuelOperatingContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -12,8 +15,12 @@ internal object KnowledgeScanModel {
         FREEZE_FRAME, FUEL_TRIMS, MISSING_MEASUREMENTS, MONITOR_RESULTS,
         PERSISTENT_CODES, NEW_CODES, NON_REOBSERVED_CODES, COMPARE_CONDITIONS
     }
-    data class Packet(val payload:String,val checks:List<Check>,val comparison:Boolean=false){
-        fun prompt()=if(comparison) "Prioritize review of two diagnostic snapshots. Missing responses are unknown, not cleared codes. "+
+    data class Packet(val payload:String,val checks:List<Check>,val comparison:Boolean=false,val fuelComparison:Boolean=false){
+        fun prompt()=if(fuelComparison) "Prioritize review categories for two sequential physical fuel surveys. "+
+            "Missing responses are unknown, not zero. Ethanol PID and fuel trims do not verify a sensor, fuel compatibility or calibration. "+
+            "Conditions may differ; no repair, conversion or tuning result is established. "+
+            "Return exactly one JSON object with checks, listing every allowed check exactly once. No prose, procedures, commands or tuning targets. Data: "+payload
+            else if(comparison) "Prioritize review of two diagnostic snapshots. Missing responses are unknown, not cleared codes. "+
             "No chronology, equivalent operating conditions or repair outcome is established. Differences are descriptive only. "+
             "Return exactly one JSON object with checks, listing every allowed check exactly once in priority order. Data: "+payload
             else "Prioritize the supplied read-only diagnostic review categories using the observed DTCs and measurements. "+
@@ -155,6 +162,52 @@ internal object KnowledgeScanModel {
             .put("monitorChangeCount",result.monitorChanges.size)
             .put("allowedChecks",JSONArray(checks.map{it.name}))
         return Packet(payload.toString(),checks,comparison=true)
+    }
+    /** Local model receives only bounded numeric/enum observations and
+     * known PID identifiers. No VIN, responder, timestamps or raw survey text. */
+    fun prepareFuelComparison(pair:Lfx2012FuelSessionHistory.EndpointComparison):Packet?{
+        if(pair.beforeAtUtcMillis>=pair.afterAtUtcMillis||
+            pair.readings.map{it.pid}!=Lfx2012FuelReadOnly.PIDS||
+            pair.readings.any{it.before.pid!=it.pid||it.after.pid!=it.pid})return null
+        if(pair.readings.none{it.before.percent!=null||it.after.percent!=null})return null
+        if(pair.operatingContext.isNotEmpty()&&pair.operatingContext.map{it.pid}!=LfxFuelOperatingContext.PIDS)return null
+        fun fuel(row:Lfx2012FuelReadOnly.Reading)=JSONObject()
+            .put("availability",row.availability.name).apply{row.percent?.let{put("percent",it)}}
+        fun context(row:Lfx2012FuelReadOnly.ContextReading?)=JSONObject()
+            .put("availability",row?.availability?.name?:"NOT_REQUESTED").apply{
+                row?.value?.let{put("value",it)}
+                row?.fuelSystem1?.let{put("fuelSystem1",it.name)}
+                row?.fuelSystem2?.let{put("fuelSystem2",it.name)}
+            }
+        val readings=JSONArray()
+        for(row in pair.readings)readings.put(JSONObject().put("pid",row.pid)
+            .put("before",fuel(row.before)).put("after",fuel(row.after)))
+        val operating=JSONArray()
+        for(row in pair.operatingContext){
+            require(row.before==null||row.before.pid==row.pid)
+            require(row.after==null||row.after.pid==row.pid)
+            operating.put(JSONObject().put("pid",row.pid).put("before",context(row.before)).put("after",context(row.after)))
+        }
+        fun type(row:Lfx2012FuelReadOnly.FuelTypeReading?)=JSONObject()
+            .put("availability",row?.availability?.name?:"NOT_REQUESTED").apply{
+                row?.mnemonic?.let{put("reportedType",it)}
+            }
+        val checks=buildList{
+            add(Check.DOCUMENTATION)
+            add(Check.COMPARE_CONDITIONS)
+            if(pair.readings.any{it.pid!=Lfx2012FuelReadOnly.ETHANOL&&(it.before.percent!=null||it.after.percent!=null)})add(Check.FUEL_TRIMS)
+            if(pair.operatingContext.any{it.before?.raw!=null||it.after?.raw!=null})add(Check.OPERATING_CONDITIONS)
+            if(pair.readings.any{it.before.raw in setOf(0,255)||it.after.raw in setOf(0,255)})add(Check.SENSOR_PLAUSIBILITY)
+            if(pair.readings.any{it.before.percent==null||it.after.percent==null}||
+                pair.operatingContext.isEmpty()||pair.operatingContext.any{it.before?.raw==null||it.after?.raw==null}||
+                pair.beforeFuelType?.raw==null||pair.afterFuelType?.raw==null)add(Check.MISSING_MEASUREMENTS)
+        }
+        val payload=JSONObject().put("schema","camarodiag-local-fuel-comparison-v1")
+            .put("fuelReadings",readings).put("operatingContext",operating)
+            .put("beforeFuelType",type(pair.beforeFuelType)).put("afterFuelType",type(pair.afterFuelType))
+            .put("operatingConditionsEquivalent",false).put("activationVerified",false)
+            .put("allowedChecks",JSONArray(checks.map{it.name}))
+        return Packet(payload.toString(),checks,fuelComparison=true)
     }
     fun validate(raw:String,packet:Packet):List<Check>{
         require(raw.length in 2..2048)
