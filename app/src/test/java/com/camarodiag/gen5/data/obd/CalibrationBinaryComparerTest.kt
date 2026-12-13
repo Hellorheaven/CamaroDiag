@@ -56,6 +56,31 @@ class CalibrationBinaryComparerTest {
     }
 
     @Test
+    fun distributionUsesCommonLengthAndCountsRangesBeyondDisplayLimit() {
+        val reference=ByteArray(8193)
+        val candidate=ByteArray(8200)
+        for(i in 0 until 1200 step 2)candidate[i]=1
+        for(i in 4094..4100)candidate[i]=1
+        val result=CalibrationBinaryComparer.compare(reference,candidate)
+        val distribution=requireNotNull(result.distribution)
+        assertEquals(3,distribution.comparedBlocks)
+        assertEquals(2,distribution.changedBlocks)
+        assertEquals(7L,distribution.longestChangedRun)
+        assertEquals(602,distribution.maxChangedBytesInBlock)
+        assertEquals(607L,result.changedBytes)
+        assertEquals(7L,result.appendedBytes)
+        assertEquals(101,result.omittedRangeCount)
+    }
+
+    @Test
+    fun emptyAndIdenticalCommonRangesDoNotInventChanges() {
+        val empty=requireNotNull(CalibrationBinaryComparer.compare(byteArrayOf(),byteArrayOf(1)).distribution)
+        assertEquals(CalibrationDifferenceDistribution(0,0,0,0),empty)
+        val same=requireNotNull(CalibrationBinaryComparer.compare(ByteArray(4097),ByteArray(4097)).distribution)
+        assertEquals(CalibrationDifferenceDistribution(2,0,0,0),same)
+    }
+
+    @Test
     fun limitsReportedRangesForVeryFragmentedFiles() {
         val reference = ByteArray(1500)
         val modified = ByteArray(1500) { index -> if (index % 2 == 0) 1 else 0 }

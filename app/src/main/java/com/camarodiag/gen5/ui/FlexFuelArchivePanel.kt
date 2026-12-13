@@ -166,6 +166,11 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                     else R.string.flexfuel_archive_difference), color = CamaroAmber)
                 Text(stringResource(R.string.flexfuel_archive_counts, result.changedBytes,
                     result.appendedBytes, result.missingBytes))
+                result.distribution?.let{d->
+                    Text(stringResource(R.string.flexfuel_archive_distribution,d.changedBlocks,d.comparedBlocks,
+                        d.longestChangedRun,d.maxChangedBytesInBlock),fontSize=12.sp)
+                    Text(stringResource(R.string.flexfuel_archive_distribution_notice),color=TextMuted,fontSize=11.sp)
+                }
                 for (range in result.changedRanges.take(20)) {
                     Text("0x${range.startOffset.toString(16)} – 0x${range.endOffsetInclusive.toString(16)}",
                         fontFamily = FontFamily.Monospace, fontSize = 11.sp)

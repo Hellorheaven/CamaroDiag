@@ -28,6 +28,18 @@ internal object KnowledgeAssetInsights {
             e.identical->Status.IDENTICAL
             else->Status.SAME_LENGTH_DIFFERENT
         }
+        e.privateDistribution?.let{d->
+            val blockSize=com.camarodiag.gen5.data.obd.CalibrationDifferenceDistribution.BLOCK_BYTES
+            require(d.comparedBlocks==(common-1)/blockSize+1)
+            require(d.changedBlocks in 0..minOf(d.comparedBlocks,e.changedBytes))
+            require(d.longestChangedRun in 0L..e.changedBytes.toLong())
+            require(d.maxChangedBytesInBlock in 0..minOf(blockSize,e.changedBytes))
+            require((e.changedBytes==0)==(d.changedBlocks==0))
+            require((e.changedBytes==0)==(d.longestChangedRun==0L))
+            require((e.changedBytes==0)==(d.maxChangedBytesInBlock==0))
+            require(d.changedBlocks.toLong()*d.maxChangedBytesInBlock>=e.changedBytes.toLong())
+            require(d.longestChangedRun*e.changedRanges>=e.changedBytes.toLong())
+        }
         val r=e.regions
         var coverage:Coverage?=null
         var distribution=Distribution.UNCLASSIFIED

@@ -9,4 +9,6 @@
     <string name="flexfuel_knowledge_observed_row">PID %1$s: %2$d matching scope · %3$d unconfirmed scope</string>
     <string name="flexfuel_knowledge_observed_missing">No matching reference in the current corpus.</string>
     <string name="flexfuel_archive_explain_local">Explain this comparison in the local technical chat</string>
+    <string name="flexfuel_archive_distribution">Changed 4 KiB blocks: %1$d / %2$d · longest changed run: %3$d B · maximum changed bytes in a block: %4$d</string>
+    <string name="flexfuel_archive_distribution_notice">Fixed positional blocks describe the common file length only. They are not verified ECU sectors or calibration tables.</string>
 </resources>

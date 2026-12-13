@@ -13,7 +13,8 @@ internal sealed interface KnowledgeAssetChatEvidence {
     data class Comparison(val referenceSize:Int,val localSize:Int,val changedBytes:Int,val changedRanges:Int,
         val identical:Boolean,val regions:KnowledgeAssetAnalysis.RegionComparison,
         override val sourceIds:List<String>,val tables:KnowledgeTableComparison.Report = KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.NO_REVIEWED_PAIR),
-        val tableIdentity:KnowledgeTableIdentity.Report?=null):KnowledgeAssetChatEvidence
+        val tableIdentity:KnowledgeTableIdentity.Report?=null,
+        val privateDistribution:com.camarodiag.gen5.data.obd.CalibrationDifferenceDistribution?=null):KnowledgeAssetChatEvidence
     data class CandidateGroup(val kind:String,val rankedCount:Int,val closestCount:Int,val minimumChangedBytes:Int?,
         val differentSizeCount:Int,val unavailableCount:Int)
     data class Candidates(val localSize:Int,val candidateCount:Int,val attemptedCount:Int,val comparedCount:Int,
@@ -39,7 +40,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
             return Comparison(report.referenceSize.toInt(),report.modifiedSize.toInt(),
                 report.changedBytes.toInt(),ranges.toInt(),report.identical,
                 KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT),
-                emptyList()).also{KnowledgeAssetInsights.analyze(it)}
+                emptyList(),privateDistribution=report.distribution).also{KnowledgeAssetInsights.analyze(it)}
         }
         fun candidates(report:KnowledgeAssetCandidates.Report,catalog:KnowledgeAssetCatalog):Candidates {
             val successful=report.groups.flatMap{it.ranked+it.unranked.filter{row->row.comparison!=null}}

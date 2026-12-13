@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -352,6 +353,11 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                 Text(tr("Octets différents non classifiés : ","Unclassified changed bytes: ")+report.regions.unclassifiedChangedBytes)
                 Text(tr("Ces catégories décrivent la référence, pas la structure validée du fichier local.","These categories describe the reference, not a validated local file layout."),fontSize=12.sp)
             }else Text(tr("Aucune définition de zones vérifiée : pas de classification par zones.","No verified region definition: no region classification."),fontSize=12.sp)
+            report.privateDistribution?.let{d->
+                Text(stringResource(com.camarodiag.gen5.R.string.flexfuel_archive_distribution,
+                    d.changedBlocks,d.comparedBlocks,d.longestChangedRun,d.maxChangedBytesInBlock),fontSize=12.sp)
+                Text(stringResource(com.camarodiag.gen5.R.string.flexfuel_archive_distribution_notice),fontSize=11.sp)
+            }
             AssetInsightsSummary(insight,french)
             ReviewedTableReport(report.tables,french)
             report.tableIdentity?.let{TableIdentityReport(it,french)}

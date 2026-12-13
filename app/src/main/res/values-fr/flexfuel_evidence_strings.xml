@@ -9,4 +9,6 @@
     <string name="flexfuel_knowledge_observed_row">PID %1$s : %2$d périmètre correspondant · %3$d périmètre à confirmer</string>
     <string name="flexfuel_knowledge_observed_missing">Aucune référence correspondante dans le corpus actuel.</string>
     <string name="flexfuel_archive_explain_local">Expliquer cette comparaison dans le chat technique local</string>
+    <string name="flexfuel_archive_distribution">Blocs de 4 Kio différents : %1$d / %2$d · plus longue suite différente : %3$d octets · maximum différent par bloc : %4$d octets</string>
+    <string name="flexfuel_archive_distribution_notice">Les blocs positionnels décrivent seulement la partie commune des fichiers. Ils ne constituent pas des secteurs ECU ni des tables de cartographie vérifiés.</string>
 </resources>
