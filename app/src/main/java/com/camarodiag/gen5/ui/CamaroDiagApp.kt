@@ -878,6 +878,11 @@ fun CamaroDiagApp(
                             "garage_$selectedSavedVehicleId" else "vin_$observed"
                     },
                     detectedSensors = detectedLiveSensors,
+                    pidAssistant = { resourceId ->
+                        KnowledgeGuideAssistant(privateKnowledge?.corpus,knowledgeContext(vehicle),
+                            LocalConfiguration.current.locales[0].language=="fr",ownerTestsAllowed,
+                            signed=privateKnowledge?.remoteActive==true,accountUid=accountUid,resourceId=resourceId)
+                    },
                     connectionGeneration = connectionGeneration,
                     onToggleStream = { viewModel.toggleLiveStream() },
                     onToggleUnits = {
@@ -1022,6 +1027,11 @@ fun CamaroDiagApp(
                             signed=privateKnowledge?.remoteActive==true,accountUid=accountUid)
                     },
                     knowledgeModelAllowed = privateKnowledge?.remoteActive == true,
+                    pidAssistant = { resourceId ->
+                        KnowledgeGuideAssistant(privateKnowledge?.corpus,knowledgeContext(vehicle),
+                            LocalConfiguration.current.locales[0].language=="fr",ownerTestsAllowed,
+                            signed=privateKnowledge?.remoteActive==true,accountUid=accountUid,resourceId=resourceId)
+                    },
                     dtcAssistant = { dtc, confirmed ->
                         KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,if(confirmed)"ECM" else "",dtc.code,confirmed,
                             LocalConfiguration.current.locales[0].language=="fr",signed=privateKnowledge?.remoteActive==true,
@@ -2212,7 +2222,8 @@ fun LiveDataScreen(
     onToggleStream: () -> Unit,
     onToggleUnits: () -> Unit,
     onToggleRecording: () -> Unit,
-    onExportRecording: () -> Unit
+    onExportRecording: () -> Unit,
+    pidAssistant:(@Composable (Int)->Unit)?=null
 ) {
     val context = LocalContext.current
     val preferences = remember(context) {
@@ -2431,7 +2442,7 @@ fun LiveDataScreen(
                 }
             }
         }
-        items(visiblePids) { pid ->
+        items(visiblePids,key={it.id}) { pid ->
             val displayVal = if (units == UnitSystem.METRIC) pid.metricValue else pid.imperialValue
             val displayUnit = if (units == UnitSystem.METRIC) pid.metricUnit else pid.imperialUnit
             Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
@@ -2463,6 +2474,13 @@ fun LiveDataScreen(
                     if (pid.history.size > 2) {
                         Spacer(Modifier.height(8.dp))
                         Sparkline(pid.history, pid.minMetric, pid.maxMetric)
+                    }
+                    if(!pid.labelEn.contains("(DEMO)",ignoreCase=true)){
+                        sensorLabelResources[pid.id]?.let{resourceId->
+                            key(accountUid,connectionGeneration,vehicleIdentity,pid.id){
+                                pidAssistant?.invoke(resourceId)
+                            }
+                        }
                     }
                 }
             }
