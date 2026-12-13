@@ -165,7 +165,7 @@ internal fun KnowledgeDtcAssistant(corpus:KnowledgeCorpus?,vehicle:VehicleProfil
         if(review)key(report,vehicle,normalized,accountUid){
             val base=remember(corpus){corpus?:KnowledgeCorpus(0,emptyList())}
             KnowledgeScanAssistant(base,report,vehicle,french,signed=signed&&corpus!=null,
-                accountUid=accountUid,focusedCode=normalized)
+                accountUid=accountUid,focusedCode=normalized,focusedResponder=targetResponder)
         }
     }
 }
