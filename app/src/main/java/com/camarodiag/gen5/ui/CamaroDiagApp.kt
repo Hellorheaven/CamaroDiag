@@ -1115,6 +1115,7 @@ fun CamaroDiagApp(
                                 }
                             }
                         }
+                        item { FlexFuelSensorRecommendationPanel(vehicle.modelYear, vehicle.engine.rpo) }
                         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") item {
                             Lfx2012FlexFuelCard(calibrationWorkspace, vehicle,
                                 isConnected = viewModel.canConsoleReadObd(),
