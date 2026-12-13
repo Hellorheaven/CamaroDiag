@@ -29,7 +29,17 @@ function normalize(record,sourceIndex){if(!record||record.execution_authorized!=
  if(!Number.isInteger(minimum)||minimum<0||minimum>explicit.length)throw Error('invalid_dtc_condition');
  const ids=r.source_ids??r.references?.map(x=>x.source_id);if(!Array.isArray(ids)||!ids.length)throw Error('missing_source');
  const references=ids.map(id=>{const src=sourceIndex.get(id);if(!src)throw Error('missing_source');return {source_id:id,locator:text(r.references?.find(x=>x.source_id===id)?.locator)??text(src.locator),verification:text(src.verification)};});
- const content={original_text:text(r.text),summary:r.summary??null,limitations:r.limitations??null,possible_causes:[],diagnostic_steps:[],measurements:r.values??null,repair_confirmed:null};
+ // Optional exact-language ordered documentary controls. Existing records
+ // keep their prior normalization; new controls remain non-executable data.
+ const checks=r.documented_checks;
+ if(checks!==undefined&&(!checks||Object.getPrototypeOf(checks)!==Object.prototype||
+    Object.keys(checks).sort().join(',')!=='en,fr'||
+    !['fr','en'].every(l=>Array.isArray(checks[l])&&checks[l].length<=64&&
+     checks[l].every(v=>typeof v==='string'&&v.trim()&&v.length<=512&&!/[\p{C}\p{Zl}\p{Zp}]/u.test(v)))))
+  throw Error('invalid_documented_checks');
+ const content={original_text:text(r.text),summary:r.summary??null,limitations:r.limitations??null,possible_causes:[],
+  diagnostic_steps:checks===undefined?[]:['fr','en'].flatMap(language=>checks[language].map((step,index)=>({language,ordinal:index,text:step}))),
+  measurements:r.values??null,repair_confirmed:null};
  if(!content.original_text&&!content.summary)throw Error('missing_content');
  return {schema:SCHEMA,record_id:r.id,topic:text(r.topic),applicability:{variants:applications,additional_makes:list(r.applicable_makes),requires_individual_verification:!!r.applicability||applications.some(a=>a.scope_status!=='documented_scope')||list(r.applicable_makes).length>0},
   diagnostic:{module_descriptor:text(s.module),protocol:null,protocol_status:text(r.protocol_status),ecu_identifiers:[],primary_dtc:primary?{code:primary,namespace:DTC.test(primary)?'obd_dtc':'manufacturer_legacy'}:null,related_dtcs:related,condition:{codes:explicit,minimum_matching:minimum},symptom_bytes:list(r.symptom_bytes),bulletin:text(r.bulletin),safety_critical:r.safety_critical===true?true:null},
