@@ -13,6 +13,7 @@ const {identificationEvidence,comparisonEvidence,candidateEvidence,structureEvid
 const {analyzeComparison}=require('./asset-comparison-insights.cjs');
 const {openAssetReader}=require('./knowledge-asset-reader.cjs');
 const {inspectBinary}=require('./binary-structure.cjs');
+const {compareCohort,MAX_FILE_BYTES:COHORT_MAX}=require('./calibration-cohort.cjs');
 const {configuredProvider}=require('./knowledge-model-provider.cjs');
 const {createDesktopCache}=require('./desktop-package-cache.cjs');
 const {HELP:communityHelp,COMMANDS:communityCommands,runCommunityCommand,openDesktopCommunityClient}=require('./desktop-community-cli.cjs');
@@ -36,6 +37,7 @@ const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs cache-status <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs cache-evict <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs compare <reference-file> <observed-file>
+  node knowledge-cli.cjs compare-cohort <reference-file> <alternative-1> <alternative-2> [alternative-3]
   node knowledge-cli.cjs asset-inspect-local <local-file>
   node knowledge-cli.cjs asset-review-shapes <package-directory> <binding-id> <local-file> <minimum-sequence>
   node knowledge-cli.cjs asset-inspect-chat-live <package-directory> <local-file> <chat-scope.json> <minimum-sequence>
@@ -141,6 +143,13 @@ async function graphicalChat({chat,request,sequence,modelConfigured=false,rankin
 async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','--help','help'].includes(cmd)){console.log(usage);return;}
  if(communityCommands.has(cmd)){console.log(JSON.stringify(await runCommunityCommand(cmd,args)));return;}
  if(cmd==='asset-inspect-local'&&args.length===1){let local;try{local=await readFile(args[0],LIMIT);console.log(JSON.stringify(inspectBinary(local)));}finally{local?.fill(0);}return;}
+ if(cmd==='compare-cohort'&&[3,4].includes(args.length)){
+  const buffers=[];
+  try{for(const file of args)buffers.push(await readFile(file,COHORT_MAX));
+   console.log(JSON.stringify(compareCohort(buffers[0],buffers.slice(1))));
+  }finally{buffers.forEach(b=>b.fill(0));}
+  return;
+ }
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
  const assetCommand=['community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets','asset-download','asset-review-shapes','asset-compare','asset-identify','asset-compare-candidates','asset-corroborate-tables','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-corroboration-chat-live','asset-corroboration-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-chat-gui','cache-status','cache-evict'].includes(cmd);
