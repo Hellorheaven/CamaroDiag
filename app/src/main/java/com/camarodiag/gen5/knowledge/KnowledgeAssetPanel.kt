@@ -354,11 +354,20 @@ internal fun ReviewedTableReport(report:KnowledgeTableComparison.Report,french:B
                         FlexFuelComparisonSummary.Group.AMBIGUOUS->tr("Carburant ambigu","Ambiguous fuel")
                         FlexFuelComparisonSummary.Group.UNCLASSIFIED->tr("Non classées","Unclassified")
                         FlexFuelComparisonSummary.Group.TORQUE_POWER->tr("Couple / puissance (recoupement)","Torque / power (overlap)")
+                        FlexFuelComparisonSummary.Group.GASOLINE_TORQUE_POWER->tr("Couple / puissance essence","Gasoline torque / power")
+                        FlexFuelComparisonSummary.Group.ETHANOL_TORQUE_POWER->tr("Couple / puissance éthanol","Ethanol torque / power")
+                        FlexFuelComparisonSummary.Group.OTHER_TORQUE_POWER->tr("Couple / puissance sans attribution essence ou éthanol","Torque / power without gasoline or ethanol attribution")
                     }
                     Text(label+" : "+row.changed+tr(" modifiées, "," changed, ")+row.unchanged+
                         tr(" identiques numériquement, "," numerically equal, ")+row.notComparable+
                         tr(" non comparables"," not comparable"),fontSize=11.sp)
                 }
+                if(!summary.gasolineTablesDocumented)Text(tr("Aucune table essence identifiée dans cette comparaison.",
+                    "No gasoline table identified in this comparison."),fontSize=11.sp)
+                if(!summary.gasolineTorquePowerDocumented)Text(tr("Aucune table de couple ou puissance explicitement essence identifiée.",
+                    "No explicitly gasoline torque or power table identified."),fontSize=11.sp)
+                Text(tr("Les sous-groupes couple / puissance recoupent les catégories carburant et ne doivent pas être additionnés au total.",
+                    "Torque / power subgroups overlap fuel categories and must not be added to the total."),fontSize=11.sp)
                 Text(tr("Les tables non documentées restent inconnues. L’égalité numérique ne prouve ni l’intégrité de tous les réglages d’origine ni l’activation FlexFuel.",
                     "Undocumented tables remain unknown. Numerical equality proves neither full stock preservation nor FlexFuel activation."),fontSize=11.sp)
             }

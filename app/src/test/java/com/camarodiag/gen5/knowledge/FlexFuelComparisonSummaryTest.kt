@@ -26,11 +26,20 @@ class FlexFuelComparisonSummaryTest {
         assertEquals(1,gasoline.unchanged);assertEquals(1,gasoline.notComparable)
         val torque=rows.getValue(FlexFuelComparisonSummary.Group.TORQUE_POWER)
         assertEquals(1,torque.changed);assertEquals(1,torque.unchanged)
+        assertEquals(1,rows.getValue(FlexFuelComparisonSummary.Group.GASOLINE_TORQUE_POWER).unchanged)
+        assertEquals(1,rows.getValue(FlexFuelComparisonSummary.Group.ETHANOL_TORQUE_POWER).changed)
+        assertTrue(report.gasolineTablesDocumented)
+        assertTrue(report.gasolineTorquePowerDocumented)
         assertEquals(1,rows.getValue(FlexFuelComparisonSummary.Group.UNCLASSIFIED).unchanged)
         assertFalse(report.fullStockPreservationProven);assertFalse(report.activationProven)
     }
-    @Test fun unknownPairsAndAbsentFuelLabelsDoNotProduceSummary(){
-        assertNull(FlexFuelComparisonSummary.inspect(reviewed(table("torque","Torque",0))))
+    @Test fun torqueWithoutFuelLabelsRemainsVisibleWithoutProvingGasolineCoverage(){
+        val report=requireNotNull(FlexFuelComparisonSummary.inspect(reviewed(table("torque","Torque",0))))
+        assertEquals(1,report.rows.single{it.group==FlexFuelComparisonSummary.Group.OTHER_TORQUE_POWER}.unchanged)
+        assertFalse(report.gasolineTablesDocumented)
+        assertFalse(report.gasolineTorquePowerDocumented)
+        assertFalse(report.fullStockPreservationProven)
+        assertNull(FlexFuelComparisonSummary.inspect(reviewed(table("other","Unlabeled",0))))
         assertNull(FlexFuelComparisonSummary.inspect(KnowledgeTableComparison.Report(
             KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE)))
     }

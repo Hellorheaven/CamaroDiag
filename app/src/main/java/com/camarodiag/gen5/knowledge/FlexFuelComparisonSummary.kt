@@ -6,12 +6,15 @@ import java.util.Locale
 /** Numerical summary of an already reviewed pair, never a firmware patch or
  * proof that all stock engine maps are unchanged. Labels are documentary. */
 internal object FlexFuelComparisonSummary {
-    enum class Group { ACTIVATION, SENSOR, ETHANOL, GASOLINE, AMBIGUOUS, UNCLASSIFIED, TORQUE_POWER }
+    enum class Group { ACTIVATION, SENSOR, ETHANOL, GASOLINE, AMBIGUOUS, UNCLASSIFIED, TORQUE_POWER,
+        GASOLINE_TORQUE_POWER, ETHANOL_TORQUE_POWER, OTHER_TORQUE_POWER }
     enum class State { CHANGED, UNCHANGED, NOT_COMPARABLE }
     data class Row(val group:Group,val changed:Int,val unchanged:Int,val notComparable:Int){
         val total get()=changed+unchanged+notComparable
     }
     data class Report(val tableCount:Int,val rows:List<Row>){
+        val gasolineTablesDocumented get()=rows.any{it.group==Group.GASOLINE}
+        val gasolineTorquePowerDocumented get()=rows.any{it.group==Group.GASOLINE_TORQUE_POWER}
         val fullStockPreservationProven get()=false
         val activationProven get()=false
     }
@@ -43,7 +46,7 @@ internal object FlexFuelComparisonSummary {
     fun inspect(comparison:KnowledgeTableComparison.Report):Report?{
         if(comparison.status!=KnowledgeTableComparison.Status.REVIEWED_PAIR||comparison.tables.isEmpty())return null
         val classified=comparison.tables.map{it to group(it)}
-        if(classified.none{it.second!=Group.UNCLASSIFIED})return null
+        if(classified.none{it.second!=Group.UNCLASSIFIED||isTorquePower(it.first)})return null
         val counts=linkedMapOf<Group,IntArray>()
         fun add(group:Group,state:State){counts.getOrPut(group){IntArray(State.entries.size)}[state.ordinal]++}
         for((table,group) in classified){
@@ -51,7 +54,14 @@ internal object FlexFuelComparisonSummary {
             add(group,state)
             // Independent overlay: an ethanol torque map belongs to both
             // categories. Do not sum this overlay with the primary groups.
-            if(isTorquePower(table))add(Group.TORQUE_POWER,state)
+            if(isTorquePower(table)){
+                add(Group.TORQUE_POWER,state)
+                add(when(group){
+                    Group.GASOLINE->Group.GASOLINE_TORQUE_POWER
+                    Group.ETHANOL->Group.ETHANOL_TORQUE_POWER
+                    else->Group.OTHER_TORQUE_POWER
+                },state)
+            }
         }
         return Report(comparison.tables.size,Group.entries.mapNotNull{g->counts[g]?.let{
             Row(g,it[State.CHANGED.ordinal],it[State.UNCHANGED.ordinal],it[State.NOT_COMPARABLE.ordinal])
