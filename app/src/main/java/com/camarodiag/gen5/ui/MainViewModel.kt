@@ -4473,6 +4473,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Claim the request slot synchronously before dispatching to IO. A lazy job lets
         // us install its identity before it can complete, preventing duplicate sends and
         // stale results from a request cancelled during vehicle/adapter changes.
+        val requestGeneration=currentState.consoleContextGeneration
+        val requestAccount=accountSessionGeneration
+        val requestConnection=connectionAttemptGeneration
+        val requestVehicle=_vehicle.value
+        val requestProfile=currentSimulationProfile
+        val journalToken=consoleEventJournal.sessionToken()
         val txEvent = CanConsoleHistoryEntry(
             id = nextCanConsoleEventId(),
             direction = "TX",
@@ -4485,13 +4491,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             message = null,
             consoleHistory = (currentState.consoleHistory + txEvent).takeLast(300)
         )
-        recordConsoleEvents(listOf(txEvent))
+        recordConsoleEvents(listOf(txEvent),journalToken)
         lateinit var requestJob: Job
         requestJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            fun ownsRequest(live:LiveCanMonitorState):Boolean =
+                canRequestJob===requestJob&&live.consoleContextGeneration==requestGeneration&&
+                    requestAccount==accountSessionGeneration&&requestConnection==connectionAttemptGeneration&&
+                    requestVehicle==_vehicle.value&&requestProfile==currentSimulationProfile&&hasPremiumLicense()
             try {
+                if(!ownsRequest(_liveCanMonitorState.value))return@launch
                 val response = obdManager.sendReadOnlyConsoleCommand(request)
-                if (canRequestJob === requestJob) {
-                    val current = _liveCanMonitorState.value
+                if (ownsRequest(_liveCanMonitorState.value)) {
                     val kind = SafeObdRequestPolicy.classifyResponse(request, response)
                     val hasEcuResponse = kind == SafeObdRequestPolicy.ReadResponseKind.POSITIVE_ECU
                     // An ECU negative response proves the TX was delivered,
@@ -4511,27 +4521,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         },
                         succeeded = hasEcuResponse
                     )
-                    recordConsoleEvents(listOf(responseEvent))
-                    _liveCanMonitorState.value = current.copy(
-                        isSendingRequest = false,
-                        consoleHistory = (
-                            current.consoleHistory.map { if (it.id == txEvent.id) it.copy(succeeded = isEcuTraffic) else it } +
-                                responseEvent
-                        ).takeLast(300),
-                        message = localizedContext.getString(
-                            if (hasEcuResponse) R.string.can_sniffer_request_complete
-                            else R.string.can_sniffer_request_failed
+                    recordConsoleEvents(listOf(responseEvent),journalToken)
+                    _liveCanMonitorState.update{live->
+                        if(!ownsRequest(live))live else live.copy(
+                            isSendingRequest = false,
+                            consoleHistory = (live.consoleHistory.map {
+                                if (it.id == txEvent.id) it.copy(succeeded = isEcuTraffic) else it
+                            }+responseEvent).takeLast(300),
+                            message = localizedContext.getString(when(kind){
+                                SafeObdRequestPolicy.ReadResponseKind.POSITIVE_ECU->R.string.can_sniffer_request_complete
+                                SafeObdRequestPolicy.ReadResponseKind.UNMATCHED_OR_ADAPTER->R.string.can_sniffer_request_failed
+                                else->R.string.can_console_negative_ecu_response
+                            })
                         )
-                    )
+                    }
                 }
             } catch (cancelled: CancellationException) {
-                if (canRequestJob === requestJob) {
-                    _liveCanMonitorState.value = _liveCanMonitorState.value.copy(isSendingRequest = false)
-                }
+                _liveCanMonitorState.update{live->if(!ownsRequest(live))live else live.copy(isSendingRequest=false)}
                 throw cancelled
             } catch (error: Exception) {
-                if (canRequestJob === requestJob) {
-                    val current = _liveCanMonitorState.value
+                if (ownsRequest(_liveCanMonitorState.value)) {
                     val errorEvent = CanConsoleHistoryEntry(
                         id = nextCanConsoleEventId(),
                         direction = "SYSTEM",
@@ -4540,17 +4549,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             (error.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(256) } ?: ""),
                         succeeded = false
                     )
-                    recordConsoleEvents(listOf(errorEvent))
-                    _liveCanMonitorState.value = current.copy(
-                        isSendingRequest = false,
-                        consoleHistory = (current.consoleHistory.map { if (it.id == txEvent.id) it.copy(succeeded = false) else it } + errorEvent).takeLast(300),
-                        message = errorEvent.content
-                    )
-                    // Preserve terminal evidence before detaching the failed request.
-                    reportConnectionLoss(error)
+                    recordConsoleEvents(listOf(errorEvent),journalToken)
+                    _liveCanMonitorState.update{live->
+                        if(!ownsRequest(live))live else live.copy(
+                            isSendingRequest=false,
+                            consoleHistory=(live.consoleHistory.map{
+                                if(it.id==txEvent.id)it.copy(succeeded=false)else it
+                            }+errorEvent).takeLast(300),
+                            message=errorEvent.content
+                        )
+                    }
+                    if(ownsRequest(_liveCanMonitorState.value))reportConnectionLoss(error)
                 }
             } finally {
-                if (canRequestJob === requestJob) canRequestJob = null
+                if(canRequestJob===requestJob){
+                    _liveCanMonitorState.update{live->
+                        if(live.consoleContextGeneration!=requestGeneration)live else live.copy(isSendingRequest=false)
+                    }
+                    canRequestJob=null
+                }
             }
         }
         canRequestJob = requestJob
