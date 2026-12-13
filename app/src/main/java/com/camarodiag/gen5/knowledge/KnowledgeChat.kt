@@ -40,10 +40,15 @@ internal object KnowledgeChat {
         if(guideRef!=null)return Question(Intent.DIAGNOSE,terms="guide",applicationHelpOnly=true,
             applicationHelpKey=guideRef.groupValues[1].lowercase(Locale.ROOT))
         val mapEdit=Regex("""\b(modifier|modify|edit)\s+(?:(?:les|des|the)\s+)?(?:cartographies?|calibrations?|maps?)\b""").containsMatchIn(q)
+        // Exact informational questions may retrieve documentary evidence, never execute an operation.
+        if(q in setOf("quel parametre permet d activer le flexfuel","quel parametre permet d activer le flex fuel",
+            "quel parametre permet d activer l e85","which parameter enables flex fuel",
+            "which parameter enables flexfuel","what parameter enables e85"))
+            return Question(Intent.DIAGNOSE,fuelTopics=setOf("flexfuel","pid:01:51","pid:01:52"),fuelActivationQuestion=true)
         if(operation.containsMatchIn(q)||mapEdit)return Question(Intent.EXECUTION_UNAVAILABLE)
         if(q=="guide"||q.startsWith("guide "))return Question(Intent.DIAGNOSE,
             terms=q.removePrefix("guide").trim().ifBlank{"guide"}.take(256),applicationHelpOnly=true)
-        if(q in setOf("expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known",
+        if(q in setOf("les cartographies ont elles change","les tables ethanol ont elles change","have the ethanol maps changed","have the maps changed","expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known",
             "les cartographies essence ont elles change","les tables essence ont elles change","les tables de couple ont elles change",
             "les tables de puissance ont elles change","have the gasoline maps changed","have the torque maps changed",
             "have the power maps changed","quelles cartographies ont change","which maps changed"))return Question(Intent.FILE_ANALYSIS)

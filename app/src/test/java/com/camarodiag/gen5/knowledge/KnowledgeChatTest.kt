@@ -243,4 +243,16 @@ class KnowledgeChatTest {
         assertTrue(KnowledgeChat.answer(corpus,context,query,first.copy(applicationHelpOnly=true)).noPriorContext)
         assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Symptôme effacer P0300").intent)
     }
+    @Test fun informationalActivationQuestionsNeverClaimPhysicalActivation(){
+        for(q in listOf("Quel paramètre permet d’activer le FlexFuel ?",
+            "Quel paramètre permet d’activer l’E85 ?", "Which parameter enables flex fuel?")){
+            val query=KnowledgeChat.parse(q)
+            assertEquals(KnowledgeChat.Intent.DIAGNOSE,query.intent)
+            assertTrue(query.fuelActivationQuestion)
+            assertTrue(KnowledgeChat.answer(corpus,context,query,null).fuelActivationUndetermined)
+        }
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Activer FlexFuel").intent)
+        assertEquals(KnowledgeChat.Intent.FILE_ANALYSIS,KnowledgeChat.parse("Les tables éthanol ont-elles changé ?").intent)
+    }
+
 }

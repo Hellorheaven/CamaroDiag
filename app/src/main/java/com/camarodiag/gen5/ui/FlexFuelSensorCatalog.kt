@@ -20,7 +20,7 @@ internal object FlexFuelSensorCatalog {
         engineRpo in setOf("LS3", "L99") && year in 2010..2015 ||
             engineRpo == "LS7" && year in 2014..2015 -> Fitment(
             "DSX Tuning Camaro SS / 1LE / Z28",
-            "https://dsxtuning.com/products/dsx-flex-fuel-kit-for-2010-2015-camaro-ss-1le"
+            "https://dsxtuning.com/products/dsx-flex-fuel-kit-for-2010-camaro-ss-1le"
         )
         engineRpo == "LSA" && year in 2012..2015 -> Fitment(
             "DSX Tuning Camaro ZL1",
