@@ -39,7 +39,8 @@ internal object KnowledgeChat {
         val guideRef=Regex("(?i)^guide\\s+ref\\s+([a-z][a-z0-9_]{0,100})$").matchEntire(input.trim())
         if(guideRef!=null)return Question(Intent.DIAGNOSE,terms="guide",applicationHelpOnly=true,
             applicationHelpKey=guideRef.groupValues[1].lowercase(Locale.ROOT))
-        if(operation.containsMatchIn(q))return Question(Intent.EXECUTION_UNAVAILABLE)
+        val mapEdit=Regex("""\b(modifier|modify|edit)\s+(?:(?:les|des|the)\s+)?(?:cartographies?|calibrations?|maps?)\b""").containsMatchIn(q)
+        if(operation.containsMatchIn(q)||mapEdit)return Question(Intent.EXECUTION_UNAVAILABLE)
         if(q=="guide"||q.startsWith("guide "))return Question(Intent.DIAGNOSE,
             terms=q.removePrefix("guide").trim().ifBlank{"guide"}.take(256),applicationHelpOnly=true)
         if(q in setOf("expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known",
