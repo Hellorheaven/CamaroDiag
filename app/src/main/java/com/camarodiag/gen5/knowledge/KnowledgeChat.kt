@@ -69,7 +69,9 @@ internal object KnowledgeChat {
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null)
             Intent.CHECKS->Result(input.intent,sources=previous?.sources.orEmpty(),
                 checks=previous?.checks.orEmpty(),noPriorContext=previous==null,
-                hits=previous?.hits.orEmpty().filter{it.applicability!=KnowledgeApplicability.ANALOGY}.take(12),
+                hits=previous?.hits.orEmpty().filter{
+                    it.applicability in setOf(KnowledgeApplicability.MATCH,KnowledgeApplicability.UNKNOWN)
+                }.take(12),
                 applicationHelpOnly=previous?.applicationHelpOnly==true)
             Intent.COVERAGE->Result(input.intent,coverage=previous?.takeIf{it.intent==Intent.DIAGNOSE}?.coverage,
                 noPriorContext=previous?.intent!=Intent.DIAGNOSE)
