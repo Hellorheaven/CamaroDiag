@@ -2756,7 +2756,7 @@ fun CanSnifferScreen(
                         }
                         DropdownMenu(expanded = monitorFormatMenuExpanded,
                             onDismissRequest = { monitorFormatMenuExpanded = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.can_auto_profile)) }, onClick = {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.can_auto_profile)) }, enabled = !state.autoCanProfileLocked, onClick = {
                                 onAutomaticProfile()
                                 monitorFormatMenuExpanded = false
                             })
@@ -2801,7 +2801,7 @@ fun CanSnifferScreen(
                                 // Keep Start/Stop and the adapter status in view during setup.
                                 onStart()
                             },
-                            enabled = !externalBusy && isAvailable && (state.autoCanProfile || selectedMonitorProfile in availableRawCanProfiles) && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
+                            enabled = !externalBusy && isAvailable && (if (state.autoCanProfile) !state.autoCanProfileLocked else selectedMonitorProfile in availableRawCanProfiles) && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null)
