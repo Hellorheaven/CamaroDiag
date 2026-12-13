@@ -91,3 +91,7 @@ intent nor raw source metadata is copied into the shared corpus.
 ### Global inventory
 
 `knowledge-import.cjs inventory [all|dtc|signal] [offset] [limit]` scans the private intake once per invocation. It groups generic DTC candidates by code and exact normalized bilingual label, and signal candidates by upstream repository, request header, mode, parameter and signal ID. Different format or scope constraints remain separate variants. Every variant retains its per-file source evidence; conflicting alternatives are not discarded. No group proves applicability or grants publication rights. Inventory is bounded to 1000 files, 256 MiB read and 50000 observations; it fails explicitly rather than silently dropping excess records.
+
+### Corpus coverage comparison
+
+`knowledge-import.cjs compare-corpus [priority] [offset] [limit]` reads the current signed catalogue using the existing content key. It distinguishes an exact primary DTC reference, a related/conditional mention, and an absent identifier. Signal matches require an explicit structured `signal_reference` with the exact upstream repository and addressing identity. Matching a label or URL never implies the same vehicle scope or proves a new candidate. Conflicts, new coverage and existing-definition checks are ranked separately. The report remains local and does not enqueue anything.
