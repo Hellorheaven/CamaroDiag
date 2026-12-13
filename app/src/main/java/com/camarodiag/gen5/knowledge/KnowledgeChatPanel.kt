@@ -108,7 +108,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                 assertCurrent()
                 val answer=withContext(Dispatchers.Default){KnowledgeChat.answer(corpus,context,query,previous,identity,attachment)}
                 assertCurrent()
-                if(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS,KnowledgeChat.Intent.FLEXFUEL_COVERAGE)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity)
+                if(!answer.noPriorContext&&(answer.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.Intent.FILE_ANALYSIS,KnowledgeChat.Intent.FLEXFUEL_COVERAGE)||answer.intent==KnowledgeChat.Intent.IDENTITY&&!answer.requiresIdentity))
                     lastEvidence=answer
                 if(answer.intent==KnowledgeChat.Intent.IDENTITY&&answer.requiresIdentity)lastEvidence=null
                 val reused=answer.intent==KnowledgeChat.Intent.SUMMARY&&!answer.noPriorContext
@@ -199,9 +199,16 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                 AssistChip(onClick={question=tr("Que vérifier","What should I check")},enabled=!locked,label={Text(tr("Contrôles","Checks"))})
                 if(lastEvidence?.intent==KnowledgeChat.Intent.DIAGNOSE)AssistChip(onClick={question=tr("Résumé","Summary")},enabled=!locked,label={Text(tr("Résumé","Summary"))})
             }
-            if(lastEvidence?.intent==KnowledgeChat.Intent.DIAGNOSE&&exchanges.size<KnowledgeDialogue.MAX_TURNS)
+            if(lastEvidence?.intent==KnowledgeChat.Intent.DIAGNOSE&&exchanges.size<KnowledgeDialogue.MAX_TURNS){
                 AssistChip(onClick={question=tr("Couverture documentaire","Documentary coverage")},enabled=!locked,
                     label={Text(tr("Connaissances manquantes","Missing knowledge"))})
+                if(lastEvidence?.queryCodes?.isNotEmpty()==true&&!lastEvidence!!.applicationHelpOnly){
+                    AssistChip(onClick={question=tr("Symptôme ","Symptom ")},enabled=!locked,
+                        label={Text(tr("Préciser un symptôme","Refine symptom"))})
+                    Text(tr("DTC du contexte : ","Context DTCs: ")+lastEvidence!!.queryCodes.sorted().joinToString(),
+                        fontSize=11.sp)
+                }
+            }
             OutlinedTextField(question,{question=it.replace('\n',' ').replace('\r',' ').take(512);failed=false},
                 label={Text(tr("Question technique","Technical question"))},enabled=!locked,
                 modifier=Modifier.fillMaxWidth(),maxLines=3,
@@ -219,7 +226,7 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
             if(exchanges.size==KnowledgeDialogue.MAX_TURNS)Text(tr("Limite atteinte : réinitialisez la session.","Limit reached: reset the session."),fontSize=12.sp)
         }
     },confirmButton={TextButton(onClick={activeJob?.cancel();close()}){Text(tr("Fermer","Close"))}},
-    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;modelEnabled=false;rankMode=false;modelStatus=null;question="";failed=false}){Text(tr("Réinitialiser","Reset"))}})
+    dismissButton={TextButton(enabled=!locked,onClick={exchanges=emptyList();lastEvidence=null;attachedFile=null;modelEnabled=false;rankMode=false;modelStatus=null;question=initialQuestion.take(512);failed=false}){Text(tr("Réinitialiser","Reset"))}})
 }
 
 @Composable
@@ -283,6 +290,11 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean) {
             else KnowledgeCoverageResults(coverage,french)
         }
         KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.SUMMARY->{
+            if(answer.intent==KnowledgeChat.Intent.DIAGNOSE&&answer.noPriorContext){
+                Text(tr("Sélectionnez d’abord un DTC ou saisissez son code avant de préciser un symptôme.",
+                    "Select a DTC or enter its code before refining a symptom."))
+                return
+            }
             if(answer.intent==KnowledgeChat.Intent.SUMMARY){
                 if(answer.noPriorContext){
                     Text(tr("Effectuez d’abord une recherche documentaire.","Run a documentary search first."))
