@@ -30,4 +30,8 @@
     <string name="flexfuel_archive_catalogue_detail">Inspect reviewed regions and table evidence</string>
     <string name="flexfuel_archive_structure">Inspect binary structure offline</string>
     <string name="flexfuel_archive_structure_summary">Local structural analysis: %1$d bytes · %2$d blocks</string>
+    <string name="flexfuel_archive_corroborate">Cross-check documented tables against multiple references</string>
+    <string name="flexfuel_archive_corroborate_unavailable">No reviewed table references with exact engine and documented fuel scope in this catalogue.</string>
+    <string name="flexfuel_archive_corroborate_notice">Select a documented reference family and fuel, not an assertion about the imported file. Up to four distinct signed reference files are analyzed locally. No table definition or compatibility is confirmed.</string>
+    <string name="flexfuel_archive_corroborate_selection">%1$s · %2$s (%3$d indexed objects)</string>
 </resources>

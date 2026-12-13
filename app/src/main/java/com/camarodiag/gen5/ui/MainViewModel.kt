@@ -1326,7 +1326,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         catalogueComparison=(outcome as? FlexFuelArchiveOutcome.CatalogueComparison)
                             ?: (outcome as? FlexFuelArchiveOutcome.CatalogueDetail)?.batch,
                         catalogueDetail=outcome as? FlexFuelArchiveOutcome.CatalogueDetail,
-                        structure=outcome as? FlexFuelArchiveOutcome.Structure)
+                        structure=outcome as? FlexFuelArchiveOutcome.Structure,
+                        corroboration=outcome as? FlexFuelArchiveOutcome.Corroboration)
                 }
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token)) _flexFuelArchive.value = result
             } catch (cancelled: CancellationException) {
@@ -1466,6 +1467,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }finally{bytes.fill(0)}
         }
     }
+
+    internal fun corroborateFlexFuelArchive(token:FlexFuelArchiveContext,entry:FlexFuelArchiveStore.Entry,
+        corpus:com.camarodiag.gen5.knowledge.KnowledgeCorpus,
+        selection:com.camarodiag.gen5.knowledge.KnowledgeTableCorroboration.Selection)=
+        runFlexFuelArchive(token,cancellable=true){scope,guard->
+            val context=com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle)
+            require(selection in com.camarodiag.gen5.knowledge.KnowledgeTableCorroboration.selections(corpus.assets,context))
+            val bytes=flexFuelArchiveStore.exportBytes(scope,entry,guard)
+            try{
+                require(bytes.size<=com.camarodiag.gen5.knowledge.KnowledgeAssetDownload.MOBILE_MAX)
+                val client=com.camarodiag.gen5.knowledge.KnowledgeSyncClient(
+                    com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(token.scope.owner),
+                    com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(getApplication<Application>(),token.scope.owner))
+                val result=client.corroborateTablesForFamily(corpus.revision,bytes,context,selection.fuel,selection.family,guard)
+                FlexFuelArchiveOutcome.Corroboration(entry,corpus,selection,result)
+            }finally{bytes.fill(0)}
+        }
 
     internal fun compareFlexFuelArchive(token: FlexFuelArchiveContext,
         reference: FlexFuelArchiveStore.Entry, candidate: FlexFuelArchiveStore.Entry) =

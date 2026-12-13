@@ -43,6 +43,14 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
     var explainDetail by remember(token,corpus,state.catalogueDetail,signedCorpus){mutableStateOf(false)}
     var explainStructure by remember(token,corpus,state.structure){mutableStateOf(false)}
     var showStructure by remember(token,state.structure){mutableStateOf(false)}
+    val corroborationSelections=remember(token,corpus,signedCorpus){
+        if(token!=null&&corpus!=null&&signedCorpus)
+            com.camarodiag.gen5.knowledge.KnowledgeTableCorroboration.selections(corpus.assets,
+                com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle))
+        else emptyList()
+    }
+    var corroborationEntry by remember(token,corpus,signedCorpus){mutableStateOf<FlexFuelArchiveStore.Entry?>(null)}
+    var explainCorroboration by remember(token,corpus,state.corroboration,signedCorpus){mutableStateOf(false)}
     var pendingDelete by remember(token) { mutableStateOf<FlexFuelArchiveStore.Entry?>(null) }
     // Preserve the actual originating account/vehicle, never rebind a returned URI.
     var pendingImport by remember { mutableStateOf<Pair<FlexFuelArchiveContext, FlexFuelArchiveStore.Role>?>(null) }
@@ -226,6 +234,22 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                         Text(stringResource(R.string.flexfuel_archive_explain_local))
                     }
                 }
+                if(corpus!=null&&signedCorpus&&usable&&entry.size<=com.camarodiag.gen5.knowledge.KnowledgeAssetDownload.MOBILE_MAX){
+                    OutlinedButton(onClick={corroborationEntry=entry},enabled=!state.busy&&corroborationSelections.isNotEmpty(),
+                        modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.flexfuel_archive_corroborate))
+                    }
+                    if(corroborationSelections.isEmpty())Text(stringResource(R.string.flexfuel_archive_corroborate_unavailable),
+                        fontSize=11.sp,color=TextMuted)
+                }
+                state.corroboration?.takeIf{it.entry==entry&&it.corpus===corpus&&signedCorpus&&!state.busy}?.let{result->
+                    HorizontalDivider()
+                    Text(result.selection.family+" · "+result.selection.fuel,fontWeight=FontWeight.Bold)
+                    com.camarodiag.gen5.knowledge.TableCorroborationSummary(result.result,french)
+                    OutlinedButton(onClick={explainCorroboration=true},modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.flexfuel_archive_explain_local))
+                    }
+                }
                 TextButton(onClick = { pendingDelete = entry }, enabled = !state.busy) {
                     Text(stringResource(R.string.flexfuel_archive_delete), color = WarnRed)
                 }
@@ -307,6 +331,33 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
             com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
             fileEvidence=com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.Structure(structure.report),
             signed=false,accountUid=token.scope.owner){explainStructure=false}
+    }
+    val selectedForCorroboration=corroborationEntry
+    if(selectedForCorroboration!=null&&token!=null&&corpus!=null&&signedCorpus&&
+        selectedForCorroboration in state.entries&&!state.busy){
+        AlertDialog(onDismissRequest={corroborationEntry=null},
+            title={Text(stringResource(R.string.flexfuel_archive_corroborate))},
+            text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Text(stringResource(R.string.flexfuel_archive_corroborate_notice),fontSize=12.sp)
+                for(selection in corroborationSelections){
+                    OutlinedButton(onClick={
+                        corroborationEntry=null
+                        viewModel.corroborateFlexFuelArchive(token,selectedForCorroboration,corpus,selection)
+                    },modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.flexfuel_archive_corroborate_selection,
+                            selection.family,selection.fuel,selection.uniqueObjects))
+                    }
+                }
+            }},
+            confirmButton={TextButton(onClick={corroborationEntry=null}){Text(stringResource(R.string.functional_evap_cancel))}})
+    }
+    val corroboration=state.corroboration?.takeIf{it.corpus===corpus&&it.entry in state.entries&&signedCorpus&&!state.busy}
+    if(explainCorroboration&&token!=null&&corpus!=null&&corroboration!=null&&
+        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid==token.scope.owner){
+        com.camarodiag.gen5.knowledge.KnowledgeChatPanel(corpus,
+            com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),french,
+            fileEvidence=com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.Corroboration(corroboration.result),
+            signed=false,accountUid=token.scope.owner){explainCorroboration=false}
     }
     pendingDelete?.let { entry ->
         if (token != null) AlertDialog(

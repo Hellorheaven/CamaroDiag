@@ -30,4 +30,8 @@
     <string name="flexfuel_archive_catalogue_detail">Examiner les zones et les indices de tables documentés</string>
     <string name="flexfuel_archive_structure">Analyser la structure binaire hors ligne</string>
     <string name="flexfuel_archive_structure_summary">Analyse structurelle locale : %1$d octets · %2$d blocs</string>
+    <string name="flexfuel_archive_corroborate">Recouper les tables documentées avec plusieurs références</string>
+    <string name="flexfuel_archive_corroborate_unavailable">Aucune référence de table revue avec motorisation exacte et carburant documenté dans ce catalogue.</string>
+    <string name="flexfuel_archive_corroborate_notice">Sélectionnez une famille de références et un carburant documenté, sans présumer du carburant du fichier importé. Au maximum quatre fichiers signés distincts sont analysés localement. Aucune définition de table ni compatibilité confirmée.</string>
+    <string name="flexfuel_archive_corroborate_selection">%1$s · %2$s (%3$d objets indexés)</string>
 </resources>
