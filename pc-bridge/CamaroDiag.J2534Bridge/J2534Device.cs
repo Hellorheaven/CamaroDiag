@@ -151,7 +151,18 @@ internal sealed partial class J2534Device : IDisposable
         }
     }
 
-    public void Open(int requestCanId, int responseCanId, bool can29Bit, int protocolNumber)
+    internal sealed class DiscoveryProfileRejectedException(uint status) :
+        IOException($"J2534 driver rejected this discovery profile (0x{status:X8}).")
+    { }
+
+    // J2534-1 04.04 PassThruConnect: invalid protocol, flags or baud rate.
+    // Generic failure, device disconnect and resource conflicts reported through
+    // other codes do not authorize another automatic probe.
+    internal static bool IsDiscoveryProfileRejection(uint status) =>
+        status is 0x03 or 0x06 or 0x19;
+
+    public void Open(int requestCanId, int responseCanId, bool can29Bit, int protocolNumber,
+        bool automaticDiscovery = false)
     {
         if (_opened) Close();
         _memoryReadVinVerified = false;
@@ -191,7 +202,10 @@ internal sealed partial class J2534Device : IDisposable
             Check(_open(IntPtr.Zero, out _deviceId), "PassThruOpen");
             _deviceOpened = true;
             var flags = can29Bit ? Can29BitId : 0u;
-            Check(_connect(_deviceId, _protocolId, flags, (uint)baudRate, out _channelId),
+            var connectStatus = _connect(_deviceId, _protocolId, flags, (uint)baudRate, out _channelId);
+            if (automaticDiscovery && IsDiscoveryProfileRejection(connectStatus))
+                throw new DiscoveryProfileRejectedException(connectStatus);
+            Check(connectStatus,
                 isSwCan ? "PassThruConnect(SW_ISO15765_PS)" : "PassThruConnect(ISO15765)");
             _channelConnected = true;
             if (isSwCan) SelectGmSingleWirePin();
@@ -237,7 +251,8 @@ internal sealed partial class J2534Device : IDisposable
         }
         catch
         {
-            Close();
+            // A failed discovery open must not hide failed native cleanup.
+            if (automaticDiscovery) CloseChecked(); else Close();
             throw;
         }
     }
