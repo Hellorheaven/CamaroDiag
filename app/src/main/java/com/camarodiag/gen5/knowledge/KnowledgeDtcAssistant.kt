@@ -81,7 +81,8 @@ internal object KnowledgeLegacyDtc {
 /** Same entry point for the DTC tab and full OBD scan. */
 @Composable
 internal fun KnowledgeDtcAssistant(corpus:KnowledgeCorpus?,vehicle:VehicleProfile,module:String,code:String,
-    vehicleEcuIdentityConfirmed:Boolean,french:Boolean,signed:Boolean=false,accountUid:String?=null){
+    vehicleEcuIdentityConfirmed:Boolean,french:Boolean,signed:Boolean=false,accountUid:String?=null,
+    scanReport:com.camarodiag.gen5.data.obd.ObdScanReport?=null){
     val normalized=KnowledgeLegacyDtc.normalize(code)?:return
     val context=remember(vehicle,module){knowledgeContext(vehicle,module)}
     val local=remember(corpus,vehicle,module,normalized,vehicleEcuIdentityConfirmed){
@@ -97,4 +98,15 @@ internal fun KnowledgeDtcAssistant(corpus:KnowledgeCorpus?,vehicle:VehicleProfil
     }
     if(open)KnowledgeChatPanel(local,context,french,signed=signed&&corpus!=null,accountUid=accountUid,
         initialQuestion=normalized){open=false}
+    scanReport?.takeIf{it.nativeUsbEvidence==null&&
+        !it.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED",ignoreCase=true)}?.let{report->
+        var review by remember(report,vehicle,normalized,accountUid){mutableStateOf(false)}
+        OutlinedButton(onClick={review=!review}){
+            Text(if(french)"Analyser les mesures et défauts associés" else "Review associated measurements and faults")
+        }
+        if(review)key(report,vehicle,normalized,accountUid){
+            KnowledgeScanAssistant(local,report,vehicle,french,signed=signed&&corpus!=null,
+                accountUid=accountUid,focusedCode=normalized)
+        }
+    }
 }
