@@ -254,6 +254,7 @@ fun CamaroDiagApp(
     val liveRecording by viewModel.liveRecordingState.collectAsState()
     val liveTelemetryMessage by viewModel.liveTelemetryMessage.collectAsState()
     val mileageReport by viewModel.mileageReport.collectAsState()
+    val lastVerifiedMileageReport by viewModel.lastVerifiedMileageReport.collectAsState()
     val mileageAuditBusy by viewModel.mileageAuditBusy.collectAsState()
     val mileageAuditMessage by viewModel.mileageAuditMessage.collectAsState()
     val mileageExploration by viewModel.mileageExploration.collectAsState()
@@ -1010,6 +1011,7 @@ fun CamaroDiagApp(
                     selectedVin = vehicle.vin,
                     connectionGeneration = connectionGeneration,
                     auditMessage = mileageAuditMessage,
+                    retainedVerifiedReport=lastVerifiedMileageReport,
                     onStopBlockingConsole=stopBlockingConsole,
                     onOpenAdapter={currentTab=DiagTab.ADAPTER})
                 }
@@ -4002,6 +4004,7 @@ fun MileageScreen(
     selectedVin:String="",
     connectionGeneration:Long=0L,
     auditMessage:String?=null,
+    retainedVerifiedReport:MileageAuditReport?=null,
     onStopBlockingConsole:(()->Unit)?=null,
     onOpenAdapter:(()->Unit)?=null
 ) {
@@ -4067,6 +4070,30 @@ fun MileageScreen(
                         Text(stringResource(if (standardAuditBusy) R.string.mileage_audit_running
                             else R.string.mileage_audit_no_result), color = TextMuted, fontSize = 13.sp)
                     }
+                }
+            }
+        }
+        // A past value remains useful when the latest read is incomplete,
+        // but must never become the current mileage or an exportable result.
+        val retained=retainedVerifiedReport?.takeIf{past->
+            MileageAuditEngine.standardVinStatus(selectedVin,past.vin)==MileageAuditEngine.StandardVinStatus.MATCHED&&
+                past.readings.any{it.moduleId=="OBD_A6"&&it.usableKmValue!=null}&&
+                report?.readings?.any{it.moduleId=="OBD_A6"&&it.usableKmValue!=null}!=true
+        }
+        if(retained!=null)item{
+            Card(colors=CardDefaults.cardColors(containerColor=UpdateCardSurface)){
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(tr("Dernière mesure OBD vérifiée — historique de session",
+                        "Last verified OBD reading — session history"),fontWeight=FontWeight.Bold,color=CamaroAmber)
+                    Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(retained.timestamp)),
+                        fontSize=11.sp,color=TextMuted)
+                    for(row in retained.readings.filter{it.moduleId=="OBD_A6"}){
+                        row.usableKmValue?.let{km->
+                            Text(String.format(Locale.getDefault(),"%,.1f km",km),fontFamily=FontFamily.Monospace)
+                        }
+                    }
+                    Text(tr("Valeur antérieure, pas une nouvelle lecture ni une vérification intercalculateurs.",
+                        "Earlier reading, not a fresh measurement or cross-ECU verification."),fontSize=12.sp,color=TextMuted)
                 }
             }
         }
