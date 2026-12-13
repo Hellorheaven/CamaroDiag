@@ -72,6 +72,7 @@ function buildDrafts(input){
   const record={id,topic:'dtc:'+code,scope:s,keywords:[code],summary,limitations:details,
    references:[{source_id:ref,locator}],evidence_status:'unreviewed_candidate',
    verification:'unreviewed_candidate',vehicle_verified:false,execution_authorized:false};
+  if(k==='explanation')record.documented_checks=structuredClone(row.checks);
   normalize(record,sources);
   entries.push({expectedDigest:null,record});
  }
