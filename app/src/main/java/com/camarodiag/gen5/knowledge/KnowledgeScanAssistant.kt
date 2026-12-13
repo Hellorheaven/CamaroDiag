@@ -157,17 +157,22 @@ internal object KnowledgeScanEvidence {
 }
 
 @Composable
-internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,vehicle:VehicleProfile,french:Boolean,signed:Boolean=false,accountUid:String?=null) {
+internal fun KnowledgeScanAssistant(corpus:KnowledgeCorpus,report:ObdScanReport,vehicle:VehicleProfile,french:Boolean,signed:Boolean=false,accountUid:String?=null,focusedCode:String?=null) {
     fun tr(fr:String,en:String)=if(french)fr else en
     // Do not associate a retained or unattributed scan with a different vehicle.
     val vin=vehicle.vin.trim().uppercase(Locale.ROOT)
     val matchingVehicle=vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
         report.vin?.trim()?.uppercase(Locale.ROOT)==vin
-    val groups=remember(report,matchingVehicle) {
+    val groups=remember(report,matchingVehicle,focusedCode) {
         if(matchingVehicle) KnowledgeScanEvidence.groups(report.dtcModeReads,report.verifiedDtcModes-report.unavailableDtcModes)
+            .filter{focusedCode==null||focusedCode in it.codes}
         else emptyList()
     }
-    var selected by remember(report,vehicle,corpus) { mutableStateOf<KnowledgeScanGroup?>(null) }
+    // A single unambiguous group opens directly from its DTC. If several
+    // responders/modes contain the same code, require an explicit choice.
+    var selected by remember(report,vehicle,corpus,focusedCode) {
+        mutableStateOf(if(focusedCode!=null)groups.singleOrNull() else null)
+    }
     var result by remember(report,vehicle,corpus,selected) {
         mutableStateOf<Pair<KnowledgeCoverage.Result,KnowledgeScanContext>?>(null)
     }
