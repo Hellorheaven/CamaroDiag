@@ -130,6 +130,19 @@ private fun OperatingSystemDetails(title: String, capture: Lfx2012IdentityCompar
         java.util.Locale.ROOT, identity.osDid, identity.responseCanId), fontSize = 12.sp)
     Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis)),
         color = TextMuted, fontSize = 11.sp)
+    val french = LocalConfiguration.current.locales[0].language == "fr"
+    val assessment = com.camarodiag.gen5.data.obd.Lfx2012OperatingSystemReferences.lookup(identity.operatingSystemId)
+    Text(when(assessment.candidates.size){
+        0 -> if(french) "OS absent du catalogue public embarqué." else "OS absent from embedded public catalogue."
+        1 -> (if(french) "Famille documentaire : " else "Documented family: ") + assessment.candidates.single()
+        else -> (if(french) "Sources contradictoires : " else "Conflicting sources: ") + assessment.candidates.joinToString()
+    },color=CamaroAmber,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+    for(reference in assessment.references){
+        Text(reference.family+" · EFILive "+reference.release+" · "+reference.url,fontSize=10.sp)
+    }
+    if(assessment.references.isNotEmpty())Text(if(french)
+        "Référence OS publique uniquement ; matériel, véhicule et compatibilité non confirmés."
+        else "Public OS reference only; hardware, vehicle and compatibility not confirmed.",fontSize=11.sp,color=TextMuted)
 }
 
 @Composable
