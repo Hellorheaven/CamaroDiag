@@ -2658,6 +2658,9 @@ fun CanSnifferScreen(
     val selectedMonitorProfile = profile(monitorCan29Bit, state.bitrate)
     // Selection describes a network, not permission to start a passive monitor.
     val selectableCanProfiles = availableRawCanProfiles + transmitRawCanProfiles
+    // Keep the four classical CAN profiles visible; unsupported hardware paths
+    // are disabled rather than silently substituted. SW-CAN is hardware-specific.
+    val listedCanProfiles = setOf(6, 7, 8, 9) + selectableCanProfiles.intersect(setOf(61, 62))
     val rawProfileAvailable = (!state.autoCanProfile || state.autoCanProfileConfirmed) && state.bitrate != 33_333 && parsedRawFrame?.let {
         profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
     } == true
@@ -2737,13 +2740,19 @@ fun CanSnifferScreen(
                     }
                     Box {
                         OutlinedButton(onClick = { monitorFormatMenuExpanded = true },
-                            enabled = !externalBusy && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest && selectableCanProfiles.isNotEmpty(),
+                            enabled = !externalBusy && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
                             modifier = Modifier.fillMaxWidth()) {
-                            Text(if (state.autoCanProfile) stringResource(R.string.can_auto_profile)
-                            else if (selectedMonitorProfile in selectableCanProfiles)
-                                if (state.bitrate == 33_333) stringResource(R.string.can_console_swcan_profile, if (monitorCan29Bit) 29 else 11)
-                                else stringResource(R.string.can_console_capture_profile, state.bitrate / 1000, if (monitorCan29Bit) 29 else 11)
-                            else stringResource(R.string.cal_choose_compatible_profile))
+                            val profileLabel = if (state.bitrate == 33_333)
+                                stringResource(R.string.can_console_swcan_profile, if (monitorCan29Bit) 29 else 11)
+                            else stringResource(R.string.can_console_capture_profile, state.bitrate / 1000, if (monitorCan29Bit) 29 else 11)
+                            val automaticLabel = stringResource(R.string.can_auto_profile)
+                            Text(when {
+                                state.autoCanProfile && state.autoCanProfileConfirmed && !state.autoCanProfileFailed ->
+                                    "$automaticLabel — $profileLabel"
+                                state.autoCanProfile -> automaticLabel
+                                selectedMonitorProfile in selectableCanProfiles -> profileLabel
+                                else -> stringResource(R.string.cal_choose_compatible_profile)
+                            })
                         }
                         DropdownMenu(expanded = monitorFormatMenuExpanded,
                             onDismissRequest = { monitorFormatMenuExpanded = false }) {
@@ -2751,13 +2760,13 @@ fun CanSnifferScreen(
                                 onAutomaticProfile()
                                 monitorFormatMenuExpanded = false
                             })
-                            selectableCanProfiles.sorted().forEach { selected ->
+                            listedCanProfiles.sorted().forEach { selected ->
                                 val extended = selected in setOf(7, 9, 62)
                                 val speed = speedForProfile(selected)
                                 DropdownMenuItem(text = {
                                     Text(if (speed == 33_333) stringResource(R.string.can_console_swcan_profile, if (extended) 29 else 11)
                                         else stringResource(R.string.can_console_capture_profile, speed / 1000, if (extended) 29 else 11))
-                                }, onClick = {
+                                }, enabled = selected in selectableCanProfiles, onClick = {
                                     onProfileChange(extended, speed)
                                     monitorFormatMenuExpanded = false
                                 })
