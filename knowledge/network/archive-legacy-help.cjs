@@ -62,11 +62,14 @@ async function archive(directory,revision){
   try{inputs[name]=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
   finally{bytes.fill(0);}
  }
+ return sealCandidates(inputs,revision,applicationAtRevision(revision));
+}
+function applicationAtRevision(revision){
+ if(!/^[a-f0-9]{40}$/.test(revision??''))throw Error('invalid_help_revision');
  const read=p=>execFileSync('git',['show',revision+':'+p],{encoding:'utf8',maxBuffer:4*1024*1024});
- const application=applicationDrafts({revision,english:read('app/src/main/res/values/strings.xml'),
+ return applicationDrafts({revision,english:read('app/src/main/res/values/strings.xml'),
   french:read('app/src/main/res/values-fr/strings.xml'),
   mapping:read('app/src/main/java/com/camarodiag/gen5/knowledge/KnowledgeApplicationHelp.kt')});
- return sealCandidates(inputs,revision,application);
 }
 async function main(){
  const [dir,revision]=process.argv.slice(2);
@@ -82,4 +85,4 @@ async function main(){
  }finally{bytes.fill(0);key?.fill(0);}
 }
 if(require.main===module)main().catch(()=>{console.error('Encrypted help transfer not verified. No production publication performed.');process.exitCode=1;});
-module.exports={archive,sealCandidates};
+module.exports={archive,sealCandidates,applicationAtRevision};
