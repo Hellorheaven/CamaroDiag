@@ -3548,6 +3548,13 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(localizedDtcDescription(selected))
+                    KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,selected.module,selected.code,
+                        mayApply,isFrench,signed=privateKnowledge?.remoteActive==true,accountUid=knowledgeAccountUid)
+                    var showLegacy by remember(selected,vehicle,connectionGeneration){mutableStateOf(false)}
+                    OutlinedButton(onClick={showLegacy=!showLegacy}){
+                        Text(if(isFrench) "Références détaillées embarquées" else "Embedded detailed references")
+                    }
+                    if(showLegacy){
                     if (explanation == null) {
                         if (gmMonitor == null) Text(stringResource(R.string.obd_dtc_help_unavailable))
                         if (!mayApply) Text(stringResource(R.string.dtc_vehicle_identity_required))
@@ -3583,8 +3590,7 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
                         Text(stringResource(R.string.dtc_gm_monitor_source, gmSourceLabel, gmMonitor.sourcePage),
                             color = TextMuted, fontSize = 10.sp)
                     }
-                    KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,selected.module,selected.code,
-                        mayApply,isFrench,signed=privateKnowledge?.remoteActive==true,accountUid=knowledgeAccountUid)
+                    }
                 }
             },
             confirmButton = {
