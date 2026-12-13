@@ -90,10 +90,19 @@ object Lfx2012FuelReadOnly {
             require(pid in PIDS)
             val reported = availability == Availability.REPORTED
             require((percent != null) == reported && (raw != null) == reported)
-            require(percent == null || percent in -100.0..100.0)
             require(raw == null || raw in 0..255)
+            if (reported) {
+                val expected = decodePercentage(pid, requireNotNull(raw))
+                require(requireNotNull(percent).isFinite() && kotlin.math.abs(percent - expected) <= 1e-9) {
+                    "Decoded fuel value does not match the observed raw PID byte."
+                }
+            }
         }
     }
+
+    private fun decodePercentage(pid:Int,raw:Int):Double =
+        if(pid==ETHANOL) checkNotNull(EthanolContentPidDecoder.decode(byteArrayOf(0x41,0x52,raw.toByte())))
+        else raw * 100.0 / 128.0 - 100.0
 
     /** SAE J1979-DA (2011) Table B62. Codes 0 and reserved values
      * are not a recognized fuel type, but the wire byte remains evidence. */
@@ -207,11 +216,7 @@ object Lfx2012FuelReadOnly {
                 } else {
                     // Reuse the existing SAE PID 52 decoder, rather than
                     // introducing an independent ethanol conversion formula.
-                    val value = if (pid == ETHANOL)
-                        checkNotNull(EthanolContentPidDecoder.decode(
-                            byteArrayOf(0x41, 0x52, data[0].toByte())
-                        ))
-                    else data[0] * 100.0 / 128.0 - 100.0
+                    val value = decodePercentage(pid,data[0])
                     Reading(pid, Availability.REPORTED, value, data[0])
                 }
             }
