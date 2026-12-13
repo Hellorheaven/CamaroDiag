@@ -32,6 +32,25 @@ class KnowledgeChatTest {
         assertEquals(KnowledgeChat.Intent.HELP,KnowledgeChat.parse("Bonjour").intent)
         assertTrue(KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Sources"),null).noPriorContext)
     }
+    @Test fun mapChangeQuestionsUseExplicitlySharedFileEvidenceAndSummaryDoesNotReuseDetachedFile(){
+        val report=KnowledgeAssetChatEvidence.Comparison(100,100,0,0,true,
+            KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT),
+            emptyList())
+        for(q in listOf("Les cartographies essence ont-elles changé ?","Les tables de couple ont-elles changé ?",
+            "Have the power maps changed?","Quelles cartographies ont changé ?")){
+            val query=KnowledgeChat.parse(q)
+            assertEquals(q,KnowledgeChat.Intent.FILE_ANALYSIS,query.intent)
+            assertNull(KnowledgeChat.answer(corpus,context,query,null).fileEvidence)
+            val result=KnowledgeChat.answer(corpus,context,query,null,fileEvidence=report)
+            assertEquals(report,result.fileEvidence)
+            val summary=KnowledgeChat.parse("Résumé")
+            assertEquals(report,KnowledgeChat.answer(corpus,context,summary,result,fileEvidence=report).fileEvidence)
+            assertTrue(KnowledgeChat.answer(corpus,context,summary,result).noPriorContext)
+            assertTrue(KnowledgeChat.answer(corpus,context,summary,result,fileEvidence=report.copy(
+                identical=false,changedBytes=1,changedRanges=1)).noPriorContext)
+        }
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Modifier les cartographies essence").intent)
+    }
     @Test fun controllerFamilyQuestionsRequirePhysicalIdentityInsteadOfGuessing(){
         for(q in listOf("E39 ou E39A ?","Quel calculateur E39 ai-je ?","Which ECU family?","E39A","Quelle version E39A ?")){
             val parsed=KnowledgeChat.parse(q)

@@ -42,7 +42,10 @@ internal object KnowledgeChat {
         if(operation.containsMatchIn(q))return Question(Intent.EXECUTION_UNAVAILABLE)
         if(q=="guide"||q.startsWith("guide "))return Question(Intent.DIAGNOSE,
             terms=q.removePrefix("guide").trim().ifBlank{"guide"}.take(256),applicationHelpOnly=true)
-        if(q in setOf("expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known"))return Question(Intent.FILE_ANALYSIS)
+        if(q in setOf("expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known",
+            "les cartographies essence ont elles change","les tables essence ont elles change","les tables de couple ont elles change",
+            "les tables de puissance ont elles change","have the gasoline maps changed","have the torque maps changed",
+            "have the power maps changed","quelles cartographies ont change","which maps changed"))return Question(Intent.FILE_ANALYSIS)
         if(mentioned.isNotEmpty())return Question(Intent.DIAGNOSE,mentioned,codes.replace(input," ").trim().take(256))
         // Explicit symptom refinement reuses only the prior question's DTCs,
         // never an observed inventory and never an implicit union of scans.
@@ -98,7 +101,8 @@ internal object KnowledgeChat {
             Intent.COVERAGE->Result(input.intent,coverage=previous?.takeIf{it.intent==Intent.DIAGNOSE}?.coverage,
                 noPriorContext=previous?.intent!=Intent.DIAGNOSE)
             Intent.SUMMARY->if(previous!=null&&(previous.intent==Intent.DIAGNOSE||
-                previous.intent==Intent.IDENTITY&&!previous.requiresIdentity&&previous.familyAssessment!=null))
+                previous.intent==Intent.IDENTITY&&!previous.requiresIdentity&&previous.familyAssessment!=null||
+                previous.intent==Intent.FILE_ANALYSIS&&previous.fileEvidence!=null&&previous.fileEvidence==fileEvidence))
                 previous.copy(intent=Intent.SUMMARY)
                 else Result(input.intent,noPriorContext=true)
             Intent.FILE_ANALYSIS->Result(input.intent,fileEvidence=fileEvidence,

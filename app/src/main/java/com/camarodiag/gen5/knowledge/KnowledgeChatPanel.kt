@@ -220,7 +220,8 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
             if(lastEvidence!=null&&exchanges.size<KnowledgeDialogue.MAX_TURNS)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 AssistChip(onClick={question=tr("Sources","Sources")},enabled=!locked,label={Text(tr("Sources","Sources"))})
                 AssistChip(onClick={question=tr("Que vérifier","What should I check")},enabled=!locked,label={Text(tr("Contrôles","Checks"))})
-                if(lastEvidence?.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.IDENTITY))AssistChip(onClick={question=tr("Résumé","Summary")},enabled=!locked,label={Text(tr("Résumé","Summary"))})
+                if(lastEvidence?.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.IDENTITY)||
+                    lastEvidence?.intent==KnowledgeChat.Intent.FILE_ANALYSIS&&lastEvidence?.fileEvidence!=null&&lastEvidence?.fileEvidence==attachedFile)AssistChip(onClick={question=tr("Résumé","Summary")},enabled=!locked,label={Text(tr("Résumé","Summary"))})
             }
             if(lastEvidence?.intent==KnowledgeChat.Intent.DIAGNOSE&&exchanges.size<KnowledgeDialogue.MAX_TURNS){
                 AssistChip(onClick={question=tr("Couverture documentaire","Documentary coverage")},enabled=!locked,
@@ -258,8 +259,11 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
     guidedEditable:Boolean,
     onGuidedStatus:(KnowledgeGuidedChecks.Step,KnowledgeGuidedChecks.Status)->Unit) {
     fun tr(fr:String,en:String)=if(french)fr else en
-    val displayIntent=if(answer.intent==KnowledgeChat.Intent.SUMMARY&&answer.familyAssessment!=null)
-        KnowledgeChat.Intent.IDENTITY else answer.intent
+    val displayIntent=when{
+        answer.intent==KnowledgeChat.Intent.SUMMARY&&answer.familyAssessment!=null->KnowledgeChat.Intent.IDENTITY
+        answer.intent==KnowledgeChat.Intent.SUMMARY&&answer.fileEvidence!=null->KnowledgeChat.Intent.FILE_ANALYSIS
+        else->answer.intent
+    }
     when(displayIntent){
         KnowledgeChat.Intent.FLEXFUEL_COVERAGE->{
             answer.flexFuelCoverage?.let{FlexFuelReviewCoverageSummary(it,french)}
@@ -268,7 +272,11 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
         KnowledgeChat.Intent.FILE_ANALYSIS->{
             val report=answer.fileEvidence
             if(report==null)Text(tr("Effectuez une identification ou comparaison locale et transmettez explicitement son rapport au chat.","Run local identification or comparison and explicitly share its report with the chat."))
-            else FileEvidenceAnswer(report,french)
+            else{
+                if(answer.intent==KnowledgeChat.Intent.SUMMARY)Text(tr("Synthèse du rapport local partagé, sans nouvelle lecture.",
+                    "Summary of the shared local report, without a new read."),fontSize=12.sp)
+                FileEvidenceAnswer(report,french)
+            }
             if(report!=null)KnowledgeChatChecks(answer.checks,french)
         }
         KnowledgeChat.Intent.HELP->Text(tr("Décrivez un symptôme, un DTC ou une référence ECU à rechercher.","Describe a symptom, DTC or ECU reference to look up."))
