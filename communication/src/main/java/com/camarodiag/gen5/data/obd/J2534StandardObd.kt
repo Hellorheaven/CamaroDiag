@@ -107,6 +107,29 @@ internal object J2534StandardObd {
         return supported.toSet()
     }
 
+    data class OdometerSupport(val supported:Set<Int>,val firstUnresolvedPid:Int?){
+        val inventoryComplete get()=firstUnresolvedPid==null
+    }
+
+    /** Keep earlier, validated support pages when a later continuation is
+     * rejected or malformed. Never infer support from the failed page.
+     * Transport failures and scope changes are deliberately not caught. */
+    suspend fun discoverOdometerSupport(requireCurrent:()->Unit,
+        exchange:suspend(Int)->ByteArray):OdometerSupport{
+        val supported=linkedSetOf<Int>()
+        for(base in 0..0xE0 step 32){
+            requireCurrent()
+            val response=exchange(base)
+            requireCurrent()
+            val page=try{supportPage(base,response)}catch(_:IllegalArgumentException){
+                return OdometerSupport(supported.toSet(),base)
+            }
+            supported.addAll(page.first)
+            if(!page.second)return OdometerSupport(supported.toSet(),null)
+        }
+        error("PID continuation outside one-byte range")
+    }
+
     /**
      * Preserve an exact terminal ECU refusal as raw odometer evidence.
      * A pending or malformed acknowledgement is not a completed observation.

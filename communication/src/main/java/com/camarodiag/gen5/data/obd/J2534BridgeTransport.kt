@@ -293,6 +293,15 @@ class J2534BridgeTransport(
         )
     }
 
+    internal suspend fun discoverOdometerSupport(requireCurrent:()->Unit):J2534StandardObd.OdometerSupport{
+        requireCurrent()
+        val scope=standardScope()
+        val current={requireCurrent();requireStandardScope(scope)}
+        return J2534StandardObd.discoverOdometerSupport(current){base->
+            exchangeScoped(byteArrayOf(1,base.toByte()),2500,current)
+        }
+    }
+
     suspend fun readStandardObdVin(requireCurrent: () -> Unit = {}): String? {
         requireCurrent()
         val scope=standardScope()

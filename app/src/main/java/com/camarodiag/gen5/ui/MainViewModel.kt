@@ -7028,13 +7028,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         Obd2FeatureEngine.StandardOdometerObservation(
                             physical.a6, physical.d3, physical.verifiedVin, km,
                             if (km != null) setOfNotNull(physical.responder) else emptySet(),
-                            physical.supportedPids, inventoryComplete = true,
+                            physical.supportedPids, inventoryComplete = physical.inventoryComplete,
                             a6Status=when {
                                 km!=null -> Obd2FeatureEngine.OdometerEvidenceStatus.VERIFIED
-                                0xA6 !in physical.supportedPids -> Obd2FeatureEngine.OdometerEvidenceStatus.NOT_ADVERTISED
+                                0xA6 !in physical.supportedPids -> if(physical.inventoryComplete)
+                                    Obd2FeatureEngine.OdometerEvidenceStatus.NOT_ADVERTISED
+                                    else Obd2FeatureEngine.OdometerEvidenceStatus.INVENTORY_INCOMPLETE
                                 physical.verifiedVin==null -> Obd2FeatureEngine.OdometerEvidenceStatus.VIN_UNVERIFIED
                                 else -> Obd2FeatureEngine.OdometerEvidenceStatus.NO_VALID_RESPONSE
-                            },advertisedA6Responders=if(0xA6 in physical.supportedPids) setOfNotNull(physical.responder) else emptySet())
+                            },advertisedA6Responders=if(0xA6 in physical.supportedPids) setOfNotNull(physical.responder) else emptySet(),
+                            firstUnresolvedPid=physical.firstUnresolvedPid)
                     } else obdManager.withScopedObdCommandSession(::guard) { engine ->
                         engine.readStandardOdometerObservation(::guard)
                     }

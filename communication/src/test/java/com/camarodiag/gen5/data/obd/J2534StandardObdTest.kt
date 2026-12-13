@@ -100,6 +100,36 @@ class J2534StandardObdTest {
         assertEquals(setOf(1, 0x21), supported)
     }
 
+    @Test fun odometerInventoryKeepsAdvertisedA6WhenLaterContinuationIsRefused()=kotlinx.coroutines.runBlocking{
+        val requests=mutableListOf<Int>()
+        val report=J2534StandardObd.discoverOdometerSupport({}){base->
+            requests+=base
+            if(base==0xC0)bytes(0x7F,1,0x31)
+            else bytes(0x41,base,if(base==0xA0)0x04 else 0,0,0,1)
+        }
+        assertEquals((0..0xC0 step 32).toList(),requests)
+        assertEquals(setOf(0xA6),report.supported)
+        assertEquals(0xC0,report.firstUnresolvedPid)
+        assertFalse(report.inventoryComplete)
+        val complete=J2534StandardObd.discoverOdometerSupport({}){base->bytes(0x41,base,0,0,0,0)}
+        assertTrue(complete.inventoryComplete)
+        assertTrue(complete.supported.isEmpty())
+    }
+
+    @Test fun odometerInventoryNeverSwallowsTransportLossOrChangedScope()=kotlinx.coroutines.runBlocking{
+        try{
+            J2534StandardObd.discoverOdometerSupport({}){throw java.io.IOException("lost")}
+            fail("Transport error accepted")
+        }catch(e:java.io.IOException){assertEquals("lost",e.message)}
+        var current=true
+        try{
+            J2534StandardObd.discoverOdometerSupport({check(current)}){base->
+                current=false;bytes(0x41,base,0,0,0,0)
+            }
+            fail("Stale response accepted")
+        }catch(_:IllegalStateException){}
+    }
+
     @Test fun canDtcCountIsNotPartOfFirstCode() {
         assertEquals(listOf(ObdDtc("P0300","confirmed"), ObdDtc("U0121","confirmed")),
             J2534StandardObd.dtcs(3,bytes(0x43,2,3,0,0xC1,0x21)))
