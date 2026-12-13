@@ -38,7 +38,8 @@ internal object KnowledgeScanComparison {
         val identity=report.mode09IdentityEvidence[2]?:return emptySet()
         if(identity.physicalAttributionIncomplete||identity.headerlessValues.any{normalize(it)!=vin})return emptySet()
         return identity.recordsByResponder.filter{(source,values)->
-            address.matches(source)&&source !in identity.unresolvedResponders&&
+            address.matches(source)&&identity.unresolvedResponders.none{it.equals(source,true)}&&
+                identity.recordsByResponder.keys.count{it.equals(source,true)}==1&&
                 values.size==1&&normalize(values.single())==vin
         }.keys
     }
@@ -53,7 +54,11 @@ internal object KnowledgeScanComparison {
     }
     private fun inventory(report:ObdScanReport,vin:String):Map<Key,Set<String>> {
         val verified=report.verifiedDtcModes-report.unavailableDtcModes
-        val identified=sources(report,vin)
+        val identified=sources(report,vin).let{verified->
+            // A physical scan can establish evidence only for its selected ECU.
+            // Ignore peer traffic, even when that peer also reports the VIN.
+            report.physicalCanResponder?.let{verified.intersect(setOf(it))}?:verified
+        }
         val out=linkedMapOf<Key,Set<String>>()
         for((mode,reads) in report.dtcModeReads.groupBy{it.mode}.toSortedMap()){
             if(mode !in setOf(3,7,10)||mode !in verified)continue
