@@ -1,0 +1,22 @@
+{
+  "schema": "camarodiag-research-snapshot-v1",
+  "repository": "foerbsnavi/obdex",
+  "ref": "main",
+  "observedOn": "2026-12-13",
+  "license": "CC0-1.0",
+  "status": "unreviewed",
+  "publicationAuthorized": false,
+  "counts": {
+    "01": {
+      "count": 119,
+      "gitBlobSha": "fde7561e9bca18c3429b32eb6e23e75c7bb30459",
+      "path": "data/pids/mode01.yaml"
+    },
+    "09": {
+      "count": 13,
+      "gitBlobSha": "202f4f1e13ef50d92728831f148c91c5de862929",
+      "path": "data/pids/mode09.yaml"
+    }
+  },
+  "limitations": "Generic data, EN/DE. Not verified for specific vehicles. No PID definition is automatically enabled or executed. Retain original source links and independently review each mapping."
+}
