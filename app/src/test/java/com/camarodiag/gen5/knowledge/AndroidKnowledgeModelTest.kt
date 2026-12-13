@@ -17,17 +17,56 @@ class AndroidKnowledgeModelTest {
         var output:String?="""{"claims":[{"text":"A documentary hypothesis.","references":["E1"]}]}"""
         var availability=AndroidKnowledgeModel.Availability.AVAILABLE
         var operation:suspend ()->Unit={}
+        var downloadOperation:()->Unit={}
+        var guardAfterGeneration=true
         var lastPrompt=""
         override suspend fun status(guard:suspend ()->Unit):AndroidKnowledgeModel.Availability{
             guard();checked++;return availability
         }
         override suspend fun download(guard:suspend ()->Unit,onProgress:(Long?)->Unit):AndroidKnowledgeModel.Availability{
-            guard();downloaded++;onProgress(1024);guard();return availability
+            guard();downloaded++;downloadOperation();onProgress(1024);guard();return availability
         }
         override suspend fun generate(prompt:String,guard:suspend ()->Unit):String?{
-            guard();generated++;lastPrompt=prompt;operation();guard();return output
+            guard();generated++;lastPrompt=prompt;operation();if(guardAfterGeneration)guard();return output
         }
     }
+    @Test fun staleUnavailableInferenceNeverReturnsToReplacementContext()=runBlocking{
+        val fake=Fake()
+        val runner=AndroidKnowledgeModel.Runner(fake)
+        fake.output=null
+        fake.guardAfterGeneration=false
+        var current=true
+        fake.operation={current=false}
+        val assertCurrent={if(!current)throw CancellationException("Replacement context")}
+        val ranked=evidence.copy(checks=listOf(KnowledgeDialogue.Check.SOURCES))
+        val group=KnowledgeScanGroup(3,"7E8",setOf("P0300"))
+        val context=KnowledgeScanContext(false,emptySet(),emptyList(),advertisedWithoutVerifiedMeasurement=setOf(12))
+        val operations:List<suspend ()->Unit> = listOf(
+            {runner.draft(evidence,false,assertCurrent);Unit},
+            {runner.rank(ranked,assertCurrent);Unit},
+            {runner.reviewScan(group,context,listOf(hit),assertCurrent);Unit}
+        )
+        for(operation in operations){
+            current=true
+            try{operation();fail("Expected cancellation for obsolete unavailable result")}
+            catch(_:CancellationException){}
+        }
+        assertEquals(3,fake.generated)
+    }
+
+    @Test fun downloadProgressIsNotPublishedAfterAccountContextChanges()=runBlocking{
+        val fake=Fake()
+        val runner=AndroidKnowledgeModel.Runner(fake)
+        var current=true
+        fake.downloadOperation={current=false}
+        val progress=mutableListOf<Long?>()
+        try{
+            runner.download({if(!current)throw CancellationException("Account changed")}){progress.add(it)}
+            fail("Expected cancellation")
+        }catch(_:CancellationException){}
+        assertTrue(progress.isEmpty())
+    }
+
     @Test fun contextBudgetReservesOutputAndRejectsInvalidCounts(){
         assertTrue(AndroidKnowledgeModel.fitsContext(3488,4000))
         assertFalse(AndroidKnowledgeModel.fitsContext(3489,4000))
