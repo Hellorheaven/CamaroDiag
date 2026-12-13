@@ -11,6 +11,27 @@ class KnowledgeTableCorroborationTest {
         8,8,KnowledgeTableIdentity.MatchKind.EXACT,fields)
     private fun ref(id:String,rows:List<KnowledgeTableCorroboration.Observation>,scope:KnowledgeTableCorroboration.Scope=this.scope,truncated:Boolean=false)=
         KnowledgeTableCorroboration.Reference(id,scope,rows,truncated)
+    @Test fun familyAndFuelSelectionRequiresReviewedUnrestrictedCatalogueScope(){
+        fun ref(id:String,family:String,fuel:String,restricted:Boolean=false)=AssetReference(id,"calibration","bin","GM",family,"ECM",
+            "HW",null,"OS",emptyList(),listOf(AssetVariant("Chevrolet","Camaro",2012,2012,listOf(fuel),"LFX",scopeRestricted=restricted)),
+            emptyList(),"manufacturer",listOf("variant."+family))
+        val refs=listOf(ref("a","E39","gasoline"),ref("b","E39","gasoline"),ref("c","E39A","e85"),
+            ref("d","E39A","e85"),ref("e","E39","diesel",true),ref("f","E39","diesel",true))
+        val objects=refs.mapIndexed{i,_->val h=(i+1).toString().repeat(64)
+            AssetObject("object."+h,h,128,1,1,"fixture","0".repeat(64),157,"0".repeat(32))}
+        val bindings=refs.mapIndexed{i,r->AssetBinding("link"+i,objects[i].id,"calibration","bin","manufacturer",listOf(r.id))}
+        val pairs=listOf(0,2,4).map{i->KnowledgeTableComparison.PairDefinition("pair"+i,bindings[i].id,bindings[i+1].id,
+            128,128,emptyList(),emptyList())}
+        val catalog=KnowledgeAssetCatalog(refs,objects,bindings,tablePairs=pairs)
+        val context=KnowledgeContext("Chevrolet","Camaro",2012,"LFX")
+        assertEquals(listOf(KnowledgeTableCorroboration.Selection("E39","gasoline",2),
+            KnowledgeTableCorroboration.Selection("E39A","e85",2)),KnowledgeTableCorroboration.selections(catalog,context))
+        val result=KnowledgeTableCorroboration.identifyEligibleForFamily(catalog,ByteArray(128),context,"gasoline","E39"){}
+        assertEquals(2,result.comparisonCandidateCount)
+        assertTrue(result.comparisonCandidates.all{it.referenceId in setOf("a","b")})
+        assertTrue(KnowledgeTableCorroboration.identifyEligibleForFamily(catalog,ByteArray(128),context,"gasoline","E39A"){}.comparisonCandidates.isEmpty())
+    }
+
     @Test fun sameGeometryCountsDistinctObjectsOnly(){
         val r=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base,base)),
             ref("b",listOf(base.copy(kind=KnowledgeTableIdentity.MatchKind.AXES)))))

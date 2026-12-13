@@ -70,13 +70,48 @@ internal object KnowledgeTableCorroboration {
         if(ref==null||ref.hardware.isNullOrBlank()||ref.os.isNullOrBlank()||ref.variantIds.isEmpty())return null
         return Scope(ref.manufacturer,ref.family,ref.module,ref.hardware,ref.os,ref.variantIds.sorted())
     }
-    fun identifyEligible(catalog:KnowledgeAssetCatalog,bytes:ByteArray,context:KnowledgeContext,fuel:String,guard:()->Unit):KnowledgeAssetAnalysis.Identification{
+    /** Explicit selection of one family and a documented fuel scope.
+     * Never infer fuel from a filename, an archive role or the connected car. */
+    data class Selection(val family:String,val fuel:String,val uniqueObjects:Int)
+    private fun matchesFamily(ref:AssetReference,family:String?)=
+        family==null||ref.family.equals(family,ignoreCase=true)
+    private fun eligibleBinding(binding:AssetBinding,ref:AssetReference,refs:Map<String,AssetReference>,
+        reviewed:Set<String>,family:String?,size:Int):Boolean{
+        val scope=scopeFor(ref)
+        return binding.kind=="calibration"&&binding.format=="bin"&&ref.kind=="calibration"&&
+            binding.id in reviewed&&scope!=null&&matchesFamily(ref,family)&&
+            size in 1..KnowledgeAssetDownload.MOBILE_MAX&&binding.references.isNotEmpty()&&
+            binding.references.all{scopeFor(refs[it])==scope}
+    }
+    fun selections(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<Selection>{
+        val refs=catalog.references.associateBy{it.id}
+        val objects=catalog.objects.associateBy{it.id}
+        val reviewed=catalog.tablePairs.flatMap{listOf(it.referenceBindingId,it.candidateBindingId)}.toSet()
+        val groups=linkedMapOf<Pair<String,String>,MutableSet<String>>()
+        for(binding in catalog.bindings){
+            val obj=objects[binding.objectId]?:continue
+            for(id in binding.references){
+                val ref=refs[id]?:continue
+                val family=ref.family.uppercase(java.util.Locale.ROOT)
+                if(family !in setOf("E39","E39A")||!eligibleBinding(binding,ref,refs,reviewed,family,obj.size))continue
+                for(variant in ref.variants)for(fuel in variant.fuels){
+                    if(fuel.isBlank()||KnowledgeAssetAnalysis.variantScope(variant,context,fuel)!=KnowledgeAssetAnalysis.Scope.MATCH)continue
+                    groups.getOrPut(family to fuel.trim().lowercase(java.util.Locale.ROOT)){mutableSetOf()}.add(obj.id)
+                }
+            }
+        }
+        return groups.map{(key,ids)->Selection(key.first,key.second,ids.size)}
+            .sortedWith(compareBy<Selection>{it.family}.thenBy{it.fuel})
+    }
+    fun identifyEligible(catalog:KnowledgeAssetCatalog,bytes:ByteArray,context:KnowledgeContext,fuel:String,guard:()->Unit):KnowledgeAssetAnalysis.Identification=
+        identifyEligibleForFamily(catalog,bytes,context,fuel,null,guard)
+    fun identifyEligibleForFamily(catalog:KnowledgeAssetCatalog,bytes:ByteArray,context:KnowledgeContext,
+        fuel:String,family:String?,guard:()->Unit):KnowledgeAssetAnalysis.Identification{
+        require(family==null||family in setOf("E39","E39A"))
         val refs=catalog.references.associateBy{it.id}
         val reviewed=catalog.tablePairs.flatMap{listOf(it.referenceBindingId,it.candidateBindingId)}.toSet()
-        return KnowledgeAssetAnalysis.identifyFiltered(catalog,bytes,context,fuel,guard,{lead,binding,ref,_->
-            val scope=scopeFor(ref)
-            lead.kind=="calibration"&&lead.bindingId in reviewed&&scope!=null&&
-                binding.references.isNotEmpty()&&binding.references.all{scopeFor(refs[it])==scope}
+        return KnowledgeAssetAnalysis.identifyFiltered(catalog,bytes,context,fuel,guard,{lead,binding,ref,obj->
+            lead.kind=="calibration"&&eligibleBinding(binding,ref,refs,reviewed,family,obj.size)
         },{lead->
             val scope=requireNotNull(scopeFor(refs[lead.referenceId]))
             // Length-prefixed strings avoid delimiter collisions.

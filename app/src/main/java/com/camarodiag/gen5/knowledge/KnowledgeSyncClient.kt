@@ -67,7 +67,10 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
     }
 
     /** One explicit local snapshot; never called by background sync or ranking. */
-    fun corroborateTables(revision:Int,observed:ByteArray,context:KnowledgeContext,fuel:String,guard:()->Unit={}):KnowledgeTableCorroboration.Result{
+    fun corroborateTables(revision:Int,observed:ByteArray,context:KnowledgeContext,fuel:String,guard:()->Unit={}):KnowledgeTableCorroboration.Result=
+        corroborateTablesForFamily(revision,observed,context,fuel,null,guard)
+    fun corroborateTablesForFamily(revision:Int,observed:ByteArray,context:KnowledgeContext,fuel:String,
+        family:String?,guard:()->Unit={}):KnowledgeTableCorroboration.Result{
         guard();account();require(observed.size in 1..KnowledgeAssetDownload.MOBILE_MAX)
         val snapshot=observed.copyOf()
         val results=mutableListOf<KnowledgeTableCorroboration.Reference>()
@@ -79,7 +82,10 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
             KnowledgeReleaseVerifier.checkProgress(initialHead,cached.sequence,cached.manifestHash)
             require(initialHead.sequence==cached.sequence&&initialHead.revision==revision)
             val catalog=corpus.assets
-            val identification=KnowledgeTableCorroboration.identifyEligible(catalog,snapshot,context,fuel,guard)
+            if(family!=null)require(KnowledgeTableCorroboration.selections(catalog,context).any{
+                it.family==family&&it.fuel.equals(fuel,ignoreCase=true)
+            })
+            val identification=KnowledgeTableCorroboration.identifyEligibleForFamily(catalog,snapshot,context,fuel,family,guard)
             val eligible=identification.comparisonCandidates
             val seen=mutableSetOf<String>()
             for(lead in eligible.take(KnowledgeTableCorroboration.MAX_REFERENCES)){
