@@ -158,4 +158,12 @@ class KnowledgeScanComparisonTest {
         assertTrue(KnowledgeScanComparison.groups(pendingOnly,vin,"P0300").isNotEmpty())
         assertFalse(KnowledgeScanComparison.eligibleReferenceForFault(pendingOnly,vin,"P0300"))
     }
+
+    @Test fun mixedAnonymousAndAddressedDtcReplyCannotBeACompletePhysicalInventory(){
+        val row=read().copy(anonymousRecords=listOf(ObdDtc("P0301","fixture")))
+        val mixed=report(listOf(row))
+        assertFalse(KnowledgeScanComparison.eligible(mixed,vin))
+        assertTrue(KnowledgeScanComparison.groups(mixed,vin).isEmpty())
+        assertNull(KnowledgeScanComparison.compare(report(),mixed,vin))
+    }
 }
