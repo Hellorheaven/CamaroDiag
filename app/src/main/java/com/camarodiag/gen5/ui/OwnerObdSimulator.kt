@@ -461,6 +461,18 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         if(allowed())return@synchronized true
         stop(clear=true);false
     }
+    /** The service watchdog is a fallback for blocking Bluetooth reads.
+     * Recheck the selected transport at request/reply boundaries as well;
+     * a watchdog interval must not admit a response on a lost transport. */
+    private fun channelCurrent(token:Long,allowed:()->Boolean,transport:OwnerSimTransport):Boolean{
+        if(!authorized(token,allowed))return false
+        if(runCatching{transport.available()}.getOrDefault(false))return authorized(token,allowed)
+        synchronized(lock){
+            if(generation==token&&activeTransport===transport&&authorized(token,allowed))
+                transportUnavailable(transport)
+        }
+        return false
+    }
     private fun capture(token:Long,allowed:()->Boolean,direction:String,bytes:ByteArray):Boolean=synchronized(lock){
         if(!authorized(token,allowed))return@synchronized false
         val hex=bytes.joinToString(""){"%02X".format(Locale.ROOT,it.toInt() and 255)}
@@ -501,13 +513,14 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                 if(!capture(token,allowed,"FIXTURE_INITIAL",mutable.value.parameters.evidence().toByteArray(Charsets.US_ASCII)))return
                 mutable.value=mutable.value.copy(status=Status.LISTENING,port=listener.port)
             }
-            while(authorized(token,allowed)){
+            while(channelCurrent(token,allowed,transport)){
                 val socket=listener.accept()?:continue
+                if(!channelCurrent(token,allowed,transport)){runCatching{socket.close()};return}
                 synchronized(lock){
                     if(!authorized(token,allowed)){socket.close();return}
                     client=socket;mutable.value=mutable.value.copy(status=Status.CONNECTED)
                 }
-                try{exchange(socket,token,diesel,allowed,bus,interfaceProfile)}
+                try{exchange(socket,token,diesel,allowed,transport,bus,interfaceProfile)}
                 catch(_:java.io.IOException){/* A client disconnect does not kill the listener. */}
                 finally{
                     synchronized(lock){
@@ -520,7 +533,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
             }
         }catch(_:Exception){
             synchronized(lock){
-                if(generation==token){closeLocked();activeTransport=null;mutable.value=mutable.value.copy(status=Status.ERROR)}
+                if(generation==token&&authorized(token,allowed)){closeLocked();activeTransport=null;mutable.value=mutable.value.copy(status=Status.ERROR)}
             }
         }finally{
             synchronized(lock){
@@ -540,7 +553,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         return false
     }
     private data class ReplyPlan(val bytes:ByteArray?,val delayMs:Int,val disconnect:Boolean=false)
-    private fun exchange(socket:OwnerSimClient,token:Long,diesel:Boolean,allowed:()->Boolean,bus:OwnerSimBus,interfaceProfile:OwnerSimInterface){
+    private fun exchange(socket:OwnerSimClient,token:Long,diesel:Boolean,allowed:()->Boolean,transport:OwnerSimTransport,bus:OwnerSimBus,interfaceProfile:OwnerSimInterface){
         val input=socket.input.buffered()
         val output=socket.output
         val j2534=if(interfaceProfile==OwnerSimInterface.J2534)OwnerJ2534Simulator(diesel,bus) else null
@@ -550,7 +563,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         val buffer=java.io.ByteArrayOutputStream()
         if(!capture(token,allowed,"CLIENT_CONNECTED",byteArrayOf()))return
         try{
-            while(authorized(token,allowed)){
+            while(channelCurrent(token,allowed,transport)){
                 val b=try{input.read()}catch(_:SocketTimeoutException){continue}
                 if(b<0)break
                 if(b==10&&buffer.size()==0){
@@ -568,6 +581,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                     }
                     buffer.write(b);continue
                 }
+                if(!channelCurrent(token,allowed,transport))return
                 val raw=buffer.toByteArray();buffer.reset()
                 // Atomic request/fixture/response evidence: a UI change cannot
                 // occur between the recorded request and its response intent.
@@ -602,7 +616,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                 // Never block the state lock during a delay or socket write.
                 // Revocation closes the socket and invalidates the generation.
                 if(!waitForReply(token,allowed,reply.delayMs))return
-                if(!authorized(token,allowed))return
+                if(!channelCurrent(token,allowed,transport))return
                 try{
                     output.write(bytes);output.flush()
                 }catch(e:java.io.IOException){

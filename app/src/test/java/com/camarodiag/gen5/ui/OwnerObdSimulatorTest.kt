@@ -777,4 +777,45 @@ class OwnerObdSimulatorTest {
         }
     }
 
+
+    @Test fun lostTransportDuringReplyDelayClosesClientBeforeSending(){
+        val simulator=OwnerObdSimulator(0)
+        val available=AtomicBoolean(true)
+        val accepted=AtomicBoolean(false)
+        val output=java.io.ByteArrayOutputStream()
+        val configured=CountDownLatch(1)
+        val transport=object:OwnerSimTransport{
+            override val mode=OwnerSimTransportMode.BLUETOOTH
+            override val address="SPP"
+            override fun available()=available.get()
+            override fun open(port:Int)=object:OwnerSimListener{
+                override val port=0
+                override fun close(){}
+                override fun accept():OwnerSimClient?{
+                    if(!accepted.compareAndSet(false,true)){Thread.sleep(10);return null}
+                    // Give the test time to configure the existing reply delay.
+                    check(configured.await(3,TimeUnit.SECONDS))
+                    return object:OwnerSimClient{
+                        override val input=java.io.ByteArrayInputStream("ATI\r".toByteArray())
+                        override val output:java.io.OutputStream=output
+                        override fun close(){}
+                    }
+                }
+            }
+        }
+        try{
+            assertTrue(simulator.prepare(false,{true},transport))
+            assertTrue(simulator.startPrepared(false){true})
+            await{simulator.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            assertTrue(simulator.updateParameters(OwnerSimParameters(delayMs=1000)){true})
+            configured.countDown()
+            await{simulator.state.value.rows.any{it.contains("\tTX_DELAY_MS\t")}}
+            available.set(false)
+            await{simulator.state.value.status==OwnerObdSimulator.Status.ERROR}
+            assertEquals(0,output.size())
+            val report=requireNotNull(simulator.exportText{true})
+            assertTrue(report.contains("\tTX_INTENT\t"))
+            assertFalse(report.contains("\tTX_STREAM_WRITTEN\t"))
+        }finally{simulator.stop(clear=true)}
+    }
 }
