@@ -28,12 +28,20 @@ internal sealed partial class BridgeDesktopForm
         {
             AutoSize = true,
             Text = KnowledgeBuildKey.Configured
-                ? "Clé Knowledge intégrée à la compilation. Vérification du corpus disponible."
+                ? "Clé Knowledge intégrée à la compilation. Actualisez le corpus, puis consultez-le hors connexion."
                 : "Version de développement sans clé Knowledge. Comparaison locale disponible."
         }, 42);
-        var inspectCorpus = Button("Vérifier le corpus Knowledge");
+        var inspectCorpus = Button("Actualiser Knowledge");
+        var cacheStatus = Button("État du cache");
+        var search = Button("Rechercher");
+        var dtc = new TextBox { Dock = DockStyle.Fill, MaxLength = 5, CharacterCasing = CharacterCasing.Upper };
+        cacheStatus.Enabled = search.Enabled = KnowledgeBuildKey.Configured;
         inspectCorpus.Enabled = KnowledgeBuildKey.Configured;
-        WideRow(panel, inspectCorpus, 46);
+        var knowledgeActions = new FlowLayoutPanel { Dock = DockStyle.Fill };
+        knowledgeActions.Controls.Add(inspectCorpus);
+        knowledgeActions.Controls.Add(cacheStatus);
+        WideRow(panel, knowledgeActions, 46);
+        Row(panel, "Code défaut (ex. P0300)", dtc, search);
         WideRow(panel, compare, 46);
         WideRow(panel, result, 240);
         WideRow(panel, new Label
@@ -49,7 +57,7 @@ internal sealed partial class BridgeDesktopForm
                 return;
             }
             string a = reference.Text, b = candidate.Text;
-            selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = inspectCorpus.Enabled = false;
+            selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = inspectCorpus.Enabled = cacheStatus.Enabled = search.Enabled = false;
             result.Text = "Comparaison locale…";
             try
             {
@@ -72,19 +80,19 @@ internal sealed partial class BridgeDesktopForm
                 if (!compare.IsDisposed)
                 {
                     selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = true;
-                    inspectCorpus.Enabled = KnowledgeBuildKey.Configured;
+                    inspectCorpus.Enabled = cacheStatus.Enabled = search.Enabled = KnowledgeBuildKey.Configured;
                 }
             }
         };
         inspectCorpus.Click += async (_, _) =>
         {
-            selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = inspectCorpus.Enabled = false;
+            selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = inspectCorpus.Enabled = cacheStatus.Enabled = search.Enabled = false;
             result.Text = "Téléchargement et vérification du corpus signé…";
             try
             {
-                var info = await KnowledgeNativeNetwork.InspectAsync();
+                var info = await KnowledgeNativeNetwork.SyncAsync();
                 if (IsDisposed || Disposing || result.IsDisposed) return;
-                result.Text = $"Corpus authentifié et déchiffré en mémoire.\r\n" +
+                result.Text = $"Corpus authentifié et cache chiffré actualisé.\r\n" +
                     $"Séquence : {info.Sequence}, révision : {info.Revision}\r\n" +
                     $"Fiches : {info.Entries:N0}, sources : {info.Sources:N0}\r\n" +
                     "Aucune donnée locale envoyée. Aucun corpus en clair enregistré.";
@@ -98,9 +106,57 @@ internal sealed partial class BridgeDesktopForm
                 if (!compare.IsDisposed)
                 {
                     selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = true;
-                    inspectCorpus.Enabled = KnowledgeBuildKey.Configured;
+                    inspectCorpus.Enabled = cacheStatus.Enabled = search.Enabled = KnowledgeBuildKey.Configured;
                 }
             }
+        };
+        async Task LocalOperation(Func<string> action)
+        {
+            selectReference.Enabled = selectCandidate.Enabled = compare.Enabled =
+                inspectCorpus.Enabled = cacheStatus.Enabled = search.Enabled = false;
+            result.Text = "Consultation du cache local…";
+            try
+            {
+                string text = await Task.Run(action);
+                if (!IsDisposed && !Disposing && !result.IsDisposed) result.Text = text;
+            }
+            catch (Exception)
+            {
+                if (!result.IsDisposed) result.Text = "Cache absent, invalide ou code défaut incorrect. Actualisez Knowledge si nécessaire.";
+            }
+            finally
+            {
+                if (!compare.IsDisposed)
+                {
+                    selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = true;
+                    inspectCorpus.Enabled = cacheStatus.Enabled = search.Enabled = KnowledgeBuildKey.Configured;
+                }
+            }
+        }
+        cacheStatus.Click += async (_, _) => await LocalOperation(() =>
+        {
+            var info = KnowledgeNativeCache.Status();
+            return $"Cache local vérifié.\r\nSéquence : {info.Sequence}, révision : {info.Revision}\r\nFiches : {info.Entries:N0}, sources : {info.Sources:N0}";
+        });
+        search.Click += async (_, _) =>
+        {
+            string code = dtc.Text;
+            await LocalOperation(() =>
+            {
+                var response = KnowledgeNativeSearch.QueryCache(code);
+                var output = new System.Text.StringBuilder();
+                output.AppendLine($"Code {response.Code} — révision {response.Revision}");
+                output.AppendLine("Références documentaires : applicabilité au véhicule non confirmée.");
+                if (response.Hits.Count == 0) output.AppendLine("Aucune fiche correspondante.");
+                foreach (var hit in response.Hits)
+                {
+                    output.AppendLine().AppendLine(hit.Topic + " — " + hit.Id);
+                    output.AppendLine(hit.Summary);
+                    output.AppendLine("Sources : " + string.Join(", ", hit.SourceIds));
+                }
+                if (response.Truncated) output.AppendLine("Résultats limités aux 30 premières fiches.");
+                return output.ToString();
+            });
         };
         tab.Controls.Add(panel);
         return tab;
