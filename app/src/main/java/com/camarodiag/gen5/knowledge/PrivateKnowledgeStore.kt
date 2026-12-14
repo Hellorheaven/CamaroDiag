@@ -6,7 +6,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import com.google.firebase.auth.FirebaseAuth
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.security.KeyStore
@@ -45,20 +44,7 @@ internal class PrivateKnowledgeStore(context: Context, private val uid: String) 
         }
     }
     private fun bounded(input: InputStream, limit: Int): ByteArray = input.use {
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        try {
-            var total = 0
-            while (true) {
-                val n = it.read(buffer)
-                if (n < 0) break
-                if (n == 0) continue
-                total += n
-                require(total <= limit)
-                output.write(buffer,0,n)
-            }
-            output.toByteArray()
-        } finally { buffer.fill(0) }
+        KnowledgeAssetDownload.readBounded(it,limit,::requireAccount)
     }
     /** Validate before replacing an older working import. Source file remains the user's responsibility. */
     fun importDocument(uri: Uri): KnowledgeCorpus = synchronized(LOCK) {
@@ -74,16 +60,19 @@ internal class PrivateKnowledgeStore(context: Context, private val uid: String) 
             val nonce = cipher.iv
             require(nonce.size == 12)
             val encrypted = cipher.doFinal(bytes)
-            requireAccount()
-            val stream = file.startWrite()
             try {
-                stream.write(1)
-                stream.write(nonce)
-                stream.write(encrypted)
-                file.finishWrite(stream)
-            } catch (e: Exception) {
-                file.failWrite(stream)
-                throw e
+                requireAccount()
+                val stream = file.startWrite()
+                try {
+                    stream.write(1)
+                    stream.write(nonce)
+                    stream.write(encrypted)
+                    requireAccount()
+                    file.finishWrite(stream)
+                } catch (e: Exception) {
+                    file.failWrite(stream)
+                    throw e
+                }
             } finally { encrypted.fill(0) }
             parsed.copy(community=emptyList())
         } finally { bytes.fill(0) }
@@ -96,8 +85,8 @@ internal class PrivateKnowledgeStore(context: Context, private val uid: String) 
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE,key(false),GCMParameterSpec(128,stored.copyOfRange(1,13)))
         cipher.updateAAD(aad)
-        val clear = cipher.doFinal(stored,13,stored.size-13)
-        try { KnowledgeParser.parse(clear).copy(community=emptyList()).also { requireAccount() } } finally { clear.fill(0);stored.fill(0) }
+        val clear = try { cipher.doFinal(stored,13,stored.size-13) } finally { stored.fill(0) }
+        try { KnowledgeParser.parse(clear).copy(community=emptyList()).also { requireAccount() } } finally { clear.fill(0) }
     }
     // Remote account deletion also calls this after invalidating the session.
     fun deleteManual() = synchronized(LOCK) {
