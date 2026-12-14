@@ -13,9 +13,11 @@ internal object E39FlexFuelBinaryEvidence {
     data class Snapshot(val activation: State, val sensor: Sensor, val diagnostic: State, val defaultFrequencyHz: Double, val compositionThresholdPercent: Double,
         val delayVolumeLiters: Double, val transitionVolumeLiters: Double)
     data class Delta(val offset: Int, val before: Int, val after: Int)
+    data class AdditiveRegionCheck(val region: Int, val originalMatches: Boolean, val candidateMatches: Boolean)
     data class Comparison(val before: Snapshot, val after: Snapshot,
         val parameterChanges: List<Delta>, val controlChanges: List<Delta>,
-        val unexpectedChangeCount: Int, val additiveChecksumsValid: Boolean) {
+        val unexpectedChangeCount: Int, val additiveChecksumsValid: Boolean,
+        val additiveRegions: List<AdditiveRegionCheck> = emptyList()) {
         val expectedOffsetsOnly get() = unexpectedChangeCount == 0
         val checksumVerified get() = false
         val executionAuthorized get() = false
@@ -88,12 +90,14 @@ internal object E39FlexFuelBinaryEvidence {
                 else -> unexpected++
             }
         }
-        val firstValid = additiveValid(original, 0x28000, 0x38000, guard) &&
-            additiveValid(original, 0x38000, 0x80000, guard)
-        val secondValid = additiveValid(candidate, 0x28000, 0x38000, guard) &&
-            additiveValid(candidate, 0x38000, 0x80000, guard)
+        // Evaluate both regions independently even when the first one fails:
+        // the report must distinguish a damaged reference from a changed candidate.
+        val regions = listOf(0x28000 to 0x38000, 0x38000 to 0x80000).mapIndexed { index, (start, end) ->
+            AdditiveRegionCheck(index + 1, additiveValid(original, start, end, guard),
+                additiveValid(candidate, start, end, guard))
+        }
         guard()
         return Comparison(before, after, parameterChanges, controlChanges, unexpected,
-            firstValid && secondValid)
+            regions.all { it.originalMatches && it.candidateMatches }, regions)
     }
 }
