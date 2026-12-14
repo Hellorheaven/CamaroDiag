@@ -43,9 +43,10 @@ internal class IndependentKnowledgeReleaseAccess(private val uid:String):Knowled
             connection.instanceFollowRedirects=false
             connection.connectTimeout=10000;connection.readTimeout=15000
             connection.useCaches=false
-            connection.setRequestProperty("Accept","application/octet-stream")
+            connection.setRequestProperty("Accept",if(url.startsWith("https://api.github.com/")) "application/vnd.github+json" else "application/octet-stream")
             require(connection.responseCode==200 && connection.contentLengthLong<=limit.toLong())
             val bytes=connection.inputStream.use{KnowledgeAssetDownload.readBounded(it,limit,::assertAccount)}
+            require(connection.contentLengthLong==-1L || bytes.size.toLong()==connection.contentLengthLong)
             assertAccount()
             return bytes
         } finally {connection.disconnect()}
