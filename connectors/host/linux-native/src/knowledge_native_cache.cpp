@@ -64,7 +64,7 @@ Package read_cache(std::string_view directory){
     const auto file=file_name(directory);
     evidenceio::Snapshot snapshot;
     require(evidenceio::read_snapshot(file.c_str(),max_record,snapshot));
-    const auto root=json::parse({reinterpret_cast<const char*>(snapshot.bytes.get()),snapshot.length},max_record);
+    const auto root=json::parse_knowledge_cache({reinterpret_cast<const char*>(snapshot.bytes.get()),snapshot.length});
     json::fields(root,{"schema","manifest","signature","artifact"});
     require(root.at("schema").string()=="camarodiag-desktop-cache-v1");
     return {decode_text(root.at("manifest").string(),65536),decode_text(root.at("signature").string(),256),decode(root.at("artifact").string(),16u*1024u*1024u)};
