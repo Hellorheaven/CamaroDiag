@@ -10146,6 +10146,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .put("adapter", entity.adapterName)
                     .put("dtcs", JSONArray(diagnosticCodes))
                     .put("mileageAuditPerformed", report != null)
+                    .put("mileageEvidence", report?.let { MileageSessionEvidenceJson.encode(v.vin, it) } ?: JSONObject.NULL)
                     .put("mileageSummary", entity.mileageSummary)
                     .put("hasMileageDiscrepancy", entity.hasMileageDiscrepancy)
                     .put("maxDeltaKm", entity.maxDeltaKm)

@@ -33,4 +33,15 @@ class MileageAuditScreenContractTest {
         assertTrue(admission.contains("_mileageAuditMessage.value = _connectionMessage.value"))
         assertTrue(admission.contains("return false"))
     }
+
+    @Test fun sessionExportPreservesSourceEvidenceAndVinQualification() {
+        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val export = vm.substringAfter("fun saveCurrentSession()").substringBefore("fun deleteSavedSession(")
+        assertTrue(export.contains("MileageSessionEvidenceJson.encode(v.vin, it)"))
+        val evidence = File("src/main/java/com/camarodiag/gen5/ui/MileageSessionEvidenceJson.kt").readText()
+        assertTrue(evidence.contains("row.usableKmValue"))
+        assertTrue(evidence.contains("MileageAuditEngine.StandardVinStatus.MATCHED"))
+        assertTrue(evidence.contains("row.didInfo"))
+        assertTrue(evidence.contains("row.confidence.name"))
+    }
 }
