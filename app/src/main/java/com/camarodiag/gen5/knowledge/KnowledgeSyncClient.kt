@@ -19,15 +19,24 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
         }finally{c.disconnect()}
     }
     fun refresh(guard:()->Unit={}):RemoteKnowledgeStore.Cached{
-        guard();account();val previous=store.load()
+        guard();account()
         val head=access.readHead()
-        guard()
+        guard();account()
+        // Re-read the current watermark after the network round trip, not a
+        // stale decrypted snapshot from before an eviction or another install.
+        val previous=store.load()
+        guard();account()
         if(previous!=null){KnowledgeReleaseVerifier.checkProgress(head,previous.sequence,previous.manifestHash)
             if(head.sequence==previous.sequence&&previous.corpus!=null)return previous}
         val key=access.readKey(head)
-        try{guard();val artifact=download(head,guard)
+        try{guard();account();val artifact=download(head){guard();account()}
             val plain=try{KnowledgeReleaseVerifier.open(head,artifact,key){compressed,size->Zstd.decompress(compressed,size)}}finally{artifact.fill(0)}
-            try{guard();account();return store.install(head,plain,guard)}finally{plain.fill(0)}
+            try{
+                guard();account()
+                val installed=store.install(head,plain){guard();account()}
+                guard();account()
+                return installed
+            }finally{plain.fill(0)}
         }finally{key.fill(0)}
     }
     /** A local selection is resolved again in the currently authenticated cache.
