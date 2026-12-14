@@ -91,10 +91,12 @@ class FlexFuelArchiveKnowledgeTest {
         val catalog=KnowledgeAssetCatalog(listOf(a,b),listOf(obj),listOf(binding(a),binding(b)))
         val report=FlexFuelArchiveKnowledge.identify(catalog,bytes,KnowledgeContext("Chevrolet","Camaro",2012,"LFX"))
         assertTrue(report.families.isEmpty())
+        assertEquals(1,report.ambiguousFamilyObjects)
         assertEquals(0,report.sameSizeCandidates)
         assertEquals(0,report.otherSizeCandidates)
         val consistent=catalog.copy(references=listOf(a,b.copy(family="E39")))
         val qualified=FlexFuelArchiveKnowledge.identify(consistent,bytes,KnowledgeContext("Chevrolet","Camaro",2012,"LFX"))
+        assertEquals(0,qualified.ambiguousFamilyObjects)
         assertEquals(1,qualified.sameSizeCandidates)
         assertEquals(1,qualified.families.single().leads.size)
     }

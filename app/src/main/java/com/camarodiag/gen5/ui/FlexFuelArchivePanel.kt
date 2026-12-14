@@ -203,6 +203,12 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                         for(match in report.matches){
                             Text(match.reference.family+" · "+match.reference.kind+" · "+match.reference.id,
                                 fontSize=11.sp)
+                            val ref=match.reference
+                            val unknown=stringResource(R.string.obd_not_available)
+                            Text(stringResource(R.string.flexfuel_archive_match_identity,
+                                ref.hardware?.takeIf{it.isNotBlank()}?:unknown,
+                                ref.os?.takeIf{it.isNotBlank()}?:unknown,
+                                ref.software?.takeIf{it.isNotBlank()}?:unknown),fontSize=11.sp)
                             Text(stringResource(when(match.scope){
                                 com.camarodiag.gen5.knowledge.FlexFuelArchiveKnowledge.Scope.ENGINE_MATCH->R.string.flexfuel_archive_scope_match
                                 com.camarodiag.gen5.knowledge.FlexFuelArchiveKnowledge.Scope.ENGINE_UNCONFIRMED->R.string.flexfuel_archive_scope_unknown
@@ -210,6 +216,9 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                             }),fontSize=11.sp)
                         }
                         Text(stringResource(R.string.flexfuel_archive_identify_candidates,report.sameSizeCandidates,report.otherSizeCandidates),fontSize=11.sp)
+                        if(report.ambiguousFamilyObjects>0)
+                            Text(stringResource(R.string.flexfuel_archive_ambiguous_objects,
+                                report.ambiguousFamilyObjects),color=CamaroAmber,fontSize=11.sp)
                         Text(stringResource(R.string.flexfuel_archive_identify_notice),color=TextMuted,fontSize=11.sp)
                         if(signedCorpus&&entry.size<=com.camarodiag.gen5.knowledge.KnowledgeAssetDownload.MOBILE_MAX){
                             report.families.filter{it.leads.isNotEmpty()}.forEach{group->

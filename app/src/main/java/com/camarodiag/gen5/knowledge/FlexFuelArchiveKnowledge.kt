@@ -8,7 +8,8 @@ internal object FlexFuelArchiveKnowledge {
     data class FamilyCandidates(val family:String,val total:Int,val leads:List<KnowledgeAssetAnalysis.ComparisonCandidate>,
         val sameSizeObjects:Int,val otherSizeObjects:Int)
     data class Report(val size:Int,val totalMatches:Int,val matches:List<Match>,
-        val sameSizeCandidates:Int,val otherSizeCandidates:Int,val families:List<FamilyCandidates> = emptyList()){
+        val sameSizeCandidates:Int,val otherSizeCandidates:Int,val families:List<FamilyCandidates> = emptyList(),
+        val ambiguousFamilyObjects:Int=0){
         fun detailedCandidate(family:String,bindingId:String,referenceId:String):KnowledgeAssetAnalysis.ComparisonCandidate?=
             families.singleOrNull{it.family==family}?.leads?.singleOrNull{
                 it.bindingId==bindingId&&it.referenceId==referenceId
@@ -108,6 +109,6 @@ internal object FlexFuelArchiveKnowledge {
                 val sameObjects=items.filterValues{it.sameSize}.keys.map{it.substringAfter(':')}.distinct().size
                 val otherObjects=items.filterValues{!it.sameSize}.keys.map{it.substringAfter(':')}.distinct().size
                 FamilyCandidates(family,leads.size,chosen,sameObjects,otherObjects)
-            })
+            },ambiguousObjects.size)
     }
 }

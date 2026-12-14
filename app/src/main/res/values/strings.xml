@@ -1996,4 +1996,6 @@
     <string name="flexfuel_documentary_overview_failed">Documentary analysis unavailable for this context.</string>
     <string name="flexfuel_documentary_overview_loading">Analyzing the local catalogue…</string>
     <string name="flexfuel_documentary_pid_coverage_failed">Documentation coverage for observed PIDs is unavailable.</string>
+    <string name="flexfuel_archive_match_identity">HW %1$s · OS %2$s · SW %3$s</string>
+    <string name="flexfuel_archive_ambiguous_objects">Excluded from comparison: %1$d distinct objects with conflicting controller families.</string>
 </resources>

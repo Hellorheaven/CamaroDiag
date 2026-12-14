@@ -1999,4 +1999,6 @@
     <string name="flexfuel_documentary_overview_failed">Analyse documentaire indisponible pour ce contexte.</string>
     <string name="flexfuel_documentary_overview_loading">Analyse du catalogue local…</string>
     <string name="flexfuel_documentary_pid_coverage_failed">Couverture documentaire des PID observés indisponible.</string>
+    <string name="flexfuel_archive_match_identity">HW %1$s · OS %2$s · SW %3$s</string>
+    <string name="flexfuel_archive_ambiguous_objects">Exclus des comparaisons : %1$d objets distincts associés à des familles de calculateurs contradictoires.</string>
 </resources>
