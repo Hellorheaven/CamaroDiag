@@ -82,15 +82,19 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
  }
  const file=path.join(directory,'contributions.enc'),lock=path.join(directory,'contributions.lock');
  const secret=Buffer.from(key);let handle,state,closed=false,poisoned=false,tail=Promise.resolve();
- async function persist(next){
+ async function persist(next,{signal}={}){
+  signal?.throwIfAborted();
   const encrypted=encrypt(next,secret),temp=path.join(directory,'.stage-'+crypto.randomUUID());
-  let h;try{
+  let h,cancelledBeforeCommit=false;try{
    h=await fs.open(temp,'wx',0o600);await h.writeFile(encrypted);await h.sync();await h.close();h=null;
+   // Cancellation is safe only before rename. Once the durable commit has
+   // begun, finish reconciliation even if the caller has stopped waiting.
+   try{signal?.throwIfAborted();}catch(e){cancelledBeforeCommit=true;throw e;}
    await fs.rename(temp,file);
    // Directory fsync is required on POSIX. Windows durability/ACLs need
    // independent deployment qualification before production use.
    if(process.platform!=='win32'){const dir=await fs.open(directory,'r');try{await dir.sync();}finally{await dir.close();}}
-  }catch{poisoned=true;fail('private_store_write_uncertain');}
+  }catch(e){if(cancelledBeforeCommit)throw e;poisoned=true;fail('private_store_write_uncertain');}
   finally{await h?.close().catch(()=>{});await fs.unlink(temp).catch(()=>{});encrypted.fill(0);}
   state=next;
  }
@@ -218,10 +222,12 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
   hasTableReviewBaselines(){return serial(()=>state.proposals.some(r=>r.status==='approval_required'&&r.payload?.schema===TABLE_SCHEMA&&r.tableBaseline&&allowed(state,r)));},
   // Trusted worker only. No queue admission or publication is performed.
   // The resolver reads a verified catalogue snapshot, not remote services.
-  reconcileTableReviews(resolve,limit=20){return serial(async()=>{
+  reconcileTableReviews(resolve,limit=20,{signal}={}){return serial(async()=>{
+   const check=()=>signal?.throwIfAborted();check();
    if(typeof resolve!=='function'||!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_limit');
    const next=clone(state),entitlements=new Map();let resolved=0;
    for(const r of next.proposals){
+    check();
     if(resolved>=limit)break;
     if(r.status!=='approval_required'||r.payload?.schema!==TABLE_SCHEMA||!r.tableBaseline||
        r.decision?.reviewRoute!=='documentary_table_review'||!allowed(next,r))continue;
@@ -231,13 +237,13 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
     if(!Number.isSafeInteger(result.sequence)||result.sequence<=baseline.sequence||
        !Number.isInteger(result.addedTableCount)||result.addedTableCount<1||result.addedTableCount>128-baseline.tableIds.length)fail('invalid_coverage_receipt');
     if(!entitlements.has(r.subject))entitlements.set(r.subject,await entitlement(r.subject));
-    if(!entitlements.get(r.subject))continue;
+    check();if(!entitlements.get(r.subject))continue;
     r.status='documentary_resolved';r.payload=null;delete r.tableBaseline;
     r.decision={decision:'documentary_resolved',reason:'documentary_coverage_updated',reviewRoute:null,userApprovalCanResolve:false,
       evidenceStatus:'documentary_coverage',executionAuthorized:false,sequence:result.sequence,addedTableCount:result.addedTableCount};
     updateRevision(r);resolved++;
    }
-   if(resolved)await persist(next);
+   check();if(resolved)await persist(next,{signal});
    return {resolved};
   });},
   requeueIndependent({id,revision,digest:hash}){return serial(async()=>{
@@ -248,11 +254,12 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
    await persist(next);return statusOf(r);
   });},
   pendingEvaluations(limit=20){return serial(()=>{if(!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_limit');return clone(state.proposals.filter(r=>r.status==='pending_validation').slice(0,limit));});},
-  transitionEvaluation(input){return serial(async()=>{
+  transitionEvaluation(input,{signal}={}){return serial(async()=>{
+   const check=()=>signal?.throwIfAborted();check();
    const next=clone(state),r=cas(next,input.id,input.expectedRevision,input.expectedDigest,'pending_validation');
    if(r.participationRevision!==input.expectedParticipationRevision)fail('stale_private_record');
    if(!allowed(next,r)||!await entitlement(r.subject))fail('publication_not_admitted');
-   const d=input.decision;if(!d||!['auto_accepted','approval_required','rejected'].includes(d.decision)||d.executionAuthorized!==false||d.evidenceStatus!=='community_observation'||input.queuePublication!==(d.decision==='auto_accepted'))fail('invalid_decision');
+   check();const d=input.decision;if(!d||!['auto_accepted','approval_required','rejected'].includes(d.decision)||d.executionAuthorized!==false||d.evidenceStatus!=='community_observation'||input.queuePublication!==(d.decision==='auto_accepted'))fail('invalid_decision');
    if(r.payload?.schema===TABLE_SCHEMA&&(d.decision!=='approval_required'||d.reviewRoute!=='documentary_table_review'||d.userApprovalCanResolve!==false||input.queuePublication))fail('invalid_decision');
    if(input.queuePublication){
     const change=validateChange(input.publicationChange);
@@ -260,7 +267,7 @@ async function openPrivateContributionStore({directory,key,create=false,assertEn
     next.outbox.push({id:crypto.randomUUID(),queueId:crypto.randomUUID(),proposalId:r.id,status:'ready',change});
    }else if(input.publicationChange!==null&&input.publicationChange!==undefined)fail('invalid_outbox');
    r.status=d.decision;r.decision=clone(d);if(r.status==='rejected')r.payload=null;updateRevision(r);
-   await persist(next);return statusOf(r);
+   check();await persist(next,{signal});return statusOf(r);
   });},
   applyTechnicalResponse(input){return serial(async()=>{
    const next=clone(state),r=cas(next,input.id,input.expectedRevision,input.expectedDigest,'approval_required');
