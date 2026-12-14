@@ -1,6 +1,6 @@
 "use strict";
 const test=require('node:test'),assert=require('node:assert/strict');
-const {planOrganizedAssets}=require('./research-organized-assets.cjs');
+const {planOrganizedAssets,summarizeComparison}=require('./research-organized-assets.cjs');
 const row=(year,sha,size=1024,reference='12635020',module='ecm')=>({gitBlobSha:sha,extension:'bin',sizeBytes:size,status:'awaiting_review',
  locations:[{repository:'Hellorheaven/CamaroDiag-Knowledge',ref:'main',path:'pending/firmware/chevrolet/camaro/'+year+'/essence/3.6/'+module+'/'+reference+'-'+sha.slice(0,12)+'.bin'}]});
 const parsed=rows=>({rows,invalidCount:0,conflictCount:0});
@@ -31,4 +31,25 @@ test('private comparison plans only raw binary cohorts',()=>{
  const rows=[row(2012,'a'.repeat(40)),row(2012,'b'.repeat(40))];
  for(const r of rows){r.extension='hex';r.locations[0].path=r.locations[0].path.replace(/\.bin$/,'.hex');}
  const p=planOrganizedAssets(parsed(rows));assert.equal(p.counts.files,2);assert.equal(p.cohorts.length,0);
+});
+
+test('classifies comparison evidence without identifying the changed content',()=>{
+ const comparison={referenceSize:100,observedSize:100,comparedBytes:100,changedBytes:2,identical:false};
+ const result=summarizeComparison({comparison,endAlignedOverlap:null});
+ assert.equal(result.classification,'distinct_same_size');
+ assert.equal(result.changedFraction,0.02);
+ assert.equal(result.firmwareEquivalenceVerified,false);assert.equal(result.retainOriginals,true);
+ const aligned=summarizeComparison({comparison:{...comparison,observedSize:260,changedBytes:90},
+  endAlignedOverlap:{comparedBytes:100,changedBytes:3}});
+ assert.equal(aligned.classification,'distinct_size_alignment_lead');
+ assert.equal(aligned.sizeDifferenceBytes,160);assert.equal(aligned.endAlignedChangedFraction,0.03);
+ const identical=summarizeComparison({comparison:{...comparison,identical:true,changedBytes:0},endAlignedOverlap:null});
+ assert.equal(identical.classification,'byte_identical');assert.equal(identical.firmwareEquivalenceVerified,false);
+ const worse=summarizeComparison({comparison:{...comparison,observedSize:260},endAlignedOverlap:{comparedBytes:100,changedBytes:8}});
+ assert.equal(worse.classification,'distinct_size');
+});
+test('does not combine paths across different source snapshots',()=>{
+ const a=row(1997,'a'.repeat(40)),b=row(2011,'b'.repeat(40));
+ a.locations[0].treeSha='1'.repeat(40);b.locations[0].treeSha='2'.repeat(40);
+ assert.throws(()=>planOrganizedAssets(parsed([a,b])),{code:'invalid_source_selection'});
 });

@@ -33,7 +33,7 @@ function planOrganizedAssets(parsed){
  }
  if(!items.length||items.length>1000)fail('invalid_source_selection');
  items.sort((a,b)=>a.path.localeCompare(b.path,'en')||a.ref.localeCompare(b.ref,'en'));
- if(new Set(items.map(x=>x.ref)).size!==1)fail('invalid_source_selection');
+ if(new Set(items.map(x=>x.ref+'\0'+(x.treeSha??''))).size!==1)fail('invalid_source_selection');
  const cohorts=[...groups.values()].filter(g=>g.length>1).map(g=>({
   reference:g[0].reference,kind:g[0].kind,make:g[0].make,model:g[0].model,fuel:g[0].fuel,engine:g[0].engine,module:g[0].module,
   members:g.map(x=>({path:x.path,year:x.year,sizeBytes:x.sizeBytes,gitBlobSha:x.gitBlobSha})).sort((a,b)=>a.path.localeCompare(b.path,'en')),
@@ -47,7 +47,7 @@ function planOrganizedAssets(parsed){
  if(batch.length)batches.push(batch);
  return {schema:'camarodiag-private-organized-asset-plan-v1',items,batches,cohorts,excluded:excluded.sort(),
   counts:{files:items.length,uniqueGitObjects:new Set(items.map(x=>x.gitBlobSha)).size,
-   bytes:items.reduce((n,x)=>n+x.sizeBytes,0),uncertain:items.filter(x=>x.classificationUncertain).length,comparisonCohorts:cohorts.length},
+   bytes:items.reduce((n,x)=>n+x.sizeBytes,0),uncertain:items.filter(x=>x.classificationUncertain).length,comparisonCohorts:cohorts.length,unpairedFiles:items.length-cohorts.reduce((n,g)=>n+g.members.length,0)},
   publicationAuthorized:false,applicabilityVerified:false};
 }
 async function planFromIntake(store,indexRecordId){
@@ -66,6 +66,21 @@ async function acquireOrganizedAssets({store,indexRecordId,repositoryDirectory,p
  }
  return {schema:'camarodiag-private-organized-acquisition-v1',items,acquired:items.filter(x=>x.status==='awaiting_review').length,
   failed:items.filter(x=>x.status!=='awaiting_review').length,publicationAuthorized:false,independentReviewRequired:true};
+}
+// Describe comparison evidence without inferring which bytes are software,
+// calibration, identifiers, or container metadata.
+function summarizeComparison(result){
+ const c=result.comparison,tail=result.endAlignedOverlap;
+ const sameLength=c.referenceSize===c.observedSize;
+ const alignmentImproves=!!tail&&tail.changedBytes<c.changedBytes;
+ const classification=c.identical?'byte_identical':sameLength?'distinct_same_size':
+  alignmentImproves?'distinct_size_alignment_lead':'distinct_size';
+ return {classification,comparedBytes:c.comparedBytes,changedBytes:c.changedBytes,
+  sizeDifferenceBytes:Math.abs(c.referenceSize-c.observedSize),
+  changedFraction:c.changedBytes/c.comparedBytes,
+  endAlignmentImproves:alignmentImproves,
+  endAlignedChangedFraction:tail?tail.changedBytes/tail.comparedBytes:null,
+  firmwareEquivalenceVerified:false,retainOriginals:true};
 }
 // Compare verified, already admitted private binaries only. All pairs, no
 // deletion, no inferred equivalent firmware, and no new publication path.
@@ -109,6 +124,7 @@ async function compareOrganizedAssets({store,indexRecordId,signal}){
   offset=page.nextOffset;
  }
  const groups=[];let compared=0,missing=0;
+ const classifications={byte_identical:0,distinct_same_size:0,distinct_size_alignment_lead:0,distinct_size:0};
  for(const group of plan.cohorts){
   const comparisons=[];
   for(let i=0;i<group.members.length;i++)for(let j=i+1;j<group.members.length;j++){
@@ -116,12 +132,13 @@ async function compareOrganizedAssets({store,indexRecordId,signal}){
    const left=group.members[i].path,right=group.members[j].path,a=matched.get(left),b=matched.get(right);
    if(!a||!b){comparisons.push({left,right,status:'awaiting_private_acquisition'});missing++;continue;}
    const result=await compareIntake(store,a,b);
-   comparisons.push({left,right,status:'compared',comparison:result.comparison,endAlignedOverlap:result.endAlignedOverlap,equivalenceVerified:false});compared++;
+   const evidence=summarizeComparison(result);classifications[evidence.classification]++;
+   comparisons.push({left,right,status:'compared',comparison:result.comparison,endAlignedOverlap:result.endAlignedOverlap,evidence,equivalenceVerified:false});compared++;
   }
-  groups.push({...group,comparisons});
+  groups.push({...group,comparisons,reviewState:comparisons.some(x=>x.status!=='compared')?'incomplete':'comparison_complete_unreviewed'});
  }
  return {schema:'camarodiag-private-organized-comparison-v1',groups,
-  counts:{groups:groups.length,pairs,compared,missing},publicationAuthorized:false,independentReviewRequired:true};
+  counts:{groups:groups.length,pairs,compared,missing},classifications,publicationAuthorized:false,independentReviewRequired:true};
 }
 // Single entry point for the owner's organized Knowledge checkout. Derive
 // the source index directly from the immutable commit, without a manually
@@ -167,11 +184,11 @@ async function main(args){
  // aggregate coverage and the pinned snapshot, not paths or binary data.
  console.log(JSON.stringify({commitSha:result.commitSha,treeSha:result.treeSha,indexRecordId:result.indexRecordId,
   planned:result.plan.counts,acquired:result.acquisition?.acquired??null,failed:result.acquisition?.failed??null,
-  comparison:result.comparison?.counts??null,comparisonRecordId:result.comparisonRecordId,publicationAuthorized:false}));
+  comparison:result.comparison?.counts??null,classifications:result.comparison?.classifications??null,comparisonRecordId:result.comparisonRecordId,publicationAuthorized:false}));
  if(result.acquisition?.failed||result.comparison?.counts.missing)process.exitCode=1;
 }
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{
  console.error('Organized intake failed: '+(typeof e?.code==='string'&&/^[a-z_]+$/.test(e.code)?e.code:'unexpected_error'));
  process.exitCode=1;
 });
-module.exports={planOrganizedAssets,planFromIntake,acquireOrganizedAssets,compareOrganizedAssets,runOrganizedCheckout};
+module.exports={planOrganizedAssets,planFromIntake,acquireOrganizedAssets,compareOrganizedAssets,runOrganizedCheckout,summarizeComparison};

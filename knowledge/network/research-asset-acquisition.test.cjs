@@ -116,6 +116,9 @@ test('organized checkout resolves a pinned commit, indexes old and recent model 
  a.equal(result.acquisition.acquired,2);a.equal(result.acquisition.failed,0);
  a.equal(result.comparison.counts.compared,1);a.equal(result.comparison.counts.missing,0);
  a.equal(result.comparison.groups[0].comparisons[0].comparison.changedBytes,1);
+ a.equal(result.comparison.groups[0].comparisons[0].evidence.classification,'distinct_same_size');
+ a.equal(result.comparison.groups[0].reviewState,'comparison_complete_unreviewed');
+ a.equal(result.comparison.classifications.distinct_same_size,1);
  a.equal(result.publicationAuthorized,false);
  a.equal(plan.comparisonRecordId,null);
  a.match(result.comparisonRecordId,/^[a-f0-9]{64}$/);
