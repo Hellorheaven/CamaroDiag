@@ -456,6 +456,8 @@ Invocation prepare(const Operation& supplied,const Values& values){
             continue;
         }
         require(clean(value),"Valeur invalide : "+field.label);
+        if(field.key=="dtc")require(value.size()==5&&std::string_view("PBCUpbcu").find(value[0])!=std::string_view::npos&&
+            value[1]>='0'&&value[1]<='3'&&std::all_of(value.begin()+2,value.end(),[](char c){return (c>='0'&&c<='9')||(c>='A'&&c<='F')||(c>='a'&&c<='f');}),"Code défaut J1979 invalide");
         if(field.kind==K::vin)require(value.size()==17&&j1979_can_valid_vin(value.c_str()),"VIN invalide");
         else if(field.kind==K::text){
             if(field.key=="baud")require(value=="auto"||value=="250000"||value=="500000",
