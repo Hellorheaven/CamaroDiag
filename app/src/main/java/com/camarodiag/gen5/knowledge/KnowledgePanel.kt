@@ -70,12 +70,13 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
         try {
             val loaded = withContext(Dispatchers.IO) {
                 val ioContext=currentCoroutineContext()
-                requireAccount(); client.refresh { ioContext.ensureActive(); requireAccount() }
+                requireAccount(); client.refresh(restoreEvicted=explicit) { ioContext.ensureActive(); requireAccount() }
             }
             requireAccount()
             remoteCorpus = loaded.corpus
             consecutiveSyncFailures = 0
-            if (explicit) { preferManual = false; autoSyncPaused = false }
+            autoSyncPaused = loaded.corpus == null
+            if (explicit && loaded.corpus != null) preferManual = false
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { syncError = true; consecutiveSyncFailures = (consecutiveSyncFailures + 1).coerceAtMost(3) }
         finally { syncing = false }
