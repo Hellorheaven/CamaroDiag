@@ -126,15 +126,19 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
     busy=true;
     try{
      const counts=await worker.runOnce(options);
+     options?.signal?.throwIfAborted();
      counts.documentaryResolved=0;
      try{
       if(await store.hasTableReviewBaselines()){
+       options?.signal?.throwIfAborted();
        const {corpus,manifest}=await actualCodec.open((await repo.readHead()).files);
        if(closed)throw Error('runtime_closed');
+       options?.signal?.throwIfAborted();
        const resolver=createCoverageResolver(corpus,manifest.sequence);
        counts.documentaryResolved=(await store.reconcileTableReviews(resolver,options?.limit??20)).resolved;
       }
-     }catch{counts.failed++;}
+     }catch(e){if(options?.signal?.aborted)throw e;counts.failed++;}
+     options?.signal?.throwIfAborted();
      if(documentaryWorker){
       counts.documentaryReview=null;
       try{
@@ -151,7 +155,7 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
        counts.documentaryReview=await documentaryWorker.run(targets,{limit,signal:options?.signal});
       }catch(e){if(options?.signal?.aborted)throw e;counts.failed++;}
      }
-     return counts;
+     options?.signal?.throwIfAborted();return counts;
     }finally{busy=false;}
    },async close(){
    // Host must first stop accepting HTTP requests and await its worker tick.
