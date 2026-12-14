@@ -115,6 +115,7 @@ internal object KnowledgeFunctionalAudit {
                     AndroidKnowledgeModel.Outcome.GENERATED-> {
                         require(draft.draft!=null && !draft.draft.executionAuthorized &&
                             !draft.draft.publicationAuthorized && draft.draft.requiresIndependentVerification)
+                        KnowledgeModelDraft.requireValid(draft.draft,requireNotNull(KnowledgeModelDraft.prepare(evidence,false)))
                         Outcome.PASSED
                     }
                     AndroidKnowledgeModel.Outcome.FAILED->Outcome.FAILED
