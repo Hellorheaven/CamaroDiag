@@ -2676,6 +2676,8 @@ fun CanSnifferScreen(
         requestInput = ""
         selectedObservedCanId = null
         expandedFrameLine = null
+        monitorFormatMenuExpanded = false
+        observedEcuMenuExpanded = false
     }
     // The menu describes CAN IDs seen in this session, not assumed ECU identities.
     val observedCanIds = remember(state.observedCanIds, report) {
@@ -2763,7 +2765,9 @@ fun CanSnifferScreen(
                     // A refused passive monitor is not a failed standard OBD
                     // channel. Recovery navigation must remain available even
                     // when no raw profile can be selected.
-                    if (!canReadObdAvailable && onOpenAdapter != null) {
+                    if ((!canReadObdAvailable || !isAvailable ||
+                            (!state.autoCanProfile && selectedMonitorProfile !in availableRawCanProfiles)) &&
+                        onOpenAdapter != null) {
                         OutlinedButton(onClick = onOpenAdapter,
                             enabled = !externalBusy && !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive,
                             modifier = Modifier.fillMaxWidth()) {

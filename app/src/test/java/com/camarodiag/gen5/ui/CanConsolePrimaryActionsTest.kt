@@ -325,10 +325,20 @@ class CanConsolePrimaryActionsTest {
         val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
         val entry = ui.substringAfter("DiagTab.CAN_SNIFFER -> CanSnifferScreen(").substringBefore("DiagTab.DTCS ->")
         assertTrue(entry.contains("onOpenAdapter = { currentTab = DiagTab.ADAPTER }"))
-        val recovery = source.substringAfter("if (!canReadObdAvailable && onOpenAdapter != null)").substringBefore("Text(\n")
+        val recovery = source.substringAfter("if ((!canReadObdAvailable || !isAvailable ||").substringBefore("Text(\n")
+        assertTrue(recovery.contains("!state.autoCanProfile && selectedMonitorProfile !in availableRawCanProfiles"))
+        assertTrue(recovery.contains("onOpenAdapter != null"))
         assertTrue(recovery.contains("OutlinedButton(onClick = onOpenAdapter"))
         assertTrue(recovery.contains("!externalBusy && !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive"))
         assertTrue(source.contains("enabled = !externalBusy && isAvailable && (if (state.autoCanProfile) !state.autoCanProfileLocked else selectedMonitorProfile in availableRawCanProfiles)"))
+    }
+
+    @Test fun profileAndObservedIdMenusCloseWhenConsoleContextChanges() {
+        val reset = source.substringAfter("LaunchedEffect(state.consoleContextGeneration)")
+            .substringBefore("// The menu describes CAN IDs")
+        assertTrue(reset.contains("pendingRawFrameInput = null"))
+        assertTrue(reset.contains("monitorFormatMenuExpanded = false"))
+        assertTrue(reset.contains("observedEcuMenuExpanded = false"))
     }
 
     @Test fun disabledCanStartShowsActionableReasonBeforeAnyTransportCommand() {
