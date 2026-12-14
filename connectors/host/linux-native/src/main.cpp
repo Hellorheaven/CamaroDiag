@@ -4820,7 +4820,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --knowledge-inspect (download and decode in memory)\n"
         "  camarodiag-native --knowledge-sync (update encrypted local cache)\n"
         "  camarodiag-native --knowledge-status (offline)\n"
-        "  camarodiag-native --knowledge-query DTC [--en] (documentary lookup, offline)\n"
+        "  camarodiag-native --knowledge-query DTC [--vehicle MAKE MODEL YEAR ENGINE] [--en] (documentary lookup, offline)\n"
         "  camarodiag-native doip --help\n"
         "  camarodiag-native discover-connector --list-ports\n"
         "  camarodiag-native discover-connector --port /dev/ttyACM0 ping|caps|status|verify [--binary]\n");
