@@ -54,4 +54,55 @@ class CommunityContributionContractTest {
         assertThrows(IllegalArgumentException::class.java){CommunityContributionContract.reviewKey(id,0)}
         assertEquals(2L,CommunityContributionContract.reviewKey(id,2).getLong("revision"))
     }
+
+    private fun response(status:String="pending_validation",revision:Long=1,decision:org.json.JSONObject?=null)=
+        org.json.JSONObject().put("id",id).put("revision",revision).put("status",status)
+            .put("decision",decision?:org.json.JSONObject.NULL)
+    private fun decision(route:String,canConfirm:Boolean)=org.json.JSONObject()
+        .put("decision","approval_required").put("reviewRoute",route)
+        .put("userApprovalCanResolve",canConfirm).put("executionAuthorized",false)
+
+    @Test fun androidResponseRejectsAuthorityAndCoercedOrContradictoryFields(){
+        val p=org.json.JSONObject().put("noticeVersion",CommunityContributionContract.NOTICE_VERSION)
+            .put("enabled",true).put("revision",1).put("cancellationPending",0)
+        assertTrue(CommunityResponseContract.permission(p).enabled)
+        for(bad in listOf(org.json.JSONObject(p.toString()).put("revision",0),
+            org.json.JSONObject(p.toString()).put("revision","1"),org.json.JSONObject(p.toString()).put("enabled","true"))){
+            assertThrows(Exception::class.java){CommunityResponseContract.permission(bad)}
+        }
+        assertTrue(CommunityResponseContract.review(response("approval_required",2,decision("technical",true))).canConfirm)
+        assertFalse(CommunityResponseContract.review(response("approval_required",2,decision("privacy_remediation",false))).canConfirm)
+        for(bad in listOf(decision("privacy_remediation",true),decision("unknown",false),
+            decision("technical",true).put("executionAuthorized",true),decision("technical",false))){
+            assertThrows(Exception::class.java){CommunityResponseContract.review(response("approval_required",2,bad))}
+        }
+        assertThrows(Exception::class.java){CommunityResponseContract.review(response().put("revision",1.5))}
+    }
+
+    @Test fun paginationAndMutationReceiptsMustMatchRequestedScope(){
+        fun page(vararg rows:org.json.JSONObject,next:Int?)=org.json.JSONObject()
+            .put("items",org.json.JSONArray(rows.toList())).put("nextOffset",next?:org.json.JSONObject.NULL)
+        assertEquals(1,CommunityResponseContract.page(page(response(),next=1),0,1).nextOffset)
+        assertThrows(Exception::class.java){CommunityResponseContract.page(page(response(),response(),next=null),0,2)}
+        assertThrows(Exception::class.java){CommunityResponseContract.page(page(response(),next=9),0,2)}
+        assertThrows(Exception::class.java){CommunityResponseContract.page(page(response(),next=1),0,2)}
+        assertEquals(3L,CommunityResponseContract.mutation(response(revision=3),id,2,true).revision)
+        assertThrows(Exception::class.java){CommunityResponseContract.mutation(response(revision=2),id,2,true)}
+        assertThrows(Exception::class.java){CommunityResponseContract.mutation(response("published",3),id,2,true)}
+        assertThrows(Exception::class.java){CommunityResponseContract.mutation(response("withdrawn",3).put("id","00000000-0000-4000-8000-000000000001"),id,2,false)}
+        assertEquals("published",CommunityResponseContract.mutation(response("published",3),id,2,false).status)
+    }
+
+    @Test fun technicalDetailCannotConfirmUnreviewedOrPrivatePayload(){
+        val t=CommunityContributionContract.proposal(context,id,listOf("P0300"),emptyList(),"Synthetic","Resolved")
+        for(key in listOf("schema","requestId","userConfirmed"))t.remove(key)
+        val r=response("approval_required",2,decision("technical",true)).put("technical",t)
+        assertEquals(listOf("P0300"),CommunityResponseContract.technicalDetail(r,id).dtcs)
+        assertThrows(Exception::class.java){CommunityResponseContract.technicalDetail(
+            org.json.JSONObject(r.toString()).put("decision",decision("privacy_remediation",false)),id)}
+        t.put("observation","test@example.invalid")
+        assertThrows(Exception::class.java){CommunityResponseContract.technicalDetail(r,id)}
+        t.put("observation","Synthetic").put("extra","not part of contract")
+        assertThrows(Exception::class.java){CommunityResponseContract.technicalDetail(r,id)}
+    }
 }
