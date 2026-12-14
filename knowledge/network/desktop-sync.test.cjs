@@ -1,6 +1,6 @@
 "use strict";
 const test=require('node:test'),assert=require('node:assert/strict'),c=require('node:crypto');
-const {createDesktopSync}=require('./desktop-sync.cjs');
+const {createDesktopSync,readPublicHead}=require('./desktop-sync.cjs');
 const hash=b=>c.createHash('sha256').update(b).digest('hex');
 function setup(){
  const kp=c.generateKeyPairSync('ed25519'),trustedPublicKey=kp.publicKey.export({format:'pem',type:'spki'}),signingKeyId='fixture';
@@ -16,7 +16,7 @@ function setup(){
  const sync=createDesktopSync({cache,readHead:async()=>current,assertAuthorized:()=>{if(!allowed)throw Error('not_authorized');},trustedPublicKey,signingKeyId,fetchImpl:async(url,options)=>{
   requests++;assert.equal(url,current.artifactUrl);assert.equal(options.redirect,'error');assert.deepEqual(options.headers,{Accept:'application/octet-stream'});duringFetch();return new Response(body);
  }});
- return {sync,head,denyStatus:()=>{statusDenied=true;},setHead:x=>{current=x;},setState:x=>{state=x;},setAllowed:x=>{allowed=x;},setBody:x=>{body=x;},afterInstall:x=>{afterInstall=x;},duringFetch:x=>{duringFetch=x;},counts:()=>({requests,installs})};
+ return {sync,head,trustedPublicKey,signingKeyId,denyStatus:()=>{statusDenied=true;},setHead:x=>{current=x;},setState:x=>{state=x;},setAllowed:x=>{allowed=x;},setBody:x=>{body=x;},afterInstall:x=>{afterInstall=x;},duringFetch:x=>{duringFetch=x;},counts:()=>({requests,installs})};
 }
 test('uses pinned transport, does not download unchanged release, honors eviction pause',async()=>{
  const x=setup(),installed=await x.sync.sync();assert.equal(installed.action,'installed');
@@ -75,4 +75,23 @@ test('new explicit eviction during a refresh is not resurrected',async()=>{
  await assert.rejects(x.sync.sync(),/cache_changed/);
  assert.equal((await x.sync.sync()).action,'evicted');
  assert.deepEqual(x.counts(),{requests:2,installs:1});
+});
+
+test('direct public metadata discovery pins one Git commit and does not send an account credential',async()=>{
+ const x=setup(),head=x.head(),calls=[];
+ const fetchImpl=async(url,request)=>{
+  calls.push({url,request});
+  const root='https://raw.githubusercontent.com/Hellorheaven/CamaroDiag-Knowledge/'+head.commit+'/';
+  if(url==='https://api.github.com/repos/Hellorheaven/CamaroDiag-Knowledge/git/ref/heads/main')return new Response(JSON.stringify({object:{type:'commit',sha:head.commit}}));
+  if(url===root+'manifest.json')return new Response(Buffer.from(head.manifestBase64,'base64'));
+  if(url===root+'manifest.sig')return new Response(head.signature+'\n');
+  throw Error('unexpected_request');
+ };
+ assert.deepEqual(await readPublicHead({trustedPublicKey:x.trustedPublicKey,signingKeyId:x.signingKeyId,fetchImpl}),head);
+ assert.equal(calls.length,3);assert.equal(calls[0].request.headers.Accept,'application/vnd.github+json');
+ assert(calls.every(c=>c.request.redirect==='error'&&!c.request.headers.Authorization));
+ const bad=async(url,request)=>url.endsWith('manifest.sig')?new Response(Buffer.alloc(64).toString('base64')):fetchImpl(url,request);
+ await assert.rejects(readPublicHead({trustedPublicKey:x.trustedPublicKey,signingKeyId:x.signingKeyId,fetchImpl:bad}),/invalid_head/);
+ const invalidRef=async()=>new Response(JSON.stringify({object:{type:'commit',sha:'main'}}));
+ await assert.rejects(readPublicHead({trustedPublicKey:x.trustedPublicKey,signingKeyId:x.signingKeyId,fetchImpl:invalidRef}),/invalid_head/);
 });
