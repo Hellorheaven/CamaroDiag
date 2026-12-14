@@ -47,7 +47,7 @@ internal static class KnowledgeNativeNetwork
         return result.ToArray();
     }
 
-    private static async Task<(KnowledgeNativeRelease.Head Head, string Root)> ReadHeadAsync(CancellationToken cancellation)
+    private static async Task<(KnowledgeNativeRelease.Head Head, string Root, byte[] Manifest, byte[] Signature)> ReadHeadAsync(CancellationToken cancellation)
     {
         byte[] reference = await GetAsync("https://api.github.com/repos/" + Repository + "/git/ref/heads/main", 65536, cancellation);
         using var json = JsonDocument.Parse(reference);
@@ -58,39 +58,53 @@ internal static class KnowledgeNativeNetwork
         string root = "https://raw.githubusercontent.com/" + Repository + "/" + commit + "/";
         byte[] manifest = await GetAsync(root + "manifest.json", 65536, cancellation);
         byte[] signature = await GetAsync(root + "manifest.sig", 256, cancellation);
-        return (KnowledgeNativeRelease.VerifyManifest(manifest, Encoding.UTF8.GetString(signature)), root);
+        return (KnowledgeNativeRelease.VerifyManifest(manifest, Encoding.UTF8.GetString(signature)), root, manifest, signature);
     }
 
     internal static async Task<KnowledgeNativeRelease.Head> HeadAsync(CancellationToken cancellation = default) =>
         (await ReadHeadAsync(cancellation)).Head;
 
+    internal static CorpusInfo Summarize(KnowledgeNativeRelease.Head head, byte[] plain)
+    {
+        using var corpus = JsonDocument.Parse(plain);
+        int entries = corpus.RootElement.GetProperty("entries").GetArrayLength();
+        int sources = corpus.RootElement.GetProperty("sources").GetArrayLength();
+        if (entries is < 1 or > 10000 || sources is < 1 or > 5000)
+            throw new InvalidDataException("Invalid Knowledge corpus counts.");
+        return new(head.Sequence, head.Revision, entries, sources);
+    }
+
+    private static async Task<KnowledgeNativeCache.Package> DownloadAsync(CancellationToken cancellation)
+    {
+        var (head, root, manifest, signature) = await ReadHeadAsync(cancellation);
+        byte[] artifact = await GetAsync(root + "knowledge.enc", head.ArtifactSize, cancellation);
+        return new(manifest, signature, artifact);
+    }
+
     internal static async Task<CorpusInfo> InspectAsync(CancellationToken cancellation = default)
     {
-        var (head, root) = await ReadHeadAsync(cancellation);
-        byte[] key = KnowledgeBuildKey.Open(head.KeyId);
-        try
+        var package = await DownloadAsync(cancellation);
+        byte[] plain = KnowledgeNativeCache.Open(package);
+        try { return Summarize(package.Head(), plain); }
+        finally { CryptographicOperations.ZeroMemory(plain); }
+    }
+
+    internal static async Task<CorpusInfo> SyncAsync(CancellationToken cancellation = default)
+    {
+        var package = await DownloadAsync(cancellation);
+        cancellation.ThrowIfCancellationRequested();
+        return await Task.Run(() =>
         {
-            byte[] artifact = await GetAsync(root + "knowledge.enc", head.ArtifactSize, cancellation);
-            byte[] plain = KnowledgeNativeRelease.Open(head, artifact, key);
-            try
-            {
-                using var corpus = JsonDocument.Parse(plain);
-                int entries = corpus.RootElement.GetProperty("entries").GetArrayLength();
-                int sources = corpus.RootElement.GetProperty("sources").GetArrayLength();
-                if (entries is < 1 or > 10000 || sources is < 1 or > 5000)
-                    throw new InvalidDataException("Invalid Knowledge corpus counts.");
-                return new(head.Sequence, head.Revision, entries, sources);
-            }
-            finally { CryptographicOperations.ZeroMemory(plain); }
-        }
-        finally { CryptographicOperations.ZeroMemory(key); }
+            cancellation.ThrowIfCancellationRequested();
+            return KnowledgeNativeCache.Install(package);
+        }, cancellation);
     }
 
     internal static async Task<int> RunAsync(string[] args)
     {
         try
         {
-            if (args.Length != 1) throw new ArgumentException("Usage: --knowledge-head | --knowledge-inspect");
+            if (args.Length != 1) throw new ArgumentException("Usage: --knowledge-head | --knowledge-inspect | --knowledge-sync | --knowledge-status");
             if (args[0] == "--knowledge-head")
             {
                 var h = await HeadAsync();
@@ -104,6 +118,14 @@ internal static class KnowledgeNativeNetwork
                 Console.WriteLine(JsonSerializer.Serialize(new { schema = "camarodiag-knowledge-inspection-v1",
                     sequence = c.Sequence, revision = c.Revision, entries = c.Entries, sources = c.Sources,
                     corpusDecoded = true, corpusInstalled = false }));
+                return 0;
+            }
+            if (args[0] is "--knowledge-sync" or "--knowledge-status")
+            {
+                var c = args[0] == "--knowledge-sync" ? await SyncAsync() : KnowledgeNativeCache.Status();
+                Console.WriteLine(JsonSerializer.Serialize(new { schema = "camarodiag-knowledge-inspection-v1",
+                    sequence = c.Sequence, revision = c.Revision, entries = c.Entries, sources = c.Sources,
+                    corpusDecoded = true, corpusInstalled = true }));
                 return 0;
             }
             throw new ArgumentException("Unknown Knowledge command.");
