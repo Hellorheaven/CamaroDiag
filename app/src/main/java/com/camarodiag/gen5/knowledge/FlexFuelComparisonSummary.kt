@@ -80,6 +80,12 @@ internal object FlexFuelComparisonSummary {
             // A scalar has one exact delta, not merely two equal bounds.
             f.minDelta >= f.candidateMin-f.referenceMax &&
             f.maxDelta <= f.candidateMax-f.referenceMin &&
+            // The minima and maxima of each image must be reachable within
+            // the reported delta interval, regardless of cell ordering.
+            f.candidateMin-f.referenceMin in f.minDelta..f.maxDelta &&
+            f.candidateMax-f.referenceMax in f.minDelta..f.maxDelta &&
+            // One changed cell cannot produce both positive and negative deltas.
+            (f.changedCount!=1 || f.minDelta>=0.0 || f.maxDelta<=0.0) &&
             (f.count!=1 || (f.referenceMin==f.referenceMax && f.candidateMin==f.candidateMax &&
                 f.minDelta==f.maxDelta && f.minDelta==f.candidateMin-f.referenceMin)) &&
             (f.changedCount==f.count || (f.minDelta<=0.0 && f.maxDelta>=0.0))
@@ -96,7 +102,8 @@ internal object FlexFuelComparisonSummary {
     /** Put actionable differences first; an unavailable comparison is never
      * hidden behind a large list of identical values. */
     fun orderedTables(comparison:KnowledgeTableComparison.Report,filter:State?=null):List<KnowledgeTableComparison.TableReport> {
-        if(comparison.status!=KnowledgeTableComparison.Status.REVIEWED_PAIR)return emptyList()
+        if(comparison.status!=KnowledgeTableComparison.Status.REVIEWED_PAIR||
+            comparison.tables.map{it.id}.distinct().size!=comparison.tables.size)return emptyList()
         return comparison.tables.filter{filter==null||state(it)==filter}.sortedBy{
             when(state(it)){State.CHANGED->0;State.NOT_COMPARABLE->1;State.UNCHANGED->2}
         }

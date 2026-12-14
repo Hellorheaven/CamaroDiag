@@ -108,6 +108,32 @@ class FlexFuelComparisonSummaryTest {
         }
     }
 
+    @Test fun extremaAndSingleChangedCellMustAgreeWithDeltaBounds(){
+        val map=table("gasoline","Gasoline",1).copy(columns=2,xAxis=field(2,0),values=field(2,1))
+        val values=requireNotNull(map.values)
+        assertEquals(FlexFuelComparisonSummary.State.CHANGED,FlexFuelComparisonSummary.state(map))
+        for(invalid in listOf(
+            values.copy(candidateMax=4.0),
+            values.copy(candidateMin=0.0),
+            values.copy(minDelta=-1.0)
+        )){
+            assertEquals(FlexFuelComparisonSummary.State.NOT_COMPARABLE,
+                FlexFuelComparisonSummary.state(map.copy(values=invalid)))
+        }
+        // Opposite deltas are possible when two cells really changed.
+        val swapped=values.copy(changedCount=2,candidateMin=1.0,candidateMax=2.0,minDelta=-1.0,maxDelta=1.0)
+        assertEquals(FlexFuelComparisonSummary.State.CHANGED,
+            FlexFuelComparisonSummary.state(map.copy(values=swapped)))
+    }
+
+    @Test fun duplicateDefinitionsCannotAppearAsIndependentDisplayEvidence(){
+        val same=table("gasoline","Gasoline",0)
+        val duplicate=reviewed(same,same.copy(name=KnowledgeText("Essence","Gasoline")))
+        assertTrue(FlexFuelComparisonSummary.orderedTables(duplicate).isEmpty())
+        assertNull(FlexFuelComparisonSummary.inspect(duplicate))
+        assertNull(FlexFuelComparisonSummary.focus(duplicate,FlexFuelComparisonSummary.Focus.ALL))
+    }
+
     @Test fun specificTableFocusDoesNotCountUnrelatedOrAmbiguousDefinitions(){
         val report=reviewed(table("gas","Gasoline torque",0),table("eth","Ethanol power",1),
             table("mixed","Gasoline and ethanol",1),table("unknown","Unlabeled",0),
