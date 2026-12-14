@@ -22,6 +22,9 @@ std::string upper(std::string s){
     return s;
 }
 std::string normalize_code(std::string_view raw){
+    const auto first=raw.find_first_not_of(" \t\r\n");
+    require(first!=std::string_view::npos);
+    raw=raw.substr(first,raw.find_last_not_of(" \t\r\n")-first+1);
     std::string code=upper(std::string(raw));
     require(code.size()==5&&std::string_view("PBCU").find(code[0])!=std::string_view::npos&&code[1]>='0'&&code[1]<='3'&&
         std::all_of(code.begin()+2,code.end(),[](char c){return (c>='0'&&c<='9')||(c>='A'&&c<='F');}));
