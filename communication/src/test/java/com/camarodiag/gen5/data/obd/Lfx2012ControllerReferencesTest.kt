@@ -131,6 +131,46 @@ class Lfx2012ControllerReferencesTest {
         assertTrue(labels(null).isEmpty())
     }
 
+    @Test fun familyAssessmentKeepsServiceLabelAndOsEvidenceSeparate() {
+        val assess = Lfx2012ControllerReferences::assessFamily
+        val match = assess("ECM E39", "12643248", 12648907L)
+        assertEquals(Lfx2012ControllerReferences.FamilyFinding.E39_CANDIDATE, match.finding)
+        assertEquals(setOf("E39"), match.reportedFamilies)
+        assertEquals(setOf("12651994"), match.catalogServiceGroups)
+        assertEquals(setOf("E39"), match.documentedOsFamilies)
+        assertFalse(match.hardwareConfirmed)
+        assertFalse(match.calibrationCompatible)
+        assertFalse(match.authorizesProgramming)
+        val conflict = assess("ECM E39A", "12643248", 12648907L)
+        assertEquals(Lfx2012ControllerReferences.FamilyFinding.CONFLICTING, conflict.finding)
+        val ambiguous = assess("E39", null, 12654753L)
+        assertEquals(Lfx2012ControllerReferences.FamilyFinding.AMBIGUOUS, ambiguous.finding)
+        assertEquals(setOf("E39", "E39A"), ambiguous.documentedOsFamilies)
+        val excluded = assess("E39", " 12653998 ", 12648907L)
+        assertEquals(Lfx2012ControllerReferences.FamilyFinding.EXCLUDED_SERVICE_PART, excluded.finding)
+        assertFalse(excluded.authorizesProgramming)
+        assertEquals(Lfx2012ControllerReferences.FamilyFinding.E39A_CANDIDATE,
+            assess("E39A", null, null).finding)
+        assertEquals(Lfx2012ControllerReferences.FamilyFinding.NO_EVIDENCE,
+            assess("DEMO E39", "12648907", 1L).finding)
+        assertEquals(Lfx2012ControllerReferences.FamilyFinding.NO_EVIDENCE,
+            assess("12653998", null, null).finding)
+        assertEquals(Lfx2012ControllerReferences.FamilyFinding.NO_EVIDENCE,
+            assess(null, "AA69", null).finding)
+    }
+
+    @Test fun explicitE39AOrAmbiguousNameCannotPass2012IdentityWarning() {
+        val vehicle = Lfx2012FlexFuelPreflight.Vehicle(
+            2012, "LFX", 5, "2G1FA1E3XC0000001", "2G1FA1E3XC0000001")
+        for (name in listOf("E39A", "E39/E39A")) {
+            val evidence = Lfx2012FlexFuelPreflight.Evidence(name, "12648907", true, true, true)
+            val warnings = Lfx2012FlexFuelPreflight.readOnlyIdentityWarnings(vehicle, evidence)
+            assertTrue(warnings.contains(Lfx2012FlexFuelPreflight.Status.ECU_IDENTITY_UNVERIFIED))
+            assertFalse(warnings.contains(Lfx2012FlexFuelPreflight.Status.WRITE_NOT_VALIDATED))
+            assertFalse(Lfx2012FlexFuelPreflight.canWriteCalibration(vehicle, evidence))
+        }
+    }
+
     @Test fun ecuResponderProvenanceRequiresReadableCanAddresses() {
         val classify = Lfx2012ControllerReferences::classifyResponderAttribution
         val none = Lfx2012ControllerReferences.ResponderAttribution.NO_VALID_CAN_ADDRESS
