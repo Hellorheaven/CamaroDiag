@@ -101,7 +101,9 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 Text(stringResource(R.string.flexfuel_archive_working_clear))
             }
             state.exportedPath?.let {
-                Text(stringResource(R.string.flexfuel_archive_exported, it), color = OkGreen, fontSize = 12.sp)
+                Text(stringResource(if(state.comparison!=null||state.cohort!=null)
+                    R.string.flexfuel_archive_report_exported else R.string.flexfuel_archive_exported, it),
+                    color = OkGreen, fontSize = 12.sp)
             }
             Box {
                 OutlinedButton(onClick = { menu = true }, enabled = !state.busy && pendingImport == null,

@@ -41,4 +41,15 @@ class FlexFuelComparisonReceiptTest {
             FlexFuelComparisonReceipt.encodeCohort(compared.copy(candidates=listOf(b,b)),123)
         }
     }
+
+    @Test fun failedArchiveOperationRefreshesInventoryInsteadOfReusingOldSelection(){
+        val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("private fun runFlexFuelArchive(").substringBefore("internal fun refreshFlexFuelArchive(")
+        val failure=source.substringAfter("A failed operation may have exposed")
+        assertTrue(failure.contains("flexFuelArchiveStore.list(token.scope)"))
+        assertTrue(failure.contains("flexFuelArchiveStore.selected(token.scope,::guard)"))
+        assertTrue(failure.contains("workingSelection=refreshed?.second"))
+        assertFalse(failure.contains("workingSelection = previous?.workingSelection"))
+        assertTrue(failure.contains("archiveContextCurrent(token)"))
+    }
 }

@@ -1044,6 +1044,7 @@
     <string name="flexfuel_archive_working_select">Select for local work</string>
     <string name="flexfuel_archive_export_copy">Export integrity-checked binary copy</string>
     <string name="flexfuel_archive_exported">Local binary copy exported: %1$s</string>
+    <string name="flexfuel_archive_report_exported">Local comparison report exported: %1$s</string>
     <string name="flexfuel_archive_origin_raw">Import method: raw binary file (ECU origin unverified).</string>
     <string name="flexfuel_archive_origin_phz">Import method: main image extracted from PHZ (ECU origin unverified).</string>
     <string name="flexfuel_archive_origin_unknown">Import method unknown (existing archive without metadata).</string>

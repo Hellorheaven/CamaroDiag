@@ -1351,9 +1351,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _flexFuelArchive.update { it.copy(busy = false, failed = !cancellable, cancelled = cancellable, canCancel = false) }
                 throw cancelled
             } catch (_: Exception) {
-                if (flexFuelArchiveJob === job && archiveContextCurrent(token))
-                    _flexFuelArchive.value = FlexFuelArchiveState(token, entries = previous?.entries.orEmpty(),
-                        failed = true, workingSelection = previous?.workingSelection)
+                // A failed operation may have exposed a missing/changed file,
+                // or completed a mutation before a later inventory read failed.
+                // Re-read local inventory and verify selection rather than
+                // republishing the previous snapshot as if still current.
+                if (flexFuelArchiveJob === job && archiveContextCurrent(token)) {
+                    val refreshed = try {
+                        withContext(Dispatchers.IO) {
+                            guard()
+                            val entries=flexFuelArchiveStore.list(token.scope)
+                            val selection=try {
+                                flexFuelArchiveStore.selected(token.scope,::guard)
+                            } catch (cancelled:CancellationException) { throw cancelled }
+                            catch (_:Exception) { null }
+                            guard()
+                            entries to selection
+                        }
+                    } catch (cancelled:CancellationException) { throw cancelled }
+                    catch (_:Exception) { null }
+                    if (flexFuelArchiveJob === job && archiveContextCurrent(token))
+                        _flexFuelArchive.value = FlexFuelArchiveState(token,
+                            entries=refreshed?.first.orEmpty(),failed=true,
+                            workingSelection=refreshed?.second)
+                }
             } finally {
                 if (flexFuelArchiveJob === job && archiveContextCurrent(token))
                     _flexFuelArchive.update { it.copy(busy = false, canCancel = false) }
