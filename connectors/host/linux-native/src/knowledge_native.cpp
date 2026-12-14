@@ -162,7 +162,16 @@ int cli(int argc,char** argv){
                 static_cast<unsigned long long>(info.sequence),static_cast<unsigned long long>(info.revision),
                 static_cast<unsigned long long>(info.entries),static_cast<unsigned long long>(info.sources));return 0;
         }
-        throw std::invalid_argument("Usage: --knowledge-compare REFERENCE CANDIDATE | --knowledge-key-status | --knowledge-head | --knowledge-inspect");
+        if((command=="--knowledge-sync"||command=="--knowledge-status")&&argc==2){
+            const auto info=command=="--knowledge-sync"?sync_cache():cache_status();
+            std::printf("{\"schema\":\"camarodiag-knowledge-inspection-v1\",\"sequence\":%llu,\"revision\":%llu,\"entries\":%llu,\"sources\":%llu,\"corpusDecoded\":true,\"corpusInstalled\":true}\n",
+                static_cast<unsigned long long>(info.sequence),static_cast<unsigned long long>(info.revision),
+                static_cast<unsigned long long>(info.entries),static_cast<unsigned long long>(info.sources));return 0;
+        }
+        if(command=="--knowledge-query"&&(argc==3||(argc==4&&std::string_view(argv[3])=="--en"))){
+            const auto result=query_cache(argv[2],argc==3);std::puts(result.c_str());return 0;
+        }
+        throw std::invalid_argument("Usage: --knowledge-compare REFERENCE CANDIDATE | --knowledge-key-status | --knowledge-head | --knowledge-inspect | --knowledge-sync | --knowledge-status | --knowledge-query DTC [--en]");
     }catch(const std::exception&){std::fputs("Knowledge operation failed. Check local files or build configuration.\n",stderr);return 2;}
 }
 }
