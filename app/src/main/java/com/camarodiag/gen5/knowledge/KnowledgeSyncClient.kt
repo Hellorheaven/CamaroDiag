@@ -35,6 +35,8 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
                 guard();account()
                 val installed=store.install(head,plain){guard();account()}
                 guard();account()
+                KnowledgeCacheSnapshot.requireInstalled(installed,store.load())
+                guard();account()
                 return installed
             }finally{plain.fill(0)}
         }finally{key.fill(0)}
@@ -58,8 +60,7 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
         val head=access.readHead()
         guard();KnowledgeReleaseVerifier.checkProgress(head,cached.sequence,cached.manifestHash)
         require(head.sequence==cached.sequence&&head.revision==revision)
-        val latest=store.load()?:error("No signed cache")
-        require(latest.sequence==cached.sequence&&latest.manifestHash==cached.manifestHash)
+        KnowledgeCacheSnapshot.requireInstalled(cached,store.load())
         guard();account()
     }
     fun compareAssetDetailed(bindingId:String,corpus:KnowledgeCorpus,observed:ByteArray,guard:()->Unit={}):AssetComparison{
@@ -111,9 +112,23 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
         require(head.sequence==cached.sequence&&head.revision==revision&&head.keyId==obj.keyId)
         val key=access.readKey(head)
         try {
-            guard();val encrypted=KnowledgeAssetDownload.download(obj,guard)
+            guard();account()
+            val encrypted=KnowledgeAssetDownload.download(obj){guard();account()}
             val clear=try{KnowledgeAssetCrypto.open(obj,encrypted,key,head.keyId)}finally{encrypted.fill(0)}
-            try{guard();account();val result=consume(corpus.assets,clear);guard();account();return result}finally{clear.fill(0)}
+            try{
+                guard();account()
+                KnowledgeCacheSnapshot.requireInstalled(cached,store.load())
+                guard();account()
+                val result=consume(corpus.assets,clear)
+                guard();account()
+                // For single-file calls also verify the remote head again.
+                // Batches do this once at their end and check the local
+                // installed snapshot at every candidate boundary.
+                if(expectedSequence==null)checkSnapshot(cached,revision,guard)
+                else KnowledgeCacheSnapshot.requireInstalled(cached,store.load())
+                guard();account()
+                return result
+            }finally{clear.fill(0)}
         }finally{key.fill(0)}
     }
 
