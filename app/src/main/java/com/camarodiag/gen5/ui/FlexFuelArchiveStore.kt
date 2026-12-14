@@ -225,6 +225,9 @@ internal class FlexFuelArchiveStore(private val root: File) {
                 output.fd.sync()
             }
             guard()
+            // A file removed outside the archive may leave its selection
+            // marker behind. Reimporting its bytes is not a new selection.
+            if (selectedId(scope) == entry.id) select(scope, null, guard)
             check(staged.renameTo(destination)) { "Cannot publish local archive file" }
             published = true
         } finally {

@@ -194,6 +194,23 @@ class FlexFuelArchiveStoreTest {
         assertNull(store.selected(firstScope))
     }
 
+    @Test fun reimportOfMissingFileDoesNotRestoreStaleWorkingSelection() {
+        val store = store()
+        val bytes = byteArrayOf(1,2,3)
+        val entry = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, bytes)
+        store.select(firstScope, entry) {}
+        val archived = folder.root.walkTopDown().single { it.name == entry.id + ".bin" }
+        assertTrue(archived.delete())
+        val reopened = store()
+        assertNull(reopened.selected(firstScope))
+        assertEquals(entry, add(reopened, firstScope, entry.role, bytes))
+        assertNull(reopened.selected(firstScope))
+        reopened.select(firstScope, entry) {}
+        val other = add(reopened, firstScope, FlexFuelArchiveStore.Role.E85, byteArrayOf(3,2,1))
+        assertNotEquals(entry, other)
+        assertEquals(entry, reopened.selected(firstScope))
+    }
+
     @Test fun restoredWorkingSelectionRejectsSameSizeTamperingButKeepsEntryDeletable() {
         val store = store()
         val entry = add(store, firstScope, FlexFuelArchiveStore.Role.E85, byteArrayOf(1,2,3))
