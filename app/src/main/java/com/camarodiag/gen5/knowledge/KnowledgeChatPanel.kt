@@ -531,15 +531,24 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
             Text(tr("Analyse locale sans source documentaire associée.","Local inspection without associated documentary sources."),fontSize=12.sp)
         }
         is KnowledgeAssetChatEvidence.Candidates->{
+            val checked=remember(report){runCatching{KnowledgeAssetChatEvidence.validateCandidates(report)}.getOrNull()}
+            if(checked==null){
+                Text(tr("Rapport incohérent : interprétation refusée.","Inconsistent report: interpretation refused."),color=MaterialTheme.colorScheme.error)
+                return
+            }
             Text(tr("Références comparées / tentées / recensées : ","References compared / attempted / indexed: ")+
-                report.comparedCount+" / "+report.attemptedCount+" / "+report.candidateCount)
-            for(g in report.groups){
+                checked.comparedCount+" / "+checked.attemptedCount+" / "+checked.candidateCount)
+            if(checked.unattemptedCount>0)Text(tr("Références non examinées : ","References not examined: ")+checked.unattemptedCount+
+                tr(" — le classement ne porte que sur la sélection comparée."," — ranking covers the compared selection only."),fontSize=12.sp)
+            for(g in checked.groups){
                 Text(if(g.kind=="firmware")"Firmware" else tr("Cartographie","Calibration"),fontWeight=FontWeight.Bold)
                 Text(g.rankedCount.toString()+tr(" classées, "," ranked, ")+g.differentSizeCount+
                     tr(" de taille différente, "," of different size, ")+g.unavailableCount+tr(" indisponibles."," unavailable."))
                 g.minimumChangedBytes?.let{minimum->
-                    Text(tr("Distance minimale : ","Minimum distance: ")+minimum+" / "+report.localSize+
-                        " B · "+tr("références ex æquo : ","tied references: ")+g.closestCount,fontSize=12.sp)
+                    val percent=100.0*minimum/checked.localSize
+                    Text(tr("Distance minimale : ","Minimum distance: ")+minimum+" / "+checked.localSize+
+                        " B ("+String.format(if(french)java.util.Locale.FRANCE else java.util.Locale.ROOT,"%.2f",percent)+
+                        " %) · "+tr("références ex æquo : ","tied references: ")+g.closestCount,fontSize=12.sp)
                 }
             }
             Text(tr("Distance positionnelle entre fichiers de même type et taille, sans interprétation des zones inconnues.",

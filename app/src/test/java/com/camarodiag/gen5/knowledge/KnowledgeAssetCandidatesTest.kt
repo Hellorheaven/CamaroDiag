@@ -81,6 +81,24 @@ class KnowledgeAssetCandidatesTest {
         assertEquals(2,report.comparedCount)
     }
 
+    @Test fun detachedCandidateCoverageDoesNotTreatUnexaminedReferencesAsCompared(){
+        val firmware=KnowledgeAssetChatEvidence.CandidateGroup("firmware",2,1,1,1,1)
+        val calibration=KnowledgeAssetChatEvidence.CandidateGroup("calibration",0,0,null,0,0)
+        val report=KnowledgeAssetChatEvidence.Candidates(16,10,4,3,listOf(firmware,calibration),emptyList())
+        val validated=KnowledgeAssetChatEvidence.validateCandidates(report)
+        assertEquals(6,validated.unattemptedCount)
+        assertEquals(3,validated.comparedCount)
+        for(bad in listOf(report.copy(comparedCount=4),report.copy(attemptedCount=3),
+            report.copy(candidateCount=3),report.copy(groups=listOf(firmware,firmware)),
+            report.copy(groups=listOf(firmware.copy(minimumChangedBytes=17),calibration)),
+            report.copy(groups=listOf(firmware.copy(closestCount=0),calibration)),
+            report.copy(groups=listOf(firmware,calibration.copy(minimumChangedBytes=0))))){
+            assertThrows(IllegalArgumentException::class.java){
+                KnowledgeAssetChatEvidence.validateCandidates(bad)
+            }
+        }
+    }
+
     @Test fun refusesUnboundedBatch(){
         assertThrows(IllegalArgumentException::class.java){
             KnowledgeAssetCandidates.compare(identification((1..13).map{lead(it.toString())}),{}){

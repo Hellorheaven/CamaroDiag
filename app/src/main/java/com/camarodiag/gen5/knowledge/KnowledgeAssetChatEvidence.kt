@@ -18,7 +18,9 @@ internal sealed interface KnowledgeAssetChatEvidence {
     data class CandidateGroup(val kind:String,val rankedCount:Int,val closestCount:Int,val minimumChangedBytes:Int?,
         val differentSizeCount:Int,val unavailableCount:Int)
     data class Candidates(val localSize:Int,val candidateCount:Int,val attemptedCount:Int,val comparedCount:Int,
-        val groups:List<CandidateGroup>,override val sourceIds:List<String>):KnowledgeAssetChatEvidence
+        val groups:List<CandidateGroup>,override val sourceIds:List<String>):KnowledgeAssetChatEvidence {
+        val unattemptedCount:Int get()=candidateCount-attemptedCount
+    }
     data class Corroboration(val report:KnowledgeTableCorroboration.Result):KnowledgeAssetChatEvidence {
         override val sourceIds:List<String> get()=emptyList()
     }
@@ -45,6 +47,23 @@ internal sealed interface KnowledgeAssetChatEvidence {
                 KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT),
                 emptyList(),privateDistribution=report.distribution).also{KnowledgeAssetInsights.analyze(it)}
         }
+        fun validateCandidates(report:Candidates):Candidates {
+            require(report.localSize in 1..KnowledgeAssetDownload.MOBILE_MAX &&
+                report.candidateCount>=0 && report.attemptedCount in 0..minOf(12,report.candidateCount) &&
+                report.comparedCount in 0..report.attemptedCount)
+            require(report.groups.map{it.kind}.toSet()==setOf("firmware","calibration") && report.groups.size==2)
+            for(group in report.groups){
+                require(group.rankedCount in 0..report.attemptedCount &&
+                    group.differentSizeCount in 0..report.attemptedCount &&
+                    group.unavailableCount in 0..report.attemptedCount)
+                if(group.rankedCount==0)require(group.closestCount==0&&group.minimumChangedBytes==null)
+                else require(group.closestCount in 1..group.rankedCount &&
+                    group.minimumChangedBytes!=null && group.minimumChangedBytes in 0..report.localSize)
+            }
+            require(report.groups.sumOf{it.rankedCount+it.differentSizeCount}==report.comparedCount)
+            require(report.groups.sumOf{it.rankedCount+it.differentSizeCount+it.unavailableCount}==report.attemptedCount)
+            return report.copy(groups=report.groups.toList(),sourceIds=report.sourceIds.toList())
+        }
         fun candidates(report:KnowledgeAssetCandidates.Report,catalog:KnowledgeAssetCatalog):Candidates {
             val successful=report.groups.flatMap{it.ranked+it.unranked.filter{row->row.comparison!=null}}
             val refIds=successful.flatMap{row->catalog.bindings.single{it.id==row.lead.bindingId}.references}.toSet()
@@ -52,7 +71,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
                 report.attemptedCount,report.comparedCount,report.groups.map{g->
                     CandidateGroup(g.kind,g.ranked.size,g.closestCount,g.ranked.firstOrNull()?.comparison?.changedBytes,
                         g.unranked.count{it.comparison!=null},g.unranked.count{it.comparison==null})
-                },catalog.references.filter{it.id in refIds}.flatMap{it.sourceIds}.distinct().take(64))
+                },catalog.references.filter{it.id in refIds}.flatMap{it.sourceIds}.distinct().take(64)).let(::validateCandidates)
         }
         fun identification(report:KnowledgeAssetAnalysis.Identification)=Identification(report.localSize,
             report.matchedReferenceCount,report.matches.count{it.scope==KnowledgeAssetAnalysis.Scope.MATCH},
