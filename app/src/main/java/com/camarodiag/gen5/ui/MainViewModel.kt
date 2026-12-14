@@ -7235,7 +7235,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val original=_mileageExploration.value
         val profile=currentSimulationProfile
+        val connection=connectionAttemptGeneration
         fun current()=canResumeExport(generation,owner)&&hasPremiumLicense()&&
+            connection==connectionAttemptGeneration&&
             profile==currentSimulationProfile&&!_mileageExploreBusy.value&&
             _vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)==vin&&
             _mileageExploration.value===original

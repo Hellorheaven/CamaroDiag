@@ -18,7 +18,8 @@ class MileageAuditScreenContractTest {
     @Test fun historyRestoreReactsToLateAccountRightsWithoutOverwritingConnectionMessages() {
         val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
         val entry = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")
-        assertTrue(entry.contains("LaunchedEffect(accountUid, vehicle, licenseLevel, licenseConfirmed, simulationProfile)"))
+        assertTrue(entry.contains("LaunchedEffect(accountUid, connectionGeneration, vehicle, licenseLevel, licenseConfirmed,"))
+        assertTrue(entry.contains("simulationProfile, diagnosticAdmissionRevision, mileageExploreBusy)"))
         val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val restore = vm.substringAfter("fun restoreMileageExploration()").substringBefore("fun selectMileageHistoryCapture(")
         assertTrue(restore.contains("if(!hasPremiumLicense()"))

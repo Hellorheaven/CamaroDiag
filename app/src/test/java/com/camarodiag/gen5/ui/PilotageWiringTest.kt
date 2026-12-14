@@ -12,8 +12,9 @@ class PilotageWiringTest {
     @Test fun openingPilotageRestoresScopedHistoryWithoutStartingAProbe() {
         val entry = app.substringAfter("DiagTab.CONTROL -> key(accountUid) {")
             .substringBefore("val controlBusy")
-        assertTrue(entry.contains("LaunchedEffect(accountUid, vehicle, licenseLevel, licenseConfirmed, simulationProfile)"))
-        assertTrue(entry.contains("mileageHistory.isEmpty() && mileageExploration == null"))
+        assertTrue(entry.contains("LaunchedEffect(accountUid, connectionGeneration, vehicle, licenseLevel, licenseConfirmed,"))
+        assertTrue(entry.contains("simulationProfile, diagnosticAdmissionRevision, mileageExploreBusy)"))
+        assertTrue(entry.contains("!mileageExploreBusy && mileageHistory.isEmpty() && mileageExploration == null"))
         assertTrue(entry.contains("viewModel.restoreMileageExploration()"))
         assertFalse(entry.contains("probePilotageBody"))
         assertFalse(entry.contains("runMileageAudit()"))
@@ -21,6 +22,8 @@ class PilotageWiringTest {
             .substringBefore("fun selectMileageHistoryCapture(")
         assertTrue(restore.contains("hasPremiumLicense()"))
         assertTrue(restore.contains("canResumeExport(generation,owner)"))
+        assertTrue(restore.contains("val connection=connectionAttemptGeneration"))
+        assertTrue(restore.contains("connection==connectionAttemptGeneration"))
     }
 
     @Test fun pilotageCallsExistingPhysicalDiagnosticPaths() {

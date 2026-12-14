@@ -983,8 +983,9 @@ fun CamaroDiagApp(
                     var autoAuditRequested by remember(accountUid, connectionGeneration, vehicle, simulationProfile) {
                         mutableStateOf(false)
                     }
-                    LaunchedEffect(accountUid, vehicle, licenseLevel, licenseConfirmed, simulationProfile) {
-                        if (mileageHistory.isEmpty() && mileageExploration == null)
+                    LaunchedEffect(accountUid, connectionGeneration, vehicle, licenseLevel, licenseConfirmed,
+                        simulationProfile, diagnosticAdmissionRevision, mileageExploreBusy) {
+                        if (!mileageExploreBusy && mileageHistory.isEmpty() && mileageExploration == null)
                             viewModel.restoreMileageExploration()
                     }
                     // Rights can resolve asynchronously while the screen stays open.
@@ -1354,8 +1355,9 @@ fun CamaroDiagApp(
                     // Pilotage also consumes locally retained BCM observations.
                     // Restore them independently of a visit to the odometer tab,
                     // without starting any communication or bypassing account rights.
-                    LaunchedEffect(accountUid, vehicle, licenseLevel, licenseConfirmed, simulationProfile) {
-                        if (mileageHistory.isEmpty() && mileageExploration == null)
+                    LaunchedEffect(accountUid, connectionGeneration, vehicle, licenseLevel, licenseConfirmed,
+                        simulationProfile, diagnosticAdmissionRevision, mileageExploreBusy) {
+                        if (!mileageExploreBusy && mileageHistory.isEmpty() && mileageExploration == null)
                             viewModel.restoreMileageExploration()
                     }
                     val controlBusy = diagnosticAdmissionBlocked || isBusy || isObdScanning || functionalTests.running ||
