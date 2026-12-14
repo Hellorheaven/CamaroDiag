@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire impérative du 14/12/2026 — validation des choix d'architecture
+
+- Ne prendre aucune décision d'architecture, de changement de technologie, de dépendance supplémentaire, de service ou de modèle de distribution sans accord préalable explicite du propriétaire. Présenter le choix et ses implications avant de l'appliquer. Une demande générale de continuer le développement n'autorise pas ces changements.
+- Applications natives uniquement : Android Kotlin, Windows C# / .NET 8, Linux C++20 / Qt6. Node.js réservé aux outils internes de préparation, publication et compilation Knowledge / GitHub Actions. Aucun Node.js, Python, serveur de clés ou runtime supplémentaire à installer pour l'utilisateur. Ne pas emballer les anciens CLI/GUI Node dans les installateurs.
+- Conserver le format Knowledge chiffré existant, la clé de contenu injectée au build et la synchronisation directe depuis GitHub. Si une bibliothèque supplémentaire est nécessaire pour porter le format existant, demander l'accord avant de l'ajouter. Ne pas modifier Firebase, les comptes ou les licences.
+- Cette règle n'interdit pas les corrections ordinaires et les détails d'implémentation dans l'architecture déjà approuvée. Elle impose de signaler les éléments non portés/non validés et de poursuivre les autres correctifs sans inventer de décision.
+
 ## Décision propriétaire impérative du 14/12/2026 — interdiction de modifier Firebase sans demande expresse
 
 - Firebase reste exclusivement réservé au système existant de comptes, authentification, licences et droits. Il ne faut JAMAIS modifier son code, sa configuration, ses fonctions, règles, secrets, ressources, comptes ou infrastructure, ni déployer quoi que ce soit, sans demande expresse du propriétaire couvrant précisément cette opération. Une demande générale de développement, de correction, de test ou de release n'est jamais une autorisation Firebase.
