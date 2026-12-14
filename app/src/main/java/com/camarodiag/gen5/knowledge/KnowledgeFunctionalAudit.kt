@@ -41,7 +41,7 @@ internal object KnowledgeFunctionalAudit {
                 io.ensureActive();active()
                 readCache().also { io.ensureActive();active() }
             }
-            check(current==expected && current?.corpus!=null) { "Signed cache changed during audit" }
+            KnowledgeCacheSnapshot.requireInstalled(expected,current)
             active()
         }
         var verified:RemoteKnowledgeStore.Cached? = null
