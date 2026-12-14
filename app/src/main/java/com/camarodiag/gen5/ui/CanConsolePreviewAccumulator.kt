@@ -1,5 +1,6 @@
 package com.camarodiag.gen5.ui
 
+import com.camarodiag.gen5.data.obd.CanCaptureTextBuffer
 import com.camarodiag.gen5.data.obd.CanConsoleDisplayFilter
 import com.camarodiag.gen5.data.obd.ObservedCanId
 import com.camarodiag.gen5.data.obd.ParsedCanConsoleRecord
@@ -12,7 +13,7 @@ internal class CanConsolePreviewAccumulator(private val maxChars:Int=131_072,
     init { require(maxChars>0 && maxEvents>0) }
     data class Batch(val rawText:String,val events:List<CanConsoleHistoryEntry>,
         val received:Long,val observedIds:Set<ObservedCanId>)
-    private val raw=StringBuilder()
+    private val raw=CanCaptureTextBuffer(maxChars)
     private val events=ArrayDeque<CanConsoleHistoryEntry>()
     private var received=0L
     private var observedIds=emptySet<ObservedCanId>()
@@ -21,13 +22,7 @@ internal class CanConsolePreviewAccumulator(private val maxChars:Int=131_072,
     @Synchronized
     fun append(chunk:String,records:List<CanConsoleHistoryEntry>) {
         if(closed)return
-        if(chunk.length>=maxChars) {
-            raw.clear();raw.append(chunk.takeLast(maxChars))
-        }else {
-            val excess=raw.length+chunk.length-maxChars
-            if(excess>0)raw.delete(0,excess)
-            raw.append(chunk)
-        }
+        raw.append(chunk)
         for(event in records) {
             if(events.size>=maxEvents)events.removeFirst()
             events.addLast(event)
@@ -42,7 +37,7 @@ internal class CanConsolePreviewAccumulator(private val maxChars:Int=131_072,
     @Synchronized
     fun drain(publish:(Batch)->Unit) {
         if(raw.isEmpty()&&events.isEmpty()&&received==0L)return
-        val batch=Batch(raw.toString(),events.toList(),received,observedIds)
+        val batch=Batch(raw.snapshot(),events.toList(),received,observedIds)
         raw.clear();events.clear();received=0L;observedIds=emptySet()
         publish(batch)
     }

@@ -34,4 +34,36 @@ class CanCaptureTextBufferTest {
             CanCaptureTextBuffer(maxChars = 0)
         }
     }
+
+    @Test fun ringMatchesReferenceTailAcrossManyWrapsAndResets() {
+        val random = kotlin.random.Random(8417)
+        for (capacity in listOf(1, 2, 7, 32, 127)) {
+            val buffer = CanCaptureTextBuffer(capacity)
+            var expected = ""
+            repeat(400) { index ->
+                if (index % 53 == 0) {
+                    buffer.clear()
+                    expected = ""
+                }
+                val chunk = buildString {
+                    repeat(random.nextInt(0, capacity * 2 + 1)) {
+                        append("0123456789ABCDEF\r\n"[random.nextInt(18)])
+                    }
+                }
+                buffer.append(chunk)
+                expected = (expected + chunk).takeLast(capacity)
+                assertEquals(expected, buffer.snapshot())
+                assertEquals(expected.isEmpty(), buffer.isEmpty())
+            }
+        }
+    }
+
+    @Test fun clearDoesNotExposePreviousCaptureWhenReused() {
+        val buffer = CanCaptureTextBuffer(5)
+        buffer.append("123456789")
+        buffer.clear()
+        assertEquals("", buffer.snapshot())
+        buffer.append("AB")
+        assertEquals("AB", buffer.snapshot())
+    }
 }
