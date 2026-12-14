@@ -120,4 +120,53 @@ class KnowledgeFunctionalAuditTest {
         }
         assertEquals(0,publications)
     }
+    @Test fun unconfiguredCommunityIsNotTested() = runBlocking {
+        val checks=mutableListOf<KnowledgeFunctionalAudit.Check>()
+        KnowledgeFunctionalAudit.runCommunity(access,null,null,{}, {checks.add(it)})
+        assertEquals(listOf("ia-community-access","ia-community-reviews"),checks.map{it.id})
+        assertTrue(checks.all{it.outcome==KnowledgeFunctionalAudit.Outcome.NOT_TESTED})
+    }
+
+    @Test fun communityAuditExportsOnlyAggregateReviewCounts() = runBlocking {
+        val checks=mutableListOf<KnowledgeFunctionalAudit.Check>()
+        val page=CommunityReviewPage(listOf(CommunityReview("private-review-id",1,"pending",null,false)),null)
+        KnowledgeFunctionalAudit.runCommunity(access,{CommunityPermission(false,1,0)},{page},{},{checks.add(it)})
+        assertEquals(2,checks.size)
+        assertTrue(checks.all{it.outcome==KnowledgeFunctionalAudit.Outcome.PASSED})
+        assertTrue(checks.last().detail.contains("count=1"))
+        assertFalse(checks.any{it.detail.contains("private-review-id")})
+    }
+
+    @Test fun deniedCommunityAccessSkipsReviewRead() = runBlocking {
+        val checks=mutableListOf<KnowledgeFunctionalAudit.Check>()
+        var reads=0
+        KnowledgeFunctionalAudit.runCommunity(access,{throw SecurityException("private-token")},{
+            reads++;CommunityReviewPage(emptyList(),null)
+        },{},{checks.add(it)})
+        assertEquals(0,reads)
+        assertEquals(KnowledgeFunctionalAudit.Outcome.FAILED,checks.first().outcome)
+        assertEquals(KnowledgeFunctionalAudit.Outcome.NOT_TESTED,checks.last().outcome)
+        assertFalse(checks.any{it.detail.contains("private-token")})
+    }
+
+    @Test fun duplicateReviewRowsCannotPassFunctionalAudit() = runBlocking {
+        val checks=mutableListOf<KnowledgeFunctionalAudit.Check>()
+        val row=CommunityReview("private-review-id",1,"pending",null,false)
+        KnowledgeFunctionalAudit.runCommunity(access,{CommunityPermission(true,1,0)},
+            {CommunityReviewPage(listOf(row,row),null)},{},{checks.add(it)})
+        assertEquals(KnowledgeFunctionalAudit.Outcome.PASSED,checks.first().outcome)
+        assertEquals(KnowledgeFunctionalAudit.Outcome.FAILED,checks.last().outcome)
+    }
+
+    @Test fun cancelledCommunityReadNeverPublishesSuccess() {
+        val checks=mutableListOf<KnowledgeFunctionalAudit.Check>()
+        assertThrows(CancellationException::class.java){
+            runBlocking {
+                KnowledgeFunctionalAudit.runCommunity(access,{throw CancellationException("fixture")},
+                    {error("Cancelled before review read")},{},{checks.add(it)})
+            }
+        }
+        assertTrue(checks.isEmpty())
+    }
+
 }
