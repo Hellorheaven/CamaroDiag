@@ -13,7 +13,7 @@ class FunctionalTestSuiteTest {
 
     @Test fun releaseHardwareChecksUseExistingCampaignAndDefaultToNotTested() {
         val rows = FunctionalTestPlanner.releaseReadChecks()
-        assertEquals(15, rows.size)
+        assertEquals(16, rows.size)
         assertEquals(rows.size, rows.map { it.key }.distinct().size)
         assertTrue(rows.all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
         val vm = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
@@ -28,6 +28,8 @@ class FunctionalTestSuiteTest {
         assertTrue(campaign.contains("readLfx2012CalibrationIdentity(expected,::guardScan)"))
         assertTrue(campaign.contains("captureOperatingSystem("))
         assertTrue(campaign.contains("flexFuelArchiveStore.audit(token.scope)"))
+        assertTrue(campaign.contains("flexFuelArchiveStore.auditExperimentalLayouts(token.scope)"))
+        assertTrue(rows.any { it.key=="release:flex-layout" })
         assertTrue(campaign.contains("checkRead(\"release:backup-integrity\""))
         assertTrue(campaign.contains("PhysicalRecoveryFolder.inspect(app.contentResolver,source,app.cacheDir,identity,::sourceCurrent)"))
         assertTrue(campaign.contains("fresh.verified && prior.verified && fresh==prior"))
