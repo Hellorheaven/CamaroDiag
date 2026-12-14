@@ -217,6 +217,7 @@ object FunctionalTestPlanner {
         Triple("flex-fuel", "LFX 2012 verified fuel survey", "Relevé carburant LFX 2012 vérifié"),
         Triple("can-passive", "CAN passive capture and restoration", "Capture CAN passive et restauration"),
         Triple("bcm", "Pilotage physical BCM identification", "Pilotage : identification physique BCM"),
+        Triple("backup-integrity", "Existing ECU backup evidence integrity", "Intégrité des preuves de sauvegarde ECU existantes"),
         Triple("recovery", "ECU write / recovery qualification", "Qualification écriture / récupération ECU"),
         Triple("ia-head", "AI signed release access", "IA : accès à la release signée"),
         Triple("ia-cache", "AI authenticated local cache", "IA : cache local authentifié"),
