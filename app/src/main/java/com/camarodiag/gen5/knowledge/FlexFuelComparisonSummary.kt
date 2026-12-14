@@ -39,7 +39,7 @@ internal object FlexFuelComparisonSummary {
             f.referenceMin<=f.referenceMax && f.candidateMin<=f.candidateMax && f.minDelta<=f.maxDelta &&
             (f.changedCount!=0 || (f.referenceMin==f.candidateMin && f.referenceMax==f.candidateMax &&
                 f.minDelta==0.0 && f.maxDelta==0.0))
-    private fun state(t:KnowledgeTableComparison.TableReport):State {
+    fun state(t:KnowledgeTableComparison.TableReport):State {
         val v=t.values?:return State.NOT_COMPARABLE
         if(t.status!=KnowledgeTableComparison.TableStatus.ALIGNED||
             t.rows !in 1..256||t.columns !in 1..256||v.count!=t.rows*t.columns||
@@ -48,6 +48,14 @@ internal object FlexFuelComparisonSummary {
             t.xAxis?.let{it.count!=t.columns||it.changedCount!=0||!validField(it)}==true||
             t.yAxis?.let{it.count!=t.rows||it.changedCount!=0||!validField(it)}==true)return State.NOT_COMPARABLE
         return if(v.changedCount==0)State.UNCHANGED else State.CHANGED
+    }
+    /** Put actionable differences first; an unavailable comparison is never
+     * hidden behind a large list of identical values. */
+    fun orderedTables(comparison:KnowledgeTableComparison.Report,filter:State?=null):List<KnowledgeTableComparison.TableReport> {
+        if(comparison.status!=KnowledgeTableComparison.Status.REVIEWED_PAIR)return emptyList()
+        return comparison.tables.filter{filter==null||state(it)==filter}.sortedBy{
+            when(state(it)){State.CHANGED->0;State.NOT_COMPARABLE->1;State.UNCHANGED->2}
+        }
     }
     fun inspect(comparison:KnowledgeTableComparison.Report):Report?{
         if(comparison.status!=KnowledgeTableComparison.Status.REVIEWED_PAIR||comparison.tables.isEmpty()||
