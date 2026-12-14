@@ -48,3 +48,19 @@ test('a configured template is not independent proof of a reported repair',async
  assert.throws(()=>createCatalogueEvaluator({...config,checkObservation:undefined}),/invalid_evaluator_config/);
  assert.throws(()=>createCatalogueEvaluator({...config,rules:[{template:{...template,requestId:p.requestId},mapping,attestation}]}),/invalid_evaluator_rule/);
 });
+
+
+test('cancelled catalogue checks do not proceed to private observation or return an assessment',async()=>{
+ const abort=new AbortController();
+ const e=createCatalogueEvaluator({...config,
+  checkPublication:async()=>{abort.abort();return pub;},
+  checkDuplicate:async()=>assert.fail('duplicate check after cancellation'),
+  checkObservation:async()=>assert.fail('observation check after cancellation')
+ });
+ await assert.rejects(e.evaluate({payload:p,payloadDigest:hash(p),signal:abort.signal}),{name:'AbortError'});
+});
+test('pre-aborted catalogue checks never access external review dependencies',async()=>{
+ const abort=new AbortController();abort.abort();
+ const e=createCatalogueEvaluator({...config,checkPublication:async()=>assert.fail('check after cancellation')});
+ await assert.rejects(e.evaluate({payload:p,payloadDigest:hash(p),signal:abort.signal}),{name:'AbortError'});
+});
