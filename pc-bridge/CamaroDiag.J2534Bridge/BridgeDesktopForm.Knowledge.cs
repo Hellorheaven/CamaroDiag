@@ -34,7 +34,7 @@ internal sealed partial class BridgeDesktopForm
         var inspectCorpus = Button("Actualiser Knowledge");
         var cacheStatus = Button("État du cache");
         var search = Button("Rechercher");
-        var dtc = new TextBox { Dock = DockStyle.Fill, MaxLength = 5, CharacterCasing = CharacterCasing.Upper };
+        var dtc = new TextBox { Dock = DockStyle.Fill, MaxLength = 9, CharacterCasing = CharacterCasing.Upper };
         cacheStatus.Enabled = search.Enabled = KnowledgeBuildKey.Configured;
         inspectCorpus.Enabled = KnowledgeBuildKey.Configured;
         var knowledgeActions = new FlowLayoutPanel { Dock = DockStyle.Fill };
@@ -49,7 +49,7 @@ internal sealed partial class BridgeDesktopForm
         Row(panel, "Modèle", model);
         Row(panel, "Année modèle", year);
         Row(panel, "Code moteur (facultatif)", engine);
-        Row(panel, "Code défaut (ex. P0300)", dtc, search);
+        Row(panel, "DTC / FLEXFUEL / PID:01:52", dtc, search);
         WideRow(panel, compare, 46);
         WideRow(panel, result, 240);
         WideRow(panel, new Label
@@ -159,7 +159,9 @@ internal sealed partial class BridgeDesktopForm
             {
                 var response = KnowledgeNativeSearch.QueryCache(code, true, vehicle);
                 var output = new System.Text.StringBuilder();
-                output.AppendLine($"Code {response.Code} — révision {response.Revision}");
+                output.AppendLine($"Recherche {response.Code} — révision {response.Revision}");
+                if (response.Code=="FLEXFUEL" || response.Code.StartsWith("PID:01:",StringComparison.Ordinal))
+                    output.AppendLine("Documentation carburant uniquement : aucune mesure physique ni activation FlexFuel déduite.");
                 output.AppendLine("Références documentaires : applicabilité au véhicule non confirmée.");
                 if (response.Hits.Count == 0) output.AppendLine("Aucune fiche correspondante.");
                 foreach (var hit in response.Hits)
