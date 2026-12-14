@@ -152,7 +152,10 @@ internal sealed partial class BridgeDesktopForm
                 {
                     output.AppendLine().AppendLine(hit.Topic + " — " + hit.Id);
                     output.AppendLine(hit.Summary);
-                    output.AppendLine("Sources : " + string.Join(", ", hit.SourceIds));
+                    if (hit.Scope.Length > 0) output.AppendLine("Périmètre : " + hit.Scope);
+                    output.AppendLine("Limites : " + hit.Limitations);
+                    foreach (var source in hit.Sources)
+                        output.AppendLine("Source : " + source.Id + " · " + source.Url + (source.Locator.Length == 0 ? "" : " · " + source.Locator));
                 }
                 if (response.Truncated) output.AppendLine("Résultats limités aux 30 premières fiches.");
                 return output.ToString();
