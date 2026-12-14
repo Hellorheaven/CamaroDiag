@@ -21,6 +21,20 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
     context:KnowledgeContext,french:Boolean,initialCodes:List<String> = emptyList(),initialObservation:String = "",
     flexFuelReview:Boolean=false,initialReviewScope:KnowledgeTableReviewTargets.FuelScope?=null,
     reviewOnly:Boolean=false,close:()->Unit){
+    // Replacing a vehicle, account or prefilled result replaces the form and
+    // cancels its old UI scope. A normal corpus refresh retains an unfinished
+    // form and its request ID but re-evaluates the available sources.
+    key(client,context,initialCodes,initialObservation,flexFuelReview,initialReviewScope,reviewOnly){
+        CommunityContributionPanelContent(client,corpus,context,french,initialCodes,initialObservation,
+            flexFuelReview,initialReviewScope,reviewOnly,close)
+    }
+}
+
+@Composable
+private fun CommunityContributionPanelContent(client:CommunityContributionClient,corpus:KnowledgeCorpus?,
+    context:KnowledgeContext,french:Boolean,initialCodes:List<String>,initialObservation:String,
+    flexFuelReview:Boolean,initialReviewScope:KnowledgeTableReviewTargets.FuelScope?,
+    reviewOnly:Boolean,close:()->Unit){
     fun tr(fr:String,en:String)=if(french)fr else en
     val scope=rememberCoroutineScope()
     var permission by remember{mutableStateOf<CommunityPermission?>(null)}
@@ -106,7 +120,7 @@ internal fun CommunityContributionPanel(client:CommunityContributionClient,corpu
     val parsedCodes=remember(codes){runCatching{CommunityContributionContract.codes(codes)}.getOrNull()}
     // Offer only IDs of sources actually present in the selected documentary
     // result. A selected source is not proof of repair or independent review.
-    var offered by remember{mutableStateOf<List<KnowledgeReference>>(emptyList())}
+    var offered by remember(corpus,context,parsedCodes){mutableStateOf<List<KnowledgeReference>>(emptyList())}
     LaunchedEffect(corpus,context,parsedCodes){
         offered=emptyList()
         val current=parsedCodes
