@@ -41,9 +41,13 @@ internal object E39FlexFuelBinaryEvidence {
         (value(bytes, offset) shl 8) or value(bytes, offset + 1)
     private fun unsignedDword(bytes: ByteArray, offset: Int): Long =
         (word(bytes, offset).toLong() shl 16) or word(bytes, offset + 2).toLong()
-    private fun additiveValid(bytes: ByteArray, start: Int, end: Int): Boolean {
+    private fun additiveValid(bytes: ByteArray, start: Int, end: Int, guard: () -> Unit = {}): Boolean {
         var sum = 0
-        for (i in start until end step 2) sum = (sum + word(bytes, i)) and 0xffff
+        for (i in start until end step 2) {
+            if ((i and 0x3fff) == 0) guard()
+            sum = (sum + word(bytes, i)) and 0xffff
+        }
+        guard()
         return sum == 0
     }
     fun additiveChecksumsValid(bytes: ByteArray, os: Long, family: String): Boolean =
@@ -61,13 +65,22 @@ internal object E39FlexFuelBinaryEvidence {
             unsignedDword(bytes, 0x48310) / 4194304.0,
             unsignedDword(bytes, 0x48314) / 4194304.0)
     }
-    fun compare(original: ByteArray, candidate: ByteArray, os: Long, family: String): Comparison? {
+    /** Candidate layout recognition only, with no assertion of the actual OS or family.
+     * Intended for local archive comparisons where a file's provenance is unknown. */
+    fun compareCandidateLayout(original: ByteArray, candidate: ByteArray,
+        guard: () -> Unit = {}): Comparison? =
+        compare(original, candidate, OS, "E39", guard)
+
+    fun compare(original: ByteArray, candidate: ByteArray, os: Long, family: String,
+        guard: () -> Unit = {}): Comparison? {
+        guard()
         val before = inspect(original, os, family) ?: return null
         val after = inspect(candidate, os, family) ?: return null
         val parameterChanges = mutableListOf<Delta>()
         val controlChanges = mutableListOf<Delta>()
         var unexpected = 0
         for (i in original.indices) {
+            if ((i and 0x3fff) == 0) guard()
             if (original[i] == candidate[i]) continue
             when(i) {
                 in parameters -> parameterChanges.add(Delta(i, value(original,i), value(candidate,i)))
@@ -75,7 +88,12 @@ internal object E39FlexFuelBinaryEvidence {
                 else -> unexpected++
             }
         }
+        val firstValid = additiveValid(original, 0x28000, 0x38000, guard) &&
+            additiveValid(original, 0x38000, 0x80000, guard)
+        val secondValid = additiveValid(candidate, 0x28000, 0x38000, guard) &&
+            additiveValid(candidate, 0x38000, 0x80000, guard)
+        guard()
         return Comparison(before, after, parameterChanges, controlChanges, unexpected,
-            additiveChecksumsValid(original, os, family) && additiveChecksumsValid(candidate, os, family))
+            firstValid && secondValid)
     }
 }
