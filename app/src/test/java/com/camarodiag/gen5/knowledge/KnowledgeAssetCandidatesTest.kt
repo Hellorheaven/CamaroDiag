@@ -47,6 +47,40 @@ class KnowledgeAssetCandidatesTest {
             }
         }
     }
+    @Test fun inconsistentComparisonCannotBecomeClosestCandidate(){
+        val rows=listOf(lead("bad-ranges"),lead("bad-identity"),lead("bad-zero"),lead("valid"))
+        val report=KnowledgeAssetCandidates.compare(identification(rows),{}){
+            when(it.bindingId){
+                "bad-ranges"->AssetComparison(16,16,15,3,false)
+                "bad-identity"->AssetComparison(16,16,0,0,false)
+                "bad-zero"->AssetComparison(16,16,1,0,false)
+                else->AssetComparison(16,16,2,1,false)
+            }
+        }
+        assertEquals(4,report.attemptedCount)
+        assertEquals(1,report.comparedCount)
+        assertEquals("valid",report.groups.first().ranked.single().lead.bindingId)
+        assertEquals(3,report.groups.first().unranked.count{it.comparison==null})
+    }
+    @Test fun invalidLeadsAreRejectedBeforeLoadingAndSelectionIsFrozen(){
+        val a=lead("a")
+        for(rows in listOf(listOf(a,a),listOf(a.copy(kind="unknown")),
+            listOf(a.copy(sameSize=false)),listOf(a.copy(referenceSize=0)))){
+            assertThrows(IllegalArgumentException::class.java){
+                KnowledgeAssetCandidates.compare(identification(rows),{}){
+                    error("Invalid lead must not be loaded")
+                }
+            }
+        }
+        val selection=mutableListOf(a,lead("b"))
+        val report=KnowledgeAssetCandidates.compare(identification(selection),{}){
+            selection.clear()
+            AssetComparison(16,16,1,1,false)
+        }
+        assertEquals(listOf("a","b"),report.identification.comparisonCandidates.map{it.bindingId})
+        assertEquals(2,report.comparedCount)
+    }
+
     @Test fun refusesUnboundedBatch(){
         assertThrows(IllegalArgumentException::class.java){
             KnowledgeAssetCandidates.compare(identification((1..13).map{lead(it.toString())}),{}){

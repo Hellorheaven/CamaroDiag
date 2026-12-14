@@ -30,13 +30,22 @@ internal object KnowledgeAssetCandidates {
     fun compare(identification:KnowledgeAssetAnalysis.Identification,guard:()->Unit,
         load:(KnowledgeAssetAnalysis.ComparisonCandidate)->AssetComparison):Report {
         guard()
-        require(identification.comparisonCandidates.size<=12)
-        val rows=identification.comparisonCandidates.map{lead->
+        val leads=identification.comparisonCandidates.toList()
+        require(identification.localSize in 1..KnowledgeAssetDownload.MOBILE_MAX &&
+            leads.size<=12 && identification.comparisonCandidateCount>=leads.size)
+        require(leads.all{it.kind in setOf("firmware","calibration") &&
+            it.referenceSize>0 && it.sameSize==(it.referenceSize==identification.localSize)})
+        require(leads.map{it.bindingId}.distinct().size==leads.size)
+        val rows=leads.map{lead->
             guard()
             val comparison=if(lead.referenceSize>KnowledgeAssetDownload.MOBILE_MAX)null else try {
                 load(lead).also{
                     require(it.referenceSize==lead.referenceSize&&it.observedSize==identification.localSize)
-                    require(it.changedBytes in 0..minOf(it.referenceSize,it.observedSize))
+                    val common=minOf(it.referenceSize,it.observedSize)
+                    require(it.changedBytes in 0..common)
+                    require(it.changedRanges in 0..minOf(it.changedBytes,common-it.changedBytes+1))
+                    require((it.changedBytes==0)==(it.changedRanges==0))
+                    require(it.identical==(it.referenceSize==it.observedSize&&it.changedBytes==0))
                 }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){guard();null}
@@ -53,6 +62,6 @@ internal object KnowledgeAssetCandidates {
                 candidates.filterNot{it.lead.sameSize&&it.comparison!=null})
         }
         guard()
-        return Report(identification,groups)
+        return Report(identification.copy(comparisonCandidates=leads),groups)
     }
 }
