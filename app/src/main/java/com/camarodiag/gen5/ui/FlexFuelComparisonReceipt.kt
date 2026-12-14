@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.data.obd.CalibrationDifferenceDistribution
+import com.camarodiag.gen5.data.obd.CalibrationCohortComparer
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -51,5 +52,33 @@ internal object FlexFuelComparisonReceipt {
                     .put("maxChangedBytesInBlock",d.maxChangedBytesInBlock)
             }?:JSONObject.NULL)
             .put("physicalOriginVerified",false).put("activationVerified",false).put("programmingAuthorized",false)
+    }
+
+    /** Candidate order is preserved in the per-file statistics. A unanimous
+     * byte difference describes agreement only, not a validated table. */
+    fun encodeCohort(comparison:FlexFuelArchiveStore.ComparedCohort,observedAtMillis:Long):JSONObject {
+        val r=CalibrationCohortComparer.validate(comparison.result)
+        val a=comparison.reference
+        val candidates=comparison.candidates.toList()
+        val files=listOf(a)+candidates
+        require(observedAtMillis>0 && candidates.size==r.candidateCount)
+        require(files.all{it.validSize&&it.size==r.commonBytes.toLong()})
+        require(files.map{it.sha256}.distinct().size==files.size)
+        fun file(e:FlexFuelArchiveStore.Entry)=JSONObject()
+            .put("sha256",e.sha256).put("sizeBytes",e.size)
+            .put("declaredRole",e.role.name).put("importMethod",e.origin.name)
+        return JSONObject().put("schema","camarodiag-flexfuel-cohort-comparison-v1")
+            .put("observedAtMillis",observedAtMillis)
+            .put("reference",file(a)).put("commonBytes",r.commonBytes)
+            .put("candidateCount",r.candidateCount)
+            .put("candidates",JSONArray().apply{
+                candidates.forEachIndexed{index,e->put(file(e).put("changedBytes",r.candidateChangedBytes[index]))}
+            }).put("changedByExactly",JSONArray(r.changedByExactly))
+            .put("unchangedBytes",r.unchangedBytes).put("anyChangedBytes",r.anyChangedBytes)
+            .put("partialChangedBytes",r.partialChangedBytes).put("allChangedBytes",r.allChangedBytes)
+            .put("unanimousChangedBytes",r.unanimousChangedBytes)
+            .put("conflictingChangedBytes",r.conflictingChangedBytes)
+            .put("tableDefinitionsVerified",false).put("compatibilityConfirmed",false)
+            .put("activationVerified",false).put("programmingAuthorized",false)
     }
 }

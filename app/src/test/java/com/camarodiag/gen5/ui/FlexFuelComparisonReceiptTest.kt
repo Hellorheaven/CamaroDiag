@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.data.obd.CalibrationBinaryComparer
+import com.camarodiag.gen5.data.obd.CalibrationCohortComparer
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -20,6 +21,24 @@ class FlexFuelComparisonReceiptTest {
         assertFalse(json.has("sourcePath"))
         assertThrows(IllegalArgumentException::class.java){
             FlexFuelComparisonReceipt.encode(compared.copy(result=r.copy(changedBytes=0)),123)
+        }
+    }
+
+    @Test fun cohortExportPreservesCandidateOrderAndRejectsDuplicateContent(){
+        val a=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.REFERENCE,"a".repeat(64),3)
+        val b=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.E85,"b".repeat(64),3)
+        val c=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.INTERMEDIATE,"c".repeat(64),3)
+        val r=CalibrationCohortComparer.compare(byteArrayOf(0,0,0),listOf(byteArrayOf(1,1,0),byteArrayOf(1,0,0)))
+        val compared=FlexFuelArchiveStore.ComparedCohort(a,listOf(b,c),r)
+        val json=FlexFuelComparisonReceipt.encodeCohort(compared,123)
+        val rows=json.getJSONArray("candidates")
+        assertEquals(b.sha256,rows.getJSONObject(0).getString("sha256"))
+        assertEquals(2,rows.getJSONObject(0).getInt("changedBytes"))
+        assertEquals(c.sha256,rows.getJSONObject(1).getString("sha256"))
+        assertEquals(1,rows.getJSONObject(1).getInt("changedBytes"))
+        assertFalse(json.getBoolean("tableDefinitionsVerified"))
+        assertThrows(IllegalArgumentException::class.java){
+            FlexFuelComparisonReceipt.encodeCohort(compared.copy(candidates=listOf(b,b)),123)
         }
     }
 }

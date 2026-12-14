@@ -307,6 +307,11 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                         else ExperimentalE39Comparison(report,french,changedOnly=true)
                     }
                 }
+                if(!state.failed&&!state.cancelled) OutlinedButton(
+                    onClick={withExportFolder { viewModel.exportFlexFuelCohort(token,cohort) }},
+                    modifier=Modifier.fillMaxWidth()){
+                    Text(if(french) "Exporter la comparaison multi-fichiers (JSON)" else "Export multi-file comparison (JSON)")
+                }
                 if(corpus!=null)OutlinedButton(onClick={explainCohort=true},modifier=Modifier.fillMaxWidth()){
                     Text(stringResource(R.string.flexfuel_archive_explain_local))
                 }

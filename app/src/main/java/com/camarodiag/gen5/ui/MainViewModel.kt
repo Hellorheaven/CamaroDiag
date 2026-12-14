@@ -1332,7 +1332,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         recovery = outcome as? FlexFuelArchiveOutcome.Recovery,
                         workingSelection = flexFuelArchiveStore.selected(token.scope, ::guard),
                         exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path
-                            ?: (outcome as? FlexFuelArchiveOutcome.Binary)?.receiptPath,
+                            ?: (outcome as? FlexFuelArchiveOutcome.Binary)?.receiptPath
+                            ?: (outcome as? FlexFuelArchiveOutcome.Cohort)?.receiptPath,
                         integrityAudit = (outcome as? FlexFuelArchiveOutcome.Integrity)?.audit,
                         identification=outcome as? FlexFuelArchiveOutcome.Identification,
                         catalogueComparison=(outcome as? FlexFuelArchiveOutcome.CatalogueComparison)
@@ -1524,6 +1525,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 guard()
             }
             FlexFuelArchiveOutcome.Binary(actual,path)
+        }
+    }
+
+    internal fun exportFlexFuelCohort(token:FlexFuelArchiveContext,expected:FlexFuelArchiveStore.ComparedCohort) {
+        val state=_flexFuelArchive.value
+        if(state.context!=token||state.busy||state.failed||state.cancelled||state.cohort!==expected)return
+        runFlexFuelArchive(token,cancellable=true){scope,guard->
+            val actual=flexFuelArchiveStore.compareCohort(scope,expected.reference,expected.candidates,guard)
+            check(actual.result==expected.result && actual.candidates==expected.candidates)
+            val receipt=FlexFuelComparisonReceipt.encodeCohort(actual,System.currentTimeMillis())
+                .toString(2).toByteArray(Charsets.UTF_8)
+            val path=CamaroDiagExportStorage.write(getApplication<Application>(),
+                "CamaroDiag_FlexFuel_cohort_comparison.json","application/json",
+                category=CamaroDiagExportStorage.Category.REPORTS,beforePublish=guard){output->
+                guard()
+                output.write(receipt)
+                guard()
+            }
+            FlexFuelArchiveOutcome.Cohort(actual,path)
         }
     }
 

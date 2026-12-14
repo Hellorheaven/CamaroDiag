@@ -495,7 +495,7 @@ internal sealed interface FlexFuelArchiveOutcome {
         val corpus:com.camarodiag.gen5.knowledge.KnowledgeCorpus,
         val selection:com.camarodiag.gen5.knowledge.KnowledgeTableCorroboration.Selection,
         val result:com.camarodiag.gen5.knowledge.KnowledgeTableCorroboration.Result):FlexFuelArchiveOutcome
-    data class Cohort(val comparison:FlexFuelArchiveStore.ComparedCohort):FlexFuelArchiveOutcome
+    data class Cohort(val comparison:FlexFuelArchiveStore.ComparedCohort,val receiptPath:String?=null):FlexFuelArchiveOutcome
     data class Integrity(val audit: FlexFuelArchiveStore.Audit) : FlexFuelArchiveOutcome
     data class Exported(val path: String) : FlexFuelArchiveOutcome
     data class Recovery(val entry: FlexFuelArchiveStore.Entry,
