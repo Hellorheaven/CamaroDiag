@@ -2,7 +2,7 @@
 // Private intake adapter for the already organized Knowledge drop tree.
 // No remote download, public index, binary modification or promotion.
 const {parseAssetSourceIndex}=require('./research-asset-references.cjs');
-const {acquireIndexedBatch,gitBlobHash,sourceLocator,indexLocalAssets,resolveLocalCommitTree}=require('./research-asset-acquisition.cjs');
+const {acquireIndexedBatch,gitBlobHash,sourceLocator,indexLocalAssets,resolveLocalCommitTree,acquisitionStatus}=require('./research-asset-acquisition.cjs');
 const {compareIntake}=require('./research-private-assets.cjs');
 const SOURCE='Hellorheaven/CamaroDiag-Knowledge';
 const PATH=/^pending\/(firmware|cartography)\/([a-z0-9][a-z0-9._-]{0,79})\/([a-z0-9][a-z0-9._-]{0,79})\/(\d{4})\/([a-z0-9][a-z0-9._-]{0,79})\/([a-z0-9][a-z0-9._-]{0,79})\/([a-z0-9][a-z0-9._-]{0,79})\/([0-9]{7,8}|unknown)-([a-f0-9]{12})\.(bin|hex|msq)$/;
@@ -151,16 +151,35 @@ async function runOrganizedCheckout({store,repositoryDirectory,commitSha,permiss
  }});
  const indexRecordId=index.recordId,plan=await planFromIntake(store,indexRecordId);
  if(plan.excluded.length)fail('invalid_source_selection');
- let acquisition=null,comparison=null,comparisonRecordId=null;
+ let acquisition=null,comparison=null,comparisonRecordId=null,coverage=null;
  if(permissionToCopy){
   acquisition=await acquireOrganizedAssets({store,indexRecordId,repositoryDirectory,permissionToCopy,signal});
   comparison=await compareOrganizedAssets({store,indexRecordId,signal});
+  // Reconcile all indexed objects, including files with no comparison peer.
+  // A repeated import count does not itself prove coverage of the intake.
+  const status=await acquisitionStatus(store,indexRecordId,{offset:0,limit:1,signal});
+  const cohortPaths=new Set(plan.cohorts.flatMap(g=>g.members.map(m=>m.path)));
+  const byPath=new Map(acquisition.items.map(x=>[x.path,x]));
+  const files=plan.items.map(x=>{
+   const admitted=byPath.get(x.path);
+   const comparisonState=cohortPaths.has(x.path)?'comparison_peer_available':
+    x.classificationUncertain?'classification_required':x.extension!=='bin'?'non_binary_review':'no_matching_reference';
+   return {path:x.path,status:admitted?.status??'not_acquired',
+    recordId:admitted?.recordId??null,comparisonState};
+  });
+  coverage={reconciliation:status.counts,files,counts:{
+   pairedFiles:files.filter(x=>x.comparisonState==='comparison_peer_available').length,
+   unpairedFiles:files.filter(x=>x.comparisonState!=='comparison_peer_available').length,
+   classificationRequired:files.filter(x=>x.comparisonState==='classification_required').length,
+   nonBinaryReview:files.filter(x=>x.comparisonState==='non_binary_review').length,
+   noMatchingReference:files.filter(x=>x.comparisonState==='no_matching_reference').length
+  }};
   signal?.throwIfAborted();
   // Retain the comparison evidence in the existing private intake. A
   // repeat of the same snapshot and findings yields the same record ID.
   // Never publish the report or embed any of the original binary bytes.
   const bytes=Buffer.from(JSON.stringify({schema:'camarodiag-private-organized-evidence-v1',
-   commitSha,treeSha,indexRecordId,comparison,publicationAuthorized:false,applicabilityVerified:false}));
+   commitSha,treeSha,indexRecordId,comparison,coverage,publicationAuthorized:false,applicabilityVerified:false}));
   try{
    const admitted=await store.importBytes(bytes,{kindHint:'unknown',origin:'manual_review',
     sourceRef:'git-organized-comparison:'+SOURCE+'@'+treeSha});
@@ -168,7 +187,7 @@ async function runOrganizedCheckout({store,repositoryDirectory,commitSha,permiss
   }finally{bytes.fill(0);}
  }
  return {schema:'camarodiag-organized-checkout-run-v1',commitSha,treeSha,indexRecordId,
-  plan,acquisition,comparison,comparisonRecordId,publicationAuthorized:false,applicabilityVerified:false};
+  plan,acquisition,comparison,comparisonRecordId,coverage,publicationAuthorized:false,applicabilityVerified:false};
 }
 async function main(args){
  if(args.length===1&&args[0]==='--help'){
@@ -184,8 +203,8 @@ async function main(args){
  // aggregate coverage and the pinned snapshot, not paths or binary data.
  console.log(JSON.stringify({commitSha:result.commitSha,treeSha:result.treeSha,indexRecordId:result.indexRecordId,
   planned:result.plan.counts,acquired:result.acquisition?.acquired??null,failed:result.acquisition?.failed??null,
-  comparison:result.comparison?.counts??null,classifications:result.comparison?.classifications??null,comparisonRecordId:result.comparisonRecordId,publicationAuthorized:false}));
- if(result.acquisition?.failed||result.comparison?.counts.missing)process.exitCode=1;
+  comparison:result.comparison?.counts??null,classifications:result.comparison?.classifications??null,coverage:result.coverage?.counts??null,reconciliation:result.coverage?.reconciliation??null,comparisonRecordId:result.comparisonRecordId,publicationAuthorized:false}));
+ if(result.acquisition?.failed||result.comparison?.counts.missing||result.coverage?.reconciliation.integrityConflicts)process.exitCode=1;
 }
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{
  console.error('Organized intake failed: '+(typeof e?.code==='string'&&/^[a-z_]+$/.test(e.code)?e.code:'unexpected_error'));

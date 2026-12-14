@@ -101,6 +101,9 @@ test('organized checkout resolves a pinned commit, indexes old and recent model 
   return rel;
  };
  const first=await put(1997,Buffer.from([1,2,3,4])),second=await put(2011,Buffer.from([1,2,3,5]));
+ const solo='pending/firmware/chevrolet/camaro/2000/essence/3.8/ecm/12203795-'+gitBlobHash(Buffer.from([4,3,2,1])).slice(0,12)+'.bin';
+ await fs.mkdir(path.dirname(path.join(h.checkout,solo)),{recursive:true});
+ await fs.writeFile(path.join(h.checkout,solo),Buffer.from([4,3,2,1]));h.git('add',solo);
  h.git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','organized synthetic fixture');
  const commitSha=h.git('rev-parse','HEAD'),treeSha=h.git('rev-parse','HEAD^{tree}');
  await fs.writeFile(path.join(h.checkout,first),Buffer.alloc(4,9));
@@ -108,12 +111,16 @@ test('organized checkout resolves a pinned commit, indexes old and recent model 
  const args={store:h.store,repositoryDirectory:h.checkout,commitSha};
  const plan=await runOrganizedCheckout(args);
  a.equal(plan.treeSha,treeSha);a.notEqual(plan.treeSha,plan.commitSha);
- a.equal(plan.plan.counts.files,2);a.equal(plan.plan.counts.uniqueGitObjects,2);
- a.equal(plan.plan.cohorts.length,1);a.deepEqual(plan.plan.items.map(i=>i.path),[first,second]);
+ a.equal(plan.plan.counts.files,3);a.equal(plan.plan.counts.uniqueGitObjects,3);
+ a.equal(plan.plan.cohorts.length,1);a.deepEqual(plan.plan.items.map(i=>i.path),[first,solo,second]);
  a.equal(plan.acquisition,null);a.equal(plan.comparison,null);
  const result=await runOrganizedCheckout({...args,permissionToCopy:true});
  a.equal(result.indexRecordId,plan.indexRecordId);
- a.equal(result.acquisition.acquired,2);a.equal(result.acquisition.failed,0);
+ a.equal(result.acquisition.acquired,3);a.equal(result.acquisition.failed,0);
+ a.equal(result.coverage.counts.pairedFiles,2);a.equal(result.coverage.counts.unpairedFiles,1);
+ a.equal(result.coverage.counts.noMatchingReference,1);
+ a.equal(result.coverage.files.find(x=>x.path===solo).comparisonState,'no_matching_reference');
+ a.equal(result.coverage.reconciliation.acquired,3);
  a.equal(result.comparison.counts.compared,1);a.equal(result.comparison.counts.missing,0);
  a.equal(result.comparison.groups[0].comparisons[0].comparison.changedBytes,1);
  a.equal(result.comparison.groups[0].comparisons[0].evidence.classification,'distinct_same_size');
@@ -128,6 +135,7 @@ test('organized checkout resolves a pinned commit, indexes old and recent model 
   a.equal(evidence.commitSha,commitSha);a.equal(evidence.treeSha,treeSha);
   a.equal(evidence.indexRecordId,plan.indexRecordId);
   a.equal(evidence.comparison.counts.compared,1);
+  a.equal(evidence.coverage.counts.unpairedFiles,1);
   a.equal(evidence.publicationAuthorized,false);
   a.equal(record.metadata.sourceRef,'git-organized-comparison:Hellorheaven/CamaroDiag-Knowledge@'+treeSha);
  });
