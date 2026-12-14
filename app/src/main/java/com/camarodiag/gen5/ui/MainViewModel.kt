@@ -8287,6 +8287,112 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                     }
                 }
+                // BCM identity only: same prequalified route and two VIN reads as
+                // Pilotage. Do not enumerate DIDs or actuate any body function.
+                if (protocol == null && connected && current() &&
+                    selectedProfile.modelYear == 2012 &&
+                    VehicleVinMatcher.admitsCamaroSpecificRead(selectedVin,
+                        _functionalTestState.value.context?.observedVin) &&
+                    mileageRouteAvailability(MileageAuditEngine.Route.BCM) == MileageAuditEngine.RouteAvailability.AVAILABLE) {
+                    checkRead("release:bcm", { detail ->
+                        if (detail.first.startsWith("UNVERIFIED:")) FunctionalTestOutcome.NOT_TESTED
+                        else FunctionalTestOutcome.PASSED
+                    }) {
+                        val route = MileageAuditEngine.Route.BCM
+                        val vin = selectedVin.trim().uppercase(java.util.Locale.ROOT)
+                        val plan = MileageAuditEngine.ExplorePlan(vin,route,emptyList(),0.0,
+                            budgetMs=10_000,includeFaultHistory=false,identityOnly=true)
+                        val started = System.currentTimeMillis()
+                        val report = obdManager.withSelectedUdsReadSession(route.tx,route.rx,route.stnProtocol,
+                            plan.timeoutMs,setOf(0xF190)) { client ->
+                            suspend fun observe() = MileageAuditEngine.collectContext(plan,false,
+                                exchange={ payload,timeout ->
+                                    guardScan()
+                                    kotlinx.coroutines.withTimeoutOrNull(timeout) {
+                                        if (payload.contentEquals(byteArrayOf(0x22,0xF1.toByte(),0x90.toByte())))
+                                            client.observeDataByIdentifier(0xF190,timeout)
+                                        else client.observeMileageContext(payload,timeout)
+                                    } ?: throw java.util.concurrent.TimeoutException("BCM identity deadline")
+                                },wait={delay(it)},guard=::guardScan,clock={System.nanoTime()/1000000},
+                                wallClock={System.currentTimeMillis()})
+                            val first = observe()
+                            val final = if (first.stopReason == null &&
+                                first.rows.any { it.status=="POSITIVE" && it.vin==vin }) {
+                                delay(plan.intervalMs)
+                                observe()
+                            } else null
+                            val rows = first.rows + final?.rows.orEmpty().map {
+                                it.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN)
+                            }
+                            val reason = first.stopReason ?: final?.stopReason ?:
+                                if (final?.rows?.any { it.status=="POSITIVE" && it.vin==vin } != true)
+                                    "VIN_UNVERIFIED" else null
+                            MileageAuditEngine.Exploration(plan,started,emptyList(),reason==null,reason,rows)
+                        }
+                        guardScan()
+                        val detail = report.context.joinToString("; ") {
+                            "${it.kind} ${it.requestHex} -> ${it.responseHex ?: "?"} [${it.status}]"
+                        } + "; reason=${report.stopReason}"
+                        if (report.vinRechecked) "BCM VIN verified twice; $detail" to
+                            "VIN BCM vérifié deux fois ; $detail"
+                        else "UNVERIFIED: $detail" to "NON VÉRIFIÉ : $detail"
+                    }
+                }
+                // Short passive monitor using ONLY the physically negotiated
+                // classical CAN profile. Never switch to a guessed electrical bus.
+                // Capture and restoration use the production driver's exclusive lock.
+                if (protocol == null && connected && current()) {
+                    val candidate = obdManager.negotiatedMonitorCanProfile()
+                    if (candidate != null) {
+                        val diagnostics = mutableListOf<String>()
+                        var attempted = false
+                        var unparsed = false
+                        var refused = false
+                        var restoring = false
+                        var trace = ""
+                        try {
+                            guardScan()
+                            trace = obdManager.captureCanMonitor(
+                                durationMs=2_000L, can29Bit=candidate in setOf(7,9),
+                                bitrate=if(candidate in setOf(8,9))250_000 else 500_000,
+                                onDiagnostic={ message,ok ->
+                                    if (diagnostics.size<128) diagnostics.add("${if(ok) "OK" else "ERR"} $message")
+                                },
+                                onUnparsedMonitor={unparsed=true},
+                                onMonitorAttempt={attempted=true},
+                                onMonitorFailure={refused=true},
+                                onRestoring={restoring=true},
+                                onChunk={})
+                            guardScan()
+                            val frames = if (unparsed) 0 else CanConsoleRecordParser.parse(trace,dlcVerified=true)
+                                .count { it.direction=="RX" && it.succeeded }
+                            // Prove ordinary OBD traffic after the adapter's own
+                            // restoration check, not simply an AT command ACK.
+                            val restoredVin = withRecordedObd { it.readVinForVerification() }
+                            val restored = VehicleVinMatcher.normalize(restoredVin) ==
+                                VehicleVinMatcher.normalize(selectedVin) &&
+                                VehicleVinMatcher.normalize(selectedVin)!=null
+                            val detail = "profile=$candidate; frames=$frames; attempted=$attempted; restoring=$restoring; restoredVinMatch=$restored; DLC=${!unparsed}"
+                            val outcome = when {
+                                !attempted || refused || !restoring || !restored -> FunctionalTestOutcome.FAILED
+                                frames==0 || unparsed -> FunctionalTestOutcome.NOT_TESTED
+                                else -> FunctionalTestOutcome.PASSED
+                            }
+                            mark("release:can-passive",outcome,detail,detail)
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) {
+                            val detail = "profile=$candidate; attempted=$attempted; restoring=$restoring; error=${failure.javaClass.simpleName}"
+                            mark("release:can-passive",FunctionalTestOutcome.FAILED,detail,detail)
+                        } finally {
+                            if (current()) {
+                                val proof = (diagnostics + trace.lineSequence().filter { it.isNotBlank() }.take(24).toList())
+                                    .joinToString("\n").take(8192)
+                                val row = _functionalTestState.value.checks.firstOrNull { it.key=="release:can-passive" }
+                                if (row!=null) mark(row.key,row.outcome,row.detailEn+"\n"+proof,row.detailFr+"\n"+proof)
+                            }
+                        }
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
