@@ -225,7 +225,9 @@ object FunctionalTestPlanner {
         Triple("ia-documentary", "AI documentary query (no observed DTC)", "IA : recherche documentaire (aucun DTC relevé)"),
         Triple("ia-model", "AI on-device model availability", "IA : disponibilité du modèle local"),
         Triple("ia-draft", "AI on-device documentary draft", "IA : synthèse documentaire locale"),
-        Triple("ia-ranking", "AI on-device evidence ranking", "IA : classement local des pistes documentaires")
+        Triple("ia-ranking", "AI on-device evidence ranking", "IA : classement local des pistes documentaires"),
+        Triple("ia-community-access", "AI community service (read only)", "IA : accès au service communautaire (lecture seule)"),
+        Triple("ia-community-reviews", "AI community review page", "IA : liste des contributions (lecture seule)")
     ).map { (id,en,fr) ->
         FunctionalTestCheck("release:$id","release",en,fr,FunctionalTestOutcome.NOT_TESTED,
             "No verified result in this campaign; compatible hardware and safe procedure required.",
