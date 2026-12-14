@@ -29,5 +29,9 @@ Head read_public_head();
 // corpus validation must succeed before it can be exposed as Knowledge.
 std::vector<unsigned char> open_compressed(const Head&,std::span<const unsigned char> artifact,
     std::span<const unsigned char> key);
+std::vector<unsigned char> open_corpus(const Head&,std::span<const unsigned char> artifact,
+    std::span<const unsigned char> key);
+struct CorpusInfo { std::uint64_t sequence{},revision{},entries{},sources{}; };
+CorpusInfo inspect_public_corpus();
 int cli(int argc,char** argv);
 }
