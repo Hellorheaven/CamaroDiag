@@ -36,6 +36,10 @@ internal static class Program
         // A mixed --help + destructive option is rejected without I/O.
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
+        // Native Knowledge file commands must never reach hardware dispatch.
+        if (args.Contains("--knowledge-compare", StringComparer.OrdinalIgnoreCase) ||
+            args.Contains("--knowledge-key-status", StringComparer.OrdinalIgnoreCase))
+            return KnowledgeNativeComparison.Run(args);
         if(args.Contains("--audit-j1979-scr-history",StringComparer.OrdinalIgnoreCase)){
             try{
                 if(args.Length!=4||args[0]!="--audit-j1979-scr-history"||
