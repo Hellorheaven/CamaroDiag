@@ -34,7 +34,7 @@ class PilotageWiringTest {
         assertTrue(body.contains("VehicleVinMatcher.isCamaroCandidate(confirmedVehicle.vin)"))
         assertTrue(body.contains("functionalCampaignBlocked()"))
         assertTrue(body.contains("mileageRouteAvailability(MileageAuditEngine.Route.BCM)"))
-        assertTrue(body.contains("probeMileageRoute(MileageAuditEngine.Route.BCM, true)"))
+        assertTrue(body.contains("return runMileageExploration(MileageAuditEngine.Route.BCM"))
         assertTrue(app.contains("onRunEvap = viewModel::runFunctionalEvapTest"))
         assertTrue(screen.contains("Button(onClick = onScan"))
         assertTrue(screen.contains("probe.plan.identityOnly"))
