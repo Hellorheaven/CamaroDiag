@@ -3,6 +3,7 @@ package com.camarodiag.gen5.knowledge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -371,9 +372,27 @@ internal fun ReviewedTableReport(report:KnowledgeTableComparison.Report,french:B
                 Text(tr("Les tables non documentées restent inconnues. L’égalité numérique ne prouve ni l’intégrité de tous les réglages d’origine ni l’activation FlexFuel.",
                     "Undocumented tables remain unknown. Numerical equality proves neither full stock preservation nor FlexFuel activation."),fontSize=11.sp)
             }
-            var showAll by remember(report){mutableStateOf(false)}
-            for(t in if(showAll)report.tables else report.tables.take(12)){
+            var filter by remember(report){mutableStateOf<FlexFuelComparisonSummary.State?>(null)}
+            val counts=remember(report){report.tables.groupingBy{FlexFuelComparisonSummary.state(it)}.eachCount()}
+            fun label(state:FlexFuelComparisonSummary.State?)=when(state){
+                null->tr("Toutes","All")
+                FlexFuelComparisonSummary.State.CHANGED->tr("Modifiées","Changed")
+                FlexFuelComparisonSummary.State.UNCHANGED->tr("Identiques","Equal")
+                FlexFuelComparisonSummary.State.NOT_COMPARABLE->tr("Non comparables","Not comparable")
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                for(option in listOf(null,FlexFuelComparisonSummary.State.CHANGED,
+                    FlexFuelComparisonSummary.State.UNCHANGED,FlexFuelComparisonSummary.State.NOT_COMPARABLE)){
+                    FilterChip(selected=filter==option,onClick={filter=option},
+                        label={Text(label(option)+" ("+(if(option==null)report.tables.size else counts[option]?:0)+")")})
+                }
+            }
+            val visible=remember(report,filter){FlexFuelComparisonSummary.orderedTables(report,filter)}
+            var showAll by remember(report,filter){mutableStateOf(false)}
+            if(visible.isEmpty())Text(tr("Aucune table dans ce filtre.","No tables in this filter."),fontSize=12.sp)
+            for(t in if(showAll)visible else visible.take(12)){
                 Text(t.name.localized(french)+" · "+t.rows+" × "+t.columns,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                Text(label(FlexFuelComparisonSummary.state(t)),fontSize=11.sp)
                 t.xAxis?.let{TableFieldReport("X",it,french)}
                 t.yAxis?.let{TableFieldReport("Y",it,french)}
                 when(t.status){
@@ -382,7 +401,7 @@ internal fun ReviewedTableReport(report:KnowledgeTableComparison.Report,french:B
                     KnowledgeTableComparison.TableStatus.INVALID_NUMERIC_DATA->Text(tr("Données numériques non valides.","Invalid numeric data."),fontSize=11.sp)
                 }
             }
-            if(report.tables.size>12)TextButton(onClick={showAll=!showAll}){
+            if(visible.size>12)TextButton(onClick={showAll=!showAll}){
                 Text(if(showAll)tr("Réduire","Show less")else tr("Afficher toutes les tables","Show all tables"))
             }
             Text(tr("Écarts numériques documentés uniquement. Aucune conclusion sur la stratégie moteur, la sécurité, les émissions ou la programmation.",
