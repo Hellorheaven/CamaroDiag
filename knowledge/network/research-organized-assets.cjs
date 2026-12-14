@@ -134,13 +134,24 @@ async function runOrganizedCheckout({store,repositoryDirectory,commitSha,permiss
  }});
  const indexRecordId=index.recordId,plan=await planFromIntake(store,indexRecordId);
  if(plan.excluded.length)fail('invalid_source_selection');
- let acquisition=null,comparison=null;
+ let acquisition=null,comparison=null,comparisonRecordId=null;
  if(permissionToCopy){
   acquisition=await acquireOrganizedAssets({store,indexRecordId,repositoryDirectory,permissionToCopy,signal});
   comparison=await compareOrganizedAssets({store,indexRecordId,signal});
+  signal?.throwIfAborted();
+  // Retain the comparison evidence in the existing private intake. A
+  // repeat of the same snapshot and findings yields the same record ID.
+  // Never publish the report or embed any of the original binary bytes.
+  const bytes=Buffer.from(JSON.stringify({schema:'camarodiag-private-organized-evidence-v1',
+   commitSha,treeSha,indexRecordId,comparison,publicationAuthorized:false,applicabilityVerified:false}));
+  try{
+   const admitted=await store.importBytes(bytes,{kindHint:'unknown',origin:'manual_review',
+    sourceRef:'git-organized-comparison:'+SOURCE+'@'+treeSha});
+   comparisonRecordId=admitted.recordId;
+  }finally{bytes.fill(0);}
  }
  return {schema:'camarodiag-organized-checkout-run-v1',commitSha,treeSha,indexRecordId,
-  plan,acquisition,comparison,publicationAuthorized:false,applicabilityVerified:false};
+  plan,acquisition,comparison,comparisonRecordId,publicationAuthorized:false,applicabilityVerified:false};
 }
 async function main(args){
  if(args.length===1&&args[0]==='--help'){
@@ -156,7 +167,7 @@ async function main(args){
  // aggregate coverage and the pinned snapshot, not paths or binary data.
  console.log(JSON.stringify({commitSha:result.commitSha,treeSha:result.treeSha,indexRecordId:result.indexRecordId,
   planned:result.plan.counts,acquired:result.acquisition?.acquired??null,failed:result.acquisition?.failed??null,
-  comparison:result.comparison?.counts??null,publicationAuthorized:false}));
+  comparison:result.comparison?.counts??null,comparisonRecordId:result.comparisonRecordId,publicationAuthorized:false}));
  if(result.acquisition?.failed||result.comparison?.counts.missing)process.exitCode=1;
 }
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{

@@ -117,7 +117,19 @@ test('organized checkout resolves a pinned commit, indexes old and recent model 
  a.equal(result.comparison.counts.compared,1);a.equal(result.comparison.counts.missing,0);
  a.equal(result.comparison.groups[0].comparisons[0].comparison.changedBytes,1);
  a.equal(result.publicationAuthorized,false);
+ a.equal(plan.comparisonRecordId,null);
+ a.match(result.comparisonRecordId,/^[a-f0-9]{64}$/);
+ await h.store.withBytes(result.comparisonRecordId,(bytes,record)=>{
+  const evidence=JSON.parse(bytes.toString('utf8'));
+  a.equal(evidence.schema,'camarodiag-private-organized-evidence-v1');
+  a.equal(evidence.commitSha,commitSha);a.equal(evidence.treeSha,treeSha);
+  a.equal(evidence.indexRecordId,plan.indexRecordId);
+  a.equal(evidence.comparison.counts.compared,1);
+  a.equal(evidence.publicationAuthorized,false);
+  a.equal(record.metadata.sourceRef,'git-organized-comparison:Hellorheaven/CamaroDiag-Knowledge@'+treeSha);
+ });
  const again=await runOrganizedCheckout({...args,permissionToCopy:true});
+ a.equal(again.comparisonRecordId,result.comparisonRecordId);
  a(again.acquisition.items.every(item=>item.duplicateRecord));
  await a.rejects(runOrganizedCheckout({...args,commitSha:treeSha}),/source_tree_mismatch/);
  await a.rejects(runOrganizedCheckout({...args,commitSha:'main'}),/invalid_source_selection/);
