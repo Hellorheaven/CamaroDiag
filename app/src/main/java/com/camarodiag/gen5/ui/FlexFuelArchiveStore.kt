@@ -44,7 +44,11 @@ internal class FlexFuelArchiveStore(private val root: File) {
     data class Compared(val reference: Entry, val candidate: Entry, val result: CalibrationComparison,
         val experimentalLayout: com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.Comparison? = null)
     data class ComparedCohort(val reference:Entry,val candidates:List<Entry>,
-        val result:com.camarodiag.gen5.data.obd.CalibrationCohortComparer.Report)
+        val result:com.camarodiag.gen5.data.obd.CalibrationCohortComparer.Report,
+        val experimentalLayouts:List<com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.Comparison?> =
+            List(candidates.size){null}) {
+        init { require(experimentalLayouts.size==candidates.size) }
+    }
     enum class Integrity { VERIFIED_BYTES, INVALID_SIZE, CHANGED_BYTES, UNREADABLE }
     data class IntegrityRow(val entry:Entry,val status:Integrity)
     data class Audit(val rows:List<IntegrityRow>) {
@@ -374,8 +378,13 @@ internal class FlexFuelArchiveStore(private val root: File) {
         try{
             for(entry in selected){guard();buffers.add(exportBytes(scope,entry,guard))}
             val result=engine.compare(buffers.first(),buffers.drop(1),guard)
+            val experimental=buffers.drop(1).map { candidate ->
+                guard()
+                com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence
+                    .compareCandidateLayout(buffers.first(),candidate,guard)
+            }
             guard()
-            return ComparedCohort(reference,requested,result)
+            return ComparedCohort(reference,requested,result,experimental)
         }finally{buffers.forEach{it.fill(0)}}
     }
 
