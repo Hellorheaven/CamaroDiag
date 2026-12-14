@@ -58,4 +58,32 @@ class AutoCanFrameEvidenceTest {
         assertFalse(isMatchingAutoCanFrame("RX", false, "CAN ID=7E8 DLC=1 DATA=00", false))
         assertFalse(isMatchingAutoCanFrame("RX", true, "OK", false))
     }
+
+    @Test fun rejectsIncompleteOrInconsistentClassicalFrameEvidence() {
+        for (invalid in listOf(
+            "CAN ID=7E8",
+            "CAN ID=+01 DLC=1 DATA=00",
+            "CAN ID=7E8 DLC=9 DATA=00",
+            "CAN ID=7E8 DLC=2 DATA=00",
+            "CAN ID=7E8 DLC=1 DATA=00 FF",
+            "CAN ID=7E8 DLC=0 DATA=00",
+            "CAN ID=7E8 DLC=1 DATA=(empty)",
+            "CAN ID=7E8 DLC=1 DATA=GG",
+            "CAN ID=7E8 DLC=1 DATA=00 ERROR"
+        )) assertFalse(invalid, isMatchingAutoCanFrame("RX", true, invalid, false))
+        assertTrue(isMatchingAutoCanFrame("RX", true, "CAN ID=000 DLC=0 DATA=(empty)", false))
+        assertTrue(isMatchingAutoCanFrame("RX", true, "CAN ID=1FFFFFFF DLC=8 DATA=01 02 03 04 05 06 07 FF", true))
+    }
+
+    @Test fun withdrawnAdmissionCannotSelectAProfileAfterProbe() = kotlinx.coroutines.runBlocking {
+        var admitted = setOf(6,7)
+        val candidates = AutoCanProbePolicy.candidates(null,admitted)
+        val result = AutoCanProbePolicy.detect(candidates,{admitted},{}) { candidate ->
+            if(candidate.protocol==6) admitted=setOf(7)
+            AutoCanProbePolicy.Observation(candidate,true,true,false,false,
+                if(candidate.extended) "CAN ID=18DAF110 DLC=1 DATA=00" else "CAN ID=7E8 DLC=1 DATA=00")
+        }
+        assertEquals(7,result.selected?.protocol)
+        assertEquals(listOf(6,7),result.observations.map { it.candidate.protocol })
+    }
 }
