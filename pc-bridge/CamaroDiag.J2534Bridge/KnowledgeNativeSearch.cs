@@ -90,7 +90,6 @@ internal static class KnowledgeNativeSearch
             if (!sources.TryAdd(Text(row, "id", 160), row)) throw new InvalidDataException("Duplicate source.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var ranked = new List<(KnowledgeNativeScope.Rank Rank, Hit Hit)>();
-        bool truncated = false;
         foreach (var row in root.GetProperty("entries").EnumerateArray())
         {
             string id = Text(row, "id", 160);
@@ -119,11 +118,11 @@ internal static class KnowledgeNativeSearch
             ranked.Add((rank, new(id, Text(row, "topic", 160), summary, linked.Select(r => r.Id).Distinct(StringComparer.Ordinal).ToArray(),
                 linked, Scope(row, legacy), limitations, KnowledgeNativeScope.Label(rank))));
         }
-        truncated = ranked.Count > 30;
+        bool truncated = ranked.Count > 30;
         return new(head.Sequence, head.Revision, code, ranked.OrderBy(x => x.Rank).Take(30).Select(x=>x.Hit).ToArray(), truncated);
     }
 
-    internal static Result QueryCache(string code, bool french = true)
+    internal static Result QueryCache(string code, bool french = true, KnowledgeNativeScope.Vehicle? vehicle = null)
     {
         var package = KnowledgeNativeCache.Read() ?? throw new InvalidDataException("No local Knowledge cache.");
         byte[] plain = KnowledgeNativeCache.Open(package);
