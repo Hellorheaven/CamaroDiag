@@ -60,4 +60,31 @@ class FlexFuelRecoveryReceiptTest {
             FlexFuelRecoveryReceipt.encode(outcome, report.copy(snapshotSha256 = "c".repeat(64)), 123)
         }
     }
+
+    @Test fun refusesCoverageClaimsForPartialOrOutsideSectors() {
+        val bytes = byteArrayOf(1, 2, 3)
+        val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val region = EcuBackupCoverage.Region.CALIBRATION
+        val sector = EcuPhysicalBackupInspection.Sector(region, 100, 3, hash)
+        val report = EcuPhysicalBackupInspection.Report(true, 1, listOf(sector), 3, "",
+            snapshotSha256 = "a".repeat(64), journalSha256 = "b".repeat(64))
+        val partial = EcuBackupBinaryCorrelation.compare(bytes, 101, region, report)
+        val entry = FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.REFERENCE, partial.imageSha256, 3)
+        val outcome = FlexFuelArchiveOutcome.Recovery(entry, partial)
+        val json = FlexFuelRecoveryReceipt.encode(outcome, report, 123)
+        assertEquals(0L, json.getLong("matchedBytes"))
+        assertEquals(3L, json.getLong("untestedImageBytes"))
+        assertFalse(json.getBoolean("entireImageMatchesInspectedBytes"))
+        for (status in listOf(EcuBackupBinaryCorrelation.Status.MATCH,
+            EcuBackupBinaryCorrelation.Status.DIFFERENT, EcuBackupBinaryCorrelation.Status.OUTSIDE_IMAGE)) {
+            val forged = partial.copy(rows = listOf(EcuBackupBinaryCorrelation.Row(sector, status)))
+            assertThrows(IllegalArgumentException::class.java) {
+                FlexFuelRecoveryReceipt.encode(outcome.copy(result = forged), report, 123)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            FlexFuelRecoveryReceipt.encode(outcome.copy(result = partial.copy(baseAddress = Long.MAX_VALUE)), report, 123)
+        }
+    }
 }
