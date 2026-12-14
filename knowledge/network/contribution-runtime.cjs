@@ -5,6 +5,7 @@
 const {openPrivateContributionStore}=require('./private-contribution-store.cjs');
 const {createContributionService,createContributionWorker}=require('./contribution-service.cjs');
 const {createContributionHttpHandler}=require('./contribution-http.cjs');
+const {createRepositoryHeadReader,createKnowledgeReleaseService}=require('./release-service.cjs');
 const {createGitHubPublicationQueue,envelopeCodec}=require('./github-publication-queue.cjs');
 const {createGitHubPackageStore}=require('./github-package-store.cjs');
 const crypto=require('node:crypto');
@@ -49,7 +50,14 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
    return captureBaseline(corpus,manifest.sequence,tableReviewTarget(payload));
   }});
   const worker=createContributionWorker({store,evaluator,catalog:trustedCatalog,queue,codec:actualCodec});
-  const handler=createContributionHttpHandler({service,maxConcurrent});
+  // Keys are supplied to this independent process by its private host,
+  // never from a Firebase callable, secret, or public Git repository.
+  const releaseService=trustedPublicKey&&/^[a-f0-9]{32}$/.test(contentKeyId??'')
+   ? createKnowledgeReleaseService({authenticate,trustedPublicKey,
+     readHead:createRepositoryHeadReader({repository:repo,trustedPublicKey}),
+     resolveKey:async id=>{if(id!==contentKeyId||closed)throw Object.assign(Error('not_found'),{code:'not_found'});return Buffer.from(content);}})
+   : undefined;
+  const handler=createContributionHttpHandler({service,releaseService,maxConcurrent});
   if(documentaryReview!==undefined&&(!documentaryReview||typeof documentaryReview!=='object'||
     (typeof documentaryReview.resolveReview==='function')===(typeof documentaryReview.directory==='string')))throw Error('invalid_documentary_provider');
   const documentaryProvider=documentaryReview===undefined?null:documentaryReview.resolveReview??await createDirectoryReviewProvider(documentaryReview.directory);
