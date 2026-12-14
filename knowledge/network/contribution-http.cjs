@@ -43,11 +43,17 @@ async function readBody(req){
   if(!plain(body))fail('invalid_request');return body;
  }finally{b.fill(0);}
 }
-function createContributionHttpHandler({service,maxConcurrent=16}){
+function createContributionHttpHandler({service,releaseService,maxConcurrent=16}){
  if(!service||Object.values(routes).some(r=>typeof service[r.method]!=='function')||!Number.isInteger(maxConcurrent)||maxConcurrent<1||maxConcurrent>128)fail('invalid_http_config');
+ const admittedRoutes={...routes};
+ if(releaseService!==undefined){
+  if(typeof releaseService.head!=='function'||typeof releaseService.key!=='function')fail('invalid_http_config');
+  admittedRoutes['/v1/knowledge/head']={method:'head',empty:true,release:true};
+  admittedRoutes['/v1/knowledge/key']={method:'key',release:true};
+ }
  let active=0;
  return async function handle(req,res){
-  if(req.method!=='POST'||!Object.hasOwn(routes,req.url)){req.resume();return reply(res,404,{error:'not_found'});}
+  if(req.method!=='POST'||!Object.hasOwn(admittedRoutes,req.url)){req.resume();return reply(res,404,{error:'not_found'});}
   if(active>=maxConcurrent){req.resume();return reply(res,503,{error:'service_unavailable'});}
   active++;
   try{
@@ -56,9 +62,9 @@ function createContributionHttpHandler({service,maxConcurrent=16}){
    const header=req.headers.authorization;
    const match=typeof header==='string'&&header.length<=8192?/^Bearer ([A-Za-z0-9._~+\/=-]+)$/.exec(header):null;
    if(!match)fail('not_authorized');
-   const body=await readBody(req),route=routes[req.url];
+   const body=await readBody(req),route=admittedRoutes[req.url];
    if(route.empty&&!exact(body,[]))fail('invalid_request');
-   const result=await service[route.method](match[1],body);
+   const result=await (route.release?releaseService:service)[route.method](match[1],body);
    reply(res,200,{result});
   }catch(e){
    // Never reflect request values, stack traces, IDs, secrets or Git responses.
