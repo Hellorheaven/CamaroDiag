@@ -34,11 +34,12 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
     var expanded by remember(vehicle,corpus,ui.remoteActive){mutableStateOf(false)}
     // Corpus scans can traverse thousands of references. Do not execute them
     // in composition, or repeat them when the latest measured PID set changes.
-    var overview by remember(corpus,context,identity,observedOsId){
+    var overviewRetry by remember(corpus,context,identity,observedOsId){mutableIntStateOf(0)}
+    var overview by remember(corpus,context,identity,observedOsId,overviewRetry){
         mutableStateOf<FlexFuelDocumentaryOverview?>(null)
     }
-    var overviewFailed by remember(corpus,context,identity,observedOsId){mutableStateOf(false)}
-    LaunchedEffect(corpus,context,identity,observedOsId){
+    var overviewFailed by remember(corpus,context,identity,observedOsId,overviewRetry){mutableStateOf(false)}
+    LaunchedEffect(corpus,context,identity,observedOsId,overviewRetry){
         if(corpus!=null){
             try{
                 overview=withContext(Dispatchers.Default){
@@ -60,11 +61,12 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
             catch(_:Exception){overviewFailed=true}
         }
     }
-    var coverage by remember(corpus,context,reportedPids){
+    var coverageRetry by remember(corpus,context,reportedPids){mutableIntStateOf(0)}
+    var coverage by remember(corpus,context,reportedPids,coverageRetry){
         mutableStateOf<List<FlexFuelKnowledge.PidCoverage>?>(null)
     }
-    var coverageFailed by remember(corpus,context,reportedPids){mutableStateOf(false)}
-    LaunchedEffect(corpus,context,reportedPids){
+    var coverageFailed by remember(corpus,context,reportedPids,coverageRetry){mutableStateOf(false)}
+    LaunchedEffect(corpus,context,reportedPids,coverageRetry){
         if(corpus!=null&&reportedPids.isNotEmpty()){
             try{coverage=withContext(Dispatchers.Default){
                 FlexFuelKnowledge.observedPidCoverage(corpus,context,reportedPids)
@@ -95,7 +97,12 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
             Text(stringResource(R.string.flexfuel_knowledge_title),fontWeight=FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_knowledge_notice),fontSize=12.sp)
             if(corpus==null)Text(stringResource(R.string.knowledge_no_corpus))
-            else if(overviewFailed)Text(stringResource(R.string.flexfuel_documentary_overview_failed),fontSize=12.sp)
+            else if(overviewFailed){
+                Text(stringResource(R.string.flexfuel_documentary_overview_failed),fontSize=12.sp)
+                OutlinedButton(onClick={overviewRetry++},modifier=Modifier.fillMaxWidth()){
+                    Text(if(french)"Relancer l’analyse documentaire" else "Retry documentary analysis")
+                }
+            }
             else if(overview==null){
                 Text(stringResource(R.string.flexfuel_documentary_overview_loading),fontSize=12.sp)
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -119,7 +126,14 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
                     Text(if(french)"Indices indépendants, matériel non confirmé. Les inventaires CALID/CVN ne sont pas appariés."
                         else "Independent evidence, hardware not confirmed. CALID/CVN inventories are not paired.",fontSize=11.sp)
                 }
-                if(coverageFailed)Text(stringResource(R.string.flexfuel_documentary_pid_coverage_failed),fontSize=11.sp)
+                if(coverageFailed){
+                    Text(stringResource(R.string.flexfuel_documentary_pid_coverage_failed),fontSize=11.sp)
+                    OutlinedButton(onClick={coverageRetry++},modifier=Modifier.fillMaxWidth()){
+                        Text(if(french)"Relancer l’analyse des PID" else "Retry PID analysis")
+                    }
+                }else if(coverage==null&&reportedPids.isNotEmpty()){
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
                 val currentCoverage=coverage
                 if(!currentCoverage.isNullOrEmpty()){
                     HorizontalDivider()
