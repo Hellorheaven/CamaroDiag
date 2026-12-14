@@ -30,7 +30,7 @@ internal object AutoCanProbePolicy {
         val confirmed get()=matchingFrame&&dlcVerified&&!monitorRejected&&!explicitRefusal&&
             matchingRecord?.let { isMatchingAutoCanFrame("RX",true,it,candidate.extended) }==true
     }
-    data class Result(val selected:Candidate?,val observations:List<Observation>)
+    data class Result(val selected:Candidate?,val observations:List<Observation>,val exhaustiveFailure:Boolean=false)
 
     fun candidates(negotiated:Int?,admitted:Set<Int>):List<Candidate> =
         (listOfNotNull(negotiated)+listOf(6,7,8,9)).distinct()
@@ -39,7 +39,8 @@ internal object AutoCanProbePolicy {
     suspend fun detect(candidates:List<Candidate>,admitted:()->Set<Int>,
         guard:()->Unit,probe:suspend (Candidate)->Observation):Result {
         val observations=mutableListOf<Observation>()
-        for(candidate in candidates.distinct()) {
+        val requested=candidates.distinct()
+        for(candidate in requested) {
             guard()
             if(candidate.protocol !in admitted())continue
             val observation=probe(candidate)
@@ -50,6 +51,11 @@ internal object AutoCanProbePolicy {
             if(observation.confirmed && candidate.protocol in admitted())return Result(candidate,observations.toList())
         }
         guard()
-        return Result(null,observations.toList())
+        // A transport refusal may end the search early, and admission can
+        // change while probing. Neither is proof that every profile failed.
+        val attempted=observations.map{it.candidate.protocol}.toSet()
+        val exhausted=requested.isNotEmpty()&&requested.all{it.protocol in attempted}&&
+            admitted().filter{it in 6..9}.all{it in attempted}&&observations.none{it.confirmed}
+        return Result(null,observations.toList(),exhausted)
     }
 }
