@@ -44,7 +44,7 @@ internal static class KnowledgeNativeCache
     internal static byte[] Open(Package package, Func<string, byte[]>? resolve = null)
     {
         var head = package.Head();
-        byte[] key = (resolve ?? KnowledgeBuildKey.Open)(head.KeyId);
+        byte[] key = resolve is null ? KnowledgeBuildKey.Open(head.KeyId) : resolve(head.KeyId);
         try { return KnowledgeNativeRelease.Open(head, package.Artifact, key); }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
@@ -77,6 +77,7 @@ internal static class KnowledgeNativeCache
                 JsonSerializer.Serialize(stream, new { schema = "camarodiag-desktop-cache-v1",
                     manifest = Convert.ToBase64String(package.Manifest), signature = Convert.ToBase64String(package.Signature),
                     artifact = Convert.ToBase64String(package.Artifact) });
+                if (stream.Length > MaximumRecord) throw new InvalidDataException("Encrypted cache exceeds maximum size.");
                 stream.Flush(true);
             }
             File.Move(temp, FilePath(directory), true);
