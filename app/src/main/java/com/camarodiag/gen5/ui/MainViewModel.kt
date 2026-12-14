@@ -7934,7 +7934,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+            val runContext=currentCoroutineContext()
             fun guardScan(){
+                runContext.ensureActive()
                 if(!current()||!confirmFunctionalTestOwner(accountUid))
                     throw CancellationException("Functional diagnostic scope changed")
             }
@@ -7953,10 +7955,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 key: String, outcome: (Pair<String,String>) -> FunctionalTestOutcome = { FunctionalTestOutcome.PASSED },
                 read: suspend () -> Pair<String, String>
             ) {
-                if (!current()) throw CancellationException("Account or run changed")
+                guardScan()
                 try {
                     val (english, french) = read()
-                    if (!current()) throw CancellationException("Account or run changed")
+                    guardScan()
                     mark(key, outcome(english to french), english, french)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
