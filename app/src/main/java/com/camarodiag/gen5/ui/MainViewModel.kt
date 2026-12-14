@@ -7945,13 +7945,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             suspend fun checkRead(
-                key: String, read: suspend () -> Pair<String, String>
+                key: String, outcome: (Pair<String,String>) -> FunctionalTestOutcome = { FunctionalTestOutcome.PASSED },
+                read: suspend () -> Pair<String, String>
             ) {
                 if (!current()) throw CancellationException("Account or run changed")
                 try {
                     val (english, french) = read()
                     if (!current()) throw CancellationException("Account or run changed")
-                    mark(key, FunctionalTestOutcome.PASSED, english, french)
+                    mark(key, outcome(english to french), english, french)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
@@ -8234,7 +8235,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     obdManager.isStandardObdReadAvailable()) {
                     val expected = selectedVin.trim().uppercase(java.util.Locale.ROOT)
                     if (expected.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))) {
-                        checkRead("release:odometer") {
+                        checkRead("release:odometer", { detail ->
+                            if (detail.first.startsWith("UNVERIFIED:")) FunctionalTestOutcome.NOT_TESTED
+                            else FunctionalTestOutcome.PASSED
+                        }) {
                             val observation = if (obdManager.isJ2534StandardObdAvailable()) {
                                 val raw = obdManager.readJ2534OdometerObservation(::guardScan)
                                 val km = raw.a6?.let { CamaroUdsProtocol.parseOdometerPidA6(it) }
@@ -8247,21 +8251,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             guardScan()
                             val detail = observation.third
-                            if (observation.first != expected || observation.second == null) {
-                                // Keep absence distinct from a positive mileage result.
-                                mark("release:odometer", FunctionalTestOutcome.NOT_TESTED,
-                                    "No VIN-corroborated mileage: $detail", "Aucun kilométrage corroboré par le VIN : $detail")
-                                // checkRead normally marks successful execution PASSED;
-                                // override it below using the observed outcome.
-                            }
                             val km = observation.second.takeIf { observation.first == expected }
                             if (km != null) "Verified OBD mileage: $km km; $detail" to
                                 "Kilométrage OBD vérifié : $km km ; $detail"
                             else "UNVERIFIED: $detail" to "NON VÉRIFIÉ : $detail"
                         }
-                        val odo = _functionalTestState.value.checks.firstOrNull { it.key == "release:odometer" }
-                        if (odo?.outcome == FunctionalTestOutcome.PASSED && odo.detailEn.startsWith("UNVERIFIED:"))
-                            mark(odo.key, FunctionalTestOutcome.NOT_TESTED, odo.detailEn, odo.detailFr)
+
                     }
                     if (Lfx2012FuelReadOnly.isTargetProfile(selectedProfile.modelYear, selectedProfile.engine.rpo, expected) &&
                         obdManager.isPhysicalFuelSurveyAvailable() && current()) {
@@ -8276,7 +8271,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     "OS physique ${identity.operatingSystemId} ; répondant ${identity.responseCanId} ; aucune qualification d'écriture."
                             }
                         }
-                        checkRead("release:flex-fuel") {
+                        checkRead("release:flex-fuel", { detail ->
+                            if (detail.first.startsWith("UNVERIFIED:")) FunctionalTestOutcome.NOT_TESTED
+                            else FunctionalTestOutcome.PASSED
+                        }) {
                             val survey = obdManager.readPhysicalFuelSurvey(expected, ::guardScan)
                             val sample = Lfx2012FuelReadOnly.inspectVerified(survey, expected, System.currentTimeMillis())
                             val detail = sample.readings.joinToString("; ") {
@@ -8286,9 +8284,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 "Verified fuel observation; $detail" to "Relevé carburant vérifié ; $detail"
                             else "UNVERIFIED: $detail" to "NON VÉRIFIÉ : $detail"
                         }
-                        val fuel = _functionalTestState.value.checks.firstOrNull { it.key == "release:flex-fuel" }
-                        if (fuel?.outcome == FunctionalTestOutcome.PASSED && fuel.detailEn.startsWith("UNVERIFIED:"))
-                            mark(fuel.key, FunctionalTestOutcome.NOT_TESTED, fuel.detailEn, fuel.detailFr)
+
                     }
                 }
             } catch (cancelled: CancellationException) {
