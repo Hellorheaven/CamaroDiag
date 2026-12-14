@@ -38,7 +38,7 @@ distante n'a été lue, supprimée ou déployée.
 
 ## Portage natif Windows / Linux
 
-Les installateurs ne distribuent plus Node.js. Le helper de compilation génère uniquement l’enveloppe chiffrée dans le code C# et C++ ; l’utilisateur n’a pas à installer un moteur de scripts. Les deux clients exposent la comparaison binaire locale ; Linux vérifie aussi le manifeste GitHub signé avec les bibliothèques OpenSSL/libcurl existantes. La lecture complète du corpus Zstandard et l’IA desktop native restent à finir. Aucun changement de format ni ajout de bibliothèque sans accord explicite du propriétaire.
+Les installateurs ne distribuent plus Node.js. Le helper de compilation génère uniquement l’enveloppe chiffrée dans le code C# et C++ ; l’utilisateur n’a pas à installer un moteur de scripts. Les deux clients exposent la comparaison binaire locale ; Linux vérifie aussi le manifeste GitHub signé avec les bibliothèques OpenSSL/libcurl existantes. Le propriétaire a autorisé BouncyCastle.Cryptography et ZstdSharp.Port (C#, MIT) ainsi que libzstd (option BSD-3-Clause). Les DLL et leurs notices sont incluses au setup Windows ; libzstd1 est une dépendance native du DEB résolue par apt. Les deux ponts possèdent maintenant le chemin de téléchargement, vérification Ed25519/SHA-256, déchiffrement AES-GCM et décompression Zstandard en mémoire, avec contrôle du schéma et de la révision. La commande et l'écran de vérification ne prétendent pas installer un cache ou valider toutes les fiches. Le cache chiffré persistant, les requêtes documentaires et l'IA desktop native restent à terminer et qualifier. Aucun autre ajout de bibliothèque sans accord explicite.
 
 ## Restant à réaliser
 
