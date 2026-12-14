@@ -77,4 +77,25 @@ class FlexFuelArchiveKnowledgeTest {
         assertEquals(0,report.sameSizeCandidates)
         assertFalse(report.compatibilityConfirmed)
     }
+
+    @Test fun crossBindingFamilyConflictDoesNotInflateCandidateCoverage(){
+        val bytes=byteArrayOf(1,2,3)
+        val hash="1".repeat(64)
+        val obj=AssetObject("object."+hash,hash,3,1,1,"fixture","0".repeat(64),32,"0".repeat(32))
+        val variant=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
+        fun ref(id:String,family:String)=AssetReference(id,"calibration","bin","GM",family,"ECM",
+            "HW","SW","12648907",emptyList(),listOf(variant),listOf("source"),"manufacturer")
+        val a=ref("a","E39")
+        val b=ref("b","E39A")
+        fun binding(r:AssetReference)=AssetBinding("link-"+r.id,obj.id,"calibration","bin","manufacturer",listOf(r.id))
+        val catalog=KnowledgeAssetCatalog(listOf(a,b),listOf(obj),listOf(binding(a),binding(b)))
+        val report=FlexFuelArchiveKnowledge.identify(catalog,bytes,KnowledgeContext("Chevrolet","Camaro",2012,"LFX"))
+        assertTrue(report.families.isEmpty())
+        assertEquals(0,report.sameSizeCandidates)
+        assertEquals(0,report.otherSizeCandidates)
+        val consistent=catalog.copy(references=listOf(a,b.copy(family="E39")))
+        val qualified=FlexFuelArchiveKnowledge.identify(consistent,bytes,KnowledgeContext("Chevrolet","Camaro",2012,"LFX"))
+        assertEquals(1,qualified.sameSizeCandidates)
+        assertEquals(1,qualified.families.single().leads.size)
+    }
 }

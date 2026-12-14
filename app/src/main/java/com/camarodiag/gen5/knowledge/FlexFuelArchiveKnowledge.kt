@@ -49,6 +49,10 @@ internal object FlexFuelArchiveKnowledge {
         val same=mutableSetOf<String>();val other=mutableSetOf<String>()
         val scopes=mutableMapOf<String,Scope>()
         val grouped=mutableMapOf<String,MutableMap<String,KnowledgeAssetAnalysis.ComparisonCandidate>>()
+        // A digest may have several independent catalogue bindings. Collect
+        // all scoped family associations before shortlisting, so aliases
+        // cannot present the same object as two different controllers.
+        val familiesByObject=mutableMapOf<String,MutableSet<String>>()
         val order=compareByDescending<KnowledgeAssetAnalysis.ComparisonCandidate>{it.sameSize}
             .thenBy{it.kind}.thenBy{it.bindingId}.thenBy{it.referenceId}
         for(binding in catalog.bindings){
@@ -66,6 +70,10 @@ internal object FlexFuelArchiveKnowledge {
                 else r.family.trim().uppercase(java.util.Locale.ROOT)
             }.distinct()
             val candidateFamily=candidateFamilies.singleOrNull()
+            if(!exact && obj.id!=key){
+                val families=familiesByObject.getOrPut(obj.id){mutableSetOf()}
+                families.addAll(candidateFamilies.filterNotNull())
+            }
             for(id in binding.references){
                 val ref=refs[id]?:continue
                 if(ref.kind!=binding.kind||ref.format!="bin")continue
@@ -83,6 +91,11 @@ internal object FlexFuelArchiveKnowledge {
                 }
             }
         }
+        val ambiguousObjects=familiesByObject.filterValues{it.size>1}.keys
+        for(items in grouped.values)items.keys.removeAll{it.substringAfter(':') in ambiguousObjects}
+        same.removeAll(ambiguousObjects)
+        other.removeAll(ambiguousObjects)
+        grouped.entries.removeAll{it.value.isEmpty()}
         guard()
         return Report(bytes.size,matches.size,matches.values.sortedWith(
             compareBy<Match>{it.scope.ordinal}.thenBy{it.reference.id}).take(30),same.size,other.size,
