@@ -2798,9 +2798,12 @@ fun CanSnifferScreen(
                         if (autoStatus != null) Text(stringResource(autoStatus),
                             color = if (state.autoCanProfileConfirmed) OkGreen else CamaroAmber, fontSize = 12.sp)
                     }
-                    Text(stringResource(R.string.can_capture_frame_summary,
-                        maxOf(state.receivedFrameCount, report?.frames?.size?.toLong() ?: 0L)),
+                    Text(stringResource(R.string.can_capture_frame_summary, state.receivedFrameCount),
                         color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    if (report != null && report.frames.size.toLong() < state.receivedFrameCount) {
+                        Text(stringResource(R.string.can_capture_analysis_window, report.frames.size),
+                            color = TextMuted, fontSize = 11.sp)
+                    }
                     OutlinedButton(onClick = { captureScope.launch { captureListState.scrollToItem(3) } },
                         enabled = report?.frames?.isNotEmpty() == true, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.can_capture_open_frames))
@@ -2853,7 +2856,7 @@ fun CanSnifferScreen(
                         if (canReadObdAvailable)
                             Text(stringResource(R.string.can_console_read_only_available),
                                 color = TextMuted, fontSize = 11.sp)
-                    } else if (selectedMonitorProfile !in availableRawCanProfiles) {
+                    } else if (!state.autoCanProfile && selectedMonitorProfile !in availableRawCanProfiles) {
                         Text(stringResource(R.string.can_monitor_profile_not_admitted),
                             color = WarnRed, fontSize = 11.sp)
                     } else if (!canReadObdAvailable) {

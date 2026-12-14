@@ -1702,7 +1702,8 @@
     <string name="cal_workflow_open_binary">1. Open a binary file</string>
     <string name="cal_workflow_not_binary">This format can be inspected but cannot be edited in the table editor.</string>
     <string name="cal_workflow_edit_maps">3. Select and edit a table</string>
-    <string name="can_capture_frame_summary">Physical received or transmitted frames: %1$d</string>
+    <string name="can_capture_frame_summary">Physical CAN frames received in this capture: %1$d</string>
+    <string name="can_capture_analysis_window">Recent analysis window: %1$d frames. The complete raw archive is separate.</string>
     <string name="can_capture_open_frames">View CAN frames</string>
     <string name="can_capture_back_controls">Return to CAN controls</string>
     <string name="can_capture_hide_decoded">Hide decoded observations</string>

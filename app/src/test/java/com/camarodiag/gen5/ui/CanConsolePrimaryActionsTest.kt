@@ -64,7 +64,10 @@ class CanConsolePrimaryActionsTest {
     }
 
     @Test fun liveCanFrameCounterDoesNotDependOnTruncatedHistoryOrPostCaptureReport() {
-        assertTrue(source.contains("maxOf(state.receivedFrameCount, report?.frames?.size?.toLong() ?: 0L)"))
+        assertTrue(source.contains("can_capture_frame_summary, state.receivedFrameCount"))
+        assertFalse(source.contains("maxOf(state.receivedFrameCount"))
+        assertTrue(source.contains("report.frames.size.toLong() < state.receivedFrameCount"))
+        assertTrue(source.contains("R.string.can_capture_analysis_window"))
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val monitor = model.substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
         assertTrue(monitor.contains("receivedFrameCount = 0L"))
@@ -550,5 +553,13 @@ class CanConsolePrimaryActionsTest {
         assertTrue(monitor.contains("succeeded = !archiveFailed && !(automatic && autoTimedOut.get())"))
         assertTrue(monitor.contains("rawArchiveFailed=archiveFailed"))
         assertTrue(monitor.contains("if (unparsedDlc.get() || archiveFailed) null"))
+    }
+
+    @Test fun automaticDiscoveryDoesNotShowAnUnrelatedManualProfileWarning() {
+        assertTrue(source.contains("!state.autoCanProfile && selectedMonitorProfile !in availableRawCanProfiles"))
+        for (locale in listOf("values", "values-fr")) {
+            val strings = File("src/main/res/$locale/strings.xml").readText()
+            assertTrue(strings.contains("name=\"can_capture_analysis_window\""))
+        }
     }
 }
