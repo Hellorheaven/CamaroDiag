@@ -2406,8 +2406,11 @@ fun LiveDataScreen(
     if (choosingSensors && allPidIds.isNotEmpty()) {
         var sensorQuery by remember(storageKey, connectionGeneration, choosingSensors) { mutableStateOf("") }
         var pendingIds by remember(storageKey, connectionGeneration, choosingSensors) {
-            mutableStateOf(activePidIds)
+            // Do not discard saved choices simply because a slow adapter has
+            // not rediscovered those signals in the current connection yet.
+            mutableStateOf(selectedPidIds ?: allPidIds)
         }
+        var presetMenu by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { choosingSensors = false },
             title = { Text(stringResource(R.string.obd_choose_sensors)) },
@@ -2420,7 +2423,25 @@ fun LiveDataScreen(
                         label = { Text(stringResource(R.string.live_sensor_search)) },
                         singleLine = true
                     )
-                    LazyColumn(modifier = Modifier.heightIn(max = 340.dp)) {
+                    Box {
+                        OutlinedButton(onClick={presetMenu=true}, modifier=Modifier.fillMaxWidth()) {
+                            Text(if(localeFrench) "Groupes de capteurs observés" else "Observed sensor groups")
+                        }
+                        DropdownMenu(expanded=presetMenu,onDismissRequest={presetMenu=false}) {
+                            DropdownMenuItem(text={Text(if(localeFrench) "Tous les capteurs observés" else "All observed sensors")},
+                                onClick={pendingIds=allPidIds;presetMenu=false})
+                            LiveSensorPresets.groups.forEach { group ->
+                                val ids=LiveSensorPresets.available(group,allPidIds)
+                                val name=if(localeFrench)group.labelFr else group.labelEn
+                                DropdownMenuItem(text={Text("$name (${ids.size})")},enabled=ids.isNotEmpty(),
+                                    onClick={pendingIds=ids;presetMenu=false})
+                            }
+                        }
+                    }
+                    val waiting = pendingIds.count { it !in allPidIds }
+                    if(waiting>0) Text(if(localeFrench) "$waiting choix conservés en attente de redétection."
+                        else "$waiting retained choices awaiting rediscovery.",fontSize=11.sp,color=TextMuted)
+                    LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
                         items(
                             liveCatalog.filter { signal ->
                                 sensorQuery.isBlank() || signal.id.contains(sensorQuery, true) ||
@@ -2445,7 +2466,7 @@ fun LiveDataScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val accepted = pendingIds.intersect(allPidIds)
+                    val accepted = LiveSensorPresets.retainSelection(pendingIds, allPidIds, selectedPidIds.orEmpty())
                     selectedPidIds = accepted
                     storageKey?.let { key ->
                         preferences.edit { putString(key, accepted.sorted().joinToString(",")) }
