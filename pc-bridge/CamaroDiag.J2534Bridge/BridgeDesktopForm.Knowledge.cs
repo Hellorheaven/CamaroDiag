@@ -28,9 +28,12 @@ internal sealed partial class BridgeDesktopForm
         {
             AutoSize = true,
             Text = KnowledgeBuildKey.Configured
-                ? "Clé Knowledge intégrée à la compilation. Synchronisation du corpus natif en cours de portage."
+                ? "Clé Knowledge intégrée à la compilation. Vérification du corpus disponible."
                 : "Version de développement sans clé Knowledge. Comparaison locale disponible."
         }, 42);
+        var inspectCorpus = Button("Vérifier le corpus Knowledge");
+        inspectCorpus.Enabled = KnowledgeBuildKey.Configured;
+        WideRow(panel, inspectCorpus, 46);
         WideRow(panel, compare, 46);
         WideRow(panel, result, 240);
         WideRow(panel, new Label
@@ -46,7 +49,7 @@ internal sealed partial class BridgeDesktopForm
                 return;
             }
             string a = reference.Text, b = candidate.Text;
-            selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = false;
+            selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = inspectCorpus.Enabled = false;
             result.Text = "Comparaison locale…";
             try
             {
@@ -66,7 +69,37 @@ internal sealed partial class BridgeDesktopForm
             }
             finally
             {
-                if (!compare.IsDisposed) selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = true;
+                if (!compare.IsDisposed)
+                {
+                    selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = true;
+                    inspectCorpus.Enabled = KnowledgeBuildKey.Configured;
+                }
+            }
+        };
+        inspectCorpus.Click += async (_, _) =>
+        {
+            selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = inspectCorpus.Enabled = false;
+            result.Text = "Téléchargement et vérification du corpus signé…";
+            try
+            {
+                var info = await KnowledgeNativeNetwork.InspectAsync();
+                if (IsDisposed || Disposing || result.IsDisposed) return;
+                result.Text = $"Corpus authentifié et déchiffré en mémoire.\r\n" +
+                    $"Séquence : {info.Sequence}, révision : {info.Revision}\r\n" +
+                    $"Fiches : {info.Entries:N0}, sources : {info.Sources:N0}\r\n" +
+                    "Aucune donnée locale envoyée. Aucun corpus en clair enregistré.";
+            }
+            catch (Exception)
+            {
+                if (!result.IsDisposed) result.Text = "Corpus non accessible ou non valide. Vérifiez la connexion et la version de l’application.";
+            }
+            finally
+            {
+                if (!compare.IsDisposed)
+                {
+                    selectReference.Enabled = selectCandidate.Enabled = compare.Enabled = true;
+                    inspectCorpus.Enabled = KnowledgeBuildKey.Configured;
+                }
             }
         };
         tab.Controls.Add(panel);
