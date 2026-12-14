@@ -3,6 +3,7 @@
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
+#include <zstd.h>
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -130,6 +131,18 @@ Bytes open_compressed(const Head& h,std::span<const unsigned char> artifact,std:
     require(h.compressed_size>0&&h.compressed_size<=max_cipher-16&&h.artifact_size==h.compressed_size+16&&artifact.size()==h.artifact_size&&sha(artifact)==h.artifact_hash);
     return decrypt(key,h.nonce,artifact.first(h.compressed_size),artifact.last(16),h.aad);
 }
+Bytes open_corpus(const Head& h,std::span<const unsigned char> artifact,std::span<const unsigned char> key){
+    require(h.plain_size>0&&h.plain_size<=max_plain);
+    auto compressed=open_compressed(h,artifact,key);Wipe wipe_compressed{compressed};
+    const auto frame_size=ZSTD_findFrameCompressedSize(compressed.data(),compressed.size());
+    require(!ZSTD_isError(frame_size)&&frame_size==compressed.size());
+    Bytes plain(static_cast<std::size_t>(h.plain_size));Wipe wipe_plain{plain};
+    const auto size=ZSTD_decompress(plain.data(),plain.size(),compressed.data(),compressed.size());
+    require(!ZSTD_isError(size)&&size==plain.size());
+    const auto corpus=json::parse_report(std::string_view(reinterpret_cast<const char*>(plain.data()),plain.size()),max_plain);
+    require(corpus.at("schema").string()=="camarodiag-knowledge-seed-v1"&&corpus.at("revision").unsigned_integer()==h.revision);
+    return Bytes(plain);
+}
 int cli(int argc,char** argv){
     try{
         const std::string_view command=argv[1];
@@ -143,7 +156,13 @@ int cli(int argc,char** argv){
                 static_cast<unsigned long long>(h.sequence),static_cast<unsigned long long>(h.revision));
             return 0;
         }
-        throw std::invalid_argument("Usage: --knowledge-compare REFERENCE CANDIDATE | --knowledge-key-status | --knowledge-head");
+        if(command=="--knowledge-inspect"&&argc==2){
+            const auto info=inspect_public_corpus();
+            std::printf("{\"schema\":\"camarodiag-knowledge-inspection-v1\",\"sequence\":%llu,\"revision\":%llu,\"entries\":%llu,\"sources\":%llu,\"corpusDecoded\":true,\"corpusInstalled\":false}\n",
+                static_cast<unsigned long long>(info.sequence),static_cast<unsigned long long>(info.revision),
+                static_cast<unsigned long long>(info.entries),static_cast<unsigned long long>(info.sources));return 0;
+        }
+        throw std::invalid_argument("Usage: --knowledge-compare REFERENCE CANDIDATE | --knowledge-key-status | --knowledge-head | --knowledge-inspect");
     }catch(const std::exception&){std::fputs("Knowledge operation failed. Check local files or build configuration.\n",stderr);return 2;}
 }
 }
