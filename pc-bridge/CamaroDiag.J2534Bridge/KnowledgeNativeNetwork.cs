@@ -109,9 +109,15 @@ internal static class KnowledgeNativeNetwork
         {
             if (args.Length >= 1 && args[0] == "--knowledge-query")
             {
-                if (args.Length != 2 && !(args.Length == 3 && args[2] == "--en"))
-                    throw new ArgumentException("Usage: --knowledge-query DTC [--en]");
-                Console.WriteLine(KnowledgeNativeSearch.Json(KnowledgeNativeSearch.QueryCache(args[1], args.Length == 2)));
+                bool french = args[^1] != "--en";
+                int end = args.Length - (french ? 0 : 1);
+                KnowledgeNativeScope.Vehicle? vehicle = null;
+                if (end == 7 && args[2] == "--vehicle" &&
+                    int.TryParse(args[5], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int year))
+                    vehicle = new(args[3], args[4], year, args[6] == "-" ? "" : args[6]);
+                else if (end != 2)
+                    throw new ArgumentException("Usage: --knowledge-query DTC [--vehicle MAKE MODEL YEAR ENGINE] [--en]");
+                Console.WriteLine(KnowledgeNativeSearch.Json(KnowledgeNativeSearch.QueryCache(args[1], french, vehicle)));
                 return 0;
             }
             if (args.Length != 1) throw new ArgumentException("Usage: --knowledge-head | --knowledge-inspect | --knowledge-sync | --knowledge-status");
