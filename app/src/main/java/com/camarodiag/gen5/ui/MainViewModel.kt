@@ -8102,7 +8102,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 checks = FunctionalTestPlanner.withStandardResponders(_functionalTestState.value.checks, responders)
                             )
                         } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { /* No responder evidence is not a pass. */ }
+                        catch (failure: Exception) {
+                            guardScan()
+                            if(ObdTransportFailurePolicy.isConnectionLoss(failure)) {
+                                mark("service:pids",FunctionalTestOutcome.FAILED,
+                                    "Transport lost during responder discovery.","Transport perdu durant la découverte des répondants.")
+                                reportConnectionLoss(failure)
+                                throw CancellationException("Responder discovery interrupted")
+                            }
+                            // No responder evidence is not a pass.
+                        }
                     }
                     checkRead("service:pids") {
                         val discovery = withRecordedObd { it.discoverPidAvailability() }
@@ -8240,10 +8249,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Exception) {
+                    } catch (failure: Exception) {
+                        guardScan()
                         mark("protocol:transport", FunctionalTestOutcome.FAILED,
                             "Read-only protocol campaign failed; no write attempted.",
                             "Campagne protocole en lecture seule échouée ; aucune écriture tentée.")
+                        if(ObdTransportFailurePolicy.isConnectionLoss(failure)) {
+                            reportConnectionLoss(failure)
+                            throw CancellationException("J1979 transport lost")
+                        }
                     }
                 }
                 // Release checks use the same exclusive driver as the normal screens.
@@ -8518,14 +8532,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 cancelledRun = true
                 throw cancelled
-            } catch (_: Exception) {
-                if (current()) _functionalTestState.update { it.copy(error = localizedContext.getString(R.string.functional_protocol_failed)) }
+            } catch (failure: Exception) {
+                if (current()) {
+                    _functionalTestState.update { it.copy(error = localizedContext.getString(R.string.functional_protocol_failed)) }
+                    if(protocol?.isJ1979Recipe == true && ObdTransportFailurePolicy.isConnectionLoss(failure))
+                        reportConnectionLoss(failure)
+                }
             } finally {
                 if (execution == functionalTestGeneration && isCurrentAccountGeneration(sessionGeneration)) {
                     _functionalTestState.value = _functionalTestState.value.copy(
                         running = false, finishedAtMillis = System.currentTimeMillis(),
-                        error = if (cancelledRun || !current()) localizedContext.getString(R.string.functional_tests_cancelled)
-                            else _functionalTestState.value.error
+                        error = _functionalTestState.value.error ?:
+                            if (cancelledRun || !current()) localizedContext.getString(R.string.functional_tests_cancelled) else null
                     )
                 }
             }
