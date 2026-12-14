@@ -20,6 +20,20 @@ class KnowledgeReleaseAccessTest {
         }
     }
 
+    @Test fun watermarkOnlyAndReplacedCorpusNeverQualifyAnInstalledSnapshot() {
+        val expected=RemoteKnowledgeStore.Cached(9,head.manifestHash,KnowledgeCorpus(9,emptyList()))
+        KnowledgeCacheSnapshot.requireInstalled(expected,expected.copy())
+        for(invalid in listOf(null,expected.copy(corpus=null),expected.copy(sequence=10),
+            expected.copy(manifestHash="c".repeat(64)),expected.copy(corpus=KnowledgeCorpus(10,emptyList())))) {
+            assertThrows(IllegalArgumentException::class.java){
+                KnowledgeCacheSnapshot.requireInstalled(expected,invalid)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            KnowledgeCacheSnapshot.requireInstalled(expected.copy(corpus=null),expected.copy(corpus=null))
+        }
+    }
+
     @Test fun failedAutomaticRefreshUsesBoundedBackoffAndSuccessResetsInterval() {
         assertEquals(60_000L,KnowledgeRefreshPolicy.intervalMillis(0))
         assertEquals(120_000L,KnowledgeRefreshPolicy.intervalMillis(1))
