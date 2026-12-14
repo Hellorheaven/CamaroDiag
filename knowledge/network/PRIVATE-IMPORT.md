@@ -119,3 +119,22 @@ A private source may be reviewed incrementally. Each independently signed output
 ### Publication status after admission
 
 `knowledge-import.cjs publication-status <record-id>` checks all exact prepared batches in one authenticated remote queue snapshot using only the existing queue key and repo token. It distinguishes pending, held for review, published (with signed release sequence), cancelled, missing and changed review. Local receipts are not modified; legacy jobs without the original change digest remain unconfirmed. The operation never resubmits, writes to Git, decrypts the production corpus or declares the entire source reviewed.
+
+### Organized Knowledge firmware and cartography intake
+
+For an existing, authorized local checkout of CamaroDiag-Knowledge, use
+the existing `index-local-assets` command with the actual pinned tree SHA.
+Then `plan-organized-assets <index-record-id>` finds normalized files under
+`pending/firmware` and `pending/cartography`, retains all model years,
+and lists private same-reference comparison cohorts across years. A cohort
+is only a review lead, not a declaration of binary equivalence. Unknown
+classification stays visible and is not included in comparison cohorts.
+
+When copying is authorized, run
+`acquire-organized-assets <index-record-id> <absolute-local-checkout> --permission-to-copy`.
+This reuses the existing verified local Git acquisition in bounded batches.
+No remote fetch, raw file upload, automatic approval or deletion occurs.
+The current public raw deposit must not be interpreted as a validated
+corpus or as evidence that its contents are safe to redistribute.
+Keep raw inputs in private intake and use the existing independent review
+and encrypted object publication process for verified generic assets only.
