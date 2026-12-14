@@ -27,9 +27,9 @@ function verifyHead(value,{trustedPublicKey,signingKeyId}){
 async function download(head,fetchImpl,signal,guard){
  guard();
  const r=await fetchImpl(head.artifactUrl,{method:'GET',redirect:'error',headers:{Accept:'application/octet-stream'},signal});
- if(!r.ok||!r.body)fail('download_failed');
+ if(!r.ok||!r.body){await r.body?.cancel().catch(()=>{});fail('download_failed');}
  const length=r.headers.get('content-length');
- if(length!==null&&Number(length)!==head.artifactSize){await r.body.cancel();fail('download_size_mismatch');}
+ if(length!==null&&(!/^[0-9]+$/.test(length)||Number(length)!==head.artifactSize)){await r.body.cancel();fail('download_size_mismatch');}
  const bytes=Buffer.alloc(head.artifactSize),reader=r.body.getReader();let offset=0;
  try{for(;;){guard();const {done,value}=await reader.read();if(done)break;if(offset+value.length>bytes.length)fail('download_size_mismatch');bytes.set(value,offset);offset+=value.length;}
   guard();if(offset!==bytes.length||hash(bytes)!==head.artifactHash)fail('download_integrity_mismatch');return bytes;
@@ -50,7 +50,13 @@ function createDesktopSync({cache,readHead,assertAuthorized,trustedPublicKey,sig
    if(local&&!local.hasArtifact&&!restoreEvicted)return {action:'evicted',state:local};
    const timeout=AbortSignal.timeout(60000),combined=signal?AbortSignal.any([signal,timeout]):timeout;
    const bytes=await download(head,fetchImpl,combined,guard);
-   try{guard();const state=await cache.install({'manifest.json':head.manifest,'manifest.sig':head.signature,'knowledge.enc':bytes},guard);
+   try{
+    guard();
+    const current=verifyHead(await readHead(),{trustedPublicKey,signingKeyId});guard();
+    if(current.sequence!==head.sequence||current.manifestHash!==head.manifestHash)fail('head_changed');
+    const state=await cache.install({'manifest.json':head.manifest,'manifest.sig':head.signature,'knowledge.enc':bytes},guard,local);
+    guard();const installed=await cache.status();guard();
+    if(!installed||installed.sequence!==head.sequence||installed.manifestHash!==head.manifestHash||installed.hasArtifact!==true)fail('cache_changed');
     // Installation may have committed just before cancellation or sign-out.
     // Do not expose its result to a replaced host session. The next sync
     // will reconcile the durable watermark without replaying the download.
