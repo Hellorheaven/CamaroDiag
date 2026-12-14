@@ -386,9 +386,9 @@ const std::vector<Operation>& operations(){
         op("knowledge-inspect","Knowledge — Vérifier le corpus GitHub","Télécharge, vérifie et déchiffre le corpus en mémoire ; affiche les nombres de fiches et sources.","--knowledge-inspect",{}),
         op("knowledge-sync","Knowledge — Actualiser le cache","Installe le corpus signé chiffré sans écraser une version plus récente.","--knowledge-sync",{}),
         op("knowledge-status","Knowledge — État du cache local","Vérifie le cache hors connexion.","--knowledge-status",{}),
-        op("knowledge-query","Knowledge — Rechercher un code défaut","Recherche documentaire hors ligne, sans confirmer l’applicabilité au véhicule.","--knowledge-query",{positional(f("dtc","Code défaut (ex. P0300)","",K::text))}),
+        op("knowledge-query","Knowledge — Rechercher une référence","Recherche documentaire hors ligne, sans confirmer l’applicabilité au véhicule.","--knowledge-query",{positional(f("dtc","DTC / FLEXFUEL / PID:01:52","",K::text))}),
         op("knowledge-query-vehicle","Knowledge — Rechercher pour un véhicule","Classe les références par marque, modèle, année et moteur déclarés.","--knowledge-query",
-            {positional(f("dtc","Code défaut (ex. P0300)","",K::text)),f("make","Marque","--vehicle",K::text),positional(f("model","Modèle","",K::text)),positional(f("model-year","Année modèle","",K::decimal,"",true,1886,2100)),positional(f("engine","Code moteur (facultatif)","",K::text,"",false))})
+            {positional(f("dtc","DTC / FLEXFUEL / PID:01:52","",K::text)),f("make","Marque","--vehicle",K::text),positional(f("model","Modèle","",K::text)),positional(f("model-year","Année modèle","",K::decimal,"",true,1886,2100)),positional(f("engine","Code moteur (facultatif)","",K::text,"",false))})
     };
     return ops;
 }
@@ -459,8 +459,12 @@ Invocation prepare(const Operation& supplied,const Values& values){
             continue;
         }
         require(clean(value),"Valeur invalide : "+field.label);
-        if(field.key=="dtc")require(value.size()==5&&std::string_view("PBCUpbcu").find(value[0])!=std::string_view::npos&&
-            value[1]>='0'&&value[1]<='3'&&std::all_of(value.begin()+2,value.end(),[](char c){return (c>='0'&&c<='9')||(c>='A'&&c<='F')||(c>='a'&&c<='f');}),"Code défaut J1979 invalide");
+        if(field.key=="dtc"){
+            auto q=value;for(auto& c:q)if(c>='a'&&c<='z')c=static_cast<char>(c-'a'+'A');
+            const std::set<std::string> fuel_topics{"FLEXFUEL","PID:01:03","PID:01:04","PID:01:05","PID:01:06","PID:01:07","PID:01:08","PID:01:09","PID:01:0C","PID:01:51","PID:01:52"};
+            require(fuel_topics.contains(q)||(q.size()==5&&std::string_view("PBCU").find(q[0])!=std::string_view::npos&&q[1]>='0'&&q[1]<='3'&&
+                std::all_of(q.begin()+2,q.end(),[](char c){return (c>='0'&&c<='9')||(c>='A'&&c<='F');})),"DTC ou sujet FlexFuel/PID invalide");
+        }
         if(field.kind==K::vin)require(value.size()==17&&j1979_can_valid_vin(value.c_str()),"VIN invalide");
         else if(field.kind==K::text){
             if(field.key=="baud")require(value=="auto"||value=="250000"||value=="500000",
