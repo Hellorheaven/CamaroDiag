@@ -34,7 +34,7 @@ internal object KnowledgeModelDraft {
     private val operations=Regex("(?i)\\b(flash|flasher|reprogram|reprogrammer|bypass|contourner|erase|effacer|write|ecrire|activer|activate|desactiver|deactivate|disable|neutraliser)\\b|\\b0x[0-9a-f]+\\b|\\b(?:[0-9a-f]{2} ){3,}[0-9a-f]{2}\\b")
     private fun normalized(s:String)=Normalizer.normalize(s,Normalizer.Form.NFD).replace(Regex("\\p{M}"),"").lowercase(Locale.ROOT)
     fun prepare(answer:KnowledgeChat.Result,french:Boolean):Packet?{
-        if(answer.intent!=KnowledgeChat.Intent.DIAGNOSE||answer.noPriorContext)return null
+        if(answer.intent!=KnowledgeChat.Intent.DIAGNOSE||answer.noPriorContext||answer.fileEvidence!=null)return null
         val rows=mutableListOf<Source>()
         for(h in answer.hits){
             if(rows.size==6)break
@@ -70,7 +70,18 @@ internal object KnowledgeModelDraft {
             require(ids.distinct().size==ids.size)
             Claim(text.trim(),ids)
         }
-        require(result.distinct().size==result.size)
-        return Draft(result)
+        return Draft(result).also{requireValid(it,packet)}
     }
+    /** Functional tests and the model adapter share the same receipt check. */
+    fun requireValid(draft:Draft,packet:Packet) {
+        val known=packet.rows.map{it.recordId}.toSet()
+        require(draft.claims.size in 1..4&&draft.claims.distinct().size==draft.claims.size)
+        for(claim in draft.claims){
+            require(claim.text.isNotBlank()&&claim.text.length<=480&&
+                !privateText.containsMatchIn(claim.text)&&!operations.containsMatchIn(normalized(claim.text)))
+            require(claim.recordIds.size in 1..4&&claim.recordIds.distinct().size==claim.recordIds.size&&
+                claim.recordIds.all{it in known})
+        }
+    }
+
 }
