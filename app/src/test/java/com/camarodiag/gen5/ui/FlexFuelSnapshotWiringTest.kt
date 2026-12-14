@@ -70,4 +70,13 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(screen.contains("R.string.flexfuel_lfx2012_retained_sample"))
         assertTrue(screen.contains("fuelSnapshot.observedAtUtcMillis"))
     }
+
+    @Test fun existingReleaseFuelSurveyIncludesOperatingContextAndEthanolCoverage(){
+        val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val check=source.substringAfter("checkRead(\"release:flex-fuel\"").substringBefore("checkRead(\"release:bcm\"")
+        org.junit.Assert.assertTrue(check.contains("sample.operatingContext.joinToString"))
+        org.junit.Assert.assertTrue(check.contains("survey.firstUnresolvedPid"))
+        org.junit.Assert.assertTrue(check.contains("evidence.ethanolEvidence"))
+        org.junit.Assert.assertTrue(check.contains("activationVerified=false"))
+    }
 }

@@ -8414,9 +8414,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }) {
                             val survey = obdManager.readPhysicalFuelSurvey(expected, ::guardScan)
                             val sample = Lfx2012FuelReadOnly.inspectVerified(survey, expected, System.currentTimeMillis())
+                            guardScan()
+                            val evidence = com.camarodiag.gen5.data.obd.Lfx2012FuelEvidence.summarize(
+                                listOf(Lfx2012FuelSessionHistory.Sample(
+                                    Lfx2012FuelSessionHistory.SessionIdentity(expected,"release-survey",
+                                        sample.source,sample.verifiedResponder),sample)))
+                            val ethanol=evidence.ethanolEvidence
+                            val context=sample.operatingContext.joinToString("; ") { row ->
+                                "PID %02X".format(java.util.Locale.ROOT,row.pid) +
+                                    "=${row.availability}, raw=${row.raw}, value=${row.value}, loop1=${row.fuelSystem1}, loop2=${row.fuelSystem2}"
+                            }
                             val detail = sample.readings.joinToString("; ") {
                                 "PID %02X".format(java.util.Locale.ROOT,it.pid) + "=${it.availability}, raw=${it.raw}, percent=${it.percent}"
-                            } + "; fuelType=${sample.fuelType}; responder=${sample.verifiedResponder}"
+                            } + "; fuelType=${sample.fuelType}; responder=${sample.verifiedResponder}" +
+                                "; firstUnresolvedPid=${survey.firstUnresolvedPid}; contextRequested=${survey.contextRequested}; context=[$context]" +
+                                "; ethanolCoverage=$ethanol; activationVerified=false"
                             if (sample.hasReportedFuelData)
                                 "Verified fuel observation; $detail" to "Relevé carburant vérifié ; $detail"
                             else "UNVERIFIED: $detail" to "NON VÉRIFIÉ : $detail"
