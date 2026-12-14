@@ -51,4 +51,22 @@
     <string name="flexfuel_donor_empty">Aucune référence correspondante documentée dans ce catalogue.</string>
     <string name="flexfuel_donor_indexed">Binaire indexé ; disponibilité locale non prouvée.</string>
     <string name="flexfuel_donor_reference_only">Référence documentaire uniquement ; aucun binaire indexé.</string>
+    <string name="flexfuel_fueltype_diesel">Gazole</string>
+    <string name="flexfuel_fueltype_lpg">GPL</string>
+    <string name="flexfuel_fueltype_cng">GNV (gaz naturel comprimé)</string>
+    <string name="flexfuel_fueltype_propane">Propane</string>
+    <string name="flexfuel_fueltype_electric">Électricité</string>
+    <string name="flexfuel_fueltype_bi_meth">Bicarburation utilisant le méthanol</string>
+    <string name="flexfuel_fueltype_bi_lpg">Bicarburation utilisant le GPL</string>
+    <string name="flexfuel_fueltype_bi_cng">Bicarburation utilisant le GNV</string>
+    <string name="flexfuel_fueltype_bi_propane">Bicarburation utilisant le propane</string>
+    <string name="flexfuel_fueltype_bi_electric">Bicarburation utilisant l’électricité</string>
+    <string name="flexfuel_fueltype_bi_mix">Bicarburation utilisant l’électricité et le moteur thermique</string>
+    <string name="flexfuel_fueltype_hyb_gas">Hybride essence</string>
+    <string name="flexfuel_fueltype_hyb_eth">Hybride éthanol</string>
+    <string name="flexfuel_fueltype_hyb_diesel">Hybride gazole</string>
+    <string name="flexfuel_fueltype_hyb_electric">Hybride électrique</string>
+    <string name="flexfuel_fueltype_hyb_mix">Hybride électrique et thermique</string>
+    <string name="flexfuel_fueltype_hyb_reg">Hybride à récupération d’énergie</string>
+    <string name="flexfuel_fueltype_bi_diesel">Bicarburation utilisant le gazole</string>
 </resources>

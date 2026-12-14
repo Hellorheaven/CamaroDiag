@@ -2977,15 +2977,7 @@ internal fun Lfx2012FlexFuelCard(
                             stringResource(R.string.flexfuel_lfx2012_pid_no_response)
                         Lfx2012FuelReadOnly.Availability.REPORTED -> {
                             val code = requireNotNull(type.raw)
-                            val label = when (code) {
-                                0x00 -> stringResource(R.string.flexfuel_fueltype_none)
-                                0x01 -> stringResource(R.string.flexfuel_fueltype_gasoline)
-                                0x02 -> stringResource(R.string.flexfuel_fueltype_methanol)
-                                0x03 -> stringResource(R.string.flexfuel_fueltype_ethanol)
-                                0x09 -> stringResource(R.string.flexfuel_fueltype_bi_gas)
-                                0x0B -> stringResource(R.string.flexfuel_fueltype_bi_eth)
-                                else -> type.mnemonic ?: stringResource(R.string.flexfuel_fueltype_reserved)
-                            }
+                            val label = stringResource(flexFuelTypeLabelRes(code))
                             "$label (0x${"%02X".format(java.util.Locale.ROOT, code)})"
                         }
                     }
@@ -3210,7 +3202,7 @@ private fun lfxEndpointValue(row:Lfx2012FuelReadOnly.Reading):String = when(row.
 
 @Composable
 private fun lfxEndpointFuelType(row:Lfx2012FuelReadOnly.FuelTypeReading?):String = when(row?.availability) {
-    Lfx2012FuelReadOnly.Availability.REPORTED->(row.mnemonic?:stringResource(R.string.flexfuel_fueltype_reserved))+
+    Lfx2012FuelReadOnly.Availability.REPORTED->stringResource(flexFuelTypeLabelRes(requireNotNull(row.raw)))+
         " (0x%02X)".format(java.util.Locale.ROOT,requireNotNull(row.raw))
     Lfx2012FuelReadOnly.Availability.UNSUPPORTED->stringResource(R.string.flexfuel_lfx2012_pid_unsupported)
     Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE->stringResource(R.string.flexfuel_lfx2012_pid_no_response)

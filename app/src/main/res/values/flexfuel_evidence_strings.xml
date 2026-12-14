@@ -51,4 +51,22 @@
     <string name="flexfuel_donor_empty">No documented matching reference in this catalogue.</string>
     <string name="flexfuel_donor_indexed">Binary indexed; not proof of local availability.</string>
     <string name="flexfuel_donor_reference_only">Documentary reference only; no indexed binary.</string>
+    <string name="flexfuel_fueltype_diesel">Diesel</string>
+    <string name="flexfuel_fueltype_lpg">LPG</string>
+    <string name="flexfuel_fueltype_cng">CNG</string>
+    <string name="flexfuel_fueltype_propane">Propane</string>
+    <string name="flexfuel_fueltype_electric">Electricity</string>
+    <string name="flexfuel_fueltype_bi_meth">Bi-fuel using methanol</string>
+    <string name="flexfuel_fueltype_bi_lpg">Bi-fuel using LPG</string>
+    <string name="flexfuel_fueltype_bi_cng">Bi-fuel using CNG</string>
+    <string name="flexfuel_fueltype_bi_propane">Bi-fuel using propane</string>
+    <string name="flexfuel_fueltype_bi_electric">Bi-fuel using electricity</string>
+    <string name="flexfuel_fueltype_bi_mix">Bi-fuel using electricity and combustion engine</string>
+    <string name="flexfuel_fueltype_hyb_gas">Hybrid gasoline</string>
+    <string name="flexfuel_fueltype_hyb_eth">Hybrid ethanol</string>
+    <string name="flexfuel_fueltype_hyb_diesel">Hybrid diesel</string>
+    <string name="flexfuel_fueltype_hyb_electric">Hybrid electric</string>
+    <string name="flexfuel_fueltype_hyb_mix">Hybrid electric and combustion engine</string>
+    <string name="flexfuel_fueltype_hyb_reg">Hybrid regenerative</string>
+    <string name="flexfuel_fueltype_bi_diesel">Bi-fuel using diesel</string>
 </resources>

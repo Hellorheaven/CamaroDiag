@@ -45,15 +45,13 @@ internal fun FlexFuelEvidencePanel(report: Lfx2012FuelEvidence.Report, current: 
                 evidence.unsupported,evidence.noResponse,evidence.notRequested),fontSize=11.sp,color=TextMuted)
             evidence.counts.forEach { row ->
                 val code=row.raw.toString(16).uppercase(java.util.Locale.ROOT).padStart(2,'0')
-                val name=if(row.recognized) row.mnemonic.orEmpty()
-                    else stringResource(R.string.flexfuel_type_evidence_unknown)
+                val name=stringResource(flexFuelTypeLabelRes(row.raw))
                 Text(stringResource(R.string.flexfuel_type_evidence_row,code,name,row.count),fontSize=11.sp)
             }
             val latest=evidence.latest
             if(current && report.latestSurveyVerified && latest?.raw!=null) {
                 val code=requireNotNull(latest.raw).toString(16).uppercase(java.util.Locale.ROOT).padStart(2,'0')
-                val name=latest.mnemonic?.takeUnless{it=="NONE"}
-                    ?:stringResource(R.string.flexfuel_type_evidence_unknown)
+                val name=stringResource(flexFuelTypeLabelRes(requireNotNull(latest.raw)))
                 Text(stringResource(R.string.flexfuel_type_evidence_latest,code,name),fontSize=12.sp)
             } else Text(stringResource(R.string.flexfuel_type_evidence_no_current),fontSize=11.sp,color=TextMuted)
             Text(stringResource(R.string.flexfuel_type_evidence_activation_unknown),fontSize=12.sp,color=CamaroAmber)
