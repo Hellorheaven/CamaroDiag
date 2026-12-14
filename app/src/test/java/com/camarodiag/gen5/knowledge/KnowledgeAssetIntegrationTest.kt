@@ -40,4 +40,34 @@ internal class KnowledgeAssetIntegrationTest {
    root.getJSONArray("ecu_asset_bindings").getJSONObject(0).put("objectId","object."+"b".repeat(64))
    check(runCatching{KnowledgeAssetParser.parse(root,setOf("fixture.source"))}.isFailure)
  }
+
+ @Test fun localBinaryIntakePreservesShortReadsAndExactLimit(){
+   val expected=ByteArray(17001){(it%251).toByte()}
+   val stream=object:java.io.ByteArrayInputStream(expected){
+     override fun read(b:ByteArray,off:Int,len:Int):Int=super.read(b,off,minOf(len,137))
+   }
+   org.junit.Assert.assertArrayEquals(expected,KnowledgeAssetDownload.readLocal(stream))
+   val max=KnowledgeAssetDownload.MOBILE_MAX
+   fun generated(size:Int)=object:java.io.InputStream(){
+     var remaining=size
+     override fun read():Int=if(remaining==0)-1 else {remaining--;42}
+     override fun read(b:ByteArray,off:Int,len:Int):Int{
+       if(remaining==0)return -1
+       val n=minOf(remaining,len)
+       b.fill(42.toByte(),off,off+n)
+       remaining-=n
+       return n
+     }
+   }
+   val exact=KnowledgeAssetDownload.readLocal(generated(max))
+   org.junit.Assert.assertEquals(max,exact.size)
+   org.junit.Assert.assertTrue(exact.all{it==42.toByte()})
+   exact.fill(0)
+   org.junit.Assert.assertThrows(IllegalArgumentException::class.java){
+     KnowledgeAssetDownload.readLocal(generated(max+1))
+   }
+   org.junit.Assert.assertThrows(IllegalArgumentException::class.java){
+     KnowledgeAssetDownload.readLocal(java.io.ByteArrayInputStream(byteArrayOf()))
+   }
+ }
 }
