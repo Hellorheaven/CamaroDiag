@@ -152,4 +152,22 @@ class KnowledgeTableComparisonTest {
             KnowledgeTableComparison.compare(f.catalog,leftId,f.a,f.b){if(++calls==4)throw CancellationException("Test cancelled")}
         }
     }
+
+    @Test fun conflictingReviewsUnderDifferentAliasesAreAmbiguous(){
+        val f=fixture()
+        val a=f.catalog.bindings.single{it.id==leftId}
+        val b=f.catalog.bindings.single{it.id==rightId}
+        val aliasA=a.copy(id="alias-a")
+        val aliasB=b.copy(id="alias-b")
+        val original=f.catalog.tablePairs.single()
+        val aliasReview=original.copy(id="alias-review",referenceBindingId=aliasA.id,candidateBindingId=aliasB.id)
+        val catalog=f.catalog.copy(bindings=f.catalog.bindings+listOf(aliasA,aliasB),
+            tablePairs=listOf(original,aliasReview))
+        assertEquals(KnowledgeTableComparison.Status.AMBIGUOUS_CANDIDATE,
+            KnowledgeTableComparison.compare(catalog,leftId,f.a,f.b).status)
+        assertEquals(KnowledgeTableComparison.Status.AMBIGUOUS_CANDIDATE,
+            KnowledgeTableComparison.compare(catalog,aliasA.id,f.a,f.b).status)
+        assertEquals(KnowledgeTableComparison.Status.REVIEWED_PAIR,
+            KnowledgeTableComparison.compare(catalog.copy(tablePairs=listOf(original)),leftId,f.a,f.b).status)
+    }
 }

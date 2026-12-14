@@ -83,8 +83,13 @@ internal object FlexFuelTableEvidence {
         val pairs=linkedMapOf<Pair<Controller,Category>,MutableSet<String>>()
         val sources=linkedSetOf<String>()
         val details=linkedMapOf<Triple<Controller,String,String>,Definition>()
-        val uniquePairs=catalog.tablePairs.groupBy{listOf(it.referenceBindingId,it.candidateBindingId).sorted()}
-            .values.mapNotNull{it.singleOrNull()}
+        // Key by binary objects, not aliases. Competing definitions for
+        // the same pair must remain unresolved in the documentary inventory.
+        val uniquePairs=catalog.tablePairs.mapNotNull{pair->
+            val a=bindings[pair.referenceBindingId]?.objectId?:return@mapNotNull null
+            val b=bindings[pair.candidateBindingId]?.objectId?:return@mapNotNull null
+            if(a==b)null else listOf(a,b).sorted() to pair
+        }.groupBy({it.first},{it.second}).values.mapNotNull{it.singleOrNull()}
         for(pair in uniquePairs){
             val (leftObj,left)=bound(pair.referenceBindingId,pair.referenceSize)?:continue
             val (rightObj,right)=bound(pair.candidateBindingId,pair.candidateSize)?:continue

@@ -177,7 +177,22 @@ internal object KnowledgeTableComparison {
         }
         if(matches.isEmpty())return Report(Status.UNKNOWN_CANDIDATE)
         if(matches.size!=1)return Report(Status.AMBIGUOUS_CANDIDATE)
-        val (pair,reverse)=matches.single();val a=ByteBuffer.wrap(reference);val b=ByteBuffer.wrap(local)
+        // Different catalogue aliases may point at exactly the same two
+        // byte images. Do not select one review while hiding another review
+        // of the same pair under a different binding.
+        val bindings=catalog.bindings.associateBy{it.id}
+        val (pair,reverse)=matches.single()
+        val candidateId=if(reverse)pair.referenceBindingId else pair.candidateBindingId
+        val candidateObject=bindings[candidateId]?.objectId?:return Report(Status.UNKNOWN_CANDIDATE)
+        val pairObjects=setOf(obj.id,candidateObject)
+        val reviews=catalog.tablePairs.count{review->
+            guard()
+            val left=bindings[review.referenceBindingId]?.objectId
+            val right=bindings[review.candidateBindingId]?.objectId
+            left!=null&&right!=null&&left!=right&&left in pairObjects&&right in pairObjects
+        }
+        if(reviews!=1)return Report(Status.AMBIGUOUS_CANDIDATE)
+        val a=ByteBuffer.wrap(reference);val b=ByteBuffer.wrap(local)
         fun orient(field:Field):Field=if(reverse)Field(field.unit,field.candidate,field.reference)else field
         val reports=pair.tables.map{original->
             val t=original.copy(values=orient(original.values),xAxis=original.xAxis?.let{orient(it)},yAxis=original.yAxis?.let{orient(it)})
