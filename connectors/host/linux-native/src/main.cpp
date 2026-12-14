@@ -4818,6 +4818,9 @@ static void usage(FILE *stream) {
         "  camarodiag-native --knowledge-key-status\n"
         "  camarodiag-native --knowledge-head (signed GitHub metadata)\n"
         "  camarodiag-native --knowledge-inspect (download and decode in memory)\n"
+        "  camarodiag-native --knowledge-sync (update encrypted local cache)\n"
+        "  camarodiag-native --knowledge-status (offline)\n"
+        "  camarodiag-native --knowledge-query DTC [--en] (documentary lookup, offline)\n"
         "  camarodiag-native doip --help\n"
         "  camarodiag-native discover-connector --list-ports\n"
         "  camarodiag-native discover-connector --port /dev/ttyACM0 ping|caps|status|verify [--binary]\n");
@@ -6403,7 +6406,7 @@ static int scr_history_review_cli(int argc,char** argv){
     return 0;
 }
 int main(int argc, char **argv) {
-    for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--knowledge-compare")||!strcmp(argv[i],"--knowledge-key-status")||!strcmp(argv[i],"--knowledge-head")||!strcmp(argv[i],"--knowledge-inspect"))
+    for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--knowledge-compare")||!strcmp(argv[i],"--knowledge-key-status")||!strcmp(argv[i],"--knowledge-head")||!strcmp(argv[i],"--knowledge-inspect")||!strcmp(argv[i],"--knowledge-sync")||!strcmp(argv[i],"--knowledge-status")||!strcmp(argv[i],"--knowledge-query"))
         return cd::knowledge::cli(argc,argv);
     // Reject mixed hardware arguments before any compatibility dispatch.
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--audit-j1979-scr-history"))
