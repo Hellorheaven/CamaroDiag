@@ -2,7 +2,7 @@
 // Private intake adapter for the already organized Knowledge drop tree.
 // No remote download, public index, binary modification or promotion.
 const {parseAssetSourceIndex}=require('./research-asset-references.cjs');
-const {acquireIndexedBatch,gitBlobHash,sourceLocator}=require('./research-asset-acquisition.cjs');
+const {acquireIndexedBatch,gitBlobHash,sourceLocator,indexLocalAssets,resolveLocalCommitTree}=require('./research-asset-acquisition.cjs');
 const {compareIntake}=require('./research-private-assets.cjs');
 const SOURCE='Hellorheaven/CamaroDiag-Knowledge';
 const PATH=/^pending\/(firmware|cartography)\/([a-z0-9][a-z0-9._-]{0,79})\/([a-z0-9][a-z0-9._-]{0,79})\/(\d{4})\/([a-z0-9][a-z0-9._-]{0,79})\/([a-z0-9][a-z0-9._-]{0,79})\/([a-z0-9][a-z0-9._-]{0,79})\/([0-9]{7,8}|unknown)-([a-f0-9]{12})\.(bin|hex|msq)$/;
@@ -123,4 +123,44 @@ async function compareOrganizedAssets({store,indexRecordId,signal}){
  return {schema:'camarodiag-private-organized-comparison-v1',groups,
   counts:{groups:groups.length,pairs,compared,missing},publicationAuthorized:false,independentReviewRequired:true};
 }
-module.exports={planOrganizedAssets,planFromIntake,acquireOrganizedAssets,compareOrganizedAssets};
+// Single entry point for the owner's organized Knowledge checkout. Derive
+// the source index directly from the immutable commit, without a manually
+// maintained list or a mutable worktree. Planning alone admits metadata.
+async function runOrganizedCheckout({store,repositoryDirectory,commitSha,permissionToCopy=false,signal}){
+ if(typeof permissionToCopy!=='boolean')fail('invalid_source_selection');
+ const treeSha=await resolveLocalCommitTree({repositoryDirectory,repository:SOURCE,commitSha,signal});
+ const index=await indexLocalAssets({store,repositoryDirectory,signal,source:{
+  repository:SOURCE,ref:'main',treeSha,rights:'owner-supplied; redistribution not reviewed',category:'organized pending assets'
+ }});
+ const indexRecordId=index.recordId,plan=await planFromIntake(store,indexRecordId);
+ if(plan.excluded.length)fail('invalid_source_selection');
+ let acquisition=null,comparison=null;
+ if(permissionToCopy){
+  acquisition=await acquireOrganizedAssets({store,indexRecordId,repositoryDirectory,permissionToCopy,signal});
+  comparison=await compareOrganizedAssets({store,indexRecordId,signal});
+ }
+ return {schema:'camarodiag-organized-checkout-run-v1',commitSha,treeSha,indexRecordId,
+  plan,acquisition,comparison,publicationAuthorized:false,applicabilityVerified:false};
+}
+async function main(args){
+ if(args.length===1&&args[0]==='--help'){
+  console.log('Usage: node research-organized-assets.cjs <absolute Knowledge checkout> <commit SHA> <absolute private intake> [--acquire]');
+  return;
+ }
+ if((args.length!==3&&args.length!==4)||(args.length===4&&args[3]!=='--acquire'))fail('invalid_source_selection');
+ const [repositoryDirectory,commitSha,intakeDirectory]=args;
+ const {openPrivateIntake}=require('./private-research-intake.cjs');
+ const store=await openPrivateIntake(intakeDirectory);
+ const result=await runOrganizedCheckout({store,repositoryDirectory,commitSha,permissionToCopy:args[3]==='--acquire'});
+ // Private details remain in intake / caller memory; stdout reports only
+ // aggregate coverage and the pinned snapshot, not paths or binary data.
+ console.log(JSON.stringify({commitSha:result.commitSha,treeSha:result.treeSha,indexRecordId:result.indexRecordId,
+  planned:result.plan.counts,acquired:result.acquisition?.acquired??null,failed:result.acquisition?.failed??null,
+  comparison:result.comparison?.counts??null,publicationAuthorized:false}));
+ if(result.acquisition?.failed||result.comparison?.counts.missing)process.exitCode=1;
+}
+if(require.main===module)main(process.argv.slice(2)).catch(e=>{
+ console.error('Organized intake failed: '+(typeof e?.code==='string'&&/^[a-z_]+$/.test(e.code)?e.code:'unexpected_error'));
+ process.exitCode=1;
+});
+module.exports={planOrganizedAssets,planFromIntake,acquireOrganizedAssets,compareOrganizedAssets,runOrganizedCheckout};

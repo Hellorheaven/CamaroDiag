@@ -221,4 +221,14 @@ async function indexLocalAssets({store,repositoryDirectory,source,signal}){
    redistributionAuthorized:false,applicabilityVerified:false,executionAuthorized:false,publicationAuthorized:false};
  }finally{listing.fill(0);encoded?.fill(0);}
 }
-module.exports={acquireIndexedAsset,acquireIndexedBatch,acquisitionStatus,indexLocalAssets,gitBlobHash,sourceLocator};
+// Resolve the real tree of an explicitly pinned local commit. The REST
+// commit SHA and tree SHA are different Git objects.
+async function resolveLocalCommitTree({repositoryDirectory,repository,commitSha,signal}){
+ if(!HEX.test(commitSha??''))fail('invalid_source_selection');
+ const git=await localGitReader(repositoryDirectory,repository,signal);
+ if((await git(['cat-file','-t',commitSha])).toString('ascii').trim()!=='commit')fail('source_tree_mismatch');
+ const treeSha=(await git(['rev-parse','--verify',commitSha+'^{tree}'])).toString('ascii').trim();
+ if(!HEX.test(treeSha)||(await git(['cat-file','-t',treeSha])).toString('ascii').trim()!=='tree')fail('source_tree_mismatch');
+ return treeSha;
+}
+module.exports={acquireIndexedAsset,acquireIndexedBatch,acquisitionStatus,indexLocalAssets,gitBlobHash,sourceLocator,resolveLocalCommitTree};

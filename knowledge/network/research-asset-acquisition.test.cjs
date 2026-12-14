@@ -90,3 +90,35 @@ test('batch prevalidates every permission and preserves private provenance while
  a.equal((await acquireIndexedAsset({...args,selection:a2})).duplicateRecord,true);
  await a.rejects(acquireIndexedBatch({...args,selections:[a1,a1]}),/invalid_source_selection/);
 });
+
+test('organized checkout resolves a pinned commit, indexes old and recent model years and compares acquired variants',async t=>{
+ const h=await fixture(t);h.git('remote','set-url','origin','https://github.com/Hellorheaven/CamaroDiag-Knowledge.git');
+ const {runOrganizedCheckout}=require('./research-organized-assets.cjs');
+ const put=async(year,bytes)=>{
+  const rel='pending/firmware/chevrolet/camaro/'+year+'/essence/3.6/ecm/12635020-'+gitBlobHash(bytes).slice(0,12)+'.bin';
+  await fs.mkdir(path.dirname(path.join(h.checkout,rel)),{recursive:true});
+  await fs.writeFile(path.join(h.checkout,rel),bytes);h.git('add',rel);
+  return rel;
+ };
+ const first=await put(1997,Buffer.from([1,2,3,4])),second=await put(2011,Buffer.from([1,2,3,5]));
+ h.git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','organized synthetic fixture');
+ const commitSha=h.git('rev-parse','HEAD'),treeSha=h.git('rev-parse','HEAD^{tree}');
+ await fs.writeFile(path.join(h.checkout,first),Buffer.alloc(4,9));
+ await put(2012,Buffer.from([2,2,3,4])); // staged but not in pinned commit
+ const args={store:h.store,repositoryDirectory:h.checkout,commitSha};
+ const plan=await runOrganizedCheckout(args);
+ a.equal(plan.treeSha,treeSha);a.notEqual(plan.treeSha,plan.commitSha);
+ a.equal(plan.plan.counts.files,2);a.equal(plan.plan.counts.uniqueGitObjects,2);
+ a.equal(plan.plan.cohorts.length,1);a.deepEqual(plan.plan.items.map(i=>i.path),[first,second]);
+ a.equal(plan.acquisition,null);a.equal(plan.comparison,null);
+ const result=await runOrganizedCheckout({...args,permissionToCopy:true});
+ a.equal(result.indexRecordId,plan.indexRecordId);
+ a.equal(result.acquisition.acquired,2);a.equal(result.acquisition.failed,0);
+ a.equal(result.comparison.counts.compared,1);a.equal(result.comparison.counts.missing,0);
+ a.equal(result.comparison.groups[0].comparisons[0].comparison.changedBytes,1);
+ a.equal(result.publicationAuthorized,false);
+ const again=await runOrganizedCheckout({...args,permissionToCopy:true});
+ a(again.acquisition.items.every(item=>item.duplicateRecord));
+ await a.rejects(runOrganizedCheckout({...args,commitSha:treeSha}),/source_tree_mismatch/);
+ await a.rejects(runOrganizedCheckout({...args,commitSha:'main'}),/invalid_source_selection/);
+});
