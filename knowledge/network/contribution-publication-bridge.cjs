@@ -45,17 +45,22 @@ function minimalChange(payload,review,catalog){
 // private proposal digest. A failed or doubtful mapping never enters GitHub.
 // The store MUST CAS the private record and participation revision and persist
 // the accepted change + a new random unrelated queue UUID in ONE transaction.
-async function reviewAndStage({record,store,evaluator,catalog}){
+async function reviewAndStage({record,store,evaluator,catalog,signal}){
+ signal?.throwIfAborted();
  if(record?.status!=='pending_validation'||!UUID.test(record.id)||typeof record.subject!=='string'||!Number.isSafeInteger(record.revision)||record.revision<1||!Number.isSafeInteger(record.participationRevision)||record.participationRevision<1)fail('invalid_record');
  const payload=validateProposal(record.payload);if(digest(payload)!==record.digest)fail('payload_changed');
  const p=await store.readParticipation(record.subject);const allowed=participationAllowed(p,record.subject)&&p.revision===record.participationRevision;
+ signal?.throwIfAborted();
  let assessment,change=null;
  if(allowed&&payload.schema!==TABLE_SCHEMA){
-  try{const review=await evaluator.evaluate({payload:structuredClone(payload),payloadDigest:record.digest});
+  try{const review=await evaluator.evaluate({payload:structuredClone(payload),payloadDigest:record.digest,signal});
+   signal?.throwIfAborted();
    if(review?.payloadDigest===record.digest){assessment=review.assessment;if(decideContribution(payload,assessment,true).decision===LEVEL.ACCEPT){try{change=minimalChange(payload,review,catalog);}catch{assessment={...assessment,uncertain:true,publicationMappingUnverified:true};}}}
-  }catch{assessment=undefined;}
+  }catch{signal?.throwIfAborted();assessment=undefined;}
  }
+ signal?.throwIfAborted();
  return finalizeEvaluation(record,assessment,{readParticipation:subject=>store.readParticipation(subject),transitionEvaluation:transition=>{
+  signal?.throwIfAborted();
   if(transition.queuePublication&&!change)fail('missing_publication_mapping');
   return store.transitionEvaluation({...transition,publicationChange:transition.queuePublication?change:null});
  }});
