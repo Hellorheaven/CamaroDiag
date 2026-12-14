@@ -7963,11 +7963,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
+                    guardScan()
+                    val offline = key in setOf("release:flex-archive","release:backup-integrity")
                     mark(
                         key, FunctionalTestOutcome.FAILED,
-                        "Physical read failed (" + failure.javaClass.simpleName + ").",
-                        "Lecture physique échouée (" + failure.javaClass.simpleName + ")."
+                        (if(offline) "Local verification failed (" else "Physical read failed (") + failure.javaClass.simpleName + ").",
+                        (if(offline) "Vérification locale échouée (" else "Lecture physique échouée (") + failure.javaClass.simpleName + ")."
                     )
+                    // A storage error is not an adapter failure. A real link
+                    // loss or failed restoration must retire the old channel.
+                    if(!offline && protocol!=FunctionalProtocol.DOIP &&
+                        ObdTransportFailurePolicy.isConnectionLoss(failure)) {
+                        reportConnectionLoss(failure)
+                        throw CancellationException("Physical transport lost; partial evidence retained")
+                    }
                 }
             }
             var cancelledRun = false
@@ -8401,8 +8410,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             mark("release:can-passive",outcome,detail,detail)
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (failure: Exception) {
+                            guardProbe()
                             val detail = "Auto CAN discovery or restoration failed: ${failure.javaClass.simpleName}"
                             mark("release:can-passive",FunctionalTestOutcome.FAILED,detail,detail)
+                            if(ObdTransportFailurePolicy.isConnectionLoss(failure)) {
+                                val proof=diagnostics.joinToString("\n").take(8192)
+                                mark("release:can-passive",FunctionalTestOutcome.FAILED,detail+"\n"+proof,detail+"\n"+proof)
+                                reportConnectionLoss(failure)
+                                throw CancellationException("CAN restoration failed; partial evidence retained")
+                            }
                         } finally {
                             if (current()) {
                                 val proof = diagnostics.joinToString("\n").take(8192)
