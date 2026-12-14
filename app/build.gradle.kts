@@ -1,6 +1,10 @@
 import java.net.URI
 import java.util.Properties
 import java.util.Base64
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.spec.SecretKeySpec
+import javax.crypto.spec.GCMParameterSpec
 import com.android.build.gradle.internal.api.BaseVariantOutputImpl
 
 plugins {
@@ -36,7 +40,7 @@ if (communityOrigin.isNotBlank()) {
 
 
 // The content key is supplied only by the release build environment.
- // This is obfuscation of a distributable key, not an unextractable secret.
+// This is obfuscation of a distributable key, not an unextractable secret.
 val knowledgeKeyId = System.getenv("KNOWLEDGE_CONTENT_KEY_ID").orEmpty()
 val knowledgeKeyText = System.getenv("KNOWLEDGE_ENCRYPTION_KEY").orEmpty()
 val knowledgeEnvelope = if (knowledgeKeyText.isEmpty() && knowledgeKeyId.isEmpty()) {
@@ -49,11 +53,11 @@ val knowledgeEnvelope = if (knowledgeKeyText.isEmpty() && knowledgeKeyId.isEmpty
     val nonce = ByteArray(12)
     try {
         require(raw.size == 32 && Base64.getEncoder().encodeToString(raw) == knowledgeKeyText)
-        java.security.SecureRandom().apply { nextBytes(wrapping); nextBytes(nonce) }
-        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,
-            javax.crypto.spec.SecretKeySpec(wrapping, "AES"),
-            javax.crypto.spec.GCMParameterSpec(128, nonce))
+        SecureRandom().apply { nextBytes(wrapping); nextBytes(nonce) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,
+            SecretKeySpec(wrapping, "AES"),
+            GCMParameterSpec(128, nonce))
         cipher.updateAAD(knowledgeKeyId.toByteArray(Charsets.UTF_8))
         Base64.getEncoder().encodeToString(wrapping) to
             Base64.getEncoder().encodeToString(nonce + cipher.doFinal(raw))
