@@ -16,12 +16,30 @@ Le nouveau dépôt contient le contrat de manifeste chiffré, les règles de con
 
 Aucun corpus ni clé privée/de déchiffrement ne doit être publié, même temporairement, dans Git, les PR, issues, journaux ou releases publics. Les 19 premières fiches historiques sont déjà présentes en clair dans l'historique du dépôt application public ; leur confidentialité ne peut pas être rétablie rétroactivement. Ne pas alimenter ce corpus public avec de nouvelles données confidentielles. Les futures sources de préparation doivent rester dans un espace privé contrôlé.
 
+## Frontière Firebase — décision propriétaire du 14/12/2026
+
+Firebase est réservé aux comptes, à l'authentification, aux licences et aux
+droits associés. Aucun corpus, firmware, cartographie, dialogue, traitement IA,
+contribution, publication ou secret de contenu Knowledge ne doit y être hébergé.
+Le dépôt CamaroDiag-Knowledge reste la source de distribution des artefacts
+signés et chiffrés. Le service Knowledge indépendant doit contrôler les droits
+existants avant délivrance d'une clé ; aucune clé dans le dépôt public ou
+dans les applications.
+
+Écart constaté dans le code : les callables historiques getKnowledgeHead et
+getKnowledgeReleaseKey et leur adaptateur Android sont encore présents. Ils
+ne sont pas à déployer comme prérequis IA. Migrer leurs consommateurs vers
+le service Knowledge indépendant avant de supprimer les anciennes routes ;
+ne pas inventer d'URL de production ni affaiblir le contrôle de licence.
+Aucune migration opérationnelle ni suppression de ressources distantes n'est
+déclarée par cette décision documentaire.
+
 ## Restant à réaliser
 
 1. Validation groupée des outils et revue cryptographique ; tests des limites Zstandard et formats sur les trois plateformes.
 2. Préparation privée de la source, revue des droits et de l'anonymisation.
 3. Gestion hors dépôt de la clé de signature et des clés de contenu ; aucun secret dans le code ou les APK.
-4. Contrat de délivrance de clés aux comptes autorisés après contrôle de licence, avec révocation des futures délivrances, cache et période hors connexion définie. Extension Firebase à concevoir et valider avant déploiement, sans coût présumé nul.
+4. Contrat de délivrance de clés aux comptes autorisés après contrôle de licence, avec révocation des futures délivrances, cache et période hors connexion définie. La gestion des connaissances et la distribution des clés doivent être indépendantes de Firebase ; l'authentification et les droits de licence existants peuvent être vérifiés par le service de distribution.
 5. Intégration cliente Android/Windows/Linux, stockage chiffré, clés de confiance, contrôle de version persistant, import transactionnel SQLite/FTS, conservation de la dernière base valide.
 6. Première release chiffrée et signée seulement après validation de toute la chaîne.
 
