@@ -71,6 +71,27 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(screen.contains("fuelSnapshot.observedAtUtcMillis"))
     }
 
+    @Test fun allDisplayedFuelEvidenceUsesTheSameVehicleAndResponderScope() {
+        val card = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+            .substringAfter("internal fun Lfx2012FlexFuelCard(")
+            .substringBefore("private fun LfxFuelEndpointComparison(")
+        val scope = card.substringAfter("val history = state.fuelHistorySummary?.takeIf")
+            .substringBefore("val ethanolHistory")
+        for (guard in listOf("profileMatches", "it.session.vin == vehicle.vin",
+            "sample.verifiedVin == history.session.vin", "sample.verifiedResponder == history.session.responder",
+            "sample.observedAtUtcMillis == history.endedAtUtcMillis", "sample.source == history.session.source",
+            "isConnected && fuelSurveyAvailable", "!state.isFuelSnapshotReading", "state.fuelSnapshotError.isBlank()")) {
+            assertTrue(guard, scope.contains(guard))
+        }
+        assertTrue(card.contains("val ethanolHistory = history?.readings"))
+        assertTrue(card.contains("history?.readings"))
+        assertTrue(card.contains("history?.pairedEvidence"))
+        assertTrue(card.contains("if (history != null && history.count > 0)"))
+        assertTrue(card.contains("ethanolHistory.currentSnapshotPercent == null || freshSample == null"))
+        assertTrue(card.contains("FlexFuelEvidencePanel(evidence, current = freshSample != null)"))
+        assertTrue(card.contains("R.string.flexfuel_paired_not_current"))
+    }
+
     @Test fun existingReleaseFuelSurveyIncludesOperatingContextAndEthanolCoverage(){
         val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val check=source.substringAfter("checkRead(\"release:flex-fuel\"").substringBefore("checkRead(\"release:bcm\"")

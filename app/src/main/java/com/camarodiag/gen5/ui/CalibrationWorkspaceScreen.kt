@@ -2789,7 +2789,23 @@ internal fun Lfx2012FlexFuelCard(
             ) {
                 Text(stringResource(R.string.flexfuel_lfx2012_read_fuel))
             }
-            val ethanolHistory = state.fuelHistorySummary?.readings
+            // All fuel observations shown by this card must belong to the selected
+            // vehicle. Keep same-vehicle history visible, but never label it current
+            // after a failed read, a disconnect or a changed responder.
+            val history = state.fuelHistorySummary?.takeIf {
+                profileMatches && it.session.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+            }
+            val fuelSnapshot = state.fuelReadOnlySnapshot?.takeIf { sample ->
+                history != null && sample.verifiedVin == history.session.vin &&
+                    sample.verifiedResponder != null && sample.verifiedResponder == history.session.responder &&
+                    sample.observedAtUtcMillis == history.endedAtUtcMillis &&
+                    sample.source == history.session.source
+            }
+            val freshSample = fuelSnapshot?.takeIf {
+                isConnected && fuelSurveyAvailable && !state.isFuelSnapshotReading &&
+                    state.fuelSnapshotError.isBlank()
+            }
+            val ethanolHistory = history?.readings
                 ?.firstOrNull { it.pid == Lfx2012FuelReadOnly.ETHANOL }
             if (ethanolHistory != null &&
                 ethanolHistory.reportedCount > 0 &&
@@ -2807,14 +2823,14 @@ internal fun Lfx2012FlexFuelCard(
                 )
             }
             if (ethanolHistory != null && ethanolHistory.reportedCount > 0 &&
-                ethanolHistory.currentSnapshotPercent == null
+                (ethanolHistory.currentSnapshotPercent == null || freshSample == null)
             ) {
                 Text(
                     stringResource(R.string.flexfuel_lfx2012_ethanol_no_current_measurement),
                     color = WarnRed, fontSize = 11.sp
                 )
             }
-            state.fuelHistorySummary?.readings
+            history?.readings
                 ?.filter { it.pid != Lfx2012FuelReadOnly.ETHANOL &&
                     it.reportedCount > 0 &&
                     it.minimum != null && it.maximum != null }
@@ -2838,14 +2854,6 @@ internal fun Lfx2012FlexFuelCard(
                         color = TextMuted, fontSize = 11.sp
                     )
                 }
-            val history=state.fuelHistorySummary?.takeIf{profileMatches&&
-                it.session.vin==vehicle.vin.trim().uppercase(java.util.Locale.ROOT)}
-            val freshSample=state.fuelReadOnlySnapshot?.takeIf{sample->
-                isConnected&&fuelSurveyAvailable&&!state.isFuelSnapshotReading&&state.fuelSnapshotError.isBlank()&&
-                    sample.verifiedVin==history?.session?.vin&&sample.verifiedResponder!=null&&
-                    sample.verifiedResponder==history?.session?.responder&&
-                    sample.observedAtUtcMillis==history?.endedAtUtcMillis
-            }
             if(history!=null&&onPinFuelReference!=null){
                 Text(if(french)"Référence carburant avant intervention" else "Pre-intervention fuel reference",fontWeight=FontWeight.Bold)
                 val pinned=history.pinnedReferenceAtUtcMillis
@@ -2894,24 +2902,17 @@ internal fun Lfx2012FlexFuelCard(
                     }
                 }
             }
-            state.fuelHistorySummary?.takeIf { report ->
-                profileMatches && report.session.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
-            }?.let { history ->
-                history.pairedEvidence?.let { evidence ->
-                    FlexFuelEvidencePanel(evidence,current = !state.isFuelSnapshotReading &&
-                        state.fuelSnapshotError.isBlank() &&
-                        state.fuelReadOnlySnapshot?.observedAtUtcMillis == history.endedAtUtcMillis &&
-                        isConnected)
-                }
+            history?.pairedEvidence?.let { evidence ->
+                FlexFuelEvidencePanel(evidence, current = freshSample != null)
             }
-            if (state.fuelHistoryCount > 0) {
+            if (history != null && history.count > 0) {
                 OutlinedButton(
                     onClick = onExportLfx2012FuelHistory,
                     enabled = !state.isFuelSnapshotReading
                 ) {
                     Text(stringResource(
                         R.string.flexfuel_lfx2012_export_history,
-                        state.fuelHistoryCount
+                        history.count
                     ))
                 }
             }
@@ -2924,10 +2925,12 @@ internal fun Lfx2012FlexFuelCard(
                     Text(stringResource(R.string.can_sniffer_stop))
                 }
             }
-            val fuelSnapshot = state.fuelReadOnlySnapshot
             if (fuelSnapshot != null) {
                 if (state.fuelSnapshotError.isNotBlank())
                     Text(stringResource(R.string.flexfuel_lfx2012_retained_sample),
+                        color = CamaroAmber, fontSize = 12.sp)
+                else if (freshSample == null)
+                    Text(stringResource(R.string.flexfuel_paired_not_current),
                         color = CamaroAmber, fontSize = 12.sp)
                 val source = if (fuelSnapshot.source == Lfx2012FuelReadOnly.Source.J2534)
                     stringResource(R.string.flexfuel_lfx2012_source_j2534)
@@ -3000,7 +3003,7 @@ internal fun Lfx2012FlexFuelCard(
                         color = WarnRed, fontSize = 11.sp)
                 }
                 FlexFuelOperatingContextPanel(fuelSnapshot.operatingContext,
-                    current=physicalVinMatched && isConnected && !state.isFuelSnapshotReading && state.fuelSnapshotError.isBlank())
+                    current = freshSample != null)
                 Text(stringResource(R.string.flexfuel_lfx2012_observation_warning),
                     color = CamaroAmber, fontSize = 11.sp)
                 Text(stringResource(R.string.flexfuel_lfx2012_continuous_telemetry),
