@@ -183,6 +183,58 @@ object Lfx2012ControllerReferences {
             .map { it.value.uppercase(java.util.Locale.ROOT) }.toSet()
     }
 
+    const val excluded2013ServicePart = "12653998"
+    const val exclusionBulletin = "https://static.nhtsa.gov/odi/tsbs/2013/MC-10246985-9999.pdf"
+
+    enum class FamilyFinding {
+        NO_EVIDENCE, E39_CANDIDATE, E39A_CANDIDATE, AMBIGUOUS, CONFLICTING, EXCLUDED_SERVICE_PART
+    }
+
+    /**
+     * Keep label, reported name and OS publication independent. An OS candidate
+     * is not a hardware identifier. Never pass a CAL ID as a service number.
+     * The service-number input represents a separately transcribed physical label.
+     */
+    data class FamilyAssessment(
+        val finding: FamilyFinding,
+        val reportedFamilies: Set<String>,
+        val catalogFamilies: Set<String>,
+        val documentedOsFamilies: Set<String>,
+        val catalogServiceGroups: Set<String>
+    ) {
+        val hardwareConfirmed: Boolean get() = false
+        val calibrationCompatible: Boolean get() = false
+        val authorizesProgramming: Boolean get() = false
+    }
+
+    fun assessFamily(ecuName: String?, physicalServiceNumber: String? = null,
+        operatingSystemId: Long? = null): FamilyAssessment {
+        val reported = candidateFamilyLabels(ecuName)
+        val service = physicalServiceNumber?.trim()
+        val excluded = service == excluded2013ServicePart
+        val groups = servicePartGroups.filter { service == it.servicePart || service in it.replaces }
+        val catalog = when {
+            excluded -> setOf("E39A")
+            groups.isNotEmpty() -> setOf(controllerFamily)
+            else -> emptySet()
+        }
+        val os = operatingSystemId?.let {
+            Lfx2012OperatingSystemReferences.lookup(it).candidates.toSet()
+        }.orEmpty()
+        val sources = listOf(reported, catalog, os).filter { it.isNotEmpty() }
+        val all = sources.flatten().toSet()
+        val finding = when {
+            excluded -> FamilyFinding.EXCLUDED_SERVICE_PART
+            sources.any { first -> sources.any { second -> first.intersect(second).isEmpty() } } ->
+                FamilyFinding.CONFLICTING
+            all.size > 1 -> FamilyFinding.AMBIGUOUS
+            all.singleOrNull() == "E39" -> FamilyFinding.E39_CANDIDATE
+            all.singleOrNull() == "E39A" -> FamilyFinding.E39A_CANDIDATE
+            else -> FamilyFinding.NO_EVIDENCE
+        }
+        return FamilyAssessment(finding, reported, catalog, os, groups.map { it.servicePart }.toSet())
+    }
+
     /**
      * Distinguishes an unknown, single or mixed responder set observed during Mode 09.
      * Even one response address does not prove which physical ECU supplied a CAL ID,
