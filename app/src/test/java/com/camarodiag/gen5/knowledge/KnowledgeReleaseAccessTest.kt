@@ -42,4 +42,85 @@ class KnowledgeReleaseAccessTest {
         assertEquals(300_000L,KnowledgeRefreshPolicy.intervalMillis(Int.MAX_VALUE))
         assertThrows(IllegalArgumentException::class.java){KnowledgeRefreshPolicy.intervalMillis(-1)}
     }
+
+    private class SyncFixture {
+        private val plaintext="""{"schema":"camarodiag-knowledge-seed-v1","revision":9,"sources":[{"id":"fixture.source","url":"https://example.invalid/ref"}],"entries":[{"id":"fixture.entry","make":"Fixture","model":"Model","year":2012,"engine":"LFX","topic":"dtc:P0300","text":"Synthetic hypothesis","source_ids":["fixture.source"],"execution_authorized":false}]}""".toByteArray()
+        private val key=ByteArray(32){7}
+        private val nonce=ByteArray(12){4}
+        private val aad="fixture".toByteArray()
+        private val compressed=com.github.luben.zstd.Zstd.compress(plaintext)
+        val encrypted=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").run{
+            init(javax.crypto.Cipher.ENCRYPT_MODE,javax.crypto.spec.SecretKeySpec(key,"AES"),
+                javax.crypto.spec.GCMParameterSpec(128,nonce));updateAAD(aad);doFinal(compressed)
+        }
+        val head=KnowledgeRelease(9,"a".repeat(64),"b".repeat(32),9,
+            "https://example.invalid/fixture",encrypted.size,KnowledgeReleaseVerifier.hash(encrypted),
+            compressed.size,plaintext.size,nonce,aad)
+        val corpus=KnowledgeParser.parse(plaintext)
+        var currentHead=head
+        var state:RemoteKnowledgeStore.Cached?=null
+        var reads=0
+        var downloads=0
+        var installs=0
+        var duringDownload:()->Unit={}
+        var lastKey:ByteArray?=null
+        var lastArtifact:ByteArray?=null
+        val access=object:KnowledgeReleaseAccess{
+            override fun assertAccount(){}
+            override fun readHead()=currentHead
+            override fun readKey(head:KnowledgeRelease):ByteArray {
+                reads++
+                return key.copyOf().also{lastKey=it}
+            }
+        }
+        val cache=object:KnowledgeSyncCache{
+            override fun load()=state
+            override fun installIfUnchanged(head:KnowledgeRelease,bytes:ByteArray,expected:RemoteKnowledgeStore.Cached?,
+                guard:()->Unit):RemoteKnowledgeStore.Cached {
+                guard();require(expected==state)
+                val parsed=KnowledgeParser.parse(bytes)
+                installs++
+                return RemoteKnowledgeStore.Cached(head.sequence,head.manifestHash,parsed).also{state=it}
+            }
+        }
+        val client=KnowledgeSyncClient(access,cache){_,guard->
+            guard();downloads++;duringDownload();guard()
+            encrypted.copyOf().also{lastArtifact=it}
+        }
+        val evicted get()=RemoteKnowledgeStore.Cached(head.sequence,head.manifestHash,null)
+        fun assertWiped(){
+            assertTrue(requireNotNull(lastKey).all{it==0.toByte()})
+            assertTrue(requireNotNull(lastArtifact).all{it==0.toByte()})
+        }
+    }
+
+    @Test fun automaticSyncDoesNotRestoreEvictedCacheEvenForNewerHead(){
+        val x=SyncFixture();x.state=x.evicted
+        x.currentHead=x.head.copy(sequence=10,manifestHash="c".repeat(64),revision=10)
+        assertEquals(x.evicted,x.client.refresh())
+        assertEquals(0,x.reads);assertEquals(0,x.downloads);assertEquals(0,x.installs)
+    }
+    @Test fun explicitSyncRestoresCacheAndUnchangedRefreshDoesNotDownload(){
+        val x=SyncFixture();x.state=x.evicted
+        val installed=x.client.refresh(restoreEvicted=true)
+        assertEquals(x.corpus,installed.corpus)
+        assertEquals(installed,x.client.refresh())
+        assertEquals(1,x.reads);assertEquals(1,x.downloads);assertEquals(1,x.installs)
+        x.assertWiped()
+    }
+    @Test fun signedHeadRotationCannotInstallObsoleteRelease(){
+        val x=SyncFixture()
+        x.duringDownload={x.currentHead=x.head.copy(sequence=10,manifestHash="c".repeat(64),revision=10)}
+        assertThrows(IllegalArgumentException::class.java){x.client.refresh()}
+        assertNull(x.state);assertEquals(0,x.installs);x.assertWiped()
+    }
+    @Test fun concurrentEvictionCannotBeOverwrittenByInFlightSync(){
+        val x=SyncFixture()
+        val previous=RemoteKnowledgeStore.Cached(8,"d".repeat(64),x.corpus.copy(revision=8))
+        x.state=previous
+        val evicted=previous.copy(corpus=null)
+        x.duringDownload={x.state=evicted}
+        assertThrows(IllegalArgumentException::class.java){x.client.refresh()}
+        assertEquals(evicted,x.state);assertEquals(0,x.installs);x.assertWiped()
+    }
 }
