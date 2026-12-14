@@ -7,6 +7,8 @@
 - Conserver le format Knowledge chiffré existant, la clé de contenu injectée au build et la synchronisation directe depuis GitHub. Si une bibliothèque supplémentaire est nécessaire pour porter le format existant, demander l'accord avant de l'ajouter. Ne pas modifier Firebase, les comptes ou les licences.
 - Cette règle n'interdit pas les corrections ordinaires et les détails d'implémentation dans l'architecture déjà approuvée. Elle impose de signaler les éléments non portés/non validés et de poursuivre les autres correctifs sans inventer de décision.
 
+- Accord explicite du propriétaire du 14/12/2026 : BouncyCastle.Cryptography (C#, MIT), ZstdSharp.Port (C#, MIT avec notices Zstandard) et libzstd (bibliothèque C utilisable depuis C++, option BSD-3-Clause). Usage commercial gratuit, pas de copyleft imposé à CamaroDiag, textes de licence conservés. Les DLL .NET sont incluses dans le setup existant ; libzstd1 est résolu automatiquement comme dépendance native du DEB. Aucune installation manuelle, autre runtime, nouveau langage applicatif ni dépendance non approuvée. Cet accord ne s'étend pas à Firebase.
+
 ## Décision propriétaire impérative du 14/12/2026 — interdiction de modifier Firebase sans demande expresse
 
 - Firebase reste exclusivement réservé au système existant de comptes, authentification, licences et droits. Il ne faut JAMAIS modifier son code, sa configuration, ses fonctions, règles, secrets, ressources, comptes ou infrastructure, ni déployer quoi que ce soit, sans demande expresse du propriétaire couvrant précisément cette opération. Une demande générale de développement, de correction, de test ou de release n'est jamais une autorisation Firebase.
