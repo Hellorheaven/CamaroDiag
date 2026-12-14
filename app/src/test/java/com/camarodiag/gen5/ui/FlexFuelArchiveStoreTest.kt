@@ -38,6 +38,31 @@ class FlexFuelArchiveStoreTest {
         }
     }
 
+    @Test fun experimentalLayoutReportRemainsLocalAndNeverChangesArchivedBytes() {
+        val store = store()
+        val stock = ByteArray(com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.SIZE).apply {
+            "12655337".toByteArray().copyInto(this, 0x28010)
+            "12650588".toByteArray().copyInto(this, 0x38010)
+        }
+        val modified = stock.copyOf().apply { this[0x48328] = 1 }
+        val a = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, stock)
+        val b = add(store, firstScope, FlexFuelArchiveStore.Role.OTHER, modified)
+        val compared = store.compare(firstScope, a, b) {}
+        val report = requireNotNull(compared.experimentalLayout)
+        assertEquals(1, report.parameterChanges.size)
+        assertEquals(0, report.unexpectedChangeCount)
+        assertFalse(report.executionAuthorized)
+        assertEquals(1L, compared.result.changedBytes)
+        assertArrayEquals(stock, store.exportBytes(firstScope, a) {})
+        assertArrayEquals(modified, store.exportBytes(firstScope, b) {})
+        assertNull(store.selected(firstScope))
+        val small = add(store, firstScope, FlexFuelArchiveStore.Role.OTHER, byteArrayOf(1, 2, 3))
+        assertNull(store.compare(firstScope, a, small) {}.experimentalLayout)
+        assertThrows(IllegalArgumentException::class.java) {
+            store.compare(otherOwner, a, b) {}
+        }
+    }
+
     @Test fun collectiveComparisonIsScopedAndDoesNotCountDuplicateRoles(){
         val store=store()
         val baseline=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(0,0,0))
