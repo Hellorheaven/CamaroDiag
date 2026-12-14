@@ -1,8 +1,8 @@
 "use strict";
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
-const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{execFileSync}=require('node:child_process');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {seal,open,configured}=require('./build-content-key.cjs');
-const {stage,collect}=require('./stage-desktop.cjs');
+const {generate}=require('./generate-native-content-key.cjs');
 const id='a'.repeat(32);
 test('build envelope interoperates with AES-GCM layout and rejects a different release key id',()=>{
  const key=crypto.randomBytes(32);
@@ -18,24 +18,35 @@ test('build envelope interoperates with AES-GCM layout and rejects a different r
   assert.equal(configured({},null),null);
  }finally{key.fill(0);}
 });
-test('desktop package contains runnable CLI and UI assets, not plaintext build keys or publisher entrypoints',t=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'camarodiag-stage-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+test('Windows and Linux builds generate only native envelope source, not a plaintext key or Node runtime',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'camarodiag-native-key-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const key=crypto.randomBytes(32),encoded=key.toString('base64');
  try{
-  const report=stage(dir,{KNOWLEDGE_CONTENT_KEY_ID:id,KNOWLEDGE_ENCRYPTION_KEY:encoded});
-  assert.equal(report.contentConfigured,true);
-  const names=fs.readdirSync(dir);
-  for(const name of ['knowledge-cli.cjs','desktop-chat.html','desktop-community.html','desktop-chat.css','camarodiag-knowledge.cmd','generated-content-key.cjs'])assert(names.includes(name),name);
-  assert(collect().includes('desktop-sync.cjs'));assert(!names.includes('stage-desktop.cjs'));assert(!names.some(n=>n.endsWith('.test.cjs')||n.startsWith('enqueue-')));
-  assert(!fs.readFileSync(path.join(dir,'generated-content-key.cjs'),'utf8').includes(encoded));
-  assert.deepEqual(open(id,require(path.join(dir,'generated-content-key.cjs'))),key);
-  const help=execFileSync(process.execPath,[path.join(dir,'knowledge-cli.cjs'),'--help'],{encoding:'utf8',env:{...process.env,KNOWLEDGE_ENCRYPTION_KEY:'',KNOWLEDGE_CONTENT_KEY_ID:''}});
-  assert.match(help,/cache-sync/);assert(!help.includes(encoded));
-  assert.throws(()=>stage(dir,{}),/nonempty_stage_directory/);
+  const env={KNOWLEDGE_CONTENT_KEY_ID:id,KNOWLEDGE_ENCRYPTION_KEY:encoded};
+  for(const [platform,name] of [['windows','KnowledgeBuildKey.g.cs'],['linux','knowledge_build_key.generated.hpp']]){
+   const file=path.join(dir,name);
+   assert.equal(generate(platform,file,env).configured,true);
+   const code=fs.readFileSync(file,'utf8');
+   assert(!code.includes(encoded));assert(code.includes(id));
+   const parts=[...code.matchAll(/"([A-Za-z0-9+/=]+)"/g)].map(m=>m[1]);
+   assert.deepEqual(open(id,{id:parts[0],wrap:parts[1],envelope:parts[2]}),key);
+   assert.throws(()=>generate(platform,file,env),/EEXIST/);
+  }
+  assert.deepEqual(fs.readdirSync(dir).sort(),['KnowledgeBuildKey.g.cs','knowledge_build_key.generated.hpp'].sort());
  }finally{key.fill(0);}
 });
-test('development package without secret stages tools without inventing a key',t=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'camarodiag-stage-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
- assert.equal(stage(dir,{}).contentConfigured,false);
- assert.equal(require(path.join(dir,'generated-content-key.cjs')),null);
+test('unconfigured development build does not invent a key',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'camarodiag-native-key-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'KnowledgeBuildKey.g.cs');
+ assert.equal(generate('windows',file,{}).configured,false);
+ assert.match(fs.readFileSync(file,'utf8'),/Id = ""|Id=""/);
+});
+test('release packages contain no Node runtime tools',()=>{
+ const root=path.resolve(__dirname,'../..');
+ const release=fs.readFileSync(path.join(root,'.github/workflows/release-apk.yml'),'utf8');
+ const deb=fs.readFileSync(path.join(root,'connectors/host/linux-native/packaging/build-deb.sh'),'utf8');
+ assert.doesNotMatch(release,/stage-desktop\.cjs|CAMARODIAG_KNOWLEDGE_STAGE|generated-content-key\.cjs/);
+ assert.doesNotMatch(deb,/nodejs|knowledge-cli\.cjs|camarodiag-knowledge/);
+ assert.match(release,/generate-native-content-key\.cjs windows/);
+ assert.match(release,/generate-native-content-key\.cjs linux/);
 });
