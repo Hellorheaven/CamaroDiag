@@ -219,7 +219,8 @@ class CanConsolePrimaryActionsTest {
         assertTrue(source.contains("onExportRecent"))
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         assertTrue(model.contains("obdManager.negotiatedMonitorCanProfile()"))
-        assertTrue(model.contains("autoCanProfileConfirmed = live.autoCanProfileConfirmed || (automatic && autoTrafficSeen.get())"))
+        assertTrue(model.contains("autoCanProfileConfirmed = automatic && autoTrafficSeen.get() &&"))
+        assertTrue(model.contains("!unparsedDlc.get() && !monitorFailed.get()"))
         assertTrue(model.contains("autoCanProfileFailed = automatic && (autoTimedOut.get() || archiveFailed)"))
     }
 
@@ -532,5 +533,21 @@ class CanConsolePrimaryActionsTest {
         assertTrue(source.contains("R.string.can_capture_preparing"))
         assertTrue(source.contains("R.string.can_capture_restoring"))
         assertTrue(source.contains("state.capturePhase != CanCapturePhase.RESTORING"))
+    }
+
+    @Test fun failedOrUnparsedMonitorCannotKeepProvisionalAutomaticConfirmation() {
+        val model=File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val probe=model.substringAfter("private suspend fun probeAutoCanCandidate(").substringBefore("fun startCanMonitor(")
+        assertTrue(probe.contains("if(batch.discardedLines>0)monitorRejected=true"))
+        assertTrue(probe.contains("observeBatch(framer.drainTrailing())"))
+        val monitor=model.substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
+        assertTrue(monitor.contains("fun invalidateAutoConfirmation()"))
+        assertTrue(monitor.contains("unparsedDlc.set(true)"))
+        assertTrue(monitor.contains("monitorFailed.set(true)"))
+        assertTrue(monitor.contains("val archiveFailed = !monitorAttempted.get() || monitorFailed.get()"))
+        assertTrue(monitor.contains("succeeded = !archiveFailed && (!automatic || autoConfirmed)"))
+        assertTrue(monitor.contains("succeeded = !archiveFailed && !(automatic && autoTimedOut.get())"))
+        assertTrue(monitor.contains("rawArchiveFailed=archiveFailed"))
+        assertTrue(monitor.contains("if (unparsedDlc.get() || archiveFailed) null"))
     }
 }
