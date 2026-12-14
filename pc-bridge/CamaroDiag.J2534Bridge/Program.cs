@@ -38,7 +38,10 @@ internal static class Program
             return BridgeCommandLineHelp.Run(args);
         // Native Knowledge commands must never reach hardware dispatch.
         if (args.Contains("--knowledge-head", StringComparer.OrdinalIgnoreCase) ||
-            args.Contains("--knowledge-inspect", StringComparer.OrdinalIgnoreCase))
+            args.Contains("--knowledge-inspect", StringComparer.OrdinalIgnoreCase) ||
+            args.Contains("--knowledge-sync", StringComparer.OrdinalIgnoreCase) ||
+            args.Contains("--knowledge-status", StringComparer.OrdinalIgnoreCase) ||
+            args.Contains("--knowledge-query", StringComparer.OrdinalIgnoreCase))
             return await KnowledgeNativeNetwork.RunAsync(args);
         if (args.Contains("--knowledge-compare", StringComparer.OrdinalIgnoreCase) ||
             args.Contains("--knowledge-key-status", StringComparer.OrdinalIgnoreCase))
