@@ -208,6 +208,20 @@ object FunctionalTestPlanner {
         return connectorRows + moduleRows + services
     }
 
+    /** Included in the existing Run All report, even when hardware is absent. */
+    fun releaseReadChecks(): List<FunctionalTestCheck> = listOf(
+        Triple("odometer", "Physical odometer PID A6", "Odomètre physique PID A6"),
+        Triple("flex-identity", "LFX 2012 physical ECM / OS identity", "Identification physique ECM / OS LFX 2012"),
+        Triple("flex-fuel", "LFX 2012 verified fuel survey", "Relevé carburant LFX 2012 vérifié"),
+        Triple("can-passive", "CAN passive capture and restoration", "Capture CAN passive et restauration"),
+        Triple("bcm", "Pilotage physical BCM identification", "Pilotage : identification physique BCM"),
+        Triple("recovery", "ECU write / recovery qualification", "Qualification écriture / récupération ECU")
+    ).map { (id,en,fr) ->
+        FunctionalTestCheck("release:$id","release",en,fr,FunctionalTestOutcome.NOT_TESTED,
+            "No verified result in this campaign; compatible hardware and safe procedure required.",
+            "Aucun résultat vérifié dans cette campagne ; matériel compatible et procédure sûre requis.")
+    }
+
     fun doIpChecks(): List<FunctionalTestCheck> = listOf(
         Triple("discovery", "UDP gateway identification", "Identification passerelle UDP"),
         Triple("status", "Gateway status", "État de la passerelle"),
