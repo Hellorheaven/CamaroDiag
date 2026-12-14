@@ -575,6 +575,17 @@ private fun ExperimentalE39Comparison(
         "Octets différents : paramètres ${report.parameterChanges.size} · contrôle ${report.controlChanges.size} · autres ${report.unexpectedChangeCount}"
         else "Changed bytes: parameters ${report.parameterChanges.size} · control ${report.controlChanges.size} · other ${report.unexpectedChangeCount}",
         color = if (report.expectedOffsetsOnly) CamaroAmber else WarnRed, fontSize = 12.sp)
+    for (region in report.additiveRegions) {
+        fun status(matches: Boolean) = if (matches) {
+            if (french) "concordante" else "matches"
+        } else {
+            if (french) "non concordante" else "does not match"
+        }
+        Text(if (french)
+            "Zone ${region.region} : référence ${status(region.originalMatches)} · fichier comparé ${status(region.candidateMatches)}"
+            else "Region ${region.region}: reference ${status(region.originalMatches)} · compared file ${status(region.candidateMatches)}",
+            fontSize = 11.sp, color = if (region.originalMatches && region.candidateMatches) TextMuted else WarnRed)
+    }
     Text(if (report.additiveChecksumsValid) {
         if (french) "Sommes additives expérimentales concordantes (deux zones, deux fichiers)."
         else "Experimental additive sums agree (two regions, both files)."
