@@ -10,7 +10,7 @@ class MileageRecoveryWiringTest {
 
     @Test fun automaticAuditWaitsForIdleAndRestoresHistoryWithoutProprietaryScan() {
         val page = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")
-        assertTrue(page.contains("remember(accountUid, connectionGeneration, vehicle)"))
+        assertTrue(page.contains("remember(accountUid, connectionGeneration, vehicle, simulationProfile)"))
         assertTrue(page.contains("!autoAuditRequested && mileageReport == null && readAvailable && !auditBlocked"))
         assertTrue(page.contains("viewModel.restoreMileageExploration()"))
         assertTrue(page.contains("viewModel.runMileageAudit()"))
@@ -20,10 +20,14 @@ class MileageRecoveryWiringTest {
         assertTrue(page.contains("diagnosticAdmissionRevision, licenseLevel"))
     }
 
-    @Test fun auditCancellationRestoresOnlyCurrentScopedPreviousReport() {
+    @Test fun auditCancellationNeverRepublishesPreviousReportAsFresh() {
         val audit = model.substringAfter("fun runMileageAudit()").substringBefore("fun canRunFirebaseTests(")
-        assertTrue(audit.contains("val previousReport = _mileageReport.value"))
-        assertTrue(audit.contains("if (current()) _mileageReport.value = previousReport"))
+        val cancelled = audit.substringAfter("catch (cancelled: CancellationException)").substringBefore("catch (error: Exception)")
+        assertTrue(cancelled.contains("if(current())"))
+        assertTrue(cancelled.contains("_mileageReport.value=null"))
+        assertTrue(cancelled.contains("R.string.mileage_attempt_cancelled"))
+        assertFalse(cancelled.contains("_lastVerifiedMileageReport.value="))
+        assertFalse(audit.contains("previousReport"))
         assertTrue(audit.contains("withScopedObdCommandSession(::guard)"))
         assertTrue(audit.contains("detachedCanMonitorJob?.isCompleted == false"))
         assertTrue(model.contains("if (_mileageAuditBusy.value) mileageAuditJob?.cancel()"))
@@ -32,6 +36,18 @@ class MileageRecoveryWiringTest {
         assertTrue(screen.contains("java.util.Date(rep.timestamp)"))
         assertTrue(screen.contains("!externalBusy"))
     }
+    @Test fun invalidatedConnectionClearsBothMileageReportsBeforeNextAutomaticRead() {
+        val invalidation = model.substringAfter("private fun invalidateEnhancedUdsReads()")
+            .substringBefore("private fun launchEnhancedUdsRead(")
+        assertTrue(invalidation.contains("mileageAuditGeneration++"))
+        assertTrue(invalidation.contains("mileageAuditJob?.cancel()"))
+        assertTrue(invalidation.contains("_mileageReport.value=null"))
+        assertTrue(invalidation.contains("_lastVerifiedMileageReport.value=null"))
+        val page = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")
+        assertTrue(page.contains("remember(accountUid, connectionGeneration, vehicle, simulationProfile)"))
+        assertTrue(page.contains("mileageReport == null"))
+    }
+
     @Test fun crossScreenStopIsExplicitAndBoundToTheCurrentConsole() {
         assertTrue(ui.contains("viewModel.stopConsoleFromOtherScreen(expectedGeneration)"))
         val stop = model.substringAfter("fun stopConsoleFromOtherScreen(")

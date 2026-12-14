@@ -1763,6 +1763,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isObdScanning.value=false
         mileageAuditGeneration++
         mileageAuditJob?.cancel()
+        // Both the fresh reading and the retained session observation belong
+        // to the invalidated connection. Keeping the fresh report would
+        // also suppress the automatic audit when a new connection opens.
+        _mileageReport.value=null
         _lastVerifiedMileageReport.value=null
         _mileageAuditBusy.value=false
         _mileageAuditMessage.value=null
