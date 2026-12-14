@@ -28,3 +28,35 @@ test('invalid catalogue mapping cannot enter user technical approval',async()=>{
  const h=fixture();const t=await reviewAndStage({record,store:h.store,evaluator:evaluator({...review,mapping:{...mapping,findingId:'unknown'}}),catalog});
  assert.equal(t.queuePublication,false);assert.equal(t.decision.reviewRoute,'privacy_remediation');assert.equal(t.decision.userApprovalCanResolve,false);
 });
+
+
+test('aborted evaluation never becomes a review or publication job',async()=>{
+ const h=fixture(),abort=new AbortController();
+ await assert.rejects(reviewAndStage({record,store:h.store,catalog,signal:abort.signal,evaluator:{
+  evaluate:async input=>{assert.equal(input.signal,abort.signal);abort.abort();return review;}
+ }}),{name:'AbortError'});
+ assert.equal(h.transition(),undefined);
+ assert.equal(h.files.size,1);
+ const resumed=await reviewAndStage({record,store:h.store,catalog,evaluator:evaluator(review)});
+ assert.equal(resumed.queuePublication,true);
+});
+test('pre-aborted evaluation does not contact the store or evaluator',async()=>{
+ const abort=new AbortController();abort.abort();
+ await assert.rejects(reviewAndStage({record,signal:abort.signal,catalog,store:{
+  readParticipation:async()=>assert.fail('read after abort')
+ },evaluator:{evaluate:async()=>assert.fail('evaluate after abort')}}),{name:'AbortError'});
+});
+test('worker cancellation releases busy reservation without evaluating a later item',async()=>{
+ const {createContributionWorker}=require('./contribution-service.cjs');
+ const abort=new AbortController();
+ const h=fixture();let evaluated=0;
+ const store={...h.store,listOutbox:async()=>[],pendingEvaluations:async()=>[record,record]};
+ const worker=createContributionWorker({store,catalog,queue:h.queue,codec:h.codec,evaluator:{
+  evaluate:async()=>{evaluated++;abort.abort();return review;}
+ }});
+ await assert.rejects(worker.runOnce({signal:abort.signal}),{name:'AbortError'});
+ assert.equal(evaluated,1);assert.equal(h.transition(),undefined);
+ store.pendingEvaluations=async()=>[];
+ const result=await worker.runOnce();
+ assert.equal(result.failed,0);
+});
