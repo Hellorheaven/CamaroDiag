@@ -3,6 +3,8 @@ package com.camarodiag.gen5.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalConfiguration
@@ -75,30 +77,56 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 }
                 HorizontalDivider()
             }
-            if (current != null && osCurrent != null &&
-                current.vin == osCurrent.identity.vin &&
-                current.responder == osCurrent.identity.responseCanId &&
-                current.vin == selectedVin.trim().uppercase(java.util.Locale.ROOT)) {
+            val frenchLabel = LocalConfiguration.current.locales[0].language == "fr"
+            // This transcription is local to the panel and vehicle; it is not
+            // persisted, shared with Knowledge, or treated as a verified physical read.
+            val manualServiceNumber = remember(selectedVin) { mutableStateOf("") }
+            OutlinedTextField(
+                value = manualServiceNumber.value,
+                onValueChange = { value ->
+                    if (value.length <= 8 && value.all { it in '0'..'9' })
+                        manualServiceNumber.value = value
+                },
+                label = { Text(if (frenchLabel) "Serv# GM relevé sur le boîtier" else "GM case label Serv#") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(if (frenchLabel)
+                "Facultatif : saisir les huit chiffres après Serv#, pas le CAL ID, le VIN ni le numéro de série."
+                else "Optional: enter the eight digits after Serv#, not the CAL ID, VIN or serial number.",
+                color = TextMuted, fontSize = 11.sp)
+            val selected = selectedVin.trim().uppercase(java.util.Locale.ROOT)
+            val namedCapture = current?.takeIf { it.vin == selected }
+            val osCapture = osCurrent?.takeIf { it.identity.vin == selected &&
+                (namedCapture == null || namedCapture.responder == it.identity.responseCanId) }
+            val service = manualServiceNumber.value.takeIf { it.length == 8 }
+            if (namedCapture != null || osCapture != null || service != null) {
                 val family = Lfx2012ControllerReferences.assessFamily(
-                    current.ecuName, operatingSystemId = osCurrent.identity.operatingSystemId)
-                val french = LocalConfiguration.current.locales[0].language == "fr"
+                    namedCapture?.ecuName, service, osCapture?.identity?.operatingSystemId)
                 val description = when (family.finding) {
                     Lfx2012ControllerReferences.FamilyFinding.NO_EVIDENCE ->
-                        if (french) "Famille indéterminée" else "Unknown family"
-                    Lfx2012ControllerReferences.FamilyFinding.E39_CANDIDATE -> "E39 (candidate)"
-                    Lfx2012ControllerReferences.FamilyFinding.E39A_CANDIDATE -> "E39A (candidate)"
+                        if (frenchLabel) "Famille indéterminée" else "Unknown family"
+                    Lfx2012ControllerReferences.FamilyFinding.E39_CANDIDATE ->
+                        if (frenchLabel) "E39 (candidat)" else "E39 (candidate)"
+                    Lfx2012ControllerReferences.FamilyFinding.E39A_CANDIDATE ->
+                        if (frenchLabel) "E39A (candidat)" else "E39A (candidate)"
                     Lfx2012ControllerReferences.FamilyFinding.AMBIGUOUS ->
-                        if (french) "Famille ambiguë" else "Ambiguous family"
+                        if (frenchLabel) "Famille ambiguë" else "Ambiguous family"
                     Lfx2012ControllerReferences.FamilyFinding.CONFLICTING ->
-                        if (french) "Sources contradictoires" else "Conflicting sources"
+                        if (frenchLabel) "Sources contradictoires" else "Conflicting sources"
                     Lfx2012ControllerReferences.FamilyFinding.EXCLUDED_SERVICE_PART ->
-                        if (french) "Référence exclue pour 2012" else "Service part excluded for 2012"
+                        if (frenchLabel) "Référence exclue pour 2012 (GM PIC5696A)" else "Service part excluded for 2012 (GM PIC5696A)"
                 }
-                Text((if (french) "Rapprochement ECU / OS : " else "ECU / OS comparison: ") + description,
+                Text((if (frenchLabel) "Rapprochement ECU / OS / étiquette : " else "ECU / OS / label comparison: ") + description,
                     color = if (family.finding == Lfx2012ControllerReferences.FamilyFinding.E39_CANDIDATE)
                         CamaroAmber else WarnRed, fontWeight = FontWeight.SemiBold)
-                Text(if (french) "Relevés distincts, datés ci-dessus et ci-dessous ; aucune preuve de matériel identique ni de compatibilité de programmation."
-                    else "Separate dated captures above and below; no proof of identical hardware or programming compatibility.",
+                if (family.catalogServiceGroups.isNotEmpty())
+                    Text("Serv# GM: " + family.catalogServiceGroups.sorted().joinToString(), fontSize = 12.sp)
+                if (service != null && family.catalogFamilies.isEmpty())
+                    Text(if (frenchLabel) "Référence absente du catalogue embarqué." else "Service number absent from embedded catalogue.",
+                        color = TextMuted, fontSize = 11.sp)
+                Text(if (frenchLabel) "Étiquette saisie et relevés indépendants ; aucune preuve de matériel identique ni de compatibilité de programmation."
+                    else "Manual label and independent captures; no proof of identical hardware or programming compatibility.",
                     fontSize = 11.sp, color = TextMuted)
             }
             if (baseline != null) {
