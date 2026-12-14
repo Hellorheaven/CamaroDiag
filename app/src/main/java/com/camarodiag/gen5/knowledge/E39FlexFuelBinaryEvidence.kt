@@ -67,6 +67,21 @@ internal object E39FlexFuelBinaryEvidence {
             unsignedDword(bytes, 0x48310) / 4194304.0,
             unsignedDword(bytes, 0x48314) / 4194304.0)
     }
+    /** Single-file offline observation. Neither the layout markers nor the
+     * two arithmetic sums establish ECU compatibility or a complete checksum. */
+    data class LayoutObservation(val snapshot:Snapshot,val regionMatches:List<Boolean>) {
+        val checksumVerified get()=false
+        val executionAuthorized get()=false
+    }
+    fun inspectCandidateLayout(bytes:ByteArray,guard:()->Unit={}):LayoutObservation? {
+        guard()
+        val snapshot=inspect(bytes,OS,"E39")?:return null
+        val regions=listOf(additiveValid(bytes,0x28000,0x38000,guard),
+            additiveValid(bytes,0x38000,0x80000,guard))
+        guard()
+        return LayoutObservation(snapshot,regions)
+    }
+
     /** Candidate layout recognition only, with no assertion of the actual OS or family.
      * Intended for local archive comparisons where a file's provenance is unknown. */
     fun compareCandidateLayout(original: ByteArray, candidate: ByteArray,
