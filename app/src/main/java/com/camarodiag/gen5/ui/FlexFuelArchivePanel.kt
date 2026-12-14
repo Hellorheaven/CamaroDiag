@@ -318,6 +318,10 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 val more = result.omittedRangeCount + (result.changedRanges.size - 20).coerceAtLeast(0)
                 if (more > 0) Text(stringResource(R.string.cal_comparison_more_ranges, more))
                 Text(stringResource(R.string.flexfuel_archive_comparison_notice), color = TextMuted, fontSize = 12.sp)
+                if (!state.busy && !state.failed && !state.cancelled &&
+                    comparison.reference in state.entries && comparison.candidate in state.entries) {
+                    comparison.experimentalLayout?.let { ExperimentalE39Comparison(it, french) }
+                }
                 if(corpus!=null && !state.busy && !state.failed && !state.cancelled &&
                     comparison.reference in state.entries && comparison.candidate in state.entries){
                     OutlinedButton(onClick={explain=true},modifier=Modifier.fillMaxWidth()){
@@ -520,4 +524,65 @@ private fun FlexFuelRecoveryCorrelationPanel(viewModel: MainViewModel, token: Fl
         }
         Text(stringResource(R.string.flexfuel_recovery_notice), color = TextMuted, fontSize = 12.sp)
     }
+}
+
+
+/** This preview is local and documentary: layout matches alone do not identify
+ * a physical controller, authenticate an OS, or validate an ECU calibration. */
+@Composable
+private fun ExperimentalE39Comparison(
+    report: com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.Comparison,
+    french: Boolean
+) {
+    val before = report.before
+    val after = report.after
+    val locale = if (french) java.util.Locale.FRANCE else java.util.Locale.ENGLISH
+    fun number(value: Double, digits: Int) = String.format(locale, "%.${digits}f", value)
+    HorizontalDivider()
+    Text(if (french) "Lecture expérimentale des paramètres FlexFuel" else "Experimental FlexFuel parameter reading",
+        fontWeight = FontWeight.Bold, color = CamaroAmber)
+    Text(if (french) "Structure candidate E39 / OS 12648907 ; identification du fichier et compatibilité non confirmées."
+        else "Candidate E39 / OS 12648907 layout; file identity and compatibility unconfirmed.",
+        color = TextMuted, fontSize = 11.sp)
+    Text(if (french) "Référence → fichier comparé (valeurs dans les fichiers uniquement)"
+        else "Reference → compared file (file values only)", fontSize = 11.sp)
+    val rows = listOf(
+        Triple(if (french) "Activation déclarée" else "Activation flag", before.activation.name, after.activation.name),
+        Triple(if (french) "Type de capteur" else "Sensor type", before.sensor.name, after.sensor.name),
+        Triple(if (french) "Indicateur diagnostic" else "Diagnostic flag", before.diagnostic.name, after.diagnostic.name),
+        Triple(if (french) "Fréquence par défaut" else "Default frequency",
+            number(before.defaultFrequencyHz, 3) + " Hz", number(after.defaultFrequencyHz, 3) + " Hz"),
+        Triple(if (french) "Seuil de composition" else "Composition threshold",
+            number(before.compositionThresholdPercent, 4) + " %", number(after.compositionThresholdPercent, 4) + " %"),
+        Triple(if (french) "Volume de délai" else "Delay volume",
+            number(before.delayVolumeLiters, 6) + " L", number(after.delayVolumeLiters, 6) + " L"),
+        Triple(if (french) "Volume de transition" else "Transition volume",
+            number(before.transitionVolumeLiters, 6) + " L", number(after.transitionVolumeLiters, 6) + " L")
+    )
+    fun translate(value: String): String = if (!french) value else when (value) {
+        "DISABLED" -> "Désactivé"
+        "ENABLED" -> "Activé"
+        "UNKNOWN" -> "Inconnu"
+        "VIRTUAL" -> "Virtuel"
+        "PHYSICAL" -> "Physique"
+        else -> value
+    }
+    for ((label, first, second) in rows) {
+        Text("$label : ${translate(first)} → ${translate(second)}",
+            fontSize = 12.sp, color = if (first != second) CamaroAmber else TextMuted)
+    }
+    Text(if (french)
+        "Octets différents : paramètres ${report.parameterChanges.size} · contrôle ${report.controlChanges.size} · autres ${report.unexpectedChangeCount}"
+        else "Changed bytes: parameters ${report.parameterChanges.size} · control ${report.controlChanges.size} · other ${report.unexpectedChangeCount}",
+        color = if (report.expectedOffsetsOnly) CamaroAmber else WarnRed, fontSize = 12.sp)
+    Text(if (report.additiveChecksumsValid) {
+        if (french) "Sommes additives expérimentales concordantes (deux zones, deux fichiers)."
+        else "Experimental additive sums agree (two regions, both files)."
+    } else {
+        if (french) "Au moins une somme additive expérimentale ne concorde pas."
+        else "At least one experimental additive sum does not agree."
+    }, color = if (report.additiveChecksumsValid) CamaroAmber else WarnRed, fontSize = 12.sp)
+    Text(if (french) "Aucune certification du checksum complet, de la cartographie essence, ni de l’activation réelle. Aucune écriture autorisée."
+        else "No certification of complete checksums, gasoline calibration, or actual activation. No write authorized.",
+        color = TextMuted, fontSize = 11.sp)
 }
