@@ -27,12 +27,12 @@ internal object FlexFuelArchiveKnowledge {
         if(reference.family.trim().uppercase(java.util.Locale.ROOT) !in setOf("E39","E39A")||
             !eq(reference.manufacturer,"GM")||!eq(reference.module,"ECM"))return Scope.OTHER
         val year=context.year?:return Scope.OTHER
+        val unspecified=setOf("","all","all engines","all documented","unknown","inconnu")
+        fun known(value:String)=value.trim().lowercase(java.util.Locale.ROOT) !in unspecified
         val levels=reference.variants.filter{eq(it.make,context.make)&&eq(it.model,context.model)&&year in it.from..it.to}.map{v->
-            val engines=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.filterNot{
-                it.trim().lowercase(java.util.Locale.ROOT) in setOf("","all","all engines","all documented","unknown","inconnu")
-            }
+            val engines=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.filter(::known)
             when{
-                context.engine.isBlank()||engines.isEmpty()->Scope.ENGINE_UNCONFIRMED
+                !known(context.engine)||engines.isEmpty()->Scope.ENGINE_UNCONFIRMED
                 engines.any{eq(it,context.engine)}->if(v.scopeRestricted)Scope.ENGINE_UNCONFIRMED else Scope.ENGINE_MATCH
                 else->Scope.OTHER
             }
