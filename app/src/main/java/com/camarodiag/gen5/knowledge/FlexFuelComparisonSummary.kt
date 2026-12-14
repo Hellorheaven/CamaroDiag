@@ -40,7 +40,12 @@ internal object FlexFuelComparisonSummary {
             (if(f.changedCount==0)f.referenceMin==f.candidateMin && f.referenceMax==f.candidateMax &&
                 f.minDelta==0.0 && f.maxDelta==0.0
              else f.minDelta!=0.0 || f.maxDelta!=0.0) &&
-            (f.count!=1 || (f.referenceMin==f.referenceMax && f.candidateMin==f.candidateMax && f.minDelta==f.maxDelta)) &&
+            // No cell delta can lie outside the extrema of the two images.
+            // A scalar has one exact delta, not merely two equal bounds.
+            f.minDelta >= f.candidateMin-f.referenceMax &&
+            f.maxDelta <= f.candidateMax-f.referenceMin &&
+            (f.count!=1 || (f.referenceMin==f.referenceMax && f.candidateMin==f.candidateMax &&
+                f.minDelta==f.maxDelta && f.minDelta==f.candidateMin-f.referenceMin)) &&
             (f.changedCount==f.count || (f.minDelta<=0.0 && f.maxDelta>=0.0))
     fun state(t:KnowledgeTableComparison.TableReport):State {
         val v=t.values?:return State.NOT_COMPARABLE

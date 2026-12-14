@@ -92,4 +92,19 @@ class FlexFuelComparisonSummaryTest {
             FlexFuelComparisonSummary.state(map.copy(values=requireNotNull(map.values).copy(minDelta=1.0))))
     }
 
+
+    @Test fun deltaMustBePossibleGivenBothImagesAndExactForScalar(){
+        val scalar=table("enable","FlexFuel activation",1)
+        val v=requireNotNull(scalar.values)
+        assertEquals(FlexFuelComparisonSummary.State.CHANGED,FlexFuelComparisonSummary.state(scalar))
+        val badScalar=scalar.copy(values=v.copy(minDelta=2.0,maxDelta=2.0))
+        assertEquals(FlexFuelComparisonSummary.State.NOT_COMPARABLE,FlexFuelComparisonSummary.state(badScalar))
+        val map=scalar.copy(columns=2,xAxis=field(2,0),values=field(2,1))
+        assertEquals(FlexFuelComparisonSummary.State.CHANGED,FlexFuelComparisonSummary.state(map))
+        for (invalid in listOf(requireNotNull(map.values).copy(maxDelta=100.0),
+            requireNotNull(map.values).copy(minDelta=-100.0))) {
+            assertEquals(FlexFuelComparisonSummary.State.NOT_COMPARABLE,
+                FlexFuelComparisonSummary.state(map.copy(values=invalid)))
+        }
+    }
 }
