@@ -57,9 +57,10 @@ internal object ReleasePhysicalReceipt {
 
 @Composable
 internal fun ReleasePhysicalTestPanel(french:Boolean, busy:Boolean, simulation:Boolean,
+    outcomes:Map<ReleasePhysicalTest,ReleaseOperatorOutcome>,
+    onOutcome:(ReleasePhysicalTest,ReleaseOperatorOutcome)->Unit,
     onOpen:(ReleasePhysicalTest)->Unit,
     onExport:(Map<ReleasePhysicalTest,ReleaseOperatorOutcome>)->Unit) {
-    var outcomes by remember { mutableStateOf<Map<ReleasePhysicalTest,ReleaseOperatorOutcome>>(emptyMap()) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(if(french) "Recette de release — véhicule / banc" else "Release acceptance — vehicle / bench",
@@ -74,7 +75,7 @@ internal fun ReleasePhysicalTestPanel(french:Boolean, busy:Boolean, simulation:B
                 HorizontalDivider()
                 Text(if(french)test.titleFr else test.titleEn,style=MaterialTheme.typography.titleSmall)
                 Text(if(french)test.procedureFr else test.procedureEn,style=MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick={onOpen(test)}, modifier=Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick={onOpen(test)}, enabled=!busy, modifier=Modifier.fillMaxWidth()) {
                     Text(if(french) "Ouvrir le test et ses exports" else "Open test and exports")
                 }
                 var expanded by remember(test){mutableStateOf(false)}
@@ -85,7 +86,7 @@ internal fun ReleasePhysicalTestPanel(french:Boolean, busy:Boolean, simulation:B
                     DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
                         for(choice in ReleaseOperatorOutcome.entries) DropdownMenuItem(
                             text={Text(if(french)choice.fr else choice.en)},
-                            onClick={outcomes=outcomes+(test to choice);expanded=false})
+                            onClick={onOutcome(test,choice);expanded=false})
                     }
                 }
             }
