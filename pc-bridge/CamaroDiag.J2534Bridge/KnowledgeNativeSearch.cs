@@ -9,7 +9,7 @@ namespace CamaroDiag.J2534Bridge;
 internal static class KnowledgeNativeSearch
 {
     internal sealed record Source(string Id, string Url, string Locator);
-    internal sealed record Hit(string Id, string Topic, string Summary, string[] SourceIds, Source[] Sources, string Scope, string Limitations);
+    internal sealed record Hit(string Id, string Topic, string Summary, string[] SourceIds, Source[] Sources, string Scope, string Limitations, string ScopeStatus);
     internal sealed record Result(long Sequence, int Revision, string Code, IReadOnlyList<Hit> Hits, bool Truncated);
 
     private static string Text(JsonElement row, string name, int maximum)
@@ -76,8 +76,9 @@ internal static class KnowledgeNativeSearch
         return string.Join(" · ", parts);
     }
 
-    internal static Result Query(byte[] plain, KnowledgeNativeRelease.Head head, string code, bool french = true)
+    internal static Result Query(byte[] plain, KnowledgeNativeRelease.Head head, string code, bool french = true, KnowledgeNativeScope.Vehicle? vehicle = null)
     {
+        vehicle?.Validate();
         code = code.Trim().ToUpperInvariant();
         if (!Regex.IsMatch(code, @"\A[PBCU][0-3][0-9A-F]{3}\z"))
             throw new ArgumentException("Expected a five-character DTC, for example P0300.");
@@ -88,7 +89,7 @@ internal static class KnowledgeNativeSearch
         foreach (var row in root.GetProperty("sources").EnumerateArray())
             if (!sources.TryAdd(Text(row, "id", 160), row)) throw new InvalidDataException("Duplicate source.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        var hits = new List<Hit>();
+        var ranked = new List<(KnowledgeNativeScope.Rank Rank, Hit Hit)>();
         bool truncated = false;
         foreach (var row in root.GetProperty("entries").EnumerateArray())
         {
@@ -103,6 +104,8 @@ internal static class KnowledgeNativeSearch
             if (!matches.Contains(code, StringComparer.OrdinalIgnoreCase)) continue;
             if (row.TryGetProperty("evidence_status", out var evidence) && evidence.GetString() != "documented_reference")
                 continue;
+            var rank = KnowledgeNativeScope.Evaluate(row, legacy, vehicle, code);
+            if (rank == KnowledgeNativeScope.Rank.Conflict) continue;
             var refs = legacy
                 ? Strings(row, "source_ids").Select(sourceId => (Id: sourceId, Locator: "")).ToArray()
                 : row.GetProperty("references").EnumerateArray().Select(r => (Id: Text(r, "source_id", 160), Locator: OptionalText(r, "locator", 512))).ToArray();
@@ -113,25 +116,25 @@ internal static class KnowledgeNativeSearch
                 ? (french ? "Référence documentaire non vérifiée sur véhicule." : "Documentary reference, not vehicle-verified.")
                 : Text(row.GetProperty("limitations"), french ? "fr" : "en", 4096);
             var linked = refs.Select(r => Reference(sources[r.Id], r.Id, r.Locator)).Distinct().ToArray();
-            if (hits.Count >= 30) { truncated = true; continue; }
-            hits.Add(new(id, Text(row, "topic", 160), summary, linked.Select(r => r.Id).Distinct(StringComparer.Ordinal).ToArray(),
-                linked, Scope(row, legacy), limitations));
+            ranked.Add((rank, new(id, Text(row, "topic", 160), summary, linked.Select(r => r.Id).Distinct(StringComparer.Ordinal).ToArray(),
+                linked, Scope(row, legacy), limitations, KnowledgeNativeScope.Label(rank))));
         }
-        return new(head.Sequence, head.Revision, code, hits, truncated);
+        truncated = ranked.Count > 30;
+        return new(head.Sequence, head.Revision, code, ranked.OrderBy(x => x.Rank).Take(30).Select(x=>x.Hit).ToArray(), truncated);
     }
 
     internal static Result QueryCache(string code, bool french = true)
     {
         var package = KnowledgeNativeCache.Read() ?? throw new InvalidDataException("No local Knowledge cache.");
         byte[] plain = KnowledgeNativeCache.Open(package);
-        try { return Query(plain, package.Head(), code, french); }
+        try { return Query(plain, package.Head(), code, french, vehicle); }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
 
     internal static string Json(Result result) => JsonSerializer.Serialize(new
     {
         schema = "camarodiag-native-documentary-lookup-v1", sequence = result.Sequence, revision = result.Revision,
-        code = result.Code, hits = result.Hits.Select(h => new { id = h.Id, topic = h.Topic, summary = h.Summary, sourceIds = h.SourceIds, sources = h.Sources.Select(r => new { id = r.Id, url = r.Url, locator = r.Locator }), scope = h.Scope, limitations = h.Limitations }),
+        code = result.Code, hits = result.Hits.Select(h => new { id = h.Id, topic = h.Topic, summary = h.Summary, sourceIds = h.SourceIds, sources = h.Sources.Select(r => new { id = r.Id, url = r.Url, locator = r.Locator }), scope = h.Scope, limitations = h.Limitations, scopeStatus = h.ScopeStatus }),
         truncated = result.Truncated, applicabilityVerified = false, diagnosisConfirmed = false, executionAuthorized = false
     });
 }
