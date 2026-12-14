@@ -15,7 +15,7 @@ Utilisation :
   CamaroDiag.J2534Bridge.exe --knowledge-inspect
   CamaroDiag.J2534Bridge.exe --knowledge-sync
   CamaroDiag.J2534Bridge.exe --knowledge-status
-  CamaroDiag.J2534Bridge.exe --knowledge-query DTC [--en]
+  CamaroDiag.J2534Bridge.exe --knowledge-query DTC [--vehicle MAKE MODEL YEAR ENGINE] [--en]
   CamaroDiag.J2534Bridge.exe --list-ports
   CamaroDiag.J2534Bridge.exe --self-test
   CamaroDiag.J2534Bridge.exe --probe-drivers
