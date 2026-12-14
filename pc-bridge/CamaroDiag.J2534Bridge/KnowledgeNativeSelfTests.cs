@@ -88,13 +88,14 @@ internal static class KnowledgeNativeSelfTests
         catch (InvalidDataException) { refused=true; }
         Check(refused);
         byte[] documentary = System.Text.Encoding.UTF8.GetBytes("""
-            {"schema":"camarodiag-knowledge-seed-v1","revision":9,"sources":[{"id":"manual"}],
+            {"schema":"camarodiag-knowledge-seed-v1","revision":9,"sources":[{"id":"manual","url":"https://example.org/manual","locator":"Section 1"}],
             "entries":[{"id":"legacy","topic":"Ignition","text":"Documented reference","dtcs":["P0300"],"source_ids":["manual"],"execution_authorized":false},
-            {"id":"modern","topic":"Fuel","summary":{"fr":"Référence","en":"Reference"},"keywords":["P0300"],"references":[{"source_id":"manual"}],"execution_authorized":false,"vehicle_verified":false,"evidence_status":"documented_reference"},
+            {"id":"modern","topic":"Fuel","scope":{"make":"Chevrolet","model":"Camaro"},"summary":{"fr":"Référence","en":"Reference"},"limitations":{"fr":"Vérifier le moteur","en":"Check engine"},"keywords":["P0300"],"references":[{"source_id":"manual","locator":"Section 2"}],"execution_authorized":false,"vehicle_verified":false,"evidence_status":"documented_reference"},
             {"id":"other","topic":"Other","text":"No match","dtcs":["P0301"],"source_ids":["manual"],"execution_authorized":false}]}
             """);
         var found = KnowledgeNativeSearch.Query(documentary,publicHead,"p0300",false);
         Check(found.Hits.Count==2 && found.Hits[1].Summary=="Reference" && found.Hits.All(h=>h.SourceIds.SequenceEqual(new[]{"manual"})));
+        Check(found.Hits[0].Sources[0].Url=="https://example.org/manual" && found.Hits[1].Sources[0].Locator=="Section 2" && found.Hits[1].Scope.Contains("Camaro") && found.Hits[1].Limitations=="Check engine");
         Check(KnowledgeNativeSearch.Query(documentary,publicHead,"P0302").Hits.Count==0);
         Check(KnowledgeNativeSearch.Json(found).Contains("\"applicabilityVerified\":false"));
         refused=false;
