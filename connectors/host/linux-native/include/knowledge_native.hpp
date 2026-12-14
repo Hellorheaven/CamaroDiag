@@ -24,6 +24,7 @@ struct Head {
 };
 // Verify exact signed manifest using the existing Knowledge public key.
 Head verify_manifest(std::string_view manifest,std::string_view signature);
+Head read_public_head();
 // Authenticates ciphertext only. The result is compressed; decompression and
 // corpus validation must succeed before it can be exposed as Knowledge.
 std::vector<unsigned char> open_compressed(const Head&,std::span<const unsigned char> artifact,
