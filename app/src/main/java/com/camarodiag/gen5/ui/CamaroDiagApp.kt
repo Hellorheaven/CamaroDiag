@@ -1015,7 +1015,8 @@ fun CamaroDiagApp(
                     auditMessage = mileageAuditMessage,
                     retainedVerifiedReport=lastVerifiedMileageReport,
                     onStopBlockingConsole=stopBlockingConsole,
-                    onOpenAdapter={currentTab=DiagTab.ADAPTER})
+                    onOpenAdapter={currentTab=DiagTab.ADAPTER},
+                    onOpenVehicle={currentTab=DiagTab.SETUP})
                 }
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
@@ -1375,6 +1376,7 @@ fun CamaroDiagApp(
                         onStopBodyProbe = { viewModel.stopPilotageBodyProbe(connectionGeneration, vehicle) },
                         onStopBlockingConsole=stopBlockingConsole,
                         onOpenAdapter = { currentTab = DiagTab.ADAPTER },
+                        onOpenVehicle = { currentTab = DiagTab.SETUP },
                         onOpenModules = { currentTab = DiagTab.MODULES },
                         onOpenScan = { currentTab = DiagTab.OBD_SCAN },
                         onOpenFunctionalTests = { currentTab = DiagTab.FUNCTIONAL_TESTS },
@@ -1900,6 +1902,7 @@ fun VehicleControlsScreen(
     bodyProbeMessage: String,
     onStopBodyProbe: () -> Unit,
     onOpenAdapter: () -> Unit,
+    onOpenVehicle: () -> Unit,
     onOpenModules: () -> Unit,
     onOpenScan: () -> Unit,
     onOpenFunctionalTests: () -> Unit,
@@ -2084,6 +2087,8 @@ fun VehicleControlsScreen(
                         color = CamaroAmber, fontSize = 12.sp)
                     else if (!camaro2012Body) Text(stringResource(R.string.control_body_profile_mismatch),
                         color = CamaroAmber, fontSize = 12.sp)
+                    if (!validVin || !camaro2012Body) OutlinedButton(onClick=onOpenVehicle,
+                        modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.tab_vehicle)) }
                     if (busy) Text(stringResource(R.string.can_sniffer_busy), color = TextMuted, fontSize = 12.sp)
                     Button(onClick = { pendingBodyProbe = true }, enabled = bodyAvailable && !busy,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_bcm_probe)) }
@@ -4051,7 +4056,8 @@ fun MileageScreen(
     auditMessage:String?=null,
     retainedVerifiedReport:MileageAuditReport?=null,
     onStopBlockingConsole:(()->Unit)?=null,
-    onOpenAdapter:(()->Unit)?=null
+    onOpenAdapter:(()->Unit)?=null,
+    onOpenVehicle:(()->Unit)?=null
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -4089,6 +4095,18 @@ fun MileageScreen(
                 }
                 if(!standardReadAvailable && onOpenAdapter!=null) OutlinedButton(onClick=onOpenAdapter,
                     modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_open_adapter)) }
+                val vehicleSelectionNeedsAttention = !validRouteVin ||
+                    report?.let { MileageAuditEngine.standardVinStatus(selectedVin,it.vin) ==
+                        MileageAuditEngine.StandardVinStatus.MISMATCH } == true
+                if (vehicleSelectionNeedsAttention) {
+                    if (!validRouteVin) Text(stringResource(R.string.mileage_audit_vin_selection_missing),
+                        color=CamaroAmber,fontSize=12.sp)
+                    onOpenVehicle?.let { open ->
+                        OutlinedButton(onClick=open,modifier=Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.tab_vehicle))
+                        }
+                    }
+                }
                 auditMessage?.let { Text(it, color = CamaroAmber, fontSize = 12.sp) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (standardAuditBusy) {

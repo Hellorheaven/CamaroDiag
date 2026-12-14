@@ -44,4 +44,14 @@ class MileageAuditScreenContractTest {
         assertTrue(evidence.contains("row.didInfo"))
         assertTrue(evidence.contains("row.confidence.name"))
     }
+
+    @Test fun missingOrConflictingVehicleIdentityLinksToVehicleSelection() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val entry = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")
+        assertTrue(entry.contains("onOpenVehicle={currentTab=DiagTab.SETUP}"))
+        val screen = ui.substringAfter("fun MileageScreen(")
+        assertTrue(screen.contains("vehicleSelectionNeedsAttention"))
+        assertTrue(screen.contains("MileageAuditEngine.StandardVinStatus.MISMATCH"))
+        assertTrue(screen.contains("onOpenVehicle?.let"))
+    }
 }

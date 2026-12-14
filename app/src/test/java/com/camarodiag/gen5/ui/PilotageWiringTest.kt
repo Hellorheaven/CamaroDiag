@@ -183,4 +183,9 @@ class PilotageWiringTest {
         assertTrue(body.contains("return _mileageExploreMessage.value"))
         assertTrue(body.contains("return null"))
     }
+
+    @Test fun missingVehicleIdentityHasADirectRecoveryNavigation() {
+        assertTrue(screen.contains("if (!validVin || !camaro2012Body) OutlinedButton(onClick=onOpenVehicle"))
+        assertTrue(app.contains("onOpenVehicle = { currentTab = DiagTab.SETUP }"))
+    }
 }
