@@ -32,3 +32,13 @@ internal object KnowledgeRefreshPolicy {
         }
     }
 }
+
+/** A watermark alone survives explicit eviction and is not an installed
+ * knowledge snapshot. The caller must reload the cache under account guards. */
+internal object KnowledgeCacheSnapshot {
+    fun requireInstalled(expected:RemoteKnowledgeStore.Cached,current:RemoteKnowledgeStore.Cached?) {
+        require(expected.corpus!=null && current?.corpus!=null &&
+            expected.sequence==current.sequence && expected.manifestHash==current.manifestHash &&
+            expected.corpus==current.corpus) { "Signed knowledge cache changed or was evicted" }
+    }
+}
