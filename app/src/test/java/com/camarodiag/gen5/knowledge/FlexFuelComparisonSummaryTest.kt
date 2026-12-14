@@ -64,4 +64,17 @@ class FlexFuelComparisonSummaryTest {
         val report=requireNotNull(FlexFuelComparisonSummary.inspect(reviewed(t,bad)))
         assertTrue(report.rows.all{it.notComparable==1&&it.unchanged==0})
     }
+    @Test fun comparisonDisplayShowsChangesBeforeEqualTablesAndFiltersWithoutDroppingUnreviewedRows(){
+        val equal=table("equal","Gasoline",0)
+        val changed=table("changed","Ethanol",1)
+        val unknown=table("unknown","Torque",null,KnowledgeTableComparison.TableStatus.AXES_UNALIGNED)
+        val report=reviewed(equal,unknown,changed)
+        assertEquals(listOf(changed,unknown,equal),FlexFuelComparisonSummary.orderedTables(report))
+        assertEquals(listOf(changed),FlexFuelComparisonSummary.orderedTables(report,FlexFuelComparisonSummary.State.CHANGED))
+        assertEquals(listOf(equal),FlexFuelComparisonSummary.orderedTables(report,FlexFuelComparisonSummary.State.UNCHANGED))
+        assertEquals(listOf(unknown),FlexFuelComparisonSummary.orderedTables(report,FlexFuelComparisonSummary.State.NOT_COMPARABLE))
+        assertTrue(FlexFuelComparisonSummary.orderedTables(KnowledgeTableComparison.Report(
+            KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE)).isEmpty())
+    }
+
 }
