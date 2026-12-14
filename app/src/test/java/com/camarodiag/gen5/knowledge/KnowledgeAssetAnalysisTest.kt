@@ -152,4 +152,24 @@ class KnowledgeAssetAnalysisTest {
             }
         }
     }
+
+    @Test fun missingFuelOrEngineDoesNotHideAnExplicitVariantMismatch(){
+        val v=catalog().references.single().variants.single()
+        fun scope(engine:String,fuel:String,variant:AssetVariant=v)=
+            KnowledgeAssetAnalysis.variantScope(variant,context.copy(engine=engine),fuel)
+        assertEquals(KnowledgeAssetAnalysis.Scope.OTHER,scope("Other engine",""))
+        assertEquals(KnowledgeAssetAnalysis.Scope.OTHER,scope(" unknown ","diesel"))
+        assertEquals(KnowledgeAssetAnalysis.Scope.OTHER,scope("Other engine"," inconnu "))
+        assertEquals(KnowledgeAssetAnalysis.Scope.UNKNOWN,scope("Engine"," unknown "))
+        assertEquals(KnowledgeAssetAnalysis.Scope.UNKNOWN,scope(" inconnu ","gasoline"))
+        assertEquals(KnowledgeAssetAnalysis.Scope.UNKNOWN,
+            scope("Engine","gasoline",v.copy(engine=" inconnu ")))
+        assertEquals(KnowledgeAssetAnalysis.Scope.UNKNOWN,
+            scope("Engine","gasoline",v.copy(fuels=listOf(" unknown "))))
+        assertEquals(KnowledgeAssetAnalysis.Scope.MATCH,scope(" Engine "," gasoline "))
+        val exact=KnowledgeAssetAnalysis.identify(catalog(),bytes,context.copy(engine="Other engine"),"")
+        assertTrue(exact.digestMatched)
+        assertEquals(KnowledgeAssetAnalysis.Scope.OTHER,exact.matches.single().scope)
+        assertEquals(0,exact.exactScopeSameSizeObjects)
+    }
 }
