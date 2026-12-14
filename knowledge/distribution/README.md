@@ -36,6 +36,10 @@ le dépôt Knowledge à un commit Git immuable. Les anciennes fonctions de
 distribution Firebase ont été retirées du dépôt. Aucune ressource Firebase
 distante n'a été lue, supprimée ou déployée.
 
+## Portage natif Windows / Linux
+
+Les installateurs ne distribuent plus Node.js. Le helper de compilation génère uniquement l’enveloppe chiffrée dans le code C# et C++ ; l’utilisateur n’a pas à installer un moteur de scripts. Les deux clients exposent la comparaison binaire locale ; Linux vérifie aussi le manifeste GitHub signé avec les bibliothèques OpenSSL/libcurl existantes. La lecture complète du corpus Zstandard et l’IA desktop native restent à finir. Aucun changement de format ni ajout de bibliothèque sans accord explicite du propriétaire.
+
 ## Restant à réaliser
 
 1. Validation groupée des outils et revue cryptographique ; tests des limites Zstandard et formats sur les trois plateformes.
