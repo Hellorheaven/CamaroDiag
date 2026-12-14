@@ -479,7 +479,7 @@ internal data class FlexFuelArchiveState(
 )
 
 internal sealed interface FlexFuelArchiveOutcome {
-    data class Binary(val comparison: FlexFuelArchiveStore.Compared) : FlexFuelArchiveOutcome
+    data class Binary(val comparison: FlexFuelArchiveStore.Compared, val receiptPath: String? = null) : FlexFuelArchiveOutcome
     data class Identification(val entry:FlexFuelArchiveStore.Entry,
         val corpus:com.camarodiag.gen5.knowledge.KnowledgeCorpus,
         val report:com.camarodiag.gen5.knowledge.FlexFuelArchiveKnowledge.Report):FlexFuelArchiveOutcome

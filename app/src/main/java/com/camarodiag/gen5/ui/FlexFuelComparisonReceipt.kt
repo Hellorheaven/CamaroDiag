@@ -1,0 +1,55 @@
+package com.camarodiag.gen5.ui
+
+import com.camarodiag.gen5.data.obd.CalibrationDifferenceDistribution
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Reproducible local byte-comparison report, not a table definition or flash
+ * permission. No VIN, account, original filename, path or binary payload. */
+internal object FlexFuelComparisonReceipt {
+    fun encode(comparison:FlexFuelArchiveStore.Compared,observedAtMillis:Long):JSONObject {
+        val a=comparison.reference
+        val b=comparison.candidate
+        val r=comparison.result
+        require(observedAtMillis>0 && a.validSize && b.validSize)
+        require(r.referenceSize==a.size && r.modifiedSize==b.size)
+        require(r.comparedBytes==minOf(a.size,b.size) && r.changedBytes in 0L..r.comparedBytes)
+        require(r.appendedBytes==b.size-r.comparedBytes && r.missingBytes==a.size-r.comparedBytes)
+        require(r.changedRanges.size<=500 && r.omittedRangeCount>=0)
+        var previousEnd=-2L
+        var covered=0L
+        for(range in r.changedRanges){
+            require(range.startOffset>previousEnd+1 && range.endOffsetInclusive>=range.startOffset &&
+                range.endOffsetInclusive<r.comparedBytes)
+            covered+=range.changedBytes
+            previousEnd=range.endOffsetInclusive
+        }
+        require(covered<=r.changedBytes && r.changedBytes-covered>=r.omittedRangeCount)
+        require(r.omittedRangeCount!=0 || covered==r.changedBytes)
+        require(r.changedBytes!=0L || r.changedRanges.isEmpty()&&r.omittedRangeCount==0)
+        require(a.sha256!=b.sha256 || r.identical)
+        fun file(e:FlexFuelArchiveStore.Entry)=JSONObject()
+            .put("sha256",e.sha256).put("sizeBytes",e.size)
+            .put("declaredRole",e.role.name).put("importMethod",e.origin.name)
+        return JSONObject().put("schema","camarodiag-flexfuel-binary-comparison-v1")
+            .put("observedAtMillis",observedAtMillis)
+            .put("reference",file(a)).put("candidate",file(b))
+            .put("comparedBytes",r.comparedBytes).put("changedBytes",r.changedBytes)
+            .put("appendedBytes",r.appendedBytes).put("missingBytes",r.missingBytes)
+            .put("identical",r.identical).put("omittedRangeCount",r.omittedRangeCount)
+            .put("changedRanges",JSONArray().apply{
+                r.changedRanges.forEach{put(JSONObject().put("startOffset",it.startOffset)
+                    .put("endOffsetInclusive",it.endOffsetInclusive))}
+            }).put("distribution",r.distribution?.let{d->
+                require(d.comparedBlocks.toLong()==(r.comparedBytes+CalibrationDifferenceDistribution.BLOCK_BYTES-1)/
+                    CalibrationDifferenceDistribution.BLOCK_BYTES.toLong())
+                require(d.changedBlocks in 0..d.comparedBlocks && d.longestChangedRun in 0L..r.changedBytes &&
+                    d.maxChangedBytesInBlock in 0..CalibrationDifferenceDistribution.BLOCK_BYTES)
+                JSONObject().put("blockBytes",CalibrationDifferenceDistribution.BLOCK_BYTES)
+                    .put("comparedBlocks",d.comparedBlocks).put("changedBlocks",d.changedBlocks)
+                    .put("longestChangedRun",d.longestChangedRun)
+                    .put("maxChangedBytesInBlock",d.maxChangedBytesInBlock)
+            }?:JSONObject.NULL)
+            .put("physicalOriginVerified",false).put("activationVerified",false).put("programmingAuthorized",false)
+    }
+}

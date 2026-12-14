@@ -1331,7 +1331,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         comparison = (outcome as? FlexFuelArchiveOutcome.Binary)?.comparison,
                         recovery = outcome as? FlexFuelArchiveOutcome.Recovery,
                         workingSelection = flexFuelArchiveStore.selected(token.scope, ::guard),
-                        exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path,
+                        exportedPath = (outcome as? FlexFuelArchiveOutcome.Exported)?.path
+                            ?: (outcome as? FlexFuelArchiveOutcome.Binary)?.receiptPath,
                         integrityAudit = (outcome as? FlexFuelArchiveOutcome.Integrity)?.audit,
                         identification=outcome as? FlexFuelArchiveOutcome.Identification,
                         catalogueComparison=(outcome as? FlexFuelArchiveOutcome.CatalogueComparison)
@@ -1504,6 +1505,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal fun compareFlexFuelArchive(token: FlexFuelArchiveContext,
         reference: FlexFuelArchiveStore.Entry, candidate: FlexFuelArchiveStore.Entry) =
         runFlexFuelArchive(token, cancellable = true) { scope, guard -> FlexFuelArchiveOutcome.Binary(flexFuelArchiveStore.compare(scope, reference, candidate, guard)) }
+
+    /** Export precisely the selected comparison, not a result produced after
+     * an asynchronous destination picker or an account/vehicle change. */
+    internal fun exportFlexFuelComparison(token:FlexFuelArchiveContext,expected:FlexFuelArchiveStore.Compared) {
+        val state=_flexFuelArchive.value
+        if(state.context!=token||state.busy||state.failed||state.cancelled||state.comparison!==expected)return
+        runFlexFuelArchive(token,cancellable=true){scope,guard->
+            val actual=flexFuelArchiveStore.compare(scope,expected.reference,expected.candidate,guard)
+            check(actual.result==expected.result)
+            val receipt=FlexFuelComparisonReceipt.encode(actual,System.currentTimeMillis())
+                .toString(2).toByteArray(Charsets.UTF_8)
+            val path=CamaroDiagExportStorage.write(getApplication<Application>(),
+                "CamaroDiag_FlexFuel_binary_comparison.json","application/json",
+                category=CamaroDiagExportStorage.Category.REPORTS,beforePublish=guard){output->
+                guard()
+                output.write(receipt)
+                guard()
+            }
+            FlexFuelArchiveOutcome.Binary(actual,path)
+        }
+    }
 
     internal fun cancelFlexFuelArchiveComparison(token: FlexFuelArchiveContext) {
         val current=_flexFuelArchive.value
