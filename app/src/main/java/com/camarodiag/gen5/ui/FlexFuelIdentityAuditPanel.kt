@@ -75,6 +75,32 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 }
                 HorizontalDivider()
             }
+            if (current != null && osCurrent != null &&
+                current.vin == osCurrent.identity.vin &&
+                current.responder == osCurrent.identity.responseCanId &&
+                current.vin == selectedVin.trim().uppercase(java.util.Locale.ROOT)) {
+                val family = Lfx2012ControllerReferences.assessFamily(
+                    current.ecuName, operatingSystemId = osCurrent.identity.operatingSystemId)
+                val french = LocalConfiguration.current.locales[0].language == "fr"
+                val description = when (family.finding) {
+                    Lfx2012ControllerReferences.FamilyFinding.NO_EVIDENCE ->
+                        if (french) "Famille indéterminée" else "Unknown family"
+                    Lfx2012ControllerReferences.FamilyFinding.E39_CANDIDATE -> "E39 (candidate)"
+                    Lfx2012ControllerReferences.FamilyFinding.E39A_CANDIDATE -> "E39A (candidate)"
+                    Lfx2012ControllerReferences.FamilyFinding.AMBIGUOUS ->
+                        if (french) "Famille ambiguë" else "Ambiguous family"
+                    Lfx2012ControllerReferences.FamilyFinding.CONFLICTING ->
+                        if (french) "Sources contradictoires" else "Conflicting sources"
+                    Lfx2012ControllerReferences.FamilyFinding.EXCLUDED_SERVICE_PART ->
+                        if (french) "Référence exclue pour 2012" else "Service part excluded for 2012"
+                }
+                Text((if (french) "Rapprochement ECU / OS : " else "ECU / OS comparison: ") + description,
+                    color = if (family.finding == Lfx2012ControllerReferences.FamilyFinding.E39_CANDIDATE)
+                        CamaroAmber else WarnRed, fontWeight = FontWeight.SemiBold)
+                Text(if (french) "Relevés distincts, datés ci-dessus et ci-dessous ; aucune preuve de matériel identique ni de compatibilité de programmation."
+                    else "Separate dated captures above and below; no proof of identical hardware or programming compatibility.",
+                    fontSize = 11.sp, color = TextMuted)
+            }
             if (baseline != null) {
                 IdentityCaptureDetails(stringResource(R.string.flexfuel_identity_baseline), baseline)
                 OutlinedButton(onClick = onClear, modifier = Modifier.fillMaxWidth()) {
