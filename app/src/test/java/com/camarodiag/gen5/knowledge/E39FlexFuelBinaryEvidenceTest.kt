@@ -58,6 +58,35 @@ class E39FlexFuelBinaryEvidenceTest {
         assertArrayEquals(before, after)
     }
 
+    @Test fun additiveChecksDistinguishBothRegionsAndBothInputFiles() {
+        val stock = fixture()
+        fun makeRegionMatch(bytes: ByteArray, start: Int, end: Int) {
+            var sum = 0
+            for (i in start until end step 2) {
+                val word = ((bytes[i].toInt() and 255) shl 8) or (bytes[i + 1].toInt() and 255)
+                sum = (sum + word) and 65535
+            }
+            val adjustment = (-sum) and 65535
+            bytes[start] = (adjustment shr 8).toByte()
+            bytes[start + 1] = adjustment.toByte()
+        }
+        makeRegionMatch(stock, 0x28000, 0x38000)
+        makeRegionMatch(stock, 0x38000, 0x80000)
+        val candidate = stock.copyOf().apply { this[0x48328] = 1 }
+        val report = requireNotNull(reader.compareCandidateLayout(stock, candidate))
+        assertEquals(2, report.additiveRegions.size)
+        assertTrue(report.additiveRegions[0].originalMatches)
+        assertTrue(report.additiveRegions[0].candidateMatches)
+        assertTrue(report.additiveRegions[1].originalMatches)
+        assertFalse(report.additiveRegions[1].candidateMatches)
+        assertFalse(report.additiveChecksumsValid)
+        assertFalse(report.checksumVerified)
+        assertFalse(report.executionAuthorized)
+        val reversed = requireNotNull(reader.compareCandidateLayout(candidate, stock))
+        assertFalse(reversed.additiveRegions[1].originalMatches)
+        assertTrue(reversed.additiveRegions[1].candidateMatches)
+    }
+
     @Test fun distinguishesParameterControlAndUnexpectedChanges() {
         val before = fixture()
         val after = before.copyOf()
