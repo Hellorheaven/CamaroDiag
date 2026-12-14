@@ -27,7 +27,7 @@ function verifyHead(value,{trustedPublicKey,signingKeyId}){
 async function readPublicHead({trustedPublicKey,signingKeyId='seed-01',fetchImpl=fetch,signal}={}){
  async function read(url,max){
   const timeout=AbortSignal.timeout(15000),combined=signal?AbortSignal.any([signal,timeout]):timeout;
-  const r=await fetchImpl(url,{method:'GET',redirect:'error',headers:{Accept:'application/octet-stream'},signal:combined});
+  const r=await fetchImpl(url,{method:'GET',redirect:'error',headers:{Accept:url.startsWith('https://api.github.com/')?'application/vnd.github+json':'application/octet-stream'},signal:combined});
   if(!r.ok||!r.body){await r.body?.cancel().catch(()=>{});fail('head_unavailable');}
   const length=r.headers.get('content-length');
   if(length!==null&&(!/^[0-9]+$/.test(length)||Number(length)>max)){await r.body.cancel();fail('invalid_head');}
