@@ -31,6 +31,33 @@ class E39FlexFuelBinaryEvidenceTest {
         b[0x28010] = 0
         assertNull(reader.inspect(b, reader.OS, "E39"))
     }
+    @Test fun experimentalLayoutRequiresBothFilesAndDoesNotCertifyIdentity() {
+        val stock = fixture()
+        val candidate = stock.copyOf()
+        candidate[0x4831f] = 0x20
+        val report = requireNotNull(reader.compareCandidateLayout(stock, candidate))
+        assertEquals(90.0, report.before.defaultFrequencyHz, 0.0)
+        assertEquals(68.0, report.after.defaultFrequencyHz, 0.0)
+        assertTrue(report.expectedOffsetsOnly)
+        assertFalse(report.executionAuthorized)
+        assertFalse(report.checksumVerified)
+        assertNull(reader.compareCandidateLayout(stock, candidate.copyOf(100)))
+        candidate[0x38010] = 0
+        assertNull(reader.compareCandidateLayout(stock, candidate))
+    }
+
+    @Test fun experimentalLayoutComparisonCanBeCancelledDuringScan() {
+        val before = fixture()
+        val after = before.copyOf()
+        var calls = 0
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            reader.compareCandidateLayout(before, after) {
+                if (++calls == 5) throw java.util.concurrent.CancellationException("fixture")
+            }
+        }
+        assertArrayEquals(before, after)
+    }
+
     @Test fun distinguishesParameterControlAndUnexpectedChanges() {
         val before = fixture()
         val after = before.copyOf()
