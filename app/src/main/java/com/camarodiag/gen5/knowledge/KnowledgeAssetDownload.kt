@@ -1,7 +1,6 @@
 package com.camarodiag.gen5.knowledge
 
 import java.io.InputStream
-import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -9,10 +8,49 @@ import java.net.URL
 internal object KnowledgeAssetDownload {
     // Bound transient Android memory; desktop supports the full 64 MiB limit.
     const val MOBILE_MAX=16*1024*1024
+    // Keep ownership of every allocated plaintext buffer so growth never leaves
+    // obsolete copies behind. The returned array is owned by the caller.
     fun readLocal(input:InputStream,guard:()->Unit={}):ByteArray {
-        val buffer=ByteArray(8192);val out=object:ByteArrayOutputStream(){fun erase(){buf.fill(0);reset()}}
-        try{while(true){guard();val n=input.read(buffer);if(n<0)break;require(n>0&&out.size()+n<=MOBILE_MAX);out.write(buffer,0,n)};guard();require(out.size()>0);return out.toByteArray()}
-        finally{buffer.fill(0);out.erase()}
+        val chunks=mutableListOf<ByteArray>()
+        var total=0
+        try {
+            while(total<MOBILE_MAX) {
+                guard()
+                val chunk=ByteArray(minOf(8192,MOBILE_MAX-total))
+                chunks.add(chunk)
+                var used=0
+                while(used<chunk.size) {
+                    guard()
+                    val n=input.read(chunk,used,chunk.size-used)
+                    if(n<0)break
+                    require(n in 1..(chunk.size-used))
+                    used+=n
+                    total+=n
+                }
+                if(used<chunk.size)break
+            }
+            guard()
+            if(total==MOBILE_MAX)require(input.read()==-1)
+            guard()
+            require(total>0)
+            val result=ByteArray(total)
+            try {
+                var offset=0
+                for(chunk in chunks) {
+                    guard()
+                    val size=minOf(chunk.size,total-offset)
+                    chunk.copyInto(result,offset,0,size)
+                    offset+=size
+                }
+                guard()
+                return result
+            } catch(e:Exception) {
+                result.fill(0)
+                throw e
+            }
+        } finally {
+            chunks.forEach{it.fill(0)}
+        }
     }
     fun download(obj:AssetObject,guard:()->Unit={}):ByteArray {
         guard();require(obj.size in 1..MOBILE_MAX&&obj.encryptedSize==obj.size+29&&obj.assetId>0)
