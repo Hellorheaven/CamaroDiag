@@ -28,5 +28,55 @@ internal static class KnowledgeNativeSelfTests
         Check(KnowledgeNativeComparison.Compare([1,2], [1,2]).Equal);
         Check(!KnowledgeNativeComparison.Compare([1,2], [1]).Equal);
         Check(KnowledgeNativeComparison.Run(["--knowledge-compare","--write","test"]) == 2);
+        // Exactly the same synthetic package is tested by the native Linux codec.
+        byte[] fixtureKey = Enumerable.Range(0, 32).Select(x => (byte)x).ToArray();
+        byte[] fixtureArtifact = Convert.FromBase64String("b7f55uW1jxmNQ9KapnnfABYJeQNjHwDHUXWkeKLDQpJO/gn4KKLe49AgI2LrS1PsL+MnvPUSZjjVdniJ7MxMpOcotH9b62rIW0gYl2eM3jIoitMIkxUmfIxFSjYH9KT3Z2Y=");
+        var fixtureHead = new KnowledgeNativeRelease.Head(1,1,id,"",
+            "67cd021021e0bf520b8674ae5ff77d560f4c9ccea4c0067957f860ab2ff300c8",
+            98,82,80,Enumerable.Range(0,12).Select(x=>(byte)x).ToArray(),
+            System.Text.Encoding.UTF8.GetBytes("[\"synthetic-fixture\"]"));
+        byte[] decoded = KnowledgeNativeRelease.Open(fixtureHead,fixtureArtifact,fixtureKey);
+        try { Check(System.Text.Encoding.UTF8.GetString(decoded) == "{\"schema\":\"camarodiag-knowledge-seed-v1\",\"revision\":1,\"entries\":[],\"sources\":[]}"); }
+        finally { CryptographicOperations.ZeroMemory(decoded); }
+        refused=false;
+        try { _ = KnowledgeNativeRelease.Open(fixtureHead with { PlainSize=79 },fixtureArtifact,fixtureKey); }
+        catch (Exception ex) when (ex is InvalidDataException or ZstdSharp.ZstdException) { refused=true; }
+        Check(refused);
+        fixtureArtifact[0]^=1;
+        refused=false;
+        try { _ = KnowledgeNativeRelease.Open(fixtureHead,fixtureArtifact,fixtureKey); }
+        catch (InvalidDataException) { refused=true; }
+        Check(refused);
+        CryptographicOperations.ZeroMemory(fixtureKey);
+        byte[] manifest = System.Text.Encoding.UTF8.GetBytes(@"{
+  ""schema"": ""camarodiag-knowledge-encrypted-manifest-v1"",
+  ""sequence"": 9,
+  ""release_tag"": ""v0.9.0"",
+  ""published_at"": ""2026-12-11T15:57:14.095Z"",
+  ""signing_key_id"": ""seed-01"",
+  ""content_key_id"": ""586ba1f72e1a1f1e89196181bbc3eda3"",
+  ""corpus_schema"": ""camarodiag-knowledge-seed-v1"",
+  ""corpus_revision"": 9,
+  ""compression"": ""zstd"",
+  ""cipher"": ""aes-256-gcm"",
+  ""nonce"": ""WXWVT39oeqHyGV93"",
+  ""plaintext_size_bytes"": 373241,
+  ""compressed_size_bytes"": 32475,
+  ""artifact"": {
+    ""name"": ""knowledge.enc"",
+    ""size_bytes"": 32491,
+    ""sha256"": ""0a95a03a2d7bcc138dc6a6affc90121fbb7673f1b1a75ea7814b6d1fc3dbba11""
+  }
+}
+");
+        const string signature = "/0HZMnow1uJDCXNxNjhNDaKYgoqNJSXnYnJtUrN7rPTb5yrwIwl3yZuSf5WHsaPvsu85DxYRpaqEbSM8LuXvDg==";
+        var publicHead = KnowledgeNativeRelease.VerifyManifest(manifest,signature);
+        Check(publicHead.Sequence==9 && publicHead.Revision==9 && publicHead.ArtifactSize==32491);
+        manifest[1]=(byte)' ';
+        refused=false;
+        try { _ = KnowledgeNativeRelease.VerifyManifest(manifest,signature); }
+        catch (InvalidDataException) { refused=true; }
+        Check(refused);
+
     }
 }
