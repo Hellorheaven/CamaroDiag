@@ -79,22 +79,25 @@ ScopeRank years(const json::Value& row,std::string_view lo,std::string_view hi,i
     require(a>=1886&&b<=2100&&a<=b);
     return year>=a&&year<=b?ScopeRank::documented:ScopeRank::conflict;
 }
-ScopeRank engine(const json::Value& row,const std::string& observed){
+ScopeRank engine(const json::Value& row,const std::string& observed,bool exact_fuel){
     if(has(row,"engine_rpo_any")){
         const auto values=strings(row,"engine_rpo_any");
-        return !normalize(observed).empty()&&std::any_of(values.begin(),values.end(),[&](const auto& x){return !generic(x)&&normalize(x)==normalize(observed);})?ScopeRank::documented:ScopeRank::unconfirmed;
+        if(normalize(observed).empty()||std::none_of(values.begin(),values.end(),[](const auto& x){return !generic(x);}))return ScopeRank::unconfirmed;
+        return std::any_of(values.begin(),values.end(),[&](const auto& x){return !generic(x)&&normalize(x)==normalize(observed);})?ScopeRank::documented:exact_fuel?ScopeRank::conflict:ScopeRank::unconfirmed;
     }
     const auto e=get_text(row,"engine");
     return generic(e)?ScopeRank::unconfirmed:field(e,observed);
 }
-ScopeRank variant_rank(const json::Value& row,const VehicleScope& vehicle){
+ScopeRank variant_rank(const json::Value& row,const VehicleScope& vehicle,bool exact_fuel){
     auto rank=worst(field(get_text(row,"make"),vehicle.make,true),field(get_text(row,"model"),vehicle.model,true));
     rank=worst(rank,years(row.at("model_year"),"from","to",vehicle.year));
     const auto& p=row.at("powertrain");
     if(has(p,"engine_codes")){
         const auto codes=strings(p,"engine_codes");
-        if(normalize(vehicle.engine).empty()||std::none_of(codes.begin(),codes.end(),[&](const auto& x){return !generic(x)&&normalize(x)==normalize(vehicle.engine);}))
+        if(normalize(vehicle.engine).empty()||std::none_of(codes.begin(),codes.end(),[](const auto& x){return !generic(x);}))
             rank=worst(rank,ScopeRank::unconfirmed);
+        else if(std::none_of(codes.begin(),codes.end(),[&](const auto& x){return !generic(x)&&normalize(x)==normalize(vehicle.engine);}))
+            rank=worst(rank,exact_fuel?ScopeRank::conflict:ScopeRank::unconfirmed);
     }else{
         const auto descriptor=get_text(p,"engine_descriptor");
         rank=worst(rank,generic(descriptor)?ScopeRank::unconfirmed:field(descriptor,vehicle.engine));
@@ -113,7 +116,7 @@ ScopeRank evaluate(const json::Value& row,bool legacy,const VehicleScope* vehicl
     if(has(scope,"year_min")||has(scope,"year_max"))rank=worst(rank,years(scope,"year_min","year_max",v.year));
     if(has(scope,"year"))rank=worst(rank,years(scope,"year","year",v.year));
     if(has(scope,"year_from")||has(scope,"year_to")||(!has(scope,"year_min")&&!has(scope,"year")))rank=worst(rank,years(scope,"year_from","year_to",v.year));
-    rank=worst(rank,engine(scope,v.engine));
+    rank=worst(rank,engine(scope,v.engine,code.empty()));
     if(legacy){
         constexpr std::string_view unresolved[]{"market","module","transmission","generation","equipment","body_scope","build_until","applicability",
             "protocol_status","symptom_bytes","rpo","applications","applicable_makes"};
@@ -128,7 +131,7 @@ ScopeRank evaluate(const json::Value& row,bool legacy,const VehicleScope* vehicl
         const auto& app=std_record.at("applicability");const auto& variants=app.at("variants").array();
         require(!variants.empty()&&variants.size()<=128);
         auto alternative=ScopeRank::conflict;
-        for(const auto& variant:variants)alternative=std::min(alternative,variant_rank(variant,v));
+        for(const auto& variant:variants)alternative=std::min(alternative,variant_rank(variant,v,code.empty()));
         rank=has(row,"applications")?worst(alternative,ScopeRank::unconfirmed):worst(rank,alternative);
         const auto* flag=app.find("requires_individual_verification");
         if(!flag||flag->null()||flag->boolean()||has(app,"additional_makes"))rank=worst(rank,ScopeRank::unconfirmed);
@@ -141,14 +144,19 @@ ScopeRank evaluate(const json::Value& row,bool legacy,const VehicleScope* vehicl
             rank=worst(rank,ScopeRank::unconfirmed);
     }else if(has(row,"applications")||has(row,"applicable_makes"))rank=ScopeRank::unconfirmed;
     if(has(row,"minimum_matching_dtcs")&&row.at("minimum_matching_dtcs").unsigned_integer()>1)rank=worst(rank,ScopeRank::unconfirmed);
-    if(legacy){const auto dtcs=strings(row,"dtcs");if(std::none_of(dtcs.begin(),dtcs.end(),[&](const auto& x){return normalize(x)==code;}))rank=worst(rank,ScopeRank::unconfirmed);}
+    if(legacy&&!code.empty()){const auto dtcs=strings(row,"dtcs");if(std::none_of(dtcs.begin(),dtcs.end(),[&](const auto& x){return normalize(x)==code;}))rank=worst(rank,ScopeRank::unconfirmed);}
     return rank;
+}
+bool fuel_topic(std::string_view raw){
+    const std::set<std::string_view> topics{"FLEXFUEL","PID:01:03","PID:01:04","PID:01:05","PID:01:06","PID:01:07","PID:01:08","PID:01:09","PID:01:0C","PID:01:51","PID:01:52"};
+    return topics.contains(raw);
 }
 std::string normalize_code(std::string_view raw){
     const auto first=raw.find_first_not_of(" \t\r\n");
     require(first!=std::string_view::npos);
     raw=raw.substr(first,raw.find_last_not_of(" \t\r\n")-first+1);
     std::string code=upper(std::string(raw));
+    if(fuel_topic(code))return code;
     require(code.size()==5&&std::string_view("PBCU").find(code[0])!=std::string_view::npos&&code[1]>='0'&&code[1]<='3'&&
         std::all_of(code.begin()+2,code.end(),[](char c){return (c>='0'&&c<='9')||(c>='A'&&c<='F');}));
     return code;
@@ -164,7 +172,7 @@ void validate_vehicle(const VehicleScope& vehicle){
 }
 std::string query_documentary(const Head& head,std::span<const unsigned char> plain,std::string_view raw_code,bool french,const VehicleScope* vehicle){
     if(vehicle)validate_vehicle(*vehicle);
-    const auto code=normalize_code(raw_code);(void)summarize(head,plain);
+    const auto code=normalize_code(raw_code);const bool fuel=fuel_topic(code);(void)summarize(head,plain);
     const auto root=json::parse_report({reinterpret_cast<const char*>(plain.data()),plain.size()},32u*1024u*1024u);
     std::map<std::string,const json::Value*> sources;
     std::set<std::string> ids;
@@ -177,9 +185,17 @@ std::string query_documentary(const Head& head,std::span<const unsigned char> pl
         const bool legacy=row.find("text")||row.find("source_ids");
         auto match=strings(row,legacy?"dtcs":"keywords");
         if(legacy){const auto related=strings(row,"related_dtc");match.insert(match.end(),related.begin(),related.end());}
-        if(std::none_of(match.begin(),match.end(),[&](const auto& s){return upper(s)==code;}))continue;
+        if(fuel){
+            const auto topic=upper(text(row,"topic",160));
+            if(code=="FLEXFUEL"?!fuel_topic(topic):topic!=code)continue;
+            if(legacy&&!strings(row,"dtcs").empty())continue;
+            if(const auto* std_record=row.find("diagnostic_v2");std_record&&!std_record->null())if(const auto* diag=std_record->find("diagnostic")){
+                if(has(*diag,"primary_dtc"))continue;
+                if(const auto* condition=diag->find("condition");condition&&!strings(*condition,"codes").empty())continue;
+            }
+        }else if(std::none_of(match.begin(),match.end(),[&](const auto& s){return upper(s)==code;}))continue;
         if(const auto* evidence=row.find("evidence_status");evidence&&evidence->string()!="documented_reference")continue;
-        const auto rank=evaluate(row,legacy,vehicle,code);if(rank==ScopeRank::conflict)continue;
+        const auto rank=evaluate(row,legacy,vehicle,fuel?std::string{}:code);if(rank==ScopeRank::conflict)continue;
         std::vector<std::pair<std::string,std::string>> refs;
         if(legacy){for(const auto& source_id:strings(row,"source_ids"))refs.emplace_back(source_id,"");}
         else for(const auto& ref:row.at("references").array())refs.emplace_back(text(ref,"source_id",160),optional_text(ref,"locator",512));
@@ -208,7 +224,7 @@ std::string query_documentary(const Head& head,std::span<const unsigned char> pl
     for(std::size_t i=0;i<std::min<std::size_t>(30,ranked.size());++i){if(i)hits+=",";hits+=ranked[i].second;}
     hits+="]";
     return "{\"schema\":\"camarodiag-native-documentary-lookup-v1\",\"sequence\":"+std::to_string(head.sequence)+
-        ",\"revision\":"+std::to_string(head.revision)+",\"code\":"+json::quote(code)+",\"hits\":"+hits+
+        ",\"revision\":"+std::to_string(head.revision)+",\"code\":"+json::quote(code)+",\"queryKind\":"+json::quote(fuel?"fuel_documentation":"dtc")+",\"hits\":"+hits+
         ",\"truncated\":"+(truncated?"true":"false")+",\"applicabilityVerified\":false,\"diagnosisConfirmed\":false,\"executionAuthorized\":false}";
 }
 std::string query_cache(std::string_view code,bool french,const VehicleScope* vehicle){
