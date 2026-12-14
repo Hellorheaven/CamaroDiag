@@ -18,6 +18,8 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
     <Compile Include="../../connectors/host/windows-discovery/FirmwareUsbSerial.cs" Link="Connectors/FirmwareUsbSerial.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32FirmwareIntegrity.cs" Link="Connectors/Esp32FirmwareIntegrity.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32FirstInstallFiles.cs" Link="Connectors/Esp32FirstInstallFiles.cs" />
