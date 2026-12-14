@@ -30,7 +30,8 @@ function createCatalogueEvaluator({catalog,rules,checkPublication,checkDuplicate
      attestation.candidateDigest!==candidateDigest||CHECKS.some(k=>attestation[k]!==true))fail('invalid_evaluator_rule');
   byDigest.set(digest,{candidate,mapping,candidateDigest});
  }
- return Object.freeze({async evaluate({payload,payloadDigest}){
+ return Object.freeze({async evaluate({payload,payloadDigest,signal}){
+  const check=()=>signal?.throwIfAborted();check();
   const p=validateProposal(payload);if(sha(p)!==payloadDigest)fail('payload_changed');
   const rule=byDigest.get(sha(technicalTemplate(p)));
   if(!rule)return {payloadDigest,assessment:null,templateMatched:false};
@@ -39,23 +40,23 @@ function createCatalogueEvaluator({catalog,rules,checkPublication,checkDuplicate
   // An unavailable reviewer or duplicate check is not positive evidence.
   const assessment={trustedEvaluator:true,risk:'low',uncertain:true,conflict:false};
   try{
-   const pub=await checkPublication(structuredClone(rule.candidate));
+   const pub=await checkPublication(structuredClone(rule.candidate));check();
    if(!pub||pub.candidateDigest!==rule.candidateDigest||PUB.some(k=>pub[k]!==true))
     return {payloadDigest,assessment:{...assessment,privacyCleared:false,publicationMappingUnverified:true}};
-   const duplicate=await checkDuplicate(structuredClone(rule.candidate));
+   const duplicate=await checkDuplicate(structuredClone(rule.candidate));check();
    if(duplicate!==false)return {payloadDigest,assessment:{...assessment,privacyCleared:true,rightsCleared:true,noExecutableInstructions:true,notDuplicateOrAbusive:false}};
    // A reviewed template validates the technical mapping, not the fact that
    // the reported event actually happened. An independent evidence check is
    // required for each private proposal; no repeated user confirmation can
    // substitute for it. Never send this payload to an external model.
-   const observed=await checkObservation({technical:technicalTemplate(p),payloadDigest});
+   const observed=await checkObservation({technical:technicalTemplate(p),payloadDigest});check();
    if(!observed||observed.payloadDigest!==payloadDigest||observed.independentEvidenceVerified!==true||observed.scopeEstablished!==true){
     return {payloadDigest,assessment:{...assessment,privacyCleared:true,rightsCleared:true,noExecutableInstructions:true,notDuplicateOrAbusive:true,risk:'unknown'}};
    }
    const publicationAssessment={candidateDigest:rule.candidateDigest};for(const k of PUB)publicationAssessment[k]=true;
    return {payloadDigest,assessment:{...assessment,uncertain:false,...Object.fromEntries(CHECKS.map(k=>[k,true])),notDuplicateOrAbusive:true},
     mapping:structuredClone(rule.mapping),publicationAssessment};
-  }catch{return {payloadDigest,assessment:null,templateMatched:true};}
+  }catch{check();return {payloadDigest,assessment:null,templateMatched:true};}
  }});
 }
 module.exports={createCatalogueEvaluator,technicalTemplate};
