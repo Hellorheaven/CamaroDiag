@@ -19,8 +19,10 @@ internal object AutoCanProbePolicy {
         val bitrate get()=if(protocol in setOf(8,9))250_000 else 500_000
     }
     data class Observation(val candidate:Candidate,val matchingFrame:Boolean,
-        val dlcVerified:Boolean,val monitorRejected:Boolean,val explicitRefusal:Boolean) {
-        val confirmed get()=matchingFrame&&dlcVerified&&!monitorRejected&&!explicitRefusal
+        val dlcVerified:Boolean,val monitorRejected:Boolean,val explicitRefusal:Boolean,
+        val matchingRecord:String?=null) {
+        val confirmed get()=matchingFrame&&dlcVerified&&!monitorRejected&&!explicitRefusal&&
+            matchingRecord?.let { isMatchingAutoCanFrame("RX",true,it,candidate.extended) }==true
     }
     data class Result(val selected:Candidate?,val observations:List<Observation>)
 
