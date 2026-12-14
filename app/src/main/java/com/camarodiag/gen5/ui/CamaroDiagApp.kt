@@ -1153,7 +1153,16 @@ fun CamaroDiagApp(
                             item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext(), ::withExportFolder,
                                 corpus=privateKnowledge?.corpus,
                                 french=LocalConfiguration.current.locales[0].language.equals("fr",ignoreCase=true),
-                                signedCorpus=privateKnowledge?.remoteActive==true) }
+                                signedCorpus=privateKnowledge?.remoteActive==true,
+                                identity=com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation.fromCapture(
+                                    calibrationWorkspace.fuelIdentityCurrent,vehicle.vin,
+                                    !calibrationWorkspace.isReading&&!calibrationWorkspace.ecuIdentityFromSimulation&&
+                                        !simulationActive&&viewModel.canReadPhysicalFuelSurvey()),
+                                observedOsId=com.camarodiag.gen5.knowledge.KnowledgeIdentityLookup.currentOsId(
+                                    calibrationWorkspace.fuelOsIdentityCurrent,vehicle.vin,
+                                    !calibrationWorkspace.isReading&&!calibrationWorkspace.isGmlanReading&&
+                                        !calibrationWorkspace.gmlanIdentityFailed&&!calibrationWorkspace.ecuIdentityFromSimulation&&
+                                        !simulationActive&&viewModel.canReadPhysicalFuelSurvey())) }
                             if(privateKnowledge!=null) item {
                                 // Only current, verified physical PID availability enters the local
                                 // documentary panel, never values, raw responses or personal identity.

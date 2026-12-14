@@ -2006,4 +2006,12 @@
     <string name="flexfuel_chat_focus_missing">No usable reviewed definition for this category in the attached report.</string>
     <string name="flexfuel_chat_focus_counts">Documented: %1$d · changed: %2$d · unchanged: %3$d · not comparable: %4$d</string>
     <string name="flexfuel_chat_focus_limit">These counts cover only the reviewed definitions, not the complete calibration.</string>
+    <string name="flexfuel_alignment_title">Comparison with current physical identifiers</string>
+    <string name="flexfuel_alignment_unknown">unknown</string>
+    <string name="flexfuel_alignment_match">matching</string>
+    <string name="flexfuel_alignment_partial">partial</string>
+    <string name="flexfuel_alignment_different">different</string>
+    <string name="flexfuel_alignment_ambiguous">ambiguous</string>
+    <string name="flexfuel_alignment_values">Family: %1$s · OS: %2$s · CALID: %3$s · CVN: %4$s</string>
+    <string name="flexfuel_alignment_limit">Independent identifiers only. No proof that this file is installed in the ECU.</string>
 </resources>

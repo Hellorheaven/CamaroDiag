@@ -30,7 +30,8 @@ private fun archiveRoleLabel(role: FlexFuelArchiveStore.Role): String = stringRe
 internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchiveContext?,
     withExportFolder: (() -> Unit) -> Unit,
     corpus:com.camarodiag.gen5.knowledge.KnowledgeCorpus?=null,
-    french:Boolean=false,signedCorpus:Boolean=false) {
+    french:Boolean=false,signedCorpus:Boolean=false,
+    identity:com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation?=null, observedOsId:Long?=null) {
     val observed by viewModel.flexFuelArchive.collectAsState()
     val workspace by viewModel.calibrationWorkspace.collectAsState()
     val state = observed.takeIf { it.context == token } ?: FlexFuelArchiveState()
@@ -209,6 +210,11 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                                 ref.hardware?.takeIf{it.isNotBlank()}?:unknown,
                                 ref.os?.takeIf{it.isNotBlank()}?:unknown,
                                 ref.software?.takeIf{it.isNotBlank()}?:unknown),fontSize=11.sp)
+                            val alignment=remember(match,identity,observedOsId){
+                                com.camarodiag.gen5.knowledge.KnowledgeIdentityLookup.alignArchiveReference(
+                                    match,identity,observedOsId)
+                            }
+                            alignment?.let{ArchivePhysicalIdentityAlignment(it)}
                             Text(stringResource(when(match.scope){
                                 com.camarodiag.gen5.knowledge.FlexFuelArchiveKnowledge.Scope.ENGINE_MATCH->R.string.flexfuel_archive_scope_match
                                 com.camarodiag.gen5.knowledge.FlexFuelArchiveKnowledge.Scope.ENGINE_UNCONFIRMED->R.string.flexfuel_archive_scope_unknown
@@ -631,4 +637,20 @@ private fun ExperimentalE39Comparison(
     Text(if (french) "Aucune certification du checksum complet, de la cartographie essence, ni de l’activation réelle. Aucune écriture autorisée."
         else "No certification of complete checksums, gasoline calibration, or actual activation. No write authorized.",
         color = TextMuted, fontSize = 11.sp)
+}
+
+@Composable
+private fun ArchivePhysicalIdentityAlignment(report:com.camarodiag.gen5.knowledge.KnowledgeIdentityLookup.ReferenceAlignment){
+    fun label(value:com.camarodiag.gen5.knowledge.KnowledgeIdentityLookup.Alignment):Int=when(value){
+        com.camarodiag.gen5.knowledge.KnowledgeIdentityLookup.Alignment.UNKNOWN->R.string.flexfuel_alignment_unknown
+        com.camarodiag.gen5.knowledge.KnowledgeIdentityLookup.Alignment.MATCH->R.string.flexfuel_alignment_match
+        com.camarodiag.gen5.knowledge.KnowledgeIdentityLookup.Alignment.PARTIAL->R.string.flexfuel_alignment_partial
+        com.camarodiag.gen5.knowledge.KnowledgeIdentityLookup.Alignment.DIFFERENT->R.string.flexfuel_alignment_different
+        com.camarodiag.gen5.knowledge.KnowledgeIdentityLookup.Alignment.AMBIGUOUS->R.string.flexfuel_alignment_ambiguous
+    }
+    Text(stringResource(R.string.flexfuel_alignment_title),fontSize=11.sp,fontWeight=FontWeight.SemiBold)
+    Text(stringResource(R.string.flexfuel_alignment_values,stringResource(label(report.family)),
+        stringResource(label(report.os)),stringResource(label(report.calibrationIds)),
+        stringResource(label(report.cvns))),fontSize=11.sp)
+    Text(stringResource(R.string.flexfuel_alignment_limit),fontSize=11.sp,color=TextMuted)
 }

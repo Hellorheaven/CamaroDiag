@@ -108,6 +108,53 @@ internal object KnowledgeIdentityLookup {
             osId?.let{Lfx2012OperatingSystemReferences.lookup(it).references}.orEmpty())
     }
 
+    enum class Alignment { UNKNOWN, MATCH, PARTIAL, DIFFERENT, AMBIGUOUS }
+    data class ReferenceAlignment(val family:Alignment,val os:Alignment,
+        val calibrationIds:Alignment,val cvns:Alignment){
+        val installedBinaryVerified get()=false
+        val activationVerified get()=false
+    }
+
+    /** Compare independent current physical identifiers against one exact
+     * digest association already selected by the local archive lookup.
+     * Even full agreement does not establish that the archived file is installed. */
+    fun alignArchiveReference(match:FlexFuelArchiveKnowledge.Match,observation:KnowledgeIdentityObservation?,
+        physicalOs:Long?):ReferenceAlignment?{
+        val r=match.reference
+        if(match.scope!=FlexFuelArchiveKnowledge.Scope.ENGINE_MATCH||r.sourceIds.isEmpty()||
+            observation==null&&physicalOs==null)return null
+        val name=r.family.trim().uppercase(Locale.ROOT)
+        val reported=observation?.reportedFamilies.orEmpty()
+        val family=when{
+            reported.isEmpty()->Alignment.UNKNOWN
+            reported.size>1->Alignment.AMBIGUOUS
+            name in reported->Alignment.MATCH
+            else->Alignment.DIFFERENT
+        }
+        val referenceOs=numericOs(r.os)
+        val os=when{
+            physicalOs==null||physicalOs !in 1L..0xFFFFFFFEL||referenceOs==null->Alignment.UNKNOWN
+            physicalOs==referenceOs->Alignment.MATCH
+            else->Alignment.DIFFERENT
+        }
+        fun compareInventory(observed:List<String>,reference:List<String>,complete:Boolean):Alignment{
+            if(observed.isEmpty()||reference.isEmpty())return Alignment.UNKNOWN
+            val a=counts(observed);val b=counts(reference)
+            if(complete&&a==b)return Alignment.MATCH
+            if(overlap(a,b)>0)return Alignment.PARTIAL
+            return if(complete)Alignment.DIFFERENT else Alignment.UNKNOWN
+        }
+        val validIds=r.calibrations.map{it.first}.filter{it.length in 1..16&&
+            Lfx2012ControllerReferences.isMeaningfulIdentifier(it)}
+        val validCvns=r.calibrations.mapNotNull{it.second?.uppercase(Locale.ROOT)}.filter{
+            it.matches(Regex("[0-9A-F]{8}"))&&it!="00000000"&&it!="FFFFFFFF"
+        }
+        return ReferenceAlignment(family,os,
+            compareInventory(observation?.calIds.orEmpty(),validIds,validIds.size==r.calibrations.size),
+            compareInventory(observation?.cvns.orEmpty().map{it.uppercase(Locale.ROOT)},validCvns,
+                validCvns.size==r.calibrations.size))
+    }
+
     private fun counts(values:List<String>)=values.groupingBy{it}.eachCount()
     private fun overlap(a:Map<String,Int>,b:Map<String,Int>):Int =
         a.entries.sumOf { (key,n)->minOf(n,b[key]?:0) }

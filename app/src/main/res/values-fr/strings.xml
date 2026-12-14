@@ -2009,4 +2009,12 @@
     <string name="flexfuel_chat_focus_missing">Aucune définition documentée exploitable pour cette catégorie dans le rapport joint.</string>
     <string name="flexfuel_chat_focus_counts">Documentées : %1$d · modifiées : %2$d · inchangées : %3$d · non comparables : %4$d</string>
     <string name="flexfuel_chat_focus_limit">Ces compteurs couvrent uniquement les définitions documentées, pas la calibration complète.</string>
+    <string name="flexfuel_alignment_title">Rapprochement avec les identifiants physiques actuels</string>
+    <string name="flexfuel_alignment_unknown">inconnu</string>
+    <string name="flexfuel_alignment_match">concordant</string>
+    <string name="flexfuel_alignment_partial">partiel</string>
+    <string name="flexfuel_alignment_different">différent</string>
+    <string name="flexfuel_alignment_ambiguous">ambigu</string>
+    <string name="flexfuel_alignment_values">Famille : %1$s · OS : %2$s · CALID : %3$s · CVN : %4$s</string>
+    <string name="flexfuel_alignment_limit">Identifiants indépendants uniquement. Aucune preuve que ce fichier soit installé dans le calculateur.</string>
 </resources>

@@ -107,4 +107,27 @@ class KnowledgeIdentityLookupTest {
         assertNull(KnowledgeIdentityObservation.fromCapture(capture(),vin,false))
         assertNull(KnowledgeIdentityObservation.fromCapture(capture(),vin.dropLast(1)+"2",true))
     }
+
+    @Test fun exactArchiveReferenceStillRequiresIndependentPhysicalIdentityAgreement(){
+        val observed=requireNotNull(KnowledgeIdentityObservation.fromCapture(capture(),vin,true))
+        val exact=reference("exact",ids.zip(cvns.reversed())).copy(os="12648907")
+        fun align(r:AssetReference,os:Long?=12648907)=requireNotNull(KnowledgeIdentityLookup.alignArchiveReference(
+            FlexFuelArchiveKnowledge.Match(r,FlexFuelArchiveKnowledge.Scope.ENGINE_MATCH),observed,os))
+        val yes=align(exact)
+        assertEquals(KnowledgeIdentityLookup.Alignment.MATCH,yes.family)
+        assertEquals(KnowledgeIdentityLookup.Alignment.MATCH,yes.os)
+        assertEquals(KnowledgeIdentityLookup.Alignment.MATCH,yes.calibrationIds)
+        assertEquals(KnowledgeIdentityLookup.Alignment.MATCH,yes.cvns)
+        assertFalse(yes.installedBinaryVerified)
+        assertFalse(yes.activationVerified)
+        val other=align(exact.copy(family="E39A",calibrations=listOf(ids[0] to null)),12648908)
+        assertEquals(KnowledgeIdentityLookup.Alignment.DIFFERENT,other.family)
+        assertEquals(KnowledgeIdentityLookup.Alignment.DIFFERENT,other.os)
+        assertEquals(KnowledgeIdentityLookup.Alignment.PARTIAL,other.calibrationIds)
+        assertEquals(KnowledgeIdentityLookup.Alignment.UNKNOWN,other.cvns)
+        assertNull(KnowledgeIdentityLookup.alignArchiveReference(
+            FlexFuelArchiveKnowledge.Match(exact,FlexFuelArchiveKnowledge.Scope.ENGINE_UNCONFIRMED),observed,12648907))
+        assertNull(KnowledgeIdentityLookup.alignArchiveReference(
+            FlexFuelArchiveKnowledge.Match(exact,FlexFuelArchiveKnowledge.Scope.ENGINE_MATCH),null,null))
+    }
 }
