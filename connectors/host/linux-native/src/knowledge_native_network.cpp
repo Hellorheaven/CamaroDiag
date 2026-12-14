@@ -34,25 +34,28 @@ std::string get(const std::string& url,std::size_t limit){
     return std::move(buffer.bytes);
 }
 bool commit_id(std::string_view s){return s.size()==40&&std::all_of(s.begin(),s.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');});}
-std::pair<Head,std::string> get_head(){
+struct Remote {Package package;std::string root;};
+Remote get_head(){
     const auto ref=json::parse(get("https://api.github.com/repos/Hellorheaven/CamaroDiag-Knowledge/git/ref/heads/main",65536),65536);
     const auto& object=ref.at("object");const auto& commit=object.at("sha").string();
     if(object.at("type").string()!="commit"||!commit_id(commit))throw std::invalid_argument("Invalid Knowledge Git commit");
     const auto root="https://raw.githubusercontent.com/Hellorheaven/CamaroDiag-Knowledge/"+commit+"/";
     const auto manifest=get(root+"manifest.json",65536),signature=get(root+"manifest.sig",256);
-    return {verify_manifest(manifest,signature),root};
+    return {{manifest,signature,{}},root};
 }
 }
-Head read_public_head(){return get_head().first;}
+Head read_public_head(){return get_head().package.head();}
+Package download_public_package(){
+    auto remote=get_head();const auto head=remote.package.head();
+    const auto artifact=get(remote.root+"knowledge.enc",static_cast<std::size_t>(head.artifact_size));
+    remote.package.artifact.assign(artifact.begin(),artifact.end());
+    return std::move(remote.package);
+}
 CorpusInfo inspect_public_corpus(){
-    const auto [head,root]=get_head();
+    const auto package=download_public_package();const auto head=package.head();
     auto key=open_build_key(head.key_id);
     struct Wipe{std::vector<unsigned char>& b;~Wipe(){if(!b.empty())OPENSSL_cleanse(b.data(),b.size());}} wipe_key{key};
-    const auto artifact=get(root+"knowledge.enc",static_cast<std::size_t>(head.artifact_size));
-    auto plain=open_corpus(head,{reinterpret_cast<const unsigned char*>(artifact.data()),artifact.size()},key);Wipe wipe_plain{plain};
-    const auto corpus=json::parse_report({reinterpret_cast<const char*>(plain.data()),plain.size()},32u*1024u*1024u);
-    const auto& entries=corpus.at("entries").array();const auto& sources=corpus.at("sources").array();
-    if(entries.empty()||entries.size()>10000||sources.empty()||sources.size()>5000)throw std::invalid_argument("Invalid corpus counts");
-    return {head.sequence,head.revision,entries.size(),sources.size()};
+    auto plain=open_corpus(head,package.artifact,key);Wipe wipe_plain{plain};
+    return summarize(head,plain);
 }
 }
