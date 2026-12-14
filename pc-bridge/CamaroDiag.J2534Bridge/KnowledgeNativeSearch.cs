@@ -76,12 +76,19 @@ internal static class KnowledgeNativeSearch
         return string.Join(" · ", parts);
     }
 
+    private static readonly HashSet<string> FuelTopics = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "flexfuel", "pid:01:03", "pid:01:04", "pid:01:05", "pid:01:06", "pid:01:07",
+        "pid:01:08", "pid:01:09", "pid:01:0c", "pid:01:51", "pid:01:52"
+    };
+
     internal static Result Query(byte[] plain, KnowledgeNativeRelease.Head head, string code, bool french = true, KnowledgeNativeScope.Vehicle? vehicle = null)
     {
         vehicle?.Validate();
         code = code.Trim().ToUpperInvariant();
-        if (!Regex.IsMatch(code, @"\A[PBCU][0-3][0-9A-F]{3}\z"))
-            throw new ArgumentException("Expected a five-character DTC, for example P0300.");
+        bool fuel = FuelTopics.Contains(code);
+        if (!fuel && !Regex.IsMatch(code, @"\A[PBCU][0-3][0-9A-F]{3}\z"))
+            throw new ArgumentException("Expected a five-character DTC or documented FlexFuel/PID topic.");
         _ = KnowledgeNativeNetwork.Summarize(head, plain);
         using var document = JsonDocument.Parse(plain);
         var root = document.RootElement;
@@ -100,10 +107,20 @@ internal static class KnowledgeNativeSearch
                 throw new InvalidDataException("Invalid vehicle evidence.");
             bool legacy = row.TryGetProperty("text", out _) || row.TryGetProperty("source_ids", out _);
             string[] matches = legacy ? Strings(row, "dtcs").Concat(Strings(row, "related_dtc")).ToArray() : Strings(row, "keywords").ToArray();
-            if (!matches.Contains(code, StringComparer.OrdinalIgnoreCase)) continue;
+            if (fuel)
+            {
+                string topic = Text(row, "topic", 160);
+                if (code == "FLEXFUEL" ? !FuelTopics.Contains(topic) : !string.Equals(topic,code,StringComparison.OrdinalIgnoreCase)) continue;
+                if (legacy && Strings(row,"dtcs").Any()) continue;
+                if (row.TryGetProperty("diagnostic_v2",out var normalized) &&
+                    normalized.TryGetProperty("diagnostic",out var diag) &&
+                    (diag.TryGetProperty("primary_dtc",out var primary)&&primary.ValueKind!=JsonValueKind.Null ||
+                     diag.TryGetProperty("condition",out var condition)&&Strings(condition,"codes").Any())) continue;
+            }
+            else if (!matches.Contains(code, StringComparer.OrdinalIgnoreCase)) continue;
             if (row.TryGetProperty("evidence_status", out var evidence) && evidence.GetString() != "documented_reference")
                 continue;
-            var rank = KnowledgeNativeScope.Evaluate(row, legacy, vehicle, code);
+            var rank = KnowledgeNativeScope.Evaluate(row, legacy, vehicle, fuel ? "" : code);
             if (rank == KnowledgeNativeScope.Rank.Conflict) continue;
             var refs = legacy
                 ? Strings(row, "source_ids").Select(sourceId => (Id: sourceId, Locator: "")).ToArray()
@@ -133,7 +150,7 @@ internal static class KnowledgeNativeSearch
     internal static string Json(Result result) => JsonSerializer.Serialize(new
     {
         schema = "camarodiag-native-documentary-lookup-v1", sequence = result.Sequence, revision = result.Revision,
-        code = result.Code, hits = result.Hits.Select(h => new { id = h.Id, topic = h.Topic, summary = h.Summary, sourceIds = h.SourceIds, sources = h.Sources.Select(r => new { id = r.Id, url = r.Url, locator = r.Locator }), scope = h.Scope, limitations = h.Limitations, scopeStatus = h.ScopeStatus }),
+        code = result.Code, queryKind = FuelTopics.Contains(result.Code) ? "fuel_documentation" : "dtc", hits = result.Hits.Select(h => new { id = h.Id, topic = h.Topic, summary = h.Summary, sourceIds = h.SourceIds, sources = h.Sources.Select(r => new { id = r.Id, url = r.Url, locator = r.Locator }), scope = h.Scope, limitations = h.Limitations, scopeStatus = h.ScopeStatus }),
         truncated = result.Truncated, applicabilityVerified = false, diagnosisConfirmed = false, executionAuthorized = false
     });
 }
