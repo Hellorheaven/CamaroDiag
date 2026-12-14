@@ -60,7 +60,7 @@ internal sealed partial class BridgeDesktopForm
                     $"Octets supplémentaires — référence : {report.ReferenceOnly:N0}, candidat : {report.CandidateOnly:N0}\r\n" +
                     (report.Equal ? "Fichiers identiques." : "Fichiers différents.");
             }
-            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException)
+            catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or NotSupportedException)
             {
                 if (!result.IsDisposed) result.Text = "Impossible de comparer les fichiers. Vérifiez leur accès et leur taille (64 Mio maximum).";
             }
