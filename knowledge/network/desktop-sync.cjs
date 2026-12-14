@@ -51,6 +51,10 @@ function createDesktopSync({cache,readHead,assertAuthorized,trustedPublicKey,sig
    const timeout=AbortSignal.timeout(60000),combined=signal?AbortSignal.any([signal,timeout]):timeout;
    const bytes=await download(head,fetchImpl,combined,guard);
    try{guard();const state=await cache.install({'manifest.json':head.manifest,'manifest.sig':head.signature,'knowledge.enc':bytes},guard);
+    // Installation may have committed just before cancellation or sign-out.
+    // Do not expose its result to a replaced host session. The next sync
+    // will reconcile the durable watermark without replaying the download.
+    guard();if(!state||state.sequence!==head.sequence||state.manifestHash!==head.manifestHash||state.hasArtifact!==true)fail('cache_changed');
     return {action:'installed',state};
    }finally{bytes.fill(0);}
   }finally{busy=false;}
