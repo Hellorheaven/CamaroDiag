@@ -13,7 +13,7 @@ class FunctionalTestSuiteTest {
 
     @Test fun releaseHardwareChecksUseExistingCampaignAndDefaultToNotTested() {
         val rows = FunctionalTestPlanner.releaseReadChecks()
-        assertEquals(11, rows.size)
+        assertEquals(13, rows.size)
         assertEquals(rows.size, rows.map { it.key }.distinct().size)
         assertTrue(rows.all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
         val vm = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
@@ -25,6 +25,9 @@ class FunctionalTestSuiteTest {
         assertTrue(campaign.contains("readStandardOdometerObservation(::guardScan)"))
         assertTrue(campaign.contains("readPhysicalFuelSurvey(expected, ::guardScan)"))
         assertTrue(campaign.contains("readGmlanIdentification(::guardScan)"))
+        assertTrue(campaign.contains("readLfx2012CalibrationIdentity(expected,::guardScan)"))
+        assertTrue(campaign.contains("captureOperatingSystem("))
+        assertTrue(campaign.contains("flexFuelArchiveStore.audit(token.scope)"))
         assertTrue(campaign.contains("mileageRouteAvailability(MileageAuditEngine.Route.BCM)"))
         assertTrue(campaign.contains("report.vinRechecked"))
         assertTrue(campaign.contains("obdManager.negotiatedMonitorCanProfile()"))
