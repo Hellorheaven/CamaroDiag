@@ -11,6 +11,8 @@ Usage:
   CamaroDiag.J2534Bridge.exe --help
   CamaroDiag.J2534Bridge.exe --knowledge-compare REFERENCE CANDIDATE (local files only)
   CamaroDiag.J2534Bridge.exe --knowledge-key-status
+  CamaroDiag.J2534Bridge.exe --knowledge-head
+  CamaroDiag.J2534Bridge.exe --knowledge-inspect
   CamaroDiag.J2534Bridge.exe --list-ports
   CamaroDiag.J2534Bridge.exe --self-test
   CamaroDiag.J2534Bridge.exe --probe-drivers
