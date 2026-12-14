@@ -9238,6 +9238,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .put("observedVin", evidenceContext.observedVin ?: JSONObject.NULL)
                 .put("allChecksPassed", snapshot.error == null && snapshot.checks.all { it.outcome == FunctionalTestOutcome.PASSED })
                 .put("failedChecks", snapshot.checks.count { it.outcome == FunctionalTestOutcome.FAILED })
+                .put("passedChecks", snapshot.checks.count { it.outcome == FunctionalTestOutcome.PASSED })
+                .put("notTestedChecks", snapshot.checks.count { it.outcome == FunctionalTestOutcome.NOT_TESTED })
+                .put("totalChecks", snapshot.checks.size)
                 .put("adapter", evidenceContext.adapterName)
                 .put("transport", evidenceContext.transport)
                 .put("connectionGeneration", evidenceContext.connectionGeneration)
@@ -9324,18 +9327,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else if (snapshot.clearCampaign) "CamaroDiag_SAE-J1979_CLEAR_${snapshot.startedAtMillis}.json"
                 else if (snapshot.evapCampaign) "CamaroDiag_SAE-J1979_EVAP_${snapshot.startedAtMillis}.json"
                 else snapshot.protocol?.let { "CamaroDiag_protocol_${it.id}_${snapshot.startedAtMillis}.json" } ?: fileName
+            fun currentExport() = isCurrentAccountGeneration(sessionGeneration) &&
+                authenticatedAccountUid == accountUid && confirmFunctionalTestOwner(accountUid) &&
+                _functionalTestState.value === snapshot
             try {
+                check(currentExport())
+                val bytes=json.toString(2).toByteArray(Charsets.UTF_8)
                 val savedPath = CamaroDiagExportStorage.write(getApplication<Application>(), exportName, "application/json",
-                    category = CamaroDiagExportStorage.Category.TESTS, beforePublish = { check(isCurrentAccountGeneration(sessionGeneration) &&
-                        authenticatedAccountUid == accountUid && currentLicenseLevel == LicenseLevel.OWNER) }
-                ) { it.write(json.toString(2).toByteArray(Charsets.UTF_8)) }
-                if (isCurrentAccountGeneration(sessionGeneration)) {
+                    category = CamaroDiagExportStorage.Category.TESTS,
+                    beforePublish = { check(currentExport()) },
+                    verifyStaged = { input -> PhysicalRecoveryEvidenceJson.requireExactJson(input,bytes) }
+                ) { it.write(bytes) }
+                if (currentExport()) {
                     _connectionMessage.value = localizedContext.getString(R.string.export_folder_success) + "\n" + savedPath
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (isCurrentAccountGeneration(sessionGeneration)) {
+                if (currentExport()) {
                     _connectionMessage.value = localizedContext.getString(R.string.export_folder_failed)
                 }
             }
