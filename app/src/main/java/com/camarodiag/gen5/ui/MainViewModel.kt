@@ -8571,17 +8571,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val access = com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(accountUid)
                     val store = com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(
                         getApplication<Application>(),accountUid)
+                    val publishKnowledgeCheck:(com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.Check)->Unit = { check ->
+                        val outcome = when(check.outcome) {
+                            com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.Outcome.PASSED -> FunctionalTestOutcome.PASSED
+                            com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.Outcome.FAILED -> FunctionalTestOutcome.FAILED
+                            com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.Outcome.NOT_TESTED -> FunctionalTestOutcome.NOT_TESTED
+                        }
+                        mark("release:"+check.id,outcome,check.detail,check.detail)
+                    }
                     com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.run(
                         access=access,readCache=store::load,
                         context=com.camarodiag.gen5.knowledge.knowledgeContext(selectedProfile),
-                        guard=::guardScan,publish={ check ->
-                            val outcome = when(check.outcome) {
-                                com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.Outcome.PASSED -> FunctionalTestOutcome.PASSED
-                                com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.Outcome.FAILED -> FunctionalTestOutcome.FAILED
-                                com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.Outcome.NOT_TESTED -> FunctionalTestOutcome.NOT_TESTED
-                            }
-                            mark("release:"+check.id,outcome,check.detail,check.detail)
-                        })
+                        guard=::guardScan,publish=publishKnowledgeCheck)
+                    guardScan()
+                    val community = com.camarodiag.gen5.BuildConfig.COMMUNITY_ORIGIN
+                        .takeIf { it.isNotBlank() }
+                        ?.let { com.camarodiag.gen5.knowledge.CommunityContributionClient(it,accountUid) }
+                    com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.runCommunity(
+                        access=access,
+                        readPermission=community?.let { client -> { client.participation() } },
+                        readReviews=community?.let { client -> { client.reviews() } },
+                        guard=::guardScan,publish=publishKnowledgeCheck)
                 }
             } catch (cancelled: CancellationException) {
                 cancelledRun = true
