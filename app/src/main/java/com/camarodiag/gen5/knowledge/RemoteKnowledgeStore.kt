@@ -16,7 +16,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Separate signed-release cache, account scoped and encrypted at rest. The
  * revision watermark and corpus are installed in the same AtomicFile write. */
-internal class RemoteKnowledgeStore(context: Context, private val uid: String) {
+internal class RemoteKnowledgeStore(context: Context, private val uid: String):KnowledgeSyncCache {
     private companion object { val LOCK=Any(); const val MAX=KnowledgeParser.MAX_BYTES+512 }
     private val app=context.applicationContext
     private val account=KnowledgeReleaseVerifier.hash(uid.toByteArray(Charsets.UTF_8))
@@ -35,7 +35,7 @@ internal class RemoteKnowledgeStore(context: Context, private val uid: String) {
         }
     }
     data class Cached(val sequence:Long,val manifestHash:String,val corpus:KnowledgeCorpus?)
-    fun load():Cached?=synchronized(LOCK){
+    override fun load():Cached?=synchronized(LOCK){
         requireAccount()
         val bytes=try {file.openRead().use { input ->
             KnowledgeAssetDownload.readBounded(input,MAX,::requireAccount)
@@ -70,6 +70,12 @@ internal class RemoteKnowledgeStore(context: Context, private val uid: String) {
         val parsed=KnowledgeParser.parse(bytes);require(parsed.revision==head.revision)
         if(old?.corpus!=null)require(parsed.revision>=old.corpus.revision)
         write(head.sequence,head.manifestHash,bytes,guard);Cached(head.sequence,head.manifestHash,parsed)
+    }
+    override fun installIfUnchanged(head:KnowledgeRelease,bytes:ByteArray,
+        expected:Cached?,guard:()->Unit):Cached=synchronized(LOCK){
+        guard();requireAccount()
+        require(load()==expected) { "Knowledge cache changed during synchronization" }
+        install(head,bytes,guard)
     }
     // Explicit cache eviction preserves the rollback watermark.
     fun evict()=synchronized(LOCK){load()?.let{write(it.sequence,it.manifestHash,ByteArray(0))}}
