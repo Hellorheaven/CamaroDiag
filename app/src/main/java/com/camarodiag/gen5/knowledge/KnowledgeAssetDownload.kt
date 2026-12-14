@@ -10,13 +10,17 @@ internal object KnowledgeAssetDownload {
     const val MOBILE_MAX=16*1024*1024
     // Keep ownership of every allocated plaintext buffer so growth never leaves
     // obsolete copies behind. The returned array is owned by the caller.
-    fun readLocal(input:InputStream,guard:()->Unit={}):ByteArray {
+    fun readLocal(input:InputStream,guard:()->Unit={}):ByteArray = readBounded(input,MOBILE_MAX,guard)
+
+    /** Internal local input only; the owning caller selects the format limit. */
+    fun readBounded(input:InputStream,limit:Int,guard:()->Unit={}):ByteArray {
+        require(limit in 1..(KnowledgeParser.MAX_BYTES+512))
         val chunks=mutableListOf<ByteArray>()
         var total=0
         try {
-            while(total<MOBILE_MAX) {
+            while(total<limit) {
                 guard()
-                val chunk=ByteArray(minOf(8192,MOBILE_MAX-total))
+                val chunk=ByteArray(minOf(8192,limit-total))
                 chunks.add(chunk)
                 var used=0
                 while(used<chunk.size) {
@@ -30,7 +34,7 @@ internal object KnowledgeAssetDownload {
                 if(used<chunk.size)break
             }
             guard()
-            if(total==MOBILE_MAX)require(input.read()==-1)
+            if(total==limit)require(input.read()==-1)
             guard()
             require(total>0)
             val result=ByteArray(total)
