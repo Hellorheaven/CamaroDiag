@@ -137,7 +137,13 @@ int cli(int argc,char** argv){
             const auto report=comparison_json(compare_files(argv[2],argv[3]));std::puts(report.c_str());return 0;
         }
         if(command=="--knowledge-key-status"&&argc==2){if(key_configured()){auto key=open_build_key(build_key::id);Wipe wipe_key{key};}std::puts(key_configured()?"{\"configured\":true}":"{\"configured\":false}");return 0;}
-        throw std::invalid_argument("Usage: --knowledge-compare REFERENCE CANDIDATE | --knowledge-key-status");
+        if(command=="--knowledge-head"&&argc==2){
+            const auto h=read_public_head();
+            std::printf("{\"schema\":\"camarodiag-knowledge-head-v1\",\"sequence\":%llu,\"revision\":%llu,\"signatureVerified\":true,\"corpusInstalled\":false}\n",
+                static_cast<unsigned long long>(h.sequence),static_cast<unsigned long long>(h.revision));
+            return 0;
+        }
+        throw std::invalid_argument("Usage: --knowledge-compare REFERENCE CANDIDATE | --knowledge-key-status | --knowledge-head");
     }catch(const std::exception&){std::fputs("Knowledge operation failed. Check local files or build configuration.\n",stderr);return 2;}
 }
 }
