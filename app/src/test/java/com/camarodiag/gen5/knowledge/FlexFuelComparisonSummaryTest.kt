@@ -5,7 +5,9 @@ import org.junit.Test
 
 class FlexFuelComparisonSummaryTest {
     private fun field(count:Int,changed:Int)=KnowledgeTableComparison.FieldReport("unit",count,changed,
-        1.0,2.0,1.0,2.0,0.0,if(changed==0)0.0 else 1.0)
+        1.0,if(count==1)1.0 else 2.0,if(changed==count)2.0 else 1.0,
+        (if(count==1)1.0 else 2.0)+(if(changed>0)1.0 else 0.0),
+        if(changed==count)1.0 else 0.0,if(changed==0)0.0 else 1.0)
     private fun table(id:String,name:String,changed:Int?,status:KnowledgeTableComparison.TableStatus=
         KnowledgeTableComparison.TableStatus.ALIGNED)=KnowledgeTableComparison.TableReport(
         id,KnowledgeText(name,name),1,1,status,null,null,changed?.let{field(1,it)})
@@ -75,6 +77,19 @@ class FlexFuelComparisonSummaryTest {
         assertEquals(listOf(unknown),FlexFuelComparisonSummary.orderedTables(report,FlexFuelComparisonSummary.State.NOT_COMPARABLE))
         assertTrue(FlexFuelComparisonSummary.orderedTables(KnowledgeTableComparison.Report(
             KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE)).isEmpty())
+    }
+
+    @Test fun impossibleNumericRangesDoNotQualifyAsChangedTables(){
+        val scalar=table("enable","FlexFuel activation",1)
+        val v=requireNotNull(scalar.values)
+        assertEquals(FlexFuelComparisonSummary.State.CHANGED,FlexFuelComparisonSummary.state(scalar))
+        for(bad in listOf(v.copy(minDelta=0.0,maxDelta=0.0),v.copy(referenceMax=2.0),v.copy(minDelta=0.0))){
+            assertEquals(FlexFuelComparisonSummary.State.NOT_COMPARABLE,FlexFuelComparisonSummary.state(scalar.copy(values=bad)))
+        }
+        val map=scalar.copy(columns=2,xAxis=field(2,0),values=field(2,1))
+        assertEquals(FlexFuelComparisonSummary.State.CHANGED,FlexFuelComparisonSummary.state(map))
+        assertEquals(FlexFuelComparisonSummary.State.NOT_COMPARABLE,
+            FlexFuelComparisonSummary.state(map.copy(values=requireNotNull(map.values).copy(minDelta=1.0))))
     }
 
 }
