@@ -386,7 +386,9 @@ const std::vector<Operation>& operations(){
         op("knowledge-inspect","Knowledge — Vérifier le corpus GitHub","Télécharge, vérifie et déchiffre le corpus en mémoire ; affiche les nombres de fiches et sources.","--knowledge-inspect",{}),
         op("knowledge-sync","Knowledge — Actualiser le cache","Installe le corpus signé chiffré sans écraser une version plus récente.","--knowledge-sync",{}),
         op("knowledge-status","Knowledge — État du cache local","Vérifie le cache hors connexion.","--knowledge-status",{}),
-        op("knowledge-query","Knowledge — Rechercher un code défaut","Recherche documentaire hors ligne, sans confirmer l’applicabilité au véhicule.","--knowledge-query",{positional(f("dtc","Code défaut (ex. P0300)","",K::text))})
+        op("knowledge-query","Knowledge — Rechercher un code défaut","Recherche documentaire hors ligne, sans confirmer l’applicabilité au véhicule.","--knowledge-query",{positional(f("dtc","Code défaut (ex. P0300)","",K::text))}),
+        op("knowledge-query-vehicle","Knowledge — Rechercher pour un véhicule","Classe les références par marque, modèle, année et moteur déclarés.","--knowledge-query",
+            {positional(f("dtc","Code défaut (ex. P0300)","",K::text)),f("make","Marque","--vehicle",K::text),positional(f("model","Modèle","",K::text)),positional(f("model-year","Année modèle","",K::decimal,"",true,1886,2100)),positional(f("engine","Code moteur (facultatif)","",K::text,"",false))})
     };
     return ops;
 }
@@ -442,6 +444,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
         }
         if(value.empty()){
             require(!field.required,"Champ requis : "+field.label);
+            if(op.id=="knowledge-query-vehicle"&&field.key=="engine"){invocation.args.emplace_back("-");continue;}
             // These positional CLI arguments use "-" only as a generated
             // absence sentinel. Never allow it in a non-empty VIN field.
             if(op.id=="inspect-historical-can-plan"&&field.key=="vin"){
