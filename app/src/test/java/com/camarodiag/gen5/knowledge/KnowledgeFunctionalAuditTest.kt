@@ -9,6 +9,12 @@ class KnowledgeFunctionalAuditTest {
     private val head=KnowledgeRelease(9,"a".repeat(64),"b".repeat(32),9,
         "https://example.invalid/fixture",32,"c".repeat(64),16,32,ByteArray(12),ByteArray(1))
     private val context=KnowledgeContext("Chevrolet","Camaro",2012,"LFX")
+    private val ref=KnowledgeReference(KnowledgeSource("fixture","Fixture","Fixture P0300",
+        "https://example.invalid/fixture"),"test")
+    private val corpus=KnowledgeCorpus(9,listOf(KnowledgeEntry("fixture-p0300","P0300",
+        mapOf("make" to "Chevrolet","model" to "Camaro","year" to "2012","engine" to "LFX"),
+        listOf("P0300"),KnowledgeText("Hypothèse documentaire","Documentary hypothesis"),
+        KnowledgeText("Non vérifié","Unverified"),listOf(ref))))
     private val access=object:KnowledgeReleaseAccess {
         override fun assertAccount() {}
         override fun readHead()=head
@@ -17,7 +23,7 @@ class KnowledgeFunctionalAuditTest {
 
     @Test fun matchingCacheRunsDocumentaryQueryWithoutDownload() = runBlocking {
         val checks=mutableListOf<KnowledgeFunctionalAudit.Check>()
-        val cache=RemoteKnowledgeStore.Cached(head.sequence,head.manifestHash,KnowledgeCorpus(9,emptyList()))
+        val cache=RemoteKnowledgeStore.Cached(head.sequence,head.manifestHash,corpus)
         KnowledgeFunctionalAudit.run(access,{cache},context,
             modelStatus={AndroidKnowledgeModel.Availability.UNAVAILABLE},
             modelDraft={_,_->error("No installed model")},
@@ -46,6 +52,30 @@ class KnowledgeFunctionalAuditTest {
         assertEquals(KnowledgeFunctionalAudit.Outcome.NOT_TESTED,checks.single{it.id=="ia-cache"}.outcome)
         assertEquals(KnowledgeFunctionalAudit.Outcome.NOT_TESTED,checks.single{it.id=="ia-model"}.outcome)
         assertFalse(checks.any{it.id=="ia-draft"})
+    }
+
+    @Test fun missingDocumentaryCoverageIsNotAQualifiedSearchOrModelResult() = runBlocking {
+        val checks=mutableListOf<KnowledgeFunctionalAudit.Check>()
+        val cache=RemoteKnowledgeStore.Cached(head.sequence,head.manifestHash,KnowledgeCorpus(9,emptyList()))
+        KnowledgeFunctionalAudit.run(access,{cache},context,
+            modelStatus={AndroidKnowledgeModel.Availability.AVAILABLE},
+            modelDraft={_,_->error("No evidence must never reach the model")},
+            guard={},publish={checks.add(it)})
+        assertEquals(KnowledgeFunctionalAudit.Outcome.NOT_TESTED,checks.single{it.id=="ia-documentary"}.outcome)
+        assertFalse(checks.any{it.id=="ia-draft"})
+    }
+
+    @Test fun evictedCacheDuringModelInferenceCannotPublishSuccessfulDraft() = runBlocking {
+        val checks=mutableListOf<KnowledgeFunctionalAudit.Check>()
+        var cache=RemoteKnowledgeStore.Cached(head.sequence,head.manifestHash,corpus)
+        KnowledgeFunctionalAudit.run(access,{cache},context,
+            modelStatus={AndroidKnowledgeModel.Availability.AVAILABLE},
+            modelDraft={_,_->
+                cache=cache.copy(corpus=null)
+                AndroidKnowledgeModel.Result(AndroidKnowledgeModel.Outcome.GENERATED,
+                    KnowledgeModelDraft.Draft(listOf(KnowledgeModelDraft.Claim("Hypothesis",listOf("fixture-p0300")))))
+            },guard={},publish={checks.add(it)})
+        assertEquals(KnowledgeFunctionalAudit.Outcome.FAILED,checks.single{it.id=="ia-draft"}.outcome)
     }
 
     @Test fun cancellationIsNotAReportedFailure() {
