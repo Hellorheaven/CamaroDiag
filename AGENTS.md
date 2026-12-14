@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire impérative du 14/12/2026 — interdiction de modifier Firebase sans demande expresse
+
+- Firebase reste exclusivement réservé au système existant de comptes, authentification, licences et droits. Il ne faut JAMAIS modifier son code, sa configuration, ses fonctions, règles, secrets, ressources, comptes ou infrastructure, ni déployer quoi que ce soit, sans demande expresse du propriétaire couvrant précisément cette opération. Une demande générale de développement, de correction, de test ou de release n'est jamais une autorisation Firebase.
+- Exception strictement limitée à la demande du 14/12/2026 : retirer du dépôt les fonctions et la logique de distribution Knowledge/clé qui avaient été ajoutées à Firebase, et migrer les clients vers le service Knowledge indépendant. Aucun changement de production, aucun secret provisionné, lu ou supprimé à distance, aucun changement des fonctions comptes/licences.
+- Aucune clé Knowledge (ni clé de signature, ni clé de contenu, ni clé de file), aucun corpus, firmware, cartographie, contribution ou traitement IA dans Firebase. Les clés restent dans l'environnement privé du service Knowledge indépendant ; le dépôt public ne contient que les artefacts chiffrés et les métadonnées publiques signées. L'identité et les droits déjà existants peuvent être vérifiés via le mécanisme de comptes/licences, sans nouvelle fonction Firebase.
+- Cette règle prévaut sur toutes les anciennes consignes autorisant implicitement un travail ou déploiement Firebase. En cas d'écart, signaler le blocage, ne pas intervenir sur Firebase. Ne pas contourner en embarquant les clés dans un client ou dans un dépôt public.
+
 ## Décision propriétaire du 14/12/2026 — recette physique après release, via Tests fonctionnels
 
 - Toute validation nécessitant un véhicule, un adaptateur, un calculateur ou un banc réel doit être intégrée à la campagne propriétaire Tests fonctionnels existante : un seul bouton de lancement et le même export de résultats. Aucun nouveau parcours de recette ni saisie manuelle de statuts. Les essais sûrs applicables sont automatiques ; les opérations nécessitant un banc spécifique ou un consentement distinct restent signalées NOT_TESTED si non exécutées.
