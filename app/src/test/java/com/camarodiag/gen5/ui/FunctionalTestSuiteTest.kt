@@ -13,7 +13,7 @@ class FunctionalTestSuiteTest {
 
     @Test fun releaseHardwareChecksUseExistingCampaignAndDefaultToNotTested() {
         val rows = FunctionalTestPlanner.releaseReadChecks()
-        assertEquals(13, rows.size)
+        assertEquals(14, rows.size)
         assertEquals(rows.size, rows.map { it.key }.distinct().size)
         assertTrue(rows.all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
         val vm = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
@@ -28,6 +28,11 @@ class FunctionalTestSuiteTest {
         assertTrue(campaign.contains("readLfx2012CalibrationIdentity(expected,::guardScan)"))
         assertTrue(campaign.contains("captureOperatingSystem("))
         assertTrue(campaign.contains("flexFuelArchiveStore.audit(token.scope)"))
+        assertTrue(campaign.contains("checkRead(\"release:backup-integrity\""))
+        assertTrue(campaign.contains("PhysicalRecoveryFolder.inspect(app.contentResolver,source,app.cacheDir,identity,::sourceCurrent)"))
+        assertTrue(campaign.contains("fresh.verified && prior.verified && fresh==prior"))
+        assertFalse(campaign.contains("mark(\"release:recovery\",FunctionalTestOutcome.PASSED"))
+        assertTrue(rows.any { it.key=="release:recovery" && it.outcome==FunctionalTestOutcome.NOT_TESTED })
         assertTrue(campaign.contains("mileageRouteAvailability(MileageAuditEngine.Route.BCM)"))
         assertTrue(campaign.contains("report.vinRechecked"))
         assertTrue(campaign.contains("obdManager.negotiatedMonitorCanProfile()"))
