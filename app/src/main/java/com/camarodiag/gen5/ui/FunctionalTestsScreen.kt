@@ -88,7 +88,8 @@ fun FunctionalTestsScreen(
         android.net.Uri,Long,VehicleProfile)->Unit,
     nativeUsbEnabled: Boolean,
     onRunNativeUsb: (android.hardware.usb.UsbDevice, com.camarodiag.gen5.data.obd.CamaroDiagConnectorNativeCampaign.Target,
-        android.net.Uri, Long, VehicleProfile) -> Unit
+        android.net.Uri, Long, VehicleProfile) -> Unit,
+    releaseAcceptance: @Composable () -> Unit = {}
 ) {
     var accountChecks by remember { mutableStateOf<List<FunctionalTestCheck>>(emptyList()) }
     var selected by remember { mutableStateOf(FunctionalProtocol.J1979) }
@@ -227,6 +228,7 @@ fun FunctionalTestsScreen(
                             style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                releaseAcceptance()
                 // Keep the safe, one-tap workflow above every expert control.
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
