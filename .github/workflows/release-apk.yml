@@ -206,14 +206,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-      - name: Stage Knowledge desktop tools
-        env:
-          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
-          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
-        run: node knowledge/network/stage-desktop.cjs "$RUNNER_TEMP/cd-knowledge"
       - name: Enable ARM userspace emulation
         if: matrix.architecture == 'armhf'
         uses: docker/setup-qemu-action@v3
@@ -261,7 +253,6 @@ jobs:
             -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=512M \
             -v "$RUNNER_TEMP/cd-ccache:/ccache" \
             -v "$GITHUB_WORKSPACE:/source:ro" \
-            -v "$RUNNER_TEMP/cd-knowledge:/knowledge-stage:ro" \
             -v "$RUNNER_TEMP/cd-linux-release:/artifacts" camarodiag-ci-deps:local sh -ec '
               test "$(dpkg --print-architecture)" = "$TARGET_ARCH"
               mkdir -p /tmp/work
@@ -273,7 +264,7 @@ jobs:
               make -j"$jobs" CC="ccache gcc" CXX="ccache g++" all gui
               ./camarodiag-native --help
               QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --self-test-ui
-              CAMARODIAG_KNOWLEDGE_STAGE=/knowledge-stage make CC="ccache gcc" CXX="ccache g++" deb-gui
+              make CC="ccache gcc" CXX="ccache g++" deb-gui
               ccache --show-stats
               for package in out/*.deb; do
                 test "$(dpkg-deb -f "$package" Architecture)" = "$TARGET_ARCH"
@@ -290,8 +281,8 @@ jobs:
               test -x /tmp/installed/usr/bin/camarodiag-native
               test -x /tmp/installed/usr/bin/camarodiag-j1979-desktop
               test -f /tmp/installed/usr/share/applications/camarodiag-j1979.desktop
-              test -x /tmp/installed/usr/bin/camarodiag-knowledge
-              test -f /tmp/installed/usr/share/camarodiag/knowledge/generated-content-key.cjs
+              test ! -e /tmp/installed/usr/bin/camarodiag-knowledge
+              test ! -d /tmp/installed/usr/share/camarodiag/knowledge
               /tmp/installed/usr/bin/camarodiag-native --help
               QT_QPA_PLATFORM=offscreen /tmp/installed/usr/bin/camarodiag-j1979-desktop --self-test-ui
               test "$(find out -maxdepth 1 -name "*.deb" | wc -l)" -eq 1
@@ -427,9 +418,6 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "22"
       - name: Ensure Inno Setup is available
         shell: pwsh
         run: |
@@ -471,8 +459,7 @@ jobs:
 
             dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Release --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=$env:VERSION_NAME" "-p:AssemblyVersion=$($env:VERSION_NAME).0" "-p:FileVersion=$($env:VERSION_NAME).0"
             if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($variant.Name)" }
-            node knowledge/network/stage-desktop.cjs (Join-Path $output "knowledge")
-            if ($LASTEXITCODE -ne 0) { throw "Knowledge desktop staging failed" }
+            if (Test-Path (Join-Path $output "knowledge")) { throw "Unexpected external Knowledge runtime in installer" }
             $publishedExe = Join-Path $output 'CamaroDiag.J2534Bridge.exe'
             & $publishedExe --self-test
             if ($LASTEXITCODE -ne 0) { throw "Published $($variant.Arch) bridge self-tests failed" }
