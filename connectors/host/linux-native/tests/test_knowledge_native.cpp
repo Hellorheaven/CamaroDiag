@@ -122,4 +122,16 @@ int main(){
     auto invalid=vehicle;invalid.model="1G1FA1E33C9100000";
     rejects([&]{(void)cd::knowledge::query_documentary(head,scoped_bytes,"P0300",true,&invalid);});
 
+    const std::string fuel_docs=R"FIXTURE({"schema":"camarodiag-knowledge-seed-v1","revision":9,"sources":[{"id":"manual","url":"https://example.org/manual"}],"entries":[{"id":"fuel","topic":"flexfuel","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false},{"id":"ethanol","topic":"pid:01:52","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false},{"id":"trims","topic":"pid:01:06","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false},{"id":"not-fuel","topic":"pid:01:0d","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false},{"id":"other-engine","topic":"flexfuel","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LS3","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false},{"id":"other-engine-list","topic":"flexfuel","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false,"engine_rpo_any":["LS3"]},{"id":"conditional","topic":"flexfuel","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false,"dtcs":["P0171"]}]})FIXTURE";
+    const auto fuel_bytes=std::span<const unsigned char>(reinterpret_cast<const unsigned char*>(fuel_docs.data()),fuel_docs.size());
+    const auto fuel_result=cd::json::parse(cd::knowledge::query_documentary(head,fuel_bytes,"flexfuel",true,&vehicle));
+    const auto& fuel_hits=fuel_result.at("hits").array();
+    assert(fuel_hits.size()==3&&fuel_hits[0].at("id").string()=="fuel"&&fuel_hits[1].at("id").string()=="ethanol"&&fuel_hits[2].at("id").string()=="trims");
+    for(const auto& hit:fuel_hits)assert(hit.at("scopeStatus").string()=="documented_scope");
+    assert(fuel_result.at("queryKind").string()=="fuel_documentation");
+    const auto ethanol_result=cd::json::parse(cd::knowledge::query_documentary(head,fuel_bytes,"pid:01:52",true,&vehicle));
+    assert(ethanol_result.at("hits").array().size()==1&&ethanol_result.at("hits").array()[0].at("id").string()=="ethanol");
+    const auto conditional_result=cd::json::parse(cd::knowledge::query_documentary(head,fuel_bytes,"P0171",true,&vehicle));
+    assert(conditional_result.at("hits").array().size()==1&&conditional_result.at("hits").array()[0].at("id").string()=="conditional");
+
 }
