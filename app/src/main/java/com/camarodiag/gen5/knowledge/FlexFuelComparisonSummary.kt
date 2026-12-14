@@ -37,8 +37,11 @@ internal object FlexFuelComparisonSummary {
         f.count>0 && f.changedCount in 0..f.count && f.unit.isNotBlank() &&
             listOf(f.referenceMin,f.referenceMax,f.candidateMin,f.candidateMax,f.minDelta,f.maxDelta).all{it.isFinite()} &&
             f.referenceMin<=f.referenceMax && f.candidateMin<=f.candidateMax && f.minDelta<=f.maxDelta &&
-            (f.changedCount!=0 || (f.referenceMin==f.candidateMin && f.referenceMax==f.candidateMax &&
-                f.minDelta==0.0 && f.maxDelta==0.0))
+            (if(f.changedCount==0)f.referenceMin==f.candidateMin && f.referenceMax==f.candidateMax &&
+                f.minDelta==0.0 && f.maxDelta==0.0
+             else f.minDelta!=0.0 || f.maxDelta!=0.0) &&
+            (f.count!=1 || (f.referenceMin==f.referenceMax && f.candidateMin==f.candidateMax && f.minDelta==f.maxDelta)) &&
+            (f.changedCount==f.count || (f.minDelta<=0.0 && f.maxDelta>=0.0))
     fun state(t:KnowledgeTableComparison.TableReport):State {
         val v=t.values?:return State.NOT_COMPARABLE
         if(t.status!=KnowledgeTableComparison.TableStatus.ALIGNED||
