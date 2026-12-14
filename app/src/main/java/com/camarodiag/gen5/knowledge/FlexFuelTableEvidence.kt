@@ -11,7 +11,12 @@ internal object FlexFuelTableEvidence {
     enum class Category { ACTIVATION_SCALAR, SENSOR_PARAMETER, ETHANOL_TABLE, GASOLINE_TABLE, AMBIGUOUS_FUEL_TABLE }
     data class Row(val family:String,val hardware:String,val osId:Long,val category:Category,
         val definitionCount:Int,val pairCount:Int)
-    data class Report(val rows:List<Row>,val observedOsId:Long?,val sourceIds:List<String>){
+    data class Definition(val family:String,val hardware:String,val osId:Long,
+        val category:Category,val name:KnowledgeText,val tableId:String,val pairId:String,
+        val rows:Int,val columns:Int,val sourceIds:List<String>)
+    const val MAX_VISIBLE_DEFINITIONS=64
+    data class Report(val rows:List<Row>,val observedOsId:Long?,val sourceIds:List<String>,
+        val definitions:List<Definition> = emptyList(),val definitionTotal:Int=rows.sumOf{it.definitionCount}){
         val activationVerified get()=false
         val gasolineUnchangedVerified get()=false
         val executionAuthorized get()=false
@@ -77,6 +82,7 @@ internal object FlexFuelTableEvidence {
         val definitions=linkedMapOf<Pair<Controller,Category>,MutableSet<Pair<String,String>>>()
         val pairs=linkedMapOf<Pair<Controller,Category>,MutableSet<String>>()
         val sources=linkedSetOf<String>()
+        val details=linkedMapOf<Triple<Controller,String,String>,Definition>()
         val uniquePairs=catalog.tablePairs.groupBy{listOf(it.referenceBindingId,it.candidateBindingId).sorted()}
             .values.mapNotNull{it.singleOrNull()}
         for(pair in uniquePairs){
@@ -96,11 +102,17 @@ internal object FlexFuelTableEvidence {
                 definitions.getOrPut(group){linkedSetOf()}.add(pair.id to table.id)
                 pairs.getOrPut(group){linkedSetOf()}.add(pair.id)
                 sources.addAll(pair.sourceIds)
+                val detailKey=Triple(key,pair.id,table.id)
+                details.putIfAbsent(detailKey,Definition(key.family,key.hardware,key.os,category,
+                    table.name,table.id,pair.id,table.rows,table.columns,pair.sourceIds.distinct().sorted()))
             }
         }
         val rows=definitions.map{(key,ids)->
             Row(key.first.family,key.first.hardware,key.first.os,key.second,ids.size,pairs.getValue(key).size)
         }.sortedWith(compareBy<Row>{it.family}.thenBy{it.osId}.thenBy{it.hardware}.thenBy{it.category.ordinal})
-        return Report(rows,observedOsId,sources.sorted().take(64))
+        val ordered=details.values.sortedWith(compareBy<Definition>{it.family}.thenBy{it.osId}
+            .thenBy{it.hardware}.thenBy{it.category.ordinal}.thenBy{it.tableId}.thenBy{it.pairId})
+        return Report(rows,observedOsId,sources.sorted().take(64),
+            ordered.take(MAX_VISIBLE_DEFINITIONS),ordered.size)
     }
 }

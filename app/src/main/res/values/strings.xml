@@ -1989,4 +1989,8 @@
     <string name="live_preset_waiting">Retained selections awaiting rediscovery: %1$d</string>
     <string name="flexfuel_export_cohort_report">Export multi-file comparison (JSON)</string>
     <string name="flexfuel_export_binary_report">Export comparison report (JSON)</string>
+    <string name="flexfuel_definition_details_show">Show documented definitions (%1$d/%2$d)</string>
+    <string name="flexfuel_definition_details_hide">Hide documented definitions (%1$d/%2$d)</string>
+    <string name="flexfuel_definition_details_scope">%1$s · HW %2$s · OS %3$d · %4$d × %5$d</string>
+    <string name="flexfuel_definition_details_sources">Documentary references: %1$s</string>
 </resources>

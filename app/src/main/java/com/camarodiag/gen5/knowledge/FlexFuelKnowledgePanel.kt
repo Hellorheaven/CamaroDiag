@@ -182,6 +182,22 @@ internal fun FlexFuelTableEvidenceSummary(report:FlexFuelTableEvidence.Report,fr
         Text(row.family+" · HW "+row.hardware+" · OS "+row.osId+" · "+label+" : "+row.definitionCount+" / "+row.pairCount+
             (if(french)" paires" else " pairs"),fontSize=11.sp)
     }
+    if(report.definitions.isNotEmpty()){
+        var expanded by remember(report){mutableStateOf(false)}
+        OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()){
+            Text(stringResource(if(expanded)R.string.flexfuel_definition_details_hide
+                else R.string.flexfuel_definition_details_show,report.definitions.size,report.definitionTotal))
+        }
+        if(expanded)report.definitions.forEach{definition->
+            HorizontalDivider()
+            Text(definition.name.localized(french),fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+            Text(stringResource(R.string.flexfuel_definition_details_scope,definition.family,
+                definition.hardware,definition.osId,definition.rows,definition.columns),fontSize=11.sp)
+            Text(stringResource(R.string.flexfuel_definition_details_sources,
+                definition.sourceIds.joinToString()),fontSize=11.sp)
+            Text(definition.tableId,fontSize=10.sp)
+        }
+    }
     Text(if(french)"Classement par libellé documentaire. Ni l’activation réelle ni la préservation des tables essence ne sont prouvées."
         else "Documentary label classification. Neither actual activation nor unchanged gasoline tables is proven.",fontSize=11.sp)
     Text(if(report.observedOsId==null){
