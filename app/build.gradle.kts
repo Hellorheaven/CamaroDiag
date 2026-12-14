@@ -35,6 +35,31 @@ if (communityOrigin.isNotBlank()) {
 }
 
 
+// The content key is supplied only by the release build environment.
+ // This is obfuscation of a distributable key, not an unextractable secret.
+val knowledgeKeyId = System.getenv("KNOWLEDGE_CONTENT_KEY_ID").orEmpty()
+val knowledgeKeyText = System.getenv("KNOWLEDGE_ENCRYPTION_KEY").orEmpty()
+val knowledgeEnvelope = if (knowledgeKeyText.isEmpty() && knowledgeKeyId.isEmpty()) {
+    "" to ""
+} else {
+    require(knowledgeKeyId.matches(Regex("[a-f0-9]{32}")) &&
+        knowledgeKeyText.matches(Regex("[A-Za-z0-9+/]{43}="))) { "Invalid Knowledge build configuration" }
+    val raw = Base64.getDecoder().decode(knowledgeKeyText)
+    val wrapping = ByteArray(32)
+    val nonce = ByteArray(12)
+    try {
+        require(raw.size == 32 && Base64.getEncoder().encodeToString(raw) == knowledgeKeyText)
+        java.security.SecureRandom().apply { nextBytes(wrapping); nextBytes(nonce) }
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,
+            javax.crypto.spec.SecretKeySpec(wrapping, "AES"),
+            javax.crypto.spec.GCMParameterSpec(128, nonce))
+        cipher.updateAAD(knowledgeKeyId.toByteArray(Charsets.UTF_8))
+        Base64.getEncoder().encodeToString(wrapping) to
+            Base64.getEncoder().encodeToString(nonce + cipher.doFinal(raw))
+    } finally { raw.fill(0); wrapping.fill(0); nonce.fill(0) }
+}
+
 // The generated artwork is stored as base64 so the repository remains text-only;
 // Gradle materializes the original WebP into the Android resource tree at build time.
 val artworkSource = layout.projectDirectory.file("src/main/artwork/camarodiag_car.webp.b64")
@@ -64,6 +89,9 @@ android {
         versionCode = appVersionCodeBase + releasePatch
         versionName = "$appVersionPrefix.$releasePatch"
         buildConfigField("String", "COMMUNITY_ORIGIN", "\"$communityOrigin\"")
+        buildConfigField("String", "KNOWLEDGE_KEY_ID", "\"$knowledgeKeyId\"")
+        buildConfigField("String", "KNOWLEDGE_KEY_WRAP", "\"${knowledgeEnvelope.first}\"")
+        buildConfigField("String", "KNOWLEDGE_KEY_ENVELOPE", "\"${knowledgeEnvelope.second}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
