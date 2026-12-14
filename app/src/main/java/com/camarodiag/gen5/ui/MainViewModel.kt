@@ -8440,6 +8440,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
+                // Reinspect the previously selected local backup source rather
+                // than treating a cached report or a BIN as recovery qualification.
+                if (protocol==null && current()) {
+                    val workspace=_calibrationWorkspace.value
+                    val identity=workspace.physicalRecoveryIdentity
+                    val source=workspace.physicalRecoveryFolderUri
+                    val prior=workspace.physicalRecoveryResult
+                    if (!workspace.physicalRecoveryReading && !workspace.physicalRecoveryExporting &&
+                        identity!=null && source!=null && prior!=null && identity.valid &&
+                        identity.vin==VehicleVinMatcher.normalize(selectedVin)) {
+                        checkRead("release:backup-integrity", { detail ->
+                            if(detail.first.startsWith("FAILED:"))FunctionalTestOutcome.FAILED
+                            else FunctionalTestOutcome.PASSED
+                        }) {
+                            fun sourceCurrent():Boolean {
+                                val state=_calibrationWorkspace.value
+                                return current() && !state.physicalRecoveryReading &&
+                                    !state.physicalRecoveryExporting && state.physicalRecoveryIdentity==identity &&
+                                    state.physicalRecoveryFolderUri==source && state.physicalRecoveryResult===prior
+                            }
+                            val fresh=withContext(Dispatchers.IO) {
+                                guardScan()
+                                val app=getApplication<Application>()
+                                PhysicalRecoveryFolder.inspect(app.contentResolver,source,app.cacheDir,identity,::sourceCurrent)
+                            }
+                            guardScan()
+                            check(sourceCurrent())
+                            if(fresh.verified && prior.verified && fresh==prior &&
+                                fresh.snapshotSha256!=null && fresh.journalSha256!=null &&
+                                fresh.journalAudit?.valid==true) {
+                                val details="sectors=${fresh.sectors.size}; bytes=${fresh.verifiedBytes}; snapshot=${fresh.snapshotSha256}; journal=${fresh.journalSha256}; disposition=${fresh.journalDisposition}"
+                                "Local backup evidence reverified; $details; physical restoration not tested" to
+                                    "Preuves locales de sauvegarde revérifiées ; $details ; restauration physique non testée"
+                            } else {
+                                "FAILED: backup evidence invalid or changed; disposition=${fresh.journalDisposition}" to
+                                    "ÉCHEC : preuves de sauvegarde invalides ou modifiées ; état=${fresh.journalDisposition}"
+                            }
+                        }
+                    }
+                }
                 // The AI audit is independent of the presence of a physical
                 // vehicle. It reads only signed metadata/cache and an already
                 // installed local model; never uploads an actual diagnostic.
