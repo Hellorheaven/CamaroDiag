@@ -42,3 +42,11 @@ internal object KnowledgeCacheSnapshot {
             expected.corpus==current.corpus) { "Signed knowledge cache changed or was evicted" }
     }
 }
+
+/** A sync may install only against the cache state it actually observed.
+ * Implementations must compare and write under the same exclusive lock. */
+internal interface KnowledgeSyncCache {
+    fun load():RemoteKnowledgeStore.Cached?
+    fun installIfUnchanged(head:KnowledgeRelease,bytes:ByteArray,
+        expected:RemoteKnowledgeStore.Cached?,guard:()->Unit):RemoteKnowledgeStore.Cached
+}
