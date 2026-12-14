@@ -1,7 +1,7 @@
 "use strict";
-// Native desktop host adapter. The caller owns authenticated Firebase/App Check
-// sessions and authorized key resolution in the cache. Wake-up events carry no
-// authority; every sync obtains a fresh signed head through that host.
+// Native desktop host adapter. Direct GitHub metadata and encrypted artifacts;
+// content key comes from the local build envelope or authorized developer host.
+// Wake-up events carry no authority. Every sync verifies a fresh signed head.
 const crypto=require('node:crypto');
 const MAX=16*1024*1024,SHA=/^[a-f0-9]{64}$/,COMMIT=/^[a-f0-9]{40}$/;
 const ROOT='https://raw.githubusercontent.com/Hellorheaven/CamaroDiag-Knowledge/';
@@ -23,6 +23,31 @@ function verifyHead(value,{trustedPublicKey,signingKeyId}){
     m.artifact.size_bytes!==value.artifactSize||!SHA.test(m.artifact.sha256??'')||m.artifact.sha256!==value.artifactSha256||
     value.artifactUrl!==ROOT+value.commit+'/knowledge.enc')fail('invalid_head');
  return {sequence:m.sequence,manifestHash:value.manifestSha256,manifest,signature:Buffer.from(value.signature,'utf8'),artifactUrl:value.artifactUrl,artifactSize:m.artifact.size_bytes,artifactHash:m.artifact.sha256};
+}
+async function readPublicHead({trustedPublicKey,signingKeyId='seed-01',fetchImpl=fetch,signal}={}){
+ async function read(url,max){
+  const timeout=AbortSignal.timeout(15000),combined=signal?AbortSignal.any([signal,timeout]):timeout;
+  const r=await fetchImpl(url,{method:'GET',redirect:'error',headers:{Accept:'application/octet-stream'},signal:combined});
+  if(!r.ok||!r.body){await r.body?.cancel().catch(()=>{});fail('head_unavailable');}
+  const length=r.headers.get('content-length');
+  if(length!==null&&(!/^[0-9]+$/.test(length)||Number(length)>max)){await r.body.cancel();fail('invalid_head');}
+  const reader=r.body.getReader(),chunks=[];let total=0;
+  try{
+   for(;;){combined.throwIfAborted();const {done,value}=await reader.read();if(done)break;
+    total+=value.length;if(total>max)fail('invalid_head');chunks.push(Buffer.from(value));}
+   if(!total||length!==null&&Number(length)!==total)fail('invalid_head');
+   return Buffer.concat(chunks,total);
+  }catch(e){await reader.cancel().catch(()=>{});throw e;}finally{reader.releaseLock();}
+ }
+ const parse=b=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b));
+ const ref=parse(await read('https://api.github.com/repos/Hellorheaven/CamaroDiag-Knowledge/git/ref/heads/main',65536));
+ const commit=ref?.object?.sha;if(ref?.object?.type!=='commit'||!COMMIT.test(commit??''))fail('invalid_head');
+ const root=ROOT+commit+'/';
+ const [manifest,sig]=await Promise.all([read(root+'manifest.json',65536),read(root+'manifest.sig',256)]);
+ const m=parse(manifest),head={commit,sequence:m.sequence,manifestSha256:hash(manifest),
+  manifestBase64:manifest.toString('base64'),signature:sig.toString('utf8').trim(),contentKeyId:m.content_key_id,
+  releaseTag:m.release_tag,artifactUrl:root+'knowledge.enc',artifactSha256:m.artifact?.sha256,artifactSize:m.artifact?.size_bytes};
+ verifyHead(head,{trustedPublicKey,signingKeyId});return head;
 }
 async function download(head,fetchImpl,signal,guard){
  guard();
@@ -66,4 +91,4 @@ function createDesktopSync({cache,readHead,assertAuthorized,trustedPublicKey,sig
   }finally{busy=false;}
  }});
 }
-module.exports={createDesktopSync,verifyHead};
+module.exports={createDesktopSync,verifyHead,readPublicHead};
