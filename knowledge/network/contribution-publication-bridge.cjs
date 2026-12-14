@@ -62,7 +62,7 @@ async function reviewAndStage({record,store,evaluator,catalog,signal}){
  return finalizeEvaluation(record,assessment,{readParticipation:subject=>store.readParticipation(subject),transitionEvaluation:transition=>{
   signal?.throwIfAborted();
   if(transition.queuePublication&&!change)fail('missing_publication_mapping');
-  return store.transitionEvaluation({...transition,publicationChange:transition.queuePublication?change:null});
+  return store.transitionEvaluation({...transition,publicationChange:transition.queuePublication?change:null},{signal});
  }});
 }
 // The private store owns the durable outbox. withPublicationAdmission MUST
@@ -70,9 +70,11 @@ async function reviewAndStage({record,store,evaluator,catalog,signal}){
 // retain the same random queue UUID on retry, and record the queue result.
 // A withdrawal must cancel/tombstone that UUID on the shared Git ref before
 // acknowledging revocation. A previously published receipt cannot be recalled.
-async function flushReviewed({outboxId,store,queue}){
+async function flushReviewed({outboxId,store,queue,signal}){
+ signal?.throwIfAborted();
  if(!UUID.test(outboxId))fail('invalid_outbox');
  return store.withPublicationAdmission(outboxId,async ticket=>{
+  signal?.throwIfAborted();
   exact(ticket,['queueId','change']);if(!UUID.test(ticket.queueId)||ticket.queueId===outboxId||ticket.change?.kind!=='community')fail('invalid_outbox');
   // This ticket must originate exclusively from the above reviewed outbox,
   // never from an HTTP body; the queue validates its publication assessment.
