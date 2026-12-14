@@ -17,6 +17,9 @@ internal object FlexFuelComparisonReceipt {
         require(r.comparedBytes==minOf(a.size,b.size) && r.changedBytes in 0L..r.comparedBytes)
         require(r.appendedBytes==b.size-r.comparedBytes && r.missingBytes==a.size-r.comparedBytes)
         require(r.changedRanges.size<=500 && r.omittedRangeCount>=0)
+        // Apply the same aggregate admission rules as the local chat path.
+        com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.privateArchive(r)
+        require(r.omittedRangeCount==0 || r.changedRanges.size==500)
         var previousEnd=-2L
         var covered=0L
         for(range in r.changedRanges){
@@ -28,7 +31,12 @@ internal object FlexFuelComparisonReceipt {
         require(covered<=r.changedBytes && r.changedBytes-covered>=r.omittedRangeCount)
         require(r.omittedRangeCount!=0 || covered==r.changedBytes)
         require(r.changedBytes!=0L || r.changedRanges.isEmpty()&&r.omittedRangeCount==0)
-        require(a.sha256!=b.sha256 || r.identical)
+        if(r.omittedRangeCount>0){
+            // Omitted ranges occur strictly after the last visible range,
+            // with at least one unchanged byte separating consecutive runs.
+            require(r.changedBytes-covered+r.omittedRangeCount <= r.comparedBytes-previousEnd-1)
+        }
+        require((a.sha256==b.sha256)==r.identical)
         fun file(e:FlexFuelArchiveStore.Entry)=JSONObject()
             .put("sha256",e.sha256).put("sizeBytes",e.size)
             .put("declaredRole",e.role.name).put("importMethod",e.origin.name)
@@ -44,8 +52,9 @@ internal object FlexFuelComparisonReceipt {
             }).put("distribution",r.distribution?.let{d->
                 require(d.comparedBlocks.toLong()==(r.comparedBytes+CalibrationDifferenceDistribution.BLOCK_BYTES-1)/
                     CalibrationDifferenceDistribution.BLOCK_BYTES.toLong())
-                require(d.changedBlocks in 0..d.comparedBlocks && d.longestChangedRun in 0L..r.changedBytes &&
-                    d.maxChangedBytesInBlock in 0..CalibrationDifferenceDistribution.BLOCK_BYTES)
+                val visibleLongest=r.changedRanges.maxOfOrNull{it.changedBytes}?:0L
+                require(d.longestChangedRun>=visibleLongest)
+                require(r.omittedRangeCount!=0 || d.longestChangedRun==visibleLongest)
                 JSONObject().put("blockBytes",CalibrationDifferenceDistribution.BLOCK_BYTES)
                     .put("comparedBlocks",d.comparedBlocks).put("changedBlocks",d.changedBlocks)
                     .put("longestChangedRun",d.longestChangedRun)

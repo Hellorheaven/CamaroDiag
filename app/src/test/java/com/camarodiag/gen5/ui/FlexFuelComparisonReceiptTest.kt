@@ -24,6 +24,47 @@ class FlexFuelComparisonReceiptTest {
         }
     }
 
+    @Test fun exportRejectsContradictoryStatisticsAndDigestIdentity(){
+        val a=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.REFERENCE,"a".repeat(64),6)
+        val b=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.E85,"b".repeat(64),6)
+        val r=CalibrationBinaryComparer.compare(byteArrayOf(0,0,0,0,0,0),byteArrayOf(1,1,0,0,0,0))
+        val pair=FlexFuelArchiveStore.Compared(a,b,r)
+        val distribution=requireNotNull(r.distribution)
+        assertEquals(2L,FlexFuelComparisonReceipt.encode(pair,123).getLong("changedBytes"))
+        for(bad in listOf(
+            r.copy(distribution=distribution.copy(changedBlocks=0)),
+            r.copy(distribution=distribution.copy(longestChangedRun=1)),
+            r.copy(distribution=distribution.copy(maxChangedBytesInBlock=1)),
+            r.copy(changedRanges=emptyList(),omittedRangeCount=1)
+        )){
+            assertThrows(IllegalArgumentException::class.java){
+                FlexFuelComparisonReceipt.encode(pair.copy(result=bad),123)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java){
+            FlexFuelComparisonReceipt.encode(pair.copy(candidate=b.copy(sha256=a.sha256)),123)
+        }
+        val identical=CalibrationBinaryComparer.compare(ByteArray(6),ByteArray(6))
+        assertThrows(IllegalArgumentException::class.java){
+            FlexFuelComparisonReceipt.encode(pair.copy(result=identical),123)
+        }
+        assertTrue(FlexFuelComparisonReceipt.encode(pair.copy(candidate=b.copy(sha256=a.sha256),
+            result=identical),123).getBoolean("identical"))
+    }
+
+    @Test fun exportAcceptsTruncatedRangeListOnlyWhenRemainingRunsCanFit(){
+        val a=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.REFERENCE,"a".repeat(64),1200)
+        val b=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.E85,"b".repeat(64),1200)
+        val r=CalibrationBinaryComparer.compare(ByteArray(1200),ByteArray(1200){if(it%2==0)1 else 0})
+        val pair=FlexFuelArchiveStore.Compared(a,b,r)
+        assertEquals(100,FlexFuelComparisonReceipt.encode(pair,123).getInt("omittedRangeCount"))
+        val shifted=r.changedRanges.map{it.copy(startOffset=it.startOffset+200,
+            endOffsetInclusive=it.endOffsetInclusive+200)}
+        assertThrows(IllegalArgumentException::class.java){
+            FlexFuelComparisonReceipt.encode(pair.copy(result=r.copy(changedRanges=shifted)),123)
+        }
+    }
+
     @Test fun cohortExportPreservesCandidateOrderAndRejectsDuplicateContent(){
         val a=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.REFERENCE,"a".repeat(64),3)
         val b=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.E85,"b".repeat(64),3)
