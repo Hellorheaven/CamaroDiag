@@ -1,12 +1,18 @@
 package com.camarodiag.gen5.ui
 
+private val autoCanRecord = Regex("CAN ID=([0-9A-Fa-f]{3}|[0-9A-Fa-f]{8}) DLC=([0-8]) DATA=(\\(empty\\)|[0-9A-Fa-f]{2}(?: [0-9A-Fa-f]{2}){0,7})")
+
 /** Only a validated RX record with the requested identifier width confirms a passive CAN profile. */
 internal fun isMatchingAutoCanFrame(direction: String, succeeded: Boolean, content: String, extended: Boolean): Boolean {
     if (direction != "RX" || !succeeded || !content.startsWith("CAN ID=")) return false
-    val identifier = content.substringAfter("CAN ID=").substringBefore(' ')
+    val record = autoCanRecord.matchEntire(content) ?: return false
+    val (identifier, dlcText, payload) = record.destructured
     if (identifier.length != if (extended) 8 else 3) return false
     val numeric = identifier.toLongOrNull(16) ?: return false
-    return numeric in 0L..(if (extended) 0x1FFFFFFFL else 0x7FFL)
+    if (numeric !in 0L..(if (extended) 0x1FFFFFFFL else 0x7FFL)) return false
+    val dlc = dlcText.toInt()
+    return if (dlc == 0) payload == "(empty)" else
+        payload != "(empty)" && payload.split(' ').size == dlc
 }
 
 /** Shared automatic discovery policy for the real console and its functional
@@ -41,7 +47,7 @@ internal object AutoCanProbePolicy {
             require(observation.candidate==candidate)
             observations+=observation
             if(observation.explicitRefusal)break
-            if(observation.confirmed)return Result(candidate,observations.toList())
+            if(observation.confirmed && candidate.protocol in admitted())return Result(candidate,observations.toList())
         }
         guard()
         return Result(null,observations.toList())
