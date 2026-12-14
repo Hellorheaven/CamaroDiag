@@ -8294,11 +8294,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 val raw = obdManager.readJ2534OdometerObservation(::guardScan)
                                 val km = raw.a6?.let { CamaroUdsProtocol.parseOdometerPidA6(it) }
                                     ?.takeIf { raw.responder != null && raw.verifiedVin == expected }
-                                Triple(raw.verifiedVin, km, "A6=${raw.a6}; D3=${raw.d3}; responder=${raw.responder}; inventoryComplete=${raw.inventoryComplete}")
+                                Triple(raw.verifiedVin, km,
+                                    "A6=${raw.a6}; D3=${raw.d3}; responder=${raw.responder}; " +
+                                    "inventoryComplete=${raw.inventoryComplete}; A6Advertised=${0xA6 in raw.supportedPids}; " +
+                                    "D3Advertised=${0xD3 in raw.supportedPids}; firstUnresolvedPid=${raw.firstUnresolvedPid}; " +
+                                    "vinMatched=${raw.verifiedVin==expected}")
                             } else {
                                 val raw = withRecordedObd { it.readStandardOdometerObservation(::guardScan) }
+                                val attempts = raw.rawPidAttempts.toSortedMap().entries.joinToString("; ") { (pid,replies) ->
+                                    "%02X".format(java.util.Locale.ROOT,pid) + "=" +
+                                        replies.mapIndexed { index, reply -> "${index+1}:${reply.take(512)}" }.joinToString(" | ")
+                                }
                                 Triple(raw.verifiedVin, raw.a6Km.takeIf { raw.a6Responders.isNotEmpty() },
-                                    "A6=${raw.a6}; D3=${raw.d3}; responders=${raw.a6Responders}; status=${raw.a6Status}")
+                                    "A6=${raw.a6}; D3=${raw.d3}; responders=${raw.a6Responders}; status=${raw.a6Status}; " +
+                                    "inventoryComplete=${raw.inventoryComplete}; advertisedA6Responders=${raw.advertisedA6Responders}; " +
+                                    "firstUnresolvedPid=${raw.firstUnresolvedPid}; vinMatched=${raw.verifiedVin==expected}; attempts=$attempts")
                             }
                             guardScan()
                             val detail = observation.third

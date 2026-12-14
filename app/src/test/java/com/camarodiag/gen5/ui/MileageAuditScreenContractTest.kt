@@ -54,4 +54,14 @@ class MileageAuditScreenContractTest {
         assertTrue(screen.contains("MileageAuditEngine.StandardVinStatus.MISMATCH"))
         assertTrue(screen.contains("onOpenVehicle?.let"))
     }
+
+    @Test fun existingReleaseMileageCheckExportsIncompleteInventoryAndSeparateAttempts() {
+        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val check = vm.substringAfter("checkRead(\"release:odometer\"").substringBefore("checkRead(\"release:flex-identity\"")
+        assertTrue(check.contains("raw.rawPidAttempts.toSortedMap()"))
+        assertTrue(check.contains("firstUnresolvedPid"))
+        assertTrue(check.contains("advertisedA6Responders"))
+        assertTrue(check.contains("vinMatched"))
+        assertTrue(check.contains("FunctionalTestOutcome.NOT_TESTED"))
+    }
 }
