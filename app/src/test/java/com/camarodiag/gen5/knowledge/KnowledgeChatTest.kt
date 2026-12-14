@@ -290,6 +290,24 @@ class KnowledgeChatTest {
     }
 
 
+    @Test fun binaryDifferenceQuestionsUseOnlyTheCurrentlyAttachedComparison(){
+        val report=KnowledgeAssetChatEvidence.Comparison(100,100,2,1,false,
+            KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT),
+            emptyList())
+        for(question in listOf("Quelles différences entre les firmwares de même OS ?",
+            "Quelle différence entre les deux fichiers ?", "Quels écarts entre les binaires ?",
+            "What differs between these firmware files?", "Compare the binary files")){
+            val query=KnowledgeChat.parse(question)
+            assertEquals(question,KnowledgeChat.Intent.FILE_ANALYSIS,query.intent)
+            assertNull(query.tableFocus)
+            assertEquals(report,KnowledgeChat.answer(corpus,context,query,null,fileEvidence=report).fileEvidence)
+            assertNull(KnowledgeChat.answer(corpus,context,query,null).fileEvidence)
+        }
+        assertEquals(KnowledgeChat.Intent.FIRMWARE,KnowledgeChat.parse("Liste des firmwares").intent)
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Flasher le fichier différent").intent)
+        assertEquals(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.parse("P0300 différence firmware").intent)
+    }
+
     @Test fun mapQuestionsCarrySpecificFocusWithoutPromotingFileEvidence(){
         val cases=mapOf("Les tables essence ont-elles changé ?" to FlexFuelComparisonSummary.Focus.GASOLINE,
             "Have the ethanol maps changed?" to FlexFuelComparisonSummary.Focus.ETHANOL,

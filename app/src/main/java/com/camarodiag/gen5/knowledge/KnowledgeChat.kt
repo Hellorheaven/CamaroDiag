@@ -55,8 +55,11 @@ internal object KnowledgeChat {
             "expliquer la comparaison","explain file analysis","explain the comparison",
             "file analysis","mon fichier est il connu","is my file known")
         val mapSubject=Regex("""\b(cartographies?|tables?|calibrations?|maps?)\b""").containsMatchIn(q)
-        val changeQuestion=Regex("""\b(change|changes|changed|modifie|modifiee|modifies|modifiees|modified|unchanged|inchange|inchangee|inchanges|inchangees|different|differents|differences|identique|identiques|same|identical)\b""").containsMatchIn(q)
-        if(mentioned.isEmpty()&&(fileQuestion||mapSubject&&changeQuestion)){
+        val changeQuestion=Regex("""\b(change|changes|changed|modifie|modifiee|modifies|modifiees|modified|unchanged|inchange|inchangee|inchanges|inchangees|different|differente|differents|differentes|difference|differences|differe|different|differ|differs|ecart|ecarts|identique|identiques|same|identical)\b""").containsMatchIn(q)
+        val binarySubject=Regex("""\b(fichiers?|binaires?|files?|binaries|binary|firmwares?|micrologiciels?)\b""").containsMatchIn(q)
+        val binaryComparisonQuestion=binarySubject&&(changeQuestion||
+            Regex("""\b(comparaison|comparison|comparer|compare|compares)\b""").containsMatchIn(q))
+        if(mentioned.isEmpty()&&(fileQuestion||mapSubject&&changeQuestion||binaryComparisonQuestion)){
             val gasoline=Regex("""\b(essence|gasoline|petrol)\b""").containsMatchIn(q)
             val ethanol=Regex("""\b(ethanol|e85|bioethanol)\b""").containsMatchIn(q)
             val torque=Regex("""\b(couple|torque)\b""").containsMatchIn(q)
