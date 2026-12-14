@@ -5,7 +5,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('n
 const {openPrivateIntake,readFile}=require('./private-research-intake.cjs');
 const {importHistoricalArchive}=require('./research-archive-intake.cjs');
 const {acquireIndexedAsset,acquireIndexedBatch,acquisitionStatus,indexLocalAssets}=require('./research-asset-acquisition.cjs');
-const {planFromIntake,acquireOrganizedAssets}=require('./research-organized-assets.cjs');
+const {planFromIntake,acquireOrganizedAssets,compareOrganizedAssets}=require('./research-organized-assets.cjs');
 const {analyzeResearch}=require('./research-candidate-analysis.cjs');
 const {scanIntake,pageInventory}=require('./research-global-inventory.cjs');
 const {compareInventory,pageComparison}=require('./research-corpus-comparison.cjs');
@@ -44,6 +44,7 @@ Set KNOWLEDGE_INTAKE_DIR to an existing absolute 0700 directory outside Git.
   knowledge-import.cjs acquire-indexed-asset <index-record-id> <selection.json> <absolute-local-checkout>
   knowledge-import.cjs acquire-indexed-batch <index-record-id> <selections.json> <absolute-local-checkout>
   knowledge-import.cjs plan-organized-assets <index-record-id>
+  knowledge-import.cjs compare-organized-assets <index-record-id>
   knowledge-import.cjs acquire-organized-assets <index-record-id> <absolute-local-checkout> --permission-to-copy
   knowledge-import.cjs asset-acquisition-status <index-record-id> [offset] [limit]
   knowledge-import.cjs asset-check <record-id> [vehicle.json]
@@ -120,7 +121,7 @@ async function lookupRemoteQueue(env,items){
 async function run(args,{env=process.env,openStore=openPrivateIntake,remote=withRemote,lookupQueue=lookupRemoteQueue}={}){
  const [cmd,a,b,c]=args;
  if(!cmd||cmd==='--help')return {help:HELP};
- const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],submissions:[2],'publication-status':[2],analyze:[2,3,4],inventory:[1,2,3,4],'compare-corpus':[1,2,3,4],'review-dossier':[2,3,4],'draft-documentary':[3],'index-local-assets':[3],'acquire-indexed-asset':[4],'acquire-indexed-batch':[4],'plan-organized-assets':[2],'acquire-organized-assets':[4],'asset-acquisition-status':[2,3,4],'asset-check':[2,3],'asset-structure':[2],'asset-compare':[3],'asset-compare-cohort':[4,5],'review-statement':[4],promote:[3]};
+ const sizes={import:[3],batch:[2],'import-archive':[2],'recover-historical':[1],list:[1,2,3],inspect:[2],submissions:[2],'publication-status':[2],analyze:[2,3,4],inventory:[1,2,3,4],'compare-corpus':[1,2,3,4],'review-dossier':[2,3,4],'draft-documentary':[3],'index-local-assets':[3],'acquire-indexed-asset':[4],'acquire-indexed-batch':[4],'plan-organized-assets':[2],'compare-organized-assets':[2],'acquire-organized-assets':[4],'asset-acquisition-status':[2,3,4],'asset-check':[2,3],'asset-structure':[2],'asset-compare':[3],'asset-compare-cohort':[4,5],'review-statement':[4],promote:[3]};
  if(!Object.hasOwn(sizes,cmd)||!sizes[cmd].includes(args.length))fail('invalid_intake_command');
  const store=await openStore(env.KNOWLEDGE_INTAKE_DIR);
  switch(cmd){
@@ -146,6 +147,7 @@ async function run(args,{env=process.env,openStore=openPrivateIntake,remote=with
   case 'acquire-indexed-asset':return acquireIndexedAsset({store,indexRecordId:a,selection:await json(b,8192),repositoryDirectory:c});
   case 'acquire-indexed-batch':return acquireIndexedBatch({store,indexRecordId:a,selections:await json(b,128*1024),repositoryDirectory:c});
   case 'plan-organized-assets':return planFromIntake(store,a);
+  case 'compare-organized-assets':return compareOrganizedAssets({store,indexRecordId:a});
   case 'acquire-organized-assets':return acquireOrganizedAssets({store,indexRecordId:a,repositoryDirectory:b,permissionToCopy:c==='--permission-to-copy'});
   case 'asset-acquisition-status':return acquisitionStatus(store,a,{offset:b===undefined?0:integer(b,0,10000),limit:c===undefined?50:integer(c,1,100)});
   case 'asset-check':{

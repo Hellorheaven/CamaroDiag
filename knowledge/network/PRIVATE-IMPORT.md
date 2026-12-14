@@ -138,3 +138,12 @@ The current public raw deposit must not be interpreted as a validated
 corpus or as evidence that its contents are safe to redistribute.
 Keep raw inputs in private intake and use the existing independent review
 and encrypted object publication process for verified generic assets only.
+
+After private acquisition, `compare-organized-assets <index-record-id>`
+compares every pair in the raw .bin reference groups, bounded to 256 pairs
+and 512 MiB of pair input. Missing private acquisitions are reported rather
+than fetched; each matched source is rechecked against its pinned Git blob.
+For unequal lengths differing by at most 4096 bytes, the private comparison
+also reports end-aligned overlap statistics. A boundary alignment is a
+hypothesis only; no bytes are removed or changed, and neither overlap nor
+reference identity authorizes deduplication of nonidentical objects.

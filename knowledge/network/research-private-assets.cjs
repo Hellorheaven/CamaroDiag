@@ -42,11 +42,21 @@ function inspectPrivateStructure(bytes,record,{signal}={}){
  const structure=inspectBinary(bytes,{guard});guard();
  return {schema:'camarodiag-private-asset-structure-v1',recordId:record.recordId,structure,...flags};
 }
+function endAlignedOverlap(left,right){
+ if(left.length===right.length)return null;
+ const [short,long]=left.length<right.length?[left,right]:[right,left];
+ const delta=long.length-short.length;
+ // Only a bounded boundary-alignment hypothesis; never normalize bytes.
+ if(delta>4096)return null;
+ let changedBytes=0;
+ for(let i=0;i<short.length;i++)if(short[i]!==long[i+delta])changedBytes++;
+ return {comparedBytes:short.length,changedBytes,uncomparedBytes:delta,identicalOverlap:changedBytes===0,equivalenceVerified:false};
+}
 function comparePrivateAssets(left,a,right,b){
  check(left,a);check(right,b);
  if(a.formatHint!=='unknown'||b.formatHint!=='unknown')fail('raw_binary_review_required');
  return {schema:'camarodiag-private-asset-comparison-v1',referenceRecordId:a.recordId,candidateRecordId:b.recordId,
-  comparison:compareLocal(left,right),...flags};
+  comparison:compareLocal(left,right),endAlignedOverlap:endAlignedOverlap(left,right),...flags};
 }
 async function compareIntake(store,referenceId,candidateId){
  // A copy survives the first trusted callback, then is wiped regardless

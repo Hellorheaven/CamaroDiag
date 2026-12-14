@@ -26,3 +26,9 @@ test('invalid path suffix is excluded and no eligible rows fails',()=>{
  assert.equal(planOrganizedAssets(parsed([a,b])).excluded.length,1);
  assert.throws(()=>planOrganizedAssets(parsed([b])),{code:'invalid_source_selection'});
 });
+
+test('private comparison plans only raw binary cohorts',()=>{
+ const rows=[row(2012,'a'.repeat(40)),row(2012,'b'.repeat(40))];
+ for(const r of rows){r.extension='hex';r.locations[0].path=r.locations[0].path.replace(/\.bin$/,'.hex');}
+ const p=planOrganizedAssets(parsed(rows));assert.equal(p.counts.files,2);assert.equal(p.cohorts.length,0);
+});

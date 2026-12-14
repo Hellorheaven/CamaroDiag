@@ -2,7 +2,8 @@
 // Private intake adapter for the already organized Knowledge drop tree.
 // No remote download, public index, binary modification or promotion.
 const {parseAssetSourceIndex}=require('./research-asset-references.cjs');
-const {acquireIndexedBatch}=require('./research-asset-acquisition.cjs');
+const {acquireIndexedBatch,gitBlobHash,sourceLocator}=require('./research-asset-acquisition.cjs');
+const {compareIntake}=require('./research-private-assets.cjs');
 const SOURCE='Hellorheaven/CamaroDiag-Knowledge';
 const PATH=/^pending\/(firmware|cartography)\/([a-z0-9][a-z0-9._-]{0,79})\/([a-z0-9][a-z0-9._-]{0,79})\/(\d{4})\/([a-z0-9][a-z0-9._-]{0,79})\/([a-z0-9][a-z0-9._-]{0,79})\/([a-z0-9][a-z0-9._-]{0,79})\/([0-9]{7,8}|unknown)-([a-f0-9]{12})\.(bin|hex|msq)$/;
 const fail=code=>{throw Object.assign(Error(code),{code});};
@@ -21,10 +22,10 @@ function planOrganizedAssets(parsed){
   seen.add(key);
   const [,kind,make,model,year,fuel,engine,module,reference]=m;
   const item={kind,make,model,year:Number(year),fuel,engine,module,reference,sizeBytes:row.sizeBytes,
-   gitBlobSha:row.gitBlobSha,repository:loc.repository,ref:loc.ref,path:loc.path,
+   gitBlobSha:row.gitBlobSha,repository:loc.repository,ref:loc.ref,treeSha:loc.treeSha,path:loc.path,extension:row.extension,
    classificationUncertain:[fuel,engine,module,reference].some(x=>['unknown','inconnu','inconnue'].includes(x))};
   items.push(item);
-  if(!item.classificationUncertain){
+  if(!item.classificationUncertain&&item.extension==='bin'){
    // Same claimed reference is a comparison lead, never proof of equivalence.
    const group=JSON.stringify([kind,make,model,fuel,engine,module,reference]);
    const members=groups.get(group)??[];members.push(item);groups.set(group,members);
@@ -66,4 +67,60 @@ async function acquireOrganizedAssets({store,indexRecordId,repositoryDirectory,p
  return {schema:'camarodiag-private-organized-acquisition-v1',items,acquired:items.filter(x=>x.status==='awaiting_review').length,
   failed:items.filter(x=>x.status!=='awaiting_review').length,publicationAuthorized:false,independentReviewRequired:true};
 }
-module.exports={planOrganizedAssets,planFromIntake,acquireOrganizedAssets};
+// Compare verified, already admitted private binaries only. All pairs, no
+// deletion, no inferred equivalent firmware, and no new publication path.
+async function compareOrganizedAssets({store,indexRecordId,signal}){
+ const plan=await planFromIntake(store,indexRecordId);
+ if(plan.excluded.length)fail('invalid_source_selection');
+ const byPath=new Map(plan.items.map(x=>[x.path,x]));
+ const needed=new Map();
+ let pairs=0,budget=0;
+ for(const group of plan.cohorts){
+  for(const member of group.members){
+   const item=byPath.get(member.path);
+   if(!item||!(/^[a-f0-9]{40}$/).test(item.treeSha??''))fail('invalid_source_selection');
+   needed.set(sourceLocator(item),item);
+  }
+  for(let i=0;i<group.members.length;i++)for(let j=i+1;j<group.members.length;j++){
+   if(++pairs>256||(budget+=group.members[i].sizeBytes+group.members[j].sizeBytes)>512*1024*1024)fail('research_acquisition_budget');
+  }
+ }
+ const matched=new Map(),seen=new Set();let offset=0,checked=0;
+ for(;;){
+  signal?.throwIfAborted();
+  const page=await store.list({offset,limit:100});
+  if(!Array.isArray(page?.items)||page.items.length>100)fail('invalid_intake_page');
+  for(const item of page.items){
+   signal?.throwIfAborted();
+   if(seen.has(item.recordId)||seen.size>=10000)fail('intake_changed');
+   seen.add(item.recordId);
+   if(item.recordId===indexRecordId)continue;
+   const record=await store.inspect(item.recordId),loc=record.metadata?.sourceRef,expected=needed.get(loc);
+   if(!expected)continue;
+   if(record.sizeBytes!==expected.sizeBytes||(checked+=record.sizeBytes)>256*1024*1024)fail('invalid_private_asset');
+   await store.withBytes(item.recordId,(bytes,current)=>{
+    if(current.metadata?.sourceRef!==loc||current.formatHint!=='unknown'||bytes.length!==expected.sizeBytes||gitBlobHash(bytes)!==expected.gitBlobSha)fail('source_blob_mismatch');
+   });
+   if(matched.has(expected.path)&&matched.get(expected.path)!==item.recordId)fail('ambiguous_source_blob');
+   matched.set(expected.path,item.recordId);
+  }
+  if(page.nextOffset===null)break;
+  if(!page.items.length||page.nextOffset!==offset+page.items.length)fail('invalid_intake_page');
+  offset=page.nextOffset;
+ }
+ const groups=[];let compared=0,missing=0;
+ for(const group of plan.cohorts){
+  const comparisons=[];
+  for(let i=0;i<group.members.length;i++)for(let j=i+1;j<group.members.length;j++){
+   signal?.throwIfAborted();
+   const left=group.members[i].path,right=group.members[j].path,a=matched.get(left),b=matched.get(right);
+   if(!a||!b){comparisons.push({left,right,status:'awaiting_private_acquisition'});missing++;continue;}
+   const result=await compareIntake(store,a,b);
+   comparisons.push({left,right,status:'compared',comparison:result.comparison,endAlignedOverlap:result.endAlignedOverlap,equivalenceVerified:false});compared++;
+  }
+  groups.push({...group,comparisons});
+ }
+ return {schema:'camarodiag-private-organized-comparison-v1',groups,
+  counts:{groups:groups.length,pairs,compared,missing},publicationAuthorized:false,independentReviewRequired:true};
+}
+module.exports={planOrganizedAssets,planFromIntake,acquireOrganizedAssets,compareOrganizedAssets};

@@ -66,3 +66,22 @@ test('private cohort uses verified distinct intake bytes and returns only detach
  const ac=new AbortController();ac.abort();
  await a.rejects(compareIntakeCohort(store,ids[0],ids.slice(1),{signal:ac.signal}),{name:'AbortError'});
 });
+
+test('private comparison reports boundary alignment for unequal lengths without declaring equivalence',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'cd-private-align-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const store=await openPrivateIntake(root);
+ const x=await store.importBytes(Buffer.from([1,2,3,4]),meta);
+ const y=await store.importBytes(Buffer.from([9,8,1,2,3,4]),meta);
+ for(const [aId,bId] of [[x.recordId,y.recordId],[y.recordId,x.recordId]]){
+  const r=await compareIntake(store,aId,bId);
+  a.equal(r.comparison.identical,false);
+  a.equal(r.endAlignedOverlap.comparedBytes,4);
+  a.equal(r.endAlignedOverlap.changedBytes,0);
+  a.equal(r.endAlignedOverlap.uncomparedBytes,2);
+  a.equal(r.endAlignedOverlap.equivalenceVerified,false);
+  a.equal(r.publicationAuthorized,false);
+ }
+ a.equal((await compareIntake(store,x.recordId,x.recordId)).endAlignedOverlap,null);
+ const far=await store.importBytes(Buffer.alloc(5000,0x55),meta);
+ a.equal((await compareIntake(store,x.recordId,far.recordId)).endAlignedOverlap,null);
+});
