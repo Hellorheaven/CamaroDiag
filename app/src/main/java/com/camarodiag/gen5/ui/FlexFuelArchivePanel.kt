@@ -310,7 +310,7 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 if(!state.failed&&!state.cancelled) OutlinedButton(
                     onClick={withExportFolder { viewModel.exportFlexFuelCohort(token,cohort) }},
                     modifier=Modifier.fillMaxWidth()){
-                    Text(if(french) "Exporter la comparaison multi-fichiers (JSON)" else "Export multi-file comparison (JSON)")
+                    Text(stringResource(R.string.flexfuel_export_cohort_report))
                 }
                 if(corpus!=null)OutlinedButton(onClick={explainCohort=true},modifier=Modifier.fillMaxWidth()){
                     Text(stringResource(R.string.flexfuel_archive_explain_local))
@@ -339,7 +339,7 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                     comparison.experimentalLayout?.let { ExperimentalE39Comparison(it, french) }
                     OutlinedButton(onClick={withExportFolder { viewModel.exportFlexFuelComparison(token,comparison) }},
                         modifier=Modifier.fillMaxWidth()){
-                        Text(if(french) "Exporter le rapport de comparaison (JSON)" else "Export comparison report (JSON)")
+                        Text(stringResource(R.string.flexfuel_export_binary_report))
                     }
                 }
                 if(corpus!=null && !state.busy && !state.failed && !state.cancelled &&

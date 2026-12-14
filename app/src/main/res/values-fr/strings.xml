@@ -1981,4 +1981,14 @@
     <string name="flexfuel_ethanol_evidence_current">Dernière lecture : %1$.2f%%</string>
     <string name="flexfuel_ethanol_evidence_missing">Aucune mesure actuelle d’éthanol qualifiée.</string>
     <string name="flexfuel_ethanol_evidence_limit">Observations séquentielles du calculateur uniquement ; les extrêmes bruts ne prouvent ni composition du carburant, ni fonctionnement du capteur, ni activation de la calibration.</string>
+    <string name="live_preset_title">Groupes de capteurs observés</string>
+    <string name="live_preset_all">Tous les capteurs observés</string>
+    <string name="live_preset_fuel_intake">Carburant et admission</string>
+    <string name="live_preset_oxygen">Sondes lambda</string>
+    <string name="live_preset_temperature">Températures et alimentation</string>
+    <string name="live_preset_driving">Conduite et charge</string>
+    <string name="live_preset_group_count">%1$s (%2$d)</string>
+    <string name="live_preset_waiting">Choix conservés en attente de redétection : %1$d</string>
+    <string name="flexfuel_export_cohort_report">Exporter la comparaison multi-fichiers (JSON)</string>
+    <string name="flexfuel_export_binary_report">Exporter le rapport de comparaison (JSON)</string>
 </resources>

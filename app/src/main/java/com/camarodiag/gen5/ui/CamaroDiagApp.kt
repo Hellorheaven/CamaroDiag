@@ -2425,22 +2425,26 @@ fun LiveDataScreen(
                     )
                     Box {
                         OutlinedButton(onClick={presetMenu=true}, modifier=Modifier.fillMaxWidth()) {
-                            Text(if(localeFrench) "Groupes de capteurs observés" else "Observed sensor groups")
+                            Text(stringResource(R.string.live_preset_title))
                         }
                         DropdownMenu(expanded=presetMenu,onDismissRequest={presetMenu=false}) {
-                            DropdownMenuItem(text={Text(if(localeFrench) "Tous les capteurs observés" else "All observed sensors")},
+                            DropdownMenuItem(text={Text(stringResource(R.string.live_preset_all))},
                                 onClick={pendingIds=allPidIds;presetMenu=false})
                             LiveSensorPresets.groups.forEach { group ->
                                 val ids=LiveSensorPresets.available(group,allPidIds)
-                                val name=if(localeFrench)group.labelFr else group.labelEn
-                                DropdownMenuItem(text={Text("$name (${ids.size})")},enabled=ids.isNotEmpty(),
+                                val name=stringResource(when(group.kind){
+                                    LiveSensorPresets.Kind.FUEL_INTAKE->R.string.live_preset_fuel_intake
+                                    LiveSensorPresets.Kind.OXYGEN->R.string.live_preset_oxygen
+                                    LiveSensorPresets.Kind.TEMPERATURE_SUPPLY->R.string.live_preset_temperature
+                                    LiveSensorPresets.Kind.DRIVING_LOAD->R.string.live_preset_driving
+                                })
+                                DropdownMenuItem(text={Text(stringResource(R.string.live_preset_group_count,name,ids.size))},enabled=ids.isNotEmpty(),
                                     onClick={pendingIds=ids;presetMenu=false})
                             }
                         }
                     }
                     val waiting = pendingIds.count { it !in allPidIds }
-                    if(waiting>0) Text(if(localeFrench) "$waiting choix conservés en attente de redétection."
-                        else "$waiting retained choices awaiting rediscovery.",fontSize=11.sp,color=TextMuted)
+                    if(waiting>0) Text(stringResource(R.string.live_preset_waiting,waiting),fontSize=11.sp,color=TextMuted)
                     LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
                         items(
                             liveCatalog.filter { signal ->
