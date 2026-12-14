@@ -10,6 +10,7 @@ internal static class BridgeSelfTests
     public static int Run()
     {
         BridgeCommandLineHelpSelfTests.Run();
+        KnowledgeNativeSelfTests.Run();
         WindowsDebugCatalogSelfTests.Run();
         BridgeLaunchArgumentsSelfTests.Run();
         ConnectorTlsReferenceSelfTests.Run();
