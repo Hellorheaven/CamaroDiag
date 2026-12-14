@@ -78,15 +78,17 @@ int main(){
     rejects([&]{cd::knowledge::check_progress(stale,head);});
     auto conflicting=head;conflicting.manifest_hash=std::string(64,'b');
     rejects([&]{cd::knowledge::check_progress(conflicting,head);});
-    const std::string documentary=R"FIXTURE({"schema":"camarodiag-knowledge-seed-v1","revision":9,"sources":[{"id":"manual"}],
+    const std::string documentary=R"FIXTURE({"schema":"camarodiag-knowledge-seed-v1","revision":9,"sources":[{"id":"manual","url":"https://example.org/manual","locator":"Section 1"}],
         "entries":[{"id":"legacy","topic":"Ignition","text":"Documented reference","dtcs":["P0300"],"source_ids":["manual"],"execution_authorized":false},
-        {"id":"modern","topic":"Fuel","summary":{"fr":"Référence","en":"Reference"},"keywords":["P0300"],"references":[{"source_id":"manual"}],"execution_authorized":false,"vehicle_verified":false,"evidence_status":"documented_reference"},
+        {"id":"modern","topic":"Fuel","scope":{"make":"Chevrolet","model":"Camaro"},"summary":{"fr":"Référence","en":"Reference"},"limitations":{"fr":"Vérifier le moteur","en":"Check engine"},"keywords":["P0300"],"references":[{"source_id":"manual","locator":"Section 2"}],"execution_authorized":false,"vehicle_verified":false,"evidence_status":"documented_reference"},
         {"id":"other","topic":"Other","text":"No match","dtcs":["P0301"],"source_ids":["manual"],"execution_authorized":false}]})FIXTURE";
     const auto doc_bytes=std::span<const unsigned char>(reinterpret_cast<const unsigned char*>(documentary.data()),documentary.size());
     const auto result=cd::json::parse(cd::knowledge::query_documentary(head,doc_bytes,"p0300",false));
     const auto& hits=result.at("hits").array();
     assert(hits.size()==2&&hits[1].at("summary").string()=="Reference");
     assert(hits[0].at("sourceIds").array()[0].string()=="manual"&&!result.at("applicabilityVerified").boolean());
+    assert(hits[0].at("sources").array()[0].at("url").string()=="https://example.org/manual");
+    assert(hits[1].at("sources").array()[0].at("locator").string()=="Section 2"&&hits[1].at("scope").string().find("Camaro")!=std::string::npos&&hits[1].at("limitations").string()=="Check engine");
     assert(cd::json::parse(cd::knowledge::query_documentary(head,doc_bytes,"P0302")).at("hits").array().empty());
     rejects([&]{(void)cd::knowledge::query_documentary(head,doc_bytes,"P030");});
     // A ciphertext above the general JSON string limit remains readable by the
