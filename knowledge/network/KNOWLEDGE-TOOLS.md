@@ -44,29 +44,29 @@ The asset result references only already-reviewed metadata. No automatic
 binary download or upload. Unknown captures remain local and may be proposed
 through the separate future authenticated review service.
 
-## Local CLI for Windows and Linux
+## Internal reference CLI (not distributed)
 
-`node knowledge-cli.cjs --help` (Node.js 22.16+). Use an authorized local
-package directory containing the three existing encrypted distribution files.
-Packaged Windows and Linux builds include a build-generated encrypted content
-key envelope. The desktop tools use that envelope automatically; a development
-build can instead use the matching `KNOWLEDGE_ENCRYPTION_KEY` and
-`KNOWLEDGE_CONTENT_KEY_ID` in the local process environment. Never write the
-clear key to Git. No publisher private signing key, GitHub token, Firebase
-Knowledge function or separate key service is needed. The standalone CLI is
-local and does not implement account sign-in; existing application licensing
-is not changed by this tool. The installed cache persists its signed release
-floor. An application update is required if the content key is rotated.
+The Node.js code in this directory is retained for Knowledge preparation,
+publication and parity verification. It is not shipped with Android,
+Windows or Linux applications. Node.js is a build/internal tool only.
 
-In the existing Windows installer, use `knowledge\\camarodiag-knowledge.cmd`;
-on Linux the full DEB installs `camarodiag-knowledge`. Both require Node.js
-22.16+ (including Zstandard support); the diagnostic bridge itself remains
-native. Node is recommended, not an additional release asset. Use
-`cache-sync <private-cache-directory>` to install or refresh the signed corpus
-directly from GitHub, then `cache-chat-gui`, `cache-query` and the other
-existing commands. No manual key entry in a configured release build.
-A developer can use `node knowledge-cli.cjs` instead of the installed launcher.
-Native context-menu integration and packaging execution remain to qualify. Both
+The native Windows C# / .NET 8 and Linux C++20 / Qt6 applications now expose
+a local binary comparison in their existing GUI and CLI:
+`--knowledge-compare REFERENCE CANDIDATE`. Both report differing byte counts,
+contiguous changed ranges and unmatched lengths without claiming table or
+physical ECU identity. `--knowledge-key-status` tests the native build envelope.
+Linux also has `--knowledge-head` to verify the signed GitHub manifest using
+existing OpenSSL and libcurl. This does not install a corpus.
+
+The build generates the same AES-GCM content-key envelope as Android directly
+into native sources in temporary build directories. No Node runtime, script
+launcher or separate key server is shipped. Native Zstandard decompression,
+Windows Ed25519 verification, corpus search/chat and the remaining native UI
+port are not complete. Additional libraries require explicit owner approval.
+
+For internal developer parity tests only, use `node knowledge-cli.cjs --help`
+with Node.js 22.16+. The local reference CLI accepts a matching authorized
+package and key via the developer environment. Both
 `query` and `advise` now accept `KNOWLEDGE_MINIMUM_MANIFEST_SHA256` at the
 supplied sequence floor, reject a different signed manifest at that sequence,
 and return the verified `manifestHash` alongside `sequence`. A newer verified
