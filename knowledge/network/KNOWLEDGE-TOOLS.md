@@ -48,12 +48,25 @@ through the separate future authenticated review service.
 
 `node knowledge-cli.cjs --help` (Node.js 22.16+). Use an authorized local
 package directory containing the three existing encrypted distribution files.
-Set the matching content key and key ID in the local process environment
-(`KNOWLEDGE_ENCRYPTION_KEY`, `KNOWLEDGE_CONTENT_KEY_ID`) through an authorized
-host; never place them in a command, script, repository or issue. No publisher
-private signing key or GitHub token is necessary. CLI does not implement a
-Firebase sign-in flow or download releases. Native desktop clients must
-persist the greatest accepted release sequence and digest themselves. Both
+Packaged Windows and Linux builds include a build-generated encrypted content
+key envelope. The desktop tools use that envelope automatically; a development
+build can instead use the matching `KNOWLEDGE_ENCRYPTION_KEY` and
+`KNOWLEDGE_CONTENT_KEY_ID` in the local process environment. Never write the
+clear key to Git. No publisher private signing key, GitHub token, Firebase
+Knowledge function or separate key service is needed. The standalone CLI is
+local and does not implement account sign-in; existing application licensing
+is not changed by this tool. The installed cache persists its signed release
+floor. An application update is required if the content key is rotated.
+
+In the existing Windows installer, use `knowledge\\camarodiag-knowledge.cmd`;
+on Linux the full DEB installs `camarodiag-knowledge`. Both require Node.js
+22.16+ (including Zstandard support); the diagnostic bridge itself remains
+native. Node is recommended, not an additional release asset. Use
+`cache-sync <private-cache-directory>` to install or refresh the signed corpus
+directly from GitHub, then `cache-chat-gui`, `cache-query` and the other
+existing commands. No manual key entry in a configured release build.
+A developer can use `node knowledge-cli.cjs` instead of the installed launcher.
+Native context-menu integration and packaging execution remain to qualify. Both
 `query` and `advise` now accept `KNOWLEDGE_MINIMUM_MANIFEST_SHA256` at the
 supplied sequence floor, reject a different signed manifest at that sequence,
 and return the verified `manifestHash` alongside `sequence`. A newer verified
@@ -80,11 +93,10 @@ read-only opening and tamper/rollback rejection. No fixture is published.
 
 The existing Kotlin search is native Android, not a Node process. This tool
 contract is reusable by future native adapters and a provider orchestrator;
-there is not yet a full common runtime. Windows/Linux native UI and authorized
-key retrieval, Android ECU asset browsing, provider invocation, contribution
-admission/independent evaluation, and live Firebase deployment remain separate
-work. No workflow, server resource, new branch, release or user capture is
-created by this implementation.
+there is not yet a full common runtime. Native Windows/Linux context menus,
+real package verification, provider invocation and community service operation
+remain separate work. Knowledge is independent of Firebase; no new key service
+or Firebase deployment is required.
 
 ## Optional model-assisted advice
 
@@ -200,7 +212,7 @@ An interrupted cache write may leave an unusable partial file, which will fail
 verification; remove that file locally before retrying. No firmware is fetched
 from an unreviewed capture or from arbitrary URLs. Tests use synthetic signed
 packages and mocked public download responses. Real release asset download,
-Android/native desktop GUI integration and Firebase deployment remain pending.
+physical package download and native desktop context integration remain to be qualified.
 
 ## Persistent desktop package cache (Windows/Linux)
 
@@ -215,10 +227,11 @@ provide a separately protected sequence/hash floor and OS access control.
 The cache is not protection against an OS user who can delete or replay the
 entire directory. An abandoned writer lock after a process crash requires
 explicit operator cleanup after checking no writer remains. No automatic
-Firebase login, App Check integration or key persistence. The CLI cache-install
-uses an already acquired local package.
+desktop login flow or local persistence of a plaintext key. The CLI cache-install
+uses an already acquired local package; cache-sync obtains it directly.
 
 ```sh
+node knowledge-cli.cjs cache-sync /private/account-cache 9
 node knowledge-cli.cjs cache-install /private/account-cache /authorized/package 9
 node knowledge-cli.cjs cache-query /private/account-cache request.json 9
 node knowledge-cli.cjs cache-advise /private/account-cache request.json 9
@@ -233,11 +246,10 @@ acceptance workflow includes the offline Knowledge Network tests; no new
 per-commit workflow is introduced. Actual platform and backend validation
 remain pending.
 
-The shared `desktop-sync.cjs` adapter now connects a native host's authenticated
-head reader to that cache. The caller must implement `readHead` through the
-existing authorized callable and provide a synchronous `assertAuthorized`
-check (throw on inactive entitlement, changed account or session), plus the
-cache's authorized content-key resolver. The adapter verifies the manifest
+The shared `desktop-sync.cjs` adapter reads the signed public GitHub head at
+one immutable commit. The native host supplies its existing account guard
+if applicable; the local standalone CLI supplies a cancellation guard and
+uses the build-time content envelope. No key or identity is sent to GitHub. The adapter verifies the manifest
 signature, exact head metadata and immutable commit URL before downloading
 only ciphertext. It rejects stale/conflicting sequences, skips unchanged
 versions, respects explicit eviction, and supports cancellation. No account
