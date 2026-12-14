@@ -8265,12 +8265,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (Lfx2012FuelReadOnly.isTargetProfile(selectedProfile.modelYear, selectedProfile.engine.rpo, expected) &&
                         obdManager.isPhysicalFuelSurveyAvailable() && current()) {
-                        if (obdManager.isJ2534BridgeConnected()) {
-                            checkRead("release:flex-identity") {
-                                val mode09 = obdManager.readCalibrationIdentification(::guardScan)
-                                require(VehicleVinMatcher.admitsCamaroSpecificRead(expected, mode09.vin))
+                        var fingerprint: Lfx2012IdentityComparison.Capture? = null
+                        checkRead("release:flex-identity", { detail ->
+                            if (detail.first.startsWith("UNVERIFIED:")) FunctionalTestOutcome.NOT_TESTED
+                            else FunctionalTestOutcome.PASSED
+                        }) {
+                            val acquisition = obdManager.readLfx2012CalibrationIdentity(expected,::guardScan)
+                            guardScan()
+                            val identity=acquisition.identity
+                            fingerprint=acquisition.fingerprint
+                            val detail="VIN match=${identity.vin==expected}; responders=${identity.respondingEcuAddresses}; CALIDs=${identity.calibrationIds}; CVNs=${identity.calibrationVerificationNumbers}; ECU names=${identity.ecuNames}"
+                            if (fingerprint!=null) "Verified Mode 09 fingerprint; $detail" to
+                                "Empreinte Mode 09 vérifiée ; $detail"
+                            else "UNVERIFIED: $detail" to "NON VÉRIFIÉ : $detail"
+                        }
+                        if (fingerprint!=null && obdManager.isJ2534BridgeConnected() && current()) {
+                            checkRead("release:flex-os") {
                                 val identity = obdManager.readGmlanIdentification(::guardScan)
-                                require(VehicleVinMatcher.admitsCamaroSpecificRead(expected, identity.vin))
+                                val os = requireNotNull(Lfx2012IdentityComparison.captureOperatingSystem(
+                                    identity,expected,System.currentTimeMillis()))
+                                require(os.identity.responseCanId==fingerprint?.responder)
                                 guardScan()
                                 "Physical OS ${identity.operatingSystemId}; responder ${identity.responseCanId}; no write qualification." to
                                     "OS physique ${identity.operatingSystemId} ; répondant ${identity.responseCanId} ; aucune qualification d'écriture."
@@ -8296,6 +8310,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // Pilotage. Do not enumerate DIDs or actuate any body function.
                 if (protocol == null && connected && current() &&
                     selectedProfile.modelYear == 2012 &&
+                    VehicleVinMatcher.modelYearFromVin(selectedVin)==2012 &&
                     VehicleVinMatcher.admitsCamaroSpecificRead(selectedVin,
                         _functionalTestState.value.context?.observedVin) &&
                     mileageRouteAvailability(MileageAuditEngine.Route.BCM) == MileageAuditEngine.RouteAvailability.AVAILABLE) {
@@ -8390,6 +8405,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 val proof = diagnostics.joinToString("\n").take(8192)
                                 val row = _functionalTestState.value.checks.firstOrNull { it.key=="release:can-passive" }
                                 if (row!=null) mark(row.key,row.outcome,row.detailEn+"\n"+proof,row.detailFr+"\n"+proof)
+                            }
+                        }
+                    }
+                }
+                // Local archive checks are independent of a live ECU. No file
+                // is modified, selected, exported or treated as a valid restore image.
+                if (protocol==null && current() && flexFuelArchiveJob?.isCompleted!=false) {
+                    flexFuelArchiveContext()?.let { token ->
+                        checkRead("release:flex-archive", { detail ->
+                            when {
+                                detail.first.startsWith("UNVERIFIED:")->FunctionalTestOutcome.NOT_TESTED
+                                detail.first.startsWith("FAILED:")->FunctionalTestOutcome.FAILED
+                                else->FunctionalTestOutcome.PASSED
+                            }
+                        }) {
+                            val audit=withContext(Dispatchers.IO) {
+                                val io=currentCoroutineContext()
+                                flexFuelArchiveStore.audit(token.scope) {
+                                    io.ensureActive();guardScan()
+                                    if(!archiveContextCurrent(token)) throw CancellationException("Archive context changed")
+                                }
+                            }
+                            guardScan()
+                            val details="entries=${audit.rows.size}; verified=${audit.verifiedCount}; duplicates=${audit.duplicateGroups.size}; statuses=${audit.rows.joinToString { it.entry.role.name+":"+it.status.name }}"
+                            when {
+                                audit.rows.isEmpty()->"UNVERIFIED: no archived BIN" to "NON VÉRIFIÉ : aucun BIN archivé"
+                                audit.verifiedCount!=audit.rows.size->"FAILED: $details" to "ÉCHEC : $details"
+                                else->"Local byte integrity only; $details" to "Intégrité locale des octets uniquement ; $details"
                             }
                         }
                     }
