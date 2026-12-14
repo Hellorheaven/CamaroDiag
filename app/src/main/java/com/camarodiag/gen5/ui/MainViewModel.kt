@@ -3864,7 +3864,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val autoProfile = autoCandidates.firstOrNull()
         if (automatic && autoCandidates.isEmpty()) {
             val message = localizedContext.getString(R.string.can_auto_profile_failed)
-            _liveCanMonitorState.update { it.copy(autoCanProfileFailed = true, autoCanProfileLocked = true,
+            _liveCanMonitorState.update { it.copy(autoCanProfileFailed = true, autoCanProfileLocked = false,
                 autoCanProfileConfirmed = false, message = message) }
             appendCanConsoleSystemEvent(message, succeeded = false)
             return
@@ -4026,7 +4026,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         publishCaptureDiagnostic(message, false)
                         _liveCanMonitorState.update { live ->
                             if (!ownsCapture(live)) live else live.copy(
-                                isCapturing = false, autoCanProfileFailed = true, autoCanProfileLocked = true,
+                                isCapturing = false, autoCanProfileFailed = true, autoCanProfileLocked = detection.exhaustiveFailure,
                                 autoCanProfileConfirmed = false, captureArchiveRequired = false,
                                 passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
                                 message = message
@@ -4132,7 +4132,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             isCapturing = false,rawText = raw,report = report,
                             autoCanProfileConfirmed = autoConfirmed,
                             autoCanProfileFailed = automatic && !autoConfirmed,
-                            autoCanProfileLocked = live.autoCanProfileLocked || (automatic && !autoConfirmed),
                             receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
                             message = completeEvent.content,rawArchiveFailed=archiveFailed,
                             passiveMonitorCommandRejected=obdManager.passiveCanMonitorExplicitlyRefused,
@@ -4193,7 +4192,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 isCapturing = false,rawText = raw,report = report,
                                 receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
                                 autoCanProfileFailed = automatic && (autoTimedOut.get() || archiveFailed),
-                                autoCanProfileLocked = live.autoCanProfileLocked || (automatic && autoTimedOut.get()),
                                 autoCanProfileConfirmed = automatic && !archiveFailed && !autoTimedOut.get() && !unparsedDlc.get() &&
                                     (autoTrafficSeen.get() || trailingEvents.any {
                                         isMatchingAutoCanFrame(it.direction,it.succeeded,it.content,current.monitorCan29Bit)
@@ -4230,7 +4228,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             isCapturing = false,rawText = raw,
                             receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
                             autoCanProfileFailed = automatic, autoCanProfileConfirmed = false,
-                            autoCanProfileLocked = live.autoCanProfileLocked || automatic,
                             message = failureMessage,rawArchiveFailed = true,
                             passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
                             consoleHistory = (live.consoleHistory + trailingEvents + failureEvent).takeLast(300),
