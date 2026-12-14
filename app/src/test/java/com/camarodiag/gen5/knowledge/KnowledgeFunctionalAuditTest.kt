@@ -78,6 +78,37 @@ class KnowledgeFunctionalAuditTest {
         assertEquals(KnowledgeFunctionalAudit.Outcome.FAILED,checks.single{it.id=="ia-draft"}.outcome)
     }
 
+    @Test fun rankingIsIndependentAndCannotRemoveEvidenceOrChecks() = runBlocking {
+        val checks=mutableListOf<KnowledgeFunctionalAudit.Check>()
+        val cache=RemoteKnowledgeStore.Cached(head.sequence,head.manifestHash,corpus)
+        var ranks=0
+        KnowledgeFunctionalAudit.run(access,{cache},context,
+            modelStatus={AndroidKnowledgeModel.Availability.AVAILABLE},
+            modelDraft={_,_->AndroidKnowledgeModel.Result(AndroidKnowledgeModel.Outcome.UNAVAILABLE)},
+            modelRank={answer,_->
+                ranks++
+                val packet=requireNotNull(KnowledgeModelRanking.prepare(answer))
+                val selected=packet.candidates.map{it.index}
+                AndroidKnowledgeModel.RankingResult(AndroidKnowledgeModel.Outcome.GENERATED,
+                    KnowledgeModelRanking.Selection(selected,listOf(KnowledgeDialogue.Check.SOURCES)))
+            },guard={},publish={checks.add(it)})
+        assertEquals(1,ranks)
+        assertEquals(KnowledgeFunctionalAudit.Outcome.NOT_TESTED,checks.single{it.id=="ia-draft"}.outcome)
+        assertEquals(KnowledgeFunctionalAudit.Outcome.PASSED,checks.single{it.id=="ia-ranking"}.outcome)
+    }
+
+    @Test fun rankingCannotReportSuccessfulGenerationWithoutValidSelection() = runBlocking {
+        val checks=mutableListOf<KnowledgeFunctionalAudit.Check>()
+        val cache=RemoteKnowledgeStore.Cached(head.sequence,head.manifestHash,corpus)
+        KnowledgeFunctionalAudit.run(access,{cache},context,
+            modelStatus={AndroidKnowledgeModel.Availability.AVAILABLE},
+            modelDraft={_,_->AndroidKnowledgeModel.Result(AndroidKnowledgeModel.Outcome.NO_EVIDENCE)},
+            modelRank={_,_->AndroidKnowledgeModel.RankingResult(AndroidKnowledgeModel.Outcome.GENERATED,
+                KnowledgeModelRanking.Selection(emptyList(),emptyList()))},
+            guard={},publish={checks.add(it)})
+        assertEquals(KnowledgeFunctionalAudit.Outcome.FAILED,checks.single{it.id=="ia-ranking"}.outcome)
+    }
+
     @Test fun cancellationIsNotAReportedFailure() {
         var publications=0
         assertThrows(CancellationException::class.java){
