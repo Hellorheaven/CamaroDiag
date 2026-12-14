@@ -135,7 +135,7 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
        if(closed)throw Error('runtime_closed');
        options?.signal?.throwIfAborted();
        const resolver=createCoverageResolver(corpus,manifest.sequence);
-       counts.documentaryResolved=(await store.reconcileTableReviews(resolver,options?.limit??20)).resolved;
+       counts.documentaryResolved=(await store.reconcileTableReviews(resolver,options?.limit??20,{signal:options?.signal})).resolved;
       }
      }catch(e){if(options?.signal?.aborted)throw e;counts.failed++;}
      options?.signal?.throwIfAborted();
@@ -144,15 +144,18 @@ async function openContributionRuntime({directory,privateKey,queueKey,contentKey
       try{
        const limit=Math.min(4,options?.limit??20);
        let targets=await store.tableReviewTargets(limit,{after:documentaryCursor});
+       options?.signal?.throwIfAborted();
        if(!targets.length&&documentaryCursor!==null){
-        documentaryCursor=null;
         targets=await store.tableReviewTargets(limit);
        }
-       if(targets.length){
-        const last=targets[targets.length-1];
-        documentaryCursor=last.referenceBindingId+'\0'+last.candidateBindingId;
-       }
+       options?.signal?.throwIfAborted();
+       const last=targets.at(-1);
+       const nextCursor=last?last.referenceBindingId+'\0'+last.candidateBindingId:null;
        counts.documentaryReview=await documentaryWorker.run(targets,{limit,signal:options?.signal});
+       options?.signal?.throwIfAborted();
+       // Advance only after a complete tick. Partial durable admissions
+       // are idempotent and can be revisited rather than skipping a batch.
+       documentaryCursor=nextCursor;
       }catch(e){if(options?.signal?.aborted)throw e;counts.failed++;}
      }
      options?.signal?.throwIfAborted();return counts;
