@@ -11,8 +11,8 @@ class KnowledgeFunctionalAuditTest {
     private val context=KnowledgeContext("Chevrolet","Camaro",2012,"LFX")
     private val ref=KnowledgeReference(KnowledgeSource("fixture","Fixture","Fixture P0300",
         "https://example.invalid/fixture"),"test")
-    private val corpus=KnowledgeCorpus(9,listOf(KnowledgeEntry("fixture-p0300","P0300",
-        mapOf("make" to "Chevrolet","model" to "Camaro","year" to "2012","engine" to "LFX"),
+    private val corpus=KnowledgeCorpus(9,listOf(KnowledgeEntry("fixture-p0300","dtc:P0300",
+        mapOf("make" to "Chevrolet","model" to "Camaro","year_from" to "2012","year_to" to "2012","engine" to "LFX"),
         listOf("P0300"),KnowledgeText("Hypothèse documentaire","Documentary hypothesis"),
         KnowledgeText("Non vérifié","Unverified"),listOf(ref))))
     private val access=object:KnowledgeReleaseAccess {
