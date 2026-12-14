@@ -288,9 +288,7 @@ fun CamaroDiagApp(
     val functionalTests by viewModel.functionalTestState.collectAsState()
 
     var currentTab by remember { mutableStateOf(DiagTab.SETUP) }
-    var releaseOutcomes by remember(accountUid, vehicle, simulationProfile, ownerTestsAllowed) {
-        mutableStateOf<Map<ReleasePhysicalTest,ReleaseOperatorOutcome>>(emptyMap())
-    }
+
     var premiumPreviewTab by remember { mutableStateOf<DiagTab?>(null) }
     var moreExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(licenseLevel, ownerTestsAllowed, restrictionsEnabled) {
@@ -892,30 +890,6 @@ fun CamaroDiagApp(
                         onRunNativeFreeze = viewModel::runNativeFreezeFunctionalTest,
                         onRunNativeMaintenance = viewModel::runNativeMaintenanceFunctionalTest,
                         onRunNativeLive = viewModel::runNativeLiveFunctionalTest,
-                        releaseAcceptance = {
-                            ReleasePhysicalTestPanel(
-                                french = LocalConfiguration.current.locales[0].language == "fr",
-                                busy = diagnosticAdmissionBlocked || isBusy || functionalTests.running,
-                                simulation = simulationActive,
-                                outcomes = releaseOutcomes,
-                                onOutcome = { test, outcome -> releaseOutcomes = releaseOutcomes + (test to outcome) },
-                                onOpen = { test ->
-                                    val target = when(test) {
-                                        ReleasePhysicalTest.CAN_AUTO -> DiagTab.CAN_SNIFFER
-                                        ReleasePhysicalTest.ODOMETER -> DiagTab.MILEAGE
-                                        ReleasePhysicalTest.PILOTAGE -> DiagTab.CONTROL
-                                        ReleasePhysicalTest.FLEX_ID, ReleasePhysicalTest.FLEX_READ -> DiagTab.FLEXFUEL
-                                        ReleasePhysicalTest.IA_SYNC -> DiagTab.DTCS
-                                        ReleasePhysicalTest.ECU_RECOVERY -> DiagTab.CALIBRATION
-                                    }
-                                    currentTab = if (!premiumAllowed && target in premiumTabs) DiagTab.LICENSE else target
-                                },
-                                onExport = { outcomes ->
-                                    val snapshot = outcomes.toMap()
-                                    withExportFolder { viewModel.exportReleasePhysicalReceipt(vehicle, snapshot) }
-                                }
-                            )
-                        },
                         onRunAll = { viewModel.runFunctionalTests() },
                         onRunAccountChecks = viewModel::runLocalAccountChecks,
                         onRunProtocol = { protocol, target -> viewModel.runFunctionalTests(protocol, target) },
