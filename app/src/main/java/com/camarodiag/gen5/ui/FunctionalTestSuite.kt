@@ -215,7 +215,12 @@ object FunctionalTestPlanner {
         Triple("flex-fuel", "LFX 2012 verified fuel survey", "Relevé carburant LFX 2012 vérifié"),
         Triple("can-passive", "CAN passive capture and restoration", "Capture CAN passive et restauration"),
         Triple("bcm", "Pilotage physical BCM identification", "Pilotage : identification physique BCM"),
-        Triple("recovery", "ECU write / recovery qualification", "Qualification écriture / récupération ECU")
+        Triple("recovery", "ECU write / recovery qualification", "Qualification écriture / récupération ECU"),
+        Triple("ia-head", "AI signed release access", "IA : accès à la release signée"),
+        Triple("ia-cache", "AI authenticated local cache", "IA : cache local authentifié"),
+        Triple("ia-documentary", "AI documentary query (no observed DTC)", "IA : recherche documentaire (aucun DTC relevé)"),
+        Triple("ia-model", "AI on-device model availability", "IA : disponibilité du modèle local"),
+        Triple("ia-draft", "AI on-device documentary draft", "IA : synthèse documentaire locale")
     ).map { (id,en,fr) ->
         FunctionalTestCheck("release:$id","release",en,fr,FunctionalTestOutcome.NOT_TESTED,
             "No verified result in this campaign; compatible hardware and safe procedure required.",
