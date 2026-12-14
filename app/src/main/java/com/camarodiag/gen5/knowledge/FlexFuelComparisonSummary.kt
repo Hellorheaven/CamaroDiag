@@ -73,7 +73,7 @@ internal object FlexFuelComparisonSummary {
     fun state(t:KnowledgeTableComparison.TableReport):State {
         val v=t.values?:return State.NOT_COMPARABLE
         if(t.status!=KnowledgeTableComparison.TableStatus.ALIGNED||
-            t.rows !in 1..256||t.columns !in 1..256||v.count!=t.rows*t.columns||
+            t.rows !in 1..256||t.columns !in 1..256||v.count!=t.rows*t.columns||v.count>4096||
             !validField(v)||
             t.columns>1&&t.xAxis==null||t.rows>1&&t.yAxis==null||
             t.xAxis?.let{it.count!=t.columns||it.changedCount!=0||!validField(it)}==true||

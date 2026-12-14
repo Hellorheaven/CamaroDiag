@@ -29,9 +29,12 @@ class KnowledgeAssetInsightsTest {
         assertEquals(listOf("calibration"),report.affectedRegions)
     }
     @Test fun tableInterpretationCountsOnlyAlignedValues(){
-        fun field(n:Int)=KnowledgeTableComparison.FieldReport("unit",4,n,0.0,1.0,0.0,1.0,0.0,1.0)
+        fun field(n:Int)=KnowledgeTableComparison.FieldReport("unit",4,n,0.0,1.0,0.0,1.0,0.0,if(n==0)0.0 else 1.0)
+        val axis=KnowledgeTableComparison.FieldReport("unit",2,0,0.0,1.0,0.0,1.0,0.0,0.0)
         fun table(id:String,status:KnowledgeTableComparison.TableStatus,values:KnowledgeTableComparison.FieldReport?)=
-            KnowledgeTableComparison.TableReport(id,KnowledgeText("Fixture","Fixture"),2,2,status,null,null,values)
+            KnowledgeTableComparison.TableReport(id,KnowledgeText("Fixture","Fixture"),2,2,status,
+                if(status==KnowledgeTableComparison.TableStatus.ALIGNED)axis else null,
+                if(status==KnowledgeTableComparison.TableStatus.ALIGNED)axis else null,values)
         val t=KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.REVIEWED_PAIR,listOf(
             table("a",KnowledgeTableComparison.TableStatus.ALIGNED,field(1)),
             table("b",KnowledgeTableComparison.TableStatus.ALIGNED,field(0)),
@@ -48,6 +51,21 @@ class KnowledgeAssetInsightsTest {
             base.copy(changedRanges=6),base.copy(changedBytes=99,changedRanges=3),base.copy(regions=badRegion),
             base.copy(regions=KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.DIFFERENT_LENGTH)))){
             assertTrue(runCatching{KnowledgeAssetInsights.analyze(bad)}.isFailure)
+        }
+    }
+
+    @Test fun malformedAlignedRowsNeverInflateUnchangedOrChangedCounts(){
+        val good=KnowledgeTableComparison.FieldReport("unit",1,0,1.0,1.0,1.0,1.0,0.0,0.0)
+        val row=KnowledgeTableComparison.TableReport("a",KnowledgeText("Essence","Gasoline"),
+            1,1,KnowledgeTableComparison.TableStatus.ALIGNED,null,null,good)
+        val bad=listOf(row.copy(id="bad-delta",values=good.copy(maxDelta=1.0)),
+            row.copy(id="bad-count",rows=2),
+            row.copy(id="missing-values",values=null))
+        val t=KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.REVIEWED_PAIR,listOf(row)+bad)
+        val report=KnowledgeAssetInsights.analyze(base.copy(tables=t))
+        assertEquals(KnowledgeAssetInsights.TableCounts(0,1,0,3),report.tables)
+        assertThrows(IllegalArgumentException::class.java){
+            KnowledgeAssetInsights.analyze(base.copy(tables=t.copy(tables=listOf(row,row))))
         }
     }
 }

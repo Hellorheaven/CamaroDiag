@@ -71,6 +71,7 @@ internal object KnowledgeAssetInsights {
         }
         val t=e.tables
         require(t.tables.size<=128&&(t.status==KnowledgeTableComparison.Status.REVIEWED_PAIR||t.tables.isEmpty()))
+        require(t.tables.map{it.id}.distinct().size==t.tables.size)
         e.tableIdentity?.let{identity->
             require(t.status==KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE)
             KnowledgeTableIdentity.validateReport(identity,e.referenceSize,e.localSize)
@@ -78,9 +79,14 @@ internal object KnowledgeAssetInsights {
         var changedTables=0;var unchangedTables=0;var unaligned=0;var invalid=0
         for(row in t.tables)when(row.status){
             KnowledgeTableComparison.TableStatus.ALIGNED->{
-                val values=row.values?:error("Missing aligned values")
-                require(values.count in 1..4096&&values.changedCount in 0..values.count)
-                if(values.changedCount>0)changedTables++ else unchangedTables++
+                // Use the same numerical admission rules as the detailed
+                // FlexFuel comparison and the targeted chat answer. An
+                // inconsistent aligned report is never counted as unchanged.
+                when(FlexFuelComparisonSummary.state(row)){
+                    FlexFuelComparisonSummary.State.CHANGED->changedTables++
+                    FlexFuelComparisonSummary.State.UNCHANGED->unchangedTables++
+                    FlexFuelComparisonSummary.State.NOT_COMPARABLE->invalid++
+                }
             }
             KnowledgeTableComparison.TableStatus.AXES_UNALIGNED->unaligned++
             KnowledgeTableComparison.TableStatus.INVALID_NUMERIC_DATA->invalid++
