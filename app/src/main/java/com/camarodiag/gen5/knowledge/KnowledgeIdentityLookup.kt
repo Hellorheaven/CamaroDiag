@@ -81,42 +81,48 @@ internal object KnowledgeIdentityLookup {
     }
     fun assessFamilies(catalog:KnowledgeAssetCatalog,context:KnowledgeContext,
         observation:KnowledgeIdentityObservation?,osId:Long?):FamilyAssessment {
-        val os=osId?.let{osFamilies(catalog,context,it)}.orEmpty().associateBy{it.family}
         fun eq(a:String,b:String)=a.trim().equals(b.trim(),ignoreCase=true)
         val eligible=eligibleReferences(catalog,context)
+        // One scoped catalogue scan. Reuse the same OS matches for counts
+        // and provenance rather than scanning/parsing all references twice.
+        val osMatches=if(osId!=null&&osId in 1L..0xFFFFFFFEL)
+            eligible.filter{numericOs(it.os)==osId} else emptyList()
+        val osCounts=osMatches.groupBy{it.family.trim().uppercase(Locale.ROOT)}
+            .mapValues{(_,refs)->refs.map{it.id}.distinct().size}
+        val observedIds=counts(observation?.calIds.orEmpty())
+        val observedCvns=counts(observation?.cvns.orEmpty().map{it.uppercase(Locale.ROOT)})
         // Do not filter by the reported name: doing so would hide contradictory
         // catalogue evidence. Partial matches and positional pairing are excluded.
         val inventory=if(observation==null)emptyList() else eligible.filter{r->
             val ids=r.calibrations.map{it.first}
             val cvns=r.calibrations.mapNotNull{it.second?.uppercase(Locale.ROOT)}
-            ids.isNotEmpty()&&ids.size==cvns.size&&counts(ids)==counts(observation.calIds)&&
-                counts(cvns)==counts(observation.cvns.map{it.uppercase(Locale.ROOT)})
+            ids.isNotEmpty()&&ids.size==cvns.size&&counts(ids)==observedIds&&counts(cvns)==observedCvns
         }
-        val relevant=eligible.filter{r->
-            r.family.trim().uppercase(Locale.ROOT) in setOf("E39","E39A")&&
-                (r in inventory||(osId!=null&&numericOs(r.os)==osId))
-        }
+        // Linear union rather than a nested membership scan through the
+        // entire inventory; particularly important for large firmware sets.
+        val relevant=(inventory+osMatches).distinctBy{it.id}
         return FamilyAssessment(listOf("E39","E39A").map{family->
             FamilyEvidence(family,family in observation?.reportedFamilies.orEmpty(),
-                os[family]?.referenceCount?:0,inventory.filter{eq(it.family,family)}.map{it.id}.distinct().size)
+                osCounts[family]?:0,inventory.filter{eq(it.family,family)}.map{it.id}.distinct().size)
         },relevant.flatMap{it.sourceIds}.distinct().sorted().take(64),
             osId?.let{Lfx2012OperatingSystemReferences.lookup(it).references}.orEmpty())
     }
 
     private fun counts(values:List<String>)=values.groupingBy{it}.eachCount()
-    private fun overlap(a:List<String>,b:List<String>):Int {
-        val x=counts(a);val y=counts(b)
-        return x.entries.sumOf { (key,n)->minOf(n,y[key]?:0) }
-    }
+    private fun overlap(a:Map<String,Int>,b:Map<String,Int>):Int =
+        a.entries.sumOf { (key,n)->minOf(n,b[key]?:0) }
     fun find(corpus:KnowledgeCorpus,context:KnowledgeContext,observation:KnowledgeIdentityObservation):List<Lead> {
-        val cvns=observation.cvns.map{it.uppercase(Locale.ROOT)}
+        val ids=counts(observation.calIds)
+        val cvns=counts(observation.cvns.map{it.uppercase(Locale.ROOT)})
         return eligibleReferences(corpus.assets,context).asSequence().mapNotNull{r->
             val cal=r.calibrations.map{it.first}
             val refCvns=r.calibrations.mapNotNull{it.second?.uppercase(Locale.ROOT)}
-            val idMatches=overlap(observation.calIds,cal)
-            val cvnMatches=overlap(cvns,refCvns)
+            val referenceIds=counts(cal)
+            val referenceCvns=counts(refCvns)
+            val idMatches=overlap(ids,referenceIds)
+            val cvnMatches=overlap(cvns,referenceCvns)
             val complete=cal.isNotEmpty()&&refCvns.size==cal.size&&
-                counts(observation.calIds)==counts(cal)&&counts(cvns)==counts(refCvns)
+                ids==referenceIds&&cvns==referenceCvns
             val conflict=observation.familyHint?.let{!it.equals(r.family.trim(),ignoreCase=true)}==true
             // Partial overlap from another family is not sufficient evidence.
             // A complete contradictory inventory must remain visible for review.
