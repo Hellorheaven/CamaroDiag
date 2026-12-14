@@ -1787,13 +1787,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // The three read-only entrypoints share one context-bound operation slot.
     // Cancellation propagates through the adapter session and prevents queued
     // work or returned bytes from being attached to a replacement vehicle.
-    private fun launchEnhancedUdsRead(journalDoIp: Boolean = false, block: suspend (() -> Boolean) -> Unit) {
+    private fun launchEnhancedUdsRead(journalDoIp: Boolean = false, block: suspend (() -> Boolean) -> Unit): Boolean {
         if (enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             mileageAuditJob?.isCompleted == false || fullObdScanJob?.isCompleted==false ||
-            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false) return
+            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false) return false
         if (_liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
                 canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
-                detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
+                detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return false
         val generation = ++enhancedUdsGeneration
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
@@ -1813,6 +1813,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _liveCanMonitorState.update { it.copy(isDoIpActive = false) }
             }
         }
+        return true
     }
 
     fun cancelDirectDoIp() {
@@ -6964,8 +6965,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _mileageExploreMessage.value = localizedContext.getString(R.string.control_body_route_unavailable)
             return _mileageExploreMessage.value
         }
-        probeMileageRoute(MileageAuditEngine.Route.BCM, true)
-        return null
+        return runMileageExploration(MileageAuditEngine.Route.BCM,"","","","100",true,false,true)
     }
 
     /** Explicit single-route identity probe. Only the already implemented
@@ -6984,16 +6984,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun runMileageExploration(route:MileageAuditEngine.Route,didText:String,
         displayedKm:String,notes:String,intervalText:String,confirmed:Boolean,
-        includeFaultHistory:Boolean,identityOnly:Boolean) {
-        if(!requirePremiumLicense()||!confirmed)return
+        includeFaultHistory:Boolean,identityOnly:Boolean):String? {
+        fun rejected(message:String):String {
+            _mileageExploreMessage.value=message
+            return message
+        }
+        if(!requirePremiumLicense())return rejected(_connectionMessage.value.orEmpty().ifBlank{
+            localizedContext.getString(R.string.control_body_route_unavailable)
+        })
+        if(!confirmed)return rejected(localizedContext.getString(R.string.control_body_route_unavailable))
         if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || _mileageExploreBusy.value || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             fullObdScanJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false ||
             connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
             canRequestJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
             detachedCanRequestJob?.isCompleted == false || _liveCanMonitorState.value.isDoIpActive) {
-            _mileageExploreMessage.value=localizedContext.getString(R.string.can_sniffer_busy)
-            return
+            return rejected(localizedContext.getString(R.string.can_sniffer_busy))
         }
         val selected=_vehicle.value
         val plan=runCatching {
@@ -7003,12 +7009,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 intervalText.toLong(),includeFaultHistory=includeFaultHistory,identityOnly=identityOnly)
                 .also { require(it.valid&&selected.modelYear==2012) }
         }.getOrElse {
-            _mileageExploreMessage.value="INVALID_PLAN (Camaro 2012 / VIN / DID / km / interval)"
-            return
+            return rejected("INVALID_PLAN (Camaro 2012 / VIN / DID / km / interval)")
         }
-        val owner=authenticatedAccountUid?:return
+        val owner=authenticatedAccountUid?:return rejected(localizedContext.getString(R.string.control_body_route_unavailable))
         mileageHistoryRestoreJob?.cancel()
-        launchEnhancedUdsRead { current->
+        val admitted=launchEnhancedUdsRead { current->
             _mileageExploreBusy.value=true
             _mileageExploreMessage.value=""
             _mileageExploration.value=null
@@ -7195,6 +7200,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        return if(admitted)null else rejected(localizedContext.getString(R.string.can_sniffer_busy))
     }
 
     fun stopMileageExploration(){

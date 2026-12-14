@@ -181,7 +181,13 @@ class PilotageWiringTest {
         assertTrue(screen.contains("bodyAdmissionError?.takeIf"))
         val body = model.substringAfter("fun probePilotageBody(").substringBefore("fun probeMileageRoute(")
         assertTrue(body.contains("return _mileageExploreMessage.value"))
-        assertTrue(body.contains("return null"))
+        assertTrue(body.contains("return runMileageExploration(MileageAuditEngine.Route.BCM"))
+        val route=model.substringAfter("private fun runMileageExploration(").substringBefore("fun stopMileageExploration(")
+        assertTrue(route.contains("val admitted=launchEnhancedUdsRead"))
+        assertTrue(route.contains("return if(admitted)null else rejected("))
+        val launch=model.substringAfter("private fun launchEnhancedUdsRead(").substringBefore("fun cancelDirectDoIp(")
+        assertTrue(launch.contains("return false"))
+        assertTrue(launch.contains("return true"))
     }
 
     @Test fun missingVehicleIdentityHasADirectRecoveryNavigation() {
