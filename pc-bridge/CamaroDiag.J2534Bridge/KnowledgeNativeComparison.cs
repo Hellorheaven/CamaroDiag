@@ -68,19 +68,22 @@ internal static class KnowledgeNativeComparison
     {
         try
         {
-            if (args.Length == 3 && args[0] == "--knowledge-compare")
+            if (args.Length == 3 && args[0] == "--knowledge-compare" &&
+                !args[1].StartsWith('-') && !args[2].StartsWith('-'))
             {
                 Console.WriteLine(Json(CompareFiles(args[1], args[2])));
                 return 0;
             }
             if (args.Length == 1 && args[0] == "--knowledge-key-status")
             {
+                if (KnowledgeBuildKey.Configured)
+                    CryptographicOperations.ZeroMemory(KnowledgeBuildKey.Open(KnowledgeBuildKey.Id));
                 Console.WriteLine(JsonSerializer.Serialize(new { configured = KnowledgeBuildKey.Configured }));
                 return 0;
             }
             throw new ArgumentException("Usage: --knowledge-compare REFERENCE CANDIDATE | --knowledge-key-status");
         }
-        catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or NotSupportedException or CryptographicException or FormatException)
         {
             Console.Error.WriteLine("Knowledge operation failed. Check local files or build configuration.");
             return 2;
