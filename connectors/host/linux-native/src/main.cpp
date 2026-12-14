@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "cf1.h"
 #include "native_evidence_io.hpp"
+#include "knowledge_native.hpp"
 #include "connector_discovery.hpp"
 #include "native_interrupt.hpp"
 #include "programming_journal.hpp"
@@ -4813,6 +4814,8 @@ static void usage(FILE *stream) {
     fprintf(stream,
         "CamaroDiag Linux native C++20 — SAE J1979\n"
         "Usage:\n"
+        "  camarodiag-native --knowledge-compare REFERENCE CANDIDATE (local binary comparison)\n"
+        "  camarodiag-native --knowledge-key-status\n"
         "  camarodiag-native doip --help\n"
         "  camarodiag-native discover-connector --list-ports\n"
         "  camarodiag-native discover-connector --port /dev/ttyACM0 ping|caps|status|verify [--binary]\n");
@@ -6398,6 +6401,8 @@ static int scr_history_review_cli(int argc,char** argv){
     return 0;
 }
 int main(int argc, char **argv) {
+    for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--knowledge-compare")||!strcmp(argv[i],"--knowledge-key-status"))
+        return cd::knowledge::cli(argc,argv);
     // Reject mixed hardware arguments before any compatibility dispatch.
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--audit-j1979-scr-history"))
         return scr_history_review_cli(argc,argv);
