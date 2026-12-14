@@ -13,7 +13,7 @@ class FunctionalTestSuiteTest {
 
     @Test fun releaseHardwareChecksUseExistingCampaignAndDefaultToNotTested() {
         val rows = FunctionalTestPlanner.releaseReadChecks()
-        assertEquals(6, rows.size)
+        assertEquals(11, rows.size)
         assertEquals(rows.size, rows.map { it.key }.distinct().size)
         assertTrue(rows.all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
         val vm = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
@@ -25,6 +25,13 @@ class FunctionalTestSuiteTest {
         assertTrue(campaign.contains("readStandardOdometerObservation(::guardScan)"))
         assertTrue(campaign.contains("readPhysicalFuelSurvey(expected, ::guardScan)"))
         assertTrue(campaign.contains("readGmlanIdentification(::guardScan)"))
+        assertTrue(campaign.contains("mileageRouteAvailability(MileageAuditEngine.Route.BCM)"))
+        assertTrue(campaign.contains("report.vinRechecked"))
+        assertTrue(campaign.contains("obdManager.negotiatedMonitorCanProfile()"))
+        assertTrue(campaign.contains("durationMs=2_000L"))
+        assertTrue(campaign.contains("restoredVinMatch"))
+        assertTrue(campaign.contains("KnowledgeFunctionalAudit.run("))
+        assertTrue(rows.any { it.key=="release:ia-draft" })
         val app = java.io.File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
         assertTrue(app.contains("onRunAll = { viewModel.runFunctionalTests() }"))
         assertFalse(app.contains("ReleasePhysicalTestPanel"))
