@@ -41,3 +41,17 @@ test('external floor and exclusive writer lock fail closed',async t=>{
  await assert.rejects(cache.evict(),/cache_busy/);await fs.unlink(lock);
  assert.equal((await cache.status()).hasArtifact,true);
 });
+
+test('compare-and-install preserves explicit eviction and rejects intervening cache updates',async t=>{
+ const {cache,v2,v3}=await setup(t);
+ const first=await cache.install(v2);
+ const evicted=await cache.evict();
+ await assert.rejects(cache.install(v3,()=>{},first),/cache_changed/);
+ assert.deepEqual(await cache.status(),evicted);
+ await assert.rejects(cache.install(v3,()=>{},null),/cache_changed/);
+ assert.deepEqual(await cache.status(),evicted);
+ const restored=await cache.install(v3,()=>{},evicted);
+ assert.equal(restored.sequence,3);assert.equal(restored.hasArtifact,true);
+ await assert.rejects(cache.install(v3,()=>{},evicted),/cache_changed/);
+ assert.deepEqual(await cache.status(),restored);
+});
