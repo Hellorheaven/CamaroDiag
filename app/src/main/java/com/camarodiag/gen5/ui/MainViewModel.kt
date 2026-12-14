@@ -7964,7 +7964,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     throw cancelled
                 } catch (failure: Exception) {
                     guardScan()
-                    val offline = key in setOf("release:flex-archive","release:backup-integrity")
+                    val offline = key in setOf("release:flex-archive","release:flex-layout","release:backup-integrity")
                     mark(
                         key, FunctionalTestOutcome.FAILED,
                         (if(offline) "Local verification failed (" else "Physical read failed (") + failure.javaClass.simpleName + ").",
@@ -8467,6 +8467,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 audit.verifiedCount!=audit.rows.size->"FAILED: $details" to "ÉCHEC : $details"
                                 else->"Local byte integrity only; $details" to "Intégrité locale des octets uniquement ; $details"
                             }
+                        }
+                    }
+                }
+                // Decode only recognized experimental structures from verified
+                // local BINs. Unknown layouts remain unqualified, not failures.
+                if (protocol==null && current() && flexFuelArchiveJob?.isCompleted!=false &&
+                    _functionalTestState.value.checks.any {
+                        it.key=="release:flex-archive" && it.outcome==FunctionalTestOutcome.PASSED
+                    }) {
+                    flexFuelArchiveContext()?.let { token ->
+                        checkRead("release:flex-layout", { detail ->
+                            if(detail.first.startsWith("UNVERIFIED:"))FunctionalTestOutcome.NOT_TESTED
+                            else FunctionalTestOutcome.PASSED
+                        }) {
+                            val rows=withContext(Dispatchers.IO) {
+                                val io=currentCoroutineContext()
+                                flexFuelArchiveStore.auditExperimentalLayouts(token.scope) {
+                                    io.ensureActive();guardScan()
+                                    if(!archiveContextCurrent(token)) throw CancellationException("Archive context changed")
+                                }
+                            }
+                            guardScan()
+                            val recognized=rows.count{it.observation!=null}
+                            val details=rows.joinToString("; ") { row ->
+                                val observation=row.observation
+                                if(observation==null) "${row.entry.role.name}: layout unrecognized"
+                                else "${row.entry.role.name}: ${observation.snapshot}; additiveRegions=${observation.regionMatches}"
+                            }
+                            if(recognized==0) "UNVERIFIED: no recognized layout; compatible sizes=${rows.size}" to
+                                "NON VÉRIFIÉ : aucune structure reconnue ; tailles compatibles=${rows.size}"
+                            else "Experimental observation only; recognized=$recognized/${rows.size}; $details; no complete checksum or write qualification" to
+                                "Observation expérimentale uniquement ; structures reconnues=$recognized/${rows.size} ; $details ; aucune qualification checksum complet ni écriture"
                         }
                     }
                 }
