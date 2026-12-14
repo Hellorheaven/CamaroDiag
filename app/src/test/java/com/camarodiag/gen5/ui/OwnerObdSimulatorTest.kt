@@ -782,7 +782,7 @@ class OwnerObdSimulatorTest {
         val simulator=OwnerObdSimulator(0)
         val available=AtomicBoolean(true)
         val accepted=AtomicBoolean(false)
-        val output=java.io.ByteArrayOutputStream()
+        val received=java.io.ByteArrayOutputStream()
         val configured=CountDownLatch(1)
         val transport=object:OwnerSimTransport{
             override val mode=OwnerSimTransportMode.BLUETOOTH
@@ -797,7 +797,7 @@ class OwnerObdSimulatorTest {
                     check(configured.await(3,TimeUnit.SECONDS))
                     return object:OwnerSimClient{
                         override val input=java.io.ByteArrayInputStream("ATI\r".toByteArray())
-                        override val output:java.io.OutputStream=output
+                        override val output:java.io.OutputStream=received
                         override fun close(){}
                     }
                 }
@@ -812,7 +812,7 @@ class OwnerObdSimulatorTest {
             await{simulator.state.value.rows.any{it.contains("\tTX_DELAY_MS\t")}}
             available.set(false)
             await{simulator.state.value.status==OwnerObdSimulator.Status.ERROR}
-            assertEquals(0,output.size())
+            assertEquals(0,received.size())
             val report=requireNotNull(simulator.exportText{true})
             assertTrue(report.contains("\tTX_INTENT\t"))
             assertFalse(report.contains("\tTX_STREAM_WRITTEN\t"))

@@ -542,9 +542,9 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         }
     }
     // Wait outside the state lock; owner revocation or Stop cancels promptly.
-    private fun waitForReply(token:Long,allowed:()->Boolean,delayMs:Int):Boolean{
+    private fun waitForReply(token:Long,allowed:()->Boolean,transport:OwnerSimTransport,delayMs:Int):Boolean{
         val end=System.nanoTime()+delayMs*1_000_000L
-        while(authorized(token,allowed)){
+        while(channelCurrent(token,allowed,transport)){
             val remaining=end-System.nanoTime()
             if(remaining<=0)return true
             try{Thread.sleep((remaining/1_000_000L).coerceIn(1L,50L))}
@@ -563,8 +563,13 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
         val buffer=java.io.ByteArrayOutputStream()
         if(!capture(token,allowed,"CLIENT_CONNECTED",byteArrayOf()))return
         try{
-            while(channelCurrent(token,allowed,transport)){
-                val b=try{input.read()}catch(_:SocketTimeoutException){continue}
+            while(authorized(token,allowed)){
+                // Avoid expensive platform connectivity lookups for each
+                // buffered byte. Check idle timeout and complete requests.
+                val b=try{input.read()}catch(_:SocketTimeoutException){
+                    if(!channelCurrent(token,allowed,transport))return
+                    continue
+                }
                 if(b<0)break
                 if(b==10&&buffer.size()==0){
                     if(!capture(token,allowed,"RX_LF",byteArrayOf(10)))return
@@ -615,7 +620,7 @@ internal class OwnerObdSimulator(private val requestedPort:Int=35000) {
                 val bytes=reply.bytes?:continue
                 // Never block the state lock during a delay or socket write.
                 // Revocation closes the socket and invalidates the generation.
-                if(!waitForReply(token,allowed,reply.delayMs))return
+                if(!waitForReply(token,allowed,transport,reply.delayMs))return
                 if(!channelCurrent(token,allowed,transport))return
                 try{
                     output.write(bytes);output.flush()
