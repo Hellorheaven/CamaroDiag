@@ -13,6 +13,16 @@ import com.camarodiag.gen5.domain.model.VehicleProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+
+private data class FlexFuelDocumentaryOverview(
+    val result:FlexFuelKnowledge.Result,
+    val families:List<FlexFuelKnowledge.FamilyCoverage>,
+    val familyAssessment:KnowledgeIdentityLookup.FamilyAssessment,
+    val donors:FlexFuelKnowledge.DonorReport,
+    val tableEvidence:FlexFuelTableEvidence.Report,
+    val leads:List<KnowledgeIdentityLookup.Lead>
+)
 
 /** Reuse the already loaded private corpus and shared technical chat.
  * Never automatically submit fuel readings, VIN or calibration bytes. */
@@ -22,21 +32,52 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
     val context=remember(vehicle){knowledgeContext(vehicle)}
     val corpus=ui.corpus
     var expanded by remember(vehicle,corpus,ui.remoteActive){mutableStateOf(false)}
-    val result=remember(corpus,context){corpus?.let{FlexFuelKnowledge.find(it,context)}}
-    val coverage=remember(corpus,context,reportedPids){
-        corpus?.let{FlexFuelKnowledge.observedPidCoverage(it,context,reportedPids)}
+    // Corpus scans can traverse thousands of references. Do not execute them
+    // in composition, or repeat them when the latest measured PID set changes.
+    var overview by remember(corpus,context,identity,observedOsId){
+        mutableStateOf<FlexFuelDocumentaryOverview?>(null)
     }
-    val families=remember(corpus,context){corpus?.let{FlexFuelKnowledge.familyCoverage(it.assets,context)}.orEmpty()}
-    val familyAssessment=remember(corpus,context,identity,observedOsId){
-        corpus?.let{KnowledgeIdentityLookup.assessFamilies(it.assets,context,identity,observedOsId)}
-    }
-    val donors=remember(corpus,context,observedOsId){corpus?.let{FlexFuelKnowledge.donorLeads(it.assets,context,observedOsId)}}
-    var tableEvidence by remember(corpus,context,observedOsId){mutableStateOf<FlexFuelTableEvidence.Report?>(null)}
-    LaunchedEffect(corpus,context,observedOsId){
-        if(corpus!=null)tableEvidence=withContext(Dispatchers.Default){
-            FlexFuelTableEvidence.inspect(corpus.assets,context,observedOsId)
+    var overviewFailed by remember(corpus,context,identity,observedOsId){mutableStateOf(false)}
+    LaunchedEffect(corpus,context,identity,observedOsId){
+        if(corpus!=null){
+            try{
+                overview=withContext(Dispatchers.Default){
+                    val result=FlexFuelKnowledge.find(corpus,context)
+                    ensureActive()
+                    val families=FlexFuelKnowledge.familyCoverage(corpus.assets,context)
+                    ensureActive()
+                    val family=KnowledgeIdentityLookup.assessFamilies(corpus.assets,context,identity,observedOsId)
+                    ensureActive()
+                    val donors=FlexFuelKnowledge.donorLeads(corpus.assets,context,observedOsId)
+                    ensureActive()
+                    val tables=FlexFuelTableEvidence.inspect(corpus.assets,context,observedOsId)
+                    ensureActive()
+                    val leads=if(identity!=null)KnowledgeIdentityLookup.find(corpus,context,identity)else emptyList()
+                    ensureActive()
+                    FlexFuelDocumentaryOverview(result,families,family,donors,tables,leads)
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){overviewFailed=true}
         }
     }
+    var coverage by remember(corpus,context,reportedPids){
+        mutableStateOf<List<FlexFuelKnowledge.PidCoverage>?>(null)
+    }
+    var coverageFailed by remember(corpus,context,reportedPids){mutableStateOf(false)}
+    LaunchedEffect(corpus,context,reportedPids){
+        if(corpus!=null&&reportedPids.isNotEmpty()){
+            try{coverage=withContext(Dispatchers.Default){
+                FlexFuelKnowledge.observedPidCoverage(corpus,context,reportedPids)
+            }}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){coverageFailed=true}
+        }
+    }
+    val result=overview?.result
+    val families=overview?.families.orEmpty()
+    val familyAssessment=overview?.familyAssessment
+    val donors=overview?.donors
+    val tableEvidence=overview?.tableEvidence
     var showReviewCoverage by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
     var reviewReport by remember(corpus,context,ui.remoteActive){mutableStateOf<FlexFuelKnowledge.ReviewCoverageReport?>(null)}
     var reviewFailed by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
@@ -48,14 +89,17 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
             catch(_:Exception){reviewFailed=true}
         }
     }
-    val leads=remember(corpus,context,identity){
-        if(corpus!=null&&identity!=null)KnowledgeIdentityLookup.find(corpus,context,identity) else emptyList()
-    }
+    val leads=overview?.leads.orEmpty()
     Card {
         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text(stringResource(R.string.flexfuel_knowledge_title),fontWeight=FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_knowledge_notice),fontSize=12.sp)
             if(corpus==null)Text(stringResource(R.string.knowledge_no_corpus))
+            else if(overviewFailed)Text(stringResource(R.string.flexfuel_documentary_overview_failed),fontSize=12.sp)
+            else if(overview==null){
+                Text(stringResource(R.string.flexfuel_documentary_overview_loading),fontSize=12.sp)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
             else {
                 Text(stringResource(R.string.flexfuel_knowledge_coverage,result?.total?:0,result?.unknownCount?:0),fontSize=12.sp)
                 Text(stringResource(R.string.flexfuel_knowledge_identity_count,leads.size),fontSize=12.sp)
@@ -75,11 +119,13 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
                     Text(if(french)"Indices indépendants, matériel non confirmé. Les inventaires CALID/CVN ne sont pas appariés."
                         else "Independent evidence, hardware not confirmed. CALID/CVN inventories are not paired.",fontSize=11.sp)
                 }
-                if(!coverage.isNullOrEmpty()){
+                if(coverageFailed)Text(stringResource(R.string.flexfuel_documentary_pid_coverage_failed),fontSize=11.sp)
+                val currentCoverage=coverage
+                if(!currentCoverage.isNullOrEmpty()){
                     HorizontalDivider()
                     Text(stringResource(R.string.flexfuel_knowledge_observed_title),fontWeight=FontWeight.SemiBold)
                     Text(stringResource(R.string.flexfuel_knowledge_observed_notice),fontSize=11.sp)
-                    coverage.forEach{row->
+                    currentCoverage.forEach{row->
                         Text(stringResource(R.string.flexfuel_knowledge_observed_row,
                             "01 "+row.pid.toString(16).uppercase(java.util.Locale.ROOT).padStart(2,'0'),
                             row.scopedReferences,row.unconfirmedReferences),fontSize=11.sp)

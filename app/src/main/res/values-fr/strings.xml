@@ -1996,4 +1996,7 @@
     <string name="flexfuel_definition_details_hide">Masquer les définitions documentées (%1$d/%2$d)</string>
     <string name="flexfuel_definition_details_scope">%1$s · HW %2$s · OS %3$d · %4$d × %5$d</string>
     <string name="flexfuel_definition_details_sources">Références documentaires : %1$s</string>
+    <string name="flexfuel_documentary_overview_failed">Analyse documentaire indisponible pour ce contexte.</string>
+    <string name="flexfuel_documentary_overview_loading">Analyse du catalogue local…</string>
+    <string name="flexfuel_documentary_pid_coverage_failed">Couverture documentaire des PID observés indisponible.</string>
 </resources>
