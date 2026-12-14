@@ -13,7 +13,7 @@ class FunctionalTestSuiteTest {
 
     @Test fun releaseHardwareChecksUseExistingCampaignAndDefaultToNotTested() {
         val rows = FunctionalTestPlanner.releaseReadChecks()
-        assertEquals(14, rows.size)
+        assertEquals(15, rows.size)
         assertEquals(rows.size, rows.map { it.key }.distinct().size)
         assertTrue(rows.all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
         val vm = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
@@ -42,6 +42,7 @@ class FunctionalTestSuiteTest {
         assertTrue(campaign.contains("restoredVinMatch"))
         assertTrue(campaign.contains("KnowledgeFunctionalAudit.run("))
         assertTrue(rows.any { it.key=="release:ia-draft" })
+        assertTrue(rows.any { it.key=="release:ia-ranking" })
         val app = java.io.File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
         assertTrue(app.contains("onRunAll = { viewModel.runFunctionalTests() }"))
         assertFalse(app.contains("ReleasePhysicalTestPanel"))
