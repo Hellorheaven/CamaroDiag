@@ -383,7 +383,10 @@ const std::vector<Operation>& operations(){
             {positional(f("reference","Image de référence","",K::input_file)),positional(f("candidate","Image à comparer","",K::input_file))}),
         op("knowledge-key-status","Knowledge — Vérifier la clé intégrée","Vérifie la présence de l’enveloppe native sans révéler la clé ni contacter Firebase.","--knowledge-key-status",{}),
         op("knowledge-head","Knowledge — Vérifier la version GitHub","Lit et vérifie le manifeste signé, sans installer le corpus ni transmettre d’identifiant.","--knowledge-head",{}),
-        op("knowledge-inspect","Knowledge — Vérifier le corpus GitHub","Télécharge, vérifie et déchiffre le corpus en mémoire ; affiche les nombres de fiches et sources.","--knowledge-inspect",{})
+        op("knowledge-inspect","Knowledge — Vérifier le corpus GitHub","Télécharge, vérifie et déchiffre le corpus en mémoire ; affiche les nombres de fiches et sources.","--knowledge-inspect",{}),
+        op("knowledge-sync","Knowledge — Actualiser le cache","Installe le corpus signé chiffré sans écraser une version plus récente.","--knowledge-sync",{}),
+        op("knowledge-status","Knowledge — État du cache local","Vérifie le cache hors connexion.","--knowledge-status",{}),
+        op("knowledge-query","Knowledge — Rechercher un code défaut","Recherche documentaire hors ligne, sans confirmer l’applicabilité au véhicule.","--knowledge-query",{positional(f("dtc","Code défaut (ex. P0300)","",K::text))})
     };
     return ops;
 }
