@@ -85,7 +85,7 @@ function createContributionWorker({store,evaluator,catalog,queue,codec}){
     try{
      let state=t.status;
      if(state==='ready'){
-      const r=await flushReviewed({outboxId:t.id,store,queue});state=r.status;
+      const r=await flushReviewed({outboxId:t.id,store,queue,signal});state=r.status;
       if(state==='pending')counts.queued++;
       else if(state==='published'||state==='cancelled')counts[state]++;
       else if(state==='review')counts.held++;
