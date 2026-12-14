@@ -55,7 +55,9 @@ function createContributionService({store,authenticate,clock=Date.now,assertTabl
 function createContributionWorker({store,evaluator,catalog,queue,codec}){
  if(!store||typeof evaluator?.evaluate!=='function'||!catalog||typeof queue?.enqueueReviewed!=='function'||typeof queue?.processOne!=='function'||typeof queue?.cancel!=='function'||!codec)fail('invalid_worker_config');
  let busy=false;
- return Object.freeze({async runOnce({limit=20}={}){
+ return Object.freeze({async runOnce({limit=20,signal}={}){
+  const check=()=>signal?.throwIfAborted();
+  check();
   if(busy)fail('worker_busy');
   if(!Number.isInteger(limit)||limit<1||limit>100)fail('invalid_limit');
   busy=true;
@@ -64,17 +66,22 @@ function createContributionWorker({store,evaluator,catalog,queue,codec}){
    // Prioritize tombstones after an interrupted withdrawal. Do not retry
    // publishing a cancelled job or resume one on renewed participation.
    for(const t of await store.listOutbox(limit,['cancel_required'])){
-    try{const result=await cancelReviewed({outboxId:t.id,store,queue});counts[result.status]++;}catch{counts.failed++;}
+    check();
+    try{const result=await cancelReviewed({outboxId:t.id,store,queue});counts[result.status]++;}catch{check();counts.failed++;}
    }
+   check();
    for(const r of await store.pendingEvaluations(limit)){
+    check();
     try{
-     const result=await reviewAndStage({record:r,store,evaluator,catalog});counts.evaluated++;
+     const result=await reviewAndStage({record:r,store,evaluator,catalog,signal});counts.evaluated++;
      if(result.status==='auto_accepted')counts.accepted++;
      else if(result.status==='approval_required')counts.review++;
      else if(result.status==='rejected')counts.rejected++;
-    }catch{counts.failed++;}
+    }catch{check();counts.failed++;}
    }
+   check();
    for(const t of await store.listOutbox(limit,['ready','pending'])){
+    check();
     try{
      let state=t.status;
      if(state==='ready'){
@@ -84,15 +91,16 @@ function createContributionWorker({store,evaluator,catalog,queue,codec}){
       else if(state==='review')counts.held++;
      }
      if(state==='pending'){
+      check();
       const r=await store.withProcessingAdmission(t.id,(queueId,guard)=>
-       queue.processOne(queueId,codec,{assertCommunityAdmission:async id=>{if(id!==queueId)fail('invalid_queue_id');await guard();}}));
+       queue.processOne(queueId,codec,{assertCommunityAdmission:async id=>{check();if(id!==queueId)fail('invalid_queue_id');await guard();check();}}));
       if(r.status==='published'||r.status==='cancelled')counts[r.status]++;
       else if(r.status==='review')counts.held++;
       else if(r.status==='not_found')counts.failed++;
      }
-    }catch{counts.failed++;}
+    }catch{check();counts.failed++;}
    }
-   return counts;
+   check();return counts;
   }finally{busy=false;}
  }});
 }
