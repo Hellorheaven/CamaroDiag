@@ -211,7 +211,9 @@ object FunctionalTestPlanner {
     /** Included in the existing Run All report, even when hardware is absent. */
     fun releaseReadChecks(): List<FunctionalTestCheck> = listOf(
         Triple("odometer", "Physical odometer PID A6", "Odomètre physique PID A6"),
-        Triple("flex-identity", "LFX 2012 physical ECM / OS identity", "Identification physique ECM / OS LFX 2012"),
+        Triple("flex-identity", "LFX 2012 physical Mode 09 fingerprint", "Empreinte physique Mode 09 LFX 2012"),
+        Triple("flex-os", "LFX 2012 physical GMLAN OS identity", "Identification OS physique GMLAN LFX 2012"),
+        Triple("flex-archive", "Local FlexFuel archive integrity", "Intégrité de l'archive FlexFuel locale"),
         Triple("flex-fuel", "LFX 2012 verified fuel survey", "Relevé carburant LFX 2012 vérifié"),
         Triple("can-passive", "CAN passive capture and restoration", "Capture CAN passive et restauration"),
         Triple("bcm", "Pilotage physical BCM identification", "Pilotage : identification physique BCM"),
