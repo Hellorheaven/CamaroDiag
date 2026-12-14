@@ -8772,6 +8772,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    internal fun exportReleasePhysicalReceipt(
+        expectedVehicle: VehicleProfile,
+        outcomes: Map<ReleasePhysicalTest,ReleaseOperatorOutcome>
+    ) {
+        val owner = authenticatedAccountUid ?: return
+        val generation = accountSessionGeneration
+        val profile = currentSimulationProfile
+        val snapshot = outcomes.toMap()
+        val timestamp = System.currentTimeMillis()
+        if (!confirmFunctionalTestOwner(owner) || expectedVehicle != _vehicle.value) return
+        fun current() = canResumeExport(generation,owner) && confirmFunctionalTestOwner(owner) &&
+            expectedVehicle == _vehicle.value && profile == currentSimulationProfile
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                check(current())
+                val simulated = profile != com.camarodiag.gen5.auth.AccountSimulationProfile.REAL ||
+                    obdManager.isSimulationActive
+                val bytes = ReleasePhysicalReceipt.encode(com.camarodiag.gen5.BuildConfig.VERSION_NAME,
+                    timestamp, expectedVehicle.modelYear, expectedVehicle.engine.rpo, simulated,
+                    if (simulated) emptyMap() else snapshot).toString(2).toByteArray(Charsets.UTF_8)
+                val path = CamaroDiagExportStorage.write(getApplication<Application>(),
+                    "CamaroDiag_Release_Recette_$timestamp.json", "application/json",
+                    category = CamaroDiagExportStorage.Category.TESTS,
+                    beforePublish = { check(current()) },
+                    verifyStaged = { input -> PhysicalRecoveryEvidenceJson.requireExactJson(input,bytes) }) {
+                    it.write(bytes)
+                }
+                if (current()) _connectionMessage.value =
+                    localizedContext.getString(R.string.export_folder_success) + "\n" + path
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (current()) _connectionMessage.value = localizedContext.getString(R.string.export_folder_failed)
+            }
+        }
+    }
+
     fun exportFunctionalTests(fileName: String) {
         val accountUid = authenticatedAccountUid ?: return
         val sessionGeneration = accountSessionGeneration
