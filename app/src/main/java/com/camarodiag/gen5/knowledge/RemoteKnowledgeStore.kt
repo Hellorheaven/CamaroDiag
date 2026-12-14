@@ -5,9 +5,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import com.google.firebase.auth.FirebaseAuth
-import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
-import java.io.DataOutputStream
+import java.nio.ByteBuffer
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -39,9 +38,7 @@ internal class RemoteKnowledgeStore(context: Context, private val uid: String) {
     fun load():Cached?=synchronized(LOCK){
         requireAccount()
         val bytes=try {file.openRead().use { input ->
-            val out=ByteArrayOutputStream(); val buf=ByteArray(8192)
-            try{while(true){val n=input.read(buf);if(n<0)break;if(n==0)continue;require(out.size()+n<=MAX);out.write(buf,0,n)};out.toByteArray()}
-            finally{buf.fill(0)}
+            KnowledgeAssetDownload.readBounded(input,MAX,::requireAccount)
         }}catch(_:java.io.FileNotFoundException){return@synchronized null}
         require(bytes.size>29&&bytes[0]==1.toByte())
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
@@ -56,9 +53,13 @@ internal class RemoteKnowledgeStore(context: Context, private val uid: String) {
     }
     private fun write(sequence:Long,hash:String,bytes:ByteArray,guard:()->Unit={}){
         guard();requireAccount()
-        val output=ByteArrayOutputStream()
-        DataOutputStream(output).use{it.writeLong(sequence);it.writeUTF(hash);it.writeInt(bytes.size);it.write(bytes)}
-        val clear=output.toByteArray();val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        require(sequence>0 && hash.matches(Regex("[a-f0-9]{64}")) && bytes.size<=KnowledgeParser.MAX_BYTES)
+        // The digest is ASCII: writeUTF's two-byte length followed by 64
+        // bytes is identical to this fixed layout, preserving existing caches.
+        val clear=ByteBuffer.allocate(8+2+64+4+bytes.size)
+            .putLong(sequence).putShort(64.toShort()).put(hash.toByteArray(Charsets.US_ASCII))
+            .putInt(bytes.size).put(bytes).array()
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         val encrypted=try{cipher.init(Cipher.ENCRYPT_MODE,key(true));cipher.updateAAD(aad);cipher.doFinal(clear)}finally{clear.fill(0)}
         try{guard();requireAccount();require(cipher.iv.size==12);val stream=file.startWrite()
             try{stream.write(1);stream.write(cipher.iv);stream.write(encrypted);guard();requireAccount();file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
