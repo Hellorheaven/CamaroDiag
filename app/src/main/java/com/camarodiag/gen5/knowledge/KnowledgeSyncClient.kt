@@ -5,7 +5,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Called on Dispatchers.IO only. No account data or diagnostic capture sent to GitHub. */
-internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,private val store:RemoteKnowledgeStore) {
+internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,private val store:KnowledgeSyncCache,
+    private val fetchArtifact:((KnowledgeRelease,()->Unit)->ByteArray)?=null) {
     private fun account()=access.assertAccount()
     private fun download(head:KnowledgeRelease,guard:()->Unit):ByteArray{
         guard()
@@ -18,7 +19,7 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
             }catch(e:Exception){bytes.fill(0);throw e}
         }finally{c.disconnect()}
     }
-    fun refresh(guard:()->Unit={}):RemoteKnowledgeStore.Cached{
+    fun refresh(restoreEvicted:Boolean=false,guard:()->Unit={}):RemoteKnowledgeStore.Cached{
         guard();account()
         val head=access.readHead()
         guard();account()
@@ -26,14 +27,31 @@ internal class KnowledgeSyncClient(private val access:KnowledgeReleaseAccess,pri
         // stale decrypted snapshot from before an eviction or another install.
         val previous=store.load()
         guard();account()
-        if(previous!=null){KnowledgeReleaseVerifier.checkProgress(head,previous.sequence,previous.manifestHash)
-            if(head.sequence==previous.sequence&&previous.corpus!=null)return previous}
+        if(previous!=null){
+            KnowledgeReleaseVerifier.checkProgress(head,previous.sequence,previous.manifestHash)
+            if(previous.corpus==null&&!restoreEvicted){
+                guard();account();require(store.load()==previous);guard();account()
+                return previous
+            }
+            if(head.sequence==previous.sequence&&previous.corpus!=null){
+                KnowledgeCacheSnapshot.requireInstalled(previous,store.load())
+                guard();account()
+                return previous
+            }
+        }
         val key=access.readKey(head)
-        try{guard();account();val artifact=download(head){guard();account()}
+        try{guard();account();val artifact=(fetchArtifact?: ::download)(head){guard();account()}
             val plain=try{KnowledgeReleaseVerifier.open(head,artifact,key){compressed,size->Zstd.decompress(compressed,size)}}finally{artifact.fill(0)}
             try{
                 guard();account()
-                val installed=store.install(head,plain){guard();account()}
+                // Do not install an obsolete release if its signed head changed
+                // while downloading or decrypting. Also compare the local
+                // cache in the store's exclusive transaction before commit.
+                val current=access.readHead()
+                guard();account()
+                KnowledgeReleaseVerifier.checkProgress(current,head.sequence,head.manifestHash)
+                require(current.sequence==head.sequence&&current.revision==head.revision&&current.keyId==head.keyId)
+                val installed=store.installIfUnchanged(head,plain,previous){guard();account()}
                 guard();account()
                 KnowledgeCacheSnapshot.requireInstalled(installed,store.load())
                 guard();account()
