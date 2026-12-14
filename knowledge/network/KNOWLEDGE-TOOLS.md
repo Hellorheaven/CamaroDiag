@@ -59,9 +59,13 @@ Both platforms have `--knowledge-head` to verify the signed GitHub manifest and
 `--knowledge-inspect` to download, authenticate, decrypt and decompress the
 corpus in memory, reporting counts only. Neither inspection operation installs a corpus.
 `--knowledge-sync` atomically installs or updates the signed encrypted package;
-`--knowledge-status` reopens it offline; `--knowledge-query P0300 [--en]`
+`--knowledge-status` reopens it offline; `--knowledge-query P0300 [--vehicle MAKE MODEL YEAR ENGINE] [--en]`
 returns documentary matches, original vehicle scope, source URLs and locators,
-and limitations. The result is not a diagnosis or verified applicability.
+and limitations. The optional vehicle context ranks documented scope first,
+keeps unresolved qualifiers visible and excludes explicit conflicts. Use `-`
+for an unknown engine. `--knowledge-query FLEXFUEL --vehicle Chevrolet Camaro 2012 LFX`
+searches the existing fuel topics, and `--knowledge-query PID:01:52` selects
+ethanol-composition documentation only. No live reading or activation is inferred. The result is not a diagnosis or verified applicability.
 Windows uses the local user's application-data directory; Linux uses
 `$XDG_DATA_HOME/camarodiag/knowledge` or `~/.local/share/camarodiag/knowledge`.
 The cache retains only the signed manifest, signature and ciphertext in the
@@ -76,8 +80,8 @@ launcher or separate key server is shipped. Approved libraries: BouncyCastle.Cry
 libzstd (BSD-3-Clause option) linked in the Linux binary and installed through
 normal APT dependency resolution. No additional application language or
 manual runtime installation. Native codec paths, encrypted cache, synchronization and exact DTC documentary
-lookup are implemented, pending grouped validation. Full vehicle-aware ranking,
-conversation, model integration and remaining AI tools still need porting.
+lookup are implemented, pending grouped validation. Initial vehicle-aware ranking and exact fuel-topic lookup are now implemented.
+Full multi-code/symptom ranking, dialogue, model integration and remaining AI tools still need porting.
 No other library is authorized without explicit owner approval.
 
 For internal developer parity tests only, use `node knowledge-cli.cjs --help`
