@@ -10,6 +10,7 @@
 #include <fstream>
 #include <memory>
 #include <stdexcept>
+#include <charconv>
 #if __has_include("knowledge_build_key.generated.hpp")
 #include "knowledge_build_key.generated.hpp"
 #else
@@ -168,10 +169,20 @@ int cli(int argc,char** argv){
                 static_cast<unsigned long long>(info.sequence),static_cast<unsigned long long>(info.revision),
                 static_cast<unsigned long long>(info.entries),static_cast<unsigned long long>(info.sources));return 0;
         }
-        if(command=="--knowledge-query"&&(argc==3||(argc==4&&std::string_view(argv[3])=="--en"))){
-            const auto result=query_cache(argv[2],argc==3);std::puts(result.c_str());return 0;
+        if(command=="--knowledge-query"&&argc>=3){
+            const bool french=std::string_view(argv[argc-1])!="--en";
+            const int end=argc-(french?0:1);
+            VehicleScope vehicle;
+            const VehicleScope* context=nullptr;
+            if(end==8&&std::string_view(argv[3])=="--vehicle"){
+                const std::string_view year=argv[6];
+                const auto parsed=std::from_chars(year.data(),year.data()+year.size(),vehicle.year);
+                require(parsed.ec==std::errc{}&&parsed.ptr==year.data()+year.size());
+                vehicle.make=argv[4];vehicle.model=argv[5];vehicle.engine=std::string_view(argv[7])=="-"?"":argv[7];context=&vehicle;
+            }else require(end==3);
+            const auto result=query_cache(argv[2],french,context);std::puts(result.c_str());return 0;
         }
-        throw std::invalid_argument("Usage: --knowledge-compare REFERENCE CANDIDATE | --knowledge-key-status | --knowledge-head | --knowledge-inspect | --knowledge-sync | --knowledge-status | --knowledge-query DTC [--en]");
+        throw std::invalid_argument("Usage: --knowledge-compare REFERENCE CANDIDATE | --knowledge-key-status | --knowledge-head | --knowledge-inspect | --knowledge-sync | --knowledge-status | --knowledge-query DTC [--vehicle MAKE MODEL YEAR ENGINE] [--en]");
     }catch(const std::exception&){std::fputs("Knowledge operation failed. Check local files or build configuration.\n",stderr);return 2;}
 }
 }
