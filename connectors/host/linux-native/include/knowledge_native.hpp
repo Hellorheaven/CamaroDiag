@@ -51,6 +51,6 @@ enum class ScopeRank {documented,unconfirmed,conflict};
 std::string_view scope_label(ScopeRank);
 void validate_vehicle(const VehicleScope&);
 std::string query_documentary(const Head&,std::span<const unsigned char> plain,std::string_view code,bool french=true,const VehicleScope* vehicle=nullptr);
-std::string query_cache(std::string_view code,bool french=true);
+std::string query_cache(std::string_view code,bool french=true,const VehicleScope* vehicle=nullptr);
 int cli(int argc,char** argv);
 }
