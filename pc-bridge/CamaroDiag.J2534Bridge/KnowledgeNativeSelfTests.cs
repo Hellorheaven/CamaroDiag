@@ -68,7 +68,7 @@ internal static class KnowledgeNativeSelfTests
     ""sha256"": ""0a95a03a2d7bcc138dc6a6affc90121fbb7673f1b1a75ea7814b6d1fc3dbba11""
   }
 }
-");
+".Replace("\r\n", "\n"));
         const string signature = "/0HZMnow1uJDCXNxNjhNDaKYgoqNJSXnYnJtUrN7rPTb5yrwIwl3yZuSf5WHsaPvsu85DxYRpaqEbSM8LuXvDg==";
         var publicHead = KnowledgeNativeRelease.VerifyManifest(manifest,signature);
         Check(publicHead.Sequence==9 && publicHead.Revision==9 && publicHead.ArtifactSize==32491);
@@ -77,6 +77,48 @@ internal static class KnowledgeNativeSelfTests
         try { _ = KnowledgeNativeRelease.VerifyManifest(manifest,signature); }
         catch (InvalidDataException) { refused=true; }
         Check(refused);
+
+        KnowledgeNativeCache.CheckProgress(publicHead, publicHead);
+        refused=false;
+        try { KnowledgeNativeCache.CheckProgress(publicHead with { Sequence=8 },publicHead); }
+        catch (InvalidDataException) { refused=true; }
+        Check(refused);
+        refused=false;
+        try { KnowledgeNativeCache.CheckProgress(publicHead with { ManifestHash=new string('b',64) },publicHead); }
+        catch (InvalidDataException) { refused=true; }
+        Check(refused);
+        byte[] documentary = System.Text.Encoding.UTF8.GetBytes("""
+            {"schema":"camarodiag-knowledge-seed-v1","revision":9,"sources":[{"id":"manual"}],
+            "entries":[{"id":"legacy","topic":"Ignition","text":"Documented reference","dtcs":["P0300"],"source_ids":["manual"],"execution_authorized":false},
+            {"id":"modern","topic":"Fuel","summary":{"fr":"Référence","en":"Reference"},"keywords":["P0300"],"references":[{"source_id":"manual"}],"execution_authorized":false,"vehicle_verified":false,"evidence_status":"documented_reference"},
+            {"id":"other","topic":"Other","text":"No match","dtcs":["P0301"],"source_ids":["manual"],"execution_authorized":false}]}
+            """);
+        var found = KnowledgeNativeSearch.Query(documentary,publicHead,"p0300",false);
+        Check(found.Hits.Count==2 && found.Hits[1].Summary=="Reference" && found.Hits.All(h=>h.SourceIds.SequenceEqual(new[]{"manual"})));
+        Check(KnowledgeNativeSearch.Query(documentary,publicHead,"P0302").Hits.Count==0);
+        Check(KnowledgeNativeSearch.Json(found).Contains("\"applicabilityVerified\":false"));
+        refused=false;
+        try { _=KnowledgeNativeSearch.Query(documentary,publicHead,"P030"); }
+        catch (ArgumentException) { refused=true; }
+        Check(refused);
+        string directory=Path.Combine(Path.GetTempPath(),"cd-knowledge-test-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            Check(KnowledgeNativeCache.Read(directory)==null);
+            string cache=Path.Combine(directory,"knowledge-cache-v1.json");
+            var encrypted=new byte[1024*1024];
+            File.WriteAllText(cache,System.Text.Json.JsonSerializer.Serialize(new{
+                schema="camarodiag-desktop-cache-v1",manifest=Convert.ToBase64String(new byte[]{1}),
+                signature=Convert.ToBase64String(new byte[]{2}),artifact=Convert.ToBase64String(encrypted)}));
+            Check(KnowledgeNativeCache.Read(directory)?.Artifact.Length==encrypted.Length);
+            var original=File.ReadAllBytes(cache);
+            refused=false;
+            try { _=KnowledgeNativeCache.Install(new(new byte[]{1},new byte[]{2},new byte[]{3}),directory); }
+            catch (InvalidDataException) { refused=true; }
+            Check(refused&&File.ReadAllBytes(cache).SequenceEqual(original));
+        }
+        finally { Directory.Delete(directory,true); }
 
     }
 }
