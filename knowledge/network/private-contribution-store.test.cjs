@@ -31,15 +31,15 @@ function queueFixture(){
 }
 async function harness(t){
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'camarodiag-private-fixture-'));
- const key=crypto.randomBytes(32),q=queueFixture();let entitled=true,otherEntitled=true,now=1000,store,service;
+ const key=crypto.randomBytes(32),q=queueFixture();let entitled=true,otherEntitled=true,now=1000,store,service,entitlementHook=null;
  const authenticate=async credential=>credential==='owner'?{...actor,entitled}:credential==='other'?{...actor,subject:'other-fixture',entitled:otherEntitled}:null;
- const opts={directory,key,assertEntitled:async s=>s===subject?entitled:s==='other-fixture'&&otherEntitled,cancelQueue:id=>q.queue.cancel(id)};
+ const opts={directory,key,assertEntitled:async s=>{if(entitlementHook)await entitlementHook(s);return s===subject?entitled:s==='other-fixture'&&otherEntitled;},cancelQueue:id=>q.queue.cancel(id)};
  async function open(create=false){store=await openPrivateContributionStore({...opts,create});service=createContributionService({store,authenticate,clock:()=>now});return store;}
  await open(true);
  t.after(async()=>{await store?.close().catch(()=>{});key.fill(0);await fs.rm(directory,{recursive:true,force:true});});
  return {q,opts,directory,get store(){return store;},get service(){return service;},
   async reopen(){await store.close();await open();},worker:(e=evaluator)=>createContributionWorker({store,evaluator:e,catalog,queue:q.queue,codec:q.codec}),
-  setEntitled:v=>{entitled=v},setTime:v=>{now=v},enable:()=>service.changeParticipation('owner',{choice:'enable',noticeVersion:NOTICE_VERSION}),
+  setEntitled:v=>{entitled=v},setEntitlementHook:f=>{entitlementHook=f;},setTime:v=>{now=v},enable:()=>service.changeParticipation('owner',{choice:'enable',noticeVersion:NOTICE_VERSION}),
   disable:()=>service.changeParticipation('owner',{choice:'disable',noticeVersion:NOTICE_VERSION})};
 }
 test('private encrypted storage survives restart, rejects competing process and deduplicates intake',async t=>{
@@ -66,6 +66,35 @@ test('daily rate limit remains effective across restarts and idempotent retries'
  await assert.rejects(h.service.submit('owner',payload()),/rate_limit/);
  await h.service.submit('owner',p);
  h.setTime(86400000+1);await h.service.submit('owner',payload());assert.equal((await h.service.reviews('owner')).length,21);
+});
+test('aborted serialized evaluation leaves original revision pending and store reusable',async t=>{
+ const h=await harness(t);await h.enable();const row=await h.service.submit('owner',payload());
+ const abort=new AbortController();
+ const {reviewAndStage}=require('./contribution-publication-bridge.cjs');
+ const record=(await h.store.pendingEvaluations())[0];
+ h.setEntitlementHook(()=>abort.abort());
+ await assert.rejects(reviewAndStage({record,store:h.store,evaluator,catalog,signal:abort.signal}),{name:'AbortError'});
+ h.setEntitlementHook(null);
+ assert.deepEqual(await h.store.pendingEvaluations(),[record]);
+ assert.deepEqual(await h.store.listOutbox(),[]);
+ await h.reopen();
+ assert.equal((await h.store.pendingEvaluations())[0].id,row.id);
+ assert.equal((await h.worker().runOnce()).published,1);
+});
+test('aborted documentary reconciliation leaves private baseline unchanged across reopen',async t=>{
+ const h=await harness(t);await h.enable();
+ const a='asset-ref.'+'a'.repeat(64),b='asset-ref.'+'b'.repeat(64);
+ const service=createContributionService({store:h.store,authenticate:async credential=>credential==='owner'?actor:null,
+  clock:()=>1000,assertTableTarget:async()=>({sequence:10,referenceBindingId:a,candidateBindingId:b,pairId:null,tableIds:[],sourceIds:[]})});
+ await service.submit('owner',{schema:'camarodiag-table-review-request-v1',requestId:crypto.randomUUID(),
+  kind:'table_review_request',userConfirmed:true,referenceBindingId:a,candidateBindingId:b});
+ await h.worker().runOnce();
+ const before=(await service.reviews('owner'))[0],abort=new AbortController();
+ await assert.rejects(h.store.reconcileTableReviews(()=>{abort.abort();return {sequence:11,addedTableCount:1};},20,{signal:abort.signal}),{name:'AbortError'});
+ assert.deepEqual((await service.reviews('owner'))[0],before);
+ await h.reopen();assert.equal(await h.store.hasTableReviewBaselines(),true);
+ assert.deepEqual(await h.store.reconcileTableReviews(()=>({sequence:11,addedTableCount:1})),{resolved:1});
+ assert.equal(await h.store.hasTableReviewBaselines(),false);
 });
 test('worker evaluates, stages and publishes only generalized reviewed records',async t=>{
  const h=await harness(t);await h.enable();const p=payload(),row=await h.service.submit('owner',p);
