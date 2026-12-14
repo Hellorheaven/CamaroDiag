@@ -306,6 +306,10 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
                         FlexFuelComparisonSummary.Focus.ETHANOL->com.camarodiag.gen5.R.string.flexfuel_chat_focus_ethanol
                         FlexFuelComparisonSummary.Focus.TORQUE->com.camarodiag.gen5.R.string.flexfuel_chat_focus_torque
                         FlexFuelComparisonSummary.Focus.POWER->com.camarodiag.gen5.R.string.flexfuel_chat_focus_power
+                        FlexFuelComparisonSummary.Focus.GASOLINE_TORQUE->com.camarodiag.gen5.R.string.flexfuel_chat_focus_gasoline_torque
+                        FlexFuelComparisonSummary.Focus.ETHANOL_TORQUE->com.camarodiag.gen5.R.string.flexfuel_chat_focus_ethanol_torque
+                        FlexFuelComparisonSummary.Focus.GASOLINE_POWER->com.camarodiag.gen5.R.string.flexfuel_chat_focus_gasoline_power
+                        FlexFuelComparisonSummary.Focus.ETHANOL_POWER->com.camarodiag.gen5.R.string.flexfuel_chat_focus_ethanol_power
                     })
                     Text(label,fontWeight=FontWeight.Bold)
                     if(result==null||result.documented==0)
@@ -313,7 +317,18 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
                     else{
                         Text(stringResource(com.camarodiag.gen5.R.string.flexfuel_chat_focus_counts,
                             result.documented,result.changed,result.unchanged,result.notComparable),fontSize=12.sp)
-                        result.names.forEach{Text(it.localized(french),fontSize=11.sp)}
+                        result.details.forEach{row->
+                            val status=stringResource(when(row.state){
+                                FlexFuelComparisonSummary.State.CHANGED->com.camarodiag.gen5.R.string.flexfuel_chat_focus_changed
+                                FlexFuelComparisonSummary.State.UNCHANGED->com.camarodiag.gen5.R.string.flexfuel_chat_focus_unchanged
+                                FlexFuelComparisonSummary.State.NOT_COMPARABLE->com.camarodiag.gen5.R.string.flexfuel_chat_focus_not_comparable
+                            })
+                            Text(stringResource(com.camarodiag.gen5.R.string.flexfuel_chat_focus_detail,
+                                row.name.localized(french),status),fontSize=11.sp)
+                        }
+                        if(result.documented>result.details.size)
+                            Text(stringResource(com.camarodiag.gen5.R.string.flexfuel_chat_focus_more,
+                                result.documented-result.details.size),fontSize=11.sp)
                     }
                     Text(stringResource(com.camarodiag.gen5.R.string.flexfuel_chat_focus_limit),fontSize=11.sp)
                 }

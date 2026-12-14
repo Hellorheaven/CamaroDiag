@@ -295,7 +295,10 @@ class KnowledgeChatTest {
             "Have the ethanol maps changed?" to FlexFuelComparisonSummary.Focus.ETHANOL,
             "Have the torque maps changed?" to FlexFuelComparisonSummary.Focus.TORQUE,
             "Les tables de puissance ont-elles changé ?" to FlexFuelComparisonSummary.Focus.POWER,
-            "Which maps changed?" to FlexFuelComparisonSummary.Focus.ALL)
+            "Which maps changed?" to FlexFuelComparisonSummary.Focus.ALL,
+            "Quelles tables essence ont été modifiées ?" to FlexFuelComparisonSummary.Focus.GASOLINE,
+            "Les cartographies de couple essence sont-elles inchangées ?" to FlexFuelComparisonSummary.Focus.GASOLINE_TORQUE,
+            "Are the ethanol power tables unchanged?" to FlexFuelComparisonSummary.Focus.ETHANOL_POWER)
         for((question,focus) in cases){
             val parsed=KnowledgeChat.parse(question)
             assertEquals(KnowledgeChat.Intent.FILE_ANALYSIS,parsed.intent)

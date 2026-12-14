@@ -2014,4 +2014,13 @@
     <string name="flexfuel_alignment_ambiguous">ambiguous</string>
     <string name="flexfuel_alignment_values">Family: %1$s · OS: %2$s · CALID: %3$s · CVN: %4$s</string>
     <string name="flexfuel_alignment_limit">Independent identifiers only. No proof that this file is installed in the ECU.</string>
+    <string name="flexfuel_chat_focus_gasoline_torque">Gasoline torque maps</string>
+    <string name="flexfuel_chat_focus_ethanol_torque">Ethanol torque maps</string>
+    <string name="flexfuel_chat_focus_gasoline_power">Gasoline power maps</string>
+    <string name="flexfuel_chat_focus_ethanol_power">Ethanol power maps</string>
+    <string name="flexfuel_chat_focus_changed">changed</string>
+    <string name="flexfuel_chat_focus_unchanged">unchanged</string>
+    <string name="flexfuel_chat_focus_not_comparable">not comparable</string>
+    <string name="flexfuel_chat_focus_detail">%1$s — %2$s</string>
+    <string name="flexfuel_chat_focus_more">Additional documented definitions: %1$d</string>
 </resources>

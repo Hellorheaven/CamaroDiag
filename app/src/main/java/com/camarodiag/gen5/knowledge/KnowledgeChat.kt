@@ -49,16 +49,28 @@ internal object KnowledgeChat {
         if(operation.containsMatchIn(q)||mapEdit)return Question(Intent.EXECUTION_UNAVAILABLE)
         if(q=="guide"||q.startsWith("guide "))return Question(Intent.DIAGNOSE,
             terms=q.removePrefix("guide").trim().ifBlank{"guide"}.take(256),applicationHelpOnly=true)
-        if(q in setOf("les cartographies ont elles change","les tables ethanol ont elles change","have the ethanol maps changed","have the maps changed","expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known",
-            "les cartographies essence ont elles change","les tables essence ont elles change","les tables de couple ont elles change",
-            "les tables de puissance ont elles change","have the gasoline maps changed","have the torque maps changed",
-            "have the power maps changed","quelles cartographies ont change","which maps changed")){
+        // Natural questions about a difference in a map are read-only file
+        // analysis requests; keep explicit DTCs on the diagnostic path.
+        val fileQuestion=q in setOf("expliquer l analyse du fichier","analyse du fichier",
+            "expliquer la comparaison","explain file analysis","explain the comparison",
+            "file analysis","mon fichier est il connu","is my file known")
+        val mapSubject=Regex("""\b(cartographies?|tables?|calibrations?|maps?)\b""").containsMatchIn(q)
+        val changeQuestion=Regex("""\b(change|changes|changed|modifie|modifiee|modifies|modifiees|modified|unchanged|inchange|inchangee|inchanges|inchangees|different|differents|differences|identique|identiques|same|identical)\b""").containsMatchIn(q)
+        if(mentioned.isEmpty()&&(fileQuestion||mapSubject&&changeQuestion)){
+            val gasoline=Regex("""\b(essence|gasoline|petrol)\b""").containsMatchIn(q)
+            val ethanol=Regex("""\b(ethanol|e85|bioethanol)\b""").containsMatchIn(q)
+            val torque=Regex("""\b(couple|torque)\b""").containsMatchIn(q)
+            val power=Regex("""\b(puissance|power)\b""").containsMatchIn(q)
             val focus=when{
-                Regex("""\b(essence|gasoline)\b""").containsMatchIn(q)->FlexFuelComparisonSummary.Focus.GASOLINE
-                Regex("""\b(ethanol)\b""").containsMatchIn(q)->FlexFuelComparisonSummary.Focus.ETHANOL
-                Regex("""\b(couple|torque)\b""").containsMatchIn(q)->FlexFuelComparisonSummary.Focus.TORQUE
-                Regex("""\b(puissance|power)\b""").containsMatchIn(q)->FlexFuelComparisonSummary.Focus.POWER
-                q in setOf("les cartographies ont elles change","have the maps changed","quelles cartographies ont change","which maps changed")->FlexFuelComparisonSummary.Focus.ALL
+                gasoline&&!ethanol&&torque&&!power->FlexFuelComparisonSummary.Focus.GASOLINE_TORQUE
+                ethanol&&!gasoline&&torque&&!power->FlexFuelComparisonSummary.Focus.ETHANOL_TORQUE
+                gasoline&&!ethanol&&power&&!torque->FlexFuelComparisonSummary.Focus.GASOLINE_POWER
+                ethanol&&!gasoline&&power&&!torque->FlexFuelComparisonSummary.Focus.ETHANOL_POWER
+                gasoline&&!ethanol->FlexFuelComparisonSummary.Focus.GASOLINE
+                ethanol&&!gasoline->FlexFuelComparisonSummary.Focus.ETHANOL
+                torque&&!power->FlexFuelComparisonSummary.Focus.TORQUE
+                power&&!torque->FlexFuelComparisonSummary.Focus.POWER
+                mapSubject&&changeQuestion->FlexFuelComparisonSummary.Focus.ALL
                 else->null
             }
             return Question(Intent.FILE_ANALYSIS,tableFocus=focus)

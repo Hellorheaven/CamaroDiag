@@ -9,9 +9,10 @@ internal object FlexFuelComparisonSummary {
     enum class Group { ACTIVATION, SENSOR, ETHANOL, GASOLINE, AMBIGUOUS, UNCLASSIFIED, TORQUE_POWER,
         GASOLINE_TORQUE_POWER, ETHANOL_TORQUE_POWER, OTHER_TORQUE_POWER }
     enum class State { CHANGED, UNCHANGED, NOT_COMPARABLE }
-    enum class Focus { ALL, GASOLINE, ETHANOL, TORQUE, POWER }
+    enum class Focus { ALL, GASOLINE, ETHANOL, TORQUE, POWER, GASOLINE_TORQUE, ETHANOL_TORQUE, GASOLINE_POWER, ETHANOL_POWER }
+    data class FocusRow(val name:KnowledgeText,val state:State)
     data class FocusReport(val focus:Focus,val documented:Int,val changed:Int,val unchanged:Int,
-        val notComparable:Int,val names:List<KnowledgeText>){
+        val notComparable:Int,val details:List<FocusRow>){
         val completeCalibrationVerified get()=false
     }
     data class Row(val group:Group,val changed:Int,val unchanged:Int,val notComparable:Int){
@@ -45,16 +46,28 @@ internal object FlexFuelComparisonSummary {
     fun focus(comparison:KnowledgeTableComparison.Report,focus:Focus):FocusReport? {
         if(comparison.status!=KnowledgeTableComparison.Status.REVIEWED_PAIR||
             comparison.tables.map{it.id}.distinct().size!=comparison.tables.size)return null
-        val rows=orderedTables(comparison).filter{t->when(focus){
-            Focus.ALL->true
-            Focus.GASOLINE->group(t)==Group.GASOLINE
-            Focus.ETHANOL->group(t)==Group.ETHANOL
-            Focus.TORQUE->Regex("""\b(torque|couple)\b""").containsMatchIn(normalizedLabel(t))
-            Focus.POWER->Regex("""\b(power|puissance)\b""").containsMatchIn(normalizedLabel(t))
-        }}
-        return FocusReport(focus,rows.size,rows.count{state(it)==State.CHANGED},
-            rows.count{state(it)==State.UNCHANGED},rows.count{state(it)==State.NOT_COMPARABLE},
-            rows.take(20).map{it.name})
+        val torque=Regex("""\b(torque|couple)\b""")
+        val power=Regex("""\b(power|puissance)\b""")
+        val rows=orderedTables(comparison).filter{t->
+            val fuel=group(t)
+            val label=normalizedLabel(t)
+            val isTorque=torque.containsMatchIn(label)
+            val isPower=power.containsMatchIn(label)
+            when(focus){
+                Focus.ALL->true
+                Focus.GASOLINE->fuel==Group.GASOLINE
+                Focus.ETHANOL->fuel==Group.ETHANOL
+                Focus.TORQUE->isTorque
+                Focus.POWER->isPower
+                Focus.GASOLINE_TORQUE->fuel==Group.GASOLINE&&isTorque
+                Focus.ETHANOL_TORQUE->fuel==Group.ETHANOL&&isTorque
+                Focus.GASOLINE_POWER->fuel==Group.GASOLINE&&isPower
+                Focus.ETHANOL_POWER->fuel==Group.ETHANOL&&isPower
+            }
+        }.map{FocusRow(it.name,state(it))}
+        return FocusReport(focus,rows.size,rows.count{it.state==State.CHANGED},
+            rows.count{it.state==State.UNCHANGED},rows.count{it.state==State.NOT_COMPARABLE},
+            rows.take(20))
     }
     private fun validField(f:KnowledgeTableComparison.FieldReport):Boolean =
         f.count>0 && f.changedCount in 0..f.count && f.unit.isNotBlank() &&
