@@ -9,6 +9,20 @@ class PilotageWiringTest {
     private val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
     private val screen = app.substringAfter("fun VehicleControlsScreen(").substringBefore("fun ModulesScreen(")
 
+    @Test fun openingPilotageRestoresScopedHistoryWithoutStartingAProbe() {
+        val entry = app.substringAfter("DiagTab.CONTROL -> key(accountUid) {")
+            .substringBefore("val controlBusy")
+        assertTrue(entry.contains("LaunchedEffect(accountUid, vehicle, licenseLevel, licenseConfirmed, simulationProfile)"))
+        assertTrue(entry.contains("mileageHistory.isEmpty() && mileageExploration == null"))
+        assertTrue(entry.contains("viewModel.restoreMileageExploration()"))
+        assertFalse(entry.contains("probePilotageBody"))
+        assertFalse(entry.contains("runMileageAudit()"))
+        val restore = model.substringAfter("fun restoreMileageExploration()")
+            .substringBefore("fun selectMileageHistoryCapture(")
+        assertTrue(restore.contains("hasPremiumLicense()"))
+        assertTrue(restore.contains("canResumeExport(generation,owner)"))
+    }
+
     @Test fun pilotageCallsExistingPhysicalDiagnosticPaths() {
         assertTrue(app.contains("onProbeBody = viewModel::probePilotageBody"))
         assertTrue(app.contains("val controlBusy = diagnosticAdmissionBlocked ||"))
