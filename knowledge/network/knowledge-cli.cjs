@@ -16,6 +16,9 @@ const {inspectBinary}=require('./binary-structure.cjs');
 const {compareCohort,MAX_FILE_BYTES:COHORT_MAX}=require('./calibration-cohort.cjs');
 const {configuredProvider}=require('./knowledge-model-provider.cjs');
 const {createDesktopCache}=require('./desktop-package-cache.cjs');
+const {createDesktopSync,readPublicHead}=require('./desktop-sync.cjs');
+const {configured:configuredKey}=require('./build-content-key.cjs');
+const embeddedKey=(()=>{try{return require('./generated-content-key.cjs');}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;return null;}})();
 const {HELP:communityHelp,COMMANDS:communityCommands,runCommunityCommand,openDesktopCommunityClient}=require('./desktop-community-cli.cjs');
 const {startCommunityGui}=require('./desktop-community-gui.cjs');
 const PUBLIC_KEY='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0aSwn2Hi2ukB2kWvivAzP/aBSLsROzbcwtYZEzuTOwY=\n-----END PUBLIC KEY-----\n';
@@ -23,6 +26,7 @@ const LIMIT=64*1024*1024;
 async function readFile(file,max){const handle=await fs.open(file,'r');try{const st=await handle.stat();if(!st.isFile()||st.size<1||st.size>max)throw Error('invalid_file');const bytes=Buffer.alloc(st.size);let n=0;try{while(n<bytes.length){const r=await handle.read(bytes,n,bytes.length-n,n);if(!r.bytesRead)throw Error('changed_file');n+=r.bytesRead;}const tail=Buffer.alloc(1);if((await handle.read(tail,0,1,n)).bytesRead)throw Error('changed_file');return bytes;}catch(e){bytes.fill(0);throw e;}}finally{await handle.close();}}
 const usage=`CamaroDiag local knowledge tools (Node.js 22.16+)
   node knowledge-cli.cjs query <package-directory> <request.json> [minimum-sequence]
+  node knowledge-cli.cjs cache-sync <cache-directory> [minimum-sequence]
   node knowledge-cli.cjs cache-install <cache-directory> <package-directory> [minimum-sequence]
   node knowledge-cli.cjs cache-query <cache-directory> <request.json> [minimum-sequence]
   node knowledge-cli.cjs cache-advise <cache-directory> <request.json> [minimum-sequence]
@@ -81,8 +85,9 @@ Optional Ollama: configure a separately installed local-only service (cloud disa
 CAMARODIAG_LOCAL_MODEL=<installed-model> and CAMARODIAG_LOCAL_ONLY_ACK=1.
 Only bounded documentary excerpts and code tokens go to the local service, not the question.
 Generated drafts are unverified and never used for publication or vehicle operations.
-Requires an authorized local package (knowledge.enc, manifest.json, manifest.sig)
-and its matching content key via KNOWLEDGE_ENCRYPTION_KEY and KNOWLEDGE_CONTENT_KEY_ID.
+cache-sync downloads the signed encrypted package directly from GitHub.
+Packaged builds use their build-time content envelope; developers may supply
+KNOWLEDGE_ENCRYPTION_KEY and KNOWLEDGE_CONTENT_KEY_ID via environment instead.
 Never pass secrets on the command line. No GitHub token or signing key needed.
 Cache commands retain only the signed manifest and encrypted package, with
 atomic replacement and rollback checks; eviction keeps the signed watermark.
@@ -156,14 +161,32 @@ async function main(){const [cmd,...args]=process.argv.slice(2);if(!cmd||['-h','
   return;
  }
  if(cmd==='compare'&&args.length===2){let a,b;try{a=await readFile(args[0],LIMIT);b=await readFile(args[1],LIMIT);console.log(JSON.stringify({schema:'camarodiag-local-comparison-v1',data:compareLocal(a,b)}));}finally{a?.fill(0);b?.fill(0);}return;}
+ if(cmd==='cache-sync'){
+  if(![1,2].includes(args.length))throw Error('invalid_request');
+  const minimumSequence=args[1]===undefined?1:Number(args[1]);
+  const material=configuredKey(process.env,embeddedKey);if(!material)throw Error('missing_key');
+  const {id,key}=material;
+  try{
+   const options={trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',minimumSequence,
+    resolveKey:async expected=>{if(expected!==id)throw Error('wrong_key');return key;},
+    expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256};
+   const cache=createDesktopCache(args[0],options),controller=new AbortController();
+   const stop=()=>controller.abort();process.once('SIGINT',stop);process.once('SIGTERM',stop);
+   try{
+    const sync=createDesktopSync({cache,readHead:()=>readPublicHead({...options,signal:controller.signal}),
+     assertAuthorized:()=>controller.signal.throwIfAborted(),...options});
+    console.log(JSON.stringify({schema:'camarodiag-desktop-cache-status-v1',...(await sync.sync({signal:controller.signal,restoreEvicted:true}))}));
+   }finally{process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
+  }finally{key.fill(0);}return;
+ }
  const cohortChat=['cohort-chat-live','cohort-chat-gui'].includes(cmd);
  const assetCommand=['community-gui','flexfuel-community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets','asset-download','asset-review-shapes','asset-compare','asset-identify','asset-compare-candidates','asset-corroborate-tables','asset-chat-live','asset-chat-gui','asset-candidates-chat-live','asset-candidates-chat-gui','asset-corroboration-chat-live','asset-corroboration-chat-gui','asset-inspect-chat-live','asset-inspect-chat-gui'].includes(cmd);
  const cacheCommand=['cache-install','cache-query','cache-advise','cache-dialogue','cache-chat','cache-chat-live','cache-chat-gui','cache-status','cache-evict'].includes(cmd);
  const cacheOnly=['cache-status','cache-evict'].includes(cmd);
  if(cohortChat?![6,7].includes(args.length):assetCommand?!(['asset-chat-live','asset-chat-gui'].includes(cmd)?[4,5,6]:cmd==='asset-compare'?[4,5]:['community-gui','flexfuel-community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?[3]:[4]).includes(args.length):cacheOnly?![1,2].includes(args.length):(!cacheCommand&&!['query','advise','dialogue','chat','chat-live','chat-gui'].includes(cmd))||![2,3].includes(args.length))throw Error('invalid_request');
- const [dir,requestFile]=args,min=cohortChat?args[2]:assetCommand?(['community-gui','flexfuel-community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?args[2]:args[3]):cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const keyId=process.env.KNOWLEDGE_CONTENT_KEY_ID,encoded=process.env.KNOWLEDGE_ENCRYPTION_KEY;
- if(!cacheOnly&&(!/^[a-f0-9]{32}$/.test(keyId??'')||!/^[A-Za-z0-9+/]{43}=$/.test(encoded??'')))throw Error('missing_key');
- const key=cacheOnly?null:Buffer.from(encoded,'base64');try{if(key&&(key.length!==32||key.toString('base64')!==encoded))throw Error('missing_key');
+ const [dir,requestFile]=args,min=cohortChat?args[2]:assetCommand?(['community-gui','flexfuel-community-gui','asset-review-targets','flexfuel-review-scopes','flexfuel-review-targets'].includes(cmd)?args[2]:args[3]):cacheOnly?args[1]:args[2],minimumSequence=min===undefined?1:Number(min);const material=cacheOnly?null:configuredKey(process.env,embeddedKey);
+ if(!cacheOnly&&!material)throw Error('missing_key');
+ const keyId=material?.id,key=material?.key??null;try{
   const opts={trustedPublicKey:PUBLIC_KEY,signingKeyId:'seed-01',resolveKey:async id=>{if(!key||id!==keyId)throw Error('wrong_key');return key;},minimumSequence,expectedManifestHash:process.env.KNOWLEDGE_MINIMUM_MANIFEST_SHA256};
   async function readPackage(directory){const files={};for(const [name,max] of [['knowledge.enc',16*1024*1024],['manifest.json',65536],['manifest.sig',256]])files[name]=await readFile(path.join(directory,name),max);return files;}
   const cache=cacheCommand?createDesktopCache(dir,opts):null;
