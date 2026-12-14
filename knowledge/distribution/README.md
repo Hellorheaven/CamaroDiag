@@ -18,29 +18,31 @@ Aucun corpus ni clé privée/de déchiffrement ne doit être publié, même temp
 
 ## Frontière Firebase — décision propriétaire du 14/12/2026
 
-Firebase est réservé aux comptes, à l'authentification, aux licences et aux
-droits associés. Aucun corpus, firmware, cartographie, dialogue, traitement IA,
-contribution, publication ou secret de contenu Knowledge ne doit y être hébergé.
-Le dépôt CamaroDiag-Knowledge reste la source de distribution des artefacts
-signés et chiffrés. Le service Knowledge indépendant doit contrôler les droits
-existants avant délivrance d'une clé ; aucune clé dans le dépôt public ou
-dans les applications.
+Firebase est exclusivement réservé aux comptes, à l'authentification, aux
+licences et aux droits existants. Toute autre modification ou intervention
+Firebase est interdite sans demande expresse du propriétaire.
 
-Écart constaté dans le code : les callables historiques getKnowledgeHead et
-getKnowledgeReleaseKey et leur adaptateur Android sont encore présents. Ils
-ne sont pas à déployer comme prérequis IA. Migrer leurs consommateurs vers
-le service Knowledge indépendant avant de supprimer les anciennes routes ;
-ne pas inventer d'URL de production ni affaiblir le contrôle de licence.
-Aucune migration opérationnelle ni suppression de ressources distantes n'est
-déclarée par cette décision documentaire.
+La clé de contenu est injectée lors de la compilation depuis les secrets
+GitHub Actions existants, sous enveloppe AES-GCM. Les deux parties nécessaires
+au déchiffrement sont distribuées avec le client : cette protection masque la
+clé dans le code source et contre une inspection superficielle, mais elle
+n'empêche pas la rétro-ingénierie. Aucun serveur de clés n'est nécessaire.
+La clé de signature privée et les clés de publication ne sont jamais
+distribuées. Une rotation de la clé de contenu requiert une nouvelle version
+des applications. Les contrôles de signature et d'intégrité sont conservés.
+
+Le client Android récupère le manifeste et les fichiers directement depuis
+le dépôt Knowledge à un commit Git immuable. Les anciennes fonctions de
+distribution Firebase ont été retirées du dépôt. Aucune ressource Firebase
+distante n'a été lue, supprimée ou déployée.
 
 ## Restant à réaliser
 
 1. Validation groupée des outils et revue cryptographique ; tests des limites Zstandard et formats sur les trois plateformes.
 2. Préparation privée de la source, revue des droits et de l'anonymisation.
-3. Gestion hors dépôt de la clé de signature et des clés de contenu ; aucun secret dans le code ou les APK.
-4. Contrat de délivrance de clés aux comptes autorisés après contrôle de licence, avec révocation des futures délivrances, cache et période hors connexion définie. La gestion des connaissances et la distribution des clés doivent être indépendantes de Firebase ; l'authentification et les droits de licence existants peuvent être vérifiés par le service de distribution.
+3. Gestion hors dépôt des clés ; seule l'enveloppe de la clé de contenu est intégrée à la compilation.
+4. Vérifier l'injection de la clé de contenu sur les trois plateformes ; conserver les contrôles de droits existants sans nouveau serveur de clés.
 5. Intégration cliente Android/Windows/Linux, stockage chiffré, clés de confiance, contrôle de version persistant, import transactionnel SQLite/FTS, conservation de la dernière base valide.
 6. Première release chiffrée et signée seulement après validation de toute la chaîne.
 
-Un client local autorisé peut potentiellement extraire le contenu qu'il déchiffre ; la protection absolue contre l'utilisateur de l'appareil n'est pas possible. Aucun service de clés, synchronisation ou première release n'est actuellement actif.
+Un client local autorisé peut potentiellement extraire le contenu qu'il déchiffre ; la protection absolue contre l'utilisateur de l'appareil n'est pas possible. Aucun service de clés n'est requis ; la compilation et la synchronisation réelle des applications restent à valider.
