@@ -22,6 +22,8 @@ internal object KnowledgeFunctionalAudit {
         modelStatus:suspend (()->Unit)->AndroidKnowledgeModel.Availability = { AndroidKnowledgeModel.status(it) },
         modelDraft:suspend (KnowledgeChat.Result,()->Unit)->AndroidKnowledgeModel.Result =
             { answer,guard -> AndroidKnowledgeModel.draft(answer,false,guard) },
+        modelRank:suspend (KnowledgeChat.Result,()->Unit)->AndroidKnowledgeModel.RankingResult =
+            { answer,guard -> AndroidKnowledgeModel.rank(answer,guard) },
         guard:()->Unit,
         publish:(Check)->Unit
     ) {
@@ -121,6 +123,30 @@ internal object KnowledgeFunctionalAudit {
                 mark("ia-draft",outcome,"Local documentary draft outcome=${draft.outcome}; independent verification required")
             }catch(cancelled:CancellationException){throw cancelled}
             catch(error:Exception){mark("ia-draft",Outcome.FAILED,error.javaClass.simpleName)}
+            // Ranking is an independent feature. Verify it preserves every
+            // original hit, mandatory check and citation, not only model status.
+            try {
+                val snapshot=requireNotNull(verified)
+                requireCurrentCache(snapshot)
+                val ranking=modelRank(evidence,::active)
+                requireCurrentCache(snapshot)
+                val outcome=when(ranking.outcome){
+                    AndroidKnowledgeModel.Outcome.GENERATED-> {
+                        val selection=requireNotNull(ranking.selection)
+                        require(!selection.executionAuthorized&&!selection.publicationAuthorized)
+                        requireNotNull(KnowledgeModelRanking.prepare(evidence))
+                        val ranked=KnowledgeModelRanking.apply(evidence,selection)
+                        require(ranked.hits.size==evidence.hits.size &&
+                            ranked.hits.toSet()==evidence.hits.toSet() &&
+                            ranked.copy(hits=evidence.hits)==evidence)
+                        Outcome.PASSED
+                    }
+                    AndroidKnowledgeModel.Outcome.FAILED->Outcome.FAILED
+                    else->Outcome.NOT_TESTED
+                }
+                mark("ia-ranking",outcome,"Local documentary ranking outcome=${ranking.outcome}; original evidence retained")
+            }catch(cancelled:CancellationException){throw cancelled}
+            catch(error:Exception){mark("ia-ranking",Outcome.FAILED,error.javaClass.simpleName)}
         }
     }
 }
