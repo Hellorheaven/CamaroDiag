@@ -45,28 +45,6 @@ if [ -n "$desktop" ]; then
     install -m 0644 packaging/camarodiag-j1979.desktop "$root/usr/share/applications/"
 fi
 
-# The release runner stages the existing desktop Knowledge tools and build
-# envelope. Local native-only development packages remain supported.
-knowledge_dir=${CAMARODIAG_KNOWLEDGE_STAGE:-}
-knowledge_recommends=
-if [ -n "$knowledge_dir" ]; then
-    test -f "$knowledge_dir/knowledge-cli.cjs"
-    test -f "$knowledge_dir/generated-content-key.cjs"
-    mkdir -p "$root/usr/share/camarodiag/knowledge"
-    cp -R "$knowledge_dir/." "$root/usr/share/camarodiag/knowledge/"
-    cat > "$root/usr/bin/camarodiag-knowledge" <<'LAUNCHER'
-#!/bin/sh
-if ! command -v node >/dev/null 2>&1 ||
-   ! node -e 'if(typeof require("node:zlib").zstdDecompressSync!=="function")process.exit(1)' >/dev/null 2>&1; then
-    echo "CamaroDiag Knowledge requires Node.js 22.16 or later." >&2
-    exit 2
-fi
-exec node /usr/share/camarodiag/knowledge/knowledge-cli.cjs "$@"
-LAUNCHER
-    chmod 0755 "$root/usr/bin/camarodiag-knowledge"
-    knowledge_recommends='Recommends: nodejs (>= 22.16)'
-fi
-
 # dpkg-shlibdeps derives ABI/SSL dependencies for the actual binary, so
 # Debian 12, 13, Ubuntu and ARM family variants are not hardcoded.
 set -- -O -e"$root/usr/bin/camarodiag-native"
@@ -99,8 +77,7 @@ Priority: optional
 Architecture: $arch
 Maintainer: CamaroDiag project
 Depends: $deps
-Conflicts: $other${knowledge_recommends:+
-$knowledge_recommends}
+Conflicts: $other
 Replaces: $other
 Description: Native C++20 SAE J1979 and DoIP connector and evidence inspection tools
  Native Linux SAE J1979 and DoIP diagnostics with explicit scope.
