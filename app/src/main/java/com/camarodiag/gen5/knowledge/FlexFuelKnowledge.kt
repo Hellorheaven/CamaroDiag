@@ -25,16 +25,36 @@ internal object FlexFuelKnowledge {
             }
         }
         val objects=catalog.objects.map{it.id}.toSet()
-        return listOf("E39","E39A").map{family->
-            val candidates=catalog.references.filter{r->eq(r.family,family)&&
+        val families=listOf("E39","E39A")
+        val scoped=families.associateWith{family->
+            catalog.references.filter{r->eq(r.family,family)&&
                 eq(r.manufacturer,"GM")&&eq(r.module,"ECM")&&r.kind in setOf("firmware","calibration")}.mapNotNull{r->
                 val level=r.variants.maxOfOrNull(::variantEngine)?:0
                 if(level==0)null else r to if(r.sourceIds.isEmpty())1 else level
             }.distinctBy{it.first.id}
-            val exact=candidates.filter{it.second==2}.associate{it.first.id to it.first}
+        }
+        val exactByFamily=scoped.mapValues{(_,rows)->rows.filter{it.second==2}.associate{it.first.id to it.first}}
+        val exactById=exactByFamily.values.flatMap{it.values}.associateBy{it.id}
+        val binaryLinks=catalog.bindings.filter{it.format=="bin"&&it.objectId in objects&&
+            it.kind in setOf("firmware","calibration")}
+        // Match archive identification: one binary cannot qualify as an
+        // indexed object of both families through separate aliases.
+        val familiesByObject=mutableMapOf<String,MutableSet<String>>()
+        for(link in binaryLinks){
+            for(id in link.references){
+                val row=exactById[id]?:continue
+                if(row.kind==link.kind&&row.format=="bin")
+                    familiesByObject.getOrPut(link.objectId){mutableSetOf()}
+                        .add(row.family.trim().uppercase(java.util.Locale.ROOT))
+            }
+        }
+        val ambiguous=familiesByObject.filterValues{it.size>1}.keys
+        return families.map{family->
+            val candidates=scoped.getValue(family)
+            val exact=exactByFamily.getValue(family)
             // All references associated with a binary binding must be scoped
             // consistently. A single matching reference cannot qualify a mixed binding.
-            val links=catalog.bindings.filter{it.format=="bin"&&it.objectId in objects&&
+            val links=binaryLinks.filter{it.objectId !in ambiguous&&
                 it.references.isNotEmpty()&&it.references.all{ref->
                     exact[ref]?.let{r->r.kind==it.kind&&r.format=="bin"}==true
                 }}
@@ -80,11 +100,18 @@ internal object FlexFuelKnowledge {
         val targetsByKey=targets.groupBy({it.first},{it.second})
         val objects=catalog.objects.associateBy{it.id}
         val refs=catalog.references.associateBy{it.id}
-        val indexed=catalog.bindings.filter{b->
+        val binaryLinks=catalog.bindings.filter{b->
             val obj=objects[b.objectId]
+            b.kind=="calibration"&&b.format=="bin"&&obj!=null&&obj.size>0
+        }
+        val keysByObject=mutableMapOf<String,MutableSet<DonorKey>>()
+        for(link in binaryLinks)for(id in link.references){
+            val association=refs[id]?.let(::key)?:continue
+            keysByObject.getOrPut(link.objectId){mutableSetOf()}.add(association)
+        }
+        val indexed=binaryLinks.filter{b->
             val keys=b.references.map{refs[it]?.let(::key)}.distinct()
-            b.kind=="calibration"&&b.format=="bin"&&obj!=null&&obj.size>0&&
-                keys.size==1&&keys.single()!=null
+            keys.size==1&&keys.single()!=null&&keysByObject[b.objectId]?.size==1
         }.flatMap{it.references}.toSet()
         val leads=catalog.references.flatMap{r->
             val targetIds=targetsByKey[key(r)].orEmpty().filter{it!=r.id}.distinct().sorted()

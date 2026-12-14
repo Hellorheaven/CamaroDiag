@@ -98,6 +98,11 @@ class FlexFuelKnowledgeTest {
         assertEquals(0,FlexFuelKnowledge.familyCoverage(catalog,context).last().uniqueBinaryObjects)
         val valid=catalog.copy(bindings=listOf(mixed.copy(references=listOf(exact.id))))
         assertEquals(1,FlexFuelKnowledge.familyCoverage(valid,context).first().uniqueBinaryObjects)
+        val crossBinding=valid.copy(bindings=valid.bindings+mixed.copy(id="alias",references=listOf(other.id)))
+        val conflicted=FlexFuelKnowledge.familyCoverage(crossBinding,context)
+        assertTrue(conflicted.all{it.uniqueBinaryObjects==0})
+        assertEquals(2,conflicted.first().exactEngineReferences)
+        assertEquals(1,conflicted.last().exactEngineReferences)
     }
 
     @Test fun donorLeadsRequireExplicitFuelAndExactHardwareOsWithoutClaimingCompatibility(){
@@ -136,6 +141,8 @@ class FlexFuelKnowledgeTest {
         assertFalse(FlexFuelKnowledge.donorLeads(catalog,context).leads.single().binaryIndexed)
         val scoped=catalog.copy(bindings=listOf(link.copy(references=listOf(d.id))))
         assertTrue(FlexFuelKnowledge.donorLeads(scoped,context).leads.single().binaryIndexed)
+        val crossBinding=scoped.copy(bindings=scoped.bindings+link.copy(id="alias",references=listOf(other.id)))
+        assertFalse(FlexFuelKnowledge.donorLeads(crossBinding,context).leads.single().binaryIndexed)
         val unknown=KnowledgeAssetCatalog(references=listOf(t.copy(os="OS"),d.copy(os="OS")))
         assertTrue(FlexFuelKnowledge.donorLeads(unknown,context).leads.isEmpty())
         val mixed=KnowledgeAssetCatalog(references=listOf(t.copy(variants=listOf(target.copy(
