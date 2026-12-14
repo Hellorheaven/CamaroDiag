@@ -133,5 +133,13 @@ internal static class KnowledgeNativeSelfTests
         catch (ArgumentException) { refused=true; }
         Check(refused);
 
+        byte[] fuelDocs=System.Text.Encoding.UTF8.GetBytes("""{"schema":"camarodiag-knowledge-seed-v1","revision":9,"sources":[{"id":"manual","url":"https://example.org/manual"}],"entries":[{"id":"fuel","topic":"flexfuel","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false},{"id":"ethanol","topic":"pid:01:52","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false},{"id":"trims","topic":"pid:01:06","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false},{"id":"not-fuel","topic":"pid:01:0d","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false},{"id":"other-engine","topic":"flexfuel","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LS3","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false},{"id":"other-engine-list","topic":"flexfuel","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false,"engine_rpo_any":["LS3"]},{"id":"conditional","topic":"flexfuel","make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","text":"Synthetic fuel documentation","source_ids":["manual"],"execution_authorized":false,"dtcs":["P0171"]}]}""");
+        var fuel=KnowledgeNativeSearch.Query(fuelDocs,publicHead,"flexfuel",true,vehicle);
+        Check(fuel.Hits.Select(x=>x.Id).SequenceEqual(new[]{"fuel","ethanol","trims"}));
+        Check(fuel.Hits.All(x=>x.ScopeStatus=="documented_scope"));
+        Check(KnowledgeNativeSearch.Json(fuel).Contains("\"queryKind\":\"fuel_documentation\""));
+        Check(KnowledgeNativeSearch.Query(fuelDocs,publicHead,"pid:01:52",true,vehicle).Hits.Single().Id=="ethanol");
+        Check(KnowledgeNativeSearch.Query(fuelDocs,publicHead,"P0171",true,vehicle).Hits.Single().Id=="conditional");
+
     }
 }
