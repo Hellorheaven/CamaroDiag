@@ -1441,7 +1441,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val candidates=report.batch(family)
                 require(candidates.comparisonCandidates.isNotEmpty())
                 val client=com.camarodiag.gen5.knowledge.KnowledgeSyncClient(
-                    com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(token.scope.owner),
+                    com.camarodiag.gen5.knowledge.IndependentKnowledgeReleaseAccess(token.scope.owner),
                     com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(getApplication<Application>(),token.scope.owner))
                 val compared=client.compareCandidates(corpus,candidates,bytes,guard)
                 FlexFuelArchiveOutcome.CatalogueComparison(entry,corpus,family,compared)
@@ -1464,7 +1464,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     batch.corpus.assets,bytes,com.camarodiag.gen5.knowledge.knowledgeContext(token.vehicle),guard)
                 require(identified.detailedCandidate(batch.family,lead.bindingId,lead.referenceId)==lead)
                 val client=com.camarodiag.gen5.knowledge.KnowledgeSyncClient(
-                    com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(token.scope.owner),
+                    com.camarodiag.gen5.knowledge.IndependentKnowledgeReleaseAccess(token.scope.owner),
                     com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(getApplication<Application>(),token.scope.owner))
                 val result=client.compareAssetDetailed(lead.bindingId,batch.corpus,bytes,guard)
                 val previous=attempted.single{it.lead==lead}.comparison!!
@@ -1488,7 +1488,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try{
                 require(bytes.size<=com.camarodiag.gen5.knowledge.KnowledgeAssetDownload.MOBILE_MAX)
                 val client=com.camarodiag.gen5.knowledge.KnowledgeSyncClient(
-                    com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(token.scope.owner),
+                    com.camarodiag.gen5.knowledge.IndependentKnowledgeReleaseAccess(token.scope.owner),
                     com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(getApplication<Application>(),token.scope.owner))
                 val result=client.corroborateTablesForFamily(corpus,bytes,context,selection.fuel,selection.family,guard)
                 FlexFuelArchiveOutcome.Corroboration(entry,corpus,selection,result)
@@ -8568,7 +8568,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // vehicle. It reads only signed metadata/cache and an already
                 // installed local model; never uploads an actual diagnostic.
                 if (protocol == null && current()) {
-                    val access = com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(accountUid)
+                    val access = com.camarodiag.gen5.knowledge.IndependentKnowledgeReleaseAccess(accountUid)
                     val store = com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(
                         getApplication<Application>(),accountUid)
                     val publishKnowledgeCheck:(com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.Check)->Unit = { check ->
