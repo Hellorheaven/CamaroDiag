@@ -384,6 +384,22 @@ class CanConsolePrimaryActionsTest {
         assertTrue(model.contains("recordConsoleEvents(terminalEvents + errorEvent)"))
     }
 
+    @Test fun rejectedCaptureStartsExposeReasonWithoutOpeningHistory() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val admission = model.substringAfter("fun startCanMonitor(")
+            .substringBefore("// A cancelled-before-start session")
+        val license = admission.substringAfter("if (!requirePremiumLicense())")
+            .substringBefore("if (_liveCanMonitorState.value.isDoIpActive")
+        assertTrue(license.contains("R.string.license_required_for_feature"))
+        assertTrue(license.contains("_liveCanMonitorState.update { it.copy(message = message) }"))
+        val locked = admission.substringAfter("if (automatic && _liveCanMonitorState.value.autoCanProfileLocked)")
+            .substringBefore("val autoCandidates")
+        assertTrue(locked.contains("R.string.can_auto_profile_failed"))
+        assertTrue(locked.contains("appendCanConsoleSystemEvent(message, succeeded = false)"))
+        assertTrue(locked.contains("_liveCanMonitorState.update { it.copy(message = message) }"))
+        assertTrue(admission.contains("reportConsoleBusy()"))
+    }
+
     @Test fun failedRequestsPublishErrorBeforeDisconnectCleanup() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val raw = model.substringAfter("val rawRxStream = CanConsoleRawRxStream()")
@@ -394,7 +410,7 @@ class CanConsolePrimaryActionsTest {
             .substringAfter("} catch (error: Exception) {")
         for (failure in listOf(raw, obd)) {
             val record = failure.indexOf("recordConsoleEvents(")
-            val state = failure.indexOf("_liveCanMonitorState.value = current.copy(")
+            val state = failure.indexOf("_liveCanMonitorState.update{live->")
             val cleanup = failure.indexOf("reportConnectionLoss(error)")
             assertTrue(record >= 0)
             assertTrue(state > record)
