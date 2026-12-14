@@ -63,6 +63,32 @@ class FlexFuelArchiveStoreTest {
         }
     }
 
+    @Test fun layoutAuditIgnoresDuplicateContentAndUnknownLayoutsWithoutChangingFiles() {
+        val store=store()
+        val stock=ByteArray(com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.SIZE).apply {
+            "12655337".toByteArray().copyInto(this,0x28010)
+            "12650588".toByteArray().copyInto(this,0x38010)
+        }
+        val unknown=stock.copyOf().apply{this[0x38010]=0}
+        val a=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,stock)
+        add(store,firstScope,FlexFuelArchiveStore.Role.OTHER,stock)
+        val b=add(store,firstScope,FlexFuelArchiveStore.Role.OTHER,unknown)
+        add(store,firstScope,FlexFuelArchiveStore.Role.OTHER,byteArrayOf(1,2))
+        val rows=store.auditExperimentalLayouts(firstScope){}
+        assertEquals(2,rows.size)
+        val recognized=requireNotNull(rows.single{it.entry.sha256==a.sha256}.observation)
+        assertEquals(2,recognized.regionMatches.size)
+        assertFalse(recognized.executionAuthorized)
+        assertFalse(recognized.checksumVerified)
+        assertNull(rows.single{it.entry.sha256==b.sha256}.observation)
+        assertArrayEquals(stock,store.exportBytes(firstScope,a){})
+        assertArrayEquals(unknown,store.exportBytes(firstScope,b){})
+        assertTrue(store.auditExperimentalLayouts(otherOwner){}.isEmpty())
+        assertThrows(CancellationException::class.java){
+            store.auditExperimentalLayouts(firstScope){throw CancellationException("fixture")}
+        }
+    }
+
     @Test fun cohortRecognizesEachExperimentalLayoutIndependentlyWithoutMutatingArchive() {
         val store=store()
         val stock=ByteArray(com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.SIZE).apply {
