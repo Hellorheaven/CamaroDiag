@@ -20,19 +20,21 @@ import com.camarodiag.gen5.ui.theme.*
 internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, selectedVin: String,
     busy: Boolean, onReadGmlan: () -> Unit, onPin: () -> Unit, onClear: () -> Unit,
     onPinOs: () -> Unit, onClearOs: () -> Unit) {
-    val current = state.fuelIdentityCurrent
-    val baseline = state.fuelIdentityBaseline
+    val selected = selectedVin.trim().uppercase(java.util.Locale.ROOT)
+    val current = state.fuelIdentityCurrent?.takeIf { it.vin == selected }
+    val baseline = state.fuelIdentityBaseline?.takeIf { it.vin == selected }
+    val physicalMatch = !state.ecuIdentityFromSimulation &&
+        state.ecuVinResponse == selected && state.vinComparison?.matches == true
+    val acquisitionBusy = busy || state.isReading || state.isGmlanReading ||
+        state.isFuelSnapshotReading || state.isJ2534MemoryCapturing
+    val canPin = physicalMatch && !acquisitionBusy
     Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.flexfuel_identity_audit_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_identity_audit_notice), color = TextMuted, fontSize = 12.sp)
             if (state.isJ2534BridgeConnected) {
-                val physicalMatch = !state.ecuIdentityFromSimulation &&
-                    state.ecuVinResponse == selectedVin.trim().uppercase(java.util.Locale.ROOT) &&
-                    state.vinComparison?.matches == true
                 OutlinedButton(onClick = onReadGmlan,
-                    enabled = physicalMatch && !busy && !state.isGmlanReading && !state.isReading &&
-                        !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing,
+                    enabled = canPin,
                     modifier = Modifier.fillMaxWidth()) {
                     if (state.isGmlanReading) CircularProgressIndicator()
                     else Text(stringResource(R.string.cal_gmlan_read_identity))
@@ -49,20 +51,20 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     Text(stringResource(R.string.cal_gmlan_vin_can, it.vin, it.responseCanId), fontSize = 11.sp)
                 }
             }
-            val osBaseline = state.fuelOsIdentityBaseline
-            val osCurrent = state.fuelOsIdentityCurrent
+            val osBaseline = state.fuelOsIdentityBaseline?.takeIf { it.identity.vin == selected }
+            val osCurrent = state.fuelOsIdentityCurrent?.takeIf { it.identity.vin == selected }
             if (osBaseline != null || osCurrent != null) {
                 HorizontalDivider()
                 Text(stringResource(R.string.flexfuel_os_audit_title), fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.flexfuel_os_audit_notice), color = TextMuted, fontSize = 12.sp)
                 osBaseline?.let {
                     OperatingSystemDetails(stringResource(R.string.flexfuel_identity_baseline), it)
-                    OutlinedButton(onClick = onClearOs, enabled = !busy && !state.isGmlanReading,
+                    OutlinedButton(onClick = onClearOs, enabled = !acquisitionBusy,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_identity_clear)) }
                 }
                 osCurrent?.let {
                     OperatingSystemDetails(stringResource(R.string.flexfuel_identity_latest), it)
-                    OutlinedButton(onClick = onPinOs, enabled = !busy && !state.isGmlanReading && it != osBaseline,
+                    OutlinedButton(onClick = onPinOs, enabled = canPin && state.isJ2534BridgeConnected && it != osBaseline,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_identity_pin)) }
                 }
                 if (osBaseline != null && osCurrent != null && osBaseline != osCurrent) {
@@ -95,8 +97,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 "Facultatif : saisir les huit chiffres après Serv#, pas le CAL ID, le VIN ni le numéro de série."
                 else "Optional: enter the eight digits after Serv#, not the CAL ID, VIN or serial number.",
                 color = TextMuted, fontSize = 11.sp)
-            val selected = selectedVin.trim().uppercase(java.util.Locale.ROOT)
-            val namedCapture = current?.takeIf { it.vin == selected }
+            val namedCapture = current
             val osCapture = osCurrent?.takeIf { it.identity.vin == selected &&
                 (namedCapture == null || namedCapture.responder == it.identity.responseCanId) }
             val service = manualServiceNumber.value.takeIf { it.length == 8 }
@@ -131,13 +132,13 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             }
             if (baseline != null) {
                 IdentityCaptureDetails(stringResource(R.string.flexfuel_identity_baseline), baseline)
-                OutlinedButton(onClick = onClear, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onClear, enabled = !acquisitionBusy, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.flexfuel_identity_clear))
                 }
             }
             if (current != null) {
                 IdentityCaptureDetails(stringResource(R.string.flexfuel_identity_latest), current)
-                OutlinedButton(onClick = onPin, enabled = !state.isReading && current != baseline,
+                OutlinedButton(onClick = onPin, enabled = canPin && current != baseline,
                     modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.flexfuel_identity_pin))
                 }

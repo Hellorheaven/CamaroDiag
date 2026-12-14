@@ -3587,8 +3587,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val selected = _vehicle.value
         val state = _calibrationWorkspace.value
         val current = state.fuelIdentityCurrent ?: return
-        if (state.isReading || state.ecuIdentityFromSimulation ||
+        if (state.isReading || state.isGmlanReading || state.isFuelSnapshotReading ||
+            state.isJ2534MemoryCapturing || state.ecuIdentityFromSimulation ||
             obdManager.isSimulationActive || obdManager.isDemoMode ||
+            !obdManager.isPhysicalFuelSurveyAvailable() || !hasMatchingPhysicalCamaro() ||
+            state.vinComparison?.matches != true || state.ecuVinResponse != current.vin ||
             !Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear, selected.engine.rpo, selected.vin) ||
             current.vin != selected.vin.trim().uppercase(java.util.Locale.ROOT)) return
         _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = current) }
@@ -3603,8 +3606,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val selected = _vehicle.value
         val state = _calibrationWorkspace.value
         val current = state.fuelOsIdentityCurrent ?: return
-        if (state.isGmlanReading || state.isReading || state.ecuIdentityFromSimulation ||
+        if (state.isGmlanReading || state.isReading || state.isFuelSnapshotReading ||
+            state.isJ2534MemoryCapturing || state.ecuIdentityFromSimulation ||
             obdManager.isSimulationActive || obdManager.isDemoMode ||
+            !obdManager.isJ2534BridgeConnected() || !hasMatchingPhysicalCamaro() ||
+            state.vinComparison?.matches != true || state.ecuVinResponse != current.identity.vin ||
             !Lfx2012FuelReadOnly.isTargetProfile(
                 selected.modelYear, selected.engine.rpo, selected.vin) ||
             current.identity.vin != selected.vin.trim().uppercase(java.util.Locale.ROOT)) return

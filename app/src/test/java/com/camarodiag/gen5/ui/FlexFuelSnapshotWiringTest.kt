@@ -42,12 +42,31 @@ class FlexFuelSnapshotWiringTest {
             val action = model.substringAfter(start).substringBefore(end)
             assertTrue(action.contains("requirePremiumLicense()"))
             assertTrue(action.contains("state.ecuIdentityFromSimulation"))
+            assertTrue(action.contains("!hasMatchingPhysicalCamaro()"))
+            assertTrue(action.contains("state.vinComparison?.matches != true"))
+            assertTrue(action.contains("state.isFuelSnapshotReading"))
+            assertTrue(action.contains("state.isJ2534MemoryCapturing"))
+            assertTrue(action.contains(if (start.contains("OperatingSystem")) 
+                "!obdManager.isJ2534BridgeConnected()" else "!obdManager.isPhysicalFuelSurveyAvailable()"))
             assertTrue(action.contains("obdManager.isSimulationActive"))
             assertTrue(action.contains("obdManager.isDemoMode"))
             assertTrue(action.contains("Lfx2012FuelReadOnly.isTargetProfile("))
             assertTrue(action.contains("selected.vin.trim().uppercase(java.util.Locale.ROOT)"))
             assertTrue(action.indexOf("isTargetProfile(") < action.indexOf("_calibrationWorkspace.update"))
         }
+    }
+
+    @Test fun identityAuditScopesBothBaselinesAndCurrentCapturesToSelectedVin() {
+        val panel = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        for (capture in listOf("fuelIdentityCurrent", "fuelIdentityBaseline")) {
+            assertTrue(panel.contains("state.$capture?.takeIf { it.vin == selected }"))
+        }
+        for (capture in listOf("fuelOsIdentityCurrent", "fuelOsIdentityBaseline")) {
+            assertTrue(panel.contains("state.$capture?.takeIf { it.identity.vin == selected }"))
+        }
+        assertTrue(panel.contains("val canPin = physicalMatch && !acquisitionBusy"))
+        assertTrue(panel.contains("enabled = canPin && current != baseline"))
+        assertTrue(panel.contains("enabled = canPin && state.isJ2534BridgeConnected && it != osBaseline"))
     }
 
     @Test fun cancellationRetainsOnlyThePreviousScopedObservationAndNotAFailedNewRead() {
