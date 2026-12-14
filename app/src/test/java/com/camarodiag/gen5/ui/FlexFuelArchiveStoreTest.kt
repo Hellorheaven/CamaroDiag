@@ -429,4 +429,38 @@ class FlexFuelArchiveStoreTest {
         assertEquals(1,compared.result.conflictingChangedBytes)
         assertEquals(listOf(other),mutable)
     }
+
+    @Test fun fragmentedArchiveImportAndInterruptedReadNeverPublishPartialFiles() {
+        val store=store()
+        val role=FlexFuelArchiveStore.Role.REFERENCE
+        val bytes=ByteArray(32771){(it%251).toByte()}
+        val stream=object:ByteArrayInputStream(bytes){
+            override fun read(b:ByteArray,off:Int,len:Int):Int=super.read(b,off,minOf(len,113))
+        }
+        val entry=stream.use{store.importBinary(firstScope,role,"fixture.bin",it){}}
+        assertArrayEquals(bytes,store.exportBytes(firstScope,entry){})
+        val interrupted=object:java.io.InputStream(){
+            var remaining=10000
+            override fun read():Int=error("Unexpected single-byte read")
+            override fun read(b:ByteArray,off:Int,len:Int):Int{
+                if(remaining==0)throw java.io.IOException("Interrupted fixture")
+                val n=minOf(remaining,len)
+                b.fill(7.toByte(),off,off+n);remaining-=n
+                return n
+            }
+        }
+        assertThrows(java.io.IOException::class.java){
+            store.importBinary(firstScope,FlexFuelArchiveStore.Role.E85,"fixture.bin",interrupted){}
+        }
+        assertEquals(listOf(entry),store.list(firstScope))
+        assertFalse(folder.root.walkTopDown().any{it.name.endsWith(".tmp")})
+        val stalled=object:java.io.InputStream(){
+            override fun read():Int=0
+            override fun read(b:ByteArray,off:Int,len:Int):Int=0
+        }
+        assertThrows(IllegalArgumentException::class.java){
+            store.importBinary(firstScope,FlexFuelArchiveStore.Role.E85,"fixture.bin",stalled){}
+        }
+        assertEquals(listOf(entry),store.list(firstScope))
+    }
 }
