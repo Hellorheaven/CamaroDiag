@@ -1909,7 +1909,7 @@ fun VehicleControlsScreen(
     scanRunning: Boolean,
     onStopScan: (() -> Unit)?,
     onOpenDtcs: () -> Unit,
-    onProbeBody: (Long, VehicleProfile) -> Unit,
+    onProbeBody: (Long, VehicleProfile) -> String?,
     onRunEvap: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit,
     onStopEvap: () -> Unit,
     onExportTest: () -> Unit,
@@ -1924,6 +1924,7 @@ fun VehicleControlsScreen(
         bodyRoute?.availability == MileageAuditEngine.RouteAvailability.AVAILABLE
     var pendingBodyProbe by remember(connectionGeneration, vehicle) { mutableStateOf(false) }
     var bodyRequestedAt by remember(connectionGeneration, vehicle) { mutableStateOf<Long?>(null) }
+    var bodyAdmissionError by remember(connectionGeneration, vehicle) { mutableStateOf<String?>(null) }
     var pendingEvap by remember(connectionGeneration, vehicle) {
         mutableStateOf<EcuWriteConsentFlow.Step?>(null)
     }
@@ -1942,7 +1943,8 @@ fun VehicleControlsScreen(
                 pendingBodyProbe = false
                 if (bodyAvailable && !busy) {
                     bodyRequestedAt = System.currentTimeMillis()
-                    onProbeBody(connectionGeneration, vehicle)
+                    bodyAdmissionError = onProbeBody(connectionGeneration, vehicle)
+                    if (bodyAdmissionError != null) bodyRequestedAt = null
                 }
             }) { Text(stringResource(R.string.functional_evap_ok)) } },
             dismissButton = { TextButton(onClick = { pendingBodyProbe = false }) {
@@ -2094,6 +2096,9 @@ fun VehicleControlsScreen(
                     val requestedBody=bodyRequestedAt?.let{requested->
                         currentBody?.startedAtMs?.let{it>=requested}==true
                     }==true
+                    bodyAdmissionError?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = CamaroAmber, fontSize = 12.sp)
+                    }
                     if ((bodyProbeBusy || requestedBody) && bodyProbeMessage.isNotBlank())
                         Text(bodyProbeMessage, color = TextMuted, fontSize = 12.sp)
                     if(bodyRequestedAt!=null&&!bodyProbeBusy&&!requestedBody)

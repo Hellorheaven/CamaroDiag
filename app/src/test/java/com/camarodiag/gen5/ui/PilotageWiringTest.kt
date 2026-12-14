@@ -174,4 +174,13 @@ class PilotageWiringTest {
         assertTrue(screen.contains("ControlAvailability.NOT_IMPLEMENTED"))
         assertFalse(screen.contains("inputOutputControlByIdentifier("))
     }
+
+    @Test fun rejectedBodyProbeShowsItsOwnAdmissionErrorWithoutReusingOldAudit() {
+        assertTrue(screen.contains("bodyAdmissionError = onProbeBody(connectionGeneration, vehicle)"))
+        assertTrue(screen.contains("if (bodyAdmissionError != null) bodyRequestedAt = null"))
+        assertTrue(screen.contains("bodyAdmissionError?.takeIf"))
+        val body = model.substringAfter("fun probePilotageBody(").substringBefore("fun probeMileageRoute(")
+        assertTrue(body.contains("return _mileageExploreMessage.value"))
+        assertTrue(body.contains("return null"))
+    }
 }

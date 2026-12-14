@@ -6882,27 +6882,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Pilotage may use only the existing read-only 2012 Camaro BCM identity path.
      * Recheck the selection and transport after the confirmation dialog. */
-    fun probePilotageBody(confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+    fun probePilotageBody(confirmedConnection: Long, confirmedVehicle: VehicleProfile): String? {
         if (!requirePremiumLicense()) {
             _mileageExploreMessage.value = _connectionMessage.value.orEmpty()
-            return
+            return _mileageExploreMessage.value
         }
         if (confirmedConnection != connectionAttemptGeneration || confirmedVehicle != _vehicle.value ||
             confirmedVehicle.modelYear != 2012 ||
             !VehicleVinMatcher.isCamaroCandidate(confirmedVehicle.vin) ||
             VehicleVinMatcher.modelYearFromVin(confirmedVehicle.vin) != 2012) {
             _mileageExploreMessage.value = localizedContext.getString(R.string.control_body_profile_mismatch)
-            return
+            return _mileageExploreMessage.value
         }
         if (functionalCampaignBlocked()) {
             _mileageExploreMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
-            return
+            return _mileageExploreMessage.value
         }
         if (mileageRouteAvailability(MileageAuditEngine.Route.BCM) != MileageAuditEngine.RouteAvailability.AVAILABLE) {
             _mileageExploreMessage.value = localizedContext.getString(R.string.control_body_route_unavailable)
-            return
+            return _mileageExploreMessage.value
         }
         probeMileageRoute(MileageAuditEngine.Route.BCM, true)
+        return null
     }
 
     /** Explicit single-route identity probe. Only the already implemented
