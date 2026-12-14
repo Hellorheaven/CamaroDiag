@@ -4196,7 +4196,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 autoCanProfileLocked = live.autoCanProfileLocked || (automatic && autoTimedOut.get()),
                                 autoCanProfileConfirmed = automatic && !archiveFailed && !autoTimedOut.get() && !unparsedDlc.get() &&
                                     (autoTrafficSeen.get() || trailingEvents.any {
-                                        isMatchingAutoCanFrame(it.direction,it.succeeded,it.content,selectedExtended)
+                                        isMatchingAutoCanFrame(it.direction,it.succeeded,it.content,current.monitorCan29Bit)
                                     }),
                                 message = stoppedEvent.content,rawArchiveFailed = archiveFailed,
                                 passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
