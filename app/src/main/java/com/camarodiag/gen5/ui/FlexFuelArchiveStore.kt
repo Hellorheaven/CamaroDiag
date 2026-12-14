@@ -41,7 +41,8 @@ internal class FlexFuelArchiveStore(private val root: File) {
         val id: String get() = "${role.name}_$sha256"
     }
 
-    data class Compared(val reference: Entry, val candidate: Entry, val result: CalibrationComparison)
+    data class Compared(val reference: Entry, val candidate: Entry, val result: CalibrationComparison,
+        val experimentalLayout: com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.Comparison? = null)
     data class ComparedCohort(val reference:Entry,val candidates:List<Entry>,
         val result:com.camarodiag.gen5.data.obd.CalibrationCohortComparer.Report)
     enum class Integrity { VERIFIED_BYTES, INVALID_SIZE, CHANGED_BYTES, UNREADABLE }
@@ -389,8 +390,10 @@ internal class FlexFuelArchiveStore(private val root: File) {
             val second = readVerified(scope, candidate, guard)
             try {
                 val result = CalibrationBinaryComparer.compare(first, second, guard)
+                val experimental = com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence
+                    .compareCandidateLayout(first, second, guard)
                 guard()
-                return Compared(reference, candidate, result)
+                return Compared(reference, candidate, result, experimental)
             } finally { second.fill(0) }
         } finally { first.fill(0) }
     }
