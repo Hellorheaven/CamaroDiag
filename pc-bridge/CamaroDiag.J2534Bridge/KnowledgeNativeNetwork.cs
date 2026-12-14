@@ -67,6 +67,9 @@ internal static class KnowledgeNativeNetwork
     internal static CorpusInfo Summarize(KnowledgeNativeRelease.Head head, byte[] plain)
     {
         using var corpus = JsonDocument.Parse(plain);
+        if (corpus.RootElement.GetProperty("schema").GetString() != "camarodiag-knowledge-seed-v1" ||
+            corpus.RootElement.GetProperty("revision").GetInt64() != head.Revision)
+            throw new InvalidDataException("Knowledge schema or revision mismatch.");
         int entries = corpus.RootElement.GetProperty("entries").GetArrayLength();
         int sources = corpus.RootElement.GetProperty("sources").GetArrayLength();
         if (entries is < 1 or > 10000 || sources is < 1 or > 5000)
