@@ -45,18 +45,18 @@ internal static class KnowledgeNativeScope
         return year >= from && year <= to ? Rank.DocumentedScope : Rank.Conflict;
     }
     private static int? Year(JsonElement row,string key) => Has(row,key) ? row.GetProperty(key).GetInt32() : null;
-    private static Rank Engine(JsonElement row,string list,string descriptor,string observed)
+    private static Rank Engine(JsonElement row,string list,string descriptor,string observed,bool exactFuel=false)
     {
         if (Has(row,list))
         {
             var values=row.GetProperty(list).EnumerateArray().Select(x=>x.GetString()??"").Where(x=>!Generic(x)).ToArray();
             if (values.Length == 0 || string.IsNullOrWhiteSpace(observed)) return Rank.Unconfirmed;
-            return values.Any(x=>Equal(x,observed)) ? Rank.DocumentedScope : Rank.Unconfirmed;
+            return values.Any(x=>Equal(x,observed)) ? Rank.DocumentedScope : exactFuel ? Rank.Conflict : Rank.Unconfirmed;
         }
         return Generic(Get(row,descriptor)) ? Rank.Unconfirmed : Field(Get(row,descriptor),observed);
     }
 
-    private static Rank Basic(JsonElement row, Vehicle v, bool legacy)
+    private static Rank Basic(JsonElement row, Vehicle v, bool legacy,bool exactFuel)
     {
         Rank rank=Worst(Field(Get(row,"make"),v.Make,true),Field(Get(row,"model"),v.Model,true));
         int? from=Year(row,"year_from"),to=Year(row,"year_to");
@@ -64,7 +64,7 @@ internal static class KnowledgeNativeScope
             rank=Worst(rank,Years(Year(row,"year_min"),Year(row,"year_max"),v.Year));
         if (Has(row,"year")) rank=Worst(rank,Years(Year(row,"year"),Year(row,"year"),v.Year));
         if (from is not null || to is not null || (!Has(row,"year_min") && !Has(row,"year"))) rank=Worst(rank,Years(from,to,v.Year));
-        rank=Worst(rank,Engine(row,"engine_rpo_any","engine",v.Engine));
+        rank=Worst(rank,Engine(row,"engine_rpo_any","engine",v.Engine,exactFuel));
         string[] known=["make","model","year","year_from","year_to","year_min","year_max","engine","engine_rpo_any"];
         if (legacy)
         {
@@ -75,13 +75,13 @@ internal static class KnowledgeNativeScope
         else if(row.EnumerateObject().Any(p=>!known.Contains(p.Name)&&Has(row,p.Name))) rank=Worst(rank,Rank.Unconfirmed);
         return rank;
     }
-    private static Rank Variant(JsonElement variant, Vehicle v)
+    private static Rank Variant(JsonElement variant, Vehicle v,bool exactFuel)
     {
         Rank result = Worst(Field(Get(variant,"make"),v.Make,true), Field(Get(variant,"model"),v.Model,true));
         var years=variant.GetProperty("model_year");
         result=Worst(result,Years(Year(years,"from"),Year(years,"to"),v.Year));
         var p=variant.GetProperty("powertrain");
-        result=Worst(result,Engine(p,"engine_codes","engine_descriptor",v.Engine));
+        result=Worst(result,Engine(p,"engine_codes","engine_descriptor",v.Engine,exactFuel));
         if(Get(variant,"scope_status")!="documented_scope")result=Worst(result,Rank.Unconfirmed);
         string[] known=["make","model","model_year","powertrain","scope_status"];
         string[] knownPower=["engine_codes","engine_descriptor","engine_code_namespace"];
@@ -95,7 +95,7 @@ internal static class KnowledgeNativeScope
     {
         if(vehicle is null)return Rank.Unconfirmed;
         var scope=legacy?row:row.GetProperty("scope");
-        Rank result=Basic(scope,vehicle,legacy);
+        Rank result=Basic(scope,vehicle,legacy,code.Length==0);
         if(Has(row,"diagnostic_v2"))
         {
             var std=row.GetProperty("diagnostic_v2");
@@ -104,7 +104,7 @@ internal static class KnowledgeNativeScope
             var application=std.GetProperty("applicability");
             var variants=application.GetProperty("variants");
             if(variants.GetArrayLength() is <1 or >128)throw new InvalidDataException("Invalid vehicle variants.");
-            Rank alternative=variants.EnumerateArray().Select(v=>Variant(v,vehicle)).Min();
+            Rank alternative=variants.EnumerateArray().Select(v=>Variant(v,vehicle,code.Length==0)).Min();
             if(Has(row,"applications"))
             {
                 // An alternative may legitimately differ from the legacy heading.
@@ -123,7 +123,7 @@ internal static class KnowledgeNativeScope
         else if(Has(row,"applications")||Has(row,"applicable_makes"))result=Rank.Unconfirmed;
         if(Has(row,"minimum_matching_dtcs")&&row.GetProperty("minimum_matching_dtcs").GetInt32()>1)
             result=Worst(result,Rank.Unconfirmed);
-        if(legacy&&(!Has(row,"dtcs")||!row.GetProperty("dtcs").EnumerateArray().Any(x=>Equal(x.GetString()??"",code))))
+        if(code.Length!=0&&legacy&&(!Has(row,"dtcs")||!row.GetProperty("dtcs").EnumerateArray().Any(x=>Equal(x.GetString()??"",code))))
             result=Worst(result,Rank.Unconfirmed);
         return result;
     }
