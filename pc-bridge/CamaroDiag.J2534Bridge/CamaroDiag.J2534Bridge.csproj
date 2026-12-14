@@ -10,6 +10,12 @@
     <AssemblyVersion>1.6.6.0</AssemblyVersion>
     <FileVersion>1.6.6.0</FileVersion>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(KnowledgeBuildKeyFile)' != ''">
+    <DefineConstants>$(DefineConstants);KNOWLEDGE_BUILD_KEY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(KnowledgeBuildKeyFile)' != ''">
+    <Compile Include="$(KnowledgeBuildKeyFile)" Link="KnowledgeBuildKey.g.cs" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
     <Compile Include="../../connectors/host/windows-discovery/FirmwareUsbSerial.cs" Link="Connectors/FirmwareUsbSerial.cs" />
