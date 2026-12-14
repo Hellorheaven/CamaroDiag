@@ -20,6 +20,8 @@ class FunctionalTestSuiteTest {
         val campaign = vm.substringAfter("fun runFunctionalTests(")
             .substringBefore("/** Pilotage and owner recipes")
         assertTrue(campaign.contains("FunctionalTestPlanner.releaseReadChecks()"))
+        assertTrue(campaign.contains("FunctionalTestPlanner.releaseReadChecks() + FunctionalTestPlanner.j1979Checks()"))
+        assertFalse(campaign.contains("state.checks + FunctionalTestPlanner.j1979Checks()"))
         assertTrue(campaign.contains("protocol == null && connected && current()"))
         assertTrue(campaign.contains("readJ2534OdometerObservation(::guardScan)"))
         assertTrue(campaign.contains("readStandardOdometerObservation(::guardScan)"))
