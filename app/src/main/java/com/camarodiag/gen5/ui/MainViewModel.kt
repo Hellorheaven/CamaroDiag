@@ -7911,7 +7911,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     protocol?.isJ1979Recipe == true -> FunctionalTestPlanner.j1979Checks()
                     protocol == FunctionalProtocol.DOIP -> FunctionalTestPlanner.doIpChecks()
                     else -> FunctionalTestPlanner.accountChecks(currentAccess()) +
-                        FunctionalTestPlanner.initial(topology, transport, connected) + FunctionalTestPlanner.releaseReadChecks()
+                        FunctionalTestPlanner.initial(topology, transport, connected) + FunctionalTestPlanner.releaseReadChecks() + FunctionalTestPlanner.j1979Checks()
                 },
                 context = if (protocol == FunctionalProtocol.DOIP)
                     FunctionalTestContext(requireNotNull(doIpTarget).vin, "Direct Ethernet", "DOIP", connection)
@@ -8226,9 +8226,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (protocol == null && connected && current() &&
                     obdManager.isStandardObdReadAvailable()) {
                     val beforeRecipe = _functionalTestState.value.rawObdExchanges
-                    _functionalTestState.update { state ->
-                        state.copy(checks = state.checks + FunctionalTestPlanner.j1979Checks())
-                    }
                     try {
                         val report = if (obdManager.isJ2534StandardObdAvailable())
                             obdManager.fullJ2534StandardObdScan(::guardScan)
