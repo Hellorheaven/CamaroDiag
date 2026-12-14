@@ -172,4 +172,24 @@ class KnowledgeAssetAnalysisTest {
         assertEquals(KnowledgeAssetAnalysis.Scope.OTHER,exact.matches.single().scope)
         assertEquals(0,exact.exactScopeSameSizeObjects)
     }
+
+    @Test fun catalogueBrowserUsesExplicitEngineCodesInsteadOfDescriptiveLabel(){
+        val base=catalog()
+        val r=base.references.single()
+        val v=r.variants.single()
+        val refs=listOf(
+            r.copy(id="matched",variants=listOf(v.copy(engine="3.6 litre V6",engineCodes=listOf("LFX")))),
+            r.copy(id="other",variants=listOf(v.copy(engine=null,engineCodes=listOf("LS3")))),
+            r.copy(id="unknown",variants=listOf(v.copy(engine=" unknown "))),
+            r.copy(id="fallback",variants=listOf(v.copy(engine="LFX"))),
+            r.copy(id="unknown-fuel",variants=listOf(v.copy(engine="LFX",fuels=listOf(" inconnu "))))
+        )
+        val c=base.copy(references=refs,bindings=emptyList())
+        fun browse(fuel:String,engine:String)=c.browse("Fixture","Model",2013,fuel,null,engine=engine)
+            .map{it.reference.id}
+        assertEquals(listOf("matched","unknown","fallback"),browse("gasoline","LFX"))
+        assertEquals(listOf("other","unknown"),browse("gasoline","LS3"))
+        assertEquals(listOf("matched","other","unknown","fallback"),browse("gasoline",""))
+        assertEquals(listOf("unknown-fuel"),browse(" unknown ","LFX"))
+    }
 }
