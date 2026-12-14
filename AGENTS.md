@@ -1,5 +1,13 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire du 14/12/2026 — recette physique après release, via Tests fonctionnels
+
+- Toute validation nécessitant un véhicule, un adaptateur, un calculateur ou un banc réel doit être inscrite au menu propriétaire Tests fonctionnels, avec une procédure reproductible, le périmètre matériel, les prérequis, les résultats attendus et un export local exploitable (version, statut, preuves et erreurs).
+- L'absence de matériel ou de résultat physique ne bloque pas la poursuite du développement ni la release logicielle d'une fonctionnalité sûre à distribuer. Le propriétaire lance les tests lors des releases, transmet les fichiers exportés, puis les résultats sont analysés pour validation ou corrections. Une preuve absente reste NOT_TESTED, jamais PASSED.
+- Cette décision remplace les anciennes exigences de qualification physique avant publication de code sûr. Elle ne supprime pas les contrôles de compilation, de sécurité, de droits, de compatibilité, de consentement ou de restauration ; aucune commande de mutation non qualifiée n'est activée sur véhicule pour contourner une recette manquante. Les fonctionnalités non qualifiées restent identifiées comme telles.
+- Réutiliser les vrais chemins d'exécution et d'export des écrans, éviter les doublons et les résultats simulés présentés comme physiques. Les exports de recette restent locaux, à transmettre volontairement ; aucune donnée personnelle ni capture brute dans Knowledge Network.
+- Maintenir les correctifs, FlexFuel et processus IA dans le train existant, sur les deux branches autorisées, avec une campagne de tests logiciels groupée plutôt qu'une CI à chaque commit.
+
 ## Décision propriétaire du 13/12/2026 — connexion VXDIAG native indépendante du pont Windows
 
 - Affectation confirmée par le propriétaire : intégrer le pilote VXDIAG natif au lot **v2.1.3 (GMLAN)** du train #108, après v2.1.2 FlexFuel. Cette affectation ne décale pas FlexFuel et ne remplace pas le pont Windows. Pas de publication avant la qualification prévue pour ce lot.
