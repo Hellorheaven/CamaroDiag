@@ -95,7 +95,9 @@ class Lfx2012ControllerReferencesTest {
         val invalid = listOf(
             "NO DATA", "NO RESPONSE", "ERROR", "UNAVAILABLE", "ECU: UNKNOWN",
             "ECU: DEMO E39", "SIMULATED E39", "0x00 00 00", "0xFF FF FF",
-            "00:00:00", "FF-FF-FF"
+            "00:00:00", "FF-FF-FF", "OK", "ECU: OK", "?", ">", "...",
+            "SEARCHING...", "BUS BUSY", "UNABLE TO CONNECT", "BUS INIT: ...",
+            "BUFFER FULL", "LV RESET", "ACT ALERT", "SIMULATION", "12\u000034"
         )
         invalid.forEach { value ->
             assertFalse("ECU name $value", Lfx2012ControllerReferences.hasCompleteReadOnlyFingerprint(

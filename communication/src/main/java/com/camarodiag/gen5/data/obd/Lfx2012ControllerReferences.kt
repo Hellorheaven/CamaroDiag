@@ -144,7 +144,7 @@ object Lfx2012ControllerReferences {
 
     // Identification responses may contain several CAL IDs/CVNs joined into one
     // display string. Validate each item, not the concatenation of placeholders.
-    private fun hasMeaningfulComponent(response: String): Boolean =
+    internal fun hasMeaningfulComponent(response: String): Boolean =
         response.split('\r', '\n', '|', ';').any(::isMeaningfulIdentifier)
 
     /**
@@ -154,14 +154,16 @@ object Lfx2012ControllerReferences {
      */
     /** Shared identifier validation for the communication and application layers. */
     fun isMeaningfulIdentifier(raw: String?): Boolean {
-        val value = raw?.trim()?.uppercase().orEmpty()
-        if (value.isEmpty() || value in setOf("N/A", "NONE", "NULL", "-", "?")) return false
+        val value = raw?.trim()?.uppercase(java.util.Locale.ROOT).orEmpty()
+        if (value.isEmpty() || value in setOf("N/A", "NONE", "NULL", "-", "?", "OK")) return false
+        if (value.any(Char::isISOControl) || value.none { it in 'A'..'Z' || it in '0'..'9' }) return false
         // ELM and diagnostic placeholders must never count as observed ECU evidence.
         // Reject placeholder tokens even when the response prefixes them with "ECU:".
         val placeholder = Regex(
             "(?i)(?:^|[^A-Z0-9])(?:UNKNOWN|UNAVAILABLE|DEMO|SIMULATED|SAMPLE|" +
                 "INVALID|MOCK|FAKE|PLACEHOLDER|NOT AVAILABLE|NOT SUPPORTED|NO DATA|NO RESPONSE|PENDING|" +
-                "TBD|TEST|ERROR|STOPPED)(?:$|[^A-Z0-9])"
+                "TBD|TEST|ERROR|STOPPED|SIMULATION|SEARCHING|UNABLE TO CONNECT|BUS BUSY|" +
+                "BUS INIT|BUFFER FULL|LV RESET|ACT ALERT|OK)(?:$|[^A-Z0-9])"
         )
         if (placeholder.containsMatchIn(value)) return false
         // Some adapters format zero/FF responses with hex prefixes and separators.

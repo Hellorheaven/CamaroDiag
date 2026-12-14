@@ -93,6 +93,23 @@ class Lfx2012FlexFuelPreflightTest {
         }
     }
 
+    @Test fun adapterAcknowledgementsAndErrorsAreNotEcuIdentity() {
+        val known = evidence.copy(controllerId = "ECM E39", firmwareId = "12612345")
+        for (invalid in listOf("OK", "ECU: OK", "?", ">", "...", "SEARCHING...",
+            "BUS BUSY", "UNABLE TO CONNECT", "BUS INIT: ...", "BUFFER FULL",
+            "LV RESET", "ACT ALERT", "SIMULATION", "12\u000034")) {
+            for (candidate in listOf(known.copy(controllerId = invalid), known.copy(firmwareId = invalid))) {
+                val warnings = Lfx2012FlexFuelPreflight.readOnlyIdentityWarnings(vehicle, candidate)
+                assertTrue(invalid, Lfx2012FlexFuelPreflight.Status.ECU_IDENTITY_UNVERIFIED in warnings)
+                assertFalse(Lfx2012FlexFuelPreflight.Status.WRITE_NOT_VALIDATED in warnings)
+            }
+        }
+        // Multi-entry CAL ID fields can contain a valid identifier alongside a
+        // missing response; that does not make the entire field unavailable.
+        assertTrue(Lfx2012FlexFuelPreflight.readOnlyIdentityWarnings(vehicle,
+            known.copy(firmwareId = "NO DATA\n12612345")).isEmpty())
+    }
+
     @Test fun readOnlyInspectionDoesNotDependOnFlashQualification() {
         val identified = evidence.copy(controllerId = "12600001", firmwareId = "CAL-12345",
             verifiedFirmware = false, originalBackupVerified = false, recoveryVerified = false)
