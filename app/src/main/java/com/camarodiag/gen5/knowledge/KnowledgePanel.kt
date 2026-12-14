@@ -48,7 +48,7 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
     val context = LocalContext.current.applicationContext
     val store = remember(uid,context) { PrivateKnowledgeStore(context,uid) }
     val remote = remember(uid,context) { RemoteKnowledgeStore(context,uid) }
-    val access = remember(uid) { FirebaseKnowledgeReleaseAccess(uid) }
+    val access = remember(uid) { IndependentKnowledgeReleaseAccess(uid) }
     val client = remember(access,remote) { KnowledgeSyncClient(access,remote) }
     var manualCorpus by remember(uid) { mutableStateOf<KnowledgeCorpus?>(null) }
     var remoteCorpus by remember(uid) { mutableStateOf<KnowledgeCorpus?>(null) }
