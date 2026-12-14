@@ -94,42 +94,30 @@ internal class FlexFuelArchiveStore(private val root: File) {
         }
     }
 
-    private fun readBounded(input: InputStream, guard: () -> Unit): ByteArray {
-        val output = object:java.io.ByteArrayOutputStream() {
-            fun erase() { buf.fill(0); reset() }
-        }
-        val buffer = ByteArray(8192)
-        try {
-            while (true) {
-                guard()
-                val n = input.read(buffer)
-                if (n < 0) break
-                check(n > 0) { "Invalid binary stream" }
-                require(output.size() <= MAX_FILE_BYTES - n) { "File exceeds 32 MiB" }
-                output.write(buffer, 0, n)
-            }
-            guard()
-            require(output.size()>0) { "Empty binary" }
-            return output.toByteArray()
-        } finally { buffer.fill(0); output.erase() }
-    }
+    private fun readBounded(input: InputStream, guard: () -> Unit): ByteArray =
+        com.camarodiag.gen5.knowledge.KnowledgeAssetDownload.readBounded(input,MAX_FILE_BYTES,guard)
 
     private fun readVerified(scope: Scope, entry: Entry, guard: () -> Unit): ByteArray {
         val source = file(scope, entry)
         check(entry.validSize && source.isFile && source.length() == entry.size) { "Archived file missing or changed" }
         val bytes = ByteArray(entry.size.toInt())
         try {
+        val digest=MessageDigest.getInstance("SHA-256")
         source.inputStream().use { input ->
             var offset = 0
             while (offset < bytes.size) {
                 guard()
                 val n = input.read(bytes, offset, minOf(8192, bytes.size - offset))
                 check(n > 0) { "Truncated archived file" }
+                digest.update(bytes,offset,n)
                 offset += n
             }
+            guard()
             check(input.read() == -1) { "Archived file grew during read" }
         }
-        check(sha(bytes) == entry.sha256) { "Archived file integrity mismatch" }
+        guard()
+        val actual=digest.digest().joinToString("") { "%02x".format(Locale.ROOT,it.toInt() and 0xFF) }
+        check(source.isFile && source.length()==entry.size && actual == entry.sha256) { "Archived file integrity mismatch" }
         guard()
         return bytes
         } catch (e: Throwable) { bytes.fill(0); throw e }
