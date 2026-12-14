@@ -382,7 +382,8 @@ const std::vector<Operation>& operations(){
         op("knowledge-compare","Knowledge / FlexFuel — Comparer deux images","Comparaison binaire locale, sans écriture ni envoi. Aucun décodage de table n’est supposé.","--knowledge-compare",
             {positional(f("reference","Image de référence","",K::input_file)),positional(f("candidate","Image à comparer","",K::input_file))}),
         op("knowledge-key-status","Knowledge — Vérifier la clé intégrée","Vérifie la présence de l’enveloppe native sans révéler la clé ni contacter Firebase.","--knowledge-key-status",{}),
-        op("knowledge-head","Knowledge — Vérifier la version GitHub","Lit et vérifie le manifeste signé, sans installer le corpus ni transmettre d’identifiant.","--knowledge-head",{})
+        op("knowledge-head","Knowledge — Vérifier la version GitHub","Lit et vérifie le manifeste signé, sans installer le corpus ni transmettre d’identifiant.","--knowledge-head",{}),
+        op("knowledge-inspect","Knowledge — Vérifier le corpus GitHub","Télécharge, vérifie et déchiffre le corpus en mémoire ; affiche les nombres de fiches et sources.","--knowledge-inspect",{})
     };
     return ops;
 }
