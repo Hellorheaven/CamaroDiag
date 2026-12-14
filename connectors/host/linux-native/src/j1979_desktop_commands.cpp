@@ -381,7 +381,8 @@ const std::vector<Operation>& operations(){
         op("recover-legacy-journal","Hors ligne — Récupérer LJ","Reconstruit la capture canonique d’une campagne terminée.","--recover-j1979-legacy-journal",{positional(protocol()),positional(source()),positional(vin()),positional(offline_journal()),positional(output())}),
         op("knowledge-compare","Knowledge / FlexFuel — Comparer deux images","Comparaison binaire locale, sans écriture ni envoi. Aucun décodage de table n’est supposé.","--knowledge-compare",
             {positional(f("reference","Image de référence","",K::input_file)),positional(f("candidate","Image à comparer","",K::input_file))}),
-        op("knowledge-key-status","Knowledge — Vérifier la clé intégrée","Vérifie la présence de l’enveloppe native sans révéler la clé ni contacter Firebase.","--knowledge-key-status",{})
+        op("knowledge-key-status","Knowledge — Vérifier la clé intégrée","Vérifie la présence de l’enveloppe native sans révéler la clé ni contacter Firebase.","--knowledge-key-status",{}),
+        op("knowledge-head","Knowledge — Vérifier la version GitHub","Lit et vérifie le manifeste signé, sans installer le corpus ni transmettre d’identifiant.","--knowledge-head",{})
     };
     return ops;
 }
