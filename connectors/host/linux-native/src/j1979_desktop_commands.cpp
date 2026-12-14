@@ -378,7 +378,10 @@ const std::vector<Operation>& operations(){
         op("csv-legacy-raw-journal","Hors ligne — CSV brut depuis LJ","Reconstruit le CSV brut depuis le journal original scellé.","--export-j1979-legacy-live-journal-raw-csv",{positional(protocol()),positional(source()),positional(vin()),positional(offline_journal()),positional(output())}),
         op("verify-csv-legacy-raw-journal","Hors ligne — Vérifier CSV brut LJ","Compare le CSV au rejeu du journal scellé et lie les trois empreintes.","--verify-j1979-legacy-live-journal-raw-csv",{positional(protocol()),positional(source()),positional(vin()),positional(offline_journal()),positional(f("csv","CSV brut source","",K::input_file)),positional(output())}),
         op("verify-legacy-live-journal","Hors ligne — Vérifier projection LJ","Vérifie la projection numérique et les empreintes.","--verify-j1979-legacy-live-journal",{positional(protocol()),positional(source()),positional(vin()),positional(offline_journal()),positional(report()),positional(output())}),
-        op("recover-legacy-journal","Hors ligne — Récupérer LJ","Reconstruit la capture canonique d’une campagne terminée.","--recover-j1979-legacy-journal",{positional(protocol()),positional(source()),positional(vin()),positional(offline_journal()),positional(output())})
+        op("recover-legacy-journal","Hors ligne — Récupérer LJ","Reconstruit la capture canonique d’une campagne terminée.","--recover-j1979-legacy-journal",{positional(protocol()),positional(source()),positional(vin()),positional(offline_journal()),positional(output())}),
+        op("knowledge-compare","Knowledge / FlexFuel — Comparer deux images","Comparaison binaire locale, sans écriture ni envoi. Aucun décodage de table n’est supposé.","--knowledge-compare",
+            {positional(f("reference","Image de référence","",K::input_file)),positional(f("candidate","Image à comparer","",K::input_file))}),
+        op("knowledge-key-status","Knowledge — Vérifier la clé intégrée","Vérifie la présence de l’enveloppe native sans révéler la clé ni contacter Firebase.","--knowledge-key-status",{})
     };
     return ops;
 }
