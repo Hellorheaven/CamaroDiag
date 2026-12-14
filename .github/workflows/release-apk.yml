@@ -206,6 +206,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Generate native Linux Knowledge key envelope (build only)
+        env:
+          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
+          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
+        run: node knowledge/network/generate-native-content-key.cjs linux "$RUNNER_TEMP/cd-native-key/knowledge_build_key.generated.hpp"
       - name: Enable ARM userspace emulation
         if: matrix.architecture == 'armhf'
         uses: docker/setup-qemu-action@v3
@@ -253,16 +261,20 @@ jobs:
             -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=512M \
             -v "$RUNNER_TEMP/cd-ccache:/ccache" \
             -v "$GITHUB_WORKSPACE:/source:ro" \
+            -v "$RUNNER_TEMP/cd-native-key:/native-key:ro" \
             -v "$RUNNER_TEMP/cd-linux-release:/artifacts" camarodiag-ci-deps:local sh -ec '
               test "$(dpkg --print-architecture)" = "$TARGET_ARCH"
               mkdir -p /tmp/work
               cp -a /source/connectors /tmp/work/
               cd /tmp/work/connectors/host/linux-native
+              mkdir -p build
+              cp /native-key/knowledge_build_key.generated.hpp build/
               jobs=$(nproc)
               if [ "$jobs" -gt 4 ]; then jobs=4; fi
               ccache --zero-stats
               make -j"$jobs" CC="ccache gcc" CXX="ccache g++" all gui
               ./camarodiag-native --help
+              ./camarodiag-native --knowledge-key-status
               QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --self-test-ui
               make CC="ccache gcc" CXX="ccache g++" deb-gui
               ccache --show-stats
@@ -418,6 +430,17 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Generate native Windows Knowledge key envelope (build only)
+        env:
+          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
+          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
+        shell: pwsh
+        run: |
+          node knowledge/network/generate-native-content-key.cjs windows (Join-Path $env:RUNNER_TEMP "KnowledgeBuildKey.g.cs")
+          if ($LASTEXITCODE -ne 0) { throw "Native Knowledge envelope generation failed" }
       - name: Ensure Inno Setup is available
         shell: pwsh
         run: |
@@ -439,8 +462,6 @@ jobs:
       - name: Build Windows release setup installers
         env:
           VERSION_NAME: ${{ needs.release.outputs.version_name }}
-          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
-          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -457,7 +478,7 @@ jobs:
             $output = Join-Path $PWD "publish\$($variant.Name)"
             New-Item -ItemType Directory -Force -Path $output | Out-Null
 
-            dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Release --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=$env:VERSION_NAME" "-p:AssemblyVersion=$($env:VERSION_NAME).0" "-p:FileVersion=$($env:VERSION_NAME).0"
+            dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Release --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=$env:VERSION_NAME" "-p:AssemblyVersion=$($env:VERSION_NAME).0" "-p:FileVersion=$($env:VERSION_NAME).0" "-p:KnowledgeBuildKeyFile=$(Join-Path $env:RUNNER_TEMP 'KnowledgeBuildKey.g.cs')"
             if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($variant.Name)" }
             if (Test-Path (Join-Path $output "knowledge")) { throw "Unexpected external Knowledge runtime in installer" }
             $publishedExe = Join-Path $output 'CamaroDiag.J2534Bridge.exe'
