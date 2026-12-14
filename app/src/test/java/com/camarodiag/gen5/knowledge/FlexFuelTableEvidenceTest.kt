@@ -80,10 +80,15 @@ class FlexFuelTableEvidenceTest {
         assertTrue(FlexFuelTableEvidence.inspect(e39a,context).rows.all{it.family=="E39A"})
         assertEquals(3,FlexFuelTableEvidence.inspect(e39a,context).rows.size)
         val secondRefs=listOf(ref("rc",os="12648908"),ref("rd",os="12648908"))
-        val secondBindings=listOf(a.copy(id="c",references=listOf("rc")),b.copy(id="d",references=listOf("rd")))
+        // Independent OS coverage requires independent binary objects.
+        // Reusing the first pair via aliases is now deliberately ambiguous.
+        val secondObjects=listOf(obj("three"),obj("four"))
+        val secondBindings=listOf(a.copy(id="c",objectId="three",references=listOf("rc")),
+            b.copy(id="d",objectId="four",references=listOf("rd")))
         val secondPair=pair.copy(id="pair2",referenceBindingId="c",candidateBindingId="d")
         val multi=catalog.copy(references=catalog.references+secondRefs,
-            bindings=catalog.bindings+secondBindings,tablePairs=catalog.tablePairs+secondPair)
+            objects=catalog.objects+secondObjects,bindings=catalog.bindings+secondBindings,
+            tablePairs=catalog.tablePairs+secondPair)
         val all=FlexFuelTableEvidence.inspect(multi,context)
         assertEquals(6,all.rows.size)
         assertEquals(setOf(12648907L,12648908L),all.rows.map{it.osId}.toSet())

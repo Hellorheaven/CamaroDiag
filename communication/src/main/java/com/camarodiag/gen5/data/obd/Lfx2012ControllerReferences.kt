@@ -152,7 +152,8 @@ object Lfx2012ControllerReferences {
      * identification as complete. A complete fingerprint is still informational;
      * it never establishes a safe firmware, memory layout or flash procedure.
      */
-    internal fun isMeaningfulIdentifier(raw: String?): Boolean {
+    /** Shared identifier validation for the communication and application layers. */
+    fun isMeaningfulIdentifier(raw: String?): Boolean {
         val value = raw?.trim()?.uppercase().orEmpty()
         if (value.isEmpty() || value in setOf("N/A", "NONE", "NULL", "-", "?")) return false
         // ELM and diagnostic placeholders must never count as observed ECU evidence.
