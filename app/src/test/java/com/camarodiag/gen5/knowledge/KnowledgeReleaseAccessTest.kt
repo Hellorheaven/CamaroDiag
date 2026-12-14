@@ -123,4 +123,28 @@ class KnowledgeReleaseAccessTest {
         assertThrows(IllegalArgumentException::class.java){x.client.refresh()}
         assertEquals(evicted,x.state);assertEquals(0,x.installs);x.assertWiped()
     }
+    @Test fun buildEnvelopeOpensOnlyMatchingContentKey() {
+        val id="a".repeat(32)
+        val key=ByteArray(32){(it+1).toByte()}
+        val wrap=ByteArray(32){(it+33).toByte()}
+        val nonce=ByteArray(12){(it+66).toByte()}
+        val cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,javax.crypto.spec.SecretKeySpec(wrap,"AES"),
+            javax.crypto.spec.GCMParameterSpec(128,nonce))
+        cipher.updateAAD(id.toByteArray(Charsets.UTF_8))
+        val sealed=nonce+cipher.doFinal(key)
+        val encoder=java.util.Base64.getEncoder()
+        val wrapping=encoder.encodeToString(wrap)
+        val envelope=encoder.encodeToString(sealed)
+        assertArrayEquals(key,BuildKnowledgeKey.open(id,id,wrapping,envelope))
+        assertThrows(IllegalArgumentException::class.java){
+            BuildKnowledgeKey.open("b".repeat(32),id,wrapping,envelope)
+        }
+        sealed[sealed.lastIndex]=(sealed.last().toInt() xor 1).toByte()
+        assertThrows(javax.crypto.AEADBadTagException::class.java){
+            BuildKnowledgeKey.open(id,id,wrapping,encoder.encodeToString(sealed))
+        }
+        assertThrows(IllegalArgumentException::class.java){BuildKnowledgeKey.open(id,"","","")}
+    }
+
 }
