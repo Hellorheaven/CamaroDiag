@@ -32,6 +32,19 @@ std::vector<unsigned char> open_compressed(const Head&,std::span<const unsigned 
 std::vector<unsigned char> open_corpus(const Head&,std::span<const unsigned char> artifact,
     std::span<const unsigned char> key);
 struct CorpusInfo { std::uint64_t sequence{},revision{},entries{},sources{}; };
+struct Package {
+    std::string manifest,signature;
+    std::vector<unsigned char> artifact;
+    Head head()const;
+};
 CorpusInfo inspect_public_corpus();
+CorpusInfo summarize(const Head&,std::span<const unsigned char> plain);
+Package download_public_package();
+std::string cache_directory();
+Package read_cache(std::string_view directory);
+CorpusInfo install_cache(const Package&,std::string_view directory);
+CorpusInfo cache_status();
+CorpusInfo sync_cache();
+void check_progress(const Head& candidate,const Head& previous);
 int cli(int argc,char** argv);
 }
