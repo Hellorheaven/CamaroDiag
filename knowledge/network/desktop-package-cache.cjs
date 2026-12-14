@@ -62,14 +62,22 @@ function createDesktopCache(directory,{trustedPublicKey,signingKeyId,resolveKey,
   // Watermark is metadata only; open/status still enforce the external floor.
   async watermark(){const s=await state();return s?publicState(s):null;},
   async status(){const s=await state();if(!s)return null;floorCheck(s.head,minimumSequence,expectedManifestHash);return publicState(s);},
-  async install(files,guard=()=>{}){return locked(async()=>{
+  async install(files,guard=()=>{},expected=undefined){return locked(async()=>{
    guard();
    // Copy input so the caller cannot mutate bytes after verification.
    const copy={};for(const [name,max] of [['manifest.json',65536],['manifest.sig',256],['knowledge.enc',MAX_ARTIFACT]]){
     const value=files?.[name];if(!Buffer.isBuffer(value)||!value.length||value.length>max)fail('invalid_cache');copy[name]=Buffer.from(value);
    }
    const head=verifyHeader(copy['manifest.json'],copy['manifest.sig']);floorCheck(head,minimumSequence,expectedManifestHash);
-   const old=await state();if(old)floorCheck(head,old.head.sequence,old.head.manifestHash);
+   const old=await state();
+   // An explicit eviction or another install must not be overwritten by an
+   // earlier sync. Compare under the same exclusive lock as publication.
+   if(expected!==undefined){
+    const actual=old?publicState(old):null;
+    if(expected===null?actual!==null:!actual||actual.sequence!==expected.sequence||
+       actual.manifestHash!==expected.manifestHash||actual.hasArtifact!==expected.hasArtifact)fail('cache_changed');
+   }
+   if(old)floorCheck(head,old.head.sequence,old.head.manifestHash);
    guard();const verified=await openOrchestrator(copy,opts);guard();
    if(verified.sequence!==head.sequence||verified.manifestHash!==head.manifestHash)fail('invalid_cache');
    const next={head,manifest:copy['manifest.json'],signature:copy['manifest.sig'],artifact:copy['knowledge.enc']};
