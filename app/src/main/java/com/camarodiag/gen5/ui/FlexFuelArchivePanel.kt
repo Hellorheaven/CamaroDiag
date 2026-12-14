@@ -296,6 +296,17 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
             }
             state.cohort?.takeIf{it.reference==first&&it.candidates==cohortCandidates&&!state.busy}?.let{cohort->
                 com.camarodiag.gen5.knowledge.CalibrationCohortSummary(cohort.result,french)
+                if(cohort.experimentalLayouts.any { it!=null }) {
+                    Text(if(french) "Paramètres expérimentaux par fichier (même référence)" else
+                        "Experimental parameters by file (same reference)", fontWeight=FontWeight.Bold)
+                    cohort.experimentalLayouts.forEachIndexed { index,report ->
+                        Text("${index+1}. ${archiveRoleLabel(cohort.candidates[index].role)} · ${cohort.candidates[index].sha256.take(12)}",
+                            fontSize=12.sp,color=CamaroAmber)
+                        if(report==null) Text(if(french) "Structure non reconnue : aucune interprétation E39." else
+                            "Layout not recognized: no E39 interpretation.",color=TextMuted,fontSize=11.sp)
+                        else ExperimentalE39Comparison(report,french,changedOnly=true)
+                    }
+                }
                 if(corpus!=null)OutlinedButton(onClick={explainCohort=true},modifier=Modifier.fillMaxWidth()){
                     Text(stringResource(R.string.flexfuel_archive_explain_local))
                 }
@@ -532,7 +543,8 @@ private fun FlexFuelRecoveryCorrelationPanel(viewModel: MainViewModel, token: Fl
 @Composable
 private fun ExperimentalE39Comparison(
     report: com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.Comparison,
-    french: Boolean
+    french: Boolean,
+    changedOnly: Boolean = false
 ) {
     val before = report.before
     val after = report.after
@@ -567,7 +579,10 @@ private fun ExperimentalE39Comparison(
         "PHYSICAL" -> "Physique"
         else -> value
     }
-    for ((label, first, second) in rows) {
+    val displayedRows = if(changedOnly) rows.filter { it.second!=it.third } else rows
+    if(displayedRows.isEmpty()) Text(if(french) "Aucun changement de valeur décodé." else
+        "No decoded value change.",color=TextMuted,fontSize=12.sp)
+    for ((label, first, second) in displayedRows) {
         Text("$label : ${translate(first)} → ${translate(second)}",
             fontSize = 12.sp, color = if (first != second) CamaroAmber else TextMuted)
     }
