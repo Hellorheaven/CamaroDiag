@@ -26,6 +26,7 @@ class AutoCanFrameEvidenceTest {
         }
         assertNull(result.selected)
         assertEquals(3,result.observations.size)
+        assertTrue(result.exhaustiveFailure)
     }
 
     @Test fun definitiveRefusalStopsProbeAndCancellationDoesNotBecomeExhaustion() = kotlinx.coroutines.runBlocking {
@@ -35,6 +36,7 @@ class AutoCanFrameEvidenceTest {
         }
         assertNull(result.selected)
         assertEquals(listOf(6),result.observations.map { it.candidate.protocol })
+        assertFalse(result.exhaustiveFailure)
         var tried=0
         try {
             AutoCanProbePolicy.detect(candidates,{setOf(6,7)},{}) {
@@ -86,4 +88,20 @@ class AutoCanFrameEvidenceTest {
         assertEquals(7,result.selected?.protocol)
         assertEquals(listOf(6,7),result.observations.map { it.candidate.protocol })
     }
+    @Test fun noCandidatesAndChangedAdmissionNeverLockAuto() = kotlinx.coroutines.runBlocking {
+        val empty=AutoCanProbePolicy.detect(emptyList(),{emptySet()},{}) { error("No candidate") }
+        assertFalse(empty.exhaustiveFailure)
+        val candidates=AutoCanProbePolicy.candidates(null,setOf(6,7))
+        val skipped=AutoCanProbePolicy.detect(candidates,{setOf(6)},{}) { candidate ->
+            AutoCanProbePolicy.Observation(candidate,false,true,false,false)
+        }
+        assertFalse(skipped.exhaustiveFailure)
+        var admitted=setOf(6)
+        val added=AutoCanProbePolicy.detect(AutoCanProbePolicy.candidates(null,admitted),{admitted},{}) { candidate ->
+            admitted=setOf(6,7)
+            AutoCanProbePolicy.Observation(candidate,false,true,false,false)
+        }
+        assertFalse(added.exhaustiveFailure)
+    }
+
 }
