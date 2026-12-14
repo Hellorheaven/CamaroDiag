@@ -43,17 +43,17 @@ internal class PrivateKnowledgeStore(context: Context, private val uid: String) 
             generateKey()
         }
     }
-    private fun bounded(input: InputStream, limit: Int): ByteArray = input.use {
-        KnowledgeAssetDownload.readBounded(it,limit,::requireAccount)
+    private fun bounded(input: InputStream, limit: Int, guard:()->Unit={}): ByteArray = input.use {
+        KnowledgeAssetDownload.readBounded(it,limit) { guard(); requireAccount() }
     }
     /** Validate before replacing an older working import. Source file remains the user's responsibility. */
-    fun importDocument(uri: Uri): KnowledgeCorpus = synchronized(LOCK) {
-        requireAccount()
+    fun importDocument(uri: Uri, guard:()->Unit={}): KnowledgeCorpus = synchronized(LOCK) {
+        guard(); requireAccount()
         require(uri.scheme == "content")
-        val bytes = bounded(app.contentResolver.openInputStream(uri) ?: error("No document"),KnowledgeParser.MAX_BYTES)
+        val bytes = bounded(app.contentResolver.openInputStream(uri) ?: error("No document"),KnowledgeParser.MAX_BYTES,guard)
         try {
             val parsed = KnowledgeParser.parse(bytes)
-            requireAccount()
+            guard(); requireAccount()
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE,key(true))
             cipher.updateAAD(aad)
@@ -61,13 +61,13 @@ internal class PrivateKnowledgeStore(context: Context, private val uid: String) 
             require(nonce.size == 12)
             val encrypted = cipher.doFinal(bytes)
             try {
-                requireAccount()
+                guard(); requireAccount()
                 val stream = file.startWrite()
                 try {
                     stream.write(1)
                     stream.write(nonce)
                     stream.write(encrypted)
-                    requireAccount()
+                    guard(); requireAccount()
                     file.finishWrite(stream)
                 } catch (e: Exception) {
                     file.failWrite(stream)
