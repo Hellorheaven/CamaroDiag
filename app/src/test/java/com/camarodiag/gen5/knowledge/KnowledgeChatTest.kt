@@ -308,6 +308,26 @@ class KnowledgeChatTest {
         assertEquals(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.parse("P0300 différence firmware").intent)
     }
 
+    @Test fun conciseComparisonFollowupsRetainOnlyExplicitlyAttachedFile(){
+        val report=KnowledgeAssetChatEvidence.Comparison(100,100,2,1,false,
+            KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT),
+            emptyList())
+        val cases=mapOf("Et les tables essence ?" to FlexFuelComparisonSummary.Focus.GASOLINE,
+            "Et l'éthanol ?" to FlexFuelComparisonSummary.Focus.ETHANOL,
+            "Et le couple ?" to FlexFuelComparisonSummary.Focus.TORQUE,
+            "What about the power maps?" to FlexFuelComparisonSummary.Focus.POWER)
+        for((question,focus) in cases){
+            val parsed=KnowledgeChat.parse(question)
+            assertEquals(question,KnowledgeChat.Intent.FILE_ANALYSIS,parsed.intent)
+            assertEquals(focus,parsed.tableFocus)
+            val attached=KnowledgeChat.answer(corpus,context,parsed,null,fileEvidence=report)
+            assertEquals(report,attached.fileEvidence)
+            assertEquals(focus,attached.tableFocus)
+            assertNull(KnowledgeChat.answer(corpus,context,parsed,attached).fileEvidence)
+        }
+        assertEquals(KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.parse("Quelles cartographies essence ?").intent)
+    }
+
     @Test fun mapQuestionsCarrySpecificFocusWithoutPromotingFileEvidence(){
         val cases=mapOf("Les tables essence ont-elles changé ?" to FlexFuelComparisonSummary.Focus.GASOLINE,
             "Have the ethanol maps changed?" to FlexFuelComparisonSummary.Focus.ETHANOL,

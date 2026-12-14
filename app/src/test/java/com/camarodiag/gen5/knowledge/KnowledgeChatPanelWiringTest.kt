@@ -23,6 +23,22 @@ class KnowledgeChatPanelWiringTest {
         assertTrue(source.contains("if(cancelled)Text("))
     }
 
+    @Test fun comparisonShortcutsOnlyUseAnAttachedComparisonAndExistingQuestionFlow(){
+        val source=File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeChatPanel.kt").readText()
+        val block=source.substringAfter("if(attachedFile is KnowledgeAssetChatEvidence.Comparison")
+            .substringBefore("if(lastEvidence?.intent==KnowledgeChat.Intent.DIAGNOSE")
+        for((question,focus) in listOf(
+            "Les tables essence ont-elles changé ?" to FlexFuelComparisonSummary.Focus.GASOLINE,
+            "Les tables éthanol ont-elles changé ?" to FlexFuelComparisonSummary.Focus.ETHANOL,
+            "Les tables de couple ont-elles changé ?" to FlexFuelComparisonSummary.Focus.TORQUE,
+            "Les tables de puissance ont-elles changé ?" to FlexFuelComparisonSummary.Focus.POWER)){
+            assertTrue(block.contains(question))
+            assertEquals(focus,KnowledgeChat.parse(question).tableFocus)
+        }
+        assertTrue(block.contains("enabled=!locked"))
+        assertFalse(block.contains("send()"))
+    }
+
     @Test fun automaticDtcLookupDoesNotWaitForOptionalModelAvailability(){
         val source=File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeChatPanel.kt").readText()
         assertTrue(source.contains("if(initialPending||busy)deferredModelProbe=true else checkModel()"))

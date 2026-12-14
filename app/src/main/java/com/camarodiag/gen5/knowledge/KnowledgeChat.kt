@@ -59,7 +59,10 @@ internal object KnowledgeChat {
         val binarySubject=Regex("""\b(fichiers?|binaires?|files?|binaries|binary|firmwares?|micrologiciels?)\b""").containsMatchIn(q)
         val binaryComparisonQuestion=binarySubject&&(changeQuestion||
             Regex("""\b(comparaison|comparison|comparer|compare|compares)\b""").containsMatchIn(q))
-        if(mentioned.isEmpty()&&(fileQuestion||mapSubject&&changeQuestion||binaryComparisonQuestion)){
+        // Short follow-ups after a comparison can name only the requested
+        // map category. They never create or fetch a new binary observation.
+        val categoryFollowup=Regex("""^(et|and|what about) (les |le |la |l |the )?((tables?|cartographies?|maps?) (de |d )?)?(essence|gasoline|petrol|ethanol|e85|bioethanol|couple|torque|puissance|power)( (maps?|tables?))?$""").matches(q)
+        if(mentioned.isEmpty()&&(fileQuestion||mapSubject&&changeQuestion||binaryComparisonQuestion||categoryFollowup)){
             val gasoline=Regex("""\b(essence|gasoline|petrol)\b""").containsMatchIn(q)
             val ethanol=Regex("""\b(ethanol|e85|bioethanol)\b""").containsMatchIn(q)
             val torque=Regex("""\b(couple|torque)\b""").containsMatchIn(q)

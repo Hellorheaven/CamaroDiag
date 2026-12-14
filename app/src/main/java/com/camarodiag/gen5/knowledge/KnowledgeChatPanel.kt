@@ -237,6 +237,21 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
                 if(lastEvidence?.intent in setOf(KnowledgeChat.Intent.DIAGNOSE,KnowledgeChat.Intent.IDENTITY)||
                     lastEvidence?.intent==KnowledgeChat.Intent.FILE_ANALYSIS&&lastEvidence?.fileEvidence!=null&&lastEvidence?.fileEvidence==attachedFile)AssistChip(onClick={question=tr("Résumé","Summary")},enabled=!locked,label={Text(tr("Résumé","Summary"))})
             }
+            if(attachedFile is KnowledgeAssetChatEvidence.Comparison&&exchanges.size<KnowledgeDialogue.MAX_TURNS){
+                Text(tr("Comparer les cartographies","Compare calibration maps"),fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    AssistChip(onClick={question=tr("Les tables essence ont-elles changé ?","Have the gasoline maps changed?")},
+                        enabled=!locked,label={Text(tr("Essence","Gasoline"))})
+                    AssistChip(onClick={question=tr("Les tables éthanol ont-elles changé ?","Have the ethanol maps changed?")},
+                        enabled=!locked,label={Text(tr("Éthanol","Ethanol"))})
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    AssistChip(onClick={question=tr("Les tables de couple ont-elles changé ?","Have the torque maps changed?")},
+                        enabled=!locked,label={Text(tr("Couple","Torque"))})
+                    AssistChip(onClick={question=tr("Les tables de puissance ont-elles changé ?","Have the power maps changed?")},
+                        enabled=!locked,label={Text(tr("Puissance","Power"))})
+                }
+            }
             if(lastEvidence?.intent==KnowledgeChat.Intent.DIAGNOSE&&exchanges.size<KnowledgeDialogue.MAX_TURNS){
                 AssistChip(onClick={question=tr("Couverture documentaire","Documentary coverage")},enabled=!locked,
                     label={Text(tr("Connaissances manquantes","Missing knowledge"))})
