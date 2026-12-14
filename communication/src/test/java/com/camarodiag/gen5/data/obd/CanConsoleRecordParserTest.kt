@@ -497,4 +497,34 @@ class CanConsoleRecordParserTest {
         unterminated.append("X".repeat(4_097))
         assertTrue(unterminated.hasFailureAtEnd())
     }
+
+    @Test fun monitorErrorClassificationMatchesConsoleWithoutDecodingEveryFrame() {
+        val samples = listOf(
+            "7E8 03 41 0C 1A", "7E84010A0B0C", "18DAF110 03 7F 22 31",
+            "SEARCHING...", "ATMA", "OK", ">", "  ", "malformed record",
+            "CAN ERROR", "BUS ERROR", "BUFFER FULL", "NO DATA",
+            "UNABLE TO CONNECT", "STOPPED", "error >", "?"
+        )
+        for (sample in samples) {
+            val expected = CanConsoleRecordParser.parse(sample)
+                .any { it.direction == "SYSTEM" && !it.succeeded }
+            val tracker = CanMonitorErrorTracker()
+            for (fragment in sample.chunked(2)) tracker.append(fragment)
+            tracker.append("\r\n")
+            assertEquals(sample, expected, tracker.hasFailureAtEnd())
+        }
+    }
+
+    @Test fun sustainedValidTrafficDoesNotHideFinalUnterminatedError() {
+        val tracker = CanMonitorErrorTracker()
+        repeat(300) {
+            tracker.append("7E8 03 41 0C 1A\r\n7E9 03 41 0D 1B\r\n")
+        }
+        assertFalse(tracker.hasFailure())
+        tracker.append("CAN ER")
+        assertFalse(tracker.hasFailure())
+        tracker.append("ROR")
+        assertTrue(tracker.hasFailureAtEnd())
+        assertFalse(tracker.explicitlyRefused)
+    }
 }

@@ -230,8 +230,14 @@ class CanMonitorErrorTracker {
 
     private fun observe(lines: String) {
         if (failed || lines.isEmpty()) return
-        failed = CanConsoleRecordParser.parse(lines)
-            .any { it.direction == "SYSTEM" && !it.succeeded }
+        // Physical CAN records contain only hexadecimal payloads. The same
+        // normalized adapter-error policy used by the console is sufficient
+        // here: avoid allocating decoded frames, formatted hex and a list
+        // for every chunk merely to detect a terminal transport error.
+        failed = lines.lineSequence().any { raw ->
+            val line = raw.trim().removeSuffix(">").trim()
+            line.isNotEmpty() && CanConsoleAdapterReplyPolicy.isFailure(line)
+        }
     }
 }
 
