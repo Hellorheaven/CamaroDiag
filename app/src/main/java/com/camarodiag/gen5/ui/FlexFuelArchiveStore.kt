@@ -287,6 +287,27 @@ internal class FlexFuelArchiveStore(private val root: File) {
         return Audit(rows)
     }
 
+    data class ExperimentalLayoutRow(val entry:Entry,
+        val observation:com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.LayoutObservation?)
+    /** Inspect only unique, size-compatible local files, verified against their
+     * archived digest. Unknown layouts are not failures and are never decoded. */
+    @Synchronized
+    fun auditExperimentalLayouts(scope:Scope,guard:()->Unit):List<ExperimentalLayoutRow> {
+        guard()
+        val engine=com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence
+        val entries=list(scope)
+        val rows=entries.filter{it.size==engine.SIZE.toLong()}.distinctBy{it.sha256}.map { entry ->
+            guard()
+            val bytes=readVerified(scope,entry,guard)
+            try {
+                ExperimentalLayoutRow(entry,engine.inspectCandidateLayout(bytes,guard))
+            } finally { bytes.fill(0) }
+        }
+        guard()
+        check(list(scope)==entries) { "Archive inventory changed during layout audit" }
+        return rows
+    }
+
     private fun selectionFile(scope: Scope) = File(folder(scope), "working-selection.txt")
 
     /** A local work preference only. The ECU is never consulted or changed.
