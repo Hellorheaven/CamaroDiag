@@ -133,10 +133,10 @@ Bytes open_compressed(const Head& h,std::span<const unsigned char> artifact,std:
 int cli(int argc,char** argv){
     try{
         const std::string_view command=argv[1];
-        if(command=="--knowledge-compare"&&argc==4){
+        if(command=="--knowledge-compare"&&argc==4&&std::string_view(argv[2]).size()>0&&std::string_view(argv[3]).size()>0&&argv[2][0]!='-'&&argv[3][0]!='-'){
             const auto report=comparison_json(compare_files(argv[2],argv[3]));std::puts(report.c_str());return 0;
         }
-        if(command=="--knowledge-key-status"&&argc==2){std::puts(key_configured()?"{\"configured\":true}":"{\"configured\":false}");return 0;}
+        if(command=="--knowledge-key-status"&&argc==2){if(key_configured()){auto key=open_build_key(build_key::id);Wipe wipe_key{key};}std::puts(key_configured()?"{\"configured\":true}":"{\"configured\":false}");return 0;}
         throw std::invalid_argument("Usage: --knowledge-compare REFERENCE CANDIDATE | --knowledge-key-status");
     }catch(const std::exception&){std::fputs("Knowledge operation failed. Check local files or build configuration.\n",stderr);return 2;}
 }
