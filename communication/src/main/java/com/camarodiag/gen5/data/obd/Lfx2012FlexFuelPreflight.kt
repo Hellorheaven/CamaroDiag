@@ -62,7 +62,12 @@ object Lfx2012FlexFuelPreflight {
         if (evidence.controllerId.isNullOrBlank() || evidence.firmwareId.isNullOrBlank()) {
             problems += Status.ECU_IDENTITY_MISSING
         }
-        if (isPlaceholderIdentity(evidence.controllerId) || isPlaceholderIdentity(evidence.firmwareId)) {
+        val family = Lfx2012ControllerReferences.assessFamily(evidence.controllerId)
+        if (isPlaceholderIdentity(evidence.controllerId) || isPlaceholderIdentity(evidence.firmwareId) ||
+            family.finding in setOf(
+                Lfx2012ControllerReferences.FamilyFinding.E39A_CANDIDATE,
+                Lfx2012ControllerReferences.FamilyFinding.AMBIGUOUS
+            )) {
             problems += Status.ECU_IDENTITY_UNVERIFIED
         }
         return problems
