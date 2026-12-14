@@ -87,13 +87,32 @@ ScopeRank engine(const json::Value& row,const std::string& observed){
     const auto e=get_text(row,"engine");
     return generic(e)?ScopeRank::unconfirmed:field(e,observed);
 }
+ScopeRank variant_rank(const json::Value& row,const VehicleScope& vehicle){
+    auto rank=worst(field(get_text(row,"make"),vehicle.make,true),field(get_text(row,"model"),vehicle.model,true));
+    rank=worst(rank,years(row.at("model_year"),"from","to",vehicle.year));
+    const auto& p=row.at("powertrain");
+    if(has(p,"engine_codes")){
+        const auto codes=strings(p,"engine_codes");
+        if(normalize(vehicle.engine).empty()||std::none_of(codes.begin(),codes.end(),[&](const auto& x){return !generic(x)&&normalize(x)==normalize(vehicle.engine);}))
+            rank=worst(rank,ScopeRank::unconfirmed);
+    }else{
+        const auto descriptor=get_text(p,"engine_descriptor");
+        rank=worst(rank,generic(descriptor)?ScopeRank::unconfirmed:field(descriptor,vehicle.engine));
+    }
+    if(get_text(row,"scope_status")!="documented_scope")rank=worst(rank,ScopeRank::unconfirmed);
+    const std::set<std::string_view> known{"make","model","model_year","powertrain","scope_status"};
+    const std::set<std::string_view> known_power{"engine_codes","engine_descriptor","engine_code_namespace"};
+    for(const auto& [key,value]:row.object()){(void)value;if(!known.contains(key)&&has(row,key))rank=worst(rank,ScopeRank::unconfirmed);}
+    for(const auto& [key,value]:p.object()){(void)value;if(!known_power.contains(key)&&has(p,key))rank=worst(rank,ScopeRank::unconfirmed);}
+    return rank;
+}
 ScopeRank evaluate(const json::Value& row,bool legacy,const VehicleScope* vehicle,const std::string& code){
     if(!vehicle)return ScopeRank::unconfirmed;
     const auto& v=*vehicle;const auto& scope=legacy?row:row.at("scope");
     auto rank=worst(field(get_text(scope,"make"),v.make,true),field(get_text(scope,"model"),v.model,true));
     if(has(scope,"year_min")||has(scope,"year_max"))rank=worst(rank,years(scope,"year_min","year_max",v.year));
     if(has(scope,"year"))rank=worst(rank,years(scope,"year","year",v.year));
-    else if(has(scope,"year_from")||has(scope,"year_to")||!has(scope,"year_min"))rank=worst(rank,years(scope,"year_from","year_to",v.year));
+    if(has(scope,"year_from")||has(scope,"year_to")||(!has(scope,"year_min")&&!has(scope,"year")))rank=worst(rank,years(scope,"year_from","year_to",v.year));
     rank=worst(rank,engine(scope,v.engine));
     if(legacy){
         constexpr std::string_view unresolved[]{"market","module","transmission","generation","equipment","body_scope","build_until","applicability",
@@ -103,8 +122,24 @@ ScopeRank evaluate(const json::Value& row,bool legacy,const VehicleScope* vehicl
         const std::set<std::string_view> known{"make","model","year","year_from","year_to","year_min","year_max","engine","engine_rpo_any"};
         for(const auto& [key,value]:scope.object()){(void)value;if(!known.contains(key)&&has(scope,key))rank=worst(rank,ScopeRank::unconfirmed);}
     }
-    // Do not infer the meaning of alternatives from the legacy summary.
-    if(row.find("diagnostic_v2")||has(row,"applications"))rank=ScopeRank::unconfirmed;
+    if(has(row,"diagnostic_v2")){
+        const auto& std_record=row.at("diagnostic_v2");
+        require(get_text(std_record,"schema")=="camarodiag-diagnostic-record-v2"&&get_text(std_record,"record_id")==get_text(row,"id"));
+        const auto& app=std_record.at("applicability");const auto& variants=app.at("variants").array();
+        require(!variants.empty()&&variants.size()<=128);
+        auto alternative=ScopeRank::conflict;
+        for(const auto& variant:variants)alternative=std::min(alternative,variant_rank(variant,v));
+        rank=has(row,"applications")?worst(alternative,ScopeRank::unconfirmed):worst(rank,alternative);
+        const auto* flag=app.find("requires_individual_verification");
+        if(!flag||flag->null()||flag->boolean()||has(app,"additional_makes"))rank=worst(rank,ScopeRank::unconfirmed);
+        const auto& diag=std_record.at("diagnostic");
+        if(has(diag,"protocol_status")||has(diag,"symptom_bytes")||has(diag,"module_descriptor"))rank=worst(rank,ScopeRank::unconfirmed);
+        const auto& condition=diag.at("condition");
+        const auto required=condition.at("minimum_matching").unsigned_integer();
+        const auto codes=strings(condition,"codes");
+        if(required>1||(required==1&&std::none_of(codes.begin(),codes.end(),[&](const auto& x){return normalize(x)==code;})))
+            rank=worst(rank,ScopeRank::unconfirmed);
+    }else if(has(row,"applications")||has(row,"applicable_makes"))rank=ScopeRank::unconfirmed;
     if(has(row,"minimum_matching_dtcs")&&row.at("minimum_matching_dtcs").unsigned_integer()>1)rank=worst(rank,ScopeRank::unconfirmed);
     if(legacy){const auto dtcs=strings(row,"dtcs");if(std::none_of(dtcs.begin(),dtcs.end(),[&](const auto& x){return normalize(x)==code;}))rank=worst(rank,ScopeRank::unconfirmed);}
     return rank;
