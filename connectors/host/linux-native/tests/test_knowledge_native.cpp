@@ -4,6 +4,10 @@
 #include <string>
 #include <stdexcept>
 #include <openssl/crypto.h>
+#include <filesystem>
+#include <fstream>
+#include <cstdlib>
+#include "native_json.hpp"
 int main(){
     const std::string id(32,'a');
     constexpr auto wrap="ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=";
@@ -68,5 +72,34 @@ int main(){
     cipher[0]^=1;
     rejects([&]{(void)cd::knowledge::open_corpus(fixture,cipher,fixture_key);});
     OPENSSL_cleanse(fixture_key.data(),fixture_key.size());
+
+    cd::knowledge::check_progress(head,head);
+    auto stale=head;--stale.sequence;
+    rejects([&]{cd::knowledge::check_progress(stale,head);});
+    auto conflicting=head;conflicting.manifest_hash=std::string(64,'b');
+    rejects([&]{cd::knowledge::check_progress(conflicting,head);});
+    const std::string documentary=R"FIXTURE({"schema":"camarodiag-knowledge-seed-v1","revision":9,"sources":[{"id":"manual"}],
+        "entries":[{"id":"legacy","topic":"Ignition","text":"Documented reference","dtcs":["P0300"],"source_ids":["manual"],"execution_authorized":false},
+        {"id":"modern","topic":"Fuel","summary":{"fr":"Référence","en":"Reference"},"keywords":["P0300"],"references":[{"source_id":"manual"}],"execution_authorized":false,"vehicle_verified":false,"evidence_status":"documented_reference"},
+        {"id":"other","topic":"Other","text":"No match","dtcs":["P0301"],"source_ids":["manual"],"execution_authorized":false}]})FIXTURE";
+    const auto doc_bytes=std::span<const unsigned char>(reinterpret_cast<const unsigned char*>(documentary.data()),documentary.size());
+    const auto result=cd::json::parse(cd::knowledge::query_documentary(head,doc_bytes,"p0300",false));
+    const auto& hits=result.at("hits").array();
+    assert(hits.size()==2&&hits[1].at("summary").string()=="Reference");
+    assert(hits[0].at("sourceIds").array()[0].string()=="manual"&&!result.at("applicabilityVerified").boolean());
+    assert(cd::json::parse(cd::knowledge::query_documentary(head,doc_bytes,"P0302")).at("hits").array().empty());
+    rejects([&]{(void)cd::knowledge::query_documentary(head,doc_bytes,"P030");});
+    // A ciphertext above the general JSON string limit remains readable by the
+    // dedicated cache reader, without loosening the diagnostic report parser.
+    std::string temp=(std::filesystem::temp_directory_path()/"cd-knowledge-XXXXXX").string();
+    assert(::mkdtemp(temp.data())!=nullptr);
+    struct Cleanup{std::string path;~Cleanup(){std::error_code ec;std::filesystem::remove_all(path,ec);}} cleanup{temp};
+    const std::string cache=(std::filesystem::path(temp)/"knowledge-cache-v1.json").string();
+    const std::string record="{\"schema\":\"camarodiag-desktop-cache-v1\",\"manifest\":\"AQ==\",\"signature\":\"Ag==\",\"artifact\":\""+std::string(1400000,'A')+"\"}";
+    {std::ofstream out(cache,std::ios::binary);out<<record;assert(out.good());}
+    assert(cd::knowledge::read_cache(temp).artifact.size()==1050000);
+    rejects([&]{(void)cd::json::parse(record,record.size());});
+    rejects([&]{(void)cd::knowledge::install_cache({"x","y",{1}},temp);});
+    {std::ifstream in(cache,std::ios::binary);std::string current((std::istreambuf_iterator<char>(in)),{});assert(current==record);}
 
 }
