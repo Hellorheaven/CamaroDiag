@@ -223,7 +223,8 @@ object FunctionalTestPlanner {
         Triple("ia-cache", "AI authenticated local cache", "IA : cache local authentifié"),
         Triple("ia-documentary", "AI documentary query (no observed DTC)", "IA : recherche documentaire (aucun DTC relevé)"),
         Triple("ia-model", "AI on-device model availability", "IA : disponibilité du modèle local"),
-        Triple("ia-draft", "AI on-device documentary draft", "IA : synthèse documentaire locale")
+        Triple("ia-draft", "AI on-device documentary draft", "IA : synthèse documentaire locale"),
+        Triple("ia-ranking", "AI on-device evidence ranking", "IA : classement local des pistes documentaires")
     ).map { (id,en,fr) ->
         FunctionalTestCheck("release:$id","release",en,fr,FunctionalTestOutcome.NOT_TESTED,
             "No verified result in this campaign; compatible hardware and safe procedure required.",
