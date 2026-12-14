@@ -88,15 +88,18 @@ internal object FlexFuelComparisonSummary {
             (f.changedCount!=1 || f.minDelta>=0.0 || f.maxDelta<=0.0) &&
             (f.count!=1 || (f.referenceMin==f.referenceMax && f.candidateMin==f.candidateMax &&
                 f.minDelta==f.maxDelta && f.minDelta==f.candidateMin-f.referenceMin)) &&
-            (f.changedCount==f.count || (f.minDelta<=0.0 && f.maxDelta>=0.0))
+            (if(f.changedCount==f.count)f.minDelta!=0.0 && f.maxDelta!=0.0
+             else f.minDelta<=0.0 && f.maxDelta>=0.0)
     fun state(t:KnowledgeTableComparison.TableReport):State {
         val v=t.values?:return State.NOT_COMPARABLE
         if(t.status!=KnowledgeTableComparison.TableStatus.ALIGNED||
             t.rows !in 1..256||t.columns !in 1..256||v.count!=t.rows*t.columns||v.count>4096||
             !validField(v)||
             t.columns>1&&t.xAxis==null||t.rows>1&&t.yAxis==null||
-            t.xAxis?.let{it.count!=t.columns||it.changedCount!=0||!validField(it)}==true||
-            t.yAxis?.let{it.count!=t.rows||it.changedCount!=0||!validField(it)}==true)return State.NOT_COMPARABLE
+            t.xAxis?.let{it.count!=t.columns||it.changedCount!=0||!validField(it)||
+                it.count>1&&it.referenceMin==it.referenceMax}==true||
+            t.yAxis?.let{it.count!=t.rows||it.changedCount!=0||!validField(it)||
+                it.count>1&&it.referenceMin==it.referenceMax}==true)return State.NOT_COMPARABLE
         return if(v.changedCount==0)State.UNCHANGED else State.CHANGED
     }
     /** Put actionable differences first; an unavailable comparison is never
