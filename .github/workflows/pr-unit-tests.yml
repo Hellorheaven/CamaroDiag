@@ -507,7 +507,7 @@ jobs:
           name: j1979-windows-synthetic-network
           path: j1979-windows-fixtures
       - name: Install native test dependencies
-        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev libzstd-dev pkg-config
       - name: Replay real Windows serialization on Linux
         run: |
           set -euo pipefail
