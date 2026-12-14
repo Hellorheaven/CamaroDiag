@@ -7968,6 +7968,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+            var cancelledRun = false
             try {
                 if (protocol == FunctionalProtocol.DOIP) {
                     val input = requireNotNull(doIpTarget)
@@ -8457,6 +8458,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         })
                 }
             } catch (cancelled: CancellationException) {
+                cancelledRun = true
                 throw cancelled
             } catch (_: Exception) {
                 if (current()) _functionalTestState.update { it.copy(error = localizedContext.getString(R.string.functional_protocol_failed)) }
@@ -8464,7 +8466,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (execution == functionalTestGeneration && isCurrentAccountGeneration(sessionGeneration)) {
                     _functionalTestState.value = _functionalTestState.value.copy(
                         running = false, finishedAtMillis = System.currentTimeMillis(),
-                        error = if (!current()) localizedContext.getString(R.string.functional_tests_cancelled)
+                        error = if (cancelledRun || !current()) localizedContext.getString(R.string.functional_tests_cancelled)
                             else _functionalTestState.value.error
                     )
                 }
@@ -8977,9 +8979,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelFunctionalTests() {
-        // Live read cancellation retains its prefix after exclusive transport
-        // restoration. Account/connection changes still invalidate generation.
-        if(_functionalTestState.value.running&&(_functionalTestState.value.livePlan!=null||_functionalTestState.value.networkPlan!=null)){
+        // Read-only release, live and network campaigns retain their prefix
+        // and remain busy until exclusive transport restoration finishes.
+        // Account/connection changes still invalidate the generation.
+        val active = _functionalTestState.value
+        if(active.running&&(active.livePlan!=null||active.networkPlan!=null||
+            active.checks.any { it.key.startsWith("release:") })){
             functionalTestJob?.cancel()
             return
         }
