@@ -35,3 +35,7 @@ Un changement de véhicule ou de connexion, ou une nouvelle série de relevés n
 Une valeur éthanol, même plausible, ne prouve pas l'installation d'un capteur physique, l'activation logicielle FlexFuel, la compatibilité E85, ni la présence d'une cartographie adéquate. Les corrections STFT/LTFT ne mesurent pas la teneur en éthanol. Les références de calculateur ou de pièces ne qualifient pas non plus le firmware réellement installé.
 
 **Aucune activation E85, aucune écriture ECU, aucune modification des cartographies ni restauration ne sont effectuées par ce parcours.** Une vérification sur véhicule équipé reste nécessaire avant d'affirmer une compatibilité matérielle.
+
+## Tests fonctionnels de release
+
+Le bouton habituel de lancement de la campagne effectue un seul relevé carburant physique lorsque le véhicule et la connexion sont compatibles. Le rapport distingue le relevé global, la réponse éthanol (PID 52), le type de carburant reconnu (PID 51), les quatre corrections STFT/LTFT et les quatre paramètres de contexte moteur (état du système carburant, charge, température du liquide de refroidissement, régime). Chaque résultat non obtenu reste NOT_TESTED ; une réponse à un PID ne valide pas les autres. Une valeur de 0 % réellement reçue est une mesure valide, mais ne confirme ni la présence du capteur ni l’activation FlexFuel. Aucun nouvel essai physique n’est requis avant la release.
