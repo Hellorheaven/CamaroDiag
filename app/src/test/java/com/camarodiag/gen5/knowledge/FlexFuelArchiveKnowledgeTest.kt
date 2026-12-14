@@ -100,4 +100,30 @@ class FlexFuelArchiveKnowledgeTest {
         assertEquals(1,qualified.sameSizeCandidates)
         assertEquals(1,qualified.families.single().leads.size)
     }
+
+    @Test fun unknownEngineRetainsDigestObservationButCannotShortlistDonors(){
+        val bytes=byteArrayOf(1,2,3)
+        val hash=KnowledgeAssetCrypto.hash(bytes)
+        fun obj(h:String)=AssetObject("object."+h,h,3,1,1,"fixture","0".repeat(64),32,"0".repeat(32))
+        val exact=obj(hash);val alternative=obj("1".repeat(64))
+        val variant=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
+        val ref=AssetReference("base","calibration","bin","GM","E39","ECM",null,null,null,
+            emptyList(),listOf(variant),listOf("source"),"manufacturer")
+        val catalog=KnowledgeAssetCatalog(listOf(ref),listOf(exact,alternative),listOf(
+            AssetBinding("exact",exact.id,"calibration","bin","manufacturer",listOf(ref.id)),
+            AssetBinding("other",alternative.id,"calibration","bin","manufacturer",listOf(ref.id))))
+        val context=KnowledgeContext("Chevrolet","Camaro",2012,"LFX")
+        for(engine in listOf("","unknown"," inconnu ","all engines")){
+            val report=FlexFuelArchiveKnowledge.identify(catalog,bytes,context.copy(engine=engine))
+            assertEquals(1,report.totalMatches)
+            assertEquals(FlexFuelArchiveKnowledge.Scope.ENGINE_UNCONFIRMED,report.matches.single().scope)
+            assertEquals(0,report.sameSizeCandidates)
+            assertTrue(report.families.isEmpty())
+        }
+        val incompatible=FlexFuelArchiveKnowledge.identify(catalog,bytes,context.copy(engine="LS3"))
+        assertEquals(FlexFuelArchiveKnowledge.Scope.OTHER,incompatible.matches.single().scope)
+        val known=FlexFuelArchiveKnowledge.identify(catalog,bytes,context)
+        assertEquals(FlexFuelArchiveKnowledge.Scope.ENGINE_MATCH,known.matches.single().scope)
+        assertEquals(1,known.sameSizeCandidates)
+    }
 }
