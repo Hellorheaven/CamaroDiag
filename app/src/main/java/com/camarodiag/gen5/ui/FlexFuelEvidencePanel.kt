@@ -23,6 +23,22 @@ internal fun FlexFuelEvidencePanel(report: Lfx2012FuelEvidence.Report, current: 
             color=TextMuted,fontSize=11.sp)
         if (!current || !report.latestSurveyVerified)
             Text(stringResource(R.string.flexfuel_paired_not_current),color=CamaroAmber,fontSize=12.sp)
+        report.ethanolEvidence?.let { evidence ->
+            Text(stringResource(R.string.flexfuel_ethanol_evidence_title),fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+            Text(stringResource(R.string.flexfuel_ethanol_evidence_counts,evidence.reported,evidence.zeroRaw,
+                evidence.fullScaleRaw),fontSize=11.sp,color=TextMuted)
+            Text(stringResource(R.string.flexfuel_ethanol_evidence_joint,evidence.withFuelType,
+                evidence.withBothTrimPairs,evidence.withOperatingContext),fontSize=11.sp,color=TextMuted)
+            val minimum=evidence.minimum
+            val maximum=evidence.maximum
+            if(minimum!=null&&maximum!=null)
+                Text(stringResource(R.string.flexfuel_ethanol_evidence_range,minimum,maximum),fontSize=12.sp)
+            val latest=evidence.latest
+            if(current&&report.latestSurveyVerified&&latest!=null)
+                Text(stringResource(R.string.flexfuel_ethanol_evidence_current,latest),fontSize=12.sp)
+            else Text(stringResource(R.string.flexfuel_ethanol_evidence_missing),fontSize=11.sp,color=TextMuted)
+            Text(stringResource(R.string.flexfuel_ethanol_evidence_limit),fontSize=11.sp,color=TextMuted)
+        }
         report.fuelTypeEvidence?.let { evidence ->
             Text(stringResource(R.string.flexfuel_type_evidence_title),fontWeight=FontWeight.SemiBold,fontSize=12.sp)
             Text(stringResource(R.string.flexfuel_type_evidence_counts,evidence.reported,evidence.recognized,

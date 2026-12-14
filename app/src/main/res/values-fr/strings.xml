@@ -1974,4 +1974,11 @@
     <string name="flexfuel_context_notice">Lectures successives des PID standard, non simultanées. L’état de régulation ne valide ni une calibration ni la configuration du capteur.</string>
     <string name="flexfuel_context_endpoint_title">Contexte moteur avant et après</string>
     <string name="flexfuel_context_endpoint_notice">Les écarts de carburant et de richesse ne peuvent pas être attribués à la seule calibration ; les conditions des deux relevés ne sont pas établies comme équivalentes.</string>
+    <string name="flexfuel_ethanol_evidence_title">Éthanol PID 52 — couverture des observations</string>
+    <string name="flexfuel_ethanol_evidence_counts">Mesures déclarées : %1$d · octet nul : %2$d · pleine échelle : %3$d</string>
+    <string name="flexfuel_ethanol_evidence_joint">Avec type de carburant : %1$d · les deux paires de corrections : %2$d · contexte moteur complet : %3$d</string>
+    <string name="flexfuel_ethanol_evidence_range">Plage déclarée : %1$.2f–%2$.2f%%</string>
+    <string name="flexfuel_ethanol_evidence_current">Dernière lecture : %1$.2f%%</string>
+    <string name="flexfuel_ethanol_evidence_missing">Aucune mesure actuelle d’éthanol qualifiée.</string>
+    <string name="flexfuel_ethanol_evidence_limit">Observations séquentielles du calculateur uniquement ; les extrêmes bruts ne prouvent ni composition du carburant, ni fonctionnement du capteur, ni activation de la calibration.</string>
 </resources>

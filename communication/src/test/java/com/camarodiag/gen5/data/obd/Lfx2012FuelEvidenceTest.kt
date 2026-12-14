@@ -102,4 +102,28 @@ class Lfx2012FuelEvidenceTest {
         assertFalse(r.latestSurveyVerified)
         assertFalse(r.sensorVerified)
     }
+
+    @Test fun ethanolCoverageKeepsMissingLatestAndDoesNotCombineDifferentSurveys(){
+        val zero=sample(1,mapOf(82 to 0,6 to 128,8 to 128,7 to 128,9 to 128))
+        val full=sample(2,mapOf(82 to 255)).let{s->s.copy(snapshot=s.snapshot.copy(
+            fuelType=Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.REPORTED,3),
+            operatingContext=LfxFuelOperatingContext.PIDS.map{pid->
+                Lfx2012FuelReadOnly.ContextReading(pid,Lfx2012FuelReadOnly.Availability.REPORTED,0)
+            }))}
+        val noEthanol=sample(3,mapOf(6 to 128,8 to 128,7 to 128,9 to 128))
+        val evidence=requireNotNull(Lfx2012FuelEvidence.summarize(listOf(zero,full,noEthanol)).ethanolEvidence)
+        assertEquals(2,evidence.reported)
+        assertEquals(1,evidence.zeroRaw)
+        assertEquals(1,evidence.fullScaleRaw)
+        assertEquals(1,evidence.withFuelType)
+        assertEquals(1,evidence.withBothTrimPairs)
+        assertEquals(1,evidence.withOperatingContext)
+        assertEquals(0.0,evidence.minimum!!,0.0)
+        assertEquals(100.0,evidence.maximum!!,0.0)
+        assertNull(evidence.latest)
+        val unverified=requireNotNull(Lfx2012FuelEvidence.summarize(
+            listOf(sample(1,mapOf(82 to 255),false))).ethanolEvidence)
+        assertEquals(0,unverified.reported)
+        assertNull(unverified.maximum)
+    }
 }

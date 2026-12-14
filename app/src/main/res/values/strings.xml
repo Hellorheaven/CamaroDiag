@@ -1971,4 +1971,11 @@
     <string name="flexfuel_context_notice">Sequential standard PID readings, not a simultaneous trace. The reported loop status does not establish a safe calibration or sensor configuration.</string>
     <string name="flexfuel_context_endpoint_title">Operating context before and after</string>
     <string name="flexfuel_context_endpoint_notice">Fuel and trim differences are not attributable to calibration alone; the endpoint conditions are not proven equivalent.</string>
+    <string name="flexfuel_ethanol_evidence_title">Ethanol PID 52 — observation coverage</string>
+    <string name="flexfuel_ethanol_evidence_counts">Reported: %1$d · raw zero: %2$d · raw full scale: %3$d</string>
+    <string name="flexfuel_ethanol_evidence_joint">With fuel type: %1$d · both trim pairs: %2$d · complete operating context: %3$d</string>
+    <string name="flexfuel_ethanol_evidence_range">Reported range: %1$.2f–%2$.2f%%</string>
+    <string name="flexfuel_ethanol_evidence_current">Latest survey: %1$.2f%%</string>
+    <string name="flexfuel_ethanol_evidence_missing">No current qualified ethanol reading.</string>
+    <string name="flexfuel_ethanol_evidence_limit">Sequential ECU observations only; raw endpoints do not establish fuel composition, sensor operation or calibration activation.</string>
 </resources>

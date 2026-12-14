@@ -37,6 +37,12 @@ object Lfx2012FuelEvidence {
         val distinctRecognizedTypes:Int get()=counts.count{it.recognized}
     }
 
+    /** Coverage of co-observed signals in the same VIN-qualified survey.
+     * Raw endpoints are retained, but do not establish actual fuel composition. */
+    data class EthanolEvidence(val reported:Int,val zeroRaw:Int,val fullScaleRaw:Int,
+        val withFuelType:Int,val withBothTrimPairs:Int,val withOperatingContext:Int,
+        val minimum:Double?,val maximum:Double?,val latest:Double?)
+
     data class Report(
         val surveyCount: Int,
         val identityVerifiedCount: Int,
@@ -47,7 +53,8 @@ object Lfx2012FuelEvidence {
         val latestSurveyVerified: Boolean,
         val contextCoverage:List<ContextCoverage> = emptyList(),
         val contextualFuelSurveyCount:Int = 0,
-        val fuelTypeEvidence:FuelTypeEvidence? = null
+        val fuelTypeEvidence:FuelTypeEvidence? = null,
+        val ethanolEvidence:EthanolEvidence? = null
     ) {
         val activationVerified: Boolean get() = false
         val sensorVerified: Boolean get() = false
@@ -100,10 +107,23 @@ object Lfx2012FuelEvidence {
             fuelTypes.count{it?.availability==Lfx2012FuelReadOnly.Availability.UNSUPPORTED},
             fuelTypes.count{it?.availability==Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE},
             fuelTypes.count{it==null},samples.last().takeIf(::verified)?.snapshot?.fuelType)
+        val ethanol=qualified.filter { it.snapshot.ethanolPercent!=null }
+        val percentages=ethanol.map { requireNotNull(it.snapshot.ethanolPercent) }
+        val ethanolEvidence=EthanolEvidence(
+            ethanol.size,
+            ethanol.count{it.snapshot.reading(Lfx2012FuelReadOnly.ETHANOL).raw==0},
+            ethanol.count{it.snapshot.reading(Lfx2012FuelReadOnly.ETHANOL).raw==255},
+            ethanol.count{it.snapshot.fuelType?.raw!=null},
+            ethanol.count{pair(it,Lfx2012FuelReadOnly.STFT_BANK_1,Lfx2012FuelReadOnly.STFT_BANK_2)!=null &&
+                pair(it,Lfx2012FuelReadOnly.LTFT_BANK_1,Lfx2012FuelReadOnly.LTFT_BANK_2)!=null},
+            ethanol.count{it.snapshot.operatingContext.size==LfxFuelOperatingContext.PIDS.size &&
+                it.snapshot.operatingContext.all{r->r.availability==Lfx2012FuelReadOnly.Availability.REPORTED}},
+            percentages.minOrNull(),percentages.maxOrNull(),
+            samples.last().takeIf(::verified)?.snapshot?.ethanolPercent)
         return Report(samples.size,qualified.size,qualified.count { it.snapshot.ethanolPercent != null },
             qualified.count { it.snapshot.fuelType?.raw != null },
             pairs(Lfx2012FuelReadOnly.STFT_BANK_1,Lfx2012FuelReadOnly.STFT_BANK_2),
             pairs(Lfx2012FuelReadOnly.LTFT_BANK_1,Lfx2012FuelReadOnly.LTFT_BANK_2),
-            verified(samples.last()),coverage,contextual,typeEvidence)
+            verified(samples.last()),coverage,contextual,typeEvidence,ethanolEvidence)
     }
 }
