@@ -8,7 +8,7 @@ import java.util.Locale
 internal object KnowledgeChat {
     enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, COVERAGE, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, FLEXFUEL_COVERAGE, HELP, EXECUTION_UNAVAILABLE }
     data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="",val fuelTopics:Set<String> = emptySet(),val applicationHelpOnly:Boolean=false,val applicationHelpKey:String?=null,val refinePrevious:Boolean=false,
-        val fuelActivationQuestion:Boolean=false)
+        val fuelActivationQuestion:Boolean=false,val tableFocus:FlexFuelComparisonSummary.Focus?=null)
     data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
         val queryCodes:Set<String> = emptySet(),val assets:List<AssetRow> = emptyList(),
         val sources:List<KnowledgeReference> = emptyList(),val checks:List<KnowledgeDialogue.Check> = emptyList(),
@@ -20,7 +20,8 @@ internal object KnowledgeChat {
         // A documentary question does not have a qualified ECU activation observation.
         val fuelActivationUndetermined:Boolean=false,
         val familyAssessment:KnowledgeIdentityLookup.FamilyAssessment?=null,
-        val fuelTableEvidence:FlexFuelTableEvidence.Report?=null,val observedOsId:Long?=null)
+        val fuelTableEvidence:FlexFuelTableEvidence.Report?=null,val observedOsId:Long?=null,
+        val tableFocus:FlexFuelComparisonSummary.Focus?=null)
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -51,7 +52,17 @@ internal object KnowledgeChat {
         if(q in setOf("les cartographies ont elles change","les tables ethanol ont elles change","have the ethanol maps changed","have the maps changed","expliquer l analyse du fichier","analyse du fichier","expliquer la comparaison","explain file analysis","explain the comparison","file analysis","mon fichier est il connu","is my file known",
             "les cartographies essence ont elles change","les tables essence ont elles change","les tables de couple ont elles change",
             "les tables de puissance ont elles change","have the gasoline maps changed","have the torque maps changed",
-            "have the power maps changed","quelles cartographies ont change","which maps changed"))return Question(Intent.FILE_ANALYSIS)
+            "have the power maps changed","quelles cartographies ont change","which maps changed")){
+            val focus=when{
+                Regex("""\b(essence|gasoline)\b""").containsMatchIn(q)->FlexFuelComparisonSummary.Focus.GASOLINE
+                Regex("""\b(ethanol)\b""").containsMatchIn(q)->FlexFuelComparisonSummary.Focus.ETHANOL
+                Regex("""\b(couple|torque)\b""").containsMatchIn(q)->FlexFuelComparisonSummary.Focus.TORQUE
+                Regex("""\b(puissance|power)\b""").containsMatchIn(q)->FlexFuelComparisonSummary.Focus.POWER
+                q in setOf("les cartographies ont elles change","have the maps changed","quelles cartographies ont change","which maps changed")->FlexFuelComparisonSummary.Focus.ALL
+                else->null
+            }
+            return Question(Intent.FILE_ANALYSIS,tableFocus=focus)
+        }
         if(mentioned.isNotEmpty())return Question(Intent.DIAGNOSE,mentioned,codes.replace(input," ").trim().take(256))
         // Explicit symptom refinement reuses only the prior question's DTCs,
         // never an observed inventory and never an implicit union of scans.
@@ -117,7 +128,7 @@ internal object KnowledgeChat {
                 currentPrevious.intent==Intent.FILE_ANALYSIS&&currentPrevious.fileEvidence!=null&&currentPrevious.fileEvidence==fileEvidence))
                 currentPrevious.copy(intent=Intent.SUMMARY)
                 else Result(input.intent,noPriorContext=true)
-            Intent.FILE_ANALYSIS->Result(input.intent,fileEvidence=fileEvidence,
+            Intent.FILE_ANALYSIS->Result(input.intent,fileEvidence=fileEvidence,tableFocus=input.tableFocus,
                 sources=fileEvidence?.sourceIds.orEmpty().mapNotNull{corpus.sourceIndex[it]}.take(64),
                 checks=if(fileEvidence==null)listOf(KnowledgeDialogue.Check.INSUFFICIENT)else listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
             Intent.IDENTITY->{

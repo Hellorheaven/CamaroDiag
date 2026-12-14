@@ -107,4 +107,21 @@ class FlexFuelComparisonSummaryTest {
                 FlexFuelComparisonSummary.state(map.copy(values=invalid)))
         }
     }
+
+    @Test fun specificTableFocusDoesNotCountUnrelatedOrAmbiguousDefinitions(){
+        val report=reviewed(table("gas","Gasoline torque",0),table("eth","Ethanol power",1),
+            table("mixed","Gasoline and ethanol",1),table("unknown","Unlabeled",0),
+            table("power","Power",null,KnowledgeTableComparison.TableStatus.AXES_UNALIGNED))
+        val gas=requireNotNull(FlexFuelComparisonSummary.focus(report,FlexFuelComparisonSummary.Focus.GASOLINE))
+        assertEquals(1,gas.documented)
+        assertEquals(1,gas.unchanged)
+        assertFalse(gas.completeCalibrationVerified)
+        val power=requireNotNull(FlexFuelComparisonSummary.focus(report,FlexFuelComparisonSummary.Focus.POWER))
+        assertEquals(2,power.documented)
+        assertEquals(1,power.changed)
+        assertEquals(1,power.notComparable)
+        assertEquals(1,requireNotNull(FlexFuelComparisonSummary.focus(report,FlexFuelComparisonSummary.Focus.TORQUE)).documented)
+        assertNull(FlexFuelComparisonSummary.focus(KnowledgeTableComparison.Report(
+            KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE),FlexFuelComparisonSummary.Focus.ALL))
+    }
 }

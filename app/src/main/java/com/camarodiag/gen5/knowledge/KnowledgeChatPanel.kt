@@ -291,6 +291,32 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
             else{
                 if(answer.intent==KnowledgeChat.Intent.SUMMARY)Text(tr("Synthèse du rapport local partagé, sans nouvelle lecture.",
                     "Summary of the shared local report, without a new read."),fontSize=12.sp)
+                answer.tableFocus?.let{focus->
+                    val result=remember(report,focus){
+                        (report as? KnowledgeAssetChatEvidence.Comparison)?.let{
+                            runCatching{
+                                KnowledgeAssetInsights.analyze(it)
+                                FlexFuelComparisonSummary.focus(it.tables,focus)
+                            }.getOrNull()
+                        }
+                    }
+                    val label=stringResource(when(focus){
+                        FlexFuelComparisonSummary.Focus.ALL->com.camarodiag.gen5.R.string.flexfuel_chat_focus_all
+                        FlexFuelComparisonSummary.Focus.GASOLINE->com.camarodiag.gen5.R.string.flexfuel_chat_focus_gasoline
+                        FlexFuelComparisonSummary.Focus.ETHANOL->com.camarodiag.gen5.R.string.flexfuel_chat_focus_ethanol
+                        FlexFuelComparisonSummary.Focus.TORQUE->com.camarodiag.gen5.R.string.flexfuel_chat_focus_torque
+                        FlexFuelComparisonSummary.Focus.POWER->com.camarodiag.gen5.R.string.flexfuel_chat_focus_power
+                    })
+                    Text(label,fontWeight=FontWeight.Bold)
+                    if(result==null||result.documented==0)
+                        Text(stringResource(com.camarodiag.gen5.R.string.flexfuel_chat_focus_missing),fontSize=12.sp)
+                    else{
+                        Text(stringResource(com.camarodiag.gen5.R.string.flexfuel_chat_focus_counts,
+                            result.documented,result.changed,result.unchanged,result.notComparable),fontSize=12.sp)
+                        result.names.forEach{Text(it.localized(french),fontSize=11.sp)}
+                    }
+                    Text(stringResource(com.camarodiag.gen5.R.string.flexfuel_chat_focus_limit),fontSize=11.sp)
+                }
                 FileEvidenceAnswer(report,french)
             }
             if(report!=null)KnowledgeChatChecks(answer.checks,french)

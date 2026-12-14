@@ -1998,4 +1998,12 @@
     <string name="flexfuel_documentary_pid_coverage_failed">Documentation coverage for observed PIDs is unavailable.</string>
     <string name="flexfuel_archive_match_identity">HW %1$s · OS %2$s · SW %3$s</string>
     <string name="flexfuel_archive_ambiguous_objects">Excluded from comparison: %1$d distinct objects with conflicting controller families.</string>
+    <string name="flexfuel_chat_focus_all">Reviewed maps</string>
+    <string name="flexfuel_chat_focus_gasoline">Gasoline maps</string>
+    <string name="flexfuel_chat_focus_ethanol">Ethanol maps</string>
+    <string name="flexfuel_chat_focus_torque">Torque maps</string>
+    <string name="flexfuel_chat_focus_power">Power maps</string>
+    <string name="flexfuel_chat_focus_missing">No usable reviewed definition for this category in the attached report.</string>
+    <string name="flexfuel_chat_focus_counts">Documented: %1$d · changed: %2$d · unchanged: %3$d · not comparable: %4$d</string>
+    <string name="flexfuel_chat_focus_limit">These counts cover only the reviewed definitions, not the complete calibration.</string>
 </resources>

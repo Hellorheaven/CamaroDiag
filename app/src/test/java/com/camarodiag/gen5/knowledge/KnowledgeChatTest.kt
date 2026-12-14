@@ -289,4 +289,17 @@ class KnowledgeChatTest {
         assertEquals(KnowledgeChat.Intent.FILE_ANALYSIS,KnowledgeChat.parse("Les tables éthanol ont-elles changé ?").intent)
     }
 
+
+    @Test fun mapQuestionsCarrySpecificFocusWithoutPromotingFileEvidence(){
+        val cases=mapOf("Les tables essence ont-elles changé ?" to FlexFuelComparisonSummary.Focus.GASOLINE,
+            "Have the ethanol maps changed?" to FlexFuelComparisonSummary.Focus.ETHANOL,
+            "Have the torque maps changed?" to FlexFuelComparisonSummary.Focus.TORQUE,
+            "Les tables de puissance ont-elles changé ?" to FlexFuelComparisonSummary.Focus.POWER,
+            "Which maps changed?" to FlexFuelComparisonSummary.Focus.ALL)
+        for((question,focus) in cases){
+            val parsed=KnowledgeChat.parse(question)
+            assertEquals(KnowledgeChat.Intent.FILE_ANALYSIS,parsed.intent)
+            assertEquals(focus,parsed.tableFocus)
+        }
+    }
 }
