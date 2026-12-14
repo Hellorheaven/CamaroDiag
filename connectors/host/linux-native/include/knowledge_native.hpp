@@ -46,7 +46,11 @@ CorpusInfo install_cache(const Package&,std::string_view directory);
 CorpusInfo cache_status();
 CorpusInfo sync_cache();
 void check_progress(const Head& candidate,const Head& previous);
-std::string query_documentary(const Head&,std::span<const unsigned char> plain,std::string_view code,bool french=true);
+struct VehicleScope {std::string make,model;int year{};std::string engine;};
+enum class ScopeRank {documented,unconfirmed,conflict};
+std::string_view scope_label(ScopeRank);
+void validate_vehicle(const VehicleScope&);
+std::string query_documentary(const Head&,std::span<const unsigned char> plain,std::string_view code,bool french=true,const VehicleScope* vehicle=nullptr);
 std::string query_cache(std::string_view code,bool french=true);
 int cli(int argc,char** argv);
 }
