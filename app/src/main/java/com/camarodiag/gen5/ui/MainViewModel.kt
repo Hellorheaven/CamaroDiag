@@ -3795,13 +3795,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         guard:()->Unit,onDiagnostic:(String,Boolean)->Unit):AutoCanProbePolicy.Observation {
         val framer = CanConsoleStreamFramer()
         var dlcVerified = true
-        var matchingFrame = false
+        var matchingRecord: String? = null
         var monitorRejected = false
         fun observe(lines:String) {
             if (!dlcVerified) return
-            matchingFrame = matchingFrame || CanConsoleRecordParser.parse(lines).any {
+            if (matchingRecord == null) matchingRecord = CanConsoleRecordParser.parse(lines).firstOrNull {
                 isMatchingAutoCanFrame(it.direction,it.succeeded,it.content,candidate.extended)
-            }
+            }?.content
         }
         try {
             guard()
@@ -3821,8 +3821,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             onDiagnostic(failure.javaClass.simpleName,false)
         }
         guard()
-        return AutoCanProbePolicy.Observation(candidate,matchingFrame,dlcVerified,
-            monitorRejected,obdManager.passiveCanMonitorExplicitlyRefused)
+        return AutoCanProbePolicy.Observation(candidate,matchingRecord!=null,dlcVerified,
+            monitorRejected,obdManager.passiveCanMonitorExplicitlyRefused,matchingRecord)
     }
 
     /** Starts passive monitoring until Stop, disconnect, adapter exit or an explicit timeout. */
@@ -8343,55 +8343,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         else "UNVERIFIED: $detail" to "NON VÉRIFIÉ : $detail"
                     }
                 }
-                // Short passive monitor using ONLY the physically negotiated
-                // classical CAN profile. Never switch to a guessed electrical bus.
-                // Capture and restoration use the production driver's exclusive lock.
+                // Test the same admitted candidate order, passive observation,
+                // and restoration path used by the console's Auto button.
                 if (protocol == null && connected && current()) {
-                    val candidate = obdManager.negotiatedMonitorCanProfile()
-                    if (candidate != null) {
+                    val candidates = AutoCanProbePolicy.candidates(
+                        obdManager.negotiatedMonitorCanProfile(),availableMonitorCanProfiles())
+                    if (candidates.isNotEmpty()) {
                         val diagnostics = mutableListOf<String>()
-                        var attempted = false
-                        var unparsed = false
-                        var refused = false
-                        var restoring = false
-                        var trace = ""
+                        val ioContext=currentCoroutineContext()
+                        fun guardProbe(){ioContext.ensureActive();guardScan()}
                         try {
-                            guardScan()
-                            trace = obdManager.captureCanMonitor(
-                                durationMs=2_000L, can29Bit=candidate in setOf(7,9),
-                                bitrate=if(candidate in setOf(8,9))250_000 else 500_000,
-                                onDiagnostic={ message,ok ->
-                                    if (diagnostics.size<128) diagnostics.add("${if(ok) "OK" else "ERR"} $message")
-                                },
-                                onUnparsedMonitor={unparsed=true},
-                                onMonitorAttempt={attempted=true},
-                                onMonitorFailure={refused=true},
-                                onRestoring={restoring=true},
-                                onChunk={})
-                            guardScan()
-                            val frames = if (unparsed) 0 else CanConsoleRecordParser.parse(trace,dlcVerified=true)
-                                .count { it.direction=="RX" && it.succeeded }
-                            // Prove ordinary OBD traffic after the adapter's own
-                            // restoration check, not simply an AT command ACK.
-                            val restoredVin = withRecordedObd { it.readVinForVerification() }
+                            val detection = AutoCanProbePolicy.detect(candidates,
+                                admitted=::availableMonitorCanProfiles,guard=::guardProbe) { candidate ->
+                                if (diagnostics.size<128) diagnostics.add("PROFILE ${candidate.protocol}")
+                                probeAutoCanCandidate(candidate,::guardProbe) { message,ok ->
+                                    if (diagnostics.size<128)
+                                        diagnostics.add("${if(ok) "OK" else "ERR"} $message")
+                                }
+                            }
+                            guardProbe()
+                            val selected=detection.selected
+                            // The probe restores its transport before returning.
+                            // Verify the ordinary OBD path independently of AT ACKs.
+                            val restoredVin = if (obdManager.isStandardObdReadAvailable())
+                                withRecordedObd { it.readVinForVerification() } else null
+                            guardProbe()
                             val restored = VehicleVinMatcher.normalize(restoredVin) ==
                                 VehicleVinMatcher.normalize(selectedVin) &&
                                 VehicleVinMatcher.normalize(selectedVin)!=null
-                            val detail = "profile=$candidate; frames=$frames; attempted=$attempted; restoring=$restoring; restoredVinMatch=$restored; DLC=${!unparsed}"
+                            val evidence = detection.observations.joinToString("; ") {
+                                "profile=${it.candidate.protocol}, DLC=${it.dlcVerified}, refused=${it.monitorRejected}, explicitRefusal=${it.explicitRefusal}, frame=${it.matchingRecord}"
+                            }
+                            val detail = "selected=${selected?.protocol}; restoredVinMatch=$restored; $evidence"
                             val outcome = when {
-                                !attempted || refused || !restoring || !restored -> FunctionalTestOutcome.FAILED
-                                frames==0 || unparsed -> FunctionalTestOutcome.NOT_TESTED
+                                !restored || detection.observations.any { it.explicitRefusal } -> FunctionalTestOutcome.FAILED
+                                selected==null -> FunctionalTestOutcome.NOT_TESTED
                                 else -> FunctionalTestOutcome.PASSED
                             }
                             mark("release:can-passive",outcome,detail,detail)
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (failure: Exception) {
-                            val detail = "profile=$candidate; attempted=$attempted; restoring=$restoring; error=${failure.javaClass.simpleName}"
+                            val detail = "Auto CAN discovery or restoration failed: ${failure.javaClass.simpleName}"
                             mark("release:can-passive",FunctionalTestOutcome.FAILED,detail,detail)
                         } finally {
                             if (current()) {
-                                val proof = (diagnostics + trace.lineSequence().filter { it.isNotBlank() }.take(24).toList())
-                                    .joinToString("\n").take(8192)
+                                val proof = diagnostics.joinToString("\n").take(8192)
                                 val row = _functionalTestState.value.checks.firstOrNull { it.key=="release:can-passive" }
                                 if (row!=null) mark(row.key,row.outcome,row.detailEn+"\n"+proof,row.detailFr+"\n"+proof)
                             }
