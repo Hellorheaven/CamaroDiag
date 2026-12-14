@@ -11,6 +11,35 @@ import org.junit.Test
 class FunctionalTestSuiteTest {
     private val modules = CamaroUdsProtocol.buildTopology(VehicleProfile(), AdapterCapabilities())
 
+    @Test fun flexFuelRecipeSeparatesIndividualSignalCoverageWithoutAdditionalReads() {
+        val vin = "2G1FA1E3XC0000001"
+        val pids = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.PIDS
+        val reported = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Availability.REPORTED
+        val missing = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE
+        val sample = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Snapshot(
+            com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Source.ELM, 1L,
+            pids.map { pid ->
+                if (pid == 0x52) com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Reading(pid, reported, 0.0, 0)
+                else com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Reading(pid, missing)
+            }, vin, "7E8",
+            com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.FuelTypeReading(reported, 255))
+        val checks = FunctionalTestPlanner.flexFuelSignalChecks(sample, vin)
+        assertEquals(4, checks.size)
+        assertEquals(setOf("release:flex-ethanol"), checks.filter { it.outcome == FunctionalTestOutcome.PASSED }.map { it.key }.toSet())
+        assertTrue(FunctionalTestPlanner.flexFuelSignalChecks(sample, "2G1FA1E3XC0000002")
+            .all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
+        val complete = sample.copy(readings = pids.map { pid ->
+            com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Reading(pid, reported, 0.0, if (pid == 0x52) 0 else 128)
+        }, fuelType = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.FuelTypeReading(reported, 1),
+            operatingContext = com.camarodiag.gen5.data.obd.LfxFuelOperatingContext.PIDS.map { pid ->
+                com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.ContextReading(pid, reported, 0)
+            })
+        assertTrue(FunctionalTestPlanner.flexFuelSignalChecks(complete, vin)
+            .all { it.outcome == FunctionalTestOutcome.PASSED })
+        assertTrue(FunctionalTestPlanner.releaseReadChecks().filter { it.key in checks.map { row -> row.key } }
+            .all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
+    }
+
     @Test fun releaseHardwareChecksUseExistingCampaignAndDefaultToNotTested() {
         val rows = FunctionalTestPlanner.releaseReadChecks()
         assertEquals(16, rows.size)

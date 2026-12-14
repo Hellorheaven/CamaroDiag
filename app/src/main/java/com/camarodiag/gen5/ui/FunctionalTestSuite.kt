@@ -216,6 +216,10 @@ object FunctionalTestPlanner {
         Triple("flex-archive", "Local FlexFuel archive integrity", "Intégrité de l'archive FlexFuel locale"),
         Triple("flex-layout", "Experimental archived E39 layout observations", "Observations expérimentales des structures E39 archivées"),
         Triple("flex-fuel", "LFX 2012 verified fuel survey", "Relevé carburant LFX 2012 vérifié"),
+        Triple("flex-ethanol", "LFX ethanol content reply (PID 52)", "LFX : teneur en éthanol déclarée (PID 52)"),
+        Triple("flex-fuel-type", "LFX recognized fuel type (PID 51)", "LFX : type de carburant reconnu (PID 51)"),
+        Triple("flex-trims", "LFX all four fuel trim replies", "LFX : quatre corrections carburant"),
+        Triple("flex-context", "LFX operating context replies", "LFX : paramètres de fonctionnement moteur"),
         Triple("can-passive", "CAN passive capture and restoration", "Capture CAN passive et restauration"),
         Triple("bcm", "Pilotage physical BCM identification", "Pilotage : identification physique BCM"),
         Triple("backup-integrity", "Existing ECU backup evidence integrity", "Intégrité des preuves de sauvegarde ECU existantes"),
@@ -232,6 +236,42 @@ object FunctionalTestPlanner {
         FunctionalTestCheck("release:$id","release",en,fr,FunctionalTestOutcome.NOT_TESTED,
             "No verified result in this campaign; compatible hardware and safe procedure required.",
             "Aucun résultat vérifié dans cette campagne ; matériel compatible et procédure sûre requis.")
+    }
+
+    /** Independent results from the SAME physically attributed fuel survey.
+     * No additional ECU requests; a partial survey cannot pass the other rows. */
+    internal fun flexFuelSignalChecks(
+        sample: com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Snapshot,
+        expectedVin: String
+    ): List<FunctionalTestCheck> {
+        val verified = sample.verifiedVin == expectedVin && sample.verifiedResponder != null
+        val rows = releaseReadChecks().associateBy { it.key }
+        fun result(id: String, valid: Boolean, en: String, fr: String): FunctionalTestCheck =
+            rows.getValue("release:$id").copy(
+                outcome = if (verified && valid) FunctionalTestOutcome.PASSED else FunctionalTestOutcome.NOT_TESTED,
+                detailEn = if (verified) en else "Physical VIN / responder not verified.",
+                detailFr = if (verified) fr else "VIN / répondant physique non vérifié.")
+        val ethanol = sample.reading(com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.ETHANOL)
+        val type = sample.fuelType
+        val trims = sample.readings.filter { it.pid != com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.ETHANOL }
+        val reportedTrims = trims.count { it.raw != null }
+        val reportedContext = sample.operatingContext.count { it.raw != null }
+        val contextSize = com.camarodiag.gen5.data.obd.LfxFuelOperatingContext.PIDS.size
+        val typeRecognized = type?.mnemonic?.let { it != "NONE" } == true
+        val typeDetail = "PID 51: ${type?.availability ?: "NOT_REQUESTED"}, raw=${type?.raw}, code=${type?.mnemonic}"
+        return listOf(
+            result("flex-ethanol", ethanol.raw != null,
+                "PID 52: ${ethanol.availability}, raw=${ethanol.raw}, percent=${ethanol.percent}; sensor not established.",
+                "PID 52 : ${ethanol.availability}, brut=${ethanol.raw}, pourcentage=${ethanol.percent} ; capteur non confirmé."),
+            result("flex-fuel-type", typeRecognized,
+                "$typeDetail; activation not established.", "$typeDetail ; activation non confirmée."),
+            result("flex-trims", reportedTrims == trims.size,
+                "$reportedTrims/${trims.size} reported; ${trims.joinToString { "%02X=%s".format(java.util.Locale.ROOT,it.pid,it.availability) }}.",
+                "$reportedTrims/${trims.size} relevées ; ${trims.joinToString { "%02X=%s".format(java.util.Locale.ROOT,it.pid,it.availability) }}."),
+            result("flex-context", reportedContext == contextSize,
+                "$reportedContext/$contextSize reported; sequential readings.",
+                "$reportedContext/$contextSize relevés ; lectures successives.")
+        )
     }
 
     fun doIpChecks(): List<FunctionalTestCheck> = listOf(

@@ -8438,6 +8438,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     Lfx2012FuelSessionHistory.SessionIdentity(expected,"release-survey",
                                         sample.source,sample.verifiedResponder),sample)))
                             val ethanol=evidence.ethanolEvidence
+                            for (signal in FunctionalTestPlanner.flexFuelSignalChecks(sample, expected)) {
+                                mark(signal.key, signal.outcome, signal.detailEn, signal.detailFr)
+                            }
                             val context=sample.operatingContext.joinToString("; ") { row ->
                                 "PID %02X".format(java.util.Locale.ROOT,row.pid) +
                                     "=${row.availability}, raw=${row.raw}, value=${row.value}, loop1=${row.fuelSystem1}, loop2=${row.fuelSystem2}"
