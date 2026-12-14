@@ -36,7 +36,10 @@ internal static class Program
         // A mixed --help + destructive option is rejected without I/O.
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
-        // Native Knowledge file commands must never reach hardware dispatch.
+        // Native Knowledge commands must never reach hardware dispatch.
+        if (args.Contains("--knowledge-head", StringComparer.OrdinalIgnoreCase) ||
+            args.Contains("--knowledge-inspect", StringComparer.OrdinalIgnoreCase))
+            return await KnowledgeNativeNetwork.RunAsync(args);
         if (args.Contains("--knowledge-compare", StringComparer.OrdinalIgnoreCase) ||
             args.Contains("--knowledge-key-status", StringComparer.OrdinalIgnoreCase))
             return KnowledgeNativeComparison.Run(args);
