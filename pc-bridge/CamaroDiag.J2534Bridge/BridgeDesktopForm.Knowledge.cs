@@ -41,6 +41,14 @@ internal sealed partial class BridgeDesktopForm
         knowledgeActions.Controls.Add(inspectCorpus);
         knowledgeActions.Controls.Add(cacheStatus);
         WideRow(panel, knowledgeActions, 46);
+        var make = new TextBox { Dock = DockStyle.Fill, MaxLength = 96 };
+        var model = new TextBox { Dock = DockStyle.Fill, MaxLength = 96 };
+        var year = new TextBox { Dock = DockStyle.Fill, MaxLength = 4 };
+        var engine = new TextBox { Dock = DockStyle.Fill, MaxLength = 96 };
+        Row(panel, "Marque (facultatif)", make);
+        Row(panel, "Modèle", model);
+        Row(panel, "Année modèle", year);
+        Row(panel, "Code moteur (facultatif)", engine);
         Row(panel, "Code défaut (ex. P0300)", dtc, search);
         WideRow(panel, compare, 46);
         WideRow(panel, result, 240);
@@ -141,9 +149,15 @@ internal sealed partial class BridgeDesktopForm
         search.Click += async (_, _) =>
         {
             string code = dtc.Text;
+            KnowledgeNativeScope.Vehicle? vehicle = null;
+            if (new[] { make.Text, model.Text, year.Text, engine.Text }.Any(v=>!string.IsNullOrWhiteSpace(v)))
+            {
+                if (!int.TryParse(year.Text, out int modelYear)) { result.Text = "Renseignez la marque, le modèle et une année modèle valide."; return; }
+                vehicle = new(make.Text, model.Text, modelYear, engine.Text);
+            }
             await LocalOperation(() =>
             {
-                var response = KnowledgeNativeSearch.QueryCache(code);
+                var response = KnowledgeNativeSearch.QueryCache(code, true, vehicle);
                 var output = new System.Text.StringBuilder();
                 output.AppendLine($"Code {response.Code} — révision {response.Revision}");
                 output.AppendLine("Références documentaires : applicabilité au véhicule non confirmée.");
@@ -151,6 +165,7 @@ internal sealed partial class BridgeDesktopForm
                 foreach (var hit in response.Hits)
                 {
                     output.AppendLine().AppendLine(hit.Topic + " — " + hit.Id);
+                    output.AppendLine(hit.ScopeStatus == "documented_scope" ? "Périmètre documentaire concordant (véhicule non vérifié)." : "Périmètre à confirmer.");
                     output.AppendLine(hit.Summary);
                     if (hit.Scope.Length > 0) output.AppendLine("Périmètre : " + hit.Scope);
                     output.AppendLine("Limites : " + hit.Limitations);
