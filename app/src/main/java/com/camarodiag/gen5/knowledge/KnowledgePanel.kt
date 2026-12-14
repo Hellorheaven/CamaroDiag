@@ -125,7 +125,10 @@ internal fun rememberPrivateKnowledge(uid: String): PrivateKnowledgeUi {
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         pickerPending = false
-        if (uri != null) operation { store.importDocument(uri) }
+        if (uri != null) operation {
+            val ioContext=currentCoroutineContext()
+            store.importDocument(uri) { ioContext.ensureActive(); requireAccount() }
+        }
     }
     val remoteActive = !preferManual && remoteCorpus != null
     val activeCorpus = if (remoteActive) remoteCorpus else manualCorpus
