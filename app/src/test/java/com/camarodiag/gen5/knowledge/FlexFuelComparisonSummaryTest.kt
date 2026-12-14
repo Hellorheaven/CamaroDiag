@@ -157,4 +157,22 @@ class FlexFuelComparisonSummaryTest {
         assertNull(FlexFuelComparisonSummary.focus(KnowledgeTableComparison.Report(
             KnowledgeTableComparison.Status.UNKNOWN_CANDIDATE),FlexFuelComparisonSummary.Focus.ALL))
     }
+
+    @Test fun allChangedCellsCannotIncludeZeroDeltaAndAxesCannotBeConstant(){
+        val scalar=table("gasoline","Gasoline",1)
+        val nominal=scalar.copy(columns=2,xAxis=field(2,0),values=field(2,2))
+        val values=requireNotNull(nominal.values)
+        assertEquals(FlexFuelComparisonSummary.State.CHANGED,FlexFuelComparisonSummary.state(nominal))
+        assertEquals(FlexFuelComparisonSummary.State.NOT_COMPARABLE,
+            FlexFuelComparisonSummary.state(nominal.copy(values=values.copy(minDelta=0.0))))
+        val axis=requireNotNull(nominal.xAxis).copy(referenceMax=1.0,candidateMax=1.0)
+        assertEquals(FlexFuelComparisonSummary.State.NOT_COMPARABLE,
+            FlexFuelComparisonSummary.state(nominal.copy(xAxis=axis)))
+        assertEquals(FlexFuelComparisonSummary.State.NOT_COMPARABLE,
+            FlexFuelComparisonSummary.state(nominal.copy(columns=1,rows=2,xAxis=null,yAxis=axis)))
+        // Two changed cells can still have opposite, nonzero deltas.
+        val swapped=values.copy(candidateMin=1.0,candidateMax=2.0,minDelta=-1.0,maxDelta=1.0)
+        assertEquals(FlexFuelComparisonSummary.State.CHANGED,
+            FlexFuelComparisonSummary.state(nominal.copy(values=swapped)))
+    }
 }
