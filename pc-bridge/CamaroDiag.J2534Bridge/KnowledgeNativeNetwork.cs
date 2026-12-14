@@ -1,0 +1,119 @@
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace CamaroDiag.J2534Bridge;
+
+/// <summary>Direct read-only GitHub transport. No credentials or keys leave the client.</summary>
+internal static class KnowledgeNativeNetwork
+{
+    private const string Repository = "Hellorheaven/CamaroDiag-Knowledge";
+    private static readonly HttpClient Client = new(new HttpClientHandler
+    {
+        AllowAutoRedirect = false,
+        AutomaticDecompression = DecompressionMethods.None,
+        UseCookies = false
+    }) { Timeout = TimeSpan.FromSeconds(30) };
+
+    internal sealed record CorpusInfo(long Sequence, int Revision, int Entries, int Sources);
+
+    private static async Task<byte[]> GetAsync(string url, int maximum, CancellationToken cancellation)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        budget.CancelAfter(TimeSpan.FromSeconds(30));
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.UserAgent.ParseAdd("CamaroDiag-Knowledge");
+        request.Headers.Accept.ParseAdd(url.StartsWith("https://api.github.com/", StringComparison.Ordinal)
+            ? "application/vnd.github+json" : "application/octet-stream");
+        using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, budget.Token);
+        if (response.StatusCode != HttpStatusCode.OK ||
+            response.Content.Headers.ContentLength is long length && (length <= 0 || length > maximum))
+            throw new InvalidDataException("Knowledge GitHub response unavailable.");
+        using var stream = await response.Content.ReadAsStreamAsync(budget.Token);
+        using var result = new MemoryStream();
+        byte[] chunk = new byte[16384];
+        while (true)
+        {
+            int read = await stream.ReadAsync(chunk.AsMemory(), budget.Token);
+            if (read == 0) break;
+            if (result.Length + read > maximum) throw new InvalidDataException("Knowledge download exceeds limit.");
+            result.Write(chunk, 0, read);
+        }
+        if (result.Length == 0 || response.Content.Headers.ContentLength is long expected && result.Length != expected)
+            throw new InvalidDataException("Incomplete Knowledge download.");
+        return result.ToArray();
+    }
+
+    private static async Task<(KnowledgeNativeRelease.Head Head, string Root)> ReadHeadAsync(CancellationToken cancellation)
+    {
+        byte[] reference = await GetAsync("https://api.github.com/repos/" + Repository + "/git/ref/heads/main", 65536, cancellation);
+        using var json = JsonDocument.Parse(reference);
+        var obj = json.RootElement.GetProperty("object");
+        string commit = obj.GetProperty("sha").GetString() ?? "";
+        if (obj.GetProperty("type").GetString() != "commit" || !Regex.IsMatch(commit, @"\A[a-f0-9]{40}\z"))
+            throw new InvalidDataException("Invalid Knowledge Git commit.");
+        string root = "https://raw.githubusercontent.com/" + Repository + "/" + commit + "/";
+        byte[] manifest = await GetAsync(root + "manifest.json", 65536, cancellation);
+        byte[] signature = await GetAsync(root + "manifest.sig", 256, cancellation);
+        return (KnowledgeNativeRelease.VerifyManifest(manifest, Encoding.UTF8.GetString(signature)), root);
+    }
+
+    internal static async Task<KnowledgeNativeRelease.Head> HeadAsync(CancellationToken cancellation = default) =>
+        (await ReadHeadAsync(cancellation)).Head;
+
+    internal static async Task<CorpusInfo> InspectAsync(CancellationToken cancellation = default)
+    {
+        var (head, root) = await ReadHeadAsync(cancellation);
+        byte[] key = KnowledgeBuildKey.Open(head.KeyId);
+        try
+        {
+            byte[] artifact = await GetAsync(root + "knowledge.enc", head.ArtifactSize, cancellation);
+            byte[] plain = KnowledgeNativeRelease.Open(head, artifact, key);
+            try
+            {
+                using var corpus = JsonDocument.Parse(plain);
+                int entries = corpus.RootElement.GetProperty("entries").GetArrayLength();
+                int sources = corpus.RootElement.GetProperty("sources").GetArrayLength();
+                if (entries is < 1 or > 10000 || sources is < 1 or > 5000)
+                    throw new InvalidDataException("Invalid Knowledge corpus counts.");
+                return new(head.Sequence, head.Revision, entries, sources);
+            }
+            finally { CryptographicOperations.ZeroMemory(plain); }
+        }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
+    internal static async Task<int> RunAsync(string[] args)
+    {
+        try
+        {
+            if (args.Length != 1) throw new ArgumentException("Usage: --knowledge-head | --knowledge-inspect");
+            if (args[0] == "--knowledge-head")
+            {
+                var h = await HeadAsync();
+                Console.WriteLine(JsonSerializer.Serialize(new { schema = "camarodiag-knowledge-head-v1", sequence = h.Sequence,
+                    revision = h.Revision, signatureVerified = true, corpusInstalled = false }));
+                return 0;
+            }
+            if (args[0] == "--knowledge-inspect")
+            {
+                var c = await InspectAsync();
+                Console.WriteLine(JsonSerializer.Serialize(new { schema = "camarodiag-knowledge-inspection-v1",
+                    sequence = c.Sequence, revision = c.Revision, entries = c.Entries, sources = c.Sources,
+                    corpusDecoded = true, corpusInstalled = false }));
+                return 0;
+            }
+            throw new ArgumentException("Unknown Knowledge command.");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or
+            OperationCanceledException or CryptographicException or JsonException or ArgumentException or
+            InvalidOperationException or FormatException or KeyNotFoundException or ZstdSharp.ZstdException)
+        {
+            Console.Error.WriteLine("Knowledge inspection failed. Check connectivity, package and build configuration.");
+            return 2;
+        }
+    }
+}
