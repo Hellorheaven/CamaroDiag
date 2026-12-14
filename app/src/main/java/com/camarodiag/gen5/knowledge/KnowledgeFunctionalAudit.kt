@@ -149,4 +149,56 @@ internal object KnowledgeFunctionalAudit {
             catch(error:Exception){mark("ia-ranking",Outcome.FAILED,error.javaClass.simpleName)}
         }
     }
+    /**
+     * Read-only community service verification, independent of the installed
+     * model and cache. Export only aggregate results, never contribution IDs,
+     * observations, DTCs, tokens or personal data.
+     */
+    suspend fun runCommunity(
+        access:KnowledgeReleaseAccess,
+        readPermission:(()->CommunityPermission)?,
+        readReviews:(()->CommunityReviewPage)?,
+        guard:()->Unit,
+        publish:(Check)->Unit
+    ) {
+        fun active(){guard();access.assertAccount()}
+        suspend fun mark(id:String,outcome:Outcome,detail:String){
+            currentCoroutineContext().ensureActive();active()
+            publish(Check(id,outcome,detail))
+        }
+        if(readPermission==null||readReviews==null){
+            mark("ia-community-access",Outcome.NOT_TESTED,"Community service not configured")
+            mark("ia-community-reviews",Outcome.NOT_TESTED,"Community service not configured")
+            return
+        }
+        try {
+            withContext(Dispatchers.IO){
+                val io=currentCoroutineContext()
+                io.ensureActive();active()
+                val permission=readPermission()
+                io.ensureActive();active()
+                require(permission.revision>=0 && permission.cancellationPending>=0)
+            }
+            mark("ia-community-access",Outcome.PASSED,"Authenticated participation status; no preference changed")
+        }catch(cancelled:CancellationException){throw cancelled}
+        catch(error:Exception){
+            mark("ia-community-access",Outcome.FAILED,error.javaClass.simpleName)
+            mark("ia-community-reviews",Outcome.NOT_TESTED,"Community access not verified")
+            return
+        }
+        try {
+            val count=withContext(Dispatchers.IO){
+                val io=currentCoroutineContext()
+                io.ensureActive();active()
+                val page=readReviews()
+                io.ensureActive();active()
+                require(page.rows.size<=50 && page.rows.map{it.id}.distinct().size==page.rows.size)
+                require(page.nextOffset==null || (page.rows.size==50 && page.nextOffset==50))
+                page.rows.size
+            }
+            mark("ia-community-reviews",Outcome.PASSED,"Review page validated; count=$count; no detail read or contribution sent")
+        }catch(cancelled:CancellationException){throw cancelled}
+        catch(error:Exception){mark("ia-community-reviews",Outcome.FAILED,error.javaClass.simpleName)}
+    }
+
 }
