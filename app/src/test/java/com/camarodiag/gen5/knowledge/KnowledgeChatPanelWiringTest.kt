@@ -22,4 +22,11 @@ class KnowledgeChatPanelWiringTest {
         assertTrue(send.contains("exchanges=exchanges+Exchange"))
         assertTrue(source.contains("if(cancelled)Text("))
     }
+
+    @Test fun automaticDtcLookupDoesNotWaitForOptionalModelAvailability(){
+        val source=File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeChatPanel.kt").readText()
+        assertTrue(source.contains("if(initialPending||busy)deferredModelProbe=true else checkModel()"))
+        assertTrue(source.contains("if(deferredModelProbe&&!initialPending&&!busy&&!checkingModel"))
+        assertTrue(source.contains("if(question==initialQuestion&&exchanges.isEmpty()&&!modelEnabled)send()"))
+    }
 }

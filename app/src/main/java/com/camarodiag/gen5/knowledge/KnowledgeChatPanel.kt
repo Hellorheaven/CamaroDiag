@@ -81,12 +81,18 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
             finally{checkingModel=false;modelProgress=null;activeJob=null}
         }
     }
+    var initialPending by remember{mutableStateOf(autoSearchInitial&&initialQuestion.isNotBlank()&&fileEvidence==null)}
+    // An automatic documentary answer has priority over the optional model
+    // status probe. Opening a DTC must not wait on the model service.
+    var deferredModelProbe by remember { mutableStateOf(false) }
     // ON_START also fires when an observer is registered on a started lifecycle.
     // Probe only; downloading and inference still require explicit user actions.
     DisposableEffect(lifecycle,modelAllowed){
         val observer=LifecycleEventObserver{_,event->
             when(event){
-                Lifecycle.Event.ON_START->if(modelAllowed&&modelStatus==null)checkModel()
+                Lifecycle.Event.ON_START->if(modelAllowed&&modelStatus==null){
+                    if(initialPending||busy)deferredModelProbe=true else checkModel()
+                }
                 Lifecycle.Event.ON_STOP->{activeJob?.cancel();modelEnabled=false;modelStatus=null}
                 else->Unit
             }
@@ -155,12 +161,19 @@ private fun KnowledgeChatSession(corpus:KnowledgeCorpus,context:KnowledgeContext
             finally{busy=false;activeJob=null}
         }
     }
-    var initialPending by remember{mutableStateOf(autoSearchInitial&&initialQuestion.isNotBlank()&&fileEvidence==null)}
+
     LaunchedEffect(initialPending,checkingModel,question){
         if(initialPending&&!checkingModel){
             initialPending=false
             // Only a local documentary lookup. The model stays opt-in.
             if(question==initialQuestion&&exchanges.isEmpty()&&!modelEnabled)send()
+        }
+    }
+    LaunchedEffect(deferredModelProbe,initialPending,busy,checkingModel){
+        if(deferredModelProbe&&!initialPending&&!busy&&!checkingModel&&
+            lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)){
+            deferredModelProbe=false
+            if(modelAllowed&&modelStatus==null)checkModel()
         }
     }
     LaunchedEffect(exchanges.size,exchanges.lastOrNull()?.model,exchanges.lastOrNull()?.ranking){if(exchanges.isNotEmpty())scroll.animateScrollTo(scroll.maxValue)}
