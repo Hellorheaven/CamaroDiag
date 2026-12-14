@@ -1340,6 +1340,13 @@ fun CamaroDiagApp(
                     }
                 }
                 DiagTab.CONTROL -> key(accountUid) {
+                    // Pilotage also consumes locally retained BCM observations.
+                    // Restore them independently of a visit to the odometer tab,
+                    // without starting any communication or bypassing account rights.
+                    LaunchedEffect(accountUid, vehicle, licenseLevel, licenseConfirmed, simulationProfile) {
+                        if (mileageHistory.isEmpty() && mileageExploration == null)
+                            viewModel.restoreMileageExploration()
+                    }
                     val controlBusy = diagnosticAdmissionBlocked || isBusy || isObdScanning || functionalTests.running ||
                         mileageExploreBusy || mileageAuditBusy || liveCanMonitorState.isCapturing ||
                         liveCanMonitorState.isSendingRequest || liveCanMonitorState.isDoIpActive
