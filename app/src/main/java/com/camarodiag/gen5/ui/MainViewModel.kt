@@ -4111,7 +4111,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             isMatchingAutoCanFrame(it.direction, it.succeeded, it.content, selectedExtended)
                         })
                     val report = if (unparsedDlc.get() || archiveFailed) null else CanTraceAnalyzer.analyze(
-                        CanConsoleTracePreview.analysisText(raw),
+                        CanConsoleTracePreview.canonicalText(raw),
                         "live-can-monitor.txt"
                     )
                     if(!ownsCapture(_liveCanMonitorState.value))return@launch
@@ -4181,7 +4181,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     val report = if (unparsedDlc.get() || archiveFailed) null else runCatching {
                         CanTraceAnalyzer.analyze(
-                            CanConsoleTracePreview.analysisText(raw),
+                            CanConsoleTracePreview.canonicalText(raw),
                             "live-can-monitor.txt"
                         )
                     }.getOrNull()
