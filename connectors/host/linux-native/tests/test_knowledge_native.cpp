@@ -104,4 +104,22 @@ int main(){
     rejects([&]{(void)cd::knowledge::install_cache({"x","y",{1}},temp);});
     {std::ifstream in(cache,std::ios::binary);std::string current((std::istreambuf_iterator<char>(in)),{});assert(current==record);}
 
+    const std::string scoped=R"FIXTURE({"schema":"camarodiag-knowledge-seed-v1","revision":9,"sources":[{"id":"manual","url":"https://example.org/manual"}],"entries":[{"id":"unknown","topic":"Fuel","text":"Synthetic documentation","dtcs":["P0300"],"source_ids":["manual"],"execution_authorized":false,"make":"Chevrolet","model":"Camaro","year":2012,"engine":"all"},{"id":"different","topic":"Fuel","text":"Synthetic documentation","dtcs":["P0300"],"source_ids":["manual"],"execution_authorized":false,"make":"Chevrolet","model":"Camaro","year":2013,"engine":"LFX"},{"id":"other-model","topic":"Fuel","text":"Synthetic documentation","dtcs":["P0300"],"source_ids":["manual"],"execution_authorized":false,"make":"Chevrolet","model":"Malibu","year":2012,"engine":"LFX"},{"id":"direct","topic":"Fuel","text":"Synthetic documentation","dtcs":["P0300"],"source_ids":["manual"],"execution_authorized":false,"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX"},{"id":"restricted","topic":"Fuel","text":"Synthetic documentation","dtcs":["P0300"],"source_ids":["manual"],"execution_authorized":false,"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","equipment":"option"},{"id":"multi","topic":"Fuel","text":"Synthetic documentation","dtcs":["P0300","P0301"],"source_ids":["manual"],"execution_authorized":false,"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","minimum_matching_dtcs":2},{"id":"year-conflict","topic":"Fuel","text":"Synthetic documentation","dtcs":["P0300"],"source_ids":["manual"],"execution_authorized":false,"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","year_from":2013,"year_to":2014},{"id":"related","topic":"Fuel","text":"Synthetic documentation","dtcs":["P0301"],"source_ids":["manual"],"execution_authorized":false,"make":"Chevrolet","model":"Camaro","year":2012,"engine":"LFX","related_dtc":["P0300"]},{"id":"alternative","topic":"Fuel","text":"Synthetic documentation","dtcs":["P0300"],"source_ids":["manual"],"execution_authorized":false,"make":"Chevrolet","model":"Other","year":2012,"engine":"LFX","applications":[{}],"diagnostic_v2":{"schema":"camarodiag-diagnostic-record-v2","record_id":"alternative","applicability":{"variants":[{"make":"Chevrolet","model":"Other","model_year":{"from":2012,"to":2012},"powertrain":{"engine_codes":["LFX"]},"scope_status":"documented_scope"},{"make":"Chevrolet","model":"Camaro","model_year":{"from":2012,"to":2012},"powertrain":{"engine_codes":["LFX"]},"scope_status":"documented_scope"}],"requires_individual_verification":false},"diagnostic":{"condition":{"minimum_matching":1,"codes":["P0300"]}}}}]})FIXTURE";
+    const auto scoped_bytes=std::span<const unsigned char>(reinterpret_cast<const unsigned char*>(scoped.data()),scoped.size());
+    const cd::knowledge::VehicleScope vehicle{"Chevrolet","Camaro",2012,"LFX"};
+    const auto ranked=cd::json::parse(cd::knowledge::query_documentary(head,scoped_bytes,"P0300",true,&vehicle));
+    const auto& scoped_hits=ranked.at("hits").array();
+    const std::array<std::string_view,6> expected{"direct","unknown","restricted","multi","related","alternative"};
+    assert(scoped_hits.size()==expected.size());
+    for(std::size_t n=0;n<expected.size();++n){
+        assert(scoped_hits[n].at("id").string()==expected[n]);
+        assert(scoped_hits[n].at("scopeStatus").string()==(n?"scope_unconfirmed":"documented_scope"));
+    }
+    assert(cd::json::parse(cd::knowledge::query_documentary(head,scoped_bytes,"P0300")).at("hits").array().size()==9);
+    auto missing=vehicle;missing.engine.clear();
+    const auto unknown_result=cd::json::parse(cd::knowledge::query_documentary(head,scoped_bytes,"P0300",true,&missing));
+    for(const auto& hit:unknown_result.at("hits").array())assert(hit.at("scopeStatus").string()=="scope_unconfirmed");
+    auto invalid=vehicle;invalid.model="1G1FA1E33C9100000";
+    rejects([&]{(void)cd::knowledge::query_documentary(head,scoped_bytes,"P0300",true,&invalid);});
+
 }
