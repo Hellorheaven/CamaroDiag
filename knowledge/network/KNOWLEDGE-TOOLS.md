@@ -57,7 +57,17 @@ contiguous changed ranges and unmatched lengths without claiming table or
 physical ECU identity. `--knowledge-key-status` tests the native build envelope.
 Both platforms have `--knowledge-head` to verify the signed GitHub manifest and
 `--knowledge-inspect` to download, authenticate, decrypt and decompress the
-corpus in memory, reporting counts only. Neither operation installs a corpus.
+corpus in memory, reporting counts only. Neither inspection operation installs a corpus.
+`--knowledge-sync` atomically installs or updates the signed encrypted package;
+`--knowledge-status` reopens it offline; `--knowledge-query P0300 [--en]`
+returns documentary matches, original vehicle scope, source URLs and locators,
+and limitations. The result is not a diagnosis or verified applicability.
+Windows uses the local user's application-data directory; Linux uses
+`$XDG_DATA_HOME/camarodiag/knowledge` or `~/.local/share/camarodiag/knowledge`.
+The cache retains only the signed manifest, signature and ciphertext in the
+existing reference-client JSON envelope. No credentials, plaintext corpus or
+user capture are written. Local filesystem rollback protection is bounded by
+the retained cache. No changes to the existing license system.
 
 The build generates the same AES-GCM content-key envelope as Android directly
 into native sources in temporary build directories. No Node runtime, script
@@ -65,8 +75,9 @@ launcher or separate key server is shipped. Approved libraries: BouncyCastle.Cry
 (C#, MIT), bundled in the existing Windows setup with upstream notices;
 libzstd (BSD-3-Clause option) linked in the Linux binary and installed through
 normal APT dependency resolution. No additional application language or
-manual runtime installation. Native codec paths are implemented; persistent
-encrypted cache, corpus search/chat and remaining AI port still need work.
+manual runtime installation. Native codec paths, encrypted cache, synchronization and exact DTC documentary
+lookup are implemented, pending grouped validation. Full vehicle-aware ranking,
+conversation, model integration and remaining AI tools still need porting.
 No other library is authorized without explicit owner approval.
 
 For internal developer parity tests only, use `node knowledge-cli.cjs --help`
