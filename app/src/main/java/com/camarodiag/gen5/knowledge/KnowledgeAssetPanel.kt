@@ -258,6 +258,15 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 HorizontalDivider()
                 Text(listOf(v.make,v.model,v.from.toString()+"–"+v.to,v.fuels.joinToString().ifBlank{tr("inconnu","unknown")}).joinToString(" / "),fontWeight=FontWeight.SemiBold)
                 Text(r.manufacturer+" "+r.family+" · "+r.module+" · "+r.kind+" · "+r.format)
+                val engineCodes=v.engineCodes.filter{it.isNotBlank()}
+                if(engineCodes.isNotEmpty()){
+                    Text(tr("Codes moteur (RPO) : ","Engine codes (RPO): ")+engineCodes.joinToString(),fontSize=12.sp)
+                }else{
+                    Text(tr("Motorisation documentaire : ","Documented engine: ")+
+                        (v.engine?.takeIf{it.isNotBlank()}?:tr("inconnue","unknown")),fontSize=12.sp)
+                }
+                if(v.scopeRestricted)Text(tr("Périmètre restreint : vérifier les critères du véhicule.",
+                    "Restricted scope: verify vehicle criteria."),fontSize=11.sp)
                 Text("HW: "+(r.hardware?:"?")+" · SW: "+(r.software?:"?")+" · OS: "+(r.os?:"?"),fontSize=12.sp)
                 Text(r.calibrations.joinToString(" · "){"CAL "+it.first+" / CVN "+(it.second?:"?")},fontSize=11.sp)
                 Text(r.origin+" · "+r.sourceIds.joinToString(),fontSize=11.sp)
