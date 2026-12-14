@@ -55,14 +55,19 @@ a local binary comparison in their existing GUI and CLI:
 `--knowledge-compare REFERENCE CANDIDATE`. Both report differing byte counts,
 contiguous changed ranges and unmatched lengths without claiming table or
 physical ECU identity. `--knowledge-key-status` tests the native build envelope.
-Linux also has `--knowledge-head` to verify the signed GitHub manifest using
-existing OpenSSL and libcurl. This does not install a corpus.
+Both platforms have `--knowledge-head` to verify the signed GitHub manifest and
+`--knowledge-inspect` to download, authenticate, decrypt and decompress the
+corpus in memory, reporting counts only. Neither operation installs a corpus.
 
 The build generates the same AES-GCM content-key envelope as Android directly
 into native sources in temporary build directories. No Node runtime, script
-launcher or separate key server is shipped. Native Zstandard decompression,
-Windows Ed25519 verification, corpus search/chat and the remaining native UI
-port are not complete. Additional libraries require explicit owner approval.
+launcher or separate key server is shipped. Approved libraries: BouncyCastle.Cryptography 2.7.0 and ZstdSharp.Port 0.9.1
+(C#, MIT), bundled in the existing Windows setup with upstream notices;
+libzstd (BSD-3-Clause option) linked in the Linux binary and installed through
+normal APT dependency resolution. No additional application language or
+manual runtime installation. Native codec paths are implemented; persistent
+encrypted cache, corpus search/chat and remaining AI port still need work.
+No other library is authorized without explicit owner approval.
 
 For internal developer parity tests only, use `node knowledge-cli.cjs --help`
 with Node.js 22.16+. The local reference CLI accepts a matching authorized
