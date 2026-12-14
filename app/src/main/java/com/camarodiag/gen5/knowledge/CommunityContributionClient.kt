@@ -151,7 +151,7 @@ internal class CommunityServiceException(val code:String):IllegalStateException(
 /** The sole remote address is the reviewed build-time HTTPS origin. Uses
  * existing Firebase authentication, not Firestore or a new Firebase function.
  * No automatic retries, logs, local persistence or background upload. */
-internal class CommunityContributionClient(origin:String,private val uid:String) {
+internal class KnowledgeServiceTransport(origin:String,private val uid:String) {
     private val base=CommunityContributionContract.origin(origin)
     private fun assertCurrent(){check(FirebaseAuth.getInstance().currentUser?.uid==uid)}
     private fun credential():String {
@@ -162,11 +162,14 @@ internal class CommunityContributionClient(origin:String,private val uid:String)
         assertCurrent()
         return requireNotNull(token).also{require(it.length in 1..8192&&it.matches(Regex("[A-Za-z0-9._~+/=-]+")))}
     }
-    private fun request(route:String,data:JSONObject):JSONObject {
+    fun request(path:String,data:JSONObject):JSONObject {
+        require(path in setOf("/v1/knowledge/head","/v1/knowledge/key",
+            "/v1/community/participation","/v1/community/participation/change","/v1/community/submit",
+            "/v1/community/reviews","/v1/community/review/detail","/v1/community/confirm","/v1/community/withdraw"))
         val token=credential()
         val bytes=data.toString().toByteArray(Charsets.UTF_8)
         require(bytes.size in 2..16*1024)
-        val url=base.resolve("/v1/community/$route").toURL()
+        val url=base.resolve(path).toURL()
         val connection=url.openConnection() as HttpsURLConnection
         try{
             connection.instanceFollowRedirects=false
@@ -203,6 +206,12 @@ internal class CommunityContributionClient(origin:String,private val uid:String)
             return response.getJSONObject("result")
         }finally{bytes.fill(0);connection.disconnect()}
     }
+}
+
+/** Community and release distribution use the same reviewed independent host. */
+internal class CommunityContributionClient(origin:String,uid:String) {
+    private val transport=KnowledgeServiceTransport(origin,uid)
+    private fun request(route:String,data:JSONObject)=transport.request("/v1/community/$route",data)
     private fun permission(obj:JSONObject)=CommunityResponseContract.permission(obj)
     private fun review(obj:JSONObject)=CommunityResponseContract.review(obj)
     fun participation()=permission(request("participation",JSONObject()))
