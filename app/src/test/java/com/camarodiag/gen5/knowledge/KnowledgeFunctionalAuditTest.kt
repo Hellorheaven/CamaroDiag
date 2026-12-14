@@ -169,4 +169,16 @@ class KnowledgeFunctionalAuditTest {
         assertTrue(checks.isEmpty())
     }
 
+    @Test fun generatedDraftMustReferenceTheActualDocumentaryPacket() = runBlocking {
+        val checks=mutableListOf<KnowledgeFunctionalAudit.Check>()
+        val cache=RemoteKnowledgeStore.Cached(head.sequence,head.manifestHash,corpus)
+        KnowledgeFunctionalAudit.run(access,{cache},context,
+            modelStatus={AndroidKnowledgeModel.Availability.AVAILABLE},
+            modelDraft={_,_->AndroidKnowledgeModel.Result(AndroidKnowledgeModel.Outcome.GENERATED,
+                KnowledgeModelDraft.Draft(listOf(KnowledgeModelDraft.Claim("Hypothesis",listOf("invented.record")))))},
+            modelRank={_,_->AndroidKnowledgeModel.RankingResult(AndroidKnowledgeModel.Outcome.UNAVAILABLE)},
+            guard={},publish={checks.add(it)})
+        assertEquals(KnowledgeFunctionalAudit.Outcome.FAILED,checks.single{it.id=="ia-draft"}.outcome)
+    }
+
 }
