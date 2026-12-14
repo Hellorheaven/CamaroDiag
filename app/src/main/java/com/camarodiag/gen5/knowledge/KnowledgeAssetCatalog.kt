@@ -17,11 +17,24 @@ internal data class KnowledgeAssetCatalog(val references:List<AssetReference> = 
     fun browse(make:String,model:String,year:Int?,fuel:String,kind:String?,limit:Int=100,engine:String=""):List<AssetRow> {
         require(limit in 1..100)
         fun matches(query:String,value:String)=query.isBlank()||query.trim().equals(value.trim(),ignoreCase=true)
+        val unspecified=setOf("","unknown","inconnu","all","all engines","all documented")
+        fun known(value:String)=value.trim().lowercase(Locale.ROOT) !in unspecified
+        fun engineMatches(v:AssetVariant):Boolean{
+            if(!known(engine))return true
+            // Explicit RPOs are authoritative over the descriptive label.
+            // Retain unclassified catalogue entries as browsing leads only.
+            val codes=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.filter(::known)
+            return codes.isEmpty()||codes.any{matches(engine,it)}
+        }
+        fun fuelMatches(v:AssetVariant):Boolean{
+            if(fuel.isBlank())return true
+            val fuels=v.fuels.filter(::known)
+            return if(!known(fuel))fuels.isEmpty() else fuels.any{matches(fuel,it)}
+        }
         val links=bindings.flatMap { b->b.references.map { it to b } }.groupBy({it.first},{it.second})
         return references.asSequence().filter { kind==null||it.kind==kind }.flatMap { r->
             r.variants.asSequence().filter { v->matches(make,v.make)&&matches(model,v.model)&&(year==null||year in v.from..v.to)&&
-                (fuel.isBlank()||if(fuel.equals("unknown",true))v.fuels.isEmpty() else v.fuels.any{matches(fuel,it)}) &&
-                (engine.isBlank()||v.engine==null||matches(engine,v.engine)) }
+                fuelMatches(v)&&engineMatches(v) }
                 .map { AssetRow(r,it,links[r.id].orEmpty()) }
         }.take(limit).toList()
     }
