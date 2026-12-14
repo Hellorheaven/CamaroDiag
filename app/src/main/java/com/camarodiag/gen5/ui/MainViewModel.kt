@@ -8393,6 +8393,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
+                // The AI audit is independent of the presence of a physical
+                // vehicle. It reads only signed metadata/cache and an already
+                // installed local model; never uploads an actual diagnostic.
+                if (protocol == null && current()) {
+                    val access = com.camarodiag.gen5.knowledge.FirebaseKnowledgeReleaseAccess(accountUid)
+                    val store = com.camarodiag.gen5.knowledge.RemoteKnowledgeStore(
+                        getApplication<Application>(),accountUid)
+                    com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.run(
+                        access=access,readCache=store::load,
+                        context=com.camarodiag.gen5.knowledge.knowledgeContext(selectedProfile),
+                        guard=::guardScan,publish={ check ->
+                            val outcome = when(check.outcome) {
+                                com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.Outcome.PASSED -> FunctionalTestOutcome.PASSED
+                                com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.Outcome.FAILED -> FunctionalTestOutcome.FAILED
+                                com.camarodiag.gen5.knowledge.KnowledgeFunctionalAudit.Outcome.NOT_TESTED -> FunctionalTestOutcome.NOT_TESTED
+                            }
+                            mark("release:"+check.id,outcome,check.detail,check.detail)
+                        })
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
