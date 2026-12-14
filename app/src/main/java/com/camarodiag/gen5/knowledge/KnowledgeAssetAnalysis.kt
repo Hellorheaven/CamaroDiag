@@ -24,11 +24,17 @@ internal object KnowledgeAssetAnalysis {
     private fun eq(a:String,b:String)=a.trim().equals(b.trim(),ignoreCase=true)
     internal fun variantScope(v:AssetVariant,context:KnowledgeContext,fuel:String):Scope{
         if(!eq(v.make,context.make)||!eq(v.model,context.model)||context.year?.let{it in v.from..v.to}!=true)return Scope.OTHER
-        if(context.engine.isBlank()||fuel.isBlank()||context.engine.lowercase(Locale.ROOT) in setOf("unknown","inconnu")||fuel.lowercase(Locale.ROOT) in setOf("unknown","inconnu"))return Scope.UNKNOWN
-        val engines=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.filter{it.lowercase(Locale.ROOT) !in setOf("all","all engines","all documented","unknown")}
-        if(engines.isNotEmpty()&&engines.none{eq(it,context.engine)})return Scope.OTHER
-        if(v.fuels.isNotEmpty()&&v.fuels.none{eq(it,fuel)})return Scope.OTHER
-        if(engines.isEmpty()||v.fuels.isEmpty()||v.scopeRestricted)return Scope.UNKNOWN
+        val unspecified=setOf("","unknown","inconnu","all","all engines","all documented")
+        fun known(value:String)=value.trim().lowercase(Locale.ROOT) !in unspecified
+        val engines=v.engineCodes.ifEmpty{listOfNotNull(v.engine)}.filter(::known)
+        val fuels=v.fuels.filter(::known)
+        val engineKnown=known(context.engine)
+        val fuelKnown=known(fuel)
+        // Missing information in one dimension cannot erase an explicit
+        // contradiction in another. Never promote placeholders to exact matches.
+        if(engineKnown&&engines.isNotEmpty()&&engines.none{eq(it,context.engine)})return Scope.OTHER
+        if(fuelKnown&&fuels.isNotEmpty()&&fuels.none{eq(it,fuel)})return Scope.OTHER
+        if(!engineKnown||!fuelKnown||engines.isEmpty()||fuels.isEmpty()||v.scopeRestricted)return Scope.UNKNOWN
         return Scope.MATCH
     }
     fun identify(catalog:KnowledgeAssetCatalog,bytes:ByteArray,context:KnowledgeContext,fuel:String,
