@@ -3792,7 +3792,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Starts passive monitoring until Stop, disconnect, adapter exit or an explicit timeout. */
     fun startCanMonitor(durationMs: Long = Long.MAX_VALUE, can29Bit: Boolean = false, automatic: Boolean = false) {
         if (!requirePremiumLicense()) {
-            appendCanConsoleSystemEvent(localizedContext.getString(R.string.license_required_for_feature), succeeded = false)
+            val message = localizedContext.getString(R.string.license_required_for_feature)
+            appendCanConsoleSystemEvent(message, succeeded = false)
+            _liveCanMonitorState.update { it.copy(message = message) }
             return
         }
         if (_liveCanMonitorState.value.isDoIpActive ||
@@ -3802,11 +3804,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false
         ) {
-            appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
+            reportConsoleBusy()
             return
         }
-        if (_liveCanMonitorState.value.isSendingRequest ||
-            (automatic && _liveCanMonitorState.value.autoCanProfileLocked)) return
+        if (_liveCanMonitorState.value.isSendingRequest) {
+            reportConsoleBusy()
+            return
+        }
+        if (automatic && _liveCanMonitorState.value.autoCanProfileLocked) {
+            val message = localizedContext.getString(R.string.can_auto_profile_failed)
+            appendCanConsoleSystemEvent(message, succeeded = false)
+            _liveCanMonitorState.update { it.copy(message = message) }
+            return
+        }
         val autoCandidates = if (automatic) {
             val admitted = availableMonitorCanProfiles()
             (listOfNotNull(obdManager.negotiatedMonitorCanProfile()) + listOf(6, 7, 8, 9))
@@ -3834,10 +3844,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else -> localizedContext.getString(R.string.can_monitor_profile_not_admitted)
             }
             appendCanConsoleSystemEvent(unavailable, succeeded = false)
-            _liveCanMonitorState.value = _liveCanMonitorState.value.copy(message = unavailable)
+            _liveCanMonitorState.update { it.copy(message = unavailable) }
             return
         }
-        if (_liveCanMonitorState.value.isSendingRequest) return
+        if (_liveCanMonitorState.value.isSendingRequest) {
+            reportConsoleBusy()
+            return
+        }
         // A cancelled-before-start session must not leave an earlier session's
         // archive exportable as if it belonged to this recording.
         activeCanCaptureFile?.delete()
