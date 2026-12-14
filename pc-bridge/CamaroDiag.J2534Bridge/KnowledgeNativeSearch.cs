@@ -8,7 +8,8 @@ namespace CamaroDiag.J2534Bridge;
 /// a verified applicability decision. No provider, network or ECU action.</summary>
 internal static class KnowledgeNativeSearch
 {
-    internal sealed record Hit(string Id, string Topic, string Summary, string[] SourceIds);
+    internal sealed record Source(string Id, string Url, string Locator);
+    internal sealed record Hit(string Id, string Topic, string Summary, string[] SourceIds, Source[] Sources, string Scope, string Limitations);
     internal sealed record Result(long Sequence, int Revision, string Code, IReadOnlyList<Hit> Hits, bool Truncated);
 
     private static string Text(JsonElement row, string name, int maximum)
@@ -35,6 +36,46 @@ internal static class KnowledgeNativeSearch
         }
     }
 
+    private static string OptionalText(JsonElement row, string name, int maximum)
+    {
+        if (!row.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return "";
+        return Text(row, name, maximum);
+    }
+
+    private static Source Reference(JsonElement source, string id, string locator)
+    {
+        string url = Text(source, "url", 2048);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) || parsed.Scheme != "https" ||
+            string.IsNullOrEmpty(parsed.Host) || !string.IsNullOrEmpty(parsed.UserInfo))
+            throw new InvalidDataException("Invalid Knowledge source URL.");
+        return new(id, url, locator.Length == 0 ? OptionalText(source, "locator", 512) : locator);
+    }
+
+    private static string Scope(JsonElement row, bool legacy)
+    {
+        JsonElement scope = legacy ? row : row.GetProperty("scope");
+        var parts = new List<string>();
+        // Preserve the published constraints, never use them as a positive match.
+        string[] fields = ["make", "model", "year", "year_from", "year_to", "year_min", "year_max",
+            "engine", "engine_rpo_any", "market", "generation", "module", "transmission", "equipment",
+            "rpo", "body_scope", "build_until", "applications", "applicable_makes", "applicability",
+            "protocol_status", "symptom_bytes", "unverified_scope"];
+        foreach (string field in fields)
+        {
+            if (!scope.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null) continue;
+            string label = value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : value.GetRawText();
+            if (label.Length > 16384) throw new InvalidDataException("Knowledge scope exceeds limit.");
+            if (!string.IsNullOrWhiteSpace(label)) parts.Add(field + ": " + label);
+        }
+        if (row.TryGetProperty("diagnostic_v2", out var structured) && structured.TryGetProperty("applicability", out var applicability))
+        {
+            string label = applicability.GetRawText();
+            if (label.Length > 65536) throw new InvalidDataException("Knowledge applicability exceeds limit.");
+            parts.Add("diagnostic_v2: " + label);
+        }
+        return string.Join(" · ", parts);
+    }
+
     internal static Result Query(byte[] plain, KnowledgeNativeRelease.Head head, string code, bool french = true)
     {
         code = code.Trim().ToUpperInvariant();
@@ -43,9 +84,9 @@ internal static class KnowledgeNativeSearch
         _ = KnowledgeNativeNetwork.Summarize(head, plain);
         using var document = JsonDocument.Parse(plain);
         var root = document.RootElement;
-        var sourceIds = new HashSet<string>(StringComparer.Ordinal);
+        var sources = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (var row in root.GetProperty("sources").EnumerateArray())
-            if (!sourceIds.Add(Text(row, "id", 160))) throw new InvalidDataException("Duplicate source.");
+            if (!sources.TryAdd(Text(row, "id", 160), row)) throw new InvalidDataException("Duplicate source.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var hits = new List<Hit>();
         bool truncated = false;
@@ -62,12 +103,19 @@ internal static class KnowledgeNativeSearch
             if (!matches.Contains(code, StringComparer.OrdinalIgnoreCase)) continue;
             if (row.TryGetProperty("evidence_status", out var evidence) && evidence.GetString() != "documented_reference")
                 continue;
-            string[] refs = legacy ? Strings(row, "source_ids").ToArray()
-                : row.GetProperty("references").EnumerateArray().Select(r => Text(r, "source_id", 160)).ToArray();
-            if (refs.Length is < 1 or > 32 || refs.Any(r => !sourceIds.Contains(r))) throw new InvalidDataException("Unknown source reference.");
+            var refs = legacy
+                ? Strings(row, "source_ids").Select(sourceId => (Id: sourceId, Locator: "")).ToArray()
+                : row.GetProperty("references").EnumerateArray().Select(r => (Id: Text(r, "source_id", 160), Locator: OptionalText(r, "locator", 512))).ToArray();
+            if (refs.Length is < 1 or > 32 || refs.Any(r => !sources.ContainsKey(r.Id)))
+                throw new InvalidDataException("Unknown source reference.");
             string summary = legacy ? Text(row, "text", 4096) : Text(row.GetProperty("summary"), french ? "fr" : "en", 4096);
+            string limitations = legacy
+                ? (french ? "Référence documentaire non vérifiée sur véhicule." : "Documentary reference, not vehicle-verified.")
+                : Text(row.GetProperty("limitations"), french ? "fr" : "en", 4096);
+            var linked = refs.Select(r => Reference(sources[r.Id], r.Id, r.Locator)).Distinct().ToArray();
             if (hits.Count >= 30) { truncated = true; continue; }
-            hits.Add(new(id, Text(row, "topic", 160), summary, refs.Distinct(StringComparer.Ordinal).ToArray()));
+            hits.Add(new(id, Text(row, "topic", 160), summary, linked.Select(r => r.Id).Distinct(StringComparer.Ordinal).ToArray(),
+                linked, Scope(row, legacy), limitations));
         }
         return new(head.Sequence, head.Revision, code, hits, truncated);
     }
@@ -83,7 +131,7 @@ internal static class KnowledgeNativeSearch
     internal static string Json(Result result) => JsonSerializer.Serialize(new
     {
         schema = "camarodiag-native-documentary-lookup-v1", sequence = result.Sequence, revision = result.Revision,
-        code = result.Code, hits = result.Hits.Select(h => new { id = h.Id, topic = h.Topic, summary = h.Summary, sourceIds = h.SourceIds }),
+        code = result.Code, hits = result.Hits.Select(h => new { id = h.Id, topic = h.Topic, summary = h.Summary, sourceIds = h.SourceIds, sources = h.Sources.Select(r => new { id = r.Id, url = r.Url, locator = r.Locator }), scope = h.Scope, limitations = h.Limitations }),
         truncated = result.Truncated, applicabilityVerified = false, diagnosisConfirmed = false, executionAuthorized = false
     });
 }
