@@ -63,6 +63,35 @@ class FlexFuelArchiveStoreTest {
         }
     }
 
+    @Test fun cohortRecognizesEachExperimentalLayoutIndependentlyWithoutMutatingArchive() {
+        val store=store()
+        val stock=ByteArray(com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.SIZE).apply {
+            "12655337".toByteArray().copyInto(this,0x28010)
+            "12650588".toByteArray().copyInto(this,0x38010)
+        }
+        val a=stock.copyOf().apply { this[0x48328]=1 }
+        val b=stock.copyOf().apply { this[0x48329]=1;this[0x90000]=1 }
+        val c=stock.copyOf().apply { this[0x38010]=0 }
+        val ref=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,stock)
+        val entries=listOf(a,b,c).map { add(store,firstScope,FlexFuelArchiveStore.Role.OTHER,it) }
+        val compared=store.compareCohort(firstScope,ref,entries){}
+        assertEquals(entries,compared.candidates)
+        assertEquals(3,compared.experimentalLayouts.size)
+        val first=requireNotNull(compared.experimentalLayouts[0])
+        val second=requireNotNull(compared.experimentalLayouts[1])
+        assertEquals(1,first.parameterChanges.size)
+        assertEquals(0,first.unexpectedChangeCount)
+        assertEquals(1,second.parameterChanges.size)
+        assertEquals(1,second.unexpectedChangeCount)
+        assertNull(compared.experimentalLayouts[2])
+        assertFalse(first.executionAuthorized)
+        assertFalse(second.checksumVerified)
+        assertArrayEquals(stock,store.exportBytes(firstScope,ref){})
+        entries.zip(listOf(a,b,c)).forEach{(entry,bytes)->
+            assertArrayEquals(bytes,store.exportBytes(firstScope,entry){})
+        }
+    }
+
     @Test fun collectiveComparisonIsScopedAndDoesNotCountDuplicateRoles(){
         val store=store()
         val baseline=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,byteArrayOf(0,0,0))
