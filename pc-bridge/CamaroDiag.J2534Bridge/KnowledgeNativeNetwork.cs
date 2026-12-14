@@ -104,6 +104,13 @@ internal static class KnowledgeNativeNetwork
     {
         try
         {
+            if (args.Length >= 1 && args[0] == "--knowledge-query")
+            {
+                if (args.Length != 2 && !(args.Length == 3 && args[2] == "--en"))
+                    throw new ArgumentException("Usage: --knowledge-query DTC [--en]");
+                Console.WriteLine(KnowledgeNativeSearch.Json(KnowledgeNativeSearch.QueryCache(args[1], args.Length == 2)));
+                return 0;
+            }
             if (args.Length != 1) throw new ArgumentException("Usage: --knowledge-head | --knowledge-inspect | --knowledge-sync | --knowledge-status");
             if (args[0] == "--knowledge-head")
             {
