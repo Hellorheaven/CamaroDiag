@@ -11,6 +11,25 @@ import org.junit.Test
 class FunctionalTestSuiteTest {
     private val modules = CamaroUdsProtocol.buildTopology(VehicleProfile(), AdapterCapabilities())
 
+    @Test fun releaseHardwareChecksUseExistingCampaignAndDefaultToNotTested() {
+        val rows = FunctionalTestPlanner.releaseReadChecks()
+        assertEquals(6, rows.size)
+        assertEquals(rows.size, rows.map { it.key }.distinct().size)
+        assertTrue(rows.all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
+        val vm = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val campaign = vm.substringAfter("fun runFunctionalTests(")
+            .substringBefore("/** Pilotage and owner recipes")
+        assertTrue(campaign.contains("FunctionalTestPlanner.releaseReadChecks()"))
+        assertTrue(campaign.contains("protocol == null && connected && current()"))
+        assertTrue(campaign.contains("readJ2534OdometerObservation(::guardScan)"))
+        assertTrue(campaign.contains("readStandardOdometerObservation(::guardScan)"))
+        assertTrue(campaign.contains("readPhysicalFuelSurvey(expected, ::guardScan)"))
+        assertTrue(campaign.contains("readGmlanIdentification(::guardScan)"))
+        val app = java.io.File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        assertTrue(app.contains("onRunAll = { viewModel.runFunctionalTests() }"))
+        assertFalse(app.contains("ReleasePhysicalTestPanel"))
+    }
+
     @Test fun localOwnerChecksRunWithoutAnyPhysicalTransport() {
         val access = com.camarodiag.gen5.auth.AccountAccessSnapshot.fromGate("owner",
             com.camarodiag.gen5.auth.LicenseLevel.OWNER,
