@@ -47,6 +47,29 @@ class FunctionalTestSuiteTest {
         assertFalse(app.contains("ReleasePhysicalTestPanel"))
     }
 
+    @Test fun releaseExportIsBoundToExactReportAndChecksStagedBytes() {
+        val vm=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val export=vm.substringAfter("fun currentExport() =").substringBefore("private var functionalCatalogueJob")
+        assertTrue(export.contains("confirmFunctionalTestOwner(accountUid)"))
+        assertTrue(export.contains("_functionalTestState.value === snapshot"))
+        assertTrue(export.contains("beforePublish = { check(currentExport()) }"))
+        assertTrue(export.contains("PhysicalRecoveryEvidenceJson.requireExactJson(input,bytes)"))
+        assertTrue(export.contains("if (currentExport())"))
+        val report=vm.substringAfter("fun exportFunctionalTests(").substringBefore("fun currentExport() =")
+        assertTrue(report.contains(".put(\"notTestedChecks\""))
+        assertTrue(report.contains(".put(\"totalChecks\""))
+    }
+
+    @Test fun transportLossStopsReleasePhysicalReadsButNotLocalStorageFailures() {
+        val vm=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val campaign=vm.substringAfter("fun runFunctionalTests(").substringBefore("/** Pilotage and owner recipes")
+        assertTrue(campaign.contains("if(!offline && protocol!=FunctionalProtocol.DOIP"))
+        assertTrue(campaign.contains("ObdTransportFailurePolicy.isConnectionLoss(failure)"))
+        assertTrue(campaign.contains("Physical transport lost; partial evidence retained"))
+        assertTrue(campaign.contains("CAN restoration failed; partial evidence retained"))
+        assertTrue(campaign.contains("error = _functionalTestState.value.error ?:"))
+    }
+
     @Test fun localOwnerChecksRunWithoutAnyPhysicalTransport() {
         val access = com.camarodiag.gen5.auth.AccountAccessSnapshot.fromGate("owner",
             com.camarodiag.gen5.auth.LicenseLevel.OWNER,
