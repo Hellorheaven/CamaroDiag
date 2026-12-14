@@ -3789,6 +3789,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             automatic = _liveCanMonitorState.value.autoCanProfile)
     }
 
+    /** One bounded probe used by both the actual Auto console and Run All.
+     * Each candidate completes the driver's restoration before another can start. */
+    private suspend fun probeAutoCanCandidate(candidate:AutoCanProbePolicy.Candidate,
+        guard:()->Unit,onDiagnostic:(String,Boolean)->Unit):AutoCanProbePolicy.Observation {
+        val framer = CanConsoleStreamFramer()
+        var dlcVerified = true
+        var matchingFrame = false
+        var monitorRejected = false
+        fun observe(lines:String) {
+            if (!dlcVerified) return
+            matchingFrame = matchingFrame || CanConsoleRecordParser.parse(lines).any {
+                isMatchingAutoCanFrame(it.direction,it.succeeded,it.content,candidate.extended)
+            }
+        }
+        try {
+            guard()
+            obdManager.captureCanMonitor(4_000L,candidate.extended,candidate.bitrate,
+                onDiagnostic=onDiagnostic,onUnparsedMonitor={dlcVerified=false},
+                onMonitorFailure={monitorRejected=true}) { chunk ->
+                observe(framer.append(chunk).completeLines)
+            }
+            observe(framer.drainTrailing().completeLines)
+        } catch (cancelled:CancellationException) { throw cancelled }
+        catch (failure:IllegalStateException) {
+            // A restoration failure or a lost transport is terminal, not a
+            // candidate mismatch. Never probe another bus after that.
+            if (failure is CanAdapterRestorationException || !obdManager.isObdCommandChannelAvailable) throw failure
+            guard()
+            monitorRejected=true
+            onDiagnostic(failure.javaClass.simpleName,false)
+        }
+        guard()
+        return AutoCanProbePolicy.Observation(candidate,matchingFrame,dlcVerified,
+            monitorRejected,obdManager.passiveCanMonitorExplicitlyRefused)
+    }
+
     /** Starts passive monitoring until Stop, disconnect, adapter exit or an explicit timeout. */
     fun startCanMonitor(durationMs: Long = Long.MAX_VALUE, can29Bit: Boolean = false, automatic: Boolean = false) {
         if (!requirePremiumLicense()) {
@@ -3819,8 +3855,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val autoCandidates = if (automatic) {
             val admitted = availableMonitorCanProfiles()
-            (listOfNotNull(obdManager.negotiatedMonitorCanProfile()) + listOf(6, 7, 8, 9))
-                .distinct().filter { it in admitted }
+            AutoCanProbePolicy.candidates(obdManager.negotiatedMonitorCanProfile(),admitted)
         } else emptyList()
         val autoProfile = autoCandidates.firstOrNull()
         if (automatic && autoCandidates.isEmpty()) {
@@ -3830,8 +3865,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appendCanConsoleSystemEvent(message, succeeded = false)
             return
         }
-        val captureExtended = autoProfile?.let { it in setOf(7, 9) } ?: can29Bit
-        val captureBitrate = autoProfile?.let { if (it in setOf(8, 9)) 250_000 else 500_000 }
+        val captureExtended = autoProfile?.extended ?: can29Bit
+        val captureBitrate = autoProfile?.bitrate
             ?: _liveCanMonitorState.value.bitrate
         if (DiagnosticRouteSelector.rawCanProfile(captureExtended, captureBitrate) !in availableMonitorCanProfiles()) {
             val unavailable = when {
@@ -3961,50 +3996,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // Each candidate has a bounded passive monitor window. The transport
                     // restores and verifies the original OBD configuration before returning.
                     // Probe traffic is not mixed into the final capture archive or RX count.
-                    var selected: Int? = null
-                    for (candidate in autoCandidates) {
-                        currentCoroutineContext().ensureActive()
-                        if (!ownsCapture(_liveCanMonitorState.value)) return@launch
-                        if (candidate !in availableMonitorCanProfiles()) continue
-                        val extended = candidate in setOf(7, 9)
-                        val bitrate = if (candidate in setOf(8, 9)) 250_000 else 500_000
-                        val probeFramer = CanConsoleStreamFramer()
-                        var dlcVerified = true
-                        var matchingFrame = false
-                        var monitorRejected = false
-                        fun observeProbe(lines: String) {
-                            if (!dlcVerified) return
-                            matchingFrame = matchingFrame || CanConsoleRecordParser.parse(lines).any { record ->
-                                isMatchingAutoCanFrame(record.direction, record.succeeded, record.content, extended)
-                            }
-                        }
-                        publishCaptureDiagnostic(localizedContext.getString(
-                            R.string.can_console_capture_profile, bitrate / 1000, if (extended) 29 else 11
-                        ), true)
-                        try {
-                            obdManager.captureCanMonitor(
-                                4_000L, extended, bitrate,
-                                onDiagnostic = ::publishCaptureDiagnostic,
-                                onUnparsedMonitor = { dlcVerified = false },
-                                onMonitorFailure = { monitorRejected = true }
-                            ) { chunk -> observeProbe(probeFramer.append(chunk).completeLines) }
-                            observeProbe(probeFramer.drainTrailing().completeLines)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: IllegalStateException) {
-                            // Failed restoration, replaced sessions and transport loss
-                            // are not candidate failures and must not trigger another probe.
-                            if (error is CanAdapterRestorationException ||
-                                !obdManager.isObdCommandChannelAvailable) throw error
-                            currentCoroutineContext().ensureActive()
-                            monitorRejected = true
-                        }
-                        if (obdManager.passiveCanMonitorExplicitlyRefused) break
-                        if (matchingFrame && dlcVerified && !monitorRejected) {
-                            selected = candidate
-                            break
-                        }
+                    val probeContext = currentCoroutineContext()
+                    fun guardProbe() {
+                        probeContext.ensureActive()
+                        if (!ownsCapture(_liveCanMonitorState.value))
+                            throw CancellationException("CAN discovery context changed")
                     }
+                    val detection = AutoCanProbePolicy.detect(autoCandidates,
+                        admitted=::availableMonitorCanProfiles,guard=::guardProbe) { candidate ->
+                        publishCaptureDiagnostic(localizedContext.getString(
+                            R.string.can_console_capture_profile, candidate.bitrate / 1000,
+                            if (candidate.extended) 29 else 11),true)
+                        probeAutoCanCandidate(candidate,::guardProbe,::publishCaptureDiagnostic)
+                    }
+                    val selected = detection.selected
                     if (!ownsCapture(_liveCanMonitorState.value)) return@launch
                     if (selected == null) {
                         val message = localizedContext.getString(R.string.can_auto_profile_failed)
@@ -4019,8 +4024,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         return@launch
                     }
-                    selectedExtended = selected in setOf(7, 9)
-                    selectedBitrate = if (selected in setOf(8, 9)) 250_000 else 500_000
+                    selectedExtended = selected.extended
+                    selectedBitrate = selected.bitrate
                     _liveCanMonitorState.update { live ->
                         if (!ownsCapture(live)) live else live.copy(
                             bitrate = selectedBitrate, monitorCan29Bit = selectedExtended
