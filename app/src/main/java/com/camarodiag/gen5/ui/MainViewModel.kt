@@ -7906,7 +7906,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     protocol?.isJ1979Recipe == true -> FunctionalTestPlanner.j1979Checks()
                     protocol == FunctionalProtocol.DOIP -> FunctionalTestPlanner.doIpChecks()
                     else -> FunctionalTestPlanner.accountChecks(currentAccess()) +
-                        FunctionalTestPlanner.initial(topology, transport, connected)
+                        FunctionalTestPlanner.initial(topology, transport, connected) + FunctionalTestPlanner.releaseReadChecks()
                 },
                 context = if (protocol == FunctionalProtocol.DOIP)
                     FunctionalTestContext(requireNotNull(doIpTarget).vin, "Direct Ethernet", "DOIP", connection)
@@ -8226,6 +8226,69 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         mark("protocol:transport", FunctionalTestOutcome.FAILED,
                             "Read-only protocol campaign failed; no write attempted.",
                             "Campagne protocole en lecture seule échouée ; aucune écriture tentée.")
+                    }
+                }
+                // Release checks use the same exclusive driver as the normal screens.
+                // No nested UI jobs, writes, inferred addresses, or simulated results.
+                if (protocol == null && connected && current() &&
+                    obdManager.isStandardObdReadAvailable()) {
+                    val expected = selectedVin.trim().uppercase(java.util.Locale.ROOT)
+                    if (expected.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))) {
+                        checkRead("release:odometer") {
+                            val observation = if (obdManager.isJ2534StandardObdAvailable()) {
+                                val raw = obdManager.readJ2534OdometerObservation(::guardScan)
+                                val km = raw.a6?.let { CamaroUdsProtocol.parseOdometerPidA6(it) }
+                                    ?.takeIf { raw.responder != null && raw.verifiedVin == expected }
+                                Triple(raw.verifiedVin, km, "A6=${raw.a6}; D3=${raw.d3}; responder=${raw.responder}; inventoryComplete=${raw.inventoryComplete}")
+                            } else {
+                                val raw = withRecordedObd { it.readStandardOdometerObservation(::guardScan) }
+                                Triple(raw.verifiedVin, raw.a6Km.takeIf { raw.a6Responders.isNotEmpty() },
+                                    "A6=${raw.a6}; D3=${raw.d3}; responders=${raw.a6Responders}; status=${raw.a6Status}")
+                            }
+                            guardScan()
+                            val detail = observation.third
+                            if (observation.first != expected || observation.second == null) {
+                                // Keep absence distinct from a positive mileage result.
+                                mark("release:odometer", FunctionalTestOutcome.NOT_TESTED,
+                                    "No VIN-corroborated mileage: $detail", "Aucun kilométrage corroboré par le VIN : $detail")
+                                // checkRead normally marks successful execution PASSED;
+                                // override it below using the observed outcome.
+                            }
+                            val km = observation.second.takeIf { observation.first == expected }
+                            if (km != null) "Verified OBD mileage: $km km; $detail" to
+                                "Kilométrage OBD vérifié : $km km ; $detail"
+                            else "UNVERIFIED: $detail" to "NON VÉRIFIÉ : $detail"
+                        }
+                        val odo = _functionalTestState.value.checks.firstOrNull { it.key == "release:odometer" }
+                        if (odo?.outcome == FunctionalTestOutcome.PASSED && odo.detailEn.startsWith("UNVERIFIED:"))
+                            mark(odo.key, FunctionalTestOutcome.NOT_TESTED, odo.detailEn, odo.detailFr)
+                    }
+                    if (Lfx2012FuelReadOnly.isTargetProfile(selectedProfile.modelYear, selectedProfile.engine.rpo, expected) &&
+                        obdManager.isPhysicalFuelSurveyAvailable() && current()) {
+                        if (obdManager.isJ2534BridgeConnected()) {
+                            checkRead("release:flex-identity") {
+                                val mode09 = obdManager.readCalibrationIdentification(::guardScan)
+                                require(VehicleVinMatcher.admitsCamaroSpecificRead(expected, mode09.vin))
+                                val identity = obdManager.readGmlanIdentification(::guardScan)
+                                require(VehicleVinMatcher.admitsCamaroSpecificRead(expected, identity.vin))
+                                guardScan()
+                                "Physical OS ${identity.operatingSystemId}; responder ${identity.responseCanId}; no write qualification." to
+                                    "OS physique ${identity.operatingSystemId} ; répondant ${identity.responseCanId} ; aucune qualification d'écriture."
+                            }
+                        }
+                        checkRead("release:flex-fuel") {
+                            val survey = obdManager.readPhysicalFuelSurvey(expected, ::guardScan)
+                            val sample = Lfx2012FuelReadOnly.inspectVerified(survey, expected, System.currentTimeMillis())
+                            val detail = sample.readings.joinToString("; ") {
+                                "PID %02X".format(java.util.Locale.ROOT,it.pid) + "=${it.availability}, raw=${it.raw}, percent=${it.percent}"
+                            } + "; fuelType=${sample.fuelType}; responder=${sample.verifiedResponder}"
+                            if (sample.hasReportedFuelData)
+                                "Verified fuel observation; $detail" to "Relevé carburant vérifié ; $detail"
+                            else "UNVERIFIED: $detail" to "NON VÉRIFIÉ : $detail"
+                        }
+                        val fuel = _functionalTestState.value.checks.firstOrNull { it.key == "release:flex-fuel" }
+                        if (fuel?.outcome == FunctionalTestOutcome.PASSED && fuel.detailEn.startsWith("UNVERIFIED:"))
+                            mark(fuel.key, FunctionalTestOutcome.NOT_TESTED, fuel.detailEn, fuel.detailFr)
                     }
                 }
             } catch (cancelled: CancellationException) {
