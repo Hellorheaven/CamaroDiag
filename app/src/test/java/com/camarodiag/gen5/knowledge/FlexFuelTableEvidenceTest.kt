@@ -11,7 +11,7 @@ class FlexFuelTableEvidenceTest {
             KnowledgeTableComparison.Field("unit",enc,enc),null,null)
     }
     @Test fun onlyExplicitScalarFuelSwitchIsAnActivationCandidate(){
-        val classify=FlexFuelTableEvidence::classify
+        val classify:(KnowledgeTableComparison.Table)->FlexFuelTableEvidence.Category?=FlexFuelTableEvidence::classify
         assertEquals(FlexFuelTableEvidence.Category.ACTIVATION_SCALAR,classify(table("flexfuel-enable","FlexFuel activation")))
         assertEquals(FlexFuelTableEvidence.Category.ACTIVATION_SCALAR,classify(table("flex-fuel-option","Flex Fuel Option")))
         assertEquals(FlexFuelTableEvidence.Category.SENSOR_PARAMETER,classify(table("flexfuel-sensor-enable","Flex Fuel Sensor Enable")))

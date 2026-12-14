@@ -143,6 +143,9 @@ class FlexFuelKnowledgeTest {
         assertTrue(FlexFuelKnowledge.donorLeads(scoped,context).leads.single().binaryIndexed)
         val crossBinding=scoped.copy(bindings=scoped.bindings+link.copy(id="alias",references=listOf(other.id)))
         assertFalse(FlexFuelKnowledge.donorLeads(crossBinding,context).leads.single().binaryIndexed)
+        val otherOs=other.copy(os="12648908")
+        val crossOs=crossBinding.copy(references=listOf(t,d,otherOs))
+        assertFalse(FlexFuelKnowledge.donorLeads(crossOs,context,12648907L).leads.single().binaryIndexed)
         val unknown=KnowledgeAssetCatalog(references=listOf(t.copy(os="OS"),d.copy(os="OS")))
         assertTrue(FlexFuelKnowledge.donorLeads(unknown,context).leads.isEmpty())
         val mixed=KnowledgeAssetCatalog(references=listOf(t.copy(variants=listOf(target.copy(

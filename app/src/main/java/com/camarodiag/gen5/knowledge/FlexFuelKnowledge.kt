@@ -84,7 +84,6 @@ internal object FlexFuelKnowledge {
                 norm(r.module)!="ecm"||r.kind!="calibration"||r.format!="bin"||r.sourceIds.isEmpty()||
                 hw in setOf("","unknown","n/a","inconnu","none","all","generic"))return null
             val parsedOs=KnowledgeIdentityLookup.numericOs(r.os)?:return null
-            if(observedOsId!=null&&parsedOs!=observedOsId)return null
             return DonorKey(family,"ecm",hw,parsedOs)
         }
         if(context.year==null||norm(context.make).isBlank()||norm(context.model).isBlank()||
@@ -93,6 +92,10 @@ internal object FlexFuelKnowledge {
         val flex=setOf("flexfuel","flex fuel","flex-fuel","e85","ethanol-flexfuel")
         val targets=catalog.references.mapNotNull{r->
             val k=key(r)?:return@mapNotNull null
+            // Restrict the target search, not the independent conflict
+            // inventory. Another OS associated with the same digest remains
+            // contradictory even when the selected physical OS is known.
+            if(observedOsId!=null&&k.os!=observedOsId)return@mapNotNull null
             if(r.variants.none{v->v.fuels.isNotEmpty()&&v.fuels.all{norm(it) in gasoline}&&
                 v.fuels.any{f->KnowledgeAssetAnalysis.variantScope(v,context,f)==KnowledgeAssetAnalysis.Scope.MATCH}})null
             else k to r.id
