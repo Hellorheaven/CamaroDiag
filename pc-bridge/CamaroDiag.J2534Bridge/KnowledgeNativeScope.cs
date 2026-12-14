@@ -63,7 +63,7 @@ internal static class KnowledgeNativeScope
         if (Has(row,"year_min") || Has(row,"year_max"))
             rank=Worst(rank,Years(Year(row,"year_min"),Year(row,"year_max"),v.Year));
         if (Has(row,"year")) rank=Worst(rank,Years(Year(row,"year"),Year(row,"year"),v.Year));
-        else if (from is not null || to is not null || !Has(row,"year_min")) rank=Worst(rank,Years(from,to,v.Year));
+        if (from is not null || to is not null || (!Has(row,"year_min") && !Has(row,"year"))) rank=Worst(rank,Years(from,to,v.Year));
         rank=Worst(rank,Engine(row,"engine_rpo_any","engine",v.Engine));
         string[] known=["make","model","year","year_from","year_to","year_min","year_max","engine","engine_rpo_any"];
         if (legacy)
@@ -75,15 +75,52 @@ internal static class KnowledgeNativeScope
         else if(row.EnumerateObject().Any(p=>!known.Contains(p.Name)&&Has(row,p.Name))) rank=Worst(rank,Rank.Unconfirmed);
         return rank;
     }
+    private static Rank Variant(JsonElement variant, Vehicle v)
+    {
+        Rank result = Worst(Field(Get(variant,"make"),v.Make,true), Field(Get(variant,"model"),v.Model,true));
+        var years=variant.GetProperty("model_year");
+        result=Worst(result,Years(Year(years,"from"),Year(years,"to"),v.Year));
+        var p=variant.GetProperty("powertrain");
+        result=Worst(result,Engine(p,"engine_codes","engine_descriptor",v.Engine));
+        if(Get(variant,"scope_status")!="documented_scope")result=Worst(result,Rank.Unconfirmed);
+        string[] known=["make","model","model_year","powertrain","scope_status"];
+        string[] knownPower=["engine_codes","engine_descriptor","engine_code_namespace"];
+        if(variant.EnumerateObject().Any(x=>!known.Contains(x.Name)&&Has(variant,x.Name)) ||
+            p.EnumerateObject().Any(x=>!knownPower.Contains(x.Name)&&Has(p,x.Name)))
+            result=Worst(result,Rank.Unconfirmed);
+        return result;
+    }
+
     internal static Rank Evaluate(JsonElement row,bool legacy,Vehicle? vehicle,string code)
     {
         if(vehicle is null)return Rank.Unconfirmed;
         var scope=legacy?row:row.GetProperty("scope");
         Rank result=Basic(scope,vehicle,legacy);
-        // Structured alternatives require a complete port of the reference
-        // normalizer. Preserve them in display, but never upgrade such a row
-        // by flattening or guessing its applicability.
-        if(row.TryGetProperty("diagnostic_v2",out _) || Has(row,"applications"))result=Rank.Unconfirmed;
+        if(Has(row,"diagnostic_v2"))
+        {
+            var std=row.GetProperty("diagnostic_v2");
+            if(Get(std,"schema")!="camarodiag-diagnostic-record-v2" || Get(std,"record_id")!=Get(row,"id"))
+                throw new InvalidDataException("Invalid standardized record identity.");
+            var application=std.GetProperty("applicability");
+            var variants=application.GetProperty("variants");
+            if(variants.GetArrayLength() is <1 or >128)throw new InvalidDataException("Invalid vehicle variants.");
+            Rank alternative=variants.EnumerateArray().Select(v=>Variant(v,vehicle)).Min();
+            if(Has(row,"applications"))
+            {
+                // An alternative may legitimately differ from the legacy heading.
+                result=Worst(alternative,Rank.Unconfirmed);
+            }
+            else result=Worst(result,alternative);
+            if(!application.TryGetProperty("requires_individual_verification",out var flag)||flag.ValueKind!=JsonValueKind.False ||
+                Has(application,"additional_makes"))result=Worst(result,Rank.Unconfirmed);
+            var d=std.GetProperty("diagnostic");
+            if(Has(d,"protocol_status")||Has(d,"symptom_bytes")||Has(d,"module_descriptor"))result=Worst(result,Rank.Unconfirmed);
+            var condition=d.GetProperty("condition");
+            var required=condition.GetProperty("minimum_matching").GetInt32();
+            if(required>1 || required==1&&!condition.GetProperty("codes").EnumerateArray().Any(x=>Equal(x.GetString()??"",code)))
+                result=Worst(result,Rank.Unconfirmed);
+        }
+        else if(Has(row,"applications")||Has(row,"applicable_makes"))result=Rank.Unconfirmed;
         if(Has(row,"minimum_matching_dtcs")&&row.GetProperty("minimum_matching_dtcs").GetInt32()>1)
             result=Worst(result,Rank.Unconfirmed);
         if(legacy&&(!Has(row,"dtcs")||!row.GetProperty("dtcs").EnumerateArray().Any(x=>Equal(x.GetString()??"",code))))
