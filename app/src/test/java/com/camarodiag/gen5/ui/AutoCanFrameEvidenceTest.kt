@@ -4,6 +4,47 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AutoCanFrameEvidenceTest {
+    @Test fun onlyAdmittedClassicalProfilesAreTriedWithNegotiatedFirst() = kotlinx.coroutines.runBlocking {
+        val candidates=AutoCanProbePolicy.candidates(8,setOf(6,7,8,63))
+        assertEquals(listOf(8,6,7),candidates.map { it.protocol })
+        val result=AutoCanProbePolicy.detect(candidates,{setOf(6,8)},{}) { candidate ->
+            AutoCanProbePolicy.Observation(candidate,candidate.protocol==6,true,false,false,
+                if(candidate.protocol==6)"CAN ID=7E8 DLC=1 DATA=00" else null)
+        }
+        assertEquals(6,result.selected?.protocol)
+        assertEquals(listOf(8,6),result.observations.map { it.candidate.protocol })
+    }
+
+    @Test fun acknowledgmentsWrongWidthAndUnknownDlcDoNotSelectAProfile() = kotlinx.coroutines.runBlocking {
+        val candidates=AutoCanProbePolicy.candidates(7,setOf(6,7,9))
+        val result=AutoCanProbePolicy.detect(candidates,{setOf(6,7,9)},{}) { candidate ->
+            when(candidate.protocol){
+                7 -> AutoCanProbePolicy.Observation(candidate,true,true,false,false,"CAN ID=7E8 DLC=1 DATA=00")
+                6 -> AutoCanProbePolicy.Observation(candidate,true,false,false,false,"CAN ID=7E8 DLC=1 DATA=00")
+                else -> AutoCanProbePolicy.Observation(candidate,true,true,false,false)
+            }
+        }
+        assertNull(result.selected)
+        assertEquals(3,result.observations.size)
+    }
+
+    @Test fun definitiveRefusalStopsProbeAndCancellationDoesNotBecomeExhaustion() = kotlinx.coroutines.runBlocking {
+        val candidates=AutoCanProbePolicy.candidates(null,setOf(6,7))
+        val result=AutoCanProbePolicy.detect(candidates,{setOf(6,7)},{}) { candidate ->
+            AutoCanProbePolicy.Observation(candidate,false,true,true,true)
+        }
+        assertNull(result.selected)
+        assertEquals(listOf(6),result.observations.map { it.candidate.protocol })
+        var tried=0
+        try {
+            AutoCanProbePolicy.detect(candidates,{setOf(6,7)},{}) {
+                tried++
+                throw kotlinx.coroutines.CancellationException("fixture")
+            }
+            fail("Cancellation must escape the detector")
+        } catch (_:kotlinx.coroutines.CancellationException) { assertEquals(1,tried) }
+    }
+
     @Test fun requiresExpectedIdentifierWidthAndRange() {
         assertTrue(isMatchingAutoCanFrame("RX", true, "CAN ID=7E8 DLC=1 DATA=00", false))
         assertTrue(isMatchingAutoCanFrame("RX", true, "CAN ID=18DAF110 DLC=1 DATA=00", true))
