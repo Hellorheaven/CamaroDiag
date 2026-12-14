@@ -30,6 +30,23 @@ class KnowledgeTableCorroborationTest {
         assertEquals(2,result.comparisonCandidateCount)
         assertTrue(result.comparisonCandidates.all{it.referenceId in setOf("a","b")})
         assertTrue(KnowledgeTableCorroboration.identifyEligibleForFamily(catalog,ByteArray(128),context,"gasoline","E39A"){}.comparisonCandidates.isEmpty())
+        for(invalid in listOf(refs[0].copy(manufacturer="Other"),refs[0].copy(module="TCM"),
+            refs[0].copy(hardware="UNKNOWN"),refs[0].copy(os="N/A"),refs[0].copy(format="zip"))){
+            val changed=catalog.copy(references=listOf(invalid)+refs.drop(1))
+            val selection=KnowledgeTableCorroboration.selections(changed,context)
+            assertEquals(1,selection.single{it.family=="E39"}.uniqueObjects)
+            val eligible=KnowledgeTableCorroboration.identifyEligibleForFamily(changed,ByteArray(128),context,"gasoline","E39"){}
+            assertEquals(listOf("b"),eligible.comparisonCandidates.map{it.referenceId})
+        }
+    }
+
+    @Test fun equivalentAxisOrderingDoesNotCreateCompetingLocations(){
+        val reordered=base.copy(fields=listOf(fields[0],fields[2],fields[1]))
+        val report=KnowledgeTableCorroboration.summarize(listOf(ref("a",listOf(base)),ref("b",listOf(reordered))))
+        val row=report.rows.single()
+        assertEquals(1,row.locationCount)
+        assertEquals(2,row.bestLocationReferenceCount)
+        assertEquals(KnowledgeTableCorroboration.SupportLevel.REPEATED_FULL,row.supportLevel)
     }
 
     @Test fun sameGeometryCountsDistinctObjectsOnly(){

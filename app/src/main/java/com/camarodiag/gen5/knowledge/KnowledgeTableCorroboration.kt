@@ -68,6 +68,10 @@ internal object KnowledgeTableCorroboration {
     }
     fun scopeFor(ref:AssetReference?):Scope?{
         if(ref==null||ref.hardware.isNullOrBlank()||ref.os.isNullOrBlank()||ref.variantIds.isEmpty())return null
+        val unknown=setOf("UNKNOWN","N/A","NONE","INCONNU","ALL","GENERIC","UNSPECIFIED","?")
+        if(listOf(ref.manufacturer,ref.family,ref.module,ref.hardware,ref.os).any{
+            it.isBlank()||it.trim().uppercase(java.util.Locale.ROOT) in unknown
+        }||ref.variantIds.any{it.isBlank()}||ref.variantIds.distinct().size!=ref.variantIds.size)return null
         return Scope(ref.manufacturer,ref.family,ref.module,ref.hardware,ref.os,ref.variantIds.sorted())
     }
     /** Explicit selection of one family and a documented fuel scope.
@@ -78,10 +82,14 @@ internal object KnowledgeTableCorroboration {
     private fun eligibleBinding(binding:AssetBinding,ref:AssetReference,refs:Map<String,AssetReference>,
         reviewed:Set<String>,family:String?,size:Int):Boolean{
         val scope=scopeFor(ref)
-        return binding.kind=="calibration"&&binding.format=="bin"&&ref.kind=="calibration"&&
+        return binding.kind=="calibration"&&binding.format=="bin"&&ref.kind=="calibration"&&ref.format=="bin"&&
+            ref.manufacturer.equals("GM",ignoreCase=true)&&ref.module.equals("ECM",ignoreCase=true)&&
+            ref.family.uppercase(java.util.Locale.ROOT) in setOf("E39","E39A")&&
             binding.id in reviewed&&scope!=null&&matchesFamily(ref,family)&&
             size in 1..KnowledgeAssetDownload.MOBILE_MAX&&binding.references.isNotEmpty()&&
-            binding.references.all{scopeFor(refs[it])==scope}
+            binding.references.all{id->refs[id]?.let{alias->
+                alias.kind==binding.kind&&alias.format==binding.format&&scopeFor(alias)==scope
+            }==true}
     }
     fun selections(catalog:KnowledgeAssetCatalog,context:KnowledgeContext):List<Selection>{
         val refs=catalog.references.associateBy{it.id}
@@ -133,7 +141,9 @@ internal object KnowledgeTableCorroboration {
                 require(o.fields.size in 1..3&&o.fields.first().role=="values"&&o.fields.map{it.role}.distinct().size==o.fields.size)
                 require(o.fields.all{it.role in setOf("values","x","y")&&it.offset>=0&&it.length>0&&it.offset.toLong()+it.length<=KnowledgeAssetDownload.MOBILE_MAX})
                 val group=groups.getOrPut(Key(scope,o.tableId,o.name,o.rows,o.columns)){Group()}
-                val location=group.locations.getOrPut(o.fields.toList()){linkedMapOf()}
+                // Geometry is keyed by field role, not the order in which
+                // a matcher supplied its two axes.
+                val location=group.locations.getOrPut(o.fields.sortedBy{it.role}){linkedMapOf()}
                 location.getOrPut(ref.objectId){linkedSetOf()}.add(o.kind)
                 group.references.add(ref.objectId)
             }
