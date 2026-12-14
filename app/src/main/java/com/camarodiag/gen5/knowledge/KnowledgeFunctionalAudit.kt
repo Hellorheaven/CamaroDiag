@@ -25,9 +25,24 @@ internal object KnowledgeFunctionalAudit {
         guard:()->Unit,
         publish:(Check)->Unit
     ) {
-        fun mark(id:String,outcome:Outcome,detail:String) {
+        fun active() {
             guard()
+            access.assertAccount()
+        }
+        fun mark(id:String,outcome:Outcome,detail:String) {
+            active()
             publish(Check(id,outcome,detail))
+        }
+        // A cache may be evicted or replaced during the documentary or model
+        // operation. A stale decrypted object is not proof of the current cache.
+        suspend fun requireCurrentCache(expected:RemoteKnowledgeStore.Cached) {
+            val current=withContext(Dispatchers.IO) {
+                val io=currentCoroutineContext()
+                io.ensureActive();active()
+                readCache().also { io.ensureActive();active() }
+            }
+            check(current==expected && current?.corpus!=null) { "Signed cache changed during audit" }
+            active()
         }
         var verified:RemoteKnowledgeStore.Cached? = null
         try {
@@ -60,25 +75,27 @@ internal object KnowledgeFunctionalAudit {
         catch(error:Exception){mark("ia-head",Outcome.FAILED,error.javaClass.simpleName)}
 
         var answer:KnowledgeChat.Result?=null
-        verified?.corpus?.let { corpus ->
+        verified?.let { snapshot ->
+            val corpus=requireNotNull(snapshot.corpus)
             try {
                 // A fixed documentary query, never a claim about a real DTC.
+                requireCurrentCache(snapshot)
                 val result=withContext(Dispatchers.Default) {
-                    guard()
+                    active()
                     KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("P0300"),null)
                 }
-                guard()
+                requireCurrentCache(snapshot)
                 require(result.intent==KnowledgeChat.Intent.DIAGNOSE &&
                     result.queryCodes==setOf("P0300") &&
                     result.hits.none { it.conditionMet || it.matchedDtcs.isNotEmpty() })
-                answer=result
-                mark("ia-documentary",Outcome.PASSED,
+                answer=result.takeIf { it.hits.isNotEmpty() && it.sources.isNotEmpty() }
+                mark("ia-documentary",if(answer!=null)Outcome.PASSED else Outcome.NOT_TESTED,
                     "Fixed documentary P0300 query; hits=${result.hits.size}; sources=${result.sources.size}; no physical DTC assertion")
             }catch(cancelled:CancellationException){throw cancelled}
             catch(error:Exception){mark("ia-documentary",Outcome.FAILED,error.javaClass.simpleName)}
         }
-        guard()
-        val status=try{modelStatus(guard)}catch(cancelled:CancellationException){throw cancelled}
+        active()
+        val status=try{modelStatus(::active)}catch(cancelled:CancellationException){throw cancelled}
             catch(_:Exception){AndroidKnowledgeModel.Availability.ERROR}
         mark("ia-model",when(status){
             AndroidKnowledgeModel.Availability.AVAILABLE->Outcome.PASSED
@@ -88,8 +105,10 @@ internal object KnowledgeFunctionalAudit {
         val evidence=answer
         if(status==AndroidKnowledgeModel.Availability.AVAILABLE && evidence!=null) {
             try {
-                val draft=modelDraft(evidence,guard)
-                guard()
+                val snapshot=requireNotNull(verified)
+                requireCurrentCache(snapshot)
+                val draft=modelDraft(evidence,::active)
+                requireCurrentCache(snapshot)
                 val outcome=when(draft.outcome){
                     AndroidKnowledgeModel.Outcome.GENERATED-> {
                         require(draft.draft!=null && !draft.draft.executionAuthorized &&
