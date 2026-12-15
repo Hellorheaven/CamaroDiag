@@ -1374,6 +1374,7 @@ fun CamaroDiagApp(
                         busy = controlBusy,
                         standardReadAvailable = viewModel.canConsoleReadObd(),
                         ownerAllowed = ownerTestsAllowed,
+                        gdsLocalAiAccountUid = if (ownerTestsAllowed && licenseConfirmed == true) accountUid else null,
                         evapAvailable = viewModel.canRunPilotageEvap(),
                         testState = functionalTests,
                         bodyRoute = viewModel.mileageRouteInventory().firstOrNull {
@@ -1909,6 +1910,7 @@ fun VehicleControlsScreen(
     busy: Boolean,
     standardReadAvailable: Boolean,
     ownerAllowed: Boolean,
+    gdsLocalAiAccountUid: String?,
     evapAvailable: Boolean,
     testState: FunctionalTestState,
     bodyRoute: MileageAuditEngine.RouteInventoryEntry?,
@@ -2040,7 +2042,7 @@ fun VehicleControlsScreen(
                     if (controlTraceMessage.isNotBlank()) Text(controlTraceMessage, color = TextMuted, fontSize = 12.sp)
                     controlTraceReport?.takeUnless { controlTraceBusy }?.let {
                         CanTraceControlEvidencePanel(it)
-                        GmlanTraceReviewPanel(it)
+                        GmlanTraceReviewPanel(it, localAiAccountUid = gdsLocalAiAccountUid)
                     }
                 }
             }
