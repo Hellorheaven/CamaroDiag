@@ -19,11 +19,16 @@ object VatStringTableReview {
     data class Report(val groups: Int, val records: Int, val tableBytes: Int, val topics: Map<Topic, Count>,
         val dtc: DtcReport? = null, val graph: VatObjectGraphReview.Report? = null,
         val functions: FunctionCatalog? = null, val directory: VatVehicleDirectoryReview.Report? = null,
-        val navigation: VatNavigationReview.Report? = null) {
+        val navigation: VatNavigationReview.Report? = null,
+        val declaredEdition: String? = null) {
         val vehicleApplicabilityVerified get() = false
         val permitsProgramming get() = false
     }
     private const val MAX_FILE = 512 * 1024 * 1024
+    /** Label in the FIRST English string group only: provenance hint, never a
+     * cryptographic claim or license to execute any diagnostic definition. */
+    private val declaredEditionPattern =
+        Regex("""GM (?:Global|China) v20[0-9]{2}\.[0-9]{2}\.[0-9]{2}""")
     private val languages = setOf(1, 5, 7, 8, 10, 15, 16, 17, 18, 23, 26, 28, 29, 30, 31)
     private fun topic(text: String): Topic? = when (text) {
         "Fuel Composition Sensor" -> Topic.SENSOR
@@ -125,6 +130,7 @@ object VatStringTableReview {
         val counts = IntArray(Topic.entries.size)
         val french = IntArray(Topic.entries.size)
         var current: Topic? = null
+        var declaredEdition: String? = null
         while (pos < end) {
             guard()
             val recordStart = pos
@@ -150,6 +156,8 @@ object VatStringTableReview {
             }
             if (id == 1) {
                 val english = requireNotNull(text).toString()
+                if (groups == 1 && declaredEditionPattern.matches(english))
+                    declaredEdition = english
                 graphKinds[groups - 1] = VatObjectGraphReview.classify(english).toByte()
                 directoryKinds[groups - 1] = VatVehicleDirectoryReview.classify(english).toByte()
                 if (english.substringBefore('/') == "Navigation ECU ID") navigationKinds[groups - 1] = 1
@@ -276,7 +284,8 @@ object VatStringTableReview {
         return Report(groups, records, (end - begin).toInt(),
             Topic.entries.associateWith { Count(counts[it.ordinal], french[it.ordinal]) },
             DtcReport(dtcLists.toInt(), references.toInt(), rows.toInt(), five, fiveMismatch,
-                seven, sevenMismatch, other, frenchDescriptions), graph, functions, directory, navigation?.finish())
+                seven, sevenMismatch, other, frenchDescriptions), graph, functions, directory,
+                navigation?.finish(), declaredEdition)
     }
 
     /** Bound decompression of ignored members; never extract to disk. */
