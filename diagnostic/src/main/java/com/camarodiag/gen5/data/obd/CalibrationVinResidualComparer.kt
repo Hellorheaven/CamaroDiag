@@ -89,6 +89,12 @@ object CalibrationVinResidualComparer {
                 vinChanged++
         }
         guard()
+        // The independent segment pass covers every physically present
+        // overlap byte exactly once. Disagreement means evidence corruption,
+        // concurrent source mutation, or a regression: never publish counts.
+        val segmentTotal = alignment.precalibrationDifferentBytes +
+            alignment.namedSegments.sumOf { it.changedBytes }
+        if (changed != segmentTotal) return null
         return CrossLengthResidual(
             reference.size,candidate.size,alignment.comparedLogicalBytes,
             disjoint,changed,vinChanged,changed-vinChanged)
