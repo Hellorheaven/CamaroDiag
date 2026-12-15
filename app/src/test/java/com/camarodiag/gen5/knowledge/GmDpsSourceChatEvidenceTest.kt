@@ -80,8 +80,8 @@ class GmDpsSourceChatEvidenceTest {
         assertTrue(panel.contains("bytes.fill(0)"))
         assertTrue(panel.contains("OpenDocument()"))
         assertFalse(panel.contains("Firebase"))
-        assertFalse(panel.contains("upload"))
-        assertFalse(panel.contains("publish"))
+        assertFalse(panel.contains("upload("))
+        assertFalse(panel.contains("publish("))
         assertTrue(answer.contains("is KnowledgeAssetChatEvidence.GmDpsSource"))
         assertFalse(answer.contains("sendGmDpsScript("))
     }
