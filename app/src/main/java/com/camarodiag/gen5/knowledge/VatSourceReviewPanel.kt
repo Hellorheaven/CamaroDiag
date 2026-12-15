@@ -142,6 +142,16 @@ internal fun VatSourceReviewPanel(
                     Text(stringResource(R.string.vat_parent_row, stringResource(labelFor(topic)),
                         c.dataLists, c.freezeFrameLists, c.controlParameters, c.otherParents), fontSize = 12.sp)
                 }
+                // The exact ECM Odometer label on both reviewed GM Global
+                // editions belongs to freeze-frame/failure-record menus only.
+                // Never promote historical context into a live total reading.
+                a.topics[VatStringTableReview.Topic.ODOMETER]?.let { odometer ->
+                    if (odometer.dataLists > 0 &&
+                        odometer.freezeFrameLists == odometer.dataLists &&
+                        odometer.controlParameters == 0) {
+                        Text(stringResource(R.string.vat_ecm_odometer_freeze_only), fontSize = 12.sp)
+                    }
+                }
             }
             Text(stringResource(R.string.vat_graph_selection, g.lfxT43Links, g.lfxFpcmLinks, g.zetaE39Conditions), fontSize = 12.sp)
         } ?: Text(stringResource(R.string.vat_graph_missing), fontSize = 12.sp)
