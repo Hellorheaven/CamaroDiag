@@ -17,4 +17,10 @@
     <string name="gds_history_repeated_title">Références CAL brutes répétées (sans preuve de validité de l’historique ou de la calibration installée)</string>
     <string name="gds_history_repeated_row">CAL %1$s — emplacements %2$s — CVN bruts %3$s</string>
     <string name="gds_history_repeated_different">CVN bruts différents : ne pas fusionner ces entrées ni en déduire une révision du firmware.</string>
+    <string name="gds_history_compare_warning">Second corps de 92 octets capturé (facultatif) : comparaison des dix positions avec le même format et le même ordre des octets choisis manuellement. Un emplacement modifié ne prouve ni reprogrammation, ni chronologie du logiciel, ni calibration installée. Aucun envoi ECU, téléversement ou alignement automatique.</string>
+    <string name="gds_history_compare_payload">Second buffer d’historique (hexadécimal)</string>
+    <string name="gds_history_compare_button">Comparer les deux buffers locaux</string>
+    <string name="gds_history_compare_changed">modifié</string>
+    <string name="gds_history_compare_unchanged">identique</string>
+    <string name="gds_history_compare_result">En-tête : %1$s. Positions modifiées — CAL : %2$s ; CVN : %3$s ; dernier octet : %4$s. — signifie aucune modification observée.</string>
 </resources>
