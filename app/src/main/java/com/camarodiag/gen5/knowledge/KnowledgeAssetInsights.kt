@@ -42,7 +42,8 @@ internal object KnowledgeAssetInsights {
         }
         val r=e.regions
         var coverage:Coverage?=null
-        var distribution=Distribution.UNCLASSIFIED
+        // Distribution describes only the compared bytes, not missing or appended bytes.
+        var distribution=if(e.changedBytes==0)Distribution.NO_CHANGES else Distribution.UNCLASSIFIED
         var affected=emptyList<String>()
         if(r.status==KnowledgeAssetAnalysis.RegionStatus.REFERENCE_REGIONS_ONLY){
             require(status!=Status.DIFFERENT_LENGTH&&r.regions.size in 1..5)
