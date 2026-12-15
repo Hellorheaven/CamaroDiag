@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Journal de reprise du 15/12/2026 — comparaisons binaires E39 et FlexFuel inter-OS
+
+- Analyse directe des trois BIN 2014 OS 12644447 : références System identiques 12654300, CVN différents, 151 octets différents dont 4 dans les champs SUM/CVN ; les 147 autres correspondent tous à la deuxième variante dans le troisième BIN (référence System 12654301). Observation structurelle uniquement : pas de conclusion de date, de conformité OEM ou de fonction des octets. L'audit agrégé est dans gen5-e39-part-number-cvn-audit-v1.json, commit Knowledge 425ab3e35a3ab8d3874dafa5be996a152ac970c1. Dans les dix BIN indexés, huit ensembles CAL distincts et huit ensembles CAL/CVN distincts ; ce constat ne qualifie ni la conversion CVN ni l'identification universelle.
+- Comparaison directe de sept BIN 2013–2015 sur trois autres OS LFX avec le BIN de référence 2012. Les ancres moteur bilatérales de 16/32/64 octets sont uniques pour chaque image, à une position logique différente de 2012 ; les 26 octets internes et les six champs candidats sont identiques à la référence pour les sept images. Aucune correspondance exacte des ancres EngineDiag dans ces fenêtres. Rapports Knowledge 0ad26390b74ab511509b6241356d0b75de162a84 et dee3c1884270a2993caf056a0bed2ebdc91c6b15, lfx-flexfuel-cross-os-anchor-audit-v1.json. Aucune valeur brute, VIN ou nouvelle définition active publiée. Les égalités structurelles ne prouvent ni le sens des champs ni la possibilité d'activation sur véhicule. Ne pas généraliser les offsets fixes 2012 aux autres OS.
+- Priorités de reprise : qualification indépendante du bloc moteur et de la définition EngineDiag, interprétation des 147 octets System, rapprochement des CAL/CVN avec les preuves GDS2, import de traces sur les ponts natifs. L'accès aux fichiers originaux GDS2 reste indisponible dans cette session. Aucun workflow, test, merge, déploiement, nouvelle dépendance ou branche lancé ; campagne de recette groupée conservée.
+
+
 ## Journal de reprise du 15/12/2026 — analyse des flux CAN bruts
 
 - Réexamen direct des documentations publiques OpenDash et sh705x-emu : les flux périodiques peuvent être distincts des réponses diagnostiques réassemblées ; la couverture rapportée concerne notamment Astra J Denso, pas E39/E39A. Ni les adresses ni les fréquences ni les identifiants de paramètres/commande ne sont transposés. Sources : https://github.com/PabloSoage/opendash et https://github.com/PabloSoage/sh705x-emu.
