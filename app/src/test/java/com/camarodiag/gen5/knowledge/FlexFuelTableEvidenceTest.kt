@@ -24,6 +24,14 @@ class FlexFuelTableEvidenceTest {
         assertNull(classify(table("enable","Enable")))
         assertNull(classify(table("e850","Generic")))
     }
+    @Test fun compactIdentifiersPreserveFuelSensorAndDiagnosticDistinctions(){
+        val classify:(KnowledgeTableComparison.Table)->FlexFuelTableEvidence.Category?=FlexFuelTableEvidence::classify
+        assertEquals(FlexFuelTableEvidence.Category.ACTIVATION_SCALAR,classify(table("FlexFuelEnable","Option")))
+        assertEquals(FlexFuelTableEvidence.Category.SENSOR_PARAMETER,classify(table("flexFuelSensorEnable","Option")))
+        assertEquals(FlexFuelTableEvidence.Category.ETHANOL_TABLE,classify(table("FlexFuelDiagnosticEnable","Option")))
+        assertEquals(FlexFuelTableEvidence.Category.AMBIGUOUS_FUEL_TABLE,classify(table("GasolineEthanolBlend","Table")))
+        assertNull(classify(table("E850Enable","Option")))
+    }
     @Test fun reviewRequiresUnambiguousScopeAndNeverVerifiesActivation(){
         val v=AssetVariant("Chevrolet","Camaro",2012,2012,listOf("gasoline"),"LFX",scopeRestricted=false)
         fun ref(id:String,family:String="E39",os:String="12648907")=AssetReference(id,"calibration","bin","GM",
