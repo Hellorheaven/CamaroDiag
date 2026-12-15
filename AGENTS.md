@@ -1,5 +1,11 @@
 # Règles durables de développement — CamaroDiag
 
+## FlexFuel E39 : sept paramètres déjà trouvés, qualification encore ouverte (15/12/2026)
+
+- **Rectification de l'utilisateur** : ne plus dire « les paramètres n'ont pas été identifiés ». Quatre familles GDS2 documentaires `Fuel Composition Sensor / Learn / Reset / Fuel Alcohol Content`, et paramètres d'outil `B0178`, `B0184`, `B0185`, `B0186` déjà recensés. Ces libellés ne sont pas un lien direct à un DID ou un octet.
+- **Code préexistant** : `app/src/main/java/com/camarodiag/gen5/knowledge/E39FlexFuelBinaryEvidence.kt` identifie sept catégories candidates E39, OS `12648907` : activation fichier `0x48328`, capteur `0x48329`, indicateur `0x29B3E`, fréquence `0x4831E..1F`, seuil `0x4831C..1D`, volume retard `0x48310..13`, volume transition `0x48314..17`. Positions de **fichier**, jamais adresses mémoire ECU. Les 15 octets candidats identiques dans trois BIN ne démontrent pas le sens ni un effet d'activation.
+- **Suite réelle** : établir une paire de calibration avant/après provenant d'une activation confirmée, mapping OS/segments et checksum/CVN, préflight/backup/restauration autorisés ; avant cela pas d'écriture. Les nouveaux XSD DPS et SPAT DTM complètent la connaissance sans remettre à zéro ce travail. Voir `docs/WORKLOG_2026-12-15_FLEXFUEL_GDS2_CORPUS.md` commit `3409b67b11ea04872cb30f8a798655c8a1c3cea3`.
+
 ## Point de reprise 15/12/2026 — `SPAT.zip` 51 modèles et cinq XSD GM DPS
 
 - **Nouveaux fichiers privés validés hors ligne** : `SPAT.zip` SHA-256 `fd1617c07e58140ba94264362397b0ba4e2049542706d98a5952851c69868a4e`, 51 DTM `calfil00..50`, CRC OK, chacun 2 159 octets. Les trois DTM déjà reçus sont identiques aux trois premiers membres ZIP. Décompte 1..51 éléments/modèle ; 51 slots d'utilitaire, 1 275 descriptions de calibration sur les 51 modèles, aucun firmware qualifié. Les **51** DTM correspondent au même layout strict, sans altération observée. Ne pas refaire ce contrôle sans changement de fichier.
