@@ -1,5 +1,13 @@
 # Règles durables de développement — CamaroDiag
 
+## Dernier point de reprise — GDS2 Global 2026 et alias odomètre (15/12/2026)
+
+- Ne pas recommencer les audits validés : le VAT original 2026.06.06 a 76 450 définitions 17297 à 9 champs ; **76 450 références finales uniques vers 76 450 tableaux type 5 vides** (aucun service ECU déduit). Code Kotlin désormais borné à la variante effectivement observée ; tests synthétiques écrits, non exécutés.
+- Comparaison directe 16924/17297 : les 38 définitions génériques Odometer associées au BCM et les 38 à l'ECM désignent les **mêmes 38 positions d'objets** ; les 34 de l'IPC en sont un sous-ensemble. Alias de catalogue, **pas stockage ni mesures indépendantes**. Modèle `OdometerAliasAudit`, validation IA des comptes et affichage Android FR/EN intégrés sur la branche en cours.
+- Parents ECM source 2026 : 433 parents directs distincts pour les six libellés visés, Reset = 15 objets de type contrôle, ECM Odometer = 7 listes Freeze Frame uniquement, historique = 131 listes ; aucun DID total kilométrique, commande Reset, permission FlexFuel ni API GDS2 firmware qualifiés. Les archives imbriquées contiennent 8 866 HTML, 3 GIF, 1 PNG, 1 properties, 1 XSLT, aucune image ECU autonome.
+- Rapport dérivé public pending `CamaroDiag-Knowledge/pending/analysis/diagnostic/chevrolet/camaro/gds2-vat-gmglobal-2026-06-06-direct-audit-v1.json` mis à jour `212652e71ff5e1544691e3751c086fe3fb1570ef`, jamais le ZIP/HTML/OEM d'origine. Journal détaillé `docs/WORKLOG_2026-12-15_FLEXFUEL_GDS2_CORPUS.md` mis à jour `237a4b32ff87d95aab3489d7005aaa6ac0bfa30f`.
+- Prochaines actions : tests groupés de release des lecteurs 2024/2026, évaluer sur preuve indépendante une route matérielle BCM/IPC 2012 et le vrai sens des paramètres E39/E39A, poursuivre correctifs #137/#138 et #60 sans inventer des commandes ; FlexFuel #52 sans écriture jusqu'à qualification du champ, checksum, sauvegarde et restauration. Aucune CI/build/test/merge/release/Firebase/nouvelle branche lors de cette reprise.
+
 ## Point de reprise 15/12/2026 — sixième source GDS2 Global 2026.06.06
 
 - Le ZIP original fourni par le propriétaire `deliverable_GM Global v2026.06.06.zip` a été lu directement hors dépôt (45 979 006 octets, CRC valide), dont VATBIN 254 686 256 octets. L'inventaire public `CamaroDiag-Knowledge/sources/gds2/vat-archive-inventory.json` référence maintenant **six** archives par empreintes sans original public ; rapport agrégé `pending/analysis/diagnostic/chevrolet/camaro/gds2-vat-gmglobal-2026-06-06-direct-audit-v1.json` au commit `b538e91dd1b5ebc625b8f01f42899194379a833f`. Ne pas republier les binaires, les chaînes ni les HTML propriétaires.
