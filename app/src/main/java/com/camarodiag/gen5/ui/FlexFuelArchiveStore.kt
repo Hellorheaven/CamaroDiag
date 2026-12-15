@@ -42,7 +42,8 @@ internal class FlexFuelArchiveStore(private val root: File) {
     }
 
     data class Compared(val reference: Entry, val candidate: Entry, val result: CalibrationComparison,
-        val experimentalLayout: com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.Comparison? = null)
+        val experimentalLayout: com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.Comparison? = null,
+        val alignedLfx2012: com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.CrossLengthReport? = null)
     data class ComparedCohort(val reference:Entry,val candidates:List<Entry>,
         val result:com.camarodiag.gen5.data.obd.CalibrationCohortComparer.Report,
         val experimentalLayouts:List<com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.Comparison?> =
@@ -415,7 +416,10 @@ internal class FlexFuelArchiveStore(private val root: File) {
                 val experimental = com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence
                     .compareCandidateLayout(first, second, guard)
                 guard()
-                return Compared(reference, candidate, result, experimental)
+                val aligned = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence
+                    .compareCrossLength(first, second, guard)
+                guard()
+                return Compared(reference, candidate, result, experimental, aligned)
             } finally { second.fill(0) }
         } finally { first.fill(0) }
     }

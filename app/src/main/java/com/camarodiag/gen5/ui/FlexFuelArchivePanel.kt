@@ -337,6 +337,11 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 val result = comparison.result
                 Text(stringResource(if (result.identical) R.string.cal_comparison_identical
                     else R.string.flexfuel_archive_difference), color = CamaroAmber)
+                if (comparison.reference.size != comparison.candidate.size) {
+                    Text(if (french) "Comparaison brute aux mêmes positions de fichier : un préfixe manquant peut décaler tous les octets."
+                        else "Raw comparison at equal file positions: a missing prefix can shift all bytes.",
+                        color = CamaroAmber, fontSize = 12.sp)
+                }
                 Text(stringResource(R.string.flexfuel_archive_counts, result.changedBytes,
                     result.appendedBytes, result.missingBytes))
                 result.distribution?.let{d->
@@ -354,6 +359,28 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 if (!state.busy && !state.failed && !state.cancelled &&
                     comparison.reference in state.entries && comparison.candidate in state.entries) {
                     comparison.experimentalLayout?.let { ExperimentalE39Comparison(it, french) }
+                    comparison.alignedLfx2012?.let { aligned ->
+                        HorizontalDivider()
+                        Text(if (french) "Comparaison LFX 2012 alignée sur la partie commune"
+                            else "LFX 2012 comparison aligned over the common source bytes",
+                            fontWeight = FontWeight.Bold)
+                        Text(if (french)
+                            "${aligned.comparedLogicalBytes} octets comparés ; préfixes absents : ${aligned.referenceMissingPrefixBytes} / ${aligned.candidateMissingPrefixBytes}."
+                            else "${aligned.comparedLogicalBytes} bytes compared; missing prefixes: ${aligned.referenceMissingPrefixBytes} / ${aligned.candidateMissingPrefixBytes}.",
+                            fontSize = 12.sp)
+                        Text("${aligned.referenceVariant} → ${aligned.candidateVariant}", fontSize = 12.sp)
+                        aligned.namedSegments.forEach { row ->
+                            Text("${row.segment}: ${row.changedBytes}", fontSize = 12.sp)
+                        }
+                        Text(if (french) "Différences avant calibration : ${aligned.precalibrationDifferentBytes}"
+                            else "Precalibration differences: ${aligned.precalibrationDifferentBytes}", fontSize = 12.sp)
+                        Text(if (french) "Octets expérimentaux FlexFuel différents : ${aligned.experimentalWindowDifferentBytes} / ${aligned.experimentalWindowComparedBytes}"
+                            else "Different experimental FlexFuel bytes: ${aligned.experimentalWindowDifferentBytes} / ${aligned.experimentalWindowComparedBytes}",
+                            fontSize = 12.sp)
+                        Text(if (french) "Les 160 octets absents ne sont ni comparés ni reconstruits. Aucune activation, compatibilité ECU ou programmation validée."
+                            else "The missing 160 bytes are neither compared nor reconstructed. No activation, ECU compatibility or programming is verified.",
+                            color = CamaroAmber, fontSize = 11.sp)
+                    }
                     OutlinedButton(onClick={withExportFolder { viewModel.exportFlexFuelComparison(token,comparison) }},
                         modifier=Modifier.fillMaxWidth()){
                         Text(stringResource(R.string.flexfuel_export_binary_report))
@@ -376,7 +403,10 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
     if(explain&&token!=null&&corpus!=null&&attached!=null&&
         com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid==token.scope.owner){
         val evidence=remember(attached){runCatching{
-            com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.privateArchive(attached.result)
+            val aligned = attached.alignedLfx2012
+            if (aligned != null)
+                com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.crossLengthSegmentComparison(aligned)
+            else com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.privateArchive(attached.result)
         }.getOrNull()}
         if(evidence!=null){
             com.camarodiag.gen5.knowledge.KnowledgeChatPanel(corpus,

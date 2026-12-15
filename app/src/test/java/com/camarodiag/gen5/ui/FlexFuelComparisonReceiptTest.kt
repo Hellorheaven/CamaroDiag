@@ -97,8 +97,12 @@ class FlexFuelComparisonReceiptTest {
     @Test fun experimentalLayoutExportPreservesDecodedParametersAndIndependentRegionChecks(){
         val reader=com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence
         val stock=ByteArray(reader.SIZE).apply{
+            "12639121".toByteArray().copyInto(this,0x20010)
+            "12649183".toByteArray().copyInto(this,0x24010)
+            "12645286".toByteArray().copyInto(this,0x27810)
             "12655337".toByteArray().copyInto(this,0x28010)
             "12650588".toByteArray().copyInto(this,0x38010)
+            "12648907".toByteArray().copyInto(this,0xCB010)
         }
         val converted=stock.copyOf().apply{this[0x48328]=1;this[0x48329]=1}
         val other=stock.copyOf().apply{this[0x80000]=1}
@@ -132,8 +136,12 @@ class FlexFuelComparisonReceiptTest {
         val reader=com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence
         val prefix=reader.CANDIDATE_MISSING_PREFIX
         val stock=ByteArray(reader.SHORT_SIZE).apply{
+            "12639121".toByteArray().copyInto(this,0x20010-prefix)
+            "12649183".toByteArray().copyInto(this,0x24010-prefix)
+            "12645286".toByteArray().copyInto(this,0x27810-prefix)
             "12655337".toByteArray().copyInto(this,0x28010-prefix)
             "12650588".toByteArray().copyInto(this,0x38010-prefix)
+            "12648907".toByteArray().copyInto(this,0xCB010-prefix)
         }
         val converted=stock.copyOf().apply{this[0x48328-prefix]=1}
         val a=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.REFERENCE,"a".repeat(64),stock.size.toLong())
@@ -151,11 +159,39 @@ class FlexFuelComparisonReceiptTest {
         }
     }
 
+    @Test fun mixedSizeReceiptKeepsRawAndAlignedEvidenceSeparate() {
+        val stock = ByteArray(3_145_728).apply {
+            "12639121".toByteArray().copyInto(this, 0x20010)
+            "12649183".toByteArray().copyInto(this, 0x24010)
+            "12645286".toByteArray().copyInto(this, 0x27810)
+            "12655337".toByteArray().copyInto(this, 0x28010)
+            "12650588".toByteArray().copyInto(this, 0x38010)
+            "12648907".toByteArray().copyInto(this, 0xCB010)
+        }
+        val short = stock.copyOfRange(160, stock.size).apply { this[0x48328-160] = 1 }
+        val a = FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.REFERENCE,"a".repeat(64),stock.size.toLong())
+        val b = FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.OTHER,"b".repeat(64),short.size.toLong())
+        val aligned = requireNotNull(com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.compareCrossLength(stock,short))
+        val pair = FlexFuelArchiveStore.Compared(a,b,CalibrationBinaryComparer.compare(stock,short),alignedLfx2012=aligned)
+        val json = FlexFuelComparisonReceipt.encode(pair,123)
+        assertEquals("EQUAL_PHYSICAL_FILE_OFFSETS",json.getString("comparisonCoordinates"))
+        val overlap = json.getJSONObject("alignedLfx2012")
+        assertEquals(160,overlap.getInt("candidateMissingPrefixBytes"))
+        assertEquals(1,overlap.getInt("experimentalWindowDifferentBytes"))
+        assertFalse(overlap.getBoolean("rawFilesIdentical"))
+        assertFalse(overlap.getBoolean("programmingAuthorized"))
+        assertTrue(json.isNull("experimentalE39Layout"))
+        assertThrows(IllegalArgumentException::class.java){
+            FlexFuelComparisonReceipt.encode(pair.copy(alignedLfx2012=aligned.copy(referenceSize=short.size)),123)
+        }
+    }
+
     @Test fun delayedExportRevalidatesExperimentalInterpretationAsWellAsBinaryStatistics(){
         val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val pair=source.substringAfter("internal fun exportFlexFuelComparison(")
             .substringBefore("internal fun exportFlexFuelCohort(")
         assertTrue(pair.contains("actual.experimentalLayout==expected.experimentalLayout"))
+        assertTrue(pair.contains("actual.alignedLfx2012==expected.alignedLfx2012"))
         val cohort=source.substringAfter("internal fun exportFlexFuelCohort(")
             .substringBefore("internal fun cancelFlexFuelArchiveComparison(")
         assertTrue(cohort.contains("actual.experimentalLayouts==expected.experimentalLayouts"))

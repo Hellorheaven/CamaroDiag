@@ -41,8 +41,12 @@ class FlexFuelArchiveStoreTest {
     @Test fun experimentalLayoutReportRemainsLocalAndNeverChangesArchivedBytes() {
         val store = store()
         val stock = ByteArray(com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.SIZE).apply {
+            "12639121".toByteArray().copyInto(this, 0x20010)
+            "12649183".toByteArray().copyInto(this, 0x24010)
+            "12645286".toByteArray().copyInto(this, 0x27810)
             "12655337".toByteArray().copyInto(this, 0x28010)
             "12650588".toByteArray().copyInto(this, 0x38010)
+            "12648907".toByteArray().copyInto(this, 0xCB010)
         }
         val modified = stock.copyOf().apply { this[0x48328] = 1 }
         val a = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, stock)
@@ -66,8 +70,12 @@ class FlexFuelArchiveStoreTest {
     @Test fun layoutAuditIgnoresDuplicateContentAndUnknownLayoutsWithoutChangingFiles() {
         val store=store()
         val stock=ByteArray(com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.SIZE).apply {
+            "12639121".toByteArray().copyInto(this,0x20010)
+            "12649183".toByteArray().copyInto(this,0x24010)
+            "12645286".toByteArray().copyInto(this,0x27810)
             "12655337".toByteArray().copyInto(this,0x28010)
             "12650588".toByteArray().copyInto(this,0x38010)
+            "12648907".toByteArray().copyInto(this,0xCB010)
         }
         val unknown=stock.copyOf().apply{this[0x38010]=0}
         val a=add(store,firstScope,FlexFuelArchiveStore.Role.REFERENCE,stock)
@@ -92,8 +100,12 @@ class FlexFuelArchiveStoreTest {
     @Test fun cohortRecognizesEachExperimentalLayoutIndependentlyWithoutMutatingArchive() {
         val store=store()
         val stock=ByteArray(com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.SIZE).apply {
+            "12639121".toByteArray().copyInto(this,0x20010)
+            "12649183".toByteArray().copyInto(this,0x24010)
+            "12645286".toByteArray().copyInto(this,0x27810)
             "12655337".toByteArray().copyInto(this,0x28010)
             "12650588".toByteArray().copyInto(this,0x38010)
+            "12648907".toByteArray().copyInto(this,0xCB010)
         }
         val a=stock.copyOf().apply { this[0x48328]=1 }
         val b=stock.copyOf().apply { this[0x48329]=1;this[0x90000]=1 }
@@ -116,6 +128,36 @@ class FlexFuelArchiveStoreTest {
         entries.zip(listOf(a,b,c)).forEach{(entry,bytes)->
             assertArrayEquals(bytes,store.exportBytes(firstScope,entry){})
         }
+    }
+
+    @Test fun fullAndShortRecognizedArchiveFilesUseSeparateAlignedEvidence() {
+        val store = store()
+        val stock = ByteArray(com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.SIZE).apply {
+            "12639121".toByteArray().copyInto(this, 0x20010)
+            "12649183".toByteArray().copyInto(this, 0x24010)
+            "12645286".toByteArray().copyInto(this, 0x27810)
+            "12655337".toByteArray().copyInto(this, 0x28010)
+            "12650588".toByteArray().copyInto(this, 0x38010)
+            "12648907".toByteArray().copyInto(this, 0xCB010)
+        }
+        val short = stock.copyOfRange(160, stock.size).apply { this[0x48328-160] = 1 }
+        val a = add(store, firstScope, FlexFuelArchiveStore.Role.REFERENCE, stock)
+        val b = add(store, firstScope, FlexFuelArchiveStore.Role.OTHER, short)
+        val compared = store.compare(firstScope, a, b) {}
+        assertNull(compared.experimentalLayout)
+        val aligned = requireNotNull(compared.alignedLfx2012)
+        assertEquals(160, aligned.candidateMissingPrefixBytes)
+        assertEquals(1, aligned.experimentalWindowDifferentBytes)
+        assertEquals(1, aligned.namedSegments.sumOf { it.changedBytes })
+        assertFalse(aligned.rawFilesIdentical)
+        assertFalse(aligned.missingBytesReconstructed)
+        val reversed = requireNotNull(store.compare(firstScope, b, a) {}.alignedLfx2012)
+        assertEquals(160, reversed.referenceMissingPrefixBytes)
+        assertEquals(aligned.namedSegments, reversed.namedSegments)
+        val evidence = com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.crossLengthSegmentComparison(aligned)
+        assertTrue(evidence.sourceIds.isEmpty())
+        assertArrayEquals(stock, store.exportBytes(firstScope, a) {})
+        assertArrayEquals(short, store.exportBytes(firstScope, b) {})
     }
 
     @Test fun collectiveComparisonIsScopedAndDoesNotCountDuplicateRoles(){

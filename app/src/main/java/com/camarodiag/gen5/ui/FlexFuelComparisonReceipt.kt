@@ -55,6 +55,31 @@ internal object FlexFuelComparisonReceipt {
             .put("activationVerified",false).put("programmingAuthorized",false)
     }
 
+    private fun alignedLfx2012(comparison: FlexFuelArchiveStore.Compared): Any {
+        val report = comparison.alignedLfx2012 ?: return JSONObject.NULL
+        require(report.referenceSize.toLong() == comparison.reference.size &&
+            report.candidateSize.toLong() == comparison.candidate.size &&
+            comparison.experimentalLayout == null)
+        val checked = com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence
+            .crossLengthSegmentComparison(report).report
+        return JSONObject().put("scope", "ALIGNED_COMMON_SOURCE_BYTES_ONLY")
+            .put("referenceMissingPrefixBytes", checked.referenceMissingPrefixBytes)
+            .put("candidateMissingPrefixBytes", checked.candidateMissingPrefixBytes)
+            .put("commonLogicalStart", checked.commonLogicalStart)
+            .put("comparedLogicalBytes", checked.comparedLogicalBytes)
+            .put("referenceVariant", checked.referenceVariant)
+            .put("candidateVariant", checked.candidateVariant)
+            .put("precalibrationDifferentBytes", checked.precalibrationDifferentBytes)
+            .put("namedSegments", JSONArray().apply {
+                checked.namedSegments.forEach { put(JSONObject().put("name", it.segment)
+                    .put("changedBytes", it.changedBytes)) }
+            })
+            .put("experimentalWindowComparedBytes", checked.experimentalWindowComparedBytes)
+            .put("experimentalWindowDifferentBytes", checked.experimentalWindowDifferentBytes)
+            .put("missingBytesReconstructed", false).put("rawFilesIdentical", false)
+            .put("activationVerified", false).put("programmingAuthorized", false)
+    }
+
     fun encode(comparison:FlexFuelArchiveStore.Compared,observedAtMillis:Long):JSONObject {
         val a=comparison.reference
         val b=comparison.candidate
@@ -90,6 +115,7 @@ internal object FlexFuelComparisonReceipt {
         return JSONObject().put("schema","camarodiag-flexfuel-binary-comparison-v1")
             .put("observedAtMillis",observedAtMillis)
             .put("reference",file(a)).put("candidate",file(b))
+            .put("comparisonCoordinates","EQUAL_PHYSICAL_FILE_OFFSETS")
             .put("comparedBytes",r.comparedBytes).put("changedBytes",r.changedBytes)
             .put("appendedBytes",r.appendedBytes).put("missingBytes",r.missingBytes)
             .put("identical",r.identical).put("omittedRangeCount",r.omittedRangeCount)
@@ -109,6 +135,7 @@ internal object FlexFuelComparisonReceipt {
             }?:JSONObject.NULL)
             .put("experimentalE39Layout",experimental(comparison.experimentalLayout,
                 if(a.size==b.size)a.size else 0L,r.changedBytes))
+            .put("alignedLfx2012", alignedLfx2012(comparison))
             .put("physicalOriginVerified",false).put("activationVerified",false).put("programmingAuthorized",false)
     }
 
