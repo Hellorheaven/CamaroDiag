@@ -146,7 +146,10 @@ internal sealed interface KnowledgeAssetChatEvidence {
                     n.bothFamilyReferences in 0..minOf(n.e39References,n.e39aReferences) &&
                     n.e39References.toLong()+n.e39aReferences-n.bothFamilyReferences<=n.ecuIdReferences)
             }
-            return VatSource(report.copy(topics=report.topics.toMap(),graph=graph,directory=directory))
+            // The displayed edition is a whitelisted string from the local archive,
+            // not aggregate diagnostic evidence; keep it out of the AI packet.
+            return VatSource(report.copy(topics=report.topics.toMap(),graph=graph,
+                directory=directory,declaredEdition=null))
         }
 
         /** One candidate byte is in EngineDiag, the other fourteen in
