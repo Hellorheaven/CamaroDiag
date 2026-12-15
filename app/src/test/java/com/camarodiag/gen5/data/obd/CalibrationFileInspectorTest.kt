@@ -140,6 +140,32 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun recognizedGmDpsZipCarriesGuideFramingButNoExecutableAuthority() {
+        val output=ByteArrayOutputStream()
+        val utility=ByteArray(143).also { content ->
+            repeat(7) { slot -> content[24 + slot * 16]=(slot+1).toByte() }
+        }
+        ZipOutputStream(output).use { zip ->
+            fun addMember(name: String, data: ByteArray) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+            addMember("SetMecToZero_TCP-96.bin",utility)
+            addMember("UDS_SetMecToZero_TCP96.tbl",ByteArray(5206))
+        }
+        val result=CalibrationFileInspector.inspect("renamed-opaque.zip",output.toByteArray())
+        assertEquals(CalibrationFileFormat.GM_DPS_UTILITY,result.format)
+        assertFalse(result.valid)
+        assertTrue(result.maintenanceUtilityNotCalibration)
+        val evidence=requireNotNull(result.gmDpsArchiveEvidence)
+        assertTrue(evidence.moduleNameMismatch)
+        assertEquals(7,requireNotNull(evidence.utilityFraming).sequentialNumberedInstructions)
+        assertFalse(evidence.permitsVehicleExecution)
+        assertFalse(evidence.permitsSecurityModification)
+    }
+
+    @Test
     fun acceptsExternalMapDefinitionFilesAsAttachmentsWithoutApplyingGuessedTables() {
         val result = CalibrationFileInspector.inspect("engine-map.xdf", "<XDF/>".toByteArray())
 
