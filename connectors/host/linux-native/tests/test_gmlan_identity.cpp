@@ -114,6 +114,16 @@ int main(){
            !difference->tail_changed[0]&&!difference->identical_raw_layout);
     assert(cd::gds_history::comparison_json(*difference).find("\"permits_programming\":false")!=std::string::npos);
     assert(cd::gds_history::compare(*first,*first)->identical_raw_layout);
+    auto reorderedBuffer=firstBuffer;
+    reorderedBuffer.replace(4,18,firstBuffer.substr(22,18));
+    reorderedBuffer.replace(22,18,firstBuffer.substr(4,18));
+    const auto reordered=cd::gds_history::decode(reorderedBuffer,"per-slot","be");
+    assert(reordered.has_value());
+    const auto moved=cd::gds_history::compare(*first,*reordered);
+    assert(moved.has_value()&&moved->same_slot_records_regardless_of_order&&
+           moved->reordered_records_only&&!moved->identical_raw_layout);
+    assert(cd::gds_history::comparison_json(*moved).find(
+        "\"reordered_records_only\":true")!=std::string::npos);
     const auto wrongLayout=cd::gds_history::decode(firstBuffer,"global","be");
     const auto wrongOrder=cd::gds_history::decode(firstBuffer,"per-slot","le");
     assert(!cd::gds_history::compare(*first,*wrongLayout));
