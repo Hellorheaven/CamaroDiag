@@ -37,6 +37,18 @@ class GdsHistoryLocalAiWiringTest {
         assertTrue(app.contains("GmlanTraceReviewPanel(it, localAiAccountUid = gdsLocalAiAccountUid)"))
     }
 
+    @Test fun commonCalRowsRemainGuardedByBothLocalRawFingerprints() {
+        val history = File("src/main/java/com/camarodiag/gen5/ui/GdsCalibrationHistoryPanel.kt").readText()
+        val comparison = history.substringAfter("comparison?.let { diff ->")
+        val verified = comparison.substringAfter("secondPreview.payloadSha256 == diff.secondPayloadSha256")
+            .substringAfter("result.payloadSha256 == diff.firstPayloadSha256")
+        assertTrue(verified.contains("GdsCalibrationHistoryPreview.sharedReferences(result, secondPreview)"))
+        assertTrue(verified.contains("reference.rawCvnsDiffer"))
+        assertTrue(verified.contains("R.string.gds_history_shared_cvn_changed"))
+        assertFalse(verified.contains("sendRawCanFrame("))
+        assertFalse(verified.contains("sendAtCommand("))
+    }
+
     @Test fun changingExplicitInterpretationInvalidatesLocalModelState() {
         val panel = File("src/main/java/com/camarodiag/gen5/knowledge/GdsHistoryAiReviewPanel.kt").readText()
         assertTrue(panel.contains("key(authorizedAccountUid, first.payloadSha256, second.payloadSha256, first.layout, first.byteOrder)"))
@@ -46,7 +58,8 @@ class GdsHistoryLocalAiWiringTest {
     @Test fun englishAndFrenchUiStringsArePresent() {
         val keys = listOf("gds_ai_warning","gds_ai_check","gds_ai_available",
             "gds_ai_not_checked","gds_ai_unavailable","gds_ai_review",
-            "gds_ai_documentation","gds_ai_missing","gds_ai_conditions")
+            "gds_ai_documentation","gds_ai_missing","gds_ai_conditions",
+            "gds_history_shared_title","gds_history_shared_row","gds_history_shared_cvn_changed")
         for (locale in listOf("values", "values-fr")) {
             val strings = File("src/main/res/$locale/gds_history_strings.xml").readText()
             keys.forEach { assertTrue("$locale missing $it",strings.contains("name=\"$it\"")) }
