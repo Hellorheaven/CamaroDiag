@@ -6,4 +6,5 @@
     <string name="cal_gm_dps_archive_framing">Structure du fichier GM DPS : en-tête de %1$d octets, %2$d instructions numérotées de %3$d octets, %4$d octets finaux non interprétés. La fonction de ces instructions n’est pas validée.</string>
     <string name="cal_gm_dps_archive_name_difference">Les libellés de module des membres BIN et TBL diffèrent. Aucune correspondance automatique avec un calculateur n’est appliquée.</string>
     <string name="cal_gm_dps_template_rows">Modèle DTM GM DPS : %1$d élément(s) déclarés, %2$d utilitaire(s) décrit(s), %3$d description(s) de calibration. Ce modèle ne contient pas de firmware validé.</string>
+    <string name="cal_gm_dps_template_bundle">Bibliothèque SPAT GM DPS : %1$d modèles DTM, de %2$d à %3$d éléments, avec %4$d descriptions de calibration. Archives modèles uniquement : aucun firmware ni droit de programmation vérifié.</string>
 </resources>
