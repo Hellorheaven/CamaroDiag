@@ -148,6 +148,26 @@ object GmlanTraceReview {
         }
     }
 
+    /** A local comparison convenience, NOT pairing or chronological inference.
+     * Offer a second history only if exactly one OTHER valid 92-byte body is
+     * observed on the identical bus, CAN ID and width within this same trace.
+     * If there are multiple alternatives the caller must select manually.
+     * No ECU identity, CAN address offset or response timing is inferred. */
+    fun uniqueOtherHistoryFromSameEndpoint(
+        observations: List<Observation>, selectedIndex: Int
+    ): ByteArray? {
+        val selected = observations.getOrNull(selectedIndex) ?: return null
+        if (selected.historyBody() == null) return null
+        var other: ByteArray? = null
+        for ((index, observation) in observations.withIndex()) {
+            if (index == selectedIndex || observation.endpoint != selected.endpoint) continue
+            val body = observation.historyBody() ?: continue
+            if (other != null) return null // Ambiguous: never choose silently.
+            other = body
+        }
+        return other
+    }
+
     fun inspect(report: CanTraceAnalysisReport): List<Observation> = report.messages.mapNotNull { m ->
         val p = m.payload
         if (p.any { it !in 0..255 }) return@mapNotNull null
