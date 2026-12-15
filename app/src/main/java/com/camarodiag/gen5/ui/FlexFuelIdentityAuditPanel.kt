@@ -158,6 +158,10 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 }), color = CamaroAmber, fontWeight = FontWeight.Bold)
                 report.calibrationDelta?.let { IdentityInventoryDelta("CALID", it) }
                 report.cvnDelta?.let { IdentityInventoryDelta("CVN", it) }
+                if (report.unchangedCalInventoryDifferentCvn) Text(
+                    if (frenchLabel) "Inventaire CAL ID inchangé, valeurs CVN différentes. Le CAL ID seul ne suffit pas à identifier le contenu. Aucun segment ni aucune activation E85 ne sont déduits."
+                    else "Unchanged CAL ID inventory, different CVN values. CAL ID alone cannot identify the contents. No segment or E85 activation is inferred.",
+                    color = CamaroAmber, fontSize = 12.sp)
                 if (report.ecuNameChanged == true) Text("ECU: " + stringResource(R.string.flexfuel_identity_value_changed))
                 else if (report.status != Lfx2012IdentityComparison.Status.INCOMPARABLE &&
                     report.ecuNameChanged == null)
