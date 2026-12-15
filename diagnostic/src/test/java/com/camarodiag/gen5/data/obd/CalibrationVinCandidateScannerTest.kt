@@ -20,7 +20,7 @@ class CalibrationVinCandidateScannerTest {
         assertFalse(r.binaryEncodingVerified)
         assertFalse(r.permitsEcuWrite)
         assertFalse(r.allPossibleVinEncodingsScanned)
-        assertFalse(r.candidates.singleOrNull()?.installedEcuVerified ?: false)
+        assertTrue(r.candidates.all { !it.installedEcuVerified && !it.writeOffsetVerified })
         assertArrayEquals(original, dump)
     }
 
@@ -34,6 +34,14 @@ class CalibrationVinCandidateScannerTest {
         val candidates = CalibrationVinCandidateScanner.inspect(bytes).candidates
         assertEquals(listOf(SYNTHETIC_VIN_X, SYNTHETIC_VIN), candidates.map { it.vin })
         assertEquals(listOf(0, 64), candidates.map { it.sourceFileOffset })
+    }
+
+    @Test fun shortenedFirmwareDumpKeepsFileOffsetWithoutSyntheticPrefix() {
+        val short = ByteArray(3_145_568) { 0xFF.toByte() }
+        SYNTHETIC_VIN.toByteArray(Charsets.US_ASCII).copyInto(short, 160)
+        val r = CalibrationVinCandidateScanner.inspect(short)
+        assertEquals(listOf(160), r.candidates.map { it.sourceFileOffset })
+        assertFalse(r.truncated)
     }
 
     @Test fun noGuessFromShortOrNonAsciiDataAndCancellationIsHonored() {
