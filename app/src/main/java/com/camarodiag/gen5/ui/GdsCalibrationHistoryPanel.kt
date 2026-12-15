@@ -52,8 +52,15 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
             readOnly = initialHex != null,
             onValueChange = {
                 preview = null
-                invalid = it.length > GdsCalibrationHistoryPreview.MAX_INPUT_LENGTH
-                hex = if (invalid) "" else it
+                if (it.length > GdsCalibrationHistoryPreview.MAX_INPUT_LENGTH) {
+                    // Discard the oversized input; never decode an older value as
+                    // though the rejected replacement had been accepted.
+                    hex = ""
+                    invalid = true
+                } else {
+                    hex = it
+                    invalid = false
+                }
             },
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.gds_history_payload)) },
@@ -61,7 +68,7 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
         )
         Text(stringResource(R.string.gds_history_layout), color = TextMuted, fontSize = 12.sp)
         GdsCalibrationHistoryPreview.Layout.entries.forEach { choice ->
-            OutlinedButton(onClick = { layout = choice; preview = null; invalid = false },
+            OutlinedButton(onClick = { layout = choice; preview = null },
                 modifier = Modifier.fillMaxWidth()) {
                 val label = when (choice) {
                     GdsCalibrationHistoryPreview.Layout.PER_SLOT_COUNTER -> R.string.gds_history_per_slot
@@ -72,7 +79,7 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
         }
         Text(stringResource(R.string.gds_history_order), color = TextMuted, fontSize = 12.sp)
         GdsCalibrationHistoryPreview.ByteOrder.entries.forEach { choice ->
-            OutlinedButton(onClick = { order = choice; preview = null; invalid = false },
+            OutlinedButton(onClick = { order = choice; preview = null },
                 modifier = Modifier.fillMaxWidth()) {
                 Text((if (order == choice) "✓ " else "") + choice.name)
             }
