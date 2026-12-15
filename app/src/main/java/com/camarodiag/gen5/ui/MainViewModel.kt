@@ -5257,7 +5257,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         context.getString(R.string.cal_gm_dps_schema_psa,
                             schema.parameterSourceChoices)
                 }
-            )
+            ) + listOfNotNull(when {
+                schema.grammar.didReadSection && schema.grammar.didWriteSection &&
+                    schema.grammar.rpoList && schema.grammar.modelDesignator ->
+                    context.getString(R.string.cal_gm_dps_grammar_did)
+                schema.grammar.readConfigMessage && schema.grammar.writeConfigMessage &&
+                    schema.grammar.securityAccessMethod && schema.grammar.checksum ->
+                    context.getString(R.string.cal_gm_dps_grammar_messages)
+                else -> null
+            })
         }
         if (inspection.maintenanceUtilityNotCalibration) return buildList {
             add(context.getString(R.string.cal_warning_dps_utility))
