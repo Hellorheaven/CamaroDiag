@@ -1,5 +1,6 @@
 #include "j1979_live_options.hpp"
 #include "j1979_desktop_commands.hpp"
+#include "gds_calibration_history_preview.hpp"
 #include <algorithm>
 #include <cassert>
 #include <cstdlib>
@@ -18,6 +19,25 @@ const Operation& find(std::string_view id){
 template<class F>void rejects(F f){bool denied=false;try{f();}catch(const std::invalid_argument&){denied=true;}assert(denied);}
 }
 int main(){
+    // Same synthetic history used by the Android and Windows preview fixtures.
+    {
+        std::string hex="0000"
+            "010203040000ACC000"
+            "010203040001ACC000"
+            "010203040000ACC001"
+            "050607080000000000"
+            "05060708FFFFFFFF00";
+        hex+=std::string(54,'0');
+        hex+="FFFFFFFFFFFFFFFF00FFFFFFFFFFFFFFFF00";
+        const auto p=cd::gds_history::decode(hex,"per-slot","be");
+        assert(p);
+        const auto json=cd::gds_history::json(*p);
+        assert(json.find("\"repeated_references\":[{\"calibration_number\":16909060,\"slot_indices\":[1,2,3],\"distinct_cvns\":[44224,109760],\"cvns_hex\":[\"0000ACC0\",\"0001ACC0\"],\"has_different_raw_cvns\":true},{\"calibration_number\":84281096,\"slot_indices\":[4,5],\"distinct_cvns\":[0,4294967295],\"cvns_hex\":[\"00000000\",\"FFFFFFFF\"],\"has_different_raw_cvns\":true}]")!=std::string::npos);
+        const auto equal=cd::gds_history::decode("0000" + std::string("010203040000ACC000010203040000ACC000") + std::string(144,'0'),"global","be");
+        assert(equal);
+        const auto equal_json=cd::gds_history::json(*equal);
+        assert(equal_json.find("\"slot_indices\":[1,2],\"distinct_cvns\":[44224],\"cvns_hex\":[\"0000ACC0\"],\"has_different_raw_cvns\":false")!=std::string::npos);
+    }
     for(const auto* name:{"can-live","elm-live","legacy-live"}){
         const auto& fields=find(name).fields;
         const auto quiet=std::find_if(fields.begin(),fields.end(),[](const auto& field){return field.key=="quiet";});
