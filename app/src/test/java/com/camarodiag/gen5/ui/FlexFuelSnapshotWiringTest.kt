@@ -142,4 +142,18 @@ class FlexFuelSnapshotWiringTest {
         assertFalse(screen.contains("communicationConfirmed = state.respondingEcuAddresses.isNotEmpty()"))
         assertFalse(screen.contains("capturedAtUtcMillis = 0L"))
     }
+
+    @Test fun connectionRevisionClearsBothAttributedAndAggregatedCurrentIdentityBeforeReconnect(){
+        val model=File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val transition=model.substringAfter("private fun nextConnectionGeneration(): Long")
+            .substringBefore("private var bluetoothDiscoveryJob")
+        for (field in listOf("fuelIdentityCurrent = null","fuelOsIdentityCurrent = null",
+            "ecuVinResponse = \"\"","ecuNameResponse = \"\"","calibrationIdResponse = \"\"",
+            "cvnResponse = \"\"","respondingEcuAddresses = emptyList()","vinComparison = null")){
+            assertTrue(field,transition.contains(field))
+        }
+        assertFalse(transition.contains("fuelIdentityBaseline = null"))
+        assertFalse(transition.contains("fuelOsIdentityBaseline = null"))
+        assertTrue(transition.indexOf("ecuVinResponse =") < transition.indexOf("_connectionGeneration.value = next"))
+    }
 }
