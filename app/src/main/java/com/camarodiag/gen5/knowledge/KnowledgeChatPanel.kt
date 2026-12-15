@@ -526,6 +526,37 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
             else TableCorroborationSummary(checked,french)
         }
         is KnowledgeAssetChatEvidence.Cohort->CalibrationCohortSummary(report.report,french)
+        is KnowledgeAssetChatEvidence.CrossLengthSegmentComparison->{
+            val checked=remember(report){
+                runCatching { KnowledgeAssetChatEvidence.crossLengthSegmentComparison(report.report).report }
+                    .getOrNull()
+            }
+            if (checked == null)
+                Text(tr("Rapport de recouvrement LFX incohérent : interprétation refusée.",
+                    "Inconsistent LFX overlap report: interpretation refused."),
+                    color=MaterialTheme.colorScheme.error)
+            else {
+                Text(tr("LFX 2012 E39 — recouvrement entre BIN complet et court",
+                    "2012 LFX E39 — full/short BIN overlap"),fontWeight=FontWeight.Bold)
+                Text(tr("Tailles réellement lues : ", "Actual source sizes: ")+
+                    checked.referenceSize+" / "+checked.candidateSize,fontSize=12.sp)
+                Text(tr("Octets comparés dans la zone commune : ", "Bytes compared in overlap: ")+
+                    checked.comparedLogicalBytes,fontSize=12.sp)
+                Text(tr("Préfixes absents par source : ", "Missing prefixes per source: ")+
+                    checked.referenceMissingPrefixBytes+" / "+
+                    checked.candidateMissingPrefixBytes,fontSize=12.sp)
+                Text(tr("Profils de marqueurs : ", "Marker sets: ")+
+                    checked.referenceVariant+" / "+checked.candidateVariant,fontSize=12.sp)
+                Text(tr("Différences hors segments : ", "Differences outside segments: ")+
+                    checked.precalibrationDifferentBytes,fontSize=12.sp)
+                for(row in checked.namedSegments)
+                    Text(row.segment+": "+row.changedBytes+
+                        tr(" octets différents"," differing bytes"),fontSize=12.sp)
+                Text(tr("Les 160 octets absents ne sont pas reconstruits. Des régions de calibration concordantes ne prouvent pas des dumps identiques, une version plus récente, un VIN ni une compatibilité ECU ou FlexFuel. Rapport local sans octets sources et sans modèle génératif.",
+                    "The missing 160 bytes are not rebuilt. Matching calibration regions do not prove equal raw dumps, newer software, VIN, ECU compatibility or FlexFuel behavior. Local aggregate without source bytes or generative model."),
+                    fontSize=11.sp)
+            }
+        }
         is KnowledgeAssetChatEvidence.SegmentComparison->{
             val checked=remember(report){
                 runCatching { KnowledgeAssetChatEvidence.segmentComparison(report.report).report }.getOrNull()
