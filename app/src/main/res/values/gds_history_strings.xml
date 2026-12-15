@@ -25,4 +25,5 @@
     <string name="gds_history_compare_result">Header: %1$s. Changed slot positions — CAL: %2$s; CVN: %3$s; trailing byte: %4$s. — means no change observed.</string>
     <string name="gds_history_compare_reordered">All ten raw slot records match disregarding position, but at least one slot moved. This does not establish a reflash or chronology.</string>
     <string name="gds_history_fingerprint">Local buffer SHA-256: %1$s (fingerprint, not ECU authentication)</string>
+    <string name="gds_history_compare_fingerprints">Compared local buffer SHA-256 — first: %1$s ; second: %2$s (content identities only)</string>
 </resources>
