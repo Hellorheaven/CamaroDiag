@@ -73,3 +73,31 @@ Commits confirmés via GitHub après écriture. **Aucune compilation, exécution
 2. Qualifier avec captures autorisées les trames brutes et identifier les vrais champs par ECU/révision ; conserver les hypothèses GDS2 hors du corpus runtime signé.
 3. Étendre éventuellement la détection VIN aux encodages réellement constatés dans les BIN, après découverte de leurs octets ; ne pas programmer de changement VIN tant que checksum GM et zone mémoire ne sont pas établis.
 4. Continuer les correctifs 2.1.2 (#137, #138, #52) avec états explicites et sans bloquer la lecture OBD standard sur un refus de capture passive.
+
+## Poursuite — analyse directe des BIN 2012 à 2014 et interface comparative
+
+*Cet addendum remplace la mention antérieure « aucun BIN réel analysé » pour cette session après l'accès aux sources du dépôt Knowledge. Les BIN n'ont jamais été modifiés.*
+
+| Dépôt | Commit | Résultat et statut |
+| --- | --- | --- |
+| CamaroDiag | `7c191c5313cf37fbfad280ff6319e5a5b09a362d` | `CalibrationVinResidualComparer` : compare les fichiers locaux de taille égale, sépare les octets modifiés dans les fenêtres de VIN ASCII vérifiées présentes au même offset des écarts résiduels. Sources synthétiques de tests, non exécutées. |
+| CamaroDiag | `cc2d4952b750ef2d58dab66aeb5aa67f6289f3c2` | Rejette les faux VIN formés par séries ASCII numériques (`333…`, `000…`) dont le chiffre ISO 3779 peut être correct accidentellement. Profil de recherche orienté GM/Camaro, contenant une lettre dans les trois caractères WMI et un mélange chiffre/lettre. |
+| Knowledge | `07823339a310a02adc67d72302dbbc161397c427` | Relecture *effective des octets* des cinq BIN 2012 (trois ECM LFX, un TCM LFX, un ECM LSA) par le connecteur GitHub en base64, SHA et tailles vérifiés. Offsets VIN `2G1` et résidus anonymes enregistrés. La correspondance du VIN candidat ECM A/TCM a été confirmée. |
+| CamaroDiag | `bb186fb0ea125e5eba6b2c16c94d1fb5896f5eec` | Bouton de comparaison entre deux BIN locaux dans la bibliothèque Android, sélecteur double SAF, opérations en I/O avec annulation, effacement des deux tableaux d'octets en `finally`, UI sans valeur VIN. Tests source écrits, non exécutés. |
+| Knowledge | `9e4b5f7300a522fd820c8c95c0ee7b024188bf1e` | Relecture de deux BIN ECM LFX **2013** de même OS `12655008` : 9 353 octets différents, dont 28 dans les quatre fenêtres VIN candidates communes, **9 325 ailleurs**, chiffres de l'ancien rapport reproduits directement sur les sources. |
+| Knowledge | `ef24c0a72cfa764c939e1359376489e8bd1ff623` | Relecture de trois BIN ECM LFX **2014** de même OS `12644447` : différences résiduelles hors VIN 71 057 / 69 899 / 10 139 (paires D/E, D/F, E/F). Pour E/F, 151 octets différents dans la région System confirment l'ancien audit des mêmes références de calibration et de leurs CVN distincts. |
+
+### Matrice d'évidence requalifiée
+
+- Les trois ECM LFX 2012 ont un candidat VIN `2G1` distinct dans chaque BIN ; leurs offsets physiques sont dans `pending/analysis/firmware/chevrolet/camaro/2012/lfx-2012-vin-byte-overlap-residual-v1.json`. Le TCM partage exactement le VIN candidat de l'ECM A, mais comporte aussi cinq signatures alphanumériques `1F0` non promues comme VIN Camaro. Les sources sont identifiées uniquement par SHA et leurs VIN personnels restent absents des rapports publics.
+- 2012 LFX (A/B, A/C, B/C) : octets modifiés au sein de fenêtres VIN communes alignées = **16, 16, 14** ; différences résiduelles = **57 808, 63 860, 15 825**. La comparaison A/B et A/C applique une transformation de coordonnées **+160** en mémoire aux dumps courts ; ce n'est pas une fonction de réécriture ou d'alignement automatique du comparateur Android.
+- 2013 LFX : deux BIN de 3 145 728 octets, quatre offsets VIN identiques, deux valeurs VIN différentes, résidu 9 325 octets. 2014 LFX : sources 3 145 728 / 3 145 568 / 3 145 568 octets, trois VIN distincts, résidu jusqu'à 71 057 octets. Les observations contredisent toute déduplication « VIN seul » ou « OS seul ».
+- Aucune identification d'adresse mémoire ECU, aucune édition ou flash VIN, aucun checksum GM de programmation, aucune preuve d'immobilizer/interchangeabilité, aucune classification sémantique définitive des octets hors VIN.
+- **Tests unitaires, compilation Android/Windows/Linux et recette véhicule restent non exécutés** dans ce lot. Les tests ajoutés sont intégrés aux sources et attendent la validation groupée de la version 2.1.2. Aucun firmware n'a été changé ni aucun secret ou VIN divulgué, aucune nouvelle branche ou PR, aucune modification Firebase, aucune fusion.
+
+### Suite recommandée
+
+1. Reprise depuis ce journal et les trois rapports annuels 2012/2013/2014 déjà validés en provenance SHA et comparaison des octets : ne pas relancer les mêmes scans sans source nouvelle.
+2. Pour l'analyse FlexFuel, lier offsets candidats aux vrais accès mémoire / instructions de l'ECM MPC5566 avec une corroboration indépendante ; ne pas assimiler répétition d'octets et sémantique d'un paramètre.
+3. Vérifier la visibilité Android du comparateur local et la régression des fichiers trop nombreux/différents à la release, sans ajouter un deuxième bouton de tests ou dupliquer les contrôles.
+4. Retenir la distinction GDS2/OpenDash entre références méthodologiques Opel Denso et capacités Camaro. Poursuivre la qualification des captures et des descripteurs sur ECU/OS exact.
