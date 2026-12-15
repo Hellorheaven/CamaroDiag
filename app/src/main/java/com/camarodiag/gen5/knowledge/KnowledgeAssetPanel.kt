@@ -60,6 +60,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     var residualReport by remember{mutableStateOf<CalibrationVinResidualComparer.Report?>(null)}
     var segmentReport by remember{mutableStateOf<Lfx2012SegmentEvidence.Report?>(null)}
     var crossSegmentReport by remember{mutableStateOf<Lfx2012SegmentEvidence.CrossLengthReport?>(null)}
+    var crossVinReport by remember{mutableStateOf<CalibrationVinResidualComparer.CrossLengthResidual?>(null)}
     var residualRejected by remember{mutableStateOf(false)}
     var showLocalVin by remember{mutableStateOf(false)}
     var shapeReview by remember{mutableStateOf<KnowledgeTableShapeReview.Report?>(null)}
@@ -125,7 +126,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
         pending=false
         if(expected&&uris.size==2&&!busy){
             busy=true;failed=false;residualRejected=false
-            residualReport=null;segmentReport=null;crossSegmentReport=null
+            residualReport=null;segmentReport=null;crossSegmentReport=null;crossVinReport=null
             job=scope.launch{
                 try{
                     val compared=withContext(Dispatchers.IO){
@@ -144,14 +145,18 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                                 val segments = if (vin != null) Lfx2012SegmentEvidence.compare(first,second,guard) else null
                                 val cross = if (first.size != second.size)
                                     Lfx2012SegmentEvidence.compareCrossLength(first,second,guard) else null
-                                Triple(vin,segments,cross)
+                                val crossVin = if (cross != null)
+                                    CalibrationVinResidualComparer.compareCrossLength2012(first,second,guard) else null
+                                Triple(vin,segments,cross) to crossVin
                             }finally{second.fill(0)}
                         }finally{first.fill(0)}
                     }
-                    if(compared.first==null && compared.third==null)residualRejected=true else {
-                        residualReport=compared.first
-                        segmentReport=compared.second
-                        crossSegmentReport=compared.third
+                    val (pair, crossVin) = compared
+                    if(pair.first==null && pair.third==null)residualRejected=true else {
+                        residualReport=pair.first
+                        segmentReport=pair.second
+                        crossSegmentReport=pair.third
+                        crossVinReport=crossVin
                     }
                 }catch(e:CancellationException){throw e}
                 catch(_:Exception){failed=true}
@@ -251,6 +256,18 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                     cross.referenceVariant + " / " + cross.candidateVariant, fontSize=12.sp)
                 Text(tr("Différences avant calibration : ", "Pre-calibration differences: ") +
                     cross.precalibrationDifferentBytes, fontSize=12.sp)
+                crossVinReport?.let { residual ->
+                    Text(tr("Différences brutes dans la zone commune : ", "Raw differences in common overlap: ") +
+                        residual.rawDifferentBytes, fontSize=12.sp)
+                    Text(tr("Dans les fenêtres VIN GM candidates communes : ",
+                        "Within shared candidate GM VIN windows: ") +
+                        residual.candidateVinDifferentBytes, fontSize=12.sp)
+                    Text(tr("Hors fenêtres VIN candidates : ", "Outside candidate VIN windows: ") +
+                        residual.remainingDifferentBytes, fontSize=12.sp)
+                    Text(tr("Fenêtres VIN candidates concordant par position : ",
+                        "VIN candidate windows aligned by position: ") +
+                        residual.commonCandidateLogicalOffsets.size, fontSize=11.sp)
+                }
                 cross.namedSegments.forEach { row ->
                     Text(row.segment + " : " + row.changedBytes + " " +
                         tr("octets différents", "different bytes"), fontSize=12.sp)
