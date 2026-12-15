@@ -581,6 +581,12 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                     checked.sourceVariantA+" / "+checked.sourceVariantB,fontSize=12.sp)
                 Text(tr("Différences hors segments : ", "Differences outside segments: ")+
                     checked.precalibrationDifferentBytes,fontSize=12.sp)
+                Text(tr("Octets candidats comparés / différents : ",
+                    "Candidate bytes compared / changed: ")+
+                    checked.experimentalWindowComparedBytes+" / "+
+                    checked.experimentalWindowDifferentBytes,fontSize=12.sp)
+                Text(tr("Les octets candidats ne prouvent pas l'état FlexFuel du véhicule.",
+                    "Candidate bytes do not establish the vehicle's FlexFuel state."),fontSize=11.sp)
                 for(row in checked.namedSegments)
                     Text(row.segment+": "+row.changedBytes+
                         tr(" octets différents"," differing bytes"),fontSize=12.sp)
