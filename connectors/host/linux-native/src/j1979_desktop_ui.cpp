@@ -57,6 +57,7 @@ constexpr qsizetype preview_limit=4*1024*1024;
 
 QWidget* gds_history_panel(){
     auto* panel=new QWidget;
+    panel->setObjectName("gdsHistoryPanel");
     auto* grid=new QVBoxLayout(panel);
     const bool fr=QLocale().language()==QLocale::French;
     auto tr=[fr](const char* f,const char* e){return QString::fromUtf8(fr?f:e);};
@@ -64,22 +65,26 @@ QWidget* gds_history_panel(){
         "Experimental offline preview: 92 previously captured data bytes, without CAN framing. No ECU request or compatibility verification."));
     notice->setWordWrap(true);grid->addWidget(notice);
     auto* input=new QPlainTextEdit;
+    input->setObjectName("gdsHistoryInput");
     input->setPlaceholderText(tr("Données hexadécimales","Hexadecimal data"));
     input->setMaximumHeight(120);grid->addWidget(input);
     auto* form=new QFormLayout;
     auto* layout=new QComboBox;
+    layout->setObjectName("gdsHistoryLayout");
     layout->addItem(tr("Compteur par emplacement","Per-slot counter"),"per-slot");
     layout->addItem(tr("Compteur global","Global event count"),"global");
     layout->setCurrentIndex(-1);
     auto* order=new QComboBox;
+    order->setObjectName("gdsHistoryOrder");
     order->addItem("Big-endian","be");order->addItem("Little-endian","le");
     order->setCurrentIndex(-1);
     form->addRow(tr("Format candidat","Candidate layout"),layout);
     form->addRow(tr("Ordre des octets","Byte order"),order);grid->addLayout(form);
     auto* button=new QPushButton(tr("Analyser hors ligne","Preview offline"));
+    button->setObjectName("gdsHistoryPreview");
     button->setEnabled(false);grid->addWidget(button);
     auto* status=new QLabel;status->setWordWrap(true);grid->addWidget(status);
-    auto* result=new QPlainTextEdit;result->setReadOnly(true);
+    auto* result=new QPlainTextEdit;result->setObjectName("gdsHistoryResult");result->setReadOnly(true);
     result->setLineWrapMode(QPlainTextEdit::NoWrap);grid->addWidget(result,1);
     const auto reset=[=]{
         result->clear();status->clear();
@@ -782,6 +787,27 @@ public:
     ~Window()override{if(about_)about_->on_firmware_busy({});}
     bool self_test_ui(){
         if(!about_||!about_->self_test_firmware_gate())return false;
+        auto* history=findChild<QWidget*>("gdsHistoryPanel");
+        if(!history)return false;
+        auto* input=history->findChild<QPlainTextEdit*>("gdsHistoryInput");
+        auto* layout=history->findChild<QComboBox*>("gdsHistoryLayout");
+        auto* order=history->findChild<QComboBox*>("gdsHistoryOrder");
+        auto* preview=history->findChild<QPushButton*>("gdsHistoryPreview");
+        auto* output=history->findChild<QPlainTextEdit*>("gdsHistoryResult");
+        if(!input||!layout||!order||!preview||!output||preview->isEnabled())return false;
+        input->setPlainText(QStringLiteral("035501020304FEDCBA9807")+QString(160,QChar('0'))+QStringLiteral("09"));
+        if(preview->isEnabled())return false;
+        layout->setCurrentIndex(0);order->setCurrentIndex(0);
+        if(!preview->isEnabled())return false;
+        preview->click();
+        const auto report=QJsonDocument::fromJson(output->toPlainText().toUtf8()).object();
+        if(report.value("layout_verified").toBool(true)||report.value("slots").toArray().size()!=10||
+            report.value("slots").toArray().first().toObject().value("cvn_hex").toString()!="FEDCBA98")return false;
+        order->setCurrentIndex(1);
+        if(!output->toPlainText().isEmpty())return false;
+        input->setPlainText(QString(1025,QChar('0')));
+        if(preview->isEnabled())return false;
+        input->clear();layout->setCurrentIndex(-1);order->setCurrentIndex(-1);
         const auto& ops=cd::desktop::operations();
         const auto found=std::find_if(ops.begin(),ops.end(),[](const auto& op){return op.id=="can-mode06-read";});
         if(found==ops.end())return false;
