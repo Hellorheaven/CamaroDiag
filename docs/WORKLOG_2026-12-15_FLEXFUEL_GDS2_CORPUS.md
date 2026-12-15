@@ -229,3 +229,10 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Trois OS étudiés (12648907, 12644447, 12654753) et deux présentations GDS2 candidates `PER_SLOT_COUNTER` / `GLOBAL_EVENT_COUNT` : **aucune correspondance automatique OS → famille E39/E39A réelle → layout GDS2 autorisée** sans identité matérielle et capture corroborée.
 - Test de contrat d'interface Android : choix manuel de l'endianness et du layout pour tous ces OS ; interdiction des raccourcis fondés sur l'OSID (commit `732a57d7a2d1c78078816faf3ae5705c9564f80e`).
 - Il ne s'agit pas de la preuve d'une API de téléchargement firmware GDS2 ni d'une route de lecture en direct.
+
+### Intégration de l'assistant documentaire au corpus LFX complet/court
+- `KnowledgeAssetChatEvidence.CrossLengthSegmentComparison` ajouté avec vérification des tailles, du préfixe 160 octets, des deux marqueurs de variantes et des six plages nominatives, sans BIN, VIN, URI ou empreinte dans le rapport détaché (commit `d035b7d526fe129a9585534462a65992f347ce15`).
+- `KnowledgeChatPanel` affiche le rapport **localement** : tailles des sources, recouvrement, différences segmentaires, absence des 160 octets. Il exclut expressément les conclusions de VIN, compatibilité ECU, chronologie et FlexFuel (commit `81bccced0b39cf285393c1db10b5d30a07fcf1a6`).
+- `KnowledgeAssetPanel` propose « Expliquer le recouvrement dans l'assistant documentaire local » pour le contexte véhicule LFX 2012 seulement, sans modèle génératif ou publication (commit `ed6ba840bc466c8cbbfb559aaaa58959d5e94df2`).
+- Tests de contrat de confidentialité/câblage et de validation du rapport détaché ajoutés (commits `4347af84447cb8d7d4492ebf83bb4fe44d6a3f60`, `5c983da3f619d24f8651b0cea07cea638e213524`). Leur exécution reste réservée au lot de release.
+- Cette explication est une restitution documentaire locale, **pas** une interrogation Gemini Nano : le moteur génératif reste désactivé pour des analyses de fichiers attachés.
