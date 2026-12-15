@@ -22,6 +22,7 @@
     <string name="gm_raw_frames_title">Trames CAN brutes (%1$d)</string>
     <string name="gm_raw_frames_warning">Inventaire de toutes les trames capturées, y compris hors ISO-TP. Les intervalles observés ne sont ni des fréquences de lecture diagnostic ni une preuve de flux périodique. Aucune adresse déduite.</string>
     <string name="gm_raw_frames_count">%1$d trames · %2$d horodatées · longueurs des données (octets) : %3$s</string>
+    <string name="gm_raw_frames_outside_isotp_prefix">%1$d trames commencent hors types PCI ISO-TP 0 à 3. Ce n’est pas une preuve de flux périodique.</string>
     <string name="gm_raw_frames_variability">Longueur %1$d octets · %2$d trames · positions modifiées (base 0) : %3$s</string>
     <string name="gm_raw_frames_unchanged">aucune observée</string>
     <string name="gm_raw_frames_intervals">Intervalles observés : moyenne %1$s ms · min. %2$s ms · max. %3$s ms</string>

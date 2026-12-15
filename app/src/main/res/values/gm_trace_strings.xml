@@ -22,6 +22,7 @@
     <string name="gm_raw_frames_title">Raw CAN frames (%1$d)</string>
     <string name="gm_raw_frames_warning">Inventory of all captured frames, including non-ISO-TP traffic. Arrival intervals are capture observations, not diagnostic polling rates or proof of a periodic stream. No addresses are inferred.</string>
     <string name="gm_raw_frames_count">%1$d frames · %2$d timestamped · data lengths (bytes): %3$s</string>
+    <string name="gm_raw_frames_outside_isotp_prefix">%1$d frames start outside ISO-TP PCI types 0–3. This does not identify a periodic stream.</string>
     <string name="gm_raw_frames_variability">Length %1$d bytes · %2$d frames · changed byte offsets (zero-based): %3$s</string>
     <string name="gm_raw_frames_unchanged">none observed</string>
     <string name="gm_raw_frames_intervals">Arrival intervals: mean %1$s ms · min %2$s ms · max %3$s ms</string>

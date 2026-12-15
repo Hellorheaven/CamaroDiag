@@ -25,3 +25,7 @@ Référence de format : https://uds.readthedocs.io/en/stable/pages/knowledge_bas
 ## Parité de lecture hors ligne Windows/Linux (15/12/2026)
 
 Les inspecteurs de PDU assemblées `GmlanEnvelopePreview.cs` (Windows .NET) et `gmlan_envelope_preview.hpp` (Linux C++20) classent maintenant les requêtes observées `0x2C`, réponses candidates `0x6C` et réponses négatives `0x7F 0x2C` comme Android. Cas courts (`2C 03` et `6C 03`) conservés ; simple octet rejeté comme inconnu. Les contrôles existants n'associent pas les requêtes aux réponses et ne déduisent pas l'applicabilité. Les tests intégrés existants reçoivent les cas synthétiques ; exécution regroupée à la release.
+
+## Préfixes bruts hors PCI ISO-TP (15/12/2026)
+
+L'inventaire dénombre maintenant les trames valides non vides dont le premier demi-octet n'est pas de type PCI ISO-TP 0/1/2/3 (par ex. `AA 04` comme exemple **de laboratoire Opel**, pas comme message Camaro). Le compteur reste séparé par bus, ID, largeur et sens. Une trame peut être CAN brute, applicative sans PCI, ou un autre format ; aucun protocole, service, ECU, flux périodique ou fréquence n'est reconnu sur cette seule base. Test synthétique sur cas valides, vides, octets malformés et directions distinctes. Pas de nouvelle émission.

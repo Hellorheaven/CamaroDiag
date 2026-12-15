@@ -161,6 +161,8 @@ private fun GmlanRawEndpointPanel(
             Text(stringResource(R.string.gm_raw_frames_count, item.frameCount,
                 item.timestampedFrameCount, item.dataLengths.joinToString()),
                 color = TextMuted, fontSize = 11.sp)
+            Text(stringResource(R.string.gm_raw_frames_outside_isotp_prefix,
+                item.outsideIsoTpPciPrefixCount), color = TextMuted, fontSize = 11.sp)
             item.variabilityByLength.forEach { length ->
                 val offsets = length.changedByteOffsets.takeIf { it.isNotEmpty() }
                     ?.joinToString(", ") ?: stringResource(R.string.gm_raw_frames_unchanged)

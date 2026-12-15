@@ -140,6 +140,24 @@ class GmlanTraceReviewTest {
         assertNull(stats.last().endpoint.extended)
     }
 
+    @Test fun rawPciPrefixInventoryIsConservativeAndDoesNotAssumeStreaming() {
+        val frames = listOf(
+            CanTraceFrame(1, 0.0, 0x5E8, CanTraceDirection.RX, listOf(0xAA, 0x04), false, "1"),
+            CanTraceFrame(2, 0.1, 0x5E8, CanTraceDirection.RX, listOf(0xFF, 0x00), false, "1"),
+            CanTraceFrame(3, 0.2, 0x5E8, CanTraceDirection.RX, listOf(0x10, 0x0A), false, "1"),
+            CanTraceFrame(4, 0.3, 0x5E8, CanTraceDirection.RX, listOf(0x30, 0x00), false, "1"),
+            CanTraceFrame(5, 0.4, 0x5E8, CanTraceDirection.RX, emptyList(), false, "1"),
+            CanTraceFrame(6, 0.5, 0x5E8, CanTraceDirection.RX, listOf(-1), false, "1"),
+            CanTraceFrame(7, 0.6, 0x5E8, CanTraceDirection.TX, listOf(0xAA), false, "1")
+        )
+        val inventory = GmlanTraceReview.rawEndpointInventory(report().copy(frames = frames))
+        assertEquals(2, inventory.size)
+        assertEquals(6, inventory.first().frameCount)
+        assertEquals(2, inventory.first().outsideIsoTpPciPrefixCount)
+        assertEquals(1, inventory.last().outsideIsoTpPciPrefixCount)
+        assertEquals(CanTraceDirection.TX, inventory.last().direction)
+    }
+
     @Test fun rawTimingDoesNotGuessMissingOrNonMonotonicTimestamps() {
         fun summarize(vararg times: Double?) = GmlanTraceReview.rawEndpointInventory(
             report().copy(frames = times.mapIndexed { i, t ->
