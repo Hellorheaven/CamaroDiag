@@ -122,6 +122,22 @@ int main(){
            !difference->tail_changed[0]&&!difference->identical_raw_layout);
     assert(cd::gds_history::comparison_json(*difference).find("\"permits_programming\":false")!=std::string::npos);
     assert(cd::gds_history::compare(*first,*first)->identical_raw_layout);
+    // Raw record provenance must agree with the decoded fields and digest.
+    auto forged=*first;
+    forged.slots[0].calibration=42;
+    assert(!cd::gds_history::is_canonical(forged));
+    assert(!cd::gds_history::compare(*first,forged));
+    assert(cd::gds_history::json(forged)=="{}");
+    forged=*first;
+    forged.payload_sha256=std::string(64,'0');
+    assert(!cd::gds_history::compare(*first,forged));
+    forged=*first;
+    forged.slots[0].counter=99;
+    assert(!cd::gds_history::compare(*first,forged));
+    forged=*first;
+    forged.events=1;
+    assert(!cd::gds_history::compare(*first,forged));
+    assert(cd::gds_history::is_canonical(*first));
     auto reorderedBuffer=firstBuffer;
     reorderedBuffer.replace(4,18,firstBuffer.substr(22,18));
     reorderedBuffer.replace(22,18,firstBuffer.substr(4,18));
