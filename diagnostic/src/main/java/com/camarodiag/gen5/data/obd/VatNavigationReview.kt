@@ -7,14 +7,19 @@ package com.camarodiag.gen5.data.obd
 object VatNavigationReview {
     data class Report(val roots: Int, val states: Int, val directoryReferences: Int,
         val objectReferences: Int, val ecuIdReferences: Int, val e39References: Int,
-        val e39aReferences: Int, val bothFamilyReferences: Int) {
+        val e39aReferences: Int, val bothFamilyReferences: Int,
+        val distinctGraphReferences: Int = objectReferences,
+        val indexedStates: Int = 0) {
+        val repeatedGraphReferences get() = objectReferences - distinctGraphReferences
+        val unindexedStates get() = states - indexedStates
         val vehicleApplicabilityVerified get() = false
         val permitsProgramming get() = false
     }
 
     internal class Index(private val roots: Int, private val states: Int,
         private val directoryReferences: Int, private val objectReferences: Int,
-        private val ecuIdReferences: Int, private val pending: MutableSet<Int>,
+        private val ecuIdReferences: Int, private val distinctGraphReferences: Int,
+        private val indexedStates: Int, private val pending: MutableSet<Int>,
         private val ecuTargets: Map<Int, Int>) {
         private var e39 = 0
         private var e39a = 0
@@ -32,7 +37,8 @@ object VatNavigationReview {
         }
         fun finish(): Report {
             require(pending.isEmpty()) { "Unresolved VAT navigation target" }
-            return Report(roots,states,directoryReferences,objectReferences,ecuIdReferences,e39,e39a,both)
+            return Report(roots,states,directoryReferences,objectReferences,ecuIdReferences,e39,e39a,both,
+                distinctGraphReferences,indexedStates)
         }
     }
 
@@ -92,27 +98,45 @@ object VatNavigationReview {
             require(next<=graphStart)
         }
         require(position()==rootStart+rootCount*56L)
-        val ids=Array(roots){HashSet<Long>()}
+        // Assign a compact ordinal to each actual (root, state ID) pair.
+        // State IDs can repeat in different roots; never deduplicate across roots.
+        val ids=Array(roots){HashMap<Long,Int>()}
+        var ordinal=0
         repeat(roots) { i ->
             repeat(stateCounts[i]) {
                 guard()
-                require(ids[i].add(word())) { "Duplicate state identifier in VAT root" }
+                require(ids[i].put(word(),ordinal++)==null) { "Duplicate state identifier in VAT root" }
                 repeat(6){word()}
             }
         }
         require(position()==next)
         val ecuTargets=HashMap<Int,Int>()
         var ecuReferences=0
+        val indexed=BooleanArray(states)
+        val triples=LongArray(normal)
         repeat(normal) { i ->
             guard()
             val root=rootIndices[i]
-            require(stateIds[i] in ids[root]) { "Unknown VAT navigation state" }
+            val stateOrdinal=requireNotNull(ids[root][stateIds[i]]) { "Unknown VAT navigation state" }
+            indexed[stateOrdinal]=true
+            triples[i]=(stateOrdinal.toLong() shl 32) or (targets[i].toLong() and 0xffffffffL)
             if(ecuRoot[root]){
                 val target=targets[i]
                 ecuTargets[target]=(ecuTargets[target]?:0)+1
                 ecuReferences++
             }
         }
-        return Index(roots,states,directoryReferences,normal,ecuReferences,pending,ecuTargets)
+        // A sorted primitive array keeps the deduplication bounded even for the
+        // largest accepted index. Repeated entries remain counted as raw references.
+        guard()
+        triples.sort()
+        guard()
+        var distinct=0
+        for(i in triples.indices) {
+            if(i%4096==0)guard()
+            if(i==0 || triples[i]!=triples[i-1])distinct++
+        }
+        return Index(roots,states,directoryReferences,normal,ecuReferences,distinct,
+            indexed.count{it},pending,ecuTargets)
     }
 }
