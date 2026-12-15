@@ -579,8 +579,11 @@ class UdsClient private constructor(
         require(response.isNotEmpty()) { "ECU returned an empty UDS response." }
         val responseService = response[0].toInt() and 0xFF
         if (responseService == 0x7F) {
-            require(response.size >= 3) { "Incomplete UDS negative response." }
-            throw UdsNegativeResponseException(response[1].toInt() and 0xFF, response[2].toInt() and 0xFF)
+            require(response.size == 3 && (response[1].toInt() and 0xFF) == service &&
+                (response[2].toInt() and 0xFF) != 0) {
+                "Malformed or unrelated diagnostic negative response."
+            }
+            throw UdsNegativeResponseException(service, response[2].toInt() and 0xFF)
         }
         require(responseService == (service + 0x40)) {
             "Unexpected UDS response service 0x" + responseService.toString(16).uppercase(Locale.ROOT)
