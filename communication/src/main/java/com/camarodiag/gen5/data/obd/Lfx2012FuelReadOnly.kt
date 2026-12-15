@@ -175,28 +175,35 @@ object Lfx2012FuelReadOnly {
         require(survey.verifiedVin == expectedVin && survey.verifiedResponder != null) {
             "Physical primary ECU VIN was not verified for this fuel survey."
         }
-        val rawData = PIDS.associateWith { pid -> survey.verifiedBytes[pid]?.let { intArrayOf(it) } }
+        // An incomplete inventory cannot establish absence. It must not
+        // erase a positive, independently responder-verified measurement.
+        // Never promote unverified raw text or an unadvertised PID.
+        fun missing(pid:Int):Availability = when {
+            survey.firstUnresolvedPid?.let{pid>=it}==true -> Availability.NO_VALID_RESPONSE
+            pid !in survey.supportedPids -> Availability.UNSUPPORTED
+            else -> Availability.NO_VALID_RESPONSE
+        }
+        val readings=PIDS.map{pid->
+            val raw=survey.verifiedBytes[pid]
+            if(raw!=null&&pid in survey.supportedPids&&!survey.responses[pid].isNullOrBlank()&&raw in 0..255)
+                Reading(pid,Availability.REPORTED,decodePercentage(pid,raw),raw)
+            else Reading(pid,missing(pid))
+        }
         val fuelType = if (survey.fuelTypeRequested) {
-            when {
-                survey.firstUnresolvedPid != null && FUEL_TYPE >= survey.firstUnresolvedPid ->
-                    FuelTypeReading(Availability.NO_VALID_RESPONSE)
-                FUEL_TYPE !in survey.supportedPids -> FuelTypeReading(Availability.UNSUPPORTED)
-                survey.verifiedFuelTypeByte == null -> FuelTypeReading(Availability.NO_VALID_RESPONSE)
-                else -> FuelTypeReading(Availability.REPORTED, survey.verifiedFuelTypeByte)
-            }
+            val raw=survey.verifiedFuelTypeByte
+            if(raw!=null&&FUEL_TYPE in survey.supportedPids&&!survey.fuelTypeResponse.isNullOrBlank()&&raw in 0..255)
+                FuelTypeReading(Availability.REPORTED,raw)
+            else FuelTypeReading(missing(FUEL_TYPE))
         } else null
         val context=if(survey.contextRequested)LfxFuelOperatingContext.PIDS.map{pid->
             val data=survey.verifiedContextBytes[pid]
-            when{
-                survey.firstUnresolvedPid!=null&&pid>=survey.firstUnresolvedPid->ContextReading(pid,Availability.NO_VALID_RESPONSE)
-                pid !in survey.supportedPids->ContextReading(pid,Availability.UNSUPPORTED)
-                data==null->ContextReading(pid,Availability.NO_VALID_RESPONSE)
-                else->ContextReading(pid,Availability.REPORTED,data.fold(0){acc,v->(acc shl 8) or v})
-            }
+            if(data!=null&&pid in survey.supportedPids&&!survey.contextResponses[pid].isNullOrBlank()&&
+                LfxFuelOperatingContext.valid(pid,data))
+                ContextReading(pid,Availability.REPORTED,data.fold(0){acc,v->(acc shl 8) or v})
+            else ContextReading(pid,missing(pid))
         }else emptyList()
-        return inspect(survey, rawData, observedAtUtcMillis).copy(
-            verifiedVin = survey.verifiedVin, verifiedResponder = survey.verifiedResponder, fuelType = fuelType,
-            operatingContext=context)
+        return Snapshot(survey.source,observedAtUtcMillis,readings,survey.verifiedVin,survey.verifiedResponder,
+            fuelType,context)
     }
 
     /** Invalid raw payload is explicitly unavailable, never 0%. */
