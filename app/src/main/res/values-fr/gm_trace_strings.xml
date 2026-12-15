@@ -33,4 +33,8 @@
     <string name="gm_raw_frames_empty">Aucune trame brute dans cette capture.</string>
     <string name="gm_trace_observed_kinds_title">Messages diagnostiques observés dans la trace importée (pas une preuve de fonctions ECU disponibles)</string>
     <string name="gm_trace_observed_kind_row">%1$s : %2$d observations</string>
+    <string name="gm_trace_failure_index_request">Requête d’inventaire des enregistrements de défauts (0x12 01)</string>
+    <string name="gm_trace_failure_record_request">Requête de lecture d’enregistrement de défaut (0x12 02)</string>
+    <string name="gm_trace_failure_index_reply">Réponse candidate d’inventaire des défauts (0x52 01)</string>
+    <string name="gm_trace_failure_record_reply">Réponse candidate d’enregistrement de défaut (0x52 02)</string>
 </resources>

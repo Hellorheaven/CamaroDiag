@@ -11,6 +11,8 @@ object GmlanTraceReview {
         READ_1A_REQUEST, READ_5A_REPLY, DTC_REQUEST, DTC_REPLY_CANDIDATE,
         CONTROL_AE_REQUEST, CONTROL_EE_REPLY_CANDIDATE,
         DYNAMIC_2C_REQUEST, DYNAMIC_6C_REPLY_CANDIDATE,
+        FAILURE_INDEX_REQUEST, FAILURE_RECORD_REQUEST,
+        FAILURE_INDEX_REPLY_CANDIDATE, FAILURE_RECORD_REPLY_CANDIDATE,
         NEGATIVE_REPLY, HISTORY_BUFFER_CANDIDATE
     }
 
@@ -181,6 +183,12 @@ object GmlanTraceReview {
         val kind = when (m.direction) {
             CanTraceDirection.TX -> when (sid) {
                 0x1A -> if (p.size == 2) Kind.READ_1A_REQUEST else null
+                // GMW3110 failure-record envelopes, matching the existing Linux reader's bounded shapes.
+                0x12 -> when {
+                    p.size == 2 && p[1] == 1 -> Kind.FAILURE_INDEX_REQUEST
+                    p.size == 6 && p[1] == 2 -> Kind.FAILURE_RECORD_REQUEST
+                    else -> null
+                }
                 0xA9 -> if (p.size >= 2) Kind.DTC_REQUEST else null
                 0xAE -> if (p.size >= 2) Kind.CONTROL_AE_REQUEST else null
                 // Standard UDS dynamic-definition envelope. Some external
@@ -197,11 +205,14 @@ object GmlanTraceReview {
                 sid == 0x5A && p.size >= 2 -> Kind.READ_5A_REPLY
                 // +0x40 is only a candidate envelope here; no DTC layout
                 // or request/response correlation has been established.
+                sid == 0x52 && p.size in 3..131 && p[1] == 1 && p[2] in 0..1 &&
+                    (p.size - 3) % 4 == 0 -> Kind.FAILURE_INDEX_REPLY_CANDIDATE
+                sid == 0x52 && p.size in 6..4095 && p[1] == 2 -> Kind.FAILURE_RECORD_REPLY_CANDIDATE
                 sid == 0xE9 -> Kind.DTC_REPLY_CANDIDATE
                 sid == 0xEE -> Kind.CONTROL_EE_REPLY_CANDIDATE
                 // A positive response can carry only the echoed subfunction.
                 sid == 0x6C && p.size >= 2 -> Kind.DYNAMIC_6C_REPLY_CANDIDATE
-                sid == 0x7F && p.size == 3 && p[1] in setOf(0x1A, 0xA9, 0xAE, 0x2C) &&
+                sid == 0x7F && p.size == 3 && p[1] in setOf(0x1A, 0xA9, 0xAE, 0x2C, 0x12) &&
                     p[2] in 1..255 -> Kind.NEGATIVE_REPLY
                 else -> null
             }

@@ -85,6 +85,14 @@ void failure_tests(){
 }
 int main(){
     using cd::gmlan_envelope::decode;
+    assert(decode("tx","1201")->kind=="FAILURE_INDEX_REQUEST");
+    assert(decode("tx","120200030000")->kind=="FAILURE_RECORD_REQUEST");
+    assert(decode("rx","520100")->kind=="FAILURE_INDEX_REPLY_CANDIDATE");
+    assert(decode("rx","52020004000001")->kind=="FAILURE_RECORD_REPLY_CANDIDATE");
+    assert(decode("rx","7F1231")->kind=="NEGATIVE_REPLY");
+    for(const auto* raw:{"520102","52010001","5202000300","7F1200","1201"})
+        assert(decode("rx",raw)->kind=="UNCLASSIFIED");
+    assert(decode("tx","120100")->kind=="UNCLASSIFIED");
     assert(decode("tx","2C 03")->kind=="DYNAMIC_2C_REQUEST");
     assert(decode("tx","2c01F20003")->kind=="DYNAMIC_2C_REQUEST");
     assert(decode("rx","6c03")->kind=="DYNAMIC_6C_REPLY_CANDIDATE");

@@ -10,6 +10,32 @@ class GmlanTraceReviewTest {
     private fun msg(direction: CanTraceDirection, id: Int, bus: String?, vararg bytes: Int) =
         UdsTraceMessage(0.0, id, direction, bytes.toList(), false, bus)
 
+    @Test fun failureRecordEnvelopesKeepDirectionAndBoundedShapeWithoutPairing() {
+        val t = CanTraceDirection.TX
+        val r = CanTraceDirection.RX
+        val rows = GmlanTraceReview.inspect(report(
+            msg(t, 0x241, "1", 0x12, 1),
+            msg(r, 0x641, "2", 0x52, 1, 0),
+            msg(t, 0x241, "1", 0x12, 2, 0, 3, 0, 0),
+            msg(r, 0x641, "1", 0x52, 2, 0, 4, 0, 0, 1),
+            msg(r, 0x641, "1", 0x7F, 0x12, 0x31),
+            msg(t, 0x241, "1", 0x12, 1, 0),
+            msg(t, 0x241, "1", 0x12, 2, 0, 3, 0),
+            msg(r, 0x641, "1", 0x52, 1, 2),
+            msg(r, 0x641, "1", 0x52, 1, 0, 1),
+            msg(r, 0x641, "1", 0x52, 2, 0, 3, 0),
+            msg(r, 0x641, "1", 0x7F, 0x12, 0),
+            msg(r, 0x641, "1", 0x12, 1),
+            msg(CanTraceDirection.UNKNOWN, 0x641, "1", 0x52, 1, 0)
+        ))
+        assertEquals(listOf(Kind.FAILURE_INDEX_REQUEST, Kind.FAILURE_INDEX_REPLY_CANDIDATE,
+            Kind.FAILURE_RECORD_REQUEST, Kind.FAILURE_RECORD_REPLY_CANDIDATE, Kind.NEGATIVE_REPLY),
+            rows.map { it.kind })
+        assertEquals("2", rows[1].endpoint.bus)
+        assertEquals(listOf(0x52, 2, 0, 4, 0, 0, 1), rows[3].message.payload)
+        assertTrue(rows.all { it.historyBody() == null })
+    }
+
     @Test fun preservesRawA9AndCandidateReplyWithoutPairingOrBusInference() {
         val result = GmlanTraceReview.inspect(report(
             msg(CanTraceDirection.TX, 0x241, "1", 0xA9, 0x81, 0x12),

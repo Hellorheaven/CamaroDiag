@@ -33,4 +33,8 @@
     <string name="gm_raw_frames_empty">No raw frames in this capture.</string>
     <string name="gm_trace_observed_kinds_title">Observed diagnostic-envelope counts in this imported trace (not ECU capability claims)</string>
     <string name="gm_trace_observed_kind_row">%1$s: %2$d observed</string>
+    <string name="gm_trace_failure_index_request">Observed failure-record index request (0x12 01)</string>
+    <string name="gm_trace_failure_record_request">Observed failure-record read request (0x12 02)</string>
+    <string name="gm_trace_failure_index_reply">Candidate failure-record index reply (0x52 01)</string>
+    <string name="gm_trace_failure_record_reply">Candidate failure-record reply (0x52 02)</string>
 </resources>

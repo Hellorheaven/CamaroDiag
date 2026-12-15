@@ -27,6 +27,8 @@ internal static class GmlanEnvelopePreview
         string? kind = direction == "tx" ? p[0] switch
         {
             0x1A when p.Length == 2 => "READ_1A_REQUEST",
+            0x12 when p.Length == 2 && p[1] == 1 => "FAILURE_INDEX_REQUEST",
+            0x12 when p.Length == 6 && p[1] == 2 => "FAILURE_RECORD_REQUEST",
             0xA9 when p.Length >= 2 => "DTC_REQUEST",
             0xAE when p.Length >= 2 => "CONTROL_AE_REQUEST",
             0x2C when p.Length >= 2 => "DYNAMIC_2C_REQUEST",
@@ -35,10 +37,13 @@ internal static class GmlanEnvelopePreview
         {
             0x5A when p.Length == 94 && p[1] == 0x29 => "HISTORY_BUFFER_CANDIDATE",
             0x5A when p.Length >= 2 => "READ_5A_REPLY",
+            0x52 when p.Length is >= 3 and <= 131 && p[1] == 1 && p[2] <= 1 &&
+                (p.Length - 3) % 4 == 0 => "FAILURE_INDEX_REPLY_CANDIDATE",
+            0x52 when p.Length >= 6 && p[1] == 2 => "FAILURE_RECORD_REPLY_CANDIDATE",
             0xE9 => "DTC_REPLY_CANDIDATE",
             0xEE => "CONTROL_EE_REPLY_CANDIDATE",
             0x6C when p.Length >= 2 => "DYNAMIC_6C_REPLY_CANDIDATE",
-            0x7F when p.Length == 3 && (p[1] is 0x1A or 0xA9 or 0xAE or 0x2C) && p[2] != 0 => "NEGATIVE_REPLY",
+            0x7F when p.Length == 3 && (p[1] is 0x1A or 0xA9 or 0xAE or 0x2C or 0x12) && p[2] != 0 => "NEGATIVE_REPLY",
             _ => null
         };
         return new Preview("camarodiag-gmlan-envelope-preview-v1", direction, kind ?? "UNCLASSIFIED", raw,
@@ -71,6 +76,17 @@ internal static class GmlanEnvelopePreview
             Decode("tx", "2C01F20003")?.kind != "DYNAMIC_2C_REQUEST" ||
             Decode("rx", "6C03")?.kind != "DYNAMIC_6C_REPLY_CANDIDATE" ||
             Decode("rx", "6C01F200")?.kind != "DYNAMIC_6C_REPLY_CANDIDATE" ||
+            Decode("tx", "1201")?.kind != "FAILURE_INDEX_REQUEST" ||
+            Decode("tx", "120200030000")?.kind != "FAILURE_RECORD_REQUEST" ||
+            Decode("rx", "520100")?.kind != "FAILURE_INDEX_REPLY_CANDIDATE" ||
+            Decode("rx", "52020004000001")?.kind != "FAILURE_RECORD_REPLY_CANDIDATE" ||
+            Decode("rx", "7F1231")?.kind != "NEGATIVE_REPLY" ||
+            Decode("rx", "7F1200")?.kind != "UNCLASSIFIED" ||
+            Decode("rx", "520102")?.kind != "UNCLASSIFIED" ||
+            Decode("rx", "52010001")?.kind != "UNCLASSIFIED" ||
+            Decode("rx", "5202000300")?.kind != "UNCLASSIFIED" ||
+            Decode("tx", "120100")?.kind != "UNCLASSIFIED" ||
+            Decode("rx", "1201")?.kind != "UNCLASSIFIED" ||
             Decode("rx", "7F2C78")?.kind != "NEGATIVE_REPLY" ||
             Decode("rx", "7F2C00")?.kind != "UNCLASSIFIED" ||
             Decode("tx", "2C")?.kind != "UNCLASSIFIED" ||

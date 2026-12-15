@@ -51,6 +51,10 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
         GmlanTraceReview.Kind.CONTROL_EE_REPLY_CANDIDATE -> R.string.gm_trace_ee
         GmlanTraceReview.Kind.DYNAMIC_2C_REQUEST -> R.string.gm_trace_2c
         GmlanTraceReview.Kind.DYNAMIC_6C_REPLY_CANDIDATE -> R.string.gm_trace_6c
+        GmlanTraceReview.Kind.FAILURE_INDEX_REQUEST -> R.string.gm_trace_failure_index_request
+        GmlanTraceReview.Kind.FAILURE_RECORD_REQUEST -> R.string.gm_trace_failure_record_request
+        GmlanTraceReview.Kind.FAILURE_INDEX_REPLY_CANDIDATE -> R.string.gm_trace_failure_index_reply
+        GmlanTraceReview.Kind.FAILURE_RECORD_REPLY_CANDIDATE -> R.string.gm_trace_failure_record_reply
         GmlanTraceReview.Kind.NEGATIVE_REPLY -> R.string.gm_trace_negative
         GmlanTraceReview.Kind.HISTORY_BUFFER_CANDIDATE -> R.string.gm_trace_history
     }
