@@ -3469,11 +3469,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
         if (!requirePremiumLicense() || functionalCampaignBlocked() ||
             _calibrationWorkspace.value.isReading || _calibrationWorkspace.value.isGmlanReading) return
-        // Preserve the generic identification path on adapters without the
-        // advanced physical route, or before the selected VIN is configured.
-        // Such a read is informational only and never schedules a GM query.
+        // Start with standard physical Mode 09. The follow-up GM read is
+        // admitted only after the actual VIN and ECM responder from that
+        // acquisition are verified; ELM/STN and J2534 follow the same rule.
         if (!Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear, selected.engine.rpo, expectedVin) ||
-            !obdManager.isPhysicalFuelSurveyAvailable() || !obdManager.isJ2534BridgeConnected()) {
+            !obdManager.isPhysicalFuelSurveyAvailable()) {
             readCalibrationIdentification()
             return
         }
@@ -3489,8 +3489,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!isCurrentAccountGeneration(account) || connection != connectionAttemptGeneration ||
                 request != calibrationIdentityGeneration || calibrationIdentityJob !== job ||
                 job.isCancelled || selected != _vehicle.value || !hasPremiumLicense() ||
-                functionalCampaignBlocked() || !obdManager.isJ2534BridgeConnected() ||
-                !hasMatchingPhysicalCamaro()) return@launch
+                functionalCampaignBlocked() || !hasMatchingPhysicalCamaro() ||
+                !canReadGmlanIdentification()) return@launch
             val state = _calibrationWorkspace.value
             if (state.isReading || state.isGmlanReading || state.ecuIdentityFromSimulation ||
                 state.ecuVinResponse != expectedVin || state.vinComparison?.matches != true) return@launch
