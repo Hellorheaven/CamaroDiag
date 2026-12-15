@@ -51,6 +51,23 @@ class MileagePilotageAdmissionTest {
         assertTrue(screen.contains("externalBusy || standardAuditBusy || exploring) confirmed = false"))
     }
 
+    @Test fun gds2CatalogAliasCannotBeShownAsPhysicalOdometerOrActuator() {
+        val mileage=source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
+        assertTrue(mileage.contains("selectedReport.readings.none { it.usableKmValue != null }"))
+        assertTrue(mileage.contains("R.string.mileage_gds2_definition_not_live"))
+        val pilotage=source.substringAfter("fun VehicleControlsScreen(")
+            .substringBefore("fun ModulesScreen(")
+        assertTrue(pilotage.contains("R.string.pilotage_gds2_definition_not_action"))
+        for(locale in listOf("values","values-fr")) {
+            val xml=File("src/main/res/$locale/gds2_odo_doc_notice.xml").readText()
+            assertTrue(xml.contains("name=\"mileage_gds2_definition_not_live\""))
+            assertTrue(xml.contains("name=\"pilotage_gds2_definition_not_action\""))
+        }
+        // A catalog label must never become an arbitrary write request.
+        assertFalse(pilotage.contains("executeGds2Utility("))
+        assertFalse(mileage.contains("writeOdometer("))
+    }
+
     @Test fun pilotageDoesNotKeepConfirmationAfterRouteOrSessionBecomesUnavailable() {
         val screen = source.substringAfter("fun VehicleControlsScreen(").substringBefore("\n@Composable")
         assertTrue(screen.contains("remember(connectionGeneration, vehicle)"))
