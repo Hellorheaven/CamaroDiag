@@ -93,10 +93,21 @@ class CalibrationFileInspectorTest {
             "ClearSBAT_DID_FFdata_F0F8.bin"
         )) {
             val result = CalibrationFileInspector.inspect(name, ByteArray(143) { 0x7f })
-            assertEquals(CalibrationFileFormat.UNKNOWN, result.format)
+            assertEquals(CalibrationFileFormat.GM_DPS_UTILITY, result.format)
+            assertTrue(result.maintenanceUtilityNotCalibration)
             assertFalse(result.valid)
             assertTrue(result.summary.contains("utilitaire"))
             assertTrue(result.warnings.any { it.contains("cartographie") })
+        }
+    }
+
+    @Test
+    fun recognizesUserSuppliedGmDpsCalfilDescriptionsNotAsUnknownMap() {
+        for (name in listOf("calfil00.DTM", "calfil01.DTM", "calfil02.DTM")) {
+            val result=CalibrationFileInspector.inspect(name, ByteArray(2159))
+            assertEquals(CalibrationFileFormat.GM_DPS_UTILITY,result.format)
+            assertFalse(result.valid)
+            assertTrue(result.maintenanceUtilityNotCalibration)
         }
     }
 
@@ -118,7 +129,8 @@ class CalibrationFileInspectorTest {
             }
             for (fileName in listOf("renamed-source.zip", "Set_MEC_to_zero_test.zip")) {
                 val result = CalibrationFileInspector.inspect(fileName, output.toByteArray())
-                assertEquals(CalibrationFileFormat.UNKNOWN, result.format)
+                assertEquals(CalibrationFileFormat.GM_DPS_UTILITY, result.format)
+            assertTrue(result.maintenanceUtilityNotCalibration)
                 assertFalse(result.valid)
                 assertEquals(2, result.recordCount)
                 assertTrue(result.summary.contains("utilitaire"))
