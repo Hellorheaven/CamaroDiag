@@ -19,6 +19,36 @@ object DpsUtilityArchiveReview {
 
     data class Member(val name: String, val sizeBytes: Int, val sha256: String)
 
+    /**
+     * Framing evidence only. GM DPS User Guide Rev 1.9, Appendix D:
+     * 24-byte header and 16-byte numbered interpreter instructions;
+     * the remainder may contain ECU-specific routine data.
+     * This never decodes opcodes, action fields, targets, secrets or routines.
+     */
+    data class UtilityFraming(
+        val headerBytes: Int,
+        val sequentialNumberedInstructions: Int,
+        val bytesPerInstruction: Int,
+        val remainingUninterpretedBytes: Int
+    ) {
+        val instructionsSemanticallyVerified get() = false
+        val permitsExecution get() = false
+    }
+
+    private fun observedFraming(bytes: ByteArray): UtilityFraming? {
+        // This cohort has 143-byte utility records. No other lengths are
+        // assigned a speculative instruction count by this source audit.
+        if (bytes.size != 143) return null
+        val header = 24
+        val slotSize = 16
+        val slots = 7
+        if ((0 until slots).any { slot ->
+            (bytes[header + slot * slotSize].toInt() and 0xff) != slot + 1
+        }) return null
+        return UtilityFraming(header, slots, slotSize,
+            bytes.size - header - slots * slotSize)
+    }
+
     data class Report(
         val binary: Member,
         val table: Member,
@@ -26,7 +56,8 @@ object DpsUtilityArchiveReview {
         val tableHasReadableTitle: Boolean,
         val tableHasUtilityFileMarker: Boolean,
         val moduleNameMismatch: Boolean,
-        val family: Family = Family.LEGACY
+        val family: Family = Family.LEGACY,
+        val utilityFraming: UtilityFraming? = null
     ) {
         val vehicleApplicabilityVerified get() = false
         val manufacturerAuthenticityVerified get() = false
@@ -41,7 +72,7 @@ object DpsUtilityArchiveReview {
     private const val MAX_TOTAL_BYTES = 20 * 1024
     private val legacyBinaryName = Regex("""[A-Za-z0-9_]{1,60}_MecToZero\.bin""")
     private val legacyTableName = Regex("""Set_MEC_to_zero_[A-Za-z0-9_]{1,60}\.tbl""")
-    private val udsBinaryName = Regex("""SetMecToZero_[A-Za-z0-9_]{1,60}\.bin""")
+    private val udsBinaryName = Regex("""SetMecToZero_[A-Za-z0-9_-]{1,60}\.bin""")
     private val udsTableName = Regex("""UDS_SetMecToZero_[A-Za-z0-9_]{1,60}\.tbl""")
     private val hexChars = "0123456789abcdef".toCharArray()
 
@@ -58,7 +89,7 @@ object DpsUtilityArchiveReview {
 
     /**
      * Caller owns input. Exactly two small flat members, read in a bounded
-     * stream. All OEM and utility bytes are discarded once checks are done.
+     * stream. All utility bytes are discarded after bounded structural checks.
      */
     fun inspectPackage(input: InputStream, guard: () -> Unit = {}): Report =
         ZipInputStream(BufferedInputStream(input)).use { zip ->
@@ -66,6 +97,7 @@ object DpsUtilityArchiveReview {
             var table: Member? = null
             var binaryFamily: Family? = null
             var tableFamily: Family? = null
+            var utilityFraming: UtilityFraming? = null
             var dpsMarker = false
             var title = false
             var utilityMarker = false
@@ -98,7 +130,7 @@ object DpsUtilityArchiveReview {
                 }
                 val max = if (isBin) MAX_BIN_BYTES else MAX_TABLE_BYTES
                 val digest = MessageDigest.getInstance("SHA-256")
-                val tableBuffer = if (isTable) ByteArrayOutputStream() else null
+                val memberBuffer = ByteArrayOutputStream()
                 var size = 0
                 while (true) {
                     guard()
@@ -111,7 +143,7 @@ object DpsUtilityArchiveReview {
                         "DPS archive member exceeds read-only evidence bounds"
                     }
                     digest.update(scratch, 0, n)
-                    tableBuffer?.write(scratch, 0, n)
+                    memberBuffer.write(scratch, 0, n)
                 }
                 require(size > 0) { "Empty DPS member" }
                 zip.closeEntry() // includes ZIP CRC validation
@@ -119,10 +151,11 @@ object DpsUtilityArchiveReview {
                 if (isBin) {
                     binary = member
                     binaryFamily = identifiedFamily
+                    utilityFraming = observedFraming(memberBuffer.toByteArray())
                 } else {
                     table = member
                     tableFamily = identifiedFamily
-                    val bytes = requireNotNull(tableBuffer).toByteArray()
+                    val bytes = memberBuffer.toByteArray()
                     // Only classify a small known metadata signature; never
                     // return raw TBL text, hidden operation steps or contents.
                     val labels = String(bytes, Charsets.ISO_8859_1)
@@ -150,6 +183,6 @@ object DpsUtilityArchiveReview {
                     tbl.name.removePrefix("UDS_SetMecToZero_").removeSuffix(".tbl")
             }
             Report(bin, tbl, dpsMarker, title, utilityMarker,
-                binaryLabel != tableLabel, family)
+                binaryLabel != tableLabel, family, utilityFraming)
         }
 }
