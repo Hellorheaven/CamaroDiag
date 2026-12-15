@@ -164,6 +164,9 @@ internal fun GdsCalibrationHistoryPanel(
             }
             if (secondInvalid) Text(stringResource(R.string.gds_history_invalid), color = CamaroAmber)
             comparison?.let { diff ->
+                Text(stringResource(R.string.gds_history_compare_fingerprints,
+                    diff.firstPayloadSha256, diff.secondPayloadSha256),
+                    color = TextMuted, fontSize = 11.sp)
                 if(diff.reorderedRecordsOnly)
                     Text(stringResource(R.string.gds_history_compare_reordered), color = CamaroAmber, fontSize = 12.sp)
                 fun positions(values: List<Int>): String = values.joinToString(", ").ifEmpty { "—" }
