@@ -20,6 +20,7 @@ internal object KnowledgeScanModel {
         fun prompt()=if(gdsHistory) "Prioritize documentary checks for two manually decoded candidate GDS2 history buffers. "+
             "Buffer content and ECU identities are deliberately absent. Changed slots or raw record reordering "+
             "do not prove reprogramming, installed calibrations, chronology, CVN validity, or ECU compatibility. "+
+            "Calibration, CVN and trailing-byte change counts can overlap; changedSlotCount counts each position once. "+
             "Return exactly one JSON object with checks, listing every allowed check exactly once. "+
             "No prose, identifiers, procedures or actions. Data: "+payload
             else if(fuelComparison) "Prioritize review categories for two sequential physical fuel surveys. "+
@@ -231,6 +232,7 @@ internal object KnowledgeScanModel {
             .put("sameRawSlotMultiset",comparison.sameSlotRecordsRegardlessOfOrder)
             .put("reorderOnlyCandidate",comparison.reorderedRecordsOnly)
             .put("headerChanged",comparison.headerChanged)
+            .put("changedSlotCount",comparison.slotDifferences.size)
             .put("changedCalibrationPositions",comparison.changedCalibrationSlots.size)
             .put("changedCvnPositions",comparison.changedCvnSlots.size)
             .put("changedTrailingPositions",comparison.changedTrailingSlots.size)
