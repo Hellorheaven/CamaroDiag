@@ -31,4 +31,6 @@
     <string name="gm_raw_frames_intervals">Intervalles observés : moyenne %1$s ms · min. %2$s ms · max. %3$s ms</string>
     <string name="gm_raw_frames_timing_missing">Intervalles indisponibles : horodatages insuffisants, absents ou non monotones.</string>
     <string name="gm_raw_frames_empty">Aucune trame brute dans cette capture.</string>
+    <string name="gm_trace_observed_kinds_title">Messages diagnostiques observés dans la trace importée (pas une preuve de fonctions ECU disponibles)</string>
+    <string name="gm_trace_observed_kind_row">%1$s : %2$d observations</string>
 </resources>
