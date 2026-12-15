@@ -32,6 +32,8 @@ class Lfx2012SegmentEvidenceTest {
         assertEquals("2012_CAL_A", result.sourceVariantA)
         assertEquals("2012_CAL_A", result.sourceVariantB)
         assertEquals(1, result.precalibrationDifferentBytes)
+        assertEquals(15, result.experimentalWindowComparedBytes)
+        assertEquals(0, result.experimentalWindowDifferentBytes)
         assertTrue(result.namedRegionsIdentical)
         assertFalse(result.rawFilesIdentical)
         assertFalse(result.permitsEcuWrite)
@@ -54,6 +56,21 @@ class Lfx2012SegmentEvidenceTest {
         assertEquals(List(6) { 1 }, r.namedSegments.map { it.changedBytes })
         assertEquals(0, r.precalibrationDifferentBytes)
         assertFalse(r.namedRegionsIdentical)
+    }
+
+    @Test fun equallySizedE39CandidateWindowsAreComparedWithoutInferringFlexFuel() {
+        for (short in listOf(false,true)) {
+            val left=image(short=short,variantB=false)
+            val right=left.copyOf()
+            val shift=if(short)160 else 0
+            right[0x48329-shift]=1
+            right[0x48318-shift]=2 // adjacent to candidate region, not within it
+            val comparison=Lfx2012SegmentEvidence.compare(left,right)!!
+            assertEquals(15,comparison.experimentalWindowComparedBytes)
+            assertEquals(1,comparison.experimentalWindowDifferentBytes)
+            assertEquals(2,comparison.namedSegments.single{it.segment=="Engine"}.changedBytes)
+            assertFalse(comparison.permitsEcuWrite)
+        }
     }
 
     @Test fun recognizesSeparateKnownCalibrationSetsWithoutAssumingOrder() {
