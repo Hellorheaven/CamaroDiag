@@ -12,4 +12,7 @@
     <string name="gm_trace_warning">Raw offline observations, not paired exchanges. CAN addresses and bus labels are from the capture, not verified vehicle routes. The 0x5A 0x29 history framing and 0xE9 reply interpretation are unverified hypotheses. No command is generated or transmitted.</string>
     <string name="gm_trace_empty">No matching raw messages in this selection.</string>
     <string name="gm_trace_preview">Preview candidate history body</string>
+    <string name="gm_trace_page">Page %1$d of %2$d</string>
+    <string name="gm_trace_previous">Previous page</string>
+    <string name="gm_trace_next">Next page</string>
 </resources>
