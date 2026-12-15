@@ -35,4 +35,7 @@
     <string name="gds_ai_documentation">Review source documentation and applicability.</string>
     <string name="gds_ai_missing">Verify missing measurements and ECU identity independently.</string>
     <string name="gds_ai_conditions">Compare acquisition conditions before drawing conclusions.</string>
+    <string name="gds_history_shared_title">CAL numbers present in both candidate buffers (slot order ignored; not firmware identity)</string>
+    <string name="gds_history_shared_row">CAL %1$s — first slots %2$s; second slots %3$s</string>
+    <string name="gds_history_shared_cvn_changed">Raw CVN multisets differ. Keep both; no OEM CVN conversion or firmware chronology has been verified.</string>
 </resources>
