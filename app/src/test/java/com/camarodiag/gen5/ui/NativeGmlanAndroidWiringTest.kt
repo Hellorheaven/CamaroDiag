@@ -37,8 +37,9 @@ class NativeGmlanAndroidWiringTest {
 
     @Test fun flexFuelScreenOffersNativeReadWithoutRequiringWindowsBridge() {
         assertTrue(screen.contains("gmlanPhysicalRouteAvailable: Boolean"))
-        assertTrue(screen.contains("if (gmlanPhysicalRouteAvailable)"))
         assertTrue(screen.contains("enabled = canPin && gmlanPhysicalRouteAvailable"))
+        assertTrue(screen.contains("if (!gmlanPhysicalRouteAvailable)"))
+        assertTrue(screen.contains("GM read unavailable: verify the physical VIN"))
         assertTrue(app.contains("gmlanPhysicalRouteAvailable = viewModel.canReadGmlanIdentification()"))
         assertTrue(app.contains("onReadGmlan = viewModel::readGmlanIdentification"))
         assertFalse(screen.contains("if (state.isJ2534BridgeConnected)"))
