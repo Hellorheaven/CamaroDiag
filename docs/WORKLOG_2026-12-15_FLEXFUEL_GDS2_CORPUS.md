@@ -45,3 +45,29 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Écriture GitHub : deux commits nouveaux confirmés.
 - Compilation, tests unitaires, tests sur véhicule : **non exécutés pendant cette reprise**.
 - Aucun firmware flashé ; aucun accès ECU ; aucun corpus signé publié.
+
+## Reprise suivante — travaux concrets (15/12/2026)
+
+### FlexFuel : recoupement indépendant hors ligne
+- `FlexFuelOfflinePatchReview.kt` (commit `b18a1cceb5e1a0b0e5a78771cef7223b580b5e58`) prend la prévisualisation générée par `FlexFuelOfflineBytePatch` et la compare au moteur d'observation E39 existant.
+- Le résultat est refusé pour un dump non reconnu, une taille courte, un octet hors des positions candidates, ou un changement dans les zones de contrôle. Aucun octet n'est émis vers le véhicule.
+- `FlexFuelOfflinePatchReviewTest.kt` (commit `169af543f219d47e68e7989d7a73f4d02a75f8d4`) ajoute des cas de refus sur images non identifiées, sans exécuter de campagne.
+- Ce rapprochement ne valide **ni la signification FlexFuel, ni l'algorithme de somme complète, ni le flashage E39**. Un contenu source dont la disposition candidate est cohérente peut encore être incompatible avec l'ECU réel.
+
+### GDS2 : preuve de provenance du buffer local
+- `GdsCalibrationHistoryPreview.kt` (commit `d2b46ad41a6cb59b2c7f558503da5a4e53fb2383`) conserve l'empreinte SHA-256 exacte des 92 octets originaux sans changer la sélection manuelle de l'ordre des octets ou du format.
+- `GdsCalibrationHistoryPanel.kt` (commit `5016898255048db2cdad52359061300403f55793`) affiche l'empreinte ; libellés FR/EN ajoutés (commits `6bd59b1639828f3c2b0fc2ed42cb61a02eb79501`, `f12784a6ece36389f6c77b7eaa62c1b65fd955ab`).
+- Tests source d'invariance de l'empreinte par format candidat et distinction de deux contenus (commit `a42219c9eb4da27d9d73f12816e45fdd3d3e7f57`), non exécutés.
+- L'empreinte est une identité locale de contenu, **pas** une preuve de provenance constructeur, de compatibilité GDS2 ou d'historique ECU réel.
+
+### Corpus Knowledge : contrôle des objets source
+- Nouveau rapport `pending/analysis/firmware/chevrolet/camaro/2012/git-object-integrity-2026-12-15-v1.json` dans `Hellorheaven/CamaroDiag-Knowledge` (commit `766fef98af8e98cca3cbe5aa0907a66adfbb32ac`).
+- Arbre Git Knowledge main `4874270073a5830df359d6c2ed82880046bac185` : cinq BIN 2012, cinq objets Git distincts ; trois ECM LFX OS 12648907 dont tailles 3 145 728 et 3 145 568 (deux).
+- Cette vérification d'identité brute ne remplace pas l'analyse des segments, ne confirme aucun VIN et ne requalifie aucune référence du répertoire « flexfuel ».
+- Rapport dans `pending` seulement ; aucune synchronisation automatique dans les connaissances signées.
+
+### État et suivi
+- Branche applicative inchangée (`chore/unified-ci`), aucune branche nouvelle.
+- Correctifs #137 console CAN, #138 kilométrage déjà présents selon le suivi des tickets, toujours **non validés physiquement** ; pilotage à requalifier au banc utilisateur.
+- Intégration IA : les modules locaux de dialogue, classement et brouillon restent présents. Aucun nouveau modèle ni service cloud déclaré opérationnel dans ce lot ; la validation de sources demeure obligatoire.
+- Compilation, tests unitaires, tests de release et essais ECU : non exécutés dans cette reprise. Aucun travail Firebase.
