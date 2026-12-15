@@ -137,6 +137,10 @@ internal sealed interface KnowledgeAssetChatEvidence {
                     n.states in n.roots..500_000 && n.directoryReferences in 0..500_000 &&
                     n.objectReferences in 0..500_000 &&
                     n.directoryReferences.toLong()+n.objectReferences in 1L..500_000L &&
+                    n.distinctGraphReferences in 0..n.objectReferences &&
+                    n.indexedStates in 0..minOf(n.states,n.distinctGraphReferences) &&
+                    (n.distinctGraphReferences==0)==(n.objectReferences==0) &&
+                    (n.indexedStates==0)==(n.distinctGraphReferences==0) &&
                     n.ecuIdReferences in 0..n.objectReferences &&
                     n.e39References in 0..n.ecuIdReferences && n.e39aReferences in 0..n.ecuIdReferences &&
                     n.bothFamilyReferences in 0..minOf(n.e39References,n.e39aReferences) &&
