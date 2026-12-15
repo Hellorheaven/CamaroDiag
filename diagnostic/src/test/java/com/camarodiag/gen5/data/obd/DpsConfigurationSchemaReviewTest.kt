@@ -81,7 +81,7 @@ class DpsConfigurationSchemaReviewTest {
         fun withDeclarations(version: String, names: List<String>): ByteArray {
             val original = schema(version).toString(Charsets.UTF_8)
             val added = names.joinToString("") { name ->
-                "<xs:element name=\\"" + name + "\\"/>"
+                """<xs:element name="$name"/>"""
             }
             return original.replace("</xs:schema>", added + "</xs:schema>")
                 .toByteArray(Charsets.UTF_8)
