@@ -66,7 +66,7 @@ object DpsConfigurationSchemaReview {
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
         factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-        factory.isXIncludeAware = false
+        factory.setXIncludeAware(false)
         factory.setExpandEntityReferences(false)
         factory.newDocumentBuilder().parse(ByteArrayInputStream(bytes))
     }.getOrNull()
@@ -102,14 +102,14 @@ object DpsConfigurationSchemaReview {
                 enumerationValues(root, "EcuType").none { it == "GM" }) return null
             val newer = version == "09.00.03"
             if (hasWaitAfter != newer || hasNotFound != newer ||
-                sourceChoices.size != if (newer) 14 else 12) return null
+                sourceChoices.size != (if (newer) 14 else 12)) return null
         } else {
             if (topLevel != 1 || hasTemplate || !hasElement(root, "DidList") ||
                 hasWaitAfter || hasNotFound || sourceChoices.isNotEmpty()) return null
             val newer = version != "01.02.00"
             val fcp = version == "01.02.02"
             if (hasSecurityTableNo != newer ||
-                didWriteScopes.size != if (fcp) 7 else 3 ||
+                didWriteScopes.size != (if (fcp) 7 else 3) ||
                 ("FCP only" in didWriteScopes) != fcp) return null
         }
         return Report(
