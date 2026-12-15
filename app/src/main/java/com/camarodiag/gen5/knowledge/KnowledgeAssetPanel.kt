@@ -59,6 +59,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     var localVinCandidates by remember{mutableStateOf<CalibrationVinCandidateScanner.Report?>(null)}
     var residualReport by remember{mutableStateOf<CalibrationVinResidualComparer.Report?>(null)}
     var segmentReport by remember{mutableStateOf<Lfx2012SegmentEvidence.Report?>(null)}
+    var crossSegmentReport by remember{mutableStateOf<Lfx2012SegmentEvidence.CrossLengthReport?>(null)}
     var residualRejected by remember{mutableStateOf(false)}
     var showLocalVin by remember{mutableStateOf(false)}
     var shapeReview by remember{mutableStateOf<KnowledgeTableShapeReview.Report?>(null)}
@@ -124,6 +125,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
         pending=false
         if(expected&&uris.size==2&&!busy){
             busy=true;failed=false;residualRejected=false
+            residualReport=null;segmentReport=null;crossSegmentReport=null
             job=scope.launch{
                 try{
                     val compared=withContext(Dispatchers.IO){
@@ -140,13 +142,16 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                             try{
                                 val vin = CalibrationVinResidualComparer.compare(first,second,guard)
                                 val segments = if (vin != null) Lfx2012SegmentEvidence.compare(first,second,guard) else null
-                                vin to segments
+                                val cross = if (first.size != second.size)
+                                    Lfx2012SegmentEvidence.compareCrossLength(first,second,guard) else null
+                                Triple(vin,segments,cross)
                             }finally{second.fill(0)}
                         }finally{first.fill(0)}
                     }
-                    if(compared.first==null)residualRejected=true else {
+                    if(compared.first==null && compared.third==null)residualRejected=true else {
                         residualReport=compared.first
                         segmentReport=compared.second
+                        crossSegmentReport=compared.third
                     }
                 }catch(e:CancellationException){throw e}
                 catch(_:Exception){failed=true}
@@ -159,7 +164,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     val locked=busy||pending
     val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
         year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
-    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;localVinCandidates=null;residualReport=null;segmentReport=null;residualRejected=false;showLocalVin=false;shapeReview=null;corroboration=null;failed=false}
+    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;localVinCandidates=null;residualReport=null;segmentReport=null;crossSegmentReport=null;residualRejected=false;showLocalVin=false;shapeReview=null;corroboration=null;failed=false}
     val rows=remember(corpus,make,model,year,fuel,kind,engine){
         if(validYear)corpus.assets.browse(make,model,year.toIntOrNull(),fuel,kind,30,engine)else emptyList()
     }
@@ -182,8 +187,8 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             },modifier=Modifier.fillMaxWidth()){
                 Text(tr("Comparer deux BIN locaux, hors VIN","Compare two local BINs, excluding candidate VINs"))
             }
-            Text(tr("Sélectionnez exactement deux fichiers de même taille ; les VIN restent locaux, et chaque BIN reste distinct même si les écarts hors VIN sont nuls.",
-                "Select exactly two same-size files; VINs stay local, and each BIN remains distinct even if non-VIN differences are zero."),
+            Text(tr("Deux BIN de même taille : comparaison hors VIN. Pour LFX 2012 seulement, un BIN complet et un BIN court reconnus peuvent être comparés sur leur recouvrement, sans reconstruire 160 octets absents.",
+                "Same-size BINs: candidate VIN residual comparison. For recognized 2012 LFX only, a full and short BIN may be compared over their overlap without rebuilding the missing 160 bytes."),
                 fontSize=11.sp)
             OutlinedButton(enabled=signed&&uid!=null&&!locked&&canIdentify,onClick={
                 clearResults();pendingIdentify=true;pending=true
@@ -229,6 +234,29 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                     fontSize=11.sp)
                 Text(tr("Observation hors ligne, pas une preuve d'identité des fichiers, de compatibilité flash ou d'adresse ECU. Aucun VIN exporté.",
                     "Offline observation, not proof of file identity, flash compatibility or ECU memory address. No VIN exported."),
+                    fontSize=11.sp)
+            }
+            crossSegmentReport?.let { cross ->
+                HorizontalDivider()
+                Text(tr("LFX 2012 — comparaison des deux tailles sur la zone commune",
+                    "2012 LFX — cross-length overlap comparison"), fontWeight=FontWeight.Bold)
+                Text(tr("Tailles source : ", "Source sizes: ") +
+                    cross.referenceSize + " / " + cross.candidateSize, fontSize=12.sp)
+                Text(tr("Décalages manquants : ", "Missing prefixes: ") +
+                    cross.referenceMissingPrefixBytes + " / " +
+                    cross.candidateMissingPrefixBytes, fontSize=12.sp)
+                Text(tr("Octets réellement comparés : ", "Actually compared bytes: ") +
+                    cross.comparedLogicalBytes, fontSize=12.sp)
+                Text(tr("Profils de marqueurs : ", "Marker sets: ") +
+                    cross.referenceVariant + " / " + cross.candidateVariant, fontSize=12.sp)
+                Text(tr("Différences avant calibration : ", "Pre-calibration differences: ") +
+                    cross.precalibrationDifferentBytes, fontSize=12.sp)
+                cross.namedSegments.forEach { row ->
+                    Text(row.segment + " : " + row.changedBytes + " " +
+                        tr("octets différents", "different bytes"), fontSize=12.sp)
+                }
+                Text(tr("Les 160 octets absents ne sont pas comparés ni reconstitués. Même si les six segments concordent, les fichiers de tailles différentes ne sont jamais identiques. Aucune conclusion de VIN, compatibilité ECU, chronologie ou flashage.",
+                    "The missing 160 bytes are neither compared nor reconstructed. Differently sized source files are never identical even if all six segments match. No VIN, ECU compatibility, chronology or flashing conclusion."),
                     fontSize=11.sp)
             }
             segmentReport?.let { segment ->
