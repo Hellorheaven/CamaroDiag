@@ -79,9 +79,14 @@ class VatSourceChatEvidenceTest {
         val ui=java.io.File("src/main/java/com/camarodiag/gen5/knowledge/VatSourceReviewPanel.kt").readText()
         assertTrue(ui.contains("R.string.vat_odometer_alias_summary"))
         assertTrue(ui.contains("aliases.sharedBcmIpc"))
+        assertTrue(ui.contains("R.string.vat_ecm_odometer_freeze_only"))
+        assertTrue(ui.contains("R.string.vat_flexfuel_reset_control_warning"))
         for (locale in listOf("values","values-fr")) {
             val xml=java.io.File("src/main/res/$locale/vat_review_strings.xml").readText()
-            assertTrue(xml.contains("name=\"vat_odometer_alias_summary\""))
+            for (name in listOf("vat_odometer_alias_summary",
+                "vat_ecm_odometer_freeze_only","vat_flexfuel_reset_control_warning")) {
+                assertTrue("$locale missing $name",xml.contains("name=\"$name\""))
+            }
         }
         assertFalse(ui.contains("sendRawCanFrame("))
         assertFalse(ui.contains("sendAtCommand("))
