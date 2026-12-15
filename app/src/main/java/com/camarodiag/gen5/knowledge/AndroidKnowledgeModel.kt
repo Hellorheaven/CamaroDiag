@@ -92,11 +92,6 @@ internal object AndroidKnowledgeModel {
         }
         suspend fun reviewComparison(result:KnowledgeScanComparison.Result,assertCurrent:()->Unit):ScanReviewResult=
             review({KnowledgeScanModel.prepareComparison(result)},assertCurrent)
-        suspend fun reviewGdsHistory(
-        first:com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.Preview,
-        second:com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.Preview,
-        assertCurrent:()->Unit
-    )=runner.reviewGdsHistory(first,second,assertCurrent)
     suspend fun reviewFuelComparison(pair:com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory.EndpointComparison,
             assertCurrent:()->Unit):ScanReviewResult =
             review({KnowledgeScanModel.prepareFuelComparison(pair)},assertCurrent)
@@ -214,6 +209,11 @@ internal object AndroidKnowledgeModel {
     suspend fun rank(answer:KnowledgeChat.Result,assertCurrent:()->Unit)=runner.rank(answer,assertCurrent)
     suspend fun reviewScan(group:KnowledgeScanGroup,context:KnowledgeScanContext,hits:List<KnowledgeHit>,assertCurrent:()->Unit)=runner.reviewScan(group,context,hits,assertCurrent)
     suspend fun reviewComparison(result:KnowledgeScanComparison.Result,assertCurrent:()->Unit)=runner.reviewComparison(result,assertCurrent)
+    suspend fun reviewGdsHistory(
+        first:com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.Preview,
+        second:com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.Preview,
+        assertCurrent:()->Unit
+    )=runner.reviewGdsHistory(first,second,assertCurrent)
     suspend fun reviewFuelComparison(pair:com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory.EndpointComparison,
         assertCurrent:()->Unit)=runner.reviewFuelComparison(pair,assertCurrent)
 }
