@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.data.obd.CalibrationVinCandidateScanner
 import com.camarodiag.gen5.data.obd.CalibrationVinResidualComparer
+import com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +58,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     var structure by remember{mutableStateOf<KnowledgeBinaryStructure.Report?>(null)}
     var localVinCandidates by remember{mutableStateOf<CalibrationVinCandidateScanner.Report?>(null)}
     var residualReport by remember{mutableStateOf<CalibrationVinResidualComparer.Report?>(null)}
+    var segmentReport by remember{mutableStateOf<Lfx2012SegmentEvidence.Report?>(null)}
     var residualRejected by remember{mutableStateOf(false)}
     var showLocalVin by remember{mutableStateOf(false)}
     var shapeReview by remember{mutableStateOf<KnowledgeTableShapeReview.Report?>(null)}
@@ -136,11 +138,16 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                                 KnowledgeAssetDownload.readLocal(it,guard)
                             }?:error("Second local BIN unavailable")
                             try{
-                                CalibrationVinResidualComparer.compare(first,second,guard)
+                                val vin = CalibrationVinResidualComparer.compare(first,second,guard)
+                                val segments = if (vin != null) Lfx2012SegmentEvidence.compare(first,second,guard) else null
+                                vin to segments
                             }finally{second.fill(0)}
                         }finally{first.fill(0)}
                     }
-                    if(compared==null)residualRejected=true else residualReport=compared
+                    if(compared.first==null)residualRejected=true else {
+                        residualReport=compared.first
+                        segmentReport=compared.second
+                    }
                 }catch(e:CancellationException){throw e}
                 catch(_:Exception){failed=true}
                 finally{busy=false;job=null}
@@ -152,7 +159,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     val locked=busy||pending
     val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
         year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
-    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;localVinCandidates=null;residualReport=null;residualRejected=false;showLocalVin=false;shapeReview=null;corroboration=null;failed=false}
+    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;localVinCandidates=null;residualReport=null;segmentReport=null;residualRejected=false;showLocalVin=false;shapeReview=null;corroboration=null;failed=false}
     val rows=remember(corpus,make,model,year,fuel,kind,engine){
         if(validYear)corpus.assets.browse(make,model,year.toIntOrNull(),fuel,kind,30,engine)else emptyList()
     }
@@ -222,6 +229,29 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                     fontSize=11.sp)
                 Text(tr("Observation hors ligne, pas une preuve d'identité des fichiers, de compatibilité flash ou d'adresse ECU. Aucun VIN exporté.",
                     "Offline observation, not proof of file identity, flash compatibility or ECU memory address. No VIN exported."),
+                    fontSize=11.sp)
+            }
+            segmentReport?.let { segment ->
+                HorizontalDivider()
+                Text(tr("Segments de calibration LFX 2012 (OS 12648907)",
+                    "2012 LFX calibration segments (OS 12648907)"), fontWeight=FontWeight.Bold)
+                Text(tr("Profils de références détectés : ", "Detected reference marker sets: ") +
+                    segment.sourceVariantA + " / " + segment.sourceVariantB, fontSize=12.sp)
+                Text(tr("Octets distincts avant les segments vérifiés : ",
+                    "Differing bytes before verified segments: ") +
+                    segment.precalibrationDifferentBytes, fontSize=12.sp)
+                segment.namedSegments.forEach { row ->
+                    Text(row.segment + " : " + row.changedBytes + " " +
+                        tr("octets différents", "different bytes"), fontSize=12.sp)
+                }
+                Text(if (segment.namedRegionsIdentical) tr(
+                    "Les six segments concordent, mais le reste du BIN peut différer.",
+                    "Six segments agree, but the rest of the BIN may differ.")
+                    else tr("Les calibrations ne sont pas identiques.",
+                        "Calibration segments are not identical."),
+                    fontSize=12.sp)
+                Text(tr("Lecture locale de deux fichiers de même taille ; offsets du fichier, pas adresses mémoire ECU. Aucun verdict sur la chronologie, les fonctions FlexFuel, l'interchangeabilité ou la programmation.",
+                    "Local same-sized file comparison; file offsets are not ECU addresses. No verdict on chronology, FlexFuel semantics, interchangeability or programming."),
                     fontSize=11.sp)
             }
             corroboration?.let{report->
