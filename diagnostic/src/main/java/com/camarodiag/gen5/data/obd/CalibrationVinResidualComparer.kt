@@ -26,6 +26,74 @@ object CalibrationVinResidualComparer {
         val confirmedVinField: Boolean get() = false
     }
 
+    /** VIN-candidate exclusion strictly inside the independently recognized
+     * full/short 2012 LFX logical overlap. No VIN text leaves this method.
+     * Sources with other lengths or missing six-marker recognition are refused.
+     */
+    data class CrossLengthResidual(
+        val referenceSizeBytes: Int,
+        val candidateSizeBytes: Int,
+        val comparedLogicalBytes: Int,
+        val commonCandidateLogicalOffsets: List<Int>,
+        val rawDifferentBytes: Int,
+        val candidateVinDifferentBytes: Int,
+        val remainingDifferentBytes: Int
+    ) {
+        val rawFilesIdentical: Boolean get() = false
+        val candidateOnlyInterpretation: Boolean get() = true
+        val confirmedVinStorageFields: Boolean get() = false
+        val compatibleForProgramming: Boolean get() = false
+    }
+
+    fun compareCrossLength2012(
+        reference: ByteArray,
+        candidate: ByteArray,
+        guard: () -> Unit = {}
+    ): CrossLengthResidual? {
+        guard()
+        val alignment = Lfx2012SegmentEvidence.compareCrossLength(reference,candidate,guard)
+            ?: return null
+        val left = CalibrationVinCandidateScanner.inspect(reference,guard)
+        val right = CalibrationVinCandidateScanner.inspect(candidate,guard)
+        if (left.truncated || right.truncated) return null
+        // Restrict only this Camaro-2012 research path to its expected WMI and
+        // model-year syntax. A VIN checksum alone does not establish a GM VIN.
+        fun candidates(
+            rows: List<CalibrationVinCandidateScanner.Candidate>,
+            missing: Int
+        ): Set<Int> = rows.asSequence()
+            .filter { it.vin.startsWith("2G1") && it.vin.getOrNull(9) == 'C' }
+            .map { it.sourceFileOffset + missing }
+            .filter { it >= alignment.commonLogicalStart &&
+                it + CalibrationVinCandidateScanner.VIN_LENGTH <= 3_145_728 }
+            .toSet()
+        val common = (candidates(left.candidates,alignment.referenceMissingPrefixBytes) intersect
+            candidates(right.candidates,alignment.candidateMissingPrefixBytes)).sorted()
+        // Avoid counting an overlapping candidate byte twice.
+        val disjoint = mutableListOf<Int>()
+        for (start in common) if (disjoint.isEmpty() ||
+            start >= disjoint.last() + CalibrationVinCandidateScanner.VIN_LENGTH) disjoint += start
+        var changed = 0
+        var vinChanged = 0
+        var candidateIndex = 0
+        val refPrefix = alignment.referenceMissingPrefixBytes
+        val otherPrefix = alignment.candidateMissingPrefixBytes
+        for (logical in alignment.commonLogicalStart until 3_145_728) {
+            if ((logical and 8191) == 0) guard()
+            if (reference[logical - refPrefix] == candidate[logical - otherPrefix]) continue
+            changed++
+            while (candidateIndex < disjoint.size &&
+                logical >= disjoint[candidateIndex] + CalibrationVinCandidateScanner.VIN_LENGTH)
+                candidateIndex++
+            if (candidateIndex < disjoint.size && logical >= disjoint[candidateIndex])
+                vinChanged++
+        }
+        guard()
+        return CrossLengthResidual(
+            reference.size,candidate.size,alignment.comparedLogicalBytes,
+            disjoint,changed,vinChanged,changed-vinChanged)
+    }
+
     /** Requires exact same file size. Never pads, shifts or reconstructs
      * known short E39 dump prefixes without independent explicit alignment. */
     fun compare(reference: ByteArray, candidate: ByteArray,
