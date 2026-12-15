@@ -5278,6 +5278,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (evidence.moduleNameMismatch) add(
                     context.getString(R.string.cal_gm_dps_archive_name_difference))
             }
+            inspection.gmDpsStandaloneBinaryFraming?.let { shape ->
+                add(context.getString(R.string.cal_gm_dps_archive_framing,
+                    shape.headerBytes, shape.sequentialNumberedInstructions,
+                    shape.bytesPerInstruction, shape.remainingUninterpretedBytes))
+            }
             inspection.gmDpsTemplateEvidence?.let { template ->
                 add(context.getString(R.string.cal_gm_dps_template_rows,
                     template.declaredArchiveEntries,template.utilityFileDescriptionCount,
