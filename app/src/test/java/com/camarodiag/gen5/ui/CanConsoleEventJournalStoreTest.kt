@@ -147,7 +147,13 @@ class CanConsoleEventJournalStoreTest {
                 it.setLength(1L)
             }
             assertFalse(store.isCurrent(snapshot))
+            assertTrue(store.hasFailed())
+            assertFalse(store.isAvailable())
+            assertNull(store.snapshot())
             store.reset()
+            assertFalse(store.hasFailed())
+            store.append(listOf(event(2)))
+            assertEquals(1L, requireNotNull(store.snapshot()).eventCount)
         } finally {
             directory.deleteRecursively()
         }
