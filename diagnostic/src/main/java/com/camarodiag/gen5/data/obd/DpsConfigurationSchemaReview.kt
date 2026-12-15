@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.data.obd
 
 import java.io.ByteArrayInputStream
+import java.security.MessageDigest
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Document
@@ -29,12 +30,33 @@ object DpsConfigurationSchemaReview {
         val declaresMessageWaitAfter: Boolean,
         val declaresNotFoundHandler: Boolean,
         val parameterSourceChoices: Int,
-        val declaresPsaEcorePackage: Boolean
+        val declaresPsaEcorePackage: Boolean,
+        /** Byte equality to a private, user-supplied specimen, NOT OEM
+         * signature verification, origin attestation or ECU compatibility. */
+        val matchesSuppliedOriginalBytes: Boolean
     ) {
         val applicableEcuVerified get() = false
         val verifiedReadService get() = false
         val verifiedWriteService get() = false
         val permitsProgramming get() = false
+    }
+
+    // Fingerprints of the exact five privately supplied schema files. Their
+    // raw XSD bytes are never bundled in the app or published in Knowledge.
+    // These are NOT authenticated GM certificates or authorized operations.
+    private val sourceSha256ByVersion = mapOf(
+        "01.02.00" to "244e2ee1773505e1f0adfe67d9c44e5b6dcb4c4f53537462006bfa62adbac775",
+        "01.02.01" to "ee96789a1b176678176b2ecd7db3028fc43789b7b5bc19a16bc03d9578eff52d",
+        "01.02.02" to "cdf6bb1730ac55de3c28202bf286b87ac7adb823e2556c0f28f9a7a91e927e89",
+        "09.00.01" to "9e09447431d76758302aeef65ac09c2e1d298864c8f171b8b4d3d81e2f1d1c84",
+        "09.00.03" to "db0dcd763c62e657a38e3f3ffef151f468115e7f7900107c9f2a13802e705ab7"
+    )
+    private fun sha256(bytes: ByteArray): String = buildString(64) {
+        for (byte in MessageDigest.getInstance("SHA-256").digest(bytes)) {
+            val value = byte.toInt() and 0xff
+            append("0123456789abcdef"[value ushr 4])
+            append("0123456789abcdef"[value and 15])
+        }
     }
 
     private const val XSD_NS = "http://www.w3.org/2001/XMLSchema"
@@ -118,7 +140,8 @@ object DpsConfigurationSchemaReview {
                 else Family.GM_DID_CONFIGURATION,
             topLevel, hasTemplate, hasSecurityTableNo, didWriteScopes.size,
             "FCP only" in didWriteScopes, hasWaitAfter, hasNotFound,
-            sourceChoices.size, packageName == "Psa"
+            sourceChoices.size, packageName == "Psa",
+            sha256(source) == sourceSha256ByVersion[version]
         )
     }
 }
