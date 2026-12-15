@@ -297,11 +297,12 @@ class J2534BridgeTransport(
         discoverPartialStandardObdSupport(requireCurrent)
 
     /** Preserve earlier validated pages for independent diagnostic surveys. */
-    internal suspend fun discoverPartialStandardObdSupport(requireCurrent:()->Unit):J2534StandardObd.OdometerSupport{
+    internal suspend fun discoverPartialStandardObdSupport(requireCurrent:()->Unit,
+        lastPage:Int=0xE0):J2534StandardObd.OdometerSupport{
         requireCurrent()
         val scope=standardScope()
         val current={requireCurrent();requireStandardScope(scope)}
-        return J2534StandardObd.discoverOdometerSupport(current){base->
+        return J2534StandardObd.discoverPartialSupport(lastPage,current){base->
             exchangeScoped(byteArrayOf(1,base.toByte()),2500,current)
         }
     }
