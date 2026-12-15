@@ -46,6 +46,36 @@ class E39FlexFuelBinaryEvidenceTest {
         assertNull(reader.compareCandidateLayout(stock, candidate))
     }
 
+    @Test fun shortLayoutUsesRealFileOffsetsWithoutInventingMissingBytes() {
+        val full = fixture()
+        val prefix = reader.CANDIDATE_MISSING_PREFIX
+        val short = full.copyOfRange(prefix, full.size)
+        val candidate = short.copyOf().apply {
+            this[0x48328 - prefix] = 1
+            this[0x48329 - prefix] = 1
+            this[0x80000 - prefix] = 1
+        }
+        val observation = requireNotNull(reader.inspectCandidateLayout(short))
+        assertEquals(prefix, observation.candidateMissingPrefixBytes)
+        assertEquals(reader.inspect(full, reader.OS, "E39"), observation.snapshot)
+        val report = requireNotNull(reader.compareCandidateLayout(short, candidate))
+        assertEquals(prefix, report.candidateMissingPrefixBytes)
+        assertEquals(listOf(0x48328 - prefix, 0x48329 - prefix), report.parameterChanges.map { it.offset })
+        assertEquals(1, report.unexpectedChangeCount)
+        assertEquals(E39FlexFuelBinaryEvidence.State.ENABLED, report.after.activation)
+        assertEquals(E39FlexFuelBinaryEvidence.Sensor.PHYSICAL, report.after.sensor)
+        assertFalse(report.executionAuthorized)
+        assertFalse(report.checksumVerified)
+        assertNull(reader.compareCandidateLayout(full, short))
+        assertNull(reader.inspect(short, reader.OS, "E39"))
+        assertNull(reader.compare(short, candidate, reader.OS, "E39"))
+        assertNull(reader.inspectCandidateLayout(short.copyOf(short.size - 1)))
+        val malformed = short.copyOf().apply { this[0x38010 - prefix] = 0 }
+        assertNull(reader.inspectCandidateLayout(malformed))
+        assertNull(reader.compareCandidateLayout(short, malformed))
+        assertArrayEquals(full.copyOfRange(prefix, full.size), short)
+    }
+
     @Test fun experimentalLayoutComparisonCanBeCancelledDuringScan() {
         val before = fixture()
         val after = before.copyOf()
