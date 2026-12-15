@@ -15,3 +15,5 @@ Le travail OpenDash distingue réponses diagnostic et trames spontanées ; cette
 La documentation publique OpenDash décrit un enchaînement 0x2C suivi d'une activation de streaming sur un **Denso Opel Astra J** et l'émulateur SH705x livre des trames CAN brutes non-ISO-TP à GDS2. Il ne s'agit pas d'une qualification des moteurs ni des trames Camaro. La lecture hors ligne recense désormais les enveloppes TX 0x2C et RX 0x6C suffisamment longues, ainsi que les NRC 0x7F/0x2C de trois octets. Pas d'association de route, de format d'argument ou de fréquence ; aucun streaming n'est initié. Les trames comme 0xAA 0x04 restent uniquement dans l'inventaire brut.
 
 Sources de méthode (code **non copié**) : https://github.com/PabloSoage/opendash ; https://github.com/PabloSoage/sh705x-emu .
+
+Le libellé générique UDS `DynamicallyDefineDataIdentifier` a été ajouté pour le service standard 0x2C et son enveloppe positive 0x6C. Il s'agit uniquement d'un intitulé lors de la lecture de traces, pas d'une autorisation à exécuter ce service. Test source de cohérence requête/réponse/NRC préparé, non exécuté.

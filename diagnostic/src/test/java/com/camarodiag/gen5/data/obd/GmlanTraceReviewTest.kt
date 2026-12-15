@@ -82,6 +82,21 @@ class GmlanTraceReviewTest {
         assertTrue(envelopes.all { it.historyBody() == null })
     }
 
+    @Test fun dynamicDefinitionServiceNameIsConsistentAcrossRequestReplyAndNegativeResponse() {
+        val request = msg(CanTraceDirection.TX, 0x241, "1",
+            0x2C, 0x01, 0xF2, 0x00, 0x03)
+        val reply = msg(CanTraceDirection.RX, 0x641, "1",
+            0x6C, 0x01, 0xF2, 0x00)
+        val negative = msg(CanTraceDirection.RX, 0x641, "1",
+            0x7F, 0x2C, 0x31)
+        assertEquals(0x2C, request.service)
+        assertEquals(0x2C, reply.service)
+        assertEquals(0x2C, negative.service)
+        assertTrue(listOf(request, reply, negative).all {
+            it.serviceName == "DynamicallyDefineDataIdentifier"
+        })
+    }
+
     @Test fun rawInventoryIncludesNonIsoTpAndSeparatesBusWidthAndDirection() {
         fun frame(n: Int, t: Double?, bus: String?, extended: Boolean?,
                   direction: CanTraceDirection, vararg bytes: Int) =

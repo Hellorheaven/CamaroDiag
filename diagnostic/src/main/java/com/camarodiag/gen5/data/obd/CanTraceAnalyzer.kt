@@ -79,6 +79,7 @@ data class UdsTraceMessage(
             0x23 -> "ReadMemoryByAddress"
             0x27 -> "SecurityAccess"
             0x28 -> "CommunicationControl"
+            0x2C -> "DynamicallyDefineDataIdentifier"
             0x2E -> "WriteDataByIdentifier"
             0x2F -> "InputOutputControlByIdentifier"
             0x31 -> "RoutineControl"
