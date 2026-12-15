@@ -6,6 +6,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GdsCalibrationHistoryPreviewTest {
+    @Test fun crossPlatform92ByteZeroFingerprintRemainsStable() {
+        val expected = "62b14867e4e79d50673d2f7474335229f54c478f56d2a910235e1953c6d29206"
+        val bytes = ByteArray(GdsCalibrationHistoryPreview.BUFFER_SIZE)
+        val a = GdsCalibrationHistoryPreview.decode(
+            bytes, Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
+        val b = GdsCalibrationHistoryPreview.decode(
+            bytes, Layout.GLOBAL_EVENT_COUNT, ByteOrder.LITTLE_ENDIAN)!!
+        assertEquals(expected, a.payloadSha256)
+        assertEquals(expected, b.payloadSha256)
+        val diff = GdsCalibrationHistoryPreview.compare(a,a)!!
+        assertEquals(expected, diff.firstPayloadSha256)
+        assertEquals(expected, diff.secondPayloadSha256)
+        assertNull(GdsCalibrationHistoryPreview.compare(a,b))
+    }
+
     @Test fun exactLengthAndExplicitByteOrder() {
         val bytes = ByteArray(92)
         bytes[0] = 3
