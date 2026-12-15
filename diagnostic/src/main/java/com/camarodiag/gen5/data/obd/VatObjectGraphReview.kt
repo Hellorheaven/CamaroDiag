@@ -99,6 +99,10 @@ object VatObjectGraphReview {
         // One bit per aligned candidate array position, not a graph-sized
         // hash map of millions of boxed edges. No raw bytes are retained.
         val expectedArrays = BitSet()
+        // 2026 nine-field definitions add a tag-6 pointer. In the exact GM
+        // Global 2026.06.06 source all these targets are empty type-5 arrays;
+        // never infer that they contain a parameter, service or action.
+        val expectedEmptyDefinitionArrays = BitSet()
         val deferred = ArrayList<Long>()
         data class Selection(var t43: Int = 0, var fpcm: Int = 0)
         val selections = HashMap<Int, Selection>()
@@ -232,12 +236,14 @@ object VatObjectGraphReview {
             // The original 2024 definition has eight fields. GM Global
             // 2026.06.06 contains the same first eight tags followed by one
             // extra array reference (tag 6). Its meaning remains opaque: the
-            // generic graph parser validates the reference, but this join
-            // uses ONLY the common, explicitly observed key + label fields.
+            // graph parser must prove it points to an EMPTY type-5 array,
+            // as independently observed on all 76,450 such 2026 records.
+            // This join uses ONLY the common key/label fields.
             if (marker == 17297 && (n == 8 || (n == 9 && tags[8] == 6)) &&
                 tags[0] == 5 && tags[1] == 6 && tags[2] == 6 && tags[3] == 3 &&
                 tags[4] == 6 && tags[5] == 5 && tags[6] == 5 && tags[7] == 5 &&
                 kinds[0] == LABEL_KEY && (kinds[5] in 1..6 || kinds[5] == GENERIC_ODOMETER)) {
+                if (n == 9) expectedEmptyDefinitionArrays.set(bit(reference(values[8])))
                 val key = joinKey(values[0], kinds[5])
                 require(definitionKeyCounts.size < 100_000 || definitionKeyCounts.containsKey(key))
                 definitionKeyCounts[key] = (definitionKeyCounts[key] ?: 0) + 1
@@ -293,6 +299,10 @@ object VatObjectGraphReview {
             val n = integerWord()
             require((type == 1 || type == 3 || type == 4 || type == 5 || type in 16_000..MAX_TYPE) &&
                 n in 0..100_000 && n.toLong() * 8 <= end - position())
+            if (expectedEmptyDefinitionArrays.get(bit(at.toInt()))) {
+                require(type == 5 && n == 0) { "Unsupported nine-field VAT definition extension" }
+                expectedEmptyDefinitionArrays.clear(bit(at.toInt()))
+            }
             require(arrayValues <= MAX_FIELDS - n)
             arrayCount++
             arrayValues += n
@@ -343,7 +353,8 @@ object VatObjectGraphReview {
             require(end - position() >= 4)
             marker = integerWord()
         }
-        require(arrayCount > 0 && expectedArrays.isEmpty())
+        require(arrayCount > 0 && expectedArrays.isEmpty() &&
+            expectedEmptyDefinitionArrays.isEmpty())
         if (navigation != null) for ((offset, members) in indexedModuleArrays) {
             guard()
             var mask=0
