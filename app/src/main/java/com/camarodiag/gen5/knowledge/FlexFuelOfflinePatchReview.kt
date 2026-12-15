@@ -45,9 +45,10 @@ internal object FlexFuelOfflinePatchReview {
         var verifiedCopy: ByteArray? = null
         try {
             guard()
-            verifiedCopy = prepared.verifiedResultCopy()
+            val copy = prepared.verifiedResultCopy()
+            verifiedCopy = copy
             val comparison = E39FlexFuelBinaryEvidence.compare(
-                original, verifiedCopy, E39FlexFuelBinaryEvidence.OS, "E39", guard
+                original, copy, E39FlexFuelBinaryEvidence.OS, "E39", guard
             ) ?: return null
             val changedOffsets = prepared.differences.flatMap { diff ->
                 // The input is already range-checked by FlexFuelOfflineBytePatch.
