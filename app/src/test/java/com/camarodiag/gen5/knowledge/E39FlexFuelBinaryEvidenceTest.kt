@@ -23,6 +23,30 @@ class E39FlexFuelBinaryEvidenceTest {
         assertEquals(0.20, s.delayVolumeLiters, 0.000001)
         assertEquals(0.65, s.transitionVolumeLiters, 0.000001)
     }
+    @Test fun acceptsSecondObserved2012CalibrationSetWithoutGrantingWrite() {
+        val alternate = fixture().apply {
+            "12649180".toByteArray().copyInto(this, 0x28010)
+            "12650587".toByteArray().copyInto(this, 0x38010)
+        }
+        val original = reader.inspect(alternate, reader.OS, "E39")
+        assertNotNull(original)
+        assertFalse(requireNotNull(reader.inspectCandidateLayout(alternate)).executionAuthorized)
+        assertEquals(90.0, requireNotNull(original).defaultFrequencyHz, 0.0)
+        val candidate = alternate.copyOf().apply { this[0x48329] = 1 }
+        val comparison = requireNotNull(reader.compareCandidateLayout(alternate, candidate))
+        assertEquals(1, comparison.parameterChanges.size)
+        assertFalse(comparison.executionAuthorized)
+        assertFalse(comparison.checksumVerified)
+        val short = alternate.copyOfRange(reader.CANDIDATE_MISSING_PREFIX, alternate.size)
+        assertNotNull(reader.inspectCandidateLayout(short))
+        assertNull(reader.compareCandidateLayout(alternate, short))
+        val mismatched = alternate.copyOf().apply {
+            "12650588".toByteArray().copyInto(this, 0x38010)
+        }
+        assertNull(reader.inspectCandidateLayout(mismatched))
+        assertNull(reader.inspect(mismatched, reader.OS, "E39"))
+    }
+
     @Test fun rejectsWrongIdentityAndLayout() {
         val b = fixture()
         assertNull(reader.inspect(b, 12655008L, "E39"))
