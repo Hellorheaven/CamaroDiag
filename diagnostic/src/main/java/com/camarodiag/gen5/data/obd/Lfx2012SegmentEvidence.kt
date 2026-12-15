@@ -52,7 +52,11 @@ object Lfx2012SegmentEvidence {
 
     private fun knownVariant(file: ByteArray, missingPrefix: Int): String? {
         fun matches(ids: List<String>): Boolean = windows.indices.all { i ->
-            val start = windows[i].logicalStart + 16 - missingPrefix
+            // The OS ASCII ID is at logical 0xCB010, not OS start + 16.
+            // Checked on all three corpus BIN blobs, using physical offsets
+            // 0xCB010 (full) and 0xCAF70 (160-byte-short images).
+            val start = (if (i == windows.lastIndex) 0xCB010 else
+                windows[i].logicalStart + 16) - missingPrefix
             val id = ids[i]
             start >= 0 && start + id.length <= file.size && id.indices.all { j ->
                 (file[start + j].toInt() and 0xFF) == id[j].code
