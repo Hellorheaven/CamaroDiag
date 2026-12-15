@@ -72,6 +72,15 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(report.sourceName, color = TextPrimary, fontSize = 12.sp)
         Text(stringResource(R.string.gm_trace_warning), color = CamaroAmber, fontSize = 12.sp)
+        Text(stringResource(R.string.gm_trace_observed_kinds_title), color = TextPrimary, fontSize = 12.sp)
+        val countsByKind = remember(observations) { observations.groupingBy { it.kind }.eachCount() }
+        GmlanTraceReview.Kind.entries.forEach { kind ->
+            val count = countsByKind[kind] ?: 0
+            if (count > 0) Text(
+                stringResource(R.string.gm_trace_observed_kind_row, stringResource(kindLabel(kind)), count),
+                color = TextMuted, fontSize = 11.sp
+            )
+        }
         OutlinedButton(onClick = { kindMenu = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(kindLabel(selectedKind)))
         }
