@@ -61,6 +61,24 @@ class FlexFuelOfflinePatchReviewTest {
         assertNull(FlexFuelOfflinePatchReview.inspect(image,sha,listOf(control)))
     }
 
+    @Test fun multiByteCandidateFieldMayChangeOnlyOneByte() {
+        val image = syntheticCandidateImage()
+        val sha = FlexFuelOfflineBytePatch.sha256(image)
+        // The 2-byte candidate window is structurally known; a one-byte
+        // change must not be mistaken for an unexpected additional offset.
+        val field = FlexFuelOfflineBytePatch.Change(
+            "unverified_frequency_field", 0x4831E,
+            byteArrayOf(0, 0), byteArrayOf(0, 8)
+        )
+        val report = FlexFuelOfflinePatchReview.inspect(image, sha, listOf(field))
+        assertNotNull(report)
+        assertEquals(1, report!!.candidateRegionDifferences)
+        assertEquals(0, report.unexpectedDifferences)
+        assertFalse(report.parameterMeaningVerified)
+        assertFalse(report.ecuProgrammingAuthorized)
+        assertEquals(0, image[0x4831F].toInt())
+    }
+
     @Test fun candidateNeverBecomesExecutionOrChecksumAuthority() {
         // Source-level invariant: a review report is explicitly non-executable.
         val source = java.io.File(
