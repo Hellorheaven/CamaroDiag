@@ -835,7 +835,7 @@ class BluetoothObdManager(context: Context) {
             val contextVerified=linkedMapOf<Int,List<Int>>()
             for(pid in LfxFuelOperatingContext.PIDS){
                 guard()
-                val raw=if(unresolved==null||pid<unresolved)engine.readMode01PidIfSupported(pid,supported)else null
+                val raw=engine.readMode01PidIfSupported(pid,supported)
                 guard()
                 contextReplies[pid]=raw
                 if(raw!=null)engine.verifiedFuelContextBytes(raw,pid,before)?.let{contextVerified[pid]=it}
