@@ -33,4 +33,13 @@ class FlexFuelSensorCatalogTest {
         assertNotNull(FlexFuelSensorCatalog.find(2014, "LS7"))
         assertNotNull(FlexFuelSensorCatalog.find(2024, "LT4"))
     }
+
+    @Test fun normalizesRpoWithoutGuessingFromPartialCodes() {
+        assertEquals(FlexFuelSensorCatalog.find(2012, "LFX"), FlexFuelSensorCatalog.find(2012, " lfx "))
+        assertEquals(FlexFuelSensorCatalog.find(2015, "L99"), FlexFuelSensorCatalog.find(2015, "l99"))
+        assertNull(FlexFuelSensorCatalog.find(2012, "LFX/LS3"))
+        assertNull(FlexFuelSensorCatalog.find(2012, "3.6"))
+        assertNull(FlexFuelSensorCatalog.find(2012, "unknown"))
+        assertNull(FlexFuelSensorCatalog.find(2011, " lfx "))
+    }
 }
