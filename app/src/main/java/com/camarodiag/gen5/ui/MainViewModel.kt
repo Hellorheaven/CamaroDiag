@@ -1534,7 +1534,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if(state.context!=token||state.busy||state.failed||state.cancelled||state.comparison!==expected)return
         runFlexFuelArchive(token,cancellable=true){scope,guard->
             val actual=flexFuelArchiveStore.compare(scope,expected.reference,expected.candidate,guard)
-            check(actual.result==expected.result)
+            check(actual.result==expected.result && actual.experimentalLayout==expected.experimentalLayout)
             val receipt=FlexFuelComparisonReceipt.encode(actual,System.currentTimeMillis())
                 .toString(2).toByteArray(Charsets.UTF_8)
             val path=CamaroDiagExportStorage.write(getApplication<Application>(),
@@ -1553,7 +1553,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if(state.context!=token||state.busy||state.failed||state.cancelled||state.cohort!==expected)return
         runFlexFuelArchive(token,cancellable=true){scope,guard->
             val actual=flexFuelArchiveStore.compareCohort(scope,expected.reference,expected.candidates,guard)
-            check(actual.result==expected.result && actual.candidates==expected.candidates)
+            check(actual.result==expected.result && actual.candidates==expected.candidates &&
+                actual.experimentalLayouts==expected.experimentalLayouts)
             val receipt=FlexFuelComparisonReceipt.encodeCohort(actual,System.currentTimeMillis())
                 .toString(2).toByteArray(Charsets.UTF_8)
             val path=CamaroDiagExportStorage.write(getApplication<Application>(),
@@ -8454,7 +8455,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val detail = sample.readings.joinToString("; ") {
                                 "PID %02X".format(java.util.Locale.ROOT,it.pid) + "=${it.availability}, raw=${it.raw}, percent=${it.percent}"
                             } + "; fuelType=${sample.fuelType}; responder=${sample.verifiedResponder}" +
-                                "; firstUnresolvedPid=${survey.firstUnresolvedPid}; contextRequested=${survey.contextRequested}; context=[$context]" +
+                                "; firstUnresolvedPid=${survey.firstUnresolvedPid}; requestedInventoryComplete=${survey.firstUnresolvedPid?.let{it>0x52}?:true}" +
+                                "; requestedSupportPages=00/20/40; contextRequested=${survey.contextRequested}; context=[$context]" +
                                 "; ethanolCoverage=$ethanol; activationVerified=false"
                             if (sample.hasReportedFuelData)
                                 "Verified fuel observation; $detail" to "Relevé carburant vérifié ; $detail"
