@@ -33,6 +33,7 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport) {
     var selectedKind by remember(report) { mutableStateOf<GmlanTraceReview.Kind?>(null) }
     var selectedEndpoint by remember(report) { mutableStateOf<GmlanTraceReview.Endpoint?>(null) }
     var selectedHistory by remember(report) { mutableStateOf<Int?>(null) }
+    var page by remember(report, selectedKind, selectedEndpoint) { mutableStateOf(0) }
     var kindMenu by remember { mutableStateOf(false) }
     var endpointMenu by remember { mutableStateOf(false) }
     fun hex(value: Int, digits: Int) = value.toString(16).uppercase(Locale.ROOT).padStart(digits, '0')
@@ -96,7 +97,7 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport) {
             }
         }
         if (filtered.isEmpty()) Text(stringResource(R.string.gm_trace_empty), color = TextMuted)
-        filtered.take(30).forEach { (index, item) ->
+        filtered.drop(page * 30).take(30).forEach { (index, item) ->
             val m = item.message
             val raw = m.payload.take(32).joinToString(" ") { hex(it, 2) } +
                 if (m.payload.size > 32) " …" else ""
@@ -119,7 +120,13 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport) {
                 }
             }
         }
-        if (filtered.size > 30) Text(stringResource(R.string.control_trace_more, filtered.size - 30),
-            color = TextMuted, fontSize = 11.sp)
+        if (filtered.size > 30) {
+            val pages = (filtered.size - 1) / 30 + 1
+            Text(stringResource(R.string.gm_trace_page, page + 1, pages), color = TextMuted, fontSize = 11.sp)
+            OutlinedButton(onClick = { selectedHistory = null; page-- }, enabled = page > 0,
+                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gm_trace_previous)) }
+            OutlinedButton(onClick = { selectedHistory = null; page++ }, enabled = page + 1 < pages,
+                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gm_trace_next)) }
+        }
     }
 }
