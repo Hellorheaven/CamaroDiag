@@ -30,7 +30,15 @@ object FlexFuelOfflineBytePatch {
         val resultSha256: String,
         val differences: List<Difference>,
         val result: ByteArray
-    )
+    ) {
+        /** Reject changes made to the mutable preview buffer after the hash was calculated. */
+        fun verifiedResultCopy(): ByteArray {
+            require(sha256(result) == resultSha256) {
+                "Preview result mutated after inspection"
+            }
+            return result.copyOf()
+        }
+    }
 
     /**
      * Fail closed on a different source image, overlapping regions, unknown
