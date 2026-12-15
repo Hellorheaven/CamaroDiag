@@ -612,6 +612,12 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                         val ecm=a.topics.getValue(t[8]).matchingDefinitions
                         Text(tr("Jointure documentaire Odomètre (sans préfixe ECM) : BCM ${bcm}, IPC ${ipc}, ECM ${ecm} définitions. Des clés peuvent être partagées ; ces comptes ne prouvent ni stockage indépendant ni lecture réelle.",
                             "Documentary Odometer join (without ECM prefix): BCM ${bcm}, IPC ${ipc}, ECM ${ecm} definitions. Keys may be shared; counts prove neither independent storage nor actual reads."))
+                        a.odometerAliases?.let { alias ->
+                            Text(tr(
+                                "Déduplication par position exacte de définition source : ${alias.uniqueDefinitionPositions} objets distincts ; communes BCM/IPC ${alias.sharedBcmIpc}, BCM/ECM ${alias.sharedBcmEcm}, IPC/ECM ${alias.sharedIpcEcm}, aux trois ${alias.sharedAllThree}. Une jointure n’est pas une mesure ECU.",
+                                "De-duplicated by exact source definition position: ${alias.uniqueDefinitionPositions} distinct objects; shared BCM/IPC ${alias.sharedBcmIpc}, BCM/ECM ${alias.sharedBcmEcm}, IPC/ECM ${alias.sharedIpcEcm}, all three ${alias.sharedAllThree}. A catalogue join is not an ECU reading."),
+                                fontSize=12.sp)
+                        }
                         Text(tr("Les définitions FlexFuel correspondent à des libellés, pas à une identification de calibration ni à un droit d’activation.",
                             "FlexFuel definitions match labels, not calibration identity or activation authority."))
                     }
