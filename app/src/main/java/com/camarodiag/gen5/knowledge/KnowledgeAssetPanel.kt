@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.camarodiag.gen5.data.obd.CalibrationVinCandidateScanner
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +28,8 @@ private data class AssetOperationResult(
     val comparison:AssetComparison?=null,
     val batch:KnowledgeAssetCandidates.Report?=null,
     val structure:KnowledgeBinaryStructure.Report?=null,
-    val corroboration:KnowledgeTableCorroboration.Result?=null
+    val corroboration:KnowledgeTableCorroboration.Result?=null,
+    val localVinCandidates:CalibrationVinCandidateScanner.Report?=null
 )
 
 /** Bibliographic browsing and explicitly selected local comparison only. */
@@ -52,6 +54,8 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     var corroboration by remember{mutableStateOf<KnowledgeTableCorroboration.Result?>(null)}
     var pendingInspect by remember{mutableStateOf(false)}
     var structure by remember{mutableStateOf<KnowledgeBinaryStructure.Report?>(null)}
+    var localVinCandidates by remember{mutableStateOf<CalibrationVinCandidateScanner.Report?>(null)}
+    var showLocalVin by remember{mutableStateOf(false)}
     var shapeReview by remember{mutableStateOf<KnowledgeTableShapeReview.Report?>(null)}
     var failed by remember{mutableStateOf(false)}
     var busy by remember{mutableStateOf(false)}
@@ -70,7 +74,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
         if(expected&&uri!=null&&!busy&&(inspect||signed&&uid!=null&&(identify||client!=null&&(compareBatch||corroborate||binding!=null)))){
             val criteria=KnowledgeContext(make,model,year.toIntOrNull(),engine)
             val requestedFuel=fuel
-            busy=true;result=null;identification=null;batch=null;structure=null;shapeReview=null;corroboration=null;failed=false
+            busy=true;result=null;identification=null;batch=null;structure=null;localVinCandidates=null;showLocalVin=false;shapeReview=null;corroboration=null;failed=false
             job=scope.launch{
                 try{
                     withContext(Dispatchers.IO){
@@ -81,7 +85,11 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                         try{
                             if(inspect){
                                 val report=KnowledgeBinaryStructure.inspect(observed,guard)
-                                return@withContext AssetOperationResult(structure=report)
+                                // Local only: never include VIN candidates in the
+                                // Knowledge chat evidence or signed distribution.
+                                val vinCandidates=CalibrationVinCandidateScanner.inspect(observed,guard)
+                                return@withContext AssetOperationResult(
+                                    structure=report,localVinCandidates=vinCandidates)
                             }
                             if(corroborate){
                                 val report=requireNotNull(client).corroborateTablesForFamily(corpus,observed,criteria,requestedFuel,null,guard)
@@ -95,6 +103,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                         }finally{observed.fill(0)}
                     }.let{r->
                         identification=r.identification;result=r.comparison;batch=r.batch;structure=r.structure;corroboration=r.corroboration
+                        localVinCandidates=r.localVinCandidates
                     }
                 }catch(e:CancellationException){throw e}
                 catch(_:Exception){failed=true}
@@ -107,7 +116,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     val locked=busy||pending
     val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
         year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
-    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;shapeReview=null;corroboration=null;failed=false}
+    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;localVinCandidates=null;showLocalVin=false;shapeReview=null;corroboration=null;failed=false}
     val rows=remember(corpus,make,model,year,fuel,kind,engine){
         if(validYear)corpus.assets.browse(make,model,year.toIntOrNull(),fuel,kind,30,engine)else emptyList()
     }
@@ -159,6 +168,34 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 HorizontalDivider()
                 Text(tr("Inspection statistique locale","Local statistical inspection"),fontWeight=FontWeight.Bold)
                 BinaryStructureSummary(report,french)
+                localVinCandidates?.let{local->
+                    Text(tr("VIN ASCII candidats du BIN","Candidate ASCII VINs in local BIN"),
+                        fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                    Text(tr("Chiffre de contrôle ISO 3779 vérifié : ","ISO 3779 check digit matched: ")+
+                        local.candidates.size+
+                        (if(local.truncated)tr(" (limite atteinte)"," (limit reached)")else ""),
+                        fontSize=11.sp)
+                    if(local.candidates.isNotEmpty()){
+                        OutlinedButton(onClick={showLocalVin=!showLocalVin},enabled=!locked,
+                            modifier=Modifier.fillMaxWidth()){
+                            Text(if(showLocalVin)tr("Masquer les VIN locaux","Hide local VINs")
+                                 else tr("Afficher les VIN et offsets locaux","Show local VINs and offsets"))
+                        }
+                        if(showLocalVin){
+                            local.candidates.take(20).forEach{candidate->
+                                Text("BIN +0x"+candidate.sourceFileOffset.toString(16).uppercase(java.util.Locale.ROOT)+
+                                    " : "+candidate.vin,fontSize=11.sp)
+                            }
+                            if(local.candidates.size>20)Text(tr(
+                                "20 premières occurrences affichées ; le rapport local conserve au maximum 64.",
+                                "First 20 occurrences shown; the local report retains at most 64."),
+                                fontSize=11.sp)
+                        }
+                    }
+                    Text(tr("Détection ASCII locale seulement : ni ECU installé, ni adresse mémoire, ni écriture validés. Les VIN ne sont pas envoyés au corpus ou au chat.",
+                        "Local ASCII scan only: installed ECU, memory address and writing are not verified. VINs are not sent to the corpus or chat."),
+                        fontSize=11.sp)
+                }
                 if(sameContext)OutlinedButton(enabled=!locked,onClick={
                     onExplain(KnowledgeAssetChatEvidence.Structure(report))
                 }){Text(tr("Expliquer les statistiques dans le chat local","Explain statistics in local chat"))}

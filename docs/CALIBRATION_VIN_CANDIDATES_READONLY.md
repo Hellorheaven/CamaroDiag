@@ -11,3 +11,7 @@ L'objectif est de reconnaître les octets réellement présents dans un fichier 
 - La méthode ne couvre pas les VIN compressés, chiffrés, répartis ou encodés autrement qu'en ASCII direct ; elle peut omettre des VIN légitimes sans chiffre de contrôle ISO exploitable. Une coïncidence syntaxique n'identifie pas l'ECU installé.
 
 Cas de régression préparés : deux copies d'un VIN synthétique à offsets distincts, chiffre X, invalidation I/O/Q et minuscules, absence de candidat sur zone binaire, annulation et immutabilité du tableau d'entrée. **Tests non exécutés**, destinés au gate de release.
+
+## Présentation Android (inspection locale)
+
+Le panneau « Bibliothèque et analyse ECU » exécute la détection sur le même fichier local sélectionné pour l'inspection statistique, sous la même annulation, puis efface le tableau binaire initial. Il affiche seulement le nombre de correspondances ; le VIN et l'offset de **fichier** restent masqués avant clic explicite. L'interface limite l'affichage à 20 correspondances et le scanner à 64. Ces valeurs ne sont pas incluses dans `KnowledgeAssetChatEvidence.Structure`, dans le corpus public ou dans les journaux. L'interface ne propose ni modification de VIN ni programmation.
