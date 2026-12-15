@@ -143,7 +143,11 @@ object GmlanTraceReview {
     data class Observation(val endpoint: Endpoint, val message: UdsTraceMessage, val kind: Kind) {
         // This is a framing hypothesis, not an approved read DID or service.
         fun historyBody(): ByteArray? {
-            if (kind != Kind.HISTORY_BUFFER_CANDIDATE || message.direction != CanTraceDirection.RX ||
+            // The detached endpoint must still describe the actual message.
+            // A copied observation with modified bus/ID/width cannot be
+            // offered as a same-endpoint history comparison.
+            if (endpoint != Endpoint(message.busChannel, message.canId, message.extendedId) ||
+                kind != Kind.HISTORY_BUFFER_CANDIDATE || message.direction != CanTraceDirection.RX ||
                 message.payload.size != 94 || message.payload.take(2) != listOf(0x5A, 0x29) ||
                 message.payload.any { it !in 0..255 }) return null
             return message.payload.drop(2).map(Int::toByte).toByteArray()
