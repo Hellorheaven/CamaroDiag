@@ -14,4 +14,6 @@
     <string name="vat_topic_history">Historique de calibration</string>
     <string name="vat_topic_lfx">Règle LFX 2012</string>
     <string name="vat_review_explain">Expliquer ces comptages dans le chat documentaire local</string>
+    <string name="vat_dtc_summary">DTC : %1$d listes, %2$d références, %3$d enregistrements distincts, %4$d avec description courte française.</string>
+    <string name="vat_dtc_mismatch">Divergences nombre/texte : %1$d sur %2$d entrées à cinq caractères, %3$d sur %4$d à sept caractères ; %5$d autres formats. Encodage sur le bus non vérifié.</string>
 </resources>

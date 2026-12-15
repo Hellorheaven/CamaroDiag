@@ -531,6 +531,13 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
             else {
                 Text(tr("Source VAT locale : ${checked.groups} groupes et ${checked.records} enregistrements.",
                     "Local VAT source: ${checked.groups} groups and ${checked.records} records."))
+                checked.dtc?.let { d ->
+                    Text(tr("DTC : ${d.lists} listes et ${d.uniqueRecords} enregistrements distincts, pas nécessairement des codes uniques.",
+                        "DTCs: ${d.lists} lists and ${d.uniqueRecords} distinct records, not necessarily unique codes."))
+                    if(d.fiveCharMismatches+d.sevenCharMismatches>0)
+                        Text(tr("Des champs numériques divergent de la représentation textuelle : les conserver séparément, sans les convertir en commandes.",
+                            "Some numeric fields disagree with their text representation: retain them separately, never convert them into commands."))
+                }
                 val counts=checked.topics
                 val flex=listOf(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.SENSOR,
                     com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.LEARN,

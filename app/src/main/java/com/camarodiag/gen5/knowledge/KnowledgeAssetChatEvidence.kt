@@ -62,6 +62,15 @@ internal sealed interface KnowledgeAssetChatEvidence {
             require(report.topics.values.sumOf{it.groups.toLong()}<=report.groups.toLong())
             require(report.topics.values.sumOf{it.frenchGroups.toLong()}<=
                 (report.records-report.groups).toLong())
+            report.dtc?.let { d ->
+                require(d.lists in 1..10_000 && d.references in 1..2_000_000 &&
+                    d.uniqueRecords in 1..minOf(d.references, 1_000_000))
+                require(d.fiveCharCodes in 0..d.uniqueRecords && d.sevenCharCodes in 0..d.uniqueRecords &&
+                    d.otherCodeShapes in 0..d.uniqueRecords &&
+                    d.fiveCharCodes.toLong()+d.sevenCharCodes+d.otherCodeShapes==d.uniqueRecords.toLong())
+                require(d.fiveCharMismatches in 0..d.fiveCharCodes &&
+                    d.sevenCharMismatches in 0..d.sevenCharCodes && d.frenchDescriptions in 0..d.uniqueRecords)
+            }
             return VatSource(report.copy(topics=report.topics.toMap()))
         }
 

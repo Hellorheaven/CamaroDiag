@@ -14,4 +14,6 @@
     <string name="vat_topic_history">Calibration history</string>
     <string name="vat_topic_lfx">2012 LFX rule</string>
     <string name="vat_review_explain">Explain these counts in local documentary chat</string>
+    <string name="vat_dtc_summary">DTC: %1$d lists, %2$d references, %3$d distinct records, %4$d with French short description.</string>
+    <string name="vat_dtc_mismatch">Numeric/text disagreements: %1$d of %2$d five-character entries, %3$d of %4$d seven-character entries; %5$d other code shapes. Not a verified wire encoding.</string>
 </resources>

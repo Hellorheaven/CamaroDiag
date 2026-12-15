@@ -73,6 +73,11 @@ internal fun VatSourceReviewPanel(enabled: Boolean, onExplain: (KnowledgeAssetCh
             val count = r.topics.getValue(topic)
             Text(stringResource(R.string.vat_review_row, stringResource(label), count.groups, count.frenchGroups), fontSize = 12.sp)
         }
+        r.dtc?.let { d ->
+            Text(stringResource(R.string.vat_dtc_summary, d.lists, d.references, d.uniqueRecords, d.frenchDescriptions), fontSize = 12.sp)
+            Text(stringResource(R.string.vat_dtc_mismatch, d.fiveCharMismatches, d.fiveCharCodes,
+                d.sevenCharMismatches, d.sevenCharCodes, d.otherCodeShapes), fontSize = 12.sp)
+        }
         Text(stringResource(R.string.vat_review_warning), fontSize = 12.sp)
         OutlinedButton(enabled = enabled && !busy, onClick = {
             onExplain(KnowledgeAssetChatEvidence.vatSource(r))

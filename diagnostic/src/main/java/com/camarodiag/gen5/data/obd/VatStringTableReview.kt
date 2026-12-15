@@ -8,7 +8,14 @@ import java.util.zip.ZipInputStream
 object VatStringTableReview {
     enum class Topic { SENSOR, LEARN, RESET, ETHANOL, ODOMETER, HISTORY, LFX_2012_RULE }
     data class Count(val groups: Int, val frenchGroups: Int)
-    data class Report(val groups: Int, val records: Int, val tableBytes: Int, val topics: Map<Topic, Count>) {
+    data class DtcReport(
+        val lists: Int, val references: Int, val uniqueRecords: Int,
+        val fiveCharCodes: Int, val fiveCharMismatches: Int,
+        val sevenCharCodes: Int, val sevenCharMismatches: Int,
+        val otherCodeShapes: Int, val frenchDescriptions: Int
+    )
+    data class Report(val groups: Int, val records: Int, val tableBytes: Int, val topics: Map<Topic, Count>,
+        val dtc: DtcReport? = null) {
         val vehicleApplicabilityVerified get() = false
         val permitsProgramming get() = false
     }
@@ -23,6 +30,16 @@ object VatStringTableReview {
         "Calibration History", "Calibration History Buffer", "Number of Calibration History Events Stored" -> Topic.HISTORY
         "BCD(Model Year,2012,=)&&BCD(Engine Identifier,3.6L (LFX),=)" -> Topic.LFX_2012_RULE
         else -> null
+    }
+
+    // Comparison with the conventional packed DTC representation only.
+    // The source integer is not automatically a wire code.
+    private fun packedCandidate(text: String): Pair<Int, Int>? {
+        if (text.length != 5 && text.length != 7) return null
+        val system = when (text[0]) { 'P' -> 0; 'C' -> 1; 'B' -> 2; 'U' -> 3; else -> return null }
+        if (text[1] !in '0'..'3' || text.drop(2).any { it !in '0'..'9' && it !in 'A'..'F' }) return null
+        val base = (system shl 14) or text.substring(1, 5).toInt(16)
+        return if (text.length == 5) 5 to base else 7 to ((base shl 8) or text.substring(5).toInt(16))
     }
 
     /** Caller owns the stream. Consume the full declared file; retain only counts. */
@@ -50,6 +67,12 @@ object VatStringTableReview {
         require(u32(24) == languages.size.toLong() && u32(28) == 96L)
         require(begin >= 84 && begin < end && end <= size)
         require(begin % 2L == 0L && end % 2L == 0L && expected in 1L..2_000_000L)
+        val dtcLists = u32(56)
+        val dtcStart = u32(60)
+        val dtcEnd = u32(64)
+        require(dtcLists in 1L..10_000L && dtcStart >= end && dtcStart < dtcEnd && dtcEnd <= size)
+        require(dtcStart + dtcLists * 12 <= dtcEnd)
+        var readLimit = end
         var pos = 84L
         val scratch = ByteArray(65536)
         fun advance(target: Long) {
@@ -62,7 +85,7 @@ object VatStringTableReview {
             }
         }
         fun byte(): Int {
-            require(pos < end) { "VAT record crosses table boundary" }
+            require(pos < readLimit) { "VAT record crosses section boundary" }
             if (pos % 8192L == 0L) guard()
             val value = stream.read()
             require(value >= 0) { "Truncated VAT table" }
@@ -75,12 +98,17 @@ object VatStringTableReview {
         advance(begin)
         var groups = 0
         var records = 0
+        val offsets = IntArray(expected.toInt())
+        val codeKinds = ByteArray(expected.toInt())
+        val packedCodes = IntArray(expected.toInt())
+        val hasFrench = BooleanArray(expected.toInt())
         val seen = mutableSetOf<Int>()
         val counts = IntArray(Topic.entries.size)
         val french = IntArray(Topic.entries.size)
         var current: Topic? = null
         while (pos < end) {
             guard()
+            val recordStart = pos
             val language = word()
             val flag = short()
             require(language in 1L..31L && language.toInt() in languages && flag in 0..1)
@@ -88,6 +116,7 @@ object VatStringTableReview {
             if (id == 1) {
                 groups++
                 require(groups.toLong() <= expected)
+                offsets[groups - 1] = recordStart.toInt()
                 seen.clear()
                 current = null
             }
@@ -101,19 +130,87 @@ object VatStringTableReview {
                 text?.append(c.toChar())
             }
             if (id == 1) {
-                current = topic(requireNotNull(text).toString())
+                val english = requireNotNull(text).toString()
+                current = topic(english)
                 current?.let { counts[it.ordinal]++ }
-            } else if (id == 10) {
+                packedCandidate(english)?.let { (kind, raw) ->
+                    codeKinds[groups - 1] = kind.toByte()
+                    packedCodes[groups - 1] = raw
+                }
+            } else if (id == 10 && length > 0) {
+                hasFrench[groups - 1] = true
                 current?.let { french[it.ordinal]++ }
             }
             records++
         }
         require(pos == end && groups.toLong() == expected)
+
+        // Directly observed in the five original archives: 12-byte list
+        // headers, contiguous 4-byte pointer arrays, contiguous 28-byte rows.
+        // Every title and each of the six row text fields must resolve to an
+        // actual English group boundary. No raw text or offsets are exported.
+        fun groupAt(pointer: Long): Int {
+            require(pointer in begin until end)
+            return offsets.binarySearch(pointer.toInt()).also { require(it >= 0) }
+        }
+        advance(dtcStart)
+        readLimit = dtcEnd
+        val headersEnd = dtcStart + dtcLists * 12
+        var nextPointer = headersEnd
+        var references = 0L
+        repeat(dtcLists.toInt()) {
+            guard()
+            groupAt(word())
+            val count = word()
+            val pointer = word()
+            require(pointer == nextPointer && count <= 2_000_000L - references)
+            references += count
+            nextPointer += count * 4
+            require(nextPointer <= dtcEnd)
+        }
+        require(pos == headersEnd)
+        val rowsStart = nextPointer
+        require((dtcEnd - rowsStart) % 28L == 0L)
+        val rows = (dtcEnd - rowsStart) / 28
+        require(rows in 1L..minOf(references, 1_000_000L))
+        val referenced = BooleanArray(rows.toInt())
+        repeat(references.toInt()) {
+            guard()
+            val pointer = word()
+            require(pointer in rowsStart until dtcEnd && (pointer - rowsStart) % 28L == 0L)
+            referenced[((pointer - rowsStart) / 28L).toInt()] = true
+        }
+        require(pos == rowsStart && referenced.all { it })
+        var five = 0
+        var fiveMismatch = 0
+        var seven = 0
+        var sevenMismatch = 0
+        var other = 0
+        var frenchDescriptions = 0
+        repeat(rows.toInt()) {
+            guard()
+            val raw = word()
+            val code = groupAt(word())
+            groupAt(word()) // additional text field
+            val description = groupAt(word())
+            groupAt(word())
+            groupAt(word())
+            groupAt(word())
+            if (hasFrench[description]) frenchDescriptions++
+            when (codeKinds[code].toInt()) {
+                5 -> { five++; if (raw != packedCodes[code].toLong()) fiveMismatch++ }
+                7 -> { seven++; if (raw != packedCodes[code].toLong()) sevenMismatch++ }
+                else -> other++
+            }
+        }
+        require(pos == dtcEnd)
         advance(size)
         require(stream.read() == -1) { "Unexpected VAT suffix" }
         guard()
         return Report(groups, records, (end - begin).toInt(),
-            Topic.entries.associateWith { Count(counts[it.ordinal], french[it.ordinal]) })
+            Topic.entries.associateWith { Count(counts[it.ordinal], french[it.ordinal]) },
+            DtcReport(dtcLists.toInt(), references.toInt(), rows.toInt(), five, fiveMismatch,
+                seven, sevenMismatch, other, frenchDescriptions))
     }
 
     /** Bound decompression of ignored members; never extract to disk. */
