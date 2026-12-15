@@ -126,6 +126,7 @@ object CalibrationFileInspector {
         val suffixes = linkedSetOf<String>()
         var entryCount = 0
         var uncompressedBytes = 0L
+        var utilityMemberSeen = false
         return try {
             ZipInputStream(ByteArrayInputStream(content)).use { zip ->
                 val buffer = ByteArray(8192)
@@ -141,8 +142,9 @@ object CalibrationFileInspector {
                                 listOf("L'archive originale reste importée sans extraction.")
                             )
                         }
-                        val name = entry.name.replace('\\', '/').take(160)
-                        if (entries.size < MAX_ARCHIVE_DISPLAY_ENTRIES) entries += name
+                        val name = entry.name.replace('\\', '/')
+                        if (isKnownUtilityName(name)) utilityMemberSeen = true
+                        if (entries.size < MAX_ARCHIVE_DISPLAY_ENTRIES) entries += name.take(160)
                         name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                             .takeIf(String::isNotBlank)?.let(suffixes::add)
                         while (true) {
@@ -166,8 +168,7 @@ object CalibrationFileInspector {
             // .bin files, but are not calibration dumps. Recognize before the
             // generic "importable calibration archive" branch, including when
             // the enclosing ZIP has been renamed.
-            if (isKnownUtilityName(fileName) ||
-                entries.any(::isKnownUtilityName)) {
+            if (isKnownUtilityName(fileName) || utilityMemberSeen) {
                 return utilityNotCalibration(uncompressedBytes, entryCount)
             }
             val details = buildList {
