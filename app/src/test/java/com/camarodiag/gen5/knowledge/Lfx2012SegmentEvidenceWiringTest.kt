@@ -60,7 +60,7 @@ class Lfx2012SegmentEvidenceWiringTest {
         assertTrue(evidence.contains("require(report.referenceSize in sizes && report.candidateSize in sizes"))
         assertTrue(evidence.contains("require(report.commonLogicalStart==160"))
         assertTrue(evidence.contains("report.experimentalWindowComparedBytes==15"))
-        assertTrue(evidence.contains("report.experimentalWindowDifferentBytes in 0..15"))
+        assertTrue(evidence.contains("candidateCountsFitSegments(report.namedSegments, report.experimentalWindowDifferentBytes)"))
         assertTrue(panel.contains("checked.experimentalWindowComparedBytes"))
         assertTrue(panel.contains("checked.experimentalWindowDifferentBytes"))
         assertTrue(evidence.contains("override val sourceIds:List<String> get()=emptyList()"))
@@ -115,7 +115,8 @@ class Lfx2012SegmentEvidenceWiringTest {
             fileSize=3_145_568,sourcePrefixMissingBytes=160,
             sourceVariantA="2012_CAL_A",sourceVariantB="2012_CAL_B",
             namedSegments=windows.map {
-                com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Difference(it.name,0)
+                com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Difference(
+                    it.name,if(it.name=="Engine")1 else 0)
             },
             precalibrationDifferentBytes=2,
             experimentalWindowComparedBytes=15,
@@ -133,6 +134,12 @@ class Lfx2012SegmentEvidenceWiringTest {
         try {
             KnowledgeAssetChatEvidence.segmentComparison(report.copy(experimentalWindowDifferentBytes=16))
             fail("Impossible experimental difference count accepted")
+        } catch (_:IllegalArgumentException) {}
+        try {
+            KnowledgeAssetChatEvidence.segmentComparison(report.copy(
+                namedSegments=report.namedSegments.map{it.copy(changedBytes=0)}
+            ))
+            fail("Candidate byte changes with identical Engine segments were accepted")
         } catch (_:IllegalArgumentException) {}
     }
 
