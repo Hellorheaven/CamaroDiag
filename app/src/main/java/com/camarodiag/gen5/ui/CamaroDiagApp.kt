@@ -4031,8 +4031,16 @@ private fun localizedMileageCaveat(item: MileageSourceReading): String = when (i
     "J2534" -> stringResource(R.string.mileage_caveat_j2534)
     "DEMO" -> stringResource(R.string.mileage_caveat_demo)
     "ECM_A6" -> stringResource(if (item.usableKmValue != null) R.string.mileage_caveat_ecm_a6_valid else R.string.mileage_caveat_ecm_a6_missing)
-    "OBD_A6" -> stringResource(if (item.usableKmValue != null)
-        R.string.mileage_caveat_obd_a6_verified else R.string.mileage_caveat_obd_a6_unresolved)
+    "OBD_A6" -> {
+        // Preserve the actual acquisition outcome: not advertised, incomplete
+        // inventory, uncertain VIN, conflicting replies or invalid response.
+        // The generic fallback is only for legacy rows without a caveat.
+        val french = LocalConfiguration.current.locales[0].language == "fr"
+        (if (french) item.caveatFr else item.caveatEn).ifBlank {
+            stringResource(if (item.usableKmValue != null)
+                R.string.mileage_caveat_obd_a6_verified else R.string.mileage_caveat_obd_a6_unresolved)
+        }
+    }
     "OBD_D3" -> stringResource(R.string.mileage_caveat_obd_d3_raw)
     "NO_PHYSICAL_CONNECTION" -> stringResource(R.string.mileage_caveat_no_physical_connection)
     "ECM_D3" -> stringResource(if (item.usableKmValue != null) R.string.mileage_caveat_ecm_d3_valid else R.string.mileage_caveat_ecm_d3_missing)

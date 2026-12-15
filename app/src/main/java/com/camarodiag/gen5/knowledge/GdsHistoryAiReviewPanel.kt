@@ -39,7 +39,10 @@ internal fun GdsHistoryAiReviewPanel(
 ) {
     if (authorizedAccountUid.isNullOrBlank()) return
     if (KnowledgeScanModel.prepareGdsHistoryComparison(first, second) == null) return
-    key(authorizedAccountUid, first.payloadSha256, second.payloadSha256) {
+    // The same raw bytes can be explicitly interpreted under different
+    // candidate layouts or byte orders. Keep local model state scoped to
+    // the interpretation as well as the account and raw fingerprints.
+    key(authorizedAccountUid, first.payloadSha256, second.payloadSha256, first.layout, first.byteOrder) {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val scope = rememberCoroutineScope()
         var availability by remember { mutableStateOf<AndroidKnowledgeModel.Availability?>(null) }
@@ -52,7 +55,7 @@ internal fun GdsHistoryAiReviewPanel(
                 FirebaseAuth.getInstance().currentUser?.uid != uid
             ) throw CancellationException("GDS2 review session no longer current")
         }
-        DisposableEffect(uid, first.payloadSha256, second.payloadSha256, lifecycle) {
+        DisposableEffect(uid, first.payloadSha256, second.payloadSha256, first.layout, first.byteOrder, lifecycle) {
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
                     activeJob?.cancel()

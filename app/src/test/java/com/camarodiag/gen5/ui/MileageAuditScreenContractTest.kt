@@ -65,6 +65,20 @@ class MileageAuditScreenContractTest {
         assertTrue(screen.contains("onOpenVehicle?.let"))
     }
 
+    @Test fun standardOdometerRowDisplaysSpecificLocalizedAcquisitionOutcome() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val caveat = ui.substringAfter("private fun localizedMileageCaveat(")
+            .substringAfter("\"OBD_A6\" ->").substringBefore("\"OBD_D3\" ->")
+        assertTrue(caveat.contains("if (french) item.caveatFr else item.caveatEn"))
+        assertTrue(caveat.contains(".ifBlank"))
+        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val audit = vm.substringAfter("fun runMileageAudit(): Boolean").substringBefore("fun canRunFirebaseTests(")
+        for (status in listOf("NOT_ADVERTISED", "INVENTORY_INCOMPLETE", "VIN_UNVERIFIED",
+            "OTHER_RESPONDER", "INCOMPLETE_RESPONSE", "CONFLICTING_VALUES", "NO_VALID_RESPONSE"))
+            assertTrue(audit.contains("OdometerEvidenceStatus.$status"))
+        assertTrue(audit.contains("evidenceReason.first,evidenceReason.second"))
+    }
+
     @Test fun existingReleaseMileageCheckExportsIncompleteInventoryAndSeparateAttempts() {
         val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val check = vm.substringAfter("checkRead(\"release:odometer\"").substringBefore("checkRead(\"release:flex-identity\"")

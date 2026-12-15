@@ -37,6 +37,12 @@ class GdsHistoryLocalAiWiringTest {
         assertTrue(app.contains("GmlanTraceReviewPanel(it, localAiAccountUid = gdsLocalAiAccountUid)"))
     }
 
+    @Test fun changingExplicitInterpretationInvalidatesLocalModelState() {
+        val panel = File("src/main/java/com/camarodiag/gen5/knowledge/GdsHistoryAiReviewPanel.kt").readText()
+        assertTrue(panel.contains("key(authorizedAccountUid, first.payloadSha256, second.payloadSha256, first.layout, first.byteOrder)"))
+        assertTrue(panel.contains("DisposableEffect(uid, first.payloadSha256, second.payloadSha256, first.layout, first.byteOrder, lifecycle)"))
+    }
+
     @Test fun englishAndFrenchUiStringsArePresent() {
         val keys = listOf("gds_ai_warning","gds_ai_check","gds_ai_available",
             "gds_ai_not_checked","gds_ai_unavailable","gds_ai_review",
