@@ -66,6 +66,11 @@ internal sealed interface KnowledgeAssetChatEvidence {
                     0..(windows[i].logicalEndExclusive-windows[i].logicalStart)
             })
             require(report.precalibrationDifferentBytes in 0..(131_072-160))
+            // Both full and short recognized layouts physically contain all
+            // fifteen experimental bytes. This is a count, never an ECU field
+            // definition or a data dump for a generative model.
+            require(report.experimentalWindowComparedBytes==15 &&
+                report.experimentalWindowDifferentBytes in 0..15)
             val total=report.precalibrationDifferentBytes+report.namedSegments.sumOf{it.changedBytes}
             require(total in 0..report.comparedLogicalBytes)
             return CrossLengthSegmentComparison(report.copy(namedSegments=report.namedSegments.toList()))
