@@ -36,10 +36,10 @@ class GmlanTraceReviewTest {
             msg(CanTraceDirection.RX, 0x7E8, "1", *(payload + 0)),
             msg(CanTraceDirection.RX, 0x7E8, "1", *(intArrayOf(0x5A,0x90) + body))
         ))
-        assertEquals(Kind.IDENTITY_REQUEST, result[0].kind)
+        assertEquals(Kind.READ_1A_REQUEST, result[0].kind)
         assertEquals(Kind.HISTORY_BUFFER_CANDIDATE, result[1].kind)
         assertArrayEquals(body.map(Int::toByte).toByteArray(), result[1].historyBody())
-        assertTrue(result.drop(2).all { it.kind == Kind.IDENTITY_REPLY && it.historyBody() == null })
+        assertTrue(result.drop(2).all { it.kind == Kind.READ_5A_REPLY && it.historyBody() == null })
         assertEquals(94, result[1].message.payload.size)
     }
 
