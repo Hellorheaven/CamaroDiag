@@ -71,8 +71,8 @@ object FlexFuelOfflineBytePatch {
         }
         val sorted = changes.sortedBy { it.offset }
         var previousEnd = 0
-        val output = original.copyOf()
-        val differences = ArrayList<Difference>(sorted.size)
+        // Fully validate every requested window before cloning a multi-MB
+        // source. Rejected edits must not allocate a disposable firmware copy.
         sorted.forEachIndexed { index, change ->
             require(change.field.isNotBlank()) { "Unnamed calibration field" }
             require(change.expected.isNotEmpty()) { "Empty field" }
@@ -94,16 +94,25 @@ object FlexFuelOfflineBytePatch {
                     "Unexpected original field bytes"
                 }
             }
-            change.replacement.copyInto(output, change.offset)
             previousEnd = change.offset + change.expected.size
-            differences += Difference(
-                field = change.field,
-                offset = change.offset,
-                beforeHex = hex(change.expected),
-                afterHex = hex(change.replacement)
-            )
         }
-        return Preview(sourceHash, sha256(output), differences, output)
+        val output = original.copyOf()
+        try {
+            val differences = ArrayList<Difference>(sorted.size)
+            for (change in sorted) {
+                change.replacement.copyInto(output, change.offset)
+                differences += Difference(
+                    field = change.field,
+                    offset = change.offset,
+                    beforeHex = hex(change.expected),
+                    afterHex = hex(change.replacement)
+                )
+            }
+            return Preview(sourceHash, sha256(output), differences, output)
+        } catch (error: Throwable) {
+            output.fill(0)
+            throw error
+        }
     }
 
     fun sha256(bytes: ByteArray): String =
