@@ -127,4 +127,14 @@ class FlexFuelComparisonReceiptTest {
         assertEquals(2,rows.getJSONObject(0).getJSONObject("experimentalE39Layout").getInt("changedParameterBytes"))
         assertEquals(1,rows.getJSONObject(1).getJSONObject("experimentalE39Layout").getInt("otherChangedBytes"))
     }
+
+    @Test fun delayedExportRevalidatesExperimentalInterpretationAsWellAsBinaryStatistics(){
+        val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val pair=source.substringAfter("internal fun exportFlexFuelComparison(")
+            .substringBefore("internal fun exportFlexFuelCohort(")
+        assertTrue(pair.contains("actual.experimentalLayout==expected.experimentalLayout"))
+        val cohort=source.substringAfter("internal fun exportFlexFuelCohort(")
+            .substringBefore("internal fun cancelFlexFuelArchiveComparison(")
+        assertTrue(cohort.contains("actual.experimentalLayouts==expected.experimentalLayouts"))
+    }
 }
