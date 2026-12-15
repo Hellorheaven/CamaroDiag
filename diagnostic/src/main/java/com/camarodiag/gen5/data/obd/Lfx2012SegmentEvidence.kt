@@ -69,6 +69,73 @@ object Lfx2012SegmentEvidence {
         }
     }
 
+    /** Comparison only over file coordinates present in BOTH recognized source
+     * dumps. The 160-byte missing prefix is never padded or called identical.
+     * This is analytical alignment, not an ECU memory map or a flash format.
+     */
+    data class CrossLengthReport(
+        val referenceSize: Int,
+        val candidateSize: Int,
+        val referenceMissingPrefixBytes: Int,
+        val candidateMissingPrefixBytes: Int,
+        val commonLogicalStart: Int,
+        val comparedLogicalBytes: Int,
+        val referenceVariant: String,
+        val candidateVariant: String,
+        val precalibrationDifferentBytes: Int,
+        val namedSegments: List<Difference>
+    ) {
+        val namedRegionsIdentical: Boolean get() = namedSegments.all { it.changedBytes == 0 }
+        // Differently sized source files are never raw-byte-identical, even if
+        // their six named regions and the compared prefix entirely agree.
+        val rawFilesIdentical: Boolean get() = false
+        val missingBytesReconstructed: Boolean get() = false
+        val compatibleForProgramming: Boolean get() = false
+        val knownFirmwareRevisionOrder: Boolean get() = false
+    }
+
+    /** Refuse same-size images; callers should use compare() in that case.
+     * Matching all six file-layout markers is mandatory in each source. */
+    fun compareCrossLength(
+        reference: ByteArray,
+        candidate: ByteArray,
+        guard: () -> Unit = {}
+    ): CrossLengthReport? {
+        guard()
+        if (reference.size == candidate.size ||
+            reference.size !in setOf(FULL, SHORT) ||
+            candidate.size !in setOf(FULL, SHORT)) return null
+        val referenceMissing = FULL - reference.size
+        val candidateMissing = FULL - candidate.size
+        val a = knownVariant(reference, referenceMissing) ?: return null
+        val b = knownVariant(candidate, candidateMissing) ?: return null
+        val logicalStart = maxOf(referenceMissing, candidateMissing)
+        val counts = IntArray(windows.size)
+        var precalibration = 0
+        var region = -1
+        for (logical in logicalStart until FULL) {
+            if ((logical and 8191) == 0) guard()
+            while (region + 1 < windows.size && logical >= windows[region + 1].logicalStart)
+                region++
+            if (reference[logical - referenceMissing] != candidate[logical - candidateMissing]) {
+                if (region < 0) precalibration++ else counts[region]++
+            }
+        }
+        guard()
+        return CrossLengthReport(
+            referenceSize = reference.size,
+            candidateSize = candidate.size,
+            referenceMissingPrefixBytes = referenceMissing,
+            candidateMissingPrefixBytes = candidateMissing,
+            commonLogicalStart = logicalStart,
+            comparedLogicalBytes = FULL - logicalStart,
+            referenceVariant = a,
+            candidateVariant = b,
+            precalibrationDifferentBytes = precalibration,
+            namedSegments = windows.mapIndexed { i, window -> Difference(window.name, counts[i]) }
+        )
+    }
+
     fun compare(reference: ByteArray, candidate: ByteArray, guard: () -> Unit = {}): Report? {
         guard()
         if (reference.size != candidate.size || reference.size !in setOf(FULL, SHORT)) return null
