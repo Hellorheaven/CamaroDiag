@@ -7560,6 +7560,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (!VehicleVinMatcher.isCamaroCandidate(vin)) {
                         _modules.value = emptyList()
                         _calibrationWorkspace.update { it.copy(ecuVinResponse = vin,
+                            physicalEcmVinMode09Matched = false,
                             ecuIdentityFromSimulation = false,
                             vinComparison = VehicleVinMatcher.compare(selectedVin, vin),
                             vinModelYear = VehicleVinMatcher.modelYearFromVin(vin)) }
@@ -10221,6 +10222,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!obdManager.isSimulationActive && report.vin != null && !VehicleVinMatcher.isCamaroCandidate(report.vin)) {
                     _modules.value = emptyList()
                     _calibrationWorkspace.value = _calibrationWorkspace.value.copy(ecuVinResponse = report.vin.orEmpty(),
+                        physicalEcmVinMode09Matched = false,
                         ecuIdentityFromSimulation = false, vinComparison = VehicleVinMatcher.compare(selectedVin, report.vin),
                         vinModelYear = VehicleVinMatcher.modelYearFromVin(report.vin))
                 }
