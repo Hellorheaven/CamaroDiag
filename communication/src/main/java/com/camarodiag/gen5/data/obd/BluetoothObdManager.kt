@@ -19,6 +19,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,6 +29,10 @@ import java.io.OutputStream
 import java.util.UUID
 
 /** A functional Mode 04 ACK is distinct from the subsequent observed DTC state. */
+/** Native GM read exceeded its session budget after cleanup; no ECU write occurred. */
+class GmlanIdentityReadTimeoutException :
+    IllegalStateException("GM ECU identity read timed out after adapter restoration.")
+
 class ObdStationaryEvidenceRequiredException :
     IllegalStateException("Stop the vehicle and engine; fresh zero speed and RPM evidence required.")
 
@@ -2485,11 +2491,22 @@ class BluetoothObdManager(context: Context) {
         check(!isDemoMode && !isSimulationActive) {
             "GM ECU identity requires a real connected diagnostic interface."
         }
-        val observed = withSelectedUdsReadSession(
-            requestCanId, responseCanId, protocolNumber,
-            timeoutMs = 5_000L
-        ) { client ->
-            GmlanReadOnlyIdentity.readStable(client, expectedVin, requireCurrent)
+        // Four to six physical ISO-TP exchanges and adapter negotiation share
+        // one bounded admission. A timeout is a failed identity observation,
+        // not an indefinitely busy UI or an automatic ECU retransmission.
+        // withSelectedUdsReadSession owns all necessary non-cancellable
+        // adapter restoration before withTimeout can finish.
+        val observed = try {
+            withTimeout(45_000L) {
+                withSelectedUdsReadSession(
+                    requestCanId, responseCanId, protocolNumber,
+                    timeoutMs = 5_000L
+                ) { client ->
+                    GmlanReadOnlyIdentity.readStable(client, expectedVin, requireCurrent)
+                }
+            }
+        } catch (_: TimeoutCancellationException) {
+            throw GmlanIdentityReadTimeoutException()
         }
         requireCurrent()
         val extended = protocolNumber in setOf(34, 36, 64)
