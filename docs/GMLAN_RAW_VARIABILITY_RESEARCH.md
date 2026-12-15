@@ -33,3 +33,9 @@ L'inventaire dénombre maintenant les trames valides non vides dont le premier d
 ## Masques de bits variables (15/12/2026)
 
 Pour chaque groupe identique bus/ID/format/sens/longueur, la comparaison produit maintenant un **OR des XOR par position** par rapport à la première trame valide. Exemple : `00,80,01,81` donne un masque `0x81` pour cet octet. Ce masque n'est **pas** une valeur de paramètre ni une preuve de bits codant un équipement. Les valeurs d'origine ne sont pas conservées dans le résumé. L'interface limite l'aperçu des masques aux douze premières positions ; les positions variables complètes restent connues en mémoire. Tests de régression ajoutés ; exécution groupée à la release.
+
+## Comptage des transitions entre trames consécutives de même longueur (15/12/2026)
+
+- Pour chaque bus, CAN ID, largeur, direction et DLC, compter à chaque position d'octet le nombre de différences **entre deux observations valides successives de ce même groupe** (la première n'a pas de prédécesseur). Les trames de longueurs différentes ou malformées ne changent pas la référence précédente du groupe.
+- La valeur est le nombre de transitions observées et non une fréquence, un taux d'échantillonnage, une mesure de capteur ou une qualification de trame périodique. Une position peut changer plusieurs fois même si son masque XOR par rapport à la première trame est faible. Aucun octet véhicule n'est inclus dans la synthèse.
+- Kotlin : analyse et affichage Android par groupe, 12 premières positions visibles ; tests synthétiques ajoutés (DLC entrelacés, valeurs invalides, transitions répétées). Tests non exécutés, vérification à la campagne groupée de 2.1.2. Aucun accès ECU, aucune dépendance externe ou copie de code tiers.
