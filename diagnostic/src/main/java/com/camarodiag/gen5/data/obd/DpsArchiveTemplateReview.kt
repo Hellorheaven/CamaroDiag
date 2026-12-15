@@ -41,7 +41,10 @@ object DpsArchiveTemplateReview {
         val name = fileName.substringAfterLast('/').substringAfterLast('\\')
         if (!sourceName.matches(name) || content.size != OBSERVED_FILE_BYTES) return null
         val declared = content[0].toInt() and 0xff
-        if (declared !in 1..3) return null
+        // Only the three provided examples are qualified structurally.
+        // Do not silently interpret additional calfilNN variants.
+        val knownIndex = name.substring(6, 8).toIntOrNull() ?: return null
+        if (knownIndex !in 0..2 || declared != knownIndex + 1) return null
         val rendered = String(content, StandardCharsets.ISO_8859_1)
         val utilityCount = occurrenceCount(rendered, "Utility File")
         val calibrationCount = occurrenceCount(rendered, "Description of Cal")
