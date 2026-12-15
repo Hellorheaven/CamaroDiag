@@ -17,7 +17,7 @@ internal static class GdsCalibrationHistoryPreview
         bool vehicle_verified = false, bool permits_programming = false,
         string payload_sha256 = "")
     {
-        public RepeatedReference[] repeated_references => slots
+        public RepeatedReference[] repeated_references => !IsCanonical(this) ? Array.Empty<RepeatedReference>() : slots
             .Where(s => s.calibration_number != 0 && s.calibration_number != uint.MaxValue)
             .GroupBy(s => s.calibration_number)
             .Where(g => g.Count() > 1)
@@ -43,10 +43,28 @@ internal static class GdsCalibrationHistoryPreview
         bool vehicle_verified = false, bool permits_programming = false,
         string first_payload_sha256 = "", string second_payload_sha256 = "");
 
+    // Same canonical admission as Android: raw slot bytes, decoded fields,
+    // manual interpretation and fingerprint must describe the same buffer.
+    internal static bool IsCanonical(Preview preview)
+    {
+        if (preview.slots is not { Length: 10 } || preview.header_hex is not { Length: 4 } ||
+            preview.slots.Any(s => s is null || s.raw_bytes_hex is not { Length: 18 }))
+            return false;
+        var packed = preview.header_hex + string.Concat(preview.slots.Select(s => s.raw_bytes_hex));
+        var checkedPreview = Decode(packed, preview.layout, preview.byte_order);
+        return checkedPreview is not null &&
+            preview.schema == checkedPreview.schema &&
+            preview.header_hex == checkedPreview.header_hex &&
+            preview.event_count == checkedPreview.event_count &&
+            preview.payload_sha256 == checkedPreview.payload_sha256 &&
+            !preview.layout_verified && !preview.vehicle_verified && !preview.permits_programming &&
+            preview.slots.SequenceEqual(checkedPreview.slots);
+    }
+
     internal static Comparison? Compare(Preview first, Preview second)
     {
         if (first.layout != second.layout || first.byte_order != second.byte_order ||
-            first.slots.Length != 10 || second.slots.Length != 10) return null;
+            !IsCanonical(first) || !IsCanonical(second)) return null;
         var differences = new List<SlotDifference>();
         for (int i = 0; i < first.slots.Length; ++i)
         {
