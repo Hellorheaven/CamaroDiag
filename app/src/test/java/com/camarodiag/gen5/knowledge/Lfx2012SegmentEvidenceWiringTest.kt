@@ -63,6 +63,34 @@ class Lfx2012SegmentEvidenceWiringTest {
         assertTrue(panel.contains("fileEvidence==null"))
     }
 
+    @Test fun detachedCrossLengthEvidenceRejectsInconsistentSourceCoordinates() {
+        val windows = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.windows
+        val valid = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.CrossLengthReport(
+            referenceSize=3_145_728, candidateSize=3_145_568,
+            referenceMissingPrefixBytes=0, candidateMissingPrefixBytes=160,
+            commonLogicalStart=160, comparedLogicalBytes=3_145_568,
+            referenceVariant="2012_CAL_A", candidateVariant="2012_CAL_B",
+            precalibrationDifferentBytes=2,
+            namedSegments=windows.map { 
+                com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Difference(it.name,0)
+            }
+        )
+        val detached = KnowledgeAssetChatEvidence.crossLengthSegmentComparison(valid)
+        assertTrue(detached.sourceIds.isEmpty())
+        assertFalse(detached.report.rawFilesIdentical)
+        assertFalse(detached.report.compatibleForProgramming)
+        try {
+            KnowledgeAssetChatEvidence.crossLengthSegmentComparison(
+                valid.copy(commonLogicalStart=0))
+            fail("Missing prefix was silently reconstructed")
+        } catch (_:IllegalArgumentException) { }
+        try {
+            KnowledgeAssetChatEvidence.crossLengthSegmentComparison(
+                valid.copy(referenceSize=valid.candidateSize))
+            fail("Equal lengths incorrectly accepted by cross-length evidence")
+        } catch (_:IllegalArgumentException) { }
+    }
+
     @Test fun segmentDisplayIsCandidateOnlyAndResultsAreClearedOnContextChange() {
         assertTrue(source.contains("segmentReport by remember"))
         assertTrue(source.contains("residualReport=null;segmentReport=null"))
