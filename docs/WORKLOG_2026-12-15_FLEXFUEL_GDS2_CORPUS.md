@@ -85,3 +85,8 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Tests source pour la minimisation, l'absence de conclusion de reprogrammation et le vocabulaire modèle fermé (commit `a83ed78167f7cf7a1666805584b4f072b13702fe`).
 - **Étape restante :** exposer la demande de revue IA GDS2 dans une interface explicitement opt-in, liée à l'identité et au cycle de vie, sans altérer la consultation hors ligne actuelle. Ne pas déclarer cette interface disponible avant raccordement.
 - Toujours aucune qualification OEM, aucune programmation, aucun transfert des octets sources, aucune validation de release exécutée.
+
+### Recoupement du travail IA avec Knowledge
+- Rapport séparé `pending/analysis/diagnostic/chevrolet/camaro/gds2-local-ai-review-integration-2026-12-15-v1.json` créé dans le dépôt Knowledge, commit `e1c2cd246c277b38c3fa3b01613bc42a48e384cf`.
+- Les preuves sont uniquement des références à des commits applicatifs et une liste exhaustive des données autorisées/interdites dans le paquet IA.
+- Le modèle IA reste optionnel et local ; l'entrée GDS2 n'est pas encore reliée à un bouton utilisateur. Les résumés candidats ne remplacent ni les données source ni les preuves d'identité ECU.
