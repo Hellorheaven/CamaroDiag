@@ -42,8 +42,26 @@ object GdsCalibrationHistoryPreview {
         }
     }
 
+    /**
+     * Preview is an ordinary data class for offline UI. Reconstruct the exact
+     * 92-byte source represented by its raw slot strings and re-decode it to
+     * reject forged hashes, duplicate/out-of-order indices, invented counters,
+     * silently changed layout and numeric fields without needing the original
+     * sensitive buffer. This is data consistency, not ECU provenance.
+     */
+    fun isCanonical(preview: Preview): Boolean {
+        if (preview.slots.size != 10 ||
+            preview.headerHex.length != 4 ||
+            preview.slots.map { it.index } != (1..10).toList() ||
+            preview.slots.any { it.rawBytesHex.length != 18 }) return false
+        val packed = preview.headerHex +
+            preview.slots.joinToString("") { it.rawBytesHex }
+        val checked = decodeHex(packed, preview.layout, preview.byteOrder) ?: return false
+        return checked == preview
+    }
+
     fun repeatedReferences(preview: Preview): List<RepeatedReference> =
-        preview.slots
+        preview.slots.takeIf { isCanonical(preview) }.orEmpty()
             // Do not mistake zero/all-ones CAL placeholders for a shared reference.
             // CVNs remain raw, including zero and all-ones.
             .filter { it.calibrationNumber in 1L..0xFFFFFFFEL }
@@ -85,7 +103,7 @@ object GdsCalibrationHistoryPreview {
 
     fun compare(first: Preview, second: Preview): Comparison? {
         if (first.layout != second.layout || first.byteOrder != second.byteOrder ||
-            first.slots.size != 10 || second.slots.size != 10) return null
+            !isCanonical(first) || !isCanonical(second)) return null
         val changes = first.slots.zip(second.slots).mapNotNull { (a, b) ->
             if (a.index != b.index || a.index !in 1..10) return null
             val calibrationChanged = a.calibrationNumber != b.calibrationNumber
