@@ -1,0 +1,47 @@
+# CamaroDiag — journal de reprise 15/12/2026
+
+## Règles de session
+- Branche de travail existante : `chore/unified-ci` ; `main` est l'autre branche. Aucune nouvelle branche créée.
+- Aucune opération Firebase, aucune release, aucun test de release par commit.
+- Séparer code écrit / source analysée / validation compilée / validation sur véhicule.
+- Ne pas réintégrer de code tiers OpenDash ou émulateur SH705x ; seulement des méthodes indépendantes.
+
+## Réalisations de cette reprise
+1. Nouveau `communication/.../FlexFuelOfflineBytePatch.kt` (commit `8e5d9ce43ea580aaec1199c6c3d204baa7bf5807`) :
+   - préparation entièrement hors ligne des modifications d'octets,
+   - SHA-256 source exigé, valeurs originales exigées, rejet des chevauchements, du changement de taille et des modifications nulles,
+   - copie en mémoire seulement, liste de différences et SHA-256 du résultat ;
+   - **aucun chargement automatique de paramètres candidats, aucun accès ECU ni autorisation de programmation**.
+2. Tests source `FlexFuelOfflineBytePatchTest.kt` (commit `500a9ff4c1829feca520fe7d67933b5f15dd3584`) couvrant prévisualisation, refus d'empreinte, refus d'octets inattendus, chevauchement, hors limites, taille et no-op. **Non exécutés**, conformément à la campagne groupée de release.
+
+## Vérification des anomalies de recette 2.1.1
+- #137 console CAN : commentaires du ticket signalent des correctifs déjà intégrés dans la PR #139, y compris refus ATMA sans prompt, restauration de session, disponibilité du sélecteur. **Recette réelle et CI groupée non réalisées**. Ne pas traiter comme bug corrigé physiquement.
+- #138 Odomètre : audit visible et états de réponse intégrés selon ticket, mais aucun DID propriétaire kilométrique confirmé sur ce véhicule. Pas de valeur 0 de substitution. **Recette réelle restante**.
+- Autres menus à vérifier dans la campagne groupée ; ne pas inventer de résultat matériel.
+
+## Corpus 2012 lu, conclusions établies avant cette reprise
+Source : `CamaroDiag-Knowledge/pending/analysis/firmware/chevrolet/camaro/2012/CONCLUSIONS-2012.md`
+- 3 ECM LFX OS 12648907, deux jeux de calibration ; les dumps peuvent différer même lorsque six segments nommés correspondent.
+- 266 différences de calibration A/B, dont 13 Speedo, 174 EngineDiag, 79 Engine ; déduplication du binaire brut uniquement par empreinte complète.
+- Matrice `lfx-2012-calibration-vs-flexfuel-matrix-v1.json` : 15 octets candidats FlexFuel identiques entre A/B/C, mais attribution sémantique NON confirmée ; ce ne sont pas des offsets ou valeurs autorisés pour modification.
+- Aucun VIN, révision chronologique ou type de transmission ne peut être déduit de ces seules différences.
+
+## Études GDS2 / OpenDash relues
+Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.json` et `gds2-independent-methods-v1.json` dans Knowledge.
+- Historique CAL/CVN : candidat 92 octets, dix slots de 9, deux schémas possibles ; comparaison hors ligne déjà codée Android/Windows/Linux, aucun service de lecture Camaro confirmé.
+- Catalogue : 126 variantes, associations DTC et profils de polling **candidats** ; les clés numériques de polling n'ont pas de sens/unité validé. Ne jamais transformer les fréquences candidates en configuration live sans capture.
+- OpenDash : méthode de diagnostic dynamique et de streaming documentée sur Opel/Denso ; ni les identifiants, ni le cadencement, ni les définitions ne prouvent la prise en charge Camaro E39.
+- Émulateur SH705x : approche J2534 intéressante, architecture CPU incompatible avec E39/E39A ; ne pas prétendre avoir une émulation GDS2 Camaro.
+- Aucune API GDS2 de téléchargement firmware Camaro vérifiée.
+
+## Points non terminés — prochaine reprise
+1. Brancher le préparateur de patchs hors ligne à une interface de prévisualisation **uniquement après qualification indépendante des offsets, largeurs, valeurs et empreintes exactes par OS/calibration**. Une modification de dump hors ligne n'implique pas qu'on puisse écrire dans l'ECU.
+2. Poursuivre la recherche de références de code E39/E39A et la sémantique des 15 octets candidats ; aucune valeur ou adresse inventée.
+3. Étendre l'index corpus avec identité de dump vs identité de segments et provenance. Ne pas mélanger variantes moteur/TCM.
+4. Qualifier les candidats GDS2 sur des captures d'interopérabilité autorisées, par ECU exact, sans TX inconnu ni code tiers recopié.
+5. Conserver #137 et #138 dans la campagne de release unique, avec tests physiques utilisateur, sans bloquer les développements indépendants.
+
+## Statut de validation
+- Écriture GitHub : deux commits nouveaux confirmés.
+- Compilation, tests unitaires, tests sur véhicule : **non exécutés pendant cette reprise**.
+- Aucun firmware flashé ; aucun accès ECU ; aucun corpus signé publié.
