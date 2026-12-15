@@ -446,3 +446,9 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Application `08707276dbbe7527f4c9a7dbfc72a9832f2451ea` : paquet documentaire GDS2 enrichi du nombre d'emplacements distincts modifiés, indépendamment des catégories CAL/CVN/octet final qui peuvent se chevaucher. Prompt clarifié ; aucun identifiant, octet brut, hash ni nouvelle action transmis. L'IA ne peut toujours que prioriser des vérifications prédéfinies.
 - Régression `0aa3aaefbb659c355784030b445c0c17fdba71ff` : un emplacement où CAL et CVN changent compte une seule fois ; aucune programmation vérifiée. Non exécutée.
 - Bilan de reprise : deux correctifs applicatifs, deux commits de régression et deux mises à jour du journal. Pas de nouvelle extraction GDS2, de modification de firmware/corpus signé, de définition kilométrique BCM validée ni d'activation FlexFuel démontrée. Aucun test, build, Firebase, merge, release ou nouvelle branche. Les correctifs 2.1.1 restent ouverts avant recette groupée ; reprendre Pilotage et preuves GDS2/FlexFuel.
+
+
+### Reprise — cohérence GDS2 Android / ponts natifs
+- Windows `0a88d1a3b73aff15abf17ec0d4bc999ae2d375e7` : validation canonique des previews avant comparaison et regroupement des références répétées. Reconstitution des 92 octets depuis les champs bruts, décodage sous le même ordre et layout, comparaison du SHA-256, des métadonnées et des slots ; aucun droit de programmation inféré.
+- Windows `ac97cc75a4fa68a61c89e404e3cae9643f42aa95` : régressions synthétiques pour champs numériques, empreinte, compteur et drapeau altérés, non exécutées.
+- Linux `eaaf4dd93aa9da798fd4763c6e8e2b2a83e99b60` : contrôle équivalent avant comparaison et sérialisation ; objet non canonique produit un objet JSON vide plutôt que des preuves falsifiées. Android possède déjà cette admission. Pas de nouvelle extraction GDS2 ni validation sur véhicule.
