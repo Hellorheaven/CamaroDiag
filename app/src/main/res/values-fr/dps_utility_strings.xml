@@ -12,4 +12,6 @@
     <string name="cal_warning_gm_dps_xsd">La structure du schéma peut décrire des lectures ou écritures de configuration, mais aucun DID, accès autorisé ni compatibilité avec cette Camaro n’est établi.</string>
     <string name="cal_gm_dps_schema_did">Famille 01.02 : description de DID et %1$d portées d’écriture déclarées. Ces portées ne donnent aucun droit d’écriture.</string>
     <string name="cal_gm_dps_schema_psa">Famille 09.00 avec métadonnées Ecore Psa : %1$d valeurs de source de paramètres. Un schéma mixte PSA/GM n’est pas une preuve d’applicabilité Camaro.</string>
+    <string name="cal_gm_dps_exact_source_match">Empreinte SHA-256 identique à l’exemplaire privé fourni. Cela ne constitue pas une authentification constructeur ni une autorisation ECU.</string>
+    <string name="cal_gm_dps_known_layout_different_source">Structure reconnue, mais octets différents de l’exemplaire privé fourni. Cette variante n’est pas assimilée à la source initiale.</string>
 </resources>
