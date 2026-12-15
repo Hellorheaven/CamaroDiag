@@ -55,6 +55,19 @@ class VatSourceChatEvidenceTest {
         }
     }
 
+    @Test fun localAiExplainsExactSourceAliasesWithoutClaimingLiveMileage() {
+        val ui=java.io.File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeChatPanel.kt")
+            .readText()
+        assertTrue(ui.contains("a.odometerAliases?.let { alias ->"))
+        assertTrue(ui.contains("alias.uniqueDefinitionPositions"))
+        assertTrue(ui.contains("alias.sharedBcmIpc"))
+        assertTrue(ui.contains("alias.sharedBcmEcm"))
+        assertTrue(ui.contains("alias.sharedIpcEcm"))
+        assertTrue(ui.contains("alias.sharedAllThree"))
+        assertTrue(ui.contains("Une jointure n’est pas une mesure ECU."))
+        assertFalse(ui.contains("writeOdometer("))
+    }
+
     @Test fun odometerDefinitionOverlapCannotBeForgedIntoIndependentMeasurements() {
         val zeroRows=com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.entries
             .associateWith { com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionCount(0,0,0) }
