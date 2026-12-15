@@ -31,7 +31,8 @@ data class CalibrationFileInspection(
     val warnings: List<String>,
     val maintenanceUtilityNotCalibration: Boolean = false,
     val gmDpsArchiveEvidence: DpsUtilityArchiveReview.Report? = null,
-    val gmDpsTemplateEvidence: DpsArchiveTemplateReview.Report? = null
+    val gmDpsTemplateEvidence: DpsArchiveTemplateReview.Report? = null,
+    val gmDpsTemplateBundleEvidence: DpsSpatTemplateBundleReview.Report? = null
 )
 
 /**
@@ -62,7 +63,8 @@ object CalibrationFileInspector {
 
     private fun utilityNotCalibration(bytes: Long, count: Int,
         evidence: DpsUtilityArchiveReview.Report? = null,
-        templateEvidence: DpsArchiveTemplateReview.Report? = null): CalibrationFileInspection =
+        templateEvidence: DpsArchiveTemplateReview.Report? = null,
+        bundleEvidence: DpsSpatTemplateBundleReview.Report? = null): CalibrationFileInspection =
         CalibrationFileInspection(
             CalibrationFileFormat.GM_DPS_UTILITY, valid = false,
             summary = "Archive ou fichier utilitaire DPS/MEC/SBAT : ce n'est pas une cartographie ECU importable.",
@@ -74,7 +76,8 @@ object CalibrationFileInspector {
             ),
             maintenanceUtilityNotCalibration = true,
             gmDpsArchiveEvidence = evidence,
-            gmDpsTemplateEvidence = templateEvidence
+            gmDpsTemplateEvidence = templateEvidence,
+            gmDpsTemplateBundleEvidence = bundleEvidence
         )
 
     private val externalTuneProjectExtensions = setOf(
@@ -186,7 +189,11 @@ object CalibrationFileInspector {
                 val evidence = runCatching {
                     DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(content))
                 }.getOrNull()
-                return utilityNotCalibration(uncompressedBytes, entryCount, evidence)
+                val bundle = runCatching {
+                    DpsSpatTemplateBundleReview.inspectPackage(ByteArrayInputStream(content))
+                }.getOrNull()
+                return utilityNotCalibration(uncompressedBytes, entryCount,
+                    evidence = evidence, bundleEvidence = bundle)
             }
             val details = buildList {
                 add("Archive conservée telle quelle ; aucune cartographie interne n'est extraite ou décodée automatiquement.")
