@@ -2468,6 +2468,39 @@ class BluetoothObdManager(context: Context) {
         return result
     }
 
+    /**
+     * Native GM identity read for an explicitly selected physical ECU path.
+     * Android ELM/STN and the CamaroDiag-owned J2534 bridge keep their existing
+     * session mutex, adapter restoration and epoch checks. GDS2 is not invoked.
+     * No default address or transmission profile is fabricated here.
+     */
+    suspend fun readSelectedGmlanIdentity(
+        expectedVin: String,
+        requestCanId: Int,
+        responseCanId: Int,
+        protocolNumber: Int,
+        requireCurrent: () -> Unit = {}
+    ): GmlanIdentityEvidence {
+        requireCurrent()
+        check(!isDemoMode && !isSimulationActive) {
+            "GM ECU identity requires a real connected diagnostic interface."
+        }
+        val observed = withSelectedUdsReadSession(
+            requestCanId, responseCanId, protocolNumber,
+            timeoutMs = 5_000L
+        ) { client ->
+            GmlanReadOnlyIdentity.readStable(client, expectedVin, requireCurrent)
+        }
+        requireCurrent()
+        val extended = protocolNumber in setOf(34, 36, 64)
+        val address = String.format(java.util.Locale.ROOT,
+            if (extended) "%08X" else "%03X", responseCanId)
+        return GmlanIdentityEvidence.validate(
+            observed.vin, observed.osid, observed.osDid, address, address,
+            physicalRead = true, readOnly = true, flashQualified = false
+        )
+    }
+
     private suspend fun <T> withElmUdsReadSession(
         epoch: Long,
         requestCanId: Int,
