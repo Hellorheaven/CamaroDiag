@@ -157,7 +157,11 @@ object GmlanTraceReview {
         observations: List<Observation>, selectedIndex: Int
     ): ByteArray? {
         val selected = observations.getOrNull(selectedIndex) ?: return null
-        if (selected.historyBody() == null) return null
+        // Unknown bus/identifier width is not enough provenance for an
+        // "identical endpoint" suggestion, even if both unknowns compare equal.
+        if (selected.endpoint.bus.isNullOrBlank() ||
+            selected.endpoint.extended == null ||
+            selected.historyBody() == null) return null
         var other: ByteArray? = null
         for ((index, observation) in observations.withIndex()) {
             if (index == selectedIndex || observation.endpoint != selected.endpoint) continue
