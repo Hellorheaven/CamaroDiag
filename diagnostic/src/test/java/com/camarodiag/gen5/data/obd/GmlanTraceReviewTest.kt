@@ -74,6 +74,13 @@ class GmlanTraceReviewTest {
         val unknownWidth = selected[4].copy(endpoint = selected[4].endpoint.copy(extended = null))
         assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(
             listOf(selected[0], unknownWidth), 0))
+        val unknownBus = selected[0].copy(endpoint = selected[0].endpoint.copy(bus = null))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(
+            listOf(unknownBus, unknownBus.copy(message = selected[4].message)), 0))
+        val unknownSourceWidth = selected[0].copy(
+            endpoint = selected[0].endpoint.copy(extended = null))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(
+            listOf(unknownSourceWidth, unknownSourceWidth.copy(message = selected[4].message)), 0))
     }
 
     @Test fun retainsAeAndCandidateEeAsUnpairedRawMessages() {
