@@ -59,7 +59,7 @@ internal static class GmlanEnvelopePreview
     {
         var body = new string('F', 184);
         var h = Decode("rx", "5a29" + body);
-        if (h?.kind != "HISTORY_BUFFER_CANDIDATE" || h.candidate_history_body_hex != body ||
+        if (h is null || h.kind != "HISTORY_BUFFER_CANDIDATE" || h.candidate_history_body_hex != body ||
             h.paired || h.layout_verified || h.vehicle_verified || h.permits_transmission ||
             Decode("rx", "5A29" + body + "00")?.candidate_history_body_hex is not null ||
             Decode("tx", "ae 01")?.kind != "CONTROL_AE_REQUEST" ||
