@@ -78,6 +78,8 @@ class Lfx2012SegmentEvidenceTest {
         assertEquals(160, result.candidateMissingPrefixBytes)
         assertEquals(160, result.commonLogicalStart)
         assertEquals(3_145_568, result.comparedLogicalBytes)
+        assertEquals(15, result.experimentalWindowComparedBytes)
+        assertEquals(0, result.experimentalWindowDifferentBytes)
         assertEquals(0, result.precalibrationDifferentBytes)
         assertTrue(result.namedRegionsIdentical)
         assertFalse(result.rawFilesIdentical)
@@ -85,6 +87,23 @@ class Lfx2012SegmentEvidenceTest {
         assertFalse(result.compatibleForProgramming)
         assertNull(Lfx2012SegmentEvidence.compare(full,short))
         assertNull(Lfx2012SegmentEvidence.compareCrossLength(full,full))
+    }
+
+    @Test fun experimentalFlexFuelByteWindowsAreCountedButNeverAssignedSemantics() {
+        val full = image(short=false,variantB=false)
+        val short = full.copyOfRange(160,full.size)
+        // 2012 candidate sensor/activation positions and one ordinary Engine
+        // byte are distinct comparisons; no observed byte defines E85 on/off.
+        short[0x48328 - 160] = 1
+        short[0x4831F - 160] = 8
+        short[0x48320 - 160] = 3
+        val report = Lfx2012SegmentEvidence.compareCrossLength(full,short)!!
+        assertEquals(15, report.experimentalWindowComparedBytes)
+        assertEquals(2, report.experimentalWindowDifferentBytes)
+        assertEquals(3, report.namedSegments.single{it.segment=="Engine"}.changedBytes)
+        assertFalse(report.compatibleForProgramming)
+        assertFalse(report.knownFirmwareRevisionOrder)
+        assertFalse(report.rawFilesIdentical)
     }
 
     @Test fun crossLengthComparisonCountsChangedCalibrationAndPrecalibrationBytes() {
