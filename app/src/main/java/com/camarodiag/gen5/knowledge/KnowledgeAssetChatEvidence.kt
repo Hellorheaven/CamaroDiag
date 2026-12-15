@@ -46,11 +46,110 @@ internal sealed interface KnowledgeAssetChatEvidence {
     ):KnowledgeAssetChatEvidence {
         override val sourceIds:List<String> get()=emptyList()
     }
+    /** Detached, aggregate-only GM DPS/SPAT/XSD source evidence.
+     * Raw scripts, XML, ZIP members, names, hashes, addresses, VIN and
+     * command bytes never enter this chat or an on-device model prompt. */
+    data class GmDpsSource(
+        val kind: Kind,
+        val schemaVersion: String? = null,
+        val numberedInstructionRecords: Int = 0,
+        val templateCount: Int = 0,
+        val calibrationDescriptionCount: Int = 0,
+        val didWriteScopeChoices: Int = 0,
+        val parameterSourceChoices: Int = 0,
+        val psaEcoreMarked: Boolean = false,
+        val moduleLabelMismatch: Boolean = false,
+        val identicalToSuppliedSample: Boolean = false
+    ):KnowledgeAssetChatEvidence {
+        enum class Kind { UTILITY_ARCHIVE, UTILITY_BINARY, SPAT_TEMPLATES,
+            SPAT_DTM, CONFIGURATION_XSD }
+        override val sourceIds:List<String> get()=emptyList()
+        val permitsEcuRead get()=false
+        val permitsProgramming get()=false
+        val provesFlexFuelActivation get()=false
+        val provesVehicleMileage get()=false
+    }
+
     /** Aggregate only; never raw VAT strings, offsets, identifiers or commands. */
     data class VatSource(val report:com.camarodiag.gen5.data.obd.VatStringTableReview.Report):KnowledgeAssetChatEvidence {
         override val sourceIds:List<String> get()=emptyList()
     }
     companion object {
+        /** Convert the explicitly inspected local source to a safe AI
+         * evidence summary. Refuse generic BIN/ZIP and malformed XSD files,
+         * which cannot silently be treated as authenticated GM source. */
+        fun gmDpsSource(
+            inspection:com.camarodiag.gen5.data.obd.CalibrationFileInspection
+        ):GmDpsSource {
+            val f=com.camarodiag.gen5.data.obd.CalibrationFileFormat
+            require(!inspection.valid && inspection.format in
+                setOf(f.GM_DPS_UTILITY,f.GM_DPS_CONFIG_SCHEMA))
+            val schema=inspection.gmDpsSchemaEvidence
+            val archive=inspection.gmDpsArchiveEvidence
+            val binary=inspection.gmDpsStandaloneBinaryFraming
+            val templates=inspection.gmDpsTemplateBundleEvidence
+            val dtm=inspection.gmDpsTemplateEvidence
+            val populated=listOf(schema,archive,binary,templates,dtm).count { it!=null }
+            require(populated==1) { "Ambiguous or unsupported GM DPS source" }
+            val result=when {
+                schema!=null -> {
+                    require(inspection.format==f.GM_DPS_CONFIG_SCHEMA &&
+                        !inspection.maintenanceUtilityNotCalibration &&
+                        schema.schemaVersion in setOf("01.02.00","01.02.01","01.02.02",
+                            "09.00.01","09.00.03") &&
+                        schema.didWriteScopeChoices in setOf(0,3,7) &&
+                        schema.parameterSourceChoices in setOf(0,12,14) &&
+                        !schema.permitsProgramming)
+                    GmDpsSource(GmDpsSource.Kind.CONFIGURATION_XSD,
+                        schemaVersion=schema.schemaVersion,
+                        didWriteScopeChoices=schema.didWriteScopeChoices,
+                        parameterSourceChoices=schema.parameterSourceChoices,
+                        psaEcoreMarked=schema.declaresPsaEcorePackage,
+                        identicalToSuppliedSample=schema.matchesSuppliedOriginalBytes)
+                }
+                archive!=null -> {
+                    require(inspection.maintenanceUtilityNotCalibration &&
+                        archive.binary.sizeBytes in 1..4096 &&
+                        archive.table.sizeBytes in 1..16384 &&
+                        archive.binary.sha256.length==64 && archive.table.sha256.length==64 &&
+                        !archive.permitsVehicleExecution)
+                    GmDpsSource(GmDpsSource.Kind.UTILITY_ARCHIVE,
+                        numberedInstructionRecords=archive.utilityFraming
+                            ?.sequentialNumberedInstructions?:0,
+                        moduleLabelMismatch=archive.moduleNameMismatch)
+                }
+                binary!=null -> {
+                    require(inspection.maintenanceUtilityNotCalibration &&
+                        binary.headerBytes==24 && binary.bytesPerInstruction==16 &&
+                        binary.sequentialNumberedInstructions==7 &&
+                        binary.remainingUninterpretedBytes==7 &&
+                        !binary.permitsExecution)
+                    GmDpsSource(GmDpsSource.Kind.UTILITY_BINARY,
+                        numberedInstructionRecords=binary.sequentialNumberedInstructions)
+                }
+                templates!=null -> {
+                    require(inspection.maintenanceUtilityNotCalibration &&
+                        templates.templates==51 &&
+                        templates.totalCalibrationDescriptions==1275 &&
+                        !templates.permitsProgramming)
+                    GmDpsSource(GmDpsSource.Kind.SPAT_TEMPLATES,
+                        templateCount=templates.templates,
+                        calibrationDescriptionCount=templates.totalCalibrationDescriptions,
+                        identicalToSuppliedSample=templates.matchesSuppliedOriginalZipBytes)
+                }
+                else -> {
+                    val one=requireNotNull(dtm)
+                    require(inspection.maintenanceUtilityNotCalibration &&
+                        one.declaredArchiveEntries in 1..51 &&
+                        one.calibrationDescriptionCount==one.declaredArchiveEntries-1 &&
+                        !one.permitsProgramming)
+                    GmDpsSource(GmDpsSource.Kind.SPAT_DTM,
+                        templateCount=1,calibrationDescriptionCount=one.calibrationDescriptionCount)
+                }
+            }
+            return result
+        }
+
         fun vatSource(report:com.camarodiag.gen5.data.obd.VatStringTableReview.Report):VatSource {
             val topics=com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.entries.toSet()
             require(report.groups in 1..2_000_000 &&
