@@ -65,4 +65,55 @@ class GmlanTraceReviewTest {
         val result = GmlanTraceReview.inspect(CanTraceAnalyzer.analyze(trace, "gm.asc"))
         assertEquals(listOf(Kind.DTC_REQUEST, Kind.DTC_REPLY_CANDIDATE), result.map { it.kind })
     }
+
+    @Test fun rawInventoryIncludesNonIsoTpAndSeparatesBusWidthAndDirection() {
+        fun frame(n: Int, t: Double?, bus: String?, extended: Boolean?,
+                  direction: CanTraceDirection, vararg bytes: Int) =
+            CanTraceFrame(n, t, 0x5E8, direction, bytes.toList(), extended, bus)
+        val frames = listOf(
+            frame(1, 0.000, "1", false, CanTraceDirection.RX, 0xFF, 1),
+            frame(2, 0.010, "1", false, CanTraceDirection.RX, 0xFE, 1, 2),
+            frame(3, 0.030, "1", false, CanTraceDirection.RX, 0xFD, 1),
+            frame(4, 0.031, "2", false, CanTraceDirection.RX, 0xFF),
+            frame(5, 0.032, "1", true, CanTraceDirection.RX, 0xFF),
+            frame(6, 0.033, "1", false, CanTraceDirection.TX, 0xFF),
+            frame(7, null, null, null, CanTraceDirection.UNKNOWN, 0xFF))
+        val stats = GmlanTraceReview.rawEndpointInventory(report().copy(frames = frames))
+        assertEquals(5, stats.size)
+        val raw = stats.first()
+        assertEquals(3, raw.frameCount)
+        assertEquals(listOf(2, 3), raw.dataLengths)
+        assertEquals(3, raw.timestampedFrameCount)
+        assertEquals(15.0, requireNotNull(raw.meanIntervalMs), 1e-8)
+        assertEquals(10.0, requireNotNull(raw.minIntervalMs), 1e-8)
+        assertEquals(20.0, requireNotNull(raw.maxIntervalMs), 1e-8)
+        assertTrue(stats.drop(1).all { it.meanIntervalMs == null })
+        assertEquals(CanTraceDirection.UNKNOWN, stats.last().direction)
+        assertNull(stats.last().endpoint.extended)
+    }
+
+    @Test fun rawTimingDoesNotGuessMissingOrNonMonotonicTimestamps() {
+        fun summarize(vararg times: Double?) = GmlanTraceReview.rawEndpointInventory(
+            report().copy(frames = times.mapIndexed { i, t ->
+                CanTraceFrame(i + 1, t, 0x123, CanTraceDirection.RX, listOf(0xFF), false, "1")
+            })).single()
+        for (invalid in listOf(summarize(0.0, null, 0.2), summarize(1.0, 0.5),
+            summarize(0.0, Double.NaN), summarize(-Double.MAX_VALUE, Double.MAX_VALUE),
+            summarize(0.1))) {
+            assertNull(invalid.meanIntervalMs)
+            assertNull(invalid.minIntervalMs)
+            assertNull(invalid.maxIntervalMs)
+        }
+        val duplicate = summarize(0.1, 0.1)
+        assertEquals(0.0, requireNotNull(duplicate.meanIntervalMs), 0.0)
+        assertEquals(2, duplicate.timestampedFrameCount)
+        assertEquals(2, summarize(0.0, null, 0.2).timestampedFrameCount)
+    }
+
+    @Test fun malformedByteValuesNeverBecomeGmEnvelopes() {
+        assertTrue(GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x241, "1", 0xAE, 256),
+            msg(CanTraceDirection.RX, 0x641, "1", 0xE9, -1)
+        )).isEmpty())
+    }
 }
