@@ -23,4 +23,5 @@
     <string name="gds_history_compare_changed">changed</string>
     <string name="gds_history_compare_unchanged">unchanged</string>
     <string name="gds_history_compare_result">Header: %1$s. Changed slot positions — CAL: %2$s; CVN: %3$s; trailing byte: %4$s. — means no change observed.</string>
+    <string name="gds_history_compare_reordered">All ten raw slot records match disregarding position, but at least one slot moved. This does not establish a reflash or chronology.</string>
 </resources>
