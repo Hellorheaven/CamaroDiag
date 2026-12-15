@@ -14,4 +14,6 @@
     <string name="cal_gm_dps_schema_psa">09.00 family, Ecore Psa metadata: %1$d parameter-source choices. Mixed PSA/GM schema labels do not establish Camaro compatibility.</string>
     <string name="cal_gm_dps_exact_source_match">SHA-256 matches the exact private sample supplied. This is not manufacturer authentication or authorization to access the ECU.</string>
     <string name="cal_gm_dps_known_layout_different_source">The structure is recognized, but the bytes differ from the private sample supplied. This variant is not treated as identical to that source.</string>
+    <string name="cal_gm_dps_grammar_did">The 01.02 grammar declares DID Read/Write sections, diagnostic addresses, and RPO/model selection. No actual DID or permission to write an ECU is established.</string>
+    <string name="cal_gm_dps_grammar_messages">The 09.00 grammar declares configuration messages, security metadata, and checksum definitions. These are not verified ECU commands or Camaro compatibility data.</string>
 </resources>
