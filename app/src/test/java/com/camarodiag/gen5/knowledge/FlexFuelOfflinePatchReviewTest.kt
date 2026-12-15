@@ -69,5 +69,8 @@ class FlexFuelOfflinePatchReviewTest {
         assertTrue(source.contains("val ecuProgrammingAuthorized get() = false"))
         assertTrue(source.contains("val completeChecksumVerified get() = false"))
         assertTrue(source.contains("comparison.controlChanges.isNotEmpty()"))
+        assertTrue(source.contains("verifiedCopy?.fill(0)"))
+        assertTrue(source.contains("prepared.result.fill(0)"))
+        assertTrue(source.contains("finally {"))
     }
 }
