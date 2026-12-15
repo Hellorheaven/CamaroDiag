@@ -5193,6 +5193,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             CalibrationFileFormat.MOTOROLA_S_RECORD -> R.string.cal_format_motorola_srecord
             CalibrationFileFormat.ZIP_ARCHIVE -> R.string.cal_format_zip_archive
             CalibrationFileFormat.GM_DPS_UTILITY -> R.string.cal_format_gm_dps_utility
+            CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA -> R.string.cal_format_gm_dps_xsd
             CalibrationFileFormat.EXTERNAL_DEFINITION -> R.string.cal_format_external_definition
             CalibrationFileFormat.EXTERNAL_TUNE_PROJECT -> R.string.cal_format_external_tune_project
             CalibrationFileFormat.UNKNOWN -> R.string.cal_format_unknown
@@ -5204,6 +5205,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val context = localizedContext
         if (inspection.maintenanceUtilityNotCalibration)
             return context.getString(R.string.cal_summary_dps_utility)
+        inspection.gmDpsSchemaEvidence?.let { schema ->
+            return context.getString(R.string.cal_summary_gm_dps_xsd, schema.schemaVersion)
+        }
         val extension = fileName.substringAfterLast('.', "").lowercase()
         if (!inspection.valid && inspection.format !in setOf(
                 CalibrationFileFormat.EXTERNAL_TUNE_PROJECT,
@@ -5219,6 +5223,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             CalibrationFileFormat.EXTERNAL_DEFINITION -> context.getString(R.string.cal_summary_external_definition, extension)
             CalibrationFileFormat.EXTERNAL_TUNE_PROJECT -> context.getString(R.string.cal_summary_external_tune, extension)
             CalibrationFileFormat.GM_DPS_UTILITY -> context.getString(R.string.cal_summary_dps_utility)
+            CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA ->
+                context.getString(R.string.cal_summary_gm_dps_xsd,
+                    inspection.gmDpsSchemaEvidence?.schemaVersion ?: "?")
             CalibrationFileFormat.UNKNOWN -> context.getString(R.string.cal_summary_unknown)
         }
     }
@@ -5236,6 +5243,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun localizedInspectionWarnings(inspection: CalibrationFileInspection): List<String> {
         val context = localizedContext
+        inspection.gmDpsSchemaEvidence?.let { schema ->
+            return listOf(
+                context.getString(R.string.cal_warning_gm_dps_xsd),
+                when (schema.family) {
+                    com.camarodiag.gen5.data.obd.DpsConfigurationSchemaReview.Family.GM_DID_CONFIGURATION ->
+                        context.getString(R.string.cal_gm_dps_schema_did,
+                            schema.didWriteScopeChoices)
+                    com.camarodiag.gen5.data.obd.DpsConfigurationSchemaReview.Family.PSA_MARKED_MESSAGE_CONFIGURATION ->
+                        context.getString(R.string.cal_gm_dps_schema_psa,
+                            schema.parameterSourceChoices)
+                }
+            )
+        }
         if (inspection.maintenanceUtilityNotCalibration) return buildList {
             add(context.getString(R.string.cal_warning_dps_utility))
             inspection.gmDpsArchiveEvidence?.let { evidence ->
@@ -5265,6 +5285,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             CalibrationFileFormat.RAW_BINARY -> listOf(context.getString(R.string.cal_warning_binary_integrity))
             CalibrationFileFormat.UNKNOWN -> listOf(context.getString(R.string.cal_warning_unknown_format))
             CalibrationFileFormat.GM_DPS_UTILITY -> listOf(context.getString(R.string.cal_warning_dps_utility))
+            CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA ->
+                listOf(context.getString(R.string.cal_warning_gm_dps_xsd))
             CalibrationFileFormat.ZIP_ARCHIVE -> {
                 if (!inspection.valid) {
                     val warning = inspection.warnings.firstOrNull().orEmpty()
@@ -5596,7 +5618,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 storedFile.writeBytes(bytes)
                 // GM DPS utility opcodes/action bytes are not ECU maps and
                 // must not appear in the calibration hex preview.
-                val preview = if (inspection.maintenanceUtilityNotCalibration) ""
+                val preview = if (inspection.maintenanceUtilityNotCalibration ||
+                    inspection.gmDpsSchemaEvidence != null) ""
                     else bytes.take(64).joinToString(" ") { "%02X".format(it) }
                 withContext(Dispatchers.Main) {
                     if (!current()) return@withContext
