@@ -7360,6 +7360,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // The odometer page owns its error presentation. Do not leave it
             // empty when account rights are still loading or unavailable.
             _mileageAuditMessage.value = _connectionMessage.value
+                ?.takeIf { it.isNotBlank() }
+                ?: localizedContext.getString(R.string.license_required_for_feature)
             return false
         }
         if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
