@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_summary_dps_utility">Fichier utilitaire de maintenance (DPS/MEC/SBAT) : ni cartographie ECU, ni firmware, ni procédure de programmation qualifiée.</string>
+    <string name="cal_warning_dps_utility">Conservé localement comme fichier opaque uniquement. CamaroDiag n’exécute pas cet utilitaire, ne remet pas de compteur de fabrication à zéro et ne déduit aucune compatibilité ECU/véhicule du nom du fichier.</string>
+</resources>
