@@ -47,6 +47,19 @@ class AutoCanFrameEvidenceTest {
         } catch (_:kotlinx.coroutines.CancellationException) { assertEquals(1,tried) }
     }
 
+    @Test fun definitiveRefusalIsNotExhaustionEvenForLastAdmittedProfile() = kotlinx.coroutines.runBlocking {
+        for (admitted in listOf(setOf(6),setOf(6,7))) {
+            val candidates=AutoCanProbePolicy.candidates(null,admitted)
+            val result=AutoCanProbePolicy.detect(candidates,{admitted},{}) { candidate ->
+                val refused=candidate.protocol==admitted.maxOrNull()
+                AutoCanProbePolicy.Observation(candidate,false,true,refused,refused)
+            }
+            assertNull(result.selected)
+            assertEquals(candidates,result.observations.map { it.candidate })
+            assertFalse(result.exhaustiveFailure)
+        }
+    }
+
     @Test fun requiresExpectedIdentifierWidthAndRange() {
         assertTrue(isMatchingAutoCanFrame("RX", true, "CAN ID=7E8 DLC=1 DATA=00", false))
         assertTrue(isMatchingAutoCanFrame("RX", true, "CAN ID=18DAF110 DLC=1 DATA=00", true))
