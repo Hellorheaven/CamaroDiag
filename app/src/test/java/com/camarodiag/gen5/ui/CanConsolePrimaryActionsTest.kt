@@ -241,6 +241,20 @@ class CanConsolePrimaryActionsTest {
         assertTrue(model.contains("autoCanProfileFailed = automatic && (autoTimedOut.get() || archiveFailed)"))
     }
 
+    @Test fun automaticSilenceTimerDoesNotCancelAdapterRestoration() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val monitor = model.substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
+        val timeout = monitor.substringAfter("if (automatic) autoProbeTimeout = launch {")
+            .substringBefore("}, onMonitorFailure")
+        assertTrue(timeout.contains("live.capturePhase == CanCapturePhase.MONITORING"))
+        assertTrue(timeout.contains("!monitorFailed.get() && !autoTrafficSeen.get()"))
+        val restoring = monitor.substringAfter("onRestoring = {")
+            .substringBefore("}) { chunk ->")
+        assertTrue(restoring.contains("setCapturePhase(CanCapturePhase.RESTORING)"))
+        assertTrue(restoring.contains("autoProbeTimeout?.cancel()"))
+        assertFalse(restoring.contains("monitorJob.cancel()"))
+    }
+
     @Test fun monitorRefusalDoesNotRevokeTransmitProfileSelectionOrHideStop() {
         assertTrue(source.contains("val selectableCanProfiles = availableRawCanProfiles + transmitRawCanProfiles"))
         assertTrue(source.contains("listedCanProfiles.sorted().forEach"))

@@ -4182,7 +4182,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             setCapturePhase(CanCapturePhase.MONITORING)
                             if (automatic) autoProbeTimeout = launch {
                                 delay(4_000L)
-                                if (ownsCapture(_liveCanMonitorState.value) && !autoTrafficSeen.get()) {
+                                val live = _liveCanMonitorState.value
+                                if (ownsCapture(live) && live.capturePhase == CanCapturePhase.MONITORING &&
+                                    !monitorFailed.get() && !autoTrafficSeen.get()) {
                                     autoTimedOut.set(true)
                                     monitorJob.cancel()
                                 }
@@ -4191,7 +4193,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             monitorFailed.set(true)
                             invalidateAutoConfirmation()
                         },
-                        onRestoring = { setCapturePhase(CanCapturePhase.RESTORING) }) { chunk ->
+                        onRestoring = {
+                            // Discovery silence applies to streaming only, not to
+                            // the bounded adapter cleanup after a reply or Stop.
+                            setCapturePhase(CanCapturePhase.RESTORING)
+                            autoProbeTimeout?.cancel()
+                        }) { chunk ->
                     if (ownsCapture(_liveCanMonitorState.value)) {
                         writer.append(chunk)
                         // Keep the raw stream unchanged, but decode only complete lines:
