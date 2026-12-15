@@ -92,9 +92,20 @@ internal object AndroidKnowledgeModel {
         }
         suspend fun reviewComparison(result:KnowledgeScanComparison.Result,assertCurrent:()->Unit):ScanReviewResult=
             review({KnowledgeScanModel.prepareComparison(result)},assertCurrent)
-        suspend fun reviewFuelComparison(pair:com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory.EndpointComparison,
+        suspend fun reviewGdsHistory(
+        first:com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.Preview,
+        second:com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.Preview,
+        assertCurrent:()->Unit
+    )=runner.reviewGdsHistory(first,second,assertCurrent)
+    suspend fun reviewFuelComparison(pair:com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory.EndpointComparison,
             assertCurrent:()->Unit):ScanReviewResult =
             review({KnowledgeScanModel.prepareFuelComparison(pair)},assertCurrent)
+        suspend fun reviewGdsHistory(
+            first:com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.Preview,
+            second:com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.Preview,
+            assertCurrent:()->Unit
+        ):ScanReviewResult =
+            review({KnowledgeScanModel.prepareGdsHistoryComparison(first,second)},assertCurrent)
         private suspend fun review(prepare:()->KnowledgeScanModel.Packet?,assertCurrent:()->Unit):ScanReviewResult{
             guard(assertCurrent)
             return try{
