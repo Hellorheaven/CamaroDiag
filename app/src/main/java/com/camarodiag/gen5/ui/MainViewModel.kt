@@ -7500,10 +7500,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 0xA6 !in physical.supportedPids -> if(physical.inventoryComplete)
                                     Obd2FeatureEngine.OdometerEvidenceStatus.NOT_ADVERTISED
                                     else Obd2FeatureEngine.OdometerEvidenceStatus.INVENTORY_INCOMPLETE
+                                0xA6 in physical.invalidPidReplies -> Obd2FeatureEngine.OdometerEvidenceStatus.INCOMPLETE_RESPONSE
                                 physical.verifiedVin==null -> Obd2FeatureEngine.OdometerEvidenceStatus.VIN_UNVERIFIED
                                 else -> Obd2FeatureEngine.OdometerEvidenceStatus.NO_VALID_RESPONSE
                             },advertisedA6Responders=if(0xA6 in physical.supportedPids) setOfNotNull(physical.responder) else emptySet(),
-                            firstUnresolvedPid=physical.firstUnresolvedPid)
+                            firstUnresolvedPid=physical.firstUnresolvedPid,rawPidAttempts=physical.rawPidAttempts)
                     } else obdManager.withScopedObdCommandSession(::guard) { engine ->
                         engine.readStandardOdometerObservation(::guard)
                     }
@@ -7520,7 +7521,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         if (attempts.size > 1) return attempts.mapIndexed { index, reply ->
                             "${index + 1}: $reply"
                         }.joinToString("\n")
-                        return raw ?: when {
+                        return raw ?: attempts.singleOrNull() ?: when {
                             observation.notAdvertised(pid) -> "not advertised by ECU"
                             pid in observation.supportedPids -> "advertised PID without response"
                             else -> "PID inventory incomplete"
@@ -8475,7 +8476,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     "A6=${raw.a6}; D3=${raw.d3}; responder=${raw.responder}; " +
                                     "inventoryComplete=${raw.inventoryComplete}; A6Advertised=${0xA6 in raw.supportedPids}; " +
                                     "D3Advertised=${0xD3 in raw.supportedPids}; firstUnresolvedPid=${raw.firstUnresolvedPid}; " +
-                                    "vinMatched=${raw.verifiedVin==expected}")
+                                    "vinMatched=${raw.verifiedVin==expected}; invalidPidReplies=${raw.invalidPidReplies}; attempts=" +
+                                    raw.rawPidAttempts.toSortedMap().entries.joinToString("; ") { (pid,replies) ->
+                                        "%02X".format(java.util.Locale.ROOT,pid) + "=" +
+                                            replies.mapIndexed { index, reply -> "${index+1}:${reply.take(512)}" }.joinToString(" | ")
+                                    })
                             } else {
                                 val raw = withRecordedObd { it.readStandardOdometerObservation(::guardScan) }
                                 val attempts = raw.rawPidAttempts.toSortedMap().entries.joinToString("; ") { (pid,replies) ->
