@@ -23,13 +23,13 @@ import com.camarodiag.gen5.ui.theme.TextMuted
 
 /** No connection, transmission, persistence or automatic layout selection. */
 @Composable
-internal fun GdsCalibrationHistoryPanel() {
-    var expanded by remember { mutableStateOf(false) }
-    var hex by remember { mutableStateOf("") }
-    var layout by remember { mutableStateOf<GdsCalibrationHistoryPreview.Layout?>(null) }
-    var order by remember { mutableStateOf<GdsCalibrationHistoryPreview.ByteOrder?>(null) }
-    var preview by remember { mutableStateOf<GdsCalibrationHistoryPreview.Preview?>(null) }
-    var invalid by remember { mutableStateOf(false) }
+internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
+    var expanded by remember(initialHex) { mutableStateOf(initialHex != null) }
+    var hex by remember(initialHex) { mutableStateOf(initialHex.orEmpty()) }
+    var layout by remember(initialHex) { mutableStateOf<GdsCalibrationHistoryPreview.Layout?>(null) }
+    var order by remember(initialHex) { mutableStateOf<GdsCalibrationHistoryPreview.ByteOrder?>(null) }
+    var preview by remember(initialHex) { mutableStateOf<GdsCalibrationHistoryPreview.Preview?>(null) }
+    var invalid by remember(initialHex) { mutableStateOf(false) }
 
     OutlinedButton(onClick = {
         expanded = !expanded
@@ -39,6 +39,8 @@ internal fun GdsCalibrationHistoryPanel() {
             order = null
             preview = null
             invalid = false
+        } else if (initialHex != null) {
+            hex = initialHex
         }
     }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gds_history_title)) }
     if (!expanded) return
