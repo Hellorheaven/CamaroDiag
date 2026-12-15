@@ -61,6 +61,20 @@ class FlexFuelOfflineBytePatchTest {
         assertArrayEquals(before, source)
     }
 
+    @Test fun callerOwnedEditBuffersDoNotAliasPreparedEvidence() {
+        val expected = byteArrayOf(0x20, 0x30)
+        val replacement = byteArrayOf(0x21, 0x31)
+        val checksum = FlexFuelOfflineBytePatch.sha256(source)
+        val preview = FlexFuelOfflineBytePatch.prepare(source, checksum,
+            listOf(FlexFuelOfflineBytePatch.Change("candidate", 1, expected, replacement)))
+        expected.fill(0)
+        replacement.fill(0)
+        assertEquals("2030", preview.differences.single().beforeHex)
+        assertEquals("2131", preview.differences.single().afterHex)
+        assertArrayEquals(byteArrayOf(0x10,0x21,0x31,0x40,0x50),preview.verifiedResultCopy())
+        assertEquals(checksum, FlexFuelOfflineBytePatch.sha256(source))
+    }
+
     @Test fun refusesWrongSourceAndOriginalBytes() {
         rejected {
             FlexFuelOfflineBytePatch.prepare(source, "0".repeat(64),
