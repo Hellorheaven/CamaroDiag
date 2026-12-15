@@ -55,7 +55,8 @@ internal object AutoCanProbePolicy {
         // change while probing. Neither is proof that every profile failed.
         val attempted=observations.map{it.candidate.protocol}.toSet()
         val exhausted=requested.isNotEmpty()&&requested.all{it.protocol in attempted}&&
-            admitted().filter{it in 6..9}.all{it in attempted}&&observations.none{it.confirmed}
+            admitted().filter{it in 6..9}.all{it in attempted}&&
+            observations.none{it.confirmed||it.explicitRefusal}
         return Result(null,observations.toList(),exhausted)
     }
 }
