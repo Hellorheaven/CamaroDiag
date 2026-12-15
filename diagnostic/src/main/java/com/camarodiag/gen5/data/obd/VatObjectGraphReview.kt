@@ -177,7 +177,7 @@ object VatObjectGraphReview {
             integerWord()
             val type = integerWord()
             val n = integerWord()
-            require((type in setOf(1, 3, 4, 5) || type in 16_000..MAX_TYPE) &&
+            require((type == 1 || type == 3 || type == 4 || type == 5 || type in 16_000..MAX_TYPE) &&
                 n in 0..100_000 && n.toLong() * 8 <= end - position())
             require(arrayValues <= MAX_FIELDS - n)
             arrayCount++
@@ -210,7 +210,7 @@ object VatObjectGraphReview {
             require(end - position() >= 4)
             marker = integerWord()
         }
-        require(arrayCount > 0 && expectedArrays.isEmpty)
+        require(arrayCount > 0 && expectedArrays.isEmpty())
         guard()
         return Report(objectCount, objectFields, arrayCount, arrayValues, zeroFields,
             taggedArrays, zeroValues, mismatches, moduleRows,

@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.VatStringTableReview
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -21,47 +23,67 @@ import kotlinx.coroutines.withContext
 
 /** User-selected local ZIP only; no cloud, corpus publication or ECU access. */
 @Composable
-internal fun VatSourceReviewPanel(enabled: Boolean, onExplain: (KnowledgeAssetChatEvidence) -> Unit) {
+internal fun VatSourceReviewPanel(
+    enabled: Boolean, onExplain: (KnowledgeAssetChatEvidence) -> Unit,
+    onBusyChange: (Boolean) -> Unit
+) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var report by remember { mutableStateOf<VatStringTableReview.Report?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf(false) }
+    var activeJob by remember { mutableStateOf<Job?>(null) }
+    val busy = activeJob != null
     var failed by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        report = null
-        failed = false
-        if (uri != null && !busy) {
-            busy = true
-            scope.launch {
-                try {
-                    report = withContext(Dispatchers.IO) {
-                        val io = currentCoroutineContext()
-                        context.contentResolver.openInputStream(uri)?.use {
-                            VatStringTableReview.inspectPackage(it) { io.ensureActive() }
-                        } ?: error("VAT source unavailable")
+        if (pending) {
+            pending = false
+            if (uri == null) onBusyChange(false)
+            else {
+                val job = scope.launch(start = CoroutineStart.LAZY) {
+                    try {
+                        report = withContext(Dispatchers.IO) {
+                            val io = currentCoroutineContext()
+                            context.contentResolver.openInputStream(uri)?.use {
+                                VatStringTableReview.inspectPackage(it) { io.ensureActive() }
+                            } ?: error("VAT source unavailable")
+                        }
+                    } catch (e: CancellationException) {
+                        report = null
+                        throw e
+                    } catch (_: Exception) {
+                        failed = true
+                    } finally {
+                        activeJob = null
+                        onBusyChange(false)
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    failed = true
-                } finally {
-                    busy = false
                 }
+                activeJob = job
+                job.start()
             }
         }
     }
-    OutlinedButton(enabled = enabled && !busy, onClick = {
+    OutlinedButton(enabled = enabled && !busy && !pending, onClick = {
         report = null
         failed = false
-        picker.launch(arrayOf("application/zip", "application/octet-stream"))
+        pending = true
+        onBusyChange(true)
+        try {
+            picker.launch(arrayOf("application/zip", "application/octet-stream"))
+        } catch (_: Exception) {
+            pending = false
+            failed = true
+            onBusyChange(false)
+        }
     }, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(if (busy) R.string.vat_review_busy else R.string.vat_review_open))
+        Text(stringResource(if (busy || pending) R.string.vat_review_busy else R.string.vat_review_open))
+    }
+    if (busy) OutlinedButton(onClick = { activeJob?.cancel() }, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.vat_review_cancel))
     }
     if (failed) Text(stringResource(R.string.vat_review_failed), fontSize = 12.sp)
     report?.let { r ->
         Text(stringResource(R.string.vat_review_summary, r.groups, r.records, r.tableBytes), fontSize = 12.sp)
-        VatStringTableReview.Topic.entries.forEach { topic ->
-            val label = when (topic) {
+        fun labelFor(topic: VatStringTableReview.Topic): Int = when (topic) {
                 VatStringTableReview.Topic.SENSOR -> R.string.vat_topic_sensor
                 VatStringTableReview.Topic.LEARN -> R.string.vat_topic_learn
                 VatStringTableReview.Topic.RESET -> R.string.vat_topic_reset
@@ -69,15 +91,26 @@ internal fun VatSourceReviewPanel(enabled: Boolean, onExplain: (KnowledgeAssetCh
                 VatStringTableReview.Topic.ODOMETER -> R.string.vat_topic_odometer
                 VatStringTableReview.Topic.HISTORY -> R.string.vat_topic_history
                 VatStringTableReview.Topic.LFX_2012_RULE -> R.string.vat_topic_lfx
-            }
+        }
+        VatStringTableReview.Topic.entries.forEach { topic ->
             val count = r.topics.getValue(topic)
-            Text(stringResource(R.string.vat_review_row, stringResource(label), count.groups, count.frenchGroups), fontSize = 12.sp)
+            Text(stringResource(R.string.vat_review_row, stringResource(labelFor(topic)), count.groups, count.frenchGroups), fontSize = 12.sp)
         }
         r.dtc?.let { d ->
             Text(stringResource(R.string.vat_dtc_summary, d.lists, d.references, d.uniqueRecords, d.frenchDescriptions), fontSize = 12.sp)
             Text(stringResource(R.string.vat_dtc_mismatch, d.fiveCharMismatches, d.fiveCharCodes,
                 d.sevenCharMismatches, d.sevenCharCodes, d.otherCodeShapes), fontSize = 12.sp)
         }
+        r.graph?.let { g ->
+            Text(stringResource(R.string.vat_graph_summary, g.objects, g.objectFields, g.arrays, g.arrayValues), fontSize = 12.sp)
+            Text(stringResource(R.string.vat_graph_anomalies, g.zeroStringFields, g.stringTaggedArrayReferences,
+                g.zeroStringArrayValues, g.typedArrayMismatches), fontSize = 12.sp)
+            g.topics.forEach { (topic, count) ->
+                Text(stringResource(R.string.vat_graph_topic, stringResource(labelFor(topic)),
+                    count.engineRows, count.otherRows), fontSize = 12.sp)
+            }
+            Text(stringResource(R.string.vat_graph_selection, g.lfxT43Links, g.lfxFpcmLinks, g.zetaE39Conditions), fontSize = 12.sp)
+        } ?: Text(stringResource(R.string.vat_graph_missing), fontSize = 12.sp)
         Text(stringResource(R.string.vat_review_warning), fontSize = 12.sp)
         OutlinedButton(enabled = enabled && !busy, onClick = {
             onExplain(KnowledgeAssetChatEvidence.vatSource(r))

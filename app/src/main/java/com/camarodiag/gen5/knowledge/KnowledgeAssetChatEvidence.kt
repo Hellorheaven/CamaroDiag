@@ -71,7 +71,26 @@ internal sealed interface KnowledgeAssetChatEvidence {
                 require(d.fiveCharMismatches in 0..d.fiveCharCodes &&
                     d.sevenCharMismatches in 0..d.sevenCharCodes && d.frenchDescriptions in 0..d.uniqueRecords)
             }
-            return VatSource(report.copy(topics=report.topics.toMap()))
+            val graph = report.graph?.let { g ->
+                require(g.objects in 1..2_000_000 && g.arrays in 1..2_000_000 &&
+                    g.objectFields in 0..g.objects*24 && g.arrayValues in 0..50_000_000)
+                require(g.zeroStringFields in 0..g.objectFields && g.stringTaggedArrayReferences in 0..g.objectFields &&
+                    g.zeroStringFields.toLong()+g.stringTaggedArrayReferences<=g.objectFields.toLong())
+                require(g.zeroStringArrayValues in 0..g.arrayValues &&
+                    g.typedArrayMismatches in 0..g.arrayValues &&
+                    g.zeroStringArrayValues.toLong()+g.typedArrayMismatches<=g.arrayValues.toLong())
+                require(g.moduleRows in 0..g.objects && g.topics.keys==
+                    com.camarodiag.gen5.data.obd.VatObjectGraphReview.topicKeys.toSet())
+                require(g.topics.values.all{it.engineRows in 0..g.moduleRows && it.otherRows in 0..g.moduleRows})
+                require(g.topics.values.sumOf{it.engineRows.toLong()+it.otherRows}<=g.moduleRows.toLong())
+                require(g.lfxT43Links in 0..g.objects && g.lfxFpcmLinks in 0..g.objects &&
+                    g.zetaE39Conditions in 0..g.objects &&
+                    g.lfxT43Links.toLong()+g.lfxFpcmLinks+g.zetaE39Conditions+g.moduleRows<=g.objects.toLong())
+                if (report.topics.getValue(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.LFX_2012_RULE).groups==0)
+                    require(g.lfxT43Links==0 && g.lfxFpcmLinks==0)
+                g.copy(topics=g.topics.toMap())
+            }
+            return VatSource(report.copy(topics=report.topics.toMap(),graph=graph))
         }
 
         /** One candidate byte is in EngineDiag, the other fourteen in

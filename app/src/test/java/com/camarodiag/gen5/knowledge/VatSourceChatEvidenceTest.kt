@@ -27,4 +27,18 @@ class VatSourceChatEvidenceTest {
             catch (_: IllegalArgumentException) { }
         }
     }
+
+    @Test fun graphCountsCannotInventSelectionLinksOrTooManyModuleRows() {
+        val original=report()
+        val g=com.camarodiag.gen5.data.obd.VatObjectGraphReview.Report(
+            2,7,2,2,0,0,0,0,1,
+            com.camarodiag.gen5.data.obd.VatObjectGraphReview.topicKeys.associateWith {
+                com.camarodiag.gen5.data.obd.VatObjectGraphReview.ModuleCount(0,0)
+            },0,0,0)
+        assertEquals(g,KnowledgeAssetChatEvidence.vatSource(original.copy(graph=g)).report.graph)
+        listOf(g.copy(lfxT43Links=1),g.copy(moduleRows=3),g.copy(typedArrayMismatches=3)).forEach {
+            try { KnowledgeAssetChatEvidence.vatSource(original.copy(graph=it)); fail("Invalid graph accepted") }
+            catch (_: IllegalArgumentException) {}
+        }
+    }
 }

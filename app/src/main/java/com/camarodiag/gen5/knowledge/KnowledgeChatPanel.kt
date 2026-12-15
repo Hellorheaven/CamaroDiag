@@ -538,6 +538,21 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                         Text(tr("Des champs numériques divergent de la représentation textuelle : les conserver séparément, sans les convertir en commandes.",
                             "Some numeric fields disagree with their text representation: retain them separately, never convert them into commands."))
                 }
+                checked.graph?.let { g ->
+                    Text(tr("Graphe VAT : ${g.objects} objets et ${g.arrays} tableaux de références. Les identifiants locaux peuvent se répéter.",
+                        "VAT graph: ${g.objects} objects and ${g.arrays} reference arrays. Local identifiers may repeat."))
+                    if(g.typedArrayMismatches>0 || g.stringTaggedArrayReferences>0)
+                        Text(tr("Les types et références atypiques sont conservés sans réparation. Ils ne constituent pas une définition de communication vérifiée.",
+                            "Atypical types and references are retained without repair. They are not verified communication definitions."))
+                    Text(tr("Associations documentaires avec le calculateur moteur : ${g.topics.values.sumOf{it.engineRows}} lignes ciblées, pas des capacités uniques.",
+                        "Documentary engine-controller associations: ${g.topics.values.sumOf{it.engineRows}} targeted rows, not unique capabilities."))
+                    if(g.lfxT43Links+g.lfxFpcmLinks>0)
+                        Text(tr("La règle LFX 2012 est reliée aux sélections T43 (${g.lfxT43Links}) et FPCM (${g.lfxFpcmLinks}) ; elle ne prouve pas une activation FlexFuel dans l’ECM.",
+                            "The 2012 LFX rule links to T43 (${g.lfxT43Links}) and FPCM (${g.lfxFpcmLinks}) selections; it is not proof of ECM FlexFuel activation."))
+                    if(g.zetaE39Conditions>0)
+                        Text(tr("Condition Zeta/E39 six cylindres présente dans ${g.zetaE39Conditions} objets. Vérifier séparément le véhicule et la définition de donnée.",
+                            "Zeta/six-cylinder E39 condition present in ${g.zetaE39Conditions} objects. Verify the vehicle and data definition separately."))
+                }
                 val counts=checked.topics
                 val flex=listOf(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.SENSOR,
                     com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.LEARN,

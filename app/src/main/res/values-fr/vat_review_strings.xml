@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="vat_review_open">Analyser une archive GDS2 VAT locale (ZIP)</string>
-    <string name="vat_review_busy">Analyse locale de la table VAT…</string>
+    <string name="vat_review_busy">Analyse locale de l’archive VAT…</string>
     <string name="vat_review_failed">Archive VAT non reconnue, incomplète ou hors limites.</string>
     <string name="vat_review_summary">%1$d groupes, %2$d enregistrements, %3$d octets de table.</string>
-    <string name="vat_review_row">%1$s : %2$d groupes, dont %3$d avec traduction française.</string>
+    <string name="vat_review_row">%1$s : %2$d groupes, dont %3$d avec traduction française (Canada).</string>
     <string name="vat_review_warning">Indices documentaires globaux uniquement. Aucun identifiant de requête, support du véhicule ou droit de programmation confirmé. Aucune donnée envoyée.</string>
     <string name="vat_topic_sensor">Capteur de composition</string>
     <string name="vat_topic_learn">Apprentissage de composition</string>
@@ -14,6 +14,12 @@
     <string name="vat_topic_history">Historique de calibration</string>
     <string name="vat_topic_lfx">Règle LFX 2012</string>
     <string name="vat_review_explain">Expliquer ces comptages dans le chat documentaire local</string>
-    <string name="vat_dtc_summary">DTC : %1$d listes, %2$d références, %3$d enregistrements distincts, %4$d avec description courte française.</string>
+    <string name="vat_dtc_summary">DTC : %1$d listes, %2$d références, %3$d enregistrements distincts, %4$d avec description courte française (Canada).</string>
     <string name="vat_dtc_mismatch">Divergences nombre/texte : %1$d sur %2$d entrées à cinq caractères, %3$d sur %4$d à sept caractères ; %5$d autres formats. Encodage sur le bus non vérifié.</string>
+    <string name="vat_review_cancel">Annuler la revue locale</string>
+    <string name="vat_graph_summary">Graphe VAT : %1$d objets (%2$d champs), %3$d tableaux (%4$d valeurs).</string>
+    <string name="vat_graph_anomalies">Champs chaîne nuls : %1$d ; références de tableau tag chaîne : %2$d ; valeurs chaîne nulles en tableau : %3$d ; divergences de type : %4$d.</string>
+    <string name="vat_graph_topic">%1$s : %2$d lignes ECM, %3$d autres modules (associations documentaires).</string>
+    <string name="vat_graph_selection">Liens de sélection LFX 2012 : T43 %1$d, FPCM %2$d. Objets condition Zeta/E39 : %3$d. Ni activation ECM, ni identification physique.</string>
+    <string name="vat_graph_missing">Aucune section graphe déclarée ; seul le sous-ensemble structurel disponible a été examiné.</string>
 </resources>
