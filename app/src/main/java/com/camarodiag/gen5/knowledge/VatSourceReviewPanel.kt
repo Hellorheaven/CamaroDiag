@@ -152,6 +152,11 @@ internal fun VatSourceReviewPanel(
                         Text(stringResource(R.string.vat_ecm_odometer_freeze_only), fontSize = 12.sp)
                     }
                 }
+                a.topics[VatStringTableReview.Topic.RESET]?.let { reset ->
+                    if (reset.controlParameters > 0) {
+                        Text(stringResource(R.string.vat_flexfuel_reset_control_warning), fontSize = 12.sp)
+                    }
+                }
             }
             Text(stringResource(R.string.vat_graph_selection, g.lfxT43Links, g.lfxFpcmLinks, g.zetaE39Conditions), fontSize = 12.sp)
         } ?: Text(stringResource(R.string.vat_graph_missing), fontSize = 12.sp)
