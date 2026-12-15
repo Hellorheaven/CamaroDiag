@@ -30,6 +30,11 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
     var order by remember(initialHex) { mutableStateOf<GdsCalibrationHistoryPreview.ByteOrder?>(null) }
     var preview by remember(initialHex) { mutableStateOf<GdsCalibrationHistoryPreview.Preview?>(null) }
     var invalid by remember(initialHex) { mutableStateOf(false) }
+    var secondHex by remember(initialHex) { mutableStateOf("") }
+    var secondInvalid by remember(initialHex) { mutableStateOf(false) }
+    var comparison by remember(initialHex) {
+        mutableStateOf<GdsCalibrationHistoryPreview.Comparison?>(null)
+    }
 
     OutlinedButton(onClick = {
         expanded = !expanded
@@ -39,6 +44,9 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
             order = null
             preview = null
             invalid = false
+            secondHex = ""
+            secondInvalid = false
+            comparison = null
         } else if (initialHex != null) {
             hex = initialHex
         }
@@ -52,6 +60,7 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
             readOnly = initialHex != null,
             onValueChange = {
                 preview = null
+                comparison = null
                 if (it.length > GdsCalibrationHistoryPreview.MAX_INPUT_LENGTH) {
                     // Discard the oversized input; never decode an older value as
                     // though the rejected replacement had been accepted.
@@ -68,7 +77,7 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
         )
         Text(stringResource(R.string.gds_history_layout), color = TextMuted, fontSize = 12.sp)
         GdsCalibrationHistoryPreview.Layout.entries.forEach { choice ->
-            OutlinedButton(onClick = { layout = choice; preview = null },
+            OutlinedButton(onClick = { layout = choice; preview = null; comparison = null },
                 modifier = Modifier.fillMaxWidth()) {
                 val label = when (choice) {
                     GdsCalibrationHistoryPreview.Layout.PER_SLOT_COUNTER -> R.string.gds_history_per_slot
@@ -79,7 +88,7 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
         }
         Text(stringResource(R.string.gds_history_order), color = TextMuted, fontSize = 12.sp)
         GdsCalibrationHistoryPreview.ByteOrder.entries.forEach { choice ->
-            OutlinedButton(onClick = { order = choice; preview = null },
+            OutlinedButton(onClick = { order = choice; preview = null; comparison = null },
                 modifier = Modifier.fillMaxWidth()) {
                 Text((if (order == choice) "✓ " else "") + choice.name)
             }
@@ -89,6 +98,7 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
             val o = order
             preview = if (l != null && o != null) GdsCalibrationHistoryPreview.decodeHex(hex, l, o) else null
             invalid = preview == null
+            comparison = null
         }, enabled = layout != null && order != null && hex.isNotBlank(),
             modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gds_history_decode)) }
         if (invalid) Text(stringResource(R.string.gds_history_invalid), color = CamaroAmber)
@@ -114,6 +124,40 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
                 Text(stringResource(R.string.gds_history_raw, slot.rawBytesHex, slot.trailingByte),
                     color = TextMuted, fontSize = 11.sp)
                 slot.counter?.let { Text(stringResource(R.string.gds_history_counter, it), color = TextMuted, fontSize = 11.sp) }
+            }
+            Text(stringResource(R.string.gds_history_compare_warning), color = CamaroAmber, fontSize = 12.sp)
+            OutlinedTextField(
+                value = secondHex,
+                onValueChange = { input ->
+                    comparison = null
+                    if (input.length > GdsCalibrationHistoryPreview.MAX_INPUT_LENGTH) {
+                        secondHex = ""
+                        secondInvalid = true
+                    } else {
+                        secondHex = input
+                        secondInvalid = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.gds_history_compare_payload)) },
+                minLines = 3, maxLines = 6, isError = secondInvalid
+            )
+            OutlinedButton(onClick = {
+                val other = GdsCalibrationHistoryPreview.decodeHex(
+                    secondHex, result.layout, result.byteOrder)
+                comparison = other?.let { GdsCalibrationHistoryPreview.compare(result, it) }
+                secondInvalid = comparison == null
+            }, enabled = secondHex.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.gds_history_compare_button))
+            }
+            if (secondInvalid) Text(stringResource(R.string.gds_history_invalid), color = CamaroAmber)
+            comparison?.let { diff ->
+                fun positions(values: List<Int>): String = values.joinToString(", ").ifEmpty { "—" }
+                Text(stringResource(R.string.gds_history_compare_result,
+                    if (diff.headerChanged) stringResource(R.string.gds_history_compare_changed)
+                    else stringResource(R.string.gds_history_compare_unchanged),
+                    positions(diff.changedCalibrationSlots), positions(diff.changedCvnSlots),
+                    positions(diff.changedTrailingSlots)), color = TextPrimary, fontSize = 12.sp)
             }
         }
     }
