@@ -5252,6 +5252,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     template.declaredArchiveEntries,template.utilityFileDescriptionCount,
                     template.calibrationDescriptionCount))
             }
+            inspection.gmDpsTemplateBundleEvidence?.let { bundle ->
+                add(context.getString(R.string.cal_gm_dps_template_bundle,
+                    bundle.templates,bundle.minimumDeclaredItems,
+                    bundle.maximumDeclaredItems,bundle.totalCalibrationDescriptions))
+            }
         }
         if (!inspection.valid && inspection.format in setOf(CalibrationFileFormat.INTEL_HEX, CalibrationFileFormat.MOTOROLA_S_RECORD)) {
             return listOf(context.getString(R.string.cal_warning_invalid_file))
