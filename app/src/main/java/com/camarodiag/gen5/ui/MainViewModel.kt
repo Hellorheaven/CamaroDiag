@@ -5192,6 +5192,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             CalibrationFileFormat.INTEL_HEX -> R.string.cal_format_intel_hex
             CalibrationFileFormat.MOTOROLA_S_RECORD -> R.string.cal_format_motorola_srecord
             CalibrationFileFormat.ZIP_ARCHIVE -> R.string.cal_format_zip_archive
+            CalibrationFileFormat.GM_DPS_UTILITY -> R.string.cal_format_gm_dps_utility
             CalibrationFileFormat.EXTERNAL_DEFINITION -> R.string.cal_format_external_definition
             CalibrationFileFormat.EXTERNAL_TUNE_PROJECT -> R.string.cal_format_external_tune_project
             CalibrationFileFormat.UNKNOWN -> R.string.cal_format_unknown
@@ -5201,6 +5202,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun localizedInspectionSummary(inspection: CalibrationFileInspection, fileName: String): String {
         val context = localizedContext
+        if (inspection.maintenanceUtilityNotCalibration)
+            return context.getString(R.string.cal_summary_dps_utility)
         val extension = fileName.substringAfterLast('.', "").lowercase()
         if (!inspection.valid && inspection.format !in setOf(
                 CalibrationFileFormat.EXTERNAL_TUNE_PROJECT,
@@ -5215,6 +5218,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             CalibrationFileFormat.ZIP_ARCHIVE -> context.getString(R.string.cal_summary_zip_archive, inspection.recordCount, inspection.payloadBytes)
             CalibrationFileFormat.EXTERNAL_DEFINITION -> context.getString(R.string.cal_summary_external_definition, extension)
             CalibrationFileFormat.EXTERNAL_TUNE_PROJECT -> context.getString(R.string.cal_summary_external_tune, extension)
+            CalibrationFileFormat.GM_DPS_UTILITY -> context.getString(R.string.cal_summary_dps_utility)
             CalibrationFileFormat.UNKNOWN -> context.getString(R.string.cal_summary_unknown)
         }
     }
@@ -5232,12 +5236,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun localizedInspectionWarnings(inspection: CalibrationFileInspection): List<String> {
         val context = localizedContext
+        if (inspection.maintenanceUtilityNotCalibration)
+            return listOf(context.getString(R.string.cal_warning_dps_utility))
         if (!inspection.valid && inspection.format in setOf(CalibrationFileFormat.INTEL_HEX, CalibrationFileFormat.MOTOROLA_S_RECORD)) {
             return listOf(context.getString(R.string.cal_warning_invalid_file))
         }
         return when (inspection.format) {
             CalibrationFileFormat.RAW_BINARY -> listOf(context.getString(R.string.cal_warning_binary_integrity))
             CalibrationFileFormat.UNKNOWN -> listOf(context.getString(R.string.cal_warning_unknown_format))
+            CalibrationFileFormat.GM_DPS_UTILITY -> listOf(context.getString(R.string.cal_warning_dps_utility))
             CalibrationFileFormat.ZIP_ARCHIVE -> {
                 if (!inspection.valid) {
                     val warning = inspection.warnings.firstOrNull().orEmpty()
