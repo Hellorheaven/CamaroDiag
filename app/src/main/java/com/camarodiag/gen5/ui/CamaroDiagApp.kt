@@ -2067,15 +2067,15 @@ fun VehicleControlsScreen(
                     }
                     scanMessage?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
                     scanReport?.takeUnless { scanRunning }?.let { report ->
+                        val simulated = report.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED", ignoreCase = true)
                         val scopeNotice = when {
+                            simulated -> stringResource(R.string.obd_offline_simulation_notice)
                             report.nativeUsbEvidence != null -> stringResource(R.string.functional_native_usb_scan_scope)
                             report.physicalCanResponder != null -> stringResource(R.string.obd_physical_can_scope,
                                 report.physicalCanResponder.orEmpty())
                             else -> stringResource(R.string.obd_real_scan_scope)
                         }
-                        Text(scopeNotice, color = TextMuted, fontSize = 11.sp)
-                        if (report.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED", ignoreCase = true))
-                            Text(stringResource(R.string.obd_offline_simulation_notice), color = CamaroAmber, fontSize = 12.sp)
+                        Text(scopeNotice, color = if (simulated) CamaroAmber else TextMuted, fontSize = 11.sp)
                         Text(stringResource(R.string.control_scan_responders,
                             report.respondingEcuAddresses.distinct().sorted().joinToString(", ").ifBlank { "—" }), fontSize = 12.sp)
                         Text(stringResource(R.string.control_scan_pids, report.supportedPids.size), fontSize = 12.sp)
