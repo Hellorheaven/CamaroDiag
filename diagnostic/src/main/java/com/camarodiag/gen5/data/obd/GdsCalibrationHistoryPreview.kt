@@ -52,6 +52,43 @@ object GdsCalibrationHistoryPreview {
                 RepeatedReference(cal, slots.map { it.index }, slots.map { it.cvn }.distinct())
             }
 
+    /** Two local snapshots interpreted with the SAME explicit candidate layout.
+     * Slot indices are compared positionally, never paired by inferred chronology
+     * or treated as a GM supersession/reflash record. No vehicle identifiers. */
+    data class SlotDifference(
+        val index: Int,
+        val calibrationChanged: Boolean,
+        val cvnChanged: Boolean,
+        val trailingByteChanged: Boolean
+    )
+
+    data class Comparison(
+        val headerChanged: Boolean,
+        val slotDifferences: List<SlotDifference>
+    ) {
+        val changedCalibrationSlots: List<Int> get() =
+            slotDifferences.filter { it.calibrationChanged }.map { it.index }
+        val changedCvnSlots: List<Int> get() =
+            slotDifferences.filter { it.cvnChanged }.map { it.index }
+        val changedTrailingSlots: List<Int> get() =
+            slotDifferences.filter { it.trailingByteChanged }.map { it.index }
+        val identicalRawLayout: Boolean get() = !headerChanged && slotDifferences.isEmpty()
+    }
+
+    fun compare(first: Preview, second: Preview): Comparison? {
+        if (first.layout != second.layout || first.byteOrder != second.byteOrder ||
+            first.slots.size != 10 || second.slots.size != 10) return null
+        val changes = first.slots.zip(second.slots).mapNotNull { (a, b) ->
+            if (a.index != b.index || a.index !in 1..10) return null
+            val calibrationChanged = a.calibrationNumber != b.calibrationNumber
+            val cvnChanged = a.cvn != b.cvn
+            val trailingChanged = a.trailingByte != b.trailingByte
+            if (!calibrationChanged && !cvnChanged && !trailingChanged) null
+            else SlotDifference(a.index, calibrationChanged, cvnChanged, trailingChanged)
+        }
+        return Comparison(first.headerHex != second.headerHex, changes)
+    }
+
     const val BUFFER_SIZE = 92
     const val MAX_INPUT_LENGTH = 1024
 
