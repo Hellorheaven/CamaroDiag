@@ -315,3 +315,34 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Il s'agit de lecture GM native reproduisant des **échanges** ciblés, pas de pilotage ou d'interface GDS2 exécutée. Les ponts Windows/Linux restent réservés au client CamaroDiag ; la compatibilité GDS2 du **connecteur physique** est un lot distinct.
 - Aucune identification de la sémantique FlexFuel des octets firmware, compatibilité d'écriture ou accès à une API de firmware GDS2 n'a été déduite. Les résultats restent hors Knowledge signé et hors véhicule.
 - **Tests écrits mais non exécutés**, aucune compilation ou campagne de release, pas de Firebase, flash ECU, nouvelle branche ou PR. #137 console CAN, #138 kilométrage réel et #60 Pilotage actionneurs restent ouverts pour la prochaine recette utilisateur.
+
+
+## Session de reprise — preuves ECM, timeout GM, historiques GDS2, FlexFuel et corpus (15/12/2026)
+
+### Correctifs 2.1.1 et 2.1.2 — identité GM
+- `MainViewModel` remet `physicalEcmVinMode09Matched=false` lorsque le parcours Odomètre ou un scan OBD complet substitue le VIN d'un module étranger. Plus de conservation indue d'une preuve Mode09 ECM antérieure (commit `77f196fce1bb8bc73e954cb58f74520971cfa407`; contrat `6337e094bc7a45cbcab68ea9e3abbd0b29dadbbd`).
+- `BluetoothObdManager.readSelectedGmlanIdentity` borne à 45 secondes l'ensemble des 4-6 échanges d'identité 1A/5A et de l'admission transport. La restauration ELM/STN est dans la section `NonCancellable` du moteur existant, non supprimée par le timeout. Un dépassement devient `GmlanIdentityReadTimeoutException` (échec de lecture, **pas** une preuve de perte du lien), commit `f9e6a7f8e9af1b22a6da12310e8bcf431a41ee84` ; test contractuel `63ba8622dbc9eeb5779f95a4e8f2fc11f6612b1d`.
+- Les anomalies physiques #137 (ELM327 v1.5 CAN passif refusé), #138 (kilométrage réel introuvable) et #60 (actionneurs de Pilotage non implémentés) restent ouvertes : aucun résultat véhicule nouveau.
+
+### GDS2 — historique de calibrations hors ligne, aucune API firmware inférée
+- `GdsCalibrationHistoryPreview.isCanonical` reconstruit uniquement localement l'en-tête 2 octets et les 10 entrées de 9 octets d'une Preview candidate, re-décode les 92 octets exacts et refuse les données non cohérentes avec l'empreinte SHA-256, l'endianness, le type d'événement/compteur et l'index de slot. `compare` et `repeatedReferences` ne traitent plus une Preview falsifiée (commit `9103c9ce35d1c19fc2a0abc5da2de55acb3d7a59`).
+- Tests synthétiques sans ECU de hash/champs/taille/index/counter altérés `65c47e4e97be5fae513530b4b2ae87da15624493`. Le packet IA documentaire n'est plus préparé si la Preview est incohérente, test `92ecb77e3e3efd95a6d3c8ee97702c60040bd19d`.
+- Knowledge JSON `pending/analysis/diagnostic/chevrolet/camaro/gds2-dtc-and-polling-evidence-v1.json` ajouté `offline_history_canonical_provenance` commit `a1dfe6a56f1c646094b7ed800fe2d2f8508bd729`.
+- **Limite** : cette cohérence du rapport interne n'est pas une preuve d'authenticité ou de provenance du calculateur, ni une identification d'un reflash, ni une requête GDS2 vers le véhicule.
+
+### FlexFuel 2012 E39 — recoupement des 15 octets candidats, aucune sémantique OEM établie
+- Les 15 positions structurelles déjà observées (`0x48328`, `0x48329`, `0x29B3E`, `0x4831E/1F/1C/1D`, `0x48310..0x48317`) sont comparées **comme offsets logiques de fichier**, sans devenir des adresses ECU. `Lfx2012SegmentEvidence.compareCrossLength` calcule le nombre d'octets candidats distincts sur la zone réellement commune (plein vs court, 160 octets jamais reconstitués), commit `a9384fa8872d649e7f1c3db51bcd6377a7d9940a` ; test `c471a3e5597e2b9f5cfb4a8b089766d3adfb11f9`.
+- La même métrique est ajoutée aux images 2012 **de même taille** via `Report`/ `compare` (commit `5d160dfd4ae9fdf80f0baaa7cd46d72dd0790579`, test `d3a90228aab80a59b5b42939cd9601da5a31338f`).
+- `KnowledgeAssetChatEvidence` vérifie 15 positions comparées et 0..15 différences pour le rapport croisé et le rapport de même taille ; les objets agrégés n'exposent ni octets source, ni VIN, ni adresses de reprogrammation (commits `67fddfe9652da211d9287ccf8a65633f3894ff25`, `c88036c52cb980c41e6f34d4d0da92f7f0eca751`).
+- Les deux interfaces d'analyse `KnowledgeAssetPanel` et de dialogue documentaire local `KnowledgeChatPanel` affichent distinctement ces compteurs (commits `337d71a2aedee123302d85ff1ac3113a20bfe124`, `04a84a72100126dbacc13229be5677a72614f93b`, `75d068c2b928e5ff9de3622ade03bdaf3f3847d3`, `2657b92f047b04a8f064cd7bcc36ba50fa51e387`). Les tests synthétiques du câblage et de bornage ont été ajoutés dans `Lfx2012SegmentEvidenceWiringTest` (commits `a8ccd132d65f16abd90345f926ef66ce785448ac`, `c47776cbe0863234531e1f2a1e4ce6ad5df16ba7`).
+- Knowledge `pending/analysis/firmware/chevrolet/camaro/2012/lfx-2012-calibration-vs-flexfuel-matrix-v1.json` documente l'intégration et son absence de pouvoir discriminant : **les 3 BIN de l'échantillon 2012 ont leurs 15 octets candidats égaux**, donc aucun état E85 activé/désactivé ne peut être confirmé par cette seule cohorte (commits `ad686f8a20d5345babb26229911e22936dc76266`, `8f474ebf1324d8cbfe0cd670ba72a8d0933b33f6`). La programmation et le checksum complet restent non qualifiés.
+
+### T43 / corpus GM — recoupement externe, sans reclassement automatique
+- Documentation constructeur GM 2010 `https://service-info.gm.com/gsi/mode6/pdf/2010/10OBDG08%20TRANS%20Diagnostics.pdf`, section 6L80E T43 p.44/60, désigne explicitement **Transmission Control Module (TCM)** à distinguer du calculateur moteur ECM.
+- Matrice fournisseur Holley `https://documents.holley.com/867bdda7f12d9fb49aaa09aac23cc2c90d3391af.pdf`, document 199R12431 daté 14/01/2025, p.14 (index PDF 13), associe OSID `24249179` à des configurations **TCM** 6L80E/6L90E antérieures à 2010. Cette matrice est celle du produit Holley : pas une preuve de compatibilité VIN d'une Camaro donnée ni de sélection d'OS officiel.
+- `24256025` reste associé aux dossiers `tcm` du dépôt sans corroboration OSID spécifique dans ces deux documents. Nouvel objet Knowledge `pending/analysis/firmware/chevrolet/camaro/2010/essence/6.2/t43-module-role-source-corroboration-2026-12-15-v1.json`, commit `b67144fc13f37074dc4f9067db22804a0529a537`. Pas de copie de tableau constructeur, aucun BIN déplacé/supprimé, aucune comparaison binaire ou VIN nouvellement effectuée.
+
+### État et validations
+- Développements ciblés sur `chore/unified-ci` et rapports `pending` sur Knowledge `main` ; pas de nouvelle branche, pas de merge ni nouvelle PR.
+- Tous les tests cités sont **écrits**, non lancés conformément à la politique de campagne groupée à la release ; aucune compilation ou validation physique dans cette session.
+- Aucun changement Firebase, aucune transmission ECU réelle, aucun firmware flashé, aucune promotion vers Knowledge signé, aucune interface GDS2 exécutée par les ponts Windows/Linux de CamaroDiag.
