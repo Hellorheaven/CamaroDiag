@@ -12,4 +12,7 @@
     <string name="gm_trace_warning">Observations brutes hors ligne, sans association requête/réponse. Les adresses CAN et les bus proviennent de la capture, pas de routes véhicule vérifiées. Le format historique 0x5A 0x29 et la réponse 0xE9 sont des hypothèses non validées. Aucune commande générée ni envoyée.</string>
     <string name="gm_trace_empty">Aucun message brut correspondant à cette sélection.</string>
     <string name="gm_trace_preview">Examiner le corps candidat historique</string>
+    <string name="gm_trace_page">Page %1$d sur %2$d</string>
+    <string name="gm_trace_previous">Page précédente</string>
+    <string name="gm_trace_next">Page suivante</string>
 </resources>
