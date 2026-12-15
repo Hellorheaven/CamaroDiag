@@ -269,3 +269,23 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - **Connecteur CamaroDiag compatible avec GDS2** : objectif **séparé**, visant le connecteur physique et, selon les exigences du logiciel, son éventuel **pilote dédié Windows/J2534 ou autre interface reconnue par GDS2**. Ne jamais présenter le pont CamaroDiag Windows/Linux comme ce pilote, ni modifier leur rôle pour cela. La faisabilité et la prise en charge effective par GDS2 restent non vérifiées.
 - **Simulateur J2534 virtuel CDPT/1 existant** : laboratoire synthétique uniquement, pas un pilote physique CamaroDiag ni une compatibilité GDS2 certifiée. Ne pas réutiliser son étiquette comme preuve.
 - Ne pas introduire de commande GDS2 ni d'intégration au logiciel GDS2 dans les ponts sans instruction explicite. Poursuivre les correctifs 2.1.1, le moteur GM natif, FlexFuel, l'IA et le corpus avec cette séparation.
+
+## Reprise suivante — moteur GM natif sur Android (2.1.2)
+
+### Échanges ECU « à la manière GDS2 », sans exécuter GDS2
+- `UdsClient.request` refuse désormais un NRC `7F` dont le SID ne correspond pas à la demande en cours, les codes zéro ou les tailles invalides : évite une attribution de refus à une commande différente (commit `df45b6f44e0df6a3f338bf2c8ea0520cb7b64511`).
+- `UdsClient.readGmlanIdentityIdentifier` : service GM `1A`/réponse `5A`, identifiants strictement bornés `90` (VIN), `C1` et `C9` (OSID). NRC 11/12/31 = non supporté et repli documentaire ; les autres refus restent des échecs (commit `d92b188b33e1eaa61750d9201cff898afd8819b1`).
+- `GmlanReadOnlyIdentity` : vérifie VIN lu, OSID big-endian non vide, effectue **deux passes indépendantes** et refuse les changements de VIN, OSID ou DID entre passes. Aucun choix automatique E39/E39A, aucune qualification de flash, aucune session sécurité (commit `7865e53c890145a5d223db53b15800095c2a72a2`).
+- Tests synthétiques de lecture GM native, C9 en repli, NRC non corrélé, champs malformés, changement de valeur et interruption de session (commit `68646b05020b9ec0bf08137563192e7dae324592`).
+- `BluetoothObdManager.readSelectedGmlanIdentity` effectue la lecture depuis un transport **déjà sélectionné** par CamaroDiag sous ses mutex, contrôle d'époque et restauration ELM/STN. Le pont J2534 Windows reste un client pour CamaroDiag, **pas** un pont pour GDS2 (commit `cfacdfa75a210c310401bbf2e4ecc1e905fc5a49`).
+- `MainViewModel` : accès Android direct 1A seulement si un VIN physique est déjà associé au véhicule, que l'inventaire ECM a réellement vu `7E8`, et qu'un profil CAN 11 bits 500 kbit/s est admis. Le parcours J2534 Windows inchangé est conservé. Aucun ECU n'est interrogé à partir du seul modèle/OSID (commit `6f640528c7e5a4f64c49dab92f20f082f2fc62b7`).
+- `FlexFuelIdentityAuditPanel` / `CamaroDiagApp` : écran raccordé au chemin direct et J2534, sans GDS2 externe (commits `f6f61f5fa08a9b9388987e3ede4390e688f2e6e8`, `df3465d28252c61b7ed5a64d2edbc06066bbe068`).
+- Bouton conservé visible si la lecture GM n'est pas admise, mais désactivé avec explication VIN/répondant ECM/interface CAN ; historique affiché avec sa provenance. Ne jamais annoncer une fonction « inaccessible » sans état (commit `2c6c7fac1fc373ecdbe82829cd572ea82f54d791`).
+- Test source de câblage et admission + suivi du cas bouton désactivé (commits `7055a456a5f4e43cb2a9b4d58eb8ef5bf774ce32`, `6faa01b34be271f6ea4935b88f7ee2bfe648e43a`).
+- Knowledge `pending/analysis/diagnostic/chevrolet/camaro/gds2-dtc-and-polling-evidence-v1.json` annoté avec les étapes et limites (commit `4dc5dfd76d616dda9c2b30875486778827fa4363`).
+
+### Limites explicites et autres sujets 2.1.2
+- Lire le VIN et l'OSID physiquement ne prouve **ni** la disponibilité d'un service de lecture d'historique 1A29, **ni** la sémantique FlexFuel des positions BIN, **ni** la compatibilité firmware, **ni** la famille matérielle E39/E39A.
+- Le connecteur CamaroDiag éventuellement utilisable par GDS2 fait l'objet d'un **pilote physique séparé**, non du pont Windows/Linux. Le PassThru virtuel existant reste un banc de simulation.
+- Recette 2.1.1 : #137 console CAN, #138 kilométrage réel, #60 Pilotage actionneurs **restent ouverts**. Les corrections d'états et la lecture GM native ne certifient pas les fonctions propriétaires ou SW-CAN absentes.
+- Tous les nouveaux tests sont ajoutés au code mais **non exécutés avant la campagne groupée de release**, sans validation ECU physique, aucun changement Firebase, aucun firmware flashé, aucune nouvelle branche.
