@@ -204,3 +204,10 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - #138 Odomètre : ne pas inventer de total kilométrique en l'absence de DID/PID réellement confirmé.
 - GDS2 Windows/Linux/Android : empreintes source ajoutées, tests de release et compilation de qualification restant à réaliser.
 - Aucun changement Firebase, aucune nouvelle branche, aucun flashage ECU, aucun commit de code Python.
+
+### Recette 2.1.1 — prévention d'un ancien résultat Odomètre présenté comme courant
+- `MainViewModel.runMileageAudit` supprimait déjà le rapport courant au démarrage effectif, mais pas lorsque l'admission échouait (licence / transport occupé). L'écran pouvait afficher une ancienne mesure datée comme résultat actuel malgré une nouvelle lecture refusée.
+- Correction : `_mileageReport.value=null` sur refus de licence et retour `BUSY`, sans effacer `_lastVerifiedMileageReport` qui reste l'historique daté indépendant (commit `dd62b387cb523d189218f8f18089bc706f052bce`).
+- Contrat de non-régression dans `MileageAuditScreenContractTest.kt` (commit `01a178a150c7947867c3d077d0313b68e27d0e12`).
+- La correction complète le message de licence explicite commit `ae0a7dabef8104cb4722fecfe820b808ade6c39d` et son test `d103b1c8e14ff17d5e16dfb0b52989606b25e77c`.
+- Cela corrige un état d'affichage, **pas** la disponibilité d'un PID de kilométrage total ni le support SW-CAN de l'adaptateur ; #138 et #137 restent ouverts pour la recette physique.
