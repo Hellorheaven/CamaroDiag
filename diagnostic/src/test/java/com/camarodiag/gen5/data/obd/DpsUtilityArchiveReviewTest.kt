@@ -1,0 +1,90 @@
+package com.camarodiag.gen5.data.obd
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.*
+import org.junit.Test
+
+class DpsUtilityArchiveReviewTest {
+    private fun archive(
+        binaryName: String = "BCM_MecToZero.bin",
+        tableName: String = "Set_MEC_to_zero_BCM.tbl",
+        binarySize: Int = 143,
+        tableSize: Int = 3286,
+        marker: Boolean = true,
+        title: Boolean = true,
+        thirdMember: Boolean = false
+    ): ByteArray {
+        val binary = ByteArray(binarySize) { if (it == 26) 7 else 0 }
+        val table = ByteArray(tableSize)
+        fun put(bytes: ByteArray, offset: Int, text: String) {
+            val label = text.toByteArray(Charsets.ISO_8859_1)
+            require(offset + label.size <= bytes.size)
+            label.copyInto(bytes, offset)
+        }
+        if (title) put(table, 2, "Maintenance utility")
+        if (marker) put(table, 156, "DPS Standard Archive (4.25.0.0)")
+        put(table, 360, "Utility File")
+        return ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                fun add(name: String, data: ByteArray) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(data)
+                    zip.closeEntry()
+                }
+                add(binaryName, binary)
+                add(tableName, table)
+                if (thirdMember) add("unexpected.txt", byteArrayOf(1))
+            }
+        }.toByteArray()
+    }
+
+    private fun rejects(archive: ByteArray) {
+        try {
+            DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(archive))
+            fail("Invalid or oversized DPS archive was admitted")
+        } catch (_: IllegalArgumentException) {
+            // Expected only documentary read failure; no vehicle I/O exists.
+        }
+    }
+
+    @Test fun recognizesMetadataWithoutClaimingAnyVehicleCapability() {
+        val r = DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(archive()))
+        assertEquals(143, r.binary.sizeBytes)
+        assertEquals(3286, r.table.sizeBytes)
+        assertEquals(64, r.binary.sha256.length)
+        assertEquals(64, r.table.sha256.length)
+        assertTrue(r.tableClaimsDpsStandard425)
+        assertTrue(r.tableHasReadableTitle)
+        assertTrue(r.tableHasUtilityFileMarker)
+        assertFalse(r.moduleNameMismatch)
+        assertFalse(r.vehicleApplicabilityVerified)
+        assertFalse(r.manufacturerAuthenticityVerified)
+        assertFalse(r.permitsVehicleExecution)
+        assertFalse(r.permitsSecurityModification)
+        assertFalse(r.permitsFirmwareProgramming)
+    }
+
+    @Test fun retainsVcimVersusVicmNameDifferenceWithoutCorrectingIt() {
+        val r = DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(
+            archive(binaryName = "BSM_VICM_MecToZero.bin",
+                tableName = "Set_MEC_to_zero_BSM_VCIM.tbl",
+                title = false, marker = false)))
+        assertTrue(r.moduleNameMismatch)
+        assertFalse(r.tableHasReadableTitle)
+        assertFalse(r.tableClaimsDpsStandard425)
+        assertTrue(r.tableHasUtilityFileMarker)
+        assertFalse(r.permitsVehicleExecution)
+    }
+
+    @Test fun rejectsExtraMissingTraversingOrOversizedMembers() {
+        rejects(archive(thirdMember = true))
+        rejects(archive(binaryName = "../BCM_MecToZero.bin"))
+        rejects(archive(binaryName = "utility.class"))
+        rejects(archive(binarySize = 4097))
+        rejects(archive(tableSize = 16 * 1024 + 1))
+        rejects(archive(tableName = "invalid.tbl"))
+    }
+}
