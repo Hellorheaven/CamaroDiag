@@ -20,6 +20,44 @@ struct Preview {
     std::optional<unsigned> events;
     std::array<Slot,10> slots{};
 };
+struct Comparison {
+    bool header_changed{};
+    std::array<bool,10> calibration_changed{},cvn_changed{},tail_changed{};
+    bool identical_raw_layout{};
+};
+// Same explicitly selected layout and byte order; pure offline comparison.
+// Position 0 is slot 1. No chronology, ECU permission or automatic framing.
+inline std::optional<Comparison> compare(const Preview&a,const Preview&b){
+    if(a.layout!=b.layout||a.order!=b.order)return std::nullopt;
+    Comparison c{};c.header_changed=a.header!=b.header;
+    c.identical_raw_layout=!c.header_changed;
+    for(std::size_t i=0;i<10;++i){
+        c.calibration_changed[i]=a.slots[i].calibration!=b.slots[i].calibration;
+        c.cvn_changed[i]=a.slots[i].cvn!=b.slots[i].cvn;
+        c.tail_changed[i]=a.slots[i].tail!=b.slots[i].tail;
+        if(c.calibration_changed[i]||c.cvn_changed[i]||c.tail_changed[i])c.identical_raw_layout=false;
+    }
+    return c;
+}
+inline std::string comparison_json(const Comparison&c){
+    const auto list=[](const std::array<bool,10>&flags){
+        std::string value="[";
+        bool first=true;
+        for(std::size_t i=0;i<flags.size();++i) if(flags[i]){
+            if(!first)value+=',';
+            first=false;
+            value+=std::to_string(i+1);
+        }
+        return value+"]";
+    };
+    return "{\"schema\":\"camarodiag-gds-calibration-history-comparison-v1\",\"header_changed\":"+
+        std::string(c.header_changed?"true":"false")+
+        ",\"changed_calibration_slots\":"+list(c.calibration_changed)+
+        ",\"changed_cvn_slots\":"+list(c.cvn_changed)+
+        ",\"changed_trailing_slots\":"+list(c.tail_changed)+
+        ",\"identical_raw_layout\":"+(c.identical_raw_layout?"true":"false")+
+        ",\"layout_verified\":false,\"vehicle_verified\":false,\"permits_programming\":false}";
+}
 inline std::string hex32(std::uint32_t value) {
     constexpr char alphabet[] = "0123456789ABCDEF";
     std::string result(8,'0');
@@ -122,12 +160,18 @@ inline std::string json(const Preview& p) {
     return out+"],\"layout_verified\":false,\"vehicle_verified\":false,\"permits_programming\":false}";
 }
 inline int cli(int argc,char** argv) {
-    const auto p=(argc==5 && std::string_view(argv[1])==command)
+    const auto p=((argc==5||argc==6) && std::string_view(argv[1])==command)
         ?decode(argv[4],argv[2],argv[3]):std::nullopt;
     if(!p) {
-        std::fputs("Usage: --inspect-gds-calibration-history per-slot|global be|le DATA_HEX (92 data bytes only)\n",stderr);
+        std::fputs("Usage: --inspect-gds-calibration-history per-slot|global be|le DATA_HEX [SECOND_DATA_HEX] (92 data bytes per buffer)\n",stderr);
         return 2;
     }
-    std::puts(json(*p).c_str());return 0;
+    if(argc==6){
+        const auto second=decode(argv[5],argv[2],argv[3]);
+        const auto comparison=second?compare(*p,*second):std::nullopt;
+        if(!comparison){std::fputs("Invalid second calibration-history buffer.\n",stderr);return 2;}
+        std::puts(comparison_json(*comparison).c_str());
+    }else std::puts(json(*p).c_str());
+    return 0;
 }
 } // namespace cd::gds_history
