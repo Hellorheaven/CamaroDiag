@@ -88,4 +88,14 @@ class MileageAuditScreenContractTest {
         assertTrue(check.contains("vinMatched"))
         assertTrue(check.contains("FunctionalTestOutcome.NOT_TESTED"))
     }
+
+    @Test fun savedMileageSummaryIsProjectedButRawEvidenceIsRetained() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val save = model.substringAfter("fun saveCurrentSession()").substringBefore("fun deleteSavedSession")
+        assertTrue(save.contains("MileageAuditEngine.forSelectedVehicle(v.vin, it)"))
+        assertTrue(save.contains("mileageSummary = selectedReport?.let"))
+        assertTrue(save.contains("hasMileageDiscrepancy = selectedReport?.hasDiscrepancy"))
+        assertTrue(save.contains("maxDeltaKm = selectedReport?.maxDeltaKm"))
+        assertTrue(save.contains("MileageSessionEvidenceJson.encode(v.vin, it)"))
+    }
 }

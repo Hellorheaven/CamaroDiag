@@ -4445,7 +4445,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             consoleHistory = emptyList(),
             observedCanIds = emptySet(),
             rawArchiveFailed = false,
-            passiveMonitorCommandRejected = false,
+            passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
             captureArchiveRequired = false
         )
     }
@@ -7028,7 +7028,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Recheck the selection and transport after the confirmation dialog. */
     fun probePilotageBody(confirmedConnection: Long, confirmedVehicle: VehicleProfile): String? {
         if (!requirePremiumLicense()) {
-            _mileageExploreMessage.value = _connectionMessage.value.orEmpty()
+            _mileageExploreMessage.value = _connectionMessage.value.orEmpty().ifBlank {
+                localizedContext.getString(R.string.license_required_for_feature)
+            }
             return _mileageExploreMessage.value
         }
         if (confirmedConnection != connectionAttemptGeneration || confirmedVehicle != _vehicle.value ||
@@ -10314,6 +10316,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val exportGeneration = accountSessionGeneration
         val v = _vehicle.value
         val report = _mileageReport.value
+        val selectedReport = report?.let { MileageAuditEngine.forSelectedVehicle(v.vin, it) }
         val adapterName = _adapter.value.deviceName
         val diagnosticCodes = _dtcs.value.map { it.code }
         viewModelScope.launch {
@@ -10326,11 +10329,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     vin = v.vin,
                     adapterName = adapterName,
                     dtcSummary = if (diagnosticCodes.isEmpty()) "0 DTC" else diagnosticCodes.joinToString(", "),
-                    mileageSummary = report?.let {
+                    mileageSummary = selectedReport?.let {
                         localizedMileageSummaryForStorage(it)
                     } ?: localizedContext.getString(R.string.mileage_audit_not_run),
-                    hasMileageDiscrepancy = report?.hasDiscrepancy ?: false,
-                    maxDeltaKm = report?.maxDeltaKm ?: 0.0
+                    hasMileageDiscrepancy = selectedReport?.hasDiscrepancy ?: false,
+                    maxDeltaKm = selectedReport?.maxDeltaKm ?: 0.0
                 )
                 if (authenticatedAccountUid != ownerUid ||
                     !isCurrentAccountGeneration(exportGeneration) || !hasPremiumLicense()) return@launch

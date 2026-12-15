@@ -204,4 +204,10 @@ class PilotageWiringTest {
         assertTrue(screen.contains("if (!validVin || !camaro2012Body) OutlinedButton(onClick=onOpenVehicle"))
         assertTrue(app.contains("onOpenVehicle = { currentTab = DiagTab.SETUP }"))
     }
+
+    @Test fun rejectedPilotageLicenseAlwaysHasVisibleMessage() {
+        val body = model.substringAfter("fun probePilotageBody(").substringBefore("fun probeMileageRoute(")
+        assertTrue(body.contains("_connectionMessage.value.orEmpty().ifBlank"))
+        assertTrue(body.contains("R.string.license_required_for_feature"))
+    }
 }

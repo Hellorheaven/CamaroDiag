@@ -629,4 +629,11 @@ class CanConsolePrimaryActionsTest {
         assertTrue(block.contains("passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused"))
         assertFalse(block.contains("disconnect("))
     }
+
+    @Test fun clearingConsoleHistoryPreservesPhysicalMonitorRefusal() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val clear = model.substringAfter("fun clearCanConsoleHistory()").substringBefore("fun stopConsoleFromOtherScreen")
+        assertTrue(clear.contains("passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused"))
+        assertFalse(clear.contains("passiveMonitorCommandRejected = false"))
+    }
 }
