@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="cal_summary_dps_utility">Maintenance utility package (DPS/MEC/SBAT), not an ECU calibration, firmware image or supported programming procedure.</string>
-    <string name="cal_warning_dps_utility">Preserved as a local opaque file only. CamaroDiag does not execute this utility, reset a manufacturing counter or establish controller/vehicle compatibility from the filename.</string>
+    <string name="cal_format_gm_dps_utility">GM DPS archive — maintenance utility</string>
+    <string name="cal_summary_dps_utility">GM DPS archive supplied for analysis (MEC/SBAT/DTM): a maintenance/programming utility, not an ECU calibration map or complete firmware image.</string>
+    <string name="cal_warning_dps_utility">Source identified as GM DPS by the file provider; OEM provenance and controller applicability have not been independently authenticated. Kept locally without execution: no MEC/SBAT procedure, UDS command, or immobilizer modification.</string>
 </resources>
