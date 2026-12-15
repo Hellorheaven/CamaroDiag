@@ -253,6 +253,13 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 Text(tr("Lecture locale de deux fichiers de même taille ; offsets du fichier, pas adresses mémoire ECU. Aucun verdict sur la chronologie, les fonctions FlexFuel, l'interchangeabilité ou la programmation.",
                     "Local same-sized file comparison; file offsets are not ECU addresses. No verdict on chronology, FlexFuel semantics, interchangeability or programming."),
                     fontSize=11.sp)
+                if (sameContext && year.trim() == "2012" && engine.trim().equals("LFX",true))
+                    OutlinedButton(enabled=!locked,onClick={
+                        onExplain(KnowledgeAssetChatEvidence.segmentComparison(segment))
+                    }) {
+                        Text(tr("Expliquer les segments dans l'assistant documentaire local",
+                            "Explain segments in the local documentary assistant"))
+                    }
             }
             corroboration?.let{report->
                 HorizontalDivider()
