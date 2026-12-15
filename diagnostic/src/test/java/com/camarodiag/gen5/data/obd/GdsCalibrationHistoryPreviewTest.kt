@@ -86,6 +86,8 @@ class GdsCalibrationHistoryPreviewTest {
         val second = GdsCalibrationHistoryPreview.decode(secondBytes,
             Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
         val diff = GdsCalibrationHistoryPreview.compare(first, second)!!
+        assertEquals(first.payloadSha256, diff.firstPayloadSha256)
+        assertEquals(second.payloadSha256, diff.secondPayloadSha256)
         assertTrue(diff.headerChanged)
         assertNotEquals(first.payloadSha256, second.payloadSha256)
         assertFalse(diff.identicalRawLayout)
