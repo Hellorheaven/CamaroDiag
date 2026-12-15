@@ -1,0 +1,88 @@
+package com.camarodiag.gen5.data.obd
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class DpsConfigurationSchemaReviewTest {
+    private fun schema(version: String): ByteArray {
+        val psa = version.startsWith("09.")
+        val sec = version != "01.02.00" && !psa
+        val fcp = version == "01.02.02"
+        val advanced = version == "09.00.03"
+        val scope = if (fcp) listOf("All", "Service only", "Manufacturing only",
+            "FCP only", "Service and Manufacturing only", "Service and FCP only",
+            "Manufacturing and FCP only")
+        else listOf("All", "Service only", "Manufacturing only")
+        val b = StringBuilder()
+        b.append("""<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" """)
+        if (psa) b.append("""xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" ecore:package="Psa" """)
+        b.append(">")
+        b.append("""<xs:element name="ConfigurationModule"/>""")
+        b.append("""<xs:complexType name="ConfigurationModuleType"><xs:attribute name="ECU-CONFIG-SCHEMA-VERSION" fixed="""")
+        b.append(version).append("\"/></xs:complexType>")
+        if (psa) {
+            b.append("""<xs:element name="TemplateModule"/><xs:element name="TxMessage"/>""")
+            b.append("""<xs:complexType name="EcuType"><xs:simpleType><xs:restriction base="xs:string">""")
+            b.append("""<xs:enumeration value="PSA"/><xs:enumeration value="GM"/>""")
+            b.append("</xs:restriction></xs:simpleType></xs:complexType>")
+            b.append("""<xs:complexType name="ParameterType"><xs:simpleType><xs:restriction base="xs:string">""")
+            repeat(if (advanced) 14 else 12) { index ->
+                b.append("""<xs:enumeration value="CHOICE_""")
+                    .append(index).append("\"/>")
+            }
+            b.append("</xs:restriction></xs:simpleType></xs:complexType>")
+            if (advanced) b.append("""<xs:element name="WaitAfter"/><xs:element name="NotFound"/>""")
+        } else {
+            b.append("""<xs:element name="DidList"/>""")
+            if (sec) b.append("""<xs:element name="SecurityAlgoTableNo"/>""")
+            b.append("""<xs:simpleType name="DidWriteScopeType"><xs:restriction base="xs:string">""")
+            for (value in scope) b.append("""<xs:enumeration value="""")
+                .append(value).append("\"/>")
+            b.append("</xs:restriction></xs:simpleType>")
+        }
+        b.append("</xs:schema>")
+        return b.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    @Test fun recognizesFiveVersionsWithoutPromotingAnyCommands() {
+        for (version in listOf("01.02.00", "01.02.01", "01.02.02",
+            "09.00.01", "09.00.03")) {
+            val report = requireNotNull(DpsConfigurationSchemaReview.inspect(
+                version + ".xsd", schema(version)))
+            assertEquals(version,report.schemaVersion)
+            assertFalse(report.verifiedReadService)
+            assertFalse(report.verifiedWriteService)
+            assertFalse(report.applicableEcuVerified)
+            assertFalse(report.permitsProgramming)
+            if (version.startsWith("09.")) {
+                assertEquals(DpsConfigurationSchemaReview.Family.PSA_MARKED_MESSAGE_CONFIGURATION,
+                    report.family)
+                assertTrue(report.declaresPsaEcorePackage)
+                assertTrue(report.declaresTemplateModule)
+                assertEquals(if (version == "09.00.03") 14 else 12,
+                    report.parameterSourceChoices)
+            } else {
+                assertEquals(DpsConfigurationSchemaReview.Family.GM_DID_CONFIGURATION,
+                    report.family)
+                assertEquals(if (version == "01.02.02") 7 else 3,
+                    report.didWriteScopeChoices)
+                assertEquals(version == "01.02.02", report.declaresFcpWriteScope)
+                assertFalse(report.declaresPsaEcorePackage)
+            }
+        }
+    }
+
+    @Test fun mismatchAndDoctypeMustNotBeRecognized() {
+        assertNull(DpsConfigurationSchemaReview.inspect("01.02.02.xsd",schema("01.02.01")))
+        assertNull(DpsConfigurationSchemaReview.inspect("09.00.02.xsd",schema("09.00.03")))
+        assertNull(DpsConfigurationSchemaReview.inspect("09.00.01.xsd",
+            schema("09.00.01").toString(Charsets.UTF_8)
+                .replace("""ecore:package="Psa" ""","").toByteArray()))
+        assertNull(DpsConfigurationSchemaReview.inspect("01.02.01.xsd",
+            """<!DOCTYPE schema [<!ENTITY x SYSTEM "file:///etc/hosts">]>
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                &x;</xs:schema>""".toByteArray()))
+        assertNull(DpsConfigurationSchemaReview.inspect("01.02.02.xsd",
+            ByteArray(64 * 1024 + 1)))
+    }
+}
