@@ -106,6 +106,19 @@ class CanConsolePrimaryActionsTest {
         assertTrue(model.contains("consoleEventIds.incrementAndGet()"))
     }
 
+    @Test fun deniedPassiveCaptureStillAllowsExplicitAdapterNavigationWithoutTransmitting() {
+        val recovery = source.substringAfter("// A refused passive monitor is not a failed standard OBD")
+            .substringBefore("Text(\n                        stringResource(when {")
+        assertTrue(recovery.contains("state.passiveMonitorCommandRejected"))
+        assertTrue(recovery.contains("state.autoCanProfileFailed"))
+        assertTrue(recovery.contains("onOpenAdapter != null"))
+        assertTrue(recovery.contains("onClick = onOpenAdapter"))
+        assertTrue(recovery.contains("!state.isCapturing && !state.isSendingRequest && !state.isDoIpActive"))
+        assertFalse(recovery.contains("enabled = !externalBusy"))
+        assertFalse(recovery.contains("obdManager.disconnect()"))
+        assertFalse(recovery.contains("sendRawCanFrame"))
+    }
+
     @Test fun deniedCanCaptureStillExposesReadOnlyPhysicalProbeLog() {
         val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
         assertTrue(ui.contains("onInspectConnection = { viewModel.inspectCanConsoleConnection() }"))
