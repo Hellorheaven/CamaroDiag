@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="cal_summary_dps_utility">Fichier utilitaire de maintenance (DPS/MEC/SBAT) : ni cartographie ECU, ni firmware, ni procédure de programmation qualifiée.</string>
-    <string name="cal_warning_dps_utility">Conservé localement comme fichier opaque uniquement. CamaroDiag n’exécute pas cet utilitaire, ne remet pas de compteur de fabrication à zéro et ne déduit aucune compatibilité ECU/véhicule du nom du fichier.</string>
+    <string name="cal_format_gm_dps_utility">Archive GM DPS — utilitaire de maintenance</string>
+    <string name="cal_summary_dps_utility">Archive GM DPS fournie pour analyse (MEC/SBAT/DTM) : utilitaire de maintenance ou de programmation, distinct d’une cartographie ou d’une image complète de firmware ECU.</string>
+    <string name="cal_warning_dps_utility">Source identifiée comme GM DPS par le fournisseur du fichier ; provenance OEM et applicabilité au calculateur non vérifiées indépendamment. Conservée localement sans exécution : aucune procédure MEC/SBAT, commande UDS ni modification d’antidémarrage.</string>
 </resources>
