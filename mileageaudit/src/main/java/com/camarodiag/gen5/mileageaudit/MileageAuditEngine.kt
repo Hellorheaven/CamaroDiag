@@ -29,6 +29,15 @@ object MileageAuditEngine {
         return if (selected == observed) StandardVinStatus.MATCHED else StandardVinStatus.MISMATCH
     }
 
+    /** Project an audit for the selected vehicle without modifying its captured evidence or time. */
+    fun forSelectedVehicle(selectedVin: String?, report: MileageAuditReport): MileageAuditReport {
+        if (standardVinStatus(selectedVin, report.vin) == StandardVinStatus.MATCHED) return report
+        if (report.readings.none { it.usableKmValue != null } && !report.hasDiscrepancy &&
+            report.maxDeltaKm == 0.0) return report
+        return evaluate(report.vin, report.readings.map { it.copy(confidence = ConfidenceLevel.UNAVAILABLE) })
+            .copy(timestamp = report.timestamp)
+    }
+
     fun unavailableStandardReading(simulationActive: Boolean, standardAvailable: Boolean,
         bridgeConnected: Boolean): MileageSourceReading? = when {
         simulationActive -> MileageSourceReading(

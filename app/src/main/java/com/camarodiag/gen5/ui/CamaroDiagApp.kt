@@ -4139,6 +4139,7 @@ fun MileageScreen(
     onOpenAdapter:(()->Unit)?=null,
     onOpenVehicle:(()->Unit)?=null
 ) {
+    val selectedReport = report?.let { MileageAuditEngine.forSelectedVehicle(selectedVin, it) }
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
     // Never carry another vehicle's odometer baseline or exploratory plan
@@ -4232,7 +4233,7 @@ fun MileageScreen(
         val retained=retainedVerifiedReport?.takeIf{past->
             MileageAuditEngine.standardVinStatus(selectedVin,past.vin)==MileageAuditEngine.StandardVinStatus.MATCHED&&
                 past.readings.any{it.moduleId=="OBD_A6"&&it.usableKmValue!=null}&&
-                report?.readings?.any{it.moduleId=="OBD_A6"&&it.usableKmValue!=null}!=true
+                selectedReport?.readings?.any{it.moduleId=="OBD_A6"&&it.usableKmValue!=null}!=true
         }
         if(retained!=null)item{
             Card(colors=CardDefaults.cardColors(containerColor=UpdateCardSurface)){
@@ -4251,7 +4252,7 @@ fun MileageScreen(
                 }
             }
         }
-        report?.let { rep ->
+        selectedReport?.let { rep ->
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = if (rep.hasDiscrepancy) Color(0xFF3B1518) else SurfaceElevated)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

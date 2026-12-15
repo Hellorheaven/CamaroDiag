@@ -34,6 +34,24 @@ class MileageAuditEngineTest {
             MileageAuditEngine.standardVinStatus(vin, other))
     }
 
+    @Test fun selectedVehicleProjectionCannotDisplayForeignMileageOrDiscrepancy() {
+        val selected = "WF0TK3SS7PMA00001"
+        val other = "WF0TK3SS7PMA00002"
+        val captured = MileageAuditEngine.evaluate(other, listOf(
+            reading("BCM", 100000.0, ConfidenceLevel.HIGH, "verified"),
+            reading("IPC", 120000.0, ConfidenceLevel.HIGH, "verified")
+        ))
+        assertTrue(captured.hasDiscrepancy)
+        val projected = MileageAuditEngine.forSelectedVehicle(selected, captured)
+        assertFalse(projected.hasDiscrepancy)
+        assertEquals(0.0, projected.maxDeltaKm, 0.0)
+        assertTrue(projected.readings.all { it.usableKmValue == null })
+        assertEquals(captured.readings.map { it.kmValue }, projected.readings.map { it.kmValue })
+        assertEquals(captured.timestamp, projected.timestamp)
+        assertEquals(captured, MileageAuditEngine.forSelectedVehicle(other, captured))
+        assertTrue(MileageAuditEngine.forSelectedVehicle("", captured).readings.all { it.usableKmValue == null })
+    }
+
     @Test fun actualMileageAuditDistinguishesDisconnectedSimulationAndPhysicalChannels() {
         for (standard in listOf(false, true)) {
             for (bridge in listOf(false, true)) {
