@@ -157,6 +157,16 @@ internal static class GdsCalibrationHistoryPreview
             Compare(be!, le!) is not null)
             throw new InvalidOperationException("GDS calibration history comparison fixture failed");
 
+        var reordered = Convert.FromHexString(data);
+        Array.Copy(Convert.FromHexString(data), 11, reordered, 2, 9);
+        Array.Copy(Convert.FromHexString(data), 2, reordered, 11, 9);
+        var moved = Decode(Convert.ToHexString(reordered), "per-slot", "be");
+        var movement = moved is null || be is null ? null : Compare(be, moved);
+        if (movement is null || !movement.same_slot_records_regardless_of_order ||
+            !movement.reordered_records_only || movement.identical_raw_layout ||
+            diff?.reordered_records_only != false)
+            throw new InvalidOperationException("GDS candidate history reordering fixture failed");
+
         string repeatedData = "0000" + "010203040000ACC000" + "010203040001ACC000" +
             "010203040000ACC001" + "050607080000000000" + "05060708FFFFFFFF00" +
             string.Concat(Enumerable.Repeat("000000000000000000", 3)) +
