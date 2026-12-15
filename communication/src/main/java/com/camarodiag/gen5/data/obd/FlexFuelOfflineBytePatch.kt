@@ -35,10 +35,18 @@ object FlexFuelOfflineBytePatch {
     ) {
         /** Reject changes made to the mutable preview buffer after the hash was calculated. */
         fun verifiedResultCopy(): ByteArray {
-            require(sha256(result) == resultSha256) {
-                "Preview result mutated after inspection"
+            // Verify the exact bytes that will leave this method. Hashing the
+            // mutable backing array before copying leaves a check/use gap.
+            val snapshot = result.copyOf()
+            try {
+                require(sha256(snapshot) == resultSha256) {
+                    "Preview result mutated after inspection"
+                }
+                return snapshot
+            } catch (error: Throwable) {
+                snapshot.fill(0)
+                throw error
             }
-            return result.copyOf()
         }
     }
 
@@ -65,11 +73,15 @@ object FlexFuelOfflineBytePatch {
         require(changes.size <= MAX_FIELDS) { "Too many candidate fields" }
         var totalPatchBytes = 0
         for (change in changes) {
-            require(change.expected.size in 1..MAX_PATCH_BYTES) { "Oversized candidate field" }
+            require(change.expected.size in 1..MAX_PATCH_BYTES &&
+                change.replacement.size == change.expected.size) { "Invalid candidate field size" }
             totalPatchBytes += change.expected.size
             require(totalPatchBytes <= MAX_PATCH_BYTES) { "Candidate edits exceed byte budget" }
         }
-        val sorted = changes.sortedBy { it.offset }
+        // Copy the bounded edit bytes before validating/applying them; the
+        // caller must not be able to change a validated replacement in place.
+        val sorted = changes.map { it.copy(expected = it.expected.copyOf(),
+            replacement = it.replacement.copyOf()) }.sortedBy { it.offset }
         var previousEnd = 0
         // Fully validate every requested window before cloning a multi-MB
         // source. Rejected edits must not allocate a disposable firmware copy.
@@ -98,6 +110,7 @@ object FlexFuelOfflineBytePatch {
         }
         val output = original.copyOf()
         try {
+            require(sha256(output) == sourceHash) { "Source image mutated after inspection" }
             val differences = ArrayList<Difference>(sorted.size)
             for (change in sorted) {
                 change.replacement.copyInto(output, change.offset)
