@@ -43,6 +43,20 @@ class GmlanTraceReviewTest {
         assertEquals(94, result[1].message.payload.size)
     }
 
+    @Test fun retainsAeAndCandidateEeAsUnpairedRawMessages() {
+        val result = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x241, "1", 0xAE, 0x01, 0x23),
+            msg(CanTraceDirection.RX, 0x641, "2", 0xEE, 0x01, 0x45),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x7F, 0xAE, 0x22),
+            msg(CanTraceDirection.UNKNOWN, 0x641, "1", 0xEE, 0x01),
+            msg(CanTraceDirection.RX, 0x641, "1", 0xAE, 0x01),
+            msg(CanTraceDirection.TX, 0x241, "1", 0xAE)
+        ))
+        assertEquals(listOf(Kind.CONTROL_AE_REQUEST, Kind.CONTROL_EE_REPLY_CANDIDATE, Kind.NEGATIVE_REPLY),
+            result.map { it.kind })
+        assertEquals(listOf("1", "2", "1"), result.map { it.endpoint.bus })
+    }
+
     @Test fun findsA9InExistingAscImporterWithoutGenericUdsExchange() {
         val trace = listOf(
             "0.000 1 241 Tx d 8 03 A9 81 12 00 00 00 00",
