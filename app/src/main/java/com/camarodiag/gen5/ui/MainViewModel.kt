@@ -3373,6 +3373,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** A pinned, real ECM Mode 09 responder is mandatory for Android direct
+     * GMLAN identity. A CAN address listed in the profile alone does not count
+     * as evidence that the physical ECU uses that endpoint. */
+    fun canReadGmlanIdentification(): Boolean {
+        if (!hasMatchingPhysicalCamaro() || obdManager.isDemoMode ||
+            obdManager.isSimulationActive) return false
+        if (obdManager.isJ2534BridgeConnected()) return true
+        val workspace = _calibrationWorkspace.value
+        val vin = _vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
+        return !workspace.ecuIdentityFromSimulation &&
+            workspace.ecuVinResponse.trim().uppercase(java.util.Locale.ROOT) == vin &&
+            workspace.vinComparison?.matches == true &&
+            workspace.respondingEcuAddresses.any { address ->
+                address.trim().removePrefix("0x").removePrefix("0X")
+                    .equals("7E8",ignoreCase=true)
+            } &&
+            33 in obdManager.availableUdsReadProfiles(0x7E0,0x7E8)
+    }
+
     /** Keep the legacy GM observation separate from generic OBD Mode 09. */
     fun readGmlanIdentification() {
         if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro()) return
@@ -3397,11 +3416,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         gmlanIdentityJob = viewModelScope.launch {
             try {
                 if (!current()) return@launch
-                check(obdManager.isJ2534BridgeConnected() && hasMatchingPhysicalCamaro())
-                val identity = obdManager.readGmlanIdentification {
-                    if (!current()) throw CancellationException("GMLAN identity context changed")
+                check(canReadGmlanIdentification())
+                val guard = {
+                    if (!current() || !canReadGmlanIdentification())
+                        throw CancellationException("GMLAN identity context changed")
                 }
-                if (current() && obdManager.isJ2534BridgeConnected() && hasMatchingPhysicalCamaro()) {
+                val identity = if (obdManager.isJ2534BridgeConnected()) {
+                    obdManager.readGmlanIdentification(guard)
+                } else {
+                    // The ECM route is pinned to a fresh physical Mode 09 7E8
+                    // responder; it is never derived from model year alone.
+                    obdManager.readSelectedGmlanIdentity(
+                        vehicle.vin.trim().uppercase(java.util.Locale.ROOT),
+                        0x7E0, 0x7E8, 33, guard
+                    )
+                }
+                if (current() && canReadGmlanIdentification()) {
                     check(VehicleVinMatcher.admitsCamaroSpecificRead(vehicle.vin, identity.vin)) {
                         "GMLAN identity differs from selected physical Camaro."
                     }
