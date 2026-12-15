@@ -86,7 +86,7 @@ class DpsConfigurationSchemaReviewTest {
             // Nest the added declarations inside the existing type, not
             // at xs:schema top level: its exact top-level element count is
             // part of the structural admission contract.
-            val rootType = "<xs:complexType name=\\"ConfigurationModuleType\\">"
+            val rootType = """<xs:complexType name="ConfigurationModuleType">"""
             return original.replace(rootType,
                 rootType + "<xs:sequence>" + added + "</xs:sequence>")
                 .toByteArray(Charsets.UTF_8)
