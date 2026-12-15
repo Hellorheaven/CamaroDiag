@@ -10,14 +10,15 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class VatStringTableReviewTest {
-    private fun fixture(duplicateLanguage: Boolean = false): ByteArray {
+    private fun fixture(duplicateLanguage: Boolean = false,
+        firstEnglish: String = "ECM Odometer"): ByteArray {
         val table = ByteArrayOutputStream()
         fun record(id: Int, flag: Int, text: String) {
             table.write(ByteBuffer.allocate(6).order(ByteOrder.LITTLE_ENDIAN).putInt(id).putShort(flag.toShort()).array())
             table.write(text.toByteArray(Charsets.UTF_16LE))
             table.write(byteArrayOf(0, 0))
         }
-        record(1, 0, "ECM Odometer")
+        record(1, 0, firstEnglish)
         record(10, 0, "Compteur")
         val codeOffset = 458 + table.size()
         record(if (duplicateLanguage) 10 else 1, 1, "P0010")
@@ -62,9 +63,24 @@ class VatStringTableReviewTest {
         assertEquals(VatStringTableReview.Count(1, 1), result.topics.getValue(VatStringTableReview.Topic.ODOMETER))
         assertEquals(VatStringTableReview.DtcReport(1,1,1,1,0,0,0,0,1), result.dtc)
         assertEquals(VatStringTableReview.FunctionCatalog(2,1,2,1), result.functions)
+        assertNull(result.declaredEdition)
         assertFalse(result.vehicleApplicabilityVerified)
         assertFalse(result.permitsProgramming)
     }
+    @Test fun declaredEditionIsStrictlyFirstGroupAndNeverAnAuthority() {
+        val known = VatStringTableReview.inspect(ByteArrayInputStream(
+            fixture(firstEnglish = "GM Global v2026.06.06")))
+        assertEquals("GM Global v2026.06.06", known.declaredEdition)
+        assertFalse(known.vehicleApplicabilityVerified)
+        assertFalse(known.permitsProgramming)
+        assertNull(VatStringTableReview.inspect(ByteArrayInputStream(
+            fixture(firstEnglish = "GM Global v2026.06.06 additional text"))).declaredEdition)
+        assertNull(VatStringTableReview.inspect(ByteArrayInputStream(
+            fixture(firstEnglish = "GM Global v2026.06.06\\nVIN"))).declaredEdition)
+        assertNull(VatStringTableReview.inspect(ByteArrayInputStream(
+            fixture(firstEnglish = "Unknown vendor v2026.06.06"))).declaredEdition)
+    }
+
     @Test fun rejectsTruncationTrailingBytesAndDuplicateLanguage() {
         val bytes = fixture()
         rejected(bytes.copyOf(bytes.size - 1))
