@@ -2026,6 +2026,8 @@ fun VehicleControlsScreen(
             SectionTitle(stringResource(R.string.control_vehicle_title))
             Text(stringResource(R.string.control_vehicle_label, vehicle.modelYear, localizedGenerationName(vehicle.generation), vehicle.engine.rpo), color = CamaroAmber)
             Text(stringResource(R.string.control_gm_body_notice), color = TextMuted, fontSize = 12.sp)
+            Text(stringResource(R.string.pilotage_gds2_definition_not_action),
+                color = TextMuted, fontSize = 12.sp)
             if(busy) Text(stringResource(R.string.can_sniffer_busy),color=TextMuted,fontSize=12.sp)
             onStopBlockingConsole?.let { stop ->
                 OutlinedButton(onClick=stop,modifier=Modifier.fillMaxWidth()) {
@@ -4171,6 +4173,10 @@ fun MileageScreen(
                 SectionTitle(stringResource(R.string.mileage_consistency))
                 if (externalBusy) Text(stringResource(R.string.can_sniffer_busy),
                     color = TextMuted, fontSize = 12.sp)
+                if (selectedReport == null || selectedReport.readings.none { it.usableKmValue != null }) {
+                    Text(stringResource(R.string.mileage_gds2_definition_not_live),
+                        color = TextMuted, fontSize = 12.sp)
+                }
                 if (!standardReadAvailable) Text(stringResource(R.string.control_read_channel_missing),
                     color = CamaroAmber, fontSize = 12.sp)
                 onStopBlockingConsole?.let { stop ->
