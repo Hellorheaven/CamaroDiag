@@ -21,6 +21,8 @@ internal object KnowledgeScanModel {
             "Buffer content and ECU identities are deliberately absent. Changed slots or raw record reordering "+
             "do not prove reprogramming, installed calibrations, chronology, CVN validity, or ECU compatibility. "+
             "Calibration, CVN and trailing-byte change counts can overlap; changedSlotCount counts each position once. "+
+            "Common candidate CAL counts are position-independent, NOT full firmware matches. "+
+            "A raw CVN disagreement is not a validated OEM CVN conversion or reflash event. "+
             "Return exactly one JSON object with checks, listing every allowed check exactly once. "+
             "No prose, identifiers, procedures or actions. Data: "+payload
             else if(fuelComparison) "Prioritize review categories for two sequential physical fuel surveys. "+
@@ -224,6 +226,8 @@ internal object KnowledgeScanModel {
     ):Packet?{
         val comparison=GdsCalibrationHistoryPreview.compare(first,second)?:return null
         if(comparison.identicalRawLayout)return null
+        // Supply aggregate counts only; never raw CAL identifiers, CVNs or bytes.
+        val shared=GdsCalibrationHistoryPreview.sharedReferences(first,second)
         val checks=listOf(Check.DOCUMENTATION,Check.MISSING_MEASUREMENTS,Check.COMPARE_CONDITIONS)
         val payload=JSONObject().put("schema","camarodiag-local-gds-history-review-v1")
             .put("candidateLayout",true)
@@ -236,6 +240,8 @@ internal object KnowledgeScanModel {
             .put("changedCalibrationPositions",comparison.changedCalibrationSlots.size)
             .put("changedCvnPositions",comparison.changedCvnSlots.size)
             .put("changedTrailingPositions",comparison.changedTrailingSlots.size)
+            .put("sharedCandidateCalReferences",shared.size)
+            .put("sharedCandidateCalRawCvnDisagreements",shared.count{it.rawCvnsDiffer})
             .put("programmingEventVerified",false)
             .put("allowedChecks",JSONArray(checks.map{it.name}))
         return Packet(payload.toString(),checks,gdsHistory=true)
