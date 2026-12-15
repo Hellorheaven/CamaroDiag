@@ -104,6 +104,11 @@ class Lfx2012SegmentEvidenceWiringTest {
         } catch (_:IllegalArgumentException) { }
         try {
             KnowledgeAssetChatEvidence.crossLengthSegmentComparison(
+                valid.copy(experimentalWindowDifferentBytes=1))
+            fail("Candidate byte changed while Engine and EngineDiag stayed equal")
+        } catch (_:IllegalArgumentException) { }
+        try {
+            KnowledgeAssetChatEvidence.crossLengthSegmentComparison(
                 valid.copy(referenceSize=valid.candidateSize))
             fail("Equal lengths incorrectly accepted by cross-length evidence")
         } catch (_:IllegalArgumentException) { }
