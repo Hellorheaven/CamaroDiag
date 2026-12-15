@@ -596,9 +596,15 @@ class Obd2FeatureEngine(
         discoverPidAvailabilityScoped(primaryPowertrainResponderOnly, null, requireCurrent,
             retryContinuationNoData = physicalElmHeaders)
 
+    /** Fuel and companion context only need pages 00, 20 and 40. */
+    suspend fun discoverFuelPidAvailability(requireCurrent:()->Unit={}):PidDiscovery =
+        discoverPidAvailabilityScoped(primaryPowertrainResponderOnly=true,
+            requireCurrent=requireCurrent,retryContinuationNoData=physicalElmHeaders,lastPage=0x40)
+
     private suspend fun discoverPidAvailabilityScoped(primaryPowertrainResponderOnly: Boolean = false,
         physicalResponder: String? = null, requireCurrent: () -> Unit = {},
-        retryContinuationNoData: Boolean = false): PidDiscovery {
+        retryContinuationNoData: Boolean = false,lastPage:Int=0xE0): PidDiscovery {
+        require(lastPage in 0..0xE0 && lastPage%32==0)
         val supported = linkedSetOf<Int>()
         val byResponder = linkedMapOf<String, MutableSet<Int>>()
         var attributionIncomplete = false
@@ -679,6 +685,7 @@ class Obd2FeatureEngine(
                 if ((bytes[3] and 0x01) != 0) next += address
             }
             if (next.isEmpty()) return result(firstUnresolved)
+            if(basePid==lastPage)return result(firstUnresolved ?: (basePid+0x21))
             expectedResponders = next
             basePid += 0x20
         }
