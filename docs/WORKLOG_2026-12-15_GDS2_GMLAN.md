@@ -134,3 +134,17 @@ Aucun test unitaire/Android/Windows/Linux n'a été exécuté, aucun test matér
 - **Compilation et tests non exécutés**, y compris Android, Windows, Linux et recette physique. À intégrer à la campagne groupée de la version 2.1.2 ; ne pas annoncer un résultat de release.
 - Pas de Firebase, pas de fusion, pas de publication, pas de commande ECU, pas de modification de corpus signé, pas de création de branche/PR, pas de code GPL/OpenDash copié.
 - Suite : vérifier le contrat source et la parité éventuelle avec les aperçus hors ligne Windows/Linux, maintenir les anomalies #137 (console), #138 (odomètre) et #52 (FlexFuel) ouvertes tant que leur recette reste incomplète. Les nouveaux compteurs ne valident aucun signal GDS2/GM.
+
+## Session complémentaire — parité Android / pont Windows / pont Linux pour deux historiques GDS2
+
+| Dépôt | Commit | Résultat |
+| --- | --- | --- |
+| CamaroDiag | `b9bae19b497995054ff83ed91f2e0925be668a51` | `GdsCalibrationHistoryPreview.cs` : comparaison CAL/CVN/dernier octet/en-tête de deux buffers de 92 octets; seconde entrée facultative dans la CLI native Windows, JSON commun et autotest synthétique ajouté, non exécuté. |
+| CamaroDiag | `1ff1fb5c8bf18c8a28532b9fd609de90397025d9` | `gds_calibration_history_preview.hpp` : même comparaison hors ligne et second paramètre facultatif dans la CLI native Linux. Aucune opération matérielle ni mode automatique. |
+| CamaroDiag | `ce22a930b7deb27230fe0e36ad01183a062719ee` | Assertions de comparaison dans la suite native Linux existante (en-tête, CAL, CVN, octet final, format incompatibles et entrée incorrecte), sources non exécutées. |
+| CamaroDiag | `f570211115239a54b2e796471434cc70b1a16b13` | L'onglet historique GDS2 du pont Windows accepte un second buffer facultatif et affiche la comparaison candidate sans conserver ni transmettre les octets. |
+| Knowledge | `192f0b122013889ebf5344a27c01e1ac11248f1c` | Preuve de parité multi-hôtes et d'absence de qualification de programmation ajoutée à `pending/analysis/diagnostic/chevrolet/camaro/gds2-calibration-history-v1.json`. |
+
+Le schéma JSON de résultat commun Windows/Linux est `camarodiag-gds-calibration-history-comparison-v1` avec positions de slots modifiées en base 1 et indicateurs explicites `layout_verified=false`, `vehicle_verified=false`, `permits_programming=false`. Android présente une synthèse analogue dans son interface. C'est une comparaison positionnelle, non une chronologie SPS, un contrôle CVN OEM ou une preuve de réécriture.
+
+**Validation :** aucune compilation ni autotest natif, test JUnit, CI ou recette physique déclenché. Aucune modification Firebase, de firmware, de branche/PR, de code GPL importé, de publication ou du corpus signé. Reprendre à la campagne groupée 2.1.2 et conserver #137, #138, #52 ouverts.
