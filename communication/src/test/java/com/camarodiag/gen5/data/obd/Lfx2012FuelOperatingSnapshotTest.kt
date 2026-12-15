@@ -63,4 +63,29 @@ class Lfx2012FuelOperatingSnapshotTest {
             survey.copy(verifiedContextBytes=mapOf(12 to listOf(1)))
         }
     }
+
+    @Test fun incompleteInventoryRetainsOnlyIndependentlyVerifiedPositiveMeasurements(){
+        val vin="2G1FA1XX0C0000001"
+        val survey=Lfx2012FuelReadOnly.Survey(Lfx2012FuelReadOnly.Source.ELM,setOf(6,7,12,81,82),
+            Lfx2012FuelReadOnly.PIDS.associateWith{if(it in setOf(6,7,82))"reported" else null},
+            firstUnresolvedPid=1,verifiedVin=vin,verifiedResponder="7E8",
+            verifiedBytes=mapOf(6 to 128,82 to 0),
+            fuelTypeRequested=true,fuelTypeResponse="415101",verifiedFuelTypeByte=1,
+            contextRequested=true,contextResponses=LfxFuelOperatingContext.PIDS.associateWith{if(it==12)"410C1AF8" else null},
+            verifiedContextBytes=mapOf(12 to listOf(0x1A,0xF8)))
+        val snapshot=Lfx2012FuelReadOnly.inspectVerified(survey,vin,1)
+        assertEquals(0.0,snapshot.ethanolPercent!!,0.0)
+        assertEquals(0.0,snapshot.reading(6).percent!!,0.0)
+        assertEquals(Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE,snapshot.reading(7).availability)
+        assertEquals(Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE,snapshot.reading(8).availability)
+        assertEquals("GAS",snapshot.fuelType?.mnemonic)
+        assertEquals(1726.0,snapshot.operatingContext.single{it.pid==12}.value!!,0.0)
+        assertEquals(Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE,
+            snapshot.operatingContext.single{it.pid==5}.availability)
+        // The same reply text without a verified byte cannot become a reading.
+        val unverified=Lfx2012FuelReadOnly.inspectVerified(survey.copy(verifiedBytes=emptyMap(),
+            verifiedFuelTypeByte=null,verifiedContextBytes=emptyMap()),vin,1)
+        assertFalse(unverified.hasReportedFuelData)
+        assertTrue(unverified.operatingContext.all{it.value==null})
+    }
 }
