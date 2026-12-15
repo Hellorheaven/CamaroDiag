@@ -167,7 +167,8 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     val validYear=year.isBlank()||year.toIntOrNull()?.let{it in 1886..2100}==true
     val canIdentify=validYear&&year.isNotBlank()&&make.isNotBlank()&&model.isNotBlank()
     var vatBusy by remember { mutableStateOf(false) }
-    val locked=busy||pending||vatBusy
+    var dpsBusy by remember { mutableStateOf(false) }
+    val locked=busy||pending||vatBusy||dpsBusy
     val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
         year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
     fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;localVinCandidates=null;residualReport=null;segmentReport=null;crossSegmentReport=null;crossVinReport=null;residualRejected=false;showLocalVin=false;shapeReview=null;corroboration=null;failed=false}
@@ -179,6 +180,8 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             Text(tr("Références documentaires uniquement : aucune compatibilité d’écriture garantie.",
                 "Documentary references only: no write compatibility guarantee."),fontSize=12.sp)
             VatSourceReviewPanel(enabled = !locked, onExplain = onExplain, onBusyChange = { vatBusy = it })
+            GmDpsSourceReviewPanel(enabled = !locked, french = french,
+                onExplain = onExplain, onBusyChange = { dpsBusy = it })
             OutlinedTextField(make,{make=it.take(80);clearResults()},label={Text(tr("Marque","Make"))},singleLine=true,enabled=!locked)
             OutlinedTextField(model,{model=it.take(100);clearResults()},label={Text(tr("Modèle","Model"))},singleLine=true,enabled=!locked)
             OutlinedTextField(year,{year=it.take(4);clearResults()},label={Text(tr("Année (facultative)","Year (optional)"))},singleLine=true,enabled=!locked,isError=!validYear)
