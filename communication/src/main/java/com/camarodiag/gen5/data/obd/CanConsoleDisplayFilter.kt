@@ -15,6 +15,20 @@ data class ObservedCanId(val value: Long, val extended: Boolean) {
 
 /** Presentation only. Never modify stored capture or diagnostic correlation. */
 object CanConsoleDisplayFilter {
+    private const val MAX_OBSERVED_IDS = 4_096
+    private val orderIds = compareBy<ObservedCanId>({ it.value }, { it.extended })
+
+    /** Dropdown data is untrusted: stop consuming at the catalogue limit
+     * instead of sorting every unique ID in a hostile or long trace. */
+    private fun boundedOptions(candidates: Sequence<ObservedCanId>): List<ObservedCanId> {
+        val ids = LinkedHashSet<ObservedCanId>()
+        for (candidate in candidates) {
+            ids.add(candidate)
+            if (ids.size >= MAX_OBSERVED_IDS) break
+        }
+        return ids.sortedWith(orderIds)
+    }
+
     private val historyCanId = Regex("""^CAN ID=([0-9A-Fa-f]{3}|[0-9A-Fa-f]{8})\s+DLC=""")
 
     private fun receivedId(entry: ParsedCanConsoleRecord): ObservedCanId? {
@@ -34,8 +48,7 @@ object CanConsoleDisplayFilter {
         val unambiguousTrace = traceIds.asSequence()
             .filter { it in 0x800..0x1FFFFFFF }
             .map { ObservedCanId(it.toLong(), extended = true) }
-        return (history.asSequence().mapNotNull(::receivedId) + unambiguousTrace)
-            .distinct().sortedWith(compareBy({ it.value }, { it.extended })).toList()
+        return boundedOptions(history.asSequence().mapNotNull(::receivedId) + unambiguousTrace)
     }
 
     /** Retain IDs seen earlier in a live session even after the visible history
@@ -44,11 +57,11 @@ object CanConsoleDisplayFilter {
         current: Set<ObservedCanId>,
         batch: List<ParsedCanConsoleRecord>
     ): Set<ObservedCanId> {
-        if (current.size >= 4_096) return current
+        if (current.size >= MAX_OBSERVED_IDS) return current
         val result = current.toMutableSet()
         for (entry in batch) {
             receivedId(entry)?.let { result.add(it) }
-            if (result.size >= 4_096) break
+            if (result.size >= MAX_OBSERVED_IDS) break
         }
         return result
     }
@@ -59,13 +72,12 @@ object CanConsoleDisplayFilter {
         frames: Collection<CanTraceFrame>,
         previouslyObserved: Set<ObservedCanId> = emptySet()
     ): List<ObservedCanId> =
-        (previouslyObserved.asSequence() + history.asSequence().mapNotNull(::receivedId) +
+        boundedOptions(previouslyObserved.asSequence() + history.asSequence().mapNotNull(::receivedId) +
             frames.asSequence().filter { it.direction != CanTraceDirection.TX }.mapNotNull { frame ->
                 frame.extendedId?.let { extended ->
                     runCatching { ObservedCanId(frame.canId.toLong(), extended) }.getOrNull()
                 }
             })
-            .distinct().sortedWith(compareBy({ it.value }, { it.extended })).toList()
 
     fun visibleTrace(frame: CanTraceFrame, selectedId: ObservedCanId?): Boolean {
         if (selectedId == null) return true
