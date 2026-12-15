@@ -55,6 +55,8 @@ class DpsConfigurationSchemaReviewTest {
             assertFalse(report.matchesSuppliedOriginalBytes)
             assertFalse(report.verifiedReadService)
             assertFalse(report.verifiedWriteService)
+            assertFalse(report.grammar.concreteEcuRequestValidated)
+            assertFalse(report.grammar.permitsProgramming)
             assertFalse(report.applicableEcuVerified)
             assertFalse(report.permitsProgramming)
             if (version.startsWith("09.")) {
@@ -73,6 +75,42 @@ class DpsConfigurationSchemaReviewTest {
                 assertFalse(report.declaresPsaEcorePackage)
             }
         }
+    }
+
+    @Test fun grammarDeclarationsRemainOnlyDocumentaryOnModifiedSchemas() {
+        fun withDeclarations(version: String, names: List<String>): ByteArray {
+            val original = schema(version).toString(Charsets.UTF_8)
+            val added = names.joinToString("") { name ->
+                "<xs:element name=\\"" + name + "\\"/>"
+            }
+            return original.replace("</xs:schema>", added + "</xs:schema>")
+                .toByteArray(Charsets.UTF_8)
+        }
+        val did = requireNotNull(DpsConfigurationSchemaReview.inspect("01.02.02.xsd",
+            withDeclarations("01.02.02", listOf(
+                "ReadSection","WriteSection","DiagnosticAddress",
+                "RpoList","ModelDesignator"))))
+        assertTrue(did.grammar.didReadSection)
+        assertTrue(did.grammar.didWriteSection)
+        assertTrue(did.grammar.diagnosticAddress)
+        assertTrue(did.grammar.rpoList)
+        assertTrue(did.grammar.modelDesignator)
+        assertFalse(did.matchesSuppliedOriginalBytes)
+        assertFalse(did.verifiedReadService)
+        assertFalse(did.verifiedWriteService)
+
+        val message = requireNotNull(DpsConfigurationSchemaReview.inspect("09.00.03.xsd",
+            withDeclarations("09.00.03", listOf(
+                "ReadConfigMessage","WriteConfigMessage",
+                "SecurityAccessMethod","UnlockAlgo","Checksum","TranslationTable"))))
+        assertTrue(message.grammar.readConfigMessage)
+        assertTrue(message.grammar.writeConfigMessage)
+        assertTrue(message.grammar.securityAccessMethod)
+        assertTrue(message.grammar.unlockAlgorithm)
+        assertTrue(message.grammar.checksum)
+        assertTrue(message.grammar.translationTable)
+        assertFalse(message.matchesSuppliedOriginalBytes)
+        assertFalse(message.grammar.permitsProgramming)
     }
 
     @Test fun mismatchAndDoctypeMustNotBeRecognized() {
