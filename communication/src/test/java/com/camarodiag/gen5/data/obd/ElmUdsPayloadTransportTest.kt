@@ -17,6 +17,46 @@ class ElmUdsPayloadTransportTest {
         assertTrue(runCatching { deadline.remainingMs() }.exceptionOrNull() is java.util.concurrent.TimeoutException)
     }
 
+    @Test fun gmIdentityReadsVinC1C9ButRejectsUnqualifiedHistoryBeforeTx() = runBlocking {
+        val commands = mutableListOf<String>()
+        val transport = ElmUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
+            commands += command
+            when (command) {
+                "ATDPN" -> "6"
+                "021AC1" -> "7E8 06 5A C1 00 C1 02 2B"
+                "021AC9" -> "7E8 06 5A C9 00 C1 02 2B"
+                "021A90" -> {
+                    // GM VIN is a multi-frame ISO-TP application response.
+                    val vin = "1G1FA1RXXR0123456".toByteArray(Charsets.US_ASCII)
+                    val payload = byteArrayOf(0x5A,0x90.toByte()) + vin
+                    val frame1 = "7E8 10 13 " + payload.take(6).joinToString(" ") { "%02X".format(it.toInt() and 255) }
+                    val rest = payload.drop(6).chunked(7).mapIndexed { i, part ->
+                        "7E8 %02X ".format(0x21 + i) + part.joinToString(" ") { "%02X".format(it.toInt() and 255) }
+                    }
+                    (listOf(frame1) + rest).joinToString("\r")
+                }
+                else -> "OK"
+            }
+        }
+        // None of these unqualified requests may change adapter configuration.
+        for (invalid in listOf(
+            byteArrayOf(0x1A,0x29), byteArrayOf(0x1A,0x91),
+            byteArrayOf(0x1A,0xC1.toByte(),1), byteArrayOf(0xAE.toByte(),1)
+        )) {
+            assertTrue(runCatching { transport.exchange(invalid,3000) }.isFailure)
+            assertTrue(commands.isEmpty())
+        }
+        assertArrayEquals(byteArrayOf(0,0xC1.toByte(),2,0x2B),
+            UdsClient(transport).readGmlanIdentityIdentifier(0xC1))
+        assertArrayEquals(byteArrayOf(0,0xC1.toByte(),2,0x2B),
+            UdsClient(transport).readGmlanIdentityIdentifier(0xC9))
+        assertEquals("1G1FA1RXXR0123456",
+            UdsClient(transport).readGmlanIdentityIdentifier(0x90)!!.toString(Charsets.US_ASCII))
+        assertEquals(1,commands.count { it == "ATDPN" })
+        assertEquals(listOf("021AC1","021AC9","021A90"),
+            commands.filter { it.startsWith("021A") })
+    }
+
     @Test fun physicalReadOn250kReassemblesOnlySelectedResponder() = runBlocking {
         val commands = mutableListOf<String>()
         val transport = ElmUdsPayloadTransport(0x7E0, 0x7E8, 35) { command, _ ->
