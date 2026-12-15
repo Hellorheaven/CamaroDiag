@@ -287,7 +287,8 @@ internal class FlexFuelArchiveStore(private val root: File) {
         guard()
         val engine=com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence
         val entries=list(scope)
-        val rows=entries.filter{it.size==engine.SIZE.toLong()}.distinctBy{it.sha256}.map { entry ->
+        val rows=entries.filter{it.size==engine.SIZE.toLong()||it.size==engine.SHORT_SIZE.toLong()}
+            .distinctBy{it.sha256}.map { entry ->
             guard()
             val bytes=readVerified(scope,entry,guard)
             try {
