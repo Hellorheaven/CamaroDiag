@@ -1,5 +1,6 @@
 #include "gmlan_identity.hpp"
 #include "gmlan_envelope_preview.hpp"
+#include "gds_calibration_history_preview.hpp"
 #include <cassert>
 using namespace cd::gmlan;
 namespace {
@@ -95,6 +96,29 @@ int main(){
     assert(decode("rx","2C03")->kind=="UNCLASSIFIED");
     assert(!decode("unknown","2C03"));
     assert(decode("rx","5A29"+std::string(184,'A'))->history_body.has_value());
+    // Offline calibration-history dual-buffer parity with Android/Windows.
+    const std::string firstBuffer="0355" "01020304FEDCBA9807"+std::string(160,'0')+"09";
+    const auto first=cd::gds_history::decode(firstBuffer,"per-slot","be");
+    assert(first.has_value());
+    auto secondBuffer=firstBuffer;
+    secondBuffer[1]='4'; // header
+    secondBuffer[5]='2'; // slot 1 CAL
+    secondBuffer[12]='A'; // slot 1 CVN
+    secondBuffer[39]='5'; // slot 2 trailing byte
+    const auto second=cd::gds_history::decode(secondBuffer,"per-slot","be");
+    assert(second.has_value());
+    const auto difference=cd::gds_history::compare(*first,*second);
+    assert(difference.has_value()&&difference->header_changed);
+    assert(difference->calibration_changed[0]&&difference->cvn_changed[0]&&difference->tail_changed[1]);
+    assert(!difference->calibration_changed[1]&&!difference->cvn_changed[1]&&
+           !difference->tail_changed[0]&&!difference->identical_raw_layout);
+    assert(cd::gds_history::comparison_json(*difference).find("\\"permits_programming\\":false")!=std::string::npos);
+    assert(cd::gds_history::compare(*first,*first)->identical_raw_layout);
+    const auto wrongLayout=cd::gds_history::decode(firstBuffer,"global","be");
+    const auto wrongOrder=cd::gds_history::decode(firstBuffer,"per-slot","le");
+    assert(!cd::gds_history::compare(*first,*wrongLayout));
+    assert(!cd::gds_history::compare(*first,*wrongOrder));
+    assert(!cd::gds_history::decode(firstBuffer+"00","per-slot","be"));
     failure_tests();
     assert(allowed_identity(Data{0x1a,0x90}));
     for(const auto& bad:{Data{4},Data{0x1a,0x91},Data{0x1a,0xc1,0},Data{0x27,1}})
