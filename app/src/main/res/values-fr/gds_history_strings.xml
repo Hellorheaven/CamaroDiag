@@ -35,4 +35,7 @@
     <string name="gds_ai_documentation">Vérifier la documentation et son applicabilité.</string>
     <string name="gds_ai_missing">Vérifier les mesures manquantes et l’identité ECU séparément.</string>
     <string name="gds_ai_conditions">Comparer les conditions d’acquisition avant toute conclusion.</string>
+    <string name="gds_history_shared_title">Références CAL présentes dans les deux buffers candidats (ordre ignoré, sans identité de firmware)</string>
+    <string name="gds_history_shared_row">CAL %1$s — emplacements premier buffer %2$s ; second buffer %3$s</string>
+    <string name="gds_history_shared_cvn_changed">Ensembles de CVN bruts différents : conserver les deux. Ni conversion OEM du CVN ni chronologie des firmwares vérifiées.</string>
 </resources>
