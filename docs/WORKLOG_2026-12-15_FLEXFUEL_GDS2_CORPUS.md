@@ -90,3 +90,8 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Rapport séparé `pending/analysis/diagnostic/chevrolet/camaro/gds2-local-ai-review-integration-2026-12-15-v1.json` créé dans le dépôt Knowledge, commit `e1c2cd246c277b38c3fa3b01613bc42a48e384cf`.
 - Les preuves sont uniquement des références à des commits applicatifs et une liste exhaustive des données autorisées/interdites dans le paquet IA.
 - Le modèle IA reste optionnel et local ; l'entrée GDS2 n'est pas encore reliée à un bouton utilisateur. Les résumés candidats ne remplacent ni les données source ni les preuves d'identité ECU.
+
+### Recette 2.1.1 — accessibilité de Pilotage / Odomètre
+- `ActionMenuGuideTest.kt` ajoute un contrôle de présence des deux routes de navigation pour propriétaire et non-propriétaire, de l'unicité de l'entrée Pilotage et du câblage de l'écran vers la sonde BCM (commit `5b9f01d4e5684cb5aebb74ee7ca711a9228d0b38`).
+- L'accès effectif à des fonctionnalités premium conserve la politique de licence existante ; aucune dérogation autorisée.
+- Ce test source n'établit pas le fonctionnement des commandes d'actionneur, ni la lecture kilométrique physique, ni une correction indépendante de la panne observée. La validation sur la Camaro reste dans la campagne de release.
