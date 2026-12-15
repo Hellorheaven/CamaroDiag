@@ -66,6 +66,14 @@ class VatDefinitionJoinTest {
             assertEquals(0,
                 audit.topics.getValue(VatObjectGraphReview.DefinitionTopic.ECM_FREEZE_ODOMETER)
                     .matchingDefinitions)
+            val overlap = requireNotNull(audit.odometerAliases)
+            assertEquals(1, overlap.uniqueDefinitionPositions)
+            assertEquals(1, overlap.sharedBcmIpc)
+            assertEquals(0, overlap.sharedBcmEcm)
+            assertEquals(0, overlap.sharedIpcEcm)
+            assertEquals(0, overlap.sharedAllThree)
+            assertFalse(overlap.independentVehicleStorageVerified)
+            assertFalse(overlap.permitsOdometerRead)
             assertFalse(report.vehicleApplicabilityVerified)
             assertFalse(report.permitsProgramming)
         }
