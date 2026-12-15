@@ -14,8 +14,11 @@ class Lfx2012SegmentEvidenceTest {
         val bytes = ByteArray(3_145_728 - shift)
         val markers = if (variantB) markerB else markerA
         Lfx2012SegmentEvidence.windows.forEachIndexed { index, window ->
+            // The six IDs are present in source BINs, but the OS ID is
+            // stored at 0xCB010 rather than in the OS segment header.
             markers[index].encodeToByteArray().copyInto(bytes,
-                window.logicalStart + 16 - shift)
+                (if (index == Lfx2012SegmentEvidence.windows.lastIndex)
+                    0xCB010 else window.logicalStart + 16) - shift)
         }
         return bytes
     }
