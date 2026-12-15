@@ -58,7 +58,8 @@ internal fun GdsHistoryAiReviewPanel(
                     activeJob?.cancel()
                     result = null
                     availability = null
-                    checking = false
+                    // Do not reopen the buttons until the cancelled coroutine
+                    // has run its finally block and released the model slot.
                 }
             }
             lifecycle.addObserver(observer)
