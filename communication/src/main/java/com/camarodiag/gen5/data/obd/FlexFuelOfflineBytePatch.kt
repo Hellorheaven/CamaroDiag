@@ -1,0 +1,95 @@
+package com.camarodiag.gen5.data.obd
+
+import java.security.MessageDigest
+import java.util.Locale
+
+/**
+ * Deterministic, OFFLINE calibration byte-difference preparation.
+ *
+ * This utility never sends a diagnostic request, modifies a file on disk or
+ * grants permission to program an ECU. Candidate offsets must first be
+ * independently verified against the exact OS/calibration and source dump.
+ */
+object FlexFuelOfflineBytePatch {
+    data class Change(
+        val field: String,
+        val offset: Int,
+        val expected: ByteArray,
+        val replacement: ByteArray
+    )
+
+    data class Difference(
+        val field: String,
+        val offset: Int,
+        val beforeHex: String,
+        val afterHex: String
+    )
+
+    data class Preview(
+        val sourceSha256: String,
+        val resultSha256: String,
+        val differences: List<Difference>,
+        val result: ByteArray
+    )
+
+    /**
+     * Fail closed on a different source image, overlapping regions, unknown
+     * previous bytes, size changes and no-op edits. No write permission follows.
+     */
+    fun prepare(
+        original: ByteArray,
+        expectedSourceSha256: String,
+        changes: List<Change>
+    ): Preview {
+        require(original.isNotEmpty()) { "Empty firmware image" }
+        val sourceHash = sha256(original)
+        require(Regex("[0-9a-fA-F]{64}").matches(expectedSourceSha256)) {
+            "Invalid source SHA-256"
+        }
+        require(sourceHash.equals(expectedSourceSha256, ignoreCase = true)) {
+            "Source image checksum mismatch"
+        }
+        require(changes.isNotEmpty()) { "No changes provided" }
+        val sorted = changes.sortedBy { it.offset }
+        var previousEnd = 0
+        val output = original.copyOf()
+        val differences = ArrayList<Difference>(sorted.size)
+        sorted.forEachIndexed { index, change ->
+            require(change.field.isNotBlank()) { "Unnamed calibration field" }
+            require(change.expected.isNotEmpty()) { "Empty field" }
+            require(change.expected.size == change.replacement.size) {
+                "Field length must not change"
+            }
+            require(change.offset >= 0 &&
+                change.offset.toLong() + change.expected.size <= original.size.toLong()) {
+                "Field outside source image"
+            }
+            require(index == 0 || change.offset >= previousEnd) {
+                "Overlapping calibration fields"
+            }
+            require(!change.expected.contentEquals(change.replacement)) {
+                "Unchanged field"
+            }
+            for (i in change.expected.indices) {
+                require(original[change.offset + i] == change.expected[i]) {
+                    "Unexpected original field bytes"
+                }
+            }
+            change.replacement.copyInto(output, change.offset)
+            previousEnd = change.offset + change.expected.size
+            differences += Difference(
+                field = change.field,
+                offset = change.offset,
+                beforeHex = hex(change.expected),
+                afterHex = hex(change.replacement)
+            )
+        }
+        return Preview(sourceHash, sha256(output), differences, output)
+    }
+
+    fun sha256(bytes: ByteArray): String =
+        hex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+    private fun hex(bytes: ByteArray): String =
+        bytes.joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xff) }
+}
