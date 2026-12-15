@@ -14,8 +14,11 @@ object VatStringTableReview {
         val sevenCharCodes: Int, val sevenCharMismatches: Int,
         val otherCodeShapes: Int, val frenchDescriptions: Int
     )
+    data class FunctionCatalog(val entries: Int, val libraryReferences: Int,
+        val distinctNameGroups: Int, val distinctLibraryGroups: Int)
     data class Report(val groups: Int, val records: Int, val tableBytes: Int, val topics: Map<Topic, Count>,
-        val dtc: DtcReport? = null, val graph: VatObjectGraphReview.Report? = null) {
+        val dtc: DtcReport? = null, val graph: VatObjectGraphReview.Report? = null,
+        val functions: FunctionCatalog? = null) {
         val vehicleApplicabilityVerified get() = false
         val permitsProgramming get() = false
     }
@@ -71,9 +74,16 @@ object VatStringTableReview {
         val dtcLists = u32(56)
         val dtcStart = u32(60)
         val dtcEnd = u32(64)
+        val functionCount = u32(72)
+        val functionStart = u32(76)
+        val functionEnd = u32(80)
         require(dtcLists in 1L..10_000L && dtcStart >= end && dtcStart < dtcEnd && dtcEnd <= size)
         require(dtcStart + dtcLists * 12 <= dtcEnd)
         require(graphStart == 0L || graphStart in end until dtcStart)
+        val hasFunctions = functionCount != 0L || functionStart != 0L || functionEnd != 0L
+        if (hasFunctions) require(functionCount in 1L..10_000L &&
+            functionStart >= dtcEnd && functionEnd <= size &&
+            functionEnd - functionStart == functionCount * 12)
         var readLimit = end
         var pos = 84L
         val scratch = ByteArray(65536)
@@ -216,13 +226,34 @@ object VatStringTableReview {
             }
         }
         require(pos == dtcEnd)
+        val functions = if (hasFunctions) {
+            advance(functionStart)
+            readLimit = functionEnd
+            val ids = HashSet<Long>()
+            val names = HashSet<Int>()
+            val libraries = HashSet<Int>()
+            var libraryReferences = 0
+            repeat(functionCount.toInt()) {
+                guard()
+                val identifier = word()
+                require(identifier != 0L && ids.add(identifier))
+                val library = word()
+                if (library != 0L) {
+                    libraries.add(groupAt(library))
+                    libraryReferences++
+                }
+                names.add(groupAt(word()))
+            }
+            require(pos == functionEnd)
+            FunctionCatalog(ids.size, libraryReferences, names.size, libraries.size)
+        } else null
         advance(size)
         require(stream.read() == -1) { "Unexpected VAT suffix" }
         guard()
         return Report(groups, records, (end - begin).toInt(),
             Topic.entries.associateWith { Count(counts[it.ordinal], french[it.ordinal]) },
             DtcReport(dtcLists.toInt(), references.toInt(), rows.toInt(), five, fiveMismatch,
-                seven, sevenMismatch, other, frenchDescriptions), graph)
+                seven, sevenMismatch, other, frenchDescriptions), graph, functions)
     }
 
     /** Bound decompression of ignored members; never extract to disk. */

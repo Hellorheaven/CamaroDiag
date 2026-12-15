@@ -28,9 +28,13 @@ class VatStringTableReviewTest {
         dtc.putInt(dtcStart + 16)
         dtc.putInt(0x10).putInt(codeOffset)
         repeat(5) { dtc.putInt(458) }
+        val catalogStart = dtcStart + dtc.capacity()
+        val catalog = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+        catalog.putInt(1).putInt(0).putInt(458)
+        catalog.putInt(2).putInt(458).putInt(codeOffset)
         val header = ByteBuffer.allocate(458).order(ByteOrder.LITTLE_ENDIAN)
         header.putInt(0, 0x4ff)
-        header.putInt(8, dtcStart + dtc.capacity())
+        header.putInt(8, catalogStart + catalog.capacity())
         header.putInt(16, 2)
         header.putInt(24, 15)
         header.putInt(28, 96)
@@ -40,7 +44,10 @@ class VatStringTableReviewTest {
         header.putInt(56, 1)
         header.putInt(60, dtcStart)
         header.putInt(64, dtcStart + dtc.capacity())
-        return header.array() + bytes + dtc.array() + ByteArray(20)
+        header.putInt(72, 2)
+        header.putInt(76, catalogStart)
+        header.putInt(80, catalogStart + catalog.capacity())
+        return header.array() + bytes + dtc.array() + catalog.array() + ByteArray(20)
     }
     private fun rejected(bytes: ByteArray) {
         try {
@@ -54,6 +61,7 @@ class VatStringTableReviewTest {
         assertEquals(3, result.records)
         assertEquals(VatStringTableReview.Count(1, 1), result.topics.getValue(VatStringTableReview.Topic.ODOMETER))
         assertEquals(VatStringTableReview.DtcReport(1,1,1,1,0,0,0,0,1), result.dtc)
+        assertEquals(VatStringTableReview.FunctionCatalog(2,1,2,1), result.functions)
         assertFalse(result.vehicleApplicabilityVerified)
         assertFalse(result.permitsProgramming)
     }
@@ -78,6 +86,16 @@ class VatStringTableReviewTest {
             ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(dtcStart + 16, 0x11)
         }
         assertEquals(1, VatStringTableReview.inspect(ByteArrayInputStream(mismatch)).dtc?.fiveCharMismatches)
+    }
+    @Test fun rejectsDuplicateCatalogIdAndInvalidNamePointer() {
+        val bytes = fixture()
+        val start = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(76)
+        rejected(bytes.copyOf().also {
+            ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(start + 12, 1)
+        })
+        rejected(bytes.copyOf().also {
+            ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(start + 8, 459)
+        })
     }
     @Test fun readsLocalPackage() {
         val output = ByteArrayOutputStream()

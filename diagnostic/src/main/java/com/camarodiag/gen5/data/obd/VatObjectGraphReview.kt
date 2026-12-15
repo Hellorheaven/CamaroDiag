@@ -10,12 +10,17 @@ import java.util.BitSet
  */
 object VatObjectGraphReview {
     data class ModuleCount(val engineRows: Int, val otherRows: Int)
+    data class ParentCount(val dataLists: Int, val freezeFrameLists: Int,
+        val controlParameters: Int, val otherParents: Int)
+    data class ParentAudit(val distinctParents: Int,
+        val topics: Map<VatStringTableReview.Topic, ParentCount>)
     data class Report(
         val objects: Int, val objectFields: Int, val arrays: Int, val arrayValues: Int,
         val zeroStringFields: Int, val stringTaggedArrayReferences: Int,
         val zeroStringArrayValues: Int, val typedArrayMismatches: Int,
         val moduleRows: Int, val topics: Map<VatStringTableReview.Topic, ModuleCount>,
-        val lfxT43Links: Int, val lfxFpcmLinks: Int, val zetaE39Conditions: Int
+        val lfxT43Links: Int, val lfxFpcmLinks: Int, val zetaE39Conditions: Int,
+        val parentAudit: ParentAudit? = null
     ) {
         val permitsProgramming get() = false
         val vehicleApplicabilityVerified get() = false
@@ -30,6 +35,7 @@ object VatObjectGraphReview {
     private const val T43 = 10
     private const val FPCM = 11
     private const val LABEL_KEY = 12
+    private const val FREEZE_LIST = 13
     private val key = Regex("[0-9]+_[0-9]+(?:_[0-9]+)*")
     val topicKeys get() = VatStringTableReview.Topic.entries.filter { it != VatStringTableReview.Topic.LFX_2012_RULE }
 
@@ -44,6 +50,7 @@ object VatObjectGraphReview {
         "BCD(Model Year,2012,=)&&BCD(Engine Identifier,3.6L (LFX),=)" -> RULE
         "BCD(Vehicle Menu,Global Zeta - GMX521,=)&&BCD(Module Data Node,Engine Control Module\$E39 - 6cyl,=)" -> ZETA_E39
         "Engine Control Module" -> ECM
+        "Freeze Frame/Failure Records" -> FREEZE_LIST
         "Transmission Control Module\$TCM - T43-6L" -> T43
         "Fuel Pump Control Module\$FPCM" -> FPCM
         else -> if (text.length <= 64 && text.firstOrNull()?.isDigit() == true && key.matches(text)) LABEL_KEY else 0
@@ -65,6 +72,13 @@ object VatObjectGraphReview {
         val deferred = ArrayList<Long>()
         data class Selection(var t43: Int = 0, var fpcm: Int = 0)
         val selections = HashMap<Int, Selection>()
+        // Only retain edges for the four observed immediate-parent shapes.
+        // Entries are grouped by owner in stream order, allowing exact deduplication
+        // without retaining the complete OEM graph.
+        data class ParentEdge(val owner: Int, val array: Int, val category: Int)
+        val parentEdges = ArrayList<ParentEdge>()
+        val targetTopics = HashMap<Int, Int>()
+        val targetArrays = HashMap<Int, Int>()
         val engines = IntArray(6)
         val others = IntArray(6)
         val tags = IntArray(24)
@@ -148,7 +162,23 @@ object VatObjectGraphReview {
                 moduleRows++
                 val topic = kinds[3] - 1
                 if (topic in engines.indices) {
-                    if (kinds[2] == ECM) engines[topic]++ else others[topic]++
+                    if (kinds[2] == ECM) {
+                        engines[topic]++
+                        require(targetTopics.size < 100_000)
+                        targetTopics[at.toInt()] = 1 shl topic
+                    } else others[topic]++
+                }
+            }
+            val parentCategory = when (marker) {
+                17355 -> if (n == 5 && tags[3] == 5 && kinds[3] == FREEZE_LIST) 1 else 0
+                16982 -> 2
+                17319, 10601131 -> 3
+                else -> -1
+            }
+            if (parentCategory >= 0) repeat(n) { i ->
+                if (tags[i] == 6) {
+                    require(parentEdges.size < 500_000)
+                    parentEdges.add(ParentEdge(at.toInt(), reference(values[i]), parentCategory))
                 }
             }
             if (marker == 17157 && n == 3 && tags[0] == 3 && tags[1] == 5 && tags[2] == 6 &&
@@ -183,6 +213,7 @@ object VatObjectGraphReview {
             arrayCount++
             arrayValues += n
             var hasRule = false
+            var targetMask = 0
             repeat(n) {
                 val value = doubleWord()
                 when (type) {
@@ -195,12 +226,19 @@ object VatObjectGraphReview {
                         } else if (k == RULE) hasRule = true
                     }
                     else -> {
-                        val i = objectIndex(reference(value))
+                        val offset = reference(value)
+                        val i = objectIndex(offset)
+                        if (type == 16924 && types[i] == type)
+                            targetMask = targetMask or (targetTopics[offset] ?: 0)
                         // Original GM sources contain two such disagreements.
                         // Preserve the count; do not silently repair the type.
                         if (types[i] != type) mismatches++
                     }
                 }
+            }
+            if (targetMask != 0) {
+                require(targetArrays.size < 100_000)
+                targetArrays[at.toInt()] = targetMask
             }
             if (hasRule) selections[at.toInt()]?.let {
                 t43Links += it.t43
@@ -211,10 +249,35 @@ object VatObjectGraphReview {
             marker = integerWord()
         }
         require(arrayCount > 0 && expectedArrays.isEmpty())
+        val parentCounts = Array(6) { IntArray(4) }
+        var distinctParents = 0
+        var owner = -1
+        var category = -1
+        var mask = 0
+        fun flushParent() {
+            if (mask == 0) return
+            distinctParents++
+            for (i in 0 until 6) if (mask and (1 shl i) != 0) parentCounts[i][category]++
+        }
+        for (edge in parentEdges) {
+            guard()
+            if (edge.owner != owner) {
+                flushParent()
+                owner = edge.owner
+                category = edge.category
+                mask = 0
+            }
+            mask = mask or (targetArrays[edge.array] ?: 0)
+        }
+        flushParent()
+        val parentAudit = ParentAudit(distinctParents, topicKeys.mapIndexed { i, topic ->
+            val c = parentCounts[i]
+            topic to ParentCount(c[0] + c[1], c[1], c[2], c[3])
+        }.toMap())
         guard()
         return Report(objectCount, objectFields, arrayCount, arrayValues, zeroFields,
             taggedArrays, zeroValues, mismatches, moduleRows,
             topicKeys.mapIndexed { i, topic -> topic to ModuleCount(engines[i], others[i]) }.toMap(),
-            t43Links, fpcmLinks, zeta)
+            t43Links, fpcmLinks, zeta, parentAudit)
     }
 }

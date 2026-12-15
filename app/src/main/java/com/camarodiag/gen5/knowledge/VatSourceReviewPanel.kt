@@ -109,8 +109,19 @@ internal fun VatSourceReviewPanel(
                 Text(stringResource(R.string.vat_graph_topic, stringResource(labelFor(topic)),
                     count.engineRows, count.otherRows), fontSize = 12.sp)
             }
+            g.parentAudit?.let { a ->
+                Text(stringResource(R.string.vat_parent_summary, a.distinctParents), fontSize = 12.sp)
+                a.topics.forEach { (topic, c) ->
+                    Text(stringResource(R.string.vat_parent_row, stringResource(labelFor(topic)),
+                        c.dataLists, c.freezeFrameLists, c.controlParameters, c.otherParents), fontSize = 12.sp)
+                }
+            }
             Text(stringResource(R.string.vat_graph_selection, g.lfxT43Links, g.lfxFpcmLinks, g.zetaE39Conditions), fontSize = 12.sp)
         } ?: Text(stringResource(R.string.vat_graph_missing), fontSize = 12.sp)
+        r.functions?.let { f ->
+            Text(stringResource(R.string.vat_function_summary, f.entries, f.distinctNameGroups,
+                f.libraryReferences, f.distinctLibraryGroups), fontSize = 12.sp)
+        }
         Text(stringResource(R.string.vat_review_warning), fontSize = 12.sp)
         OutlinedButton(enabled = enabled && !busy, onClick = {
             onExplain(KnowledgeAssetChatEvidence.vatSource(r))

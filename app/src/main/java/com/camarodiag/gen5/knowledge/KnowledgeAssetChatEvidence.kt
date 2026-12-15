@@ -88,7 +88,24 @@ internal sealed interface KnowledgeAssetChatEvidence {
                     g.lfxT43Links.toLong()+g.lfxFpcmLinks+g.zetaE39Conditions+g.moduleRows<=g.objects.toLong())
                 if (report.topics.getValue(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.LFX_2012_RULE).groups==0)
                     require(g.lfxT43Links==0 && g.lfxFpcmLinks==0)
-                g.copy(topics=g.topics.toMap())
+                val parents=g.parentAudit?.let { a ->
+                    require(a.distinctParents in 0..g.objects && a.topics.keys==g.topics.keys)
+                    require(a.topics.all { (topic,c) ->
+                        c.dataLists in 0..a.distinctParents && c.freezeFrameLists in 0..c.dataLists &&
+                        c.controlParameters in 0..a.distinctParents && c.otherParents in 0..a.distinctParents &&
+                        c.dataLists.toLong()+c.controlParameters+c.otherParents<=a.distinctParents.toLong() &&
+                        (g.topics.getValue(topic).engineRows>0 || c.dataLists+c.controlParameters+c.otherParents==0)
+                    })
+                    require(a.topics.values.sumOf { it.dataLists.toLong()+it.controlParameters+it.otherParents }>=a.distinctParents)
+                    a.copy(topics=a.topics.toMap())
+                }
+                g.copy(topics=g.topics.toMap(),parentAudit=parents)
+            }
+            report.functions?.let { f ->
+                require(f.entries in 1..10_000 && f.libraryReferences in 0..f.entries &&
+                    f.distinctNameGroups in 1..minOf(f.entries,report.groups) &&
+                    f.distinctLibraryGroups in 0..minOf(f.libraryReferences,report.groups) &&
+                    (f.libraryReferences==0)==(f.distinctLibraryGroups==0))
             }
             return VatSource(report.copy(topics=report.topics.toMap(),graph=graph))
         }

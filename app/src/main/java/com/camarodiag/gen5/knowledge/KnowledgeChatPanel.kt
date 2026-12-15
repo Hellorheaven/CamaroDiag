@@ -538,6 +538,10 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                         Text(tr("Des champs numériques divergent de la représentation textuelle : les conserver séparément, sans les convertir en commandes.",
                             "Some numeric fields disagree with their text representation: retain them separately, never convert them into commands."))
                 }
+                checked.functions?.let { f ->
+                    Text(tr("Catalogue : ${f.entries} références de fonctions. Les identifiants de catalogue ne sont ni des DID ni des commandes CAN.",
+                        "Catalogue: ${f.entries} function references. Catalogue identifiers are neither DIDs nor CAN commands."))
+                }
                 checked.graph?.let { g ->
                     Text(tr("Graphe VAT : ${g.objects} objets et ${g.arrays} tableaux de références. Les identifiants locaux peuvent se répéter.",
                         "VAT graph: ${g.objects} objects and ${g.arrays} reference arrays. Local identifiers may repeat."))
@@ -546,6 +550,16 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                             "Atypical types and references are retained without repair. They are not verified communication definitions."))
                     Text(tr("Associations documentaires avec le calculateur moteur : ${g.topics.values.sumOf{it.engineRows}} lignes ciblées, pas des capacités uniques.",
                         "Documentary engine-controller associations: ${g.topics.values.sumOf{it.engineRows}} targeted rows, not unique capabilities."))
+                    g.parentAudit?.let { a ->
+                        val odo=a.topics.getValue(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.ODOMETER)
+                        val reset=a.topics.getValue(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.RESET)
+                        if(odo.dataLists>0 && odo.dataLists==odo.freezeFrameLists && odo.controlParameters==0 && odo.otherParents==0)
+                            Text(tr("Le libellé exact ECM Odometer est lié uniquement à ${odo.freezeFrameLists} listes de données figées/historique de défauts dans les formes de parents examinées. Ce n’est pas une preuve de lecture en direct.",
+                                "The exact ECM Odometer label links only to ${odo.freezeFrameLists} freeze-frame/failure-record lists in the reviewed parent shapes. This is not proof of a live read."))
+                        if(reset.controlParameters>0 && reset.dataLists==0 && reset.otherParents==0)
+                            Text(tr("La réinitialisation de composition est liée à ${reset.controlParameters} objets de contrôle, pas à une lecture de PID ni à une activation de calibration.",
+                                "Composition reset links to ${reset.controlParameters} control objects, not a PID read or calibration activation."))
+                    }
                     if(g.lfxT43Links+g.lfxFpcmLinks>0)
                         Text(tr("La règle LFX 2012 est reliée aux sélections T43 (${g.lfxT43Links}) et FPCM (${g.lfxFpcmLinks}) ; elle ne prouve pas une activation FlexFuel dans l’ECM.",
                             "The 2012 LFX rule links to T43 (${g.lfxT43Links}) and FPCM (${g.lfxFpcmLinks}) selections; it is not proof of ECM FlexFuel activation."))

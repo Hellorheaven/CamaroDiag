@@ -22,4 +22,7 @@
     <string name="vat_graph_topic">%1$s : %2$d lignes ECM, %3$d autres modules (associations documentaires).</string>
     <string name="vat_graph_selection">Liens de sélection LFX 2012 : T43 %1$d, FPCM %2$d. Objets condition Zeta/E39 : %3$d. Ni activation ECM, ni identification physique.</string>
     <string name="vat_graph_missing">Aucune section graphe déclarée ; seul le sous-ensemble structurel disponible a été examiné.</string>
+    <string name="vat_parent_summary">Parents directs ciblés : %1$d objets distincts ; les catégories peuvent se recouper entre libellés.</string>
+    <string name="vat_parent_row">%1$s : %2$d listes, dont %3$d de données figées ; %4$d objets de contrôle ; %5$d autres parents.</string>
+    <string name="vat_function_summary">Catalogue : %1$d références, %2$d groupes de noms, %3$d références de bibliothèque (%4$d groupes). Pas des commandes ECU.</string>
 </resources>
