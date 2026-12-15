@@ -9,6 +9,7 @@ package com.camarodiag.gen5.data.obd
 object GmlanTraceReview {
     enum class Kind {
         READ_1A_REQUEST, READ_5A_REPLY, DTC_REQUEST, DTC_REPLY_CANDIDATE,
+        CONTROL_AE_REQUEST, CONTROL_EE_REPLY_CANDIDATE,
         NEGATIVE_REPLY, HISTORY_BUFFER_CANDIDATE
     }
 
@@ -32,6 +33,7 @@ object GmlanTraceReview {
             CanTraceDirection.TX -> when (sid) {
                 0x1A -> if (p.size == 2) Kind.READ_1A_REQUEST else null
                 0xA9 -> if (p.size >= 2) Kind.DTC_REQUEST else null
+                0xAE -> if (p.size >= 2) Kind.CONTROL_AE_REQUEST else null
                 else -> null
             }
             CanTraceDirection.RX -> when {
@@ -41,7 +43,8 @@ object GmlanTraceReview {
                 // +0x40 is only a candidate envelope here; no DTC layout
                 // or request/response correlation has been established.
                 sid == 0xE9 -> Kind.DTC_REPLY_CANDIDATE
-                sid == 0x7F && p.size == 3 && p[1] in setOf(0x1A, 0xA9) &&
+                sid == 0xEE -> Kind.CONTROL_EE_REPLY_CANDIDATE
+                sid == 0x7F && p.size == 3 && p[1] in setOf(0x1A, 0xA9, 0xAE) &&
                     p[2] in 1..255 -> Kind.NEGATIVE_REPLY
                 else -> null
             }
