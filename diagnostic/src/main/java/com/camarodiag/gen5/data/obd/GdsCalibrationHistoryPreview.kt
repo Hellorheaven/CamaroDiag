@@ -28,6 +28,30 @@ object GdsCalibrationHistoryPreview {
         val slots: List<Slot>
     )
 
+    /** Repeated raw CAL references in a candidate history, not deduplicated
+     * firmware or proof that any entry represents an installed calibration. */
+    data class RepeatedReference(
+        val calibrationNumber: Long,
+        val slotIndices: List<Int>,
+        val distinctCvns: List<Long>
+    ) {
+        val hasDifferentRawCvns: Boolean get() = distinctCvns.size > 1
+        val cvnsHex: List<String> get() = distinctCvns.map {
+            it.toString(16).uppercase(java.util.Locale.ROOT).padStart(8, '0')
+        }
+    }
+
+    fun repeatedReferences(preview: Preview): List<RepeatedReference> =
+        preview.slots
+            // Do not mistake zero/all-ones CAL placeholders for a shared reference.
+            // CVNs remain raw, including zero and all-ones.
+            .filter { it.calibrationNumber in 1L..0xFFFFFFFEL }
+            .groupBy { it.calibrationNumber }
+            .filterValues { it.size > 1 }
+            .map { (cal, slots) ->
+                RepeatedReference(cal, slots.map { it.index }, slots.map { it.cvn }.distinct())
+            }
+
     const val BUFFER_SIZE = 92
     const val MAX_INPUT_LENGTH = 1024
 
