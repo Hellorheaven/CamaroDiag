@@ -16,6 +16,12 @@ fun isMileageContextRead(payload:ByteArray):Boolean {
     }
 }
 
+/** Exact, read-only GM legacy identity requests; no history, memory or control DID. */
+fun isGmlanIdentityRead(payload: ByteArray): Boolean =
+    payload.size == 2 &&
+        (payload[0].toInt() and 0xFF) == 0x1A &&
+        (payload[1].toInt() and 0xFF) in setOf(0x90, 0xC1, 0xC9)
+
 /**
  * Explicit UDS permissions. The default policy is read-only.
  *
