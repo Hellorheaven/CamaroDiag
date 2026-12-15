@@ -17,7 +17,7 @@ internal sealed partial class BridgeDesktopForm
         var notice = new Label { AutoSize = true, Dock = DockStyle.Fill,
             Text = T("Aperçu expérimental hors ligne : 92 octets de données déjà capturés, sans en-tête CAN. Aucune requête ECU, aucune validation de compatibilité.",
                      "Experimental offline preview: 92 previously captured data bytes, without CAN framing. No ECU request or compatibility verification.") };
-        var input = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, Height = 96, Dock = DockStyle.Fill, MaxLength = 1024 };
+        var input = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, Height = 96, Dock = DockStyle.Fill, MaxLength = 1025 };
         var layout = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
         layout.Items.AddRange([T("Compteur par emplacement", "Per-slot counter"), T("Compteur global", "Global event count")]);
         var order = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
@@ -29,7 +29,8 @@ internal sealed partial class BridgeDesktopForm
         {
             output.Clear();
             status.Text = "";
-            button.Enabled = input.TextLength > 0 && layout.SelectedIndex >= 0 && order.SelectedIndex >= 0;
+            button.Enabled = input.TextLength > 0 && input.TextLength <= 1024 && layout.SelectedIndex >= 0 && order.SelectedIndex >= 0;
+            if (input.TextLength > 1024) status.Text = T("Entrée trop longue.", "Input too long.");
         }
         input.TextChanged += (_, _) => Reset();
         layout.SelectedIndexChanged += (_, _) => Reset();
