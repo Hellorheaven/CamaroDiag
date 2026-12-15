@@ -2,12 +2,54 @@ package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.data.obd.CalibrationDifferenceDistribution
 import com.camarodiag.gen5.data.obd.CalibrationCohortComparer
+import com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Reproducible local byte-comparison report, not a table definition or flash
  * permission. No VIN, account, original filename, path or binary payload. */
 internal object FlexFuelComparisonReceipt {
+    /** Include the existing offline parameter observations in the report,
+     * not just the raw byte totals. Layout markers are candidate evidence,
+     * not proof of actual controller identity or checksum certification. */
+    private fun experimental(report:E39FlexFuelBinaryEvidence.Comparison?,size:Long,changed:Long):Any {
+        if(report==null)return JSONObject.NULL
+        require(size==E39FlexFuelBinaryEvidence.SIZE.toLong())
+        require(report.unexpectedChangeCount>=0 &&
+            report.parameterChanges.size<=15 && report.controlChanges.size<=8)
+        val deltas=report.parameterChanges+report.controlChanges
+        require(deltas.map{it.offset}.distinct().size==deltas.size &&
+            deltas.all{it.offset in 0 until E39FlexFuelBinaryEvidence.SIZE &&
+                it.before in 0..255 && it.after in 0..255 && it.before!=it.after})
+        require(deltas.size.toLong()+report.unexpectedChangeCount==changed)
+        require(report.additiveRegions.map{it.region}==listOf(1,2))
+        require(report.additiveChecksumsValid==report.additiveRegions.all{it.originalMatches&&it.candidateMatches})
+        fun snapshot(s:E39FlexFuelBinaryEvidence.Snapshot):JSONObject {
+            require(s.defaultFrequencyHz.isFinite()&&s.defaultFrequencyHz in 0.0..8191.875 &&
+                s.compositionThresholdPercent.isFinite()&&s.compositionThresholdPercent>=0.0&&
+                s.compositionThresholdPercent<100.0 &&
+                listOf(s.delayVolumeLiters,s.transitionVolumeLiters).all{it.isFinite()&&it>=0.0&&it<1024.0})
+            return JSONObject().put("activationParameter",s.activation.name)
+                .put("sensorParameter",s.sensor.name).put("diagnosticParameter",s.diagnostic.name)
+                .put("defaultFrequencyHz",s.defaultFrequencyHz)
+                .put("compositionThresholdPercent",s.compositionThresholdPercent)
+                .put("delayVolumeLiters",s.delayVolumeLiters).put("transitionVolumeLiters",s.transitionVolumeLiters)
+        }
+        return JSONObject().put("scope","EXPERIMENTAL_FILE_LAYOUT_ONLY")
+            .put("candidateFamily","E39").put("candidateOsId",E39FlexFuelBinaryEvidence.OS)
+            .put("referenceParameters",snapshot(report.before)).put("candidateParameters",snapshot(report.after))
+            .put("changedParameterBytes",report.parameterChanges.size)
+            .put("changedControlBytes",report.controlChanges.size)
+            .put("otherChangedBytes",report.unexpectedChangeCount)
+            .put("expectedOffsetsOnly",report.expectedOffsetsOnly)
+            .put("additiveRegions",JSONArray().apply{
+                report.additiveRegions.forEach{row->put(JSONObject().put("region",row.region)
+                    .put("referenceMatches",row.originalMatches).put("candidateMatches",row.candidateMatches))}
+            }).put("bothAdditiveRegionsMatchInBothFiles",report.additiveChecksumsValid)
+            .put("physicalIdentityVerified",false).put("checksumVerified",false)
+            .put("activationVerified",false).put("programmingAuthorized",false)
+    }
+
     fun encode(comparison:FlexFuelArchiveStore.Compared,observedAtMillis:Long):JSONObject {
         val a=comparison.reference
         val b=comparison.candidate
@@ -60,6 +102,8 @@ internal object FlexFuelComparisonReceipt {
                     .put("longestChangedRun",d.longestChangedRun)
                     .put("maxChangedBytesInBlock",d.maxChangedBytesInBlock)
             }?:JSONObject.NULL)
+            .put("experimentalE39Layout",experimental(comparison.experimentalLayout,
+                if(a.size==b.size)a.size else 0L,r.changedBytes))
             .put("physicalOriginVerified",false).put("activationVerified",false).put("programmingAuthorized",false)
     }
 
@@ -81,7 +125,9 @@ internal object FlexFuelComparisonReceipt {
             .put("reference",file(a)).put("commonBytes",r.commonBytes)
             .put("candidateCount",r.candidateCount)
             .put("candidates",JSONArray().apply{
-                candidates.forEachIndexed{index,e->put(file(e).put("changedBytes",r.candidateChangedBytes[index]))}
+                candidates.forEachIndexed{index,e->put(file(e).put("changedBytes",r.candidateChangedBytes[index])
+                    .put("experimentalE39Layout",experimental(comparison.experimentalLayouts[index],
+                        e.size,r.candidateChangedBytes[index].toLong())))}
             }).put("changedByExactly",JSONArray(r.changedByExactly))
             .put("unchangedBytes",r.unchangedBytes).put("anyChangedBytes",r.anyChangedBytes)
             .put("partialChangedBytes",r.partialChangedBytes).put("allChangedBytes",r.allChangedBytes)
