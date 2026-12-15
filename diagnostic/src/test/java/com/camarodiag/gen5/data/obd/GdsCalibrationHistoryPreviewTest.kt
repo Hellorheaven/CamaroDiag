@@ -91,6 +91,32 @@ class GdsCalibrationHistoryPreviewTest {
         assertTrue(identical.slotDifferences.isEmpty())
     }
 
+    @Test fun slotReorderingDoesNotBecomeAFalseCalibrationChange() {
+        val first = ByteArray(92)
+        val a = byteArrayOf(0,0,0,1, 0,0,0,2, 3)
+        val b = byteArrayOf(0,0,0,4, 0,0,0,5, 6)
+        a.copyInto(first,2)
+        b.copyInto(first,11)
+        val second=first.copyOf()
+        b.copyInto(second,2)
+        a.copyInto(second,11)
+        val p=GdsCalibrationHistoryPreview.decode(first,Layout.PER_SLOT_COUNTER,ByteOrder.BIG_ENDIAN)!!
+        val q=GdsCalibrationHistoryPreview.decode(second,Layout.PER_SLOT_COUNTER,ByteOrder.BIG_ENDIAN)!!
+        val moved=GdsCalibrationHistoryPreview.compare(p,q)!!
+        assertEquals(listOf(1,2),moved.changedCalibrationSlots)
+        assertEquals(listOf(1,2),moved.changedCvnSlots)
+        assertEquals(listOf(1,2),moved.changedTrailingSlots)
+        assertTrue(moved.sameSlotRecordsRegardlessOfOrder)
+        assertTrue(moved.reorderedRecordsOnly)
+        assertFalse(moved.identicalRawLayout)
+
+        second[20] = 9
+        val changed=GdsCalibrationHistoryPreview.compare(p,
+            GdsCalibrationHistoryPreview.decode(second,Layout.PER_SLOT_COUNTER,ByteOrder.BIG_ENDIAN)!!)!!
+        assertFalse(changed.sameSlotRecordsRegardlessOfOrder)
+        assertFalse(changed.reorderedRecordsOnly)
+    }
+
     @Test fun comparisonRefusesIncompatibleExplicitInterpretations() {
         val bytes = ByteArray(92)
         val big = GdsCalibrationHistoryPreview.decode(bytes,
