@@ -177,6 +177,13 @@ private fun GmlanRawEndpointPanel(
                     Text(stringResource(R.string.gm_raw_frames_bit_masks, masks),
                         color = TextMuted, fontSize = 11.sp)
                 }
+                if (length.byteTransitionCountsByOffset.isNotEmpty()) {
+                    val changes = length.byteTransitionCountsByOffset.entries.take(12)
+                        .joinToString(", ") { (offset, transitions) -> "$offset:$transitions" } +
+                        if (length.byteTransitionCountsByOffset.size > 12) ", …" else ""
+                    Text(stringResource(R.string.gm_raw_frames_transitions, changes),
+                        color = TextMuted, fontSize = 11.sp)
+                }
             }
             val mean = item.meanIntervalMs
             val min = item.minIntervalMs
