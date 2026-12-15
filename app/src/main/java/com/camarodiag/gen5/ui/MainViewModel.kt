@@ -4222,7 +4222,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     !monitorFailed.get() && !validatedRxSeen.get()) {
                                     val notice = localizedContext.getString(
                                         R.string.can_monitor_silent_bus_notice)
-                                    publishCaptureDiagnostic(notice, true)
+                                    publishCaptureDiagnostic(notice, false)
                                     _liveCanMonitorState.update { state ->
                                         if (!ownsCapture(state) || state.capturePhase !=
                                             CanCapturePhase.MONITORING || validatedRxSeen.get())
