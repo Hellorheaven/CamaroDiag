@@ -525,6 +525,47 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
             if(checked==null)Text(tr("Rapport incohérent : interprétation refusée.","Inconsistent report: interpretation refused."),color=MaterialTheme.colorScheme.error)
             else TableCorroborationSummary(checked,french)
         }
+        is KnowledgeAssetChatEvidence.GmDpsSource -> {
+            val kind=report.kind
+            Text(tr("Source GM DPS analysée localement : " + kind.name,
+                "Locally reviewed GM DPS source: " + kind.name),
+                fontWeight=FontWeight.Bold)
+            if(report.schemaVersion!=null) {
+                Text(tr("Version de grammaire XML : ", "XML grammar revision: ") +
+                    report.schemaVersion)
+                if(report.psaEcoreMarked) Text(tr(
+                    "Schéma portant les métadonnées Ecore Psa ; compatibilité Camaro non établie.",
+                    "Ecore Psa-marked schema; Camaro compatibility not established."),
+                    fontSize=12.sp)
+                if(report.didWriteScopeChoices>0) Text(tr(
+                    "Catégories documentaires de portée DID : ",
+                    "Documentary DID write-scope categories: ") +
+                    report.didWriteScopeChoices)
+                if(report.parameterSourceChoices>0) Text(tr(
+                    "Sources de paramètres XML définies : ",
+                    "XML parameter-source choices: ") +
+                    report.parameterSourceChoices)
+            }
+            if(report.numberedInstructionRecords>0) Text(tr(
+                "Enregistrements d’instructions numérotés (non exécutés) : ",
+                "Numbered instruction records (not executed): ") +
+                report.numberedInstructionRecords)
+            if(report.templateCount>0) Text(tr(
+                "Modèles de gabarits : ","Archive layout templates: ") +
+                report.templateCount + tr(" · Emplacements de calibration décrits : ",
+                    " · Described calibration slots: ") + report.calibrationDescriptionCount)
+            if(report.moduleLabelMismatch) Text(tr(
+                "Les noms des modules BIN/TBL diffèrent ; aucune correction automatique.",
+                "The BIN/TBL module labels differ; no automatic normalization."),
+                fontSize=12.sp)
+            if(report.identicalToSuppliedSample) Text(tr(
+                "Empreinte identique à l’exemplaire privé, sans authentification GM.",
+                "Fingerprint matches the private sample, not GM authentication."),
+                fontSize=12.sp)
+            Text(tr("Analyse locale documentaire seulement. Aucun DID, champ E39, commande de programmation, droit de sécurité ou lecture kilométrique physique n’est démontré.",
+                "Local documentary review only. No ECU DID, E39 parameter, programming command, security permission or physical mileage is proven."),
+                fontSize=12.sp)
+        }
         is KnowledgeAssetChatEvidence.VatSource->{
             val checked=remember(report){runCatching{KnowledgeAssetChatEvidence.vatSource(report.report).report}.getOrNull()}
             if(checked==null)Text(tr("Agrégats VAT incohérents.","Inconsistent VAT aggregates."))
