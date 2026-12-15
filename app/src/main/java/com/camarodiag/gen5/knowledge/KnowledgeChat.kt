@@ -42,9 +42,10 @@ internal object KnowledgeChat {
             applicationHelpKey=guideRef.groupValues[1].lowercase(Locale.ROOT))
         val mapEdit=Regex("""\b(modifier|modify|edit)\s+(?:(?:les|des|the)\s+)?(?:cartographies?|calibrations?|maps?)\b""").containsMatchIn(q)
         // Exact informational questions may retrieve documentary evidence, never execute an operation.
-        if(q in setOf("quel parametre permet d activer le flexfuel","quel parametre permet d activer le flex fuel",
-            "quel parametre permet d activer l e85","which parameter enables flex fuel",
-            "which parameter enables flexfuel","what parameter enables e85"))
+        val activationDefinitionQuestion = Regex(
+            """^(?:(?:quel parametre|quel est le parametre)(?: qui)? permet d activer (?:le |l )?|(?:which|what) parameter enables (?:the )?)(?:flex ?fuel|e85)(?: (?:sur|pour|on|for) (?:e39a?|lfx|camaro(?: 2012)?))?$"""
+        ).matches(q)
+        if(activationDefinitionQuestion)
             return Question(Intent.DIAGNOSE,fuelTopics=setOf("flexfuel","pid:01:51","pid:01:52"),fuelActivationQuestion=true)
         if(operation.containsMatchIn(q)||mapEdit)return Question(Intent.EXECUTION_UNAVAILABLE)
         if(q=="guide"||q.startsWith("guide "))return Question(Intent.DIAGNOSE,
