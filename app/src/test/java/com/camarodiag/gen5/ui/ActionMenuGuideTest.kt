@@ -77,6 +77,22 @@ class ActionMenuGuideTest {
         }
     }
 
+    @Test fun pilotageAndMileageRemainReachableInTheToolsMenu() {
+        for (owner in listOf(true, false)) {
+            val sections = actionMenuSections(ownerTestsAllowed = owner, licenseEnabled = true)
+            val tabs = sections.flatMap { it.tabs }
+            assertTrue(DiagTab.MILEAGE in tabs)
+            assertTrue(DiagTab.CONTROL in tabs)
+            assertEquals(1,tabs.count { it == DiagTab.CONTROL })
+        }
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        assertTrue(ui.contains("DiagTab.CONTROL -> key(accountUid)"))
+        assertTrue(ui.contains("VehicleControlsScreen("))
+        assertTrue(ui.contains("onProbeBody = viewModel::probePilotageBody"))
+        assertTrue(ui.contains("onStopBodyProbe = { viewModel.stopPilotageBodyProbe("))
+        // Visible navigation is not evidence that actuator commands are qualified.
+    }
+
     @Test fun guideRoutesAreUniqueAndOwnerGated() {
         val public = guideTasks(false).map { it.destination }
         val owner = guideTasks(true).map { it.destination }
