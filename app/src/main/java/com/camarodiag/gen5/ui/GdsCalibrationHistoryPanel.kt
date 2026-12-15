@@ -172,6 +172,22 @@ internal fun GdsCalibrationHistoryPanel(
                 if (secondPreview != null &&
                     secondPreview.payloadSha256 == diff.secondPayloadSha256 &&
                     result.payloadSha256 == diff.firstPayloadSha256) {
+                    val shared = GdsCalibrationHistoryPreview.sharedReferences(result, secondPreview)
+                    if (shared.isNotEmpty()) {
+                        Text(stringResource(R.string.gds_history_shared_title),
+                            color = CamaroAmber, fontSize = 12.sp)
+                        shared.forEach { reference ->
+                            Text(stringResource(R.string.gds_history_shared_row,
+                                reference.calibrationNumber.toString(),
+                                reference.firstSlotIndices.joinToString(", "),
+                                reference.secondSlotIndices.joinToString(", ")),
+                                color = TextPrimary, fontSize = 12.sp)
+                            if (reference.rawCvnsDiffer) {
+                                Text(stringResource(R.string.gds_history_shared_cvn_changed),
+                                    color = CamaroAmber, fontSize = 11.sp)
+                            }
+                        }
+                    }
                     GdsHistoryAiReviewPanel(
                         first = result,
                         second = secondPreview,
