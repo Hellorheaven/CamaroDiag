@@ -1,3 +1,7 @@
+## 15/12/2026 — reprise prioritaire après analyse des cinq VATBIN originaux
+
+Relire [le journal de travail](WORKLOG_2026-12-15_GDS2_GMLAN.md) et les deux rapports Knowledge pending `99297c68b4ae89474e0a710514ae9c7c6796fdb0` (graphe) et `04d06cfdf6d782c18b33f123336ce185068897df` (catalogue). Les cinq ZIP ont été directement disponibles et analysés lors de cette session ; vérifier leur disponibilité au début de la suivante, ne pas répéter les comptages validés sans raison. Derniers changements applicatifs : `7cf6c355`, `f0403ef4`, `a2eaf2f3`. Reprendre le rattachement des listes aux variantes et aux définitions de lecture, la qualification FlexFuel E39/E39A, et les correctifs matériels #137/#138/#60/#52. Catalogue non encore intégré, portage natif du graphe restant à faire. PR #139 seule, aucun changement Firebase ni fusion ni publication. Recette groupée non exécutée, corpus signé intact.
+
 ## 15/12/2026 — reprise GDS2/OpenDash, CAN brut et corpus 2012
 
 Relire en premier [le journal de cette session](WORKLOG_2026-12-15_GDS2_GMLAN.md), puis les preuves Knowledge référencées. Développement poursuivi sur la PR #139 `chore/unified-ci` ; pas de nouvelle branche, aucun changement Firebase, aucune fusion, aucun test de release exécuté. Les preuves GDS2 et les méthodes OpenDash/SH705x restent de la recherche : pas de service de streaming Camaro déclaré qualifié et pas de firmware récupéré par GDS2. Les correctifs et les tests préparés doivent être qualifiés lors de la recette groupée. Conserver les restrictions déjà établies.
