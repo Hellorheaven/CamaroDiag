@@ -50,7 +50,7 @@ internal fun GdsCalibrationHistoryPanel() {
             onValueChange = {
                 preview = null
                 invalid = it.length > GdsCalibrationHistoryPreview.MAX_INPUT_LENGTH
-                if (!invalid) hex = it
+                hex = if (invalid) "" else it
             },
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.gds_history_payload)) },
