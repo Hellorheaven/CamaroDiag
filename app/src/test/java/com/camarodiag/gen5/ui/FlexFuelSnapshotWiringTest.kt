@@ -130,4 +130,16 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(path.contains("stableOdometerVin(before, after) == expectedVin"))
         assertFalse(path.contains("bridge.discoverStandardObdPids("))
     }
+
+    @Test fun preProgrammingAuditUsesOnlyAttributedPrimaryIdentity(){
+        val screen=File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+            .substringAfter("internal fun Lfx2012FlexFuelCard(")
+            .substringBefore("private fun LfxFuelEndpointComparison(")
+        assertTrue(screen.contains("val primaryCapture=state.fuelIdentityCurrent?.takeIf"))
+        assertTrue(screen.contains("it.vin==expectedVin"))
+        assertTrue(screen.contains("!state.ecuIdentityFromSimulation"))
+        assertTrue(screen.contains("Lfx2012ProgrammingAudit.reviewPrimaryIdentity(primaryCapture,expectedVin)"))
+        assertFalse(screen.contains("communicationConfirmed = state.respondingEcuAddresses.isNotEmpty()"))
+        assertFalse(screen.contains("capturedAtUtcMillis = 0L"))
+    }
 }
