@@ -175,3 +175,13 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Aucun test de release, compilation de qualification, validation ELM327 ou validation de flashage exécutés.
 - Aucune opération Firebase ni activation de fonctionnalité inconnue ; aucun fichier firmware brut réécrit.
 - Conserver tous les résultats dans ce journal ; reprendre à partir des commits récents plutôt que répéter les audits déjà documentés.
+
+### Alignement GDS2 Android / Windows / Linux : SHA-256 des historiques
+- Windows `pc-bridge/CamaroDiag.J2534Bridge/GdsCalibrationHistoryPreview.cs` calcule le SHA-256 du buffer de 92 octets par `System.Security.Cryptography.SHA256.HashData`, l'inclut dans l'aperçu et restitue deux empreintes lorsque deux buffers sont comparés (commit `b5eca6bc45db7e2a63354aafde5fa10aec2fdcd6`). La cible .NET 8 existante propose cette API, aucune dépendance ajoutée.
+- Linux `connectors/host/linux-native/include/gds_calibration_history_preview.hpp` réutilise `cd::evidenceio::sha256` déjà présent sur l'hôte natif, avec les mêmes identifiants de champ en JSON (commit `6f6aaa970e5c515a43f5e34c93d978a97da2f684`). Aucun nouveau paquet externe.
+- Référence Knowledge `gds2-calibration-history-v1.json` enrichie (commit `f52ca935101f9c564aae3df7797dd4f3b9afa3ca`).
+- Aucune conclusion OEM sur les historiques, aucune transmission, aucun accès firmware ni validation matérielle. La compilation des trois plateformes et leurs tests de parité restent à effectuer à la release.
+
+### Rapports Knowledge remis en cohérence
+- `gds2-local-ai-review-integration-2026-12-15-v1.json` contient les nouveaux commits de cycle de vie et privacy fake-backend (commit `2ccabebdff0a8c67a90acaedfb63953df85dae50`).
+- `lfx-2012-calibration-vs-flexfuel-matrix-v1.json` consigne suppression des copies mémoire et budget d'édition hors ligne, avec mention explicite de la sémantique FlexFuel non confirmée (commit `34bd41cb8f8cf27de425c8fc944e7b10e2ecc5db`).
