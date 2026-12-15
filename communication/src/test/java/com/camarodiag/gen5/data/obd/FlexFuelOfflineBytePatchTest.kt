@@ -53,6 +53,30 @@ class FlexFuelOfflineBytePatchTest {
         }
     }
 
+    @Test fun refusesLargeOrExcessiveFieldLists() {
+        val hash = FlexFuelOfflineBytePatch.sha256(source)
+        rejected {
+            FlexFuelOfflineBytePatch.prepare(source, hash,
+                listOf(FlexFuelOfflineBytePatch.Change("whole_image", 0,
+                    ByteArray(FlexFuelOfflineBytePatch.MAX_PATCH_BYTES + 1),
+                    ByteArray(FlexFuelOfflineBytePatch.MAX_PATCH_BYTES + 1) { 1 })))
+        }
+        rejected {
+            FlexFuelOfflineBytePatch.prepare(source, hash,
+                List(FlexFuelOfflineBytePatch.MAX_FIELDS + 1) {
+                    change(0, 0x10, 0x11)
+                })
+        }
+        val larger = ByteArray(300)
+        rejected {
+            FlexFuelOfflineBytePatch.prepare(larger, FlexFuelOfflineBytePatch.sha256(larger),
+                listOf(
+                    FlexFuelOfflineBytePatch.Change("a",0,ByteArray(140),ByteArray(140){1}),
+                    FlexFuelOfflineBytePatch.Change("b",140,ByteArray(140),ByteArray(140){1})
+                ))
+        }
+    }
+
     @Test fun refusesOverlapOverflowLengthChangeAndNoOp() {
         val hash = FlexFuelOfflineBytePatch.sha256(source)
         rejected { FlexFuelOfflineBytePatch.prepare(source, hash,
