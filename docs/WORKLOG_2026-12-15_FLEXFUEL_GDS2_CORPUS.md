@@ -289,3 +289,29 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Le connecteur CamaroDiag éventuellement utilisable par GDS2 fait l'objet d'un **pilote physique séparé**, non du pont Windows/Linux. Le PassThru virtuel existant reste un banc de simulation.
 - Recette 2.1.1 : #137 console CAN, #138 kilométrage réel, #60 Pilotage actionneurs **restent ouverts**. Les corrections d'états et la lecture GM native ne certifient pas les fonctions propriétaires ou SW-CAN absentes.
 - Tous les nouveaux tests sont ajoutés au code mais **non exécutés avant la campagne groupée de release**, sans validation ECU physique, aucun changement Firebase, aucun firmware flashé, aucune nouvelle branche.
+
+### Reprise — correctifs transport GM et recoupement corpus
+
+**Bloquant de la nouvelle lecture GM Android direct levé dans le code**
+- `UdsClient.isGmlanIdentityRead` limite strictement les requêtes `1A90`, `1AC1` et `1AC9` (commit `1f31626aa8fd9de72e343d6ee475625f4e170e1b`).
+- `ElmUdsPayloadTransport.exchangeInternal` refusait `1AC1` et `1AC9`, bien que son chemin historique de kilométrage autorise `1A90`. Ces deux identifiants sont maintenant admis **sans élargir** la lecture au candidat historique `1A29` ni aux services de contrôle (commit `cc6624678e3cac58304ca12049795283e6b6027f`).
+- Test ELM ajouté : refus avant toute commande d'adaptateur sur DID GM non admis, lecture des deux OSID et VIN multitrame ISO-TP émise par la réponse de `7E8`, sans autre répondant admis (commit `a3f5b37cee4f1ca991b60203a84844d0d5783bd6`).
+- Test STN ajouté : `1A90/C1/C9` sur STPX physiquement adressé, réponse VIN en PDU assemblé, NRC31 non supporté, pas de `STMA` ou de GDS2 externe (commit `736ba7832852743c286eb6bac541ef6106a77e04`). Le transport STN acceptait déjà `0x1A` sur `exchange` : pas de modification spéculative du pilote.
+- `readFlexFuelIdentification` a été élargi : après la lecture Mode09 réelle, le GM natif peut être lancé sur Android direct **seulement** si les preuves de VIN et de route sont réunies, au lieu de n'enchaîner que sur J2534 (commit `a516b6a2c82c00991c67b3991770e3a0eafb1769`; contrat `25f6d8c8f2316f8d8be9c2ee3ca39f2c6d6f721d`).
+
+**Correction supplémentaire de l'attribution physique à l'ECM**
+- Un simple `PID 00` reçu de `7E8` n'établit pas l'origine du VIN Mode09, qui peut avoir été lu sur un autre module. `GmlanMode09Admission.physicallyAttributedEcmVin` exige une réponse VIN Mode09 PID02 enregistrée sous `7E8`, cohérente avec l'identité lue et non indiquée comme non résolue (commit `6c8d8fb0b222691d9fbf53ee7d5cb5e8cf35bab9`; tests de VIN anonyme/autre ECU / simulation commit `2bb4aec2cd1809243792b5faa39a126dff9b5dc1`).
+- `CalibrationWorkspaceState.physicalEcmVinMode09Matched` conserve **un booléen**, pas un deuxième VIN. Les chemins initial + explicite de lecture Mode09 alimentent l'état ; les annulations de contexte, déconnexions et identités invalides le remettent à `false`. Le parcours GM Android direct exige ce booléen (commits `7123fec2af393c09e5f5f8d744005496cb38a927`, `9b755f419723165727aff7061e3800239f7afdf4`).
+- Test de contrat du ViewModel et du stockage d'état mis à jour `b181052d4d9ab299d762fc92407a5a8d6f158d30`; optimisation d'assertion de source `7eaa484e4c1fac7bd6153e4724104c07b86b2619`.
+- Test de protection des sessions ELM/STN/J2534 déjà ajouté `eae712f692f65c2ef9affab28ffb198e0f9c08db`. Écriture de tests uniquement, pas de tests/release exécutés.
+
+**Corpus actuel : périmètre corrigé et comparaisons intermodèles**
+- Le rapport antérieur `corpus-git-tree-metadata-audit-2026-12-15-v1.json` comptait correctement **161 BIN Camaro** ; un comptage naïf de tous les `pending/firmware/**/*.bin` en trouve **165**, car 4 autres sources appartiennent aux modèles Cavalier 2002, Tahoe 2002, Firebird 1999, Firebird 2000.
+- Comparaison directe de l'arbre Git épinglé `92fbfe5a0966c0c1e8341bddf007b7de22d7d500` et de la branche courante avant ce rapport : **aucun des 165 BIN n'est nouveau ou remplacé** entre ces états. Pas de nouveau téléchargement à annoncer.
+- Les deux Firebird partagent leurs identifiants d'en-tête de nom avec 6 et 17 BIN Camaro respectivement, sans égalité de blob Git, et sans prouver une compatibilité ECU ou flash. Rapport Knowledge séparé `pending/analysis/firmware/chevrolet/camaro/cross-model-corpus-scope-2026-12-15-v1.json`, commit `17847b3c1b53485e96b1c02a05e7334c6f5f282b`. Aucun BIN ni VIN ouvert, aucune suppression/déduplication par heuristique.
+
+**Transversal / limites**
+- Knowledge `gds2-dtc-and-polling-evidence-v1.json` a reçu ces progrès et les conditions d'attribution ECM, commit `a7cade3873c606b0e56e96ceb3f630640d993e3b`.
+- Il s'agit de lecture GM native reproduisant des **échanges** ciblés, pas de pilotage ou d'interface GDS2 exécutée. Les ponts Windows/Linux restent réservés au client CamaroDiag ; la compatibilité GDS2 du **connecteur physique** est un lot distinct.
+- Aucune identification de la sémantique FlexFuel des octets firmware, compatibilité d'écriture ou accès à une API de firmware GDS2 n'a été déduite. Les résultats restent hors Knowledge signé et hors véhicule.
+- **Tests écrits mais non exécutés**, aucune compilation ou campagne de release, pas de Firebase, flash ECU, nouvelle branche ou PR. #137 console CAN, #138 kilométrage réel et #60 Pilotage actionneurs restent ouverts pour la prochaine recette utilisateur.
