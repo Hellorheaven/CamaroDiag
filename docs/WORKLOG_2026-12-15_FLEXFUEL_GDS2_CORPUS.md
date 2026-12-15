@@ -432,3 +432,7 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Application `11fd58db0482cc3bd5f87e78283338c5cab90f83` : calcul SHA-256 hors du verrou de session du journal CAN. Métadonnées vérifiées avant et après lecture; une révision devenue obsolète est refusée sans invalider la nouvelle session. Un fichier tronqué/supprimé à révision courante invalide le journal. Ce correctif réduit un risque de contention lors d'exports longs, sans preuve que ce soit la cause du gel observé en 2.1.1.
 - Régression `811b7f53560a7066775c31ea3f256cb7c5478176` : invalidation immédiate à troncature et récupération par nouvelle session. Tests écrits, non exécutés. Reste à qualifier concurrence réelle et export long à la recette groupée.
 - Android GMLAN : relecture de la double identification VIN/OSID, contrôle du contexte à chaque échange et repli C1/C9 déjà présents. Pas de nouvelle extraction GDS2, pas de changement physique.
+
+### Suite — IA documentaire et comparaison de corpus
+- Application `0f6084278dd8f310e736ada0122d6578a28364c0` : KnowledgeAssetInsights distingue zéro différence dans les octets comparés de différences non classifiées. Une différence de longueur reste explicitement comptée dans appendedBytes/missingBytes ; absence de définition de régions reste visible par coverage=null. Aucune conclusion de compatibilité ajoutée.
+- Régression `4472f3774686ca6be5def7f73e25cb7934752b3d` : fichiers identiques, suffixe supplémentaire avec préfixe identique, différences sans régions documentées. Tests non exécutés.
