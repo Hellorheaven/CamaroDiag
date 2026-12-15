@@ -76,9 +76,12 @@ class GmlanTraceReviewTest {
             msg(CanTraceDirection.UNKNOWN, 0x641, "1", 0x6C, 0x01, 0xF2, 0x00),
             msg(CanTraceDirection.RX, 0x5E8, "1", 0xAA, 0x04)
         ))
+        // The inventory retains short, potentially truncated envelopes as raw
+        // observations. It never interprets these as successful operations.
         assertEquals(listOf(Kind.DYNAMIC_2C_REQUEST, Kind.DYNAMIC_6C_REPLY_CANDIDATE,
-            Kind.NEGATIVE_REPLY), envelopes.map { it.kind })
-        assertEquals(listOf("1", "2", "1"), envelopes.map { it.endpoint.bus })
+            Kind.NEGATIVE_REPLY, Kind.DYNAMIC_2C_REQUEST,
+            Kind.DYNAMIC_6C_REPLY_CANDIDATE), envelopes.map { it.kind })
+        assertEquals(listOf("1", "2", "1", "1", "1"), envelopes.map { it.endpoint.bus })
         assertTrue(envelopes.all { it.historyBody() == null })
     }
 
