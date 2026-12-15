@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview
+import com.camarodiag.gen5.knowledge.GdsHistoryAiReviewPanel
 import com.camarodiag.gen5.ui.theme.CamaroAmber
 import com.camarodiag.gen5.ui.theme.TextPrimary
 import com.camarodiag.gen5.ui.theme.TextMuted
@@ -25,7 +26,8 @@ import com.camarodiag.gen5.ui.theme.TextMuted
 @Composable
 internal fun GdsCalibrationHistoryPanel(
     initialHex: String? = null,
-    initialComparisonHex: String? = null
+    initialComparisonHex: String? = null,
+    localAiAccountUid: String? = null
 ) {
     var expanded by remember(initialHex) { mutableStateOf(initialHex != null) }
     var hex by remember(initialHex) { mutableStateOf(initialHex.orEmpty()) }
@@ -164,6 +166,18 @@ internal fun GdsCalibrationHistoryPanel(
             }
             if (secondInvalid) Text(stringResource(R.string.gds_history_invalid), color = CamaroAmber)
             comparison?.let { diff ->
+                val secondPreview = GdsCalibrationHistoryPreview.decodeHex(
+                    secondHex, result.layout, result.byteOrder
+                )
+                if (secondPreview != null &&
+                    secondPreview.payloadSha256 == diff.secondPayloadSha256 &&
+                    result.payloadSha256 == diff.firstPayloadSha256) {
+                    GdsHistoryAiReviewPanel(
+                        first = result,
+                        second = secondPreview,
+                        authorizedAccountUid = localAiAccountUid
+                    )
+                }
                 Text(stringResource(R.string.gds_history_compare_fingerprints,
                     diff.firstPayloadSha256, diff.secondPayloadSha256),
                     color = TextMuted, fontSize = 11.sp)
