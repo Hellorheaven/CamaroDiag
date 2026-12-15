@@ -41,6 +41,28 @@ class KnowledgeGdsHistoryModelTest {
         assertFalse(packet.prompt().contains(before.slots.first().rawBytesHex))
     }
 
+    @Test fun sharedCalSignalForLocalAiIsCountsOnlyNeverRawCalOrCvn() {
+        val first = ByteArray(92)
+        val second = ByteArray(92)
+        // Same raw candidate CAL across different slots; CVN values differ.
+        byteArrayOf(0,0,0,42, 0,0,0,7, 0).copyInto(first,2)
+        byteArrayOf(0,0,0,42, 0,0,0,9, 0).copyInto(second,11)
+        val a = GdsCalibrationHistoryPreview.decode(first,layout,order)!!
+        val b = GdsCalibrationHistoryPreview.decode(second,layout,order)!!
+        val packet = KnowledgeScanModel.prepareGdsHistoryComparison(a,b)!!
+        val metadata = org.json.JSONObject(packet.payload)
+        assertEquals(1,metadata.getInt("sharedCandidateCalReferences"))
+        assertEquals(1,metadata.getInt("sharedCandidateCalRawCvnDisagreements"))
+        assertFalse(packet.payload.contains("calibrationNumber"))
+        assertFalse(packet.payload.contains("rawBytesHex"))
+        assertFalse(packet.payload.contains("firstRawCvns"))
+        assertFalse(packet.payload.contains(a.slots.first().rawBytesHex))
+        assertFalse(packet.payload.contains(b.slots[1].rawBytesHex))
+        assertFalse(packet.payload.contains(a.payloadSha256))
+        assertFalse(packet.payload.contains(b.payloadSha256))
+        assertFalse(packet.prompt().contains(a.slots.first().rawBytesHex))
+    }
+
     @Test fun noReviewOnIdenticalBuffersOrIncompatibleManualInterpretations() {
         val first = GdsCalibrationHistoryPreview.decode(ByteArray(92),layout,order)!!
         assertNull(KnowledgeScanModel.prepareGdsHistoryComparison(first,first))
