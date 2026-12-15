@@ -31,6 +31,17 @@ class FlexFuelOfflineBytePatchTest {
         assertNotEquals(preview.sourceSha256, preview.resultSha256)
     }
 
+    @Test fun rejectsMutationAfterPreviewAndAlwaysReturnsIndependentCopy() {
+        val hash = FlexFuelOfflineBytePatch.sha256(source)
+        val preview = FlexFuelOfflineBytePatch.prepare(source, hash,
+            listOf(change(2, 0x30, 0x31)))
+        val independent = preview.verifiedResultCopy()
+        independent[2] = 0x42
+        assertEquals(0x31, preview.result[2].toInt() and 0xff)
+        preview.result[2] = 0x42
+        rejected { preview.verifiedResultCopy() }
+    }
+
     @Test fun refusesWrongSourceAndOriginalBytes() {
         rejected {
             FlexFuelOfflineBytePatch.prepare(source, "0".repeat(64),
