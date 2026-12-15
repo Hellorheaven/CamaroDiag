@@ -27,7 +27,7 @@ import com.camarodiag.gen5.ui.theme.TextPrimary
 import java.util.Locale
 
 @Composable
-internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport) {
+internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccountUid: String? = null) {
     var expanded by remember(report) { mutableStateOf(false) }
     val observations = remember(report) { GmlanTraceReview.inspect(report) }
     var selectedKind by remember(report) { mutableStateOf<GmlanTraceReview.Kind?>(null) }
@@ -136,7 +136,8 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport) {
                             initialHex = body.joinToString("") { hex(it.toInt() and 0xFF, 2) },
                             initialComparisonHex = if (useCompanion) companion?.joinToString("") {
                                 hex(it.toInt() and 0xFF, 2)
-                            } else null
+                            } else null,
+                            localAiAccountUid = localAiAccountUid
                         )
                     }
                 }
