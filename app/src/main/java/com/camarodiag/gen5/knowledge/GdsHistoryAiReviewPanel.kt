@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview
@@ -52,7 +53,20 @@ internal fun GdsHistoryAiReviewPanel(
             ) throw CancellationException("GDS2 review session no longer current")
         }
         DisposableEffect(uid, first.payloadSha256, second.payloadSha256, lifecycle) {
-            onDispose { activeJob?.cancel() }
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
+                    activeJob?.cancel()
+                    result = null
+                    availability = null
+                    checking = false
+                }
+            }
+            lifecycle.addObserver(observer)
+            onDispose {
+                lifecycle.removeObserver(observer)
+                activeJob?.cancel()
+                result = null
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.gds_ai_warning))
