@@ -71,3 +71,8 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Correctifs #137 console CAN, #138 kilométrage déjà présents selon le suivi des tickets, toujours **non validés physiquement** ; pilotage à requalifier au banc utilisateur.
 - Intégration IA : les modules locaux de dialogue, classement et brouillon restent présents. Aucun nouveau modèle ni service cloud déclaré opérationnel dans ce lot ; la validation de sources demeure obligatoire.
 - Compilation, tests unitaires, tests de release et essais ECU : non exécutés dans cette reprise. Aucun travail Firebase.
+
+### Durcissement de l'aperçu FlexFuel en mémoire
+- `FlexFuelOfflineBytePatch.Preview.verifiedResultCopy()` refuse tout tampon modifié après calcul du SHA-256 et retourne une copie indépendante (commit `575b523f4682b200c5db00dbc636db2f461393ab`).
+- `FlexFuelOfflinePatchReview` utilise désormais exclusivement la copie vérifiée (commit `5eafeb3503ceec089b053c39a713fded295ef66e`).
+- Cas de régression ajouté pour mutation du résultat et copie indépendante (commit `abaafd0b3ea2ba1f1268929eef8e7c90355322c0`). Tests écrits, non exécutés avant la campagne groupée.
