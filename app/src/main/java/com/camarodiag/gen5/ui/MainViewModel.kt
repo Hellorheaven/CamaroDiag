@@ -1266,7 +1266,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fuelOsIdentityBaseline = if (preserveCanConsole) _calibrationWorkspace.value.fuelOsIdentityBaseline else null,
             gmlanIdentity = null,
             gmlanIdentityFailed = false,
-            ecuVinResponse = "",
+            ecuVinResponse = "", physicalEcmVinMode09Matched = false,
             ecuIdentityFromSimulation = false,
             vinComparison = null,
             vinModelYear = null,
@@ -3383,6 +3383,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val workspace = _calibrationWorkspace.value
         val vin = _vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
         return !workspace.ecuIdentityFromSimulation &&
+            workspace.physicalEcmVinMode09Matched &&
             workspace.ecuVinResponse.trim().uppercase(java.util.Locale.ROOT) == vin &&
             workspace.vinComparison?.matches == true &&
             workspace.respondingEcuAddresses.any { address ->
@@ -3520,7 +3521,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
                     fuelIdentityCurrent = null,
-                    ecuVinResponse = "",
+                    ecuVinResponse = "", physicalEcmVinMode09Matched = false,
                     ecuIdentityFromSimulation = false,
                     vinComparison = null,
                     vinModelYear = null,
@@ -3535,7 +3536,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                 isReading = true,
                 fuelIdentityCurrent = null,
-                ecuVinResponse = "",
+                ecuVinResponse = "", physicalEcmVinMode09Matched = false,
                 ecuIdentityFromSimulation = false,
                 vinComparison = null,
                 vinModelYear = null,
@@ -3574,6 +3575,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isReading = false,
                     fuelIdentityCurrent = fingerprint,
                     ecuVinResponse = ecuVin.orEmpty(),
+                    physicalEcmVinMode09Matched =
+                        com.camarodiag.gen5.data.obd.GmlanMode09Admission.physicallyAttributedEcmVin(
+                            identity, expectedVin,
+                            !sourceWasSimulated && !obdManager.isDemoMode && !obdManager.isSimulationActive
+                        ),
                     ecuIdentityFromSimulation = sourceWasSimulated ||
                         obdManager.isSimulationActive || obdManager.isDemoMode,
                     vinComparison = vinComparison,
@@ -3596,7 +3602,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isReading = false,
                     fuelIdentityCurrent = null,
-                    ecuVinResponse = "",
+                    ecuVinResponse = "", physicalEcmVinMode09Matched = false,
                     ecuIdentityFromSimulation = false,
                     vinComparison = null,
                     vinModelYear = null,
@@ -6202,7 +6208,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // under the new connection generation.
         _calibrationWorkspace.update { it.copy(fuelIdentityCurrent = null, isReading = false, isJ2534MemoryCapturing = false,
             gmlanIdentity = null, isGmlanReading = false, gmlanIdentityFailed = false,
-            fuelOsIdentityCurrent = null, ecuVinResponse = "", ecuIdentityFromSimulation = false,
+            fuelOsIdentityCurrent = null, ecuVinResponse = "", physicalEcmVinMode09Matched = false, ecuIdentityFromSimulation = false,
             vinComparison = null, vinModelYear = null, ecuNameResponse = "",
             respondingEcuAddresses = emptyList(), calibrationIdResponse = "", cvnResponse = "") }
         pendingUsbPermissionRetry = null
@@ -6643,7 +6649,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 detachedRequest?.join()
                 if (attempt != connectionAttemptGeneration) return@launch
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    ecuVinResponse = "",
+                    ecuVinResponse = "", physicalEcmVinMode09Matched = false,
                     ecuIdentityFromSimulation = false,
                     calibrationIdResponse = "",
                     cvnResponse = ""
@@ -10365,6 +10371,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                         ecuVinResponse = identity.vin.orEmpty(),
+                        physicalEcmVinMode09Matched =
+                            com.camarodiag.gen5.data.obd.GmlanMode09Admission.physicallyAttributedEcmVin(
+                                identity, profile.vin,
+                                !sourceWasSimulated && !obdManager.isDemoMode && !obdManager.isSimulationActive
+                            ),
                         ecuIdentityFromSimulation = sourceWasSimulated ||
                         obdManager.isSimulationActive || obdManager.isDemoMode,
                         vinComparison = comparison,
@@ -10390,7 +10401,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val connectionLost = ObdTransportFailurePolicy.isConnectionLoss(error)
                     if (connectionLost) reportConnectionLoss(error)
                     _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                        ecuVinResponse = "",
+                        ecuVinResponse = "", physicalEcmVinMode09Matched = false,
                         ecuIdentityFromSimulation = false,
                         vinComparison = null,
                         vinModelYear = null,
