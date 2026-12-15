@@ -1,0 +1,121 @@
+package com.camarodiag.gen5.knowledge
+
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.camarodiag.gen5.data.obd.CalibrationFileInspector
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** User-selected local GM DPS sample review. No provider URI, file name,
+ * raw bytes, XML text or utility instructions are kept in Compose state, sent
+ * to a model, uploaded or published to the public Knowledge repository. */
+@Composable
+internal fun GmDpsSourceReviewPanel(
+    enabled:Boolean, french:Boolean,
+    onExplain:(KnowledgeAssetChatEvidence)->Unit,
+    onBusyChange:(Boolean)->Unit={}
+) {
+    fun tr(fr:String,en:String)=if(french)fr else en
+    val context=LocalContext.current.applicationContext
+    val scope=rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var selectedEvidence by remember { mutableStateOf<KnowledgeAssetChatEvidence.GmDpsSource?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(busy){onBusyChange(busy)}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
+        if(uri!=null && !busy && enabled){
+            busy=true;failed=false;selectedEvidence=null
+            scope.launch {
+                try{
+                    val inspected=withContext(Dispatchers.IO){
+                        val guard= { currentCoroutineContext().ensureActive() }
+                        guard()
+                        val name = context.contentResolver.query(
+                            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                        )?.use { cursor ->
+                            if(cursor.moveToFirst())cursor.getString(0) else null
+                        } ?: error("No file name")
+                        val bytes=context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val out=java.io.ByteArrayOutputStream()
+                            val chunk=ByteArray(4096)
+                            var size=0
+                            while(true){
+                                guard()
+                                val n=stream.read(chunk)
+                                if(n<0)break
+                                if(n==0)continue
+                                size+=n
+                                require(size<=512*1024) { "GM DPS source exceeds bounded local review" }
+                                out.write(chunk,0,n)
+                            }
+                            out.toByteArray()
+                        }?:error("No file content")
+                        try {
+                            guard()
+                            val report=CalibrationFileInspector.inspect(name,bytes)
+                            KnowledgeAssetChatEvidence.gmDpsSource(report)
+                        } finally {
+                            bytes.fill(0)
+                        }
+                    }
+                    selectedEvidence=inspected
+                }catch(cancelled:CancellationException){throw cancelled}
+                catch(_:Exception){failed=true}
+                finally{busy=false}
+            }
+        }
+    }
+    Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Text(tr("Source GM DPS / SPAT / XSD","GM DPS / SPAT / XSD source"),
+            fontWeight=FontWeight.Bold)
+        Text(tr(
+            "Lecture locale uniquement des utilitaires BIN/TBL, modèles DTM/SPAT et schémas XSD. L’IA documentaire ne reçoit que des comptes et indicateurs, jamais les octets ou les noms.",
+            "Local-only review of BIN/TBL utilities, DTM/SPAT templates and XSD schemas. Documentary AI receives counts and flags only, never bytes or file names."
+        ),fontSize=12.sp)
+        OutlinedButton(onClick={
+            selectedEvidence=null;failed=false
+            picker.launch(arrayOf("application/zip","application/xml",
+                "text/xml","application/octet-stream","*/*"))
+        },enabled=enabled&&!busy,modifier=Modifier.fillMaxWidth()){
+            Text(tr("Examiner un fichier GM DPS local","Inspect local GM DPS source"))
+        }
+        if(busy) CircularProgressIndicator()
+        if(failed) Text(tr("Format inconnu, taille dépassée ou source non admissible.",
+            "Unknown format, oversize or source not admitted."),fontSize=12.sp)
+        selectedEvidence?.let{ result ->
+            Text(tr("Classe reconnue : ","Recognized kind: ")+result.kind.name,
+                fontSize=12.sp)
+            if(result.schemaVersion!=null)
+                Text(tr("Version XSD : ","XSD revision: ")+result.schemaVersion,
+                    fontSize=12.sp)
+            OutlinedButton(onClick={onExplain(result)},enabled=enabled&&!busy,
+                modifier=Modifier.fillMaxWidth()){
+                Text(tr("Expliquer dans l’IA documentaire locale",
+                    "Explain in local documentary AI"))
+            }
+        }
+    }
+}
