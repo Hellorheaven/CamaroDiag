@@ -579,6 +579,12 @@ private fun ExperimentalE39Comparison(
     HorizontalDivider()
     Text(if (french) "Lecture expérimentale des paramètres FlexFuel" else "Experimental FlexFuel parameter reading",
         fontWeight = FontWeight.Bold, color = CamaroAmber)
+    if (report.candidateMissingPrefixBytes > 0) {
+        Text(if (french)
+            "Format candidat : préfixe de ${report.candidateMissingPrefixBytes} octets absent. Seuls les octets présents sont comparés ; aucun octet manquant n’est reconstruit."
+        else "Candidate format: ${report.candidateMissingPrefixBytes}-byte prefix absent. Only present bytes are compared; no missing bytes are reconstructed.",
+            color = CamaroAmber, fontSize = 11.sp)
+    }
     Text(if (french) "Structure candidate E39 / OS 12648907 ; identification du fichier et compatibilité non confirmées."
         else "Candidate E39 / OS 12648907 layout; file identity and compatibility unconfirmed.",
         color = TextMuted, fontSize = 11.sp)
