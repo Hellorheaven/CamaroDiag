@@ -7357,6 +7357,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runMileageAudit(): Boolean {
         if (!requirePremiumLicense()) {
+            // A refused fresh audit must not leave the previous report on
+            // screen as current. Verified history is retained independently.
+            _mileageReport.value = null
             // The odometer page owns its error presentation. Do not leave it
             // empty when account rights are still loading or unavailable.
             _mileageAuditMessage.value = _connectionMessage.value
@@ -7370,6 +7373,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
             canRequestJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
             detachedCanRequestJob?.isCompleted == false || _liveCanMonitorState.value.isDoIpActive) {
+            // No current result was acquired: keep only separately dated
+            // verified history instead of displaying an old report as fresh.
+            _mileageReport.value = null
             _mileageAuditMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
             return false
         }
