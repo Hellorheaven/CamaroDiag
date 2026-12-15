@@ -14,12 +14,14 @@ internal object FlexFuelComparisonReceipt {
      * not proof of actual controller identity or checksum certification. */
     private fun experimental(report:E39FlexFuelBinaryEvidence.Comparison?,size:Long,changed:Long):Any {
         if(report==null)return JSONObject.NULL
-        require(size==E39FlexFuelBinaryEvidence.SIZE.toLong())
+        val prefix=report.candidateMissingPrefixBytes
+        require(prefix==0||prefix==E39FlexFuelBinaryEvidence.CANDIDATE_MISSING_PREFIX)
+        require(size==(E39FlexFuelBinaryEvidence.SIZE-prefix).toLong())
         require(report.unexpectedChangeCount>=0 &&
             report.parameterChanges.size<=15 && report.controlChanges.size<=8)
         val deltas=report.parameterChanges+report.controlChanges
         require(deltas.map{it.offset}.distinct().size==deltas.size &&
-            deltas.all{it.offset in 0 until E39FlexFuelBinaryEvidence.SIZE &&
+            deltas.all{it.offset in 0 until size.toInt() &&
                 it.before in 0..255 && it.after in 0..255 && it.before!=it.after})
         require(deltas.size.toLong()+report.unexpectedChangeCount==changed)
         require(report.additiveRegions.map{it.region}==listOf(1,2))
@@ -37,6 +39,9 @@ internal object FlexFuelComparisonReceipt {
         }
         return JSONObject().put("scope","EXPERIMENTAL_FILE_LAYOUT_ONLY")
             .put("candidateFamily","E39").put("candidateOsId",E39FlexFuelBinaryEvidence.OS)
+            .put("candidateMissingPrefixBytes",prefix)
+            .put("comparedPresentFileBytes",size)
+            .put("missingPrefixCompared",false)
             .put("referenceParameters",snapshot(report.before)).put("candidateParameters",snapshot(report.after))
             .put("changedParameterBytes",report.parameterChanges.size)
             .put("changedControlBytes",report.controlChanges.size)
