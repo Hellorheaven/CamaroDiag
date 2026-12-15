@@ -17,4 +17,10 @@
     <string name="gm_trace_page">Page %1$d of %2$d</string>
     <string name="gm_trace_previous">Previous page</string>
     <string name="gm_trace_next">Next page</string>
+    <string name="gm_raw_frames_title">Raw CAN frames (%1$d)</string>
+    <string name="gm_raw_frames_warning">Inventory of all captured frames, including non-ISO-TP traffic. Arrival intervals are capture observations, not diagnostic polling rates or proof of a periodic stream. No addresses are inferred.</string>
+    <string name="gm_raw_frames_count">%1$d frames · %2$d timestamped · data lengths (bytes): %3$s</string>
+    <string name="gm_raw_frames_intervals">Arrival intervals: mean %1$s ms · min %2$s ms · max %3$s ms</string>
+    <string name="gm_raw_frames_timing_missing">Intervals unavailable: insufficient, missing or non-monotonic timestamps.</string>
+    <string name="gm_raw_frames_empty">No raw frames in this capture.</string>
 </resources>
