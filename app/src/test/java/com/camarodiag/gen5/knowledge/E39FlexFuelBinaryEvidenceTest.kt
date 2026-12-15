@@ -8,6 +8,8 @@ class E39FlexFuelBinaryEvidenceTest {
     private fun fixture(): ByteArray = ByteArray(reader.SIZE).apply {
         "12655337".toByteArray().copyInto(this, 0x28010)
         "12650588".toByteArray().copyInto(this, 0x38010)
+        // OS text is independently observed in all three 2012 LFX ECM BINs.
+        "12648907".toByteArray().copyInto(this, 0xCB010)
         byteArrayOf(0, 0x0c, 0xcc.toByte(), 0xcd.toByte(),
             0, 0x29, 0x99.toByte(), 0x9a.toByte()).copyInto(this, 0x48310)
         byteArrayOf(5, 0x1e, 2, 0xd0.toByte()).copyInto(this, 0x4831c)
@@ -45,6 +47,32 @@ class E39FlexFuelBinaryEvidenceTest {
         }
         assertNull(reader.inspectCandidateLayout(mismatched))
         assertNull(reader.inspect(mismatched, reader.OS, "E39"))
+    }
+
+    @Test fun rejects2012SegmentPairsWithoutIndependentOsMarker() {
+        val stock = fixture()
+        val alternate = fixture().apply {
+            "12649180".toByteArray().copyInto(this, 0x28010)
+            "12650587".toByteArray().copyInto(this, 0x38010)
+        }
+        for (sample in listOf(stock, alternate)) {
+            val damaged = sample.copyOf().apply {
+                "12655008".toByteArray().copyInto(this, 0xCB010)
+            }
+            assertNull(reader.inspect(damaged, reader.OS, "E39"))
+            assertNull(reader.inspectCandidateLayout(damaged))
+            assertNull(reader.compareCandidateLayout(sample, damaged))
+            assertNull(reader.compareCandidateLayout(damaged, sample))
+            assertFalse(reader.additiveChecksumsValid(damaged, reader.OS, "E39"))
+
+            val short = sample.copyOfRange(reader.CANDIDATE_MISSING_PREFIX, sample.size)
+            val shortDamaged = short.copyOf().apply {
+                this[0xCB010 - reader.CANDIDATE_MISSING_PREFIX] = 0
+            }
+            assertNotNull(reader.inspectCandidateLayout(short))
+            assertNull(reader.inspectCandidateLayout(shortDamaged))
+            assertNull(reader.compareCandidateLayout(short, shortDamaged))
+        }
     }
 
     @Test fun rejectsWrongIdentityAndLayout() {
