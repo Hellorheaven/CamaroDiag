@@ -216,3 +216,10 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - `CalibrationVinResidualComparer.compareCrossLength2012` confronte maintenant le total d'octets différents qu'il calcule au total des six segments + pré-calibration du moteur `Lfx2012SegmentEvidence`. Toute contradiction provoque un refus de publier le rapport VIN/hors VIN, sans transmettre les VIN sources (commit `37fa46e6ce9308aa7f7c58e4a0dcf7b643fcfc2b`).
 - Contrôle de concordance ajouté au test synthétique LFX 2012 (commit `d3cf8c92651753e9a80b2b1b26db3e2b46c9235a`).
 - Rapport Knowledge `pending/analysis/firmware/chevrolet/camaro/2012/lfx-2012-local-segment-corpus-integration-v1.json` mis en cohérence avec ce refus d'évidence contradictoire (commit `3d184f4ac2bab7f168b0497fb94eb1312e6eb99b`). Aucun binaire source modifié, aucun VIN divulgué, aucun test de release exécuté.
+
+### Corpus E39 au-delà de 2012 : trois OSID
+- Nouveau rapport dérivé `pending/analysis/firmware/chevrolet/camaro/gen5-e39-three-os-calibration-equivalence-2026-12-15-v1.json` dans Knowledge, commit `1a793481ce758faa83782c7b15a2dcf7d7379f39`. Source exacte : `gen5-e39-verified-segments-3-os.json`, blob Git `72868b332d1857fe289ef90b4603dd7ff2880858`.
+- OS `12648907` : 3 sources / 2 signatures des six segments ; différences nommées par paire 266, 0, 266 octets.
+- OS `12644447` : 3 sources / 3 signatures ; différences nommées 10 834, 7 812, 3 412 octets.
+- OS `12654753` : deux sources datées 2014 et 2015 / 1 signature des six segments, 0 différence dans ces régions, **sans conclure à l'égalité des dumps bruts**.
+- Pas de nouvel examen des octets sources dans cette analyse dérivée. Aucune conclusion de version plus récente, de compatibilité inter-année ou de correspondance VIN. Ne pas promouvoir automatiquement dans le corpus signé.
