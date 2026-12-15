@@ -91,6 +91,8 @@ internal sealed interface KnowledgeAssetChatEvidence {
                     (windows[i].logicalEndExclusive-windows[i].logicalStart+1)
             })
             require(report.precalibrationDifferentBytes in 0..(131_072-report.sourcePrefixMissingBytes))
+            require(report.experimentalWindowComparedBytes==15 &&
+                report.experimentalWindowDifferentBytes in 0..15)
             return SegmentComparison(report.copy(namedSegments=report.namedSegments.toList()))
         }
 
