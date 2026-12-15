@@ -609,6 +609,7 @@ class CanConsolePrimaryActionsTest {
         assertTrue(begin.contains("!validatedRxSeen.get()"))
         assertTrue(begin.contains("live.capturePhase == CanCapturePhase.MONITORING"))
         assertTrue(begin.contains("R.string.can_monitor_silent_bus_notice"))
+        assertTrue(begin.contains("publishCaptureDiagnostic(notice, false)"))
         val passiveNotice=begin.substringAfter("if (!automatic) monitorSilenceNotice = launch {")
             .substringBefore("if (automatic) autoProbeTimeout = launch {")
         assertFalse(passiveNotice.contains("monitorJob.cancel()")) // auto discovery has separate policy
