@@ -3,6 +3,7 @@
     <string name="vat_review_open">Review a local GDS2 VAT archive (ZIP)</string>
     <string name="vat_review_busy">Reviewing VAT archive locally…</string>
     <string name="vat_review_failed">Unrecognized, truncated or out-of-bounds VAT archive.</string>
+    <string name="vat_review_declared_edition">Edition declared by this local archive: %1$s (unverified source label; not ECU or OEM authentication).</string>
     <string name="vat_review_summary">%1$d groups, %2$d records, %3$d table bytes.</string>
     <string name="vat_review_row">%1$s: %2$d groups, including %3$d with French (Canada) translation.</string>
     <string name="vat_review_warning">Global documentary leads only. No request identifier, vehicle support or programming permission confirmed. No data sent.</string>
