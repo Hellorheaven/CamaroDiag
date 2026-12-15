@@ -1,6 +1,8 @@
 package com.camarodiag.gen5.data.obd
 
 import java.io.BufferedInputStream
+import java.io.ByteArrayInputStream
+import java.security.MessageDigest
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.zip.ZipInputStream
@@ -17,18 +19,42 @@ object DpsSpatTemplateBundleReview {
         val maximumDeclaredItems: Int,
         val totalDeclaredItems: Int,
         val totalCalibrationDescriptions: Int,
-        val totalUncompressedBytes: Long
+        val totalUncompressedBytes: Long,
+        /** Byte equality to a private uploaded ZIP, not GM authentication. */
+        val matchesSuppliedOriginalZipBytes: Boolean = false
     ) {
         val permitsProgramming get() = false
         val containsVerifiedFirmware get() = false
         val targetVehicleVerified get() = false
     }
 
+    // Fingerprint of the ZIP exactly supplied by the user. Changes in ZIP
+    // metadata may cause false even if template members remain identical.
+    private const val SOURCE_ZIP_SHA256 =
+        "fd1617c07e58140ba94264362397b0ba4e2049542706d98a5952851c69868a4e"
     private const val EXPECTED_COUNT = 51
     private const val DTM_LENGTH = 2159
     private const val MAX_ENTRIES = 52
     private const val MAX_UNCOMPRESSED = EXPECTED_COUNT * DTM_LENGTH
     private val knownName = Regex("""SPAT/calfil(?:[0-4][0-9]|50)\.DTM""", RegexOption.IGNORE_CASE)
+
+    /** Separate whole-archive provenance from structural validity. All members
+     * may match the source template layout after ZIP metadata is changed,
+     * but only an exact byte-for-byte match satisfies this fingerprint. */
+    fun inspectPackage(source: ByteArray, guard: () -> Unit = {}): Report {
+        val structure = inspectPackage(ByteArrayInputStream(source), guard)
+        val digest = MessageDigest.getInstance("SHA-256").digest(source)
+        val fingerprint = buildString(64) {
+            for (byte in digest) {
+                val value = byte.toInt() and 0xff
+                append("0123456789abcdef"[value ushr 4])
+                append("0123456789abcdef"[value and 15])
+            }
+        }
+        return structure.copy(
+            matchesSuppliedOriginalZipBytes = fingerprint == SOURCE_ZIP_SHA256
+        )
+    }
 
     /** No extraction to disk and no actual programming/parser actions. Fail
      * closed on unknown members, duplicate indices and changed DTM layouts. */
