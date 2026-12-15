@@ -135,6 +135,32 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun renamedDpsUtilityBinaryCannotMasqueradeAsFlexfuelCalibration() {
+        val script = ByteArray(143) { 0 }
+        repeat(7) { index -> script[24 + index * 16] = (index + 1).toByte() }
+        script[26] = 4
+        for (name in listOf("engine.bin", "unknown-firmware.bin", "2012-flexfuel.bin")) {
+            val result = CalibrationFileInspector.inspect(name, script)
+            assertEquals(CalibrationFileFormat.GM_DPS_UTILITY,result.format)
+            assertFalse(result.valid)
+            assertTrue(result.maintenanceUtilityNotCalibration)
+            val shape = requireNotNull(result.gmDpsStandaloneBinaryFraming)
+            assertEquals(24,shape.headerBytes)
+            assertEquals(7,shape.sequentialNumberedInstructions)
+            assertEquals(16,shape.bytesPerInstruction)
+            assertEquals(7,shape.remainingUninterpretedBytes)
+            assertFalse(shape.permitsExecution)
+            assertFalse(result.warnings.any { it.contains("autoris") })
+        }
+        // A 143-byte object with no instruction sequence remains opaque raw
+        // data; the inspector never invents a GM DPS program from length alone.
+        val ordinary = ByteArray(143) { 0 }
+        val fallback = CalibrationFileInspector.inspect("test.bin",ordinary)
+        assertEquals(CalibrationFileFormat.RAW_BINARY,fallback.format)
+        assertNull(fallback.gmDpsStandaloneBinaryFraming)
+    }
+
+    @Test
     fun renamedLegacyAndUdsUtilityZipCannotMasqueradeAsCalibration() {
         val members = listOf(
             "BCM_MecToZero.bin" to "Set_MEC_to_zero_BCM.tbl",
