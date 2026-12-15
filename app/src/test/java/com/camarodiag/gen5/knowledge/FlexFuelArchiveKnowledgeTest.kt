@@ -94,6 +94,12 @@ class FlexFuelArchiveKnowledgeTest {
         assertEquals(1,report.ambiguousFamilyObjects)
         assertEquals(0,report.sameSizeCandidates)
         assertEquals(0,report.otherSizeCandidates)
+        val incomplete=catalog.copy(references=listOf(a,b.copy(sourceIds=emptyList(),
+            variants=listOf(variant.copy(engine=null)))))
+        val incompleteReport=FlexFuelArchiveKnowledge.identify(incomplete,bytes,KnowledgeContext("Chevrolet","Camaro",2012,"LFX"))
+        assertTrue(incompleteReport.families.isEmpty())
+        assertEquals(1,incompleteReport.ambiguousFamilyObjects)
+        assertEquals(0,incompleteReport.sameSizeCandidates)
         val consistent=catalog.copy(references=listOf(a,b.copy(family="E39")))
         val qualified=FlexFuelArchiveKnowledge.identify(consistent,bytes,KnowledgeContext("Chevrolet","Camaro",2012,"LFX"))
         assertEquals(0,qualified.ambiguousFamilyObjects)
