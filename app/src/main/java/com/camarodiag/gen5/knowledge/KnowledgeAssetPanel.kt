@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.data.obd.CalibrationVinCandidateScanner
+import com.camarodiag.gen5.data.obd.CalibrationVinResidualComparer
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +56,8 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     var pendingInspect by remember{mutableStateOf(false)}
     var structure by remember{mutableStateOf<KnowledgeBinaryStructure.Report?>(null)}
     var localVinCandidates by remember{mutableStateOf<CalibrationVinCandidateScanner.Report?>(null)}
+    var residualReport by remember{mutableStateOf<CalibrationVinResidualComparer.Report?>(null)}
+    var residualRejected by remember{mutableStateOf(false)}
     var showLocalVin by remember{mutableStateOf(false)}
     var shapeReview by remember{mutableStateOf<KnowledgeTableShapeReview.Report?>(null)}
     var failed by remember{mutableStateOf(false)}
@@ -111,12 +114,45 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             }
         }else selected=null
     }
+    // Both files stay in volatile local memory for one offline comparison.
+    // The full BIN bytes and candidate VIN strings never enter Compose state,
+    // a Knowledge upload or the chat evidence model.
+    val residualPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
+        val expected=pending
+        pending=false
+        if(expected&&uris.size==2&&!busy){
+            busy=true;failed=false;residualRejected=false
+            job=scope.launch{
+                try{
+                    val compared=withContext(Dispatchers.IO){
+                        val io=currentCoroutineContext()
+                        val guard:()->Unit={io.ensureActive()}
+                        guard()
+                        val first=context.contentResolver.openInputStream(uris[0])?.use{
+                            KnowledgeAssetDownload.readLocal(it,guard)
+                        }?:error("First local BIN unavailable")
+                        try{
+                            val second=context.contentResolver.openInputStream(uris[1])?.use{
+                                KnowledgeAssetDownload.readLocal(it,guard)
+                            }?:error("Second local BIN unavailable")
+                            try{
+                                CalibrationVinResidualComparer.compare(first,second,guard)
+                            }finally{second.fill(0)}
+                        }finally{first.fill(0)}
+                    }
+                    if(compared==null)residualRejected=true else residualReport=compared
+                }catch(e:CancellationException){throw e}
+                catch(_:Exception){failed=true}
+                finally{busy=false;job=null}
+            }
+        }else if(expected&&uris.isNotEmpty())residualRejected=true
+    }
     val validYear=year.isBlank()||year.toIntOrNull()?.let{it in 1886..2100}==true
     val canIdentify=validYear&&year.isNotBlank()&&make.isNotBlank()&&model.isNotBlank()
     val locked=busy||pending
     val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
         year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
-    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;localVinCandidates=null;showLocalVin=false;shapeReview=null;corroboration=null;failed=false}
+    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;localVinCandidates=null;residualReport=null;residualRejected=false;showLocalVin=false;shapeReview=null;corroboration=null;failed=false}
     val rows=remember(corpus,make,model,year,fuel,kind,engine){
         if(validYear)corpus.assets.browse(make,model,year.toIntOrNull(),fuel,kind,30,engine)else emptyList()
     }
@@ -133,6 +169,15 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 clearResults();pendingInspect=true;pending=true
                 picker.launch(arrayOf("application/octet-stream","*/*"))
             },modifier=Modifier.fillMaxWidth()){Text(tr("Inspecter la structure du fichier local","Inspect local binary structure"))}
+            OutlinedButton(enabled=!locked,onClick={
+                clearResults();pending=true
+                residualPicker.launch(arrayOf("application/octet-stream","*/*"))
+            },modifier=Modifier.fillMaxWidth()){
+                Text(tr("Comparer deux BIN locaux, hors VIN","Compare two local BINs, excluding candidate VINs"))
+            }
+            Text(tr("Sélectionnez exactement deux fichiers de même taille ; les VIN restent locaux, et chaque BIN reste distinct même si les écarts hors VIN sont nuls.",
+                "Select exactly two same-size files; VINs stay local, and each BIN remains distinct even if non-VIN differences are zero."),
+                fontSize=11.sp)
             OutlinedButton(enabled=signed&&uid!=null&&!locked&&canIdentify,onClick={
                 clearResults();pendingIdentify=true;pending=true
                 picker.launch(arrayOf("application/octet-stream","*/*"))
@@ -157,6 +202,28 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             }
             if(failed)Text(tr("Analyse indisponible : vérifiez la session, la version du corpus et la taille du fichier.",
                 "Analysis unavailable: check session, corpus version and file size."),color=MaterialTheme.colorScheme.error)
+            if(residualRejected)Text(tr(
+                "Comparaison hors VIN refusée : choisir deux fichiers de taille identique et sans inventaire VIN tronqué.",
+                "Non-VIN comparison rejected: select two same-sized files with nontruncated VIN inventories."),
+                color=MaterialTheme.colorScheme.error,fontSize=11.sp)
+            residualReport?.let{r->
+                HorizontalDivider()
+                Text(tr("Comparaison de deux BIN locaux","Local two-BIN comparison"),
+                    fontWeight=FontWeight.Bold)
+                Text(tr("Octets différents (bruts) : ","Different bytes (raw): ")+r.rawDifferentBytes,
+                    fontSize=12.sp)
+                Text(tr("Dans les fenêtres VIN candidates communes : ",
+                    "Within shared candidate VIN windows: ")+r.candidateVinDifferentBytes,
+                    fontSize=12.sp)
+                Text(tr("Autres octets différents : ","Other differing bytes: ")+r.remainingDifferentBytes,
+                    fontSize=12.sp)
+                Text(tr("Fenêtres VIN candidates au même offset : ",
+                    "Candidate VIN windows at identical offsets: ")+r.commonCandidateOffsets.size,
+                    fontSize=11.sp)
+                Text(tr("Observation hors ligne, pas une preuve d'identité des fichiers, de compatibilité flash ou d'adresse ECU. Aucun VIN exporté.",
+                    "Offline observation, not proof of file identity, flash compatibility or ECU memory address. No VIN exported."),
+                    fontSize=11.sp)
+            }
             corroboration?.let{report->
                 HorizontalDivider()
                 TableCorroborationSummary(report,french)

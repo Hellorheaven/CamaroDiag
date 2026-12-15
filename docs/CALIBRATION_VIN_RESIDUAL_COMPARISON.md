@@ -10,3 +10,7 @@ Le rapport `CalibrationVinResidualComparer` est une mesure locale et hors ligne.
 - En cas de trop nombreux candidats, de tailles différentes ou d'annulation, la comparaison refuse plutôt que produire un masque insuffisant.
 
 Tests synthétiques préparés pour VIN distincts au même offset, écart supplémentaire hors VIN, VIN déplacé, longueurs différentes, identité parfaite et annulation. Aucun test de release exécuté, aucun BIN réel analysé dans cette intervention.
+
+## Usage dans l'application Android — bibliothèque locale
+
+Nouveau bouton « Comparer deux BIN locaux, hors VIN » dans la bibliothèque et l'analyse ECU. Le sélecteur SAF Android `OpenMultipleDocuments` exige exactement deux documents : lecture limitée à 16 Mio par fichier avec les contrôles existants, calcul sur le thread d'I/O, annulation possible, puis effacement en mémoire des deux tableaux d'octets **même en cas d'erreur**. L'interface affiche les nombres d'octets différents dans les deux catégories et le nombre d'offsets VIN candidats communs, jamais les VIN eux-mêmes. Des longueurs différentes ou un inventaire tronqué donnent un refus explicite. Aucun fichier modifié, aucun upload Knowledge/Firebase, aucune sortie de VIN via le chat. Le résultat ne signifie jamais « mêmes firmwares » pour des octets sources différents.

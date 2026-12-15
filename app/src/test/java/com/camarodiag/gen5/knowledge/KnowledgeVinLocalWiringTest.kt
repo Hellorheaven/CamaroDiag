@@ -5,6 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KnowledgeVinLocalWiringTest {
+    @Test fun twoFileResidualComparisonUsesLocalPickerAndWipesBothBinaryArrays() {
+        val panel = File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeAssetPanel.kt").readText()
+        assertTrue(panel.contains("ActivityResultContracts.OpenMultipleDocuments()"))
+        assertTrue(panel.contains("uris.size==2"))
+        assertTrue(panel.contains("CalibrationVinResidualComparer.compare(first,second,guard)"))
+        assertTrue(panel.contains("finally{second.fill(0)}"))
+        assertTrue(panel.contains("finally{first.fill(0)}"))
+        assertTrue(panel.contains("r.remainingDifferentBytes"))
+        assertTrue(panel.contains("residualRejected=true"))
+        assertFalse(panel.contains("onExplain(residualReport"))
+        assertFalse(panel.contains("KnowledgeSyncClient.uploadVinResidual"))
+    }
+
     @Test fun localVinInspectionIsNotPublishedToKnowledgeOrForwardedToChat() {
         val panel = File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeAssetPanel.kt").readText()
         assertTrue(panel.contains("CalibrationVinCandidateScanner.inspect(observed,guard)"))
