@@ -1,0 +1,77 @@
+package com.camarodiag.gen5.data.obd
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class Lfx2012SegmentEvidenceTest {
+    private val markerA = listOf("12639121", "12649183", "12639126",
+        "12649180", "12650587", "12648907")
+    private val markerB = listOf("12639121", "12649183", "12645286",
+        "12655337", "12650588", "12648907")
+
+    private fun image(short: Boolean, variantB: Boolean): ByteArray {
+        val shift = if (short) 160 else 0
+        val bytes = ByteArray(3_145_728 - shift)
+        val markers = if (variantB) markerB else markerA
+        Lfx2012SegmentEvidence.windows.forEachIndexed { index, window ->
+            markers[index].encodeToByteArray().copyInto(bytes,
+                window.logicalStart + 16 - shift)
+        }
+        return bytes
+    }
+
+    @Test fun identicalSegmentsDoNotMeanIdenticalSourceOrAReflash() {
+        val left = image(short = true, variantB = false)
+        val right = left.copyOf()
+        right[1_000] = 0x7F
+        val result = Lfx2012SegmentEvidence.compare(left, right)!!
+        assertEquals(160, result.sourcePrefixMissingBytes)
+        assertEquals("2012_CAL_A", result.sourceVariantA)
+        assertEquals("2012_CAL_A", result.sourceVariantB)
+        assertEquals(1, result.precalibrationDifferentBytes)
+        assertTrue(result.namedRegionsIdentical)
+        assertFalse(result.rawFilesIdentical)
+        assertFalse(result.permitsEcuWrite)
+        assertFalse(result.firmwareRevisionOrderKnown)
+        assertFalse(result.ecuHardwareVerified)
+    }
+
+    @Test fun eachKnownRegionCountsItsOwnChanges() {
+        val left = image(short = true, variantB = true)
+        val right = left.copyOf()
+        right[131_080 - 160] = 1 // System
+        right[150_000 - 160] = 2 // Fuel
+        right[163_700 - 160] = 3 // Speedo
+        right[180_000 - 160] = 4 // EngineDiag
+        right[300_000 - 160] = 5 // Engine
+        right[550_000 - 160] = 6 // OS
+        val r = Lfx2012SegmentEvidence.compare(left, right)!!
+        assertEquals(listOf("System", "Fuel", "Speedo", "EngineDiag", "Engine", "OS"),
+            r.namedSegments.map { it.segment })
+        assertEquals(List(6) { 1 }, r.namedSegments.map { it.changedBytes })
+        assertEquals(0, r.precalibrationDifferentBytes)
+        assertFalse(r.namedRegionsIdentical)
+    }
+
+    @Test fun recognizesSeparateKnownCalibrationSetsWithoutAssumingOrder() {
+        val left = image(short = true, variantB = false)
+        val right = image(short = true, variantB = true)
+        val r = Lfx2012SegmentEvidence.compare(left, right)!!
+        assertEquals("2012_CAL_A", r.sourceVariantA)
+        assertEquals("2012_CAL_B", r.sourceVariantB)
+        assertTrue(r.namedSegments.filter { it.segment in setOf("Speedo", "EngineDiag", "Engine") }
+            .all { it.changedBytes > 0 })
+        assertEquals(0, r.namedSegments.filter { it.segment in setOf("OS", "System", "Fuel") }
+            .sumOf { it.changedBytes })
+    }
+
+    @Test fun unknownMarkersOrMixedSourceSizesCannotBeClassified() {
+        val short = image(short = true, variantB = false)
+        val full = image(short = false, variantB = false)
+        assertNull(Lfx2012SegmentEvidence.compare(short, full))
+        assertTrue(Lfx2012SegmentEvidence.compare(short, short)!!.rawFilesIdentical)
+        short[131_072 - 160 + 16] = '0'.code.toByte()
+        assertNull(Lfx2012SegmentEvidence.compare(short, short))
+        assertNull(Lfx2012SegmentEvidence.compare(ByteArray(64), ByteArray(64)))
+    }
+}
