@@ -619,4 +619,14 @@ class CanConsolePrimaryActionsTest {
             assertTrue(strings.contains("name=\"can_capture_analysis_window\""))
         }
     }
+
+    @Test fun emptyAutoCandidatesReportPhysicalRefusalRatherThanGenericFailure() {
+        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val block = vm.substringAfter("if (automatic && autoCandidates.isEmpty()) {")
+            .substringBefore("val captureExtended")
+        assertTrue(block.contains("passiveCanMonitorExplicitlyRefused -> R.string.can_monitor_command_rejected"))
+        assertTrue(block.contains("autoCanProfileLocked = false"))
+        assertTrue(block.contains("passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused"))
+        assertFalse(block.contains("disconnect("))
+    }
 }

@@ -3984,7 +3984,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else emptyList()
         val autoProfile = autoCandidates.firstOrNull()
         if (automatic && autoCandidates.isEmpty()) {
-            val message = localizedContext.getString(R.string.can_auto_profile_failed)
+            val message = localizedContext.getString(when {
+                !obdManager.isObdCommandChannelAvailable -> R.string.can_monitor_no_physical_channel
+                !_adapter.value.supportsCanHeaders -> R.string.can_monitor_no_header_capability
+                obdManager.passiveCanMonitorExplicitlyRefused -> R.string.can_monitor_command_rejected
+                else -> R.string.can_auto_profile_failed
+            })
             _liveCanMonitorState.update { it.copy(autoCanProfileFailed = true, autoCanProfileLocked = false,
                 autoCanProfileConfirmed = false,
                 passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
@@ -4006,7 +4011,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else -> localizedContext.getString(R.string.can_monitor_profile_not_admitted)
             }
             appendCanConsoleSystemEvent(unavailable, succeeded = false)
-            _liveCanMonitorState.update { it.copy(message = unavailable) }
+            _liveCanMonitorState.update {
+                it.copy(message = unavailable,
+                    passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused)
+            }
             return
         }
         if (_liveCanMonitorState.value.isSendingRequest) {
