@@ -16,6 +16,7 @@ struct Slot {
     std::string raw;
     unsigned tail{};
     std::optional<unsigned> counter;
+    bool operator==(const Slot&) const = default;
 };
 struct Preview {
     std::string layout, order, header, payload_sha256;
@@ -30,10 +31,24 @@ struct Comparison {
     bool reordered_records_only{};
     std::string first_payload_sha256,second_payload_sha256;
 };
+inline std::optional<Preview> decode(std::string_view input, std::string_view layout,
+                                    std::string_view order);
+inline bool is_canonical(const Preview& p) {
+    if(p.header.size()!=4)return false;
+    std::string packed=p.header;
+    for(const auto& slot:p.slots){
+        if(slot.raw.size()!=18)return false;
+        packed+=slot.raw;
+    }
+    const auto checked=decode(packed,p.layout,p.order);
+    return checked && p.header==checked->header &&
+        p.payload_sha256==checked->payload_sha256 &&
+        p.events==checked->events && p.slots==checked->slots;
+}
 // Same explicitly selected layout and byte order; pure offline comparison.
 // Position 0 is slot 1. No chronology, ECU permission or automatic framing.
 inline std::optional<Comparison> compare(const Preview&a,const Preview&b){
-    if(a.layout!=b.layout||a.order!=b.order)return std::nullopt;
+    if(a.layout!=b.layout||a.order!=b.order||!is_canonical(a)||!is_canonical(b))return std::nullopt;
     Comparison c{};c.header_changed=a.header!=b.header;
     c.first_payload_sha256=a.payload_sha256;
     c.second_payload_sha256=b.payload_sha256;
@@ -128,6 +143,7 @@ inline std::optional<Preview> decode(std::string_view input, std::string_view la
     return p;
 }
 inline std::string json(const Preview& p) {
+    if(!is_canonical(p))return "{}";
     // All strings are fixed tokens or normalized hexadecimal from decode().
     auto nullable=[](std::optional<unsigned> value){return value?std::to_string(*value):std::string("null");};
     std::string out="{\"schema\":\"camarodiag-gds-calibration-history-preview-v1\",\"layout\":\""+
