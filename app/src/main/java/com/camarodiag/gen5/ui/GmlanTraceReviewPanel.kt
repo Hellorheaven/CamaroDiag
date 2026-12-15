@@ -118,9 +118,26 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport) {
                     OutlinedButton(onClick = { selectedHistory = if (selectedHistory == index) null else index },
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gm_trace_preview)) }
                     if (selectedHistory == index) key(index) {
-                        GdsCalibrationHistoryPanel(initialHex = body.joinToString("") {
-                            hex(it.toInt() and 0xFF, 2)
-                        })
+                        // Only the unique OTHER candidate from this exact
+                        // captured bus/CAN ID/width may be offered. This is
+                        // explicit offline prefill, not request/reply pairing.
+                        val companion = remember(observations, index) {
+                            GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(observations, index)
+                        }
+                        var useCompanion by remember(index) { mutableStateOf(false) }
+                        if (companion != null) {
+                            OutlinedButton(onClick = { useCompanion = !useCompanion },
+                                modifier = Modifier.fillMaxWidth()) {
+                                Text((if (useCompanion) "✓ " else "") +
+                                    stringResource(R.string.gm_trace_prefill_same_endpoint))
+                            }
+                        }
+                        GdsCalibrationHistoryPanel(
+                            initialHex = body.joinToString("") { hex(it.toInt() and 0xFF, 2) },
+                            initialComparisonHex = if (useCompanion) companion?.joinToString("") {
+                                hex(it.toInt() and 0xFF, 2)
+                            } else null
+                        )
                     }
                 }
             }
