@@ -75,7 +75,7 @@ class Lfx2012SegmentEvidenceWiringTest {
             referenceSize=3_145_728, candidateSize=3_145_568,
             referenceMissingPrefixBytes=0, candidateMissingPrefixBytes=160,
             commonLogicalStart=160, comparedLogicalBytes=3_145_568,
-            referenceVariant="2012_CAL_A", candidateVariant="2012_CAL_B",
+            referenceVariant="2012_CAL_A", candidateVariant="2012_CAL_A",
             precalibrationDifferentBytes=2,
             experimentalWindowComparedBytes=15,
             experimentalWindowDifferentBytes=0,
@@ -118,7 +118,7 @@ class Lfx2012SegmentEvidenceWiringTest {
         val windows = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.windows
         val report = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Report(
             fileSize=3_145_568,sourcePrefixMissingBytes=160,
-            sourceVariantA="2012_CAL_A",sourceVariantB="2012_CAL_B",
+            sourceVariantA="2012_CAL_A",sourceVariantB="2012_CAL_A",
             namedSegments=windows.map {
                 com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Difference(
                     it.name,if(it.name=="Engine")1 else 0)
@@ -146,6 +146,34 @@ class Lfx2012SegmentEvidenceWiringTest {
             ))
             fail("Candidate byte changes with identical Engine segments were accepted")
         } catch (_:IllegalArgumentException) {}
+    }
+
+    @Test fun distinctRecognizedVariantsRequireTheirObservedMarkerByteDifferences() {
+        val windows = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.windows
+        val minimum = mapOf("Speedo" to 4, "EngineDiag" to 5, "Engine" to 1)
+        val rows = windows.map {
+            com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Difference(it.name, minimum[it.name] ?: 0)
+        }
+        val equal = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Report(
+            3_145_728, 0, "2012_CAL_A", "2012_CAL_B", rows, 0, 15, 0)
+        val mixed = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.CrossLengthReport(
+            3_145_728, 3_145_568, 0, 160, 160, 3_145_568,
+            "2012_CAL_B", "2012_CAL_A", 0, rows, 15, 0)
+        assertFalse(KnowledgeAssetChatEvidence.segmentComparison(equal).report.namedRegionsIdentical)
+        assertFalse(KnowledgeAssetChatEvidence.crossLengthSegmentComparison(mixed).report.namedRegionsIdentical)
+        for (segment in minimum.keys) {
+            val impossible = rows.map {
+                if (it.segment == segment) it.copy(changedBytes=it.changedBytes-1) else it
+            }
+            try {
+                KnowledgeAssetChatEvidence.segmentComparison(equal.copy(namedSegments=impossible))
+                fail("Impossible A/B marker differences accepted in same-size report")
+            } catch (_: IllegalArgumentException) {}
+            try {
+                KnowledgeAssetChatEvidence.crossLengthSegmentComparison(mixed.copy(namedSegments=impossible))
+                fail("Impossible B/A marker differences accepted in cross-length report")
+            } catch (_: IllegalArgumentException) {}
+        }
     }
 
     @Test fun segmentDisplayIsCandidateOnlyAndResultsAreClearedOnContextChange() {

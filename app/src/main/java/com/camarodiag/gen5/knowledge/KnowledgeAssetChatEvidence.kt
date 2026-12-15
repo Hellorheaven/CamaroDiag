@@ -61,6 +61,21 @@ internal sealed interface KnowledgeAssetChatEvidence {
                 minOf(1, diagnostic.changedBytes) + minOf(14, engine.changedBytes)
         }
 
+        /** The observed A/B marker strings differ in 4 Speedo, 5 EngineDiag
+         * and 1 Engine ASCII bytes. A detached aggregate cannot legitimately
+         * report fewer differences when it claims different recognized variants. */
+        private fun variantCountsFitSegments(
+            rows: List<com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Difference>,
+            first: String,
+            second: String
+        ): Boolean {
+            if (first == second) return true
+            return mapOf("Speedo" to 4, "EngineDiag" to 5, "Engine" to 1)
+                .all { (segment, minimum) ->
+                    (rows.singleOrNull { it.segment == segment }?.changedBytes ?: -1) >= minimum
+                }
+        }
+
         fun crossLengthSegmentComparison(
             report:com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.CrossLengthReport
         ):CrossLengthSegmentComparison {
@@ -79,6 +94,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
                 report.namedSegments[i].changedBytes in
                     0..(windows[i].logicalEndExclusive-windows[i].logicalStart)
             })
+            require(variantCountsFitSegments(report.namedSegments, report.referenceVariant, report.candidateVariant))
             require(report.precalibrationDifferentBytes in 0..(131_072-160))
             // Both full and short recognized layouts physically contain all
             // fifteen experimental bytes. This is a count, never an ECU field
@@ -104,6 +120,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
                 report.namedSegments[i].changedBytes in 0 until
                     (windows[i].logicalEndExclusive-windows[i].logicalStart+1)
             })
+            require(variantCountsFitSegments(report.namedSegments, report.sourceVariantA, report.sourceVariantB))
             require(report.precalibrationDifferentBytes in 0..(131_072-report.sourcePrefixMissingBytes))
             require(report.experimentalWindowComparedBytes==15 &&
                 candidateCountsFitSegments(report.namedSegments, report.experimentalWindowDifferentBytes))

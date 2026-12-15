@@ -23,9 +23,12 @@ object GmlanMode09Admission {
         val evidence = identity.mode09IdentityEvidence[0x02] ?: return false
         if (evidence.unresolvedResponders.any { it.equals("7E8",ignoreCase=true) })
             return false
-        return evidence.recordsByResponder.any { (responder, records) ->
-            responder.equals("7E8", ignoreCase = true) &&
-                records.any { it.trim().equals(expected, ignoreCase = true) }
-        }
+        // A matching record must not hide a contradictory record from the
+        // same physical responder, including alternate casing of its CAN ID.
+        val ecmRecords = evidence.recordsByResponder
+            .filterKeys { it.equals("7E8", ignoreCase = true) }
+            .values.flatten()
+        return ecmRecords.isNotEmpty() &&
+            ecmRecords.all { it.trim().equals(expected, ignoreCase = true) }
     }
 }
