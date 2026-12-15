@@ -335,14 +335,32 @@ class J2534BridgeTransport(
     /** Read one advertised odometer PID on the pinned physical channel.
      * A terminal NRC is evidence, not a transport failure or a numeric value. */
     suspend fun readOdometerPidEvidence(pid: Int, requireCurrent: () -> Unit): String {
+        val observation = observeOdometerPidEvidence(pid, requireCurrent)
+        require(observation.accepted) { "Invalid odometer PID response." }
+        return observation.rawHex
+    }
+
+    internal data class OdometerPidReply(val rawHex: String, val accepted: Boolean)
+
+    /** Keep a malformed assembled reply as local evidence without decoding it
+     * or discarding independent PID observations. The physical exchange and
+     * session guards remain outside the validation catch: a transport failure
+     * or scope change still aborts the survey. */
+    internal suspend fun observeOdometerPidEvidence(pid: Int, requireCurrent: () -> Unit): OdometerPidReply {
         require(pid == 0xA6 || pid == 0xD3)
         requireCurrent()
         val scope = standardScope()
         val current = { requireCurrent(); requireStandardScope(scope) }
         val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800, current)
         current()
-        J2534StandardObd.validateOdometerPidEvidence(pid, reply)
-        return reply.toHex()
+        val accepted = try {
+            J2534StandardObd.validateOdometerPidEvidence(pid, reply)
+            true
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+        current()
+        return OdometerPidReply(reply.toHex(), accepted)
     }
 
     suspend fun readStandardObdPid(pid: Int): String {
