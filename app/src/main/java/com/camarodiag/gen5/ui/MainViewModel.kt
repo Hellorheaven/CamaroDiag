@@ -4065,6 +4065,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val unparsedDlc = java.util.concurrent.atomic.AtomicBoolean(false)
             val monitorAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
             val monitorFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+            // The physical bus can be silent for minutes. Show progress after
+            // an initial quiet period, but do NOT stop the capture or invent RX.
+            val validatedRxSeen = java.util.concurrent.atomic.AtomicBoolean(false)
+            var monitorSilenceNotice: Job? = null
             var autoProbeTimeout: Job? = null
             fun ownsCapture(live:LiveCanMonitorState):Boolean =
                 canMonitorJob===monitorJob&&live.isCapturing&&live.consoleContextGeneration==captureGeneration
@@ -4099,6 +4103,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fun finishPreview() {
                 previewPublisher.cancel()
                 autoProbeTimeout?.cancel()
+                monitorSilenceNotice?.cancel()
                 preview.close(::publishPreview)
             }
             fun invalidateAutoConfirmation() {
@@ -4116,6 +4121,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             fun framedEvents(batch: CanConsoleStreamFramer.Batch): List<CanConsoleHistoryEntry> {
                 val frames = parseCanConsoleReceiveEvents(batch.completeLines, dlcVerified = !unparsedDlc.get())
+                if (frames.any { it.direction == "RX" }) validatedRxSeen.set(true)
                 if (batch.discardedLines == 0) return frames
                 return frames + CanConsoleHistoryEntry(
                     id = nextCanConsoleEventId(),
@@ -4208,6 +4214,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }, onMonitorAttempt = {
                             monitorAttempted.set(true)
                             setCapturePhase(CanCapturePhase.MONITORING)
+                            if (!automatic) monitorSilenceNotice = launch {
+                                delay(6_000L)
+                                val live = _liveCanMonitorState.value
+                                if (ownsCapture(live) &&
+                                    live.capturePhase == CanCapturePhase.MONITORING &&
+                                    !monitorFailed.get() && !validatedRxSeen.get()) {
+                                    val notice = localizedContext.getString(
+                                        R.string.can_monitor_silent_bus_notice)
+                                    publishCaptureDiagnostic(notice, true)
+                                    _liveCanMonitorState.update { state ->
+                                        if (!ownsCapture(state) || state.capturePhase !=
+                                            CanCapturePhase.MONITORING || validatedRxSeen.get())
+                                            state else state.copy(message = notice)
+                                    }
+                                }
+                            }
                             if (automatic) autoProbeTimeout = launch {
                                 delay(4_000L)
                                 val live = _liveCanMonitorState.value
@@ -4225,6 +4247,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             // Discovery silence applies to streaming only, not to
                             // the bounded adapter cleanup after a reply or Stop.
                             setCapturePhase(CanCapturePhase.RESTORING)
+                            monitorSilenceNotice?.cancel()
                             autoProbeTimeout?.cancel()
                         }) { chunk ->
                     if (ownsCapture(_liveCanMonitorState.value)) {
