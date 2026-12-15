@@ -83,6 +83,7 @@ internal sealed partial class BridgeDesktopForm : Form
         tabs.TabPages.Add(BuildConnectionTab());
         tabs.TabPages.Add(BuildConnectorTab());
         tabs.TabPages.Add(BuildEcuTab());
+        tabs.TabPages.Add(BuildGdsHistoryTab());
         tabs.TabPages.Add(BuildConsoleTab());
         tabs.TabPages.Add(BuildMemoryTab());
         tabs.TabPages.Add(BuildRecoveryTab());
