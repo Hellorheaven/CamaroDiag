@@ -236,3 +236,8 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - `KnowledgeAssetPanel` propose « Expliquer le recouvrement dans l'assistant documentaire local » pour le contexte véhicule LFX 2012 seulement, sans modèle génératif ou publication (commit `ed6ba840bc466c8cbbfb559aaaa58959d5e94df2`).
 - Tests de contrat de confidentialité/câblage et de validation du rapport détaché ajoutés (commits `4347af84447cb8d7d4492ebf83bb4fe44d6a3f60`, `5c983da3f619d24f8651b0cea07cea638e213524`). Leur exécution reste réservée au lot de release.
 - Cette explication est une restitution documentaire locale, **pas** une interrogation Gemini Nano : le moteur génératif reste désactivé pour des analyses de fichiers attachés.
+
+### Recoupement assistant documentaire / Knowledge
+- Contrôle ciblé des consommateurs de `KnowledgeAssetChatEvidence` : la nouvelle variante `CrossLengthSegmentComparison` dispose d'un rendu explicite dans `KnowledgeChatPanel` ; `KnowledgeChat` relaie les preuves sans `when` exhaustif supplémentaire. Compilation réelle encore à réaliser à la release.
+- Rapport Knowledge `pending/analysis/firmware/chevrolet/camaro/2012/lfx-2012-local-segment-corpus-integration-v1.json` actualisé avec la liste des commits de la restitution documentaire (commit `f6040ff1f4a47091f6bd537032e05cdb32dad55c`).
+- Aucun accès au modèle génératif n'est ouvert pour des BIN joints. Le rapport reste une agrégation locale de six décomptes de différence et de coordonnées déjà vérifiées.
