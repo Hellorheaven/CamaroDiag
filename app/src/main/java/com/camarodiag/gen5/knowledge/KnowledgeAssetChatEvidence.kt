@@ -81,9 +81,9 @@ internal sealed interface KnowledgeAssetChatEvidence {
         fun gmDpsSource(
             inspection:com.camarodiag.gen5.data.obd.CalibrationFileInspection
         ):GmDpsSource {
-            val f=com.camarodiag.gen5.data.obd.CalibrationFileFormat
             require(!inspection.valid && inspection.format in
-                setOf(f.GM_DPS_UTILITY,f.GM_DPS_CONFIG_SCHEMA))
+                setOf(com.camarodiag.gen5.data.obd.CalibrationFileFormat.GM_DPS_UTILITY,
+                    com.camarodiag.gen5.data.obd.CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA))
             val schema=inspection.gmDpsSchemaEvidence
             val archive=inspection.gmDpsArchiveEvidence
             val binary=inspection.gmDpsStandaloneBinaryFraming
@@ -93,7 +93,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
             require(populated==1) { "Ambiguous or unsupported GM DPS source" }
             val result=when {
                 schema!=null -> {
-                    require(inspection.format==f.GM_DPS_CONFIG_SCHEMA &&
+                    require(inspection.format==com.camarodiag.gen5.data.obd.CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA &&
                         !inspection.maintenanceUtilityNotCalibration &&
                         schema.schemaVersion in setOf("01.02.00","01.02.01","01.02.02",
                             "09.00.01","09.00.03") &&
