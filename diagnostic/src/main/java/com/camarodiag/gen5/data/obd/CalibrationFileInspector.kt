@@ -44,6 +44,29 @@ object CalibrationFileInspector {
     private const val MAX_ARCHIVE_ENTRIES = 1_000
     private const val MAX_ARCHIVE_UNCOMPRESSED_BYTES = 128L * 1024L * 1024L
     private const val MAX_ARCHIVE_DISPLAY_ENTRIES = 30
+    /** Names are solely a fail-closed classification signal, never proof that
+     * an archive belongs to GM or is applicable to a physical controller. */
+    private fun isKnownUtilityName(name: String): Boolean {
+        val base = name.substringAfterLast('/').substringAfterLast('\\')
+        return base.startsWith("Set_MEC_to_zero_") ||
+            base.startsWith("UDS_SetMecToZero_") ||
+            base.startsWith("SetMecToZero_") ||
+            base.startsWith("ClearSBAT_DID_") ||
+            base.endsWith("_MecToZero.bin")
+    }
+
+    private fun utilityNotCalibration(bytes: Long, count: Int): CalibrationFileInspection =
+        CalibrationFileInspection(
+            CalibrationFileFormat.UNKNOWN, valid = false,
+            summary = "Archive ou fichier utilitaire DPS/MEC/SBAT : ce n'est pas une cartographie ECU importable.",
+            payloadBytes = bytes, recordCount = count, addressRanges = emptyList(),
+            checksumValidation = "Authenticité constructeur et compatibilité ECU non vérifiées",
+            warnings = listOf(
+                "Ne pas interpréter ce fichier comme un firmware, un compteur kilométrique ou une cartographie FlexFuel.",
+                "Les utilitaires de programmation et d'antidémarrage ne sont pas exécutés par CamaroDiag."
+            )
+        )
+
     private val externalTuneProjectExtensions = setOf(
         "ctz", "coz", "ols", "olsx", "ptm", "ptx", "xpr", "7z", "rar"
     )
@@ -51,8 +74,11 @@ object CalibrationFileInspector {
     fun inspect(fileName: String, content: ByteArray): CalibrationFileInspection {
         if (content.isEmpty()) return invalid(CalibrationFileFormat.UNKNOWN, "Fichier vide.", "Empty file.")
         val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (isKnownUtilityName(fileName) && !isZipArchive(content)) {
+            return utilityNotCalibration(content.size.toLong(), 0)
+        }
         return when {
-            isZipArchive(content) -> inspectZipArchive(content)
+            isZipArchive(content) -> inspectZipArchive(content, fileName)
             extension in externalTuneProjectExtensions -> externalTuneProjectInspection(content.size.toLong(), extension)
             extension in setOf("xdf", "a2l", "xml", "mapdef", "dam", "dcm") -> externalDefinitionInspection(content.size.toLong(), extension)
             extension in setOf("hex", "ihx") -> inspectIntelHex(content)
@@ -95,7 +121,7 @@ object CalibrationFileInspector {
      * Archives are imported byte-for-byte. Inspection lists a bounded set of
      * members but does not extract or decode vendor-specific binary payloads.
      */
-    private fun inspectZipArchive(content: ByteArray): CalibrationFileInspection {
+    private fun inspectZipArchive(content: ByteArray, fileName: String): CalibrationFileInspection {
         val entries = mutableListOf<String>()
         val suffixes = linkedSetOf<String>()
         var entryCount = 0
@@ -135,6 +161,14 @@ object CalibrationFileInspector {
                     }
                     zip.closeEntry()
                 }
+            }
+            // The same small ZIPs used for DPS programming utilities contain
+            // .bin files, but are not calibration dumps. Recognize before the
+            // generic "importable calibration archive" branch, including when
+            // the enclosing ZIP has been renamed.
+            if (isKnownUtilityName(fileName) ||
+                entries.any(::isKnownUtilityName)) {
+                return utilityNotCalibration(uncompressedBytes, entryCount)
             }
             val details = buildList {
                 add("Archive conservée telle quelle ; aucune cartographie interne n'est extraite ou décodée automatiquement.")
