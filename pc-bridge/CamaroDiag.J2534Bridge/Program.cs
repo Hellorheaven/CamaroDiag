@@ -36,6 +36,9 @@ internal static class Program
         // A mixed --help + destructive option is rejected without I/O.
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
+        // Offline GM envelope preview must never fall through to hardware dispatch.
+        if (args.Contains(GmlanEnvelopePreview.Command, StringComparer.OrdinalIgnoreCase))
+            return GmlanEnvelopePreview.Run(args);
         // Offline GDS2 preview must never fall through to hardware dispatch.
         if (args.Contains(GdsCalibrationHistoryPreview.Command, StringComparer.OrdinalIgnoreCase))
             return GdsCalibrationHistoryPreview.Run(args);
