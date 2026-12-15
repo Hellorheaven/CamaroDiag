@@ -149,6 +149,7 @@ internal fun VatSourceReviewPanel(
         }
         r.navigation?.let { n ->
             Text(stringResource(R.string.vat_navigation_summary,n.roots,n.states,n.directoryReferences,n.objectReferences),fontSize=12.sp)
+            Text(stringResource(R.string.vat_navigation_coverage,n.distinctGraphReferences,n.repeatedGraphReferences,n.indexedStates,n.unindexedStates),fontSize=12.sp)
             Text(stringResource(R.string.vat_navigation_families,n.ecuIdReferences,n.e39References,n.e39aReferences,n.bothFamilyReferences),fontSize=12.sp)
         }
         r.functions?.let { f ->
