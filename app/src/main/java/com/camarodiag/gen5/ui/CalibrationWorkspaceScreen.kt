@@ -1877,6 +1877,7 @@ fun CalibrationWorkspaceScreen(
                     }
                     state.canTraceReport?.let { report ->
                         HorizontalDivider(color = TextMuted.copy(alpha = .25f))
+                        CanTraceControlEvidencePanel(report)
                         Text(report.sourceName, color = TextPrimary, fontWeight = FontWeight.SemiBold)
                         Text(
                             stringResource(R.string.cal_trace_can_ids, report.observedCanIds.joinToString { "0x" + it.toString(16).uppercase() }),
