@@ -1,0 +1,74 @@
+package com.camarodiag.gen5.data.obd
+
+/**
+ * Offline candidate interpretation of a 92-byte calibration-history data buffer.
+ * Not a diagnostic request, response framing, confirmed ECU profile or flash
+ * compatibility check. Source byte order and layout must be selected by the
+ * operator; do not infer them from the size or from the current vehicle.
+ */
+object GdsCalibrationHistoryPreview {
+    enum class ByteOrder { BIG_ENDIAN, LITTLE_ENDIAN }
+    enum class Layout { PER_SLOT_COUNTER, GLOBAL_EVENT_COUNT }
+
+    data class Slot(
+        val index: Int,
+        val calibrationNumber: Long,
+        val cvn: Long,
+        val rawBytesHex: String,
+        val trailingByte: Int,
+        val counter: Int?
+    ) {
+        val cvnHex: String get() = cvn.toString(16).uppercase(java.util.Locale.ROOT).padStart(8, '0')
+    }
+    data class Preview(
+        val layout: Layout,
+        val byteOrder: ByteOrder,
+        val headerHex: String,
+        val eventCount: Int?,
+        val slots: List<Slot>
+    )
+
+    const val BUFFER_SIZE = 92
+    const val MAX_INPUT_LENGTH = 1024
+
+    /** Accept only an explicitly supplied data payload, not a CAN/ISO-TP frame. */
+    fun decodeHex(input: String, layout: Layout, byteOrder: ByteOrder): Preview? {
+        if (input.length > MAX_INPUT_LENGTH) return null
+        val compact = input.filterNot { it == ' ' || it == '\t' || it == '\r' || it == '\n' }
+        if (compact.length != BUFFER_SIZE * 2 || compact.any { it !in "0123456789abcdefABCDEF" }) return null
+        val bytes = ByteArray(BUFFER_SIZE) { i -> compact.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
+        return decode(bytes, layout, byteOrder)
+    }
+
+    fun decode(bytes: ByteArray, layout: Layout, byteOrder: ByteOrder): Preview? {
+        if (bytes.size != BUFFER_SIZE) return null
+        fun u8(offset: Int) = bytes[offset].toInt() and 0xff
+        fun u32(offset: Int): Long {
+            var value = 0L
+            for (i in 0..3) {
+                val index = if (byteOrder == ByteOrder.BIG_ENDIAN) i else 3 - i
+                value = (value shl 8) or u8(offset + index).toLong()
+            }
+            return value
+        }
+        fun hex(offset: Int, length: Int): String =
+            (offset until offset + length).joinToString("") {
+                u8(it).toString(16).uppercase(java.util.Locale.ROOT).padStart(2, '0')
+            }
+
+        return Preview(
+            layout = layout,
+            byteOrder = byteOrder,
+            headerHex = hex(0, 2),
+            eventCount = if (layout == Layout.GLOBAL_EVENT_COUNT) u8(0) else null,
+            slots = List(10) { i ->
+                val base = 2 + i * 9
+                val tail = u8(base + 8)
+                // Never discard zero/all-ones values or narrow a CVN to 16 bits.
+                // Some OEM displays apply a separate conversion; retain evidence.
+                Slot(i + 1, u32(base), u32(base + 4), hex(base, 9), tail,
+                    if (layout == Layout.PER_SLOT_COUNTER) tail else null)
+            }
+        )
+    }
+}
