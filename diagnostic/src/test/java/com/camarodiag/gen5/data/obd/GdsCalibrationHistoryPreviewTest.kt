@@ -66,6 +66,43 @@ class GdsCalibrationHistoryPreviewTest {
         assertFalse(group.hasDifferentRawCvns)
     }
 
+    @Test fun slotwiseComparisonKeepsCalibrationCvnAndTrailingChangesSeparate() {
+        val firstBytes = ByteArray(92)
+        firstBytes[2] = 1
+        firstBytes[6] = 3
+        val secondBytes = firstBytes.copyOf()
+        secondBytes[0] = 1 // header, not a proven event
+        secondBytes[2] = 2 // slot 1 CAL reference
+        secondBytes[6] = 4 // slot 1 CVN
+        secondBytes[19] = 5 // slot 2 trailing byte
+        val first = GdsCalibrationHistoryPreview.decode(firstBytes,
+            Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
+        val second = GdsCalibrationHistoryPreview.decode(secondBytes,
+            Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
+        val diff = GdsCalibrationHistoryPreview.compare(first, second)!!
+        assertTrue(diff.headerChanged)
+        assertFalse(diff.identicalRawLayout)
+        assertEquals(listOf(1, 2), diff.slotDifferences.map { it.index })
+        assertEquals(listOf(1), diff.changedCalibrationSlots)
+        assertEquals(listOf(1), diff.changedCvnSlots)
+        assertEquals(listOf(2), diff.changedTrailingSlots)
+        val identical = GdsCalibrationHistoryPreview.compare(first, first)!!
+        assertTrue(identical.identicalRawLayout)
+        assertTrue(identical.slotDifferences.isEmpty())
+    }
+
+    @Test fun comparisonRefusesIncompatibleExplicitInterpretations() {
+        val bytes = ByteArray(92)
+        val big = GdsCalibrationHistoryPreview.decode(bytes,
+            Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
+        val little = GdsCalibrationHistoryPreview.decode(bytes,
+            Layout.PER_SLOT_COUNTER, ByteOrder.LITTLE_ENDIAN)!!
+        val global = GdsCalibrationHistoryPreview.decode(bytes,
+            Layout.GLOBAL_EVENT_COUNT, ByteOrder.BIG_ENDIAN)!!
+        assertNull(GdsCalibrationHistoryPreview.compare(big, little))
+        assertNull(GdsCalibrationHistoryPreview.compare(big, global))
+    }
+
     @Test fun rejectsIncompleteExtraFramedOrMalformedInput() {
         for (hex in listOf("", "00".repeat(91), "00".repeat(93), "0x" + "00".repeat(92),
             "GG" + "00".repeat(91), "00".repeat(92) + " ".repeat(1025))) {
