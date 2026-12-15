@@ -488,6 +488,24 @@ class CanConsoleRecordParserTest {
         assertFalse(tracker.explicitlyRefused)
     }
 
+    @Test fun completeTerminalMonitorStatusesStopCaptureWithoutLineEnding() {
+        for (status in listOf("CAN ERROR", "BUS ERROR", "BUFFER FULL", "NO DATA",
+            "UNABLE TO CONNECT", "STOPPED", "ERROR")) {
+            val tracker = CanMonitorErrorTracker()
+            tracker.append("7E8 03 41 0C 1A\r")
+            tracker.append(status.dropLast(1))
+            assertFalse(status, tracker.hasFailure())
+            tracker.append(status.takeLast(1))
+            assertTrue(status, tracker.hasFailure())
+            assertFalse(status, tracker.explicitlyRefused)
+        }
+        val valid = CanMonitorErrorTracker()
+        valid.append("7E8 03 41")
+        assertFalse(valid.hasFailure())
+        valid.append(" 0C 1A")
+        assertFalse(valid.hasFailureAtEnd())
+    }
+
     @Test fun monitorFailsClosedWhenOversizedLineWasDiscarded() {
         val terminated = CanMonitorErrorTracker()
         terminated.append("7E8 03 41 0C 1A\r\n" + "X".repeat(4_097) + "\r\n")
