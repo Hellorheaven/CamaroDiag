@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -13,7 +14,8 @@ internal static class GdsCalibrationHistoryPreview
         string raw_bytes_hex, int trailing_byte, int? counter);
     internal sealed record Preview(string schema, string layout, string byte_order, string header_hex,
         int? event_count, Slot[] slots, bool layout_verified = false,
-        bool vehicle_verified = false, bool permits_programming = false)
+        bool vehicle_verified = false, bool permits_programming = false,
+        string payload_sha256 = "")
     {
         public RepeatedReference[] repeated_references => slots
             .Where(s => s.calibration_number != 0 && s.calibration_number != uint.MaxValue)
@@ -38,7 +40,8 @@ internal static class GdsCalibrationHistoryPreview
         int[] changed_calibration_slots, int[] changed_cvn_slots, int[] changed_trailing_slots,
         bool identical_raw_layout, bool same_slot_records_regardless_of_order,
         bool reordered_records_only, bool layout_verified = false,
-        bool vehicle_verified = false, bool permits_programming = false);
+        bool vehicle_verified = false, bool permits_programming = false,
+        string first_payload_sha256 = "", string second_payload_sha256 = "");
 
     internal static Comparison? Compare(Preview first, Preview second)
     {
@@ -64,7 +67,9 @@ internal static class GdsCalibrationHistoryPreview
             differences.Where(d => d.cvn_changed).Select(d => d.index).ToArray(),
             differences.Where(d => d.trailing_byte_changed).Select(d => d.index).ToArray(),
             !header && differences.Count == 0, sameRecords,
-            !header && sameRecords && differences.Count > 0);
+            !header && sameRecords && differences.Count > 0,
+            first_payload_sha256: first.payload_sha256,
+            second_payload_sha256: second.payload_sha256);
     }
 
     internal static Preview? Decode(string input, string layout, string order)
@@ -94,7 +99,8 @@ internal static class GdsCalibrationHistoryPreview
                 layout == "per-slot" ? tail : null);
         }
         return new Preview("camarodiag-gds-calibration-history-preview-v1", layout, order,
-            Convert.ToHexString(bytes.AsSpan(0, 2)), layout == "global" ? bytes[0] : null, slots);
+            Convert.ToHexString(bytes.AsSpan(0, 2)), layout == "global" ? bytes[0] : null, slots,
+            payload_sha256: Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant());
     }
 
     internal static int Run(string[] args)
@@ -133,7 +139,9 @@ internal static class GdsCalibrationHistoryPreview
             le.event_count != 3 || le.slots[0].calibration_number != 0x04030201 ||
             le.slots[0].cvn_hex != "98BADCFE" || le.slots[0].counter is not null ||
             le.slots[0].trailing_byte != 7 || be.layout_verified || be.vehicle_verified ||
-            be.permits_programming || Decode(data + "00", "global", "be") is not null ||
+            be.permits_programming || be.payload_sha256.Length != 64 ||
+            be.payload_sha256 != le.payload_sha256 ||
+            Decode(data + "00", "global", "be") is not null ||
             Decode(data, "auto", "be") is not null || Decode(data, "global", "auto") is not null ||
             Decode(new string('F', 184), "global", "be")?.slots[9].cvn != uint.MaxValue ||
             Decode("GG" + data[2..], "global", "be") is not null)
@@ -153,6 +161,9 @@ internal static class GdsCalibrationHistoryPreview
             !diff.changed_cvn_slots.SequenceEqual(new[] { 1 }) ||
             !diff.changed_trailing_slots.SequenceEqual(new[] { 2 }) ||
             diff.layout_verified || diff.vehicle_verified || diff.permits_programming ||
+            diff.first_payload_sha256 != be.payload_sha256 ||
+            diff.second_payload_sha256 != revised!.payload_sha256 ||
+            diff.first_payload_sha256 == diff.second_payload_sha256 ||
             Compare(be!, be!)?.identical_raw_layout != true ||
             Compare(be!, le!) is not null)
             throw new InvalidOperationException("GDS calibration history comparison fixture failed");
