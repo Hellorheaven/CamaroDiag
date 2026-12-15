@@ -18,6 +18,9 @@ class DpsUtilityArchiveReviewTest {
         thirdMember: Boolean = false
     ): ByteArray {
         val binary = ByteArray(binarySize) { if (it == 26) 7 else 0 }
+        if (binarySize == 143) repeat(7) { slot ->
+            binary[24 + slot * 16] = (slot + 1).toByte()
+        }
         val table = ByteArray(tableSize)
         fun put(bytes: ByteArray, offset: Int, text: String) {
             val label = text.toByteArray(Charsets.ISO_8859_1)
@@ -54,6 +57,13 @@ class DpsUtilityArchiveReviewTest {
         val r = DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(archive()))
         assertEquals(143, r.binary.sizeBytes)
         assertEquals(3286, r.table.sizeBytes)
+        val shape = requireNotNull(r.utilityFraming)
+        assertEquals(24,shape.headerBytes)
+        assertEquals(7,shape.sequentialNumberedInstructions)
+        assertEquals(16,shape.bytesPerInstruction)
+        assertEquals(7,shape.remainingUninterpretedBytes)
+        assertFalse(shape.instructionsSemanticallyVerified)
+        assertFalse(shape.permitsExecution)
         assertEquals(64, r.binary.sha256.length)
         assertEquals(64, r.table.sha256.length)
         assertTrue(r.tableClaimsDpsStandard425)
@@ -88,6 +98,7 @@ class DpsUtilityArchiveReviewTest {
         assertEquals(DpsUtilityArchiveReview.Family.UDS, r.family)
         assertEquals(143, r.binary.sizeBytes)
         assertEquals(5206, r.table.sizeBytes)
+        assertEquals(7,requireNotNull(r.utilityFraming).sequentialNumberedInstructions)
         assertTrue(r.tableHasUtilityFileMarker)
         assertFalse(r.tableClaimsDpsStandard425)
         assertFalse(r.moduleNameMismatch)
@@ -104,6 +115,33 @@ class DpsUtilityArchiveReviewTest {
         val r = DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(archive))
         assertTrue(r.moduleNameMismatch)
         assertEquals(DpsUtilityArchiveReview.Family.UDS,r.family)
+        assertFalse(r.permitsVehicleExecution)
+    }
+
+    @Test fun acceptsRealTcpDashInUdsBinaryNameWithoutHidingDiscrepancy() {
+        val r = DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(
+            archive(binaryName = "SetMecToZero_TCP-96.bin",
+                tableName = "UDS_SetMecToZero_TCP96.tbl",
+                tableSize = 5206, marker = false)))
+        assertEquals(DpsUtilityArchiveReview.Family.UDS,r.family)
+        assertTrue(r.moduleNameMismatch)
+        assertEquals(7,requireNotNull(r.utilityFraming).sequentialNumberedInstructions)
+        assertFalse(r.permitsVehicleExecution)
+    }
+
+    @Test fun doesNotClaimStructuralInstructionsWhenNumberingIsAbsent() {
+        val output=ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            fun add(name: String, data: ByteArray) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+            add("SetMecToZero_ECM.bin",ByteArray(143))
+            add("UDS_SetMecToZero_ECM.tbl",ByteArray(5206))
+        }
+        val r=DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(output.toByteArray()))
+        assertNull(r.utilityFraming)
         assertFalse(r.permitsVehicleExecution)
     }
 
