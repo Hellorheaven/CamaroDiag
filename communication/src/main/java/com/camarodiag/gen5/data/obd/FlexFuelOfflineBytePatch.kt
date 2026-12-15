@@ -113,6 +113,13 @@ object FlexFuelOfflineBytePatch {
             require(sha256(output) == sourceHash) { "Source image mutated after inspection" }
             val differences = ArrayList<Difference>(sorted.size)
             for (change in sorted) {
+                // Earlier validation was performed on the caller's array.
+                // Recheck the approved bytes on this authenticated snapshot.
+                for (i in change.expected.indices) {
+                    require(output[change.offset + i] == change.expected[i]) {
+                        "Unexpected original field bytes in snapshot"
+                    }
+                }
                 change.replacement.copyInto(output, change.offset)
                 differences += Difference(
                     field = change.field,
