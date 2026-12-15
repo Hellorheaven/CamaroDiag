@@ -14,7 +14,6 @@ package com.camarodiag.gen5.data.obd
 object Lfx2012SegmentEvidence {
     private const val FULL = 3_145_728
     private const val SHORT = FULL - 160
-    private const val PRECALIBRATION_END = 131_072
 
     data class Segment(val name: String, val logicalStart: Int, val logicalEndExclusive: Int)
     data class Difference(val segment: String, val changedBytes: Int)
@@ -29,7 +28,8 @@ object Lfx2012SegmentEvidence {
         val namedRegionsIdentical: Boolean get() = namedSegments.all { it.changedBytes == 0 }
         val rawFilesIdentical: Boolean get() =
             namedRegionsIdentical && precalibrationDifferentBytes == 0
-        val sourceFilesMayBeDeduplicated: Boolean get() = rawFilesIdentical
+        // Deduplication of sources remains governed by full-file cryptographic
+        // digests and retained provenance; these metrics never authorize deletion.
         val ecuHardwareVerified: Boolean get() = false
         val firmwareRevisionOrderKnown: Boolean get() = false
         val permitsEcuWrite: Boolean get() = false
