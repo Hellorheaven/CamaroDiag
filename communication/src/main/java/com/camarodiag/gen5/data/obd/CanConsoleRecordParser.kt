@@ -192,6 +192,8 @@ object CanMonitorCompletionPolicy {
  */
 class CanMonitorErrorTracker {
     private val framer = CanConsoleStreamFramer()
+    private val terminalStatusLines = setOf("CAN ERROR", "BUS ERROR", "BUFFER FULL",
+        "NO DATA", "UNABLE TO CONNECT", "STOPPED", "ERROR")
     private var failed = false
     private val initialReply = StringBuilder()
     private var initialReplyOverflow = false
@@ -217,6 +219,14 @@ class CanMonitorErrorTracker {
         // Unknown discarded monitor content cannot justify a valid capture.
         if (batch.discardedLines > 0) failed = true
         observe(batch.completeLines)
+        // Some clones also omit the final CR/prompt after a terminal error.
+        // Match only the entire short pending status; valid CAN payloads
+        // cannot contain these non-hexadecimal words.
+        if (!failed) {
+            val pending = framer.pendingShortLine()?.trim()?.removeSuffix(">")?.trim()
+                ?.uppercase(java.util.Locale.ROOT)
+            if (pending in terminalStatusLines) failed = true
+        }
     }
 
     fun hasFailure(): Boolean = failed
