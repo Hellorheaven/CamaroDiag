@@ -27,7 +27,8 @@ data class CalibrationFileInspection(
     val recordCount: Int,
     val addressRanges: List<CalibrationAddressRange>,
     val checksumValidation: String,
-    val warnings: List<String>
+    val warnings: List<String>,
+    val maintenanceUtilityNotCalibration: Boolean = false
 )
 
 /**
@@ -64,7 +65,8 @@ object CalibrationFileInspector {
             warnings = listOf(
                 "Ne pas interpréter ce fichier comme un firmware, un compteur kilométrique ou une cartographie FlexFuel.",
                 "Les utilitaires de programmation et d'antidémarrage ne sont pas exécutés par CamaroDiag."
-            )
+            ),
+            maintenanceUtilityNotCalibration = true
         )
 
     private val externalTuneProjectExtensions = setOf(
