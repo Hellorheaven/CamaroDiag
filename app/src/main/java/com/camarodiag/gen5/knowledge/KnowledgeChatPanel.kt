@@ -547,6 +547,8 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                     }
                 }
                 checked.navigation?.let { n ->
+                    Text(tr("Graphe de navigation : ${n.distinctGraphReferences} relations distinctes, ${n.repeatedGraphReferences} entrées répétées ; ${n.indexedStates} états indexés sur ${n.states}. Ces relations ne prouvent pas des opérations distinctes.",
+                        "Navigation graph: ${n.distinctGraphReferences} distinct relations, ${n.repeatedGraphReferences} repeated entries; ${n.indexedStates} indexed states out of ${n.states}. These relations do not establish distinct operations."))
                     Text(tr("Navigation ECU : ${n.ecuIdReferences} références, dont E39 ${n.e39References}, E39A ${n.e39aReferences} (communes ${n.bothFamilyReferences}). Choix documentaires, pas une identification du calculateur connecté.",
                         "ECU navigation: ${n.ecuIdReferences} references, including E39 ${n.e39References}, E39A ${n.e39aReferences} (shared ${n.bothFamilyReferences}). Documentary choices, not identification of the connected controller."))
                 }
