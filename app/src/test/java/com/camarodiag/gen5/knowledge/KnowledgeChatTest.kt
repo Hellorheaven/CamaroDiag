@@ -279,7 +279,10 @@ class KnowledgeChatTest {
 
     @Test fun informationalActivationQuestionsNeverClaimPhysicalActivation(){
         for(q in listOf("Quel paramètre permet d’activer le FlexFuel ?",
-            "Quel paramètre permet d’activer l’E85 ?", "Which parameter enables flex fuel?")){
+            "Quel paramètre permet d’activer l’E85 ?", "Which parameter enables flex fuel?",
+            "Quel est le paramètre qui permet d’activer le FlexFuel sur E39A ?",
+            "Quel paramètre permet d’activer le Flex Fuel pour Camaro 2012 ?",
+            "What parameter enables the E85 on LFX?")){
             val query=KnowledgeChat.parse(q)
             assertEquals(KnowledgeChat.Intent.DIAGNOSE,query.intent)
             assertTrue(query.fuelActivationQuestion)
