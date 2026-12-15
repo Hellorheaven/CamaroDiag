@@ -42,29 +42,38 @@ internal object FlexFuelOfflinePatchReview {
         if (E39FlexFuelBinaryEvidence.inspect(original, E39FlexFuelBinaryEvidence.OS, "E39") == null)
             return null
         val prepared = FlexFuelOfflineBytePatch.prepare(original, expectedSourceSha256, changes)
-        guard()
-        val comparison = E39FlexFuelBinaryEvidence.compare(
-            original, prepared.verifiedResultCopy(), E39FlexFuelBinaryEvidence.OS, "E39", guard
-        ) ?: return null
-        val changedOffsets = prepared.differences.flatMap { diff ->
-            // The input is already range-checked by FlexFuelOfflineBytePatch.
-            (diff.offset until diff.offset + diff.beforeHex.length / 2).toList()
-        }.toSet()
-        val independentlyObservedOffsets =
-            (comparison.parameterChanges + comparison.controlChanges).map { it.offset }.toSet()
-        // Refuse control-area edits and anything outside the candidate parameter
-        // positions; a matching hash alone does not establish semantic validity.
-        if (comparison.controlChanges.isNotEmpty() || comparison.unexpectedChangeCount != 0 ||
-            changedOffsets != independentlyObservedOffsets ||
-            comparison.parameterChanges.size != changedOffsets.size) return null
-        return Report(
-            sourceSha256 = prepared.sourceSha256,
-            candidateSha256 = prepared.resultSha256,
-            changes = prepared.differences.toList(),
-            candidateRegionDifferences = comparison.parameterChanges.size,
-            unexpectedDifferences = comparison.unexpectedChangeCount,
-            referenceAdditiveRegionsValid = comparison.additiveRegions.all { it.originalMatches },
-            candidateAdditiveRegionsValid = comparison.additiveRegions.all { it.candidateMatches }
-        )
+        var verifiedCopy: ByteArray? = null
+        try {
+            guard()
+            verifiedCopy = prepared.verifiedResultCopy()
+            val comparison = E39FlexFuelBinaryEvidence.compare(
+                original, verifiedCopy, E39FlexFuelBinaryEvidence.OS, "E39", guard
+            ) ?: return null
+            val changedOffsets = prepared.differences.flatMap { diff ->
+                // The input is already range-checked by FlexFuelOfflineBytePatch.
+                (diff.offset until diff.offset + diff.beforeHex.length / 2).toList()
+            }.toSet()
+            val independentlyObservedOffsets =
+                (comparison.parameterChanges + comparison.controlChanges).map { it.offset }.toSet()
+            // Refuse control-area edits and anything outside candidate parameter
+            // positions. Structural matching cannot prove field semantics.
+            if (comparison.controlChanges.isNotEmpty() || comparison.unexpectedChangeCount != 0 ||
+                changedOffsets != independentlyObservedOffsets ||
+                comparison.parameterChanges.size != changedOffsets.size) return null
+            return Report(
+                sourceSha256 = prepared.sourceSha256,
+                candidateSha256 = prepared.resultSha256,
+                changes = prepared.differences.toList(),
+                candidateRegionDifferences = comparison.parameterChanges.size,
+                unexpectedDifferences = comparison.unexpectedChangeCount,
+                referenceAdditiveRegionsValid = comparison.additiveRegions.all { it.originalMatches },
+                candidateAdditiveRegionsValid = comparison.additiveRegions.all { it.candidateMatches }
+            )
+        } finally {
+            // Neither full modified image should survive the read-only review.
+            // Never mutate the caller's original source buffer.
+            verifiedCopy?.fill(0)
+            prepared.result.fill(0)
+        }
     }
 }
