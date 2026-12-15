@@ -525,4 +525,22 @@ class J2534StandardObdTest {
             }
         }
     }
+
+    @Test fun boundedFuelSupportNeverRequestsAnUnrelatedContinuation() = kotlinx.coroutines.runBlocking {
+        for (continuation in listOf(false,true)) {
+            val requests=mutableListOf<Int>()
+            val support=J2534StandardObd.discoverPartialSupport(0x40,{}) { base ->
+                requests += base
+                when(base){
+                    0 -> bytes(0x41,base,0x04,0,0,1)
+                    0x20 -> bytes(0x41,base,0,0,0,1)
+                    0x40 -> bytes(0x41,base,0,0,0xC0,if(continuation)1 else 0)
+                    else -> error("Unnecessary page: $base")
+                }
+            }
+            assertEquals(listOf(0,0x20,0x40),requests)
+            assertEquals(setOf(6,0x51,0x52),support.supported)
+            assertEquals(if(continuation)0x60 else null,support.firstUnresolvedPid)
+        }
+    }
 }
