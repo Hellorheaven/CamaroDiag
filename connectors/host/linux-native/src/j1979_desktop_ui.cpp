@@ -1,5 +1,6 @@
 #include "j1979_mode08_definition.hpp"
 #include "gds_calibration_history_preview.hpp"
+#include "gmlan_envelope_preview.hpp"
 #include "firmware_usb_serial.hpp"
 #include "j1979_desktop_commands.hpp"
 #include "j1979_socketcan_bitrate.hpp"
@@ -61,9 +62,14 @@ QWidget* gds_history_panel(){
     auto* grid=new QVBoxLayout(panel);
     const bool fr=QLocale().language()==QLocale::French;
     auto tr=[fr](const char* f,const char* e){return QString::fromUtf8(fr?f:e);};
-    auto* notice=new QLabel(tr("Aperçu expérimental hors ligne : 92 octets de données déjà capturés, sans en-tête CAN. Aucune requête ECU ni validation de compatibilité.",
-        "Experimental offline preview: 92 previously captured data bytes, without CAN framing. No ECU request or compatibility verification."));
+    auto* notice=new QLabel(tr("Aperçu hors ligne : corps historique de 92 octets ou message GMLAN TX/RX déjà réassemblé (sans en-tête CAN ni ISO-TP). Aucune requête ECU.",
+        "Offline preview: 92-byte history body or previously assembled TX/RX GMLAN message (without CAN or ISO-TP framing). No ECU request."));
     notice->setWordWrap(true);grid->addWidget(notice);
+    auto* mode=new QComboBox;
+    mode->setObjectName("gdsHistoryInputMode");
+    mode->addItem(tr("Corps historique (92 octets)","History body (92 bytes)"),"history");
+    mode->addItem("GMLAN TX","tx");mode->addItem("GMLAN RX","rx");
+    grid->addWidget(mode);
     auto* input=new QPlainTextEdit;
     input->setObjectName("gdsHistoryInput");
     input->setPlaceholderText(tr("Données hexadécimales","Hexadecimal data"));
@@ -89,15 +95,30 @@ QWidget* gds_history_panel(){
     const auto reset=[=]{
         result->clear();status->clear();
         const auto text=input->toPlainText();
-        button->setEnabled(!text.isEmpty()&&text.size()<=1024&&layout->currentIndex()>=0&&order->currentIndex()>=0);
-        if(text.size()>1024)status->setText(tr("Entrée trop longue.","Input too long."));
+        const bool history=mode->currentIndex()==0;
+        const qsizetype limit=history?1024:16384;
+        layout->setEnabled(history);order->setEnabled(history);
+        button->setEnabled(mode->currentIndex()>=0&&!text.isEmpty()&&text.size()<=limit&&
+            (!history||(layout->currentIndex()>=0&&order->currentIndex()>=0)));
+        if(text.size()>limit)status->setText(tr("Entrée trop longue.","Input too long."));
     };
     QObject::connect(input,&QPlainTextEdit::textChanged,panel,reset);
+    QObject::connect(mode,&QComboBox::currentIndexChanged,panel,reset);
     QObject::connect(layout,&QComboBox::currentIndexChanged,panel,reset);
     QObject::connect(order,&QComboBox::currentIndexChanged,panel,reset);
     QObject::connect(button,&QPushButton::clicked,panel,[=]{
         result->clear();
         const auto text=input->toPlainText();
+        if(mode->currentIndex()<0)return;
+        if(mode->currentIndex()!=0){
+            if(text.size()>16384)return;
+            const auto envelope=cd::gmlan_envelope::decode(u(mode->currentData().toString()),u(text));
+            if(!envelope){status->setText(tr("Message hexadécimal invalide.","Invalid hexadecimal message."));return;}
+            status->setText(tr("Classification candidate uniquement — aucune association requête/réponse ni validation véhicule.",
+                "Candidate classification only — no request/reply pairing or vehicle verification."));
+            result->setPlainText(QString::fromUtf8(QJsonDocument::fromJson(QByteArray::fromStdString(cd::gmlan_envelope::json(*envelope))).toJson(QJsonDocument::Indented)));
+            return;
+        }
         if(text.size()>1024||layout->currentIndex()<0||order->currentIndex()<0)return;
         const auto preview=cd::gds_history::decode(u(text),u(layout->currentData().toString()),u(order->currentData().toString()));
         if(!preview){status->setText(tr("Entrée invalide : exactement 92 octets hexadécimaux.","Invalid input: exactly 92 hexadecimal bytes."));return;}
@@ -808,6 +829,28 @@ public:
         input->setPlainText(QString(1025,QChar('0')));
         if(preview->isEnabled())return false;
         input->clear();layout->setCurrentIndex(-1);order->setCurrentIndex(-1);
+        auto* mode=history->findChild<QComboBox*>("gdsHistoryInputMode");
+        if(!mode)return false;
+        mode->setCurrentIndex(2);
+        input->setPlainText(QStringLiteral("5A29")+QString(184,QChar('F')));
+        if(!preview->isEnabled()||layout->isEnabled()||order->isEnabled())return false;
+        preview->click();
+        const auto envelope=QJsonDocument::fromJson(output->toPlainText().toUtf8()).object();
+        if(envelope.value("kind").toString()!="HISTORY_BUFFER_CANDIDATE"||
+            envelope.value("candidate_history_body_hex").toString()!=QString(184,QChar('F'))||
+            envelope.value("permits_transmission").toBool(true)||envelope.value("paired").toBool(true))return false;
+        mode->setCurrentIndex(1);
+        if(!output->toPlainText().isEmpty())return false;
+        input->setPlainText(QStringLiteral("AE01"));preview->click();
+        if(QJsonDocument::fromJson(output->toPlainText().toUtf8()).object().value("kind").toString()!="CONTROL_AE_REQUEST")return false;
+        mode->setCurrentIndex(2);preview->click();
+        if(QJsonDocument::fromJson(output->toPlainText().toUtf8()).object().value("kind").toString()!="UNCLASSIFIED")return false;
+        input->setPlainText(QStringLiteral("X1"));preview->click();
+        if(!output->toPlainText().isEmpty())return false;
+        input->setPlainText(QString(16385,QChar('0')));
+        if(preview->isEnabled())return false;
+        mode->setCurrentIndex(0);input->clear();
+        if(!layout->isEnabled()||!order->isEnabled()||preview->isEnabled())return false;
         const auto& ops=cd::desktop::operations();
         const auto found=std::find_if(ops.begin(),ops.end(),[](const auto& op){return op.id=="can-mode06-read";});
         if(found==ops.end())return false;
@@ -856,7 +899,7 @@ public:
         tabs_=new QTabWidget;console_=new QPlainTextEdit;console_->setReadOnly(true);
         console_->setMaximumBlockCount(3000);report_=new ReportView;
         tabs_->addTab(console_,"Exécution locale");tabs_->addTab(report_,"Rapport");
-        tabs_->addTab(gds_history_panel(),QLocale().language()==QLocale::French?"Historique ECU":"ECU history");
+        tabs_->addTab(gds_history_panel(),QLocale().language()==QLocale::French?"Historique ECU / GMLAN":"ECU history / GMLAN");
         about_=new ReleaseAbout(executable_);
         about_->on_firmware_busy([this](bool busy){firmware_busy_=busy;show_preview();});
         tabs_->addTab(about_,QLocale().language()==QLocale::French?"À propos":"About");
