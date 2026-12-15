@@ -17,10 +17,25 @@ class NativeGmlanAndroidWiringTest {
         assertTrue(admission.contains("workspace.ecuIdentityFromSimulation"))
         assertTrue(admission.contains("workspace.ecuVinResponse"))
         assertTrue(admission.contains("workspace.vinComparison?.matches == true"))
+        assertTrue(admission.contains("workspace.physicalEcmVinMode09Matched"))
         assertTrue(admission.contains("workspace.respondingEcuAddresses.any"))
         assertTrue(admission.contains("7E8"))
         assertTrue(admission.contains("33 in obdManager.availableUdsReadProfiles(0x7E0,0x7E8)"))
         assertFalse(admission.contains("GdsCalibrationHistoryPreview"))
+    }
+
+    @Test fun ecmMode09VinEvidenceIsStoredOnBothInitialAndExplicitReadsAndClearedOnContextChanges() {
+        val mode = "GmlanMode09Admission.physicallyAttributedEcmVin("
+        assertEquals(2, vm.windowed(mode.length).count { it == mode })
+        assertTrue(vm.contains("physicalEcmVinMode09Matched = false"))
+        val state = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+        assertTrue(state.contains("val physicalEcmVinMode09Matched: Boolean = false"))
+        val initial = vm.substringAfter("val identity = obdManager.withObdCommandSession")
+            .substringBefore("// Do not automatically interpret or audit data")
+        assertTrue(initial.contains("physicalEcmVinMode09Matched"))
+        val explicit = vm.substringAfter("fun readCalibrationIdentification()")
+            .substringBefore("fun pinFlexFuelIdentityBaseline()")
+        assertTrue(explicit.contains("physicalEcmVinMode09Matched"))
     }
 
     @Test fun directReadUsesNativeGmServiceAndExistingBridgePath() {
