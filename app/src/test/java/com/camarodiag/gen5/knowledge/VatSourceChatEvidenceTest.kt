@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.knowledge
 
 import com.camarodiag.gen5.data.obd.VatStringTableReview
+import com.camarodiag.gen5.data.obd.VatObjectGraphReview
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -57,16 +58,15 @@ class VatSourceChatEvidenceTest {
     @Test fun odometerDefinitionOverlapCannotBeForgedIntoIndependentMeasurements() {
         val zeroRows=com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.entries
             .associateWith { com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionCount(0,0,0) }
-        val model=com.camarodiag.gen5.data.obd.VatObjectGraphReview
-        val valid=model.DefinitionAudit(zeroRows,
-            model.OdometerAliasAudit(0,0,0,0,0))
-        val graph=model.Report(2,7,2,2,0,0,0,0,1,
-            model.topicKeys.associateWith { model.ModuleCount(0,0) },0,0,0,
+        val valid=VatObjectGraphReview.DefinitionAudit(zeroRows,
+            VatObjectGraphReview.OdometerAliasAudit(0,0,0,0,0))
+        val graph=VatObjectGraphReview.Report(2,7,2,2,0,0,0,0,1,
+            VatObjectGraphReview.topicKeys.associateWith { VatObjectGraphReview.ModuleCount(0,0) },0,0,0,
             definitionAudit=valid)
         assertFalse(requireNotNull(KnowledgeAssetChatEvidence.vatSource(
             report().copy(graph=graph)).report.graph).vehicleApplicabilityVerified)
         val fraudulent=graph.copy(definitionAudit=valid.copy(
-            odometerAliases=model.OdometerAliasAudit(1,1,1,1,1)))
+            odometerAliases=VatObjectGraphReview.OdometerAliasAudit(1,1,1,1,1)))
         try {
             KnowledgeAssetChatEvidence.vatSource(report().copy(graph=fraudulent))
             fail("Forged multi-module odometer alias counts accepted")
