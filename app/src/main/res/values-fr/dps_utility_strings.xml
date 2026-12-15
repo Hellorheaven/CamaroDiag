@@ -3,4 +3,6 @@
     <string name="cal_format_gm_dps_utility">Archive GM DPS — utilitaire de maintenance</string>
     <string name="cal_summary_dps_utility">Archive GM DPS fournie pour analyse (MEC/SBAT/DTM) : utilitaire de maintenance ou de programmation, distinct d’une cartographie ou d’une image complète de firmware ECU.</string>
     <string name="cal_warning_dps_utility">Source identifiée comme GM DPS par le fournisseur du fichier ; provenance OEM et applicabilité au calculateur non vérifiées indépendamment. Conservée localement sans exécution : aucune procédure MEC/SBAT, commande UDS ni modification d’antidémarrage.</string>
+    <string name="cal_gm_dps_archive_framing">Structure du fichier GM DPS : en-tête de %1$d octets, %2$d instructions numérotées de %3$d octets, %4$d octets finaux non interprétés. La fonction de ces instructions n’est pas validée.</string>
+    <string name="cal_gm_dps_archive_name_difference">Les libellés de module des membres BIN et TBL diffèrent. Aucune correspondance automatique avec un calculateur n’est appliquée.</string>
 </resources>
