@@ -275,6 +275,13 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 Text(tr("Les 160 octets absents ne sont pas comparés ni reconstitués. Même si les six segments concordent, les fichiers de tailles différentes ne sont jamais identiques. Aucune conclusion de VIN, compatibilité ECU, chronologie ou flashage.",
                     "The missing 160 bytes are neither compared nor reconstructed. Differently sized source files are never identical even if all six segments match. No VIN, ECU compatibility, chronology or flashing conclusion."),
                     fontSize=11.sp)
+                if (sameContext && year.trim() == "2012" && engine.trim().equals("LFX",true))
+                    OutlinedButton(enabled=!locked,onClick={
+                        onExplain(KnowledgeAssetChatEvidence.crossLengthSegmentComparison(cross))
+                    }) {
+                        Text(tr("Expliquer le recouvrement dans l'assistant documentaire local",
+                            "Explain the overlap in the local documentary assistant"))
+                    }
             }
             segmentReport?.let { segment ->
                 HorizontalDivider()
