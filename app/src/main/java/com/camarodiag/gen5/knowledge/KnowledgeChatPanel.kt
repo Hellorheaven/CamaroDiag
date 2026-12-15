@@ -526,6 +526,35 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
             else TableCorroborationSummary(checked,french)
         }
         is KnowledgeAssetChatEvidence.Cohort->CalibrationCohortSummary(report.report,french)
+        is KnowledgeAssetChatEvidence.SegmentComparison->{
+            val checked=remember(report){
+                runCatching { KnowledgeAssetChatEvidence.segmentComparison(report.report).report }.getOrNull()
+            }
+            if (checked == null)
+                Text(tr("Rapport de segments incohérent : interprétation refusée.",
+                    "Inconsistent segment report: interpretation refused."),
+                    color=MaterialTheme.colorScheme.error)
+            else {
+                Text(tr("2012 LFX E39 : comparaison des six segments observés",
+                    "2012 LFX E39: comparison of six observed segments"),fontWeight=FontWeight.Bold)
+                Text(tr("Profil documentaire : ", "Documentary marker sets: ")+
+                    checked.sourceVariantA+" / "+checked.sourceVariantB,fontSize=12.sp)
+                Text(tr("Différences hors segments : ", "Differences outside segments: ")+
+                    checked.precalibrationDifferentBytes,fontSize=12.sp)
+                for(row in checked.namedSegments)
+                    Text(row.segment+": "+row.changedBytes+
+                        tr(" octets différents"," differing bytes"),fontSize=12.sp)
+                Text(if(checked.namedRegionsIdentical) tr(
+                    "Les segments concordent ; les fichiers complets peuvent différer.",
+                    "Segments agree; complete files may still differ.")
+                    else tr("Les segments de calibration ne sont pas identiques.",
+                        "Calibration segments are not identical."),
+                    fontSize=12.sp)
+                Text(tr("Rapport local borné sans VIN, sans octets ECU ni appel au modèle génératif. Ne prouve ni la fonction FlexFuel des octets, ni la version la plus récente, ni une compatibilité ou autorisation de programmation.",
+                    "Bounded local report without VIN, ECU bytes or generative model call. It proves neither FlexFuel byte semantics, newest firmware, nor compatibility or programming authorization."),
+                    fontSize=11.sp)
+            }
+        }
         is KnowledgeAssetChatEvidence.Structure->{
             BinaryStructureSummary(report.report,french)
             Text(tr("Analyse locale sans source documentaire associée.","Local inspection without associated documentary sources."),fontSize=12.sp)
