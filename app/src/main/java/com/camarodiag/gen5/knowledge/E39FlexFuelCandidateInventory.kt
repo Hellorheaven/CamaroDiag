@@ -27,7 +27,7 @@ internal object E39FlexFuelCandidateInventory {
     }
 
     val fields:List<CandidateField> = listOf(
-        CandidateField("activation", "Activation FlexFuel candidate", "Candidate FlexFuel activation", 0x48328, 1),
+        CandidateField("activation", "Activation FlexFuel (candidate)", "Candidate FlexFuel activation", 0x48328, 1),
         CandidateField("sensor", "Type de capteur candidat", "Candidate sensor type", 0x48329, 1),
         CandidateField("diagnostic", "Diagnostic capteur candidat", "Candidate sensor diagnostic", 0x29B3E, 1),
         CandidateField("frequency", "Fréquence par défaut candidate", "Candidate default frequency", 0x4831E, 2),
