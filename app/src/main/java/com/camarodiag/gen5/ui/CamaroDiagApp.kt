@@ -1402,6 +1402,10 @@ fun CamaroDiagApp(
                             else -> null
                         },
                         onOpenDtcs = { currentTab = DiagTab.DTCS },
+                        controlTraceReport = calibrationWorkspace.canTraceReport,
+                        controlTraceBusy = calibrationWorkspace.isTraceAnalyzing,
+                        controlTraceMessage = calibrationWorkspace.traceMessage,
+                        onImportControlTrace = { canTracePicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel", "*/*")) },
                         onProbeBody = viewModel::probePilotageBody,
                         onRunEvap = viewModel::runFunctionalEvapTest,
                         onStopEvap = viewModel::cancelFunctionalTests,
@@ -1927,7 +1931,11 @@ fun VehicleControlsScreen(
     onRunEvap: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit,
     onStopEvap: () -> Unit,
     onExportTest: () -> Unit,
-    onStopBlockingConsole:(()->Unit)?=null
+    onStopBlockingConsole:(()->Unit)?=null,
+    controlTraceReport: com.camarodiag.gen5.data.obd.CanTraceAnalysisReport? = null,
+    controlTraceBusy: Boolean = false,
+    controlTraceMessage: String = "",
+    onImportControlTrace: (() -> Unit)? = null
 ) {
     val french = LocalConfiguration.current.locales[0].language == "fr"
     val validVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT).matches(Regex("[A-HJ-NPR-Z0-9]{17}"))
@@ -2018,6 +2026,19 @@ fun VehicleControlsScreen(
             onStopBlockingConsole?.let { stop ->
                 OutlinedButton(onClick=stop,modifier=Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.can_stop_blocking_capture))
+                }
+            }
+        }
+        if (onImportControlTrace != null) item {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.control_trace_title), fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.control_trace_warning), color = TextMuted, fontSize = 12.sp)
+                    OutlinedButton(onClick = onImportControlTrace, enabled = !controlTraceBusy,
+                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_trace_import)) }
+                    if (controlTraceBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    if (controlTraceMessage.isNotBlank()) Text(controlTraceMessage, color = TextMuted, fontSize = 12.sp)
+                    controlTraceReport?.takeUnless { controlTraceBusy }?.let { CanTraceControlEvidencePanel(it) }
                 }
             }
         }
