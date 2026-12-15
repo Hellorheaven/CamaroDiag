@@ -1,0 +1,92 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace cd::gds_history {
+// Candidate offline data layout only. No adapter access or live command.
+inline constexpr std::string_view command = "--inspect-gds-calibration-history";
+struct Slot {
+    std::uint32_t calibration{}, cvn{};
+    std::string raw;
+    unsigned tail{};
+    std::optional<unsigned> counter;
+};
+struct Preview {
+    std::string layout, order, header;
+    std::optional<unsigned> events;
+    std::array<Slot,10> slots{};
+};
+inline std::string hex32(std::uint32_t value) {
+    constexpr char alphabet[] = "0123456789ABCDEF";
+    std::string result(8,'0');
+    for (int i=7;i>=0;--i) { result[static_cast<std::size_t>(i)]=alphabet[value&15u]; value>>=4; }
+    return result;
+}
+inline std::optional<Preview> decode(std::string_view input, std::string_view layout,
+                                    std::string_view order) {
+    if(input.size()>1024 || (layout!="per-slot" && layout!="global") ||
+        (order!="be" && order!="le")) return std::nullopt;
+    std::array<std::uint8_t,92> bytes{};
+    std::string compact;
+    compact.reserve(184);
+    for(char c:input) {
+        if(c==' '||c=='\t'||c=='\r'||c=='\n') continue;
+        unsigned nibble;
+        if(c>='0'&&c<='9') nibble=static_cast<unsigned>(c-'0');
+        else if(c>='a'&&c<='f') nibble=static_cast<unsigned>(c-'a'+10);
+        else if(c>='A'&&c<='F') nibble=static_cast<unsigned>(c-'A'+10);
+        else return std::nullopt;
+        const auto i=compact.size();
+        if(i>=184) return std::nullopt;
+        bytes[i/2]=static_cast<std::uint8_t>(bytes[i/2] | (nibble << (i%2==0?4:0)));
+        compact+="0123456789ABCDEF"[nibble];
+    }
+    if(compact.size()!=184) return std::nullopt;
+    auto u32=[&](std::size_t offset){
+        std::uint32_t value=0;
+        for(std::size_t i=0;i<4;++i)
+            value=(value<<8)|bytes[offset+(order=="be"?i:3-i)];
+        return value;
+    };
+    Preview p;
+    p.layout=layout;p.order=order;p.header=compact.substr(0,4);
+    if(layout=="global") p.events=bytes[0];
+    for(std::size_t i=0;i<p.slots.size();++i) {
+        const auto offset=2+9*i;
+        auto& s=p.slots[i];
+        s.calibration=u32(offset);s.cvn=u32(offset+4);
+        s.raw=compact.substr(2*offset,18);s.tail=bytes[offset+8];
+        if(layout=="per-slot") s.counter=s.tail;
+    }
+    return p;
+}
+inline std::string json(const Preview& p) {
+    // All strings are fixed tokens or normalized hexadecimal from decode().
+    auto nullable=[](std::optional<unsigned> value){return value?std::to_string(*value):std::string("null");};
+    std::string out="{\"schema\":\"camarodiag-gds-calibration-history-preview-v1\",\"layout\":\""+
+        p.layout+"\",\"byte_order\":\""+p.order+"\",\"header_hex\":\""+p.header+
+        "\",\"event_count\":"+nullable(p.events)+",\"slots\":[";
+    for(std::size_t i=0;i<p.slots.size();++i) {
+        const auto& s=p.slots[i];
+        if(i) out+=',';
+        out+="{\"index\":"+std::to_string(i+1)+",\"calibration_number\":"+std::to_string(s.calibration)+
+            ",\"cvn\":"+std::to_string(s.cvn)+",\"cvn_hex\":\""+hex32(s.cvn)+
+            "\",\"raw_bytes_hex\":\""+s.raw+"\",\"trailing_byte\":"+std::to_string(s.tail)+
+            ",\"counter\":"+nullable(s.counter)+"}";
+    }
+    return out+"],\"layout_verified\":false,\"vehicle_verified\":false,\"permits_programming\":false}";
+}
+inline int cli(int argc,char** argv) {
+    const auto p=(argc==5 && std::string_view(argv[1])==command)
+        ?decode(argv[4],argv[2],argv[3]):std::nullopt;
+    if(!p) {
+        std::fputs("Usage: --inspect-gds-calibration-history per-slot|global be|le DATA_HEX (92 data bytes only)\n",stderr);
+        return 2;
+    }
+    std::puts(json(*p).c_str());return 0;
+}
+} // namespace cd::gds_history
