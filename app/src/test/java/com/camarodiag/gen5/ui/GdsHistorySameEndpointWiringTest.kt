@@ -35,6 +35,18 @@ class GdsHistorySameEndpointWiringTest {
         assertFalse(trace.contains("enableDetectedGdsService"))
     }
 
+    @Test fun osIdDoesNotAutomaticallySelectGdsHistoryLayoutOrByteOrder() {
+        assertTrue(history.contains("var layout by remember(initialHex)"))
+        assertTrue(history.contains("var order by remember(initialHex)"))
+        assertTrue(history.contains("GdsCalibrationHistoryPreview.Layout.entries.forEach"))
+        assertTrue(history.contains("GdsCalibrationHistoryPreview.ByteOrder.entries.forEach"))
+        assertFalse(history.contains("layout = if (os"))
+        assertFalse(history.contains("order = if (os"))
+        assertFalse(history.contains("12648907"))
+        assertFalse(history.contains("12644447"))
+        assertFalse(history.contains("12654753"))
+    }
+
     @Test fun comparisonControlsAreLocalizedWithoutAdditionalWorkflow() {
         for (locale in listOf("values", "values-fr")) {
             val resources = File("src/main/res/$locale/gm_trace_strings.xml").readText()
