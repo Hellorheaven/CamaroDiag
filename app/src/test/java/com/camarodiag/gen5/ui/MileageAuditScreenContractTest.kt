@@ -34,6 +34,13 @@ class MileageAuditScreenContractTest {
         assertTrue(admission.contains("_mileageAuditMessage.value = _connectionMessage.value"))
         assertTrue(admission.contains("?.takeIf { it.isNotBlank() }"))
         assertTrue(admission.contains("R.string.license_required_for_feature"))
+        val denied = admission.substringAfter("if (!requirePremiumLicense())")
+            .substringBefore("if (fuelSnapshotJob")
+        assertTrue(denied.contains("_mileageReport.value = null"))
+        val busy = admission.substringAfter("if (fuelSnapshotJob")
+            .substringBefore("val generation=")
+        assertTrue(busy.contains("_mileageReport.value = null"))
+        assertTrue(busy.contains("R.string.can_sniffer_busy"))
         assertTrue(admission.contains("return false"))
     }
 
