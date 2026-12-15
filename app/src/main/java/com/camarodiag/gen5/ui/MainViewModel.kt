@@ -4153,13 +4153,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val selected = detection.selected
                     if (!ownsCapture(_liveCanMonitorState.value)) return@launch
                     if (selected == null) {
-                        val message = localizedContext.getString(R.string.can_auto_profile_failed)
+                        val refused = obdManager.passiveCanMonitorExplicitlyRefused
+                        val disconnected = !obdManager.isObdCommandChannelAvailable
+                        val message = localizedContext.getString(when {
+                            disconnected -> R.string.can_monitor_no_physical_channel
+                            refused -> R.string.can_monitor_command_rejected
+                            else -> R.string.can_auto_profile_failed
+                        })
                         publishCaptureDiagnostic(message, false)
                         _liveCanMonitorState.update { live ->
                             if (!ownsCapture(live)) live else live.copy(
-                                isCapturing = false, autoCanProfileFailed = true, autoCanProfileLocked = detection.exhaustiveFailure,
+                                isCapturing = false, autoCanProfileFailed = true,
+                                autoCanProfileLocked = detection.exhaustiveFailure && !refused && !disconnected,
                                 autoCanProfileConfirmed = false, captureArchiveRequired = false,
-                                passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
+                                passiveMonitorCommandRejected = refused,
                                 message = message
                             )
                         }

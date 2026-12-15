@@ -642,4 +642,14 @@ class CanConsolePrimaryActionsTest {
         val admission = vm.substringAfter("fun startCanMonitor(").substringBefore("val autoCandidates")
         assertTrue(admission.contains("it.isDoIpActive || it.isCapturing || it.isSendingRequest"))
     }
+
+    @Test fun failedAutomaticProbeKeepsRefusalAndDisconnectedReasonsDistinct() {
+        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val block = vm.substringAfter("val selected = detection.selected").substringBefore("selectedExtended = selected.extended")
+        assertTrue(block.contains("val refused = obdManager.passiveCanMonitorExplicitlyRefused"))
+        assertTrue(block.contains("refused -> R.string.can_monitor_command_rejected"))
+        assertTrue(block.contains("disconnected -> R.string.can_monitor_no_physical_channel"))
+        assertTrue(block.contains("detection.exhaustiveFailure && !refused && !disconnected"))
+        assertTrue(block.contains("passiveMonitorCommandRejected = refused"))
+    }
 }

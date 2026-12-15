@@ -153,7 +153,11 @@ internal fun VatSourceReviewPanel(
         }
         Text(stringResource(R.string.vat_review_warning), fontSize = 12.sp)
         OutlinedButton(enabled = enabled && !busy, onClick = {
-            onExplain(KnowledgeAssetChatEvidence.vatSource(r))
+            val evidence = runCatching { KnowledgeAssetChatEvidence.vatSource(r) }.getOrNull()
+            if (evidence == null) {
+                failed = true
+                report = null
+            } else onExplain(evidence)
         }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.vat_review_explain)) }
     }
 }
