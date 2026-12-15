@@ -185,3 +185,22 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 ### Rapports Knowledge remis en cohérence
 - `gds2-local-ai-review-integration-2026-12-15-v1.json` contient les nouveaux commits de cycle de vie et privacy fake-backend (commit `2ccabebdff0a8c67a90acaedfb63953df85dae50`).
 - `lfx-2012-calibration-vs-flexfuel-matrix-v1.json` consigne suppression des copies mémoire et budget d'édition hors ligne, avec mention explicite de la sémantique FlexFuel non confirmée (commit `34bd41cb8f8cf27de425c8fc944e7b10e2ecc5db`).
+
+## Reprise suivante — correctifs de précision FlexFuel et IA GDS2 (15/12/2026)
+
+### FlexFuel : corrections concrètes
+- `FlexFuelOfflinePatchReview` comparait incorrectement toute la longueur d'un champ demandé à la liste des **octets réellement modifiés** calculée par `E39FlexFuelBinaryEvidence.compare`. Pour un champ sur 2 ou 4 octets dont un seul diffère, cela refusait abusivement le candidat. Correction : extraire les seuls offsets où `expected[i] != replacement[i]` et conserver les rejets hors zones/contrôle (commit `4c4fed8b53b7881775f5c723eac526ce5cb25618`).
+- Nouveau test : champ candidat de 2 octets, un seul octet modifié, source inchangée, sémantique FlexFuel non certifiée (commit `3f3232381cacc41a514c39dfeb242dc5a5ea3881`).
+- `FlexFuelOfflineBytePatch.prepare` valide maintenant **tous** les champs (hash source, taille, budget, recouvrement, octets d'origine) **avant** de copier le BIN ; en cas d'erreur après allocation, effacement du tampon candidat en `catch` (commit `807fa6f8cc6e6fe462601b9181f8f0d2e8f9de92`).
+- Test de préparation à deux champs, invalidation du second et ordre déterministe des différences (commit `9ac92dc36e7f8bb76436c61a90c150b0eef56150`). Aucun test exécuté avant release.
+
+### IA GDS2 : annulation robuste
+- Sur un `ON_STOP` Android, un ancien travail Gemini Nano est annulé ; la réinitialisation prématurée de `checking=false` pouvait rendre les boutons actifs avant l'exécution du bloc `finally` de la tâche annulée. Correction : conserver le verrou jusqu'à la terminaison réelle (commit `d4901422aadfe0cb1652b6ed267243dd17aae25d`).
+- Test de contrat ajouté pour interdire cette réouverture avant la fin (commit `252a776a7e2abe9a67e3fbd1160ead7860788d0d`).
+- Aucun accès cloud, aucune donnée brute GDS2 dans le prompt ; la nouvelle revue reste facultative et déclenchée par l'utilisateur.
+
+### Priorités préservées
+- #137 console CAN ELM : corrections de refus capture/restauration dans le chantier existant, non validées physiquement. Ne pas modifier le transport sans observation probante.
+- #138 Odomètre : ne pas inventer de total kilométrique en l'absence de DID/PID réellement confirmé.
+- GDS2 Windows/Linux/Android : empreintes source ajoutées, tests de release et compilation de qualification restant à réaliser.
+- Aucun changement Firebase, aucune nouvelle branche, aucun flashage ECU, aucun commit de code Python.
