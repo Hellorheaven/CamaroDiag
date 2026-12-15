@@ -1,0 +1,125 @@
+package com.camarodiag.gen5.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.camarodiag.gen5.R
+import com.camarodiag.gen5.data.obd.CanTraceAnalysisReport
+import com.camarodiag.gen5.data.obd.GmlanTraceReview
+import com.camarodiag.gen5.ui.theme.CamaroAmber
+import com.camarodiag.gen5.ui.theme.TextMuted
+import com.camarodiag.gen5.ui.theme.TextPrimary
+import java.util.Locale
+
+@Composable
+internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport) {
+    var expanded by remember(report) { mutableStateOf(false) }
+    val observations = remember(report) { GmlanTraceReview.inspect(report) }
+    var selectedKind by remember(report) { mutableStateOf<GmlanTraceReview.Kind?>(null) }
+    var selectedEndpoint by remember(report) { mutableStateOf<GmlanTraceReview.Endpoint?>(null) }
+    var selectedHistory by remember(report) { mutableStateOf<Int?>(null) }
+    var kindMenu by remember { mutableStateOf(false) }
+    var endpointMenu by remember { mutableStateOf(false) }
+    fun hex(value: Int, digits: Int) = value.toString(16).uppercase(Locale.ROOT).padStart(digits, '0')
+    fun endpointLabel(endpoint: GmlanTraceReview.Endpoint) =
+        "CAN " + hex(endpoint.canId, if (endpoint.extended == true) 8 else 3) +
+            " • bus " + (endpoint.bus ?: "?") + " • " +
+            (when (endpoint.extended) { true -> "29-bit"; false -> "11-bit"; null -> "?" })
+    fun kindLabel(kind: GmlanTraceReview.Kind?): Int = when (kind) {
+        null -> R.string.gm_trace_all
+        GmlanTraceReview.Kind.READ_1A_REQUEST -> R.string.gm_trace_1a
+        GmlanTraceReview.Kind.READ_5A_REPLY -> R.string.gm_trace_5a
+        GmlanTraceReview.Kind.DTC_REQUEST -> R.string.gm_trace_a9
+        GmlanTraceReview.Kind.DTC_REPLY_CANDIDATE -> R.string.gm_trace_e9
+        GmlanTraceReview.Kind.NEGATIVE_REPLY -> R.string.gm_trace_negative
+        GmlanTraceReview.Kind.HISTORY_BUFFER_CANDIDATE -> R.string.gm_trace_history
+    }
+    OutlinedButton(onClick = {
+        expanded = !expanded
+        if (!expanded) selectedHistory = null
+    }, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.gm_trace_title, observations.size))
+    }
+    if (!expanded) return
+    val endpoints = remember(observations) { observations.map { it.endpoint }.distinct() }
+    val filtered = remember(observations, selectedKind, selectedEndpoint) {
+        observations.withIndex().filter {
+            (selectedKind == null || it.value.kind == selectedKind) &&
+                (selectedEndpoint == null || it.value.endpoint == selectedEndpoint)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(report.sourceName, color = TextPrimary, fontSize = 12.sp)
+        Text(stringResource(R.string.gm_trace_warning), color = CamaroAmber, fontSize = 12.sp)
+        OutlinedButton(onClick = { kindMenu = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(kindLabel(selectedKind)))
+        }
+        DropdownMenu(expanded = kindMenu, onDismissRequest = { kindMenu = false }) {
+            (listOf<GmlanTraceReview.Kind?>(null) + GmlanTraceReview.Kind.entries).forEach { kind ->
+                DropdownMenuItem(text = { Text(stringResource(kindLabel(kind))) }, onClick = {
+                    selectedKind = kind
+                    selectedHistory = null
+                    kindMenu = false
+                })
+            }
+        }
+        OutlinedButton(onClick = { endpointMenu = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(selectedEndpoint?.let(::endpointLabel) ?: stringResource(R.string.gm_trace_all_endpoints))
+        }
+        DropdownMenu(expanded = endpointMenu, onDismissRequest = { endpointMenu = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.gm_trace_all_endpoints)) }, onClick = {
+                selectedEndpoint = null
+                selectedHistory = null
+                endpointMenu = false
+            })
+            endpoints.forEach { endpoint ->
+                DropdownMenuItem(text = { Text(endpointLabel(endpoint)) }, onClick = {
+                    selectedEndpoint = endpoint
+                    selectedHistory = null
+                    endpointMenu = false
+                })
+            }
+        }
+        if (filtered.isEmpty()) Text(stringResource(R.string.gm_trace_empty), color = TextMuted)
+        filtered.take(30).forEach { (index, item) ->
+            val m = item.message
+            val raw = m.payload.take(32).joinToString(" ") { hex(it, 2) } +
+                if (m.payload.size > 32) " …" else ""
+            Text("${m.direction.name} • ${endpointLabel(item.endpoint)} • " +
+                stringResource(kindLabel(item.kind)), color = TextPrimary, fontSize = 12.sp)
+            m.timestampSeconds?.let {
+                Text(String.format(Locale.ROOT, "%.6f s", it), color = TextMuted, fontSize = 11.sp)
+            }
+            Text(raw, color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+            if (item.kind == GmlanTraceReview.Kind.HISTORY_BUFFER_CANDIDATE) {
+                val body = item.historyBody()
+                if (body != null) {
+                    OutlinedButton(onClick = { selectedHistory = if (selectedHistory == index) null else index },
+                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gm_trace_preview)) }
+                    if (selectedHistory == index) key(index) {
+                        GdsCalibrationHistoryPanel(initialHex = body.joinToString("") {
+                            hex(it.toInt() and 0xFF, 2)
+                        })
+                    }
+                }
+            }
+        }
+        if (filtered.size > 30) Text(stringResource(R.string.control_trace_more, filtered.size - 30),
+            color = TextMuted, fontSize = 11.sp)
+    }
+}
