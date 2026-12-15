@@ -1,0 +1,70 @@
+package com.camarodiag.gen5.knowledge
+
+import com.camarodiag.gen5.data.obd.FlexFuelOfflineBytePatch
+
+/**
+ * Read-only review of a locally prepared E39 candidate byte edit.
+ *
+ * The existing E39FlexFuelBinaryEvidence identifies structural positions only:
+ * these are NOT qualified FlexFuel controls or verified ECU programming addresses.
+ * This class never connects to a vehicle or grants execution permission.
+ */
+internal object FlexFuelOfflinePatchReview {
+    data class Report(
+        val sourceSha256: String,
+        val candidateSha256: String,
+        val changes: List<FlexFuelOfflineBytePatch.Difference>,
+        val candidateRegionDifferences: Int,
+        val unexpectedDifferences: Int,
+        val referenceAdditiveRegionsValid: Boolean,
+        val candidateAdditiveRegionsValid: Boolean
+    ) {
+        val parameterMeaningVerified get() = false
+        val completeChecksumVerified get() = false
+        val ecuProgrammingAuthorized get() = false
+        val vehicleCompatibilityVerified get() = false
+        val needsExpertReview get() = true
+    }
+
+    /**
+     * Accept only exact full-size, structurally recognized 2012 E39 OS 12648907
+     * images. Check every declared edit against an independently computed byte
+     * comparison; never treat 160-byte-short images as identical to full dumps.
+     */
+    fun inspect(
+        original: ByteArray,
+        expectedSourceSha256: String,
+        changes: List<FlexFuelOfflineBytePatch.Change>,
+        guard: () -> Unit = {}
+    ): Report? {
+        guard()
+        if (original.size != E39FlexFuelBinaryEvidence.SIZE) return null
+        if (E39FlexFuelBinaryEvidence.inspect(original, E39FlexFuelBinaryEvidence.OS, "E39") == null)
+            return null
+        val prepared = FlexFuelOfflineBytePatch.prepare(original, expectedSourceSha256, changes)
+        guard()
+        val comparison = E39FlexFuelBinaryEvidence.compare(
+            original, prepared.result, E39FlexFuelBinaryEvidence.OS, "E39", guard
+        ) ?: return null
+        val changedOffsets = prepared.differences.flatMap { diff ->
+            // The input is already range-checked by FlexFuelOfflineBytePatch.
+            (diff.offset until diff.offset + diff.beforeHex.length / 2).toList()
+        }.toSet()
+        val independentlyObservedOffsets =
+            (comparison.parameterChanges + comparison.controlChanges).map { it.offset }.toSet()
+        // Refuse control-area edits and anything outside the candidate parameter
+        // positions; a matching hash alone does not establish semantic validity.
+        if (comparison.controlChanges.isNotEmpty() || comparison.unexpectedChangeCount != 0 ||
+            changedOffsets != independentlyObservedOffsets ||
+            comparison.parameterChanges.size != changedOffsets.size) return null
+        return Report(
+            sourceSha256 = prepared.sourceSha256,
+            candidateSha256 = prepared.resultSha256,
+            changes = prepared.differences.toList(),
+            candidateRegionDifferences = comparison.parameterChanges.size,
+            unexpectedDifferences = comparison.unexpectedChangeCount,
+            referenceAdditiveRegionsValid = comparison.additiveRegions.all { it.originalMatches },
+            candidateAdditiveRegionsValid = comparison.additiveRegions.all { it.candidateMatches }
+        )
+    }
+}
