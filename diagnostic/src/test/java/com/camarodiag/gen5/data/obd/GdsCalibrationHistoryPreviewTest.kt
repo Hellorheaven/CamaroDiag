@@ -141,6 +141,37 @@ class GdsCalibrationHistoryPreviewTest {
         assertFalse(changed.reorderedRecordsOnly)
     }
 
+    @Test fun rejectsInventedCounterHashAndSlotIndexesBeforeComparingHistory() {
+        val raw = ByteArray(92)
+        raw[2] = 1
+        raw[6] = 2
+        val valid = GdsCalibrationHistoryPreview.decode(raw,
+            Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
+        assertTrue(GdsCalibrationHistoryPreview.isCanonical(valid))
+        assertTrue(GdsCalibrationHistoryPreview.compare(valid, valid)!!.identicalRawLayout)
+
+        val forged = listOf(
+            valid.copy(payloadSha256 = "0".repeat(64)),
+            valid.copy(headerHex = "FFFF"),
+            valid.copy(slots = valid.slots.toMutableList().also { it[1] = it[1].copy(index = 1) }),
+            valid.copy(slots = valid.slots.toMutableList().also { it[0] = it[0].copy(cvn = 99L) }),
+            valid.copy(slots = valid.slots.toMutableList().also { it[0] = it[0].copy(trailingByte = 99) }),
+            valid.copy(slots = valid.slots.toMutableList().also { it[0] = it[0].copy(rawBytesHex = "FF".repeat(9)) }),
+            valid.copy(slots = valid.slots.toMutableList().also { it[0] = it[0].copy(counter = null) })
+        )
+        for (invalid in forged) {
+            assertFalse(GdsCalibrationHistoryPreview.isCanonical(invalid))
+            assertNull(GdsCalibrationHistoryPreview.compare(valid, invalid))
+            assertTrue(GdsCalibrationHistoryPreview.repeatedReferences(invalid).isEmpty())
+        }
+        // Identical 92 bytes with a different operator-selected interpretation
+        // form another internally valid preview, never a compatible comparison.
+        val other = GdsCalibrationHistoryPreview.decode(raw,
+            Layout.GLOBAL_EVENT_COUNT, ByteOrder.BIG_ENDIAN)!!
+        assertTrue(GdsCalibrationHistoryPreview.isCanonical(other))
+        assertNull(GdsCalibrationHistoryPreview.compare(valid, other))
+    }
+
     @Test fun comparisonRefusesIncompatibleExplicitInterpretations() {
         val bytes = ByteArray(92)
         val big = GdsCalibrationHistoryPreview.decode(bytes,
