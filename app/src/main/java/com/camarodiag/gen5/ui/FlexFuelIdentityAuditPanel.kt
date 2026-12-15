@@ -33,24 +33,27 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.flexfuel_identity_audit_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_identity_audit_notice), color = TextMuted, fontSize = 12.sp)
-            if (gmlanPhysicalRouteAvailable) {
-                OutlinedButton(onClick = onReadGmlan,
-                    enabled = canPin,
-                    modifier = Modifier.fillMaxWidth()) {
-                    if (state.isGmlanReading) CircularProgressIndicator()
-                    else Text(stringResource(R.string.cal_gmlan_read_identity))
-                }
-                Text(stringResource(R.string.cal_gmlan_identity_notice), color = TextMuted, fontSize = 11.sp)
-                Text(if (LocalConfiguration.current.locales[0].language == "fr")
-                    "La lecture d’identification FlexFuel enchaîne automatiquement le relevé GM après vérification du VIN. Ce bouton permet de relancer uniquement le relevé GM."
-                    else "FlexFuel identification automatically follows the VIN check with the GM read. This button retries only the GM read.",
-                    color = TextMuted, fontSize = 11.sp)
-                if (!physicalMatch) Text(stringResource(R.string.msg_gm_identity_required), color = TextMuted)
-                if (state.gmlanIdentityFailed) Text(stringResource(R.string.cal_gmlan_identity_failed), color = WarnRed)
-                state.gmlanIdentity?.takeIf { it.vin == selectedVin.trim().uppercase(java.util.Locale.ROOT) }?.let {
-                    Text(stringResource(R.string.cal_gmlan_osid, it.operatingSystemId), color = CamaroAmber)
-                    Text(stringResource(R.string.cal_gmlan_vin_can, it.vin, it.responseCanId), fontSize = 11.sp)
-                }
+            OutlinedButton(onClick = onReadGmlan,
+                enabled = canPin && gmlanPhysicalRouteAvailable,
+                modifier = Modifier.fillMaxWidth()) {
+                if (state.isGmlanReading) CircularProgressIndicator()
+                else Text(stringResource(R.string.cal_gmlan_read_identity))
+            }
+            Text(stringResource(R.string.cal_gmlan_identity_notice), color = TextMuted, fontSize = 11.sp)
+            val frenchGmlan = LocalConfiguration.current.locales[0].language == "fr"
+            Text(if (frenchGmlan)
+                "Lecture GM native via l'interface physique sélectionnée, sans lancer GDS2. Le pont Windows reste réservé à CamaroDiag."
+                else "Native GM ECU read through the selected physical interface, without launching GDS2. The Windows bridge remains for CamaroDiag only.",
+                color = TextMuted, fontSize = 11.sp)
+            if (!gmlanPhysicalRouteAvailable) Text(if (frenchGmlan)
+                "Lecture GM non disponible : vérifier d'abord le VIN physique, le répondant ECM 7E8 et la prise en charge CAN du connecteur."
+                else "GM read unavailable: verify the physical VIN, ECM responder 7E8 and the connector's CAN capability first.",
+                color = CamaroAmber, fontSize = 11.sp)
+            if (!physicalMatch) Text(stringResource(R.string.msg_gm_identity_required), color = TextMuted)
+            if (state.gmlanIdentityFailed) Text(stringResource(R.string.cal_gmlan_identity_failed), color = WarnRed)
+            state.gmlanIdentity?.takeIf { it.vin == selected }?.let {
+                Text(stringResource(R.string.cal_gmlan_osid, it.operatingSystemId), color = CamaroAmber)
+                Text(stringResource(R.string.cal_gmlan_vin_can, it.vin, it.responseCanId), fontSize = 11.sp)
             }
             val osBaseline = state.fuelOsIdentityBaseline?.takeIf { it.identity.vin == selected }
             val osCurrent = state.fuelOsIdentityCurrent?.takeIf { it.identity.vin == selected }
