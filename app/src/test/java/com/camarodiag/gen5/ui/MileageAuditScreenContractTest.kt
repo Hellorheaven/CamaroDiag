@@ -32,6 +32,8 @@ class MileageAuditScreenContractTest {
             .substringBefore("val generation=")
         assertTrue(admission.contains("if (!requirePremiumLicense())"))
         assertTrue(admission.contains("_mileageAuditMessage.value = _connectionMessage.value"))
+        assertTrue(admission.contains("?.takeIf { it.isNotBlank() }"))
+        assertTrue(admission.contains("R.string.license_required_for_feature"))
         assertTrue(admission.contains("return false"))
     }
 
