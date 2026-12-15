@@ -17,4 +17,10 @@
     <string name="gds_history_repeated_title">Repeated raw CAL references (not proof of a valid history or installed calibration)</string>
     <string name="gds_history_repeated_row">CAL %1$s — slots %2$s — raw CVNs %3$s</string>
     <string name="gds_history_repeated_different">Different raw CVNs; do not merge these entries or infer a firmware revision.</string>
+    <string name="gds_history_compare_warning">Optional second captured 92-byte body: compare the ten positions under the same manually selected layout and byte order. A changed slot does not prove a reflash, software age or an installed calibration. No transmission, upload or automatic alignment.</string>
+    <string name="gds_history_compare_payload">Second history buffer (hexadecimal)</string>
+    <string name="gds_history_compare_button">Compare both local buffers</string>
+    <string name="gds_history_compare_changed">changed</string>
+    <string name="gds_history_compare_unchanged">unchanged</string>
+    <string name="gds_history_compare_result">Header: %1$s. Changed slot positions — CAL: %2$s; CVN: %3$s; trailing byte: %4$s. — means no change observed.</string>
 </resources>
