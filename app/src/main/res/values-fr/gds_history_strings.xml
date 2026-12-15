@@ -25,4 +25,5 @@
     <string name="gds_history_compare_result">En-tête : %1$s. Positions modifiées — CAL : %2$s ; CVN : %3$s ; dernier octet : %4$s. — signifie aucune modification observée.</string>
     <string name="gds_history_compare_reordered">Les dix enregistrements bruts concordent indépendamment de leur position, mais des emplacements ont changé. Cela ne prouve ni reprogrammation ni chronologie.</string>
     <string name="gds_history_fingerprint">SHA-256 du buffer local : %1$s (empreinte, pas authentification ECU)</string>
+    <string name="gds_history_compare_fingerprints">SHA-256 des buffers locaux comparés — premier : %1$s ; second : %2$s (identités de contenu uniquement)</string>
 </resources>
