@@ -36,7 +36,8 @@ internal static class GdsCalibrationHistoryPreview
         bool cvn_changed, bool trailing_byte_changed);
     internal sealed record Comparison(string schema, bool header_changed,
         int[] changed_calibration_slots, int[] changed_cvn_slots, int[] changed_trailing_slots,
-        bool identical_raw_layout, bool layout_verified = false,
+        bool identical_raw_layout, bool same_slot_records_regardless_of_order,
+        bool reordered_records_only, bool layout_verified = false,
         bool vehicle_verified = false, bool permits_programming = false);
 
     internal static Comparison? Compare(Preview first, Preview second)
@@ -55,11 +56,15 @@ internal static class GdsCalibrationHistoryPreview
             if (cal || cvn || tail) differences.Add(new SlotDifference(i + 1, cal, cvn, tail));
         }
         bool header = first.header_hex != second.header_hex;
+        bool sameRecords = first.slots.Select(x => x.raw_bytes_hex)
+            .OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(
+                second.slots.Select(x => x.raw_bytes_hex).OrderBy(x => x, StringComparer.Ordinal));
         return new Comparison("camarodiag-gds-calibration-history-comparison-v1", header,
             differences.Where(d => d.calibration_changed).Select(d => d.index).ToArray(),
             differences.Where(d => d.cvn_changed).Select(d => d.index).ToArray(),
             differences.Where(d => d.trailing_byte_changed).Select(d => d.index).ToArray(),
-            !header && differences.Count == 0);
+            !header && differences.Count == 0, sameRecords,
+            !header && sameRecords && differences.Count > 0);
     }
 
     internal static Preview? Decode(string input, string layout, string order)
