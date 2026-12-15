@@ -24,6 +24,7 @@ object GdsCalibrationHistoryPreview {
         val layout: Layout,
         val byteOrder: ByteOrder,
         val headerHex: String,
+        val payloadSha256: String,
         val eventCount: Int?,
         val slots: List<Slot>
     )
@@ -128,6 +129,9 @@ object GdsCalibrationHistoryPreview {
             layout = layout,
             byteOrder = byteOrder,
             headerHex = hex(0, 2),
+            payloadSha256 = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { b ->
+                (b.toInt() and 0xff).toString(16).padStart(2, '0')
+            },
             eventCount = if (layout == Layout.GLOBAL_EVENT_COUNT) u8(0) else null,
             slots = List(10) { i ->
                 val base = 2 + i * 9
