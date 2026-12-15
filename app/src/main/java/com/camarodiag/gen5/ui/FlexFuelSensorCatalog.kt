@@ -10,30 +10,33 @@ internal object FlexFuelSensorCatalog {
         val partSource: String? = null
     )
 
-    fun find(year: Int, engineRpo: String): Fitment? = when {
-        engineRpo == "LFX" && year in 2012..2015 -> Fitment(
+    fun find(year: Int, engineRpo: String): Fitment? {
+        val rpo = engineRpo.trim().uppercase(java.util.Locale.ROOT)
+        return when {
+        rpo == "LFX" && year in 2012..2015 -> Fitment(
             "DSX Tuning Camaro LFX",
             "https://dsxtuning.com/products/flex-fuel-kit-for-2012-2015-camaro-lfx",
             "13577429", "Continental SE1004S",
             "https://www.continental-aftermarket.com/media/3213/oe_ffs_conti_2023.pdf"
         )
-        engineRpo in setOf("LS3", "L99") && year in 2010..2015 ||
-            engineRpo == "LS7" && year in 2014..2015 -> Fitment(
+        rpo in setOf("LS3", "L99") && year in 2010..2015 ||
+            rpo == "LS7" && year in 2014..2015 -> Fitment(
             "DSX Tuning Camaro SS / 1LE / Z28",
             "https://dsxtuning.com/products/dsx-flex-fuel-kit-for-2010-camaro-ss-1le"
         )
-        engineRpo == "LSA" && year in 2012..2015 -> Fitment(
+        rpo == "LSA" && year in 2012..2015 -> Fitment(
             "DSX Tuning Camaro ZL1",
             "https://dsxtuning.com/products/dsx-flex-fuel-kit-for-12-15-camaro-zl1"
         )
-        engineRpo == "LT1" && year in 2016..2024 -> Fitment(
+        rpo == "LT1" && year in 2016..2024 -> Fitment(
             "DSX Tuning Camaro SS",
             "https://dsxtuning.com/products/dsx-flex-fuel-kit-for-16-camaro-ss"
         )
-        engineRpo == "LT4" && year in 2017..2024 -> Fitment(
+        rpo == "LT4" && year in 2017..2024 -> Fitment(
             "DSX Tuning Camaro ZL1",
             "https://dsxtuning.com/products/flex-fuel-kit-for-2017-zl1"
         )
         else -> null
+        }
     }
 }
