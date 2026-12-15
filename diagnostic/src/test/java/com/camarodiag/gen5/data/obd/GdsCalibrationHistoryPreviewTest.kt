@@ -172,6 +172,53 @@ class GdsCalibrationHistoryPreviewTest {
         assertNull(GdsCalibrationHistoryPreview.compare(valid, other))
     }
 
+    @Test fun commonCalReferencesRemainPositionalEvidenceNotFirmwareIdentity() {
+        fun slot(number: Int, rawCvn: Int) = byteArrayOf(
+            0, 0, 0, number.toByte(), 0, 0, 0, rawCvn.toByte(), 0
+        )
+        val a = ByteArray(92)
+        val b = ByteArray(92)
+        slot(42, 1).copyInto(a, 2)   // first slot
+        slot(42, 2).copyInto(a, 11)  // repeated CAL, distinct raw CVN
+        slot(42, 1).copyInto(b, 20)  // moved to third
+        slot(42, 4).copyInto(b, 38)  // moved to fifth, changed CVN
+        slot(43, 3).copyInto(b, 47)  // never matched to a different CAL
+        val first = GdsCalibrationHistoryPreview.decode(
+            a, Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
+        val second = GdsCalibrationHistoryPreview.decode(
+            b, Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
+        val shared = GdsCalibrationHistoryPreview.sharedReferences(first, second)
+        assertEquals(1, shared.size)
+        assertEquals(42L, shared.single().calibrationNumber)
+        assertEquals(listOf(1, 2), shared.single().firstSlotIndices)
+        assertEquals(listOf(3, 5), shared.single().secondSlotIndices)
+        assertEquals(listOf(1L, 2L), shared.single().firstRawCvns)
+        assertEquals(listOf(1L, 4L), shared.single().secondRawCvns)
+        assertTrue(shared.single().rawCvnsDiffer)
+
+        // Same raw records in a different order do not imply a new CVN.
+        val reordered = a.copyOf()
+        slot(42, 2).copyInto(reordered, 2)
+        slot(42, 1).copyInto(reordered, 11)
+        val reversed = GdsCalibrationHistoryPreview.decode(
+            reordered, Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
+        assertFalse(GdsCalibrationHistoryPreview.sharedReferences(first, reversed)
+            .single().rawCvnsDiffer)
+
+        val incompatible = GdsCalibrationHistoryPreview.decode(
+            b, Layout.GLOBAL_EVENT_COUNT, ByteOrder.BIG_ENDIAN)!!
+        assertTrue(GdsCalibrationHistoryPreview.sharedReferences(first, incompatible).isEmpty())
+        assertTrue(GdsCalibrationHistoryPreview.sharedReferences(
+            first, second.copy(payloadSha256 = "0".repeat(64))).isEmpty())
+        assertTrue(GdsCalibrationHistoryPreview.sharedReferences(
+            first, second.copy(slots = second.slots.reversed())).isEmpty())
+        assertTrue(GdsCalibrationHistoryPreview.sharedReferences(
+            GdsCalibrationHistoryPreview.decode(
+                ByteArray(92), Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!,
+            GdsCalibrationHistoryPreview.decode(
+                ByteArray(92), Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!).isEmpty())
+    }
+
     @Test fun comparisonRefusesIncompatibleExplicitInterpretations() {
         val bytes = ByteArray(92)
         val big = GdsCalibrationHistoryPreview.decode(bytes,
