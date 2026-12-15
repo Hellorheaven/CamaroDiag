@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="can_monitor_silent_bus_notice">Capture CAN passive en cours, mais aucune trame ECU validée reçue pour l’instant. Un bus silencieux ou un adaptateur non compatible peuvent produire ce résultat. Arrêt possible ; le diagnostic OBD standard reste indépendant.</string>
+</resources>
