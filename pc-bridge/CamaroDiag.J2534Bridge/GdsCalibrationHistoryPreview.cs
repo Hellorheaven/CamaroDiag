@@ -129,6 +129,14 @@ internal static class GdsCalibrationHistoryPreview
 
     internal static void SelfTest()
     {
+        // Cross-platform reference: SHA-256 of exactly 92 zero source bytes.
+        const string zeroDigest = "62b14867e4e79d50673d2f7474335229f54c478f56d2a910235e1953c6d29206";
+        var emptyHistory = Decode(new string('0', 184), "per-slot", "be");
+        var emptyInOtherLayout = Decode(new string('0', 184), "global", "le");
+        if (emptyHistory?.payload_sha256 != zeroDigest ||
+            emptyInOtherLayout?.payload_sha256 != zeroDigest ||
+            Compare(emptyHistory!, emptyInOtherLayout!) is not null)
+            throw new InvalidOperationException("GDS buffer fingerprint cross-platform fixture failed");
         string data = "035501020304FEDCBA9807" + new string('0', 160) + "09";
         var be = Decode(data, "per-slot", "be");
         var le = Decode(data, "global", "le");
