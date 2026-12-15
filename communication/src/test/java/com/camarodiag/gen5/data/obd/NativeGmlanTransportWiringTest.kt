@@ -22,6 +22,19 @@ class NativeGmlanTransportWiringTest {
         assertFalse(body.contains("GdsCalibrationHistoryPreview"))
     }
 
+    @Test fun fourToSixGmIdentityExchangesHaveABoundedWholeSession() {
+        val body = source.substringAfter("suspend fun readSelectedGmlanIdentity(")
+            .substringBefore("private suspend fun <T> withElmUdsReadSession(")
+        assertTrue(body.contains("withTimeout(45_000L)"))
+        assertTrue(body.contains("catch (_: TimeoutCancellationException)"))
+        assertTrue(body.contains("GmlanIdentityReadTimeoutException()"))
+        assertTrue(body.contains("withSelectedUdsReadSession("))
+        val timeout = source.substringAfter("class GmlanIdentityReadTimeoutException")
+            .substringBefore("class ObdStationaryEvidenceRequiredException")
+        assertFalse(timeout.contains("CanAdapterRestorationException"))
+        assertFalse(timeout.contains("ObdTransportDisconnectedException"))
+    }
+
     @Test fun selectedUdsSessionStillRestoresElmAndStnAndChecksConnectionEpoch() {
         val selected = source.substringAfter("suspend fun <T> withSelectedUdsReadSession(")
             .substringBefore("suspend fun readSelectedGmlanIdentity(")
