@@ -107,4 +107,24 @@ class MileageAuditScreenContractTest {
         assertTrue(json.contains("usableConfidence"))
         assertTrue(json.contains("row.usableKmValue != null"))
     }
+    @Test fun malformedJ2534PidEvidenceDoesNotBecomeMileageOrDiscardIndependentReply() {
+        val transport = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/J2534BridgeTransport.kt").readText()
+        val observation = transport.substringAfter("internal suspend fun observeOdometerPidEvidence")
+            .substringBefore("suspend fun readStandardObdPid")
+        assertTrue(observation.indexOf("exchangeScoped") < observation.indexOf("val accepted = try"))
+        assertTrue(observation.contains("catch (_: IllegalArgumentException)"))
+        assertTrue(observation.contains("OdometerPidReply(reply.toHex(), accepted)"))
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val read = manager.substringAfter("suspend fun readJ2534OdometerObservation")
+            .substringBefore("suspend fun readJ2534StandardDtcs")
+        assertTrue(read.contains("if (pid !in supported) return null"))
+        assertTrue(read.contains("rawAttempts[pid] = listOf(reply.rawHex)"))
+        assertTrue(read.contains("if (!reply.accepted) invalidReplies.add(pid)"))
+        assertTrue(read.contains("reply.rawHex.takeIf { reply.accepted }"))
+        assertTrue(read.contains("J2534StandardObd.stableOdometerVin(before, after)"))
+        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        assertTrue(vm.contains("0xA6 in physical.invalidPidReplies -> Obd2FeatureEngine.OdometerEvidenceStatus.INCOMPLETE_RESPONSE"))
+        assertTrue(vm.contains("rawPidAttempts=physical.rawPidAttempts"))
+        assertTrue(vm.contains("return raw ?: attempts.singleOrNull() ?: when"))
+    }
 }
