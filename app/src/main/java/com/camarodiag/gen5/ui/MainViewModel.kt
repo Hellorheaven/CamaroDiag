@@ -5246,6 +5246,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         inspection.gmDpsSchemaEvidence?.let { schema ->
             return listOf(
                 context.getString(R.string.cal_warning_gm_dps_xsd),
+                context.getString(if (schema.matchesSuppliedOriginalBytes)
+                    R.string.cal_gm_dps_exact_source_match
+                    else R.string.cal_gm_dps_known_layout_different_source),
                 when (schema.family) {
                     com.camarodiag.gen5.data.obd.DpsConfigurationSchemaReview.Family.GM_DID_CONFIGURATION ->
                         context.getString(R.string.cal_gm_dps_schema_did,
@@ -5276,6 +5279,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 add(context.getString(R.string.cal_gm_dps_template_bundle,
                     bundle.templates,bundle.minimumDeclaredItems,
                     bundle.maximumDeclaredItems,bundle.totalCalibrationDescriptions))
+                add(context.getString(if (bundle.matchesSuppliedOriginalZipBytes)
+                    R.string.cal_gm_dps_exact_source_match
+                    else R.string.cal_gm_dps_known_layout_different_source))
             }
         }
         if (!inspection.valid && inspection.format in setOf(CalibrationFileFormat.INTEL_HEX, CalibrationFileFormat.MOTOROLA_S_RECORD)) {
