@@ -41,6 +41,22 @@ rejected() {
     esac
 }
 
+# GDS2 offline provenance uses the SHA-256 of exactly 92 data bytes,
+# independently of the manually selected candidate layout or byte order.
+# Do not open a CAN socket, J2534 VCI or ECU for this fixture.
+gds_zero=$(printf '%0184d' 0)
+gds_sha=62b14867e4e79d50673d2f7474335229f54c478f56d2a910235e1953c6d29206
+"$binary" --inspect-gds-calibration-history per-slot be "$gds_zero" |
+    grep -q "\"payload_sha256\":\"$gds_sha\""
+"$binary" --inspect-gds-calibration-history global le "$gds_zero" |
+    grep -q "\"payload_sha256\":\"$gds_sha\""
+"$binary" --inspect-gds-calibration-history per-slot be "$gds_zero" "$gds_zero" |
+    grep -q "\"second_payload_sha256\":\"$gds_sha\""
+if "$binary" --inspect-gds-calibration-history auto be "$gds_zero" >/dev/null 2>&1; then
+    echo "GDS2 decoder accepted automatic layout without provenance" >&2
+    exit 1
+fi
+
 # SCR history review has no adapter access and rejects mixed command arguments.
 scr_before=4188812143000A270E0014001E0028
 scr_after=418800303200000000000C0014001E
