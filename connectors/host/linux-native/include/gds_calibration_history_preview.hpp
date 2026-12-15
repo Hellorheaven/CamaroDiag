@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <optional>
@@ -24,6 +25,8 @@ struct Comparison {
     bool header_changed{};
     std::array<bool,10> calibration_changed{},cvn_changed{},tail_changed{};
     bool identical_raw_layout{};
+    bool same_slot_records_regardless_of_order{};
+    bool reordered_records_only{};
 };
 // Same explicitly selected layout and byte order; pure offline comparison.
 // Position 0 is slot 1. No chronology, ECU permission or automatic framing.
@@ -37,6 +40,16 @@ inline std::optional<Comparison> compare(const Preview&a,const Preview&b){
         c.tail_changed[i]=a.slots[i].tail!=b.slots[i].tail;
         if(c.calibration_changed[i]||c.cvn_changed[i]||c.tail_changed[i])c.identical_raw_layout=false;
     }
+    std::array<std::string,10> rowsA{}, rowsB{};
+    for(std::size_t i=0;i<10;++i){
+        rowsA[i]=a.slots[i].raw;
+        rowsB[i]=b.slots[i].raw;
+    }
+    std::sort(rowsA.begin(), rowsA.end());
+    std::sort(rowsB.begin(), rowsB.end());
+    c.same_slot_records_regardless_of_order=rowsA==rowsB;
+    c.reordered_records_only=!c.header_changed&&c.same_slot_records_regardless_of_order&&
+        !c.identical_raw_layout;
     return c;
 }
 inline std::string comparison_json(const Comparison&c){
@@ -56,6 +69,8 @@ inline std::string comparison_json(const Comparison&c){
         ",\"changed_cvn_slots\":"+list(c.cvn_changed)+
         ",\"changed_trailing_slots\":"+list(c.tail_changed)+
         ",\"identical_raw_layout\":"+(c.identical_raw_layout?"true":"false")+
+        ",\"same_slot_records_regardless_of_order\":"+(c.same_slot_records_regardless_of_order?"true":"false")+
+        ",\"reordered_records_only\":"+(c.reordered_records_only?"true":"false")+
         ",\"layout_verified\":false,\"vehicle_verified\":false,\"permits_programming\":false}";
 }
 inline std::string hex32(std::uint32_t value) {
