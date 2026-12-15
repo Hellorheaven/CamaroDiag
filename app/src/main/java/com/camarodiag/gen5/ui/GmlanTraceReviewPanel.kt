@@ -52,6 +52,7 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport) {
         GmlanTraceReview.Kind.NEGATIVE_REPLY -> R.string.gm_trace_negative
         GmlanTraceReview.Kind.HISTORY_BUFFER_CANDIDATE -> R.string.gm_trace_history
     }
+    GmlanRawEndpointPanel(report, ::endpointLabel)
     OutlinedButton(onClick = {
         expanded = !expanded
         if (!expanded) selectedHistory = null
@@ -128,6 +129,50 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport) {
             OutlinedButton(onClick = { selectedHistory = null; page-- }, enabled = page > 0,
                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gm_trace_previous)) }
             OutlinedButton(onClick = { selectedHistory = null; page++ }, enabled = page + 1 < pages,
+                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gm_trace_next)) }
+        }
+    }
+}
+
+/** Raw frames are not necessarily ISO-TP. Do not lose periodic candidates
+ * simply because no reassembled diagnostic PDU could be decoded. */
+@Composable
+private fun GmlanRawEndpointPanel(
+    report: CanTraceAnalysisReport,
+    endpointLabel: (GmlanTraceReview.Endpoint) -> String
+) {
+    var expanded by remember(report) { mutableStateOf(false) }
+    var page by remember(report) { mutableStateOf(0) }
+    OutlinedButton(onClick = { expanded = !expanded; page = 0 },
+        modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.gm_raw_frames_title, report.frames.size))
+    }
+    if (!expanded) return
+    val inventory = remember(report) { GmlanTraceReview.rawEndpointInventory(report) }
+    fun ms(value: Double) = String.format(Locale.ROOT, "%.3f", value)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.gm_raw_frames_warning), color = CamaroAmber, fontSize = 12.sp)
+        if (inventory.isEmpty()) Text(stringResource(R.string.gm_raw_frames_empty), color = TextMuted)
+        inventory.drop(page * 30).take(30).forEach { item ->
+            Text("${item.direction.name} • ${endpointLabel(item.endpoint)}",
+                color = TextPrimary, fontSize = 12.sp)
+            Text(stringResource(R.string.gm_raw_frames_count, item.frameCount,
+                item.timestampedFrameCount, item.dataLengths.joinToString()),
+                color = TextMuted, fontSize = 11.sp)
+            val mean = item.meanIntervalMs
+            val min = item.minIntervalMs
+            val max = item.maxIntervalMs
+            Text(if (mean != null && min != null && max != null)
+                stringResource(R.string.gm_raw_frames_intervals, ms(mean), ms(min), ms(max))
+                else stringResource(R.string.gm_raw_frames_timing_missing),
+                color = TextMuted, fontSize = 11.sp)
+        }
+        if (inventory.size > 30) {
+            val pages = (inventory.size - 1) / 30 + 1
+            Text(stringResource(R.string.gm_trace_page, page + 1, pages), color = TextMuted)
+            OutlinedButton(onClick = { page-- }, enabled = page > 0,
+                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gm_trace_previous)) }
+            OutlinedButton(onClick = { page++ }, enabled = page + 1 < pages,
                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gm_trace_next)) }
         }
     }
