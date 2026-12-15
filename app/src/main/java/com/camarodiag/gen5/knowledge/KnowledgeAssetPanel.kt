@@ -215,8 +215,8 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             if(failed)Text(tr("Analyse indisponible : vérifiez la session, la version du corpus et la taille du fichier.",
                 "Analysis unavailable: check session, corpus version and file size."),color=MaterialTheme.colorScheme.error)
             if(residualRejected)Text(tr(
-                "Comparaison hors VIN refusée : choisir deux fichiers de taille identique et sans inventaire VIN tronqué.",
-                "Non-VIN comparison rejected: select two same-sized files with nontruncated VIN inventories."),
+                "Comparaison non disponible : fichiers de même taille requis pour le résidu hors VIN, ou paire complète/courte LFX 2012 reconnue par marqueurs pour l’analyse de la zone commune.",
+                "Comparison unavailable: candidate VIN residuals require equal sizes, or a full/short LFX 2012 pair recognized by its markers for overlap analysis."),
                 color=MaterialTheme.colorScheme.error,fontSize=11.sp)
             residualReport?.let{r->
                 HorizontalDivider()
