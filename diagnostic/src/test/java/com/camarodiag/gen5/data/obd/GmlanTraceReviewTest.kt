@@ -43,6 +43,38 @@ class GmlanTraceReviewTest {
         assertEquals(94, result[1].message.payload.size)
     }
 
+    @Test fun onlyOffersOneOtherHistoryFromTheSameObservedEndpoint() {
+        val first = intArrayOf(0x5A, 0x29) + IntArray(92) { it }
+        val second = intArrayOf(0x5A, 0x29) + IntArray(92) { 255 - it }
+        val selected = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.RX, 0x7E8, "1", *first),
+            msg(CanTraceDirection.RX, 0x7E8, "2", *second),
+            msg(CanTraceDirection.RX, 0x7E9, "1", *second),
+            msg(CanTraceDirection.TX, 0x7E8, "1", 0x1A, 0x29),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *second)
+        ))
+        assertEquals(4, selected.size)
+        assertArrayEquals(second.drop(2).map(Int::toByte).toByteArray(),
+            GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 0))
+        assertArrayEquals(first.drop(2).map(Int::toByte).toByteArray(),
+            GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 3))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 1))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 2))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, -1))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 999))
+
+        val ambiguous = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.RX, 0x7E8, "1", *first),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *second),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *first)
+        ))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(ambiguous, 0))
+        // Same CAN ID but unknown width must not match an 11-bit endpoint.
+        val unknownWidth = selected[3].copy(endpoint = selected[3].endpoint.copy(extended = null))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(
+            listOf(selected[0], unknownWidth), 0))
+    }
+
     @Test fun retainsAeAndCandidateEeAsUnpairedRawMessages() {
         val result = GmlanTraceReview.inspect(report(
             msg(CanTraceDirection.TX, 0x241, "1", 0xAE, 0x01, 0x23),
