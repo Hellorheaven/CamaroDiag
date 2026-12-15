@@ -194,6 +194,10 @@ class GmlanTraceReviewTest {
         assertEquals(listOf(0, 1), group[1].changedByteOffsets)
         assertEquals(mapOf(1 to 0x01), group[0].changedBitMasksByOffset)
         assertEquals(mapOf(0 to 0x01, 1 to 0x01), group[1].changedBitMasksByOffset)
+        // Adjacent valid observations of the same DLC: FF EE -> FF EE -> FF EF
+        assertEquals(mapOf(1 to 1), group[0].byteTransitionCountsByOffset)
+        // 10 20 30 -> 10 21 30 -> 11 20 30
+        assertEquals(mapOf(0 to 1, 1 to 2), group[1].byteTransitionCountsByOffset)
     }
 
     @Test fun rawBitMaskIsUnionOfObservedChangesWithoutRetainingValues() {
@@ -206,6 +210,7 @@ class GmlanTraceReviewTest {
         assertEquals(5, value.frameCount)
         assertEquals(listOf(0), value.changedByteOffsets)
         assertEquals(mapOf(0 to 0x81), value.changedBitMasksByOffset)
+        assertEquals(mapOf(0 to 4), value.byteTransitionCountsByOffset)
     }
 
     @Test fun rawPayloadVariabilitySkipsInvalidCanFdLengthsAndInvalidBytes() {
@@ -223,6 +228,7 @@ class GmlanTraceReviewTest {
         assertEquals(listOf(2), summary.variabilityByLength.map { it.dataLength })
         assertEquals(1, summary.variabilityByLength.single().frameCount)
         assertTrue(summary.variabilityByLength.single().changedByteOffsets.isEmpty())
+        assertTrue(summary.variabilityByLength.single().byteTransitionCountsByOffset.isEmpty())
     }
 
     @Test fun malformedByteValuesNeverBecomeGmEnvelopes() {
