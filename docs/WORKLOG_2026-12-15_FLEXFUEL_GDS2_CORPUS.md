@@ -223,3 +223,9 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - OS `12644447` : 3 sources / 3 signatures ; différences nommées 10 834, 7 812, 3 412 octets.
 - OS `12654753` : deux sources datées 2014 et 2015 / 1 signature des six segments, 0 différence dans ces régions, **sans conclure à l'égalité des dumps bruts**.
 - Pas de nouvel examen des octets sources dans cette analyse dérivée. Aucune conclusion de version plus récente, de compatibilité inter-année ou de correspondance VIN. Ne pas promouvoir automatiquement dans le corpus signé.
+
+### Recoupement GDS2 / OSID E39
+- Matrice de limite d'applicabilité `pending/analysis/diagnostic/chevrolet/camaro/gds2-e39-os-applicability-gap-2026-12-15-v1.json` ajoutée dans Knowledge, commit `085820eda5322eeb7eaf7795d70804222ed18a1a`.
+- Trois OS étudiés (12648907, 12644447, 12654753) et deux présentations GDS2 candidates `PER_SLOT_COUNTER` / `GLOBAL_EVENT_COUNT` : **aucune correspondance automatique OS → famille E39/E39A réelle → layout GDS2 autorisée** sans identité matérielle et capture corroborée.
+- Test de contrat d'interface Android : choix manuel de l'endianness et du layout pour tous ces OS ; interdiction des raccourcis fondés sur l'OSID (commit `732a57d7a2d1c78078816faf3ae5705c9564f80e`).
+- Il ne s'agit pas de la preuve d'une API de téléchargement firmware GDS2 ni d'une route de lecture en direct.
