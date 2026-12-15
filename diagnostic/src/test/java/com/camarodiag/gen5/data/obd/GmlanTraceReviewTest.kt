@@ -53,13 +53,14 @@ class GmlanTraceReviewTest {
             msg(CanTraceDirection.TX, 0x7E8, "1", 0x1A, 0x29),
             msg(CanTraceDirection.RX, 0x7E8, "1", *second)
         ))
-        assertEquals(4, selected.size)
+        assertEquals(5, selected.size)
         assertArrayEquals(second.drop(2).map(Int::toByte).toByteArray(),
             GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 0))
         assertArrayEquals(first.drop(2).map(Int::toByte).toByteArray(),
-            GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 3))
+            GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 4))
         assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 1))
         assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 2))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 3))
         assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, -1))
         assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 999))
 
@@ -70,7 +71,7 @@ class GmlanTraceReviewTest {
         ))
         assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(ambiguous, 0))
         // Same CAN ID but unknown width must not match an 11-bit endpoint.
-        val unknownWidth = selected[3].copy(endpoint = selected[3].endpoint.copy(extended = null))
+        val unknownWidth = selected[4].copy(endpoint = selected[4].endpoint.copy(extended = null))
         assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(
             listOf(selected[0], unknownWidth), 0))
     }
