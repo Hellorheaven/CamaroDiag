@@ -2791,11 +2791,15 @@ fun CanSnifferScreen(
                     // A refused passive monitor is not a failed standard OBD
                     // channel. Recovery navigation must remain available even
                     // when no raw profile can be selected.
-                    if ((!canReadObdAvailable || !isAvailable ||
+                    if ((!canReadObdAvailable || !isAvailable || state.autoCanProfileFailed ||
+                            state.passiveMonitorCommandRejected ||
                             (!state.autoCanProfile && selectedMonitorProfile !in availableRawCanProfiles)) &&
                         onOpenAdapter != null) {
+                        // This only changes screens: it never opens or disconnects an
+                        // adapter. Do not trap the operator after a refused ATMA when
+                        // a separate session is finishing its bounded restoration.
                         OutlinedButton(onClick = onOpenAdapter,
-                            enabled = !externalBusy && !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive,
+                            enabled = !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive,
                             modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.control_open_adapter))
                         }
