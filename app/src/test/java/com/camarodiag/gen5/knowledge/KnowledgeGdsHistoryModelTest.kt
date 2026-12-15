@@ -43,6 +43,20 @@ class KnowledgeGdsHistoryModelTest {
         assertNull(KnowledgeScanModel.prepareGdsHistoryComparison(first,other))
     }
 
+    @Test fun localModelCannotUseUnverifiedOrTamperedGdsHistoryPreview() {
+        val first = ByteArray(92)
+        val second = first.copyOf().also { it[6] = 9 }
+        val baseline=GdsCalibrationHistoryPreview.decode(first,layout,order)!!
+        val change=GdsCalibrationHistoryPreview.decode(second,layout,order)!!
+        assertNotNull(KnowledgeScanModel.prepareGdsHistoryComparison(baseline,change))
+        assertNull(KnowledgeScanModel.prepareGdsHistoryComparison(
+            baseline,change.copy(payloadSha256="0".repeat(64))))
+        assertNull(KnowledgeScanModel.prepareGdsHistoryComparison(
+            baseline,change.copy(slots=change.slots.toMutableList().also{
+                it[1]=it[1].copy(index=1)
+            })))
+    }
+
     @Test fun responseMayOnlyReorderThePredefinedChecks() {
         val first = ByteArray(92)
         val second = first.copyOf()
