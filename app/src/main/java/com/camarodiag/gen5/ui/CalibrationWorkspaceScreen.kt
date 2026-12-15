@@ -1962,6 +1962,7 @@ fun CalibrationWorkspaceScreen(
                         stringResource(R.string.cal_import_supported_formats),
                         color = TextMuted, fontSize = 11.sp
                     )
+                    GdsCalibrationHistoryPanel()
                     OutlinedButton(
                         onClick = onVerifyEcuBackup,
                         enabled = state.archiveVerification != ArchiveVerification.Reading,
