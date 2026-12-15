@@ -754,7 +754,10 @@ class BluetoothObdManager(context: Context) {
                 val before = bridge.readStandardObdVin(::guard)
                 guard()
                 check(before == expectedVin) { "Primary ECU VIN could not be matched before fuel acquisition." }
-                val supported = bridge.discoverStandardObdPids(::guard)
+                // A failed continuation must not discard the previously
+                // observed fuel/engine support pages or imply non-support.
+                val support = bridge.discoverPartialStandardObdSupport(::guard)
+                val supported = support.supported
                 val replies = linkedMapOf<Int, String?>()
                 val verified = linkedMapOf<Int, Int>()
                 for (pid in Lfx2012FuelReadOnly.PIDS) {
@@ -788,6 +791,7 @@ class BluetoothObdManager(context: Context) {
                 }
                 Lfx2012FuelReadOnly.Survey(
                     Lfx2012FuelReadOnly.Source.J2534, supported, replies,
+                    firstUnresolvedPid = support.firstUnresolvedPid?.plus(1),
                     verifiedVin = expectedVin, verifiedResponder = responder, verifiedBytes = verified,
                     fuelTypeRequested = true, fuelTypeResponse = fuelTypeRaw, verifiedFuelTypeByte = fuelTypeByte,
                     contextRequested=true,contextResponses=contextReplies,verifiedContextBytes=contextVerified
