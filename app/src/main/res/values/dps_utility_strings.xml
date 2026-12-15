@@ -3,4 +3,6 @@
     <string name="cal_format_gm_dps_utility">GM DPS archive — maintenance utility</string>
     <string name="cal_summary_dps_utility">GM DPS archive supplied for analysis (MEC/SBAT/DTM): a maintenance/programming utility, not an ECU calibration map or complete firmware image.</string>
     <string name="cal_warning_dps_utility">Source identified as GM DPS by the file provider; OEM provenance and controller applicability have not been independently authenticated. Kept locally without execution: no MEC/SBAT procedure, UDS command, or immobilizer modification.</string>
+    <string name="cal_gm_dps_archive_framing">GM DPS file framing: %1$d-byte header, %2$d numbered %3$d-byte instruction records, %4$d uninterpreted trailing bytes. Instruction behavior is not validated.</string>
+    <string name="cal_gm_dps_archive_name_difference">The BIN and TBL member module labels differ. No physical ECU mapping is inferred.</string>
 </resources>
