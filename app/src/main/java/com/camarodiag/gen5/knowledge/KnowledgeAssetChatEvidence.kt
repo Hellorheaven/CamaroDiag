@@ -30,7 +30,33 @@ internal sealed interface KnowledgeAssetChatEvidence {
     data class Structure(val report:KnowledgeBinaryStructure.Report):KnowledgeAssetChatEvidence {
         override val sourceIds:List<String> get()=emptyList()
     }
+    /** Detached 2012 E39 segment differences only, never ECU BINs, VIN or offsets.
+     * This may be explained by local documentary chat but must never become
+     * an on-device model prompt or a candidate flash instruction. */
+    data class SegmentComparison(
+        val report:com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Report
+    ):KnowledgeAssetChatEvidence {
+        override val sourceIds:List<String> get()=emptyList()
+    }
     companion object {
+        fun segmentComparison(
+            report:com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Report
+        ):SegmentComparison {
+            val windows=com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.windows
+            require(report.fileSize in setOf(3_145_728,3_145_568))
+            require(report.sourcePrefixMissingBytes==(if(report.fileSize==3_145_568)160 else 0))
+            require(report.sourceVariantA in setOf("2012_CAL_A","2012_CAL_B") &&
+                report.sourceVariantB in setOf("2012_CAL_A","2012_CAL_B"))
+            require(report.namedSegments.size==windows.size &&
+                report.namedSegments.map{it.segment}==windows.map{it.name})
+            require(report.namedSegments.indices.all { i ->
+                report.namedSegments[i].changedBytes in 0 until
+                    (windows[i].logicalEndExclusive-windows[i].logicalStart+1)
+            })
+            require(report.precalibrationDifferentBytes in 0..(131_072-report.sourcePrefixMissingBytes))
+            return SegmentComparison(report.copy(namedSegments=report.namedSegments.toList()))
+        }
+
         /** Convert a completed private archive comparison to the existing detached chat format.
          * Neither the operator-assigned fuel role nor raw positions prove table identity. */
         fun privateArchive(report:com.camarodiag.gen5.data.obd.CalibrationComparison):Comparison {
