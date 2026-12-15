@@ -1,5 +1,6 @@
 package com.camarodiag.gen5.knowledge
 
+import com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview
 import com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly
 import com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory
 import com.camarodiag.gen5.data.obd.LfxFuelOperatingContext
@@ -15,8 +16,13 @@ internal object KnowledgeScanModel {
         FREEZE_FRAME, FUEL_TRIMS, MISSING_MEASUREMENTS, MONITOR_RESULTS,
         PERSISTENT_CODES, NEW_CODES, NON_REOBSERVED_CODES, COMPARE_CONDITIONS
     }
-    data class Packet(val payload:String,val checks:List<Check>,val comparison:Boolean=false,val fuelComparison:Boolean=false){
-        fun prompt()=if(fuelComparison) "Prioritize review categories for two sequential physical fuel surveys. "+
+    data class Packet(val payload:String,val checks:List<Check>,val comparison:Boolean=false,val fuelComparison:Boolean=false,val gdsHistory:Boolean=false){
+        fun prompt()=if(gdsHistory) "Prioritize documentary checks for two manually decoded candidate GDS2 history buffers. "+
+            "Buffer content and ECU identities are deliberately absent. Changed slots or raw record reordering "+
+            "do not prove reprogramming, installed calibrations, chronology, CVN validity, or ECU compatibility. "+
+            "Return exactly one JSON object with checks, listing every allowed check exactly once. "+
+            "No prose, identifiers, procedures or actions. Data: "+payload
+            else if(fuelComparison) "Prioritize review categories for two sequential physical fuel surveys. "+
             "Missing responses are unknown, not zero. Ethanol PID and fuel trims do not verify a sensor, fuel compatibility or calibration. "+
             "Conditions may differ; no repair, conversion or tuning result is established. "+
             "Return exactly one JSON object with checks, listing every allowed check exactly once. No prose, procedures, commands or tuning targets. Data: "+payload
@@ -209,6 +215,30 @@ internal object KnowledgeScanModel {
             .put("allowedChecks",JSONArray(checks.map{it.name}))
         return Packet(payload.toString(),checks,fuelComparison=true)
     }
+    /** Metadata-only local AI packet. Deliberately excludes all raw slot bytes,
+     * CAL numbers, CVNs, fingerprints, ECU addresses, VIN and timestamps. */
+    fun prepareGdsHistoryComparison(
+        first:GdsCalibrationHistoryPreview.Preview,
+        second:GdsCalibrationHistoryPreview.Preview
+    ):Packet?{
+        val comparison=GdsCalibrationHistoryPreview.compare(first,second)?:return null
+        if(comparison.identicalRawLayout)return null
+        val checks=listOf(Check.DOCUMENTATION,Check.MISSING_MEASUREMENTS,Check.COMPARE_CONDITIONS)
+        val payload=JSONObject().put("schema","camarodiag-local-gds-history-review-v1")
+            .put("candidateLayout",true)
+            .put("sourceEcuIdentityVerified",false)
+            .put("byteOrderOperatorSelected",true)
+            .put("sameRawSlotMultiset",comparison.sameSlotRecordsRegardlessOfOrder)
+            .put("reorderOnlyCandidate",comparison.reorderedRecordsOnly)
+            .put("headerChanged",comparison.headerChanged)
+            .put("changedCalibrationPositions",comparison.changedCalibrationSlots.size)
+            .put("changedCvnPositions",comparison.changedCvnSlots.size)
+            .put("changedTrailingPositions",comparison.changedTrailingSlots.size)
+            .put("programmingEventVerified",false)
+            .put("allowedChecks",JSONArray(checks.map{it.name}))
+        return Packet(payload.toString(),checks,gdsHistory=true)
+    }
+
     fun validate(raw:String,packet:Packet):List<Check>{
         require(raw.length in 2..2048)
         val parser=JSONTokener(raw)
