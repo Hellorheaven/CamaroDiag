@@ -18,7 +18,7 @@ class DpsConfigurationSchemaReviewTest {
         if (psa) b.append("""xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" ecore:package="Psa" """)
         b.append(">")
         b.append("""<xs:element name="ConfigurationModule"/>""")
-        b.append("""<xs:complexType name="ConfigurationModuleType"><xs:attribute name="ECU-CONFIG-SCHEMA-VERSION" fixed="""")
+        b.append("<xs:complexType name=\"ConfigurationModuleType\"><xs:attribute name=\"ECU-CONFIG-SCHEMA-VERSION\" fixed=\"")
         b.append(version).append("\"/></xs:complexType>")
         if (psa) {
             b.append("""<xs:element name="TemplateModule"/><xs:element name="TxMessage"/>""")
@@ -36,7 +36,7 @@ class DpsConfigurationSchemaReviewTest {
             b.append("""<xs:element name="DidList"/>""")
             if (sec) b.append("""<xs:element name="SecurityAlgoTableNo"/>""")
             b.append("""<xs:simpleType name="DidWriteScopeType"><xs:restriction base="xs:string">""")
-            for (value in scope) b.append("""<xs:enumeration value="""")
+            for (value in scope) b.append("<xs:enumeration value=\"")
                 .append(value).append("\"/>")
             b.append("</xs:restriction></xs:simpleType>")
         }
