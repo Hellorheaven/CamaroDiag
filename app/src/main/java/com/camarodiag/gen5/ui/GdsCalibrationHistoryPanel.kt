@@ -95,6 +95,19 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
         preview?.let { result ->
             Text(stringResource(R.string.gds_history_header, result.headerHex), color = TextPrimary)
             result.eventCount?.let { Text(stringResource(R.string.gds_history_events, it), color = TextPrimary) }
+            val repeated = GdsCalibrationHistoryPreview.repeatedReferences(result)
+            if (repeated.isNotEmpty()) {
+                Text(stringResource(R.string.gds_history_repeated_title), color = TextMuted, fontSize = 12.sp)
+                repeated.forEach { group ->
+                    Text(stringResource(R.string.gds_history_repeated_row,
+                        group.calibrationNumber.toString(), group.slotIndices.joinToString(", "),
+                        group.cvnsHex.joinToString(", ")), color = TextPrimary, fontSize = 12.sp)
+                    if (group.hasDifferentRawCvns) {
+                        Text(stringResource(R.string.gds_history_repeated_different),
+                            color = CamaroAmber, fontSize = 11.sp)
+                    }
+                }
+            }
             result.slots.forEach { slot ->
                 Text(stringResource(R.string.gds_history_slot, slot.index, slot.calibrationNumber.toString(), slot.cvnHex),
                     color = TextPrimary, fontSize = 12.sp)
