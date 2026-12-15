@@ -114,6 +114,8 @@ internal fun GdsCalibrationHistoryPanel(
         if (invalid) Text(stringResource(R.string.gds_history_invalid), color = CamaroAmber)
         preview?.let { result ->
             Text(stringResource(R.string.gds_history_header, result.headerHex), color = TextPrimary)
+            Text(stringResource(R.string.gds_history_fingerprint, result.payloadSha256),
+                color = TextMuted, fontSize = 11.sp)
             result.eventCount?.let { Text(stringResource(R.string.gds_history_events, it), color = TextPrimary) }
             val repeated = GdsCalibrationHistoryPreview.repeatedReferences(result)
             if (repeated.isNotEmpty()) {
