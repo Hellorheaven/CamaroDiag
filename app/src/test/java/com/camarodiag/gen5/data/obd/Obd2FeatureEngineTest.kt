@@ -3889,4 +3889,41 @@ class Obd2FeatureEngineTest {
         assertTrue(report.liveData.none { it.pid == 5 })
         Unit
     }
+
+    @Test fun fuelDiscoveryStopsAtTheLastRelevantSupportPage() = runBlocking {
+        for (nextPage in listOf("00","01")) {
+            val requests = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                requests += command
+                when(command) {
+                    "0100" -> "7E8 06 41 00 04 00 00 01"
+                    "0120" -> "7E8 06 41 20 00 00 00 01"
+                    "0140" -> "7E8 06 41 40 00 00 C0 $nextPage"
+                    else -> error("Unnecessary fuel support page: $command")
+                }
+            },physicalElmHeaders=true)
+            val result=engine.discoverFuelPidAvailability()
+            assertEquals(listOf("0100","0120","0140"),requests)
+            assertEquals(setOf(6,0x51,0x52),result.supported)
+            assertEquals(result.supported,result.byResponder["7E8"])
+            assertFalse(result.attributionIncomplete)
+            assertEquals(if(nextPage=="01")0x61 else null,result.firstUnresolvedPid)
+        }
+    }
+
+    @Test fun fuelDiscoveryPreservesEarlierPagesWhenTheRelevantContinuationFails() = runBlocking {
+        val requests=mutableListOf<String>()
+        val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            requests += command
+            when(command){
+                "0100" -> "7E8 06 41 00 04 00 00 01"
+                "0120" -> "7E8 03 7F 01 31"
+                else -> error("Unexpected request $command")
+            }
+        },physicalElmHeaders=true)
+        val result=engine.discoverFuelPidAvailability()
+        assertEquals(listOf("0100","0120"),requests)
+        assertEquals(setOf(6),result.supported)
+        assertEquals(0x21,result.firstUnresolvedPid)
+    }
 }
