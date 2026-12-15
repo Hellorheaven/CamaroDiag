@@ -301,6 +301,15 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                 Text(tr("Octets distincts avant les segments vérifiés : ",
                     "Differing bytes before verified segments: ") +
                     segment.precalibrationDifferentBytes, fontSize=12.sp)
+                Text(tr("Fenêtres expérimentales comparées (octets) : ",
+                    "Experimental candidate-window bytes compared: ") +
+                    segment.experimentalWindowComparedBytes, fontSize=12.sp)
+                Text(tr("Octets distincts dans ces fenêtres : ",
+                    "Different bytes in candidate windows: ") +
+                    segment.experimentalWindowDifferentBytes, fontSize=12.sp)
+                Text(tr("Ces fenêtres ne constituent pas une identification vérifiée de l'activation FlexFuel.",
+                    "These windows are not a verified identification of FlexFuel activation."),
+                    fontSize=11.sp)
                 segment.namedSegments.forEach { row ->
                     Text(row.segment + " : " + row.changedBytes + " " +
                         tr("octets différents", "different bytes"), fontSize=12.sp)
