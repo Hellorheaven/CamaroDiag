@@ -241,3 +241,22 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Contrôle ciblé des consommateurs de `KnowledgeAssetChatEvidence` : la nouvelle variante `CrossLengthSegmentComparison` dispose d'un rendu explicite dans `KnowledgeChatPanel` ; `KnowledgeChat` relaie les preuves sans `when` exhaustif supplémentaire. Compilation réelle encore à réaliser à la release.
 - Rapport Knowledge `pending/analysis/firmware/chevrolet/camaro/2012/lfx-2012-local-segment-corpus-integration-v1.json` actualisé avec la liste des commits de la restitution documentaire (commit `f6040ff1f4a47091f6bd537032e05cdb32dad55c`).
 - Aucun accès au modèle génératif n'est ouvert pour des BIN joints. Le rapport reste une agrégation locale de six décomptes de différence et de coordonnées déjà vérifiées.
+
+## Reprise du 15/12 à 15 h 39 — contrôles de régression GDS2 et console 2.1.1
+
+### GDS2 : référence d'empreinte identique sur les trois systèmes
+- Une seule fixture documentaire commune : exactement 92 octets `00`, SHA-256 `62b14867e4e79d50673d2f7474335229f54c478f56d2a910235e1953c6d29206`.
+- Test Android `GdsCalibrationHistoryPreviewTest.kt` : vérifie la même empreinte malgré deux mises en forme explicites différentes et refuse leur comparaison si les interprétations divergent, commit `b6f6d2583abb6b9e214b5a4b404bcee75c75f484`.
+- Auto-test Windows C# `GdsCalibrationHistoryPreview.SelfTest` : même empreinte synthétique 92 octets sans dépendance additionnelle, commit `134a283aec2bd63f4360a3678c3bffa5d44eea47`.
+- Fixture de release existante Linux `connectors/host/linux-native/tests/test_j1979_cli_parse.sh` : même empreinte en `per-slot/be`, `global/le`, et comparaison, refus de layout `auto`, commit `cad9cabc6b1e369ac557ac7f318f635ce4bf6844`. Pas de nouveau bouton de tests ajouté.
+- Rapport Knowledge `pending/analysis/diagnostic/chevrolet/camaro/gds2-calibration-history-v1.json` épinglé à ces commits, commit `7d606142806b4ef17ada75c2f097d36918ea6662`.
+- Tous ces tests ont été **écrits, pas exécutés** : toujours la campagne groupée à la release, sans validation physique ou inférence d'accès firmware par GDS2.
+
+### Régression 2.1.1 vérifiée en lecture source
+- `startCanMonitor` garde la sélection des profils de capture distincte de l'OBD standard, un slot `Job` lancé LAZY, un état `PREPARING`, une surveillance `MONITORING`, un état `RESTORING`, une annulation et des archives incomplètes non promues en capture réussie. Aucune nouvelle hypothèse de panne réseau déduite des seules traces refus ELM327.
+- `MileageAuditEngine.standardVinStatus` distingue VIN absent/non vérifié/différent/correspondant ; `evaluate` ne déclare une discordance que lorsque plusieurs sources indépendantes qualifiées existent. La source 2.1.1 restant pauvre en DID réels, ne pas annoncer un kilométrage total restauré.
+- Le chantier `#137/#138/#60` reste ouvert à la recette propriétaire groupée. Aucune commande d'actionneur non qualifiée ajoutée, aucun contournement de sécurité.
+
+### Statut
+- Aucun accès Firebase ni nouvelle branche. Aucune écriture de firmware, téléchargement de firmware via GDS2 ni tests de release.
+- Reprendre sur les preuves vérifiables des captures utilisateur, les limites FlexFuel OS/E39A, et les interfaces de diagnostics effectivement supportées.
