@@ -189,6 +189,63 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun identifiesRenamedSpatBundleAsGmDpsTemplatesNotCalibration() {
+        val output=ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry("SPAT/"))
+            zip.closeEntry()
+            for (index in 0..50) {
+                val dtm=ByteArray(2159)
+                dtm[0]=(index+1).toByte()
+                for (i in 0 until index) dtm[19 + 2*i]=(i+1).toByte()
+                fun write(offset: Int, label: String) {
+                    label.toByteArray(Charsets.ISO_8859_1).copyInto(dtm,offset)
+                }
+                write(119,"Utility File")
+                for (i in 0 until index) write(159 + 40*i,"Description of Cal")
+                zip.putNextEntry(ZipEntry("SPAT/calfil%02d.DTM".format(index)))
+                zip.write(dtm)
+                zip.closeEntry()
+            }
+        }
+        val report=CalibrationFileInspector.inspect("renamed-archive.zip",output.toByteArray())
+        assertEquals(CalibrationFileFormat.GM_DPS_UTILITY,report.format)
+        assertFalse(report.valid)
+        assertTrue(report.maintenanceUtilityNotCalibration)
+        assertEquals(51, requireNotNull(report.gmDpsTemplateBundleEvidence).templates)
+        assertEquals(1275,requireNotNull(report.gmDpsTemplateBundleEvidence)
+            .totalCalibrationDescriptions)
+    }
+
+    @Test
+    fun userSuppliedConfigurationXsdIsRecognizedOnlyAsSchemaMetadata() {
+        val xml=("""
+            <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                <xs:element name="ConfigurationModule"/>
+                <xs:complexType name="ConfigurationModuleType">
+                    <xs:attribute name="ECU-CONFIG-SCHEMA-VERSION" fixed="01.02.00"/>
+                </xs:complexType>
+                <xs:element name="DidList"/>
+                <xs:simpleType name="DidWriteScopeType">
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="All"/>
+                        <xs:enumeration value="Service only"/>
+                        <xs:enumeration value="Manufacturing only"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:schema>
+        """).trimIndent().toByteArray()
+        val result=CalibrationFileInspector.inspect("01.02.00.xsd",xml)
+        assertEquals(CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA,result.format)
+        assertFalse(result.valid)
+        assertFalse(result.maintenanceUtilityNotCalibration)
+        val schema=requireNotNull(result.gmDpsSchemaEvidence)
+        assertEquals(3,schema.didWriteScopeChoices)
+        assertFalse(schema.permitsProgramming)
+        assertFalse(schema.verifiedWriteService)
+    }
+
+    @Test
     fun acceptsExternalMapDefinitionFilesAsAttachmentsWithoutApplyingGuessedTables() {
         val result = CalibrationFileInspector.inspect("engine-map.xdf", "<XDF/>".toByteArray())
 
