@@ -112,6 +112,29 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun gmDpsTemplateCountsAreVisibleWithoutTreatingDtmAsProgramming() {
+        for (index in 0..2) {
+            val bytes=ByteArray(2159)
+            bytes[0]=(index+1).toByte()
+            fun write(at: Int, label: String) {
+                label.toByteArray(Charsets.ISO_8859_1).copyInto(bytes,at)
+            }
+            write(119,"Utility File")
+            if(index>=1)write(159,"Description of Cal")
+            if(index>=2)write(199,"Description of Cal")
+            val result=CalibrationFileInspector.inspect("calfil0$index.DTM",bytes)
+            assertEquals(CalibrationFileFormat.GM_DPS_UTILITY,result.format)
+            assertFalse(result.valid)
+            assertTrue(result.maintenanceUtilityNotCalibration)
+            val layout=requireNotNull(result.gmDpsTemplateEvidence)
+            assertEquals(index+1,layout.declaredArchiveEntries)
+            assertEquals(index,layout.calibrationDescriptionCount)
+            assertFalse(layout.permitsProgramming)
+            assertFalse(layout.containsVerifiedFirmware)
+        }
+    }
+
+    @Test
     fun renamedLegacyAndUdsUtilityZipCannotMasqueradeAsCalibration() {
         val members = listOf(
             "BCM_MecToZero.bin" to "Set_MEC_to_zero_BCM.tbl",
