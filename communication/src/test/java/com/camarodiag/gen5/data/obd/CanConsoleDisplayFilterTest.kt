@@ -171,7 +171,7 @@ class CanConsoleDisplayFilterTest {
         assertFalse(historicalOptions.contains(ObservedCanId(0x10001200L, true)))
 
         val frames = (0 until 5_000).map { n ->
-            CanTraceFrame(n.toLong(), null, 0x10000000 + n,
+            CanTraceFrame(n + 1, null, 0x10000000 + n,
                 CanTraceDirection.RX, emptyList(), true)
         }
         val frameOptions = CanConsoleDisplayFilter.observedFrameIds(emptyList(), frames)
