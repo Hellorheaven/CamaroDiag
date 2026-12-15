@@ -51,7 +51,8 @@ internal fun GmDpsSourceReviewPanel(
             scope.launch {
                 try{
                     val inspected=withContext(Dispatchers.IO){
-                        val guard= { currentCoroutineContext().ensureActive() }
+                        val operationContext=currentCoroutineContext()
+                        val guard:()->Unit={ operationContext.ensureActive() }
                         guard()
                         val name = context.contentResolver.query(
                             uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
