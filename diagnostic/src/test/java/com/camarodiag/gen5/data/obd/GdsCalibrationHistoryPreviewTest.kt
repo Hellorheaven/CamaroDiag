@@ -15,6 +15,12 @@ class GdsCalibrationHistoryPreviewTest {
         bytes[91] = 9
         val be = GdsCalibrationHistoryPreview.decode(bytes, Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
         assertEquals("0355", be.headerHex)
+        assertEquals(64, be.payloadSha256.length)
+        assertEquals(be.payloadSha256, GdsCalibrationHistoryPreview.decode(
+            bytes, Layout.GLOBAL_EVENT_COUNT, ByteOrder.LITTLE_ENDIAN)!!.payloadSha256)
+        assertEquals(be.payloadSha256, GdsCalibrationHistoryPreview.decodeHex(
+            bytes.joinToString(" ") { (it.toInt() and 0xff).toString(16).padStart(2, '0') },
+            Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!.payloadSha256)
         assertNull(be.eventCount)
         assertEquals(10, be.slots.size)
         assertEquals(0x01020304L, be.slots.first().calibrationNumber)
@@ -81,6 +87,7 @@ class GdsCalibrationHistoryPreviewTest {
             Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
         val diff = GdsCalibrationHistoryPreview.compare(first, second)!!
         assertTrue(diff.headerChanged)
+        assertNotEquals(first.payloadSha256, second.payloadSha256)
         assertFalse(diff.identicalRawLayout)
         assertEquals(listOf(1, 2), diff.slotDifferences.map { it.index })
         assertEquals(listOf(1), diff.changedCalibrationSlots)
