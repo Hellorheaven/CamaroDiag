@@ -1,0 +1,51 @@
+package com.camarodiag.gen5.data.obd
+
+import com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.ByteOrder
+import com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.Layout
+import org.junit.Assert.*
+import org.junit.Test
+
+class GdsCalibrationHistoryPreviewTest {
+    @Test fun exactLengthAndExplicitByteOrder() {
+        val bytes = ByteArray(92)
+        bytes[0] = 3
+        bytes[1] = 0x55
+        byteArrayOf(1, 2, 3, 4, 0xFE.toByte(), 0xDC.toByte(), 0xBA.toByte(), 0x98.toByte(), 7)
+            .copyInto(bytes, 2)
+        bytes[91] = 9
+        val be = GdsCalibrationHistoryPreview.decode(bytes, Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
+        assertEquals("0355", be.headerHex)
+        assertNull(be.eventCount)
+        assertEquals(10, be.slots.size)
+        assertEquals(0x01020304L, be.slots.first().calibrationNumber)
+        assertEquals(0xFEDCBA98L, be.slots.first().cvn)
+        assertEquals("FEDCBA98", be.slots.first().cvnHex)
+        assertEquals("01020304FEDCBA9807", be.slots.first().rawBytesHex)
+        assertEquals(7, be.slots.first().counter)
+        assertEquals(9, be.slots.last().counter)
+        val le = GdsCalibrationHistoryPreview.decode(bytes, Layout.GLOBAL_EVENT_COUNT, ByteOrder.LITTLE_ENDIAN)!!
+        assertEquals(3, le.eventCount)
+        assertEquals(0x04030201L, le.slots.first().calibrationNumber)
+        assertEquals(0x98BADCFEL, le.slots.first().cvn)
+        assertNull(le.slots.first().counter)
+        assertEquals(7, le.slots.first().trailingByte)
+    }
+
+    @Test fun preservesZerosAndAllOnesWithoutDeclaringAValidHistory() {
+        val zero = GdsCalibrationHistoryPreview.decodeHex("00 ".repeat(92), Layout.GLOBAL_EVENT_COUNT, ByteOrder.BIG_ENDIAN)!!
+        assertEquals(0, zero.eventCount)
+        assertEquals(10, zero.slots.size)
+        assertEquals("00000000", zero.slots.first().cvnHex)
+        val ones = GdsCalibrationHistoryPreview.decodeHex("FF".repeat(92), Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
+        assertEquals(0xFFFFFFFFL, ones.slots.first().cvn)
+        assertEquals("FFFFFFFF", ones.slots.last().cvnHex)
+    }
+
+    @Test fun rejectsIncompleteExtraFramedOrMalformedInput() {
+        for (hex in listOf("", "00".repeat(91), "00".repeat(93), "0x" + "00".repeat(92),
+            "GG" + "00".repeat(91), "00".repeat(92) + " ".repeat(1025))) {
+            assertNull(GdsCalibrationHistoryPreview.decodeHex(hex, Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN))
+        }
+        assertNull(GdsCalibrationHistoryPreview.decode(ByteArray(91), Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN))
+    }
+}
