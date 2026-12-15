@@ -26,6 +26,25 @@ class Lfx2012SegmentEvidenceWiringTest {
         assertFalse(picker.contains("sendRawCanFrame"))
     }
 
+    @Test fun mixedSize2012CorpusPathKeepsVinComparisonSeparateAndNeverRebuildsMissingBytes() {
+        val picker = source.substringAfter("val residualPicker=")
+            .substringBefore("val validYear=")
+        assertTrue(picker.contains("if (first.size != second.size)"))
+        assertTrue(picker.contains("Lfx2012SegmentEvidence.compareCrossLength(first,second,guard)"))
+        assertTrue(picker.contains("Triple(vin,segments,cross)"))
+        assertTrue(picker.contains("if(compared.first==null && compared.third==null)"))
+        assertTrue(picker.contains("crossSegmentReport=compared.third"))
+        assertTrue(picker.contains("finally{first.fill(0)}"))
+        assertTrue(picker.contains("finally{second.fill(0)}"))
+        val ui = source.substringAfter("crossSegmentReport?.let { cross ->")
+            .substringBefore("segmentReport?.let { segment ->")
+        assertTrue(ui.contains("cross.comparedLogicalBytes"))
+        assertTrue(ui.contains("cross.referenceMissingPrefixBytes"))
+        assertTrue(ui.contains("cross.candidateMissingPrefixBytes"))
+        assertTrue(ui.contains("The missing 160 bytes are neither compared nor reconstructed"))
+        assertFalse(ui.contains("onExplain("))
+    }
+
     @Test fun segmentDisplayIsCandidateOnlyAndResultsAreClearedOnContextChange() {
         assertTrue(source.contains("segmentReport by remember"))
         assertTrue(source.contains("residualReport=null;segmentReport=null"))
