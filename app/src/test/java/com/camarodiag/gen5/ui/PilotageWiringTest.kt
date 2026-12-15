@@ -136,7 +136,11 @@ class PilotageWiringTest {
     @Test fun pilotageRetainsOnlyScopedBodyObservationsAndLinksOwnerTests() {
         assertTrue(app.contains("onOpenFunctionalTests = { currentTab = DiagTab.FUNCTIONAL_TESTS }"))
         assertTrue(screen.contains("if (ownerAllowed) OutlinedButton(onClick = onOpenFunctionalTests"))
-        assertTrue(screen.contains("if (bodyProbeBusy && currentBody != null)"))
+        // Stop is available as soon as the scoped probe is running,
+        // even before its first retained observation is published.
+        assertTrue(screen.contains("if (bodyProbeBusy) {"))
+        assertTrue(screen.contains("OutlinedButton(onClick = onStopBodyProbe"))
+        assertFalse(screen.contains("if (bodyProbeBusy && currentBody != null)"))
         assertTrue(screen.contains("Last retained observation — not a new read."))
         val scoped = screen.substringAfter("val currentBody =").substringBefore("val capabilities =")
         assertTrue(scoped.contains("probe.plan.identityOnly"))
