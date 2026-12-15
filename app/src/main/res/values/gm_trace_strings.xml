@@ -9,6 +9,8 @@
     <string name="gm_trace_e9">0xE9 candidate reply envelope</string>
     <string name="gm_trace_ae">0xAE control request observed</string>
     <string name="gm_trace_ee">0xEE candidate reply envelope</string>
+    <string name="gm_trace_2c">Observed 0x2C dynamic-definition request</string>
+    <string name="gm_trace_6c">Candidate 0x6C dynamic-definition response</string>
     <string name="gm_trace_negative">Negative reply envelope</string>
     <string name="gm_trace_history">Candidate 92-byte body (0x5A 0x29)</string>
     <string name="gm_trace_warning">Raw offline observations, not paired exchanges. CAN addresses and bus labels are from the capture, not verified vehicle routes. The 0x5A 0x29 history framing and 0xE9 / 0xEE reply interpretations are unverified hypotheses. No command is generated or transmitted.</string>

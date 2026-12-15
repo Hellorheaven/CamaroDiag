@@ -49,6 +49,8 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport) {
         GmlanTraceReview.Kind.DTC_REPLY_CANDIDATE -> R.string.gm_trace_e9
         GmlanTraceReview.Kind.CONTROL_AE_REQUEST -> R.string.gm_trace_ae
         GmlanTraceReview.Kind.CONTROL_EE_REPLY_CANDIDATE -> R.string.gm_trace_ee
+        GmlanTraceReview.Kind.DYNAMIC_2C_REQUEST -> R.string.gm_trace_2c
+        GmlanTraceReview.Kind.DYNAMIC_6C_REPLY_CANDIDATE -> R.string.gm_trace_6c
         GmlanTraceReview.Kind.NEGATIVE_REPLY -> R.string.gm_trace_negative
         GmlanTraceReview.Kind.HISTORY_BUFFER_CANDIDATE -> R.string.gm_trace_history
     }

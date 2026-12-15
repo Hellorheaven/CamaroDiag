@@ -9,6 +9,8 @@
     <string name="gm_trace_e9">Enveloppe de réponse candidate 0xE9</string>
     <string name="gm_trace_ae">Requête de pilotage 0xAE observée</string>
     <string name="gm_trace_ee">Enveloppe de réponse candidate 0xEE</string>
+    <string name="gm_trace_2c">Requête de définition dynamique 0x2C observée</string>
+    <string name="gm_trace_6c">Réponse candidate de définition dynamique 0x6C</string>
     <string name="gm_trace_negative">Enveloppe de réponse négative</string>
     <string name="gm_trace_history">Corps candidat de 92 octets (0x5A 0x29)</string>
     <string name="gm_trace_warning">Observations brutes hors ligne, sans association requête/réponse. Les adresses CAN et les bus proviennent de la capture, pas de routes véhicule vérifiées. Le format historique 0x5A 0x29 et les réponses 0xE9 / 0xEE sont des hypothèses non validées. Aucune commande générée ni envoyée.</string>

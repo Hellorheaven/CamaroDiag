@@ -9,3 +9,9 @@ Le travail OpenDash distingue réponses diagnostic et trames spontanées ; cette
 - Régressions préparées et non exécutées : DLC distincts, détection par position, malformed CAN-FD. Qualification groupée à la release, aucune validation véhicule revendiquée.
 
 À rapprocher ensuite de captures consenties et d'identifications ECU exactes avant proposition au corpus runtime.
+
+## Définition dynamique 0x2C (étude OpenDash, 15/12/2026)
+
+La documentation publique OpenDash décrit un enchaînement 0x2C suivi d'une activation de streaming sur un **Denso Opel Astra J** et l'émulateur SH705x livre des trames CAN brutes non-ISO-TP à GDS2. Il ne s'agit pas d'une qualification des moteurs ni des trames Camaro. La lecture hors ligne recense désormais les enveloppes TX 0x2C et RX 0x6C suffisamment longues, ainsi que les NRC 0x7F/0x2C de trois octets. Pas d'association de route, de format d'argument ou de fréquence ; aucun streaming n'est initié. Les trames comme 0xAA 0x04 restent uniquement dans l'inventaire brut.
+
+Sources de méthode (code **non copié**) : https://github.com/PabloSoage/opendash ; https://github.com/PabloSoage/sh705x-emu .

@@ -66,6 +66,22 @@ class GmlanTraceReviewTest {
         assertEquals(listOf(Kind.DTC_REQUEST, Kind.DTC_REPLY_CANDIDATE), result.map { it.kind })
     }
 
+    @Test fun dynamicDefinitionEnvelopesRemainUnpairedAndNeverActivateStreaming() {
+        val envelopes = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x241, "1", 0x2C, 0x01, 0xF2, 0x00, 0x03),
+            msg(CanTraceDirection.RX, 0x641, "2", 0x6C, 0x01, 0xF2, 0x00),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x7F, 0x2C, 0x78),
+            msg(CanTraceDirection.TX, 0x241, "1", 0x2C, 0x01),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x6C, 0x01),
+            msg(CanTraceDirection.UNKNOWN, 0x641, "1", 0x6C, 0x01, 0xF2, 0x00),
+            msg(CanTraceDirection.RX, 0x5E8, "1", 0xAA, 0x04)
+        ))
+        assertEquals(listOf(Kind.DYNAMIC_2C_REQUEST, Kind.DYNAMIC_6C_REPLY_CANDIDATE,
+            Kind.NEGATIVE_REPLY), envelopes.map { it.kind })
+        assertEquals(listOf("1", "2", "1"), envelopes.map { it.endpoint.bus })
+        assertTrue(envelopes.all { it.historyBody() == null })
+    }
+
     @Test fun rawInventoryIncludesNonIsoTpAndSeparatesBusWidthAndDirection() {
         fun frame(n: Int, t: Double?, bus: String?, extended: Boolean?,
                   direction: CanTraceDirection, vararg bytes: Int) =

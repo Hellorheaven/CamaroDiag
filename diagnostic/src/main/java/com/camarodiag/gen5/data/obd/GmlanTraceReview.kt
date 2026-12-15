@@ -10,6 +10,7 @@ object GmlanTraceReview {
     enum class Kind {
         READ_1A_REQUEST, READ_5A_REPLY, DTC_REQUEST, DTC_REPLY_CANDIDATE,
         CONTROL_AE_REQUEST, CONTROL_EE_REPLY_CANDIDATE,
+        DYNAMIC_2C_REQUEST, DYNAMIC_6C_REPLY_CANDIDATE,
         NEGATIVE_REPLY, HISTORY_BUFFER_CANDIDATE
     }
 
@@ -138,6 +139,10 @@ object GmlanTraceReview {
                 0x1A -> if (p.size == 2) Kind.READ_1A_REQUEST else null
                 0xA9 -> if (p.size >= 2) Kind.DTC_REQUEST else null
                 0xAE -> if (p.size >= 2) Kind.CONTROL_AE_REQUEST else null
+                // Standard UDS dynamic-definition envelope. Some external
+                // GDS2 research discusses 0x2C, but not a verified Camaro
+                // declaration format, route or supported ECU.
+                0x2C -> if (p.size >= 4) Kind.DYNAMIC_2C_REQUEST else null
                 else -> null
             }
             CanTraceDirection.RX -> when {
@@ -148,7 +153,8 @@ object GmlanTraceReview {
                 // or request/response correlation has been established.
                 sid == 0xE9 -> Kind.DTC_REPLY_CANDIDATE
                 sid == 0xEE -> Kind.CONTROL_EE_REPLY_CANDIDATE
-                sid == 0x7F && p.size == 3 && p[1] in setOf(0x1A, 0xA9, 0xAE) &&
+                sid == 0x6C && p.size >= 4 -> Kind.DYNAMIC_6C_REPLY_CANDIDATE
+                sid == 0x7F && p.size == 3 && p[1] in setOf(0x1A, 0xA9, 0xAE, 0x2C) &&
                     p[2] in 1..255 -> Kind.NEGATIVE_REPLY
                 else -> null
             }
