@@ -1,5 +1,13 @@
 # Règles durables de développement — CamaroDiag
 
+## Clarification propriétaire — les nouvelles archives sont des **GM DPS** (15/12/2026)
+
+- Les ZIP `Set_MEC_to_zero_*` et `UDS_SetMecToZero_*`, leurs BIN/TBL, `calfil00/01/02.DTM` et les BIN `ClearSBAT_DID_*` proviennent du jeu d'archives **GM DPS** identifié expressément par le propriétaire. Ce sont des sources d'étude d'utilitaires de programmation/maintenance, **pas** de simples formats inconnus ni des dumps complets de cartographie ECU.
+- Ne pas déduire d'une longueur de 143 octets, de la présence `FF` ou du nom `MEC` qu'aucune procédure n'est encodée ; inversement ne pas déduire une compatibilité Camaro 2012, une adresse/DID, un déverrouillage d'antidémarrage, une activation FlexFuel ou un effacement d'odomètre.
+- Le lecteur `DpsUtilityArchiveReview` calcule seulement empreintes et métadonnées des deux familles ZIP ; `CalibrationFileInspector` classe les fichiers identifiés sous `GM_DPS_UTILITY` (**jamais RAW_BINARY**), avec avertissement FR/EN dans l'import Android. Le propriétaire n'a autorisé aucune exécution de script GM DPS ou commande MEC/SBAT sur véhicule. Sources et commits dans `docs/WORKLOG_2026-12-15_FLEXFUEL_GDS2_CORPUS.md`.
+- Preuve : deux rapports dérivés `pending/analysis/diagnostic/chevrolet/camaro/dps-mec-utility-package-static-audit-2026-12-15-v1.json` et `dps-mec-legacy-uds-package-cohort-2026-12-15-v1.json` sur CamaroDiag-Knowledge, sans aucun BIN/TBL/DTM propriétaire public. Les rapports indiquent provenance annoncée par l'utilisateur, non certifiée par signature OEM.
+- Aucun test de build/recette, Firebase, merge, nouveau runtime, branche ou déploiement lors du lot. Ne pas répéter les audits 28 ZIP déjà faits ; prochaine étape source : qualification uniquement documentaire des formats et identités sans transfert au calculateur.
+
 ## Dernier point de reprise — GDS2 Global 2026 et alias odomètre (15/12/2026)
 
 - Ne pas recommencer les audits validés : le VAT original 2026.06.06 a 76 450 définitions 17297 à 9 champs ; **76 450 références finales uniques vers 76 450 tableaux type 5 vides** (aucun service ECU déduit). Code Kotlin désormais borné à la variante effectivement observée ; tests synthétiques écrits, non exécutés.
