@@ -50,6 +50,9 @@ class DpsConfigurationSchemaReviewTest {
             val report = requireNotNull(DpsConfigurationSchemaReview.inspect(
                 version + ".xsd", schema(version)))
             assertEquals(version,report.schemaVersion)
+            // The synthetic XSD has the right shape/version but differs
+            // from the original user's exact private XSD SHA-256.
+            assertFalse(report.matchesSuppliedOriginalBytes)
             assertFalse(report.verifiedReadService)
             assertFalse(report.verifiedWriteService)
             assertFalse(report.applicableEcuVerified)
