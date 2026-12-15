@@ -96,6 +96,10 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text(stringResource(R.string.flexfuel_knowledge_title),fontWeight=FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_knowledge_notice),fontSize=12.sp)
+            // Preserve the seven experimental E39 candidate fields even when
+            // the signed corpus is unavailable. Their semantics remain unproved.
+            E39FlexFuelCandidateInventoryPanel(vehicle.modelYear,
+                vehicle.engine.rpo,observedOsId,french)
             if(corpus==null)Text(stringResource(R.string.knowledge_no_corpus))
             else if(overviewFailed){
                 Text(stringResource(R.string.flexfuel_documentary_overview_failed),fontSize=12.sp)
