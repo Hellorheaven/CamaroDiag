@@ -95,3 +95,28 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - `ActionMenuGuideTest.kt` ajoute un contrôle de présence des deux routes de navigation pour propriétaire et non-propriétaire, de l'unicité de l'entrée Pilotage et du câblage de l'écran vers la sonde BCM (commit `5b9f01d4e5684cb5aebb74ee7ca711a9228d0b38`).
 - L'accès effectif à des fonctionnalités premium conserve la politique de licence existante ; aucune dérogation autorisée.
 - Ce test source n'établit pas le fonctionnement des commandes d'actionneur, ni la lecture kilométrique physique, ni une correction indépendante de la panne observée. La validation sur la Camaro reste dans la campagne de release.
+
+## Reprise ultérieure du 15/12 — raccordement IA GDS2, corrections 2.1.1
+
+### Défaut de compilation évité
+- Audit de `AndroidKnowledgeModel.kt` : une méthode publique `reviewGdsHistory` avait été insérée à tort dans `Runner` avec une référence `runner` invalide. Déplacement de cette façade dans l'objet extérieur (commit `b63675f711f4e7a4ff7c2622ff57f5680c44824f`). Deux méthodes demeurent volontairement : moteur Runner + façade externe. Aucun test de build exécuté.
+
+### Raccordement GDS2 → IA locale, opt-in
+- Nouvelle UI `GdsHistoryAiReviewPanel.kt` (commit `834fdb14b291bfcc763db8159abf54df70cf7124`) avec deux actions explicites : vérifier la disponibilité Gemini Nano local, puis prioriser les vérifications documentaires. Aucun téléchargement automatique de modèle, aucun repli vers le cloud, aucune requête ECU.
+- `GdsCalibrationHistoryPanel.kt` (commit `3e672b950084146508142d95af11c03e41d806d0`) ne propose cette UI qu'après comparaison locale de **deux buffers inchangés** et concordance des empreintes déjà calculées. Les changements de format, octets ou deuxième buffer réinitialisent la comparaison.
+- Transmission du contexte de permission depuis l'écran Pilotage vers l'historique de trace GMLAN (commits `e58f52bf504b9a46633336a3a210d74105d3f24e`, `b6ffceec9211bf7dfa641c7b62615a61478a8002`). Le contrôle est présenté uniquement avec rôle propriétaire, licence confirmée et identité courante ; le code consulte l'identité de session déjà gérée, sans mutation Firebase.
+- Annulation des travaux de modèle à la sortie du composant ou changement des empreintes/compte ; garde supplémentaire sur `Lifecycle.State.STARTED` et identité du compte avant/après l'appel asynchrone.
+- Ressources EN/FR (commits `9201b281217bf63fd37ed62a5f736f95cee7e27b` et `85029d5f945d04529bb694f4b389a40ac88bcb1d`).
+- Test de câblage et de garde ajouté, non exécuté (commit `e89dc1d6f2361ba7f5bf160b7915770e2a6e6504`).
+- Rapport Knowledge `gds2-local-ai-review-integration-2026-12-15-v1.json` actualisé avec ces références (commit `be59af28bd87d14dce314504639bd6d4ffce4cd2`). Son statut demeure **code écrit, build et recette à faire**.
+
+### Anomalies utilisateur 2.1.1
+- #137 console CAN ELM327 : conserver les correctifs de refus ATMA, fin de surveillance, restauration OBD déjà dans la PR; vérifier sur appareil utilisateur avec la campagne de release.
+- #138 Odomètre : ne jamais fabriquer un kilométrage total à partir de PID distance MIL/effacement ; matériels SW-CAN et identifiants propriétaires toujours à qualifier.
+- Pilotage : menu présent et navigation sous couverture de tests source, mais aucune commande d'actionneur non qualifiée ne doit être déclarée opérationnelle.
+
+### Suites immédiates
+- Compiler/recetter **une seule fois au jalon de release** les sources Android/Windows/Linux regroupées, notamment la nouvelle UI IA GDS2.
+- Étudier et qualifier les 15 octets candidats FlexFuel par références de code E39/E39A et mesures de provenance comparables ; aucune sémantique ou checksum complet présumés.
+- Améliorer le mapping VIN/CALID/OSID dans le corpus à partir d'évidence vérifiée, sans déductions de compatibilité inter-OS.
+- Ne pas toucher Firebase, ne pas créer de branche, ne pas publier de release ni promouvoir un rapport `pending` dans le corpus signé.
