@@ -78,6 +78,47 @@ inline std::string json(const Preview& p) {
             "\",\"raw_bytes_hex\":\""+s.raw+"\",\"trailing_byte\":"+std::to_string(s.tail)+
             ",\"counter\":"+nullable(s.counter)+"}";
     }
+    // Group repeated non-placeholder CAL values; preserve all raw CVN bits.
+    out+="],\"repeated_references\":[";
+    bool first_group=true;
+    for(std::size_t i=0;i<p.slots.size();++i) {
+        const auto cal=p.slots[i].calibration;
+        if(cal==0u || cal==0xffffffffu) continue;
+        bool seen=false;
+        for(std::size_t j=0;j<i;++j) if(p.slots[j].calibration==cal) seen=true;
+        if(seen) continue;
+        std::array<std::size_t,10> indices{};
+        std::array<std::uint32_t,10> cvns{};
+        std::size_t count=0,distinct=0;
+        for(std::size_t j=i;j<p.slots.size();++j) {
+            if(p.slots[j].calibration!=cal) continue;
+            indices[count++]=j+1;
+            const auto cvn=p.slots[j].cvn;
+            bool exists=false;
+            for(std::size_t k=0;k<distinct;++k) if(cvns[k]==cvn) exists=true;
+            if(!exists) cvns[distinct++]=cvn;
+        }
+        if(count<2) continue;
+        if(!first_group) out+=',';
+        first_group=false;
+        out+="{\"calibration_number\":"+std::to_string(cal)+",\"slot_indices\":[";
+        for(std::size_t j=0;j<count;++j) {
+            if(j) out+=',';
+            out+=std::to_string(indices[j]);
+        }
+        out+="],\"distinct_cvns\":[";
+        for(std::size_t j=0;j<distinct;++j) {
+            if(j) out+=',';
+            out+=std::to_string(cvns[j]);
+        }
+        out+="],\"cvns_hex\":[";
+        for(std::size_t j=0;j<distinct;++j) {
+            if(j) out+=',';
+            out+="\""+hex32(cvns[j])+"\"";
+        }
+        out+="],\"has_different_raw_cvns\":";
+        out+=(distinct>1?"true}":"false}");
+    }
     return out+"],\"layout_verified\":false,\"vehicle_verified\":false,\"permits_programming\":false}";
 }
 inline int cli(int argc,char** argv) {
