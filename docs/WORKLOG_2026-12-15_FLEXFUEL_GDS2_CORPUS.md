@@ -120,3 +120,9 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Étudier et qualifier les 15 octets candidats FlexFuel par références de code E39/E39A et mesures de provenance comparables ; aucune sémantique ou checksum complet présumés.
 - Améliorer le mapping VIN/CALID/OSID dans le corpus à partir d'évidence vérifiée, sans déductions de compatibilité inter-OS.
 - Ne pas toucher Firebase, ne pas créer de branche, ne pas publier de release ni promouvoir un rapport `pending` dans le corpus signé.
+
+### Audit régression de la console et du kilométrage (lecture de source)
+- `MainViewModel.startCanMonitor` conserve le slot de session pendant la capture ; `stopCanMonitor` attend `join` après annulation, avec fallback pour coroutine LAZY annulée avant démarrage. Aucun bug supplémentaire reproductible n'a été démontré à partir de la seule lecture de code ; ne pas créer un correctif spéculatif.
+- `BluetoothObdManager.captureCanMonitor` borne l'attente de mutex à cinq secondes, journalise le refus du moniteur, tente la restauration OBD et vérifie le protocole réellement retrouvé. Les essais spécifiques ELM327 v1.5 restent une recette matérielle.
+- L'inventaire kilométrique distingue route BCM/IPC théorique et preuve physique ; les routes SW-CAN restent marquées indisponibles lorsque le matériel ne les accepte pas. Pas de DID inventé.
+- Le test `FlexFuelOfflinePatchReviewTest` gagne une image synthétique reconnue par marqueurs, un cas d'analyse positive des différences candidates et deux rejets (hors zone candidate, zone de contrôle), commit `3fa4a0892a5280e8a83b26954724bf321f190351`. **Les valeurs et marqueurs artificiels ne prouvent pas une configuration FlexFuel OEM.** Test source non exécuté.
