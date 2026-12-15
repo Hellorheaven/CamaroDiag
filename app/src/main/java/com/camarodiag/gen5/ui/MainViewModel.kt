@@ -5236,8 +5236,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun localizedInspectionWarnings(inspection: CalibrationFileInspection): List<String> {
         val context = localizedContext
-        if (inspection.maintenanceUtilityNotCalibration)
-            return listOf(context.getString(R.string.cal_warning_dps_utility))
+        if (inspection.maintenanceUtilityNotCalibration) return buildList {
+            add(context.getString(R.string.cal_warning_dps_utility))
+            inspection.gmDpsArchiveEvidence?.let { evidence ->
+                evidence.utilityFraming?.let { shape ->
+                    add(context.getString(R.string.cal_gm_dps_archive_framing,
+                        shape.headerBytes, shape.sequentialNumberedInstructions,
+                        shape.bytesPerInstruction, shape.remainingUninterpretedBytes))
+                }
+                if (evidence.moduleNameMismatch) add(
+                    context.getString(R.string.cal_gm_dps_archive_name_difference))
+            }
+        }
         if (!inspection.valid && inspection.format in setOf(CalibrationFileFormat.INTEL_HEX, CalibrationFileFormat.MOTOROLA_S_RECORD)) {
             return listOf(context.getString(R.string.cal_warning_invalid_file))
         }
@@ -5574,7 +5584,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val storedFile = File.createTempFile("original_", "_$safeName", storageDir)
                 staged = storedFile
                 storedFile.writeBytes(bytes)
-                val preview = bytes.take(64).joinToString(" ") { "%02X".format(it) }
+                // GM DPS utility opcodes/action bytes are not ECU maps and
+                // must not appear in the calibration hex preview.
+                val preview = if (inspection.maintenanceUtilityNotCalibration) ""
+                    else bytes.take(64).joinToString(" ") { "%02X".format(it) }
                 withContext(Dispatchers.Main) {
                     if (!current()) return@withContext
                     val previousState = _calibrationWorkspace.value
