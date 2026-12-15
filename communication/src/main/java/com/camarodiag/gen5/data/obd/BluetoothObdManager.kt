@@ -756,7 +756,7 @@ class BluetoothObdManager(context: Context) {
                 check(before == expectedVin) { "Primary ECU VIN could not be matched before fuel acquisition." }
                 // A failed continuation must not discard the previously
                 // observed fuel/engine support pages or imply non-support.
-                val support = bridge.discoverPartialStandardObdSupport(::guard)
+                val support = bridge.discoverPartialStandardObdSupport(::guard,lastPage=0x40)
                 val supported = support.supported
                 val replies = linkedMapOf<Int, String?>()
                 val verified = linkedMapOf<Int, Int>()
@@ -807,8 +807,7 @@ class BluetoothObdManager(context: Context) {
                 "Primary ECU VIN/address could not be verified before fuel acquisition."
             }
             check(before.vin == expectedVin) { "Primary ECU VIN does not match the selected Camaro." }
-            val discovery = engine.discoverPidAvailability(primaryPowertrainResponderOnly = true,
-                requireCurrent = ::guard)
+            val discovery = engine.discoverFuelPidAvailability(::guard)
             guard()
             val supported = discovery.byResponder[before.responder].orEmpty()
             // If a primary responder could not even establish its bitmap,
