@@ -29,7 +29,8 @@ data class CalibrationFileInspection(
     val addressRanges: List<CalibrationAddressRange>,
     val checksumValidation: String,
     val warnings: List<String>,
-    val maintenanceUtilityNotCalibration: Boolean = false
+    val maintenanceUtilityNotCalibration: Boolean = false,
+    val gmDpsArchiveEvidence: DpsUtilityArchiveReview.Report? = null
 )
 
 /**
@@ -58,7 +59,8 @@ object CalibrationFileInspector {
             base.endsWith("_MecToZero.bin")
     }
 
-    private fun utilityNotCalibration(bytes: Long, count: Int): CalibrationFileInspection =
+    private fun utilityNotCalibration(bytes: Long, count: Int,
+        evidence: DpsUtilityArchiveReview.Report? = null): CalibrationFileInspection =
         CalibrationFileInspection(
             CalibrationFileFormat.GM_DPS_UTILITY, valid = false,
             summary = "Archive ou fichier utilitaire DPS/MEC/SBAT : ce n'est pas une cartographie ECU importable.",
@@ -68,7 +70,8 @@ object CalibrationFileInspector {
                 "Ne pas interpréter ce fichier comme un firmware, un compteur kilométrique ou une cartographie FlexFuel.",
                 "Les utilitaires de programmation et d'antidémarrage ne sont pas exécutés par CamaroDiag."
             ),
-            maintenanceUtilityNotCalibration = true
+            maintenanceUtilityNotCalibration = true,
+            gmDpsArchiveEvidence = evidence
         )
 
     private val externalTuneProjectExtensions = setOf(
@@ -173,7 +176,13 @@ object CalibrationFileInspector {
             // generic "importable calibration archive" branch, including when
             // the enclosing ZIP has been renamed.
             if (isKnownUtilityName(fileName) || utilityMemberSeen) {
-                return utilityNotCalibration(uncompressedBytes, entryCount)
+                // Source identification is deliberately separate from parser
+                // acceptance. An invalid DPS archive stays non-calibration,
+                // but cannot obtain structural evidence by filename alone.
+                val evidence = runCatching {
+                    DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(content))
+                }.getOrNull()
+                return utilityNotCalibration(uncompressedBytes, entryCount, evidence)
             }
             val details = buildList {
                 add("Archive conservée telle quelle ; aucune cartographie interne n'est extraite ou décodée automatiquement.")
