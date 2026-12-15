@@ -29,6 +29,8 @@ struct Comparison {
     bool identical_raw_layout{};
     bool same_slot_records_regardless_of_order{};
     bool reordered_records_only{};
+    unsigned shared_cal_reference_count{};
+    unsigned shared_cal_raw_cvn_mismatch_count{};
     std::string first_payload_sha256,second_payload_sha256;
 };
 inline std::optional<Preview> decode(std::string_view input, std::string_view layout,
@@ -69,6 +71,25 @@ inline std::optional<Comparison> compare(const Preview&a,const Preview&b){
     c.same_slot_records_regardless_of_order=rowsA==rowsB;
     c.reordered_records_only=!c.header_changed&&c.same_slot_records_regardless_of_order&&
         !c.identical_raw_layout;
+    // Exact 32-bit raw CAL equality across slots, preserving CVN duplicates.
+    // These are candidate histories, not proof of installed ECU software.
+    for(std::size_t i=0;i<a.slots.size();++i) {
+        const auto cal=a.slots[i].calibration;
+        if(cal==0u || cal==0xffffffffu) continue;
+        bool visited=false;
+        for(std::size_t j=0;j<i;++j) if(a.slots[j].calibration==cal) visited=true;
+        if(visited)continue;
+        std::array<std::uint32_t,10> cvnA{},cvnB{};
+        std::size_t countA=0,countB=0;
+        for(const auto& slot:a.slots) if(slot.calibration==cal) cvnA[countA++]=slot.cvn;
+        for(const auto& slot:b.slots) if(slot.calibration==cal) cvnB[countB++]=slot.cvn;
+        if(countB==0)continue;
+        ++c.shared_cal_reference_count;
+        std::sort(cvnA.begin(),cvnA.begin()+countA);
+        std::sort(cvnB.begin(),cvnB.begin()+countB);
+        if(countA!=countB || !std::equal(cvnA.begin(),cvnA.begin()+countA,cvnB.begin()))
+            ++c.shared_cal_raw_cvn_mismatch_count;
+    }
     return c;
 }
 inline std::string comparison_json(const Comparison&c){
@@ -90,6 +111,8 @@ inline std::string comparison_json(const Comparison&c){
         ",\"identical_raw_layout\":"+(c.identical_raw_layout?"true":"false")+
         ",\"same_slot_records_regardless_of_order\":"+(c.same_slot_records_regardless_of_order?"true":"false")+
         ",\"reordered_records_only\":"+(c.reordered_records_only?"true":"false")+
+        ",\"shared_cal_reference_count\":"+std::to_string(c.shared_cal_reference_count)+
+        ",\"shared_cal_raw_cvn_mismatch_count\":"+std::to_string(c.shared_cal_raw_cvn_mismatch_count)+
         ",\"first_payload_sha256\":\""+c.first_payload_sha256+"\""+
         ",\"second_payload_sha256\":\""+c.second_payload_sha256+"\""+
         ",\"layout_verified\":false,\"vehicle_verified\":false,\"permits_programming\":false}";
