@@ -41,7 +41,8 @@ internal static class GdsCalibrationHistoryPreview
         bool identical_raw_layout, bool same_slot_records_regardless_of_order,
         bool reordered_records_only, bool layout_verified = false,
         bool vehicle_verified = false, bool permits_programming = false,
-        string first_payload_sha256 = "", string second_payload_sha256 = "");
+        string first_payload_sha256 = "", string second_payload_sha256 = "",
+        int shared_cal_reference_count = 0, int shared_cal_raw_cvn_mismatch_count = 0);
 
     // Same canonical admission as Android: raw slot bytes, decoded fields,
     // manual interpretation and fingerprint must describe the same buffer.
@@ -80,6 +81,21 @@ internal static class GdsCalibrationHistoryPreview
         bool sameRecords = first.slots.Select(x => x.raw_bytes_hex)
             .OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(
                 second.slots.Select(x => x.raw_bytes_hex).OrderBy(x => x, StringComparer.Ordinal));
+        // Compare raw 32-bit values only. Matching numbers are not a
+        // certified ECU calibration identity and no CVN coercion is allowed.
+        var leftCal = first.slots.Where(s => s.calibration_number != 0 &&
+            s.calibration_number != uint.MaxValue).GroupBy(s => s.calibration_number)
+            .ToDictionary(g => g.Key, g => g.Select(s => s.cvn).OrderBy(v => v).ToArray());
+        var rightCal = second.slots.Where(s => s.calibration_number != 0 &&
+            s.calibration_number != uint.MaxValue).GroupBy(s => s.calibration_number)
+            .ToDictionary(g => g.Key, g => g.Select(s => s.cvn).OrderBy(v => v).ToArray());
+        int common = 0, mismatched = 0;
+        foreach (var (cal, cvns) in leftCal)
+        {
+            if (!rightCal.TryGetValue(cal, out var otherCvns)) continue;
+            common++;
+            if (!cvns.SequenceEqual(otherCvns)) mismatched++;
+        }
         return new Comparison("camarodiag-gds-calibration-history-comparison-v1", header,
             differences.Where(d => d.calibration_changed).Select(d => d.index).ToArray(),
             differences.Where(d => d.cvn_changed).Select(d => d.index).ToArray(),
@@ -87,7 +103,9 @@ internal static class GdsCalibrationHistoryPreview
             !header && differences.Count == 0, sameRecords,
             !header && sameRecords && differences.Count > 0,
             first_payload_sha256: first.payload_sha256,
-            second_payload_sha256: second.payload_sha256);
+            second_payload_sha256: second.payload_sha256,
+            shared_cal_reference_count: common,
+            shared_cal_raw_cvn_mismatch_count: mismatched);
     }
 
     internal static Preview? Decode(string input, string layout, string order)
@@ -228,5 +246,19 @@ internal static class GdsCalibrationHistoryPreview
             !repeated[1].cvns_hex.SequenceEqual(new[] { "00000000", "FFFFFFFF" }) ||
             !repeated[1].has_different_raw_cvns)
             throw new InvalidOperationException("GDS repeated calibration reference fixture failed");
+
+        // Two shared raw CAL references remain visible despite moving records;
+        // mismatched CVN values are counted without narrowing or identifying ECU software.
+        var referenceHistory = Decode(repeatedData, "per-slot", "be");
+        var changedReference = Convert.FromHexString(repeatedData);
+        changedReference[16] = 2;  // slot 2 raw CVN 0x0001ACC0 -> 0x0002ACC0
+        var changedHistory = Decode(Convert.ToHexString(changedReference), "per-slot", "be");
+        var sharedComparison = referenceHistory is null || changedHistory is null
+            ? null : Compare(referenceHistory, changedHistory);
+        if (sharedComparison is null || sharedComparison.shared_cal_reference_count != 2 ||
+            sharedComparison.shared_cal_raw_cvn_mismatch_count != 1 ||
+            Compare(referenceHistory!, referenceHistory!)?.shared_cal_raw_cvn_mismatch_count != 0 ||
+            Compare(referenceHistory!, le!) is not null)
+            throw new InvalidOperationException("GDS raw CAL overlap/CVN multiplicity fixture failed");
     }
 }
