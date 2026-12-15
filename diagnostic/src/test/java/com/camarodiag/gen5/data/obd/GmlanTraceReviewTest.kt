@@ -110,6 +110,41 @@ class GmlanTraceReviewTest {
         assertEquals(2, summarize(0.0, null, 0.2).timestampedFrameCount)
     }
 
+    @Test fun rawPayloadVariabilitySeparatesLengthsAndNeverInfersParameterNames() {
+        fun frame(n: Int, vararg bytes: Int) =
+            CanTraceFrame(n, n * 0.01, 0x5E8, CanTraceDirection.RX,
+                bytes.toList(), false, "1")
+        val group = GmlanTraceReview.rawEndpointInventory(report().copy(frames = listOf(
+            frame(1, 0x10, 0x20, 0x30),
+            frame(2, 0x10, 0x21, 0x30),
+            frame(3, 0x11, 0x20, 0x30),
+            frame(4, 0xFF, 0xEE),
+            frame(5, 0xFF, 0xEE),
+            frame(6, 0xFF, 0xEF)
+        ))).single().variabilityByLength
+        assertEquals(listOf(2, 3), group.map { it.dataLength })
+        assertEquals(listOf(3, 3), group.map { it.frameCount })
+        assertEquals(listOf(1), group[0].changedByteOffsets)
+        assertEquals(listOf(0, 1), group[1].changedByteOffsets)
+    }
+
+    @Test fun rawPayloadVariabilitySkipsInvalidCanFdLengthsAndInvalidBytes() {
+        val frames = listOf(
+            CanTraceFrame(1, null, 0x241, CanTraceDirection.RX,
+                List(65) { 0xAA }, false, "1"),
+            CanTraceFrame(2, null, 0x241, CanTraceDirection.RX,
+                listOf(0x10, -1), false, "1"),
+            CanTraceFrame(3, null, 0x241, CanTraceDirection.RX,
+                listOf(0x10, 0xFF), false, "1")
+        )
+        val summary = GmlanTraceReview.rawEndpointInventory(report().copy(frames = frames)).single()
+        assertEquals(3, summary.frameCount)
+        assertEquals(listOf(2, 65), summary.dataLengths)
+        assertEquals(listOf(2), summary.variabilityByLength.map { it.dataLength })
+        assertEquals(1, summary.variabilityByLength.single().frameCount)
+        assertTrue(summary.variabilityByLength.single().changedByteOffsets.isEmpty())
+    }
+
     @Test fun malformedByteValuesNeverBecomeGmEnvelopes() {
         assertTrue(GmlanTraceReview.inspect(report(
             msg(CanTraceDirection.TX, 0x241, "1", 0xAE, 256),

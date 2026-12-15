@@ -20,6 +20,8 @@
     <string name="gm_raw_frames_title">Trames CAN brutes (%1$d)</string>
     <string name="gm_raw_frames_warning">Inventaire de toutes les trames capturées, y compris hors ISO-TP. Les intervalles observés ne sont ni des fréquences de lecture diagnostic ni une preuve de flux périodique. Aucune adresse déduite.</string>
     <string name="gm_raw_frames_count">%1$d trames · %2$d horodatées · longueurs des données (octets) : %3$s</string>
+    <string name="gm_raw_frames_variability">Longueur %1$d octets · %2$d trames · positions modifiées (base 0) : %3$s</string>
+    <string name="gm_raw_frames_unchanged">aucune observée</string>
     <string name="gm_raw_frames_intervals">Intervalles observés : moyenne %1$s ms · min. %2$s ms · max. %3$s ms</string>
     <string name="gm_raw_frames_timing_missing">Intervalles indisponibles : horodatages insuffisants, absents ou non monotones.</string>
     <string name="gm_raw_frames_empty">Aucune trame brute dans cette capture.</string>

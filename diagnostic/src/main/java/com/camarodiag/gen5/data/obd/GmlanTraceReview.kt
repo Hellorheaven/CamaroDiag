@@ -21,6 +21,13 @@ object GmlanTraceReview {
      * A repeated frame is not proof of a periodic diagnostic stream, and an
      * observed arrival interval is not a configured parameter polling rate.
      */
+    /** DLC-specific evidence only. Offsets are zero-based; no meaning or units inferred. */
+    data class RawLengthVariability(
+        val dataLength: Int,
+        val frameCount: Int,
+        val changedByteOffsets: List<Int>
+    )
+
     data class RawEndpointSummary(
         val endpoint: Endpoint,
         val direction: CanTraceDirection,
@@ -29,13 +36,32 @@ object GmlanTraceReview {
         val timestampedFrameCount: Int,
         val meanIntervalMs: Double?,
         val minIntervalMs: Double?,
-        val maxIntervalMs: Double?
+        val maxIntervalMs: Double?,
+        val variabilityByLength: List<RawLengthVariability>
     )
+
+    private class LengthAccumulator(first: List<Int>) {
+        private val baseline = first.toIntArray()
+        private val changed = BooleanArray(baseline.size)
+        private var count = 0
+
+        fun add(bytes: List<Int>) {
+            count++
+            for (index in baseline.indices) {
+                if (bytes[index] != baseline[index]) changed[index] = true
+            }
+        }
+
+        fun summary(length: Int) = RawLengthVariability(
+            length, count, changed.indices.filter { changed[it] }
+        )
+    }
 
     private class RawAccumulator {
         var count = 0
         var timestampCount = 0
         val lengths = sortedSetOf<Int>()
+        private val variationByLength = sortedMapOf<Int, LengthAccumulator>()
         var first: Double? = null
         var last: Double? = null
         var validTiming = true
@@ -45,6 +71,13 @@ object GmlanTraceReview {
         fun add(frame: CanTraceFrame) {
             count++
             lengths.add(frame.data.size)
+            // Bound retained state to CAN/CAN-FD DLCs. Do not compare unequal
+            // lengths, malformed byte values, or retain vehicle payload bytes.
+            if (frame.data.size <= 64 && frame.data.all { it in 0..255 }) {
+                variationByLength.getOrPut(frame.data.size) {
+                    LengthAccumulator(frame.data)
+                }.add(frame.data)
+            }
             val timestamp = frame.timestampSeconds?.takeIf { it.isFinite() }
             if (timestamp == null) {
                 validTiming = false
@@ -69,7 +102,8 @@ object GmlanTraceReview {
                     .takeIf { it.isFinite() }
             else null
             return RawEndpointSummary(endpoint, direction, count, lengths.toList(), timestampCount,
-                mean, minGapMs.takeIf { mean != null }, maxGapMs.takeIf { mean != null })
+                mean, minGapMs.takeIf { mean != null }, maxGapMs.takeIf { mean != null },
+                variationByLength.map { (length, sample) -> sample.summary(length) })
         }
     }
 
