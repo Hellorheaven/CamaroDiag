@@ -15,6 +15,8 @@ import java.util.zip.ZipInputStream
  * controller compatibility, legal authorization or flash safety.
  */
 object DpsUtilityArchiveReview {
+    enum class Family { LEGACY, UDS }
+
     data class Member(val name: String, val sizeBytes: Int, val sha256: String)
 
     data class Report(
@@ -23,7 +25,8 @@ object DpsUtilityArchiveReview {
         val tableClaimsDpsStandard425: Boolean,
         val tableHasReadableTitle: Boolean,
         val tableHasUtilityFileMarker: Boolean,
-        val moduleNameMismatch: Boolean
+        val moduleNameMismatch: Boolean,
+        val family: Family = Family.LEGACY
     ) {
         val vehicleApplicabilityVerified get() = false
         val manufacturerAuthenticityVerified get() = false
@@ -36,8 +39,10 @@ object DpsUtilityArchiveReview {
     private const val MAX_BIN_BYTES = 4096
     private const val MAX_TABLE_BYTES = 16 * 1024
     private const val MAX_TOTAL_BYTES = 20 * 1024
-    private val binaryName = Regex("""[A-Za-z0-9_]{1,60}_MecToZero\.bin""")
-    private val tableName = Regex("""Set_MEC_to_zero_[A-Za-z0-9_]{1,60}\.tbl""")
+    private val legacyBinaryName = Regex("""[A-Za-z0-9_]{1,60}_MecToZero\.bin""")
+    private val legacyTableName = Regex("""Set_MEC_to_zero_[A-Za-z0-9_]{1,60}\.tbl""")
+    private val udsBinaryName = Regex("""SetMecToZero_[A-Za-z0-9_]{1,60}\.bin""")
+    private val udsTableName = Regex("""UDS_SetMecToZero_[A-Za-z0-9_]{1,60}\.tbl""")
     private val hexChars = "0123456789abcdef".toCharArray()
 
     private fun sha256Hex(digest: MessageDigest): String {
@@ -59,6 +64,8 @@ object DpsUtilityArchiveReview {
         ZipInputStream(BufferedInputStream(input)).use { zip ->
             var binary: Member? = null
             var table: Member? = null
+            var binaryFamily: Family? = null
+            var tableFamily: Family? = null
             var dpsMarker = false
             var title = false
             var utilityMarker = false
@@ -73,8 +80,18 @@ object DpsUtilityArchiveReview {
                     '\\' !in entry.name && ".." !in entry.name) {
                     "DPS archive must contain flat file names"
                 }
-                val isBin = binaryName.matches(entry.name)
-                val isTable = tableName.matches(entry.name)
+                val identifiedFamily = when {
+                    legacyBinaryName.matches(entry.name) -> Family.LEGACY
+                    legacyTableName.matches(entry.name) -> Family.LEGACY
+                    udsBinaryName.matches(entry.name) -> Family.UDS
+                    udsTableName.matches(entry.name) -> Family.UDS
+                    else -> null
+                }
+                requireNotNull(identifiedFamily) { "Unsupported DPS member name" }
+                val isBin = legacyBinaryName.matches(entry.name) ||
+                    udsBinaryName.matches(entry.name)
+                val isTable = legacyTableName.matches(entry.name) ||
+                    udsTableName.matches(entry.name)
                 require(isBin != isTable) { "Unsupported DPS member type" }
                 require((isBin && binary == null) || (isTable && table == null)) {
                     "Duplicate DPS archive member"
@@ -99,8 +116,12 @@ object DpsUtilityArchiveReview {
                 require(size > 0) { "Empty DPS member" }
                 zip.closeEntry() // includes ZIP CRC validation
                 val member = Member(entry.name, size, sha256Hex(digest))
-                if (isBin) binary = member else {
+                if (isBin) {
+                    binary = member
+                    binaryFamily = identifiedFamily
+                } else {
                     table = member
+                    tableFamily = identifiedFamily
                     val bytes = requireNotNull(tableBuffer).toByteArray()
                     // Only classify a small known metadata signature; never
                     // return raw TBL text, hidden operation steps or contents.
@@ -116,8 +137,19 @@ object DpsUtilityArchiveReview {
             val bin = requireNotNull(binary) { "Missing DPS binary utility member" }
             val tbl = requireNotNull(table) { "Missing DPS descriptive table member" }
             require(entries == 2) { "Incomplete DPS utility package" }
+            require(binaryFamily == tableFamily) { "Mixed DPS archive families" }
+            val family = requireNotNull(binaryFamily)
+            val binaryLabel = when (family) {
+                Family.LEGACY -> bin.name.removeSuffix("_MecToZero.bin")
+                Family.UDS -> bin.name.removePrefix("SetMecToZero_").removeSuffix(".bin")
+            }
+            val tableLabel = when (family) {
+                Family.LEGACY ->
+                    tbl.name.removePrefix("Set_MEC_to_zero_").removeSuffix(".tbl")
+                Family.UDS ->
+                    tbl.name.removePrefix("UDS_SetMecToZero_").removeSuffix(".tbl")
+            }
             Report(bin, tbl, dpsMarker, title, utilityMarker,
-                bin.name.removeSuffix("_MecToZero.bin") !=
-                    tbl.name.removePrefix("Set_MEC_to_zero_").removeSuffix(".tbl"))
+                binaryLabel != tableLabel, family)
         }
 }
