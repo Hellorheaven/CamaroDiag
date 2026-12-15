@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vat_review_open">Review a local GDS2 VAT archive (ZIP)</string>
+    <string name="vat_review_busy">Reviewing VAT string table locally…</string>
+    <string name="vat_review_failed">Unrecognized, truncated or out-of-bounds VAT archive.</string>
+    <string name="vat_review_summary">%1$d groups, %2$d records, %3$d table bytes.</string>
+    <string name="vat_review_row">%1$s: %2$d groups, including %3$d with French translation.</string>
+    <string name="vat_review_warning">Global documentary leads only. No request identifier, vehicle support or programming permission confirmed. No data sent.</string>
+    <string name="vat_topic_sensor">Composition sensor</string>
+    <string name="vat_topic_learn">Composition learn</string>
+    <string name="vat_topic_reset">Composition reset</string>
+    <string name="vat_topic_ethanol">Alcohol content</string>
+    <string name="vat_topic_odometer">Odometer</string>
+    <string name="vat_topic_history">Calibration history</string>
+    <string name="vat_topic_lfx">2012 LFX rule</string>
+</resources>
