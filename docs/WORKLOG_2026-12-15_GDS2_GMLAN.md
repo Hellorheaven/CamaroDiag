@@ -35,3 +35,11 @@ Commits confirmés via GitHub après écriture. **Aucune compilation, exécution
 3. Vérifier le pipeline natif Windows/Linux/Android d'import des traces et l'usage des mêmes conventions de provenance ; privilégier des tests source à soumettre au gate de release.
 4. Continuer les analyses des variantes de calibration / firmware identiques en OS mais distinctes hors VIN. Garder les formes BIN 3 145 728 et 3 145 568 sans les reconstruire.
 5. Conserver l'état des correctifs v2.1.2 (#137 console, #138 kilométrage, FlexFuel expérimental) et les restrictions de recette physique déjà établies ; aucune intervention Firebase sans instruction explicite.
+
+## Complément — format UDS des définitions dynamiques
+
+- `231be5d41d7a0a0f2b20ca2731cc266292fcd4c1` : la lecture générique des traces identifie désormais 0x2C/0x6C/0x7F-2C comme `DynamicallyDefineDataIdentifier`, avec cas de régression de libellé. Identification d'un service standard dans un fichier importé, pas validation de support sur Camaro.
+- `d4c93fd1b89c3453ff30fb9ea4e1feddcb85658a` : correction de longueur minimale des enveloppes 0x2C et 0x6C. Le cas UDS `2C 03` (effacement de définition sans DID) peut être long de deux octets et la réponse `6C` peut n'échoer que la sous-fonction. Le filtrage initial >=4 rejetait ces observations ; le nouveau filtrage >=2 n'interprète pas les paramètres. Tests de traces synthétiques ajoutés mais non exécutés.
+- Knowledge `e8e355691a5eb2fad3c3e20a57aea25b06830fad` : preuve GDS2 actualisée (sans extraction OEM).
+- Références de format, non d'applicabilité : https://uds.readthedocs.io/en/stable/pages/knowledge_base/service.html#dynamicallydefinedataidentifier-0x2c ; https://udsoncan.readthedocs.io/en/latest/_modules/udsoncan/services/DynamicallyDefineDataIdentifier.html .
+- Les restrictions précédentes ne changent pas : zéro commande ECU, zéro lien route supposé, aucune compilation ou campagne de tests exécutée.
