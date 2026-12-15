@@ -79,6 +79,46 @@ class DpsUtilityArchiveReviewTest {
         assertFalse(r.permitsVehicleExecution)
     }
 
+    @Test fun admitsUdsFamilyAsReadOnlyMetadataNotAsVehicleService() {
+        val archive = archive(
+            binaryName = "SetMecToZero_ECM.bin",
+            tableName = "UDS_SetMecToZero_ECM.tbl",
+            tableSize = 5206, marker = false)
+        val r = DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(archive))
+        assertEquals(DpsUtilityArchiveReview.Family.UDS, r.family)
+        assertEquals(143, r.binary.sizeBytes)
+        assertEquals(5206, r.table.sizeBytes)
+        assertTrue(r.tableHasUtilityFileMarker)
+        assertFalse(r.tableClaimsDpsStandard425)
+        assertFalse(r.moduleNameMismatch)
+        assertFalse(r.manufacturerAuthenticityVerified)
+        assertFalse(r.permitsVehicleExecution)
+        assertFalse(r.permitsSecurityModification)
+    }
+
+    @Test fun keepsUdsMemberNameDiscrepanciesWithoutNormalizingPhysicalModules() {
+        val archive = archive(
+            binaryName = "SetMecToZero_EOCMHCP1_64.bin",
+            tableName = "UDS_SetMecToZero_EOCM_HCP1_64.tbl",
+            tableSize = 5206, marker = false)
+        val r = DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(archive))
+        assertTrue(r.moduleNameMismatch)
+        assertEquals(DpsUtilityArchiveReview.Family.UDS,r.family)
+        assertFalse(r.permitsVehicleExecution)
+    }
+
+    @Test fun rejectsMixOfLegacyAndUdsPayloadFamilies() {
+        rejects(archive(
+            binaryName = "BCM_MecToZero.bin",
+            tableName = "UDS_SetMecToZero_BCM.tbl", tableSize = 5206))
+        rejects(archive(
+            binaryName = "SetMecToZero_BCM.bin",
+            tableName = "Set_MEC_to_zero_BCM.tbl"))
+        rejects(archive(
+            binaryName = "UDS_SetMecToZero_BCM.bin",
+            tableName = "UDS_SetMecToZero_BCM.tbl", tableSize = 5206))
+    }
+
     @Test fun rejectsExtraMissingTraversingOrOversizedMembers() {
         rejects(archive(thirdMember = true))
         rejects(archive(binaryName = "../BCM_MecToZero.bin"))
