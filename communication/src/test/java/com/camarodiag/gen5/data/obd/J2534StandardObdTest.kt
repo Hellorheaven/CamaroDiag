@@ -489,4 +489,40 @@ class J2534StandardObdTest {
         }
     }
 
+
+    @Test fun fuelSurveyPreservesValidatedLowerPagesAfterARefusedContinuation() = kotlinx.coroutines.runBlocking {
+        val vin = "2G1FA1XX0C0000001"
+        for (refusedBase in listOf(0x20, 0x60)) {
+            val requests = mutableListOf<Int>()
+            val support = J2534StandardObd.discoverOdometerSupport({}) { base ->
+                requests += base
+                when (base) {
+                    refusedBase -> bytes(0x7F, 1, 0x31)
+                    0 -> bytes(0x41, base, 0x04, 0, 0, 1) // PID 06
+                    0x40 -> bytes(0x41, base, 0, 0, 0x40, 1) // PID 52
+                    else -> bytes(0x41, base, 0, 0, 0, 1)
+                }
+            }
+            assertEquals((0..refusedBase step 32).toList(), requests)
+            val replies = Lfx2012FuelReadOnly.PIDS.associateWith { pid ->
+                if (pid in support.supported) "41%02X80".format(pid) else null
+            }
+            val survey = Lfx2012FuelReadOnly.Survey(
+                Lfx2012FuelReadOnly.Source.J2534, support.supported, replies,
+                firstUnresolvedPid = support.firstUnresolvedPid?.plus(1),
+                verifiedVin = vin, verifiedResponder = "7E8",
+                verifiedBytes = replies.filterValues { it != null }.mapValues { 128 }
+            )
+            val snapshot = Lfx2012FuelReadOnly.inspectVerified(survey, vin, 1L)
+            assertEquals(Lfx2012FuelReadOnly.Availability.REPORTED, snapshot.reading(6).availability)
+            assertEquals(Lfx2012FuelReadOnly.Availability.UNSUPPORTED, snapshot.reading(7).availability)
+            if (refusedBase == 0x20) {
+                assertEquals(Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE, snapshot.reading(0x52).availability)
+                assertNull(snapshot.ethanolPercent)
+            } else {
+                assertEquals(Lfx2012FuelReadOnly.Availability.REPORTED, snapshot.reading(0x52).availability)
+                assertEquals(128 * 100.0 / 255.0, snapshot.ethanolPercent!!, 1e-9)
+            }
+        }
+    }
 }
