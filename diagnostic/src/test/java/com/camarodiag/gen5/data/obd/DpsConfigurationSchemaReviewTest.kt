@@ -83,7 +83,12 @@ class DpsConfigurationSchemaReviewTest {
             val added = names.joinToString("") { name ->
                 """<xs:element name="$name"/>"""
             }
-            return original.replace("</xs:schema>", added + "</xs:schema>")
+            // Nest the added declarations inside the existing type, not
+            // at xs:schema top level: its exact top-level element count is
+            // part of the structural admission contract.
+            val rootType = "<xs:complexType name=\\"ConfigurationModuleType\\">"
+            return original.replace(rootType,
+                rootType + "<xs:sequence>" + added + "</xs:sequence>")
                 .toByteArray(Charsets.UTF_8)
         }
         val did = requireNotNull(DpsConfigurationSchemaReview.inspect("01.02.02.xsd",
