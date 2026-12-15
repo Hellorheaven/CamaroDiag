@@ -109,6 +109,24 @@ internal fun VatSourceReviewPanel(
                 Text(stringResource(R.string.vat_graph_topic, stringResource(labelFor(topic)),
                     count.engineRows, count.otherRows), fontSize = 12.sp)
             }
+            g.definitionAudit?.let { a ->
+                Text(stringResource(R.string.vat_definition_summary), fontSize = 12.sp)
+                a.topics.forEach { (topic, c) ->
+                    val label = when (topic) {
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.ECM_SENSOR -> R.string.vat_topic_sensor
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.ECM_LEARN -> R.string.vat_topic_learn
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.ECM_RESET -> R.string.vat_topic_reset
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.ECM_ALCOHOL -> R.string.vat_topic_ethanol
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.ECM_FREEZE_ODOMETER -> R.string.vat_definition_ecm_exact
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.ECM_HISTORY -> R.string.vat_topic_history
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.BCM_ODOMETER -> R.string.vat_definition_bcm
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.IPC_ODOMETER -> R.string.vat_definition_ipc
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.ECM_GENERIC_ODOMETER -> R.string.vat_definition_ecm_generic
+                    }
+                    Text(stringResource(R.string.vat_definition_row, stringResource(label),
+                        c.labelRows,c.distinctKeys,c.matchingDefinitions),fontSize=12.sp)
+                }
+            }
             g.parentAudit?.let { a ->
                 Text(stringResource(R.string.vat_parent_summary, a.distinctParents), fontSize = 12.sp)
                 a.topics.forEach { (topic, c) ->

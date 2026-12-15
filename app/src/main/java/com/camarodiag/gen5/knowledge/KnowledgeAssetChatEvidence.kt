@@ -99,7 +99,20 @@ internal sealed interface KnowledgeAssetChatEvidence {
                     require(a.topics.values.sumOf { it.dataLists.toLong()+it.controlParameters+it.otherParents }>=a.distinctParents)
                     a.copy(topics=a.topics.toMap())
                 }
-                g.copy(topics=g.topics.toMap(),parentAudit=parents)
+                val definitions=g.definitionAudit?.let { a ->
+                    require(a.topics.keys==com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.entries.toSet())
+                    require(a.topics.values.all { c ->
+                        c.labelRows in 0..g.moduleRows && c.distinctKeys in 0..c.labelRows &&
+                        c.matchingDefinitions in 0..g.objects &&
+                        (c.distinctKeys!=0 || c.matchingDefinitions==0)
+                    })
+                    require(a.topics.values.sumOf { it.labelRows.toLong() }<=g.moduleRows.toLong())
+                    for (i in 0..5) require(a.topics.getValue(
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.entries[i]).labelRows==
+                        g.topics.getValue(com.camarodiag.gen5.data.obd.VatObjectGraphReview.topicKeys[i]).engineRows)
+                    a.copy(topics=a.topics.toMap())
+                }
+                g.copy(topics=g.topics.toMap(),parentAudit=parents,definitionAudit=definitions)
             }
             report.functions?.let { f ->
                 require(f.entries in 1..10_000 && f.libraryReferences in 0..f.entries &&

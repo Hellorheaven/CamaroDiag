@@ -558,6 +558,16 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                             "Atypical types and references are retained without repair. They are not verified communication definitions."))
                     Text(tr("Associations documentaires avec le calculateur moteur : ${g.topics.values.sumOf{it.engineRows}} lignes ciblées, pas des capacités uniques.",
                         "Documentary engine-controller associations: ${g.topics.values.sumOf{it.engineRows}} targeted rows, not unique capabilities."))
+                    g.definitionAudit?.let { a ->
+                        val t=com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.entries
+                        val bcm=a.topics.getValue(t[6]).matchingDefinitions
+                        val ipc=a.topics.getValue(t[7]).matchingDefinitions
+                        val ecm=a.topics.getValue(t[8]).matchingDefinitions
+                        Text(tr("Jointure documentaire Odomètre (sans préfixe ECM) : BCM ${bcm}, IPC ${ipc}, ECM ${ecm} définitions. Des clés peuvent être partagées ; ces comptes ne prouvent ni stockage indépendant ni lecture réelle.",
+                            "Documentary Odometer join (without ECM prefix): BCM ${bcm}, IPC ${ipc}, ECM ${ecm} definitions. Keys may be shared; counts prove neither independent storage nor actual reads."))
+                        Text(tr("Les définitions FlexFuel correspondent à des libellés, pas à une identification de calibration ni à un droit d’activation.",
+                            "FlexFuel definitions match labels, not calibration identity or activation authority."))
+                    }
                     g.parentAudit?.let { a ->
                         val odo=a.topics.getValue(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.ODOMETER)
                         val reset=a.topics.getValue(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.RESET)

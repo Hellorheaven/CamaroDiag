@@ -10,6 +10,15 @@ import java.util.BitSet
  */
 object VatObjectGraphReview {
     data class ModuleCount(val engineRows: Int, val otherRows: Int)
+    enum class DefinitionTopic {
+        ECM_SENSOR, ECM_LEARN, ECM_RESET, ECM_ALCOHOL, ECM_FREEZE_ODOMETER,
+        ECM_HISTORY, BCM_ODOMETER, IPC_ODOMETER, ECM_GENERIC_ODOMETER
+    }
+    data class DefinitionCount(val labelRows: Int, val distinctKeys: Int, val matchingDefinitions: Int)
+    data class DefinitionAudit(val topics: Map<DefinitionTopic, DefinitionCount>) {
+        val vehicleApplicabilityVerified get() = false
+        val permitsProgramming get() = false
+    }
     data class ParentCount(val dataLists: Int, val freezeFrameLists: Int,
         val controlParameters: Int, val otherParents: Int)
     data class ParentAudit(val distinctParents: Int,
@@ -20,7 +29,7 @@ object VatObjectGraphReview {
         val zeroStringArrayValues: Int, val typedArrayMismatches: Int,
         val moduleRows: Int, val topics: Map<VatStringTableReview.Topic, ModuleCount>,
         val lfxT43Links: Int, val lfxFpcmLinks: Int, val zetaE39Conditions: Int,
-        val parentAudit: ParentAudit? = null
+        val parentAudit: ParentAudit? = null, val definitionAudit: DefinitionAudit? = null
     ) {
         val permitsProgramming get() = false
         val vehicleApplicabilityVerified get() = false
@@ -36,6 +45,9 @@ object VatObjectGraphReview {
     private const val FPCM = 11
     private const val LABEL_KEY = 12
     private const val FREEZE_LIST = 13
+    private const val BCM = 14
+    private const val IPC = 15
+    private const val GENERIC_ODOMETER = 16
     private val key = Regex("[0-9]+_[0-9]+(?:_[0-9]+)*")
     val topicKeys get() = VatStringTableReview.Topic.entries.filter { it != VatStringTableReview.Topic.LFX_2012_RULE }
 
@@ -50,6 +62,9 @@ object VatObjectGraphReview {
         "BCD(Model Year,2012,=)&&BCD(Engine Identifier,3.6L (LFX),=)" -> RULE
         "BCD(Vehicle Menu,Global Zeta - GMX521,=)&&BCD(Module Data Node,Engine Control Module\$E39 - 6cyl,=)" -> ZETA_E39
         "Engine Control Module" -> ECM
+        "Body Control Module" -> BCM
+        "Instrument Cluster" -> IPC
+        "Odometer" -> GENERIC_ODOMETER
         "Freeze Frame/Failure Records" -> FREEZE_LIST
         "Transmission Control Module\$TCM - T43-6L" -> T43
         "Fuel Pump Control Module\$FPCM" -> FPCM
@@ -79,6 +94,23 @@ object VatObjectGraphReview {
         val parentEdges = ArrayList<ParentEdge>()
         val targetTopics = HashMap<Int, Int>()
         val targetArrays = HashMap<Int, Int>()
+        // Join exact documentary key + label, never numeric request identifiers.
+        // Count each definition once per module/label even when several label
+        // records refer to the same key. Definitions can precede their labels.
+        val definitionKeyCounts = HashMap<Long, Int>()
+        val definitionTargets = HashMap<Long, Int>()
+        val definitionLabelRows = IntArray(DefinitionTopic.entries.size)
+        fun joinKey(pointer: Double, label: Int): Long {
+            require(pointer in 1.0..Int.MAX_VALUE.toDouble() && pointer == pointer.toInt().toDouble())
+            return (pointer.toLong() shl 8) or label.toLong()
+        }
+        fun definitionTopic(module: Int, label: Int): Int = when {
+            module == ECM && label in 1..6 -> label - 1
+            module == BCM && label == GENERIC_ODOMETER -> DefinitionTopic.BCM_ODOMETER.ordinal
+            module == IPC && label == GENERIC_ODOMETER -> DefinitionTopic.IPC_ODOMETER.ordinal
+            module == ECM && label == GENERIC_ODOMETER -> DefinitionTopic.ECM_GENERIC_ODOMETER.ordinal
+            else -> -1
+        }
         val engines = IntArray(6)
         val others = IntArray(6)
         val tags = IntArray(24)
@@ -160,6 +192,13 @@ object VatObjectGraphReview {
                 tags[2] == 5 && tags[3] == 5 && kinds[1] == LABEL_KEY &&
                 string(values[2]) != null && string(values[3]) != null) {
                 moduleRows++
+                val definitionTopic = definitionTopic(kinds[2], kinds[3])
+                if (definitionTopic >= 0) {
+                    definitionLabelRows[definitionTopic]++
+                    val key = joinKey(values[1], kinds[3])
+                    require(definitionTargets.size < 100_000 || definitionTargets.containsKey(key))
+                    definitionTargets[key] = (definitionTargets[key] ?: 0) or (1 shl definitionTopic)
+                }
                 val topic = kinds[3] - 1
                 if (topic in engines.indices) {
                     if (kinds[2] == ECM) {
@@ -168,6 +207,14 @@ object VatObjectGraphReview {
                         targetTopics[at.toInt()] = 1 shl topic
                     } else others[topic]++
                 }
+            }
+            if (marker == 17297 && n == 8 &&
+                tags[0] == 5 && tags[1] == 6 && tags[2] == 6 && tags[3] == 3 &&
+                tags[4] == 6 && tags[5] == 5 && tags[6] == 5 && tags[7] == 5 &&
+                kinds[0] == LABEL_KEY && (kinds[5] in 1..6 || kinds[5] == GENERIC_ODOMETER)) {
+                val key = joinKey(values[0], kinds[5])
+                require(definitionKeyCounts.size < 100_000 || definitionKeyCounts.containsKey(key))
+                definitionKeyCounts[key] = (definitionKeyCounts[key] ?: 0) + 1
             }
             val parentCategory = when (marker) {
                 17355 -> if (n == 5 && tags[3] == 5 && kinds[3] == FREEZE_LIST) 1 else 0
@@ -274,10 +321,24 @@ object VatObjectGraphReview {
             val c = parentCounts[i]
             topic to ParentCount(c[0] + c[1], c[1], c[2], c[3])
         }.toMap())
+        val matchedKeys = IntArray(DefinitionTopic.entries.size)
+        val matchingDefinitions = IntArray(DefinitionTopic.entries.size)
+        for ((key, mask) in definitionTargets) {
+            guard()
+            val n = definitionKeyCounts[key] ?: 0
+            for (i in DefinitionTopic.entries.indices) if (mask and (1 shl i) != 0) {
+                matchedKeys[i]++
+                matchingDefinitions[i] += n
+            }
+        }
+        val definitionAudit = DefinitionAudit(DefinitionTopic.entries.associateWith { topic ->
+            val i = topic.ordinal
+            DefinitionCount(definitionLabelRows[i], matchedKeys[i], matchingDefinitions[i])
+        })
         guard()
         return Report(objectCount, objectFields, arrayCount, arrayValues, zeroFields,
             taggedArrays, zeroValues, mismatches, moduleRows,
             topicKeys.mapIndexed { i, topic -> topic to ModuleCount(engines[i], others[i]) }.toMap(),
-            t43Links, fpcmLinks, zeta, parentAudit)
+            t43Links, fpcmLinks, zeta, parentAudit, definitionAudit)
     }
 }

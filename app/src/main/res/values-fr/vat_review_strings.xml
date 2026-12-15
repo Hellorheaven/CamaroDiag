@@ -30,4 +30,10 @@
     <string name="vat_directory_global">Global</string>
     <string name="vat_directory_china">Chine</string>
     <string name="vat_directory_no_camaro">Aucune entrée Camaro 2012 dans le répertoire examiné.</string>
+    <string name="vat_definition_summary">Jointures exactes de clés et libellés : les définitions peuvent être partagées entre modules.</string>
+    <string name="vat_definition_row">%1$s : %2$d lignes, %3$d clés distinctes, %4$d définitions associées. Applicabilité non vérifiée.</string>
+    <string name="vat_definition_bcm">Odomètre BCM</string>
+    <string name="vat_definition_ipc">Odomètre IPC</string>
+    <string name="vat_definition_ecm_generic">Odomètre générique ECM</string>
+    <string name="vat_definition_ecm_exact">Libellé exact ECM Odometer</string>
 </resources>
