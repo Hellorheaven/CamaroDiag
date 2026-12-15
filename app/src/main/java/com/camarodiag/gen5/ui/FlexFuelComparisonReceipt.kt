@@ -80,6 +80,35 @@ internal object FlexFuelComparisonReceipt {
             .put("activationVerified", false).put("programmingAuthorized", false)
     }
 
+    private fun sameLengthLfx2012(comparison: FlexFuelArchiveStore.Compared): Any {
+        val report = comparison.sameLengthLfx2012 ?: return JSONObject.NULL
+        require(comparison.reference.size == comparison.candidate.size &&
+            report.fileSize.toLong() == comparison.reference.size && comparison.alignedLfx2012 == null)
+        val checked = com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.segmentComparison(report).report
+        require(checked.precalibrationDifferentBytes.toLong() +
+            checked.namedSegments.sumOf { it.changedBytes } == comparison.result.changedBytes)
+        require(checked.rawFilesIdentical == comparison.result.identical)
+        val experimental = requireNotNull(comparison.experimentalLayout)
+        require(checked.experimentalWindowDifferentBytes == experimental.parameterChanges.size &&
+            checked.sourcePrefixMissingBytes == experimental.candidateMissingPrefixBytes)
+        return JSONObject().put("scope", "RECOGNIZED_SAME_SIZE_SOURCE_BYTES_ONLY")
+            .put("comparedFileBytes", checked.fileSize)
+            .put("sourcePrefixMissingBytes", checked.sourcePrefixMissingBytes)
+            .put("referenceVariant", checked.sourceVariantA)
+            .put("candidateVariant", checked.sourceVariantB)
+            .put("precalibrationDifferentBytes", checked.precalibrationDifferentBytes)
+            .put("namedSegments", JSONArray().apply {
+                checked.namedSegments.forEach { put(JSONObject().put("name", it.segment)
+                    .put("changedBytes", it.changedBytes)) }
+            })
+            .put("experimentalWindowComparedBytes", checked.experimentalWindowComparedBytes)
+            .put("experimentalWindowDifferentBytes", checked.experimentalWindowDifferentBytes)
+            .put("namedRegionsIdentical", checked.namedRegionsIdentical)
+            .put("rawFilesIdentical", checked.rawFilesIdentical)
+            .put("missingBytesReconstructed", false)
+            .put("activationVerified", false).put("programmingAuthorized", false)
+    }
+
     fun encode(comparison:FlexFuelArchiveStore.Compared,observedAtMillis:Long):JSONObject {
         val a=comparison.reference
         val b=comparison.candidate
@@ -136,6 +165,7 @@ internal object FlexFuelComparisonReceipt {
             .put("experimentalE39Layout",experimental(comparison.experimentalLayout,
                 if(a.size==b.size)a.size else 0L,r.changedBytes))
             .put("alignedLfx2012", alignedLfx2012(comparison))
+            .put("sameLengthLfx2012", sameLengthLfx2012(comparison))
             .put("physicalOriginVerified",false).put("activationVerified",false).put("programmingAuthorized",false)
     }
 

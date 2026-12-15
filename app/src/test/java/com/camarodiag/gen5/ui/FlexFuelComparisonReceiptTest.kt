@@ -186,12 +186,42 @@ class FlexFuelComparisonReceiptTest {
         }
     }
 
+    @Test fun sameLengthSegmentReceiptReconcilesTotalsAndExperimentalWindow() {
+        val reader = com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence
+        val stock = ByteArray(reader.SIZE).apply {
+            "12639121".toByteArray().copyInto(this, 0x20010)
+            "12649183".toByteArray().copyInto(this, 0x24010)
+            "12645286".toByteArray().copyInto(this, 0x27810)
+            "12655337".toByteArray().copyInto(this, 0x28010)
+            "12650588".toByteArray().copyInto(this, 0x38010)
+            "12648907".toByteArray().copyInto(this, 0xCB010)
+        }
+        val other = stock.copyOf().apply { this[0x48328] = 1; this[1000] = 1 }
+        val a = FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.REFERENCE,"a".repeat(64),stock.size.toLong())
+        val b = FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.OTHER,"b".repeat(64),other.size.toLong())
+        val segment = requireNotNull(com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.compare(stock,other))
+        val pair = FlexFuelArchiveStore.Compared(a,b,CalibrationBinaryComparer.compare(stock,other),
+            reader.compareCandidateLayout(stock,other),sameLengthLfx2012=segment)
+        val json = FlexFuelComparisonReceipt.encode(pair,123).getJSONObject("sameLengthLfx2012")
+        assertEquals(1,json.getInt("precalibrationDifferentBytes"))
+        assertEquals(1,json.getInt("experimentalWindowDifferentBytes"))
+        assertFalse(json.getBoolean("rawFilesIdentical"))
+        assertFalse(json.getBoolean("programmingAuthorized"))
+        assertThrows(IllegalArgumentException::class.java){
+            FlexFuelComparisonReceipt.encode(pair.copy(sameLengthLfx2012=segment.copy(precalibrationDifferentBytes=0)),123)
+        }
+        assertThrows(IllegalArgumentException::class.java){
+            FlexFuelComparisonReceipt.encode(pair.copy(sameLengthLfx2012=segment.copy(experimentalWindowDifferentBytes=0)),123)
+        }
+    }
+
     @Test fun delayedExportRevalidatesExperimentalInterpretationAsWellAsBinaryStatistics(){
         val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val pair=source.substringAfter("internal fun exportFlexFuelComparison(")
             .substringBefore("internal fun exportFlexFuelCohort(")
         assertTrue(pair.contains("actual.experimentalLayout==expected.experimentalLayout"))
         assertTrue(pair.contains("actual.alignedLfx2012==expected.alignedLfx2012"))
+        assertTrue(pair.contains("actual.sameLengthLfx2012==expected.sameLengthLfx2012"))
         val cohort=source.substringAfter("internal fun exportFlexFuelCohort(")
             .substringBefore("internal fun cancelFlexFuelArchiveComparison(")
         assertTrue(cohort.contains("actual.experimentalLayouts==expected.experimentalLayouts"))

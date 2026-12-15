@@ -43,7 +43,8 @@ internal class FlexFuelArchiveStore(private val root: File) {
 
     data class Compared(val reference: Entry, val candidate: Entry, val result: CalibrationComparison,
         val experimentalLayout: com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.Comparison? = null,
-        val alignedLfx2012: com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.CrossLengthReport? = null)
+        val alignedLfx2012: com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.CrossLengthReport? = null,
+        val sameLengthLfx2012: com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Report? = null)
     data class ComparedCohort(val reference:Entry,val candidates:List<Entry>,
         val result:com.camarodiag.gen5.data.obd.CalibrationCohortComparer.Report,
         val experimentalLayouts:List<com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.Comparison?> =
@@ -419,7 +420,16 @@ internal class FlexFuelArchiveStore(private val root: File) {
                 val aligned = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence
                     .compareCrossLength(first, second, guard)
                 guard()
-                return Compared(reference, candidate, result, experimental, aligned)
+                val sameLength = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence
+                    .compare(first, second, guard)
+                if (sameLength != null) {
+                    check(sameLength.precalibrationDifferentBytes.toLong() +
+                        sameLength.namedSegments.sumOf { it.changedBytes } == result.changedBytes)
+                    check(experimental != null &&
+                        sameLength.experimentalWindowDifferentBytes == experimental.parameterChanges.size)
+                }
+                guard()
+                return Compared(reference, candidate, result, experimental, aligned, sameLength)
             } finally { second.fill(0) }
         } finally { first.fill(0) }
     }

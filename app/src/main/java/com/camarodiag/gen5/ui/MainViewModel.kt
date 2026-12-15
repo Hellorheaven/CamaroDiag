@@ -1535,7 +1535,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runFlexFuelArchive(token,cancellable=true){scope,guard->
             val actual=flexFuelArchiveStore.compare(scope,expected.reference,expected.candidate,guard)
             check(actual.result==expected.result && actual.experimentalLayout==expected.experimentalLayout &&
-                actual.alignedLfx2012==expected.alignedLfx2012)
+                actual.alignedLfx2012==expected.alignedLfx2012 &&
+                actual.sameLengthLfx2012==expected.sameLengthLfx2012)
             val receipt=FlexFuelComparisonReceipt.encode(actual,System.currentTimeMillis())
                 .toString(2).toByteArray(Charsets.UTF_8)
             val path=CamaroDiagExportStorage.write(getApplication<Application>(),

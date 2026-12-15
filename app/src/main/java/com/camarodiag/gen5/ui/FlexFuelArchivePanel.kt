@@ -359,6 +359,23 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 if (!state.busy && !state.failed && !state.cancelled &&
                     comparison.reference in state.entries && comparison.candidate in state.entries) {
                     comparison.experimentalLayout?.let { ExperimentalE39Comparison(it, french) }
+                    comparison.sameLengthLfx2012?.let { segments ->
+                        HorizontalDivider()
+                        Text(if (french) "Comparaison par segment LFX 2012 (même taille)"
+                            else "LFX 2012 segment comparison (same size)", fontWeight = FontWeight.Bold)
+                        Text("${segments.sourceVariantA} → ${segments.sourceVariantB}", fontSize = 12.sp)
+                        Text(if (french) "Octets présents comparés : ${segments.fileSize} ; préfixe absent dans chaque fichier : ${segments.sourcePrefixMissingBytes}."
+                            else "Present bytes compared: ${segments.fileSize}; missing prefix per file: ${segments.sourcePrefixMissingBytes}.", fontSize = 12.sp)
+                        segments.namedSegments.forEach { row ->
+                            Text("${row.segment}: ${row.changedBytes}", fontSize = 12.sp)
+                        }
+                        Text(if (french) "Différences avant calibration : ${segments.precalibrationDifferentBytes}"
+                            else "Precalibration differences: ${segments.precalibrationDifferentBytes}", fontSize = 12.sp)
+                        Text(if (french) "Octets expérimentaux FlexFuel différents : ${segments.experimentalWindowDifferentBytes} / ${segments.experimentalWindowComparedBytes}"
+                            else "Different experimental FlexFuel bytes: ${segments.experimentalWindowDifferentBytes} / ${segments.experimentalWindowComparedBytes}", fontSize = 12.sp)
+                        Text(if (french) "Une calibration identique ne prouve ni l’identité complète du firmware, ni une activation, ni la compatibilité ECU."
+                            else "Identical calibration regions prove neither full firmware identity, activation nor ECU compatibility.", color = CamaroAmber, fontSize = 11.sp)
+                    }
                     comparison.alignedLfx2012?.let { aligned ->
                         HorizontalDivider()
                         Text(if (french) "Comparaison LFX 2012 alignée sur la partie commune"
@@ -404,9 +421,12 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
         com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid==token.scope.owner){
         val evidence=remember(attached){runCatching{
             val aligned = attached.alignedLfx2012
-            if (aligned != null)
-                com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.crossLengthSegmentComparison(aligned)
-            else com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.privateArchive(attached.result)
+            val segments = attached.sameLengthLfx2012
+            when {
+                aligned != null -> com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.crossLengthSegmentComparison(aligned)
+                segments != null -> com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.segmentComparison(segments)
+                else -> com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.privateArchive(attached.result)
+            }
         }.getOrNull()}
         if(evidence!=null){
             com.camarodiag.gen5.knowledge.KnowledgeChatPanel(corpus,
