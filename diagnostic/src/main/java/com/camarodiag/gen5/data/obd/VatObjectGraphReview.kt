@@ -15,7 +15,23 @@ object VatObjectGraphReview {
         ECM_HISTORY, BCM_ODOMETER, IPC_ODOMETER, ECM_GENERIC_ODOMETER
     }
     data class DefinitionCount(val labelRows: Int, val distinctKeys: Int, val matchingDefinitions: Int)
-    data class DefinitionAudit(val topics: Map<DefinitionTopic, DefinitionCount>) {
+    /** Shared source OBJECT POSITIONS between module-labelled Odometer menus.
+     * A shared definition is NOT a shared physical ECU, address, storage or
+     * independent measured total-odometer value. */
+    data class OdometerAliasAudit(
+        val uniqueDefinitionPositions: Int,
+        val sharedBcmIpc: Int,
+        val sharedBcmEcm: Int,
+        val sharedIpcEcm: Int,
+        val sharedAllThree: Int
+    ) {
+        val independentVehicleStorageVerified get() = false
+        val permitsOdometerRead get() = false
+    }
+    data class DefinitionAudit(
+        val topics: Map<DefinitionTopic, DefinitionCount>,
+        val odometerAliases: OdometerAliasAudit? = null
+    ) {
         val vehicleApplicabilityVerified get() = false
         val permitsProgramming get() = false
     }
@@ -396,10 +412,38 @@ object VatObjectGraphReview {
                 matchingDefinitions[i] += n
             }
         }
+        // Multiple module-labelled menus can refer to the SAME absolute
+        // definition object positions through the same key/label. Only
+        // count source positions, not independent BCM/IPC/ECM measurements.
+        val bcmMask = 1 shl DefinitionTopic.BCM_ODOMETER.ordinal
+        val ipcMask = 1 shl DefinitionTopic.IPC_ODOMETER.ordinal
+        val ecmMask = 1 shl DefinitionTopic.ECM_GENERIC_ODOMETER.ordinal
+        var uniqueOdometerDefinitions = 0
+        var sharedBcmIpc = 0
+        var sharedBcmEcm = 0
+        var sharedIpcEcm = 0
+        var sharedAllThree = 0
+        for ((key, mask) in definitionTargets) {
+            guard()
+            val n = definitionKeyCounts[key] ?: 0
+            if (n == 0) continue
+            val bcm = mask and bcmMask != 0
+            val ipc = mask and ipcMask != 0
+            val ecm = mask and ecmMask != 0
+            if (bcm || ipc || ecm) uniqueOdometerDefinitions += n
+            if (bcm && ipc) sharedBcmIpc += n
+            if (bcm && ecm) sharedBcmEcm += n
+            if (ipc && ecm) sharedIpcEcm += n
+            if (bcm && ipc && ecm) sharedAllThree += n
+        }
+        val odometerAliases = OdometerAliasAudit(
+            uniqueOdometerDefinitions, sharedBcmIpc, sharedBcmEcm,
+            sharedIpcEcm, sharedAllThree
+        )
         val definitionAudit = DefinitionAudit(DefinitionTopic.entries.associateWith { topic ->
             val i = topic.ordinal
             DefinitionCount(definitionLabelRows[i], matchedKeys[i], matchingDefinitions[i])
-        })
+        }, odometerAliases)
         guard()
         return Report(objectCount, objectFields, arrayCount, arrayValues, zeroFields,
             taggedArrays, zeroValues, mismatches, moduleRows,
