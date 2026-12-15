@@ -7,4 +7,9 @@
     <string name="cal_gm_dps_archive_name_difference">Les libellés de module des membres BIN et TBL diffèrent. Aucune correspondance automatique avec un calculateur n’est appliquée.</string>
     <string name="cal_gm_dps_template_rows">Modèle DTM GM DPS : %1$d élément(s) déclarés, %2$d utilitaire(s) décrit(s), %3$d description(s) de calibration. Ce modèle ne contient pas de firmware validé.</string>
     <string name="cal_gm_dps_template_bundle">Bibliothèque SPAT GM DPS : %1$d modèles DTM, de %2$d à %3$d éléments, avec %4$d descriptions de calibration. Archives modèles uniquement : aucun firmware ni droit de programmation vérifié.</string>
+    <string name="cal_format_gm_dps_xsd">GM DPS — schéma XML/XSD de configuration ECU</string>
+    <string name="cal_summary_gm_dps_xsd">Schéma XML/XSD de configuration GM DPS, version %1$s. Fichier descriptif, sans valeurs de calibration ou services ECU validés.</string>
+    <string name="cal_warning_gm_dps_xsd">La structure du schéma peut décrire des lectures ou écritures de configuration, mais aucun DID, accès autorisé ni compatibilité avec cette Camaro n’est établi.</string>
+    <string name="cal_gm_dps_schema_did">Famille 01.02 : description de DID et %1$d portées d’écriture déclarées. Ces portées ne donnent aucun droit d’écriture.</string>
+    <string name="cal_gm_dps_schema_psa">Famille 09.00 avec métadonnées Ecore Psa : %1$d valeurs de source de paramètres. Un schéma mixte PSA/GM n’est pas une preuve d’applicabilité Camaro.</string>
 </resources>
