@@ -44,7 +44,7 @@ internal object FlexFuelOfflinePatchReview {
         val prepared = FlexFuelOfflineBytePatch.prepare(original, expectedSourceSha256, changes)
         guard()
         val comparison = E39FlexFuelBinaryEvidence.compare(
-            original, prepared.result, E39FlexFuelBinaryEvidence.OS, "E39", guard
+            original, prepared.verifiedResultCopy(), E39FlexFuelBinaryEvidence.OS, "E39", guard
         ) ?: return null
         val changedOffsets = prepared.differences.flatMap { diff ->
             // The input is already range-checked by FlexFuelOfflineBytePatch.
