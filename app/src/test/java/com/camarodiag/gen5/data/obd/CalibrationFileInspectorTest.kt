@@ -85,6 +85,49 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun dpsMecAndSbatFilesAreNeverAcceptedAsFirmwareOrCalibration() {
+        for (name in listOf(
+            "BCM_MecToZero.bin",
+            "SetMecToZero_ECM.bin",
+            "ClearSBAT_DID_FFdata.bin",
+            "ClearSBAT_DID_FFdata_F0F8.bin"
+        )) {
+            val result = CalibrationFileInspector.inspect(name, ByteArray(143) { 0x7f })
+            assertEquals(CalibrationFileFormat.UNKNOWN, result.format)
+            assertFalse(result.valid)
+            assertTrue(result.summary.contains("utilitaire"))
+            assertTrue(result.warnings.any { it.contains("cartographie") })
+        }
+    }
+
+    @Test
+    fun renamedLegacyAndUdsUtilityZipCannotMasqueradeAsCalibration() {
+        val members = listOf(
+            "BCM_MecToZero.bin" to "Set_MEC_to_zero_BCM.tbl",
+            "SetMecToZero_ECM.bin" to "UDS_SetMecToZero_ECM.tbl"
+        )
+        for ((bin, tbl) in members) {
+            val output = ByteArrayOutputStream()
+            ZipOutputStream(output).use { zip ->
+                zip.putNextEntry(ZipEntry(bin))
+                zip.write(ByteArray(143))
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry(tbl))
+                zip.write(ByteArray(3286))
+                zip.closeEntry()
+            }
+            for (fileName in listOf("renamed-source.zip", "Set_MEC_to_zero_test.zip")) {
+                val result = CalibrationFileInspector.inspect(fileName, output.toByteArray())
+                assertEquals(CalibrationFileFormat.UNKNOWN, result.format)
+                assertFalse(result.valid)
+                assertEquals(2, result.recordCount)
+                assertTrue(result.summary.contains("utilitaire"))
+                assertFalse(result.summary.contains("cartographie importable"))
+            }
+        }
+    }
+
+    @Test
     fun acceptsExternalMapDefinitionFilesAsAttachmentsWithoutApplyingGuessedTables() {
         val result = CalibrationFileInspector.inspect("engine-map.xdf", "<XDF/>".toByteArray())
 
