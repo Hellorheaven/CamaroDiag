@@ -43,3 +43,5 @@ Commits confirmés via GitHub après écriture. **Aucune compilation, exécution
 - Knowledge `e8e355691a5eb2fad3c3e20a57aea25b06830fad` : preuve GDS2 actualisée (sans extraction OEM).
 - Références de format, non d'applicabilité : https://uds.readthedocs.io/en/stable/pages/knowledge_base/service.html#dynamicallydefinedataidentifier-0x2c ; https://udsoncan.readthedocs.io/en/latest/_modules/udsoncan/services/DynamicallyDefineDataIdentifier.html .
 - Les restrictions précédentes ne changent pas : zéro commande ECU, zéro lien route supposé, aucune compilation ou campagne de tests exécutée.
+
+- `664fed6252d44c15bda8d81e4f304b48ccc0d045` : correction des attentes de régression existantes, qui supposaient encore l'exclusion des enveloppes 0x2C/0x6C courtes après l'élargissement de l'inventaire. Ce sont des observations brutes, y compris si leur format complet est inconnu, sans validation fonctionnelle. Test écrit, non exécuté.
