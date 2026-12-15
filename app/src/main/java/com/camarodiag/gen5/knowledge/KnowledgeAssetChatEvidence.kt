@@ -47,6 +47,20 @@ internal sealed interface KnowledgeAssetChatEvidence {
         override val sourceIds:List<String> get()=emptyList()
     }
     companion object {
+        /** One candidate byte is in EngineDiag, the other fourteen in
+         * Engine. Reject contradictory documentary counts; these are file
+         * positions only and never verified FlexFuel parameter semantics. */
+        private fun candidateCountsFitSegments(
+            rows: List<com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Difference>,
+            candidateDifferences: Int
+        ): Boolean {
+            val diagnostic = rows.singleOrNull { it.segment == "EngineDiag" } ?: return false
+            val engine = rows.singleOrNull { it.segment == "Engine" } ?: return false
+            return candidateDifferences in 0..15 &&
+                candidateDifferences <=
+                minOf(1, diagnostic.changedBytes) + minOf(14, engine.changedBytes)
+        }
+
         fun crossLengthSegmentComparison(
             report:com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.CrossLengthReport
         ):CrossLengthSegmentComparison {
@@ -70,7 +84,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
             // fifteen experimental bytes. This is a count, never an ECU field
             // definition or a data dump for a generative model.
             require(report.experimentalWindowComparedBytes==15 &&
-                report.experimentalWindowDifferentBytes in 0..15)
+                candidateCountsFitSegments(report.namedSegments, report.experimentalWindowDifferentBytes))
             val total=report.precalibrationDifferentBytes+report.namedSegments.sumOf{it.changedBytes}
             require(total in 0..report.comparedLogicalBytes)
             return CrossLengthSegmentComparison(report.copy(namedSegments=report.namedSegments.toList()))
@@ -92,7 +106,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
             })
             require(report.precalibrationDifferentBytes in 0..(131_072-report.sourcePrefixMissingBytes))
             require(report.experimentalWindowComparedBytes==15 &&
-                report.experimentalWindowDifferentBytes in 0..15)
+                candidateCountsFitSegments(report.namedSegments, report.experimentalWindowDifferentBytes))
             return SegmentComparison(report.copy(namedSegments=report.namedSegments.toList()))
         }
 
