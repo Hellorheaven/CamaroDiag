@@ -525,6 +525,32 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
             if(checked==null)Text(tr("Rapport incohérent : interprétation refusée.","Inconsistent report: interpretation refused."),color=MaterialTheme.colorScheme.error)
             else TableCorroborationSummary(checked,french)
         }
+        is KnowledgeAssetChatEvidence.VatSource->{
+            val checked=remember(report){runCatching{KnowledgeAssetChatEvidence.vatSource(report.report).report}.getOrNull()}
+            if(checked==null)Text(tr("Agrégats VAT incohérents.","Inconsistent VAT aggregates."))
+            else {
+                Text(tr("Source VAT locale : ${checked.groups} groupes et ${checked.records} enregistrements.",
+                    "Local VAT source: ${checked.groups} groups and ${checked.records} records."))
+                val counts=checked.topics
+                val flex=listOf(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.SENSOR,
+                    com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.LEARN,
+                    com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.RESET,
+                    com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.ETHANOL).sumOf{counts.getValue(it).groups}
+                if(flex>0)Text(tr("FlexFuel : libellés de diagnostic repérés. Il faut relier leurs définitions aux variantes ECU et distinguer apprentissage et activation de calibration.",
+                    "FlexFuel: diagnostic labels found. Link their definitions to ECU variants and distinguish learning from calibration activation."))
+                if(counts.getValue(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.ODOMETER).groups>0)
+                    Text(tr("Odomètre : rechercher la définition exacte de lecture, son ECU et son échelle avant toute interprétation.",
+                        "Odometer: establish the exact read definition, ECU and scaling before interpretation."))
+                if(counts.getValue(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.HISTORY).groups>0)
+                    Text(tr("Historique : relier la définition de donnée à une réponse diagnostique attribuée ; aucune chronologie de flash déduite.",
+                        "History: link the data definition to an attributed diagnostic response; no flash chronology inferred."))
+                if(counts.getValue(com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.LFX_2012_RULE).groups>0)
+                    Text(tr("Règle LFX 2012 présente, mais son lien avec ces fonctions n’est pas établi.",
+                        "2012 LFX rule present, but not linked to these functions."))
+                Text(tr("Ces indices ne prouvent ni support du véhicule sélectionné, ni disponibilité d’un DID, ni possibilité d’écriture. Aucune commande générée.",
+                    "These leads do not prove selected-vehicle support, DID availability or writing capability. No command generated."))
+            }
+        }
         is KnowledgeAssetChatEvidence.Cohort->CalibrationCohortSummary(report.report,french)
         is KnowledgeAssetChatEvidence.CrossLengthSegmentComparison->{
             val checked=remember(report){

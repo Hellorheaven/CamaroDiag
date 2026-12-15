@@ -46,7 +46,25 @@ internal sealed interface KnowledgeAssetChatEvidence {
     ):KnowledgeAssetChatEvidence {
         override val sourceIds:List<String> get()=emptyList()
     }
+    /** Aggregate only; never raw VAT strings, offsets, identifiers or commands. */
+    data class VatSource(val report:com.camarodiag.gen5.data.obd.VatStringTableReview.Report):KnowledgeAssetChatEvidence {
+        override val sourceIds:List<String> get()=emptyList()
+    }
     companion object {
+        fun vatSource(report:com.camarodiag.gen5.data.obd.VatStringTableReview.Report):VatSource {
+            val topics=com.camarodiag.gen5.data.obd.VatStringTableReview.Topic.entries.toSet()
+            require(report.groups in 1..2_000_000 &&
+                report.records in report.groups..report.groups*15 &&
+                report.tableBytes in 8..512*1024*1024 &&
+                report.tableBytes.toLong()>=report.records.toLong()*8 &&
+                report.topics.keys==topics)
+            require(report.topics.values.all{it.groups in 0..report.groups && it.frenchGroups in 0..it.groups})
+            require(report.topics.values.sumOf{it.groups.toLong()}<=report.groups.toLong())
+            require(report.topics.values.sumOf{it.frenchGroups.toLong()}<=
+                (report.records-report.groups).toLong())
+            return VatSource(report.copy(topics=report.topics.toMap()))
+        }
+
         /** One candidate byte is in EngineDiag, the other fourteen in
          * Engine. Reject contradictory documentary counts; these are file
          * positions only and never verified FlexFuel parameter semantics. */

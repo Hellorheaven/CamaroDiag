@@ -13,4 +13,5 @@
     <string name="vat_topic_odometer">Odometer</string>
     <string name="vat_topic_history">Calibration history</string>
     <string name="vat_topic_lfx">2012 LFX rule</string>
+    <string name="vat_review_explain">Explain these counts in local documentary chat</string>
 </resources>

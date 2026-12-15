@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
 
 /** User-selected local ZIP only; no cloud, corpus publication or ECU access. */
 @Composable
-internal fun VatSourceReviewPanel(enabled: Boolean) {
+internal fun VatSourceReviewPanel(enabled: Boolean, onExplain: (KnowledgeAssetChatEvidence) -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var report by remember { mutableStateOf<VatStringTableReview.Report?>(null) }
@@ -74,5 +74,8 @@ internal fun VatSourceReviewPanel(enabled: Boolean) {
             Text(stringResource(R.string.vat_review_row, stringResource(label), count.groups, count.frenchGroups), fontSize = 12.sp)
         }
         Text(stringResource(R.string.vat_review_warning), fontSize = 12.sp)
+        OutlinedButton(enabled = enabled && !busy, onClick = {
+            onExplain(KnowledgeAssetChatEvidence.vatSource(r))
+        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.vat_review_explain)) }
     }
 }

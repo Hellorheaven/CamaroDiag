@@ -177,7 +177,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text(tr("Références documentaires uniquement : aucune compatibilité d’écriture garantie.",
                 "Documentary references only: no write compatibility guarantee."),fontSize=12.sp)
-            VatSourceReviewPanel(enabled = !locked)
+            VatSourceReviewPanel(enabled = !locked, onExplain = onExplain)
             OutlinedTextField(make,{make=it.take(80);clearResults()},label={Text(tr("Marque","Make"))},singleLine=true,enabled=!locked)
             OutlinedTextField(model,{model=it.take(100);clearResults()},label={Text(tr("Modèle","Model"))},singleLine=true,enabled=!locked)
             OutlinedTextField(year,{year=it.take(4);clearResults()},label={Text(tr("Année (facultative)","Year (optional)"))},singleLine=true,enabled=!locked,isError=!validYear)

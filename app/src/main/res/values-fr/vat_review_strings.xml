@@ -13,4 +13,5 @@
     <string name="vat_topic_odometer">Odomètre</string>
     <string name="vat_topic_history">Historique de calibration</string>
     <string name="vat_topic_lfx">Règle LFX 2012</string>
+    <string name="vat_review_explain">Expliquer ces comptages dans le chat documentaire local</string>
 </resources>
