@@ -549,6 +549,15 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                     checked.referenceVariant+" / "+checked.candidateVariant,fontSize=12.sp)
                 Text(tr("Différences hors segments : ", "Differences outside segments: ")+
                     checked.precalibrationDifferentBytes,fontSize=12.sp)
+                Text(tr("Fenêtres expérimentales comparées (octets) : ",
+                    "Experimental candidate-window bytes compared: ")+
+                    checked.experimentalWindowComparedBytes,fontSize=12.sp)
+                Text(tr("Différences dans ces fenêtres : ",
+                    "Differences inside candidate windows: ")+
+                    checked.experimentalWindowDifferentBytes,fontSize=12.sp)
+                Text(tr("Une égalité des octets candidats ne démontre ni l'activation E85 ni leur sémantique.",
+                    "Equal candidate bytes establish neither E85 activation nor field semantics."),
+                    fontSize=11.sp)
                 for(row in checked.namedSegments)
                     Text(row.segment+": "+row.changedBytes+
                         tr(" octets différents"," differing bytes"),fontSize=12.sp)
