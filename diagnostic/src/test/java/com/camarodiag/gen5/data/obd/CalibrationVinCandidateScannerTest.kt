@@ -1,0 +1,53 @@
+package com.camarodiag.gen5.data.obd
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.concurrent.CancellationException
+
+class CalibrationVinCandidateScannerTest {
+    private const val SYNTHETIC_VIN = "1G1FA1RX5R0123456"
+    private const val SYNTHETIC_VIN_X = "1G1FA1RXXR0123453"
+
+    @Test fun findsValidAsciiVinAtOriginalOffsetsAndPreservesRepeatedLocations() {
+        val dump = ByteArray(640) { 0xFF.toByte() }
+        SYNTHETIC_VIN.toByteArray(Charsets.US_ASCII).copyInto(dump, 17)
+        SYNTHETIC_VIN.toByteArray(Charsets.US_ASCII).copyInto(dump, 411)
+        val original = dump.copyOf()
+        val r = CalibrationVinCandidateScanner.inspect(dump)
+        assertEquals(listOf(17, 411), r.candidates.map { it.sourceFileOffset })
+        assertEquals(listOf(SYNTHETIC_VIN, SYNTHETIC_VIN), r.candidates.map { it.vin })
+        assertFalse(r.truncated)
+        assertFalse(r.binaryEncodingVerified)
+        assertFalse(r.permitsEcuWrite)
+        assertFalse(r.allPossibleVinEncodingsScanned)
+        assertFalse(r.candidates.singleOrNull()?.installedEcuVerified ?: false)
+        assertArrayEquals(original, dump)
+    }
+
+    @Test fun acceptsIsoCheckDigitXButRejectsIncorrectDigitsAndForbiddenLetters() {
+        val cases = listOf(SYNTHETIC_VIN_X, SYNTHETIC_VIN,
+            "1G1FA1RXXR0123456", "1G1FA1RX5R01234I6", "1g1FA1RX5R0123456")
+        val bytes = ByteArray(512) { 0xFF.toByte() }
+        cases.forEachIndexed { index, vin ->
+            vin.toByteArray(Charsets.US_ASCII).copyInto(bytes, index * 64)
+        }
+        val candidates = CalibrationVinCandidateScanner.inspect(bytes).candidates
+        assertEquals(listOf(SYNTHETIC_VIN_X, SYNTHETIC_VIN), candidates.map { it.vin })
+        assertEquals(listOf(0, 64), candidates.map { it.sourceFileOffset })
+    }
+
+    @Test fun noGuessFromShortOrNonAsciiDataAndCancellationIsHonored() {
+        assertTrue(CalibrationVinCandidateScanner.inspect(ByteArray(16) { 0x41 }).candidates.isEmpty())
+        assertTrue(CalibrationVinCandidateScanner.inspect(ByteArray(512) { 0xFF.toByte() }).candidates.isEmpty())
+        assertThrows(IllegalArgumentException::class.java) {
+            CalibrationVinCandidateScanner.inspect(ByteArray(0))
+        }
+        var checks = 0
+        assertThrows(CancellationException::class.java) {
+            CalibrationVinCandidateScanner.inspect(ByteArray(24576) { 0xFF.toByte() }) {
+                if (++checks == 2) throw CancellationException("cancelled")
+            }
+        }
+        assertEquals(2, checks)
+    }
+}
