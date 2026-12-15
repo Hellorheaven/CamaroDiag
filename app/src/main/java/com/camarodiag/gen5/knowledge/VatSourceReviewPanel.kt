@@ -82,6 +82,9 @@ internal fun VatSourceReviewPanel(
     }
     if (failed) Text(stringResource(R.string.vat_review_failed), fontSize = 12.sp)
     report?.let { r ->
+        r.declaredEdition?.let { edition ->
+            Text(stringResource(R.string.vat_review_declared_edition, edition), fontSize = 12.sp)
+        }
         Text(stringResource(R.string.vat_review_summary, r.groups, r.records, r.tableBytes), fontSize = 12.sp)
         fun labelFor(topic: VatStringTableReview.Topic): Int = when (topic) {
                 VatStringTableReview.Topic.SENSOR -> R.string.vat_topic_sensor
