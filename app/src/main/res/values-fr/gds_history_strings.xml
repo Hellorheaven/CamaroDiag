@@ -14,4 +14,7 @@
     <string name="gds_history_slot">Emplacement %1$d — CAL %2$s — CVN %3$s</string>
     <string name="gds_history_raw">Brut : %1$s — dernier octet %2$d</string>
     <string name="gds_history_counter">Compteur candidat : %1$d</string>
+    <string name="gds_history_repeated_title">Références CAL brutes répétées (sans preuve de validité de l’historique ou de la calibration installée)</string>
+    <string name="gds_history_repeated_row">CAL %1$s — emplacements %2$s — CVN bruts %3$s</string>
+    <string name="gds_history_repeated_different">CVN bruts différents : ne pas fusionner ces entrées ni en déduire une révision du firmware.</string>
 </resources>
