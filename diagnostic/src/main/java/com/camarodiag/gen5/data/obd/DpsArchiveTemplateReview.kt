@@ -23,32 +23,34 @@ object DpsArchiveTemplateReview {
     }
 
     private const val OBSERVED_FILE_BYTES = 2159
+    private const val MAX_CALIBRATION_SLOTS = 50
     private val sourceName = Regex("""calfil[0-9]{2}\.DTM""", RegexOption.IGNORE_CASE)
 
-    private fun occurrenceCount(source: String, term: String): Int {
-        var count = 0
-        var position = 0
-        while (true) {
-            val next = source.indexOf(term, position)
-            if (next < 0) return count
-            count++
-            position = next + term.length
-        }
-    }
-
-    /** Unknown or modified DTM layouts are left uninterpreted. */
+    /** Only the 51 unmodified SPAT templates supplied by the user have this
+     * known layout. Reject edited/unknown ones instead of treating arbitrary
+     * template bytes as executable input or a confirmed firmware target. */
     fun inspect(fileName: String, content: ByteArray): Report? {
         val name = fileName.substringAfterLast('/').substringAfterLast('\\')
         if (!sourceName.matches(name) || content.size != OBSERVED_FILE_BYTES) return null
+        val index = name.substring(6, 8).toIntOrNull() ?: return null
+        if (index !in 0..MAX_CALIBRATION_SLOTS) return null
         val declared = content[0].toInt() and 0xff
-        // Only the three provided examples are qualified structurally.
-        // Do not silently interpret additional calfilNN variants.
-        val knownIndex = name.substring(6, 8).toIntOrNull() ?: return null
-        if (knownIndex !in 0..2 || declared != knownIndex + 1) return null
-        val rendered = String(content, StandardCharsets.ISO_8859_1)
-        val utilityCount = occurrenceCount(rendered, "Utility File")
-        val calibrationCount = occurrenceCount(rendered, "Description of Cal")
-        if (utilityCount != 1 || calibrationCount != declared - 1) return null
-        return Report(content.size, declared, utilityCount, calibrationCount)
+        if (declared != index + 1) return null
+
+        // Complete byte-for-byte structure observed independently on all 51
+        // files in the original SPAT.zip: 1-byte item count, indices in
+        // 2-byte slots from offset 19, and fixed 40-byte display-label slots.
+        // No instructions, calibration bytes, requests or ECU data involved.
+        val expected = ByteArray(OBSERVED_FILE_BYTES)
+        expected[0] = declared.toByte()
+        for (i in 0 until index) expected[19 + 2 * i] = (i + 1).toByte()
+        fun addLabel(position: Int, label: String) {
+            val encoded = label.toByteArray(Charsets.ISO_8859_1)
+            encoded.copyInto(expected, destinationOffset = position)
+        }
+        addLabel(119, "Utility File")
+        for (i in 0 until index) addLabel(159 + i * 40, "Description of Cal")
+        if (!content.contentEquals(expected)) return null
+        return Report(content.size, declared, 1, index)
     }
 }
