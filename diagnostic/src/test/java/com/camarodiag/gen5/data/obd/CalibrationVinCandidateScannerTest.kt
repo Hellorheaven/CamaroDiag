@@ -44,6 +44,21 @@ class CalibrationVinCandidateScannerTest {
         assertFalse(r.truncated)
     }
 
+    @Test fun numericPaddingThatPassesCheckDigitIsNotReportedAsVin() {
+        for (filler in listOf('0', '3')) {
+            val padding = ByteArray(4096) { filler.code.toByte() }
+            val report = CalibrationVinCandidateScanner.inspect(padding)
+            assertTrue(report.candidates.isEmpty())
+            assertFalse(report.truncated)
+        }
+        // Mixed alphabetic-only and numerics-only strings are not a
+        // meaningful General Motors WMI / VIN candidate.
+        val numeric = "88888888888800000"
+        val bytes = ByteArray(80) { 0xFF.toByte() }
+        numeric.toByteArray(Charsets.US_ASCII).copyInto(bytes)
+        assertTrue(CalibrationVinCandidateScanner.inspect(bytes).candidates.isEmpty())
+    }
+
     @Test fun noGuessFromShortOrNonAsciiDataAndCancellationIsHonored() {
         assertTrue(CalibrationVinCandidateScanner.inspect(ByteArray(16) { 0x41 }).candidates.isEmpty())
         assertTrue(CalibrationVinCandidateScanner.inspect(ByteArray(512) { 0xFF.toByte() }).candidates.isEmpty())

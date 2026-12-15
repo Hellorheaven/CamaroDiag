@@ -48,7 +48,19 @@ object CalibrationVinCandidateScanner {
             if (start % 8192 == 0) guard()
             var checksum = 0
             var valid = true
+            var hasLetter = false
+            var hasDigit = false
+            var letterInWmi = false
+            var allSame = true
+            val first = bytes[start]
             for (position in 0 until VIN_LENGTH) {
+                val byte = bytes[start + position].toInt() and 0xFF
+                if (byte in 0x41..0x5A) {
+                    hasLetter = true
+                    if (position < 3) letterInWmi = true
+                }
+                if (byte in 0x30..0x39) hasDigit = true
+                if (bytes[start + position] != first) allSame = false
                 val value = digit(bytes[start + position].toInt() and 0xFF)
                 if (value < 0) {
                     valid = false
@@ -56,7 +68,12 @@ object CalibrationVinCandidateScanner {
                 }
                 checksum += value * weights[position]
             }
-            if (!valid) continue
+            // ISO checksum alone also accepts padding-like numeric runs:
+            // a real Camaro/GM VIN has an alphanumeric manufacturer WMI.
+            // This intentionally excludes all-numeric VINs from this *GM*
+            // research candidate scanner rather than returning hundreds
+            // of fake offsets in a calibration BIN.
+            if (!valid || !hasLetter || !hasDigit || !letterInWmi || allSame) continue
             val check = checksum % 11
             val expected = if (check == 10) 'X' else ('0'.code + check).toChar()
             if ((bytes[start + 8].toInt() and 0xFF).toChar() != expected) continue
