@@ -7557,7 +7557,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _lastVerifiedMileageReport.value=evaluated
                 auditVin?.let { vin ->
                     _observedStandardVin.value = vin
-                    if (!VehicleVinMatcher.isCamaroCandidate(vin)) {
+                    // A different Camaro VIN is a conflict too. Do not retain
+                    // the earlier ECM Mode09 proof merely because the WMI/model fits.
+                    if (!VehicleVinMatcher.admitsCamaroSpecificRead(selectedVin, vin)) {
                         _modules.value = emptyList()
                         _calibrationWorkspace.update { it.copy(ecuVinResponse = vin,
                             physicalEcmVinMode09Matched = false,
@@ -10219,7 +10221,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (!VehicleVinMatcher.admitsCamaroSpecificRead(selectedVin, report.vin))
                         _modules.value = emptyList()
                 }
-                if (!obdManager.isSimulationActive && report.vin != null && !VehicleVinMatcher.isCamaroCandidate(report.vin)) {
+                if (!obdManager.isSimulationActive && !obdManager.isDemoMode && report.vin != null &&
+                    !VehicleVinMatcher.admitsCamaroSpecificRead(selectedVin, report.vin)) {
                     _modules.value = emptyList()
                     _calibrationWorkspace.value = _calibrationWorkspace.value.copy(ecuVinResponse = report.vin.orEmpty(),
                         physicalEcmVinMode09Matched = false,

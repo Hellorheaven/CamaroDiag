@@ -41,10 +41,12 @@ class NativeGmlanAndroidWiringTest {
     @Test fun foreignVinObservedByOtherDiagnosticFlowsRevokesOlderEcmProof() {
         val mileage = vm.substringAfter("fun runMileageAudit(): Boolean")
             .substringBefore("fun canRunFirebaseTests(")
+        assertTrue(mileage.contains("!VehicleVinMatcher.admitsCamaroSpecificRead(selectedVin, vin)"))
         assertTrue(mileage.contains("it.copy(ecuVinResponse = vin,"))
         assertTrue(mileage.contains("physicalEcmVinMode09Matched = false"))
         val scan = vm.substringAfter("val report = if (obdManager.isSimulationActive)")
             .substringBefore("val allDtcs = report.confirmedDtcs")
+        assertTrue(scan.contains("report.vin != null &&\n                    !VehicleVinMatcher.admitsCamaroSpecificRead(selectedVin, report.vin)"))
         assertTrue(scan.contains("copy(ecuVinResponse = report.vin.orEmpty(),"))
         assertTrue(scan.contains("physicalEcmVinMode09Matched = false"))
     }
