@@ -19,6 +19,26 @@ import org.w3c.dom.Element
 object DpsConfigurationSchemaReview {
     enum class Family { GM_DID_CONFIGURATION, PSA_MARKED_MESSAGE_CONFIGURATION }
 
+    /** Names of XML grammar declarations, NOT GM diagnostic commands.
+     * Each field describes what a document *could* contain, not an actual
+     * request frame, a valid target DID or authorized service. */
+    data class GrammarDeclarations(
+        val didReadSection: Boolean,
+        val didWriteSection: Boolean,
+        val diagnosticAddress: Boolean,
+        val rpoList: Boolean,
+        val modelDesignator: Boolean,
+        val readConfigMessage: Boolean,
+        val writeConfigMessage: Boolean,
+        val securityAccessMethod: Boolean,
+        val unlockAlgorithm: Boolean,
+        val checksum: Boolean,
+        val translationTable: Boolean
+    ) {
+        val concreteEcuRequestValidated get() = false
+        val permitsProgramming get() = false
+    }
+
     data class Report(
         val schemaVersion: String,
         val family: Family,
@@ -33,7 +53,8 @@ object DpsConfigurationSchemaReview {
         val declaresPsaEcorePackage: Boolean,
         /** Byte equality to a private, user-supplied specimen, NOT OEM
          * signature verification, origin attestation or ECU compatibility. */
-        val matchesSuppliedOriginalBytes: Boolean
+        val matchesSuppliedOriginalBytes: Boolean,
+        val grammar: GrammarDeclarations
     ) {
         val applicableEcuVerified get() = false
         val verifiedReadService get() = false
@@ -134,6 +155,19 @@ object DpsConfigurationSchemaReview {
                 didWriteScopes.size != (if (fcp) 7 else 3) ||
                 ("FCP only" in didWriteScopes) != fcp) return null
         }
+        val grammar = GrammarDeclarations(
+            didReadSection = hasElement(root, "ReadSection"),
+            didWriteSection = hasElement(root, "WriteSection"),
+            diagnosticAddress = hasElement(root, "DiagnosticAddress"),
+            rpoList = hasElement(root, "RpoList"),
+            modelDesignator = hasElement(root, "ModelDesignator"),
+            readConfigMessage = hasElement(root, "ReadConfigMessage"),
+            writeConfigMessage = hasElement(root, "WriteConfigMessage"),
+            securityAccessMethod = hasElement(root, "SecurityAccessMethod"),
+            unlockAlgorithm = hasElement(root, "UnlockAlgo"),
+            checksum = hasElement(root, "Checksum"),
+            translationTable = hasElement(root, "TranslationTable")
+        )
         return Report(
             version,
             if (isPsaFamily) Family.PSA_MARKED_MESSAGE_CONFIGURATION
@@ -141,7 +175,8 @@ object DpsConfigurationSchemaReview {
             topLevel, hasTemplate, hasSecurityTableNo, didWriteScopes.size,
             "FCP only" in didWriteScopes, hasWaitAfter, hasNotFound,
             sourceChoices.size, packageName == "Psa",
-            sha256(source) == sourceSha256ByVersion[version]
+            sha256(source) == sourceSha256ByVersion[version],
+            grammar
         )
     }
 }
