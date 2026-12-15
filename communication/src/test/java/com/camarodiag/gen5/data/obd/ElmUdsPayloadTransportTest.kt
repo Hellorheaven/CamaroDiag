@@ -57,6 +57,36 @@ class ElmUdsPayloadTransportTest {
             commands.filter { it.startsWith("021A") })
     }
 
+    @Test fun nativeGmReadIsSupportedBySelectedStnIsoTpWithoutGds2() = runBlocking {
+        val commands = mutableListOf<String>()
+        val vin = "1G1FA1RXXR0123456"
+        val vinHex = (byteArrayOf(0x5A,0x90.toByte()) +
+            vin.toByteArray(Charsets.US_ASCII))
+            .joinToString(" ") { "%02X".format(it.toInt() and 255) }
+        val stn = StnUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
+            commands += command
+            when {
+                command=="STI" -> "STN1170"
+                command=="STDI" -> "OBDLink MX+"
+                command.startsWith("STPX ") && command.contains("d:1A90") ->
+                    "7E9 5A 90 41\r7E8 $vinHex"
+                command.startsWith("STPX ") && command.contains("d:1AC1") ->
+                    "7E8 5A C1 00 C1 02 2B"
+                command.startsWith("STPX ") && command.contains("d:1AC9") ->
+                    "7E8 7F 1A 31"
+                else -> "OK"
+            }
+        }
+        val client = UdsClient(stn)
+        assertEquals(vin,client.readGmlanIdentityIdentifier(0x90)!!.toString(Charsets.US_ASCII))
+        assertArrayEquals(byteArrayOf(0,0xC1.toByte(),2,0x2B),
+            client.readGmlanIdentityIdentifier(0xC1))
+        assertNull(client.readGmlanIdentityIdentifier(0xC9))
+        assertTrue(commands.any { it.startsWith("STPX ") && it.contains("d:1A90") })
+        assertEquals(3,commands.count { it.startsWith("STPX ") })
+        assertFalse(commands.any { it.startsWith("STMA ") })
+    }
+
     @Test fun physicalReadOn250kReassemblesOnlySelectedResponder() = runBlocking {
         val commands = mutableListOf<String>()
         val transport = ElmUdsPayloadTransport(0x7E0, 0x7E8, 35) { command, _ ->
