@@ -41,6 +41,35 @@ class CalibrationVinResidualComparerTest {
         assertEquals(report.rawDifferentBytes, report.remainingDifferentBytes)
     }
 
+    @Test fun verifiedLfx2012CrossSizeResidualExcludesOnlyAlignedGmVinCandidateBytes() {
+        val full = ByteArray(3_145_728)
+        for ((offset,id) in listOf(
+            0x20010 to "12639121",0x24010 to "12649183",
+            0x27810 to "12639126",0x28010 to "12649180",
+            0x38010 to "12650587",0xCB010 to "12648907"
+        )) id.toByteArray(Charsets.US_ASCII).copyInto(full,offset)
+        val a = "2G1FA1E31C0000001"
+        val b = "2G1FA1E33C0000002"
+        a.toByteArray(Charsets.US_ASCII).copyInto(full,115_844)
+        val short = full.copyOfRange(160,full.size)
+        b.toByteArray(Charsets.US_ASCII).copyInto(short,115_844-160)
+        short[900-160] = 0x33
+        val report = CalibrationVinResidualComparer.compareCrossLength2012(full,short)!!
+        assertEquals(listOf(115_844),report.commonCandidateLogicalOffsets)
+        assertEquals(3_145_568,report.comparedLogicalBytes)
+        assertEquals(2,report.candidateVinDifferentBytes)
+        assertEquals(1,report.remainingDifferentBytes)
+        assertEquals(3,report.rawDifferentBytes)
+        assertFalse(report.rawFilesIdentical)
+        assertFalse(report.confirmedVinStorageFields)
+        assertFalse(report.compatibleForProgramming)
+        assertNull(CalibrationVinResidualComparer.compare(full,short))
+
+        // Without exact known segment marker agreement, do not align sizes.
+        short[0x20010-160] = 0
+        assertNull(CalibrationVinResidualComparer.compareCrossLength2012(full,short))
+    }
+
     @Test fun neverGuessesMissingPrefixForDifferentLengthDumps() {
         val reference = ByteArray(1024)
         val short = ByteArray(864)
