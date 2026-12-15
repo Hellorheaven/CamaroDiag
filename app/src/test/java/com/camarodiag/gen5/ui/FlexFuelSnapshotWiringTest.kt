@@ -119,4 +119,15 @@ class FlexFuelSnapshotWiringTest {
         org.junit.Assert.assertTrue(check.contains("evidence.ethanolEvidence"))
         org.junit.Assert.assertTrue(check.contains("activationVerified=false"))
     }
+
+    @Test fun j2534FuelSurveyRetainsPartialInventoryAndFinalVinCheck() {
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val path = manager.substringAfter("suspend fun readPhysicalFuelSurvey(")
+            .substringBefore("return withScopedObdCommandSession(::guard)")
+        assertTrue(path.contains("bridge.discoverPartialStandardObdSupport(::guard)"))
+        assertTrue(path.contains("firstUnresolvedPid = support.firstUnresolvedPid?.plus(1)"))
+        assertTrue(path.contains("if (pid in supported)"))
+        assertTrue(path.contains("stableOdometerVin(before, after) == expectedVin"))
+        assertFalse(path.contains("bridge.discoverStandardObdPids("))
+    }
 }
