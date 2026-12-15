@@ -23,14 +23,21 @@ import com.camarodiag.gen5.ui.theme.TextMuted
 
 /** No connection, transmission, persistence or automatic layout selection. */
 @Composable
-internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
+internal fun GdsCalibrationHistoryPanel(
+    initialHex: String? = null,
+    initialComparisonHex: String? = null
+) {
     var expanded by remember(initialHex) { mutableStateOf(initialHex != null) }
     var hex by remember(initialHex) { mutableStateOf(initialHex.orEmpty()) }
     var layout by remember(initialHex) { mutableStateOf<GdsCalibrationHistoryPreview.Layout?>(null) }
     var order by remember(initialHex) { mutableStateOf<GdsCalibrationHistoryPreview.ByteOrder?>(null) }
     var preview by remember(initialHex) { mutableStateOf<GdsCalibrationHistoryPreview.Preview?>(null) }
     var invalid by remember(initialHex) { mutableStateOf(false) }
-    var secondHex by remember(initialHex) { mutableStateOf("") }
+    // An explicitly selected companion in the same imported trace may prefill
+    // this local field. Never infer a history order or decode automatically.
+    var secondHex by remember(initialHex, initialComparisonHex) {
+        mutableStateOf(initialComparisonHex.orEmpty())
+    }
     var secondInvalid by remember(initialHex) { mutableStateOf(false) }
     var comparison by remember(initialHex) {
         mutableStateOf<GdsCalibrationHistoryPreview.Comparison?>(null)
@@ -49,6 +56,7 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
             comparison = null
         } else if (initialHex != null) {
             hex = initialHex
+            secondHex = initialComparisonHex.orEmpty()
         }
     }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gds_history_title)) }
     if (!expanded) return
