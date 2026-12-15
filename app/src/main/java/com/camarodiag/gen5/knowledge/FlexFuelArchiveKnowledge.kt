@@ -78,7 +78,14 @@ internal object FlexFuelArchiveKnowledge {
             val candidateFamily=candidateFamilies.singleOrNull()
             if(!exact && obj.id!=key){
                 val families=familiesByObject.getOrPut(obj.id){mutableSetOf()}
-                families.addAll(candidateFamilies.filterNotNull())
+                // Family identity is independent of scope or source completeness.
+                // A contradictory GM ECM association must not disappear merely
+                // because its vehicle metadata is incomplete.
+                families.addAll(bound.filterNotNull().filter { r ->
+                    eq(r.manufacturer,"GM") && eq(r.module,"ECM") &&
+                        r.format=="bin" && r.kind==binding.kind
+                }.map { it.family.trim().uppercase(java.util.Locale.ROOT) }
+                    .filter { it.isNotEmpty() && it !in setOf("UNKNOWN","INCONNU") })
             }
             for(id in binding.references){
                 val ref=refs[id]?:continue
