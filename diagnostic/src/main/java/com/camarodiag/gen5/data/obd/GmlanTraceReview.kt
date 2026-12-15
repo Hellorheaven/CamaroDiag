@@ -8,7 +8,7 @@ package com.camarodiag.gen5.data.obd
  */
 object GmlanTraceReview {
     enum class Kind {
-        IDENTITY_REQUEST, IDENTITY_REPLY, DTC_REQUEST, DTC_REPLY_CANDIDATE,
+        READ_1A_REQUEST, READ_5A_REPLY, DTC_REQUEST, DTC_REPLY_CANDIDATE,
         NEGATIVE_REPLY, HISTORY_BUFFER_CANDIDATE
     }
 
@@ -30,14 +30,14 @@ object GmlanTraceReview {
         // in the original trace report without a GM request/reply label.
         val kind = when (m.direction) {
             CanTraceDirection.TX -> when (sid) {
-                0x1A -> if (p.size == 2) Kind.IDENTITY_REQUEST else null
+                0x1A -> if (p.size == 2) Kind.READ_1A_REQUEST else null
                 0xA9 -> if (p.size >= 2) Kind.DTC_REQUEST else null
                 else -> null
             }
             CanTraceDirection.RX -> when {
                 sid == 0x5A && p.size == 94 && p[1] == 0x29 ->
                     Kind.HISTORY_BUFFER_CANDIDATE
-                sid == 0x5A && p.size >= 2 -> Kind.IDENTITY_REPLY
+                sid == 0x5A && p.size >= 2 -> Kind.READ_5A_REPLY
                 // +0x40 is only a candidate envelope here; no DTC layout
                 // or request/response correlation has been established.
                 sid == 0xE9 -> Kind.DTC_REPLY_CANDIDATE
