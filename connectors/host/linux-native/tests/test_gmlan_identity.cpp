@@ -148,6 +148,19 @@ int main(){
            moved->reordered_records_only&&!moved->identical_raw_layout);
     assert(cd::gds_history::comparison_json(*moved).find(
         "\"reordered_records_only\":true")!=std::string::npos);
+    assert(moved->shared_cal_reference_count==1u &&
+           moved->shared_cal_raw_cvn_mismatch_count==0u);
+    // Raw 32-bit CVN changes are signalled without treating the candidate
+    // CAL association as installed ECU identity or a firmware revision.
+    auto differingCvnBuffer=reorderedBuffer;
+    differingCvnBuffer.replace(30,8,"F0DCBA98");
+    const auto differing=cd::gds_history::decode(differingCvnBuffer,"per-slot","be");
+    assert(differing.has_value());
+    const auto shared=cd::gds_history::compare(*first,*differing);
+    assert(shared.has_value() && shared->shared_cal_reference_count==1u &&
+           shared->shared_cal_raw_cvn_mismatch_count==1u);
+    assert(cd::gds_history::comparison_json(*shared).find(
+        "\"shared_cal_raw_cvn_mismatch_count\":1")!=std::string::npos);
     const auto wrongLayout=cd::gds_history::decode(firstBuffer,"global","be");
     const auto wrongOrder=cd::gds_history::decode(firstBuffer,"per-slot","le");
     assert(!cd::gds_history::compare(*first,*wrongLayout));
