@@ -39,3 +39,20 @@ Pour chaque groupe identique bus/ID/format/sens/longueur, la comparaison produit
 - Pour chaque bus, CAN ID, largeur, direction et DLC, compter à chaque position d'octet le nombre de différences **entre deux observations valides successives de ce même groupe** (la première n'a pas de prédécesseur). Les trames de longueurs différentes ou malformées ne changent pas la référence précédente du groupe.
 - La valeur est le nombre de transitions observées et non une fréquence, un taux d'échantillonnage, une mesure de capteur ou une qualification de trame périodique. Une position peut changer plusieurs fois même si son masque XOR par rapport à la première trame est faible. Aucun octet véhicule n'est inclus dans la synthèse.
 - Kotlin : analyse et affichage Android par groupe, 12 premières positions visibles ; tests synthétiques ajoutés (DLC entrelacés, valeurs invalides, transitions répétées). Tests non exécutés, vérification à la campagne groupée de 2.1.2. Aucun accès ECU, aucune dépendance externe ou copie de code tiers.
+
+## Comparaison de deux historiques GDS2 92 octets sur les trois hôtes
+
+L'aperçu Android accepte désormais deux buffers hexadécimaux *locaux* de 92 octets. L'opérateur doit sélectionner un même format candidat (`per-slot` ou `global`) et un même ordre d'octets (`be` ou `le`). Les dix emplacements sont comparés **position par position** ; les différences d'en-tête brut, de référence CAL à 32 bits, de CVN à 32 bits et d'octet final sont séparées. La position des emplacements commence à 1. Aucun VIN ou contenu brut n'est exporté par le résultat de comparaison.
+
+Les inspecteurs natifs Windows et Linux prennent la même entrée facultative dans leur commande déjà existante :
+
+```text
+--inspect-gds-calibration-history per-slot|global be|le FIRST_DATA_HEX [SECOND_DATA_HEX]
+```
+
+- **Quatre arguments utilisateur** après le nom du programme (commande, format, ordre, premier buffer) : comportement historique d'aperçu du premier buffer, conservé.
+- **Cinq arguments utilisateur** après le nom du programme (commande, format, ordre, deux buffers) : comparaison candidate, schéma `camarodiag-gds-calibration-history-comparison-v1`. Une entrée malformée ou trop longue donne une erreur sans repli vers des commandes J2534 ou ECU.
+- L'onglet « Historique ECU / GMLAN » du pont Windows accepte aussi un second buffer facultatif. En mode messages GMLAN TX/RX, ce second champ est désactivé.
+- Le résultat de comparaison contient des listes d'emplacements modifiés, sans les références CAL/CVN ni les valeurs brutes. Il ne prouve **ni ancienneté/reprogrammation, ni correspondance d'un firmware, ni capacité de flash**.
+
+Seules les implémentations sources et les scénarios synthétiques sont enregistrés ; **aucun build, aucun test ni essai véhicule n'a été exécuté dans ce lot**. Les formats GDS2 et interprétations de ces buffers restent candidats, à qualifier sur les ECU concernés.
