@@ -4161,8 +4161,14 @@ fun MileageScreen(
                         Text(stringResource(R.string.can_stop_blocking_capture))
                     }
                 }
-                if(!standardReadAvailable && onOpenAdapter!=null) OutlinedButton(onClick=onOpenAdapter,
-                    modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_open_adapter)) }
+                // Navigation is not a diagnostic command. When a rejected
+                // passive monitor leaves the common admission busy, keep the
+                // adapter recovery route visible even if standard OBD is supported.
+                if ((!standardReadAvailable || externalBusy) && onOpenAdapter != null)
+                    OutlinedButton(onClick = onOpenAdapter,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.control_open_adapter))
+                    }
                 val vehicleSelectionNeedsAttention = !validRouteVin ||
                     report?.let { MileageAuditEngine.standardVinStatus(selectedVin,it.vin) ==
                         MileageAuditEngine.StandardVinStatus.MISMATCH } == true
