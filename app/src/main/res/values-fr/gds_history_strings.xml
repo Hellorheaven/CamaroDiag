@@ -26,4 +26,13 @@
     <string name="gds_history_compare_reordered">Les dix enregistrements bruts concordent indépendamment de leur position, mais des emplacements ont changé. Cela ne prouve ni reprogrammation ni chronologie.</string>
     <string name="gds_history_fingerprint">SHA-256 du buffer local : %1$s (empreinte, pas authentification ECU)</string>
     <string name="gds_history_compare_fingerprints">SHA-256 des buffers locaux comparés — premier : %1$s ; second : %2$s (identités de contenu uniquement)</string>
+    <string name="gds_ai_warning">L’IA locale facultative classe seulement des vérifications documentaires. Elle ne confirme ni reprogrammation, ni compatibilité des calibrations, ni identité ECU. Aucun buffer ou CAL/CVN transmis au modèle.</string>
+    <string name="gds_ai_check">Vérifier la disponibilité du modèle local</string>
+    <string name="gds_ai_available">Modèle local disponible ; analyse uniquement sur demande.</string>
+    <string name="gds_ai_not_checked">Disponibilité du modèle local non vérifiée.</string>
+    <string name="gds_ai_unavailable">Modèle local indisponible ou analyse échouée ; comparaison hors ligne toujours disponible.</string>
+    <string name="gds_ai_review">Prioriser localement les vérifications documentaires</string>
+    <string name="gds_ai_documentation">Vérifier la documentation et son applicabilité.</string>
+    <string name="gds_ai_missing">Vérifier les mesures manquantes et l’identité ECU séparément.</string>
+    <string name="gds_ai_conditions">Comparer les conditions d’acquisition avant toute conclusion.</string>
 </resources>
