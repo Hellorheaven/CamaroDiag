@@ -26,4 +26,13 @@
     <string name="gds_history_compare_reordered">All ten raw slot records match disregarding position, but at least one slot moved. This does not establish a reflash or chronology.</string>
     <string name="gds_history_fingerprint">Local buffer SHA-256: %1$s (fingerprint, not ECU authentication)</string>
     <string name="gds_history_compare_fingerprints">Compared local buffer SHA-256 — first: %1$s ; second: %2$s (content identities only)</string>
+    <string name="gds_ai_warning">Optional on-device AI ranks documentary checks only. It cannot verify reprogramming, calibration compatibility or ECU identity. No buffers or CAL/CVN values are sent to the model.</string>
+    <string name="gds_ai_check">Check availability of on-device model</string>
+    <string name="gds_ai_available">Local model available; analysis requires a separate click.</string>
+    <string name="gds_ai_not_checked">Local model has not been checked.</string>
+    <string name="gds_ai_unavailable">Local model unavailable or review failed; offline comparison remains available.</string>
+    <string name="gds_ai_review">Prioritize documentary checks locally</string>
+    <string name="gds_ai_documentation">Review source documentation and applicability.</string>
+    <string name="gds_ai_missing">Verify missing measurements and ECU identity independently.</string>
+    <string name="gds_ai_conditions">Compare acquisition conditions before drawing conclusions.</string>
 </resources>
