@@ -134,3 +134,17 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Un nouveau bloc de présentation indique les deux tailles, 160 octets non comparés et la différence des six segments. Le message de refus précise les deux modes disponibles (commit `7bf374d96b143924de0d415fed4fb5816d31c566`).
 - Tests source pour comparaison bilatérale, zone de recouvrement, absence de reconstruction et marqueur invalide (commit `b528fbcafc6defadcddb2a5ef2842aeb36526f40`) ; tests de câblage UI (commit `1b0396522aa1d15283e7915b565149446772c225`). Non exécutés avant release.
 - Rapport Knowledge `pending/analysis/firmware/chevrolet/camaro/2012/lfx-2012-local-segment-corpus-integration-v1.json` actualisé (commit `f297b3d4a3abe687cbb33e54cad3a818348c03dc`), maintien du statut expérimental `pending`. Aucun lien chronologique, VIN ou compatibilité flash déduit.
+
+### Corpus VIN LFX 2012 : résidu hors VIN même avec formats de tailles différentes
+- `CalibrationVinResidualComparer.compareCrossLength2012` ajouté (commit `ddc5286575dae1139090ce431b1b377873873828`). Il refuse toute source non reconnue par l'alignement segmentaire E39 2012, les inventaires VIN candidats tronqués et tout couplage ambigu non présent aux mêmes coordonnées logiques.
+- Sur la zone commune uniquement, il isole les différences appartenant à des fenêtres candidates ASCII de 17 octets, checksum ISO 3779 valide, WMI `2G1` et code d'année `C`, et calcule les autres différences sans supposer que le VIN candidat est le champ VIN ECU actif.
+- Test source synthétique : deux VIN `2G1` factices valides à même offset, deux différences VIN et une autre différence pré-calibration, avec refus si marqueur source corrompu (commit `c257b14cab43e3cc256b6fafbdbe90f5f0d98bea`). Données factices uniquement, pas de VIN réel conservé.
+- `KnowledgeAssetPanel` affiche côte à côte différences segmentaires, différences brutes sur recouvrement, dans/hors fenêtres VIN candidates (commit `d1d9e911384047620c511ef9a08e97b1cab558f1`) et réinitialise ces compteurs au changement de contexte (commit `0d1be317f642e4c1b6cc39341cf119bc501d1a2c`). Test de câblage mis à jour `17ec05f3cc93059642756cdf433c40e5aa904f25`.
+- Rapport Knowledge `lfx-2012-local-segment-corpus-integration-v1.json` actualisé (commit `7d0fec370fa2d1aec4a31a0ee337b0f3bef29969`).
+- Aucun VIN n'est transmis au corpus ou au modèle IA, aucun octet manquant reconstruit, aucune écriture de VIN ou de firmware. Les nouveaux tests ne sont pas exécutés avant la campagne de release.
+
+### État en fin de cette reprise
+- Application : travaux enregistrés sur la branche existante `chore/unified-ci` ; deux branches au maximum, aucune nouvelle branche.
+- Knowledge : uniquement métadonnées et recherches `pending`, aucun BIN modifié.
+- Tests ajoutés mais **aucune compilation / campagne de release / recette physique déclenchée**. Aucune opération backend Firebase.
+- Reste : validation Android de l'opt-in IA GDS2, recette console CAN et Odomètre sur l'ELM327 réel, identification sémantique FlexFuel E39/E39A, qualification matérielle de la programmation.
