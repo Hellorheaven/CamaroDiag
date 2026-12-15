@@ -64,8 +64,13 @@ object GdsCalibrationHistoryPreview {
 
     data class Comparison(
         val headerChanged: Boolean,
-        val slotDifferences: List<SlotDifference>
+        val slotDifferences: List<SlotDifference>,
+        /** Multiset equality of all ten 9-byte candidate slots, ignoring order. */
+        val sameSlotRecordsRegardlessOfOrder: Boolean
     ) {
+        // A reordering hypothesis, never an OEM event counter interpretation.
+        val reorderedRecordsOnly: Boolean get() =
+            !headerChanged && sameSlotRecordsRegardlessOfOrder && slotDifferences.isNotEmpty()
         val changedCalibrationSlots: List<Int> get() =
             slotDifferences.filter { it.calibrationChanged }.map { it.index }
         val changedCvnSlots: List<Int> get() =
@@ -86,7 +91,9 @@ object GdsCalibrationHistoryPreview {
             if (!calibrationChanged && !cvnChanged && !trailingChanged) null
             else SlotDifference(a.index, calibrationChanged, cvnChanged, trailingChanged)
         }
-        return Comparison(first.headerHex != second.headerHex, changes)
+        val sameRecords = first.slots.groupingBy { it.rawBytesHex }.eachCount() ==
+            second.slots.groupingBy { it.rawBytesHex }.eachCount()
+        return Comparison(first.headerHex != second.headerHex, changes, sameRecords)
     }
 
     const val BUFFER_SIZE = 92
