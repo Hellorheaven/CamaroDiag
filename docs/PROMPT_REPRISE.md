@@ -1,3 +1,7 @@
+## 15/12/2026 — reprise GDS2/OpenDash, CAN brut et corpus 2012
+
+Relire en premier [le journal de cette session](WORKLOG_2026-12-15_GDS2_GMLAN.md), puis les preuves Knowledge référencées. Développement poursuivi sur la PR #139 `chore/unified-ci` ; pas de nouvelle branche, aucun changement Firebase, aucune fusion, aucun test de release exécuté. Les preuves GDS2 et les méthodes OpenDash/SH705x restent de la recherche : pas de service de streaming Camaro déclaré qualifié et pas de firmware récupéré par GDS2. Les correctifs et les tests préparés doivent être qualifiés lors de la recette groupée. Conserver les restrictions déjà établies.
+
 ## 09/12/2026 — gel des développements et validation groupée J1979 2.1.0
 
 Sur demande du propriétaire de terminer sans élargir continuellement le chantier, arrêter les corrections exploratoires du rejeu et les extensions sans rapport avec un critère bloquant. Le code candidat des dix modes est figé au SHA 37140c434de32bbab498eb70fc74fb8ffd2d6da4. Déclencher le workflow existant PR unit tests via son marqueur dédié sur le commit de qualification (aucune modification du code d'exécution dans ce commit).
