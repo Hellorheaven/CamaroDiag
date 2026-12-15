@@ -29,6 +29,39 @@ internal static class GdsCalibrationHistoryPreview
         public bool has_different_raw_cvns => distinct_cvns.Length > 1;
     }
 
+
+    // Exact positional comparison of two candidate 92-byte payloads, with
+    // identical manually chosen layout and byte order. No ECU chronologies.
+    internal sealed record SlotDifference(int index, bool calibration_changed,
+        bool cvn_changed, bool trailing_byte_changed);
+    internal sealed record Comparison(string schema, bool header_changed,
+        int[] changed_calibration_slots, int[] changed_cvn_slots, int[] changed_trailing_slots,
+        bool identical_raw_layout, bool layout_verified = false,
+        bool vehicle_verified = false, bool permits_programming = false);
+
+    internal static Comparison? Compare(Preview first, Preview second)
+    {
+        if (first.layout != second.layout || first.byte_order != second.byte_order ||
+            first.slots.Length != 10 || second.slots.Length != 10) return null;
+        var differences = new List<SlotDifference>();
+        for (int i = 0; i < first.slots.Length; ++i)
+        {
+            var a = first.slots[i];
+            var b = second.slots[i];
+            if (a.index != i + 1 || b.index != i + 1) return null;
+            bool cal = a.calibration_number != b.calibration_number;
+            bool cvn = a.cvn != b.cvn;
+            bool tail = a.trailing_byte != b.trailing_byte;
+            if (cal || cvn || tail) differences.Add(new SlotDifference(i + 1, cal, cvn, tail));
+        }
+        bool header = first.header_hex != second.header_hex;
+        return new Comparison("camarodiag-gds-calibration-history-comparison-v1", header,
+            differences.Where(d => d.calibration_changed).Select(d => d.index).ToArray(),
+            differences.Where(d => d.cvn_changed).Select(d => d.index).ToArray(),
+            differences.Where(d => d.trailing_byte_changed).Select(d => d.index).ToArray(),
+            !header && differences.Count == 0);
+    }
+
     internal static Preview? Decode(string input, string layout, string order)
     {
         if (input.Length > 1024 || layout is not ("per-slot" or "global") ||
@@ -61,14 +94,25 @@ internal static class GdsCalibrationHistoryPreview
 
     internal static int Run(string[] args)
     {
-        var preview = args.Length == 4 && args[0] == Command
+        var preview = args.Length is 4 or 5 && args[0] == Command
             ? Decode(args[3], args[1], args[2]) : null;
         if (preview is null)
         {
-            Console.Error.WriteLine("Usage: --inspect-gds-calibration-history per-slot|global be|le DATA_HEX (92 data bytes only)");
+            Console.Error.WriteLine("Usage: --inspect-gds-calibration-history per-slot|global be|le DATA_HEX [SECOND_DATA_HEX] (92 data bytes per buffer)");
             return 2;
         }
-        Console.WriteLine(JsonSerializer.Serialize(preview));
+        if (args.Length == 5)
+        {
+            var second = Decode(args[4], args[1], args[2]);
+            var comparison = second is null ? null : Compare(preview, second);
+            if (comparison is null)
+            {
+                Console.Error.WriteLine("Invalid second calibration-history buffer.");
+                return 2;
+            }
+            Console.WriteLine(JsonSerializer.Serialize(comparison));
+        }
+        else Console.WriteLine(JsonSerializer.Serialize(preview));
         return 0;
     }
 
@@ -89,6 +133,24 @@ internal static class GdsCalibrationHistoryPreview
             Decode(new string('F', 184), "global", "be")?.slots[9].cvn != uint.MaxValue ||
             Decode("GG" + data[2..], "global", "be") is not null)
             throw new InvalidOperationException("GDS calibration history candidate preview fixture failed");
+
+        // Construct a precise second image from the same first fixture:
+        // header, slot 1 CAL, slot 1 CVN and slot 2 trailing byte.
+        var edited = Convert.FromHexString(data);
+        edited[0] = 4;
+        edited[2] = 2;
+        edited[6] = 0xAA;
+        edited[19] = 5;
+        var revised = Decode(Convert.ToHexString(edited), "per-slot", "be");
+        var diff = revised is null || be is null ? null : Compare(be, revised);
+        if (diff is null || !diff.header_changed || diff.identical_raw_layout ||
+            !diff.changed_calibration_slots.SequenceEqual(new[] { 1 }) ||
+            !diff.changed_cvn_slots.SequenceEqual(new[] { 1 }) ||
+            !diff.changed_trailing_slots.SequenceEqual(new[] { 2 }) ||
+            diff.layout_verified || diff.vehicle_verified || diff.permits_programming ||
+            Compare(be!, be!)?.identical_raw_layout != true ||
+            Compare(be!, le!) is not null)
+            throw new InvalidOperationException("GDS calibration history comparison fixture failed");
 
         string repeatedData = "0000" + "010203040000ACC000" + "010203040001ACC000" +
             "010203040000ACC001" + "050607080000000000" + "05060708FFFFFFFF00" +
