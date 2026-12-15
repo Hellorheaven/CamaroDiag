@@ -50,9 +50,14 @@ internal object FlexFuelOfflinePatchReview {
             val comparison = E39FlexFuelBinaryEvidence.compare(
                 original, copy, E39FlexFuelBinaryEvidence.OS, "E39", guard
             ) ?: return null
-            val changedOffsets = prepared.differences.flatMap { diff ->
-                // The input is already range-checked by FlexFuelOfflineBytePatch.
-                (diff.offset until diff.offset + diff.beforeHex.length / 2).toList()
+            // An edited multi-byte field can contain both changed and unchanged
+            // bytes. Compare the actual changed positions, not the entire
+            // requested field span, to avoid rejecting legitimate partial edits.
+            val changedOffsets = changes.flatMap { change ->
+                change.expected.indices.mapNotNull { index ->
+                    if (change.expected[index] != change.replacement[index])
+                        change.offset + index else null
+                }
             }.toSet()
             val independentlyObservedOffsets =
                 (comparison.parameterChanges + comparison.controlChanges).map { it.offset }.toSet()
