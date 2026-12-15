@@ -49,6 +49,7 @@ internal fun GdsCalibrationHistoryPanel(initialHex: String? = null) {
         Text(stringResource(R.string.gds_history_warning), color = CamaroAmber, fontSize = 12.sp)
         OutlinedTextField(
             value = hex,
+            readOnly = initialHex != null,
             onValueChange = {
                 preview = null
                 invalid = it.length > GdsCalibrationHistoryPreview.MAX_INPUT_LENGTH
