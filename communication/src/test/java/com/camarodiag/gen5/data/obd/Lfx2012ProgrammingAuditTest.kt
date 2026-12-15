@@ -169,4 +169,25 @@ class Lfx2012ProgrammingAuditTest {
         }
     }
 
+
+    @Test fun physicalPrimaryCaptureFillsOnlyObservedIdentityChecklistItems(){
+        val vin="2G1FA1E3XC0000001"
+        val capture=Lfx2012IdentityComparison.Capture(vin,"7E8",Lfx2012IdentityComparison.Source.J2534,
+            1L,listOf("12612345"),listOf("1234ABCD"),"E39")
+        val expected=setOf(Lfx2012ProgrammingAudit.Item.VEHICLE_VIN,Lfx2012ProgrammingAudit.Item.ECU_NAME,
+            Lfx2012ProgrammingAudit.Item.CALIBRATION_ID,Lfx2012ProgrammingAudit.Item.CALIBRATION_VERIFICATION_NUMBER,
+            Lfx2012ProgrammingAudit.Item.COMMUNICATION)
+        val report=Lfx2012ProgrammingAudit.reviewPrimaryIdentity(capture,vin)
+        assertEquals(9,report.before.size)
+        assertEquals(expected,report.before.filter{it.status==Lfx2012ProgrammingAudit.CheckStatus.OBSERVED}.map{it.item}.toSet())
+        assertEquals(Lfx2012ProgrammingAudit.Overall.NOT_PERFORMED,report.overall)
+        assertFalse(report.physicalValidationComplete)
+        for(bad in listOf(null,capture.copy(vin="2G1FA1E3XC0000002"),
+            capture.copy(capturedAtUtcMillis=0),capture.copy(responder="7E9"),
+            capture.copy(cvns=listOf("FFFFFFFF")),capture.copy(calibrationIds=listOf("NO DATA")))){
+            val rejected=Lfx2012ProgrammingAudit.reviewPrimaryIdentity(bad,vin)
+            assertEquals(9,rejected.before.size)
+            assertTrue(rejected.before.none{it.status==Lfx2012ProgrammingAudit.CheckStatus.OBSERVED})
+        }
+    }
 }
