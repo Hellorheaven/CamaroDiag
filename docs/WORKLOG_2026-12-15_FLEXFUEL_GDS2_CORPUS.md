@@ -452,3 +452,7 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Windows `0a88d1a3b73aff15abf17ec0d4bc999ae2d375e7` : validation canonique des previews avant comparaison et regroupement des références répétées. Reconstitution des 92 octets depuis les champs bruts, décodage sous le même ordre et layout, comparaison du SHA-256, des métadonnées et des slots ; aucun droit de programmation inféré.
 - Windows `ac97cc75a4fa68a61c89e404e3cae9643f42aa95` : régressions synthétiques pour champs numériques, empreinte, compteur et drapeau altérés, non exécutées.
 - Linux `eaaf4dd93aa9da798fd4763c6e8e2b2a83e99b60` : contrôle équivalent avant comparaison et sérialisation ; objet non canonique produit un objet JSON vide plutôt que des preuves falsifiées. Android possède déjà cette admission. Pas de nouvelle extraction GDS2 ni validation sur véhicule.
+
+### Suite — Pilotage #60
+- `eac5549e69981ef984a921aefb675ac355248cf1` : correction d'une assertion historique devenue contradictoire avec le contrat d'arrêt pendant le démarrage du probe BCM ; le bouton ne doit pas dépendre de la présence d'une observation.
+- `6cb32763e97fd583d9c4ed27a20d5b1230104701` : un rapport OBD simulé affiche uniquement le contexte de simulation, jamais une portée de lecture physique contradictoire. Régression source `446993011146b7a4b4b8be541d3164fca67254a9` préparée, non exécutée. Aucun changement de droit, de commande active ou de définition constructeur.
