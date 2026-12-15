@@ -7,4 +7,9 @@
     <string name="cal_gm_dps_archive_name_difference">The BIN and TBL member module labels differ. No physical ECU mapping is inferred.</string>
     <string name="cal_gm_dps_template_rows">GM DPS DTM template: %1$d declared item(s), %2$d utility description(s), %3$d calibration description(s). This template contains no verified ECU firmware.</string>
     <string name="cal_gm_dps_template_bundle">GM DPS SPAT library: %1$d DTM templates with %2$d to %3$d items and %4$d calibration descriptions. Archive-layout templates only: no verified firmware or programming authorization.</string>
+    <string name="cal_format_gm_dps_xsd">GM DPS — ECU configuration XML/XSD schema</string>
+    <string name="cal_summary_gm_dps_xsd">GM DPS ECU configuration XML/XSD schema, version %1$s. Documentary structure, not verified ECU service or calibration data.</string>
+    <string name="cal_warning_gm_dps_xsd">The schema may describe configuration read/write structures, but proves no specific DID, authorized access or compatibility with this Camaro.</string>
+    <string name="cal_gm_dps_schema_did">01.02 family: DID definitions and %1$d documented write scopes. A scope declaration grants no programming permission.</string>
+    <string name="cal_gm_dps_schema_psa">09.00 family, Ecore Psa metadata: %1$d parameter-source choices. Mixed PSA/GM schema labels do not establish Camaro compatibility.</string>
 </resources>
