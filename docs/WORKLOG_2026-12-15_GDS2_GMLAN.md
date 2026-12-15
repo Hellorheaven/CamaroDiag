@@ -101,3 +101,15 @@ Commits confirmés via GitHub après écriture. **Aucune compilation, exécution
 2. Pour l'analyse FlexFuel, lier offsets candidats aux vrais accès mémoire / instructions de l'ECM MPC5566 avec une corroboration indépendante ; ne pas assimiler répétition d'octets et sémantique d'un paramètre.
 3. Vérifier la visibilité Android du comparateur local et la régression des fichiers trop nombreux/différents à la release, sans ajouter un deuxième bouton de tests ou dupliquer les contrôles.
 4. Retenir la distinction GDS2/OpenDash entre références méthodologiques Opel Denso et capacités Camaro. Poursuivre la qualification des captures et des descripteurs sur ECU/OS exact.
+
+## Poursuite — V8 2015 et comparaison LFX entre millésimes
+
+- `df2f1fef6b2abe6acd95341691b27884dd7cbe64` dans Knowledge : deux BIN V8 du corpus Camaro 2015 sous le même OS `12658778`. Octets sources relus avec SHA et tailles vérifiés ; deux offsets VIN candidats `2G1` communs ; **8 299 différences brutes, dont 8 dans les fenêtres VIN, 8 291 ailleurs**. Réplication directe du rapport précédent, sans lecture ou stockage des VIN personnels dans les preuves.
+- `e95a6daca5229c9054f42654dfe014a286501e74` dans CamaroDiag : le scanner a été renforcé après observation dans un BIN LFX 2015 d'un faux VIN à un offset précédant celui du vrai candidat `2G1`. Une fenêtre `02G` décalée passe accidentellement le contrôle ISO 3779 ; le scanner orienté GM/Camaro écarte désormais les candidats commençant par `0`. Test synthétique ajouté, **non exécuté**. Ce filtre n'est pas présenté comme une validation WMI universelle.
+- `e290bb1cfbad79554285f756e153189a96bf140d` dans Knowledge : croisement des BIN LFX Camaro 2014 et 2015 sous OS `12654753`. Après alignement *analytique uniquement* du fichier court 2014 (+160 octets en coordonnées logiques), **tous les octets de [131072, 3145728) sont identiques** entre les deux fichiers. Avant cet offset, **66 078** octets diffèrent, dont **18** dans les deux fenêtres VIN communes, soit **66 060** hors VIN. Ces résultats ne prouvent pas qu'un des deux OS ou des calibrations représente une révision plus récente ou qu'un ECU puisse recevoir l'autre fichier.
+
+### Décisions et état de validation
+
+La comparaison résiduelle en application Android est volontairement limitée aux **fichiers locaux de même taille**. Les comparaisons entre captures courtes et longues restent des analyses de corpus à coordonnées explicites, **sans reconstruction ni réécriture automatique**. Les VIN complets restent uniquement dans les BIN originaux ; ni les journaux publics ni le Knowledge signé ne les reçoivent. La borne [131072, 3145728) est une constatation d'égalité binaire, **pas** la qualification d'une géométrie flash physique.
+
+Aucun test unitaire/Android/Windows/Linux n'a été exécuté, aucun test matériel, aucune fusion, aucune publication ni changement Firebase. Prochain ordre logique : qualification des hypothèses des zones pré-calibration, identification indépendante des segments ECU et recette 2.1.2 groupée sur la version finale.
