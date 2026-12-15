@@ -31,6 +31,7 @@
     <string name="vat_directory_global">Global</string>
     <string name="vat_directory_china">Chine</string>
     <string name="vat_directory_no_camaro">Aucune entrée Camaro 2012 dans le répertoire examiné.</string>
+    <string name="vat_flexfuel_reset_control_warning">Fuel Composition Reset possède des références documentaires à des objets de contrôle. Leur nombre n’est PAS le nombre de commandes ECU qualifiées. Aucun service Reset, destinataire, prérequis de sécurité ou activation FlexFuel n’est vérifié.</string>
     <string name="vat_ecm_odometer_freeze_only">Les définitions exactes « ECM Odometer » se trouvent ici uniquement dans des listes Freeze Frame / Failure Records. Ce contexte diagnostique historique n’est PAS une lecture vérifiée du kilométrage total actuel.</string>
     <string name="vat_odometer_alias_summary">Odomètre générique : %1$d objets de définition source distincts ; communs BCM/IPC : %2$d, BCM/ECM : %3$d, IPC/ECM : %4$d, aux trois modules : %5$d. Une définition documentaire partagée n’est NI une mesure indépendante ni une preuve de stockage du kilométrage.</string>
     <string name="vat_definition_summary">Jointures exactes de clés et libellés : les définitions peuvent être partagées entre modules.</string>
