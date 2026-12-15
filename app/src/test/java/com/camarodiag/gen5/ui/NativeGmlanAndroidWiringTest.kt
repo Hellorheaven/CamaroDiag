@@ -35,6 +35,22 @@ class NativeGmlanAndroidWiringTest {
         assertFalse(read.contains("Runtime.getRuntime()"))
     }
 
+    @Test fun flexFuelIdentityAutomaticallyFollowsOnlyAQualifiedPhysicalMode09Read() {
+        val path = vm.substringAfter("fun readFlexFuelIdentification()")
+            .substringBefore("fun readCalibrationIdentification()")
+        assertTrue(path.contains("readCalibrationIdentification()"))
+        assertTrue(path.contains("job.join()"))
+        assertTrue(path.contains("request != calibrationIdentityGeneration"))
+        assertTrue(path.contains("job.isCancelled"))
+        assertTrue(path.contains("functionalCampaignBlocked()"))
+        assertTrue(path.contains("!hasMatchingPhysicalCamaro()"))
+        assertTrue(path.contains("!canReadGmlanIdentification()"))
+        assertTrue(path.contains("state.ecuIdentityFromSimulation"))
+        assertTrue(path.contains("state.vinComparison?.matches != true"))
+        assertTrue(path.contains("readGmlanIdentification()"))
+        assertFalse(path.contains("!obdManager.isJ2534BridgeConnected()"))
+    }
+
     @Test fun flexFuelScreenOffersNativeReadWithoutRequiringWindowsBridge() {
         assertTrue(screen.contains("gmlanPhysicalRouteAvailable: Boolean"))
         assertTrue(screen.contains("enabled = canPin && gmlanPhysicalRouteAvailable"))
