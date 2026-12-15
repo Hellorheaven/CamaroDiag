@@ -31,6 +31,7 @@
     <string name="vat_directory_global">Global</string>
     <string name="vat_directory_china">China</string>
     <string name="vat_directory_no_camaro">No 2012 Camaro entry in the reviewed directory.</string>
+    <string name="vat_odometer_alias_summary">Generic odometer definitions: %1$d distinct source objects; shared by BCM/IPC: %2$d, BCM/ECM: %3$d, IPC/ECM: %4$d, all three: %5$d. Shared document definitions are NOT independent ECU measurements or proof of odometer storage.</string>
     <string name="vat_definition_summary">Exact key and label joins: definitions may be shared between modules.</string>
     <string name="vat_definition_row">%1$s: %2$d rows, %3$d distinct keys, %4$d associated definitions. Applicability unverified.</string>
     <string name="vat_definition_bcm">BCM odometer</string>
