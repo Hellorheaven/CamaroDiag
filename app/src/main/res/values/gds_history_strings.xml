@@ -14,4 +14,7 @@
     <string name="gds_history_slot">Slot %1$d — CAL %2$s — CVN %3$s</string>
     <string name="gds_history_raw">Raw: %1$s — trailing byte %2$d</string>
     <string name="gds_history_counter">Candidate slot counter: %1$d</string>
+    <string name="gds_history_repeated_title">Repeated raw CAL references (not proof of a valid history or installed calibration)</string>
+    <string name="gds_history_repeated_row">CAL %1$s — slots %2$s — raw CVNs %3$s</string>
+    <string name="gds_history_repeated_different">Different raw CVNs; do not merge these entries or infer a firmware revision.</string>
 </resources>
