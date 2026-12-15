@@ -10,6 +10,7 @@ enum class CalibrationFileFormat(val label: String) {
     INTEL_HEX("Intel HEX"),
     MOTOROLA_S_RECORD("Motorola S-record"),
     ZIP_ARCHIVE("Archive de cartographie (ZIP)"),
+    GM_DPS_UTILITY("GM DPS - utilitaire de maintenance (non exécutable)"),
     EXTERNAL_DEFINITION("Définition de tables externe"),
     EXTERNAL_TUNE_PROJECT("Projet de cartographie externe (conservé tel quel)"),
     UNKNOWN("Fichier externe non reconnu")
@@ -49,7 +50,8 @@ object CalibrationFileInspector {
      * an archive belongs to GM or is applicable to a physical controller. */
     private fun isKnownUtilityName(name: String): Boolean {
         val base = name.substringAfterLast('/').substringAfterLast('\\')
-        return base.startsWith("Set_MEC_to_zero_") ||
+        return Regex("""calfil[0-9]{2}\.DTM""", RegexOption.IGNORE_CASE).matches(base) ||
+            base.startsWith("Set_MEC_to_zero_") ||
             base.startsWith("UDS_SetMecToZero_") ||
             base.startsWith("SetMecToZero_") ||
             base.startsWith("ClearSBAT_DID_") ||
@@ -58,7 +60,7 @@ object CalibrationFileInspector {
 
     private fun utilityNotCalibration(bytes: Long, count: Int): CalibrationFileInspection =
         CalibrationFileInspection(
-            CalibrationFileFormat.UNKNOWN, valid = false,
+            CalibrationFileFormat.GM_DPS_UTILITY, valid = false,
             summary = "Archive ou fichier utilitaire DPS/MEC/SBAT : ce n'est pas une cartographie ECU importable.",
             payloadBytes = bytes, recordCount = count, addressRanges = emptyList(),
             checksumValidation = "Authenticité constructeur et compatibilité ECU non vérifiées",
