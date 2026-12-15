@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mileage_gds2_definition_not_live">Source GM Global 2026 GDS2 : les 38 objets de définition d’odomètre génériques sont communs aux libellés BCM et ECM ; le libellé IPC en reprend 34. Ces définitions partagées ne sont ni trois mesures ECU, ni un DID kilométrique validé. Une valeur réelle n’est affichée qu’après une réponse physique corroborée.</string>
+    <string name="pilotage_gds2_definition_not_action">Les libellés de fonctions GDS2 et les archives utilitaires GM DPS décrivent des chemins diagnostiques possibles. Ils ne prouvent pas qu’une commande est disponible sur ce véhicule ; seules des actions qualifiées et des réponses physiques vérifiées sont exploitables.</string>
+</resources>
