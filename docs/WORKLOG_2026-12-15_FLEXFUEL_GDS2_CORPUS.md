@@ -467,3 +467,7 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 ### Reprise — accès documentaire FlexFuel depuis le chat technique
 - `a34a650364d43fc2805997afc4a6ccf58669009f` : reconnaissance stricte des questions FR/EN sur le paramètre permettant l'activation, avec qualification textuelle facultative E39/E39A, LFX ou Camaro 2012. Le contexte documentaire reste celui du véhicule sélectionné ; aucune commande, valeur ni preuve physique ajoutée. Les demandes d'exécution restent séparées.
 - `10493e7d8ab20b5be8c6ad899271c1d1d9663155` : régressions sur trois formulations supplémentaires. Non exécutées.
+
+### Suite — GDS2, provenance de capture et corpus 2013
+- Application `e362977414d6e1937a8f64e35607687f05497543` : un endpoint détaché d'une observation GMLAN doit correspondre au bus, CAN ID et format de la PDU originale avant extraction du corps historique. Régression `fa57da61415baa885204b5b2f824ebe678e92b84` sur bus et répondant contradictoires. Non exécutée.
+- Knowledge `c6fd024470b7316038845bb85f326c9c744da1a9` : deux BIN 2013 OS 12655008 récupérés intégralement en base64, 3 145 728 octets chacun, SHA Git recoupés et 9 353 octets différents. Vérification des sept comptes de régions précédents ; nouvelle mesure de dispersion par blocs de 256 octets et suites contiguës, Engine 6 194 octets, 1 700 suites, 89 blocs ; EngineDiag 1 471 octets, 465 suites, 25 blocs. OS inchangé. Pas de nouvelle définition FlexFuel, aucun VIN ni contenu brut retenu. Rapport pending `2013/lfx-12655008-difference-dispersion-v1.json`.
