@@ -123,7 +123,7 @@ internal static class NativeGmlanBenchProbe
                 "FLASH PROGRAMMING IS NOT CERTIFIED OR ENABLED.");
             return 0;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
             ArgumentException or TimeoutException or InvalidOperationException or
             DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or
             ExternalException)

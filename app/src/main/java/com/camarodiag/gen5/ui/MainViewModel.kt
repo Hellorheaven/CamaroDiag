@@ -7075,6 +7075,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return rejected(localizedContext.getString(R.string.can_sniffer_busy))
         }
         val selected=_vehicle.value
+        // Model-year selection alone does not establish that the entered VIN
+        // belongs to the Camaro 2012 route table. Same scope as Pilotage.
+        if (selected.modelYear != 2012 || !VehicleVinMatcher.isCamaroCandidate(selected.vin) ||
+            VehicleVinMatcher.modelYearFromVin(selected.vin) != 2012)
+            return rejected(localizedContext.getString(R.string.control_body_profile_mismatch))
         val plan=runCatching {
             MileageAuditEngine.ExplorePlan(selected.vin.trim().uppercase(),route,
                 if(identityOnly)emptyList()else MileageAuditEngine.parseDidList(didText),

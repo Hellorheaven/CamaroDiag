@@ -24,6 +24,23 @@ class MileagePilotageAdmissionTest {
         assertTrue(source.contains("selectedVin = vehicle.vin"))
     }
 
+    @Test fun proprietaryMileageRoutesRequireTheSameCamaro2012VinScopeAsPilotage() {
+        val screen = source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
+        assertTrue(screen.contains("VehicleVinMatcher.isCamaroCandidate(selectedVin)"))
+        assertTrue(screen.contains("VehicleVinMatcher.modelYearFromVin(selectedVin) == 2012"))
+        assertTrue(screen.contains("routeVinMatchesCamaro && selectedAvailability"))
+        assertTrue(screen.contains("R.string.control_body_profile_mismatch"))
+        assertTrue(screen.contains("onOpenVehicle?.let"))
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("private fun runMileageExploration(")
+            .substringBefore("val plan=runCatching")
+        assertTrue(model.contains("!VehicleVinMatcher.isCamaroCandidate(selected.vin)"))
+        assertTrue(model.contains("VehicleVinMatcher.modelYearFromVin(selected.vin) != 2012"))
+        assertTrue(model.contains("return rejected(localizedContext.getString(R.string.control_body_profile_mismatch))"))
+        // Standard OBD is still available independently of proprietary route scope.
+        assertTrue(screen.contains("onRefreshAudit,enabled=standardReadAvailable&&!exploring&&!externalBusy"))
+    }
+
     @Test fun odometerInputsAreVinScopedAndRouteConsentIsRevokedWhenBusy() {
         val screen = source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
         for (field in listOf("route", "dids", "km", "notes", "interval", "includeFaultHistory")) {

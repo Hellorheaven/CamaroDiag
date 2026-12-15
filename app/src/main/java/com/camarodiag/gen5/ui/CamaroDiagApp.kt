@@ -4153,6 +4153,8 @@ fun MileageScreen(
     var historyMenu by remember(selectedVin, connectionGeneration) { mutableStateOf(false) }
     var confirmed by remember(selectedVin, supportedVehicle, connectionGeneration) { mutableStateOf(false) }
     val validRouteVin = selectedVin.trim().uppercase(java.util.Locale.ROOT).matches(Regex("[A-HJ-NPR-Z0-9]{17}"))
+    val routeVinMatchesCamaro = com.camarodiag.gen5.domain.model.VehicleVinMatcher.isCamaroCandidate(selectedVin) &&
+        com.camarodiag.gen5.domain.model.VehicleVinMatcher.modelYearFromVin(selectedVin) == 2012
     val selectedAvailability=routeInventory.firstOrNull { it.route==route }?.availability
     LaunchedEffect(selectedAvailability, externalBusy, standardAuditBusy, exploring) {
         if (selectedAvailability != MileageAuditEngine.RouteAvailability.AVAILABLE ||
@@ -4182,11 +4184,14 @@ fun MileageScreen(
                         Text(stringResource(R.string.control_open_adapter))
                     }
                 val vehicleSelectionNeedsAttention = !validRouteVin ||
+                    (supportedVehicle && !routeVinMatchesCamaro) ||
                     report?.let { MileageAuditEngine.standardVinStatus(selectedVin,it.vin) ==
                         MileageAuditEngine.StandardVinStatus.MISMATCH } == true
                 if (vehicleSelectionNeedsAttention) {
                     if (!validRouteVin) Text(stringResource(R.string.mileage_audit_vin_selection_missing),
                         color=CamaroAmber,fontSize=12.sp)
+                    if (validRouteVin && supportedVehicle && !routeVinMatchesCamaro)
+                        Text(stringResource(R.string.control_body_profile_mismatch), color=CamaroAmber,fontSize=12.sp)
                     onOpenVehicle?.let { open ->
                         OutlinedButton(onClick=open,modifier=Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.tab_vehicle))
@@ -4395,8 +4400,10 @@ fun MileageScreen(
                     }
                     if (!validRouteVin) Text(tr("Renseignez le VIN complet du véhicule dans sa configuration avant de sonder un calculateur.",
                         "Set the full vehicle VIN in vehicle setup before probing an ECU."), color=CamaroAmber,fontSize=12.sp)
+                    if (supportedVehicle && validRouteVin && !routeVinMatchesCamaro)
+                        Text(stringResource(R.string.control_body_profile_mismatch), color=CamaroAmber,fontSize=12.sp)
                     val canReadRoute=!exploring&&!standardAuditBusy&&!externalBusy&&supportedVehicle&&validRouteVin&&
-                        selectedAvailability==MileageAuditEngine.RouteAvailability.AVAILABLE
+                        routeVinMatchesCamaro && selectedAvailability==MileageAuditEngine.RouteAvailability.AVAILABLE
                     OutlinedButton(onClick={onProbeRoute(route,confirmed);confirmed=false},
                         enabled=canReadRoute&&confirmed,modifier=Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.mileage_route_probe))
