@@ -44,12 +44,17 @@ internal object E39FlexFuelBinaryEvidence {
     // Two independently observed 2012 E39 calibration marker sets under
     // OS 12648907. The same 15 candidate FlexFuel-position bytes occur in
     // all three examined ECM BINs; their FUNCTION remains unverified.
-    // Requiring a coherent pair rejects hybrid/partly corrupted headers.
+    // Both observed 2012 layout variants share the 12648907 OS marker at
+    // logical file offset 0xCB010 (0xCAF70 in a short file). A segment pair
+    // alone is insufficient to identify this particular experimental corpus.
+    // These are still candidate FILE signatures, not ECU memory addresses or
+    // independent proof of programming compatibility.
     private fun layoutMatches(bytes: ByteArray, prefix: Int = 0): Boolean =
-        (asciiAt(bytes, 0x28010 - prefix, "12655337") &&
-            asciiAt(bytes, 0x38010 - prefix, "12650588")) ||
-        (asciiAt(bytes, 0x28010 - prefix, "12649180") &&
-            asciiAt(bytes, 0x38010 - prefix, "12650587"))
+        asciiAt(bytes, 0xCB010 - prefix, "12648907") &&
+            ((asciiAt(bytes, 0x28010 - prefix, "12655337") &&
+                asciiAt(bytes, 0x38010 - prefix, "12650588")) ||
+                (asciiAt(bytes, 0x28010 - prefix, "12649180") &&
+                    asciiAt(bytes, 0x38010 - prefix, "12650587")))
 
     // Only the two sizes observed in the research corpus are candidates.
     // The short size and both shifted markers support an offline layout
