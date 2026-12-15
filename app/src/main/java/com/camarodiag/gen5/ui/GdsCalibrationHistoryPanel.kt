@@ -38,8 +38,10 @@ internal fun GdsCalibrationHistoryPanel(
     var secondHex by remember(initialHex, initialComparisonHex) {
         mutableStateOf(initialComparisonHex.orEmpty())
     }
-    var secondInvalid by remember(initialHex) { mutableStateOf(false) }
-    var comparison by remember(initialHex) {
+    var secondInvalid by remember(initialHex, initialComparisonHex) { mutableStateOf(false) }
+    // Changing the optional companion must also invalidate the old result,
+    // otherwise the UI could show a comparison of no-longer-displayed data.
+    var comparison by remember(initialHex, initialComparisonHex) {
         mutableStateOf<GdsCalibrationHistoryPreview.Comparison?>(null)
     }
 
