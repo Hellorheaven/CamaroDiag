@@ -5,4 +5,5 @@
     <string name="cal_warning_dps_utility">Source identified as GM DPS by the file provider; OEM provenance and controller applicability have not been independently authenticated. Kept locally without execution: no MEC/SBAT procedure, UDS command, or immobilizer modification.</string>
     <string name="cal_gm_dps_archive_framing">GM DPS file framing: %1$d-byte header, %2$d numbered %3$d-byte instruction records, %4$d uninterpreted trailing bytes. Instruction behavior is not validated.</string>
     <string name="cal_gm_dps_archive_name_difference">The BIN and TBL member module labels differ. No physical ECU mapping is inferred.</string>
+    <string name="cal_gm_dps_template_rows">GM DPS DTM template: %1$d declared item(s), %2$d utility description(s), %3$d calibration description(s). This template contains no verified ECU firmware.</string>
 </resources>
