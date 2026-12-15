@@ -2735,26 +2735,29 @@ internal fun Lfx2012FlexFuelCard(
     val french=androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language=="fr"
     val profileMatches = Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vehicle.vin)
     val unavailable = stringResource(R.string.obd_not_available)
-    val recognizedEcuName = state.ecuNameResponse.trim()
-        .takeIf { it != unavailable && Lfx2012ControllerReferences.hasCandidateE39FamilyLabel(it) }
+    val expectedVin=vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+    val primaryCapture=state.fuelIdentityCurrent?.takeIf {
+        profileMatches && it.vin==expectedVin && !state.ecuIdentityFromSimulation &&
+            (isConnected || state.isJ2534BridgeConnected) && !state.isReading
+    }
+    val recognizedEcuName=primaryCapture?.ecuName
+        ?.takeIf { Lfx2012ControllerReferences.hasCandidateE39FamilyLabel(it) }
     val reportedCalibrationId = state.calibrationIdResponse.trim()
         .takeIf { it.isNotBlank() && it != unavailable }
-    val completeReadOnlyFingerprint =
+    val completeReadOnlyFingerprint=primaryCapture!=null &&
         Lfx2012ControllerReferences.hasCompleteReadOnlyFingerprint(
             Lfx2012ControllerReferences.ObservedIdentity(
-                ecuName = recognizedEcuName,
-                calibrationIds = listOf(state.calibrationIdResponse),
-                calibrationVerificationNumbers = listOf(state.cvnResponse),
-                simulated = state.ecuIdentityFromSimulation
+                ecuName=recognizedEcuName,
+                calibrationIds=primaryCapture.calibrationIds,
+                calibrationVerificationNumbers=primaryCapture.cvns
             )
         )
     val responderAttribution =
         Lfx2012ControllerReferences.classifyResponderAttribution(state.respondingEcuAddresses)
-    val ecuVin = state.ecuVinResponse.trim().uppercase()
-        .takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
+    val ecuVin=primaryCapture?.vin
     val evidence = Lfx2012FlexFuelPreflight.Evidence(
         controllerId = recognizedEcuName,
-        firmwareId = reportedCalibrationId,
+        firmwareId = primaryCapture?.calibrationIds?.joinToString("\n"),
         verifiedFirmware = false,
         originalBackupVerified = false,
         recoveryVerified = false
@@ -3048,9 +3051,20 @@ internal fun Lfx2012FlexFuelCard(
                     fontWeight = FontWeight.Bold
                 )
             }
+            if (primaryCapture==null && state.hasMode09Identification) {
+                Text(if(french) "Identifiants OBD agrégés : relevé du calculateur primaire non confirmé."
+                    else "Aggregated OBD identifiers: primary ECU capture not confirmed.",
+                    color=WarnRed,fontSize=11.sp)
+            }
             if (!completeReadOnlyFingerprint) {
                 Text(stringResource(R.string.flexfuel_lfx2012_fingerprint_incomplete),
                     color = WarnRed, fontSize = 11.sp)
+            }
+            primaryCapture?.let { capture ->
+                Text("CAN RX: "+capture.responder+" · "+java.text.DateFormat.getDateTimeInstance()
+                    .format(java.util.Date(capture.capturedAtUtcMillis)),fontSize=11.sp,color=TextMuted)
+                Text("CALID: "+capture.calibrationIds.joinToString(", "),fontSize=12.sp)
+                Text("CVN: "+capture.cvns.joinToString(", "),fontSize=12.sp)
             }
             if (state.respondingEcuAddresses.isNotEmpty() || completeReadOnlyFingerprint) {
                 val responderNotice = when (responderAttribution) {
@@ -3095,23 +3109,7 @@ internal fun Lfx2012FlexFuelCard(
                 Text("• " + stringResource(labelId),
                     color = WarnRed, fontSize = 11.sp)
             }
-            val audit = Lfx2012ProgrammingAudit.review(
-                before = Lfx2012ProgrammingAudit.Snapshot(
-                    vin = ecuVin,
-                    ecuName = recognizedEcuName,
-                    calibrationIds = state.calibrationIdResponse.lines()
-                        .filter(String::isNotBlank),
-                    verificationNumbers = state.cvnResponse.lines()
-                        .filter(String::isNotBlank),
-                    dtcs = null,
-                    voltage = null,
-                    communicationConfirmed = state.respondingEcuAddresses.isNotEmpty(),
-                    functionalCheckPassed = null,
-                    oemRelearnReviewed = false,
-                    capturedAtUtcMillis = 0L
-                ),
-                after = null
-            )
+            val audit=Lfx2012ProgrammingAudit.reviewPrimaryIdentity(primaryCapture,expectedVin)
             Text(stringResource(R.string.flexfuel_lfx2012_audit_title),
                 color = CamaroAmber, fontWeight = FontWeight.Bold)
             Text(
