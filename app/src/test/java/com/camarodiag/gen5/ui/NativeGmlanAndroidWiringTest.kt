@@ -26,7 +26,7 @@ class NativeGmlanAndroidWiringTest {
 
     @Test fun ecmMode09VinEvidenceIsStoredOnBothInitialAndExplicitReadsAndClearedOnContextChanges() {
         val mode = "GmlanMode09Admission.physicallyAttributedEcmVin("
-        assertEquals(2, vm.windowed(mode.length).count { it == mode })
+        assertEquals(2, vm.split(mode).size - 1)
         assertTrue(vm.contains("physicalEcmVinMode09Matched = false"))
         val state = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
         assertTrue(state.contains("val physicalEcmVinMode09Matched: Boolean = false"))
