@@ -3871,7 +3871,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             autoCanProfile = false, autoCanProfileFailed = false, autoCanProfileConfirmed = false,
             consoleContextGeneration = ++canConsoleContextGeneration,
             rawText = "", captureArchiveRequired = false, rawArchiveFailed = false,
-            passiveMonitorCommandRejected = false,
+            passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
             observedCanIds = emptySet(), report = null, receivedFrameCount = 0L
         )
         appendCanConsoleSystemEvent(if (bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
@@ -3890,9 +3890,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (state.autoCanProfileLocked || state.isCapturing || state.isSendingRequest || state.isDoIpActive ||
             canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
             detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
+        // Auto selection is a new, unconfirmed capture context, just like
+        // a manual bus change. Keep the global journal, not the old capture
+        // or its RX attribution under the newly selected profile.
+        activeCanCaptureFile?.delete()
+        activeCanCaptureFile = null
         _liveCanMonitorState.value = state.copy(autoCanProfile = true, autoCanProfileFailed = false,
             autoCanProfileConfirmed = false, consoleContextGeneration = ++canConsoleContextGeneration,
+            rawText = "", captureArchiveRequired = false, rawArchiveFailed = false,
+            passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
+            observedCanIds = emptySet(), report = null, receivedFrameCount = 0L,
             message = null)
+        appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_auto_profile))
     }
 
     fun startSelectedCanMonitor() {
@@ -3976,7 +3985,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (automatic && autoCandidates.isEmpty()) {
             val message = localizedContext.getString(R.string.can_auto_profile_failed)
             _liveCanMonitorState.update { it.copy(autoCanProfileFailed = true, autoCanProfileLocked = false,
-                autoCanProfileConfirmed = false, message = message) }
+                autoCanProfileConfirmed = false,
+                passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
+                message = message) }
             appendCanConsoleSystemEvent(message, succeeded = false)
             return
         }

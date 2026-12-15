@@ -213,6 +213,26 @@ class CanConsolePrimaryActionsTest {
         assertFalse(source.contains("selectableCanProfiles.minOrNull()"))
     }
 
+    @Test fun automaticProfileReselectionClearsOnlyCaptureSpecificEvidence() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val auto = model.substringAfter("fun selectAutomaticCanProfile()")
+            .substringBefore("fun startSelectedCanMonitor()")
+        assertTrue(auto.contains("activeCanCaptureFile?.delete()"))
+        assertTrue(auto.contains("activeCanCaptureFile = null"))
+        assertTrue(auto.contains("autoCanProfileConfirmed = false"))
+        assertTrue(auto.contains("consoleContextGeneration = ++canConsoleContextGeneration"))
+        assertTrue(auto.contains("rawText = \"\""))
+        assertTrue(auto.contains("captureArchiveRequired = false"))
+        assertTrue(auto.contains("observedCanIds = emptySet(), report = null, receivedFrameCount = 0L"))
+        assertTrue(auto.contains("passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused"))
+        assertTrue(auto.contains("appendCanConsoleSystemEvent("))
+        assertFalse(auto.contains("resetConsoleEventJournal()"))
+        assertFalse(auto.contains("obdManager.disconnect()"))
+        val manual = model.substringAfter("fun setCanConsoleMonitorProfile(")
+            .substringBefore("fun setCanConsoleBitrate(")
+        assertTrue(manual.contains("passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused"))
+    }
+
     @Test fun automaticFailureLocksOnlyAutomaticModeUntilContextReset() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         assertTrue(model.contains("val autoCanProfileLocked: Boolean = false"))
