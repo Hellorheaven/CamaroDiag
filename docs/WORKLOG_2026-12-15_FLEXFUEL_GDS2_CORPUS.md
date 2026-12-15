@@ -76,3 +76,12 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - `FlexFuelOfflineBytePatch.Preview.verifiedResultCopy()` refuse tout tampon modifié après calcul du SHA-256 et retourne une copie indépendante (commit `575b523f4682b200c5db00dbc636db2f461393ab`).
 - `FlexFuelOfflinePatchReview` utilise désormais exclusivement la copie vérifiée (commit `5eafeb3503ceec089b053c39a713fded295ef66e`).
 - Cas de régression ajouté pour mutation du résultat et copie indépendante (commit `abaafd0b3ea2ba1f1268929eef8e7c90355322c0`). Tests écrits, non exécutés avant la campagne groupée.
+
+### GDS2 : empreintes bilatérales et API IA locale à permissions bornées
+- La comparaison offline conserve désormais les **deux** empreintes SHA-256 d'entrée (commit `49d3759d2da5d08325c64ed519523a281d09d57e`).
+- L'interface de comparaison affiche la paire d'empreintes et leurs avertissements FR/EN (commits `de8b72bd68e36f69637c4dd31c8aa050dbcf8452`, `1479e6e8fe5e74a196451c25a826b55d9b9c2d32`, `2f05ffe62de18351e0da229e52b5c8f70e89d4c1`). Tests source sur la conservation des deux empreintes (`8ec6e97b4982991824eee736c52e59d038c204b6`).
+- `KnowledgeScanModel.prepareGdsHistoryComparison` (commit `26ecbdceca8ccbaaa473ca2ff236dad732f9e8b2`) construit pour Gemini Nano un paquet limité à des **compteurs et booléens** sans VIN, CAL, CVN, octets d'origine, identifiant bus, adresse ECU ou empreinte source.
+- `AndroidKnowledgeModel.reviewGdsHistory` (commit `b08841f6a1e22ec7400793e69f46b54829cffc1b`) réutilise le backend Gemini Nano local existant, ses protections de session, expiration et validation d'une liste fermée de vérifications. Aucune alternative cloud ajoutée.
+- Tests source pour la minimisation, l'absence de conclusion de reprogrammation et le vocabulaire modèle fermé (commit `a83ed78167f7cf7a1666805584b4f072b13702fe`).
+- **Étape restante :** exposer la demande de revue IA GDS2 dans une interface explicitement opt-in, liée à l'identité et au cycle de vie, sans altérer la consultation hors ligne actuelle. Ne pas déclarer cette interface disponible avant raccordement.
+- Toujours aucune qualification OEM, aucune programmation, aucun transfert des octets sources, aucune validation de release exécutée.
