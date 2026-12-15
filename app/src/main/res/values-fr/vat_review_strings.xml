@@ -3,6 +3,7 @@
     <string name="vat_review_open">Analyser une archive GDS2 VAT locale (ZIP)</string>
     <string name="vat_review_busy">Analyse locale de l’archive VAT…</string>
     <string name="vat_review_failed">Archive VAT non reconnue, incomplète ou hors limites.</string>
+    <string name="vat_review_declared_edition">Édition déclarée par cette archive locale : %1$s (libellé non authentifié, ni identification ECU ni preuve OEM).</string>
     <string name="vat_review_summary">%1$d groupes, %2$d enregistrements, %3$d octets de table.</string>
     <string name="vat_review_row">%1$s : %2$d groupes, dont %3$d avec traduction française (Canada).</string>
     <string name="vat_review_warning">Indices documentaires globaux uniquement. Aucun identifiant de requête, support du véhicule ou droit de programmation confirmé. Aucune donnée envoyée.</string>
