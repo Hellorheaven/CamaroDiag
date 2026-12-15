@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gds_history_title">Historique des calibrations — aperçu hors ligne</string>
+    <string name="gds_history_warning">Interprétation expérimentale d’un buffer de données déjà capturé de 92 octets. Choisir explicitement le format et l’ordre des octets. Aucune requête ECU, décision d’authenticité ou autorisation de flash. Les dix emplacements sont affichés, même vides ou invalides. Ne pas coller une trame CAN complète.</string>
+    <string name="gds_history_payload">Buffer de données (hexadécimal)</string>
+    <string name="gds_history_layout">Format candidat</string>
+    <string name="gds_history_per_slot">Compteur par emplacement</string>
+    <string name="gds_history_global_count">Compteur global d’événements</string>
+    <string name="gds_history_order">Ordre des octets</string>
+    <string name="gds_history_decode">Afficher l’aperçu local</string>
+    <string name="gds_history_invalid">92 octets hexadécimaux exactement ; espaces et retours à la ligne autorisés.</string>
+    <string name="gds_history_header">En-tête brut : %1$s</string>
+    <string name="gds_history_events">Nombre candidat d’événements : %1$d</string>
+    <string name="gds_history_slot">Emplacement %1$d — CAL %2$s — CVN %3$s</string>
+    <string name="gds_history_raw">Brut : %1$s — dernier octet %2$d</string>
+    <string name="gds_history_counter">Compteur candidat : %1$d</string>
+</resources>
