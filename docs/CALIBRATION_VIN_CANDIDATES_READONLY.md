@@ -19,3 +19,7 @@ Le panneau « Bibliothèque et analyse ECU » exécute la détection sur le mêm
 ## Faux positifs des séries numériques dans les vrais dumps LFX (15/12/2026)
 
 La relecture directe des trois BIN ECM LFX 2012 (trois SHA Git vérifiés) a mis en évidence de longues séries ASCII numériques telles que `333…` : certaines satisfont par accident le chiffre de contrôle ISO 3779 et saturent les listes de candidats. Le scanner **orienté GM/Camaro** exige maintenant un mélange de lettres majuscules et de chiffres et au moins une lettre dans les trois caractères WMI, sans affirmer un WMI ou pays constructeur particulier. Cette heuristique peut manquer certains VIN purement numériques d'autres fabricants ; elle est préférable pour cet usage GM à l'acceptation de remplissages numériques. Cas de régression `000…` et `333…` ajoutés. Les VIN réels n'apparaissent pas dans ces tests ni cette documentation.
+
+## Fenêtre chevauchante `02G` observée (15/12/2026)
+
+Dans le BIN 2015 LFX `ff689102160f...`, la recherche brute trouvait deux fenêtres commençant par `02G`, chacune décalée d'un octet par rapport à un VIN candidat `2G1` et avec un chiffre de contrôle apparemment correct. Ce n'est pas un WMI Camaro crédible ; l'heuristique de recherche *GM/Camaro* écarte désormais les candidats commençant par `0`. La règle ne se substitue **pas** à une base des WMI officiels ; elle réduit les faux positifs de cet outil. Test sur exemple entièrement fictif `02G12345478901234` ajouté, sans VIN réel.

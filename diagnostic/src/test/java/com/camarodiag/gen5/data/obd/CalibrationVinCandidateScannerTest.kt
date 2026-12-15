@@ -59,6 +59,15 @@ class CalibrationVinCandidateScannerTest {
         assertTrue(CalibrationVinCandidateScanner.inspect(bytes).candidates.isEmpty())
     }
 
+    @Test fun aShiftedLeadingZeroVinLookalikeIsNotAccepted() {
+        // This is a deliberately fictitious 02G WMI with a valid ISO 3779
+        // check digit. The checksum by itself cannot establish a GM VIN.
+        val fake = "02G12345478901234"
+        val bytes = ByteArray(100) { 0xFF.toByte() }
+        fake.toByteArray(Charsets.US_ASCII).copyInto(bytes, 41)
+        assertTrue(CalibrationVinCandidateScanner.inspect(bytes).candidates.isEmpty())
+    }
+
     @Test fun noGuessFromShortOrNonAsciiDataAndCancellationIsHonored() {
         assertTrue(CalibrationVinCandidateScanner.inspect(ByteArray(16) { 0x41 }).candidates.isEmpty())
         assertTrue(CalibrationVinCandidateScanner.inspect(ByteArray(512) { 0xFF.toByte() }).candidates.isEmpty())

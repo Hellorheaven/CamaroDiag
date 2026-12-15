@@ -46,6 +46,10 @@ object CalibrationVinCandidateScanner {
         // the hypothetical 160-byte prefix in some E39 source captures.
         for (start in 0..(bytes.size - VIN_LENGTH)) {
             if (start % 8192 == 0) guard()
+            // A one-byte-shifted window before a genuine Camaro VIN can
+            // accidentally satisfy the check digit with WMI "02G".
+            // The leading zero is not a Camaro/GM manufacturer identifier.
+            if (bytes[start].toInt() == 0x30) continue
             var checksum = 0
             var valid = true
             var hasLetter = false
