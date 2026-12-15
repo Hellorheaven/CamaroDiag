@@ -113,3 +113,24 @@ Commits confirmés via GitHub après écriture. **Aucune compilation, exécution
 La comparaison résiduelle en application Android est volontairement limitée aux **fichiers locaux de même taille**. Les comparaisons entre captures courtes et longues restent des analyses de corpus à coordonnées explicites, **sans reconstruction ni réécriture automatique**. Les VIN complets restent uniquement dans les BIN originaux ; ni les journaux publics ni le Knowledge signé ne les reçoivent. La borne [131072, 3145728) est une constatation d'égalité binaire, **pas** la qualification d'une géométrie flash physique.
 
 Aucun test unitaire/Android/Windows/Linux n'a été exécuté, aucun test matériel, aucune fusion, aucune publication ni changement Firebase. Prochain ordre logique : qualification des hypothèses des zones pré-calibration, identification indépendante des segments ECU et recette 2.1.2 groupée sur la version finale.
+
+## Session complémentaire — transitions CAN et comparaison de deux historiques GDS2 (15/12/2026)
+
+### Inventaire brut CAN : transitions entre échantillons valides
+- App `82d633cbec0a7300987bb670c8d1183f5cd5a208` : ajout d'un compteur par position d'octet pour chaque différence entre **trames successives valides du même groupe bus, ID, largeur, direction et DLC**, indépendamment du masque XOR à la première trame. Les échantillons de longueurs différentes ou incorrects ne remplacent pas le précédent échantillon valide. Aucune charge utile enregistrée dans le résumé.
+- App `55e1291a738f32544655d15a9b1d6620a3d64092` : assertions de régression synthétiques, DLC entrelacés et données malformées ; sources écrites, **non exécutées**.
+- App `9f9b2f735be6f93afb110b3d2d71b2fab1acaaaf`, `a41fbda2b615a7184312c4e49238178862de8892`, `79ff16fa11b29a99e1148016698fbc57f79a090e` : affichage Android borné aux 12 premières positions et libellés EN/FR. Le compteur ne représente ni une fréquence de capteur, ni une cadence d'émission déduite.
+- App `6b3f9544dfef6bbcbdd631cf73d495503542b8f2` et Knowledge `54a708e8e29a6c438fa8cbb439a28e8eac03cbd5` : méthode, limites de confidentialité et statut conservés dans les preuves GDS2 en attente.
+
+### Deux buffers GDS2 d'historique de calibration : comparaison strictement hors ligne
+- App `1f758f0c89a3586dff47c52b204ff9ff6503d736` : comparaison de deux buffers de 92 octets déjà interprétés selon **le même** format candidat et ordre des octets explicitement choisis ; différences par emplacement 1–10 sur référence CAL brute, CVN 32 bits, dernier octet, ainsi que l'en-tête brut.
+- App `9abc7febba1232e0757c59312535bdb24437dcde` : scénarios synthétiques de régression ; **non exécutés**.
+- App `c8c6c13e3561ff1b87e0e0d4cbfeca8fb86231c0`, `b31282fac29821f2249194ff68e311e623c9004c`, `2f2dbb4311f64af6a9f676fc5d8c4e7aa2bca0e0` : second buffer facultatif dans l'aperçu Android et résultat synthétique FR/EN. Aucune requête, téléchargement, correction automatique, écriture, déduction d'ordre chronologique ou preuve d'une calibration installée.
+- Knowledge `b78d05dc887a6cc49ce35ea3e565a2f4c9867b1e` : preuve `offline_pair_comparison` enregistrée dans `pending/analysis/diagnostic/chevrolet/camaro/gds2-calibration-history-v1.json`.
+
+### Statut de ce lot
+- Fichiers modifiés : Kotlin `diagnostic/` et `app/`, assertions JUnit, ressources Android EN/FR, documentation, deux rapports Knowledge en attente. Aucun BIN source modifié.
+- **11 commits applicatifs et 2 commits Knowledge** avant la mise à jour de ce journal ; tous confirmés par la réponse de GitHub.
+- **Compilation et tests non exécutés**, y compris Android, Windows, Linux et recette physique. À intégrer à la campagne groupée de la version 2.1.2 ; ne pas annoncer un résultat de release.
+- Pas de Firebase, pas de fusion, pas de publication, pas de commande ECU, pas de modification de corpus signé, pas de création de branche/PR, pas de code GPL/OpenDash copié.
+- Suite : vérifier le contrat source et la parité éventuelle avec les aperçus hors ligne Windows/Linux, maintenir les anomalies #137 (console), #138 (odomètre) et #52 (FlexFuel) ouvertes tant que leur recette reste incomplète. Les nouveaux compteurs ne valident aucun signal GDS2/GM.
