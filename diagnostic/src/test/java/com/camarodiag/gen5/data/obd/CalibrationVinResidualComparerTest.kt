@@ -60,6 +60,9 @@ class CalibrationVinResidualComparerTest {
         assertEquals(2,report.candidateVinDifferentBytes)
         assertEquals(1,report.remainingDifferentBytes)
         assertEquals(3,report.rawDifferentBytes)
+        val segment = Lfx2012SegmentEvidence.compareCrossLength(full,short)!!
+        assertEquals(segment.precalibrationDifferentBytes +
+            segment.namedSegments.sumOf { it.changedBytes },report.rawDifferentBytes)
         assertFalse(report.rawFilesIdentical)
         assertFalse(report.confirmedVinStorageFields)
         assertFalse(report.compatibleForProgramming)
