@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flexfuel_candidate_research_title">Prior FlexFuel research — 2012 LFX E39</string>
+    <string name="flexfuel_candidate_research_summary">Reference OS %1$d: %2$d candidate fields across %3$d file-byte positions.</string>
+    <string name="flexfuel_candidate_os_matches">The observed ECU OS matches the reference OS, but this alone does not confirm the candidate fields or their effects.</string>
+    <string name="flexfuel_candidate_os_differs">The observed ECU OS differs from the reference OS. These candidate file positions must not be extrapolated to that OS.</string>
+    <string name="flexfuel_candidate_os_unverified">The actual ECU OS has not been physically confirmed; candidate positions remain reference-only.</string>
+    <string name="flexfuel_candidate_evidence_warning">GDS2 diagnostic labels, tuning-tool parameter names, and the 15 candidate BIN bytes are separate evidence. A proven before/after calibration change, checksums, backup and recovery are still missing.</string>
+    <string name="flexfuel_candidate_show_positions">Show researched file positions</string>
+    <string name="flexfuel_candidate_hide_positions">Hide researched file positions</string>
+    <string name="flexfuel_candidate_offsets_not_acts">Offsets refer to private BIN file positions only, not ECU addresses, verified calibration meanings, diagnostic commands or permission to flash.</string>
+</resources>
