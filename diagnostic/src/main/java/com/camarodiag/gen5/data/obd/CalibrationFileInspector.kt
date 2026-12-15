@@ -30,7 +30,8 @@ data class CalibrationFileInspection(
     val checksumValidation: String,
     val warnings: List<String>,
     val maintenanceUtilityNotCalibration: Boolean = false,
-    val gmDpsArchiveEvidence: DpsUtilityArchiveReview.Report? = null
+    val gmDpsArchiveEvidence: DpsUtilityArchiveReview.Report? = null,
+    val gmDpsTemplateEvidence: DpsArchiveTemplateReview.Report? = null
 )
 
 /**
@@ -60,7 +61,8 @@ object CalibrationFileInspector {
     }
 
     private fun utilityNotCalibration(bytes: Long, count: Int,
-        evidence: DpsUtilityArchiveReview.Report? = null): CalibrationFileInspection =
+        evidence: DpsUtilityArchiveReview.Report? = null,
+        templateEvidence: DpsArchiveTemplateReview.Report? = null): CalibrationFileInspection =
         CalibrationFileInspection(
             CalibrationFileFormat.GM_DPS_UTILITY, valid = false,
             summary = "Archive ou fichier utilitaire DPS/MEC/SBAT : ce n'est pas une cartographie ECU importable.",
@@ -71,7 +73,8 @@ object CalibrationFileInspector {
                 "Les utilitaires de programmation et d'antidémarrage ne sont pas exécutés par CamaroDiag."
             ),
             maintenanceUtilityNotCalibration = true,
-            gmDpsArchiveEvidence = evidence
+            gmDpsArchiveEvidence = evidence,
+            gmDpsTemplateEvidence = templateEvidence
         )
 
     private val externalTuneProjectExtensions = setOf(
@@ -82,7 +85,8 @@ object CalibrationFileInspector {
         if (content.isEmpty()) return invalid(CalibrationFileFormat.UNKNOWN, "Fichier vide.", "Empty file.")
         val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
         if (isKnownUtilityName(fileName) && !isZipArchive(content)) {
-            return utilityNotCalibration(content.size.toLong(), 0)
+            return utilityNotCalibration(content.size.toLong(), 0,
+                templateEvidence = DpsArchiveTemplateReview.inspect(fileName, content))
         }
         return when {
             isZipArchive(content) -> inspectZipArchive(content, fileName)
