@@ -54,6 +54,39 @@ class VatSourceChatEvidenceTest {
         }
     }
 
+    @Test fun odometerDefinitionOverlapCannotBeForgedIntoIndependentMeasurements() {
+        val zeroRows=com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.entries
+            .associateWith { com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionCount(0,0,0) }
+        val model=com.camarodiag.gen5.data.obd.VatObjectGraphReview
+        val valid=model.DefinitionAudit(zeroRows,
+            model.OdometerAliasAudit(0,0,0,0,0))
+        val graph=model.Report(2,7,2,2,0,0,0,0,1,
+            model.topicKeys.associateWith { model.ModuleCount(0,0) },0,0,0,
+            definitionAudit=valid)
+        assertFalse(requireNotNull(KnowledgeAssetChatEvidence.vatSource(
+            report().copy(graph=graph)).report.graph).vehicleApplicabilityVerified)
+        val fraudulent=graph.copy(definitionAudit=valid.copy(
+            odometerAliases=model.OdometerAliasAudit(1,1,1,1,1)))
+        try {
+            KnowledgeAssetChatEvidence.vatSource(report().copy(graph=fraudulent))
+            fail("Forged multi-module odometer alias counts accepted")
+        } catch (_: IllegalArgumentException) {
+            // A document label is never a measured odometer reading.
+        }
+    }
+
+    @Test fun odometerOverlapExplanationExistsInBothLanguagesAndRemainsOffline() {
+        val ui=java.io.File("src/main/java/com/camarodiag/gen5/knowledge/VatSourceReviewPanel.kt").readText()
+        assertTrue(ui.contains("R.string.vat_odometer_alias_summary"))
+        assertTrue(ui.contains("aliases.sharedBcmIpc"))
+        for (locale in listOf("values","values-fr")) {
+            val xml=java.io.File("src/main/res/$locale/vat_review_strings.xml").readText()
+            assertTrue(xml.contains("name=\"vat_odometer_alias_summary\""))
+        }
+        assertFalse(ui.contains("sendRawCanFrame("))
+        assertFalse(ui.contains("sendAtCommand("))
+    }
+
     @Test fun graphCountsCannotInventSelectionLinksOrTooManyModuleRows() {
         val original=report()
         val g=com.camarodiag.gen5.data.obd.VatObjectGraphReview.Report(
