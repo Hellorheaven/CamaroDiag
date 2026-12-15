@@ -11,6 +11,8 @@ import java.util.Locale
  * independently verified against the exact OS/calibration and source dump.
  */
 object FlexFuelOfflineBytePatch {
+    const val MAX_FIELDS = 64
+    const val MAX_PATCH_BYTES = 256
     data class Change(
         val field: String,
         val offset: Int,
@@ -58,6 +60,15 @@ object FlexFuelOfflineBytePatch {
             "Source image checksum mismatch"
         }
         require(changes.isNotEmpty()) { "No changes provided" }
+        // A FlexFuel candidate field editor must never be repurposed as an
+        // arbitrary full-firmware rewriting or large calibration-map API.
+        require(changes.size <= MAX_FIELDS) { "Too many candidate fields" }
+        var totalPatchBytes = 0
+        for (change in changes) {
+            require(change.expected.size in 1..MAX_PATCH_BYTES) { "Oversized candidate field" }
+            totalPatchBytes += change.expected.size
+            require(totalPatchBytes <= MAX_PATCH_BYTES) { "Candidate edits exceed byte budget" }
+        }
         val sorted = changes.sortedBy { it.offset }
         var previousEnd = 0
         val output = original.copyOf()
