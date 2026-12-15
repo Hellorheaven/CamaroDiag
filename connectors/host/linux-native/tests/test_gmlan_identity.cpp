@@ -112,7 +112,7 @@ int main(){
     assert(difference->calibration_changed[0]&&difference->cvn_changed[0]&&difference->tail_changed[1]);
     assert(!difference->calibration_changed[1]&&!difference->cvn_changed[1]&&
            !difference->tail_changed[0]&&!difference->identical_raw_layout);
-    assert(cd::gds_history::comparison_json(*difference).find("\\"permits_programming\\":false")!=std::string::npos);
+    assert(cd::gds_history::comparison_json(*difference).find("\"permits_programming\":false")!=std::string::npos);
     assert(cd::gds_history::compare(*first,*first)->identical_raw_layout);
     const auto wrongLayout=cd::gds_history::decode(firstBuffer,"global","be");
     const auto wrongOrder=cd::gds_history::decode(firstBuffer,"per-slot","le");
