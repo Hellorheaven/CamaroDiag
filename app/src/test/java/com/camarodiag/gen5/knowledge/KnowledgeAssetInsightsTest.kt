@@ -17,6 +17,12 @@ class KnowledgeAssetInsightsTest {
         assertEquals(KnowledgeAssetInsights.Status.IDENTICAL,identical.status)
         val suffix=KnowledgeAssetInsights.analyze(base.copy(localSize=101,changedBytes=0,changedRanges=0))
         assertEquals(KnowledgeAssetInsights.Status.DIFFERENT_LENGTH,suffix.status)
+        assertEquals(KnowledgeAssetInsights.Distribution.NO_CHANGES,identical.distribution)
+        assertEquals(KnowledgeAssetInsights.Distribution.NO_CHANGES,suffix.distribution)
+        assertEquals(1,suffix.appendedBytes)
+        assertEquals(KnowledgeAssetInsights.Distribution.UNCLASSIFIED,longer.distribution)
+        assertNull(identical.coverage)
+        assertNull(suffix.coverage)
         assertFalse(longer.compatibilityConfirmed);assertFalse(longer.executionAuthorized)
     }
     @Test fun coverageAndUnclassifiedDifferencesStayDistinct(){
