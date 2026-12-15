@@ -1,5 +1,11 @@
 # Règles durables de développement — CamaroDiag
 
+## Journal de reprise du 15/12/2026 — aperçu GMLAN sur les ponts natifs
+
+- Relecture des preuves GDS2 du Knowledge et de la PR #139 : les décodeurs natifs PDU existaient mais pas leur entrée graphique. Windows WinForms : a7f627d3b0b63478b52fb1b8aa7fc6403c83b385 ; Linux Qt6 : 7959a12c52e545ebcf55a499b22c38a4d9401411. Le panneau historique accepte maintenant, au choix explicite, un corps historique de 92 octets ou un PDU applicatif GMLAN TX/RX déjà réassemblé. Réutilisation des décodeurs existants, sortie JSON, aucune requête ni déduction de sens, effacement des résultats après changement de saisie. Les contrôles de format historique sont désactivés pour les PDU. Cas de régression Qt ajoutés à la recette existante, non exécutés.
+- Knowledge : lien des implémentations graphiques aux preuves provisoires (489c4c8ac1c991e57632200c05974f2d7256f9ae), sans données OEM brutes. L'import de traces complètes sur les deux ponts reste à faire ; l'appariement requête/réponse, l'applicabilité réelle et l'historique live ne sont pas démontrés.
+- Fichiers GDS2 originaux et extraction V2 non disponibles dans le conteneur de cette session ; pas de nouvelle extraction binaire ni de conclusion nouvelle sur les firmwares via GDS2. Reprise prioritaire : qualification des définitions ambiguës, comparaison des identités CAL/CVN et FlexFuel, étude indépendante des méthodes OpenDash/émulateur et intégration de ce qui est justifié. Aucune nouvelle branche, dépendance, modification Firebase, fusion ou exécution de tests.
+
 ## Décision propriétaire du 15/12/2026 — sources indépendantes et quatre axes
 
 - Maintenir les quatre axes de travail : développement de la v2.1.2 (FlexFuel et correctifs), analyse GDS2, intégration native des résultats qualifiés et analyse du corpus. Ne pas créer de branche/PR supplémentaire ; les extensions secondaires du simulateur ne retardent pas FlexFuel.
