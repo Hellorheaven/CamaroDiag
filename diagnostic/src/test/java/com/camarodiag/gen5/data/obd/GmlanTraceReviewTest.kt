@@ -1,0 +1,54 @@
+package com.camarodiag.gen5.data.obd
+
+import com.camarodiag.gen5.data.obd.GmlanTraceReview.Kind
+import org.junit.Assert.*
+import org.junit.Test
+
+class GmlanTraceReviewTest {
+    private fun report(vararg messages: UdsTraceMessage) =
+        CanTraceAnalysisReport("synthetic", emptyList(), messages.toList(), emptyList(), emptyList(), emptyList(), 0)
+    private fun msg(direction: CanTraceDirection, id: Int, bus: String?, vararg bytes: Int) =
+        UdsTraceMessage(0.0, id, direction, bytes.toList(), false, bus)
+
+    @Test fun preservesRawA9AndCandidateReplyWithoutPairingOrBusInference() {
+        val result = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x241, "1", 0xA9, 0x81, 0x12),
+            msg(CanTraceDirection.RX, 0x641, "2", 0xE9, 0x12, 0x34),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x7F, 0xA9, 0x78),
+            msg(CanTraceDirection.UNKNOWN, 0x641, "1", 0xE9, 0xFF),
+            msg(CanTraceDirection.RX, 0x641, "1", 0xA9, 0x81),
+            msg(CanTraceDirection.TX, 0x241, "1", 0xE9, 0x81)
+        ))
+        assertEquals(listOf(Kind.DTC_REQUEST, Kind.DTC_REPLY_CANDIDATE, Kind.NEGATIVE_REPLY),
+            result.map { it.kind })
+        assertEquals(listOf("1", "2", "1"), result.map { it.endpoint.bus })
+        assertEquals(listOf(0xE9, 0x12, 0x34), result[1].message.payload)
+        assertTrue(result.all { it.historyBody() == null })
+    }
+
+    @Test fun requiresExactCandidateEnvelopeForHistoryBodyAndKeepsAllBytes() {
+        val body = IntArray(92) { it }
+        val payload = intArrayOf(0x5A, 0x29) + body
+        val result = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x7E0, "1", 0x1A, 0x29),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *payload),
+            msg(CanTraceDirection.RX, 0x7E8, "2", *payload.copyOf(93)),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *(payload + 0)),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *(intArrayOf(0x5A,0x90) + body))
+        ))
+        assertEquals(Kind.IDENTITY_REQUEST, result[0].kind)
+        assertEquals(Kind.HISTORY_BUFFER_CANDIDATE, result[1].kind)
+        assertArrayEquals(body.map(Int::toByte).toByteArray(), result[1].historyBody())
+        assertTrue(result.drop(2).all { it.kind == Kind.IDENTITY_REPLY && it.historyBody() == null })
+        assertEquals(94, result[1].message.payload.size)
+    }
+
+    @Test fun findsA9InExistingAscImporterWithoutGenericUdsExchange() {
+        val trace = listOf(
+            "0.000 1 241 Tx d 8 03 A9 81 12 00 00 00 00",
+            "0.001 1 641 Rx d 8 03 E9 12 34 00 00 00 00"
+        ).joinToString("\n")
+        val result = GmlanTraceReview.inspect(CanTraceAnalyzer.analyze(trace, "gm.asc"))
+        assertEquals(listOf(Kind.DTC_REQUEST, Kind.DTC_REPLY_CANDIDATE), result.map { it.kind })
+    }
+}
