@@ -8,6 +8,8 @@ package com.camarodiag.gen5.knowledge
 internal object E39FlexFuelBinaryEvidence {
     const val OS = 12648907L
     const val SIZE = 0x300000
+    const val CANDIDATE_MISSING_PREFIX = 160
+    const val SHORT_SIZE = SIZE - CANDIDATE_MISSING_PREFIX
     enum class State { DISABLED, ENABLED, UNKNOWN }
     enum class Sensor { VIRTUAL, PHYSICAL, UNKNOWN }
     data class Snapshot(val activation: State, val sensor: Sensor, val diagnostic: State, val defaultFrequencyHz: Double, val compositionThresholdPercent: Double,
@@ -17,7 +19,9 @@ internal object E39FlexFuelBinaryEvidence {
     data class Comparison(val before: Snapshot, val after: Snapshot,
         val parameterChanges: List<Delta>, val controlChanges: List<Delta>,
         val unexpectedChangeCount: Int, val additiveChecksumsValid: Boolean,
-        val additiveRegions: List<AdditiveRegionCheck> = emptyList()) {
+        val additiveRegions: List<AdditiveRegionCheck> = emptyList(),
+        val candidateMissingPrefixBytes: Int = 0) {
+        // Applies only to bytes physically present in both files.
         val expectedOffsetsOnly get() = unexpectedChangeCount == 0
         val checksumVerified get() = false
         val executionAuthorized get() = false
@@ -37,8 +41,18 @@ internal object E39FlexFuelBinaryEvidence {
         expected.indices.all { value(bytes, offset + it) == expected[it].code }
     // Segment IDs observed in the controlled Camaro experiment; reject other
     // calibration layouts even if their advertised OS is identical.
-    private fun layoutMatches(bytes: ByteArray): Boolean =
-        asciiAt(bytes, 0x28010, "12655337") && asciiAt(bytes, 0x38010, "12650588")
+    private fun layoutMatches(bytes: ByteArray, prefix: Int = 0): Boolean =
+        asciiAt(bytes, 0x28010 - prefix, "12655337") &&
+            asciiAt(bytes, 0x38010 - prefix, "12650588")
+
+    // Only the two sizes observed in the research corpus are candidates.
+    // The short size and both shifted markers support an offline layout
+    // hypothesis, not proof of the actual origin or completeness of a file.
+    private fun candidatePrefix(size: Int): Int? = when (size) {
+        SIZE -> 0
+        SHORT_SIZE -> CANDIDATE_MISSING_PREFIX
+        else -> null
+    }
     private fun word(bytes: ByteArray, offset: Int) =
         (value(bytes, offset) shl 8) or value(bytes, offset + 1)
     private fun unsignedDword(bytes: ByteArray, offset: Int): Long =
@@ -57,49 +71,70 @@ internal object E39FlexFuelBinaryEvidence {
             additiveValid(bytes, 0x28000, 0x38000) && additiveValid(bytes, 0x38000, 0x80000)
     fun inspect(bytes: ByteArray, os: Long, family: String): Snapshot? {
         if (!supported(bytes, os, family) || !layoutMatches(bytes)) return null
-        return Snapshot(state(value(bytes, 0x48328)),
-            when(value(bytes, 0x48329)) {
+        return snapshot(bytes, 0)
+    }
+    private fun snapshot(bytes: ByteArray, prefix: Int): Snapshot =
+        Snapshot(state(value(bytes, 0x48328 - prefix)),
+            when(value(bytes, 0x48329 - prefix)) {
                 0 -> Sensor.VIRTUAL
                 1 -> Sensor.PHYSICAL
                 else -> Sensor.UNKNOWN
-            }, state(value(bytes, 0x29B3E)), word(bytes, 0x4831E) / 8.0,
-            word(bytes, 0x4831C) * 100.0 / 65536.0,
-            unsignedDword(bytes, 0x48310) / 4194304.0,
-            unsignedDword(bytes, 0x48314) / 4194304.0)
-    }
+            }, state(value(bytes, 0x29B3E - prefix)), word(bytes, 0x4831E - prefix) / 8.0,
+            word(bytes, 0x4831C - prefix) * 100.0 / 65536.0,
+            unsignedDword(bytes, 0x48310 - prefix) / 4194304.0,
+            unsignedDword(bytes, 0x48314 - prefix) / 4194304.0)
+
     /** Single-file offline observation. Neither the layout markers nor the
      * two arithmetic sums establish ECU compatibility or a complete checksum. */
-    data class LayoutObservation(val snapshot:Snapshot,val regionMatches:List<Boolean>) {
+    data class LayoutObservation(val snapshot:Snapshot,val regionMatches:List<Boolean>,
+        val candidateMissingPrefixBytes: Int = 0) {
         val checksumVerified get()=false
         val executionAuthorized get()=false
     }
     fun inspectCandidateLayout(bytes:ByteArray,guard:()->Unit={}):LayoutObservation? {
         guard()
-        val snapshot=inspect(bytes,OS,"E39")?:return null
-        val regions=listOf(additiveValid(bytes,0x28000,0x38000,guard),
-            additiveValid(bytes,0x38000,0x80000,guard))
+        val prefix = candidatePrefix(bytes.size) ?: return null
+        if (!layoutMatches(bytes, prefix)) return null
+        val observation = snapshot(bytes, prefix)
+        val regions=listOf(additiveValid(bytes,0x28000-prefix,0x38000-prefix,guard),
+            additiveValid(bytes,0x38000-prefix,0x80000-prefix,guard))
         guard()
-        return LayoutObservation(snapshot,regions)
+        return LayoutObservation(observation,regions,prefix)
     }
 
     /** Candidate layout recognition only, with no assertion of the actual OS or family.
      * Intended for local archive comparisons where a file's provenance is unknown. */
     fun compareCandidateLayout(original: ByteArray, candidate: ByteArray,
-        guard: () -> Unit = {}): Comparison? =
-        compare(original, candidate, OS, "E39", guard)
+        guard: () -> Unit = {}): Comparison? {
+        guard()
+        if (original.size != candidate.size) return null
+        val prefix = candidatePrefix(original.size) ?: return null
+        // Never pad the missing prefix, compare mixed-size images, or report
+        // unknown bytes as unchanged. Both files need the exact shifted markers.
+        return compareAligned(original, candidate, prefix, guard)
+    }
 
     fun compare(original: ByteArray, candidate: ByteArray, os: Long, family: String,
         guard: () -> Unit = {}): Comparison? {
         guard()
-        val before = inspect(original, os, family) ?: return null
-        val after = inspect(candidate, os, family) ?: return null
+        if (!supported(original, os, family) || !supported(candidate, os, family)) return null
+        return compareAligned(original, candidate, 0, guard)
+    }
+
+    private fun compareAligned(original: ByteArray, candidate: ByteArray, prefix: Int,
+        guard: () -> Unit): Comparison? {
+        if (!layoutMatches(original, prefix) || !layoutMatches(candidate, prefix)) return null
+        val before = snapshot(original, prefix)
+        val after = snapshot(candidate, prefix)
         val parameterChanges = mutableListOf<Delta>()
         val controlChanges = mutableListOf<Delta>()
         var unexpected = 0
         for (i in original.indices) {
             if ((i and 0x3fff) == 0) guard()
             if (original[i] == candidate[i]) continue
-            when(i) {
+            // Classify using the candidate logical layout, but always report
+            // the actual file offset i, never an address from a padded image.
+            when(i + prefix) {
                 in parameters -> parameterChanges.add(Delta(i, value(original,i), value(candidate,i)))
                 in controls -> controlChanges.add(Delta(i, value(original,i), value(candidate,i)))
                 else -> unexpected++
@@ -108,11 +143,11 @@ internal object E39FlexFuelBinaryEvidence {
         // Evaluate both regions independently even when the first one fails:
         // the report must distinguish a damaged reference from a changed candidate.
         val regions = listOf(0x28000 to 0x38000, 0x38000 to 0x80000).mapIndexed { index, (start, end) ->
-            AdditiveRegionCheck(index + 1, additiveValid(original, start, end, guard),
-                additiveValid(candidate, start, end, guard))
+            AdditiveRegionCheck(index + 1, additiveValid(original, start-prefix, end-prefix, guard),
+                additiveValid(candidate, start-prefix, end-prefix, guard))
         }
         guard()
         return Comparison(before, after, parameterChanges, controlChanges, unexpected,
-            regions.all { it.originalMatches && it.candidateMatches }, regions)
+            regions.all { it.originalMatches && it.candidateMatches }, regions, prefix)
     }
 }
