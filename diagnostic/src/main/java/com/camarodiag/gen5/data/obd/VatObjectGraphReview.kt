@@ -48,6 +48,14 @@ object VatObjectGraphReview {
     private const val BCM = 14
     private const val IPC = 15
     private const val GENERIC_ODOMETER = 16
+    private const val E39_CHOICE = 17
+    private const val E39A_CHOICE = 18
+    private const val MODULE_NODE = 19
+    private fun hasFamily(text: String, family: String): Boolean {
+        val prefix = "Engine Control Module\$" + family
+        return text.startsWith(prefix) && (text.length == prefix.length ||
+            !text[prefix.length].let { it.isLetterOrDigit() || it == '_' })
+    }
     private val key = Regex("[0-9]+_[0-9]+(?:_[0-9]+)*")
     val topicKeys get() = VatStringTableReview.Topic.entries.filter { it != VatStringTableReview.Topic.LFX_2012_RULE }
 
@@ -65,16 +73,23 @@ object VatObjectGraphReview {
         "Body Control Module" -> BCM
         "Instrument Cluster" -> IPC
         "Odometer" -> GENERIC_ODOMETER
+        "Module Data Node" -> MODULE_NODE
         "Freeze Frame/Failure Records" -> FREEZE_LIST
         "Transmission Control Module\$TCM - T43-6L" -> T43
         "Fuel Pump Control Module\$FPCM" -> FPCM
-        else -> if (text.length <= 64 && text.firstOrNull()?.isDigit() == true && key.matches(text)) LABEL_KEY else 0
+        else -> when {
+            hasFamily(text,"E39") -> E39_CHOICE
+            hasFamily(text,"E39A") -> E39A_CHOICE
+            text.length <= 64 && text.firstOrNull()?.isDigit() == true && key.matches(text) -> LABEL_KEY
+            else -> 0
+        }
     }
 
     /** Read exactly the graph section through the caller's bounded little-endian stream. */
     internal fun inspect(
         start: Long, end: Long, position: () -> Long, word: () -> Long,
-        stringKind: (Int) -> Int?, guard: () -> Unit
+        stringKind: (Int) -> Int?, guard: () -> Unit,
+        navigation: VatNavigationReview.Index? = null
     ): Report {
         require(position() == start && start >= 0 && end > start && end <= 512L * 1024 * 1024)
         require((end - start) % 4L == 0L)
@@ -94,6 +109,11 @@ object VatObjectGraphReview {
         val parentEdges = ArrayList<ParentEdge>()
         val targetTopics = HashMap<Int, Int>()
         val targetArrays = HashMap<Int, Int>()
+        val familyChoices = HashMap<Int,Int>()
+        val moduleNodes = HashMap<Int,Int>()
+        val familyArrays = HashMap<Int,Int>()
+        val indexedModuleArrays = HashMap<Int,IntArray>()
+        var indexedValues = 0
         // Join exact documentary key + label, never numeric request identifiers.
         // Count each definition once per module/label even when several label
         // records refer to the same key. Definitions can precede their labels.
@@ -167,6 +187,7 @@ object VatObjectGraphReview {
             val n = integerWord()
             require(n in 0..tags.size && n.toLong() * 12 <= end - position())
             require(objectFields <= MAX_FIELDS - n)
+            navigation?.markBoundary(at.toInt())
             offsets[objectCount] = at.toInt()
             types[objectCount++] = marker
             objectFields += n
@@ -228,6 +249,16 @@ object VatObjectGraphReview {
                     parentEdges.add(ParentEdge(at.toInt(), reference(values[i]), parentCategory))
                 }
             }
+            if (navigation != null && n == 3 && tags[0] == 3 && tags[1] == 5 && tags[2] == 6) {
+                if (marker == 17157 && kinds[1] in E39_CHOICE..E39A_CHOICE) {
+                    require(familyChoices.size < 100_000)
+                    familyChoices[at.toInt()] = if(kinds[1]==E39_CHOICE)1 else 2
+                }
+                if (marker == 17160 && kinds[1] == MODULE_NODE) {
+                    require(moduleNodes.size < 100_000)
+                    moduleNodes[at.toInt()] = reference(values[2])
+                }
+            }
             if (marker == 17157 && n == 3 && tags[0] == 3 && tags[1] == 5 && tags[2] == 6 &&
                 kinds[1] in T43..FPCM) {
                 val offset = reference(values[2])
@@ -251,6 +282,7 @@ object VatObjectGraphReview {
             val at = position() - 4 // The marker was already read.
             require(marker == 6 && arrayCount < MAX_RECORDS && end - position() >= 12)
             expectedArrays.clear(bit(at.toInt()))
+            navigation?.markBoundary(at.toInt())
             integerWord()
             val type = integerWord()
             val n = integerWord()
@@ -261,7 +293,13 @@ object VatObjectGraphReview {
             arrayValues += n
             var hasRule = false
             var targetMask = 0
-            repeat(n) {
+            var familyMask = 0
+            val indexed = if (type==17160 && navigation?.isEcuTarget(at.toInt())==true) {
+                require(indexedValues<=1_000_000-n)
+                indexedValues+=n
+                IntArray(n){-1}
+            } else null
+            repeat(n) { index ->
                 val value = doubleWord()
                 when (type) {
                     1, 3, 4 -> Unit
@@ -275,6 +313,9 @@ object VatObjectGraphReview {
                     else -> {
                         val offset = reference(value)
                         val i = objectIndex(offset)
+                        if (type == 17157 && types[i] == type)
+                            familyMask = familyMask or (familyChoices[offset] ?: 0)
+                        if (indexed != null && types[i] == type) indexed[index] = offset
                         if (type == 16924 && types[i] == type)
                             targetMask = targetMask or (targetTopics[offset] ?: 0)
                         // Original GM sources contain two such disagreements.
@@ -283,6 +324,8 @@ object VatObjectGraphReview {
                     }
                 }
             }
+            if (familyMask != 0) familyArrays[at.toInt()] = familyMask
+            if (indexed != null) indexedModuleArrays[at.toInt()] = indexed
             if (targetMask != 0) {
                 require(targetArrays.size < 100_000)
                 targetArrays[at.toInt()] = targetMask
@@ -296,6 +339,12 @@ object VatObjectGraphReview {
             marker = integerWord()
         }
         require(arrayCount > 0 && expectedArrays.isEmpty())
+        if (navigation != null) for ((offset, members) in indexedModuleArrays) {
+            guard()
+            var mask=0
+            for (member in members) mask=mask or (moduleNodes[member]?.let { familyArrays[it] } ?: 0)
+            if(mask!=0)navigation.classifyFamily(offset,mask)
+        }
         val parentCounts = Array(6) { IntArray(4) }
         var distinctParents = 0
         var owner = -1

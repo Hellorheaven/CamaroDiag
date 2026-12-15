@@ -18,7 +18,8 @@ object VatStringTableReview {
         val distinctNameGroups: Int, val distinctLibraryGroups: Int)
     data class Report(val groups: Int, val records: Int, val tableBytes: Int, val topics: Map<Topic, Count>,
         val dtc: DtcReport? = null, val graph: VatObjectGraphReview.Report? = null,
-        val functions: FunctionCatalog? = null, val directory: VatVehicleDirectoryReview.Report? = null) {
+        val functions: FunctionCatalog? = null, val directory: VatVehicleDirectoryReview.Report? = null,
+        val navigation: VatNavigationReview.Report? = null) {
         val vehicleApplicabilityVerified get() = false
         val permitsProgramming get() = false
     }
@@ -70,6 +71,7 @@ object VatStringTableReview {
         require(u32(24) == languages.size.toLong() && u32(28) == 96L)
         require(begin >= 84 && begin < end && end <= size)
         require(begin % 2L == 0L && end % 2L == 0L && expected in 1L..2_000_000L)
+        val navigationRoots = u32(44)
         val directoryLimit = u32(48)
         val graphStart = u32(52)
         val dtcLists = u32(56)
@@ -118,6 +120,7 @@ object VatStringTableReview {
         val hasFrench = BooleanArray(expected.toInt())
         val graphKinds = ByteArray(expected.toInt())
         val directoryKinds = ByteArray(expected.toInt())
+        val navigationKinds = ByteArray(expected.toInt())
         val seen = mutableSetOf<Int>()
         val counts = IntArray(Topic.entries.size)
         val french = IntArray(Topic.entries.size)
@@ -149,6 +152,7 @@ object VatStringTableReview {
                 val english = requireNotNull(text).toString()
                 graphKinds[groups - 1] = VatObjectGraphReview.classify(english).toByte()
                 directoryKinds[groups - 1] = VatVehicleDirectoryReview.classify(english).toByte()
+                if (english.substringBefore('/') == "Navigation ECU ID") navigationKinds[groups - 1] = 1
                 current = topic(english)
                 current?.let { counts[it.ordinal]++ }
                 packedCandidate(english)?.let { (kind, raw) ->
@@ -178,13 +182,21 @@ object VatStringTableReview {
                 if(i<0) null else directoryKinds[i].toInt()
             },guard)
         } else null
+        val navigation = if (directory != null && navigationRoots != 0L) {
+            readLimit = graphStart
+            VatNavigationReview.inspect(pos,directoryLimit,navigationRoots,graphStart,dtcStart,
+                end+44,directory.rows,{pos},::word,{ pointer ->
+                    val i=offsets.binarySearch(pointer)
+                    if(i<0) null else navigationKinds[i].toInt()
+                },guard)
+        } else null
         val graph = if (graphStart != 0L) {
             advance(graphStart)
             readLimit = dtcStart
             VatObjectGraphReview.inspect(graphStart, dtcStart, { pos }, ::word, { pointer ->
                 val i = offsets.binarySearch(pointer)
                 if (i < 0) null else graphKinds[i].toInt()
-            }, guard)
+            }, guard, navigation)
         } else null
         advance(dtcStart)
         readLimit = dtcEnd
@@ -264,7 +276,7 @@ object VatStringTableReview {
         return Report(groups, records, (end - begin).toInt(),
             Topic.entries.associateWith { Count(counts[it.ordinal], french[it.ordinal]) },
             DtcReport(dtcLists.toInt(), references.toInt(), rows.toInt(), five, fiveMismatch,
-                seven, sevenMismatch, other, frenchDescriptions), graph, functions, directory)
+                seven, sevenMismatch, other, frenchDescriptions), graph, functions, directory, navigation?.finish())
     }
 
     /** Bound decompression of ignored members; never extract to disk. */

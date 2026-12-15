@@ -546,6 +546,10 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                             "2012 Camaro directory (${o.market}): ${o.engineChoices} engine choices, ${o.transmissionChoices} transmission choices. These are not detected vehicle equipment."))
                     }
                 }
+                checked.navigation?.let { n ->
+                    Text(tr("Navigation ECU : ${n.ecuIdReferences} références, dont E39 ${n.e39References}, E39A ${n.e39aReferences} (communes ${n.bothFamilyReferences}). Choix documentaires, pas une identification du calculateur connecté.",
+                        "ECU navigation: ${n.ecuIdReferences} references, including E39 ${n.e39References}, E39A ${n.e39aReferences} (shared ${n.bothFamilyReferences}). Documentary choices, not identification of the connected controller."))
+                }
                 checked.functions?.let { f ->
                     Text(tr("Catalogue : ${f.entries} références de fonctions. Les identifiants de catalogue ne sont ni des DID ni des commandes CAN.",
                         "Catalogue: ${f.entries} function references. Catalogue identifiers are neither DIDs nor CAN commands."))

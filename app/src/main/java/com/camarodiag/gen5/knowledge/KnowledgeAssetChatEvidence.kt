@@ -132,6 +132,16 @@ internal sealed interface KnowledgeAssetChatEvidence {
                 })
                 d.copy(camaro2012=d.camaro2012.map { it.copy(engines=it.engines.toSet()) })
             }
+            report.navigation?.let { n ->
+                require(graph!=null && directory!=null && n.roots in 1..128 &&
+                    n.states in n.roots..500_000 && n.directoryReferences in 0..500_000 &&
+                    n.objectReferences in 0..500_000 &&
+                    n.directoryReferences.toLong()+n.objectReferences in 1L..500_000L &&
+                    n.ecuIdReferences in 0..n.objectReferences &&
+                    n.e39References in 0..n.ecuIdReferences && n.e39aReferences in 0..n.ecuIdReferences &&
+                    n.bothFamilyReferences in 0..minOf(n.e39References,n.e39aReferences) &&
+                    n.e39References.toLong()+n.e39aReferences-n.bothFamilyReferences<=n.ecuIdReferences)
+            }
             return VatSource(report.copy(topics=report.topics.toMap(),graph=graph,directory=directory))
         }
 
