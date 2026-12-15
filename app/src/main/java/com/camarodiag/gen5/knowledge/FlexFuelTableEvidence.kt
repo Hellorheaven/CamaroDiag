@@ -22,7 +22,12 @@ internal object FlexFuelTableEvidence {
         val executionAuthorized get()=false
     }
 
-    private fun norm(s:String)=Normalizer.normalize(s,Normalizer.Form.NFD)
+    // Definition IDs sometimes use camelCase/PascalCase instead of words.
+    // Split boundaries before lowercasing so FlexFuelEnable and
+    // FlexFuelDiagnosticEnable are classified by the same rules as labels.
+    private fun norm(s:String)=Normalizer.normalize(
+        s.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2")
+            .replace(Regex("([A-Z])([A-Z][a-z])"), "$1 $2"), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT)
         .replace(Regex("[^a-z0-9]+")," ").trim()
     private fun same(a:String,b:String)=a.trim().equals(b.trim(),true)
