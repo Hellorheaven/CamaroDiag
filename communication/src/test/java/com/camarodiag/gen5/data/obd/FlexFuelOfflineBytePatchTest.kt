@@ -42,6 +42,25 @@ class FlexFuelOfflineBytePatchTest {
         rejected { preview.verifiedResultCopy() }
     }
 
+    @Test fun validatesAllFieldsBeforeConstructingAnOutputAndKeepsSourceUntouched() {
+        val hash = FlexFuelOfflineBytePatch.sha256(source)
+        val before = source.copyOf()
+        rejected {
+            FlexFuelOfflineBytePatch.prepare(source, hash, listOf(
+                change(0, 0x10, 0x11),
+                change(4, 0x00, 0x51)
+            ))
+        }
+        assertArrayEquals(before, source)
+        val preview = FlexFuelOfflineBytePatch.prepare(source, hash, listOf(
+            change(4, 0x50, 0x51),
+            change(0, 0x10, 0x11)
+        ))
+        assertEquals(listOf(0, 4), preview.differences.map { it.offset })
+        assertArrayEquals(byteArrayOf(0x11, 0x20, 0x30, 0x40, 0x51), preview.result)
+        assertArrayEquals(before, source)
+    }
+
     @Test fun refusesWrongSourceAndOriginalBytes() {
         rejected {
             FlexFuelOfflineBytePatch.prepare(source, "0".repeat(64),
