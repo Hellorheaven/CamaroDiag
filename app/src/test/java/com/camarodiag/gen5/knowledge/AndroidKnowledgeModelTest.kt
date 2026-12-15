@@ -54,6 +54,37 @@ class AndroidKnowledgeModelTest {
         assertEquals(3,fake.generated)
     }
 
+    @Test fun gdsHistoryReviewIsLocalMinimizedAndCancelledWithSession()=runBlocking{
+        val fake=Fake()
+        val runner=AndroidKnowledgeModel.Runner(fake)
+        val first=ByteArray(92)
+        val second=first.copyOf()
+        first[2]=0x21
+        second[2]=0x31
+        val layout=com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.Layout.PER_SLOT_COUNTER
+        val order=com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.ByteOrder.BIG_ENDIAN
+        val a=com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.decode(first,layout,order)!!
+        val b=com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview.decode(second,layout,order)!!
+        fake.output="""{"checks":["COMPARE_CONDITIONS","DOCUMENTATION","MISSING_MEASUREMENTS"]}"""
+        val result=runner.reviewGdsHistory(a,b){}
+        assertEquals(AndroidKnowledgeModel.Outcome.GENERATED,result.outcome)
+        assertEquals(3,result.checks.size)
+        assertTrue(fake.lastPrompt.contains("camarodiag-local-gds-history-review-v1"))
+        assertFalse(fake.lastPrompt.contains(a.payloadSha256))
+        assertFalse(fake.lastPrompt.contains(b.payloadSha256))
+        assertFalse(fake.lastPrompt.contains(a.slots.first().rawBytesHex))
+        assertFalse(fake.lastPrompt.contains(b.slots.first().rawBytesHex))
+        val before=fake.generated
+        assertEquals(AndroidKnowledgeModel.Outcome.NO_EVIDENCE,runner.reviewGdsHistory(a,a){}.outcome)
+        assertEquals(before,fake.generated)
+        var current=true
+        fake.operation={current=false}
+        try{
+            runner.reviewGdsHistory(a,b){if(!current)throw CancellationException("GDS context replaced")}
+            fail("Expected stale GDS model review to be cancelled")
+        }catch(_:CancellationException){}
+    }
+
     @Test fun downloadProgressIsNotPublishedAfterAccountContextChanges()=runBlocking{
         val fake=Fake()
         val runner=AndroidKnowledgeModel.Runner(fake)
