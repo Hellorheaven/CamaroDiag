@@ -194,6 +194,17 @@ internal static class GdsCalibrationHistoryPreview
             Compare(be!, le!) is not null)
             throw new InvalidOperationException("GDS calibration history comparison fixture failed");
 
+        // Alter decoded metadata without altering the underlying bytes.
+        var forgedSlots = be.slots.ToArray();
+        forgedSlots[0] = forgedSlots[0] with { calibration_number = 42 };
+        var forged = be with { slots = forgedSlots };
+        if (IsCanonical(forged) || Compare(be, forged) is not null ||
+            forged.repeated_references.Length != 0 ||
+            Compare(be, be with { payload_sha256 = new string('0', 64) }) is not null ||
+            Compare(be, be with { permits_programming = true }) is not null ||
+            Compare(le, le with { event_count = 99 }) is not null)
+            throw new InvalidOperationException("GDS candidate history canonical admission fixture failed");
+
         var reordered = Convert.FromHexString(data);
         Array.Copy(Convert.FromHexString(data), 11, reordered, 2, 9);
         Array.Copy(Convert.FromHexString(data), 2, reordered, 11, 9);
