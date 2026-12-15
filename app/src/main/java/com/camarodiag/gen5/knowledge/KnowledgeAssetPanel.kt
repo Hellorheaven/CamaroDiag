@@ -169,7 +169,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
     val locked=busy||pending
     val sameContext=make.trim().equals(initial.make.trim(),true)&&model.trim().equals(initial.model.trim(),true)&&
         year.toIntOrNull()==initial.year&&engine.trim().equals(initial.engine.trim(),true)&&fuel.trim().equals(initial.other["fuel"].orEmpty().trim(),true)
-    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;localVinCandidates=null;residualReport=null;segmentReport=null;crossSegmentReport=null;residualRejected=false;showLocalVin=false;shapeReview=null;corroboration=null;failed=false}
+    fun clearResults(){selected=null;result=null;identification=null;batch=null;structure=null;localVinCandidates=null;residualReport=null;segmentReport=null;crossSegmentReport=null;crossVinReport=null;residualRejected=false;showLocalVin=false;shapeReview=null;corroboration=null;failed=false}
     val rows=remember(corpus,make,model,year,fuel,kind,engine){
         if(validYear)corpus.assets.browse(make,model,year.toIntOrNull(),fuel,kind,30,engine)else emptyList()
     }
