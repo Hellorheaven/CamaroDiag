@@ -128,6 +128,29 @@ class FlexFuelComparisonReceiptTest {
         assertEquals(1,rows.getJSONObject(1).getJSONObject("experimentalE39Layout").getInt("otherChangedBytes"))
     }
 
+    @Test fun shortLayoutExportReportsOnlyPresentBytes() {
+        val reader=com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence
+        val prefix=reader.CANDIDATE_MISSING_PREFIX
+        val stock=ByteArray(reader.SHORT_SIZE).apply{
+            "12655337".toByteArray().copyInto(this,0x28010-prefix)
+            "12650588".toByteArray().copyInto(this,0x38010-prefix)
+        }
+        val converted=stock.copyOf().apply{this[0x48328-prefix]=1}
+        val a=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.REFERENCE,"a".repeat(64),stock.size.toLong())
+        val b=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.E85,"b".repeat(64),stock.size.toLong())
+        val layout=requireNotNull(reader.compareCandidateLayout(stock,converted))
+        val pair=FlexFuelArchiveStore.Compared(a,b,CalibrationBinaryComparer.compare(stock,converted),layout)
+        val evidence=FlexFuelComparisonReceipt.encode(pair,123).getJSONObject("experimentalE39Layout")
+        assertEquals(prefix,evidence.getInt("candidateMissingPrefixBytes"))
+        assertEquals(stock.size.toLong(),evidence.getLong("comparedPresentFileBytes"))
+        assertFalse(evidence.getBoolean("missingPrefixCompared"))
+        assertEquals(1,evidence.getInt("changedParameterBytes"))
+        assertFalse(evidence.getBoolean("programmingAuthorized"))
+        assertThrows(IllegalArgumentException::class.java){
+            FlexFuelComparisonReceipt.encode(pair.copy(experimentalLayout=layout.copy(candidateMissingPrefixBytes=0)),123)
+        }
+    }
+
     @Test fun delayedExportRevalidatesExperimentalInterpretationAsWellAsBinaryStatistics(){
         val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val pair=source.substringAfter("internal fun exportFlexFuelComparison(")
