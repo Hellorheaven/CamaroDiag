@@ -41,6 +41,31 @@ class GdsCalibrationHistoryPreviewTest {
         assertEquals("FFFFFFFF", ones.slots.last().cvnHex)
     }
 
+    @Test fun repeatedReferencesRetainFullWidthCvnsAndSlotOrder() {
+        val hex = "0000" + "010203040000ACC000" + "010203040001ACC000" +
+            "010203040000ACC001" + "050607080000000000" + "05060708FFFFFFFF00" +
+            "000000000000000000".repeat(3) + "FFFFFFFFFFFFFFFF00".repeat(2)
+        val p = GdsCalibrationHistoryPreview.decodeHex(hex, Layout.PER_SLOT_COUNTER, ByteOrder.BIG_ENDIAN)!!
+        val groups = GdsCalibrationHistoryPreview.repeatedReferences(p)
+        assertEquals(2, groups.size)
+        assertEquals(0x01020304L, groups[0].calibrationNumber)
+        assertEquals(listOf(1, 2, 3), groups[0].slotIndices)
+        assertEquals(listOf("0000ACC0", "0001ACC0"), groups[0].cvnsHex)
+        assertTrue(groups[0].hasDifferentRawCvns)
+        assertEquals(listOf("00000000", "FFFFFFFF"), groups[1].cvnsHex)
+        assertTrue(groups[1].hasDifferentRawCvns)
+    }
+
+    @Test fun identicalRawCvnsAreNotReportedAsDifferent() {
+        val p = GdsCalibrationHistoryPreview.decodeHex(
+            "0000" + "010203040000ACC000".repeat(2) + "000000000000000000".repeat(8),
+            Layout.GLOBAL_EVENT_COUNT, ByteOrder.BIG_ENDIAN)!!
+        val group = GdsCalibrationHistoryPreview.repeatedReferences(p).single()
+        assertEquals(listOf(1, 2), group.slotIndices)
+        assertEquals(listOf(0xACC0L), group.distinctCvns)
+        assertFalse(group.hasDifferentRawCvns)
+    }
+
     @Test fun rejectsIncompleteExtraFramedOrMalformedInput() {
         for (hex in listOf("", "00".repeat(91), "00".repeat(93), "0x" + "00".repeat(92),
             "GG" + "00".repeat(91), "00".repeat(92) + " ".repeat(1025))) {
