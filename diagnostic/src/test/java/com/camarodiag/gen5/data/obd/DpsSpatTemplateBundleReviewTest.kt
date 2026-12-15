@@ -22,9 +22,11 @@ class DpsSpatTemplateBundleReviewTest {
         omitLast: Boolean = false,
         duplicateFirst: Boolean = false,
         unexpectedMember: Boolean = false,
-        tamperTemplate: Boolean = false
+        tamperTemplate: Boolean = false,
+        zipComment: String? = null
     ): ByteArray = ByteArrayOutputStream().also { out ->
         ZipOutputStream(out).use { zip ->
+            if (zipComment != null) zip.setComment(zipComment)
             fun add(name: String, data: ByteArray) {
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(data)
@@ -37,7 +39,10 @@ class DpsSpatTemplateBundleReviewTest {
                 if (tamperTemplate && index == 50) data[2040] = 77
                 add("SPAT/calfil%02d.DTM".format(index), data)
             }
-            if (duplicateFirst) add("SPAT/calfil00.DTM", template(0))
+            // The ZIP writer rejects exact duplicate names itself. A
+            // case-variant name represents the SAME source template index,
+            // so the documentary parser must reject it explicitly.
+            if (duplicateFirst) add("SPAT/calfil00.dtm", template(0))
             if (unexpectedMember) add("SPAT/firmware.bin", byteArrayOf(1, 2, 3))
         }
     }.toByteArray()
@@ -52,9 +57,15 @@ class DpsSpatTemplateBundleReviewTest {
     }
 
     @Test fun exactFiftyOneTemplatesYieldOnlyBoundedDocumentaryCounts() {
-        val report = DpsSpatTemplateBundleReview.inspectPackage(
-            ByteArrayInputStream(packageData()))
+        val report = DpsSpatTemplateBundleReview.inspectPackage(packageData())
         assertEquals(51, report.templates)
+        // The generated ZIP has correct member structure but is NOT bytewise
+        // identical to the privately supplied SPAT.zip source.
+        assertFalse(report.matchesSuppliedOriginalZipBytes)
+        val sameEntriesDifferentMetadata = DpsSpatTemplateBundleReview.inspectPackage(
+            packageData(zipComment = "new archive metadata"))
+        assertEquals(51, sameEntriesDifferentMetadata.templates)
+        assertFalse(sameEntriesDifferentMetadata.matchesSuppliedOriginalZipBytes)
         assertEquals(1, report.minimumDeclaredItems)
         assertEquals(51, report.maximumDeclaredItems)
         assertEquals(1326, report.totalDeclaredItems)
