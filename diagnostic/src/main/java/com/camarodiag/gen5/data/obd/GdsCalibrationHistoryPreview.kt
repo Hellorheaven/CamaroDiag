@@ -67,7 +67,9 @@ object GdsCalibrationHistoryPreview {
         val headerChanged: Boolean,
         val slotDifferences: List<SlotDifference>,
         /** Multiset equality of all ten 9-byte candidate slots, ignoring order. */
-        val sameSlotRecordsRegardlessOfOrder: Boolean
+        val sameSlotRecordsRegardlessOfOrder: Boolean,
+        val firstPayloadSha256: String,
+        val secondPayloadSha256: String
     ) {
         // A reordering hypothesis, never an OEM event counter interpretation.
         val reorderedRecordsOnly: Boolean get() =
@@ -94,7 +96,8 @@ object GdsCalibrationHistoryPreview {
         }
         val sameRecords = first.slots.groupingBy { it.rawBytesHex }.eachCount() ==
             second.slots.groupingBy { it.rawBytesHex }.eachCount()
-        return Comparison(first.headerHex != second.headerHex, changes, sameRecords)
+        return Comparison(first.headerHex != second.headerHex, changes, sameRecords,
+            first.payloadSha256, second.payloadSha256)
     }
 
     const val BUFFER_SIZE = 92
