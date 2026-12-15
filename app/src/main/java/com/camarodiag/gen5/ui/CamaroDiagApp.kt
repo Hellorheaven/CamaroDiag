@@ -2038,7 +2038,10 @@ fun VehicleControlsScreen(
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.control_trace_import)) }
                     if (controlTraceBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     if (controlTraceMessage.isNotBlank()) Text(controlTraceMessage, color = TextMuted, fontSize = 12.sp)
-                    controlTraceReport?.takeUnless { controlTraceBusy }?.let { CanTraceControlEvidencePanel(it) }
+                    controlTraceReport?.takeUnless { controlTraceBusy }?.let {
+                        CanTraceControlEvidencePanel(it)
+                        GmlanTraceReviewPanel(it)
+                    }
                 }
             }
         }
