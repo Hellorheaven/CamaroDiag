@@ -18,7 +18,8 @@ import com.camarodiag.gen5.ui.theme.*
 
 @Composable
 internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, selectedVin: String,
-    busy: Boolean, onReadGmlan: () -> Unit, onPin: () -> Unit, onClear: () -> Unit,
+    busy: Boolean, gmlanPhysicalRouteAvailable: Boolean, onReadGmlan: () -> Unit,
+    onPin: () -> Unit, onClear: () -> Unit,
     onPinOs: () -> Unit, onClearOs: () -> Unit) {
     val selected = selectedVin.trim().uppercase(java.util.Locale.ROOT)
     val current = state.fuelIdentityCurrent?.takeIf { it.vin == selected }
@@ -32,7 +33,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.flexfuel_identity_audit_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_identity_audit_notice), color = TextMuted, fontSize = 12.sp)
-            if (state.isJ2534BridgeConnected) {
+            if (gmlanPhysicalRouteAvailable) {
                 OutlinedButton(onClick = onReadGmlan,
                     enabled = canPin,
                     modifier = Modifier.fillMaxWidth()) {
@@ -64,7 +65,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 }
                 osCurrent?.let {
                     OperatingSystemDetails(stringResource(R.string.flexfuel_identity_latest), it)
-                    OutlinedButton(onClick = onPinOs, enabled = canPin && state.isJ2534BridgeConnected && it != osBaseline,
+                    OutlinedButton(onClick = onPinOs, enabled = canPin && gmlanPhysicalRouteAvailable && it != osBaseline,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_identity_pin)) }
                 }
                 if (osBaseline != null && osCurrent != null && osBaseline != osCurrent) {
