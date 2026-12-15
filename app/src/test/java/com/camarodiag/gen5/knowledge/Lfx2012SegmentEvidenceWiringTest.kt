@@ -41,6 +41,8 @@ class Lfx2012SegmentEvidenceWiringTest {
         val ui = source.substringAfter("crossSegmentReport?.let { cross ->")
             .substringBefore("segmentReport?.let { segment ->")
         assertTrue(ui.contains("cross.comparedLogicalBytes"))
+        assertTrue(ui.contains("cross.experimentalWindowComparedBytes"))
+        assertTrue(ui.contains("cross.experimentalWindowDifferentBytes"))
         assertTrue(ui.contains("residual.remainingDifferentBytes"))
         assertTrue(ui.contains("residual.candidateVinDifferentBytes"))
         assertTrue(ui.contains("cross.referenceMissingPrefixBytes"))
@@ -57,6 +59,10 @@ class Lfx2012SegmentEvidenceWiringTest {
         assertTrue(evidence.contains("fun crossLengthSegmentComparison("))
         assertTrue(evidence.contains("require(report.referenceSize in sizes && report.candidateSize in sizes"))
         assertTrue(evidence.contains("require(report.commonLogicalStart==160"))
+        assertTrue(evidence.contains("report.experimentalWindowComparedBytes==15"))
+        assertTrue(evidence.contains("report.experimentalWindowDifferentBytes in 0..15"))
+        assertTrue(panel.contains("checked.experimentalWindowComparedBytes"))
+        assertTrue(panel.contains("checked.experimentalWindowDifferentBytes"))
         assertTrue(evidence.contains("override val sourceIds:List<String> get()=emptyList()"))
         assertTrue(panel.contains("is KnowledgeAssetChatEvidence.CrossLengthSegmentComparison->"))
         assertTrue(panel.contains("without source bytes or generative model"))
@@ -71,6 +77,8 @@ class Lfx2012SegmentEvidenceWiringTest {
             commonLogicalStart=160, comparedLogicalBytes=3_145_568,
             referenceVariant="2012_CAL_A", candidateVariant="2012_CAL_B",
             precalibrationDifferentBytes=2,
+            experimentalWindowComparedBytes=15,
+            experimentalWindowDifferentBytes=0,
             namedSegments=windows.map { 
                 com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Difference(it.name,0)
             }
@@ -83,6 +91,16 @@ class Lfx2012SegmentEvidenceWiringTest {
             KnowledgeAssetChatEvidence.crossLengthSegmentComparison(
                 valid.copy(commonLogicalStart=0))
             fail("Missing prefix was silently reconstructed")
+        } catch (_:IllegalArgumentException) { }
+        try {
+            KnowledgeAssetChatEvidence.crossLengthSegmentComparison(
+                valid.copy(experimentalWindowComparedBytes=0))
+            fail("Missing experimental candidate byte coverage was silently accepted")
+        } catch (_:IllegalArgumentException) { }
+        try {
+            KnowledgeAssetChatEvidence.crossLengthSegmentComparison(
+                valid.copy(experimentalWindowDifferentBytes=16))
+            fail("Impossible experimental candidate byte differences were accepted")
         } catch (_:IllegalArgumentException) { }
         try {
             KnowledgeAssetChatEvidence.crossLengthSegmentComparison(
