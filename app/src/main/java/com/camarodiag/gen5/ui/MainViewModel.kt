@@ -5247,6 +5247,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (evidence.moduleNameMismatch) add(
                     context.getString(R.string.cal_gm_dps_archive_name_difference))
             }
+            inspection.gmDpsTemplateEvidence?.let { template ->
+                add(context.getString(R.string.cal_gm_dps_template_rows,
+                    template.declaredArchiveEntries,template.utilityFileDescriptionCount,
+                    template.calibrationDescriptionCount))
+            }
         }
         if (!inspection.valid && inspection.format in setOf(CalibrationFileFormat.INTEL_HEX, CalibrationFileFormat.MOTOROLA_S_RECORD)) {
             return listOf(context.getString(R.string.cal_warning_invalid_file))
