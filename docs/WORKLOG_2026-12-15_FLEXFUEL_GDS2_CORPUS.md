@@ -436,3 +436,8 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 ### Suite — IA documentaire et comparaison de corpus
 - Application `0f6084278dd8f310e736ada0122d6578a28364c0` : KnowledgeAssetInsights distingue zéro différence dans les octets comparés de différences non classifiées. Une différence de longueur reste explicitement comptée dans appendedBytes/missingBytes ; absence de définition de régions reste visible par coverage=null. Aucune conclusion de compatibilité ajoutée.
 - Régression `4472f3774686ca6be5def7f73e25cb7934752b3d` : fichiers identiques, suffixe supplémentaire avec préfixe identique, différences sans régions documentées. Tests non exécutés.
+
+
+### Reprise — Odomètre #138, admission des hypothèses numériques
+- Application `789967987db5bb008f74eb8ae0b120149b3537e3` : la conversion autonome de compteurs hypothétiques exige désormais une réponse positive brute corroborée, comme le chemin contextualisé. Les métadonnées contradictoires, une réponse absente ou une preuve de transport rejetée ne produisent plus de valeur. Une conversion autonome ne constitue toujours pas une identification VIN, une définition constructeur ni une mesure kilométrique indépendante.
+- Régression `7db74fca8c0e88a8d4882b83d8ea237abf7f63bf` : six variantes incohérentes et conservation des sept échelles sur une réponse valide. Non exécutée. Ne résout pas la définition BCM LFX 2012 ni la recette physique.
