@@ -109,6 +109,33 @@ class Lfx2012SegmentEvidenceWiringTest {
         } catch (_:IllegalArgumentException) { }
     }
 
+    @Test fun sameSizeDocumentaryEvidenceRequiresAllFifteenExperimentalBytes() {
+        val windows = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.windows
+        val report = com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Report(
+            fileSize=3_145_568,sourcePrefixMissingBytes=160,
+            sourceVariantA="2012_CAL_A",sourceVariantB="2012_CAL_B",
+            namedSegments=windows.map {
+                com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Difference(it.name,0)
+            },
+            precalibrationDifferentBytes=2,
+            experimentalWindowComparedBytes=15,
+            experimentalWindowDifferentBytes=1
+        )
+        val detached=KnowledgeAssetChatEvidence.segmentComparison(report)
+        assertTrue(detached.sourceIds.isEmpty())
+        val panel=File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeChatPanel.kt").readText()
+        assertTrue(panel.contains("checked.experimentalWindowComparedBytes"))
+        assertTrue(panel.contains("checked.experimentalWindowDifferentBytes"))
+        try {
+            KnowledgeAssetChatEvidence.segmentComparison(report.copy(experimentalWindowComparedBytes=0))
+            fail("Incomplete experimental evidence accepted")
+        } catch (_:IllegalArgumentException) {}
+        try {
+            KnowledgeAssetChatEvidence.segmentComparison(report.copy(experimentalWindowDifferentBytes=16))
+            fail("Impossible experimental difference count accepted")
+        } catch (_:IllegalArgumentException) {}
+    }
+
     @Test fun segmentDisplayIsCandidateOnlyAndResultsAreClearedOnContextChange() {
         assertTrue(source.contains("segmentReport by remember"))
         assertTrue(source.contains("residualReport=null;segmentReport=null"))
@@ -116,6 +143,8 @@ class Lfx2012SegmentEvidenceWiringTest {
             .substringBefore("corroboration?.let{report->")
         assertTrue(display.contains("segment.namedSegments.forEach"))
         assertTrue(display.contains("segment.precalibrationDifferentBytes"))
+        assertTrue(display.contains("segment.experimentalWindowComparedBytes"))
+        assertTrue(display.contains("segment.experimentalWindowDifferentBytes"))
         assertTrue(display.contains("segment.sourceVariantA"))
         assertTrue(display.contains("segment.sourceVariantB"))
         assertTrue(display.contains("No verdict on chronology, FlexFuel semantics"))
