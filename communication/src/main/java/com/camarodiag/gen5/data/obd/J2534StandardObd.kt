@@ -115,9 +115,16 @@ internal object J2534StandardObd {
      * rejected or malformed. Never infer support from the failed page.
      * Transport failures and scope changes are deliberately not caught. */
     suspend fun discoverOdometerSupport(requireCurrent:()->Unit,
+        exchange:suspend(Int)->ByteArray):OdometerSupport =
+        discoverPartialSupport(0xE0,requireCurrent,exchange)
+
+    /** Stop at the last page relevant to the requested survey. A deliberately
+     * unvisited continuation remains unresolved, not evidence of absence. */
+    suspend fun discoverPartialSupport(lastPage:Int,requireCurrent:()->Unit,
         exchange:suspend(Int)->ByteArray):OdometerSupport{
+        require(lastPage in 0..0xE0 && lastPage%32==0)
         val supported=linkedSetOf<Int>()
-        for(base in 0..0xE0 step 32){
+        for(base in 0..lastPage step 32){
             requireCurrent()
             val response=exchange(base)
             requireCurrent()
@@ -126,6 +133,7 @@ internal object J2534StandardObd {
             }
             supported.addAll(page.first)
             if(!page.second)return OdometerSupport(supported.toSet(),null)
+            if(base==lastPage)return OdometerSupport(supported.toSet(),base+32)
         }
         error("PID continuation outside one-byte range")
     }
