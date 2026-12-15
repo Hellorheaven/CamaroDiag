@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire du 15/12/2026 — sources indépendantes et quatre axes
+
+- Maintenir les quatre axes de travail : développement de la v2.1.2 (FlexFuel et correctifs), analyse GDS2, intégration native des résultats qualifiés et analyse du corpus. Ne pas créer de branche/PR supplémentaire ; les extensions secondaires du simulateur ne retardent pas FlexFuel.
+- GDS2, OpenDash (PabloSoage/opendash), sh705x-emu et Denso-ECU-Toolkit sont des références de méthodes. Écrire notre propre code dans les langages existants ; ne pas incorporer de code tiers, DLL GDS2, données OEM non redistribuables ou dépendance supplémentaire sans accord.
+- Conserver la provenance des observations, séparer hypothèse et résultat qualifié, et ne pas extrapoler les formats ou contrats SH705x aux E39/E39A. Préserver la recette fonctionnelle groupée et l'interdiction de modifier Firebase sans demande.
+- Reprise du 15/12 : correctif de validation du panneau GDS2 Android (07edb8733b5e9661fddc96b94a0607c2dc75e969), audit dérivé des couples référence/CVN dans Knowledge (a77fca10141bb57737e7d2b5c11afa07b5184dc2), étude des méthodes externes (bf1aded9b836511324b86b78ac98abdda32cd455). Compilation/recette non lancées. Prochaine étape : qualification des identités et des définitions ambiguës, puis rapprochement des historiques et du corpus sans troncature CVN non validée. Aucun téléchargement de firmware via GDS2 démontré.
+
 ## Décision propriétaire impérative du 14/12/2026 — validation des choix d'architecture
 
 - Ne prendre aucune décision d'architecture, de changement de technologie, de dépendance supplémentaire, de service ou de modèle de distribution sans accord préalable explicite du propriétaire. Présenter le choix et ses implications avant de l'appliquer. Une demande générale de continuer le développement n'autorise pas ces changements.
