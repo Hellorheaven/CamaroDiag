@@ -24,6 +24,7 @@
     <string name="gm_raw_frames_count">%1$d trames · %2$d horodatées · longueurs des données (octets) : %3$s</string>
     <string name="gm_raw_frames_outside_isotp_prefix">%1$d trames commencent hors types PCI ISO-TP 0 à 3. Ce n’est pas une preuve de flux périodique.</string>
     <string name="gm_raw_frames_variability">Longueur %1$d octets · %2$d trames · positions modifiées (base 0) : %3$s</string>
+    <string name="gm_raw_frames_bit_masks">Bits variables (position:masque XOR) : %1$s (12 premières positions affichées)</string>
     <string name="gm_raw_frames_unchanged">aucune observée</string>
     <string name="gm_raw_frames_intervals">Intervalles observés : moyenne %1$s ms · min. %2$s ms · max. %3$s ms</string>
     <string name="gm_raw_frames_timing_missing">Intervalles indisponibles : horodatages insuffisants, absents ou non monotones.</string>

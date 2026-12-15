@@ -24,6 +24,7 @@
     <string name="gm_raw_frames_count">%1$d frames · %2$d timestamped · data lengths (bytes): %3$s</string>
     <string name="gm_raw_frames_outside_isotp_prefix">%1$d frames start outside ISO-TP PCI types 0–3. This does not identify a periodic stream.</string>
     <string name="gm_raw_frames_variability">Length %1$d bytes · %2$d frames · changed byte offsets (zero-based): %3$s</string>
+    <string name="gm_raw_frames_bit_masks">Variable bits (offset:XOR mask): %1$s (first 12 positions shown)</string>
     <string name="gm_raw_frames_unchanged">none observed</string>
     <string name="gm_raw_frames_intervals">Arrival intervals: mean %1$s ms · min %2$s ms · max %3$s ms</string>
     <string name="gm_raw_frames_timing_missing">Intervals unavailable: insufficient, missing or non-monotonic timestamps.</string>

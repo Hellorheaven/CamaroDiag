@@ -192,6 +192,20 @@ class GmlanTraceReviewTest {
         assertEquals(listOf(3, 3), group.map { it.frameCount })
         assertEquals(listOf(1), group[0].changedByteOffsets)
         assertEquals(listOf(0, 1), group[1].changedByteOffsets)
+        assertEquals(mapOf(1 to 0x01), group[0].changedBitMasksByOffset)
+        assertEquals(mapOf(0 to 0x01, 1 to 0x01), group[1].changedBitMasksByOffset)
+    }
+
+    @Test fun rawBitMaskIsUnionOfObservedChangesWithoutRetainingValues() {
+        val frames = listOf(0x00, 0x80, 0x01, 0x80, 0x81).mapIndexed { i, value ->
+            CanTraceFrame(i + 1, i / 10.0, 0x123, CanTraceDirection.RX,
+                listOf(value, 0x42), false, "1")
+        }
+        val value = GmlanTraceReview.rawEndpointInventory(report().copy(frames = frames))
+            .single().variabilityByLength.single()
+        assertEquals(5, value.frameCount)
+        assertEquals(listOf(0), value.changedByteOffsets)
+        assertEquals(mapOf(0 to 0x81), value.changedBitMasksByOffset)
     }
 
     @Test fun rawPayloadVariabilitySkipsInvalidCanFdLengthsAndInvalidBytes() {

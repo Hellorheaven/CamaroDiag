@@ -29,3 +29,7 @@ Les inspecteurs de PDU assemblées `GmlanEnvelopePreview.cs` (Windows .NET) et `
 ## Préfixes bruts hors PCI ISO-TP (15/12/2026)
 
 L'inventaire dénombre maintenant les trames valides non vides dont le premier demi-octet n'est pas de type PCI ISO-TP 0/1/2/3 (par ex. `AA 04` comme exemple **de laboratoire Opel**, pas comme message Camaro). Le compteur reste séparé par bus, ID, largeur et sens. Une trame peut être CAN brute, applicative sans PCI, ou un autre format ; aucun protocole, service, ECU, flux périodique ou fréquence n'est reconnu sur cette seule base. Test synthétique sur cas valides, vides, octets malformés et directions distinctes. Pas de nouvelle émission.
+
+## Masques de bits variables (15/12/2026)
+
+Pour chaque groupe identique bus/ID/format/sens/longueur, la comparaison produit maintenant un **OR des XOR par position** par rapport à la première trame valide. Exemple : `00,80,01,81` donne un masque `0x81` pour cet octet. Ce masque n'est **pas** une valeur de paramètre ni une preuve de bits codant un équipement. Les valeurs d'origine ne sont pas conservées dans le résumé. L'interface limite l'aperçu des masques aux douze premières positions ; les positions variables complètes restent connues en mémoire. Tests de régression ajoutés ; exécution groupée à la release.
