@@ -28,7 +28,10 @@ object GmlanTraceReview {
         val frameCount: Int,
         val changedByteOffsets: List<Int>,
         /** XOR union against the first valid frame; masks, never raw values. */
-        val changedBitMasksByOffset: Map<Int, Int>
+        val changedBitMasksByOffset: Map<Int, Int>,
+        /** Number of adjacent valid same-DLC samples with a change, by offset.
+         * Excludes first sample; not an update frequency or a physical signal. */
+        val byteTransitionCountsByOffset: Map<Int, Int>
     )
 
     data class RawEndpointSummary(
@@ -48,20 +51,25 @@ object GmlanTraceReview {
 
     private class LengthAccumulator(first: List<Int>) {
         private val baseline = first.toIntArray()
+        private val previous = first.toIntArray()
         private val changedBits = IntArray(baseline.size)
+        private val transitionCounts = IntArray(baseline.size)
         private var count = 0
 
         fun add(bytes: List<Int>) {
             count++
             for (index in baseline.indices) {
                 changedBits[index] = changedBits[index] or (baseline[index] xor bytes[index])
+                if (previous[index] != bytes[index] && count > 1) transitionCounts[index]++
+                previous[index] = bytes[index]
             }
         }
 
         fun summary(length: Int): RawLengthVariability {
             val offsets = changedBits.indices.filter { changedBits[it] != 0 }
             return RawLengthVariability(length, count, offsets,
-                offsets.associateWith { changedBits[it] })
+                offsets.associateWith { changedBits[it] },
+                offsets.associateWith { transitionCounts[it] })
         }
     }
 
