@@ -35,7 +35,10 @@ object DpsUtilityArchiveReview {
         val permitsExecution get() = false
     }
 
-    private fun observedFraming(bytes: ByteArray): UtilityFraming? {
+    /** Read-only shape check for standalone 143-byte GM DPS utility candidates,
+     * including renamed files. This is deliberately not an interpreter,
+     * opcode decoder, signature check or proof of GM provenance. */
+    fun inspectBinaryFraming(bytes: ByteArray): UtilityFraming? {
         // This cohort has 143-byte utility records. No other lengths are
         // assigned a speculative instruction count by this source audit.
         if (bytes.size != 143) return null
@@ -151,7 +154,7 @@ object DpsUtilityArchiveReview {
                 if (isBin) {
                     binary = member
                     binaryFamily = identifiedFamily
-                    utilityFraming = observedFraming(memberBuffer.toByteArray())
+                    utilityFraming = inspectBinaryFraming(memberBuffer.toByteArray())
                 } else {
                     table = member
                     tableFamily = identifiedFamily
