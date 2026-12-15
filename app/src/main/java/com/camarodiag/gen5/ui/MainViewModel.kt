@@ -6165,9 +6165,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         gmlanIdentityJob?.cancel()
         memoryCaptureGeneration++
         memoryCaptureJob?.cancel()
+        // Clear generic Mode 09 fields at the same revision boundary as
+        // attributed evidence, before asynchronous disconnect/reconnect work.
+        // Otherwise an export begun during the transition can copy old IDs
+        // under the new connection generation.
         _calibrationWorkspace.update { it.copy(fuelIdentityCurrent = null, isReading = false, isJ2534MemoryCapturing = false,
             gmlanIdentity = null, isGmlanReading = false, gmlanIdentityFailed = false,
-            fuelOsIdentityCurrent = null) }
+            fuelOsIdentityCurrent = null, ecuVinResponse = "", ecuIdentityFromSimulation = false,
+            vinComparison = null, vinModelYear = null, ecuNameResponse = "",
+            respondingEcuAddresses = emptyList(), calibrationIdResponse = "", cvnResponse = "") }
         pendingUsbPermissionRetry = null
         _connectionGeneration.value = next
         return next
