@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include "native_evidence_io.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -17,7 +18,7 @@ struct Slot {
     std::optional<unsigned> counter;
 };
 struct Preview {
-    std::string layout, order, header;
+    std::string layout, order, header, payload_sha256;
     std::optional<unsigned> events;
     std::array<Slot,10> slots{};
 };
@@ -27,12 +28,15 @@ struct Comparison {
     bool identical_raw_layout{};
     bool same_slot_records_regardless_of_order{};
     bool reordered_records_only{};
+    std::string first_payload_sha256,second_payload_sha256;
 };
 // Same explicitly selected layout and byte order; pure offline comparison.
 // Position 0 is slot 1. No chronology, ECU permission or automatic framing.
 inline std::optional<Comparison> compare(const Preview&a,const Preview&b){
     if(a.layout!=b.layout||a.order!=b.order)return std::nullopt;
     Comparison c{};c.header_changed=a.header!=b.header;
+    c.first_payload_sha256=a.payload_sha256;
+    c.second_payload_sha256=b.payload_sha256;
     c.identical_raw_layout=!c.header_changed;
     for(std::size_t i=0;i<10;++i){
         c.calibration_changed[i]=a.slots[i].calibration!=b.slots[i].calibration;
@@ -71,6 +75,8 @@ inline std::string comparison_json(const Comparison&c){
         ",\"identical_raw_layout\":"+(c.identical_raw_layout?"true":"false")+
         ",\"same_slot_records_regardless_of_order\":"+(c.same_slot_records_regardless_of_order?"true":"false")+
         ",\"reordered_records_only\":"+(c.reordered_records_only?"true":"false")+
+        ",\"first_payload_sha256\":\""+c.first_payload_sha256+"\""+
+        ",\"second_payload_sha256\":\""+c.second_payload_sha256+"\""+
         ",\"layout_verified\":false,\"vehicle_verified\":false,\"permits_programming\":false}";
 }
 inline std::string hex32(std::uint32_t value) {
@@ -107,6 +113,10 @@ inline std::optional<Preview> decode(std::string_view input, std::string_view la
     };
     Preview p;
     p.layout=layout;p.order=order;p.header=compact.substr(0,4);
+    char digest[65]{};
+    if(!cd::evidenceio::sha256(std::span<const unsigned char>(bytes.data(),bytes.size()),digest))
+        return std::nullopt;
+    p.payload_sha256=digest;
     if(layout=="global") p.events=bytes[0];
     for(std::size_t i=0;i<p.slots.size();++i) {
         const auto offset=2+9*i;
@@ -122,7 +132,8 @@ inline std::string json(const Preview& p) {
     auto nullable=[](std::optional<unsigned> value){return value?std::to_string(*value):std::string("null");};
     std::string out="{\"schema\":\"camarodiag-gds-calibration-history-preview-v1\",\"layout\":\""+
         p.layout+"\",\"byte_order\":\""+p.order+"\",\"header_hex\":\""+p.header+
-        "\",\"event_count\":"+nullable(p.events)+",\"slots\":[";
+        "\",\"payload_sha256\":\""+p.payload_sha256+"\""+
+        ",\"event_count\":"+nullable(p.events)+",\"slots\":[";
     for(std::size_t i=0;i<p.slots.size();++i) {
         const auto& s=p.slots[i];
         if(i) out+=',';
