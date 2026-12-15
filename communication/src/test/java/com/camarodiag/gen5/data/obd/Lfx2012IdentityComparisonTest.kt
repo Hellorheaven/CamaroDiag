@@ -136,6 +136,22 @@ class Lfx2012IdentityComparisonTest {
         assertNull(incompatible.cvnDelta)
     }
 
+    @Test fun detectsChangedCvnValuesDespiteUnchangedCalIdInventory() {
+        val first = requireNotNull(capture()).copy(
+            calibrationIds = listOf("CAL_A", "CAL_B", "CAL_A"),
+            cvns = listOf("1234ABCD", "1234ABCE", "1234ABCD"))
+        val second = first.copy(capturedAtUtcMillis = 2L,
+            calibrationIds = first.calibrationIds.reversed(),
+            cvns = listOf("1234ABCD", "1234ABCE", "1234ABCF"))
+        assertTrue(Lfx2012IdentityComparison.compare(first, second).unchangedCalInventoryDifferentCvn)
+        assertFalse(Lfx2012IdentityComparison.compare(first, second.copy(
+            cvns = first.cvns.reversed())).unchangedCalInventoryDifferentCvn)
+        assertFalse(Lfx2012IdentityComparison.compare(first, second.copy(
+            calibrationIds = listOf("CAL_A", "CAL_C", "CAL_A"))).unchangedCalInventoryDifferentCvn)
+        assertFalse(Lfx2012IdentityComparison.compare(first, first).unchangedCalInventoryDifferentCvn)
+        assertFalse(Lfx2012IdentityComparison.compare(first, second).flexFuelActivationVerified)
+    }
+
     @Test fun reorderedInventoriesDoNotEstablishChangedValuesOrFlash() {
         val first = requireNotNull(capture()).copy(calibrationIds=listOf("CAL_A","CAL_B"),
             cvns=listOf("1234ABCD","1234ABCE"))
