@@ -39,6 +39,12 @@ object Lfx2012IdentityComparison {
             (calibrationDelta.orderOnly || cvnDelta.orderOnly) &&
             listOfNotNull(calibrationDelta,cvnDelta).all { it.added.isEmpty() && it.removed.isEmpty() } &&
             ecuNameChanged != true
+        /** CAL ID inventory is unchanged, but at least one reported CVN value changed.
+         * Order-only changes do not count. This does not identify a segment or cause. */
+        val unchangedCalInventoryDifferentCvn: Boolean get() =
+            status == Status.DIFFERENT_IDENTIFIERS && calibrationDelta != null && cvnDelta != null &&
+                calibrationDelta.added.isEmpty() && calibrationDelta.removed.isEmpty() &&
+                (cvnDelta.added.isNotEmpty() || cvnDelta.removed.isNotEmpty())
         val flexFuelActivationVerified: Boolean get() = false
         val physicalProgrammingVerified: Boolean get() = false
     }
