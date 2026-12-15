@@ -14,6 +14,75 @@ object GmlanTraceReview {
     }
 
     data class Endpoint(val bus: String?, val canId: Int, val extended: Boolean?)
+
+    /**
+     * Raw CAN inventory independent of ISO-TP decoding. Periodic data can use
+     * an endpoint different from diagnostic replies and need not be ISO-TP.
+     * A repeated frame is not proof of a periodic diagnostic stream, and an
+     * observed arrival interval is not a configured parameter polling rate.
+     */
+    data class RawEndpointSummary(
+        val endpoint: Endpoint,
+        val direction: CanTraceDirection,
+        val frameCount: Int,
+        val dataLengths: List<Int>,
+        val timestampedFrameCount: Int,
+        val meanIntervalMs: Double?,
+        val minIntervalMs: Double?,
+        val maxIntervalMs: Double?
+    )
+
+    private class RawAccumulator {
+        var count = 0
+        var timestampCount = 0
+        val lengths = sortedSetOf<Int>()
+        var first: Double? = null
+        var last: Double? = null
+        var validTiming = true
+        var minGapMs = Double.POSITIVE_INFINITY
+        var maxGapMs = 0.0
+
+        fun add(frame: CanTraceFrame) {
+            count++
+            lengths.add(frame.data.size)
+            val timestamp = frame.timestampSeconds?.takeIf { it.isFinite() }
+            if (timestamp == null) {
+                validTiming = false
+                return
+            }
+            timestampCount++
+            if (first == null) first = timestamp
+            last?.let {
+                val gap = (timestamp - it) * 1000.0
+                if (!gap.isFinite() || gap < 0.0) validTiming = false
+                else {
+                    minGapMs = minOf(minGapMs, gap)
+                    maxGapMs = maxOf(maxGapMs, gap)
+                }
+            }
+            last = timestamp
+        }
+
+        fun summarize(endpoint: Endpoint, direction: CanTraceDirection): RawEndpointSummary {
+            val mean = if (validTiming && count > 1 && timestampCount == count)
+                (((requireNotNull(last) - requireNotNull(first)) / (count - 1)) * 1000.0)
+                    .takeIf { it.isFinite() }
+            else null
+            return RawEndpointSummary(endpoint, direction, count, lengths.toList(), timestampCount,
+                mean, minGapMs.takeIf { mean != null }, maxGapMs.takeIf { mean != null })
+        }
+    }
+
+    /** Keep bus, CAN ID width and direction distinct, even when unknown. No
+     * inferred source address, CAN-ID offset or ISO-TP service is used. */
+    fun rawEndpointInventory(report: CanTraceAnalysisReport): List<RawEndpointSummary> {
+        val groups = linkedMapOf<Pair<Endpoint, CanTraceDirection>, RawAccumulator>()
+        for (frame in report.frames) {
+            val key = Endpoint(frame.busChannel, frame.canId, frame.extendedId) to frame.direction
+            groups.getOrPut(key) { RawAccumulator() }.add(frame)
+        }
+        return groups.map { (key, accumulator) -> accumulator.summarize(key.first, key.second) }
+    }
     data class Observation(val endpoint: Endpoint, val message: UdsTraceMessage, val kind: Kind) {
         // This is a framing hypothesis, not an approved read DID or service.
         fun historyBody(): ByteArray? {
@@ -26,6 +95,7 @@ object GmlanTraceReview {
 
     fun inspect(report: CanTraceAnalysisReport): List<Observation> = report.messages.mapNotNull { m ->
         val p = m.payload
+        if (p.any { it !in 0..255 }) return@mapNotNull null
         val sid = p.firstOrNull() ?: return@mapNotNull null
         // Explicit capture direction only; unknown-direction captures remain
         // in the original trace report without a GM request/reply label.
