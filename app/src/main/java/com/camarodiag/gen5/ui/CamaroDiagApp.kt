@@ -2118,9 +2118,11 @@ fun VehicleControlsScreen(
                     Text(stringResource(R.string.control_bcm_probe), fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.control_bcm_probe_notice), fontSize = 12.sp, color = TextMuted)
                     if (vehicle.modelYear != 2012) Text(stringResource(R.string.mileage_route_2012_only), fontSize = 12.sp)
-                    else bodyRoute?.let {
-                        Text(mileageRouteAvailabilityLabel(it.availability), fontSize = 12.sp)
-                        MileageRouteAttemptDetails(it.lastAttempt)
+                    else if (bodyRoute == null) Text(stringResource(R.string.control_body_route_unavailable),
+                        fontSize = 12.sp, color = CamaroAmber)
+                    else {
+                        Text(mileageRouteAvailabilityLabel(bodyRoute.availability), fontSize = 12.sp)
+                        MileageRouteAttemptDetails(bodyRoute.lastAttempt)
                     }
                     if (!validVin) Text(stringResource(R.string.control_body_vin_required),
                         color = CamaroAmber, fontSize = 12.sp)

@@ -636,4 +636,10 @@ class CanConsolePrimaryActionsTest {
         assertTrue(clear.contains("passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused"))
         assertFalse(clear.contains("passiveMonitorCommandRejected = false"))
     }
+
+    @Test fun startRejectsExistingPublishedCaptureOwnership() {
+        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val admission = vm.substringAfter("fun startCanMonitor(").substringBefore("val autoCandidates")
+        assertTrue(admission.contains("it.isDoIpActive || it.isCapturing || it.isSendingRequest"))
+    }
 }

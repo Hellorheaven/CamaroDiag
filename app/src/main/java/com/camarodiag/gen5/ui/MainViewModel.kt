@@ -3958,7 +3958,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _liveCanMonitorState.update { it.copy(message = message) }
             return
         }
-        if (_liveCanMonitorState.value.isDoIpActive ||
+        if (_liveCanMonitorState.value.let { it.isDoIpActive || it.isCapturing || it.isSendingRequest } ||
             canMonitorJob != null || detachedCanMonitorJob?.isCompleted == false ||
             canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
             fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
@@ -7443,7 +7443,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fullObdScanJob?.isCompleted==false || nativeFunctionalCleanup?.isCompleted == false ||
             connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
             canRequestJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
-            detachedCanRequestJob?.isCompleted == false || _liveCanMonitorState.value.isDoIpActive) {
+            detachedCanRequestJob?.isCompleted == false ||
+            _liveCanMonitorState.value.let { it.isDoIpActive || it.isCapturing || it.isSendingRequest }) {
             // No current result was acquired: keep only separately dated
             // verified history instead of displaying an old report as fresh.
             _mileageReport.value = null

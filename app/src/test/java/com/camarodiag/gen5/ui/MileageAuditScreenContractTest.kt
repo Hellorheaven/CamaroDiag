@@ -98,4 +98,13 @@ class MileageAuditScreenContractTest {
         assertTrue(save.contains("maxDeltaKm = selectedReport?.maxDeltaKm"))
         assertTrue(save.contains("MileageSessionEvidenceJson.encode(v.vin, it)"))
     }
+
+    @Test fun mileageAdmissionAlsoRespectsPublishedConsoleOwnership() {
+        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val admission = vm.substringAfter("fun runMileageAudit(): Boolean").substringBefore("val generation=")
+        assertTrue(admission.contains("it.isDoIpActive || it.isCapturing || it.isSendingRequest"))
+        val json = File("src/main/java/com/camarodiag/gen5/ui/MileageSessionEvidenceJson.kt").readText()
+        assertTrue(json.contains("usableConfidence"))
+        assertTrue(json.contains("row.usableKmValue != null"))
+    }
 }

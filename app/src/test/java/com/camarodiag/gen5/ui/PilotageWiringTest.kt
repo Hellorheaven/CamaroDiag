@@ -210,4 +210,8 @@ class PilotageWiringTest {
         assertTrue(body.contains("_connectionMessage.value.orEmpty().ifBlank"))
         assertTrue(body.contains("R.string.license_required_for_feature"))
     }
+
+    @Test fun missingBodyRouteDoesNotLeaveProbeUnavailableWithoutExplanation() {
+        assertTrue(screen.contains("else if (bodyRoute == null) Text(stringResource(R.string.control_body_route_unavailable)"))
+    }
 }

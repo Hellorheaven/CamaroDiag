@@ -25,7 +25,11 @@ internal object MileageSessionEvidenceJson {
                     .put("usableKm", row.usableKmValue?.takeIf {
                         status == MileageAuditEngine.StandardVinStatus.MATCHED
                     } ?: JSONObject.NULL)
+                    // Keep original evidence confidence distinct from confidence
+                    // usable for the selected vehicle.
                     .put("confidence", row.confidence.name)
+                    .put("usableConfidence", if (status == MileageAuditEngine.StandardVinStatus.MATCHED &&
+                        row.usableKmValue != null) row.confidence.name else "UNAVAILABLE")
                     .put("caveatEn", row.caveatEn)
                     .put("caveatFr", row.caveatFr)
                     .put("profileEvidenceReference", row.profileEvidenceReference ?: JSONObject.NULL))
