@@ -43,6 +43,14 @@ object Lfx2012SegmentEvidence {
         Segment("Engine", 229_376, 524_288),
         Segment("OS", 524_288, FULL)
     )
+    /** Fifteen structurally observed 2012 E39 candidate bytes.
+     * Their equality across a pair is evidence of no variation at these file
+     * positions, NOT proof of FlexFuel field names, activation or scaling.
+     * Never surface the physical offsets as ECU memory addresses. */
+    private val experimentalCandidateLogicalOffsets =
+        setOf(0x48328,0x48329,0x29B3E,0x4831E,0x4831F,0x4831C,0x4831D) +
+            (0x48310..0x48317).toSet()
+
     private val markerA = listOf(
         "12639121", "12649183", "12639126", "12649180", "12650587", "12648907"
     )
@@ -83,7 +91,9 @@ object Lfx2012SegmentEvidence {
         val referenceVariant: String,
         val candidateVariant: String,
         val precalibrationDifferentBytes: Int,
-        val namedSegments: List<Difference>
+        val namedSegments: List<Difference>,
+        val experimentalWindowComparedBytes: Int = 0,
+        val experimentalWindowDifferentBytes: Int = 0
     ) {
         val namedRegionsIdentical: Boolean get() = namedSegments.all { it.changedBytes == 0 }
         // Differently sized source files are never raw-byte-identical, even if
@@ -112,12 +122,14 @@ object Lfx2012SegmentEvidence {
         val logicalStart = maxOf(referenceMissing, candidateMissing)
         val counts = IntArray(windows.size)
         var precalibration = 0
+        var experimentalDifferent = 0
         var region = -1
         for (logical in logicalStart until FULL) {
             if ((logical and 8191) == 0) guard()
             while (region + 1 < windows.size && logical >= windows[region + 1].logicalStart)
                 region++
             if (reference[logical - referenceMissing] != candidate[logical - candidateMissing]) {
+                if (logical in experimentalCandidateLogicalOffsets) experimentalDifferent++
                 if (region < 0) precalibration++ else counts[region]++
             }
         }
@@ -132,7 +144,9 @@ object Lfx2012SegmentEvidence {
             referenceVariant = a,
             candidateVariant = b,
             precalibrationDifferentBytes = precalibration,
-            namedSegments = windows.mapIndexed { i, window -> Difference(window.name, counts[i]) }
+            namedSegments = windows.mapIndexed { i, window -> Difference(window.name, counts[i]) },
+            experimentalWindowComparedBytes = experimentalCandidateLogicalOffsets.size,
+            experimentalWindowDifferentBytes = experimentalDifferent
         )
     }
 
