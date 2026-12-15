@@ -31,4 +31,6 @@
     <string name="gm_raw_frames_intervals">Arrival intervals: mean %1$s ms · min %2$s ms · max %3$s ms</string>
     <string name="gm_raw_frames_timing_missing">Intervals unavailable: insufficient, missing or non-monotonic timestamps.</string>
     <string name="gm_raw_frames_empty">No raw frames in this capture.</string>
+    <string name="gm_trace_observed_kinds_title">Observed diagnostic-envelope counts in this imported trace (not ECU capability claims)</string>
+    <string name="gm_trace_observed_kind_row">%1$s: %2$d observed</string>
 </resources>
