@@ -38,7 +38,39 @@ internal sealed interface KnowledgeAssetChatEvidence {
     ):KnowledgeAssetChatEvidence {
         override val sourceIds:List<String> get()=emptyList()
     }
+    /** Aggregate comparisons of a recognized 2012 LFX full and 160-byte-short
+     * BIN. No source bytes, candidate VINs, URI, digest or flash permission.
+     * This is documentary chat evidence only, not a generative model prompt. */
+    data class CrossLengthSegmentComparison(
+        val report:com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.CrossLengthReport
+    ):KnowledgeAssetChatEvidence {
+        override val sourceIds:List<String> get()=emptyList()
+    }
     companion object {
+        fun crossLengthSegmentComparison(
+            report:com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.CrossLengthReport
+        ):CrossLengthSegmentComparison {
+            val windows=com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.windows
+            val sizes=setOf(3_145_728,3_145_568)
+            require(report.referenceSize in sizes && report.candidateSize in sizes &&
+                report.referenceSize != report.candidateSize)
+            require(report.referenceMissingPrefixBytes==3_145_728-report.referenceSize &&
+                report.candidateMissingPrefixBytes==3_145_728-report.candidateSize)
+            require(report.commonLogicalStart==160 && report.comparedLogicalBytes==3_145_568)
+            require(report.referenceVariant in setOf("2012_CAL_A","2012_CAL_B") &&
+                report.candidateVariant in setOf("2012_CAL_A","2012_CAL_B"))
+            require(report.namedSegments.size==windows.size &&
+                report.namedSegments.map{it.segment}==windows.map{it.name})
+            require(report.namedSegments.indices.all { i ->
+                report.namedSegments[i].changedBytes in
+                    0..(windows[i].logicalEndExclusive-windows[i].logicalStart)
+            })
+            require(report.precalibrationDifferentBytes in 0..(131_072-160))
+            val total=report.precalibrationDifferentBytes+report.namedSegments.sumOf{it.changedBytes}
+            require(total in 0..report.comparedLogicalBytes)
+            return CrossLengthSegmentComparison(report.copy(namedSegments=report.namedSegments.toList()))
+        }
+
         fun segmentComparison(
             report:com.camarodiag.gen5.data.obd.Lfx2012SegmentEvidence.Report
         ):SegmentComparison {
