@@ -256,6 +256,15 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                     cross.referenceVariant + " / " + cross.candidateVariant, fontSize=12.sp)
                 Text(tr("Différences avant calibration : ", "Pre-calibration differences: ") +
                     cross.precalibrationDifferentBytes, fontSize=12.sp)
+                Text(tr("Octets des fenêtres expérimentales FlexFuel comparés : ",
+                    "Compared bytes in experimental FlexFuel windows: ") +
+                    cross.experimentalWindowComparedBytes, fontSize=12.sp)
+                Text(tr("Octets distincts dans ces fenêtres : ",
+                    "Different bytes in these windows: ") +
+                    cross.experimentalWindowDifferentBytes, fontSize=12.sp)
+                Text(tr("Ces fenêtres sont des candidats structuraux, pas des paramètres FlexFuel identifiés ni des adresses de programmation.",
+                    "These are structural candidate windows, not identified FlexFuel controls or programming addresses."),
+                    fontSize=11.sp)
                 crossVinReport?.let { residual ->
                     Text(tr("Différences brutes dans la zone commune : ", "Raw differences in common overlap: ") +
                         residual.rawDifferentBytes, fontSize=12.sp)
