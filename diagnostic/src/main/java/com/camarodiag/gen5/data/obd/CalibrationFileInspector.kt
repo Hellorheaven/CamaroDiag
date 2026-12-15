@@ -34,7 +34,8 @@ data class CalibrationFileInspection(
     val gmDpsArchiveEvidence: DpsUtilityArchiveReview.Report? = null,
     val gmDpsTemplateEvidence: DpsArchiveTemplateReview.Report? = null,
     val gmDpsTemplateBundleEvidence: DpsSpatTemplateBundleReview.Report? = null,
-    val gmDpsSchemaEvidence: DpsConfigurationSchemaReview.Report? = null
+    val gmDpsSchemaEvidence: DpsConfigurationSchemaReview.Report? = null,
+    val gmDpsStandaloneBinaryFraming: DpsUtilityArchiveReview.UtilityFraming? = null
 )
 
 /**
@@ -66,7 +67,9 @@ object CalibrationFileInspector {
     private fun utilityNotCalibration(bytes: Long, count: Int,
         evidence: DpsUtilityArchiveReview.Report? = null,
         templateEvidence: DpsArchiveTemplateReview.Report? = null,
-        bundleEvidence: DpsSpatTemplateBundleReview.Report? = null): CalibrationFileInspection =
+        bundleEvidence: DpsSpatTemplateBundleReview.Report? = null,
+        standaloneFraming: DpsUtilityArchiveReview.UtilityFraming? = null
+    ): CalibrationFileInspection =
         CalibrationFileInspection(
             CalibrationFileFormat.GM_DPS_UTILITY, valid = false,
             summary = "Archive ou fichier utilitaire DPS/MEC/SBAT : ce n'est pas une cartographie ECU importable.",
@@ -79,7 +82,8 @@ object CalibrationFileInspector {
             maintenanceUtilityNotCalibration = true,
             gmDpsArchiveEvidence = evidence,
             gmDpsTemplateEvidence = templateEvidence,
-            gmDpsTemplateBundleEvidence = bundleEvidence
+            gmDpsTemplateBundleEvidence = bundleEvidence,
+            gmDpsStandaloneBinaryFraming = standaloneFraming
         )
 
     private val externalTuneProjectExtensions = setOf(
@@ -105,7 +109,17 @@ object CalibrationFileInspector {
         }
         if (isKnownUtilityName(fileName) && !isZipArchive(content)) {
             return utilityNotCalibration(content.size.toLong(), 0,
-                templateEvidence = DpsArchiveTemplateReview.inspect(fileName, content))
+                templateEvidence = DpsArchiveTemplateReview.inspect(fileName, content),
+                standaloneFraming = if (extension == "bin")
+                    DpsUtilityArchiveReview.inspectBinaryFraming(content) else null)
+        }
+        // A 143-byte DPS Utility File does not become an ECU firmware image
+        // merely because someone renamed it to an ordinary .bin filename.
+        // Fail closed on the observed 24+7*16+7 byte layout: metadata only.
+        if (extension == "bin") {
+            val framing = DpsUtilityArchiveReview.inspectBinaryFraming(content)
+            if (framing != null) return utilityNotCalibration(
+                content.size.toLong(), 0, standaloneFraming = framing)
         }
         return when {
             isZipArchive(content) -> inspectZipArchive(content, fileName)
