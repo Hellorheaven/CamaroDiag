@@ -41,9 +41,15 @@ internal object E39FlexFuelBinaryEvidence {
         expected.indices.all { value(bytes, offset + it) == expected[it].code }
     // Segment IDs observed in the controlled Camaro experiment; reject other
     // calibration layouts even if their advertised OS is identical.
+    // Two independently observed 2012 E39 calibration marker sets under
+    // OS 12648907. The same 15 candidate FlexFuel-position bytes occur in
+    // all three examined ECM BINs; their FUNCTION remains unverified.
+    // Requiring a coherent pair rejects hybrid/partly corrupted headers.
     private fun layoutMatches(bytes: ByteArray, prefix: Int = 0): Boolean =
-        asciiAt(bytes, 0x28010 - prefix, "12655337") &&
-            asciiAt(bytes, 0x38010 - prefix, "12650588")
+        (asciiAt(bytes, 0x28010 - prefix, "12655337") &&
+            asciiAt(bytes, 0x38010 - prefix, "12650588")) ||
+        (asciiAt(bytes, 0x28010 - prefix, "12649180") &&
+            asciiAt(bytes, 0x38010 - prefix, "12650587"))
 
     // Only the two sizes observed in the research corpus are candidates.
     // The short size and both shifted markers support an offline layout
