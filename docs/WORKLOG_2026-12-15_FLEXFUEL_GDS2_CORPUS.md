@@ -211,3 +211,8 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Contrat de non-régression dans `MileageAuditScreenContractTest.kt` (commit `01a178a150c7947867c3d077d0313b68e27d0e12`).
 - La correction complète le message de licence explicite commit `ae0a7dabef8104cb4722fecfe820b808ade6c39d` et son test `d103b1c8e14ff17d5e16dfb0b52989606b25e77c`.
 - Cela corrige un état d'affichage, **pas** la disponibilité d'un PID de kilométrage total ni le support SW-CAN de l'adaptateur ; #138 et #137 restent ouverts pour la recette physique.
+
+### Recoupement indépendant du corpus 2012
+- `CalibrationVinResidualComparer.compareCrossLength2012` confronte maintenant le total d'octets différents qu'il calcule au total des six segments + pré-calibration du moteur `Lfx2012SegmentEvidence`. Toute contradiction provoque un refus de publier le rapport VIN/hors VIN, sans transmettre les VIN sources (commit `37fa46e6ce9308aa7f7c58e4a0dcf7b643fcfc2b`).
+- Contrôle de concordance ajouté au test synthétique LFX 2012 (commit `d3cf8c92651753e9a80b2b1b26db3e2b46c9235a`).
+- Rapport Knowledge `pending/analysis/firmware/chevrolet/camaro/2012/lfx-2012-local-segment-corpus-integration-v1.json` mis en cohérence avec ce refus d'évidence contradictoire (commit `3d184f4ac2bab7f168b0497fb94eb1312e6eb99b`). Aucun binaire source modifié, aucun VIN divulgué, aucun test de release exécuté.
