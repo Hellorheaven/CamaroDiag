@@ -107,7 +107,19 @@ internal sealed interface KnowledgeAssetChatEvidence {
                     f.distinctLibraryGroups in 0..minOf(f.libraryReferences,report.groups) &&
                     (f.libraryReferences==0)==(f.distinctLibraryGroups==0))
             }
-            return VatSource(report.copy(topics=report.topics.toMap(),graph=graph))
+            val directory=report.directory?.let { d ->
+                require(d.rows in 1..500_000 && d.namedRows in 0..d.rows &&
+                    d.propertyPairs in 1..2_000_000 && d.childGroups in 1..500_000 &&
+                    d.camaro2012.size<=minOf(128,d.namedRows))
+                require(d.camaro2012.all { o ->
+                    o.questionGroups in 0..d.childGroups &&
+                    o.engineChoices in 0..d.rows && o.transmissionChoices in 0..d.rows &&
+                    o.engines.size<=o.engineChoices &&
+                    (if(o.automatic)1 else 0)+(if(o.manual)1 else 0)<=o.transmissionChoices
+                })
+                d.copy(camaro2012=d.camaro2012.map { it.copy(engines=it.engines.toSet()) })
+            }
+            return VatSource(report.copy(topics=report.topics.toMap(),graph=graph,directory=directory))
         }
 
         /** One candidate byte is in EngineDiag, the other fourteen in

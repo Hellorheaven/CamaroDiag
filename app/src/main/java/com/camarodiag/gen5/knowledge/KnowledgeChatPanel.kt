@@ -538,6 +538,14 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                         Text(tr("Des champs numériques divergent de la représentation textuelle : les conserver séparément, sans les convertir en commandes.",
                             "Some numeric fields disagree with their text representation: retain them separately, never convert them into commands."))
                 }
+                checked.directory?.let { d ->
+                    if(d.camaro2012.isEmpty())
+                        Text(tr("Aucune entrée Camaro 2012 dans le répertoire examiné.","No 2012 Camaro entry in the reviewed directory."))
+                    else d.camaro2012.forEach { o ->
+                        Text(tr("Répertoire Camaro 2012 (${o.market}) : ${o.engineChoices} choix moteur, ${o.transmissionChoices} choix de boîte. Ce ne sont pas les équipements détectés sur le véhicule.",
+                            "2012 Camaro directory (${o.market}): ${o.engineChoices} engine choices, ${o.transmissionChoices} transmission choices. These are not detected vehicle equipment."))
+                    }
+                }
                 checked.functions?.let { f ->
                     Text(tr("Catalogue : ${f.entries} références de fonctions. Les identifiants de catalogue ne sont ni des DID ni des commandes CAN.",
                         "Catalogue: ${f.entries} function references. Catalogue identifiers are neither DIDs nor CAN commands."))

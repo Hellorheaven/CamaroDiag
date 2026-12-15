@@ -25,4 +25,9 @@
     <string name="vat_parent_summary">Targeted immediate parents: %1$d distinct objects; categories can overlap between labels.</string>
     <string name="vat_parent_row">%1$s: %2$d lists, including %3$d freeze-frame lists; %4$d control objects; %5$d other parents.</string>
     <string name="vat_function_summary">Catalogue: %1$d references, %2$d name groups, %3$d library references (%4$d groups). Not ECU commands.</string>
+    <string name="vat_directory_summary">Directory: %1$d rows (%2$d named), %3$d property pairs, %4$d child groups.</string>
+    <string name="vat_directory_choices">2012 Camaro (%1$s): %2$d question groups, %3$d engine choices (%4$s), %5$d transmission choices. Actual equipment not verified.</string>
+    <string name="vat_directory_global">Global</string>
+    <string name="vat_directory_china">China</string>
+    <string name="vat_directory_no_camaro">No 2012 Camaro entry in the reviewed directory.</string>
 </resources>

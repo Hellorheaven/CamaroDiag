@@ -118,6 +118,17 @@ internal fun VatSourceReviewPanel(
             }
             Text(stringResource(R.string.vat_graph_selection, g.lfxT43Links, g.lfxFpcmLinks, g.zetaE39Conditions), fontSize = 12.sp)
         } ?: Text(stringResource(R.string.vat_graph_missing), fontSize = 12.sp)
+        r.directory?.let { d ->
+            Text(stringResource(R.string.vat_directory_summary,d.rows,d.namedRows,d.propertyPairs,d.childGroups),fontSize=12.sp)
+            d.camaro2012.forEach { o ->
+                Text(stringResource(R.string.vat_directory_choices,
+                    stringResource(if(o.market==com.camarodiag.gen5.data.obd.VatVehicleDirectoryReview.Market.GLOBAL)
+                        R.string.vat_directory_global else R.string.vat_directory_china),
+                    o.questionGroups,o.engineChoices,o.engines.sortedBy{it.ordinal}.joinToString(", "),
+                    o.transmissionChoices),fontSize=12.sp)
+            }
+            if(d.camaro2012.isEmpty())Text(stringResource(R.string.vat_directory_no_camaro),fontSize=12.sp)
+        }
         r.functions?.let { f ->
             Text(stringResource(R.string.vat_function_summary, f.entries, f.distinctNameGroups,
                 f.libraryReferences, f.distinctLibraryGroups), fontSize = 12.sp)
