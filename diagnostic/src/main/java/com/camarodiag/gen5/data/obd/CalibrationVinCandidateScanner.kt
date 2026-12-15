@@ -38,7 +38,36 @@ object CalibrationVinCandidateScanner {
         else -> -1
     }
 
-    fun inspect(bytes: ByteArray, guard: () -> Unit = {}): Report {
+    /** Detached engine metadata only. GM 2014 VIN standard, NHTSA ORG9588,
+     * printed page 20. Require repeated identical valid ASCII records;
+     * a personalized VIN cannot certify the actual calibration or hardware. */
+    data class Camaro2014EngineEvidence(val engineRpo: String, val candidateRecordCount: Int) {
+        val calibrationApplicationVerified get() = false
+    }
+
+    private val camaro2014Pattern = Regex("2G1F[ABCEFGJKSTLZ9][13][DE][EJPW3][0-9X]E9[0-9]{6}")
+
+    fun inspectCamaro2014Engine(bytes: ByteArray, guard: () -> Unit = {}): Camaro2014EngineEvidence? {
+        val report = inspectMatching(bytes, true, camaro2014Pattern::matches, guard)
+        if (report.truncated || report.candidates.size < 2) return null
+        val candidate = report.candidates.map { it.vin }.distinct().singleOrNull() ?: return null
+        val rpo = when (candidate[7]) {
+            '3' -> "LFX"
+            'J' -> "L99"
+            'W' -> "LS3"
+            'P' -> "LSA"
+            'E' -> "LS7"
+            else -> return null
+        }
+        guard()
+        return Camaro2014EngineEvidence(rpo, report.candidates.size)
+    }
+
+    fun inspect(bytes: ByteArray, guard: () -> Unit = {}): Report =
+        inspectMatching(bytes, false, { true }, guard)
+
+    private fun inspectMatching(bytes: ByteArray, camaro2014Only: Boolean,
+        accept: (String) -> Boolean, guard: () -> Unit): Report {
         require(bytes.size in 1..MAX_FILE_BYTES)
         val candidates = ArrayList<Candidate>()
         var truncated = false
@@ -46,6 +75,9 @@ object CalibrationVinCandidateScanner {
         // the hypothetical 160-byte prefix in some E39 source captures.
         for (start in 0..(bytes.size - VIN_LENGTH)) {
             if (start % 8192 == 0) guard()
+            if (camaro2014Only && (bytes[start].toInt() != 0x32 ||
+                bytes[start + 1].toInt() != 0x47 || bytes[start + 2].toInt() != 0x31 ||
+                bytes[start + 3].toInt() != 0x46)) continue
             // A one-byte-shifted window before a genuine Camaro VIN can
             // accidentally satisfy the check digit with WMI "02G".
             // The leading zero is not a Camaro/GM manufacturer identifier.
@@ -83,13 +115,14 @@ object CalibrationVinCandidateScanner {
             if ((bytes[start + 8].toInt() and 0xFF).toChar() != expected) continue
             // The check-digit algorithm does not establish a GM WMI, variant,
             // firmware provenance or field semantics.
+            val vin = CharArray(VIN_LENGTH) { index ->
+                (bytes[start + index].toInt() and 0xFF).toChar()
+            }.concatToString()
+            if (!accept(vin)) continue
             if (candidates.size == MAX_CANDIDATES) {
                 truncated = true
                 break
             }
-            val vin = CharArray(VIN_LENGTH) { index ->
-                (bytes[start + index].toInt() and 0xFF).toChar()
-            }.concatToString()
             candidates += Candidate(start, vin)
         }
         guard()

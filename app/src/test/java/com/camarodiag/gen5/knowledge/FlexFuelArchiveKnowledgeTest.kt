@@ -101,6 +101,24 @@ class FlexFuelArchiveKnowledgeTest {
         assertEquals(1,qualified.families.single().leads.size)
     }
 
+    @Test fun camaro2014LocalIdentificationDisclosesEmbeddedEngineConflictWithoutVin(){
+        val bytes = ByteArray(640) { 0xFF.toByte() }
+        val synthetic = "2G1FJ1EJ5E9000001"
+        synthetic.toByteArray(Charsets.US_ASCII).copyInto(bytes, 17)
+        synthetic.toByteArray(Charsets.US_ASCII).copyInto(bytes, 411)
+        val catalog = KnowledgeAssetCatalog(emptyList(),emptyList(),emptyList())
+        val context = KnowledgeContext("Chevrolet","Camaro",2014,"LFX")
+        val evidence = requireNotNull(FlexFuelArchiveKnowledge.identify(catalog,bytes,context).embeddedEngine)
+        assertEquals("L99",evidence.engineRpo)
+        assertEquals(2,evidence.repeatedRecords)
+        assertEquals(true,evidence.selectedEngineConflict)
+        assertFalse(evidence.calibrationApplicationVerified)
+        assertFalse(evidence.toString().contains(synthetic))
+        assertEquals(false,FlexFuelArchiveKnowledge.identify(catalog,bytes,context.copy(engine="L99")).embeddedEngine?.selectedEngineConflict)
+        assertNull(FlexFuelArchiveKnowledge.identify(catalog,bytes,context.copy(engine="unknown")).embeddedEngine?.selectedEngineConflict)
+        assertNull(FlexFuelArchiveKnowledge.identify(catalog,bytes,context.copy(year=2012)).embeddedEngine)
+    }
+
     @Test fun unknownEngineRetainsDigestObservationButCannotShortlistDonors(){
         val bytes=byteArrayOf(1,2,3)
         val hash=KnowledgeAssetCrypto.hash(bytes)

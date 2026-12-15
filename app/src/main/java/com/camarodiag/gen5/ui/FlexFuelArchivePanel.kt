@@ -201,6 +201,17 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                     }
                     state.identification?.takeIf{it.entry==entry&&it.corpus===corpus&&!state.busy}?.report?.let{report->
                         Text(stringResource(R.string.flexfuel_archive_identify_matches,report.totalMatches),fontSize=12.sp)
+                        report.embeddedEngine?.let { observation ->
+                            Text(if (french) "Motorisation du VIN interne candidat : ${observation.engineRpo} (${observation.repeatedRecords} occurrences concordantes)."
+                                else "Embedded candidate VIN engine: ${observation.engineRpo} (${observation.repeatedRecords} matching records).",
+                                fontSize=12.sp)
+                            if (observation.selectedEngineConflict == true)
+                                Text(if (french) "Motorisation différente du véhicule sélectionné. Les références du catalogue concernent le profil sélectionné, pas nécessairement ce fichier."
+                                    else "Engine differs from the selected vehicle. Catalogue references relate to the selected profile, not necessarily this file.",
+                                    color=CamaroAmber,fontSize=12.sp)
+                            Text(if (french) "Indice de personnalisation uniquement : ne prouve pas la compatibilité du firmware."
+                                else "Personalization evidence only: does not prove firmware compatibility.", color=TextMuted,fontSize=11.sp)
+                        }
                         for(match in report.matches){
                             Text(match.reference.family+" · "+match.reference.kind+" · "+match.reference.id,
                                 fontSize=11.sp)

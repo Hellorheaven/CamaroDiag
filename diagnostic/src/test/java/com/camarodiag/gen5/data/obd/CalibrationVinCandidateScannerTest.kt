@@ -68,6 +68,26 @@ class CalibrationVinCandidateScannerTest {
         assertTrue(CalibrationVinCandidateScanner.inspect(bytes).candidates.isEmpty())
     }
 
+    @Test fun repeatedCamaro2014VinProducesOnlyDetachedEngineMetadata() {
+        val synthetic = "2G1FJ1EJ5E9000001"
+        val dump = ByteArray(640) { 0xFF.toByte() }
+        synthetic.toByteArray(Charsets.US_ASCII).copyInto(dump, 17)
+        assertNull(CalibrationVinCandidateScanner.inspectCamaro2014Engine(dump))
+        synthetic.toByteArray(Charsets.US_ASCII).copyInto(dump, 411)
+        val evidence = requireNotNull(CalibrationVinCandidateScanner.inspectCamaro2014Engine(dump))
+        assertEquals("L99", evidence.engineRpo)
+        assertEquals(2, evidence.candidateRecordCount)
+        assertFalse(evidence.calibrationApplicationVerified)
+        assertFalse(evidence.toString().contains(synthetic))
+        "2G1FJ1EJ7E9000002".toByteArray(Charsets.US_ASCII).copyInto(dump, 411)
+        assertNull(CalibrationVinCandidateScanner.inspectCamaro2014Engine(dump))
+        "2G1F91EE4E9000003".toByteArray(Charsets.US_ASCII).copyInto(dump, 17)
+        "2G1F91EE4E9000003".toByteArray(Charsets.US_ASCII).copyInto(dump, 411)
+        assertEquals("LS7", CalibrationVinCandidateScanner.inspectCamaro2014Engine(dump)?.engineRpo)
+        SYNTHETIC_VIN.toByteArray(Charsets.US_ASCII).copyInto(dump, 411)
+        assertNull(CalibrationVinCandidateScanner.inspectCamaro2014Engine(dump))
+    }
+
     @Test fun noGuessFromShortOrNonAsciiDataAndCancellationIsHonored() {
         assertTrue(CalibrationVinCandidateScanner.inspect(ByteArray(16) { 0x41 }).candidates.isEmpty())
         assertTrue(CalibrationVinCandidateScanner.inspect(ByteArray(512) { 0xFF.toByte() }).candidates.isEmpty())

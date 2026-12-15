@@ -7,9 +7,14 @@ internal object FlexFuelArchiveKnowledge {
     data class Match(val reference:AssetReference,val scope:Scope)
     data class FamilyCandidates(val family:String,val total:Int,val leads:List<KnowledgeAssetAnalysis.ComparisonCandidate>,
         val sameSizeObjects:Int,val otherSizeObjects:Int)
+    data class EmbeddedEngineObservation(val engineRpo: String, val repeatedRecords: Int,
+        val selectedEngineConflict: Boolean?) {
+        val calibrationApplicationVerified get() = false
+    }
     data class Report(val size:Int,val totalMatches:Int,val matches:List<Match>,
         val sameSizeCandidates:Int,val otherSizeCandidates:Int,val families:List<FamilyCandidates> = emptyList(),
-        val ambiguousFamilyObjects:Int=0){
+        val ambiguousFamilyObjects:Int=0,
+        val embeddedEngine:EmbeddedEngineObservation?=null){
         fun detailedCandidate(family:String,bindingId:String,referenceId:String):KnowledgeAssetAnalysis.ComparisonCandidate?=
             families.singleOrNull{it.family==family}?.leads?.singleOrNull{
                 it.bindingId==bindingId&&it.referenceId==referenceId
@@ -97,6 +102,15 @@ internal object FlexFuelArchiveKnowledge {
         same.removeAll(ambiguousObjects)
         other.removeAll(ambiguousObjects)
         grouped.entries.removeAll{it.value.isEmpty()}
+        val embedded = if (eq(context.make,"Chevrolet") && eq(context.model,"Camaro") &&
+            context.year == 2014 && bytes.size <= com.camarodiag.gen5.data.obd.CalibrationVinCandidateScanner.MAX_FILE_BYTES) {
+            com.camarodiag.gen5.data.obd.CalibrationVinCandidateScanner.inspectCamaro2014Engine(bytes, guard)?.let {
+                val knownEngine = context.engine.trim().uppercase(java.util.Locale.ROOT)
+                    .takeIf { rpo -> rpo in setOf("LFX","L99","LS3","LSA","LS7") }
+                EmbeddedEngineObservation(it.engineRpo, it.candidateRecordCount,
+                    knownEngine?.let { rpo -> rpo != it.engineRpo })
+            }
+        } else null
         guard()
         return Report(bytes.size,matches.size,matches.values.sortedWith(
             compareBy<Match>{it.scope.ordinal}.thenBy{it.reference.id}).take(30),same.size,other.size,
@@ -109,6 +123,6 @@ internal object FlexFuelArchiveKnowledge {
                 val sameObjects=items.filterValues{it.sameSize}.keys.map{it.substringAfter(':')}.distinct().size
                 val otherObjects=items.filterValues{!it.sameSize}.keys.map{it.substringAfter(':')}.distinct().size
                 FamilyCandidates(family,leads.size,chosen,sameObjects,otherObjects)
-            },ambiguousObjects.size)
+            },ambiguousObjects.size,embedded)
     }
 }
