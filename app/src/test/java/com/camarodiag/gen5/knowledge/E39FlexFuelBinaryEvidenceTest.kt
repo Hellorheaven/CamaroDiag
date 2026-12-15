@@ -6,6 +6,11 @@ import org.junit.Test
 class E39FlexFuelBinaryEvidenceTest {
     private val reader = E39FlexFuelBinaryEvidence
     private fun fixture(): ByteArray = ByteArray(reader.SIZE).apply {
+        // Six coherent source-file identifiers from the observed 2012 LFX
+        // B layout. These are not verified ECU memory addresses.
+        "12639121".toByteArray().copyInto(this, 0x20010)
+        "12649183".toByteArray().copyInto(this, 0x24010)
+        "12645286".toByteArray().copyInto(this, 0x27810)
         "12655337".toByteArray().copyInto(this, 0x28010)
         "12650588".toByteArray().copyInto(this, 0x38010)
         // OS text is independently observed in all three 2012 LFX ECM BINs.
@@ -27,6 +32,7 @@ class E39FlexFuelBinaryEvidenceTest {
     }
     @Test fun acceptsSecondObserved2012CalibrationSetWithoutGrantingWrite() {
         val alternate = fixture().apply {
+            "12639126".toByteArray().copyInto(this, 0x27810)
             "12649180".toByteArray().copyInto(this, 0x28010)
             "12650587".toByteArray().copyInto(this, 0x38010)
         }
@@ -52,6 +58,7 @@ class E39FlexFuelBinaryEvidenceTest {
     @Test fun rejects2012SegmentPairsWithoutIndependentOsMarker() {
         val stock = fixture()
         val alternate = fixture().apply {
+            "12639126".toByteArray().copyInto(this, 0x27810)
             "12649180".toByteArray().copyInto(this, 0x28010)
             "12650587".toByteArray().copyInto(this, 0x38010)
         }
@@ -73,6 +80,36 @@ class E39FlexFuelBinaryEvidenceTest {
             assertNull(reader.inspectCandidateLayout(shortDamaged))
             assertNull(reader.compareCandidateLayout(short, shortDamaged))
         }
+    }
+
+    @Test fun rejectsMixedOrMissingSegmentMarkersEvenWhenEngineAndOsMatch() {
+        val knownB = fixture()
+        val knownA = fixture().apply {
+            "12639126".toByteArray().copyInto(this, 0x27810)
+            "12649180".toByteArray().copyInto(this, 0x28010)
+            "12650587".toByteArray().copyInto(this, 0x38010)
+        }
+        for (reference in listOf(knownA, knownB)) {
+            assertNotNull(reader.inspectCandidateLayout(reference))
+            val prefix = reader.CANDIDATE_MISSING_PREFIX
+            val short = reference.copyOfRange(prefix, reference.size)
+            assertNotNull(reader.inspectCandidateLayout(short))
+            for (fileOffset in listOf(0x20010, 0x24010, 0x27810)) {
+                val damaged = reference.copyOf().apply { this[fileOffset] = 0 }
+                assertNull(reader.inspectCandidateLayout(damaged))
+                assertNull(reader.inspect(damaged, reader.OS, "E39"))
+                assertNull(reader.compareCandidateLayout(reference, damaged))
+                assertNull(reader.compareCandidateLayout(damaged, reference))
+                val shortDamaged = damaged.copyOfRange(prefix, damaged.size)
+                assertNull(reader.inspectCandidateLayout(shortDamaged))
+            }
+        }
+        val hybrid = knownB.copyOf().apply {
+            "12639126".toByteArray().copyInto(this, 0x27810)
+        }
+        assertNull(reader.inspectCandidateLayout(hybrid))
+        assertNull(reader.compareCandidateLayout(knownB, hybrid))
+        assertFalse(reader.additiveChecksumsValid(hybrid, reader.OS, "E39"))
     }
 
     @Test fun rejectsWrongIdentityAndLayout() {
