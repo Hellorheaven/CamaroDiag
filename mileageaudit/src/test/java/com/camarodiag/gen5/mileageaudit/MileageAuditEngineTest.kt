@@ -578,6 +578,12 @@ class MileageAuditEngineTest {
         val counter=MileageAuditEngine.classifyAttempt(0x1234,1,0L,data(0x62,0x12,0x34,0,1,0))
         assertEquals(7,MileageAuditEngine.candidateConversions(counter).size)
         assertEquals(4.0,MileageAuditEngine.candidateConversions(counter)[MileageAuditEngine.CandidateScale.KM_DIV_64]!!,0.001)
+        for (invalid in listOf(counter.copy(rawHex=null),
+            counter.copy(rawHex="621235000100"),counter.copy(unsignedBe=1L),
+            counter.copy(byteLength=4),counter.copy(attempt=3),
+            counter.copy(wireEvidence=com.camarodiag.gen5.domain.model.DiagnosticWireEvidence.capture("ELM","BUFFER FULL")))) {
+            assertTrue(MileageAuditEngine.candidateConversions(invalid).isEmpty())
+        }
     }
 
     @Test fun exportRetainsMultiEcuPassesAndExplicitIdentityConflict(){
