@@ -6,13 +6,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VatDefinitionJoinTest {
-    private fun inspect(extra2026Field: Boolean, unexpectedTailTag: Boolean = false):
+    private fun inspect(extra2026Field: Boolean, unexpectedTailTag: Boolean = false,
+        extensionArrayType: Int = 5, extensionArraySize: Int = 0):
         VatObjectGraphReview.Report {
         val start = 1000
         val definitionSize = if (extra2026Field) 120 else 108
         val rowSize = 60
         val arrayStart = start + definitionSize * 2 + rowSize * 3
-        val b = ByteBuffer.allocate(arrayStart - start + 16).order(ByteOrder.LITTLE_ENDIAN)
+        val b = ByteBuffer.allocate(arrayStart - start + 16 + extensionArraySize * 8)
+            .order(ByteOrder.LITTLE_ENDIAN)
         fun field(tag: Int, v: Double) { b.putInt(tag).putDouble(v) }
         fun definition(label: Int) {
             b.putInt(17297).putInt(42).putInt(if (extra2026Field) 9 else 8)
@@ -42,7 +44,8 @@ class VatDefinitionJoinTest {
         row(120)
         row(120)
         row(140)
-        b.putInt(6).putInt(42).putInt(5).putInt(0)
+        b.putInt(6).putInt(42).putInt(extensionArrayType).putInt(extensionArraySize)
+        repeat(extensionArraySize) { b.putDouble(0.0) }
         assertFalse(b.hasRemaining())
         b.flip()
         val strings = mapOf(100 to "100_001", 120 to "Body Control Module",
@@ -66,6 +69,23 @@ class VatDefinitionJoinTest {
             assertFalse(report.vehicleApplicabilityVerified)
             assertFalse(report.permitsProgramming)
         }
+    }
+
+    @Test fun nineFieldExtensionMustPointToAnEmptyTypeFiveArray() {
+        for ((type, size) in listOf(3 to 0, 5 to 1, 17297 to 0)) {
+            try {
+                inspect(extra2026Field = true, extensionArrayType = type,
+                    extensionArraySize = size)
+                fail("Invalid extension array accepted: type $type size $size")
+            } catch (_: IllegalArgumentException) {
+                // Unexpected extension shape must not silently count as a
+                // known ECU parameter or valid new diagnostic definition.
+            }
+        }
+        // The extra field constraint must not block the earlier 8-field
+        // definition; only the 9-field 2026 shape claims this association.
+        assertEquals(1, inspect(extra2026Field = false).definitionAudit
+            ?.topics?.get(VatObjectGraphReview.DefinitionTopic.BCM_ODOMETER)?.matchingDefinitions)
     }
 
     @Test fun nineFieldDefinitionsRejectUnknownTrailingTagWithoutLosingLabelRows() {
