@@ -129,6 +129,12 @@ internal fun VatSourceReviewPanel(
                     Text(stringResource(R.string.vat_definition_row, stringResource(label),
                         c.labelRows,c.distinctKeys,c.matchingDefinitions),fontSize=12.sp)
                 }
+                a.odometerAliases?.let { aliases ->
+                    Text(stringResource(R.string.vat_odometer_alias_summary,
+                        aliases.uniqueDefinitionPositions,aliases.sharedBcmIpc,
+                        aliases.sharedBcmEcm,aliases.sharedIpcEcm,aliases.sharedAllThree),
+                        fontSize = 12.sp)
+                }
             }
             g.parentAudit?.let { a ->
                 Text(stringResource(R.string.vat_parent_summary, a.distinctParents), fontSize = 12.sp)
