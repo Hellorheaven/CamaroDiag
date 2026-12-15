@@ -40,6 +40,12 @@ class CanConsoleStreamFramer(private val maxLineChars: Int = 4096) {
         return Batch(complete.toString(), discarded)
     }
 
+    /** A short unfinished adapter status can be inspected without consuming
+     * the line or changing the raw CAN parser's framing state. */
+    internal fun pendingShortLine(maxChars: Int = 64): String? =
+        if (!droppingOversizedLine && incomplete.length in 1..maxChars)
+            incomplete.toString() else null
+
     /** Call only when monitor mode has stopped and the stream is closed. */
     fun drainTrailing(): Batch {
         val result = Batch(
