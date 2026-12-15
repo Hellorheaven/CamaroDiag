@@ -44,16 +44,21 @@ internal object E39FlexFuelBinaryEvidence {
     // Two independently observed 2012 E39 calibration marker sets under
     // OS 12648907. The same 15 candidate FlexFuel-position bytes occur in
     // all three examined ECM BINs; their FUNCTION remains unverified.
-    // Both observed 2012 layout variants share the 12648907 OS marker at
-    // logical file offset 0xCB010 (0xCAF70 in a short file). A segment pair
-    // alone is insufficient to identify this particular experimental corpus.
-    // These are still candidate FILE signatures, not ECU memory addresses or
-    // independent proof of programming compatibility.
+    // The independently examined three 2012 LFX E39 ECM BINs have six
+    // jointly observed file markers: System, Fuel, Speedo, EngineDiag,
+    // Engine and OS. The two variant-specific triples must remain coherent.
+    // OS is at 0xCB010 (0xCAF70 in short source); other markers are start+16.
+    // Do not infer ECU memory addresses, controller hardware, firmware age or
+    // programming authority from any of these documentary file signatures.
     private fun layoutMatches(bytes: ByteArray, prefix: Int = 0): Boolean =
-        asciiAt(bytes, 0xCB010 - prefix, "12648907") &&
-            ((asciiAt(bytes, 0x28010 - prefix, "12655337") &&
+        asciiAt(bytes, 0x20010 - prefix, "12639121") &&
+            asciiAt(bytes, 0x24010 - prefix, "12649183") &&
+            asciiAt(bytes, 0xCB010 - prefix, "12648907") &&
+            ((asciiAt(bytes, 0x27810 - prefix, "12645286") &&
+                asciiAt(bytes, 0x28010 - prefix, "12655337") &&
                 asciiAt(bytes, 0x38010 - prefix, "12650588")) ||
-                (asciiAt(bytes, 0x28010 - prefix, "12649180") &&
+                (asciiAt(bytes, 0x27810 - prefix, "12639126") &&
+                    asciiAt(bytes, 0x28010 - prefix, "12649180") &&
                     asciiAt(bytes, 0x38010 - prefix, "12650587")))
 
     // Only the two sizes observed in the research corpus are candidates.
