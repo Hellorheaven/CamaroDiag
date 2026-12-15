@@ -119,6 +119,10 @@ data class CalibrationWorkspaceState(
     val gmlanIdentity: GmlanIdentityEvidence? = null,
     val gmlanIdentityFailed: Boolean = false,
     val ecuVinResponse: String = "",
+    /** Mode 09 VIN actually attributed to the physical ECM responder 7E8,
+     * not merely an anonymous VIN or an unrelated ECU answering PID 00.
+     * Invalidated on each vehicle or adapter context transition. */
+    val physicalEcmVinMode09Matched: Boolean = false,
     /** Origin of the captured identity; never infer origin from the CURRENT adapter state. */
     val ecuIdentityFromSimulation: Boolean = false,
     val vinComparison: VehicleVinComparison? = null,
