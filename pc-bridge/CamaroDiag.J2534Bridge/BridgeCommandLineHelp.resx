@@ -36,6 +36,8 @@ Usage:
   CamaroDiag.J2534Bridge.exe scan-can --adapter-index 0 --protocol 33 --tx 7E0 --rx 7E8 --confirm-physical-channel --output can-scan.json
   CamaroDiag.J2534Bridge.exe --compare-j1979-dpf-reports 7E0 7E8 DOCUMENTED_VIN first.json second.json comparison.json
   CamaroDiag.J2534Bridge.exe --assess-j1979-gm-dpf WORKSHEET.json (offline JSON assessment to stdout)
+  CamaroDiag.J2534Bridge.exe --inspect-gmlan-envelope tx|rx DATA_HEX
+  Inspect one assembled application payload offline; response framing is provisional, no pairing or ECU access.
   CamaroDiag.J2534Bridge.exe --inspect-gds-calibration-history per-slot|global be|le DATA_HEX
   Offline candidate preview of exactly 92 data bytes; no ECU request or verified layout.
   CamaroDiag.J2534Bridge.exe --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM
