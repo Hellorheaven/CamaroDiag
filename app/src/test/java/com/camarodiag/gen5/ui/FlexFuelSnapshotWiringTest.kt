@@ -116,6 +116,8 @@ class FlexFuelSnapshotWiringTest {
         val check=source.substringAfter("checkRead(\"release:flex-fuel\"").substringBefore("checkRead(\"release:bcm\"")
         org.junit.Assert.assertTrue(check.contains("sample.operatingContext.joinToString"))
         org.junit.Assert.assertTrue(check.contains("survey.firstUnresolvedPid"))
+        org.junit.Assert.assertTrue(check.contains("requestedInventoryComplete="))
+        org.junit.Assert.assertTrue(check.contains("requestedSupportPages=00/20/40"))
         org.junit.Assert.assertTrue(check.contains("evidence.ethanolEvidence"))
         org.junit.Assert.assertTrue(check.contains("activationVerified=false"))
     }
