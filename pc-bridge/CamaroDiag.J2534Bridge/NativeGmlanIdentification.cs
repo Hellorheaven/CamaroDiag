@@ -41,6 +41,8 @@ internal static class NativeGmlanIdentification
         ArgumentNullException.ThrowIfNull(reply);
         if (reply.Length == 3 && reply[0] == 0x7F && reply[1] == 0x1A)
         {
+            if (reply[2] is 0x00 or 0x78)
+                throw new InvalidDataException("GMLAN identity returned an invalid or unfinished terminal response.");
             if (reply[2] is 0x11 or 0x12 or 0x31) return null;
             throw new IOException($"GMLAN identity read denied: NRC 0x{reply[2]:X2}.");
         }
@@ -70,29 +72,34 @@ internal static class NativeGmlanIdentification
         return osid is 0 or uint.MaxValue ? 0 : osid;
     }
 
-    internal static Identity Compose(byte[] vinReply, byte[] c1Reply, byte[] c9Reply,
-        bool physicalRead)
+    // The delegate must perform one actual exchange. Validate each result
+    // before issuing the next request, never invent a negative ECU reply
+    // from a transport timeout. C9 is only a fallback for explicit
+    // unsupported C1 or its unpopulated slot, as on Android/Linux.
+    internal static Identity Read(Func<byte, byte[]> exchange, bool physicalRead)
     {
-        var vin = DecodeVin(DecodeResponse(VinDid, vinReply) ??
+        ArgumentNullException.ThrowIfNull(exchange);
+        var vin = DecodeVin(DecodeResponse(VinDid, exchange(VinDid)) ??
             throw new IdentityUnavailableException("GMLAN ECU does not support the legacy VIN identifier."));
-        uint osid = 0;
-        byte did = 0;
-        foreach (var (candidateDid, response) in new[]
+        foreach (var did in new[] { OsModuleDid, OsFallbackDid })
         {
-            (OsModuleDid, c1Reply), (OsFallbackDid, c9Reply)
-        })
-        {
-            var bytes = DecodeResponse(candidateDid, response);
+            var bytes = DecodeResponse(did, exchange(did));
             if (bytes is null) continue;
-            var parsed = DecodeOsId(bytes);
-            if (parsed == 0) continue;
-            osid = parsed;
-            did = candidateDid;
-            break;
+            var osid = DecodeOsId(bytes);
+            if (osid == 0) continue;
+            return new Identity(vin, osid, did, physicalRead,
+                "Read-only VIN/OSID identity; E39/E39A firmware and recovery are not yet qualified.");
         }
-        if (osid == 0)
-            throw new IdentityUnavailableException("GMLAN ECU does not expose a usable legacy OSID.");
-        return new Identity(vin, osid, did, physicalRead,
-            "Read-only VIN/OSID identity; E39/E39A firmware and recovery are not yet qualified.");
+        throw new IdentityUnavailableException("GMLAN ECU does not expose a usable legacy OSID.");
     }
+
+    // Offline fixtures may still supply a set of already captured replies.
+    internal static Identity Compose(byte[] vinReply, byte[] c1Reply, byte[] c9Reply,
+        bool physicalRead) => Read(did => did switch
+    {
+        VinDid => vinReply,
+        OsModuleDid => c1Reply,
+        OsFallbackDid => c9Reply,
+        _ => throw new ArgumentOutOfRangeException(nameof(did))
+    }, physicalRead);
 }

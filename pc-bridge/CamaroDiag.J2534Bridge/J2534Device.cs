@@ -452,23 +452,8 @@ internal sealed partial class J2534Device : IDisposable
     public NativeGmlanIdentification.Identity ReadGmlanIdentification()
     {
         EnsureOpen();
-        byte[] Read(byte did, bool required)
-        {
-            try
-            {
-                return Exchange(NativeGmlanIdentification.BuildRequest(did), 1500);
-            }
-            catch (TimeoutException) when (!required)
-            {
-                // Optional OSID candidate was silent; try the next
-                // documented GMLAN software-module identifier.
-                return [0x7F, 0x1A, 0x31];
-            }
-        }
-        return NativeGmlanIdentification.Compose(
-            Read(NativeGmlanIdentification.VinDid, required: true),
-            Read(NativeGmlanIdentification.OsModuleDid, required: false),
-            Read(NativeGmlanIdentification.OsFallbackDid, required: false),
+        return NativeGmlanIdentification.Read(
+            did => Exchange(NativeGmlanIdentification.BuildRequest(did), 1500),
             physicalRead: true);
     }
 
