@@ -346,3 +346,10 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Développements ciblés sur `chore/unified-ci` et rapports `pending` sur Knowledge `main` ; pas de nouvelle branche, pas de merge ni nouvelle PR.
 - Tous les tests cités sont **écrits**, non lancés conformément à la politique de campagne groupée à la release ; aucune compilation ou validation physique dans cette session.
 - Aucun changement Firebase, aucune transmission ECU réelle, aucun firmware flashé, aucune promotion vers Knowledge signé, aucune interface GDS2 exécutée par les ponts Windows/Linux de CamaroDiag.
+
+
+### Contrôle de cohérence approfondi — 15 octets candidats et sources documentaires
+- Les 15 positions structurales candidates sont réparties entre un octet dans `EngineDiag` et quatorze dans `Engine`. Un agrégat prétendant un nombre de différences candidates supérieur aux différences effectivement observées dans ces segments est incohérent.
+- Le validateur `KnowledgeAssetChatEvidence.candidateCountsFitSegments` limite donc ce compteur à `min(1, EngineDiag.changedBytes)+min(14, Engine.changedBytes)` pour les rapports LFX 2012 de même taille et de tailles mixtes. Le rapport reste une interprétation documentaire sans sémantique FlexFuel OEM, commit `cefda220cff080162cdb94ee536f47f53cf25ebe`.
+- Tests synthétiques renforcés pour refuser des différences de candidats avec des segments identiques, `ee07848ac93cfe2a6485edf718ad7c4e43f4f9c3`, `d3f71e276fbbf72d156e0862408b5f308e02d779`. Tests non exécutés ; pas de diagnostic ni de flash.
+- Vérification GitHub des fichiers modifiés et des deux branches actives de l'application : `main` et `chore/unified-ci` uniquement ; Knowledge conserve `main` uniquement. Aucun fichier BIN/firmware ajouté, déplacé ou modifié.
