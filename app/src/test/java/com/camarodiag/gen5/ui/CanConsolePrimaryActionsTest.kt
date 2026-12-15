@@ -585,7 +585,9 @@ class CanConsolePrimaryActionsTest {
             .substringBefore("suspend fun sendRawCanFrameWithStatus(")
         assertTrue(model.contains("capturePhase = CanCapturePhase.PREPARING"))
         assertTrue(model.contains("setCapturePhase(CanCapturePhase.MONITORING)"))
-        assertTrue(model.contains("onRestoring = { setCapturePhase(CanCapturePhase.RESTORING) }"))
+        assertTrue(model.contains("setCapturePhase(CanCapturePhase.RESTORING)"))
+        assertTrue(model.contains("onRestoring = {"))
+        assertTrue(model.contains("monitorSilenceNotice?.cancel()"))
         assertTrue(model.contains("!monitorFailed.get() && !obdManager.passiveCanMonitorExplicitlyRefused"))
         val cleanup = manager.substringAfter("withContext(NonCancellable)")
         assertTrue(cleanup.contains("refusedByReply || monitorErrors.explicitlyRefused"))
@@ -594,6 +596,27 @@ class CanConsolePrimaryActionsTest {
         assertTrue(source.contains("R.string.can_capture_preparing"))
         assertTrue(source.contains("R.string.can_capture_restoring"))
         assertTrue(source.contains("state.capturePhase != CanCapturePhase.RESTORING"))
+    }
+
+    @Test fun silentBusNoticeKeepsPhysicalMonitorRunningAndLeavesStopAvailable() {
+        val model=File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val capture=model.substringAfter("fun startCanMonitor(")
+            .substringBefore("private fun discardCanMonitor(")
+        val begin=capture.substringAfter("onMonitorAttempt = {")
+            .substringBefore("onMonitorFailure = {")
+        assertTrue(begin.contains("if (!automatic) monitorSilenceNotice = launch {"))
+        assertTrue(begin.contains("delay(6_000L)"))
+        assertTrue(begin.contains("!validatedRxSeen.get()"))
+        assertTrue(begin.contains("live.capturePhase == CanCapturePhase.MONITORING"))
+        assertTrue(begin.contains("R.string.can_monitor_silent_bus_notice"))
+        assertFalse(begin.contains("monitorJob.cancel()")) // auto discovery uses a separate timeout
+        assertTrue(capture.contains("if (frames.any { it.direction == \"RX\" }) validatedRxSeen.set(true)"))
+        assertTrue(capture.contains("monitorSilenceNotice?.cancel()"))
+        assertFalse(begin.contains("sendRawCanFrame("))
+        for (locale in listOf("values","values-fr")) {
+            val strings=File("src/main/res/$locale/can_monitor_silent_notice.xml").readText()
+            assertTrue(strings.contains("name=\"can_monitor_silent_bus_notice\""))
+        }
     }
 
     @Test fun failedOrUnparsedMonitorCannotKeepProvisionalAutomaticConfirmation() {
