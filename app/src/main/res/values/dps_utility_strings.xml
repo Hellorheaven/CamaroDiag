@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_summary_dps_utility">Maintenance utility package (DPS/MEC/SBAT), not an ECU calibration, firmware image or supported programming procedure.</string>
+    <string name="cal_warning_dps_utility">Preserved as a local opaque file only. CamaroDiag does not execute this utility, reset a manufacturing counter or establish controller/vehicle compatibility from the filename.</string>
+</resources>
