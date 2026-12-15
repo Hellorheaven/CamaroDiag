@@ -23,6 +23,18 @@ class GdsHistorySameEndpointWiringTest {
         assertFalse(trace.contains("transmitHistory"))
     }
 
+    @Test fun observedEnvelopeCountsDoNotClaimEcuCapabilities() {
+        assertTrue(trace.contains("observations.groupingBy { it.kind }.eachCount()"))
+        assertTrue(trace.contains("GmlanTraceReview.Kind.entries.forEach"))
+        assertTrue(trace.contains("if (count > 0) Text("))
+        for (locale in listOf("values", "values-fr")) {
+            val resources = File("src/main/res/$locale/gm_trace_strings.xml").readText()
+            assertTrue(resources.contains("name=\"gm_trace_observed_kinds_title\""))
+            assertTrue(resources.contains("name=\"gm_trace_observed_kind_row\""))
+        }
+        assertFalse(trace.contains("enableDetectedGdsService"))
+    }
+
     @Test fun comparisonControlsAreLocalizedWithoutAdditionalWorkflow() {
         for (locale in listOf("values", "values-fr")) {
             val resources = File("src/main/res/$locale/gm_trace_strings.xml").readText()
