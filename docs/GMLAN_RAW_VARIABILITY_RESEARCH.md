@@ -17,3 +17,7 @@ La documentation publique OpenDash décrit un enchaînement 0x2C suivi d'une act
 Sources de méthode (code **non copié**) : https://github.com/PabloSoage/opendash ; https://github.com/PabloSoage/sh705x-emu .
 
 Le libellé générique UDS `DynamicallyDefineDataIdentifier` a été ajouté pour le service standard 0x2C et son enveloppe positive 0x6C. Il s'agit uniquement d'un intitulé lors de la lecture de traces, pas d'une autorisation à exécuter ce service. Test source de cohérence requête/réponse/NRC préparé, non exécuté.
+
+**Cas de longueur courte confirmé dans les références UDS** : une demande `2C 03` peut effacer les définitions dynamiques existantes sans DID précisé ; la réponse `6C` peut ne contenir que la sous-fonction. En conséquence, l'inventaire d'enveloppes capture les messages 0x2C/0x6C à partir de deux octets, sans déclarer leur sous-fonction, leur route, leur DID ou le succès d'exécution. Une trame d'un seul octet est ignorée. L'outil reste strictement hors ligne.
+
+Référence de format : https://uds.readthedocs.io/en/stable/pages/knowledge_base/service.html#dynamicallydefinedataidentifier-0x2c et https://udsoncan.readthedocs.io/en/latest/_modules/udsoncan/services/DynamicallyDefineDataIdentifier.html . Tests synthétiques ajoutés sans les exécuter.

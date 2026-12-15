@@ -142,7 +142,9 @@ object GmlanTraceReview {
                 // Standard UDS dynamic-definition envelope. Some external
                 // GDS2 research discusses 0x2C, but not a verified Camaro
                 // declaration format, route or supported ECU.
-                0x2C -> if (p.size >= 4) Kind.DYNAMIC_2C_REQUEST else null
+                // Clear-all can be 2 bytes (2C 03); other request
+                // forms carry a DID and further data. Inventory is raw.
+                0x2C -> if (p.size >= 2) Kind.DYNAMIC_2C_REQUEST else null
                 else -> null
             }
             CanTraceDirection.RX -> when {
@@ -153,7 +155,8 @@ object GmlanTraceReview {
                 // or request/response correlation has been established.
                 sid == 0xE9 -> Kind.DTC_REPLY_CANDIDATE
                 sid == 0xEE -> Kind.CONTROL_EE_REPLY_CANDIDATE
-                sid == 0x6C && p.size >= 4 -> Kind.DYNAMIC_6C_REPLY_CANDIDATE
+                // A positive response can carry only the echoed subfunction.
+                sid == 0x6C && p.size >= 2 -> Kind.DYNAMIC_6C_REPLY_CANDIDATE
                 sid == 0x7F && p.size == 3 && p[1] in setOf(0x1A, 0xA9, 0xAE, 0x2C) &&
                     p[2] in 1..255 -> Kind.NEGATIVE_REPLY
                 else -> null

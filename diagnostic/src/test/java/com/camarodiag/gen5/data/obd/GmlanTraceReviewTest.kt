@@ -82,6 +82,20 @@ class GmlanTraceReviewTest {
         assertTrue(envelopes.all { it.historyBody() == null })
     }
 
+    @Test fun shortDynamicDefinitionAndResponseAreKeptWithoutDidGuessing() {
+        val envelopes = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x241, "1", 0x2C, 0x03),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x6C, 0x03),
+            msg(CanTraceDirection.TX, 0x241, "1", 0x2C),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x6C),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x6C, 0x03, 0xF2, 0x00)
+        ))
+        assertEquals(listOf(Kind.DYNAMIC_2C_REQUEST,
+            Kind.DYNAMIC_6C_REPLY_CANDIDATE, Kind.DYNAMIC_6C_REPLY_CANDIDATE),
+            envelopes.map { it.kind })
+        assertTrue(envelopes.all { it.historyBody() == null })
+    }
+
     @Test fun dynamicDefinitionServiceNameIsConsistentAcrossRequestReplyAndNegativeResponse() {
         val request = msg(CanTraceDirection.TX, 0x241, "1",
             0x2C, 0x01, 0xF2, 0x00, 0x03)
