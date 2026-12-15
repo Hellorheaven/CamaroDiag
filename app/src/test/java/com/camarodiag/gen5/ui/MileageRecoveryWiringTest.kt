@@ -48,6 +48,18 @@ class MileageRecoveryWiringTest {
         assertTrue(page.contains("mileageReport == null"))
     }
 
+    @Test fun busyOrUnavailableMileageAlwaysKeepsAdapterNavigationWithoutARead() {
+        val mileage = ui.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
+        val recovery = mileage.substringAfter("// Navigation is not a diagnostic command.")
+            .substringBefore("val vehicleSelectionNeedsAttention")
+        assertTrue(recovery.contains("(!standardReadAvailable || externalBusy) && onOpenAdapter != null"))
+        assertTrue(recovery.contains("onClick = onOpenAdapter"))
+        assertFalse(recovery.contains("onRefreshAudit()"))
+        assertFalse(recovery.contains("onProbeRoute("))
+        val automatic = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")
+        assertTrue(automatic.contains("!autoAuditRequested && mileageReport == null && readAvailable && !auditBlocked"))
+    }
+
     @Test fun crossScreenStopIsExplicitAndBoundToTheCurrentConsole() {
         assertTrue(ui.contains("viewModel.stopConsoleFromOtherScreen(expectedGeneration)"))
         val stop = model.substringAfter("fun stopConsoleFromOtherScreen(")
