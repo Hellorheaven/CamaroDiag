@@ -229,7 +229,12 @@ object VatObjectGraphReview {
                     } else others[topic]++
                 }
             }
-            if (marker == 17297 && n == 8 &&
+            // The original 2024 definition has eight fields. GM Global
+            // 2026.06.06 contains the same first eight tags followed by one
+            // extra array reference (tag 6). Its meaning remains opaque: the
+            // generic graph parser validates the reference, but this join
+            // uses ONLY the common, explicitly observed key + label fields.
+            if (marker == 17297 && (n == 8 || (n == 9 && tags[8] == 6)) &&
                 tags[0] == 5 && tags[1] == 6 && tags[2] == 6 && tags[3] == 3 &&
                 tags[4] == 6 && tags[5] == 5 && tags[6] == 5 && tags[7] == 5 &&
                 kinds[0] == LABEL_KEY && (kinds[5] in 1..6 || kinds[5] == GENERIC_ODOMETER)) {
