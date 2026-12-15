@@ -260,3 +260,12 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 ### Statut
 - Aucun accès Firebase ni nouvelle branche. Aucune écriture de firmware, téléchargement de firmware via GDS2 ni tests de release.
 - Reprendre sur les preuves vérifiables des captures utilisateur, les limites FlexFuel OS/E39A, et les interfaces de diagnostics effectivement supportées.
+
+## Clarification d'architecture utilisateur — distinguer ponts CamaroDiag et compatibilité GDS2
+
+- **Pont Windows / pont Linux** : logiciels hôtes de CamaroDiag qui permettent **à CamaroDiag** de dialoguer avec les interfaces et ECU via leurs transports respectifs. Ils **ne sont pas des ponts pour GDS2**, et n'ont pas à exposer de serveur à GDS2.
+- **Android** : application CamaroDiag, capable d'utiliser ses transports directs compatibles et les ponts CamaroDiag selon le matériel ; le moteur de diagnostic GM natif est la cible fonctionnelle, sans dépendance d'exécution à GDS2.
+- **Comportement « comme GDS2 »** : étudier les mécanismes techniques GDS2 pour implémenter nos propres échanges GM/UDS/GMLAN avec les ECU dans CamaroDiag et ses transports. Une interprétation documentaire de fichiers GDS2 ne vaut pas validation d'un échange ECU.
+- **Connecteur CamaroDiag compatible avec GDS2** : objectif **séparé**, visant le connecteur physique et, selon les exigences du logiciel, son éventuel **pilote dédié Windows/J2534 ou autre interface reconnue par GDS2**. Ne jamais présenter le pont CamaroDiag Windows/Linux comme ce pilote, ni modifier leur rôle pour cela. La faisabilité et la prise en charge effective par GDS2 restent non vérifiées.
+- **Simulateur J2534 virtuel CDPT/1 existant** : laboratoire synthétique uniquement, pas un pilote physique CamaroDiag ni une compatibilité GDS2 certifiée. Ne pas réutiliser son étiquette comme preuve.
+- Ne pas introduire de commande GDS2 ni d'intégration au logiciel GDS2 dans les ponts sans instruction explicite. Poursuivre les correctifs 2.1.1, le moteur GM natif, FlexFuel, l'IA et le corpus avec cette séparation.
