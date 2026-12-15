@@ -110,6 +110,22 @@ internal sealed interface KnowledgeAssetChatEvidence {
                     for (i in 0..5) require(a.topics.getValue(
                         com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic.entries[i]).labelRows==
                         g.topics.getValue(com.camarodiag.gen5.data.obd.VatObjectGraphReview.topicKeys[i]).engineRows)
+                    a.odometerAliases?.let { alias ->
+                        val topics=a.topics
+                        val type=com.camarodiag.gen5.data.obd.VatObjectGraphReview.DefinitionTopic
+                        val bcm=topics.getValue(type.BCM_ODOMETER).matchingDefinitions
+                        val ipc=topics.getValue(type.IPC_ODOMETER).matchingDefinitions
+                        val ecm=topics.getValue(type.ECM_GENERIC_ODOMETER).matchingDefinitions
+                        require(alias.sharedBcmIpc in 0..minOf(bcm,ipc) &&
+                            alias.sharedBcmEcm in 0..minOf(bcm,ecm) &&
+                            alias.sharedIpcEcm in 0..minOf(ipc,ecm) &&
+                            alias.sharedAllThree in 0..minOf(
+                                alias.sharedBcmIpc,alias.sharedBcmEcm,alias.sharedIpcEcm) &&
+                            alias.uniqueDefinitionPositions ==
+                                bcm+ipc+ecm-alias.sharedBcmIpc-alias.sharedBcmEcm-
+                                alias.sharedIpcEcm+alias.sharedAllThree &&
+                            alias.uniqueDefinitionPositions in maxOf(bcm,ipc,ecm)..g.objects)
+                    }
                     a.copy(topics=a.topics.toMap())
                 }
                 g.copy(topics=g.topics.toMap(),parentAudit=parents,definitionAudit=definitions)
