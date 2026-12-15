@@ -1,0 +1,97 @@
+package com.camarodiag.gen5.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.camarodiag.gen5.R
+import com.camarodiag.gen5.data.obd.GdsCalibrationHistoryPreview
+import com.camarodiag.gen5.ui.theme.CamaroAmber
+import com.camarodiag.gen5.ui.theme.TextPrimary
+import com.camarodiag.gen5.ui.theme.TextMuted
+
+/** No connection, transmission, persistence or automatic layout selection. */
+@Composable
+internal fun GdsCalibrationHistoryPanel() {
+    var expanded by remember { mutableStateOf(false) }
+    var hex by remember { mutableStateOf("") }
+    var layout by remember { mutableStateOf<GdsCalibrationHistoryPreview.Layout?>(null) }
+    var order by remember { mutableStateOf<GdsCalibrationHistoryPreview.ByteOrder?>(null) }
+    var preview by remember { mutableStateOf<GdsCalibrationHistoryPreview.Preview?>(null) }
+    var invalid by remember { mutableStateOf(false) }
+
+    OutlinedButton(onClick = {
+        expanded = !expanded
+        if (!expanded) {
+            hex = ""
+            layout = null
+            order = null
+            preview = null
+            invalid = false
+        }
+    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gds_history_title)) }
+    if (!expanded) return
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.gds_history_warning), color = CamaroAmber, fontSize = 12.sp)
+        OutlinedTextField(
+            value = hex,
+            onValueChange = {
+                preview = null
+                invalid = it.length > GdsCalibrationHistoryPreview.MAX_INPUT_LENGTH
+                if (!invalid) hex = it
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.gds_history_payload)) },
+            minLines = 3, maxLines = 6, isError = invalid
+        )
+        Text(stringResource(R.string.gds_history_layout), color = TextMuted, fontSize = 12.sp)
+        GdsCalibrationHistoryPreview.Layout.entries.forEach { choice ->
+            OutlinedButton(onClick = { layout = choice; preview = null; invalid = false },
+                modifier = Modifier.fillMaxWidth()) {
+                val label = when (choice) {
+                    GdsCalibrationHistoryPreview.Layout.PER_SLOT_COUNTER -> R.string.gds_history_per_slot
+                    GdsCalibrationHistoryPreview.Layout.GLOBAL_EVENT_COUNT -> R.string.gds_history_global_count
+                }
+                Text((if (layout == choice) "✓ " else "") + stringResource(label))
+            }
+        }
+        Text(stringResource(R.string.gds_history_order), color = TextMuted, fontSize = 12.sp)
+        GdsCalibrationHistoryPreview.ByteOrder.entries.forEach { choice ->
+            OutlinedButton(onClick = { order = choice; preview = null; invalid = false },
+                modifier = Modifier.fillMaxWidth()) {
+                Text((if (order == choice) "✓ " else "") + choice.name)
+            }
+        }
+        OutlinedButton(onClick = {
+            val l = layout
+            val o = order
+            preview = if (l != null && o != null) GdsCalibrationHistoryPreview.decodeHex(hex, l, o) else null
+            invalid = preview == null
+        }, enabled = layout != null && order != null && hex.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.gds_history_decode)) }
+        if (invalid) Text(stringResource(R.string.gds_history_invalid), color = CamaroAmber)
+        preview?.let { result ->
+            Text(stringResource(R.string.gds_history_header, result.headerHex), color = TextPrimary)
+            result.eventCount?.let { Text(stringResource(R.string.gds_history_events, it), color = TextPrimary) }
+            result.slots.forEach { slot ->
+                Text(stringResource(R.string.gds_history_slot, slot.index, slot.calibrationNumber.toString(), slot.cvnHex),
+                    color = TextPrimary, fontSize = 12.sp)
+                Text(stringResource(R.string.gds_history_raw, slot.rawBytesHex, slot.trailingByte),
+                    color = TextMuted, fontSize = 11.sp)
+                slot.counter?.let { Text(stringResource(R.string.gds_history_counter, it), color = TextMuted, fontSize = 11.sp) }
+            }
+        }
+    }
+}
