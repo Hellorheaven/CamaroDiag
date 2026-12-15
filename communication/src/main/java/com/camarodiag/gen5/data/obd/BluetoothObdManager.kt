@@ -933,7 +933,9 @@ class BluetoothObdManager(context: Context) {
 
     data class J2534OdometerObservation(val a6: String?, val d3: String?, val verifiedVin: String?,
         val responder: String? = null, val supportedPids: Set<Int> = emptySet(),
-        val inventoryComplete:Boolean=false,val firstUnresolvedPid:Int?=null)
+        val inventoryComplete:Boolean=false,val firstUnresolvedPid:Int?=null,
+        val rawPidAttempts: Map<Int,List<String>> = emptyMap(),
+        val invalidPidReplies: Set<Int> = emptySet())
 
     /** Compatibility accessor; acquisition also verifies the physical VIN. */
     suspend fun readJ2534OdometerPids(): Pair<String?, String?> =
@@ -955,11 +957,16 @@ class BluetoothObdManager(context: Context) {
             val support = bridge.discoverOdometerSupport(::guard)
             val supported = support.supported
             guard()
+            val rawAttempts = linkedMapOf<Int,List<String>>()
+            val invalidReplies = linkedSetOf<Int>()
             suspend fun read(pid: Int): String? {
                 guard()
-                val value = if (pid in supported) bridge.readOdometerPidEvidence(pid, ::guard) else null
+                if (pid !in supported) return null
+                val reply = bridge.observeOdometerPidEvidence(pid, ::guard)
                 guard()
-                return value
+                rawAttempts[pid] = listOf(reply.rawHex)
+                if (!reply.accepted) invalidReplies.add(pid)
+                return reply.rawHex.takeIf { reply.accepted }
             }
             val a6 = read(0xA6)
             val d3 = read(0xD3)
@@ -970,7 +977,7 @@ class BluetoothObdManager(context: Context) {
             val width = if (checkNotNull(j2534BridgeProtocolNumber) in setOf(34, 36)) 8 else 3
             val responder = responseId.toString(16).uppercase(java.util.Locale.ROOT).padStart(width, '0')
             J2534OdometerObservation(a6, d3, J2534StandardObd.stableOdometerVin(before, after), responder, supported,
-                support.inventoryComplete,support.firstUnresolvedPid)
+                support.inventoryComplete,support.firstUnresolvedPid,rawAttempts.toMap(),invalidReplies.toSet())
         }
     }
 
