@@ -206,7 +206,7 @@ object CalibrationFileInspector {
                     DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(content))
                 }.getOrNull()
                 val bundle = runCatching {
-                    DpsSpatTemplateBundleReview.inspectPackage(ByteArrayInputStream(content))
+                    DpsSpatTemplateBundleReview.inspectPackage(content)
                 }.getOrNull()
                 return utilityNotCalibration(uncompressedBytes, entryCount,
                     evidence = evidence, bundleEvidence = bundle)
