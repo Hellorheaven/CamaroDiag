@@ -148,3 +148,30 @@ Sources : `gds2-calibration-history-v1.json`, `gds2-dtc-and-polling-evidence-v1.
 - Knowledge : uniquement métadonnées et recherches `pending`, aucun BIN modifié.
 - Tests ajoutés mais **aucune compilation / campagne de release / recette physique déclenchée**. Aucune opération backend Firebase.
 - Reste : validation Android de l'opt-in IA GDS2, recette console CAN et Odomètre sur l'ELM327 réel, identification sémantique FlexFuel E39/E39A, qualification matérielle de la programmation.
+
+## Nouvelle reprise — revue de solidité de l'IA et du corpus (15/12/2026)
+
+### IA GDS2
+- L'écran `GdsHistoryAiReviewPanel.kt` annule désormais les requêtes locales Gemini Nano lors de `ON_STOP`/`ON_DESTROY`, efface les résultats de session et retire l'observateur au démontage (commit `b1fc9f4cdf32db273c5bacac3bf5c9d07ff6c664`).
+- Contrôle de câblage associé dans `GdsHistoryLocalAiWiringTest.kt` (commit `2a4b45112d0cba8e608db1bdb29a3e472f16ce67`).
+- Régression dédiée avec backend IA factice : uniquement les métadonnées GDS2 autorisées passent dans le prompt, résultat absent si buffers identiques, annulation sur remplacement de session (commit `3a41fa95f08b25eb318b75cea12da4a76d7c6f78`). Non exécutée avant release.
+
+### FlexFuel : suppression des copies et plafond des modifications
+- `FlexFuelOfflinePatchReview` efface en `finally` la copie temporaire candidate et la prévisualisation modifiée, sans effacer le dump source (commits `6e45580788a7650a15a3ecb8aa590356c381d7bd`, `e8e7d76b3976709b92565070ae98c050b46a8121`). Tests source de non-rétention des copies (commit `09bb3aa1c08ecc8b8a4876e490d54781c11bb0e1`).
+- `FlexFuelOfflineBytePatch` refuse désormais plus de 64 champs ou plus de 256 octets candidats au total, avec contrôle préalable à la copie du firmware (commit `60734f0c70cbe13dbcd6802063bffbd9016b56cb`). Régressions sur dépassement de champs et du budget en octets ajoutées (commit `09e35980b081a3cd7759f752f3330528b3f85758`).
+- Ce plafond limite seulement l'outil expérimental de préparation **hors ligne** ; rien ne vérifie encore la sémantique FlexFuel des octets ni n'autorise une programmation ECU.
+
+### GDS2 : inventaire des enveloppes réellement présentes
+- `GmlanTraceReviewPanel.kt` affiche une ventilation par classes d'enveloppes GMLAN **observées** dans la trace chargée (commit `b3ed0144dea306dc62cfbec0cf8e54e58a0b2e8d`), ressources FR/EN (commits `b806bccd85d248cadf0968684d5ffa20b3f72e1c` et `0fff3eeb35b63728894de3c863c1b86bc1cbffc8`), contrat source (commit `d66b93512fb28a27d636722340de97fa3d3cbbfa`).
+- Rapport `pending/analysis/diagnostic/chevrolet/camaro/gds2-dtc-and-polling-evidence-v1.json` actualisé avec ces références dans Knowledge (commit `bf2afc24777116ee66b57b66bec17b26cf0dc187`).
+- Cette synthèse n'attribue **ni aptitude ECU, ni service de polling, ni interprétation DTC certifiée**.
+
+### Suivi 2.1.1 revérifié sur issues GitHub
+- #137 : refus ATMA/STM et restauration, correctifs précédemment consignés dans #139 ; le propriétaire a besoin d'une nouvelle recette sur son ELM327 v1.5. Ne pas déclarer la capture passive fonctionnelle sans celle-ci.
+- #138 : inventaire kilométrique sans route mesurée, accès HS-CAN partiellement candidat et SW-CAN BCM/IPC dépendant de l'interface ; ne pas convertir les PID de distance OBD en kilométrage total.
+- #60 Pilotage : premier lot BCM/scan/EVAP implémenté d'après le ticket ; huit actionneurs carrosserie restent **non implémentés**. Leur disponibilité ne doit pas être annoncée.
+
+### Statut de session
+- Aucun test de release, compilation de qualification, validation ELM327 ou validation de flashage exécutés.
+- Aucune opération Firebase ni activation de fonctionnalité inconnue ; aucun fichier firmware brut réécrit.
+- Conserver tous les résultats dans ce journal ; reprendre à partir des commits récents plutôt que répéter les audits déjà documentés.
