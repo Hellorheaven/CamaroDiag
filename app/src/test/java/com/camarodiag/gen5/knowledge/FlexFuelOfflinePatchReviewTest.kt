@@ -22,6 +22,45 @@ class FlexFuelOfflinePatchReviewTest {
         ))
     }
 
+    /** A synthetic marker-matching image qualifies the structural path only.
+     * It is NOT an OEM checksum fixture or a vehicle calibration. */
+    private fun syntheticCandidateImage(): ByteArray =
+        ByteArray(E39FlexFuelBinaryEvidence.SIZE).apply {
+            for ((offset, label) in listOf(
+                0x20010 to "12639121",
+                0x24010 to "12649183",
+                0xCB010 to "12648907",
+                0x27810 to "12645286",
+                0x28010 to "12655337",
+                0x38010 to "12650588"
+            )) {
+                label.toByteArray(Charsets.US_ASCII).copyInto(this, offset)
+            }
+        }
+
+    @Test fun onlyAnExplicitCandidateParameterByteCanPassStructuralReview() {
+        val image = syntheticCandidateImage()
+        val sha = FlexFuelOfflineBytePatch.sha256(image)
+        val change = FlexFuelOfflineBytePatch.Change(
+            "candidate_activation_unknown", 0x48328, byteArrayOf(0), byteArrayOf(1)
+        )
+        val report = FlexFuelOfflinePatchReview.inspect(image,sha,listOf(change))
+        assertNotNull(report)
+        assertEquals(1,report!!.candidateRegionDifferences)
+        assertEquals(0,report.unexpectedDifferences)
+        assertFalse(report.parameterMeaningVerified)
+        assertFalse(report.completeChecksumVerified)
+        assertFalse(report.ecuProgrammingAuthorized)
+        assertEquals(0,image[0x48328].toInt())
+
+        // Changes to the neighboring unclassified byte must be rejected.
+        val outside = change.copy(offset=0x4832A)
+        assertNull(FlexFuelOfflinePatchReview.inspect(image,sha,listOf(outside)))
+        // Changes in candidate checksum/control regions are not permitted.
+        val control = change.copy(offset=0x28000)
+        assertNull(FlexFuelOfflinePatchReview.inspect(image,sha,listOf(control)))
+    }
+
     @Test fun candidateNeverBecomesExecutionOrChecksumAuthority() {
         // Source-level invariant: a review report is explicitly non-executable.
         val source = java.io.File(
