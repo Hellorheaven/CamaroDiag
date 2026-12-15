@@ -28,6 +28,23 @@ class VatSourceChatEvidenceTest {
         }
     }
 
+    @Test fun navigationCoverageMustBeConsistentBeforeDocumentaryChat() {
+        val g=com.camarodiag.gen5.data.obd.VatObjectGraphReview.Report(
+            2,7,2,2,0,0,0,0,1,
+            com.camarodiag.gen5.data.obd.VatObjectGraphReview.topicKeys.associateWith {
+                com.camarodiag.gen5.data.obd.VatObjectGraphReview.ModuleCount(0,0)
+            },0,0,0)
+        val directory=com.camarodiag.gen5.data.obd.VatVehicleDirectoryReview.Report(1,0,1,1,emptyList())
+        val nav=com.camarodiag.gen5.data.obd.VatNavigationReview.Report(1,2,1,2,1,1,0,0,1,1)
+        val source=report().copy(graph=g,directory=directory,navigation=nav)
+        assertEquals(nav,KnowledgeAssetChatEvidence.vatSource(source).report.navigation)
+        listOf(nav.copy(distinctGraphReferences=3),nav.copy(indexedStates=2),
+            nav.copy(indexedStates=0),nav.copy(distinctGraphReferences=0)).forEach {
+            try { KnowledgeAssetChatEvidence.vatSource(source.copy(navigation=it)); fail("Invalid navigation coverage accepted") }
+            catch (_: IllegalArgumentException) {}
+        }
+    }
+
     @Test fun graphCountsCannotInventSelectionLinksOrTooManyModuleRows() {
         val original=report()
         val g=com.camarodiag.gen5.data.obd.VatObjectGraphReview.Report(
