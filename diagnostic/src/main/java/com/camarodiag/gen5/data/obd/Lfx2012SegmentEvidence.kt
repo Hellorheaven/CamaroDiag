@@ -23,7 +23,9 @@ object Lfx2012SegmentEvidence {
         val sourceVariantA: String,
         val sourceVariantB: String,
         val namedSegments: List<Difference>,
-        val precalibrationDifferentBytes: Int
+        val precalibrationDifferentBytes: Int,
+        val experimentalWindowComparedBytes: Int = 0,
+        val experimentalWindowDifferentBytes: Int = 0
     ) {
         val namedRegionsIdentical: Boolean get() = namedSegments.all { it.changedBytes == 0 }
         val rawFilesIdentical: Boolean get() =
@@ -158,6 +160,7 @@ object Lfx2012SegmentEvidence {
         val b = knownVariant(candidate, missing) ?: return null
         val differences = IntArray(windows.size)
         var beforeRegions = 0
+        var experimentalDifferent = 0
         // Every byte belongs to either precalibration or exactly one
         // structurally observed segment. No source bytes or VINs are retained.
         val starts = windows.map { it.logicalStart - missing }
@@ -167,6 +170,7 @@ object Lfx2012SegmentEvidence {
             while (segmentIndex + 1 < starts.size && i >= starts[segmentIndex + 1])
                 segmentIndex++
             if (reference[i] != candidate[i]) {
+                if (i + missing in experimentalCandidateLogicalOffsets) experimentalDifferent++
                 if (segmentIndex < 0) beforeRegions++
                 else differences[segmentIndex]++
             }
@@ -174,6 +178,6 @@ object Lfx2012SegmentEvidence {
         guard()
         return Report(reference.size, missing, a, b,
             windows.mapIndexed { i, window -> Difference(window.name, differences[i]) },
-            beforeRegions)
+            beforeRegions, experimentalCandidateLogicalOffsets.size, experimentalDifferent)
     }
 }
