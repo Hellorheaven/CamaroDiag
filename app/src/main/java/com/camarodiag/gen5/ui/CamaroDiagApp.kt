@@ -1145,7 +1145,9 @@ fun CamaroDiagApp(
                         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
                             item {
                                 FlexFuelIdentityAuditPanel(calibrationWorkspace, selectedVin = vehicle.vin,
-                                    busy = fuelBusy, onReadGmlan = viewModel::readGmlanIdentification,
+                                    busy = fuelBusy,
+                                    gmlanPhysicalRouteAvailable = viewModel.canReadGmlanIdentification(),
+                                    onReadGmlan = viewModel::readGmlanIdentification,
                                     onPin = viewModel::pinFlexFuelIdentityBaseline,
                                     onClear = viewModel::clearFlexFuelIdentityBaseline,
                                     onPinOs = viewModel::pinFlexFuelOperatingSystemBaseline,
