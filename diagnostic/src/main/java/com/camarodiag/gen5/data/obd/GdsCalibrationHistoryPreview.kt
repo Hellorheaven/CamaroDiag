@@ -71,6 +71,40 @@ object GdsCalibrationHistoryPreview {
                 RepeatedReference(cal, slots.map { it.index }, slots.map { it.cvn }.distinct())
             }
 
+    /**
+     * Overlap of candidate CAL numbers across TWO raw histories, independent
+     * of slot position. This is NOT a calibration-set match, firmware version
+     * relationship, OEM CVN conversion or evidence of installed software.
+     * Reject inconsistent/forged interpretations just like compare().
+     */
+    data class SharedReference(
+        val calibrationNumber: Long,
+        val firstSlotIndices: List<Int>,
+        val secondSlotIndices: List<Int>,
+        val firstRawCvns: List<Long>,
+        val secondRawCvns: List<Long>
+    ) {
+        val rawCvnsDiffer: Boolean get() = firstRawCvns != secondRawCvns
+    }
+
+    fun sharedReferences(first: Preview, second: Preview): List<SharedReference> {
+        if (first.layout != second.layout || first.byteOrder != second.byteOrder ||
+            !isCanonical(first) || !isCanonical(second)) return emptyList()
+
+        fun referenceGroups(preview: Preview) = preview.slots
+            .filter { it.calibrationNumber in 1L..0xFFFFFFFEL }
+            .groupBy { it.calibrationNumber }
+
+        val left = referenceGroups(first)
+        val right = referenceGroups(second)
+        return left.keys.intersect(right.keys).sorted().map { cal ->
+            val a = left.getValue(cal)
+            val b = right.getValue(cal)
+            SharedReference(cal, a.map { it.index }, b.map { it.index },
+                a.map { it.cvn }.sorted(), b.map { it.cvn }.sorted())
+        }
+    }
+
     /** Two local snapshots interpreted with the SAME explicit candidate layout.
      * Slot indices are compared positionally, never paired by inferred chronology
      * or treated as a GM supersession/reflash record. No vehicle identifiers. */
