@@ -295,6 +295,31 @@ class UdsClient private constructor(
     private fun boundedMileageReply(response:ByteArray):ByteArray =
         response.copyOf(minOf(response.size,4096))
 
+    /**
+     * GM legacy diagnostic ReadDataByIdentifier (0x1A/0x5A) on the caller's
+     * already selected physical transport. Only the three independently
+     * documented read-only identity identifiers are admitted here.
+     * Unsupported services are not a matching positive ECU observation.
+     */
+    suspend fun readGmlanIdentityIdentifier(did: Int): ByteArray? {
+        require(did in setOf(0x90, 0xC1, 0xC9)) {
+            "Only documented GM VIN and operating-system identity DIDs are allowed."
+        }
+        val response = try {
+            request(0x1A, byteArrayOf(did.toByte()))
+        } catch (error: UdsNegativeResponseException) {
+            if (error.requestedService == 0x1A &&
+                error.negativeResponseCode in setOf(0x11, 0x12, 0x31)) return null
+            throw error
+        }
+        val expectedBodyLength = if (did == 0x90) 17 else 4
+        require(response.size == expectedBodyLength + 2 &&
+            (response[1].toInt() and 0xFF) == did) {
+            "GM ECU returned an incorrect identity identifier or field length."
+        }
+        return response.copyOfRange(2, response.size)
+    }
+
     suspend fun readDataByIdentifier(did: Int): ByteArray {
         require(did in 0..0xFFFF)
         require(policy.readDids.isEmpty() || did in policy.readDids) { "DID is not in the read allowlist." }
