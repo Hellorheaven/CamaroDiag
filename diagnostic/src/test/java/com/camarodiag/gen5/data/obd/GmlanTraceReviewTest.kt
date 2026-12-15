@@ -80,6 +80,15 @@ class GmlanTraceReviewTest {
             msg(CanTraceDirection.RX, 0x7E8, "1", *second)
         ))
         assertEquals(5, selected.size)
+        // A forged detached endpoint must not turn a different bus or
+        // responder into a same-endpoint comparison candidate.
+        val otherBus=selected[1].copy(endpoint=selected[0].endpoint)
+        val otherResponder=selected[2].copy(endpoint=selected[0].endpoint)
+        for (forged in listOf(otherBus,otherResponder)) {
+            assertNull(forged.historyBody())
+            assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(listOf(selected[0],forged),0))
+            assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(listOf(forged,selected[0]),0))
+        }
         assertArrayEquals(second.drop(2).map(Int::toByte).toByteArray(),
             GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 0))
         assertArrayEquals(first.drop(2).map(Int::toByte).toByteArray(),
