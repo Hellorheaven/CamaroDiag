@@ -11,6 +11,7 @@ enum class CalibrationFileFormat(val label: String) {
     MOTOROLA_S_RECORD("Motorola S-record"),
     ZIP_ARCHIVE("Archive de cartographie (ZIP)"),
     GM_DPS_UTILITY("GM DPS - utilitaire de maintenance (non exécutable)"),
+    GM_DPS_CONFIG_SCHEMA("GM DPS - schéma de configuration ECU XSD (non exécutable)"),
     EXTERNAL_DEFINITION("Définition de tables externe"),
     EXTERNAL_TUNE_PROJECT("Projet de cartographie externe (conservé tel quel)"),
     UNKNOWN("Fichier externe non reconnu")
@@ -32,7 +33,8 @@ data class CalibrationFileInspection(
     val maintenanceUtilityNotCalibration: Boolean = false,
     val gmDpsArchiveEvidence: DpsUtilityArchiveReview.Report? = null,
     val gmDpsTemplateEvidence: DpsArchiveTemplateReview.Report? = null,
-    val gmDpsTemplateBundleEvidence: DpsSpatTemplateBundleReview.Report? = null
+    val gmDpsTemplateBundleEvidence: DpsSpatTemplateBundleReview.Report? = null,
+    val gmDpsSchemaEvidence: DpsConfigurationSchemaReview.Report? = null
 )
 
 /**
@@ -87,6 +89,20 @@ object CalibrationFileInspector {
     fun inspect(fileName: String, content: ByteArray): CalibrationFileInspection {
         if (content.isEmpty()) return invalid(CalibrationFileFormat.UNKNOWN, "Fichier vide.", "Empty file.")
         val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (extension == "xsd") {
+            val schema = DpsConfigurationSchemaReview.inspect(fileName, content)
+            if (schema != null) return CalibrationFileInspection(
+                format = CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA,
+                valid = false,
+                summary = "Schéma XSD de configuration ECU GM DPS, sans données ECU et sans exécution.",
+                payloadBytes = content.size.toLong(),
+                recordCount = schema.topLevelElementCount,
+                addressRanges = emptyList(),
+                checksumValidation = "Schéma XML identifié, compatibilité ECU non vérifiée",
+                warnings = listOf("Un XSD spécifie la structure de documents, pas un service ou une commande ECU."),
+                gmDpsSchemaEvidence = schema
+            )
+        }
         if (isKnownUtilityName(fileName) && !isZipArchive(content)) {
             return utilityNotCalibration(content.size.toLong(), 0,
                 templateEvidence = DpsArchiveTemplateReview.inspect(fileName, content))
