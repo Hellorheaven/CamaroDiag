@@ -46,7 +46,21 @@ class Lfx2012SegmentEvidenceWiringTest {
         assertTrue(ui.contains("cross.referenceMissingPrefixBytes"))
         assertTrue(ui.contains("cross.candidateMissingPrefixBytes"))
         assertTrue(ui.contains("The missing 160 bytes are neither compared nor reconstructed"))
-        assertFalse(ui.contains("onExplain("))
+        assertTrue(ui.contains("onExplain(KnowledgeAssetChatEvidence.crossLengthSegmentComparison(cross))"))
+        assertFalse(ui.contains("AndroidKnowledgeModel."))
+    }
+
+    @Test fun crossLengthEvidenceUsesDocumentaryAssistantAndNoGenerativeModel() {
+        val evidence = File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeAssetChatEvidence.kt").readText()
+        val panel = File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeChatPanel.kt").readText()
+        assertTrue(evidence.contains("data class CrossLengthSegmentComparison("))
+        assertTrue(evidence.contains("fun crossLengthSegmentComparison("))
+        assertTrue(evidence.contains("require(report.referenceSize in sizes && report.candidateSize in sizes"))
+        assertTrue(evidence.contains("require(report.commonLogicalStart==160"))
+        assertTrue(evidence.contains("override val sourceIds:List<String> get()=emptyList()"))
+        assertTrue(panel.contains("is KnowledgeAssetChatEvidence.CrossLengthSegmentComparison->"))
+        assertTrue(panel.contains("without source bytes or generative model"))
+        assertTrue(panel.contains("fileEvidence==null"))
     }
 
     @Test fun segmentDisplayIsCandidateOnlyAndResultsAreClearedOnContextChange() {
