@@ -68,6 +68,41 @@ class Lfx2012SegmentEvidenceTest {
             .sumOf { it.changedBytes })
     }
 
+    @Test fun fullAndShortKnown2012SourcesCompareOnlyPhysicalOverlap() {
+        val full = image(short = false, variantB = false)
+        val short = full.copyOfRange(160, full.size)
+        val result = Lfx2012SegmentEvidence.compareCrossLength(full,short)!!
+        assertEquals(3_145_728, result.referenceSize)
+        assertEquals(3_145_568, result.candidateSize)
+        assertEquals(0, result.referenceMissingPrefixBytes)
+        assertEquals(160, result.candidateMissingPrefixBytes)
+        assertEquals(160, result.commonLogicalStart)
+        assertEquals(3_145_568, result.comparedLogicalBytes)
+        assertEquals(0, result.precalibrationDifferentBytes)
+        assertTrue(result.namedRegionsIdentical)
+        assertFalse(result.rawFilesIdentical)
+        assertFalse(result.missingBytesReconstructed)
+        assertFalse(result.compatibleForProgramming)
+        assertNull(Lfx2012SegmentEvidence.compare(full,short))
+        assertNull(Lfx2012SegmentEvidence.compareCrossLength(full,full))
+    }
+
+    @Test fun crossLengthComparisonCountsChangedCalibrationAndPrecalibrationBytes() {
+        val full = image(short = false, variantB = false)
+        val short = full.copyOfRange(160,full.size)
+        short[900 - 160] = 1
+        short[180_000 - 160] = 2
+        val report = Lfx2012SegmentEvidence.compareCrossLength(short,full)!!
+        assertEquals(160,report.referenceMissingPrefixBytes)
+        assertEquals(0,report.candidateMissingPrefixBytes)
+        assertEquals(1,report.precalibrationDifferentBytes)
+        assertEquals(1,report.namedSegments.single{it.segment=="EngineDiag"}.changedBytes)
+        assertFalse(report.namedRegionsIdentical)
+        assertFalse(report.rawFilesIdentical)
+        short[131_072 - 160 + 16] = 'X'.code.toByte()
+        assertNull(Lfx2012SegmentEvidence.compareCrossLength(full,short))
+    }
+
     @Test fun unknownMarkersOrMixedSourceSizesCannotBeClassified() {
         val short = image(short = true, variantB = false)
         val full = image(short = false, variantB = false)
