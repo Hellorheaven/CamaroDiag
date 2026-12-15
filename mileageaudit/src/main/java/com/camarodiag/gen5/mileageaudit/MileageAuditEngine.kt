@@ -440,7 +440,10 @@ object MileageAuditEngine {
             !hours.definitionReference.isNullOrBlank()&&hours.hours.isFinite()&&hours.hours>0)
             (km/hours.hours).takeIf { it.isFinite() } else null
     fun candidateConversions(attempt:Attempt):Map<CandidateScale,Double> {
-        if(attempt.status!=ReplyStatus.POSITIVE_62||attempt.byteLength !in 3..4)return emptyMap()
+        // Even a standalone hypothesis needs a consistent raw ECU reply.
+        // Unlike the pass-aware overload, this cannot prove retry or VIN context.
+        if(attempt.status!=ReplyStatus.POSITIVE_62||attempt.byteLength !in 3..4||
+            corroboratedAttempt(attempt)==null)return emptyMap()
         val raw=attempt.unsignedBe?:return emptyMap()
         if(raw<0||raw>=(if(attempt.byteLength==3)0xFFFFFFL else 0xFFFFFFFFL))return emptyMap()
         return CandidateScale.entries.associateWith { raw*it.kmPerCount }
