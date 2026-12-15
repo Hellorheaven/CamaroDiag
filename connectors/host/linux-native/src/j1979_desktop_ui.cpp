@@ -1,4 +1,5 @@
 #include "j1979_mode08_definition.hpp"
+#include "gds_calibration_history_preview.hpp"
 #include "firmware_usb_serial.hpp"
 #include "j1979_desktop_commands.hpp"
 #include "j1979_socketcan_bitrate.hpp"
@@ -53,6 +54,53 @@ using cd::desktop::Values;
 QString q(std::string_view s){return QString::fromUtf8(s.data(),static_cast<qsizetype>(s.size()));}
 std::string u(const QString& s){const auto b=s.toUtf8();return {b.constData(),static_cast<std::size_t>(b.size())};}
 constexpr qsizetype preview_limit=4*1024*1024;
+
+QWidget* gds_history_panel(){
+    auto* panel=new QWidget;
+    auto* grid=new QVBoxLayout(panel);
+    const bool fr=QLocale().language()==QLocale::French;
+    auto tr=[fr](const char* f,const char* e){return QString::fromUtf8(fr?f:e);};
+    auto* notice=new QLabel(tr("Aperçu expérimental hors ligne : 92 octets de données déjà capturés, sans en-tête CAN. Aucune requête ECU ni validation de compatibilité.",
+        "Experimental offline preview: 92 previously captured data bytes, without CAN framing. No ECU request or compatibility verification."));
+    notice->setWordWrap(true);grid->addWidget(notice);
+    auto* input=new QPlainTextEdit;
+    input->setPlaceholderText(tr("Données hexadécimales","Hexadecimal data"));
+    input->setMaximumHeight(120);grid->addWidget(input);
+    auto* form=new QFormLayout;
+    auto* layout=new QComboBox;
+    layout->addItem(tr("Compteur par emplacement","Per-slot counter"),"per-slot");
+    layout->addItem(tr("Compteur global","Global event count"),"global");
+    layout->setCurrentIndex(-1);
+    auto* order=new QComboBox;
+    order->addItem("Big-endian","be");order->addItem("Little-endian","le");
+    order->setCurrentIndex(-1);
+    form->addRow(tr("Format candidat","Candidate layout"),layout);
+    form->addRow(tr("Ordre des octets","Byte order"),order);grid->addLayout(form);
+    auto* button=new QPushButton(tr("Analyser hors ligne","Preview offline"));
+    button->setEnabled(false);grid->addWidget(button);
+    auto* status=new QLabel;status->setWordWrap(true);grid->addWidget(status);
+    auto* result=new QPlainTextEdit;result->setReadOnly(true);
+    result->setLineWrapMode(QPlainTextEdit::NoWrap);grid->addWidget(result,1);
+    const auto reset=[=]{
+        result->clear();status->clear();
+        const auto text=input->toPlainText();
+        button->setEnabled(!text.isEmpty()&&text.size()<=1024&&layout->currentIndex()>=0&&order->currentIndex()>=0);
+        if(text.size()>1024)status->setText(tr("Entrée trop longue.","Input too long."));
+    };
+    QObject::connect(input,&QPlainTextEdit::textChanged,panel,reset);
+    QObject::connect(layout,&QComboBox::currentIndexChanged,panel,reset);
+    QObject::connect(order,&QComboBox::currentIndexChanged,panel,reset);
+    QObject::connect(button,&QPushButton::clicked,panel,[=]{
+        result->clear();
+        const auto text=input->toPlainText();
+        if(text.size()>1024||layout->currentIndex()<0||order->currentIndex()<0)return;
+        const auto preview=cd::gds_history::decode(u(text),u(layout->currentData().toString()),u(order->currentData().toString()));
+        if(!preview){status->setText(tr("Entrée invalide : exactement 92 octets hexadécimaux.","Invalid input: exactly 92 hexadecimal bytes."));return;}
+        status->setText(tr("Interprétation candidate — non validée sur véhicule.","Candidate interpretation — not vehicle verified."));
+        result->setPlainText(QString::fromUtf8(QJsonDocument::fromJson(QByteArray::fromStdString(cd::gds_history::json(*preview))).toJson(QJsonDocument::Indented)));
+    });
+    return panel;
+}
 // Stop child processes while the derived widget and its state still exist.
 // QObject destroys children after derived members have been destroyed; a
 // QProcess destructor can otherwise emit finished/error into dangling state.
@@ -782,6 +830,7 @@ public:
         tabs_=new QTabWidget;console_=new QPlainTextEdit;console_->setReadOnly(true);
         console_->setMaximumBlockCount(3000);report_=new ReportView;
         tabs_->addTab(console_,"Exécution locale");tabs_->addTab(report_,"Rapport");
+        tabs_->addTab(gds_history_panel(),QLocale().language()==QLocale::French?"Historique ECU":"ECU history");
         about_=new ReleaseAbout(executable_);
         about_->on_firmware_busy([this](bool busy){firmware_busy_=busy;show_preview();});
         tabs_->addTab(about_,QLocale().language()==QLocale::French?"À propos":"About");
