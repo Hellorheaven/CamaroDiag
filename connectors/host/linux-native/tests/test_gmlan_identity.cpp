@@ -1,4 +1,5 @@
 #include "gmlan_identity.hpp"
+#include "gmlan_envelope_preview.hpp"
 #include <cassert>
 using namespace cd::gmlan;
 namespace {
@@ -82,6 +83,18 @@ void failure_tests(){
 }
 }
 int main(){
+    using cd::gmlan_envelope::decode;
+    assert(decode("tx","2C 03")->kind=="DYNAMIC_2C_REQUEST");
+    assert(decode("tx","2c01F20003")->kind=="DYNAMIC_2C_REQUEST");
+    assert(decode("rx","6c03")->kind=="DYNAMIC_6C_REPLY_CANDIDATE");
+    assert(decode("rx","6C01F200")->kind=="DYNAMIC_6C_REPLY_CANDIDATE");
+    assert(decode("rx","7F2C78")->kind=="NEGATIVE_REPLY");
+    assert(decode("rx","7F2C00")->kind=="UNCLASSIFIED");
+    assert(decode("tx","2C")->kind=="UNCLASSIFIED");
+    assert(decode("rx","6C")->kind=="UNCLASSIFIED");
+    assert(decode("rx","2C03")->kind=="UNCLASSIFIED");
+    assert(!decode("unknown","2C03"));
+    assert(decode("rx","5A29"+std::string(184,'A'))->history_body.has_value());
     failure_tests();
     assert(allowed_identity(Data{0x1a,0x90}));
     for(const auto& bad:{Data{4},Data{0x1a,0x91},Data{0x1a,0xc1,0},Data{0x27,1}})

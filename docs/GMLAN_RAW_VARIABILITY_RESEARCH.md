@@ -21,3 +21,7 @@ Le libellé générique UDS `DynamicallyDefineDataIdentifier` a été ajouté po
 **Cas de longueur courte confirmé dans les références UDS** : une demande `2C 03` peut effacer les définitions dynamiques existantes sans DID précisé ; la réponse `6C` peut ne contenir que la sous-fonction. En conséquence, l'inventaire d'enveloppes capture les messages 0x2C/0x6C à partir de deux octets, sans déclarer leur sous-fonction, leur route, leur DID ou le succès d'exécution. Une trame d'un seul octet est ignorée. L'outil reste strictement hors ligne.
 
 Référence de format : https://uds.readthedocs.io/en/stable/pages/knowledge_base/service.html#dynamicallydefinedataidentifier-0x2c et https://udsoncan.readthedocs.io/en/latest/_modules/udsoncan/services/DynamicallyDefineDataIdentifier.html . Tests synthétiques ajoutés sans les exécuter.
+
+## Parité de lecture hors ligne Windows/Linux (15/12/2026)
+
+Les inspecteurs de PDU assemblées `GmlanEnvelopePreview.cs` (Windows .NET) et `gmlan_envelope_preview.hpp` (Linux C++20) classent maintenant les requêtes observées `0x2C`, réponses candidates `0x6C` et réponses négatives `0x7F 0x2C` comme Android. Cas courts (`2C 03` et `6C 03`) conservés ; simple octet rejeté comme inconnu. Les contrôles existants n'associent pas les requêtes aux réponses et ne déduisent pas l'applicabilité. Les tests intégrés existants reçoivent les cas synthétiques ; exécution regroupée à la release.

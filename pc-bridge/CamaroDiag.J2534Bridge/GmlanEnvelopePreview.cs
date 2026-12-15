@@ -29,6 +29,7 @@ internal static class GmlanEnvelopePreview
             0x1A when p.Length == 2 => "READ_1A_REQUEST",
             0xA9 when p.Length >= 2 => "DTC_REQUEST",
             0xAE when p.Length >= 2 => "CONTROL_AE_REQUEST",
+            0x2C when p.Length >= 2 => "DYNAMIC_2C_REQUEST",
             _ => null
         } : p[0] switch
         {
@@ -36,7 +37,8 @@ internal static class GmlanEnvelopePreview
             0x5A when p.Length >= 2 => "READ_5A_REPLY",
             0xE9 => "DTC_REPLY_CANDIDATE",
             0xEE => "CONTROL_EE_REPLY_CANDIDATE",
-            0x7F when p.Length == 3 && (p[1] is 0x1A or 0xA9 or 0xAE) && p[2] != 0 => "NEGATIVE_REPLY",
+            0x6C when p.Length >= 2 => "DYNAMIC_6C_REPLY_CANDIDATE",
+            0x7F when p.Length == 3 && (p[1] is 0x1A or 0xA9 or 0xAE or 0x2C) && p[2] != 0 => "NEGATIVE_REPLY",
             _ => null
         };
         return new Preview("camarodiag-gmlan-envelope-preview-v1", direction, kind ?? "UNCLASSIFIED", raw,
@@ -65,6 +67,15 @@ internal static class GmlanEnvelopePreview
             Decode("tx", "ae 01")?.kind != "CONTROL_AE_REQUEST" ||
             Decode("rx", "EE01")?.kind != "CONTROL_EE_REPLY_CANDIDATE" ||
             Decode("rx", "7FA978")?.kind != "NEGATIVE_REPLY" ||
+            Decode("tx", "2C03")?.kind != "DYNAMIC_2C_REQUEST" ||
+            Decode("tx", "2C01F20003")?.kind != "DYNAMIC_2C_REQUEST" ||
+            Decode("rx", "6C03")?.kind != "DYNAMIC_6C_REPLY_CANDIDATE" ||
+            Decode("rx", "6C01F200")?.kind != "DYNAMIC_6C_REPLY_CANDIDATE" ||
+            Decode("rx", "7F2C78")?.kind != "NEGATIVE_REPLY" ||
+            Decode("rx", "7F2C00")?.kind != "UNCLASSIFIED" ||
+            Decode("tx", "2C")?.kind != "UNCLASSIFIED" ||
+            Decode("rx", "6C")?.kind != "UNCLASSIFIED" ||
+            Decode("rx", "2C03")?.kind != "UNCLASSIFIED" ||
             Decode("rx", "AE01")?.kind != "UNCLASSIFIED" ||
             Decode("tx", "1A")?.kind != "UNCLASSIFIED" ||
             Decode("unknown", "A901") is not null || Decode("tx", "X1") is not null ||
