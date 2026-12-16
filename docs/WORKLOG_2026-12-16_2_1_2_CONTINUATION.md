@@ -30,3 +30,22 @@
 - La borne de 512 Kio et la classification strictement documentaire restent inchangées ; aucune transmission ECU, aucune extraction propriétaire publiée.
 - Commit source `d6ee2e006d886a57d079cd5d3dad2cb63aa852e3`, test-source adapté `65934337d05f9af727482b0c4f952ad3fe55db4e`.
 - **Pas de compilation, test, CI, validation réelle ou release réalisés.**
+
+## Reprise suivante du 16/12 — FlexFuel et robustesse du lecteur DPS
+
+### FlexFuel : suppression d'une ambiguïté dans les éditions hors ligne
+- Source `FlexFuelOfflinePatchReview.kt` : un ensemble global de 15 positions candidates acceptait auparavant un édit multi-octet réparti sur deux champs adjacents (ex. dernier octet de `composition-threshold` et premier octet de `frequency`). Cela permettait de soumettre une unique modification de champ pour deux champs distincts malgré la classification agrégée.
+- Correctif : vérifier **avant la préparation de la copie de 3 Mio** que toute modification déclarée s'inscrit en totalité dans la fenêtre d'un seul des sept champs de `E39FlexFuelCandidateInventory.fields`. Les sous-fenêtres réelles restent acceptées ; les régions de contrôle et octets étrangers restent interdits par les protections existantes.
+- Commit source `660a39244f4233f4e2b609c38ff7403607a6564f`. Tests ajoutés `8f1a9b7cda7127b9165c11ea6cbb4eea8f89ba47` (cas traversant deux champs, sous-champ autorisé structurellement). **Aucune preuve sémantique ou autorisation de programmation ECU acquise.**
+
+### Source locale DPS : échec borné des fournisseurs de documents
+- `GmDpsSourceReviewPanel.kt` : un `InputStream.read` d'un fournisseur Android défaillant pouvait retourner zéro sans fin et entraîner une boucle active, sans progression. Désormais seize lectures sans progression au maximum ; nouvelle lecture positive remet à zéro le compteur et la limite de 512 Kio reste appliquée.
+- Commit source `bd18ba1cae6665b04cb3f313a4c35db482e4f086` ; garde de test source `f986c8c244eb3eac37eee59ca878eba6777390a8`. Pas d'exécution des tests.
+
+### Contrôle #60 Pilotage
+- Inspection de `VehicleControlsScreen` sur la branche 2.1.2 : accès existant aux écrans Adaptateur, Modules, Scan et DTC ; sonde BCM seulement sous une route compatible et après confirmation explicite ; les huit actions du catalogue sont décrites avec état `NOT_IMPLEMENTED` et sans service actuation universel validé.
+- Ne pas transformer les noms des routines GM DPS `MEC/SBAT` ou l'alias GDS2 Odometer en commandes Pilotage/lecture compteur sans validation matérielle.
+
+### État
+- Corrections sur la branche active `chore/unified-ci` ; journal sur cette branche et preuves dérivées uniquement dans Knowledge.
+- Compilation, tests unitaires/instrumentés, vérification ELM/ECU, merge, CI, release, Firebase et flash : **non effectués**.
