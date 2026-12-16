@@ -38,6 +38,13 @@ class GmDpsSourceReviewPanelLifecycleTest {
         org.junit.Assert.assertFalse(dialog.contains("GmDpsSourceReviewPanel(enabled = !locked"))
     }
 
+    @Test fun systemPickerSurvivesTemporaryStopButIsBoundToOriginalAccount() {
+        assertTrue(source.contains("clearLocalReview(clearPicker = false)"))
+        assertTrue(source.contains("clearLocalReview(clearPicker = true)"))
+        assertTrue(source.contains("val admitted = pickerPending && pickerAccount == accountScope"))
+        assertTrue(source.contains("pickerAccount=accountScope"))
+    }
+
     @Test fun userVisibleDpsReviewLabelsHaveEnglishAndFrenchResources() {
         val english = File("src/main/res/values/strings.xml").readText()
         val french = File("src/main/res/values-fr/strings.xml").readText()
