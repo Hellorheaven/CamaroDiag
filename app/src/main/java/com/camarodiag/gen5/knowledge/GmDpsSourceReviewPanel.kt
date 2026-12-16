@@ -28,6 +28,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.CalibrationFileInspector
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,7 +94,8 @@ internal fun GmDpsSourceReviewPanel(
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
         // Opening Android's system picker may stop the host Activity; that
         // does not invalidate a still-pending selection for this same account.
-        val admitted = pickerPending && pickerAccount == accountScope
+        val admitted = pickerPending && pickerAccount == accountScope &&
+            FirebaseAuth.getInstance().currentUser?.uid == accountScope
         pickerPending = false
         pickerAccount = null
         if(uri!=null && admitted && !busy && enabled){
@@ -102,7 +104,11 @@ internal fun GmDpsSourceReviewPanel(
                 try{
                     val inspected=withContext(Dispatchers.IO){
                         val operationContext=currentCoroutineContext()
-                        val guard:()->Unit={ operationContext.ensureActive() }
+                        val guard:()->Unit={
+                            operationContext.ensureActive()
+                            if (FirebaseAuth.getInstance().currentUser?.uid != accountScope)
+                                throw CancellationException("DPS review account changed")
+                        }
                         guard()
                         val name = context.contentResolver.query(
                             uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
@@ -147,6 +153,8 @@ internal fun GmDpsSourceReviewPanel(
                         }
                     }
                     currentCoroutineContext().ensureActive()
+                    if (FirebaseAuth.getInstance().currentUser?.uid != accountScope)
+                        throw CancellationException("DPS review account changed")
                     if (enabled) selectedEvidence=inspected
                 }catch(cancelled:CancellationException){throw cancelled}
                 catch(_:Exception){if(enabled)failed=true}
