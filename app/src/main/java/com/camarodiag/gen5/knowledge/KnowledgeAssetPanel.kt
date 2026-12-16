@@ -179,10 +179,16 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text(tr("Références documentaires uniquement : aucune compatibilité d’écriture garantie.",
                 "Documentary references only: no write compatibility guarantee."),fontSize=12.sp)
-            VatSourceReviewPanel(enabled = !locked, onExplain = onExplain, onBusyChange = { vatBusy = it })
-            // Account changes invalidate locally inspected documentary evidence,
-            // even if the library dialog remains visible.
-            GmDpsSourceReviewPanel(enabled = !locked, accountScope = uid,
+            // The currently running local inspector must not disable itself:
+            // disabled means loss of permission, which cancels its Job. Lock
+            // competing inspectors and the parent dialog, not the owner of the
+            // operation that raised its own busy flag.
+            VatSourceReviewPanel(enabled = !(busy || pending || dpsBusy),
+                onExplain = onExplain, onBusyChange = { vatBusy = it })
+            // Account changes invalidate local documentary evidence even when
+            // the library dialog stays open; active DPS work remains enabled
+            // until it completes, loses permission or the screen is disposed.
+            GmDpsSourceReviewPanel(enabled = !(busy || pending || vatBusy), accountScope = uid,
                 onExplain = onExplain, onBusyChange = { dpsBusy = it })
             OutlinedTextField(make,{make=it.take(80);clearResults()},label={Text(tr("Marque","Make"))},singleLine=true,enabled=!locked)
             OutlinedTextField(model,{model=it.take(100);clearResults()},label={Text(tr("Modèle","Model"))},singleLine=true,enabled=!locked)
