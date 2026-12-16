@@ -296,6 +296,54 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
         else->answer.intent
     }
     when(displayIntent){
+        KnowledgeChat.Intent.FLEXFUEL_WRITE_METHOD->{
+            val method=answer.flexFuelWriteMethod
+            Text(tr("Écriture FlexFuel sur Camaro 2012 LFX/E39 : état des preuves",
+                    "Camaro 2012 LFX/E39 FlexFuel writing: evidence status"),
+                fontWeight=FontWeight.Bold)
+            if(method==null){
+                Text(tr("Cette fiche n'est pas applicable au véhicule sélectionné : Camaro 2012, moteur LFX requis.",
+                    "This profile is not applicable to the selected vehicle: Camaro 2012 LFX required."),
+                    fontSize=12.sp)
+            }else{
+                Text(tr(
+                    "EFILive (Cal-Flash E39 millésime 2012), BitBox et MD Flasher documentent l'écriture de la zone de calibration par CAN/OBD. Il ne s'agit pas d'une réinjection complète des 3 Mio du firmware, ni d'une preuve d'écriture individuelle.",
+                    "EFILive (2012 E39 Cal-Flash), BitBox and MD Flasher document CAN/OBD calibration-area programming. This is not a full 3 MiB firmware overwrite and does not prove individual parameter writes."
+                ),fontSize=12.sp)
+                Text(tr(
+                    "GMLAN 0x3B permet en général une écriture sur identifiant constructeur de 1 octet, mais aucun DID FlexFuel du E39 OS 12648907 n'est qualifié. Ce n'est pas le service UDS 0x2E.",
+                    "GMLAN 0x3B generally supports a 1-byte OEM write identifier, but no E39 OS 12648907 FlexFuel DID is qualified. This differs from UDS 0x2E."
+                ),fontSize=12.sp)
+                val pairs=method.candidateEditorIdsByRegion
+                pairs.entries.sortedBy { it.key.name }.forEach { (region, ids) ->
+                    Text("${region.name}: ECM ${ids.sorted().joinToString(", ")}",
+                        fontSize=11.sp)
+                }
+                Text(tr(
+                    "Il s'agit des régions du fichier BIN, pas des adresses d'effacement de l'ECU.",
+                    "These are BIN file regions, not ECU erase addresses."
+                ),fontSize=11.sp)
+                when(method.targetOsMatchesReference){
+                    true -> Text(tr(
+                        "OS lu concordant avec la référence documentaire, pas une autorisation d'écriture.",
+                        "Observed OS matches documentary reference, not permission to write."
+                    ),fontSize=11.sp)
+                    false -> Text(tr(
+                        "OS physique différent : ces positions et hypothèses ne sont pas transposables.",
+                        "Different physical OS: these positions and assumptions must not be transferred."
+                    ),fontSize=11.sp)
+                    null -> Text(tr(
+                        "OS physique non corroboré : compatibilité réelle indéterminée.",
+                        "Physical OS not corroborated: actual compatibility unknown."
+                    ),fontSize=11.sp)
+                }
+                Text(tr(
+                    "Écriture ECU désactivée : définition constructeur de la session/zone, checksums, sauvegarde et récupération non qualifiés. IA documentaire uniquement.",
+                    "ECU writing disabled: OEM session/area definition, checksums, backup and recovery not qualified. Documentary AI only."
+                ),fontSize=12.sp)
+            }
+            KnowledgeChatChecks(answer.checks,french)
+        }
         KnowledgeChat.Intent.FLEXFUEL_COVERAGE->{
             answer.flexFuelCoverage?.let{FlexFuelReviewCoverageSummary(it,french)}
             KnowledgeChatChecks(answer.checks,french)
