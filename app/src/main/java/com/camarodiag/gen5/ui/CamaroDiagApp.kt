@@ -487,7 +487,7 @@ fun CamaroDiagApp(
             DiagTab.MILEAGE -> if (frenchPreview) "Comparer les informations kilométriques disponibles et générer un rapport d'analyse." else "Compare available mileage information and generate an analysis report."
             DiagTab.CALIBRATION -> if (frenchPreview) "Consulter et gérer les fonctions ECU, sauvegardes et cartographies selon la compatibilité du calculateur." else "Access supported ECU, backup and calibration workflows."
             DiagTab.OBD_SCAN -> if (frenchPreview) "Effectuer un scan complet des modules et centraliser les résultats." else "Run a full module scan and review combined results."
-            DiagTab.CONTROL -> if (frenchPreview) "Accéder aux commandes véhicule compatibles, avec les protections de sécurité nécessaires." else "Use supported vehicle controls with required safeguards."
+            DiagTab.CONTROL -> if (frenchPreview) "Consulter les fonctions de pilotage et les contrôles réellement qualifiés. Les huit commandes carrosserie non implémentées restent désactivées." else "Review Pilotage functions and qualified controls. The eight unimplemented body commands remain disabled."
             else -> if (frenchPreview) "Fonctionnalité avancée de diagnostic CamaroDiag." else "Advanced CamaroDiag diagnostic feature."
         }
         AlertDialog(
