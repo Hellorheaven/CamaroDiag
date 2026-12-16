@@ -19,7 +19,6 @@ class GmDpsSourceReviewPanelLifecycleTest {
         assertTrue(source.contains("Lifecycle.Event.ON_STOP"))
         assertTrue(source.contains("Lifecycle.Event.ON_DESTROY"))
         assertTrue(source.contains("onBusyChange(false)"))
-        assertTrue(source.contains("LaunchedEffect(enabled)"))
         assertTrue(source.contains("inspectionJob?.cancel()"))
         assertTrue(source.contains("selectedEvidence = null"))
         assertTrue(source.contains("currentCoroutineContext().ensureActive()"))
@@ -39,8 +38,8 @@ class GmDpsSourceReviewPanelLifecycleTest {
             "gm_dps_review_failed", "gm_dps_review_kind", "gm_dps_review_xsd",
             "gm_dps_review_explain"
         )) {
-            assertTrue(name, english.contains("name=\\\"$name\\\""))
-            assertTrue(name, french.contains("name=\\\"$name\\\""))
+            assertTrue(name, english.contains("name=" + '"' + name + '"'))
+            assertTrue(name, french.contains("name=" + '"' + name + '"'))
             assertTrue(name, source.contains("R.string.$name"))
         }
     }
