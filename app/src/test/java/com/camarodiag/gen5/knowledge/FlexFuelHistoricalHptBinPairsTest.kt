@@ -29,6 +29,8 @@ class FlexFuelHistoricalHptBinPairsTest {
         assertTrue(pairs.all { it.status ==
             E39FlexFuelCandidateInventory.ExperimentalEvidenceStatus.REPORTED_NOT_SOURCE_RECHECKED })
         assertTrue(pairs.none { it.diagnosticWriteIdentifierKnown || it.permitsEcuWrite })
+        // User explicitly confirmed: "301" was a typo for ECM 201.
+        assertEquals(1, pairs.count { it.editorNumber == 201 })
         assertFalse(pairs.any { it.editorNumber == 301 })
         assertEquals(15, E39FlexFuelCandidateInventory.fields.sumOf { it.length })
     }
