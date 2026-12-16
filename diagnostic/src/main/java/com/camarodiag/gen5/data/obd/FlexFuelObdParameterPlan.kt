@@ -12,12 +12,16 @@ package com.camarodiag.gen5.data.obd
 object FlexFuelObdParameterPlan {
     enum class ServiceFamily {
         VERIFIED_OEM_PARAMETER,
+        // Commercial E39/E39A tools advertise calibration-area CAN/OBD
+        // writes, NOT a validated single-parameter service on OS 12648907.
+        DOCUMENTED_CALIBRATION_AREA_OBD,
         UNKNOWN
     }
 
     enum class Status {
         MISSING_ECU_IDENTITY,
         MISSING_SERVICE_DEFINITION,
+        MISSING_CALIBRATION_PROGRAMMING_PROFILE,
         MISSING_READBACK_DEFINITION,
         MISSING_BACKUP_AND_RECOVERY,
         READY_FOR_QUALIFIED_REVIEW
@@ -49,6 +53,11 @@ object FlexFuelObdParameterPlan {
             evidence.operatingSystemId == "00000000" ||
             !evidence.vinCorroborated
         ) return Status.MISSING_ECU_IDENTITY
+        // Vendor-documented calibration-area programming cannot be promoted
+        // to an executable plan: no E39 OS 12648907 loader/service, checksum
+        // or recovery has been qualified. Keep this ahead of any write gate.
+        if (evidence.service == ServiceFamily.DOCUMENTED_CALIBRATION_AREA_OBD)
+            return Status.MISSING_CALIBRATION_PROGRAMMING_PROFILE
         if (evidence.service != ServiceFamily.VERIFIED_OEM_PARAMETER ||
             !evidence.parameterIdentifierVerified || !evidence.targetedWriteVerified
         ) return Status.MISSING_SERVICE_DEFINITION
