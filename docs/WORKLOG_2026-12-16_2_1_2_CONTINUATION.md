@@ -66,3 +66,9 @@
 - Commits source/parent `2603e4d56f198480f0f3132e2f774b4e8f67fc53`, `b5299ac70b7a96df8c5a094b10f71c570caecb9d` ; ressources `73bf9222b8ff232ac86852fe3a117f073f0afa8b`, `80287c468fb1f6a7641c4f4c3284a5a6974a5d48`.
 - Test-source DPS étendu et corrigé : `4095ccdf9201aaa1647bd2686b6bf87542c4567c`, `dc3e07cd083e3412f6bb476c569b45e6d9752138`. Référence du chemin FR/EN sur la branche réelle, sans exécution.
 - Ce travail ne change ni l'IA distante ni l'authentification Firebase, et ne promeut pas des données GM/DPS brutes. Vérifications de compilation et cycle de vie Android **toujours à faire lors de la release groupée**.
+
+## Reprise suivante — correction fonctionnelle de l'import DPS qui s'annulait lui-même
+- Anomalie trouvée en remontant le câblage réel `KnowledgeAssetDialog` → `GmDpsSourceReviewPanel` : `locked = busy || pending || vatBusy || dpsBusy`. Le parent passait `enabled = !locked` au panneau. Au démarrage, `dpsBusy` devient vrai, donc `enabled` devient faux, et le `LaunchedEffect(enabled, accountScope)` du panneau annule **son propre Job**. Le lecteur pouvait ainsi échouer sans restituer de compteurs.
+- Correction : ne pas inclure le statut d'occupation de **l'inspecteur lui-même** dans son `enabled`. La sélection DPS utilise `!(busy || pending || vatBusy)` ; la sélection VAT utilise `!(busy || pending || dpsBusy)` ; tous les autres contrôles du dialogue restent verrouillés par `locked`. Les changements de permission/session ou la disparition du panneau peuvent toujours annuler l'analyse.
+- Source `app/src/main/java/com/camarodiag/gen5/knowledge/KnowledgeAssetPanel.kt` commit `bf7fbe9a36021bcbadf39cf8c740732e82590606` ; garde de régression source `GmDpsSourceReviewPanelLifecycleTest.kt` commit `fecb2814a775b1ab69a6239d98fe20f13fa9bf53`.
+- **Tests unitaires, Compose, compilation et hardware toujours non exécutés**, comme prévu pour la campagne groupée de release.
