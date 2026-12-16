@@ -1,0 +1,36 @@
+package com.camarodiag.gen5.ui
+
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Source guards, not executed before the grouped v2.1.2 release campaign. */
+class FlexFuelObdParameterStatusPanelTest {
+    private val source by lazy {
+        File("src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt").readText()
+    }
+
+    @Test fun physicalIdentityDoesNotGrantUnqualifiedEcuWrite() {
+        assertTrue(source.contains("FlexFuelObdParameterPlan.assess("))
+        assertTrue(source.contains("state.ecuIdentityFromSimulation"))
+        assertTrue(source.contains("state.vinComparison?.matches == true"))
+        assertTrue(source.contains("state.gmlanIdentity"))
+        assertFalse(source.contains("writeDataByIdentifier("))
+        assertFalse(source.contains("requestDownload("))
+        assertFalse(source.contains("FlexFuelOfflineBytePatch.prepare("))
+    }
+
+    @Test fun panelIsReachableAndBothLanguagesArePresent() {
+        val identity = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        assertTrue(identity.contains("FlexFuelObdParameterStatusPanel(state, selectedVin)"))
+        val english = File("src/main/res/values/strings.xml").readText()
+        val french = File("src/main/res/values-fr/strings.xml").readText()
+        listOf("flexfuel_obd_parameters_title", "flexfuel_obd_parameters_route",
+            "flexfuel_obd_parameters_identity", "flexfuel_obd_parameters_service",
+            "flexfuel_obd_parameters_readback", "flexfuel_obd_parameters_backup",
+            "flexfuel_obd_parameters_review", "flexfuel_obd_parameters_disabled").forEach { key ->
+            assertTrue(english.contains("name=\"$key\""))
+            assertTrue(french.contains("name=\"$key\""))
+        }
+    }
+}
