@@ -2191,10 +2191,18 @@ fun CanSnifferScreen(
                         Text(stringResource(R.string.can_monitor_format_notice), color = TextMuted, fontSize = 11.sp)
                     }
                     Box {
-                        OutlinedButton(onClick = { monitorFormatMenuExpanded = true },
-                            enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest && availableRawCanProfiles.isNotEmpty(),
+                        // A refused passive monitor can empty this list while OBD reading
+                        // still works. Keep a manual connection inspection available instead
+                        // of trapping the operator behind a disabled profile selector.
+                        // Inspection does not authorize or start raw CAN transmission.
+                        OutlinedButton(onClick = {
+                            if (availableRawCanProfiles.isEmpty()) onInspectConnection()
+                            else monitorFormatMenuExpanded = true
+                        }, enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
                             modifier = Modifier.fillMaxWidth()) {
-                            Text(if (selectedMonitorProfile in availableRawCanProfiles)
+                            Text(if (availableRawCanProfiles.isEmpty())
+                                stringResource(R.string.can_console_inspect_connection)
+                            else if (selectedMonitorProfile in availableRawCanProfiles)
                                 if (state.bitrate == 33_333) stringResource(R.string.can_console_swcan_profile, if (monitorCan29Bit) 29 else 11)
                                 else stringResource(R.string.can_console_capture_profile, state.bitrate / 1000, if (monitorCan29Bit) 29 else 11)
                             else stringResource(R.string.cal_choose_compatible_profile))
