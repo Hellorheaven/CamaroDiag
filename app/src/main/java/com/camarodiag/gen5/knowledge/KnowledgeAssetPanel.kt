@@ -182,7 +182,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             VatSourceReviewPanel(enabled = !locked, onExplain = onExplain, onBusyChange = { vatBusy = it })
             // Account changes invalidate locally inspected documentary evidence,
             // even if the library dialog remains visible.
-            GmDpsSourceReviewPanel(enabled = !locked, french = french, accountScope = uid,
+            GmDpsSourceReviewPanel(enabled = !locked, accountScope = uid,
                 onExplain = onExplain, onBusyChange = { dpsBusy = it })
             OutlinedTextField(make,{make=it.take(80);clearResults()},label={Text(tr("Marque","Make"))},singleLine=true,enabled=!locked)
             OutlinedTextField(model,{model=it.take(100);clearResults()},label={Text(tr("Modèle","Model"))},singleLine=true,enabled=!locked)
