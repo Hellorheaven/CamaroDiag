@@ -49,3 +49,9 @@
 ### État
 - Corrections sur la branche active `chore/unified-ci` ; journal sur cette branche et preuves dérivées uniquement dans Knowledge.
 - Compilation, tests unitaires/instrumentés, vérification ELM/ECU, merge, CI, release, Firebase et flash : **non effectués**.
+
+## Reprise suivante — IA locale GDS2, identité des deux interprétations
+- `GdsHistoryAiReviewPanel.kt` utilisait les deux SHA de buffers mais seulement le layout et l'ordre des octets du **premier** historique comme clé de vie Compose. À octets identiques, changer l'interprétation du second historique pouvait laisser visible une ancienne revue IA hors de son contexte de décodage.
+- Correctif `4f50a47216bef2520670533b2cbb55a4f4d18078` : inclure `second.layout` et `second.byteOrder` dans la clé `key` et dans `DisposableEffect`. Les changements d'une interprétation doivent annuler/réinitialiser la revue locale et son statut.
+- Test source ajouté `GdsHistoryAiScopeRegressionTest.kt`, commit `5c0b190ef024774a49548768f36effd3f6333995`. Aucun essai Nano, Build Android, test JUnit ou recette exécuté.
+- Le modèle IA reçoit toujours uniquement le paquet minimal de compteurs/indicateurs ; les historiques bruts, empreintes, ECU/VIN, CAL/CVN et scripts GDS2 n'entrent pas dans la requête.
