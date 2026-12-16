@@ -19,6 +19,14 @@ class VatSourceReviewLifecycleTest {
         assertTrue(source.contains("pending = false"))
     }
 
+    @Test fun systemPickerSurvivesTemporaryStopButIsRejectedForAnotherAccount() {
+        assertTrue(source.contains("clearReview(clearPicker = false)"))
+        assertTrue(source.contains("clearReview(clearPicker = true)"))
+        assertTrue(source.contains("pickerAccount == accountScope"))
+        assertTrue(source.contains("pickerAccount = accountScope"))
+        assertTrue(source.contains("if (pending && enabled && pickerAccount == accountScope)"))
+    }
+
     @Test fun oldReadCannotReleaseTheNewReadAndParentSuppliesAccount() {
         assertTrue(source.contains("activeJob === currentCoroutineContext()[Job]"))
         val parent = File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeAssetPanel.kt").readText()
