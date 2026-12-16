@@ -41,6 +41,20 @@ internal object FlexFuelOfflinePatchReview {
         if (original.size != E39FlexFuelBinaryEvidence.SIZE) return null
         if (E39FlexFuelBinaryEvidence.inspect(original, E39FlexFuelBinaryEvidence.OS, "E39") == null)
             return null
+        // Every proposed edit, including unchanged bytes inside that edit,
+        // must fit entirely within ONE previously recorded candidate field.
+        // The global set of fifteen offsets alone is insufficient: contiguous
+        // regions can belong to distinct parameter candidates. This is purely
+        // structural and does not establish a FlexFuel parameter definition.
+        val candidateFields = E39FlexFuelCandidateInventory.fields
+        if (changes.any { change ->
+                change.offset < 0 || change.expected.isEmpty() ||
+                    candidateFields.none { field ->
+                        change.offset >= field.fileStart &&
+                            change.offset.toLong() + change.expected.size.toLong() <=
+                                field.fileStart.toLong() + field.length.toLong()
+                    }
+            }) return null
         val prepared = FlexFuelOfflineBytePatch.prepare(original, expectedSourceSha256, changes)
         var verifiedCopy: ByteArray? = null
         try {
