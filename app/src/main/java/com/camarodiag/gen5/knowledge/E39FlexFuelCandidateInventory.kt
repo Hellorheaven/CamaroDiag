@@ -101,6 +101,25 @@ internal object E39FlexFuelCandidateInventory {
 
 
     /**
+     * GM GMW3110 (2010), section 8.14 defines a GMLAN WriteDataByIdentifier
+     * request 0x3B with a one-byte ECU-specific DID and response 0x7B.
+     * This is NOT ISO 14229 UDS 0x2E with its two-byte DID.
+     * GM requires an ECU CTS / supplemental diagnostic definition for any
+     * application-specific identifier. No FlexFuel DID has been found for
+     * the 2012 E39 OS 12648907; no candidate HPT editor number is a DID.
+     */
+    data class GmlanWriteServiceEvidence(
+        val service: Int = 0x3B,
+        val positiveReply: Int = 0x7B,
+        val diagnosticIdentifierBytes: Int = 1,
+        val requiresEcuCtsDefinition: Boolean = true,
+        val verifiedFlexFuelDid: Int? = null,
+        val physicalServiceSupportVerified: Boolean = false,
+        val permitsEcuWrite: Boolean = false
+    )
+    val gmlanWriteEvidence = GmlanWriteServiceEvidence()
+
+    /**
      * Research-only mapping of seven already-identified BIN file windows to
      * the two named *file* calibration regions examined for OS 12648907.
      * These are NOT physical flash erase sectors or programming addresses:
