@@ -46,6 +46,7 @@ object FlexFuelObdParameterPlan {
             // reports an eight-digit GM OS ID. Placeholders and BIN offsets
             // are not physical ECU identity evidence.
             evidence.operatingSystemId?.matches(Regex("[0-9]{8}")) != true ||
+            evidence.operatingSystemId == "00000000" ||
             !evidence.vinCorroborated
         ) return Status.MISSING_ECU_IDENTITY
         if (evidence.service != ServiceFamily.VERIFIED_OEM_PARAMETER ||
