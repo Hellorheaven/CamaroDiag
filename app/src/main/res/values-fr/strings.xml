@@ -2037,6 +2037,7 @@
     <string name="flexfuel_obd_parameters_route">Parcours prévu : identifier physiquement l’E39/E39A et son OS, lire le paramètre constructeur, sauvegarder sa valeur, appliquer uniquement l’opération ciblée vérifiée, puis relire. Aucun reflashage complet du firmware.</string>
     <string name="flexfuel_obd_parameters_identity">Bloqué : famille ECU, OS et VIN physique ne sont pas tous corroborés.</string>
     <string name="flexfuel_obd_parameters_service">Bloqué : aucun service constructeur ni identifiant FlexFuel modifiable vérifié pour E39/E39A.</string>
+    <string name="flexfuel_obd_parameters_calibration_programming_profile">L’écriture de la zone calibration via CAN/OBD est documentée pour E39/E39A, mais le protocole constructeur, les checksums et la récupération de cet ECU/OS ne sont pas qualifiés. L’écriture individuelle FlexFuel n’est pas vérifiée.</string>
     <string name="flexfuel_obd_parameters_readback">Bloqué : la relecture indépendante du paramètre constructeur n’est pas qualifiée.</string>
     <string name="flexfuel_obd_parameters_backup">Bloqué : la sauvegarde de la valeur initiale et la récupération ne sont pas qualifiées.</string>
     <string name="flexfuel_obd_parameters_review">Prérequis documentés pour expertise ; aucune autorisation d’écrire dans l’ECU.</string>
