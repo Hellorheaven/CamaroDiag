@@ -24,6 +24,10 @@ class VatSourceReviewLifecycleTest {
         assertTrue(source.contains("clearReview(clearPicker = true)"))
         assertTrue(source.contains("pickerAccount == accountScope"))
         assertTrue(source.contains("pickerAccount = accountScope"))
+        assertTrue(source.contains("FirebaseAuth.getInstance().currentUser?.uid == accountScope"))
+        assertTrue(source.contains("FirebaseAuth.getInstance().currentUser?.uid != accountScope"))
+        assertTrue(source.contains("suspend fun guardSession()"))
+        assertTrue(source.contains("report = inspected"))
         assertTrue(source.contains("val admitted = pending && enabled && pickerAccount == accountScope"))
         assertTrue(source.contains("if (uri == null || !admitted) onBusyChange(false)"))
     }
