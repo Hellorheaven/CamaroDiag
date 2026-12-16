@@ -19,9 +19,10 @@ import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.R
 
 /**
- * Shows past experimental research, not a feature activation or proposed
- * programming sequence. GDS2 labels / tool parameter IDs / file positions
- * are intentionally displayed as three unjoined evidence streams.
+ * Shows the reported Camaro 2012 LFX single-setting HPT/BIN comparisons
+ * separately from GDS2 diagnostic labels and executable GM service definitions.
+ * The former are historical experimental matches, not independently rechecked
+ * OEM parameter/DID definitions, validated calibration writes or write consent.
  */
 @Composable
 internal fun E39FlexFuelCandidateInventoryPanel(
@@ -47,8 +48,8 @@ internal fun E39FlexFuelCandidateInventoryPanel(
                 null -> R.string.flexfuel_candidate_os_unverified
             }),fontSize=12.sp)
         Text(stringResource(R.string.flexfuel_candidate_evidence_warning),fontSize=11.sp)
-        Text(tr("Paramètres connus des outils de calibration (sans appariement prouvé aux octets) : ",
-                "Known tuning-tool labels (not proven matched to bytes): ")+
+        Text(tr("Autres références d'outils de calibration (B0178/B0184 : pas des services OBD) : ",
+                "Other tuning-tool references (B0178/B0184 are not OBD services): ")+
             E39FlexFuelCandidateInventory.tuningParameterLabels.joinToString(", "),
             fontSize=11.sp)
         Text(tr("Libellés diagnostiques GDS2 (distincts des paramètres de calibration) : ",
@@ -61,6 +62,26 @@ internal fun E39FlexFuelCandidateInventoryPanel(
                 else R.string.flexfuel_candidate_show_positions))
         }
         if(showPositions) {
+            Text(tr(
+                "Comparaisons individuelles HPT + BIN Camaro 2012 LFX (résultats du 13/12, sources non revérifiées ici) :",
+                "Individual HPT + BIN Camaro 2012 LFX comparisons (Dec 13 findings, source bytes not rechecked here):"
+            ), fontWeight=FontWeight.SemiBold, fontSize=11.sp)
+            // HP Tuners editor numbers are labels, not GM diagnostic DIDs.
+            // Never enable programming from an experimental file offset.
+            for(pair in E39FlexFuelCandidateInventory.experimentalHptBinPairs) {
+                val field = E39FlexFuelCandidateInventory.fields.single { it.key == pair.candidateKey }
+                val start="0x"+field.fileStart.toString(16).uppercase(java.util.Locale.ROOT)
+                val range=if(field.length>1) " (+${field.length-1} ${tr("octet(s)","byte(s)")})" else ""
+                Text(
+                    "ECM ${pair.editorNumber} — ${if(french)field.titleFr else field.titleEn}: " +
+                        "$start$range | ${pair.oldValueReported} → ${pair.newValueReported}",
+                    fontSize=11.sp
+                )
+            }
+            Text(tr(
+                "Ces correspondances BIN sont expérimentales. Les numéros ECM ne sont pas des DID ; aucune écriture OBD FlexFuel qualifiée.",
+                "These BIN matches are experimental. ECM editor IDs are not DIDs; no qualified FlexFuel OBD write."
+            ), fontSize=11.sp)
             for(field in E39FlexFuelCandidateInventory.fields) {
                 val label=if(french)field.titleFr else field.titleEn
                 val range=field.bytePositions
