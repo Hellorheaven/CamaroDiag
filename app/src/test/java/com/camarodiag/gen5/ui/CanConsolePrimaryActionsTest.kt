@@ -179,6 +179,16 @@ class CanConsolePrimaryActionsTest {
         assertTrue(selector.contains("appendCanConsoleSystemEvent("))
     }
 
+    @Test fun passiveCaptureRefusalKeepsManualInspectionButNeverStartsUnqualifiedMonitor() {
+        // Profile recovery is read-only and available when the monitor-profile
+        // set becomes empty after an adapter ATMA refusal.
+        assertTrue(source.contains("if (availableRawCanProfiles.isEmpty()) onInspectConnection()"))
+        assertTrue(source.contains("stringResource(R.string.can_console_inspect_connection)"))
+        assertTrue(source.contains("selectedMonitorProfile in availableRawCanProfiles && !state.isDoIpActive"))
+        // Raw TX and capture admission still use the independently qualified sets.
+        assertTrue(source.contains("profile(it.isExtended, state.bitrate) in transmitRawCanProfiles"))
+    }
+
     @Test fun unsupportedDefaultProfileSelectsAnAvailableCaptureProfile() {
         assertTrue(source.contains("selectedMonitorProfile !in availableRawCanProfiles && availableRawCanProfiles.isNotEmpty()"))
         assertTrue(source.contains("availableRawCanProfiles.minOrNull()"))
