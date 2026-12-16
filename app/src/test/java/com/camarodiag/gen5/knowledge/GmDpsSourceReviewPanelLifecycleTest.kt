@@ -31,6 +31,8 @@ class GmDpsSourceReviewPanelLifecycleTest {
         assertTrue(source.contains("bytes.fill(0)"))
         assertTrue(source.contains("scratch.fill(0)"))
         assertTrue(source.contains("require(size<=limit)"))
+        assertTrue(source.contains("require(++emptyReads<=16)"))
+        assertTrue(source.contains("emptyReads=0"))
         org.junit.Assert.assertFalse(source.contains("ByteArrayOutputStream()"))
     }
 }
