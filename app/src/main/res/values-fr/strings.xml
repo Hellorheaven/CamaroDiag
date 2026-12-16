@@ -2026,4 +2026,11 @@
     <string name="flexfuel_chat_focus_not_comparable">non comparable</string>
     <string name="flexfuel_chat_focus_detail">%1$s — %2$s</string>
     <string name="flexfuel_chat_focus_more">Définitions documentées supplémentaires : %1$d</string>
+    <string name="gm_dps_review_title">Source GM DPS / SPAT / XSD</string>
+    <string name="gm_dps_review_notice">Lecture locale uniquement des utilitaires BIN/TBL, modèles DTM/SPAT et schémas XSD. L’IA documentaire ne reçoit que des comptes et indicateurs, jamais les octets ou les noms.</string>
+    <string name="gm_dps_review_pick">Examiner un fichier GM DPS local</string>
+    <string name="gm_dps_review_failed">Format inconnu, taille dépassée ou source non admissible.</string>
+    <string name="gm_dps_review_kind">Classe reconnue : %1$s</string>
+    <string name="gm_dps_review_xsd">Version XSD : %1$s</string>
+    <string name="gm_dps_review_explain">Expliquer dans l’IA documentaire locale</string>
 </resources>
