@@ -19,12 +19,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.CalibrationFileInspector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -39,11 +41,10 @@ import kotlinx.coroutines.withContext
  * to a model, uploaded or published to the public Knowledge repository. */
 @Composable
 internal fun GmDpsSourceReviewPanel(
-    enabled:Boolean, french:Boolean, accountScope:String?,
+    enabled:Boolean, accountScope:String?,
     onExplain:(KnowledgeAssetChatEvidence)->Unit,
     onBusyChange:(Boolean)->Unit={}
 ) {
-    fun tr(fr:String,en:String)=if(french)fr else en
     val context=LocalContext.current.applicationContext
     val scope=rememberCoroutineScope()
     val lifecycle=LocalLifecycleOwner.current.lifecycle
@@ -150,32 +151,27 @@ internal fun GmDpsSourceReviewPanel(
         }
     }
     Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Text(tr("Source GM DPS / SPAT / XSD","GM DPS / SPAT / XSD source"),
+        Text(stringResource(R.string.gm_dps_review_title),
             fontWeight=FontWeight.Bold)
-        Text(tr(
-            "Lecture locale uniquement des utilitaires BIN/TBL, modèles DTM/SPAT et schémas XSD. L’IA documentaire ne reçoit que des comptes et indicateurs, jamais les octets ou les noms.",
-            "Local-only review of BIN/TBL utilities, DTM/SPAT templates and XSD schemas. Documentary AI receives counts and flags only, never bytes or file names."
-        ),fontSize=12.sp)
+        Text(stringResource(R.string.gm_dps_review_notice),fontSize=12.sp)
         OutlinedButton(onClick={
             selectedEvidence=null;failed=false
             picker.launch(arrayOf("application/zip","application/xml",
                 "text/xml","application/octet-stream","*/*"))
         },enabled=enabled&&!busy,modifier=Modifier.fillMaxWidth()){
-            Text(tr("Examiner un fichier GM DPS local","Inspect local GM DPS source"))
+            Text(stringResource(R.string.gm_dps_review_pick))
         }
         if(busy) CircularProgressIndicator()
-        if(failed) Text(tr("Format inconnu, taille dépassée ou source non admissible.",
-            "Unknown format, oversize or source not admitted."),fontSize=12.sp)
+        if(failed) Text(stringResource(R.string.gm_dps_review_failed),fontSize=12.sp)
         selectedEvidence?.let{ result ->
-            Text(tr("Classe reconnue : ","Recognized kind: ")+result.kind.name,
+            Text(stringResource(R.string.gm_dps_review_kind, result.kind.name),
                 fontSize=12.sp)
             if(result.schemaVersion!=null)
-                Text(tr("Version XSD : ","XSD revision: ")+result.schemaVersion,
+                Text(stringResource(R.string.gm_dps_review_xsd, result.schemaVersion),
                     fontSize=12.sp)
             OutlinedButton(onClick={onExplain(result)},enabled=enabled&&!busy,
                 modifier=Modifier.fillMaxWidth()){
-                Text(tr("Expliquer dans l’IA documentaire locale",
-                    "Explain in local documentary AI"))
+                Text(stringResource(R.string.gm_dps_review_explain))
             }
         }
     }
