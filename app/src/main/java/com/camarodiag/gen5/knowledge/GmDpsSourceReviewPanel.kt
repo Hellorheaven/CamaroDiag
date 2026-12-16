@@ -111,8 +111,12 @@ internal fun GmDpsSourceReviewPanel(
                 }catch(cancelled:CancellationException){throw cancelled}
                 catch(_:Exception){if(enabled)failed=true}
                 finally{
-                    busy=false
-                    inspectionJob=null
+                    // A cancelled, older picker read must never clear the busy
+                    // state or handle of a newer inspection after re-enabling.
+                    if (inspectionJob === currentCoroutineContext()[Job]) {
+                        busy=false
+                        inspectionJob=null
+                    }
                 }
             }
         }
