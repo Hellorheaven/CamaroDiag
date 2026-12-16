@@ -64,10 +64,13 @@ internal fun VatSourceReviewPanel(
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (pending && enabled && pickerAccount == accountScope) {
+        // Always consume the pending picker result, including after access
+        // changes, rather than holding the parent dialog's busy flag forever.
+        val admitted = pending && enabled && pickerAccount == accountScope
+        if (pending) {
             pending = false
             pickerAccount = null
-            if (uri == null) onBusyChange(false)
+            if (uri == null || !admitted) onBusyChange(false)
             else {
                 val job = scope.launch(start = CoroutineStart.LAZY) {
                     try {
