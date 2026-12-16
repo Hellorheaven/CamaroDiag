@@ -42,7 +42,10 @@ object FlexFuelObdParameterPlan {
         if (evidence.modelYear != 2012 ||
             !evidence.engineRpo.equals("LFX", ignoreCase = true) ||
             evidence.ecuFamily !in setOf("E39", "E39A") ||
-            evidence.operatingSystemId.isNullOrBlank() ||
+            // The currently supported 2012 E39/E39A documentary identity
+            // reports an eight-digit GM OS ID. Placeholders and BIN offsets
+            // are not physical ECU identity evidence.
+            evidence.operatingSystemId?.matches(Regex("[0-9]{8}")) != true ||
             !evidence.vinCorroborated
         ) return Status.MISSING_ECU_IDENTITY
         if (evidence.service != ServiceFamily.VERIFIED_OEM_PARAMETER ||
