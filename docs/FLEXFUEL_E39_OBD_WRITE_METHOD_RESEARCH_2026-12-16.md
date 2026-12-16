@@ -68,6 +68,36 @@ Les résultats expérimentaux déclarés **le 13/12/2026** ont comparé une sér
 - ECM **201** est confirmé par l'utilisateur ; « 301 » était une faute de frappe.
 - Les trois dumps **originaux** du corpus `lfx-2012-calibration-vs-flexfuel-matrix-v1.json` ont, eux, leurs 15 octets candidats identiques. Ils ne remplacent pas la série d'essais de BIN modifiés individuellement.
 
+## Découverte déterminante dans le **code déjà existant du pont Windows**
+
+L'analyse directe de la branche `chore/unified-ci` révèle que CamaroDiag dispose déjà de fondations bien plus avancées qu'un simple `UdsClient` :
+
+- `NativeE39ProgrammingSession.cs` : session GMLAN GM (`0x10`, contrôle `0x28`, `0x27`, `0xA5`) avec identité ECU, tension, sécurité et reprise exigées.
+- `NativeE39RamLoader.cs` : planificateur du téléchargement en RAM `0x34/0x36` (format GMLAN propre au constructeur, pas la séquence de blocs UDS standard) ; **aucun kernel physique qualifié livré dans le dépôt**.
+- `NativeE39ImageInspector.cs` / `NativeE39ImagePreflight.cs` : inventaire **OS + cinq segments de calibration** et contrôles SUM/CVN ; comparaison de l'image initiale/finale et interdiction de modifier le boot.
+- `NativeMpc5566FlashMap.cs` : géométrie **MPC5566 proposée** sur 3 MiB ; initialement marquée non qualifiée pour firmware exact (`VerifiedForExactFirmware=false`).
+- `NativeE39WriteSequence.cs` / `NativeE39BenchWorkflow.cs` : gestion hors-interface des secteurs modifiés, sauvegardes durables, validation du contenu d'origine, contrôle tension, relecture complète et journal de récupération.
+- `NativeE39QualifiedBenchCli.cs` : point d'entrée de **banc local Windows**; non exposé à Android/BridgeServer. Le fait qu'il existe et que `NativeEcuWriteAvailability` annonce son entrée locale disponible **n'est pas une preuve de qualification véhicule**.
+
+**Correctif de sécurité de cette reprise** : `NativeE39BenchWorkflow.Prepare` construisait auparavant `E39PreviewLayout() with { VerifiedForExactFirmware = true }`, sans preuve du plan de secteurs correspondant à l'OS physique. Ce raccourci est désormais refusé :
+- Une nouvelle propriété `QualifiedFirmwareLayout` doit être fournie **indépendamment** dans la politique de banc.
+- La configuration JSON locale `NativeE39QualifiedBenchProfile` ne fabrique pas cette preuve ; elle passe `null` par défaut, donc le chemin physique refuse le précontrôle **avant tout I/O ECU**.
+- Les tests simulés introduisent expressément une carte synthétique ; deux régressions refusent une carte absente et une carte provisoire et contrôlent **zéro échange ECU**. Ces tests sont écrits, **pas exécutés** avant la recette groupée.
+- Commit source `705c5ecd571a2a0aa6c8f705b6866bac2dc4dcf5` ; test `51f8ff4286e40a3a88bb83ceb809614a3ba4c277`.
+
+Cette correction sépare un **moteur générique déjà écrit** de la **preuve spécifique de compatibilité OS12648907**, qui n'existe toujours pas. Le prototype ne doit pas être promu automatiquement en fonction FlexFuel Android ou pont Windows/Linux.
+
+## Autre voie diagnostique distincte : GMLAN `0x3B`
+
+La spécification constructeur **GM GMW3110**, édition février 2010, section **8.14**, documente **WriteDataByIdentifier service `0x3B`**, réponse positive `0x7B`, et identifiant **sur un octet** ; un service d'écriture éventuel doit avoir son DID/longueur/conditions consignés dans la **CTS ECU** ou sa spécification annexe.
+Source (copie documentaire consultable) : `https://studylib.net/doc/26162849/gmw3110-2010`.
+
+Ceci est différent du `UdsClient.writeDataByIdentifier` existant, service ISO 14229 `0x2E` / DID sur deux octets. **Aucun DID GMLAN FlexFuel** n'est identifié dans nos documents GDS2/DPS pour **E39 OS 12648907**. Le service générique `0x3B` prouve une possibilité **de protocole**, **pas** que les calibrations ECM 201/20220/330/3145–3148 soient modifiables comme des données statiques.
+
+L'option individuelle reste prioritaire si la CTS confirme une commande. À défaut, le **Cal-Flash 2012 E39 documenté chez EFILive et BitBox** reste la voie connue via OBD, mais nécessite la programmation de blocs de calibration et une qualification matérielle indépendante.
+
+Le modèle de recherche Android conserve explicitement `gmlanWriteEvidence` : 0x3B/0x7B, taille DID 1, identifiant FlexFuel `null`, capacité physique `false`. Aucune requête `0x3B` n'est envoyée.
+
 ## Choix d'architecture pour CamaroDiag
 
 Deux voies doivent rester distinctes :
