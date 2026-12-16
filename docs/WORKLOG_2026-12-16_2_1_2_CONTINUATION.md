@@ -55,3 +55,8 @@
 - Correctif `4f50a47216bef2520670533b2cbb55a4f4d18078` : inclure `second.layout` et `second.byteOrder` dans la clé `key` et dans `DisposableEffect`. Les changements d'une interprétation doivent annuler/réinitialiser la revue locale et son statut.
 - Test source ajouté `GdsHistoryAiScopeRegressionTest.kt`, commit `5c0b190ef024774a49548768f36effd3f6333995`. Aucun essai Nano, Build Android, test JUnit ou recette exécuté.
 - Le modèle IA reçoit toujours uniquement le paquet minimal de compteurs/indicateurs ; les historiques bruts, empreintes, ECU/VIN, CAL/CVN et scripts GDS2 n'entrent pas dans la requête.
+
+## Reprise suivante — cloisonnement des analyses DPS par compte
+- Audit `KnowledgeAssetDialog` : le dialogue connaissait `uid`, mais `GmDpsSourceReviewPanel` ne le recevait pas. Les métadonnées locales de l'inspection pouvaient survivre à un changement de session tant que le panneau restait monté, sauf si un autre événement provoquait son nettoyage.
+- Correctif : nouveau `accountScope: String?` transmis depuis l'identité déjà disponible dans le parent, intégrée aux clés de `DisposableEffect` et de `LaunchedEffect`. Un changement d'identité annule l'import et invalide ses compteurs/résultats, sans nouveau recours réseau ni modification du module Firebase.
+- Commits `08d2c3223f49dc4112e444c3be993e70a90cb12e`, `0a618a5e6f58b665f2f51c6020cbcbf4c8b4696b`, test-source `ebce8d7d0942627254f96f51040061a9c1210e0e`. Tests non exécutés.
