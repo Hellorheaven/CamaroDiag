@@ -64,14 +64,16 @@ internal object FlexFuelOfflinePatchReview {
             val comparison = E39FlexFuelBinaryEvidence.compare(
                 original, copy, E39FlexFuelBinaryEvidence.OS, "E39", guard
             ) ?: return null
-            // An edited multi-byte field can contain both changed and unchanged
-            // bytes. Compare the actual changed positions, not the entire
-            // requested field span, to avoid rejecting legitimate partial edits.
-            val changedOffsets = changes.flatMap { change ->
-                change.expected.indices.mapNotNull { index ->
-                    if (change.expected[index] != change.replacement[index])
-                        change.offset + index else null
-                }
+            // Evaluate ONLY the immutable hex differences captured from the
+            // authenticated prepared snapshot. The caller-owned Change arrays
+            // remain mutable after prepare(); re-reading those arrays here
+            // introduces an avoidable check/use race in the final review.
+            // A multi-byte candidate can still have only one byte changed.
+            val changedOffsets = prepared.differences.flatMap { difference ->
+                difference.beforeHex.chunked(2).zip(difference.afterHex.chunked(2))
+                    .mapIndexedNotNull { index, (before, after) ->
+                        if (before != after) difference.offset + index else null
+                    }
             }.toSet()
             val independentlyObservedOffsets =
                 (comparison.parameterChanges + comparison.controlChanges).map { it.offset }.toSet()
