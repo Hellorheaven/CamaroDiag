@@ -183,7 +183,7 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
             // disabled means loss of permission, which cancels its Job. Lock
             // competing inspectors and the parent dialog, not the owner of the
             // operation that raised its own busy flag.
-            VatSourceReviewPanel(enabled = !(busy || pending || dpsBusy),
+            VatSourceReviewPanel(enabled = !(busy || pending || dpsBusy), accountScope = uid,
                 onExplain = onExplain, onBusyChange = { vatBusy = it })
             // Account changes invalidate local documentary evidence even when
             // the library dialog stays open; active DPS work remains enabled
