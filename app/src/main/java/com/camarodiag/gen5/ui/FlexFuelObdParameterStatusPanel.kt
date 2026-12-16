@@ -42,7 +42,12 @@ internal fun FlexFuelObdParameterStatusPanel(
             engineRpo = "LFX",
             ecuFamily = observedFamily,
             operatingSystemId = osId,
-            vinCorroborated = physicallyCorroborated
+            vinCorroborated = physicallyCorroborated,
+            // A vendor-documented OBD calibration-area route exists for the
+            // E39/E39A family; the exact GM 12648907 write profile does NOT.
+            service = if (observedFamily != null)
+                FlexFuelObdParameterPlan.ServiceFamily.DOCUMENTED_CALIBRATION_AREA_OBD
+            else FlexFuelObdParameterPlan.ServiceFamily.UNKNOWN
         )
     )
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -55,6 +60,8 @@ internal fun FlexFuelObdParameterStatusPanel(
                 R.string.flexfuel_obd_parameters_identity
             FlexFuelObdParameterPlan.Status.MISSING_SERVICE_DEFINITION ->
                 R.string.flexfuel_obd_parameters_service
+            FlexFuelObdParameterPlan.Status.MISSING_CALIBRATION_PROGRAMMING_PROFILE ->
+                R.string.flexfuel_obd_parameters_calibration_programming_profile
             FlexFuelObdParameterPlan.Status.MISSING_READBACK_DEFINITION ->
                 R.string.flexfuel_obd_parameters_readback
             FlexFuelObdParameterPlan.Status.MISSING_BACKUP_AND_RECOVERY ->
