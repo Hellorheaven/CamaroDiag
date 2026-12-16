@@ -85,7 +85,17 @@ internal object FlexFuelOfflinePatchReview {
             return Report(
                 sourceSha256 = prepared.sourceSha256,
                 candidateSha256 = prepared.resultSha256,
-                changes = prepared.differences.toList(),
+                // The caller can supply any display name. Reports must use the
+                // structural candidate key inferred from the admitted file
+                // position, never a user-supplied "activation" or "sensor" claim.
+                changes = prepared.differences.map { difference ->
+                    val field = candidateFields.single { candidate ->
+                        difference.offset >= candidate.fileStart &&
+                            difference.offset.toLong() + difference.beforeHex.length / 2 <=
+                                candidate.fileStart.toLong() + candidate.length
+                    }
+                    difference.copy(field = "candidate:" + field.key)
+                },
                 candidateRegionDifferences = comparison.parameterChanges.size,
                 unexpectedDifferences = comparison.unexpectedChangeCount,
                 referenceAdditiveRegionsValid = comparison.additiveRegions.all { it.originalMatches },
