@@ -43,6 +43,9 @@ class GmDpsSourceReviewPanelLifecycleTest {
         assertTrue(source.contains("clearLocalReview(clearPicker = true)"))
         assertTrue(source.contains("val admitted = pickerPending && pickerAccount == accountScope"))
         assertTrue(source.contains("pickerAccount=accountScope"))
+        assertTrue(source.contains("FirebaseAuth.getInstance().currentUser?.uid == accountScope"))
+        assertTrue(source.contains("FirebaseAuth.getInstance().currentUser?.uid != accountScope"))
+        assertTrue(source.contains("selectedEvidence=inspected"))
     }
 
     @Test fun userVisibleDpsReviewLabelsHaveEnglishAndFrenchResources() {
