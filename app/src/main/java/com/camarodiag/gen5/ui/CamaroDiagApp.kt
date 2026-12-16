@@ -4214,7 +4214,13 @@ fun MileageScreen(
                             Text(stringResource(R.string.can_sniffer_stop))
                         }
                     } else {
-                        OutlinedButton(onClick = onRefreshAudit,enabled=standardReadAvailable&&!exploring&&!externalBusy,
+                        // Even if Mode 01 is unavailable (for example an enhanced-only
+                        // J2534 bridge), refresh must produce an explicit
+                        // unavailable result instead of trapping the odometer
+                        // page in the generic "no result" state. The ViewModel
+                        // checks transport admission and sends no unsupported PID.
+                        OutlinedButton(onClick = onRefreshAudit,
+                            enabled = !exploring && !externalBusy,
                             modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.mileage_reread))
                         }
