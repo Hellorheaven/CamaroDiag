@@ -17,6 +17,23 @@ class FlexFuelObdParameterPlanTest {
         assertFalse(plan.firmwareFileOffsetsAreDiagnosticIdentifiers)
     }
 
+    @Test fun vendorReportedObdCalibrationAreaIsNotAnAuthorizedParameterWrite() {
+        val plan = FlexFuelObdParameterPlan
+        val documentary = identity().copy(
+            service = plan.ServiceFamily.DOCUMENTED_CALIBRATION_AREA_OBD,
+            // Even falsely supplied positive flags must not authorize the
+            // calibration route without a separate executable OEM profile.
+            parameterIdentifierVerified = true,
+            targetedWriteVerified = true,
+            readbackVerified = true,
+            originalValueBackupVerified = true,
+            recoveryProcedureVerified = true
+        )
+        assertEquals(plan.Status.MISSING_CALIBRATION_PROGRAMMING_PROFILE,
+            plan.assess(documentary))
+        assertFalse(plan.implementsEcuWrite)
+    }
+
     @Test fun validatedServiceStillRequiresActualReadbackAndBackup() {
         val plan = FlexFuelObdParameterPlan
         val candidate = identity().copy(
