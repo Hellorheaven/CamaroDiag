@@ -1691,6 +1691,7 @@ class BluetoothObdManager(context: Context) {
             val monitorCommand = if (isStnAdapter) "STM" else "ATMA"
             val captured = CanCaptureTextBuffer()
             val monitorErrors = CanMonitorErrorTracker()
+            val earlyRefusal = ElmMonitorEarlyRefusal(monitorCommand)
             var monitorMayBeStreaming = false
             var dlcConfirmed = false
             try {
@@ -1731,6 +1732,16 @@ class BluetoothObdManager(context: Context) {
                     captured.append(chunk)
                     monitorErrors.append(chunk)
                     onChunk(chunk)
+                    // Some ELM clones return '?' without a prompt or terminator.
+                    // Abort the monitor in the RX callback; the finally block
+                    // still interrupts and restores the original OBD profile.
+                    if (earlyRefusal.append(chunk)) {
+                        synchronized(adapterLifecycleLock) {
+                            if (transportSessionEpoch.isCurrent(requestedEpoch)) passiveMonitorRefused = true
+                        }
+                        onDiagnostic("Passive CAN monitor refused ($monitorCommand: ?); OBD restoration required", false)
+                        throw IllegalStateException("ELM passive CAN monitor rejected: $monitorCommand")
+                    }
                 }
                 if (ElmObdSessionProfile.monitorCommandExplicitlyRejected(monitorResponse, monitorCommand)) {
                     synchronized(adapterLifecycleLock) {
@@ -2153,6 +2164,8 @@ class BluetoothObdManager(context: Context) {
                 val buffer = StringBuilder()
                 val callbackBuffer = StringBuilder()
                 val budget = ElmCommandReadBudget(timeoutMs)
+                val streamingMonitor = ElmResponseCompletion.isUnterminatedMonitorCommand(command, onChunk != null)
+                var lastByteAtMs = System.nanoTime() / 1_000_000L
                 var promptReceived = false
                 while (budget.remainingMs() > 0) {
                     ensureSameSession()
@@ -2161,6 +2174,7 @@ class BluetoothObdManager(context: Context) {
                         ensureSameSession()
                         if (received < 0) throw java.io.EOFException("Bluetooth OBD adapter disconnected")
                         val char = received.toChar()
+                        lastByteAtMs = System.nanoTime() / 1_000_000L
                         if (char == '>') {
                             promptReceived = true; onPrompt()
                             // The common flush below delivers the final fragment exactly once.
@@ -2172,7 +2186,18 @@ class BluetoothObdManager(context: Context) {
                             onChunk?.invoke(callbackBuffer.toString())
                             callbackBuffer.clear()
                         }
-                    } else delay(minOf(15L, budget.remainingMs()))
+                    } else {
+                        // A bare '?' with no CR/LF/prompt is otherwise held in
+                        // callbackBuffer until the monitor is manually stopped.
+                        // Flush an idle fragment only for real monitor commands;
+                        // downstream CAN framing still handles split records.
+                        if (streamingMonitor && callbackBuffer.isNotEmpty() &&
+                            System.nanoTime() / 1_000_000L - lastByteAtMs >= 75L) {
+                            onChunk?.invoke(callbackBuffer.toString())
+                            callbackBuffer.clear()
+                        }
+                        delay(minOf(15L, budget.remainingMs()))
+                    }
                 }
                 if (callbackBuffer.isNotEmpty()) onChunk?.invoke(callbackBuffer.toString())
                 ensureSameSession()
