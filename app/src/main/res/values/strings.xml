@@ -2023,4 +2023,11 @@
     <string name="flexfuel_chat_focus_not_comparable">not comparable</string>
     <string name="flexfuel_chat_focus_detail">%1$s — %2$s</string>
     <string name="flexfuel_chat_focus_more">Additional documented definitions: %1$d</string>
+    <string name="gm_dps_review_title">GM DPS / SPAT / XSD source</string>
+    <string name="gm_dps_review_notice">Local-only review of BIN/TBL utilities, DTM/SPAT templates and XSD schemas. Documentary AI receives counts and flags only, never bytes or file names.</string>
+    <string name="gm_dps_review_pick">Inspect local GM DPS source</string>
+    <string name="gm_dps_review_failed">Unknown format, oversize or source not admitted.</string>
+    <string name="gm_dps_review_kind">Recognized kind: %1$s</string>
+    <string name="gm_dps_review_xsd">XSD revision: %1$s</string>
+    <string name="gm_dps_review_explain">Explain in local documentary AI</string>
 </resources>
