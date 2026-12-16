@@ -27,7 +27,15 @@ class GmDpsSourceReviewPanelLifecycleTest {
 
     @Test fun activeLibraryAccountIsPassedIntoDpsReview() {
         val dialog = File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeAssetPanel.kt").readText()
-        assertTrue(dialog.contains("GmDpsSourceReviewPanel(enabled = !locked, accountScope = uid,"))
+        assertTrue(dialog.contains("GmDpsSourceReviewPanel(enabled = !(busy || pending || vatBusy), accountScope = uid,"))
+    }
+
+    @Test fun activeInspectorDoesNotDisableItselfWhenItsBusyStateChanges() {
+        val dialog = File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeAssetPanel.kt").readText()
+        assertTrue(dialog.contains("val locked=busy||pending||vatBusy||dpsBusy"))
+        assertTrue(dialog.contains("VatSourceReviewPanel(enabled = !(busy || pending || dpsBusy)"))
+        assertTrue(dialog.contains("GmDpsSourceReviewPanel(enabled = !(busy || pending || vatBusy)"))
+        org.junit.Assert.assertFalse(dialog.contains("GmDpsSourceReviewPanel(enabled = !locked"))
     }
 
     @Test fun userVisibleDpsReviewLabelsHaveEnglishAndFrenchResources() {
