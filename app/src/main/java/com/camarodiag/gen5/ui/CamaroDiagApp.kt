@@ -2857,10 +2857,16 @@ fun CanSnifferScreen(
                         }
                         DropdownMenu(expanded = monitorFormatMenuExpanded,
                             onDismissRequest = { monitorFormatMenuExpanded = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.can_auto_profile)) }, enabled = !state.autoCanProfileLocked, onClick = {
-                                onAutomaticProfile()
-                                monitorFormatMenuExpanded = false
-                            })
+                            // A refused ELM ATMA, or a connector with no admitted
+                            // raw-monitor profile, cannot offer "Auto" as if
+                            // the hardware could start passive CAN capture.
+                            // Standard OBD access remains separate/available.
+                            DropdownMenuItem(text = { Text(stringResource(R.string.can_auto_profile)) },
+                                enabled = !state.autoCanProfileLocked && availableRawCanProfiles.isNotEmpty(),
+                                onClick = {
+                                    onAutomaticProfile()
+                                    monitorFormatMenuExpanded = false
+                                })
                             listedCanProfiles.sorted().forEach { selected ->
                                 val extended = selected in setOf(7, 9, 62)
                                 val speed = speedForProfile(selected)
