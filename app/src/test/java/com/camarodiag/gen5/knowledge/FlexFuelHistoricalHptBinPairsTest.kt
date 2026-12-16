@@ -35,6 +35,20 @@ class FlexFuelHistoricalHptBinPairsTest {
         assertEquals(15, E39FlexFuelCandidateInventory.fields.sumOf { it.length })
     }
 
+    @Test fun gmlanWriterDefinitionIsNotAQualifiedFlexFuelDid() {
+        val gm = E39FlexFuelCandidateInventory.gmlanWriteEvidence
+        assertEquals(0x3B, gm.service)
+        assertEquals(0x7B, gm.positiveReply)
+        assertEquals(1, gm.diagnosticIdentifierBytes)
+        assertTrue(gm.requiresEcuCtsDefinition)
+        assertNull(gm.verifiedFlexFuelDid)
+        assertFalse(gm.physicalServiceSupportVerified)
+        assertFalse(gm.permitsEcuWrite)
+        // Seven HPT editor IDs and file offsets are not GMLAN DIDs.
+        assertTrue(E39FlexFuelCandidateInventory.experimentalHptBinPairs
+            .all { !it.diagnosticWriteIdentifierKnown })
+    }
+
     @Test fun calibrationOnlyObdMethodIsDocumentaryAndAffectsTwoFileRegions() {
         val scope = E39FlexFuelCandidateInventory.writeMethodEvidence(2012, "LFX", 12648907L)
             ?: throw AssertionError("2012 LFX evidence should exist")
