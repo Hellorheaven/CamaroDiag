@@ -5,9 +5,11 @@ package com.camarodiag.gen5.knowledge
  * candidate byte windows, separately labelled GDS2 functions and
  * EFILive/HP Tuners parameter names.
  *
- * The three sources have NOT been joined by an independently corroborated
- * before/after calibration change. File offsets are NOT ECU memory addresses,
- * diagnostic identifiers or programming commands. This inventory never
+ * Individual Camaro LFX 2012 HPT/BIN comparisons reported on 2026-12-13
+ * link editor labels with seven experimental file positions. These earlier
+ * findings still need source-file rechecking and independent OEM validation.
+ * File offsets are NOT ECU memory addresses, diagnostic identifiers or
+ * programming commands. This inventory never
  * builds or applies a patch and never asserts checksum/flash compatibility.
  * CamaroDiag's FlexFuel activation workflow is targeted OEM parameter access
  * via the physical OBD connector, NOT a full BIN overwrite. These file
@@ -61,6 +63,42 @@ internal object E39FlexFuelCandidateInventory {
         TuningEditorParameter(3148, "Composition Change Transition Volume")
     )
     val hptEditorParametersAbsentFromStudiedLfx = listOf(3132, 3133)
+
+    /**
+     * Historical one-parameter-at-a-time Camaro 2012 LFX/E39/12648907
+     * BIN experiments, separately reported on 2026-12-13. Unlike the three
+     * factory-source Camaro dumps, these edits intentionally varied individual
+     * HPT settings. Original experiment BIN byte pairs have not been independently
+     * re-opened on the current branch; keep this status as REPORTED until then.
+     *
+     * A mapping to a BIN *file* position is not a DID, an address on the wire,
+     * a verified security/programming service, or ECU write authority.
+     */
+    enum class ExperimentalEvidenceStatus { REPORTED_NOT_SOURCE_RECHECKED }
+    data class ExperimentalParameterPair(
+        val editorNumber: Int,
+        val candidateKey: String,
+        val oldValueReported: String,
+        val newValueReported: String,
+        val status: ExperimentalEvidenceStatus = ExperimentalEvidenceStatus.REPORTED_NOT_SOURCE_RECHECKED
+    ) {
+        val diagnosticWriteIdentifierKnown: Boolean get() = false
+        val permitsEcuWrite: Boolean get() = false
+    }
+
+    val experimentalHptBinPairs: List<ExperimentalParameterPair> = listOf(
+        ExperimentalParameterPair(201, "activation", "00", "01"),
+        ExperimentalParameterPair(20220, "sensor", "00", "01"),
+        ExperimentalParameterPair(330, "diagnostic", "00", "01"),
+        ExperimentalParameterPair(3145, "frequency", "90 Hz", "100 or 110 Hz (source variant unresolved)"),
+        ExperimentalParameterPair(3146, "composition-threshold", "2 %", "5 %"),
+        ExperimentalParameterPair(3147, "delay-volume", "0.20 L", "1 L"),
+        ExperimentalParameterPair(3148, "transition-volume", "0.65 L", "2 L")
+    ).also { pairs ->
+        require(pairs.map { it.editorNumber }.distinct().size == pairs.size)
+        require(pairs.map { it.candidateKey }.toSet() == fields.map { it.key }.toSet())
+    }
+
 
     /** These are catalogue labels observed in the GM Global VAT analysis;
      * not validated requests or measured live vehicle values. */
