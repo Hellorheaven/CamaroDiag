@@ -29,3 +29,28 @@ Version de travail 2.1.2 ; corrections remontées en 2.1.1 ; intégration Androi
 3. Vérifier la parité Android / pont Windows / pont Linux, notamment autodétection et choix manuel de protocoles.
 4. Mettre à jour le corpus avec la provenance et le statut de chaque donnée, sans présenter une hypothèse comme validée.
 5. Exécuter les tests fonctionnels regroupés au moment de la release, non à chaque commit.
+
+## Reprise complémentaire — corrections et vérifications du 16/12
+
+### Retours v2.1.1 confrontés au code réel
+- Console CAN : `MainViewModel.startCanMonitor` lance déjà une capture sur `Dispatchers.IO` avec archivage brut, état de session et nettoyage à l'arrêt ; la seule présence d'un écran bloqué dans le retour utilisateur ne suffit pas à identifier la cause. Les observations et correctifs antérieurs sont recensés dans le corpus `camarodiag-v212-v211-feedback-ai-flexfuel-gds2-2026-12-15-v1.json` (issue #137). **Aucune résolution physique affirmée ici.**
+- Odomètre : la navigation `DiagTab.MILEAGE` et le parcours `MileageAuditEngine` existent. Un rapport `null` affichait l'explorateur sans panneau de synthèse. Ajout d'un état vide/chargement explicite et d'un rappel de lecture physique, sans inventer de kilométrage ni faire de requête automatique ; commit `e6b107cee04c9daeaf09cac25172bd013b421b56`. Recette UI/ECU non effectuée.
+- Pilotage : `DiagTab.CONTROL` ouvre `VehicleControlsScreen` et `VehicleControlCatalog`. Les menus avancés passent par la politique de licence ; le catalogue et les protections du démarrage à distance ne démontrent pas de services actionneurs GM physiquement qualifiés. Ne pas contourner les droits ni inventer d'activation.
+
+### GDS2/DPS et corpus
+- Pages consultées dans le document utilisateur `DPS User Guide.pdf` : 4–9 et 20–23. Page 9 : `Get Controller Info` nécessite une adresse ECU hexadécimale explicite et lit des données DID liées à SPS. Pages 20–23 : SPAT fournit exploration des archives et conversions ; ces fonctions hors ligne n'autorisent pas de programmation ECU.
+- Publication d'une nouvelle **analyse documentaire non promue au corpus signé** dans le dépôt Knowledge : `pending/analysis/diagnostic/chevrolet/camaro/dps-user-guide-controller-info-vs-programming-2026-12-16-v1.json` ; commit `0f4a39ba76fa184d45b1261b7626ca5da9afb451`.
+- Une entrée historique `gm-dps-spat-51-templates-and-config-xsd-2026-12-15-v1.json` existe déjà : ne pas répéter son analyse structurale validée sans nouvel élément.
+- Le corpus historique reconnaît déjà des modifications sources concernant le suivi des erreurs ATMA, la présentation kilométrique, les menus Pilotage, les 15 positions candidates FlexFuel et un examen IA local. **Leur disponibilité en version publiée et leur fonctionnement sur le véhicule restent à qualifier.**
+
+### État d'exécution
+- GitHub : deux branches applicatives conservées ; les nouvelles modifications ont été écrites sur `main`, sans création de branche.
+- Aucune compilation ou suite de tests déclenchée ; elles restent réservées à la campagne groupée de release.
+- Pas de changement Firebase, de firmware, d'écriture sur véhicule ni de publication de données originales DPS/GDS2.
+- Les mises à jour de `main` ne constituent pas une publication 2.1.2.
+
+### Suite prioritaire
+1. Examiner le chemin `captureCanMonitor` et les erreurs ATMA des clones ELM ; confronter à la preuve utilisateur et conserver les cas de blocage/absence RX distincts.
+2. Confirmer l'ouverture des menus et la visibilité des refus de licence et des capacités non vérifiées dans la campagne graphique groupée.
+3. Prolonger la comparaison FlexFuel par paires de calibrations à états réellement connus ; ne pas déduire la sémantique des quinze positions invariantes.
+4. Mettre en cohérence le journal et les entrées de provenance du corpus après toute action significative.
