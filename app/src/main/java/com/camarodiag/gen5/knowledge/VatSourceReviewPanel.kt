@@ -35,32 +35,38 @@ internal fun VatSourceReviewPanel(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var report by remember { mutableStateOf<VatStringTableReview.Report?>(null) }
     var pending by remember { mutableStateOf(false) }
+    var pickerAccount by remember { mutableStateOf<String?>(null) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
     val busy = activeJob != null
     var failed by remember { mutableStateOf(false) }
     // Evidence from a user-selected GM Global VAT file is local to this
     // account and foreground screen, not an evergreen ECU observation.
     DisposableEffect(lifecycle, accountScope) {
-        fun clearReview() {
+        fun clearReview(clearPicker: Boolean) {
             activeJob?.cancel()
             activeJob = null
-            pending = false
+            if (clearPicker) {
+                pending = false
+                pickerAccount = null
+            }
             report = null
             failed = false
             onBusyChange(false)
         }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) clearReview()
+            if (event == Lifecycle.Event.ON_STOP) clearReview(clearPicker = false)
+            if (event == Lifecycle.Event.ON_DESTROY) clearReview(clearPicker = true)
         }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            clearReview()
+            clearReview(clearPicker = true)
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (pending && enabled) {
+        if (pending && enabled && pickerAccount == accountScope) {
             pending = false
+            pickerAccount = null
             if (uri == null) onBusyChange(false)
             else {
                 val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -92,11 +98,13 @@ internal fun VatSourceReviewPanel(
         report = null
         failed = false
         pending = true
+        pickerAccount = accountScope
         onBusyChange(true)
         try {
             picker.launch(arrayOf("application/zip", "application/octet-stream"))
         } catch (_: Exception) {
             pending = false
+            pickerAccount = null
             failed = true
             onBusyChange(false)
         }
