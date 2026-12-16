@@ -35,6 +35,43 @@ class FlexFuelHistoricalHptBinPairsTest {
         assertEquals(15, E39FlexFuelCandidateInventory.fields.sumOf { it.length })
     }
 
+    @Test fun calibrationOnlyObdMethodIsDocumentaryAndAffectsTwoFileRegions() {
+        val scope = E39FlexFuelCandidateInventory.writeMethodEvidence(2012, "LFX", 12648907L)
+            ?: throw AssertionError("2012 LFX evidence should exist")
+        assertTrue(scope.documentedExternalObdCalibrationAreaMethod)
+        assertEquals(true, scope.targetOsMatchesReference)
+        assertEquals(
+            setOf(201, 20220, 3145, 3146, 3147, 3148),
+            scope.candidateEditorIdsByRegion.getValue(
+                E39FlexFuelCandidateInventory.CalibrationFileRegion.ENGINE
+            )
+        )
+        assertEquals(
+            setOf(330),
+            scope.candidateEditorIdsByRegion.getValue(
+                E39FlexFuelCandidateInventory.CalibrationFileRegion.ENGINE_DIAGNOSTICS
+            )
+        )
+        assertFalse(scope.singleParameterObdWriteVerified)
+        assertFalse(scope.targetOsProgrammingTransportVerified)
+        assertFalse(scope.checksumAndRecoveryVerified)
+        assertFalse(scope.physicalEcuWriteEnabled)
+        assertFalse(scope.isExecutableObdWritePlan)
+    }
+
+    @Test fun unrecognizedOperatingSystemCannotBeSilentlyQualifiedForObdProgramming() {
+        val wrongOs = E39FlexFuelCandidateInventory.writeMethodEvidence(2012, "LFX", 12655008L)
+            ?: throw AssertionError("Research may show a mismatch but not grant authorization")
+        assertEquals(false, wrongOs.targetOsMatchesReference)
+        assertFalse(wrongOs.isExecutableObdWritePlan)
+        val missingOs = E39FlexFuelCandidateInventory.writeMethodEvidence(2012, "LFX", null)
+            ?: throw AssertionError("Reference research is shown even before a physical OS read")
+        assertNull(missingOs.targetOsMatchesReference)
+        assertFalse(missingOs.isExecutableObdWritePlan)
+        assertNull(E39FlexFuelCandidateInventory.writeMethodEvidence(2014, "LFX", null))
+        assertNull(E39FlexFuelCandidateInventory.writeMethodEvidence(2012, "LS3", null))
+    }
+
     @Test fun uiShowsHistoricalPairsButDoesNotOfferProgramming() {
         val ui = File("src/main/java/com/camarodiag/gen5/knowledge/E39FlexFuelCandidateInventoryPanel.kt").readText()
         assertTrue(ui.contains("experimentalHptBinPairs"))
