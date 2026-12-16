@@ -9,6 +9,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.VatStringTableReview
@@ -24,18 +27,39 @@ import kotlinx.coroutines.withContext
 /** User-selected local ZIP only; no cloud, corpus publication or ECU access. */
 @Composable
 internal fun VatSourceReviewPanel(
-    enabled: Boolean, onExplain: (KnowledgeAssetChatEvidence) -> Unit,
+    enabled: Boolean, accountScope: String?, onExplain: (KnowledgeAssetChatEvidence) -> Unit,
     onBusyChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var report by remember { mutableStateOf<VatStringTableReview.Report?>(null) }
     var pending by remember { mutableStateOf(false) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
     val busy = activeJob != null
     var failed by remember { mutableStateOf(false) }
+    // Evidence from a user-selected GM Global VAT file is local to this
+    // account and foreground screen, not an evergreen ECU observation.
+    DisposableEffect(lifecycle, accountScope) {
+        fun clearReview() {
+            activeJob?.cancel()
+            activeJob = null
+            pending = false
+            report = null
+            failed = false
+            onBusyChange(false)
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) clearReview()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            clearReview()
+        }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (pending) {
+        if (pending && enabled) {
             pending = false
             if (uri == null) onBusyChange(false)
             else {
@@ -53,8 +77,10 @@ internal fun VatSourceReviewPanel(
                     } catch (_: Exception) {
                         failed = true
                     } finally {
-                        activeJob = null
-                        onBusyChange(false)
+                        if (activeJob === currentCoroutineContext()[Job]) {
+                            activeJob = null
+                            onBusyChange(false)
+                        }
                     }
                 }
                 activeJob = job
