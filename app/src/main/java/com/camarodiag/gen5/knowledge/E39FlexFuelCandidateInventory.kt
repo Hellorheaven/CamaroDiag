@@ -43,6 +43,25 @@ internal object E39FlexFuelCandidateInventory {
      * a label is not an ECU DID or a proven link to any candidate field. */
     val tuningParameterLabels = listOf("B0178", "B0184", "B0185", "B0186")
 
+    /**
+     * The user supplied individual HP Tuners files for these ECM editor
+     * parameters on 2026-12-13. These editor identifiers are NOT UDS DIDs,
+     * ECU memory addresses or a validated match to the candidate BIN offsets.
+     * The user has also referred to "301"; earlier documented captures call
+     * the enable parameter "201", so treat 301 as unresolved, not an alias.
+     */
+    data class TuningEditorParameter(val ecmNumber: Int, val label: String)
+    val hptLfx2012FlexFuelEditorParameters: List<TuningEditorParameter> = listOf(
+        TuningEditorParameter(201, "Flex Fuel Enable/Disable"),
+        TuningEditorParameter(20220, "Flex Fuel Sensor/Virtual"),
+        TuningEditorParameter(330, "Flex Fuel Sensor Diagnostic"),
+        TuningEditorParameter(3145, "Default Frequency"),
+        TuningEditorParameter(3146, "Composition Change Threshold"),
+        TuningEditorParameter(3147, "Composition Change Delay Volume"),
+        TuningEditorParameter(3148, "Composition Change Transition Volume")
+    )
+    val hptEditorParametersAbsentFromStudiedLfx = listOf(3132, 3133)
+
     /** These are catalogue labels observed in the GM Global VAT analysis;
      * not validated requests or measured live vehicle values. */
     val gds2DiagnosticLabels = listOf(
