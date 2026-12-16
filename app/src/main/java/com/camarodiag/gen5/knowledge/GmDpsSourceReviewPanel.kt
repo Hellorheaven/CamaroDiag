@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
  * to a model, uploaded or published to the public Knowledge repository. */
 @Composable
 internal fun GmDpsSourceReviewPanel(
-    enabled:Boolean, french:Boolean,
+    enabled:Boolean, french:Boolean, accountScope:String?,
     onExplain:(KnowledgeAssetChatEvidence)->Unit,
     onBusyChange:(Boolean)->Unit={}
 ) {
@@ -54,7 +54,7 @@ internal fun GmDpsSourceReviewPanel(
     // The local review belongs to this visible, authorized panel. A pending
     // document read must not publish metadata after navigation or a license
     // change, even when the file provider is slow to return bytes.
-    DisposableEffect(lifecycle) {
+    DisposableEffect(lifecycle, accountScope) {
         fun clearLocalReview() {
             inspectionJob?.cancel()
             inspectionJob = null
@@ -73,7 +73,7 @@ internal fun GmDpsSourceReviewPanel(
             clearLocalReview()
         }
     }
-    LaunchedEffect(enabled) {
+    LaunchedEffect(enabled, accountScope) {
         if (!enabled) {
             inspectionJob?.cancel()
             inspectionJob = null
