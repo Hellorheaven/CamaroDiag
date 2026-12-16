@@ -54,10 +54,10 @@ internal object KnowledgeChat {
         // questions with an explicit FlexFuel + OBD/calibration-method context.
         val flexFuelMethodQuestion =
             mentioned.isEmpty() &&
-            Regex("""\\b(flex ?fuel|e85)\\b""").containsMatchIn(q) &&
-            Regex("""\\b(obd|e39|calibration|cal flash|gmlan)\\b""").containsMatchIn(q) &&
-            Regex("""\\b(methode|method|comment|how|ecriture|writing|write|programmation|programming)\\b""").containsMatchIn(q) &&
-            Regex("""^(comment|quelle|quelles|quel|how|what|methode|method|expliquer)\\b""").containsMatchIn(q)
+            Regex("""\b(flex ?fuel|e85)\b""").containsMatchIn(q) &&
+            Regex("""\b(obd|e39|calibration|cal flash|gmlan)\b""").containsMatchIn(q) &&
+            Regex("""\b(methode|method|comment|how|ecriture|writing|write|programmation|programming)\b""").containsMatchIn(q) &&
+            Regex("""^(comment|quelle|quelles|quel|how|what|methode|method|expliquer)\b""").containsMatchIn(q)
         if(flexFuelMethodQuestion)
             return Question(Intent.FLEXFUEL_WRITE_METHOD)
         if(operation.containsMatchIn(q)||mapEdit)return Question(Intent.EXECUTION_UNAVAILABLE)
