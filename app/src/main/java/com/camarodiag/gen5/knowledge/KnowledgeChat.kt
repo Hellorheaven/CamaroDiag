@@ -6,7 +6,7 @@ import java.util.Locale
 /** Local free-text routing, distinct from physically observed diagnostics.
  * No model, network, ECU command, publication or persisted transcript here. */
 internal object KnowledgeChat {
-    enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, COVERAGE, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, FLEXFUEL_COVERAGE, HELP, EXECUTION_UNAVAILABLE }
+    enum class Intent { DIAGNOSE, SOURCES, CHECKS, SUMMARY, COVERAGE, FIRMWARE, CALIBRATION, IDENTITY, FILE_ANALYSIS, FLEXFUEL_COVERAGE, FLEXFUEL_WRITE_METHOD, HELP, EXECUTION_UNAVAILABLE }
     data class Question(val intent:Intent,val queryCodes:Set<String> = emptySet(),val terms:String="",val fuelTopics:Set<String> = emptySet(),val applicationHelpOnly:Boolean=false,val applicationHelpKey:String?=null,val refinePrevious:Boolean=false,
         val fuelActivationQuestion:Boolean=false,val tableFocus:FlexFuelComparisonSummary.Focus?=null)
     data class Result(val intent:Intent,val hits:List<KnowledgeHit> = emptyList(),
@@ -21,7 +21,8 @@ internal object KnowledgeChat {
         val fuelActivationUndetermined:Boolean=false,
         val familyAssessment:KnowledgeIdentityLookup.FamilyAssessment?=null,
         val fuelTableEvidence:FlexFuelTableEvidence.Report?=null,val observedOsId:Long?=null,
-        val tableFocus:FlexFuelComparisonSummary.Focus?=null)
+        val tableFocus:FlexFuelComparisonSummary.Focus?=null,
+        val flexFuelWriteMethod:E39FlexFuelCandidateInventory.WriteMethodEvidence?=null)
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
     private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
@@ -47,6 +48,18 @@ internal object KnowledgeChat {
         ).matches(q)
         if(activationDefinitionQuestion)
             return Question(Intent.DIAGNOSE,fuelTopics=setOf("flexfuel","pid:01:51","pid:01:52"),fuelActivationQuestion=true)
+        // Documentary questions may explain already established OEM service
+        // evidence, but must never trigger, prepare or authorize ECU writes.
+        // Imperatives remain EXECUTION_UNAVAILABLE. This route only answers
+        // questions with an explicit FlexFuel + OBD/calibration-method context.
+        val flexFuelMethodQuestion =
+            mentioned.isEmpty() &&
+            Regex("""\\b(flex ?fuel|e85)\\b""").containsMatchIn(q) &&
+            Regex("""\\b(obd|e39|calibration|cal flash|gmlan)\\b""").containsMatchIn(q) &&
+            Regex("""\\b(methode|method|comment|how|ecriture|writing|write|programmation|programming)\\b""").containsMatchIn(q) &&
+            Regex("""^(comment|quelle|quelles|quel|how|what|methode|method|expliquer)\\b""").containsMatchIn(q)
+        if(flexFuelMethodQuestion)
+            return Question(Intent.FLEXFUEL_WRITE_METHOD)
         if(operation.containsMatchIn(q)||mapEdit)return Question(Intent.EXECUTION_UNAVAILABLE)
         if(q=="guide"||q.startsWith("guide "))return Question(Intent.DIAGNOSE,
             terms=q.removePrefix("guide").trim().ifBlank{"guide"}.take(256),applicationHelpOnly=true)
@@ -120,6 +133,21 @@ internal object KnowledgeChat {
         }
         return when(input.intent) {
             Intent.HELP,Intent.EXECUTION_UNAVAILABLE->Result(input.intent)
+            Intent.FLEXFUEL_WRITE_METHOD->{
+                val eligible = context.make.equals("Chevrolet",ignoreCase=true) &&
+                    context.model.equals("Camaro",ignoreCase=true) &&
+                    context.year == 2012 &&
+                    context.engine.equals("LFX",ignoreCase=true)
+                // No physical identity is synthesized from the vehicle
+                // profile, VIN, model prompt or a binary file.
+                val method=if(eligible)
+                    E39FlexFuelCandidateInventory.writeMethodEvidence(
+                        2012, "LFX", physicalOs)
+                    else null
+                Result(input.intent,observedOsId=physicalOs,
+                    flexFuelWriteMethod=method,
+                    checks=listOf(KnowledgeDialogue.Check.SCOPE,KnowledgeDialogue.Check.SOURCES))
+            }
             Intent.FLEXFUEL_COVERAGE->{
                 val report=FlexFuelKnowledge.reviewCoverage(corpus.assets,context)
                 Result(input.intent,flexFuelCoverage=report,
