@@ -28,7 +28,21 @@ class GmDpsSourceReviewPanelLifecycleTest {
 
     @Test fun activeLibraryAccountIsPassedIntoDpsReview() {
         val dialog = File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeAssetPanel.kt").readText()
-        assertTrue(dialog.contains("GmDpsSourceReviewPanel(enabled = !locked, french = french, accountScope = uid,"))
+        assertTrue(dialog.contains("GmDpsSourceReviewPanel(enabled = !locked, accountScope = uid,"))
+    }
+
+    @Test fun userVisibleDpsReviewLabelsHaveEnglishAndFrenchResources() {
+        val english = File("src/main/res/values/strings.xml").readText()
+        val french = File("src/main/res/values-fr/strings.xml").readText()
+        for (name in listOf(
+            "gm_dps_review_title", "gm_dps_review_notice", "gm_dps_review_pick",
+            "gm_dps_review_failed", "gm_dps_review_kind", "gm_dps_review_xsd",
+            "gm_dps_review_explain"
+        )) {
+            assertTrue(name, english.contains("name=\\\"$name\\\""))
+            assertTrue(name, french.contains("name=\\\"$name\\\""))
+            assertTrue(name, source.contains("R.string.$name"))
+        }
     }
 
     @Test fun staleCancelledDocumentReadCannotClearSuccessorJob() {
