@@ -48,6 +48,26 @@ internal fun E39FlexFuelCandidateInventoryPanel(
                 null -> R.string.flexfuel_candidate_os_unverified
             }),fontSize=12.sp)
         Text(stringResource(R.string.flexfuel_candidate_evidence_warning),fontSize=11.sp)
+        // The vendor-reported OBD method is calibration-area programming, not
+        // a verified individual FlexFuel service for this physical OS. The
+        // region grouping below is a BIN-file research aid, not erase sectors.
+        E39FlexFuelCandidateInventory.writeMethodEvidence(modelYear,engineRpo,observedOsId)?.let { method ->
+            Text(tr(
+                "Écriture trouvée chez des outils tiers : zone de calibration E39/E39A via CAN/OBD (BitBox, MD Flasher), sans firmware complet. Ceci ne prouve pas une écriture isolée par DID.",
+                "Third-party writing method: E39/E39A calibration area over CAN/OBD (BitBox, MD Flasher), without full firmware. Individual DID write remains unproven."
+            ), fontSize=11.sp)
+            val groupNames = method.candidateEditorIdsByRegion.entries.joinToString(" ; ") { (region, ids) ->
+                "${region.name}: ECM ${ids.sorted().joinToString(", ")}"
+            }
+            Text(tr(
+                "Deux régions de fichier candidates (pas des secteurs ECU) : ",
+                "Two candidate file regions (not ECU erase sectors): "
+            ) + groupNames, fontSize=11.sp)
+            Text(tr(
+                "Protocole constructeur OS 12648907, sommes de contrôle et récupération non qualifiés ; écriture désactivée.",
+                "OS 12648907 OEM protocol, checksums and recovery remain unqualified; ECU writing disabled."
+            ), fontSize=11.sp)
+        }
         Text(tr("Autres références d'outils de calibration (B0178/B0184 : pas des services OBD) : ",
                 "Other tuning-tool references (B0178/B0184 are not OBD services): ")+
             E39FlexFuelCandidateInventory.tuningParameterLabels.joinToString(", "),
