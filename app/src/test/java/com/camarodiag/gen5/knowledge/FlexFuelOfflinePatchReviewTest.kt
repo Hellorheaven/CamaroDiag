@@ -79,6 +79,33 @@ class FlexFuelOfflinePatchReviewTest {
         assertEquals(0, image[0x4831F].toInt())
     }
 
+    @Test fun candidateEditCannotSpanTwoAdjacentStructurallyDifferentFields() {
+        val image = syntheticCandidateImage()
+        val sha = FlexFuelOfflineBytePatch.sha256(image)
+        // 0x4831D is the last candidate threshold byte; 0x4831E belongs
+        // to the distinct adjacent frequency candidate field.
+        val crossing = FlexFuelOfflineBytePatch.Change(
+            "unverified_cross_field", 0x4831D,
+            byteArrayOf(0, 0), byteArrayOf(1, 1)
+        )
+        assertNull(FlexFuelOfflinePatchReview.inspect(image, sha, listOf(crossing)))
+        assertEquals(0, image[0x4831D].toInt())
+        assertEquals(0, image[0x4831E].toInt())
+    }
+
+    @Test fun singleByteSubsetOfARecordedCandidateFieldRemainsReviewable() {
+        val image = syntheticCandidateImage()
+        val sha = FlexFuelOfflineBytePatch.sha256(image)
+        val change = FlexFuelOfflineBytePatch.Change(
+            "unverified_frequency_subfield", 0x4831F,
+            byteArrayOf(0), byteArrayOf(8)
+        )
+        val report = FlexFuelOfflinePatchReview.inspect(image, sha, listOf(change))
+        assertNotNull(report)
+        assertFalse(report!!.parameterMeaningVerified)
+        assertFalse(report.ecuProgrammingAuthorized)
+    }
+
     @Test fun candidateNeverBecomesExecutionOrChecksumAuthority() {
         // Source-level invariant: a review report is explicitly non-executable.
         val source = java.io.File(
