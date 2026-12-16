@@ -48,6 +48,11 @@ internal fun E39FlexFuelCandidateInventoryPanel(
                 null -> R.string.flexfuel_candidate_os_unverified
             }),fontSize=12.sp)
         Text(stringResource(R.string.flexfuel_candidate_evidence_warning),fontSize=11.sp)
+        val gmlan = E39FlexFuelCandidateInventory.gmlanWriteEvidence
+        Text(tr(
+            "Autre voie étudiée : GMLAN 0x${gmlan.service.toString(16).uppercase(java.util.Locale.ROOT)} (DID constructeur sur 1 octet), DISTINCT du UDS 0x2E. Aucun DID FlexFuel du E39/OS 12648907 vérifié dans la définition ECU CTS ; commande désactivée.",
+            "Other researched route: GMLAN 0x${gmlan.service.toString(16).uppercase(java.util.Locale.ROOT)} (1-byte OEM DID), DISTINCT from UDS 0x2E. No E39/OS 12648907 FlexFuel DID verified in the ECU CTS; no command enabled."
+        ), fontSize=11.sp)
         // The vendor-reported OBD method is calibration-area programming, not
         // a verified individual FlexFuel service for this physical OS. The
         // region grouping below is a BIN-file research aid, not erase sectors.
