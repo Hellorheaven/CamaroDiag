@@ -49,8 +49,8 @@ internal object E39FlexFuelCandidateInventory {
      * The user supplied individual HP Tuners files for these ECM editor
      * parameters on 2026-12-13. These editor identifiers are NOT UDS DIDs,
      * ECU memory addresses or a validated match to the candidate BIN offsets.
-     * The user has also referred to "301"; earlier documented captures call
-     * the enable parameter "201", so treat 301 as unresolved, not an alias.
+     * The operator confirmed on 2026-12-16 that the earlier "301" mention
+     * was a typing error: the FlexFuel enable editor parameter is ECM 201.
      */
     data class TuningEditorParameter(val ecmNumber: Int, val label: String)
     val hptLfx2012FlexFuelEditorParameters: List<TuningEditorParameter> = listOf(
