@@ -24,3 +24,9 @@
 - Campagne de release groupée : compilation Android, tests Kotlin et cycle de vie Compose, tests du monitor refusé sans prompt et restauration OBD, lecture A6 et navigation Pilotage, source de l'IA et parité ponts.
 - Qualification FlexFuel : paire avant/après de calibrations à états réellement connus, identité firmware et segments, checksum et sauvegarde physique/recovery avant toute éventuelle écriture.
 - Ni CI/test déclenché par commit, ni modification Firebase, ni TX/flash ECU, ni fusion ni publication effectués durant cette reprise.
+
+## Complément — protection mémoire de l'analyse GM DPS
+- Le panneau conservait un tampon `ByteArrayOutputStream` supplémentaire contenant les octets GM DPS après remise à zéro de la copie inspectée. Remplacé par un tampon local de 512 Kio + 1 octet de contrôle, remis à zéro dans un `finally`, puis remise à zéro de la copie d'analyse existante.
+- La borne de 512 Kio et la classification strictement documentaire restent inchangées ; aucune transmission ECU, aucune extraction propriétaire publiée.
+- Commit source `d6ee2e006d886a57d079cd5d3dad2cb63aa852e3`, test-source adapté `65934337d05f9af727482b0c4f952ad3fe55db4e`.
+- **Pas de compilation, test, CI, validation réelle ou release réalisés.**
