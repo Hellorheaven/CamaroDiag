@@ -24,7 +24,8 @@ class VatSourceReviewLifecycleTest {
         assertTrue(source.contains("clearReview(clearPicker = true)"))
         assertTrue(source.contains("pickerAccount == accountScope"))
         assertTrue(source.contains("pickerAccount = accountScope"))
-        assertTrue(source.contains("if (pending && enabled && pickerAccount == accountScope)"))
+        assertTrue(source.contains("val admitted = pending && enabled && pickerAccount == accountScope"))
+        assertTrue(source.contains("if (uri == null || !admitted) onBusyChange(false)"))
     }
 
     @Test fun oldReadCannotReleaseTheNewReadAndParentSuppliesAccount() {
