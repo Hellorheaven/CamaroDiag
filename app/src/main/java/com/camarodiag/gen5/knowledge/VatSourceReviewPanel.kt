@@ -75,7 +75,7 @@ internal fun VatSourceReviewPanel(
             if (uri == null || !admitted) onBusyChange(false)
             else {
                 val job = scope.launch(start = CoroutineStart.LAZY) {
-                    fun guardSession() {
+                    suspend fun guardSession() {
                         currentCoroutineContext().ensureActive()
                         if (FirebaseAuth.getInstance().currentUser?.uid != accountScope)
                             throw CancellationException("VAT review account changed")
