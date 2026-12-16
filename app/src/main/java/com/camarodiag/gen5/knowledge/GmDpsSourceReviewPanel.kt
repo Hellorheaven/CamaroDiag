@@ -49,6 +49,8 @@ internal fun GmDpsSourceReviewPanel(
     val scope=rememberCoroutineScope()
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var busy by remember { mutableStateOf(false) }
+    var pickerPending by remember { mutableStateOf(false) }
+    var pickerAccount by remember { mutableStateOf<String?>(null) }
     var selectedEvidence by remember { mutableStateOf<KnowledgeAssetChatEvidence.GmDpsSource?>(null) }
     var failed by remember { mutableStateOf(false) }
     var inspectionJob by remember { mutableStateOf<Job?>(null) }
@@ -56,22 +58,26 @@ internal fun GmDpsSourceReviewPanel(
     // document read must not publish metadata after navigation or a license
     // change, even when the file provider is slow to return bytes.
     DisposableEffect(lifecycle, accountScope) {
-        fun clearLocalReview() {
+        fun clearLocalReview(clearPicker: Boolean) {
             inspectionJob?.cancel()
             inspectionJob = null
+            if (clearPicker) {
+                pickerPending = false
+                pickerAccount = null
+            }
             selectedEvidence = null
             failed = false
             busy = false
             onBusyChange(false)
         }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY)
-                clearLocalReview()
+            if (event == Lifecycle.Event.ON_STOP) clearLocalReview(clearPicker = false)
+            if (event == Lifecycle.Event.ON_DESTROY) clearLocalReview(clearPicker = true)
         }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            clearLocalReview()
+            clearLocalReview(clearPicker = true)
         }
     }
     LaunchedEffect(enabled, accountScope) {
@@ -85,7 +91,12 @@ internal fun GmDpsSourceReviewPanel(
     }
     LaunchedEffect(busy){onBusyChange(busy)}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
-        if(uri!=null && !busy && enabled){
+        // Opening Android's system picker may stop the host Activity; that
+        // does not invalidate a still-pending selection for this same account.
+        val admitted = pickerPending && pickerAccount == accountScope
+        pickerPending = false
+        pickerAccount = null
+        if(uri!=null && admitted && !busy && enabled){
             busy=true;failed=false;selectedEvidence=null
             inspectionJob = scope.launch {
                 try{
@@ -156,9 +167,17 @@ internal fun GmDpsSourceReviewPanel(
         Text(stringResource(R.string.gm_dps_review_notice),fontSize=12.sp)
         OutlinedButton(onClick={
             selectedEvidence=null;failed=false
-            picker.launch(arrayOf("application/zip","application/xml",
-                "text/xml","application/octet-stream","*/*"))
-        },enabled=enabled&&!busy,modifier=Modifier.fillMaxWidth()){
+            pickerPending=true
+            pickerAccount=accountScope
+            try {
+                picker.launch(arrayOf("application/zip","application/xml",
+                    "text/xml","application/octet-stream","*/*"))
+            } catch (_:Exception) {
+                pickerPending=false
+                pickerAccount=null
+                failed=true
+            }
+        },enabled=enabled&&!busy&&!pickerPending,modifier=Modifier.fillMaxWidth()){
             Text(stringResource(R.string.gm_dps_review_pick))
         }
         if(busy) CircularProgressIndicator()
