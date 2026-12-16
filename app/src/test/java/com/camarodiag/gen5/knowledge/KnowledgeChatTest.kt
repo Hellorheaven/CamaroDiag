@@ -11,6 +11,40 @@ class KnowledgeChatTest {
         mapOf("make" to "Chevrolet","model" to "Camaro","year_from" to "2012","year_to" to "2012","engine" to "LFX"),
         listOf(code),KnowledgeText("Fixture ratés","Fixture misfire"),KnowledgeText("Fixture","Fixture"),listOf(ref))
     private val corpus=KnowledgeCorpus(1,listOf(entry("P0300"),entry("P0301")))
+    @Test fun flexFuelWriteMethodQuestionsAreDocumentaryAndCannotSendEcuCommands() {
+        for(q in listOf(
+            "Quelle méthode d'écriture FlexFuel par OBD sur E39 ?",
+            "Comment écrire les paramètres flexfuel sur E39 par OBD ?",
+            "How does FlexFuel writing work over OBD on E39?"
+        )) {
+            val parsed = KnowledgeChat.parse(q)
+            assertEquals(KnowledgeChat.Intent.FLEXFUEL_WRITE_METHOD, parsed.intent)
+            val answer = KnowledgeChat.answer(corpus, context, parsed, null)
+            assertNotNull(answer.flexFuelWriteMethod)
+            assertNull(answer.flexFuelWriteMethod!!.targetOsMatchesReference)
+            assertFalse(answer.flexFuelWriteMethod!!.isExecutableObdWritePlan)
+            assertEquals(emptyList<KnowledgeHit>(), answer.hits)
+        }
+        // Commands and unrelated programming questions are still refused.
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,
+            KnowledgeChat.parse("Active le FlexFuel").intent)
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,
+            KnowledgeChat.parse("Flasher le calculateur").intent)
+
+        val q = KnowledgeChat.parse("Quelle méthode écriture flexfuel OBD E39 ?")
+        val mismatched = KnowledgeChat.answer(corpus, context, q, null,
+            observedOsId=12655008L)
+        assertEquals(false, mismatched.flexFuelWriteMethod?.targetOsMatchesReference)
+        assertFalse(requireNotNull(mismatched.flexFuelWriteMethod).isExecutableObdWritePlan)
+        val matching = KnowledgeChat.answer(corpus, context, q, null,
+            observedOsId=12648907L)
+        assertEquals(true, matching.flexFuelWriteMethod?.targetOsMatchesReference)
+        assertFalse(requireNotNull(matching.flexFuelWriteMethod).isExecutableObdWritePlan)
+
+        val other = KnowledgeContext("Chevrolet", "Corvette", 2012, "LS3")
+        assertNull(KnowledgeChat.answer(corpus, other, q, null).flexFuelWriteMethod)
+    }
+
     @Test fun freeTextDoesNotEstablishObservedFaultsOrCombination(){
         val first=KnowledgeChat.answer(corpus,context,KnowledgeChat.parse("Que signifie p0300 ?"),null)
         assertEquals(setOf("P0300"),first.queryCodes)
