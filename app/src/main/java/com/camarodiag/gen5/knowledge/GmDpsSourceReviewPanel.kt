@@ -57,6 +57,7 @@ internal fun GmDpsSourceReviewPanel(
             selectedEvidence = null
             failed = false
             busy = false
+            onBusyChange(false)
         }
     }
     LaunchedEffect(enabled) {
