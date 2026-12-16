@@ -314,6 +314,10 @@ private fun KnowledgeChatAnswer(answer:KnowledgeChat.Result,french:Boolean,
                     "GMLAN 0x3B permet en général une écriture sur identifiant constructeur de 1 octet, mais aucun DID FlexFuel du E39 OS 12648907 n'est qualifié. Ce n'est pas le service UDS 0x2E.",
                     "GMLAN 0x3B generally supports a 1-byte OEM write identifier, but no E39 OS 12648907 FlexFuel DID is qualified. This differs from UDS 0x2E."
                 ),fontSize=12.sp)
+                Text(tr(
+                    "GDS2 : les références Fuel Composition Sensor, Learn, Reset et Alcohol Content sont des observations/fonctions diagnostiques cataloguées ; elles ne prouvent pas l'activation par paramètre ni un DID d'écriture.",
+                    "GDS2: Fuel Composition Sensor, Learn, Reset and Alcohol Content are catalogued diagnostic functions/observations; they do not prove a writable activation parameter or DID."
+                ),fontSize=12.sp)
                 val pairs=method.candidateEditorIdsByRegion
                 pairs.entries.sortedBy { it.key.name }.forEach { (region, ids) ->
                     Text("${region.name}: ECM ${ids.sorted().joinToString(", ")}",
