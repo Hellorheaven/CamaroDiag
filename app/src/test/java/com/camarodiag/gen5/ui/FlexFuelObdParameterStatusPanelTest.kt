@@ -20,6 +20,16 @@ class FlexFuelObdParameterStatusPanelTest {
         assertFalse(source.contains("FlexFuelOfflineBytePatch.prepare("))
     }
 
+    @Test fun historyIsAvailableWithoutCorpusAndNotDuplicatedInKnowledgeUi() {
+        val identity = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        val knowledge = File("src/main/java/com/camarodiag/gen5/knowledge/FlexFuelKnowledgePanel.kt").readText()
+        val candidatePanel = File("src/main/java/com/camarodiag/gen5/knowledge/E39FlexFuelCandidateInventoryPanel.kt").readText()
+        assertTrue(identity.contains("E39FlexFuelCandidateInventoryPanel("))
+        assertTrue(candidatePanel.contains("experimentalHptBinPairs"))
+        assertFalse(knowledge.contains("E39FlexFuelCandidateInventoryPanel("))
+        assertFalse(candidatePanel.contains("writeDataByIdentifier("))
+    }
+
     @Test fun panelIsReachableAndBothLanguagesArePresent() {
         val identity = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         assertTrue(identity.contains("FlexFuelObdParameterStatusPanel(state, selectedVin)"))
