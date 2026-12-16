@@ -100,6 +100,55 @@ internal object E39FlexFuelCandidateInventory {
     }
 
 
+    /**
+     * Research-only mapping of seven already-identified BIN file windows to
+     * the two named *file* calibration regions examined for OS 12648907.
+     * These are NOT physical flash erase sectors or programming addresses:
+     * even a calibration-only OBD operation may update more than these regions.
+     *
+     * External vendors document calibration-area writes over OBD/CAN for E39
+     * and E39A (BitBox Gen1 FIDs 100/97; BitBox Gen2 E39A FID 129;
+     * MD Flasher Gen1/2). No verified 12648907-specific service, RAM
+     * loader, segment transfer, checksum or recovery is implemented here.
+     */
+    enum class CalibrationFileRegion(val startInclusive: Int, val endExclusive: Int) {
+        ENGINE_DIAGNOSTICS(0x28000, 0x38000),
+        ENGINE(0x38000, 0x80000)
+    }
+
+    data class WriteMethodEvidence(
+        val candidateEditorIdsByRegion: Map<CalibrationFileRegion, Set<Int>>,
+        val documentedExternalObdCalibrationAreaMethod: Boolean,
+        val targetOsMatchesReference: Boolean?,
+        val singleParameterObdWriteVerified: Boolean = false,
+        val targetOsProgrammingTransportVerified: Boolean = false,
+        val checksumAndRecoveryVerified: Boolean = false,
+        val physicalEcuWriteEnabled: Boolean = false
+    ) {
+        val affectedFileRegions get() = candidateEditorIdsByRegion.keys
+        // These are *file* regions, not a byte-accurate ECU erase/write plan.
+        val isExecutableObdWritePlan: Boolean get() = false
+    }
+
+    fun writeMethodEvidence(modelYear: Int, engineRpo: String,
+                            observedOsId: Long?): WriteMethodEvidence? {
+        val scope = scope(modelYear, engineRpo, observedOsId) ?: return null
+        val group = experimentalHptBinPairs.groupBy { pair ->
+            val field = fields.single { it.key == pair.candidateKey }
+            CalibrationFileRegion.entries.singleOrNull { region ->
+                field.fileStart >= region.startInclusive &&
+                    field.fileStart.toLong() + field.length <= region.endExclusive.toLong()
+            } ?: error("Candidate FlexFuel BIN window crosses an unknown calibration file region.")
+        }.mapValues { (_, pairs) -> pairs.map { it.editorNumber }.toSet() }
+        require(group.values.sumOf { it.size } == 7)
+        require(group.keys == CalibrationFileRegion.entries.toSet())
+        return WriteMethodEvidence(
+            candidateEditorIdsByRegion = group,
+            documentedExternalObdCalibrationAreaMethod = true,
+            targetOsMatchesReference = scope.physicalOsIdMatched
+        )
+    }
+
     /** These are catalogue labels observed in the GM Global VAT analysis;
      * not validated requests or measured live vehicle values. */
     val gds2DiagnosticLabels = listOf(
