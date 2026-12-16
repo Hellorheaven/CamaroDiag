@@ -33,6 +33,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.flexfuel_identity_audit_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_identity_audit_notice), color = TextMuted, fontSize = 12.sp)
+            FlexFuelObdParameterStatusPanel(state, selectedVin)
+            HorizontalDivider()
             OutlinedButton(onClick = onReadGmlan,
                 enabled = canPin && gmlanPhysicalRouteAvailable,
                 modifier = Modifier.fillMaxWidth()) {
