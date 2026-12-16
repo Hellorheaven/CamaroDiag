@@ -24,6 +24,9 @@ object Lfx2012FuelReadOnly {
         val firstUnresolvedPid: Int? = null
     ) {
         init {
+            require(firstUnresolvedPid == null || firstUnresolvedPid in PIDS) {
+                "An unresolved PID must be one of the requested fuel PIDs."
+            }
             require(responses.keys == PIDS.toSet()) {
                 "A fuel survey must name every requested PID, including unsupported ones."
             }
@@ -73,7 +76,11 @@ object Lfx2012FuelReadOnly {
     ): Snapshot {
         require(rawData.keys == PIDS.toSet()) { "All fuel PIDs must have a decoding slot." }
         val readings = PIDS.map { pid ->
-            if (survey.firstUnresolvedPid != null && pid >= survey.firstUnresolvedPid) {
+            // PID numbers are not ordered by acquisition: 0x52 is queried before 0x06.
+            // A transport interruption invalidates the interrupted PID and all later
+            // slots in PIDS, never earlier successfully acquired measurements.
+            if (survey.firstUnresolvedPid != null &&
+                PIDS.indexOf(pid) >= PIDS.indexOf(survey.firstUnresolvedPid)) {
                 Reading(pid, Availability.NO_VALID_RESPONSE)
             } else if (pid !in survey.supportedPids) {
                 Reading(pid, Availability.UNSUPPORTED)
