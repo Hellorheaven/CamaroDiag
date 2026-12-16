@@ -14,7 +14,10 @@ class GmDpsSourceReviewPanelLifecycleTest {
     }
 
     @Test fun noLocalDocumentReviewSurvivesPanelDisposalOrPermissionLoss() {
-        assertTrue(source.contains("DisposableEffect(Unit)"))
+        assertTrue(source.contains("DisposableEffect(lifecycle)"))
+        assertTrue(source.contains("Lifecycle.Event.ON_STOP"))
+        assertTrue(source.contains("Lifecycle.Event.ON_DESTROY"))
+        assertTrue(source.contains("onBusyChange(false)"))
         assertTrue(source.contains("LaunchedEffect(enabled)"))
         assertTrue(source.contains("inspectionJob?.cancel()"))
         assertTrue(source.contains("selectedEvidence = null"))
