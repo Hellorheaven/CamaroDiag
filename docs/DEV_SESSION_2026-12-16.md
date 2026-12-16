@@ -54,3 +54,9 @@ Version de travail 2.1.2 ; corrections remontées en 2.1.1 ; intégration Androi
 2. Confirmer l'ouverture des menus et la visibilité des refus de licence et des capacités non vérifiées dans la campagne graphique groupée.
 3. Prolonger la comparaison FlexFuel par paires de calibrations à états réellement connus ; ne pas déduire la sémantique des quinze positions invariantes.
 4. Mettre en cohérence le journal et les entrées de provenance du corpus après toute action significative.
+
+### Ajustement direct console CAN après lecture de l'issue #137
+- Issue source relue : `https://github.com/Hellorheaven/CamaroDiag/issues/137`. La recette ELM327 v1.5 a observé `ATDPN -> A6`, `STP 61/62 -> ?`, zéro RX passif, alors que `0100` répondait. Ne pas confondre refus de monitor passif et impossibilité de lecture OBD.
+- `CanSnifferScreen` désactivait le sélecteur entier lorsque `availableRawCanProfiles` était vide. Désormais, à cet emplacement, un clic permet une **inspection manuelle de la connexion existante** via `onInspectConnection()` ; aucun nouveau profil n'est autorisé et le bouton Démarrer conserve son gate strict. Commit `3fb0baf58e6ef4d24584cfe104308d50f7c45f53`.
+- Test de non-régression ajouté à `CanConsolePrimaryActionsTest.kt`, avec vérification de la conservation des gates TX et capture : commit `8291690ac4ee402f62c48f2ff5600120d67bd1f3`. Source enregistrée, **test non exécuté**.
+- L'accès au journal de connexion et la reprise de la navigation sont distincts de la résolution complète d'un adaptateur qui ne rend pas la main. Le refus ATMA sans prompt et la restauration restent à valider à la release.
