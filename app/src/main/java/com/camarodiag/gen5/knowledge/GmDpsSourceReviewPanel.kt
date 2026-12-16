@@ -10,6 +10,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.data.obd.CalibrationFileInspector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -44,11 +46,33 @@ internal fun GmDpsSourceReviewPanel(
     var busy by remember { mutableStateOf(false) }
     var selectedEvidence by remember { mutableStateOf<KnowledgeAssetChatEvidence.GmDpsSource?>(null) }
     var failed by remember { mutableStateOf(false) }
+    var inspectionJob by remember { mutableStateOf<Job?>(null) }
+    // The local review belongs to this visible, authorized panel. A pending
+    // document read must not publish metadata after navigation or a license
+    // change, even when the file provider is slow to return bytes.
+    DisposableEffect(Unit) {
+        onDispose {
+            inspectionJob?.cancel()
+            inspectionJob = null
+            selectedEvidence = null
+            failed = false
+            busy = false
+        }
+    }
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            inspectionJob?.cancel()
+            inspectionJob = null
+            selectedEvidence = null
+            failed = false
+            busy = false
+        }
+    }
     LaunchedEffect(busy){onBusyChange(busy)}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
         if(uri!=null && !busy && enabled){
             busy=true;failed=false;selectedEvidence=null
-            scope.launch {
+            inspectionJob = scope.launch {
                 try{
                     val inspected=withContext(Dispatchers.IO){
                         val operationContext=currentCoroutineContext()
@@ -82,10 +106,14 @@ internal fun GmDpsSourceReviewPanel(
                             bytes.fill(0)
                         }
                     }
-                    selectedEvidence=inspected
+                    currentCoroutineContext().ensureActive()
+                    if (enabled) selectedEvidence=inspected
                 }catch(cancelled:CancellationException){throw cancelled}
-                catch(_:Exception){failed=true}
-                finally{busy=false}
+                catch(_:Exception){if(enabled)failed=true}
+                finally{
+                    busy=false
+                    inspectionJob=null
+                }
             }
         }
     }
