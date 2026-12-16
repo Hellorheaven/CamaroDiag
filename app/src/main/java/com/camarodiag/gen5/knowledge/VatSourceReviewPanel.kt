@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.VatStringTableReview
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -66,20 +67,34 @@ internal fun VatSourceReviewPanel(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         // Always consume the pending picker result, including after access
         // changes, rather than holding the parent dialog's busy flag forever.
-        val admitted = pending && enabled && pickerAccount == accountScope
+        val admitted = pending && enabled && pickerAccount == accountScope &&
+            FirebaseAuth.getInstance().currentUser?.uid == accountScope
         if (pending) {
             pending = false
             pickerAccount = null
             if (uri == null || !admitted) onBusyChange(false)
             else {
                 val job = scope.launch(start = CoroutineStart.LAZY) {
+                    fun guardSession() {
+                        currentCoroutineContext().ensureActive()
+                        if (FirebaseAuth.getInstance().currentUser?.uid != accountScope)
+                            throw CancellationException("VAT review account changed")
+                    }
                     try {
-                        report = withContext(Dispatchers.IO) {
+                        guardSession()
+                        val inspected = withContext(Dispatchers.IO) {
                             val io = currentCoroutineContext()
+                            val guard: () -> Unit = {
+                                io.ensureActive()
+                                if (FirebaseAuth.getInstance().currentUser?.uid != accountScope)
+                                    throw CancellationException("VAT review account changed")
+                            }
                             context.contentResolver.openInputStream(uri)?.use {
-                                VatStringTableReview.inspectPackage(it) { io.ensureActive() }
+                                VatStringTableReview.inspectPackage(it, guard)
                             } ?: error("VAT source unavailable")
                         }
+                        guardSession()
+                        report = inspected
                     } catch (e: CancellationException) {
                         report = null
                         throw e
