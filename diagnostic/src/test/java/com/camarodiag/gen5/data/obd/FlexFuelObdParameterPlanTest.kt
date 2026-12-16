@@ -35,5 +35,8 @@ class FlexFuelObdParameterPlanTest {
         val plan = FlexFuelObdParameterPlan
         assertEquals(plan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(ecuFamily = null)))
         assertEquals(plan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(engineRpo = "LS3")))
+        assertEquals(plan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(operatingSystemId = "UNKNOWN")))
+        assertEquals(plan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(operatingSystemId = "0x48328")))
+        assertEquals(plan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(operatingSystemId = "00000000")))
     }
 }
