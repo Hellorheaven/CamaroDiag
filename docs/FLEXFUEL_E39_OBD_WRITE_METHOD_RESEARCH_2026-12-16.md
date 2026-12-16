@@ -32,6 +32,22 @@ L'écriture par OBD n'est pas nécessairement le « diagnostic OBD-II réglement
    `https://docs.hptuners.com/VCM_Editor/Reading%20_a_Vehicle/Writing_to_a_Vehicle/`
    - Différencie la modification d'un champ dans l'éditeur et **Write Calibration** vers l'ECU. L'édition individuelle de la valeur ne prouve pas une transaction GM individuelle.
 
+## Recoupement supplémentaire : EFILive confirme le Cal-Flash **E39 millésime 2012**
+
+**Source du développeur EFILive, 3 juillet 2011** :
+`https://forum.efilive.com/archive/index.php/t-16756.html`
+La note de version **V8.2.1 Build 160** mentionne explicitement : *Updated E39 cal flash to handle 2012 model year.* Ce n'est pas une extrapolation depuis l'E39A ni une capacité générique GDS2.
+
+**Source du développeur EFILive, 26 septembre 2010** :
+`https://forum.efilive.com/archive/index.php/t-14497.html`
+L'auteur indique qu'un **E39 Cal-Flash programmait presque 400 Ko**. Ce chiffre est un exemple historique de la famille **E39**, **pas** la taille garantie d'une transaction sur OS 12648907. Cela confirme que l'édition de quelques octets dans l'interface d'un tuner peut entraîner une **programmation d'une zone de calibration entière** par OBD.
+
+**Nouvelle hiérarchie des preuves :**
+- Oui, **Cal-Flash E39 2012** existe dans un outil de calibration (EFILive, annonce du développeur datée).
+- Oui, les fournisseurs BitBox/MD Flasher documentent l'écriture **calibration-only** sur E39/E39A via OBD/CAN.
+- **Non démontré :** existence d'un DID constructeur pour modifier individuellement ECM 201 ou les autres réglages.
+- **Non récupéré :** protocole binaire exact, adressage physique, routine RAM, gestion sécurisée des checksums et reprise après erreur pour notre ECU OS 12648907. Les 400 Ko historiques ne sont **pas** une valeur à coder en dur.
+
 ## Recoupement avec les BIN Camaro 2012 LFX déjà fournis
 
 Les résultats expérimentaux déclarés **le 13/12/2026** ont comparé une série de BIN édités un paramètre HP Tuners à la fois, à partir de Camaro 2012 LFX, E39, OS **12648907**. Ils ne sont pas à confondre avec les trois autres dumps Camaro d'origine indexés dans Knowledge, ni avec des BIN Impala.
