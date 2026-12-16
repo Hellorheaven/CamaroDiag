@@ -98,19 +98,30 @@ internal fun GmDpsSourceReviewPanel(
                             if(cursor.moveToFirst())cursor.getString(0) else null
                         } ?: error("No file name")
                         val bytes=context.contentResolver.openInputStream(uri)?.use { stream ->
-                            val out=java.io.ByteArrayOutputStream()
-                            val chunk=ByteArray(4096)
-                            var size=0
-                            while(true){
-                                guard()
-                                val n=stream.read(chunk)
-                                if(n<0)break
-                                if(n==0)continue
-                                size+=n
-                                require(size<=512*1024) { "GM DPS source exceeds bounded local review" }
-                                out.write(chunk,0,n)
+                            // A ByteArrayOutputStream retains an additional OEM
+                            // data copy even after the inspected array is wiped.
+                            // Use one bounded scratch buffer and wipe that too.
+                            val limit=512*1024
+                            val scratch=ByteArray(limit+1)
+                            try {
+                                var size=0
+                                while (true) {
+                                    guard()
+                                    val n=stream.read(scratch,size,scratch.size-size)
+                                    if (n<0) break
+                                    if (n==0) {
+                                        // Avoid a zero-length read when a provider
+                                        // claims more data than the admitted limit.
+                                        check(size<scratch.size) { "GM DPS source exceeds bounded local review" }
+                                        continue
+                                    }
+                                    size+=n
+                                    require(size<=limit) { "GM DPS source exceeds bounded local review" }
+                                }
+                                scratch.copyOf(size)
+                            } finally {
+                                scratch.fill(0)
                             }
-                            out.toByteArray()
                         }?:error("No file content")
                         try {
                             guard()
