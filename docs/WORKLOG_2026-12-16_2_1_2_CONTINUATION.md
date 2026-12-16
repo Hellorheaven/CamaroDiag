@@ -60,3 +60,9 @@
 - Audit `KnowledgeAssetDialog` : le dialogue connaissait `uid`, mais `GmDpsSourceReviewPanel` ne le recevait pas. Les métadonnées locales de l'inspection pouvaient survivre à un changement de session tant que le panneau restait monté, sauf si un autre événement provoquait son nettoyage.
 - Correctif : nouveau `accountScope: String?` transmis depuis l'identité déjà disponible dans le parent, intégrée aux clés de `DisposableEffect` et de `LaunchedEffect`. Un changement d'identité annule l'import et invalide ses compteurs/résultats, sans nouveau recours réseau ni modification du module Firebase.
 - Commits `08d2c3223f49dc4112e444c3be993e70a90cb12e`, `0a618a5e6f58b665f2f51c6020cbcbf4c8b4696b`, test-source `ebce8d7d0942627254f96f51040061a9c1210e0e`. Tests non exécutés.
+
+## Fin de passe — ressources FR/EN et test-source DPS
+- Le panneau `GmDpsSourceReviewPanel` affichait sept libellés bilingues en dur. Mise en conformité avec les règles du dépôt : ressources `gm_dps_review_*` ajoutées dans `values/strings.xml` (EN) et `values-fr/strings.xml` (FR), `stringResource` utilisé pour les textes et paramètres formatés ; suppression du paramètre `french` et adaptation de l'unique appel dans `KnowledgeAssetDialog`.
+- Commits source/parent `2603e4d56f198480f0f3132e2f774b4e8f67fc53`, `b5299ac70b7a96df8c5a094b10f71c570caecb9d` ; ressources `73bf9222b8ff232ac86852fe3a117f073f0afa8b`, `80287c468fb1f6a7641c4f4c3284a5a6974a5d48`.
+- Test-source DPS étendu et corrigé : `4095ccdf9201aaa1647bd2686b6bf87542c4567c`, `dc3e07cd083e3412f6bb476c569b45e6d9752138`. Référence du chemin FR/EN sur la branche réelle, sans exécution.
+- Ce travail ne change ni l'IA distante ni l'authentification Firebase, et ne promeut pas des données GM/DPS brutes. Vérifications de compilation et cycle de vie Android **toujours à faire lors de la release groupée**.
