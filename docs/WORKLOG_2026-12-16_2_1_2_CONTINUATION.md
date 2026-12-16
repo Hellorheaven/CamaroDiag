@@ -85,3 +85,10 @@
 - Commits source `df16e97c9a34467773e9a6cd6566e0ad29616bc5`, câblage parent `df9ffec86eac115e318678b5627f623a8cdbb702` ; test source créé `VatSourceReviewLifecycleTest.kt`, `994576d763b4b561a7131b41a5a68e32f62b3a8e`. Tests écrits, non exécutés.
 - VAT et DPS restent **sources documentaires locales**, sans transmission de données brutes à l'IA et sans prouver que les alias `BCM/IPC/ECM Odometer` exposent un DID vérifié, ni que les labels GDS2 Fuel Composition exposent l'état actif FlexFuel sur E39.
 - Aucune branche, merge, CI, compilation par commit, Firebase, programmation ECU ou publication.
+
+## Complément — sélecteur Android VAT/DPS et retour après ON_STOP
+- Contre-analyse du correctif VAT/DPS : le lanceur Android `OpenDocument` affiche une autre Activity et peut placer l'application CamaroDiag en `ON_STOP` **pendant une sélection valide**. Annuler les lectures actives en `ON_STOP` est correct, mais supprimer systématiquement `pending` ferait perdre toute sélection au retour du picker.
+- Correction VAT : `clearReview(clearPicker = false)` en `ON_STOP` conserve le résultat attendu du picker, tout en annulant le Job et en effaçant le rapport ; `clearReview(clearPicker = true)` à la destruction/dépose de l'écran. Chaque demande capture `pickerAccount` et compare l'UID lors du callback avant toute inspection. Le retour est **toujours consommé**, même révoqué, pour éviter de laisser le dialogue verrouillé. Commits `cd016d5ea49323ad6cd00a647f7f447f3ae8dadb`, `d64a9023ff82de90ec5faa80e0edc04d413afab7`.
+- Correction DPS analogue : `pickerPending` et `pickerAccount`, callback refusé après changement de session ; `ON_STOP` n'efface pas un picker légitime, tandis que `ON_DESTROY` et `onDispose` le révoquent. Commit `4923a5e572eea3ab5909b7f51326b6aa7008a9a0`.
+- Tests source VAT `622465878e4903da6fce1c0edc9cbc679f96e6eb`, `8753123f0241eae82cb1932a3541361ee279b223` ; DPS `d8f6649f8bca016ba7c2b2fffb0175e3e351b833`. Les essais instrumentés du picker système/retour `ON_START` restent **à réaliser uniquement lors de la campagne groupée**.
+- Aucune nouvelle capacité véhicule/DID/flash déduite des noms GDS2, VAT ou GM DPS.
