@@ -92,3 +92,8 @@
 - Correction DPS analogue : `pickerPending` et `pickerAccount`, callback refusé après changement de session ; `ON_STOP` n'efface pas un picker légitime, tandis que `ON_DESTROY` et `onDispose` le révoquent. Commit `4923a5e572eea3ab5909b7f51326b6aa7008a9a0`.
 - Tests source VAT `622465878e4903da6fce1c0edc9cbc679f96e6eb`, `8753123f0241eae82cb1932a3541361ee279b223` ; DPS `d8f6649f8bca016ba7c2b2fffb0175e3e351b833`. Les essais instrumentés du picker système/retour `ON_START` restent **à réaliser uniquement lors de la campagne groupée**.
 - Aucune nouvelle capacité véhicule/DID/flash déduite des noms GDS2, VAT ou GM DPS.
+
+## Vérification #138 — sauvegarde des observations kilométriques multi-VIN
+- `MileageScreen` affiche le résultat projeté via `MileageAuditEngine.forSelectedVehicle(selectedVin, report)` ; le bouton Enregistrer reste accessible pour conserver une observation non concluante, même sans mesure exploitable. Ceci n'est pas en soi une attribution de kilométrage.
+- Vérification du chemin réel `MainViewModel.saveCurrentSession` vers `MileageSessionEvidenceJson.encode(v.vin, report)` : `observedVin` et `vinStatus` sont conservés ; `usableKm` et `usableConfidence` sont obligatoirement `null` / `UNAVAILABLE` si le VIN observé ne correspond pas au VIN sélectionné. Les tableaux source conservent les valeurs brutes séparément. La synthèse sauvegardée utilise `forSelectedVehicle`.
+- **Conclusion : pas de correctif risqué à ajouter sur l'export**. Les critères non satisfaits de #138 restent la lecture physique réellement reconnue et un ou plusieurs DID BCM/IPC physiquement corroborés ; ne pas inventer de valeur ni bloquer l'archivage des observations non concluantes.
