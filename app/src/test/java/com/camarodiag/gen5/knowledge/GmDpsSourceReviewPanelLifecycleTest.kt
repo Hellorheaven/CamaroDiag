@@ -14,7 +14,8 @@ class GmDpsSourceReviewPanelLifecycleTest {
     }
 
     @Test fun noLocalDocumentReviewSurvivesPanelDisposalOrPermissionLoss() {
-        assertTrue(source.contains("DisposableEffect(lifecycle)"))
+        assertTrue(source.contains("DisposableEffect(lifecycle, accountScope)"))
+        assertTrue(source.contains("LaunchedEffect(enabled, accountScope)"))
         assertTrue(source.contains("Lifecycle.Event.ON_STOP"))
         assertTrue(source.contains("Lifecycle.Event.ON_DESTROY"))
         assertTrue(source.contains("onBusyChange(false)"))
@@ -23,6 +24,11 @@ class GmDpsSourceReviewPanelLifecycleTest {
         assertTrue(source.contains("selectedEvidence = null"))
         assertTrue(source.contains("currentCoroutineContext().ensureActive()"))
         assertTrue(source.contains("if (enabled) selectedEvidence=inspected"))
+    }
+
+    @Test fun activeLibraryAccountIsPassedIntoDpsReview() {
+        val dialog = File("src/main/java/com/camarodiag/gen5/knowledge/KnowledgeAssetPanel.kt").readText()
+        assertTrue(dialog.contains("GmDpsSourceReviewPanel(enabled = !locked, french = french, accountScope = uid,"))
     }
 
     @Test fun staleCancelledDocumentReadCannotClearSuccessorJob() {
