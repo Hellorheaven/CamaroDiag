@@ -9,6 +9,9 @@ package com.camarodiag.gen5.knowledge
  * before/after calibration change. File offsets are NOT ECU memory addresses,
  * diagnostic identifiers or programming commands. This inventory never
  * builds or applies a patch and never asserts checksum/flash compatibility.
+ * CamaroDiag's FlexFuel activation workflow is targeted OEM parameter access
+ * via the physical OBD connector, NOT a full BIN overwrite. These file
+ * positions do not establish an OBD write service or identifier.
  */
 internal object E39FlexFuelCandidateInventory {
     const val REFERENCE_OS_ID = E39FlexFuelBinaryEvidence.OS
