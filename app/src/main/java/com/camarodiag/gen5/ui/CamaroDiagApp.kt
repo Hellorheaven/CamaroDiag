@@ -3689,6 +3689,22 @@ fun MileageScreen(
                 }
             }
         }
+        if (report == null) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(tr("Aucun kilométrage vérifié disponible",
+                            "No verified mileage available"), fontWeight = FontWeight.Bold)
+                        Text(if (standardAuditBusy)
+                            tr("Lecture OBD en cours. Les valeurs ne s'afficheront qu'après une réponse valide du calculateur.",
+                                "OBD read in progress. Values appear only after a valid ECU response.")
+                            else tr("Appuyez sur Relire pour interroger les sources OBD disponibles. Certaines Camaro ne publient aucun odomètre par les PID standard ; la découverte de DID ne constitue pas une mesure.",
+                                "Choose Reread to query available OBD sources. Some Camaros do not expose an odometer through standard PIDs; DID discovery is not a measurement."),
+                            fontSize = 12.sp, color = TextMuted)
+                    }
+                }
+            }
+        }
         report?.let { rep ->
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = if (rep.hasDiscrepancy) Color(0xFF3B1518) else SurfaceElevated)) {
