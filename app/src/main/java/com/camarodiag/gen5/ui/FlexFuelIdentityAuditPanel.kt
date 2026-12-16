@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
+import com.camarodiag.gen5.knowledge.E39FlexFuelCandidateInventoryPanel
 import com.camarodiag.gen5.ui.theme.*
 
 @Composable
@@ -34,6 +35,18 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             Text(stringResource(R.string.flexfuel_identity_audit_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_identity_audit_notice), color = TextMuted, fontSize = 12.sp)
             FlexFuelObdParameterStatusPanel(state, selectedVin)
+            // Always show the user's 2012 Camaro LFX HPT/BIN experiments,
+            // even when the optional private/signed knowledge corpus is absent.
+            // A GMLAN OS label is documentary matching evidence only; it is
+            // never used to authorize an ECU write.
+            E39FlexFuelCandidateInventoryPanel(
+                modelYear = 2012,
+                engineRpo = "LFX",
+                observedOsId = state.gmlanIdentity
+                    ?.takeIf { physicalMatch && !state.gmlanIdentityFailed && it.vin == selected }
+                    ?.operatingSystemId?.toLongOrNull(),
+                french = LocalConfiguration.current.locales[0].language == "fr"
+            )
             HorizontalDivider()
             OutlinedButton(onClick = onReadGmlan,
                 enabled = canPin && gmlanPhysicalRouteAvailable,
