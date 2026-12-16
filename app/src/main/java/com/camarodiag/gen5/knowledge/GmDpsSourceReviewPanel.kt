@@ -22,6 +22,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.camarodiag.gen5.data.obd.CalibrationFileInspector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +46,7 @@ internal fun GmDpsSourceReviewPanel(
     fun tr(fr:String,en:String)=if(french)fr else en
     val context=LocalContext.current.applicationContext
     val scope=rememberCoroutineScope()
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
     var busy by remember { mutableStateOf(false) }
     var selectedEvidence by remember { mutableStateOf<KnowledgeAssetChatEvidence.GmDpsSource?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -50,14 +54,23 @@ internal fun GmDpsSourceReviewPanel(
     // The local review belongs to this visible, authorized panel. A pending
     // document read must not publish metadata after navigation or a license
     // change, even when the file provider is slow to return bytes.
-    DisposableEffect(Unit) {
-        onDispose {
+    DisposableEffect(lifecycle) {
+        fun clearLocalReview() {
             inspectionJob?.cancel()
             inspectionJob = null
             selectedEvidence = null
             failed = false
             busy = false
             onBusyChange(false)
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY)
+                clearLocalReview()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            clearLocalReview()
         }
     }
     LaunchedEffect(enabled) {
