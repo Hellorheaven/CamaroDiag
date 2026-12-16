@@ -43,5 +43,6 @@ class V211ReportedScreensRecoverySourceTest {
         assertTrue(source.contains("DiagTab.CONTROL -> key(accountUid)"))
         assertTrue(source.contains("VehicleControlsScreen("))
         assertTrue(source.contains("pilotage_gds2_definition_not_action"))
+        assertTrue(source.contains("Les huit commandes carrosserie non implémentées restent désactivées"))
     }
 }
