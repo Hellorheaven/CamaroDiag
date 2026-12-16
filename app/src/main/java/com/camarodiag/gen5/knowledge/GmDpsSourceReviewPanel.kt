@@ -105,16 +105,19 @@ internal fun GmDpsSourceReviewPanel(
                             val scratch=ByteArray(limit+1)
                             try {
                                 var size=0
+                                var emptyReads=0
                                 while (true) {
                                     guard()
                                     val n=stream.read(scratch,size,scratch.size-size)
                                     if (n<0) break
                                     if (n==0) {
-                                        // Avoid a zero-length read when a provider
-                                        // claims more data than the admitted limit.
-                                        check(size<scratch.size) { "GM DPS source exceeds bounded local review" }
+                                        // Broken document providers can return zero
+                                        // indefinitely. Bound repeated empty reads.
+                                        // The guard remains cancellation-aware.
+                                        require(++emptyReads<=16) { "GM DPS provider made no read progress" }
                                         continue
                                     }
+                                    emptyReads=0
                                     size+=n
                                     require(size<=limit) { "GM DPS source exceeds bounded local review" }
                                 }
