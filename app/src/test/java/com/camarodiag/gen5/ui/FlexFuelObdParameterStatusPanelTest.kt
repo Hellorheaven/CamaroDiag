@@ -15,6 +15,8 @@ class FlexFuelObdParameterStatusPanelTest {
         assertTrue(source.contains("state.ecuIdentityFromSimulation"))
         assertTrue(source.contains("state.vinComparison?.matches == true"))
         assertTrue(source.contains("state.gmlanIdentity"))
+        assertTrue(source.contains("DOCUMENTED_CALIBRATION_AREA_OBD"))
+        assertTrue(source.contains("MISSING_CALIBRATION_PROGRAMMING_PROFILE"))
         assertFalse(source.contains("writeDataByIdentifier("))
         assertFalse(source.contains("requestDownload("))
         assertFalse(source.contains("FlexFuelOfflineBytePatch.prepare("))
@@ -37,6 +39,7 @@ class FlexFuelObdParameterStatusPanelTest {
         val french = File("src/main/res/values-fr/strings.xml").readText()
         listOf("flexfuel_obd_parameters_title", "flexfuel_obd_parameters_route",
             "flexfuel_obd_parameters_identity", "flexfuel_obd_parameters_service",
+            "flexfuel_obd_parameters_calibration_programming_profile",
             "flexfuel_obd_parameters_readback", "flexfuel_obd_parameters_backup",
             "flexfuel_obd_parameters_review", "flexfuel_obd_parameters_disabled").forEach { key ->
             assertTrue(english.contains("name=\"$key\""))
