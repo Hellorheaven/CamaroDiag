@@ -4,7 +4,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 void put(Bytes& b,std::uint64_t n,unsigned width=4){for(unsigned i=0;i<width;++i)b.push_back(static_cast<unsigned char>(n>>(i*8)));}
 void at(Bytes& b,std::size_t p,std::uint32_t n){for(unsigned i=0;i<4;++i)b[p+i]=static_cast<unsigned char>(n>>(i*8));}
-Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module=false,bool with_navigation=false,bool bad_navigation=false){
+Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module=false,bool with_navigation=false,bool bad_navigation=false,int extension=0){
     Bytes b(84);
     const auto text=[&](std::string_view s){
         const auto start=b.size();put(b,1);put(b,0,2);
@@ -26,20 +26,22 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
         put(b,7);for(int i=0;i<6;++i)put(b,0);
         assert(b.size()==target);
     }else while(b.size()%4)b.push_back(0);
-    const auto graph=b.size(),arrays=graph+300+(duplicate_module?60:0);
+    const auto graph=b.size(),arrays=graph+300+(duplicate_module?60:0)+(extension?12:0);
     const auto obj=[&](int t,int id,int n){put(b,t);put(b,id);put(b,n);};
     const auto number=[&](double v){put(b,std::bit_cast<std::uint64_t>(v),8);};
     const auto field=[&](int tag,double v){put(b,tag);number(v);};
     const auto arr=[&](int t,int n){put(b,6);put(b,1);put(b,t);put(b,n);};
     obj(16924,1,4);field(3,1);field(5,key);field(5,module);field(5,label);
-    obj(17297,2,8);field(5,key);field(6,arrays);field(6,arrays+24);
+    obj(17297,2,extension?9:8);field(5,key);field(6,arrays);field(6,arrays+24);
     field(3,1);field(6,arrays+40);field(5,wrong_label?other:label);field(5,0);field(5,0);
+    if(extension)field(extension==4?3:6,arrays+80);
     obj(17283,3,8);for(int v:{9,8355,1,0,2,3,4})field(3,v);field(5,0);
     obj(16982,4,1);field(6,arrays+56);
     if(duplicate_module){obj(16924,5,4);field(3,1);field(5,key);field(5,second_module);field(5,label);}
     assert(b.size()==arrays);
-    arr(17283,1);number(wrong_type?graph:graph+168);
+    arr(17283,1);number(wrong_type?graph:graph+168+(extension?12:0));
     arr(17276,0);arr(17276,0);arr(16924,1);number(graph);
+    if(extension){arr(extension==2?3:5,extension==3?1:0);if(extension==3)number(0);}
     at(b,0,0x4ff);at(b,8,static_cast<std::uint32_t>(b.size()-20));at(b,16,2);
     at(b,24,15);at(b,28,96);at(b,32,duplicate_module?5:4);at(b,36,84);at(b,40,static_cast<std::uint32_t>(end));
     at(b,44,with_navigation?1:0);at(b,48,static_cast<std::uint32_t>(root_start));
@@ -81,6 +83,12 @@ int main(){
     assert(r.rows[0].conversion_array_counts[0]==0&&r.rows[0].conversion_array_counts[1]==0);
     assert(cd::vat_numeric::encode(r).find("\"permitsTransmission\":false")!=std::string::npos);
     assert(review(fixture(true,false)).rows.empty());
+    assert(review(fixture(false,false,false,false,false,1)).rows.size()==1);
+    assert(review(fixture(true,false,false,false,false,1)).rows.empty());
+    for(int variant:{2,3,4})for(bool unmatched:{false,true}){
+        bool invalid=false;try{review(fixture(unmatched,false,false,false,false,variant));}
+        catch(const std::invalid_argument&){invalid=true;}assert(invalid);
+    }
     const auto mismatch=review(fixture(false,true));
     assert(mismatch.rows.empty()&&mismatch.unresolved_definitions==1&&mismatch.typed_array_mismatches==1);
     const auto shared=review(fixture(false,false,true));
