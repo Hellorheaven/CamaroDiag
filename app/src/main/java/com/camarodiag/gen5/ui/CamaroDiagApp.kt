@@ -52,6 +52,8 @@ import com.camarodiag.gen5.control.RemoteStartConditions
 import com.camarodiag.gen5.control.VehicleGear
 import com.camarodiag.gen5.control.VehicleSignal
 import com.camarodiag.gen5.control.VehicleControlId
+import com.camarodiag.gen5.control.VehicleControlGroup
+import com.camarodiag.gen5.control.VehicleControlTarget
 import com.camarodiag.gen5.data.obd.VxdiagProfiles
 import com.camarodiag.gen5.data.obd.CanConsoleCapabilityPolicy
 import com.camarodiag.gen5.data.obd.CanConsoleDisplayFilter
@@ -1846,6 +1848,9 @@ private fun localizedVehicleControlTitle(id: VehicleControlId): String = when (i
     VehicleControlId.MIRRORS -> stringResource(R.string.control_mirrors_title)
     VehicleControlId.TRUNK -> stringResource(R.string.control_trunk_title)
     VehicleControlId.REMOTE_START -> stringResource(R.string.control_remote_start_title)
+    // Climate titles are provided by the versioned vehicle control catalog,
+    // not by these legacy body-only string lookups.
+    else -> id.name
 }
 
 @Composable
@@ -1858,6 +1863,7 @@ private fun localizedVehicleControlExplanation(id: VehicleControlId): String = w
     VehicleControlId.MIRRORS -> stringResource(R.string.control_mirrors_explanation)
     VehicleControlId.TRUNK -> stringResource(R.string.control_trunk_explanation)
     VehicleControlId.REMOTE_START -> stringResource(R.string.control_remote_start_explanation)
+    else -> id.name
 }
 
 @Composable
@@ -1939,7 +1945,12 @@ fun VehicleControlsScreen(
     controlTraceReport: com.camarodiag.gen5.data.obd.CanTraceAnalysisReport? = null,
     controlTraceBusy: Boolean = false,
     controlTraceMessage: String = "",
-    onImportControlTrace: (() -> Unit)? = null
+    onImportControlTrace: (() -> Unit)? = null,
+    // A real physical actuator callback is only supplied after a signed,
+    // exact VIN/module/OS control profile, transport and restoration have
+    // been validated. No candidate GDS2 label or imported trace grants it.
+    onExecuteVehicleControl: ((VehicleControlId) -> Unit)? = null,
+    qualifiedVehicleControlIds: Set<VehicleControlId> = emptySet()
 ) {
     val french = LocalConfiguration.current.locales[0].language == "fr"
     val validVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT).matches(Regex("[A-HJ-NPR-Z0-9]{17}"))
@@ -2201,7 +2212,55 @@ fun VehicleControlsScreen(
                 }
             }
         }
-        items(capabilities) { capability ->
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (french) "Chauffage, climatisation et désembuage"
+                        else "Heating, air conditioning and defogging",
+                        fontWeight = FontWeight.Bold)
+                    Text(if (french)
+                        "Commandes physiques du module HVAC, du circuit de dégivrage arrière et des sièges chauffants si équipés. Les boutons ne transmettent rien tant que le profil constructeur et le retour à l'état normal ne sont pas qualifiés."
+                        else
+                        "Physical HVAC, rear-defogger and optional heated-seat controls. Buttons cannot transmit until the OEM actuator profile and return-to-normal are qualified.",
+                        fontSize = 12.sp, color = TextMuted)
+                    for (capability in capabilities.filter { it.group == VehicleControlGroup.CLIMATE }) {
+                        val target = when(capability.target) {
+                            VehicleControlTarget.HVAC -> "HVAC"
+                            VehicleControlTarget.BCM -> "BCM / dégivrage arrière"
+                            VehicleControlTarget.SEAT_HEATING -> if (french) "Sièges" else "Seats"
+                        }
+                        val active = capability.availability == ControlAvailability.AVAILABLE &&
+                            capability.id in qualifiedVehicleControlIds &&
+                            onExecuteVehicleControl != null &&
+                            ownerAllowed && validVin && camaro2012Body && !busy
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (french) capability.titleFr else capability.titleEn,
+                                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(target, color = TextMuted, fontSize = 10.sp)
+                                }
+                                OutlinedButton(onClick = {
+                                    if (active) onExecuteVehicleControl?.invoke(capability.id)
+                                }, enabled = active) {
+                                    Text(if (french) "Piloter" else "Control")
+                                }
+                            }
+                            if (!active) Text(if (french) capability.explanationFr else capability.explanationEn,
+                                fontSize = 10.sp, color = TextMuted)
+                        }
+                    }
+                    Text(if(french)
+                        "En mode désembuage/dégivrage avant, le recyclage d'air n'est pas disponible sur la Camaro 2012."
+                        else
+                        "Recirculation is unavailable in front defog/defrost modes on the 2012 Camaro.",
+                        fontSize = 11.sp, color = TextMuted)
+                }
+            }
+        }
+        items(capabilities.filter { it.group == VehicleControlGroup.BODY }) { capability ->
             Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
