@@ -1,0 +1,11 @@
+// Explicitly opt-in, initialization-only FlexCAN2 experiment.
+using "./mpc5566-research.repl"
+
+sysbus:
+    preinit:
+        include @Mpc5566FlexCan2Init.cs
+
+canA: CAN.Mpc5566FlexCan2Init @ sysbus 0xFFFC0000
+canB: CAN.Mpc5566FlexCan2Init @ sysbus 0xFFFC4000
+canC: CAN.Mpc5566FlexCan2Init @ sysbus 0xFFFC8000
+canD: CAN.Mpc5566FlexCan2Init @ sysbus 0xFFFCC000
