@@ -1153,7 +1153,9 @@ fun CamaroDiagApp(
                                     onPin = viewModel::pinFlexFuelIdentityBaseline,
                                     onClear = viewModel::clearFlexFuelIdentityBaseline,
                                     onPinOs = viewModel::pinFlexFuelOperatingSystemBaseline,
-                                    onClearOs = viewModel::clearFlexFuelOperatingSystemBaseline)
+                                    onClearOs = viewModel::clearFlexFuelOperatingSystemBaseline,
+                                    vatReadAvailable = viewModel.canReadFlexFuelVatCandidates(),
+                                    onReadVatCandidates = viewModel::readFlexFuelVatCandidates)
                             }
                             item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext(), ::withExportFolder,
                                 corpus=privateKnowledge?.corpus,
