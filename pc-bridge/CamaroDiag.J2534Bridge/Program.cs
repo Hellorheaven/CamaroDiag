@@ -306,6 +306,8 @@ internal static class Program
 
         // Explicit offline calibration checksum repair. No J2534 adapter,
         // network listener or external programming software is involved.
+        if (args.Contains(NativeE39FlexFuelImage.Command, StringComparer.OrdinalIgnoreCase))
+            return NativeE39FlexFuelImage.Run(args);
         if (args.Contains(NativeE39CalibrationRepairCli.Command,
                 StringComparer.OrdinalIgnoreCase))
             return NativeE39CalibrationRepairCli.Run(args);
