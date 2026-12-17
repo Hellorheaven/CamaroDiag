@@ -37,11 +37,12 @@ class FlexFuelObdParameterTransactionTest {
         var value = 0
         var returnWrongAck = false
         var onWrite: () -> Unit = {}
+        var onRead: () -> Unit = {}
         override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
             val pdu = payload.map { it.toInt() and 0xFF }
             requests.add(pdu)
             return when {
-                pdu == listOf(0x22, 0x12, 0x34) -> bytes(0x62, 0x12, 0x34, value)
+                pdu == listOf(0x22, 0x12, 0x34) -> { onRead(); bytes(0x62, 0x12, 0x34, value) }
                 pdu == listOf(0x3B, 0xA1, 1) -> {
                     value = 1
                     onWrite()
@@ -66,6 +67,7 @@ class FlexFuelObdParameterTransactionTest {
         var owner = true
         var persist = true
         var identityNow = identity
+        var identityFailure = false
         var backup: ByteArray? = null
         var locked = false
         override suspend fun <T> exclusive(block: suspend () -> T): T {
@@ -77,6 +79,7 @@ class FlexFuelObdParameterTransactionTest {
         override fun authorizedOwnerAndStationary() = owner
         override suspend fun readIdentity(): UdsEcuIdentity? {
             check(locked)
+            if (identityFailure) error("Synthetic identity failure")
             return identityNow
         }
         override suspend fun persistOriginal(definition: FlexFuelObdParameterTransaction.Definition,
@@ -117,6 +120,24 @@ class FlexFuelObdParameterTransactionTest {
             assertFalse(stopped.writeAttempted)
             assertEquals(listOf(listOf(0x22,0x12,0x34)),revoked.wire.requests)
             assertEquals(0, revoked.wire.value)
+        }
+    }
+
+    @Test fun finalReadRevocationAndIdentityFailureAreRefusedWithoutMutation() = runBlocking {
+        for (d in listOf(definition(), udsDefinition())) {
+            val stopped = Session()
+            stopped.wire.onRead = { if(stopped.wire.requests.size == 2) stopped.owner = false }
+            val result = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), true, stopped)
+            assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+            assertTrue(result.originalBackupPersisted)
+            assertFalse(result.writeAttempted)
+            assertEquals(2,stopped.wire.requests.size)
+            assertEquals(0,stopped.wire.value)
+            val unavailable=Session().apply { identityFailure=true }
+            val refused=FlexFuelObdParameterTransaction.execute(d,bytes(0),bytes(1),true,unavailable)
+            assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED,refused.outcome)
+            assertTrue(unavailable.wire.requests.isEmpty())
+            assertNull(unavailable.backup)
         }
     }
 
