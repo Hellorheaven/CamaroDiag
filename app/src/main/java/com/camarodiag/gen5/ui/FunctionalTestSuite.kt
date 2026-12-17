@@ -215,6 +215,7 @@ object FunctionalTestPlanner {
         Triple("flex-os", "LFX 2012 physical GMLAN OS identity", "Identification OS physique GMLAN LFX 2012"),
         Triple("flex-archive", "Local FlexFuel archive integrity", "Intégrité de l'archive FlexFuel locale"),
         Triple("flex-layout", "Experimental archived E39 layout observations", "Observations expérimentales des structures E39 archivées"),
+        Triple("flex-targeted-parameter", "Targeted FlexFuel OBD write and readback", "Écriture ciblée FlexFuel OBD et relecture"),
         Triple("flex-fuel", "LFX 2012 verified fuel survey", "Relevé carburant LFX 2012 vérifié"),
         Triple("flex-ethanol", "LFX ethanol content reply (PID 52)", "LFX : teneur en éthanol déclarée (PID 52)"),
         Triple("flex-fuel-type", "LFX recognized fuel type (PID 51)", "LFX : type de carburant reconnu (PID 51)"),
@@ -222,6 +223,7 @@ object FunctionalTestPlanner {
         Triple("flex-context", "LFX operating context replies", "LFX : paramètres de fonctionnement moteur"),
         Triple("can-passive", "CAN passive capture and restoration", "Capture CAN passive et restauration"),
         Triple("bcm", "Pilotage physical BCM identification", "Pilotage : identification physique BCM"),
+        Triple("hvac-controls", "Physical HVAC controls and readback", "Pilotage HVAC physique et relecture"),
         Triple("backup-integrity", "Existing ECU backup evidence integrity", "Intégrité des preuves de sauvegarde ECU existantes"),
         Triple("recovery", "ECU write / recovery qualification", "Qualification écriture / récupération ECU"),
         Triple("ia-head", "AI signed release access", "IA : accès à la release signée"),
@@ -234,8 +236,16 @@ object FunctionalTestPlanner {
         Triple("ia-community-reviews", "AI community review page", "IA : liste des contributions (lecture seule)")
     ).map { (id,en,fr) ->
         FunctionalTestCheck("release:$id","release",en,fr,FunctionalTestOutcome.NOT_TESTED,
-            "No verified result in this campaign; compatible hardware and safe procedure required.",
-            "Aucun résultat vérifié dans cette campagne ; matériel compatible et procédure sûre requis.")
+            when (id) {
+                "flex-targeted-parameter" -> "Targeted transaction engine exists; no exact OEM parameter definition and physical write route qualified."
+                "hvac-controls" -> "HVAC buttons and command engine exist; exact OEM actuator profile and live transport not qualified."
+                else -> "No verified result in this campaign; compatible hardware and safe procedure required."
+            },
+            when (id) {
+                "flex-targeted-parameter" -> "Moteur de transaction ciblée présent ; aucune définition OEM exacte ni liaison physique d'écriture qualifiée."
+                "hvac-controls" -> "Boutons HVAC et moteur de commande présents ; profil OEM exact et transport physique non qualifiés."
+                else -> "Aucun résultat vérifié dans cette campagne ; matériel compatible et procédure sûre requis."
+            })
     }
 
     /** Independent results from the SAME physically attributed fuel survey.
