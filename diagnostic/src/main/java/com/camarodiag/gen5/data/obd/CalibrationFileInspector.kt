@@ -91,7 +91,10 @@ object CalibrationFileInspector {
         "ctz", "coz", "ols", "olsx", "ptm", "ptx", "xpr", "7z", "rar"
     )
 
-    fun inspect(fileName: String, content: ByteArray): CalibrationFileInspection {
+    fun inspect(fileName: String, content: ByteArray): CalibrationFileInspection =
+        inspect(fileName, content) {}
+
+    fun inspect(fileName: String, content: ByteArray, guard: () -> Unit): CalibrationFileInspection {
         if (content.isEmpty()) return invalid(CalibrationFileFormat.UNKNOWN, "Fichier vide.", "Empty file.")
         val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
         if (extension == "xsd") {
@@ -109,8 +112,8 @@ object CalibrationFileInspector {
             )
         }
         // Recognize configuration-shaped XML by content, not the extension.
-        // A renamed document must never enter the raw calibration path.
-        val document = DpsConfigurationDocumentReview.inspect(content)
+        // A recognized renamed configuration document is not a raw calibration.
+        val document = DpsConfigurationDocumentReview.inspect(content, guard)
         if (document != null) return CalibrationFileInspection(
             format = CalibrationFileFormat.EXTERNAL_DEFINITION,
             valid = false,
