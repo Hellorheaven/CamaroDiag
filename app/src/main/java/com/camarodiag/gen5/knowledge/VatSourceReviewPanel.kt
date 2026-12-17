@@ -230,6 +230,26 @@ internal fun VatSourceReviewPanel(
                 }
                 Text(stringResource(R.string.vat_hvac_warning), fontSize=12.sp)
             }
+            g.localNumericEvidence?.let { evidence ->
+                var expanded by remember(evidence) { mutableStateOf(false) }
+                OutlinedButton(onClick = { expanded = !expanded }, modifier=Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.vat_numeric_toggle, evidence.rows.size))
+                }
+                Text(stringResource(R.string.vat_numeric_status, evidence.unresolvedDefinitions),fontSize=12.sp)
+                if (evidence.truncated) Text(stringResource(R.string.vat_numeric_truncated),fontSize=12.sp)
+                if (expanded) {
+                    // Local only: never copy these field tuples to the AI or corpus.
+                    evidence.rows.take(100).forEach { row ->
+                        Text(stringResource(R.string.vat_numeric_row, row.topic,
+                            row.numericFields.joinToString(" | "),
+                            row.conversionArrayCounts.joinToString(" / ") { it?.toString() ?: "?" },
+                            stringResource(if (row.linkedControlParent) R.string.vat_numeric_control else R.string.vat_numeric_other)),
+                            fontSize=11.sp)
+                    }
+                    if (evidence.rows.size > 100) Text(stringResource(R.string.vat_numeric_display_limit),fontSize=12.sp)
+                    Text(stringResource(R.string.vat_numeric_warning),fontSize=12.sp)
+                }
+            }
             Text(stringResource(R.string.vat_graph_selection, g.lfxT43Links, g.lfxFpcmLinks, g.zetaE39Conditions), fontSize = 12.sp)
         } ?: Text(stringResource(R.string.vat_graph_missing), fontSize = 12.sp)
         r.directory?.let { d ->
