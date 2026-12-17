@@ -1,0 +1,71 @@
+#include "vat_numeric_review.hpp"
+#include <cassert>
+namespace {
+using Bytes=std::vector<unsigned char>;
+void put(Bytes& b,std::uint64_t n,unsigned width=4){for(unsigned i=0;i<width;++i)b.push_back(static_cast<unsigned char>(n>>(i*8)));}
+void at(Bytes& b,std::size_t p,std::uint32_t n){for(unsigned i=0;i<4;++i)b[p+i]=static_cast<unsigned char>(n>>(i*8));}
+Bytes fixture(bool wrong_label=false,bool wrong_type=false){
+    Bytes b(84);
+    const auto text=[&](std::string_view s){
+        const auto start=b.size();put(b,1);put(b,0,2);
+        for(unsigned char c:s)put(b,c,2);
+        put(b,0,2);return start;
+    };
+    const auto key=text("100_200"),module=text("HVAC Control Module"),
+        label=text("Mode Door Position"),other=text("Mode Door Motor Command");
+    const auto end=b.size();while(b.size()%4)b.push_back(0);
+    const auto graph=b.size(),arrays=graph+300;
+    const auto obj=[&](int t,int id,int n){put(b,t);put(b,id);put(b,n);};
+    const auto number=[&](double v){put(b,std::bit_cast<std::uint64_t>(v),8);};
+    const auto field=[&](int tag,double v){put(b,tag);number(v);};
+    const auto arr=[&](int t,int n){put(b,6);put(b,1);put(b,t);put(b,n);};
+    obj(16924,1,4);field(3,1);field(5,key);field(5,module);field(5,label);
+    obj(17297,2,8);field(5,key);field(6,arrays);field(6,arrays+24);
+    field(3,1);field(6,arrays+40);field(5,wrong_label?other:label);field(5,0);field(5,0);
+    obj(17283,3,8);for(int v:{9,8355,1,0,2,3,4})field(3,v);field(5,0);
+    obj(16982,4,1);field(6,arrays+56);
+    assert(b.size()==arrays);
+    arr(17283,1);number(wrong_type?graph:graph+168);
+    arr(17276,0);arr(17276,0);arr(16924,1);number(graph);
+    at(b,0,0x4ff);at(b,8,static_cast<std::uint32_t>(b.size()-20));at(b,16,2);
+    at(b,24,15);at(b,28,96);at(b,32,4);at(b,36,84);at(b,40,static_cast<std::uint32_t>(end));
+    at(b,52,static_cast<std::uint32_t>(graph));at(b,60,static_cast<std::uint32_t>(b.size()));
+    return b;
+}
+Bytes zip(const Bytes& data){
+    constexpr std::string_view name="BinaryFile/vatbin.bin";
+    const auto crc=crc32(crc32(0L,Z_NULL,0),data.data(),static_cast<unsigned>(data.size()));
+    Bytes b;
+    put(b,0x04034b50);put(b,20,2);put(b,0,2);put(b,0,2);put(b,0);put(b,crc);
+    put(b,data.size());put(b,data.size());put(b,name.size(),2);put(b,0,2);
+    b.insert(b.end(),name.begin(),name.end());b.insert(b.end(),data.begin(),data.end());
+    const auto central=b.size();
+    put(b,0x02014b50);put(b,20,2);put(b,20,2);put(b,0,2);put(b,0,2);put(b,0);put(b,crc);
+    put(b,data.size());put(b,data.size());put(b,name.size(),2);put(b,0,2);put(b,0,2);
+    put(b,0,2);put(b,0,2);put(b,0);put(b,0);
+    b.insert(b.end(),name.begin(),name.end());
+    const auto length=b.size()-central;
+    put(b,0x06054b50);put(b,0,2);put(b,0,2);put(b,1,2);put(b,1,2);
+    put(b,length);put(b,central);put(b,0,2);return b;
+}
+cd::vat_numeric::Report review(const Bytes& b){
+    const auto close=[](std::FILE* f){if(f)std::fclose(f);};
+    std::unique_ptr<std::FILE,decltype(close)> f(std::tmpfile(),close);
+    assert(f&&std::fwrite(b.data(),1,b.size(),f.get())==b.size()&&std::fflush(f.get())==0);
+    return cd::vat_numeric::inspect_input(f.get(),static_cast<int>(b.size()));
+}
+}
+int main(){
+    const auto original=fixture();
+    const auto r=review(original);
+    assert(r.rows.size()==1&&r.rows[0].linked_control_parent&&r.rows[0].numeric_fields[1]==8355);
+    assert(r.rows[0].conversion_array_counts[0]==0&&r.rows[0].conversion_array_counts[1]==0);
+    assert(cd::vat_numeric::encode(r).find("\"permitsTransmission\":false")!=std::string::npos);
+    assert(review(fixture(true,false)).rows.empty());
+    const auto mismatch=review(fixture(false,true));
+    assert(mismatch.rows.empty()&&mismatch.unresolved_definitions==1&&mismatch.typed_array_mismatches==1);
+    auto archive=zip(original);assert(review(archive).rows.size()==1);
+    archive[30+std::string_view("BinaryFile/vatbin.bin").size()+4]^=1;
+    bool refused=false;try{review(archive);}catch(const std::invalid_argument&){refused=true;}
+    assert(refused);
+}
