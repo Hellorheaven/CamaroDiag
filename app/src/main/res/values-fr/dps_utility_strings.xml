@@ -28,4 +28,6 @@
     <string name="gm_dps_candidate_possible_hex">interprétation hexadécimale possible</string>
     <string name="gm_dps_candidate_lengths">Littéraux de longueur dans le même parent XML : %1$s</string>
     <string name="gm_dps_candidate_truncated">Inventaire incomplet : limite de source ou de comparaison atteinte.</string>
+    <string name="gm_dps_candidate_sections">Sections documentaires (non exécutées) : %1$s</string>
+    <string name="gm_dps_candidate_section_addresses">Littéraux d’adresse de la même section interne (route non qualifiée) : %1$s</string>
 </resources>
