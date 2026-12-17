@@ -43,4 +43,7 @@
     <string name="vat_navigation_summary">Navigation: %1$d roots, %2$d states, %3$d directory references, %4$d graph references.</string>
     <string name="vat_navigation_coverage">Graph: %1$d distinct references, %2$d repeated entries; %3$d indexed states, %4$d states without an index entry. Documentary coverage only.</string>
     <string name="vat_navigation_families">ECU identification: %1$d references, E39 %2$d, E39A %3$d, shared %4$d. Actual controller unverified.</string>
+    <string name="vat_directory_local_vehicle">Local vehicle row %1$d; root group %2$d (VAT offsets)</string>
+    <string name="vat_directory_local_question">Question group %1$d; carrier rows %2$s; choices %3$s</string>
+    <string name="vat_directory_local_limit">Local directory display or extraction limited. No vehicle selection or ECU route inferred.</string>
 </resources>
