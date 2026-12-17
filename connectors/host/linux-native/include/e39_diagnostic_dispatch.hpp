@@ -16,7 +16,7 @@ inline constexpr std::uint32_t services=0x246f0c, writes=0x242c7c;
 inline constexpr std::size_t service_count=27, write_count=28, budget=100000;
 using Image=std::span<const unsigned char>;
 struct Entry { unsigned id; std::uint32_t handler; unsigned width; };
-struct Walk { std::size_t visited{}, indirect{}, outside{}, candidate_refs{}; bool truncated{}; };
+struct Walk { std::size_t visited{}, indirect{}, resolved_indirect{}, outside{}, candidate_refs{}; bool truncated{}; };
 inline std::uint32_t be32(Image b,std::size_t p) {
     return (std::uint32_t(b[p])<<24)|(std::uint32_t(b[p+1])<<16)|
            (std::uint32_t(b[p+2])<<8)|b[p+3];
@@ -59,7 +59,29 @@ inline bool candidate_ref(Image b,std::uint32_t p) {
         return address>=f.first&&address<f.first+f.second;
     });
 }
-// Direct, bounded control-flow approximation, not an instruction emulator.
+// OS 12648907: bounded switch in 3B DID 0x7C. Independently
+// disassembled from the original 3 MiB image. The unsigned index is
+// checked against 6 before the table is loaded. Match the complete
+// dispatch sequence and every target; never guess a computed branch.
+// These cases select a field encoding, not seven FlexFuel parameters.
+inline bool resolve_7c_switch(Image b,std::uint32_t p,std::vector<std::uint32_t>& todo){
+    if(p!=0x1f0ff0||b.size()!=image_size) return false;
+    constexpr std::array<std::uint32_t,7> insns{{
+        0x280b0006,0x556b103a,0x3d8b001f,0x418100a0,
+        0x816c0ff4,0x7d6903a6,0x4e800420
+    }};
+    constexpr std::array<std::uint32_t,7> targets{{
+        0x1f1010,0x1f1014,0x1f101c,0x1f1044,0x1f106c,0x1f1074,0x1f107c
+    }};
+    if(be32(b,0x1f0fd0)!=0x897d0003) return false;
+    for(std::size_t i=0;i<insns.size();++i)
+        if(be32(b,0x1f0fd8+i*4)!=insns[i]) return false;
+    for(std::size_t i=0;i<targets.size();++i)
+        if(be32(b,0x1f0ff4+i*4)!=targets[i]||!code(targets[i])) return false;
+    todo.insert(todo.end(),targets.begin(),targets.end());
+    return true;
+}
+// Bounded control-flow approximation, not an instruction emulator.
 // Indirect CTR/LR branches, computed addresses, aliases and stores through
 // pointers require separate proof. No instruction or ECU operation is executed.
 inline Walk walk(Image b,std::uint32_t root) {
@@ -86,7 +108,8 @@ inline Walk walk(Image b,std::uint32_t root) {
             const auto xo=(w>>1)&1023u;
             // bclr without link is ordinarily a return; do not treat it as
             // resolved if conditional or linked. CTR targets are unresolved.
-            if(xo==528u||(w&1u))++out.indirect;
+            if(xo==528u&&resolve_7c_switch(b,p,todo))++out.resolved_indirect;
+            else if(xo==528u||(w&1u))++out.indirect;
             if(((w>>21)&20u)!=20u||(w&1u))todo.push_back(p+4);
         }else if(op==19&&(((w>>1)&1023u)==50u||((w>>1)&1023u)==18u||
                           ((w>>1)&1023u)==51u)){
@@ -125,6 +148,7 @@ inline int cli(int argc,char** argv){
         std::cout<<"3B DID 0x"<<std::hex<<e.id<<" handler file offset 0x"<<e.handler<<std::dec
                  <<" width="<<e.width<<" direct instructions="<<r.visited
                  <<" candidate references="<<r.candidate_refs<<" indirect="<<r.indirect
+                 <<" resolved indirect="<<r.resolved_indirect
                  <<" outside="<<r.outside<<" truncated="<<r.truncated<<"\n";
     }
     std::cout<<"No live ECU access or programming permission; direct-flow absence is not proof of no indirect path.\n";
