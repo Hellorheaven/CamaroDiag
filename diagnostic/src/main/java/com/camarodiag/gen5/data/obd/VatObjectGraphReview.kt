@@ -389,11 +389,16 @@ object VatObjectGraphReview {
             // graph parser must prove it points to an EMPTY type-5 array,
             // as independently observed on all 76,450 such 2026 records.
             // This join uses ONLY the common key/label fields.
+            if (marker == 17297 && n == 9 && tags[0] == 5 && tags[1] == 6 &&
+                tags[2] == 6 && tags[3] == 3 && tags[4] == 6 && tags[5] == 5 &&
+                tags[6] == 5 && tags[7] == 5) {
+                require(tags[8] == 6) { "Unsupported nine-field VAT definition tag" }
+                expectedEmptyDefinitionArrays.set(bit(reference(values[8])))
+            }
             if (marker == 17297 && (n == 8 || (n == 9 && tags[8] == 6)) &&
                 tags[0] == 5 && tags[1] == 6 && tags[2] == 6 && tags[3] == 3 &&
                 tags[4] == 6 && tags[5] == 5 && tags[6] == 5 && tags[7] == 5 &&
                 kinds[0] == LABEL_KEY && (kinds[5] in 1..6 || kinds[5] == GENERIC_ODOMETER || isHvacLabel(kinds[5]))) {
-                if (n == 9) expectedEmptyDefinitionArrays.set(bit(reference(values[8])))
                 if (candidateDefinitions.size < 100_000) {
                     candidateDefinitions.add(CandidateDefinition(
                         at.toInt(), hvacKey(values[0], values[5]),
