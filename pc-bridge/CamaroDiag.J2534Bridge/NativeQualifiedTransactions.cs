@@ -110,6 +110,11 @@ internal static class NativeQualifiedTransactions
         byte[] original=reviewedOriginal.ToArray(),target=requested.ToArray();
         try{return session.Exclusive(()=>{
             bool Current()=>session.SameConnection&&session.OwnerStationaryAndConsented;
+            bool IdentityMatches()
+            {
+                try{return Current()&&session.ReadIdentity()==definition.Expected&&Current();}
+                catch(Exception e) when(e is IOException or TimeoutException or InvalidOperationException or UnauthorizedAccessException){return false;}
+            }
             byte[]? Read()
             {
                 if(!Current())return null;
@@ -120,9 +125,9 @@ internal static class NativeQualifiedTransactions
                     return r[3..];
                 }catch(Exception e) when(e is IOException or TimeoutException or InvalidOperationException){return null;}
             }
-            if(!Current()||session.ReadIdentity()!=definition.Expected||!Current())return new WriteResult("REFUSED");
+            if(!IdentityMatches())return new WriteResult("REFUSED");
             byte[]? actual=Read();
-            if(actual==null)return new WriteResult("READ_FAILED");
+            if(actual==null)return new WriteResult(Current()?"READ_FAILED":"REFUSED");
             try{
                 if(!actual.AsSpan().SequenceEqual(original))return new WriteResult("ORIGINAL_CHANGED");
                 if(actual.AsSpan().SequenceEqual(target))return new WriteResult("NO_CHANGE");
@@ -131,10 +136,13 @@ internal static class NativeQualifiedTransactions
                 catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidOperationException){}
                 finally{CryptographicOperations.ZeroMemory(backup);}
                 if(!persisted)return new WriteResult("BACKUP_FAILED");
-                if(!Current()||session.ReadIdentity()!=definition.Expected||!Current())return new WriteResult("REFUSED",Backup:true);
+                if(!IdentityMatches())return new WriteResult("REFUSED",Backup:true);
                 byte[]? check=Read();
-                if(check==null)return new WriteResult("READ_FAILED",Backup:true);
-                try{if(!check.AsSpan().SequenceEqual(actual)||!Current())return new WriteResult("ORIGINAL_CHANGED",Backup:true);}
+                if(check==null)return new WriteResult(Current()?"READ_FAILED":"REFUSED",Backup:true);
+                try{
+                    if(!Current())return new WriteResult("REFUSED",Backup:true);
+                    if(!check.AsSpan().SequenceEqual(actual))return new WriteResult("ORIGINAL_CHANGED",Backup:true);
+                }
                 finally{CryptographicOperations.ZeroMemory(check);}
                 if(!Current())return new WriteResult("REFUSED",Backup:true);
                 bool ack=false;byte[] request=definition.WriteRequest(target);
