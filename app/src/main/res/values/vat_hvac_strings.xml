@@ -16,6 +16,7 @@
     <string name="vat_numeric_truncated">Extraction bounded: result incomplete.</string>
     <string name="vat_numeric_row">%1$s — fields: %2$s; conversion arrays: %3$s; %4$s</string>
     <string name="vat_numeric_source">Local VAT SHA-256: %1$s (%2$d bytes)</string>
+    <string name="vat_numeric_context">Documentary module: %1$s (offset %2$s); exact label: %3$s</string>
     <string name="vat_numeric_key">Documentary definition key (not a DID): %1$s</string>
     <string name="vat_numeric_positions">VAT offsets (decimal): definition %1$d; key %2$d; label %3$d; numeric array %4$d; object %5$d; conversion arrays %6$s</string>
     <string name="vat_numeric_parent_positions">Documentary control parent offsets (decimal): %1$s</string>
