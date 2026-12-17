@@ -38,6 +38,18 @@ class V211ReportedScreensRecoverySourceTest {
         assertTrue(vm.contains("MileageAuditEngine.standardVinStatus(selectedVin, auditVin)"))
     }
 
+    @Test fun pilotageClimatePanelExposesDistinctActuatorButtonsButNoUnqualifiedTransport() {
+        val ui = source.substringAfter("fun VehicleControlsScreen(")
+        assertTrue(ui.contains("VehicleControlGroup.CLIMATE"))
+        assertTrue(ui.contains("onExecuteVehicleControl: ((VehicleControlId) -> Unit)? = null"))
+        assertTrue(ui.contains("qualifiedVehicleControlIds: Set<VehicleControlId> = emptySet()"))
+        assertTrue(ui.contains("onExecuteVehicleControl?.invoke(capability.id)"))
+        assertTrue(ui.contains("capability.availability == ControlAvailability.AVAILABLE"))
+        assertTrue(ui.contains("capability.id in qualifiedVehicleControlIds"))
+        assertTrue(ui.contains("ownerAllowed && validVin && camaro2012Body && !busy"))
+        assertTrue(ui.contains("VehicleControlTarget.REAR_DEFOG_CIRCUIT"))
+    }
+
     @Test fun pilotageIsStillListedWithoutClaimingEightCommandsAreImplemented() {
         assertTrue(source.contains("DiagTab.FLEXFUEL, DiagTab.CONTROL"))
         assertTrue(source.contains("DiagTab.CONTROL -> key(accountUid)"))
