@@ -555,3 +555,7 @@
 
 ### 17/12/2026 — laboratoire ECM synthétique, refus d'admission
 - Constructeur paramétrable (f0b03eea), CLI `--stdio normal --denied` et équivalent vcan isolé, assertions de refus et absence de mutation pour cinq modes de panne (8d6016fb). Identifiants exclusivement synthétiques. Tests écrits non exécutés. Restent qualification OEM FlexFuel/HVAC, confrontation au banc et validation des transports. Aucun Firebase, merge, nouvelle branche ou publication.
+
+
+### 17/12/2026 — recette Windows du refus d'admission synthétique
+- Journal précédent réconcilié 81e82861. Sources relues : tools/ecm-lab/windows-recipe/Program.cs, synthetic_ecu.cpp, README.md, pc-bridge/CamaroDiag.J2534Bridge/NativeQualifiedTransactions.cs. Le banc Windows lance le processus C++ avec --denied, compte les demandes de contrôle et vérifie REFUSED, aucune transmission de contrôle, absence d'effet et état inactif indépendant pour les cinq pannes. Commit 52633899, documentation cdefb2ed. Assertions non exécutées; aucune validation physique ou J2534, aucun nouveau DID OEM. Suite : parité Linux/Android, qualification réelle FlexFuel/HVAC, Renode. Aucun Firebase, Python, nouvelle branche, merge ou publication.
