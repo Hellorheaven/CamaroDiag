@@ -1959,6 +1959,15 @@ fun VehicleControlsScreen(
         com.camarodiag.gen5.domain.model.VehicleVinMatcher.modelYearFromVin(vehicle.vin) == 2012
     val bodyAvailable = camaro2012Body && validVin &&
         bodyRoute?.availability == MileageAuditEngine.RouteAvailability.AVAILABLE
+    val capabilities = remember(vehicle) { VehicleControlCatalog().forVehicle(vehicle) }
+    var pendingClimateControl by remember(connectionGeneration, vehicle) {
+        mutableStateOf<VehicleControlId?>(null)
+    }
+    var climateConfirmationStage by remember(connectionGeneration, vehicle) { mutableStateOf(0) }
+    fun clearClimateConfirmation() {
+        pendingClimateControl = null
+        climateConfirmationStage = 0
+    }
     var pendingBodyProbe by remember(connectionGeneration, vehicle) { mutableStateOf(false) }
     var bodyRequestedAt by remember(connectionGeneration, vehicle) { mutableStateOf<Long?>(null) }
     var bodyAdmissionError by remember(connectionGeneration, vehicle) { mutableStateOf<String?>(null) }
@@ -1970,6 +1979,47 @@ fun VehicleControlsScreen(
     }
     LaunchedEffect(evapAvailable, busy, ownerAllowed, validVin) {
         if (!evapAvailable || busy || !ownerAllowed || !validVin) pendingEvap = null
+    }
+    LaunchedEffect(busy, ownerAllowed, validVin, camaro2012Body, qualifiedVehicleControlIds) {
+        if (busy || !ownerAllowed || !validVin || !camaro2012Body ||
+            pendingClimateControl !in qualifiedVehicleControlIds) {
+            clearClimateConfirmation()
+        }
+    }
+    pendingClimateControl?.let { action ->
+        val capability = capabilities.firstOrNull {
+            it.id == action && it.group == VehicleControlGroup.CLIMATE
+        }
+        val allowed = capability?.availability == ControlAvailability.AVAILABLE &&
+            action in qualifiedVehicleControlIds && onExecuteVehicleControl != null &&
+            ownerAllowed && validVin && camaro2012Body && !busy
+        AlertDialog(
+            onDismissRequest = { clearClimateConfirmation() },
+            title = { Text(if (french) "Commande physique de climatisation"
+                else "Physical HVAC control") },
+            text = { Text(if (climateConfirmationStage == 0) {
+                if (french)
+                    "Le véhicule doit être immobilisé. Confirmez le module, le mode de ventilation actuel et la sécurité de l'action."
+                else
+                    "The vehicle must be stationary. Confirm the module, current airflow mode and action safety."
+            } else {
+                (if (french) "Confirmer la commande réelle : " else "Confirm real actuator command: ") +
+                    (if (french) capability?.titleFr else capability?.titleEn).orEmpty()
+            }) },
+            confirmButton = { TextButton(enabled = allowed, onClick = {
+                if (!allowed) clearClimateConfirmation()
+                else if (climateConfirmationStage == 0) climateConfirmationStage = 1
+                else {
+                    clearClimateConfirmation()
+                    // The linked controller must independently recheck the
+                    // physical identity, live state, permission and transport.
+                    onExecuteVehicleControl?.invoke(action)
+                }
+            }) { Text(if (french) "Confirmer" else "Confirm") } },
+            dismissButton = { TextButton(onClick = { clearClimateConfirmation() }) {
+                Text(if (french) "Annuler" else "Cancel")
+            } }
+        )
     }
     if (pendingBodyProbe) {
         AlertDialog(
@@ -2017,7 +2067,6 @@ fun VehicleControlsScreen(
         probe.plan.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT) && probe.plan.route == MileageAuditEngine.Route.BCM &&
             probe.plan.identityOnly
     }
-    val capabilities = remember(vehicle) { VehicleControlCatalog().forVehicle(vehicle) }
     val remoteStartAssessment = remember(vehicle) {
         RemoteStartSafetyGate.assess(
             RemoteStartConditions(
@@ -2244,7 +2293,10 @@ fun VehicleControlsScreen(
                                     Text(target, color = TextMuted, fontSize = 10.sp)
                                 }
                                 OutlinedButton(onClick = {
-                                    if (active) onExecuteVehicleControl?.invoke(capability.id)
+                                    if (active) {
+                                        pendingClimateControl = capability.id
+                                        climateConfirmationStage = 0
+                                    }
                                 }, enabled = active) {
                                     Text(if (french) "Piloter" else "Control")
                                 }
