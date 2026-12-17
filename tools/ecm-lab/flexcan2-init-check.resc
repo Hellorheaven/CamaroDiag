@@ -29,4 +29,8 @@ sysbus.canA DeferredReceiveSelfTest
 sysbus.canB DeferredReceiveSelfTest
 sysbus.canC DeferredReceiveSelfTest
 sysbus.canD DeferredReceiveSelfTest
-// All twenty-eight must return True. No CPU execution.
+sysbus.canA ArbitrationSelfTest
+sysbus.canB ArbitrationSelfTest
+sysbus.canC ArbitrationSelfTest
+sysbus.canD ArbitrationSelfTest
+// All thirty-two must return True. No CPU execution.
