@@ -43,6 +43,7 @@ class GmlanDeviceControlTest {
         var acknowledgeCancel = true
         var acknowledgeNormal = true
         var connectedAfterFirstCommand = true
+        var connectedAfterCancel = true
         var throwOnActivation = false
         var exclusiveEnter = 0
         override suspend fun <T> exclusive(block: suspend () -> T): T {
@@ -61,9 +62,11 @@ class GmlanDeviceControlTest {
                 else byteArrayOf(0x7F, 0xAE.toByte(), 0x31)
             }
             return when {
-                frame == listOf(0xAE, 0) ->
+                frame == listOf(0xAE, 0) -> {
+                    if (!connectedAfterCancel) stillAttached = false
                     if (acknowledgeCancel) byteArrayOf(0xEE.toByte(), 0)
                     else byteArrayOf(0x7F, 0xAE.toByte(), 0x31)
+                }
                 frame == listOf(0x20) ->
                     if (acknowledgeNormal) byteArrayOf(0x60)
                     else byteArrayOf(0x7F, 0x20, 0x22)
@@ -143,6 +146,34 @@ class GmlanDeviceControlTest {
         assertEquals(GmlanDeviceControl.Outcome.CLEANUP_FAILED, replaced.outcome)
         assertFalse(replaced.physicallySuccessful)
         assertEquals(1, disconnected.frames.size)
+    }
+
+    @Test fun freshAdmissionIsReadUnderExclusiveLockAndRefusesChangedState() = runBlocking {
+        val transport = SimulatedTransport()
+        val result = GmlanDeviceControl.executeWithFreshAdmission(
+            qualified(), admission(), transport, refreshAdmission = {
+                assertEquals(1, transport.exclusiveEnter)
+                admission().copy(vehicleStateFresh = false)
+            }
+        ) { error("Refused operation must not read back") }
+        assertEquals(GmlanDeviceControl.Outcome.REFUSED, result.outcome)
+        assertTrue(transport.frames.isEmpty())
+    }
+
+    @Test fun replacementConnectionCannotSupplyReadbackOrReceiveCleanup() = runBlocking {
+        val duringControl = SimulatedTransport().apply { connectedAfterFirstCommand = false }
+        val result = GmlanDeviceControl.execute(qualified(), admission(), duringControl) {
+            error("Must not observe a replacement connection")
+        }
+        assertEquals(GmlanDeviceControl.Outcome.CLEANUP_FAILED, result.outcome)
+        assertFalse(result.physicalEffectObserved)
+        assertEquals(1, duringControl.frames.size)
+
+        val duringCleanup = SimulatedTransport().apply { connectedAfterCancel = false }
+        val cleanup = GmlanDeviceControl.execute(qualified(), admission(), duringCleanup) { true }
+        assertEquals(GmlanDeviceControl.Outcome.CLEANUP_FAILED, cleanup.outcome)
+        assertEquals(2, duringCleanup.frames.size)
+        assertFalse(cleanup.normalModeRestored)
     }
 
     @Test fun remoteStartIsNotGenericDeviceControlAndNoRealCamarosHaveCpidMappings() {
