@@ -245,6 +245,10 @@ internal fun VatSourceReviewPanel(
                             row.conversionArrayCounts.joinToString(" / ") { it?.toString() ?: "?" },
                             stringResource(if (row.linkedControlParent) R.string.vat_numeric_control else R.string.vat_numeric_other)),
                             fontSize=11.sp)
+                        Text(stringResource(R.string.vat_numeric_positions,
+                            row.definitionPosition, row.keyStringPosition, row.labelStringPosition,
+                            row.numericArrayPosition, row.numericObjectPosition,
+                            row.conversionArrayPositions.joinToString(" / ")), fontSize=11.sp)
                     }
                     if (evidence.rows.size > 100) Text(stringResource(R.string.vat_numeric_display_limit),fontSize=12.sp)
                     Text(stringResource(R.string.vat_numeric_warning),fontSize=12.sp)
