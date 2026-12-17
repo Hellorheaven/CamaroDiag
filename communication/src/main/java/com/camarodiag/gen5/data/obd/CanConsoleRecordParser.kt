@@ -190,7 +190,7 @@ object CanMonitorCompletionPolicy {
  * adapter's small command-response buffer and CR/LF split across USB/BLE reads.
  * A late adapter error must never be disguised as a successful capture.
  */
-class CanMonitorErrorTracker {
+class CanMonitorErrorTracker(private val monitorCommand: String = "ATMA") {
     private val framer = CanConsoleStreamFramer()
     private val terminalStatusLines = setOf("CAN ERROR", "BUS ERROR", "BUFFER FULL",
         "NO DATA", "UNABLE TO CONNECT", "STOPPED", "ERROR")
@@ -212,9 +212,8 @@ class CanMonitorErrorTracker {
         // mixed traffic. Keep the capture failed, but do not permanently
         // revoke capability based on an incomplete or overflowing prefix.
         explicitlyRefused = !initialReplyOverflow && '?' in initialReply &&
-            (ElmObdSessionProfile.monitorCommandExplicitlyRejected(
-                initialReply.toString(), "ATMA") ||
-                ElmObdSessionProfile.monitorCommandExplicitlyRejected(initialReply.toString(), "STM"))
+            ElmObdSessionProfile.monitorCommandExplicitlyRejected(
+                initialReply.toString(), monitorCommand)
         val batch = framer.append(chunk)
         // Unknown discarded monitor content cannot justify a valid capture.
         if (batch.discardedLines > 0) failed = true
