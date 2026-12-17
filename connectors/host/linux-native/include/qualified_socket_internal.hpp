@@ -10,7 +10,7 @@ class QualifiedSocket final {
     const Parameter* parameter_{};
     const Actuator* actuator_{};
     Data write_;
-    bool opened_{},ever_opened_{},write_attempted_{},activate_attempted_{},cancel_attempted_{},normal_attempted_{};
+    bool opened_{},ever_opened_{},write_attempted_{},activate_attempted_{},activation_may_have_transmitted_{},cancel_attempted_{},normal_attempted_{};
 public:
     QualifiedSocket();
     ~QualifiedSocket();
