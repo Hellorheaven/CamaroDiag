@@ -16,4 +16,7 @@
     <string name="cal_gm_dps_known_layout_different_source">Structure reconnue, mais octets différents de l’exemplaire privé fourni. Cette variante n’est pas assimilée à la source initiale.</string>
     <string name="cal_gm_dps_grammar_did">La grammaire 01.02 déclare des sections Read/Write DID, des adresses diagnostiques et une sélection RPO/modèle. Aucun DID concret ni droit d’écriture ECU n’est établi.</string>
     <string name="cal_gm_dps_grammar_messages">La grammaire 09.00 déclare des messages de configuration, des mécanismes de sécurité et des définitions de checksum. Ce ne sont ni des commandes déjà qualifiées ni des informations de compatibilité Camaro.</string>
+    <string name="gm_dps_document_notice">XML de configuration candidat : littéraux numériques seulement, sans décodage des adresses ni autorisation de commande. Les numéros de parents identifient les conteneurs XML, pas les calculateurs.</string>
+    <string name="gm_dps_document_counts">%1$d éléments XML · %2$d littéraux numériques observés</string>
+    <string name="gm_dps_document_truncated">Inventaire numérique tronqué (1024 observations).</string>
 </resources>
