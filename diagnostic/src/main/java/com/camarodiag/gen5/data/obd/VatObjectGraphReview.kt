@@ -42,6 +42,17 @@ object VatObjectGraphReview {
     data class HvacCount(val moduleRows: Int, val distinctKeys: Int, val matchingDefinitions: Int,
         val dataParents: Int, val controlParents: Int, val otherParents: Int,
         val controlParentsWithDefinition: Int = 0)
+    /** Local structural field candidates, never a service ID or an executable profile.
+     * Seven positions are kept independently because the original tag sequence
+     * does not by itself identify which field is an identifier or a width. */
+    data class NumericFieldCandidate(
+        val topic: String, val linkedControlParent: Boolean,
+        val numericFields: List<Double>, val conversionArrayCounts: List<Int?>
+    )
+    data class LocalNumericEvidence(val rows: List<NumericFieldCandidate>,
+        val unresolvedDefinitions: Int, val truncated: Boolean) {
+        val permitsTransmission get() = false
+    }
     data class HvacAudit(val topics: Map<HvacTopic, HvacCount>) {
         val vehicleApplicabilityVerified get() = false
         val permitsActuation get() = false
@@ -57,7 +68,8 @@ object VatObjectGraphReview {
         val moduleRows: Int, val topics: Map<VatStringTableReview.Topic, ModuleCount>,
         val lfxT43Links: Int, val lfxFpcmLinks: Int, val zetaE39Conditions: Int,
         val parentAudit: ParentAudit? = null, val definitionAudit: DefinitionAudit? = null,
-        val hvacAudit: HvacAudit? = null
+        val hvacAudit: HvacAudit? = null,
+        val localNumericEvidence: LocalNumericEvidence? = null
     ) {
         val permitsProgramming get() = false
         val vehicleApplicabilityVerified get() = false
@@ -175,6 +187,15 @@ object VatObjectGraphReview {
         val hvacKeys = HashMap<Long, Int>()
         val hvacDefinitions = HashMap<Long, Int>()
         val hvacRows = IntArray(HvacTopic.entries.size)
+        data class CandidateDefinition(val key: Long, val legacyKey: Long?, val labelKind: Int, val numericArray: Int,
+            val conversionA: Int, val conversionB: Int)
+        val candidateDefinitions = ArrayList<CandidateDefinition>()
+        val numericObjects = HashMap<Int, List<Double>>()
+        val numericArrays = HashMap<Int, Int>()
+        val conversionArrays = HashMap<Int, Int>()
+        val conversionObjects = HashSet<Int>()
+        val controlKeys = HashSet<Long>()
+        var numericTruncated = false
         // Join exact string group pointers, not the broad topic classification.
         fun hvacKey(key: Double, label: Double): Long =
             (key.toLong() shl 32) or label.toLong()
@@ -318,11 +339,25 @@ object VatObjectGraphReview {
                 tags[4] == 6 && tags[5] == 5 && tags[6] == 5 && tags[7] == 5 &&
                 kinds[0] == LABEL_KEY && (kinds[5] in 1..6 || kinds[5] == GENERIC_ODOMETER || isHvacLabel(kinds[5]))) {
                 if (n == 9) expectedEmptyDefinitionArrays.set(bit(reference(values[8])))
+                if (candidateDefinitions.size < 100_000) {
+                    candidateDefinitions.add(CandidateDefinition(
+                        hvacKey(values[0], values[5]),
+                        if (isHvacLabel(kinds[5])) null else joinKey(values[0], kinds[5]),
+                        kinds[5], reference(values[1]), reference(values[2]), reference(values[4])))
+                } else numericTruncated = true
                 val isHvac = isHvacLabel(kinds[5])
                 val key = if (isHvac) hvacKey(values[0], values[5]) else joinKey(values[0], kinds[5])
                 val counts = if (isHvac) hvacDefinitions else definitionKeyCounts
                 require(counts.size < 100_000 || counts.containsKey(key))
                 counts[key] = (counts[key] ?: 0) + 1
+            }
+            if (marker == 17283 && n == 8 && (0..6).all { tags[it] == 3 } && tags[7] == 5) {
+                if (numericObjects.size < 100_000) numericObjects[at.toInt()] = (0..6).map { values[it] }
+                else numericTruncated = true
+            }
+            if (marker == 17276 && n == 8 && (0..7).all { tags[it] == intArrayOf(2,5,4,4,5,5,6,6)[it] }) {
+                if (conversionObjects.size < 100_000) conversionObjects.add(at.toInt())
+                else numericTruncated = true
             }
             val parentCategory = when (marker) {
                 17355 -> if (n == 5 && tags[3] == 5 && kinds[3] == FREEZE_LIST) 1 else 0
@@ -364,6 +399,13 @@ object VatObjectGraphReview {
             val i = objectIndex((pair ushr 32).toInt())
             require(types[i] == pair.toInt())
         }
+        // Keep only arrays referenced by matched candidate definitions, not
+        // millions of other arrays. Numeric objects can precede their definitions.
+        val numericTargets = candidateDefinitions.mapTo(HashSet()) { it.numericArray }
+        val conversionTargets = HashSet<Int>()
+        candidateDefinitions.forEach { conversionTargets.add(it.conversionA); conversionTargets.add(it.conversionB) }
+        val hvacKeysByArray = HashMap<Int, Set<Long>>()
+        var retainedHvacArrayKeys = 0
         while (true) {
             guard()
             val at = position() - 4 // The marker was already read.
@@ -386,6 +428,10 @@ object VatObjectGraphReview {
             var targetMask = 0
             var hvacMask = 0
             var hvacMatchedMask = 0
+            val matchedKeysInArray = HashSet<Long>()
+            val numericTarget = at.toInt() in numericTargets && type == 17283 && n == 1
+            val conversionTarget = at.toInt() in conversionTargets && type == 17276 && n in 0..1
+            var conversionShapeValid = conversionTarget
             var familyMask = 0
             val indexed = if (type==17160 && navigation?.isEcuTarget(at.toInt())==true) {
                 require(indexedValues<=1_000_000-n)
@@ -414,14 +460,27 @@ object VatObjectGraphReview {
                             val hvacTopicMask = hvacTargetRows[offset] ?: 0
                             hvacMask = hvacMask or hvacTopicMask
                             val exactKey = hvacRowKeys[offset]
-                            if (exactKey != null && (hvacDefinitions[exactKey] ?: 0) > 0)
+                            if (exactKey != null && (hvacDefinitions[exactKey] ?: 0) > 0) {
                                 hvacMatchedMask = hvacMatchedMask or hvacTopicMask
+                                matchedKeysInArray.add(exactKey)
+                            }
                         }
                         // Original GM sources contain two such disagreements.
                         // Preserve the count; do not silently repair the type.
                         if (types[i] != type) mismatches++
+                        if (numericTarget && types[i] == 17283 && numericObjects.containsKey(offset))
+                            numericArrays[at.toInt()] = offset
+                        if (conversionTarget && (types[i] != 17276 || offset !in conversionObjects))
+                            conversionShapeValid = false
                     }
                 }
+            }
+            if (conversionShapeValid) conversionArrays[at.toInt()] = n
+            if (matchedKeysInArray.isNotEmpty()) {
+                if (retainedHvacArrayKeys <= 500_000 - matchedKeysInArray.size) {
+                    retainedHvacArrayKeys += matchedKeysInArray.size
+                    hvacKeysByArray[at.toInt()] = matchedKeysInArray
+                } else numericTruncated = true
             }
             if (hvacMask != 0) {
                 require(hvacTargetArrays.size < 100_000)
@@ -481,6 +540,7 @@ object VatObjectGraphReview {
             mask = mask or (targetArrays[edge.array] ?: 0)
             hvacParentMask = hvacParentMask or (hvacTargetArrays[edge.array] ?: 0)
             hvacMatchedParentMask = hvacMatchedParentMask or (hvacMatchedArrays[edge.array] ?: 0)
+            if (edge.category == 2) hvacKeysByArray[edge.array]?.let { controlKeys.addAll(it) }
         }
         flushParent()
         val parentAudit = ParentAudit(distinctParents, topicKeys.mapIndexed { i, topic ->
@@ -541,10 +601,30 @@ object VatObjectGraphReview {
             val p = hvacParents[i]
             HvacCount(hvacRows[i], hvacDistinct[i], hvacMatches[i], p[0] + p[1], p[2], p[3], hvacMatchedControlParents[i])
         })
+        val localRows = LinkedHashSet<NumericFieldCandidate>()
+        var unresolved = 0
+        for (def in candidateDefinitions) {
+            guard()
+            val topic = if (isHvacLabel(def.labelKind)) {
+                val index = hvacKeys[def.key] ?: continue
+                "HVAC_" + HvacTopic.entries[index].name
+            } else {
+                if (def.legacyKey == null || def.legacyKey !in definitionTargets) continue
+                if (def.labelKind !in 1..6) continue
+                "ECM_" + topicKeys[def.labelKind-1].name
+            }
+            val numeric = numericArrays[def.numericArray]?.let { numericObjects[it] }
+            if (numeric == null) { unresolved++; continue }
+            val row = NumericFieldCandidate(topic, def.key in controlKeys, numeric.toList(),
+                listOf(conversionArrays[def.conversionA], conversionArrays[def.conversionB]))
+            if (localRows.size < 2048) localRows.add(row)
+            else if (row !in localRows) numericTruncated = true
+        }
+        val numericEvidence = LocalNumericEvidence(localRows.toList(), unresolved, numericTruncated)
         guard()
         return Report(objectCount, objectFields, arrayCount, arrayValues, zeroFields,
             taggedArrays, zeroValues, mismatches, moduleRows,
             topicKeys.mapIndexed { i, topic -> topic to ModuleCount(engines[i], others[i]) }.toMap(),
-            t43Links, fpcmLinks, zeta, parentAudit, definitionAudit, hvacAudit)
+            t43Links, fpcmLinks, zeta, parentAudit, definitionAudit, hvacAudit, numericEvidence)
     }
 }
