@@ -32,6 +32,10 @@ class VatNavigationReviewTest {
         assertTrue(i.isEcuTarget(1108))
         i.markBoundary(1108)
         i.classifyFamily(1108,3)
+        assertEquals(listOf(VatNavigationReview.DirectoryReference(1000,500)),i.directoryReferencesTo(500,1).rows)
+        assertFalse(i.directoryReferencesTo(500,1).truncated)
+        assertTrue(i.directoryReferencesTo(500,0).truncated)
+        assertTrue(i.directoryReferencesTo(544,128).rows.isEmpty())
         val refs=i.referencesTo(1108,128)
         assertEquals(listOf(VatNavigationReview.SourceReference(1024,1080,1108)),refs.rows)
         assertFalse(refs.truncated)
@@ -56,6 +60,21 @@ class VatNavigationReviewTest {
         assertEquals(1,r.indexedStates)
         assertEquals(1,r.unindexedStates)
         assertEquals(2,r.e39References) // Raw family references still count occurrences.
+    }
+    @Test fun directoryJoinUsesOnlyRetainedExactRowPositions() {
+        val i=index()
+        val local=VatVehicleDirectoryReview.LocalPositions(listOf(
+            VatVehicleDirectoryReview.VehiclePosition(500,900,listOf(
+                VatVehicleDirectoryReview.QuestionPosition(916,listOf(
+                    VatVehicleDirectoryReview.ChoicePosition("LFX",544)),listOf(500))
+            ))),false)
+        val report=VatVehicleDirectoryReview.Report(2,2,2,2,emptyList(),local)
+        val joined=requireNotNull(VatVehicleDirectoryReview.withDirectoryReferences(report,i,{}).localPositions)
+        assertEquals(listOf(VatNavigationReview.DirectoryReference(1000,500)),joined.indexReferences)
+        assertFalse(joined.indexReferencesTruncated)
+        assertTrue(VatVehicleDirectoryReview.withDirectoryReferences(report.copy(localPositions=local.copy(truncated=true)),i,{})
+            .localPositions!!.indexReferencesTruncated)
+        assertEquals(local.vehicles,joined.vehicles)
     }
     @Test fun rejectsUnknownStateOrUnresolvedTarget() {
         try{index(true);fail("Unknown state accepted")}catch(_:IllegalArgumentException){}
