@@ -31,6 +31,7 @@ build/%.o: src/%.cpp | build
 
 build/main.o build/test_flexfuel_cross_os.o: include/flexfuel_cross_os.hpp include/native_evidence_io.hpp
 build/main.o build/test_vat_numeric.o: include/vat_numeric_review.hpp include/native_json.hpp
+build/test_qualified_transactions.o: include/qualified_transactions.hpp
 
 build/test_%.o: tests/test_%.cpp | build
 	$(CXX) $(CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) -c $< -o $@
@@ -38,7 +39,8 @@ build/test_%.o: tests/test_%.cpp | build
 $(TARGET): $(CXX_OBJECTS)
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(TLS_LIBS) $(LDLIBS) $(UPDATE_LIBS) $(JOURNAL_LIBS) $(ZIP_LIBS) $(KNOWLEDGE_LIBS) -o $@
 
-test: $(TARGET) test-vat-numeric test-flexfuel-cross-os test-knowledge-native test-gmlan-identity test-doip-wire test-recovery-journal test-doip-archive test-connector-tls-reference test-programming-journal test-offline-backup test-connector-checkpoint test-offline-memory test-connector-discovery test-linux-debug-catalog test-linux-release-catalog test-j1979-pid-availability test-j1979-elm-monitor-evidence test-j1979-mode06-review test-j1979-mode06-physical test-j1979-socketcan-bitrate test-j1979-mode09-data-review test-j1979-mode09-physical-data test-j1979-mode09-data test-j1979-mode09-physical test-j1979-mode09-review test-j1979-mode09-availability test-native-evidence-io test-j1979-desktop-process test-j1979-desktop-commands test-j1979-network-journal test-j1979-socket-campaign test-j1979-legacy-mutation-history test-j1979-historical-live test-j1979-historical-freeze test-j1979-legacy-scan-history test-j1979-native-can-inspection test-j1979-historical-can-network test-j1979-historical-can-plan test-native-json-report test-j1979-network-history test-j1979-legacy-discovery-history test-j1979-can-history test-j1979-elm-campaign test-j1979-elm-journal test-j1979-legacy-decoding test-j1979-legacy-journal test-j1979-host-freeze test-j1979-elm-can test-j1979-host-maintenance test-j1979-catalogue test-j1979-can-network test-j1979-legacy-mutation test-j1979-legacy-live test-j1979-legacy-freeze test-j1979-legacy-scan test-j1979-legacy test-j1979-projection test-cu1 test-j1979-cj1 test-j1979-cm1 test-j1979-context test-j1979-measurement test-j1979-monitor test-j1979-vehicle-info test-j1979-native-c test-cf1 test-cu2 test-cu3 test-j1979-can test-j1979-isotp test-j1979-live test-j1979-cl1 test-j1979-cli-parse
+test: $(TARGET) test-qualified-transactions test-vat-numeric test-flexfuel-cross-os test-knowledge-native test-gmlan-identity test-doip-wire test-recovery-journal test-doip-archive test-connector-tls-reference test-programming-journal test-offline-backup test-connector-checkpoint test-offline-memory test-connector-discovery test-linux-debug-catalog test-linux-release-catalog test-j1979-pid-availability test-j1979-elm-monitor-evidence test-j1979-mode06-review test-j1979-mode06-physical test-j1979-socketcan-bitrate test-j1979-mode09-data-review test-j1979-mode09-physical-data test-j1979-mode09-data test-j1979-mode09-physical test-j1979-mode09-review test-j1979-mode09-availability test-native-evidence-io test-j1979-desktop-process test-j1979-desktop-commands test-j1979-network-journal test-j1979-socket-campaign test-j1979-legacy-mutation-history test-j1979-historical-live test-j1979-historical-freeze test-j1979-legacy-scan-history test-j1979-native-can-inspection test-j1979-historical-can-network test-j1979-historical-can-plan test-native-json-report test-j1979-network-history test-j1979-legacy-discovery-history test-j1979-can-history test-j1979-elm-campaign test-j1979-elm-journal test-j1979-legacy-decoding test-j1979-legacy-journal test-j1979-host-freeze test-j1979-elm-can test-j1979-host-maintenance test-j1979-catalogue test-j1979-can-network test-j1979-legacy-mutation test-j1979-legacy-live test-j1979-legacy-freeze test-j1979-legacy-scan test-j1979-legacy test-j1979-projection test-cu1 test-j1979-cj1 test-j1979-cm1 test-j1979-context test-j1979-measurement test-j1979-monitor test-j1979-vehicle-info test-j1979-native-c test-cf1 test-cu2 test-cu3 test-j1979-can test-j1979-isotp test-j1979-live test-j1979-cl1 test-j1979-cli-parse
+	./test-qualified-transactions
 	./test-vat-numeric
 	./test-flexfuel-cross-os
 	./test-knowledge-native
@@ -115,6 +117,9 @@ test: $(TARGET) test-vat-numeric test-flexfuel-cross-os test-knowledge-native te
 
 test-j1979-cli-parse: $(TARGET) test-j1979-cj1 test-j1979-historical-can-network test-j1979-legacy-scan-history test-cf1 test-j1979-historical-freeze test-j1979-can-history test-j1979-legacy-mutation-history test-j1979-historical-live test-j1979-cl1 test-j1979-socket-campaign test-j1979-legacy-live test-j1979-legacy-freeze test-j1979-cm1 test-j1979-legacy-mutation test-programming-journal
 	sh tests/test_j1979_cli_parse.sh ./$(TARGET) ./test-j1979-cj1 ./test-j1979-historical-can-network ./test-j1979-legacy-scan-history ./test-cf1 ./test-j1979-historical-freeze ./test-j1979-can-history ./test-j1979-legacy-mutation-history ./test-j1979-historical-live ./test-j1979-cl1 ./test-j1979-socket-campaign ./test-j1979-legacy-live ./test-j1979-legacy-freeze ./test-j1979-cm1 ./test-j1979-legacy-mutation ./test-programming-journal
+
+test-qualified-transactions: build/test_qualified_transactions.o
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 test-vat-numeric: build/test_vat_numeric.o build/native_json.o
 	$(CXX) $(LDFLAGS) $^ $(ZIP_LIBS) $(LDLIBS) -o $@
@@ -294,7 +299,7 @@ test-linux-release-catalog: build/test_linux_release_catalog.o build/linux_relea
 	$(CXX) $(LDFLAGS) $^ -o $@
 
 clean:
-	rm -f test-gmlan-identity test-flexfuel-cross-os test-vat-numeric
+	rm -f test-gmlan-identity test-flexfuel-cross-os test-vat-numeric test-qualified-transactions
 	rm -f test-doip-wire
 	rm -f test-recovery-journal
 	rm -f test-doip-archive
