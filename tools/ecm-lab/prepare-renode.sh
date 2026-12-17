@@ -19,9 +19,9 @@ cp -- "$1" "$stage/image.bin"
 size=$(wc -c < "$stage/image.bin" | tr -d '[:space:]')
 blob=$(git -C "$stage" hash-object --no-filters -- "$stage/image.bin")
 case "$blob:$size" in
-  5feb09f8214929e82e19ee99d5ee0f7bb7dd084f:3145728) offset=0x0;;
+  5feb09f8214929e82e19ee99d5ee0f7bb7dd084f:3145728|95b99765b75218a7799809b15d27c0e8e4c9090b:3145728) offset=0x0;;
   95cba02ae57bd07b805885b8cacc647f35ac6d2d:3145568|ee1d6a7a536003409b2c3bd52f83d325bf208a6a:3145568) offset=0xA0;;
-  *) die 'Not one of the three exact OS12648907 corpus images; rejected';;
+  *) die 'Not an exact OS12648907 corpus or rechecked experimental original; rejected';;
 esac
 boot_candidate=unavailable
 if [[ "$offset" == 0x0 ]]; then
