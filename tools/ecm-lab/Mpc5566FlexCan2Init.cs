@@ -177,7 +177,12 @@ namespace Antmicro.Renode.Peripherals.CAN
                 if(!mailboxKnown[i])throw new InvalidOperationException("Undefined FlexCAN mailbox word");
                 if(RunningLoopback){
                     if(i/4>(int)(configuration&MaxMb))throw Unsupported(offset);
-                    if(i%4==0){Unlock();uint code=Code(mailbox[i]);if(code==2||code==4||code==6)lockedBuffer=i/4;}
+                    if(i%4==0){
+                        // Rereading the same CS is not an unlock event.
+                        if(lockedBuffer!=i/4)Unlock();
+                        uint code=Code(mailbox[i]);
+                        if(code==2||code==4||code==6)lockedBuffer=i/4;
+                    }
                 }
                 return mailbox[i];
             }
@@ -251,7 +256,7 @@ namespace Antmicro.Renode.Peripherals.CAN
             p.WriteDoubleWord(0x30,1);
             // Locked RX buffer cannot be overwritten.
             p.WriteDoubleWord(0x470,0x0c080000);
-            if(p.PendingLow()!=0||p.ReadDoubleWord(8)!=2)return false;
+            if(p.PendingLow()!=0||Code(p.ReadDoubleWord(0x80))!=2||p.ReadDoubleWord(8)!=2)return false;
             p.WriteDoubleWord(0x470,0x0c080000);
             p.WriteDoubleWord(0x470,0x0c080000);
             if(Code(p.ReadDoubleWord(0x80))!=6)return false;
