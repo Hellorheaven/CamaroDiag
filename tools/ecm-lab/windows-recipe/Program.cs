@@ -15,10 +15,12 @@ internal static class Program
     {
         private readonly Process process;
         private bool entered,failed;
+        private readonly bool admissionAllowed;
         private int requests;
         internal int Writes,Backups,Controls;
         internal LabSession(string executable,string fault,bool denied=false)
         {
+            admissionAllowed=!denied;
             if(!Faults.Contains(fault,StringComparer.Ordinal))throw new ArgumentException("Unknown fixture");
             var start=new ProcessStartInfo(executable){
                 UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,
@@ -49,7 +51,7 @@ internal static class Program
             throw new IOException("Oversized synthetic reply");
         }
         public bool SameConnection=>entered&&!failed&&!process.HasExited;
-        public bool OwnerStationaryAndConsented=>!failed&&!process.HasExited;
+        public bool OwnerStationaryAndConsented=>admissionAllowed&&!failed&&!process.HasExited;
         public T Exclusive<T>(Func<T> callback)
         {
             if(entered||failed)throw new InvalidOperationException("Synthetic session unavailable");
@@ -132,6 +134,16 @@ internal static class Program
                 }
             }
             foreach(string fault in Faults){
+                foreach(var definition in new[]{legacy,uds}){
+                    using var denied=new LabSession(args[0],fault,true);
+                    var write=Execute(definition,[0],[1],denied);
+                    bool unchangedParameter=denied.Exclusive(()=>
+                        denied.Exchange([0x22,0x12,0x36],2500).AsSpan().SequenceEqual(new byte[]{0x62,0x12,0x36,0})&&
+                        denied.Exchange([0x22,0x12,0x34],2500).AsSpan().SequenceEqual(new byte[]{0x62,0x12,0x34,0}));
+                    if(write.Outcome!="REFUSED"||denied.Writes!=0||denied.Backups!=0||!unchangedParameter)
+                        throw new InvalidOperationException("Denied synthetic parameter admission must not write or back up");
+                    Console.WriteLine($"SYNTHETIC_ONLY {fault} {definition.Service} admission denied: {write.Outcome}");
+                }
                 using var lab=new LabSession(args[0],fault,true);
                 var result=Execute(actuator,lab);
                 bool unchanged=lab.Exclusive(()=>lab.Exchange([0x22,0x12,0x35],2500)
