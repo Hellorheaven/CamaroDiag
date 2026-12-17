@@ -200,6 +200,7 @@ object GmlanTraceReview {
         val r = report.messages.getOrNull(responseIndex) ?: return result(PairStatus.CONTEXT_MISSING)
         val qt = q.timestampSeconds
         val rt = r.timestampSeconds
+        if (report.incompleteIsoTpMessages > 0) return result(PairStatus.CONTEXT_MISSING)
         if (requestIndex >= responseIndex || q.direction != CanTraceDirection.TX ||
             r.direction != CanTraceDirection.RX || q.busChannel.isNullOrBlank() ||
             q.busChannel != r.busChannel || q.extendedId == null || q.extendedId != r.extendedId ||
@@ -221,7 +222,7 @@ object GmlanTraceReview {
             0x20 -> if (p.size == 1) 0 else null
             else -> null
         } ?: return result(PairStatus.UNSUPPORTED)
-        var previous = qt
+        var previous: Double = qt
         for (index in requestIndex + 1 until responseIndex) {
             val m = report.messages[index]
             if (m.busChannel != q.busChannel) continue
@@ -232,7 +233,7 @@ object GmlanTraceReview {
             if (t == null || !t.isFinite() || t < previous || t > rt)
                 return result(PairStatus.CONTEXT_MISSING)
             previous = t
-            if (m.direction == CanTraceDirection.TX ||
+            if (m.direction != CanTraceDirection.RX || m.canId != r.canId ||
                 m.payload != listOf(0x7F, sid, 0x78))
                 return result(PairStatus.CONTEXT_MISSING)
         }
