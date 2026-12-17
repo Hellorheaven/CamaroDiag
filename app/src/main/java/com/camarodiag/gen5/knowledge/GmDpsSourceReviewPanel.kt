@@ -39,8 +39,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** User-selected local GM DPS sample review. No provider URI, file name,
- * raw bytes, XML text or utility instructions are kept in Compose state, sent
- * to a model, uploaded or published to the public Knowledge repository. */
+ * raw bytes, full XML text or utility instructions are retained. The bounded
+ * numeric literals and source fingerprint are local UI evidence only; only
+ * detached counts are sent to the documentary explanation. */
 @Composable
 internal fun GmDpsSourceReviewPanel(
     enabled:Boolean, accountScope:String?,
@@ -150,7 +151,7 @@ internal fun GmDpsSourceReviewPanel(
                         }?:error("No file content")
                         try {
                             guard()
-                            val report=CalibrationFileInspector.inspect(name,bytes)
+                            val report=CalibrationFileInspector.inspect(name,bytes,guard)
                             KnowledgeAssetChatEvidence.gmDpsSource(report) to report.gmDpsDocumentEvidence
                         } finally {
                             bytes.fill(0)
