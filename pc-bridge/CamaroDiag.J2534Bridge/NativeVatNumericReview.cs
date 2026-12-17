@@ -365,7 +365,7 @@ internal static class NativeVatNumericReview
     }
     internal static void SelfTest()
     {
-        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false,bool withNavigation=false,bool badNavigation=false)
+        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false,bool withNavigation=false,bool badNavigation=false,int extension=0)
         {
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream,Encoding.Unicode,true);
@@ -391,18 +391,20 @@ internal static class NativeVatNumericReview
                 Need(stream.Position==target);
             }
             else while(stream.Position%4!=0)w.Write((byte)0);
-            int graph=(int)stream.Position,arrays=graph+300+(duplicateModule?60:0);
+            int graph=(int)stream.Position,arrays=graph+300+(duplicateModule?60:0)+(extension!=0?12:0);
             void Field(int tag,double v){w.Write(tag);w.Write(v);}
             void Obj(int type,int id,int count){w.Write(type);w.Write(id);w.Write(count);}
             void Arr(int type,int count){w.Write(6);w.Write(1);w.Write(type);w.Write(count);}
             Obj(16924,1,4);Field(3,1);Field(5,key);Field(5,module);Field(5,label);
-            Obj(17297,2,8);Field(5,key);Field(6,arrays);Field(6,arrays+24);
+            Obj(17297,2,extension==0?8:9);Field(5,key);Field(6,arrays);Field(6,arrays+24);
             Field(3,1);Field(6,arrays+40);Field(5,otherLabel?other:label);Field(5,0);Field(5,0);
+            if(extension!=0)Field(extension==4?3:6,arrays+80);
             Obj(17283,3,8);foreach(int v in new[]{9,8355,1,0,2,3,4})Field(3,v);Field(5,0);
             Obj(16982,4,1);Field(6,arrays+56);
             if(duplicateModule){Obj(16924,5,4);Field(3,1);Field(5,key);Field(5,secondModule);Field(5,label);}
-            Arr(17283,1);w.Write((double)(wrongNumericType?graph:graph+168));
+            Arr(17283,1);w.Write((double)(wrongNumericType?graph:graph+168+(extension!=0?12:0)));
             Arr(17276,0);Arr(17276,0);Arr(16924,1);w.Write((double)graph);
+            if(extension!=0){Arr(extension==2?3:5,extension==3?1:0);if(extension==3)w.Write(0.0);}
             int limit=(int)stream.Position;
             stream.Position=0;uint[] h=new uint[21];
             h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=duplicateModule?5u:4u;
@@ -418,6 +420,15 @@ internal static class NativeVatNumericReview
             report.rows[0].conversionArrayPositions[0]==report.rows[0].numericArrayPosition+24);
         Need(report.rows.Length==1&&report.rows[0].linkedControlParent&&report.rows[0].numericFields[1]==8355
             &&report.rows[0].conversionArrayCounts.SequenceEqual(new int?[]{0,0})&&report.rows[0].controlParents.Length==1&&!report.permitsTransmission);
+        using var valid2026=new MemoryStream(Fixture(extension:1));
+        Need(InspectInput(valid2026).rows.Length==1);
+        using var unmatched2026=new MemoryStream(Fixture(otherLabel:true,extension:1));
+        Need(InspectInput(unmatched2026).rows.Length==0);
+        foreach(int variant in new[]{2,3,4})foreach(bool unmatched in new[]{false,true})
+        {
+            using var invalid=new MemoryStream(Fixture(otherLabel:unmatched,extension:variant));
+            bool refused=false;try{InspectInput(invalid);}catch(InvalidDataException){refused=true;}Need(refused);
+        }
         using var mismatch=new MemoryStream(Fixture(otherLabel:true));
         Need(InspectInput(mismatch).rows.Length==0);
         using var wrongType=new MemoryStream(Fixture(wrongNumericType:true));
