@@ -59,6 +59,20 @@ class ElmObdSessionProfileTest {
         assertTrue(manager.contains("passiveMonitorRefused = false\n            standardElmProfile"))
     }
 
+    @Test fun monitorRefusalRequiresOneCorrelatedReplyWithoutResidualPrompts() {
+        for (command in listOf("ATMA", "STM")) {
+            assertTrue(ElmObdSessionProfile.monitorCommandExplicitlyRejected("?", command))
+            assertTrue(ElmObdSessionProfile.monitorCommandExplicitlyRejected("$command\r?\r>", command))
+            for (reply in listOf("?\r$command", "$command\r$command\r?", ">\r?",
+                "$command>\r?", "?>>", "?>\r7E8 03 41 0C 1A")) {
+                assertFalse(reply, ElmObdSessionProfile.monitorCommandExplicitlyRejected(reply, command))
+            }
+            val other = if (command == "ATMA") "STM" else "ATMA"
+            assertFalse(ElmObdSessionProfile.monitorCommandExplicitlyRejected("$other\r?", command))
+        }
+        assertFalse(ElmObdSessionProfile.monitorCommandExplicitlyRejected("?", "ATSP6"))
+    }
+
     @Test fun protocolNumberMustBeAnUnambiguousAdapterReply() {
         for ((raw, expected) in listOf("A7" to 7, "8" to 8, "ATDPN\rA9\r>" to 9,
             "AA" to 10, "3" to 3, "A" to 10)) {
