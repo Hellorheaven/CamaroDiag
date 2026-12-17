@@ -466,7 +466,7 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
             when {
                 aligned != null -> com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.crossLengthSegmentComparison(aligned)
                 segments != null -> com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.segmentComparison(segments)
-                else -> com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.privateArchive(attached.result)
+                else -> com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.privateArchive(attached.result, attached.crossOsFlexFuel)
             }
         }.getOrNull()}
         if(evidence!=null){
