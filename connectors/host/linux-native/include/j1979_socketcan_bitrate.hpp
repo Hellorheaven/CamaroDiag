@@ -25,6 +25,7 @@ struct LinkEvidence {
     std::optional<std::uint32_t> controller_mode;
     std::optional<std::uint32_t> controller_state;
     bool active_transmission_ready(unsigned expected_baud) const noexcept;
+    bool passive_capture_ready(unsigned expected_baud) const noexcept;
 };
 std::optional<LinkEvidence> inspect_link_message(std::span<const std::byte> message,
     unsigned interface_index) noexcept;
