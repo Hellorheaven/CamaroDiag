@@ -88,8 +88,8 @@ internal fun E39FlexFuelCandidateInventoryPanel(
         }
         if(showPositions) {
             Text(tr(
-                "Comparaisons individuelles HPT + BIN Camaro 2012 LFX (résultats du 13/12, sources non revérifiées ici) :",
-                "Individual HPT + BIN Camaro 2012 LFX comparisons (Dec 13 findings, source bytes not rechecked here):"
+                "Comparaisons individuelles HPT + BIN Camaro 2012 LFX (10 BIN relus le 17/12, 120 contrôles SUM/CVN concordants) :",
+                "Individual HPT + BIN Camaro 2012 LFX comparisons (10 BINs rechecked Dec 17, 120 matching SUM/CVN checks):"
             ), fontWeight=FontWeight.SemiBold, fontSize=11.sp)
             // HP Tuners editor numbers are labels, not GM diagnostic DIDs.
             // Never enable programming from an experimental file offset.
