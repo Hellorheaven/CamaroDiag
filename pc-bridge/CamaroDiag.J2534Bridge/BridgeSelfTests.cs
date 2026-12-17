@@ -14,6 +14,7 @@ internal static class BridgeSelfTests
         NativeFlexFuelAnchors.SelfTest();
         NativeFlexFuelVatProbe.SelfTest();
         NativeVatNumericReview.SelfTest();
+        NativeQualifiedTransactionsTests.SelfTest();
         GmlanEnvelopePreview.SelfTest();
         KnowledgeNativeSelfTests.Run();
         WindowsDebugCatalogSelfTests.Run();
