@@ -72,7 +72,11 @@ object GmlanDeviceControl {
         val voltageMillivolts: Int,
         val vehicleStateFresh: Boolean,
         val authorizedOwner: Boolean,
-        val explicitTwoStepConsent: Boolean
+        val explicitTwoStepConsent: Boolean,
+        // Physical HVAC mode must be read from the same ECU/session; a UI
+        // selection alone is NOT an observation. Equipment must be proven.
+        val observedHvacAirMode: HvacInterlocks.AirMode? = null,
+        val verifiedEquippedControls: Set<VehicleControlId> = emptySet()
     )
 
     enum class Outcome {
@@ -113,7 +117,9 @@ object GmlanDeviceControl {
         action.expectedVin == state.selectedVin &&
         action.expectedYear == state.vehicleYear &&
         action.expectedControllerFamily == state.controllerFamily &&
-        action.expectedControllerOs == state.controllerOs
+        action.expectedControllerOs == state.controllerOs &&
+        HvacInterlocks.admitted(action.control, state.observedHvacAirMode,
+            state.verifiedEquippedControls)
 
     /**
      * A genuine actuator command is sent only with exact evidence.
