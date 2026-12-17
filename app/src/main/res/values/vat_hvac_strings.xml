@@ -11,4 +11,12 @@
     <string name="vat_hvac_observation">Observed data / switch status</string>
     <string name="vat_hvac_row">%1$s: %2$d rows, %3$d keys, %4$d definitions; %5$d data, %6$d control, %7$d other parents; %8$d control parents with exact definition links.</string>
     <string name="vat_hvac_warning">A control-menu association does not establish a CPID, ECU route or vehicle applicability. Indicators are not physical actuator readback.</string>
+    <string name="vat_numeric_toggle">Candidate numeric fields (%1$d)</string>
+    <string name="vat_numeric_status">Unresolved definitions: %1$d</string>
+    <string name="vat_numeric_truncated">Extraction bounded: result incomplete.</string>
+    <string name="vat_numeric_row">%1$s — fields: %2$s; conversion arrays: %3$s; %4$s</string>
+    <string name="vat_numeric_control">control parent</string>
+    <string name="vat_numeric_other">no identified control parent</string>
+    <string name="vat_numeric_display_limit">Display limited to the first 100 rows.</string>
+    <string name="vat_numeric_warning">Seven source fields in original order, not interpreted as DIDs, CPIDs or commands. Local analysis only.</string>
 </resources>
