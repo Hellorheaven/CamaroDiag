@@ -269,7 +269,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
                     o.engines.size<=o.engineChoices &&
                     (if(o.automatic)1 else 0)+(if(o.manual)1 else 0)<=o.transmissionChoices
                 })
-                d.copy(camaro2012=d.camaro2012.map { it.copy(engines=it.engines.toSet()) })
+                d.copy(camaro2012=d.camaro2012.map { it.copy(engines=it.engines.toSet()) }, localPositions=null)
             }
             report.navigation?.let { n ->
                 require(graph!=null && directory!=null && n.roots in 1..128 &&
