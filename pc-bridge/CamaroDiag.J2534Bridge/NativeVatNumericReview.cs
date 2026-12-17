@@ -189,6 +189,11 @@ internal static class NativeVatNumericReview
     // Inspect just the one bounded VAT member. The archive is not unpacked
     // into a directory; the private temporary backing file has no archive name
     // and is deleted on close. No claim is made about unrelated member CRCs.
+    private static readonly uint[] CrcTable=Enumerable.Range(0,256).Select(i=>{
+        uint value=(uint)i;
+        for(int bit=0;bit<8;bit++)value=(value>>1)^((value&1)!=0?0xEDB88320u:0);
+        return value;
+    }).ToArray();
     private static Report InspectInput(Stream input)
     {
         Need(input.Length>=4&&input.Length<=MaxFile);
@@ -208,12 +213,13 @@ internal static class NativeVatNumericReview
         byte[] buffer=new byte[65536];
         try
         {
-            long length=0;int got;
+            long length=0;int got;uint crc=uint.MaxValue;
             while((got=member.Read(buffer))!=0)
             {
                 Need(got<=entry.Length-length);backing.Write(buffer,0,got);length+=got;
+                for(int i=0;i<got;i++)crc=CrcTable[(int)((crc^buffer[i])&255)]^(crc>>8);
             }
-            Need(length==entry.Length);
+            Need(length==entry.Length&&(crc^uint.MaxValue)==entry.Crc32);
             backing.Position=0;return Inspect(backing);
         }
         finally {Array.Clear(buffer);}
