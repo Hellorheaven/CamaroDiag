@@ -40,7 +40,7 @@ Utilisation :
   Examiner un message applicatif assemblé hors ligne ; enveloppes candidates, aucun appariement ni accès ECU.
   CamaroDiag.J2534Bridge.exe --inspect-flexfuel-cross-os FIRST_BIN SECOND_BIN
   Ancrages structurels inter-OS locaux ; aucune écriture ECU ni définition de paramètre vérifiée.
-  CamaroDiag.J2534Bridge.exe --inspect-gds-calibration-history per-slot|global be|le DATA_HEX
+  CamaroDiag.J2534Bridge.exe --inspect-gds-calibration-history per-slot|global be|le DATA_HEX [SECOND_DATA_HEX]
   Aperçu candidat hors ligne de 92 octets de données exactement ; aucune requête ECU ni format validé.
   CamaroDiag.J2534Bridge.exe --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM
   Contrôle SCR conditionnel sur deux PDU PID 88 de 15 octets en hexadécimal majuscule, supposés issus du même ECU et ordonnés. Aucun accès adaptateur ; contexte non authentifié.
