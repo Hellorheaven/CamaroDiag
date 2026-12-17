@@ -65,6 +65,31 @@ Result read_stable(std::string_view expected,const Exchange& exchange,const Curr
     out.completed=true;return out;
 }
 
+FlexFuelResult read_flexfuel_candidates(std::string_view expected,const Exchange& exchange,const Current& current){
+    FlexFuelResult out{};
+    out.before=read_stable(expected,exchange,current);
+    if(!out.before.completed){out.stop_reason=out.before.stop_reason;return out;}
+    if(out.before.first.osid!=12648907u){out.stop_reason="OTHER_OS";return out;}
+    for(const Data& q:{Data{0x22,0x20,0xa3},Data{0x22,0x4d,0x04}}){
+        if(!current()){out.stop_reason="CONTEXT_CHANGED";return out;}
+        FlexFuelObservation row{};row.request=q;row.transport_result=exchange(q,row.response);
+        if(!current()){row.response.clear();row.status="CONTEXT_CHANGED";}
+        else if(row.transport_result){row.response.clear();row.status=row.transport_result==1?"TIMEOUT":"TRANSPORT_ERROR";}
+        else if(row.response.size()==3&&row.response[0]==0x7f&&row.response[1]==0x22&&row.response[2]!=0)
+            row.status=row.response[2]==0x78?"PENDING":"NEGATIVE";
+        else if(row.response.size()>=4&&row.response.size()<=67&&row.response[0]==0x62&&row.response[1]==q[1]&&row.response[2]==q[2])
+            row.status="POSITIVE";
+        else {row.response.clear();row.status="MALFORMED";}
+        out.observations.push_back(std::move(row));
+        const auto& status=out.observations.back().status;
+        if(status!="POSITIVE"&&status!="NEGATIVE"){out.stop_reason=status;return out;}
+    }
+    out.after=read_stable(expected,exchange,current);
+    if(!out.after.completed){out.stop_reason=out.after.stop_reason;return out;}
+    if(!current()||out.before.first!=out.after.first){out.stop_reason="IDENTITY_CHANGED";return out;}
+    out.completed=true;return out;
+}
+
 bool decode_failure_index(Bytes reply,FailureIndex& index){
     index={};
     if(reply.size()<3||reply.size()>131||reply[0]!=0x52||reply[1]!=1||
