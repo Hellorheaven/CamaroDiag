@@ -22,6 +22,23 @@ object GmlanDeviceControl {
     const val RETURN_POSITIVE = 0x60
     const val MAX_HOLD_MS = 750L
 
+    /** Exact physical route and readback allowlist from the same qualified CTS
+     * definition, not UI-selected addresses. No production routes are installed. */
+    class PhysicalRoute internal constructor(
+        val requestCanId: Int, val responseCanId: Int, val protocolNumber: Int,
+        readbackDids: Set<Int>
+    ) {
+        val readbackDids: Set<Int> = java.util.Collections.unmodifiableSet(LinkedHashSet(readbackDids))
+        init {
+            require(protocolNumber in setOf(33,34,35,36,63,64))
+            val maximum = if (protocolNumber in setOf(34,36,64)) 0x1FFFFFFF else 0x7FF
+            require(requestCanId in 1..maximum && responseCanId in 1..maximum &&
+                requestCanId != responseCanId)
+            require(requestCanId != 0x7DF && (requestCanId and 0x1FFF0000) != 0x18DB0000)
+            require(this.readbackDids.size in 1..64 && this.readbackDids.all { it in 0..0xFFFF })
+        }
+    }
+
     /**
      * Only the trusted, versioned ECU CTS profile loader may construct this
      * type. User-supplied arbitrary hex, a GDS2 label or an identified BCM is
@@ -37,11 +54,16 @@ object GmlanDeviceControl {
         val sourceReference: String,
         val controlPacketId: Int,
         controlData: ByteArray,
-        val maxHoldMillis: Long
+        val maxHoldMillis: Long,
+        val physicalRoute: PhysicalRoute? = null
     ) {
         private val ownedData = controlData.copyOf()
         internal fun command(): ByteArray =
             byteArrayOf(SERVICE.toByte(), controlPacketId.toByte()) + ownedData
+
+        /** Transport must match the complete PDU from this immutable action,
+         * not merely service or CPID. */
+        fun matchesActivationPdu(request: ByteArray): Boolean = request.contentEquals(command())
 
         init {
             require(control != VehicleControlId.REMOTE_START) {
