@@ -12,9 +12,15 @@ object VatVehicleDirectoryReview {
         val engineChoices: Int, val engines: Set<Engine>,
         val transmissionChoices: Int, val automatic: Boolean, val manual: Boolean
     )
+    /** Exact local directory positions, not evaluated options or CAN addresses. */
+    data class ChoicePosition(val label: String, val rowPosition: Int)
+    data class QuestionPosition(val groupPosition: Int, val choices: List<ChoicePosition>)
+    data class VehiclePosition(val rowPosition: Int, val rootGroupPosition: Int,
+        val questions: List<QuestionPosition>)
+    data class LocalPositions(val vehicles: List<VehiclePosition>, val truncated: Boolean)
     data class Report(
         val rows: Int, val namedRows: Int, val propertyPairs: Int,
-        val childGroups: Int, val camaro2012: List<Options>
+        val childGroups: Int, val camaro2012: List<Options>, val localPositions: LocalPositions? = null
     )
     private const val GLOBAL = 1
     private const val CHINA = 2
@@ -121,6 +127,11 @@ object VatVehicleDirectoryReview {
         }
         require(position()==childEnd)
 
+        val localVehicles = ArrayList<VehiclePosition>()
+        var retained = 0
+        var truncated = false
+        fun rowPosition(row: Int) = (recordStart + row * 44L).toInt()
+        fun groupPosition(group: Int) = (childStart + group * 16L).toInt()
         val selections=targets.map { target ->
             guard()
             val rootGroup=children[target]
@@ -132,6 +143,7 @@ object VatVehicleDirectoryReview {
                 val row=first[rootGroup]+i
                 if (children[row]>=0) groupIndices.add(children[row])
             }
+            val localQuestions = ArrayList<QuestionPosition>()
             val engines=linkedSetOf<Engine>()
             var engineCount=0
             var transmissionCount=0
@@ -139,7 +151,41 @@ object VatVehicleDirectoryReview {
             var manual=false
             for (g in groupIndices) {
                 guard()
-                when(question[g].toInt()) {
+                val q = question[g].toInt()
+                if (q == ENGINE_QUESTION || q == TRANSMISSION_QUESTION) {
+                    val localChoices = ArrayList<ChoicePosition>()
+                    // Retain only recognized choices, without reconstructing a
+                    // combination of engine and transmission across groups.
+                    repeat(count[g]) { j ->
+                        if (j % 4096 == 0) guard()
+                        val row = first[g] + j
+                        val label = when (q) {
+                            ENGINE_QUESTION -> when (names[row].toInt()) {
+                                LFX -> "LFX"
+                                L99 -> "L99"
+                                LS3 -> "LS3"
+                                LSA -> "LSA"
+                                else -> null
+                            }
+                            else -> when (names[row].toInt()) {
+                                AUTOMATIC -> "Automatic"
+                                MANUAL -> "Manual"
+                                else -> null
+                            }
+                        }
+                        if (label != null) {
+                            if (retained < 4096 && localChoices.size < 128) {
+                                localChoices.add(ChoicePosition(label, rowPosition(row)))
+                                retained++
+                            } else truncated = true
+                        }
+                    }
+                    if (retained < 4096 && localQuestions.size < 128) {
+                        localQuestions.add(QuestionPosition(groupPosition(g), localChoices))
+                        retained++
+                    } else truncated = true
+                }
+                when(q) {
                     ENGINE_QUESTION -> {
                         engineCount+=count[g]
                         repeat(count[g]) { j ->
@@ -162,9 +208,10 @@ object VatVehicleDirectoryReview {
                     }
                 }
             }
+            localVehicles.add(VehiclePosition(rowPosition(target), groupPosition(rootGroup), localQuestions))
             Options(if(names[target].toInt()==GLOBAL) Market.GLOBAL else Market.CHINA,
                 groupIndices.size,engineCount,engines.toSet(),transmissionCount,automatic,manual)
         }
-        return Report(rowCount,named,properties,groups,selections)
+        return Report(rowCount,named,properties,groups,selections,LocalPositions(localVehicles,truncated))
     }
 }
