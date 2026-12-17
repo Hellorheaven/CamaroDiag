@@ -1,0 +1,196 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace CamaroDiag.J2534Bridge;
+
+/// <summary>Local targeted VAT graph reader. Not a complete VAT validator or executable OEM profile.</summary>
+internal static class NativeVatNumericReview
+{
+    internal const string Command="--inspect-vat-numeric";
+    private const int MaxFile=512*1024*1024, MaxRecords=2_000_000, MaxTargets=100_000;
+    private static readonly HashSet<uint> Languages=[1,5,7,8,10,15,16,17,18,23,26,28,29,30,31];
+    private static readonly HashSet<string> EcmLabels=["Fuel Composition Sensor","Fuel Composition Learn",
+        "Fuel Composition Reset","Fuel Alcohol Content","ECM Odometer","Calibration History Buffer"];
+    private static readonly HashSet<string> HvacLabels=["Blower Motor Switch","A/C Switch","Air Recirculation Mode Switch",
+        "Air Recirculation Door Motor Direction","Recirculation Door","Mode Door Motor Command","Mode Door Position",
+        "Left Temperature Door Motor Direction","Left Temperature Door Position","Rear Defog","A/C Indicator",
+        "Air Recirculation LED","Front Defrost Indicator","Rear Defog Indicator","Rear Defogger Indicator",
+        "Blower Speed Indicator 1-6","HVAC Actuators","HVAC Afterblow Configuration","A/C Compressor Clutch Status",
+        "A/C Request Signal","Blower Motor Speed","Desired Left Temperature","Desired Left Temperature Motor Door Position",
+        "Front Defrost Switch","Floor Mode Switch","Bi-level Switch","Instrument Panel Vents switch",
+        "Rear Defogger Switch","Recirculation Door Motor Direction"];
+    private static readonly HashSet<string> HvacModules=["HVAC Control Module",
+        "Heating, Ventilation and Air Conditioning Control Module","Heating Ventilation and Air Conditioning Control Module",
+        "Remote Heater and Air Conditioning Control Module"];
+    private static readonly Regex KeyPattern=new(@"^[0-9]+_[0-9]+(?:_[0-9]+)*$",RegexOptions.CultureInvariant);
+    private sealed record Definition(int position,(int key,int label) key,int numeric,int a,int b,int? extension);
+    private sealed record Row(int definitionPosition,string module,string label,bool linkedControlParent,
+        double[] numericFields,int?[] conversionArrayCounts);
+    private sealed record Report(int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
+        int unresolvedDefinitions,int typedArrayMismatches,bool truncated,Row[] rows)
+    {
+        public string schema=>"camarodiag-vat-local-numeric-v1";
+        public bool fullVatValidated=>false;
+        public bool vehicleApplicabilityVerified=>false;
+        public bool permitsTransmission=>false;
+    }
+    private static void Need(bool condition)
+    {
+        if(!condition)throw new InvalidDataException("Invalid or unsupported VAT section.");
+    }
+    private static Report Inspect(Stream stream)
+    {
+        Need(stream.CanSeek && stream.Length>=84 && stream.Length<=MaxFile);
+        using var r=new BinaryReader(stream,Encoding.Unicode,true);
+        uint[] h=new uint[21];for(int i=0;i<h.Length;i++)h[i]=r.ReadUInt32();
+        Need(h[0]==0x4FF&&h[1]==0&&h[4]==2&&h[6]==15&&h[7]==96&&h[2]+20L==stream.Length);
+        int begin=checked((int)h[9]),end=checked((int)h[10]),graph=checked((int)h[13]),limit=checked((int)h[15]);
+        Need(begin>=84&&begin<end&&end<=graph&&graph<limit&&limit<=stream.Length&&
+            begin%2==0&&end%2==0&&graph%4==0&&limit%4==0&&h[8] is >=1 and <=MaxRecords);
+        int U32(int boundary){Need(stream.Position+4<=boundary);return checked((int)r.ReadUInt32());}
+        int U16(int boundary){Need(stream.Position+2<=boundary);return r.ReadUInt16();}
+        double Number(int boundary){Need(stream.Position+8<=boundary);double d=r.ReadDouble();Need(double.IsFinite(d));return d;}
+        int Pointer(double d){Need(d>=graph&&d<limit&&d==Math.Truncate(d)&&((int)d-graph)%4==0);return (int)d;}
+        stream.Position=begin;
+        var strings=new Dictionary<int,string>();
+        var keys=new HashSet<int>();var english=new HashSet<int>();
+        int groups=0;uint seen=0;
+        var chars=new char[4096];
+        while(stream.Position<end)
+        {
+            int at=(int)stream.Position;uint lang=(uint)U32(end);int flag=U16(end);
+            Need(Languages.Contains(lang)&&flag<=1);
+            if(lang==1){Need(++groups<=h[8]);seen=0;english.Add(at);}
+            Need(groups>0&&(seen&(1u<<(int)lang))==0);seen|=1u<<(int)lang;
+            int n=0,c;
+            while((c=U16(end))!=0){Need(n<chars.Length);if(lang==1)chars[n]=(char)c;n++;}
+            if(lang==1)
+            {
+                string t=new(chars,0,n);
+                if(n<=64&&KeyPattern.IsMatch(t))keys.Add(at);
+                if(t=="Engine Control Module"||HvacModules.Contains(t)||EcmLabels.Contains(t)||HvacLabels.Contains(t))
+                    strings.Add(at,t);
+            }
+        }
+        Need(stream.Position==end&&groups==h[8]);
+        bool Exact(double d,HashSet<int> set)=>d>=0&&d<=int.MaxValue&&d==Math.Truncate(d)&&set.Contains((int)d);
+        string? Label(double d)=>d>=0&&d<=int.MaxValue&&d==Math.Truncate(d)&&strings.TryGetValue((int)d,out var v)?v:null;
+        stream.Position=graph;
+        var objects=new Dictionary<int,int>();
+        var labels=new Dictionary<int,((int key,int label) key,string module,string label)>();
+        var definitions=new List<Definition>();
+        var parentArrays=new HashSet<int>();
+        var arrayRefs=new HashSet<int>();
+        var typedRefs=new List<(int offset,int type)>();
+        int fields=0,marker;
+        var tags=new int[24];var values=new double[24];
+        while(true)
+        {
+            int at=(int)stream.Position;marker=U32(limit);if(marker==6)break;
+            Need(marker is >=16000 and <=50000000&&objects.Count<MaxRecords);
+            objects.Add(at,marker);U32(limit);int n=U32(limit);
+            Need(n<=24&&fields<=50_000_000-n);fields+=n;
+            for(int i=0;i<n;i++)
+            {
+                int tag=tags[i]=U32(limit);double d=values[i]=Number(limit);
+                if(tag==6||(tag==5&&d!=0&&!Exact(d,english)))arrayRefs.Add(Pointer(d));
+                else if(tag>6){Need(tag>=16000&&typedRefs.Count<MaxTargets);typedRefs.Add((Pointer(d),tag));}
+            }
+            if(marker==16924&&n==4&&tags.AsSpan(0,4).SequenceEqual(new int[]{3,5,5,5})&&Exact(values[1],keys))
+            {
+                string? m=Label(values[2]),l=Label(values[3]);
+                if(m!=null&&l!=null&&((m=="Engine Control Module"&&EcmLabels.Contains(l))||
+                    (HvacModules.Contains(m)&&HvacLabels.Contains(l))))
+                {Need(labels.Count<MaxTargets);labels.Add(at,(((int)values[1],(int)values[3]),m,l));}
+            }
+            if(marker==17297&&(n==8||(n==9&&tags[8]==6))&&
+                tags.AsSpan(0,8).SequenceEqual(new int[]{5,6,6,3,6,5,5,5})&&Exact(values[0],keys)&&
+                Label(values[5]) is string label&&(EcmLabels.Contains(label)||HvacLabels.Contains(label)))
+            {
+                Need(definitions.Count<MaxTargets);
+                definitions.Add(new(at,((int)values[0],(int)values[5]),Pointer(values[1]),Pointer(values[2]),Pointer(values[4]),
+                    n==9?Pointer(values[8]):null));
+            }
+            if(marker==16982)for(int i=0;i<n;i++)if(tags[i]==6)parentArrays.Add(Pointer(values[i]));
+        }
+        Need(objects.Count>0);
+        foreach(var reference in typedRefs)Need(objects.TryGetValue(reference.offset,out int type)&&type==reference.type);
+        var targetKeys=labels.Values.Select(v=>v.key).ToHashSet();
+        definitions.RemoveAll(d=>!targetKeys.Contains(d.key));
+        var needed=definitions.SelectMany(d=>new[]{d.numeric,d.a,d.b,d.extension??d.numeric}).ToHashSet();
+        var arrays=new Dictionary<int,(int type,int count,int? member)>();
+        var controlled=new HashSet<(int,int)>();
+        int arrayCount=0,arrayValues=0,mismatches=0;
+        while(true)
+        {
+            int at=(int)stream.Position-4;
+            Need(marker==6&&++arrayCount<=MaxRecords);arrayRefs.Remove(at);
+            U32(limit);int type=U32(limit),n=U32(limit);
+            Need((type is 1 or 3 or 4 or 5||type is >=16000 and <=50000000)&&n<=100_000&&arrayValues<=50_000_000-n);
+            arrayValues+=n;int? member=null;
+            for(int i=0;i<n;i++)
+            {
+                double d=Number(limit);
+                if(type==5)Need(d==0||Exact(d,english));
+                else if(type>=16000)
+                {
+                    int p=Pointer(d);Need(objects.TryGetValue(p,out int actual));
+                    if(actual!=type)mismatches++;
+                    else
+                    {
+                        if(n==1)member=p;
+                        if(type==16924&&parentArrays.Contains(at)&&labels.TryGetValue(p,out var l))controlled.Add(l.key);
+                    }
+                }
+            }
+            if(needed.Contains(at))arrays.Add(at,(type,n,member));
+            if(stream.Position==limit)break;
+            marker=U32(limit);
+        }
+        Need(arrayRefs.Count==0);
+        double[]? Numeric(int address)
+        {
+            if(!arrays.TryGetValue(address,out var a)||a.type!=17283||a.count!=1||a.member==null)return null;
+            stream.Position=a.member.Value;Need(U32(limit)==17283);U32(limit);if(U32(limit)!=8)return null;
+            var result=new double[7];for(int i=0;i<7;i++){if(U32(limit)!=3)return null;result[i]=Number(limit);}
+            return U32(limit)==5?result:null;
+        }
+        int? Conversion(int address)
+        {
+            if(!arrays.TryGetValue(address,out var a)||a.type!=17276||a.count>1)return null;
+            if(a.count==0)return 0;if(a.member==null)return null;
+            stream.Position=a.member.Value;Need(U32(limit)==17276);U32(limit);if(U32(limit)!=8)return null;
+            foreach(int tag in new[]{2,5,4,4,5,5,6,6}){if(U32(limit)!=tag)return null;Number(limit);}
+            return 1;
+        }
+        var modules=labels.Values.Distinct().ToLookup(v=>v.key);
+        var rows=new List<Row>();int unresolved=0;bool truncated=false;
+        foreach(var d in definitions)
+        {
+            if(d.extension is int e)Need(arrays.TryGetValue(e,out var ext)&&ext.type==5&&ext.count==0);
+            var numeric=Numeric(d.numeric);
+            if(numeric==null){unresolved++;continue;}
+            var conversion=new int?[]{Conversion(d.a),Conversion(d.b)};
+            foreach(var l in modules[d.key])
+            {
+                if(rows.Count>=2048){truncated=true;break;}
+                rows.Add(new(d.position,l.module,l.label,controlled.Contains(d.key),numeric,conversion));
+            }
+        }
+        return new(groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,truncated,rows.ToArray());
+    }
+    internal static int Run(string[] args)
+    {
+        if(args.Length!=2||args[0]!=Command||string.IsNullOrWhiteSpace(args[1])||args[1].StartsWith('-'))
+        {Console.Error.WriteLine("Usage: "+Command+" vatbin.bin");return 2;}
+        try
+        {
+            using var input=new FileStream(args[1],FileMode.Open,FileAccess.Read,FileShare.Read,65536);
+            var report=Inspect(input);
+            Console.WriteLine(JsonSerializer.Serialize(report));return 0;
+        }
+        catch(Exception e) when(e is IOException or InvalidDataException or ArgumentException or OverflowException or UnauthorizedAccessException)
+        {Console.Error.WriteLine("VAT numeric inspection failed; no partial report published.");return 2;}
+    }
+}
