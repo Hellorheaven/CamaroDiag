@@ -46,7 +46,9 @@ data class UdsAccessPolicy internal constructor(
     val writableMemoryRegions: List<UdsMemoryRegion>,
     val maxTransferBytes: Int,
     val requireSecurityAccess: Boolean,
-    val evidenceReference: String
+    val evidenceReference: String,
+    // Legacy GM 0x3B uses an independent one-byte identifier and exact length.
+    val gmlanWriteLengths: Map<Int, Int> = emptyMap()
 ) {
     companion object {
         // All published policy collections must be immutable, even when the
@@ -119,7 +121,8 @@ data class UdsAccessPolicy internal constructor(
             writableMemoryRegions: List<UdsMemoryRegion>,
             maxTransferBytes: Int,
             requireSecurityAccess: Boolean,
-            evidenceReference: String
+            evidenceReference: String,
+            gmlanWriteLengths: Map<Int, Int> = emptyMap()
         ): UdsAccessPolicy {
             require(vehicleVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
                 vehicleVin.equals(expectedVin, true) &&
@@ -143,6 +146,7 @@ data class UdsAccessPolicy internal constructor(
             // must not be able to widen later, even via their nested map sets.
             val safeReadDids = frozenSet(readDids)
             val safeWriteDids = frozenSet(writeDids)
+            val safeGmlanWriteLengths = java.util.Collections.unmodifiableMap(LinkedHashMap(gmlanWriteLengths))
             val safeSessions = frozenSet(allowedSessions)
             val safeRoutineControls = frozenMapOfSets(routineControlPermissions)
             val safeIoControls = frozenMapOfSets(ioControlPermissions)
@@ -155,6 +159,7 @@ data class UdsAccessPolicy internal constructor(
             val safeWritableRegions = frozenList(writableMemoryRegions)
             require(safeReadDids.all { it in 0..0xFFFF } &&
                 safeWriteDids.all { it in 0..0xFFFF })
+            require(safeGmlanWriteLengths.all { (did, size) -> did in 0..0xFF && size in 1..64 })
             require(safeSessions.isNotEmpty() && safeSessions.all { it in 1..0x7F })
             require(safeRoutineControls.all { (id, types) -> id in 0..0xFFFF && types.isNotEmpty() && types.all { it in 1..3 } })
             require(safeIoControls.all { (id, types) -> id in 0..0xFFFF && types.isNotEmpty() && types.all { it in 0..0xFF } })
@@ -164,7 +169,7 @@ data class UdsAccessPolicy internal constructor(
             require(safeDtcGroups.all { it in 0..0xFFFFFF })
             require(safeEcuResets.all { it in 1..0x7F })
             require(maxTransferBytes >= 0)
-            val mutatingCapabilitiesGranted = safeWriteDids.isNotEmpty() ||
+            val mutatingCapabilitiesGranted = safeWriteDids.isNotEmpty() || safeGmlanWriteLengths.isNotEmpty() ||
                 safeWritableRegions.isNotEmpty() || safeRoutineControls.isNotEmpty() ||
                 safeIoControls.isNotEmpty() || safeCommunicationControls.isNotEmpty() ||
                 safeDtcSettings.isNotEmpty() || safeDtcGroups.isNotEmpty() ||
@@ -180,7 +185,7 @@ data class UdsAccessPolicy internal constructor(
                 safeReadDids, safeWriteDids, safeSessions, safeRoutineControls, safeIoControls,
                 safeSecurityLevels, safeCommunicationControls, safeDtcSettings,
                 safeDtcGroups, safeEcuResets, safeReadableRegions, safeWritableRegions,
-                maxTransferBytes, requireSecurityAccess, evidenceReference
+                maxTransferBytes, requireSecurityAccess, evidenceReference, safeGmlanWriteLengths
             )
         }
     }
@@ -341,6 +346,29 @@ class UdsClient private constructor(
         requireSecurityIfConfigured()
         val response = request(0x2E, byteArrayOf((did shr 8).toByte(), did.toByte()) + data)
         require(response.size >= 3 && readU16(response, 1) == did) { "ECU did not confirm the written DID." }
+    }
+
+    /**
+     * GM GMW3110 legacy WriteDataByIdentifier: distinct from UDS 0x2E.
+     * The exact one-byte identifier and payload width must be allowlisted
+     * independently by an identity-bound ECU CTS profile. The generic
+     * UDS write DID set cannot authorize this service.
+     */
+    suspend fun writeGmlanDataByIdentifier(did: Int, data: ByteArray) {
+        require(did in 0..0xFF && policy.gmlanWriteLengths[did] == data.size && data.isNotEmpty()) {
+            "GM parameter identifier or payload width is not allowed by the verified ECU profile."
+        }
+        requireProgrammingSession()
+        requireSecurityIfConfigured()
+        val payload = byteArrayOf(did.toByte()) + data
+        try {
+            val response = request(0x3B, payload)
+            require(response.size == 2 && (response[1].toInt() and 0xFF) == did) {
+                "ECU did not confirm the requested GM parameter identifier."
+            }
+        } finally {
+            payload.fill(0)
+        }
     }
 
     suspend fun readDtcInformation(subFunction: Int, parameters: ByteArray = byteArrayOf()): ByteArray {
