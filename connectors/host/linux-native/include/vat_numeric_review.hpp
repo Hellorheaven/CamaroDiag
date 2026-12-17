@@ -70,7 +70,7 @@ struct ObjectCandidate{int position;std::vector<ScalarField> scalar_fields;};
 struct Row{
     int definition_position,key_string_position,label_string_position,numeric_array_position,numeric_object_position;
     std::array<int,2> conversion_array_positions;
-    std::string module,label;bool linked_control_parent;
+    std::string definition_key,module,label;bool linked_control_parent;
     std::array<double,7> numeric_fields;std::array<std::optional<int>,2> conversion_array_counts;
     std::array<std::optional<ObjectCandidate>,2> conversion_objects;
     std::vector<ObjectCandidate> control_parents;
@@ -278,6 +278,14 @@ inline Report inspect(std::FILE* file,int size){
         if(count!=1||i==arrays.end()||!i->second.member)return {};
         return scalars_at(*i->second.member,17276);
     };
+    // Re-read only emitted keys from their validated English string offsets.
+    const auto definition_key_at=[&](int position){
+        need(keys.contains(position));r.seek(position);
+        need(r.word(end)==1&&r.read(2,end)<=1);
+        std::string value;
+        while(true){auto c=r.read(2,end);if(!c)break;need(c<=127&&value.size()<64);value+=static_cast<char>(c);}
+        need(key_text(value));return value;
+    };
     int emitted_parents=0;
     for(const auto& d:definitions){
         if(d.extension){auto i=arrays.find(*d.extension);need(i!=arrays.end()&&i->second.type==5&&i->second.count==0);}
@@ -288,7 +296,7 @@ inline Report inspect(std::FILE* file,int size){
             const auto parents=controlled.find(ModuleKey{d.key,m,l});
             const bool linked=parents!=controlled.end()&&!parents->second.empty();
             Row row{d.position,d.key.first,d.key.second,d.numeric,*arrays.at(d.numeric).member,
-                {d.a,d.b},m,l,linked,*fields,conversions,
+                {d.a,d.b},definition_key_at(d.key.first),m,l,linked,*fields,conversions,
                 {conversion_object(d.a,conversions[0]),conversion_object(d.b,conversions[1])},{}};
             if(linked)for(int p:parents->second){
                 if(row.control_parents.size()>=256||emitted_parents>=4096){out.truncated=true;break;}
@@ -327,6 +335,7 @@ inline std::string encode(const Report& r){
          <<",\"keyStringPosition\":"<<row.key_string_position<<",\"labelStringPosition\":"<<row.label_string_position
          <<",\"numericArrayPosition\":"<<row.numeric_array_position<<",\"numericObjectPosition\":"<<row.numeric_object_position
          <<",\"conversionArrayPositions\":["<<row.conversion_array_positions[0]<<','<<row.conversion_array_positions[1]<<']'
+         <<",\"definitionKey\":"<<json::quote(row.definition_key)
          <<",\"module\":"<<json::quote(row.module)
          <<",\"label\":"<<json::quote(row.label)<<",\"linkedControlParent\":"<<(row.linked_control_parent?"true":"false")
          <<",\"numericFields\":[";
