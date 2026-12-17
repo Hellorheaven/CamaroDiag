@@ -47,6 +47,10 @@ object VatObjectGraphReview {
      * does not by itself identify which field is an identifier or a width. */
     data class ScalarField(val index: Int, val tag: Int, val value: Double)
     data class ObjectCandidate(val position: Int, val scalarFields: List<ScalarField>)
+    /** Exact structural navigation -> optional parent -> typed array -> label row.
+     * The final key/label join is documentary, not an evaluated vehicle selection. */
+    data class MenuNavigationPath(val reference: VatNavigationReview.SourceReference,
+        val arrayPosition: Int, val labelRowPosition: Int, val parentCategory: Int?)
     data class NumericFieldCandidate(
         val topic: String, val linkedControlParent: Boolean,
         val numericFields: List<Double>, val conversionArrayCounts: List<Int?>,
@@ -58,7 +62,8 @@ object VatObjectGraphReview {
         val controlParents: List<ObjectCandidate> = emptyList(),
         val moduleStringPosition: Int? = null, val moduleLabel: String? = null,
         val exactLabel: String? = null,
-        val navigationReferences: List<VatNavigationReview.SourceReference> = emptyList()
+        val navigationReferences: List<VatNavigationReview.SourceReference> = emptyList(),
+        val menuNavigationPaths: List<MenuNavigationPath> = emptyList()
     )
     data class LocalNumericEvidence(val rows: List<NumericFieldCandidate>,
         val unresolvedDefinitions: Int, val truncated: Boolean) {
@@ -471,6 +476,18 @@ object VatObjectGraphReview {
         candidateDefinitions.forEach { conversionTargets.add(it.conversionA); conversionTargets.add(it.conversionB) }
         val hvacKeysByArray = HashMap<Int, Set<ModuleBinding>>()
         var retainedHvacArrayKeys = 0
+        // Retain exact typed label rows only for arrays directly indexed by
+        // navigation or owned by a directly indexed known menu parent.
+        val indexedParentsByArray = HashMap<Int, MutableSet<Pair<Int, Int>>>()
+        if (navigation != null) for (edge in parentEdges) {
+            guard()
+            if (navigation.hasIndexedTarget(edge.owner)) {
+                indexedParentsByArray.getOrPut(edge.array) { linkedSetOf() }.add(edge.owner to edge.category)
+            }
+        }
+        data class MenuEdge(val target: Int, val array: Int, val row: Int, val category: Int?)
+        val menuEdgesByBinding = HashMap<ModuleBinding, MutableSet<MenuEdge>>()
+        var retainedMenuEdges = 0
         while (true) {
             guard()
             val at = position() - 4 // The marker was already read.
@@ -494,6 +511,8 @@ object VatObjectGraphReview {
             var hvacMask = 0
             var hvacMatchedMask = 0
             val matchedKeysInArray = if (type == 16924) HashSet<ModuleBinding>() else null
+            val indexedMenuArray = type == 16924 && navigation?.hasIndexedTarget(at.toInt()) == true
+            val indexedMenuParents = if (type == 16924) indexedParentsByArray[at.toInt()] else null
             val numericTarget = at.toInt() in numericTargets && type == 17283 && n == 1
             val conversionTarget = at.toInt() in conversionTargets && type == 17276 && n in 0..1
             var conversionShapeValid = conversionTarget
@@ -531,6 +550,36 @@ object VatObjectGraphReview {
                             if (exactKey != null && (hvacDefinitions[exactKey] ?: 0) > 0) {
                                 hvacMatchedMask = hvacMatchedMask or hvacTopicMask
                                 bindingsByRow[offset]?.let { matchedKeysInArray?.add(it) }
+                            }
+                            if (indexedMenuArray || indexedMenuParents != null) {
+                                val binding = bindingsByRow[offset]
+                                if (binding != null && binding in requireNotNull(matchedKeysInArray)) {
+                                    fun retainMenuEdge(target: Int, category: Int?) {
+                                        val edge = MenuEdge(target, at.toInt(), offset, category)
+                                        val existing = menuEdgesByBinding[binding]
+                                        if (existing?.contains(edge) == true) return
+                                        if ((existing?.size ?: 0) >= 128 || retainedMenuEdges >= 100_000) {
+                                            numericTruncated = true
+                                            return
+                                        }
+                                        menuEdgesByBinding.getOrPut(binding) { linkedSetOf() }.add(edge)
+                                        retainedMenuEdges++
+                                    }
+                                    if (indexedMenuArray) retainMenuEdge(at.toInt(), null)
+                                    // Bound even the fan-out from one array. An
+                                    // omitted path is explicitly marked incomplete.
+                                    indexedMenuParents?.let { parents ->
+                                        for ((parent, category) in parents) {
+                                            guard()
+                                            if ((menuEdgesByBinding[binding]?.size ?: 0) >= 128 ||
+                                                retainedMenuEdges >= 100_000) {
+                                                numericTruncated = true
+                                                break
+                                            }
+                                            retainMenuEdge(parent, category)
+                                        }
+                                    }
+                                }
                             }
                         }
                         // Original GM sources contain two such disagreements.
@@ -693,6 +742,7 @@ object VatObjectGraphReview {
         var unresolved = 0
         var emittedControlPositions = 0
         var emittedNavigationReferences = 0
+        var emittedMenuPaths = 0
         fun conversionAt(array: Int): ObjectCandidate? {
             if (conversionArrays[array] != 1) return null
             val position = conversionObjectByArray[array] ?: return null
@@ -752,12 +802,28 @@ object VatObjectGraphReview {
                         }
                     }
                 }
+                val menuPaths = ArrayList<MenuNavigationPath>()
+                if (navigation != null) {
+                    for (edge in menuEdgesByBinding[binding].orEmpty()) {
+                        guard()
+                        val allowance = minOf(128-menuPaths.size, 4096-emittedMenuPaths)
+                        val found = navigation.referencesTo(edge.target, allowance)
+                        for (reference in found.rows) {
+                            menuPaths.add(MenuNavigationPath(reference, edge.array, edge.row, edge.category))
+                        }
+                        emittedMenuPaths += found.rows.size
+                        if (found.truncated) {
+                            numericTruncated = true
+                            break
+                        }
+                    }
+                }
                 val row = NumericFieldCandidate(topic, binding in controlKeys, numeric.toList(),
                     listOf(conversionArrays[def.conversionA], conversionArrays[def.conversionB]),
                     def.position, keyPosition, def.key.toInt(),
                     def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB), exactKey, retained,
                     listOf(conversionAt(def.conversionA), conversionAt(def.conversionB)), parentDetails,
-                    module, moduleLabel, exactLabel, navRefs)
+                    module, moduleLabel, exactLabel, navRefs, menuPaths)
                 localRows.add(row)
             }
         }
