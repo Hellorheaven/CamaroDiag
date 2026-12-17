@@ -333,6 +333,10 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             "0902"->format(listOf(0x49,2,1)+"1G1ZZZZZ0C0000001".map{it.code})
             "0904"->format(listOf(0x49,4,1)+"CDSIM00000000001".map{it.code})
             "0906"->format(listOf(0x49,6,1,0,0,0,0))
+            // Same fictional read-only fixture as the isolated native ECM lab.
+            // Physical addressing within the simulated CAN session only; no mutations.
+            "221234","221235","221236"->if(header==(if(extended)"18DA10F1" else "7E0"))
+                format(listOf(0x62,0x12,c.takeLast(2).toInt(16),if(c=="221236")1 else 0)) else "NO DATA"
             "090A"->format(nameRecord(false))
             "090D","090F"->format(listOf(0x49,c.takeLast(2).toInt(16),1)+identifierBytes(c=="090F"))
             "0910"->format(listOf(0x49,0x10,1,2))
