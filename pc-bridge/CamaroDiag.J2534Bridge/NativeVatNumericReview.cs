@@ -30,6 +30,8 @@ internal static class NativeVatNumericReview
     private sealed record Definition(int position,(int key,int label) key,int numeric,int a,int b,int? extension);
     private sealed record ScalarField(int index,int tag,double value);
     private sealed record ObjectCandidate(int position,ScalarField[] scalarFields);
+    private sealed record DirectoryRow(int rowPosition,string label,int? childGroupPosition,int[] indexPositions);
+    private static readonly HashSet<string> DirectoryLabels=["2012 Chevrolet Camaro (Global)","2012 Chevrolet Camaro (China)","3.6L (LFX)","6.2L (L99)","6.2L (LS3)","6.2L (LSA)","Automatic","Manual"];
     private sealed record NavigationReference(int rootPosition,int statePosition,int targetPosition);
     private sealed record MenuEdge(int target,int array,int row,int? parentType);
     private sealed record MenuPath(NavigationReference reference,int arrayPosition,int labelRowPosition,int? parentType);
@@ -39,7 +41,7 @@ internal static class NativeVatNumericReview
         double[] numericFields,int?[] conversionArrayCounts,
         ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents,NavigationReference[] moduleNavigationReferences,MenuPath[] menuNavigationPaths);
     private sealed record Report(string sourceVatSha256,long sourceVatBytes,int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
-        int unresolvedDefinitions,int typedArrayMismatches,bool navigationIndexed,bool truncated,Row[] rows)
+        int unresolvedDefinitions,int typedArrayMismatches,bool navigationIndexed,bool truncated,DirectoryRow[] directoryRows,Row[] rows)
     {
         public string schema=>"camarodiag-vat-local-numeric-v1";
         public bool fullVatValidated=>false;
@@ -68,6 +70,7 @@ internal static class NativeVatNumericReview
         int Pointer(double d){Need(d>=graph&&d<limit&&d==Math.Truncate(d)&&((int)d-graph)%4==0);return (int)d;}
         stream.Position=begin;
         var strings=new Dictionary<int,string>();
+        var directoryStrings=new Dictionary<int,string>();
         var keys=new HashSet<int>();var english=new HashSet<int>();
         int groups=0;uint seen=0;
         var chars=new char[4096];
@@ -84,6 +87,7 @@ internal static class NativeVatNumericReview
             {
                 string t=new(chars,0,n);
                 if(n<=64&&KeyPattern.IsMatch(t))keys.Add(at);
+                if(DirectoryLabels.Contains(t))directoryStrings.Add(at,t);
                 if(t=="Engine Control Module"||HvacModules.Contains(t)||EcmLabels.Contains(t)||HvacLabels.Contains(t))
                     strings.Add(at,t);
             }
@@ -95,6 +99,8 @@ internal static class NativeVatNumericReview
         var navigation=new Dictionary<int,List<NavigationReference>>();
         var pendingNavigation=new HashSet<int>();
         bool navigationIndexed=h[11]!=0;
+        var selectedDirectoryRows=new SortedDictionary<int,(string label,int? child,List<int> entries)>();
+        bool directoryTruncated=false;int directoryEntries=0;
         if(navigationIndexed)
         {
             int rootStart=checked((int)h[12]), roots=checked((int)h[11]);
@@ -107,13 +113,39 @@ internal static class NativeVatNumericReview
                 (rootStart-indexStart)%12==0);
             int n=(rootStart-indexStart)/12;
             Need(n is >=1 and <=500_000&&(long)rootStart+roots*56L<=graph);
+            int rowCount=(propertyStart-recordStart)/44;
+            Need(rowCount is >=1 and <=500_000);
+            stream.Position=recordStart;
+            for(int i=0;i<rowCount;i++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                int at=(int)stream.Position;
+                r.ReadUInt32();uint name=r.ReadUInt32();stream.Position+=32;
+                uint child=r.ReadUInt32();
+                Need(name==0||(name<=int.MaxValue&&english.Contains((int)name)));
+                Need(child==0||(child>=(uint)childStart&&child<(uint)indexStart&&(child-(uint)childStart)%16==0));
+                if(name<=int.MaxValue&&directoryStrings.TryGetValue((int)name,out var label))
+                {
+                    if(selectedDirectoryRows.Count>=4096){directoryTruncated=true;continue;}
+                    selectedDirectoryRows.Add(at,(label,child==0?null:(int)child,new()));
+                }
+            }
             stream.Position=indexStart;
             var entries=new List<(int root,uint state,int target)>();
             for(int i=0;i<n;i++)
             {
                 cancel.ThrowIfCancellationRequested();
                 int root=U32(rootStart);uint state=r.ReadUInt32();int target=U32(rootStart);
-                if(root==0&&state==0){Need(target>=recordStart&&target<propertyStart&&(target-recordStart)%44==0);continue;}
+                if(root==0&&state==0)
+                {
+                    Need(target>=recordStart&&target<propertyStart&&(target-recordStart)%44==0);
+                    if(selectedDirectoryRows.TryGetValue(target,out var row))
+                    {
+                        if(row.entries.Count>=128||directoryEntries>=4096)directoryTruncated=true;
+                        else{row.entries.Add((int)stream.Position-12);directoryEntries++;}
+                    }
+                    continue;
+                }
                 Need(root>=rootStart&&root<rootStart+roots*56&&(root-rootStart)%56==0&&target>=graph&&target<limit&&(target-graph)%4==0);
                 entries.Add((root,state,target));pendingNavigation.Add(target);
             }
@@ -322,7 +354,7 @@ internal static class NativeVatNumericReview
         }
         // Preserve exact 16924 objects for later navigation joins, not merely their strings.
         var modules=labels.GroupBy(v=>v.Value).ToLookup(g=>g.Key.key);
-        var rows=new List<Row>();int unresolved=0;bool truncated=menuTruncated;int emittedParents=0,emittedModuleObjects=0,emittedNavigation=0,emittedMenuPaths=0;
+        var rows=new List<Row>();int unresolved=0;bool truncated=menuTruncated||directoryTruncated;int emittedParents=0,emittedModuleObjects=0,emittedNavigation=0,emittedMenuPaths=0;
         foreach(var d in definitions)
         {
             if(d.extension is int e)Need(arrays.TryGetValue(e,out var ext)&&ext.type==5&&ext.count==0);
@@ -369,7 +401,7 @@ internal static class NativeVatNumericReview
                     parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray(),navRows.ToArray(),paths.ToArray()));
             }
         }
-        return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,navigationIndexed,truncated,rows.ToArray());
+        return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,navigationIndexed,truncated,selectedDirectoryRows.Select(v=>new DirectoryRow(v.Key,v.Value.label,v.Value.child,v.Value.entries.ToArray())).ToArray(),rows.ToArray());
     }
     // Inspect just the one bounded VAT member. The archive is not unpacked
     // into a directory; the private temporary backing file has no archive name
@@ -422,15 +454,18 @@ internal static class NativeVatNumericReview
             int key=Text("100_200"),module=Text("HVAC Control Module"),
                 label=Text("Mode Door Position"),other=Text("Mode Door Motor Command");
             int secondModule=duplicateModule?Text("HVAC Control Module"):module;
+            int vehicle=withNavigation?Text("2012 Chevrolet Camaro (Global)"):0;
             int end=(int)stream.Position;
             int rootStart=0;
             if(withNavigation)
             {
                 int recordStart=end+44,property=recordStart+44,child=property+8,index=child+16;
-                rootStart=index+(indirectNavigation?48:24);int target=rootStart+56+28;
+                rootStart=index+(indirectNavigation?60:36);int target=rootStart+56+28;
                 int[] directory=new int[11];directory[0]=unchecked((int)0xFFFFFFFFu);directory[5]=index;directory[9]=property;directory[10]=child;
                 foreach(int value in directory)w.Write(value);
-                for(int i=0;i<17;i++)w.Write(0); // row, property, child; opaque in this reader
+                w.Write(0);w.Write(vehicle);for(int i=0;i<8;i++)w.Write(0);w.Write(child);
+                for(int i=0;i<6;i++)w.Write(0); // property and child payload not evaluated
+                w.Write(0);w.Write(0);w.Write(recordStart);
                 for(int i=0;i<2;i++){w.Write(rootStart);w.Write(7);w.Write(target+(badNavigation?4:0));}
                 if(indirectNavigation)
                 {
@@ -459,7 +494,7 @@ internal static class NativeVatNumericReview
             if(extension!=0){Arr(extension==2?3:5,extension==3?1:0);if(extension==3)w.Write(0.0);}
             int limit=(int)stream.Position;
             stream.Position=0;uint[] h=new uint[21];
-            h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=duplicateModule?5u:4u;
+            h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=(duplicateModule?5u:4u)+(withNavigation?1u:0u);
             h[9]=84;h[10]=(uint)end;h[11]=withNavigation?1u:0u;h[12]=(uint)rootStart;h[13]=(uint)graph;h[15]=(uint)limit;
             foreach(uint v in h)w.Write(v);w.Flush();return stream.ToArray();
         }
@@ -493,6 +528,8 @@ internal static class NativeVatNumericReview
             distinct[0].linkedControlParent&&!distinct[1].linkedControlParent&&distinct[1].controlParents.Length==0);
         using var nav=new MemoryStream(Fixture(duplicateModule:true,withNavigation:true));
         var navReport=InspectInput(nav);var navModules=navReport.rows.OrderBy(row=>row.moduleStringPosition).ToArray();
+        Need(navReport.directoryRows.Length==1&&navReport.directoryRows[0].label=="2012 Chevrolet Camaro (Global)"&&
+            navReport.directoryRows[0].indexPositions.Length==1&&navReport.directoryRows[0].childGroupPosition!=null);
         Need(navReport.navigationIndexed&&navModules.Length==2&&navModules[0].moduleNavigationReferences.Length==1&&
             navModules[0].moduleNavigationReferences[0].targetPosition==navModules[0].moduleLabelObjectPositions[0]&&
             navModules[1].moduleNavigationReferences.Length==0);
