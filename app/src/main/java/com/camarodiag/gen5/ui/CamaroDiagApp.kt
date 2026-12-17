@@ -1959,7 +1959,11 @@ fun VehicleControlsScreen(
         com.camarodiag.gen5.domain.model.VehicleVinMatcher.modelYearFromVin(vehicle.vin) == 2012
     val bodyAvailable = camaro2012Body && validVin &&
         bodyRoute?.availability == MileageAuditEngine.RouteAvailability.AVAILABLE
-    val capabilities = remember(vehicle) { VehicleControlCatalog().forVehicle(vehicle) }
+    val admittedClimateActions = if (onExecuteVehicleControl != null && ownerAllowed && validVin && camaro2012Body)
+        qualifiedVehicleControlIds else emptySet()
+    val capabilities = remember(vehicle, admittedClimateActions) {
+        VehicleControlCatalog().forVehicle(vehicle, admittedClimateActions)
+    }
     var pendingClimateControl by remember(connectionGeneration, vehicle) {
         mutableStateOf<VehicleControlId?>(null)
     }
@@ -1980,9 +1984,9 @@ fun VehicleControlsScreen(
     LaunchedEffect(evapAvailable, busy, ownerAllowed, validVin) {
         if (!evapAvailable || busy || !ownerAllowed || !validVin) pendingEvap = null
     }
-    LaunchedEffect(busy, ownerAllowed, validVin, camaro2012Body, qualifiedVehicleControlIds) {
+    LaunchedEffect(busy, ownerAllowed, validVin, camaro2012Body, admittedClimateActions) {
         if (busy || !ownerAllowed || !validVin || !camaro2012Body ||
-            pendingClimateControl !in qualifiedVehicleControlIds) {
+            pendingClimateControl !in admittedClimateActions) {
             clearClimateConfirmation()
         }
     }
