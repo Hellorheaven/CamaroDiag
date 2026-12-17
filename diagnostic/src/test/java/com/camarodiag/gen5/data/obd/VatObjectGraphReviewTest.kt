@@ -89,7 +89,7 @@ class VatObjectGraphReviewTest {
             { start.toLong()+b.position() },{b.int.toLong() and 0xffffffffL},
             { pointer -> labels[pointer]?.let(VatObjectGraphReview::classify) },{})
         val hvac=requireNotNull(r.hvacAudit)
-        assertEquals(VatObjectGraphReview.HvacCount(2,2,1,1,1,0),
+        assertEquals(VatObjectGraphReview.HvacCount(2,2,1,1,1,0,1),
             hvac.topics.getValue(VatObjectGraphReview.HvacTopic.AIR_MODE))
         assertEquals(VatObjectGraphReview.HvacCount(1,1,0,0,1,0),
             hvac.topics.getValue(VatObjectGraphReview.HvacTopic.INDICATOR))
