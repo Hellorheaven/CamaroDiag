@@ -12,8 +12,8 @@ Linux preparation: Git, Bash, sha256sum. The upstream MPC5567 platform
 has the e200z6 CPU and 2 MiB flash, but no FlexCAN declaration.
 Our initial MPC5566 research platform uses 3 MiB mapped memory and 128 KiB SRAM
 per NXP MPC5566 RM, retaining candidate INTC/eSCI models. Mapped memory does
-not emulate flash protection, ECC or erase/programming. Neither board
-identity nor entry point is verified.
+not emulate flash protection, ECC or erase/programming. Board identity is not verified. The full image has a corroborated BAM
+reset-vector candidate (see below); this is not a successful boot.
 
 Obtain the three original BINs locally from the authorized Knowledge corpus.
 Run for each independently (never pad or alter the original):
@@ -25,7 +25,18 @@ The script checks exact Git blob identity and size, stages a private copy,
 records SHA-256, loads the full image at 0 or the short image at 0xA0.
 The missing 160 bytes are NOT recovered; the short images cannot establish
 boot behavior. No PC is guessed, no start or GDB/network listener is issued.
-Prefer the full image for boot analysis. Delete the staging directory after
+Prefer the full image for boot analysis. Direct inspection of all three
+corpus blobs on 2026-12-17 found boot identifier 0x5A at logical 0x4001
+and vector 0x4010 at 0x4004 in the full image only; the two short images
+have no matching identifier at this position after +160 alignment. The
+full image's first instruction at the candidate vector has PPC major
+opcode 18 (branch). NXP RM sections 4.4.3.5 and 16.4 corroborate LAS1
+0x4000 and vector at +4. The loader independently checks these two fields
+and reports the candidate. It does NOT run BAM, set MMU/VLE state, or
+execute the image. For an explicitly controlled first step in an isolated
+Renode instance, the candidate monitor command is `sysbus.cpu PC 0x4010`;
+then inspect CPU state before any stepping. No inference of physical
+programming support follows. Delete the staging directory after
 manual sessions; never publish logs containing firmware or personal identifiers.
 
 Milestones (all NOT RUN):
@@ -64,8 +75,9 @@ views. Install/register the external shim only inside a dedicated Windows
 VM with no physical adapter; follow upstream setup. Select J2534 mode,
 never Hardware; start in Key-On Engine-Off. Use the existing CamaroDiag
 Windows bridge device selector for the virtual shim. Select J2534 ISO15765.
-Connect Android to that isolated bridge, mark the session as simulation,
-and never reuse simulated ECU identity as physical validation. Do not
+Android and bridge virtual-device provenance must first be wired and
+verified as simulation; do not connect through a production physical
+session or reuse simulated ECU identity as physical validation. Do not
 configure any guessed FlexFuel write DID. Explicitly record the simulator
 configuration and distinguish synthetic responses from firmware execution.
 Linux path is Renode/vcan after the FlexCAN implementation; the simulator
