@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.FlexFuelObdParameterPlan
+import com.camarodiag.gen5.data.obd.FlexFuelObdParameterTransaction
 import com.camarodiag.gen5.ui.theme.CamaroAmber
 import com.camarodiag.gen5.ui.theme.TextMuted
 import java.util.Locale
@@ -32,7 +33,7 @@ internal fun FlexFuelObdParameterStatusPanel(
     val current = state.fuelIdentityCurrent?.takeIf { it.vin == vin }
     val observedFamily = current?.ecuName?.trim()?.uppercase(Locale.ROOT)
         ?.takeIf { it == "E39" || it == "E39A" }
-    val osId = state.gmlanIdentity?.takeIf { it.vin == vin }?.operatingSystemId
+    val osId = state.gmlanIdentity?.takeIf { physicallyCorroborated && !state.gmlanIdentityFailed && it.vin == vin }?.operatingSystemId
 
     // There is currently no verified GM targeted FlexFuel service for this
     // ECU/OS. Never infer one from GDS2 labels, HPT names or firmware offsets.
@@ -43,11 +44,9 @@ internal fun FlexFuelObdParameterStatusPanel(
             ecuFamily = observedFamily,
             operatingSystemId = osId,
             vinCorroborated = physicallyCorroborated,
-            // A vendor-documented OBD calibration-area route exists for the
-            // E39/E39A family; the exact GM 12648907 write profile does NOT.
-            service = if (observedFamily != null)
-                FlexFuelObdParameterPlan.ServiceFamily.DOCUMENTED_CALIBRATION_AREA_OBD
-            else FlexFuelObdParameterPlan.ServiceFamily.UNKNOWN
+            // The requested route is a single parameter, never silently
+            // substituted with a vendor's calibration-area programming method.
+            service = FlexFuelObdParameterPlan.ServiceFamily.UNKNOWN
         )
     )
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -69,6 +68,9 @@ internal fun FlexFuelObdParameterStatusPanel(
             FlexFuelObdParameterPlan.Status.READY_FOR_QUALIFIED_REVIEW ->
                 R.string.flexfuel_obd_parameters_review
         }), color = CamaroAmber, fontSize = 12.sp)
+        Text(stringResource(R.string.flexfuel_targeted_transaction_status,
+            FlexFuelObdParameterTransaction.qualifiedEditorNumbers.size, 7),
+            color = TextMuted, fontSize = 12.sp)
         Text(stringResource(R.string.flexfuel_obd_parameters_disabled),
             color = TextMuted, fontSize = 11.sp)
     }
