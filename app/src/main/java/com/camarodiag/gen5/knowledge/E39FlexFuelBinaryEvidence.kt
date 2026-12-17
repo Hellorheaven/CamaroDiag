@@ -137,6 +137,98 @@ internal object E39FlexFuelBinaryEvidence {
         return compareAligned(original, candidate, 0, guard)
     }
 
+    /** Cross-OS structural matching on actual, independently supplied file
+     * contents. Never reuse 2012 offsets on a different OS without anchors.
+     * Known segment-ID triples are from the ten-image corpus index. */
+    data class AnchorField(val key: String, val candidateFileOffset: Int, val equalBytes: Int, val length: Int)
+    data class AnchorWindow(val region: String, val matchCounts: List<Int>,
+        val candidateWindowOffset: Int?, val equalWindowBytes: Int?, val windowBytes: Int,
+        val fields: List<AnchorField>)
+    data class CrossOsAnchorReport(val candidateOs: Long, val referenceIsFirst: Boolean,
+        val windows: List<AnchorWindow>) {
+        val matchedFieldCount get() = windows.sumOf { it.fields.size }
+        val executionAuthorized get() = false
+        val semanticIdentityVerified get() = false
+    }
+
+    private data class SegmentSignature(val os: Long, val diag: String, val engine: String)
+    private val otherOsSignatures = listOf(
+        SegmentSignature(12655008L, "12655334", "12656648"),
+        SegmentSignature(12655008L, "12655333", "12656646"),
+        SegmentSignature(12644447L, "12654295", "12659865"),
+        SegmentSignature(12644447L, "12663232", "12663230"),
+        SegmentSignature(12644447L, "12654296", "12659866"),
+        SegmentSignature(12654753L, "12661085", "12661080")
+    )
+
+    fun compareCrossOsAnchors(first: ByteArray, second: ByteArray,
+        guard: () -> Unit = {}): CrossOsAnchorReport? {
+        guard()
+        val firstPrefix = candidatePrefix(first.size) ?: return null
+        val secondPrefix = candidatePrefix(second.size) ?: return null
+        val firstReference = layoutMatches(first, firstPrefix)
+        val secondReference = layoutMatches(second, secondPrefix)
+        if (firstReference == secondReference) return null
+        val reference = if (firstReference) first else second
+        val candidate = if (firstReference) second else first
+        val rp = if (firstReference) firstPrefix else secondPrefix
+        val cp = if (firstReference) secondPrefix else firstPrefix
+        val signature = otherOsSignatures.singleOrNull {
+            asciiAt(candidate, 0xCB010 - cp, it.os.toString()) &&
+                asciiAt(candidate, 0x28010 - cp, it.diag) &&
+                asciiAt(candidate, 0x38010 - cp, it.engine)
+        } ?: return null
+        val fields = E39FlexFuelCandidateInventory.fields
+        val windows = listOf(
+            findAnchors("Engine", reference, candidate, rp, cp, 0x48310, 26,
+                0x38000, 0x80000, fields.filter { it.key != "diagnostic" }, guard),
+            findAnchors("EngineDiag", reference, candidate, rp, cp, 0x29B3E, 1,
+                0x28000, 0x38000, fields.filter { it.key == "diagnostic" }, guard)
+        )
+        guard()
+        return CrossOsAnchorReport(signature.os, firstReference, windows)
+    }
+
+    private fun findAnchors(region: String, reference: ByteArray, candidate: ByteArray,
+        rp: Int, cp: Int, logicalStart: Int, length: Int, logicalMin: Int, logicalMax: Int,
+        fields: List<E39FlexFuelCandidateInventory.CandidateField>,
+        guard: () -> Unit): AnchorWindow {
+        val start = logicalStart - rp
+        val counts = mutableListOf<Int>()
+        val uniqueOffsets = mutableListOf<Int?>()
+        for (flank in listOf(16, 32, 64)) {
+            var count = 0
+            var unique: Int? = null
+            // Padding-only flanks cannot identify an independent calibration window.
+            val leftInformative = (start - flank until start).any { value(reference, it) !in setOf(0, 255) }
+            val rightInformative = (start + length until start + length + flank)
+                .any { value(reference, it) !in setOf(0, 255) }
+            if (leftInformative && rightInformative) {
+                for (offset in (logicalMin - cp + flank)..(logicalMax - cp - length - flank)) {
+                    if ((offset and 0xfff) == 0) guard()
+                    if ((1..flank).all { reference[start - it] == candidate[offset - it] } &&
+                        (0 until flank).all { reference[start + length + it] == candidate[offset + length + it] }) {
+                        count++
+                        unique = offset
+                    }
+                }
+            }
+            counts.add(count)
+            uniqueOffsets.add(if (count == 1) unique else null)
+        }
+        val matched = uniqueOffsets.firstOrNull()?.takeIf { offset -> uniqueOffsets.all { it == offset } }
+        if (matched == null) return AnchorWindow(region, counts, null, null, length, emptyList())
+        val equal = (0 until length).count { reference[start + it] == candidate[matched + it] }
+        val observedFields = fields.map { field ->
+            val relative = field.fileStart - logicalStart
+            require(relative >= 0 && relative + field.length <= length)
+            AnchorField(field.key, matched + relative,
+                (0 until field.length).count { reference[start + relative + it] == candidate[matched + relative + it] },
+                field.length)
+        }
+        return AnchorWindow(region, counts, matched, equal, length, observedFields)
+    }
+
     private fun compareAligned(original: ByteArray, candidate: ByteArray, prefix: Int,
         guard: () -> Unit): Comparison? {
         if (!layoutMatches(original, prefix) || !layoutMatches(candidate, prefix)) return null
