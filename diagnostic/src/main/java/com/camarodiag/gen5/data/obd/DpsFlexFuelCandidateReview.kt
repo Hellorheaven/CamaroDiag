@@ -13,7 +13,9 @@ object DpsFlexFuelCandidateReview {
         val notation: Notation,
         val declaration: DpsConfigurationDocumentReview.NumericField,
         val sameParentLengths: List<DpsConfigurationDocumentReview.NumericField>,
-        val lengthLiteralsTruncated: Boolean
+        val lengthLiteralsTruncated: Boolean,
+        val sameSectionAddresses: List<DpsConfigurationDocumentReview.NumericField> = emptyList(),
+        val addressLiteralsTruncated: Boolean = false
     )
     data class Report(val sourceSha256: String, val matches: List<Match>,
         val truncated: Boolean) {
@@ -33,6 +35,9 @@ object DpsFlexFuelCandidateReview {
         require(document.numericFields.size <= 1024)
         val lengths = document.numericFields.filter { it.element == "DidLength" && it.parentOrdinal != null }
             .groupBy { it.parentOrdinal }
+        val addresses = document.numericFields.filter { it.element == "DiagnosticAddress" }
+            .flatMap { field -> field.sections.map { section -> section to field } }
+            .groupBy({ it.first }, { it.second })
         val candidates = GmlanFlexFuelCandidateRead.readDids
         val matches = ArrayList<Match>()
         var truncated = document.numericFieldsTruncated
@@ -56,9 +61,14 @@ object DpsFlexFuelCandidateReview {
                     break
                 }
                 val siblings = field.parentOrdinal?.let { lengths[it] }.orEmpty()
+                // Join only within the innermost retained section/message.
+                // A shared document or an outer section is not a route.
+                val addressRows = field.sections.lastOrNull()?.let { addresses[it] }.orEmpty()
+                    .filter { it.sections.lastOrNull() == field.sections.lastOrNull() }
                 matches += Match(number.toInt(), notation, field, siblings.take(MAX_LENGTHS),
-                    siblings.size > MAX_LENGTHS || document.numericFieldsTruncated)
-                if (siblings.size > MAX_LENGTHS) truncated = true
+                    siblings.size > MAX_LENGTHS || document.numericFieldsTruncated,
+                    addressRows.take(MAX_LENGTHS),addressRows.size > MAX_LENGTHS || document.numericFieldsTruncated)
+                if (siblings.size > MAX_LENGTHS || addressRows.size > MAX_LENGTHS) truncated = true
             }
         }
         return Report(document.sourceSha256, matches.toList(), truncated)
