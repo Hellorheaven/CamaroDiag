@@ -2541,7 +2541,14 @@ class BluetoothObdManager(context: Context) {
         return withTimeout(90_000L) {
             val report = withSelectedUdsReadSession(0x7E0,0x7E8,33,
                 timeoutMs=5_000L,readDids=GmlanFlexFuelCandidateRead.readDids) { client ->
-                GmlanFlexFuelCandidateRead.acquire(client,expectedVin,::guard)
+                val observed = GmlanFlexFuelCandidateRead.acquire(client,expectedVin,::guard)
+                if (observed.stoppedOnUnresolvedResponse) {
+                    // Retire this connection before releasing the diagnostic reservation.
+                    // An eventual late PDU must not be consumed by normal telemetry.
+                    disconnectIfCurrent(epoch)
+                    throw ObdTransportDisconnectedException("VAT candidate response unresolved; reconnect required")
+                }
+                observed
             }
             guard()
             report
