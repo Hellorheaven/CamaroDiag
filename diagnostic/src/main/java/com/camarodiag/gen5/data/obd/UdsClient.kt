@@ -345,7 +345,7 @@ class UdsClient private constructor(
         requireProgrammingSession()
         requireSecurityIfConfigured()
         val response = request(0x2E, byteArrayOf((did shr 8).toByte(), did.toByte()) + data)
-        require(response.size >= 3 && readU16(response, 1) == did) { "ECU did not confirm the written DID." }
+        require(response.size == 3 && readU16(response, 1) == did) { "ECU did not confirm the exact written DID." }
     }
 
     /**
