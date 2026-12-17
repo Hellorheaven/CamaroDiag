@@ -215,6 +215,7 @@ const std::vector<Operation>& operations(){
             {interface(),tx(),rx(),discover_vin(),optional_vin(),budget(),output(),
              f("historical-output","Nouvelles projections historiques JSON","--historical-output",K::output_file,"",false)},physical),
         op("gm-identity","GM / Chevrolet — Identification GMLAN","Lecture VIN et OSID sur une paire physique documentée, deux lectures indépendantes, sans programmation.","probe-gmlan-identity",{interface(),tx(),rx(),vin(),output()},physical),
+        op("gm-flexfuel-vat","GM / Chevrolet — Lire les candidats FlexFuel VAT","Lecture seule 20A3 et 4D04, ECM 7E0/7E8, OS 12648907. Identité avant/après, aucune qualification de sémantique ou écriture.","probe-gmlan-identity",{interface(),vin(),output()},physical),
         op("can-live","CAN — Mesures live","Acquisition brute bornée avec relecture d’identité ; projection numérique séparée.","--j1979-live",{interface(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),journal(true),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
         op("can-network","CAN — Plusieurs ECU","Découverte puis lecture ordonnée des ECU choisis, dans un budget global. VIN déclaré et journaux, ou découverte VIN brute avec journaux facultatifs.","--j1979-can-network",{interface(),extended(),f("targets","RX sélectionnés (hex)","--rx",K::can_ids,"7E8 7E9"),discover_vin(),optional_vin(),window(),budget(),network_directory(),output()},functional),
         op("can-mode08-inventory","CAN — Tests de contrôle disponibles","Inventaire Mode 08 en lecture seule, aucun actionnement.","--j1979-mode08-discover",socket_monitor_fields(""),physical),
@@ -702,6 +703,9 @@ Invocation prepare(const Operation& supplied,const Values& values){
             require((!ec&&!fs::exists(status))||ec==std::errc::no_such_file_or_directory,
                 "Journal ou marqueur de maintenance déjà présent");
         }
+    }
+    if(op.id=="gm-flexfuel-vat"){
+        invocation.args.insert(invocation.args.end(),{"--tx","7E0","--rx","7E8","--flexfuel-candidates"});
     }
     if(op.physical)invocation.args.push_back(op.confirmation);
     if(mutating(consent))invocation.args.push_back("--acknowledge-maintenance-warning");
