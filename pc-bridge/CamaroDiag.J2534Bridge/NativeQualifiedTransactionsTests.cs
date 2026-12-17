@@ -48,7 +48,8 @@ internal static class NativeQualifiedTransactionsTests
         {
             if(!SameConnection||timeoutMs<=0)throw new InvalidOperationException();
             Requests.Add(request.ToArray());
-            if(request.AsSpan().SequenceEqual(new byte[]{0xAE,0x63,1}))return mode==2?[0x7F,0xAE,0x31]:[0xEE,0x63];
+            if(request.AsSpan().SequenceEqual(new byte[]{0xAE,0x63,1}))return mode switch {
+                2=>[0x7F,0xAE,0x31],6=>[],7=>[0xEE,0x64],8=>[0x7F,0xAE,0x78],_=>[0xEE,0x63]};
             if(request.AsSpan().SequenceEqual(new byte[]{0xAE,0}))return mode==3?[0x7F,0xAE,0x31]:[0xEE,0];
             if(request.AsSpan().SequenceEqual(new byte[]{0x20}))return [0x60];
             throw new InvalidOperationException("Unexpected fixture request");
@@ -93,7 +94,8 @@ internal static class NativeQualifiedTransactionsTests
             noActuator.Requests.Count!=0)
             throw new InvalidOperationException("Unqualified production actuator admitted.");
         var a=new NativeQualifiedTransactions.Actuator("HVAC_FIXTURE",Identity,0x63,[1],500,"synthetic");
-        string[] control=["OBSERVED_ACTUATION","ECU_ACK_ONLY","ECU_REJECTED","CLEANUP_FAILED","CLEANUP_FAILED","REFUSED"];
+        string[] control=["OBSERVED_ACTUATION","ECU_ACK_ONLY","ECU_REJECTED","CLEANUP_FAILED","CLEANUP_FAILED","REFUSED",
+            "ACTUATION_UNCONFIRMED","ACTUATION_UNCONFIRMED","ACTUATION_UNCONFIRMED"];
         for(int mode=0;mode<control.Length;mode++){
             var f=new ActuatorFake(mode);
             var result=NativeQualifiedTransactions.Execute(a,f);
