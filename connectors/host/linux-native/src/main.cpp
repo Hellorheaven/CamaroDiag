@@ -4959,7 +4959,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --assess-j1979-gm-dpf WORKSHEET.json (offline JSON assessment to stdout)\n"
         "  camarodiag-native --inspect-gmlan-envelope tx|rx DATA_HEX (assembled application payload, offline only)\n"
         "  camarodiag-native --inspect-flexfuel-cross-os FIRST_BIN SECOND_BIN (offline structural anchors)\n"
-        "  camarodiag-native --inspect-gds-calibration-history per-slot|global be|le DATA_HEX (92 data bytes, candidate offline preview)\n"
+        "  camarodiag-native --inspect-gds-calibration-history per-slot|global be|le DATA_HEX [SECOND_DATA_HEX] (92 data bytes each, offline preview or comparison)\n"
         "  camarodiag-native --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM (conditional offline review)\n"
         "      Linux, Windows or pinned Android CAN archives; ordered observations only, no verified chronology or activation.\n"
         "  camarodiag-native --inspect-j1979-dpf-report TX RX VIN REPORT.json ASSESSMENT.json\n"
