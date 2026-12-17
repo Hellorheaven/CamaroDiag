@@ -19,10 +19,13 @@ class VatSourceChatEvidenceTest {
         assertFalse(evidence.report.permitsProgramming)
     }
     @Test fun claimedArchiveEditionStaysOnScreenAndOutsideLocalAiEvidence() {
-        val original = report().copy(declaredEdition = "GM Global v2026.06.06")
+        val original = report().copy(declaredEdition = "GM Global v2026.06.06",
+            sourceVatSha256 = "a".repeat(64), sourceVatBytes = 1024L)
         val evidence = KnowledgeAssetChatEvidence.vatSource(original)
         assertEquals("GM Global v2026.06.06", original.declaredEdition)
         assertNull(evidence.report.declaredEdition)
+        assertNull(evidence.report.sourceVatSha256)
+        assertNull(evidence.report.sourceVatBytes)
         assertTrue(evidence.sourceIds.isEmpty())
         assertFalse(evidence.report.permitsProgramming)
     }
