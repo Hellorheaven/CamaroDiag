@@ -40,6 +40,8 @@ internal static class Program
         if (args.Contains(GmlanEnvelopePreview.Command, StringComparer.OrdinalIgnoreCase))
             return GmlanEnvelopePreview.Run(args);
         // Offline GDS2 preview must never fall through to hardware dispatch.
+        if (args.Contains(NativeVatNumericReview.Command, StringComparer.OrdinalIgnoreCase))
+            return NativeVatNumericReview.Run(args);
         if (args.Contains(NativeFlexFuelAnchors.Command, StringComparer.OrdinalIgnoreCase))
             return NativeFlexFuelAnchors.Run(args);
         if (args.Contains(GdsCalibrationHistoryPreview.Command, StringComparer.OrdinalIgnoreCase))
