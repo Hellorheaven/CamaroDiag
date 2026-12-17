@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
+import com.camarodiag.gen5.data.obd.Lfx2012CalibrationReferenceMatch
 import com.camarodiag.gen5.knowledge.E39FlexFuelCandidateInventoryPanel
 import com.camarodiag.gen5.ui.theme.*
 
@@ -148,6 +149,36 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 Text(if (frenchLabel) "Étiquette saisie et relevés indépendants ; aucune preuve de matériel identique ni de compatibilité de programmation."
                     else "Manual label and independent captures; no proof of identical hardware or programming compatibility.",
                     fontSize = 11.sp, color = TextMuted)
+            }
+            if (current != null || osCurrent != null) {
+                val match = Lfx2012CalibrationReferenceMatch.compare(
+                    current.takeIf { physicalMatch && !state.gmlanIdentityFailed },
+                    osCapture.takeIf { physicalMatch && !state.gmlanIdentityFailed }
+                )
+                val finding = when (match.finding) {
+                    Lfx2012CalibrationReferenceMatch.Finding.IDENTITY_UNAVAILABLE_OR_DIFFERENT ->
+                        if (frenchLabel) "Relevés CAL/CVN et OS concordants nécessaires." else "Matching CAL/CVN and OS observations required."
+                    Lfx2012CalibrationReferenceMatch.Finding.OTHER_OS ->
+                        if (frenchLabel) "OS différent de la référence 12648907." else "OS differs from reference 12648907."
+                    Lfx2012CalibrationReferenceMatch.Finding.INCOMPLETE_OR_UNSUPPORTED_INVENTORY ->
+                        if (frenchLabel) "Inventaire incomplet ou format non reconnu." else "Incomplete inventory or unrecognized format."
+                    Lfx2012CalibrationReferenceMatch.Finding.UNKNOWN_CALIBRATION_SET ->
+                        if (frenchLabel) "Jeu de CAL ID non répertorié." else "Uncatalogued CAL ID set."
+                    Lfx2012CalibrationReferenceMatch.Finding.KNOWN_CAL_IDS_DIFFERENT_CVN_INVENTORY ->
+                        if (frenchLabel) "CAL ID connus, inventaire CVN différent." else "Known CAL IDs, different CVN inventory."
+                    Lfx2012CalibrationReferenceMatch.Finding.KNOWN_CAL_AND_CVN_INVENTORIES ->
+                        if (frenchLabel) "Inventaires CAL ID et CVN concordants avec le corpus." else "CAL ID and CVN inventories match the corpus."
+                }
+                Text((if (frenchLabel) "Référence de calibration 2012 : " else "2012 calibration reference: ") + finding,
+                    color = CamaroAmber, fontWeight = FontWeight.SemiBold)
+                match.variant?.let { variant ->
+                    Text((if (frenchLabel) "Jeu " else "Set ") + variant.name +
+                        " — Engine " + match.engineCalId + " / EngineDiag " + match.engineDiagCalId,
+                        fontSize = 12.sp)
+                }
+                Text(if (frenchLabel) "Comparaison documentaire de deux relevés distincts ; aucun appariement CAL/CVN individuel, aucune activation ni autorisation d'écriture."
+                    else "Documentary comparison of separate observations; no individual CAL/CVN pairing, activation or write permission.",
+                    color = TextMuted, fontSize = 11.sp)
             }
             if (baseline != null) {
                 IdentityCaptureDetails(stringResource(R.string.flexfuel_identity_baseline), baseline)
