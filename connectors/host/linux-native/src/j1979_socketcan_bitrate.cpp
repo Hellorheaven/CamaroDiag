@@ -135,6 +135,11 @@ bool LinkEvidence::active_transmission_ready(unsigned expected_baud) const noexc
 #endif
     return (*controller_mode&forbidden)==0;
 }
+bool LinkEvidence::passive_capture_ready(unsigned expected_baud) const noexcept {
+    if(kind!=Kind::physical_can||!up||!expected_baud||bitrate!=expected_baud||
+        !controller_mode||controller_state!=CAN_STATE_ERROR_ACTIVE)return false;
+    return (*controller_mode&CAN_CTRLMODE_LISTENONLY)!=0&&(*controller_mode&CAN_CTRLMODE_LOOPBACK)==0;
+}
 std::optional<LinkEvidence> inspect_link_message(std::span<const std::byte> message,
     unsigned interface_index) noexcept {
     if(!interface_index||message.size()<sizeof(nlmsghdr)||message.size()>8192)return {};
@@ -237,12 +242,13 @@ int inspect_link_cli(int argc,char** argv){
     std::printf("{\"schema\":\"camarodiag-socketcan-link-v1\",\"interface\":\"%s\","
         "\"interface_index\":%u,\"kind\":\"%s\",\"up\":%s,\"bitrate\":%s,"
         "\"controller_mode\":%s,\"controller_state\":%s,"
-        "\"active_controller\":%s,\"swcan_nominal_bitrate_observed\":%s,"
+        "\"active_controller\":%s,\"listen_only_controller\":%s,\"swcan_nominal_bitrate_observed\":%s,"
         "\"transceiver_verified\":false,\"vehicle_verified\":false,\"permits_transmission\":false}\n",
         argv[3],info->interface_index,kind,info->up?"true":"false",
         number(info->bitrate).c_str(),number(info->controller_mode).c_str(),
         number(info->controller_state).c_str(),
         info->bitrate&&info->active_transmission_ready(*info->bitrate)?"true":"false",
+        info->bitrate&&info->passive_capture_ready(*info->bitrate)?"true":"false",
         info->kind==LinkEvidence::Kind::physical_can&&info->bitrate==33333?"true":"false");
     return 0;
 }
