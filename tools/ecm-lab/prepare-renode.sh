@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 077
 die() { printf '%s\n' "$*" >&2; exit 1; }
-[[ $# -ge 1 && $# -le 2 ]] || die 'Usage: bash prepare-renode.sh ORIGINAL_BIN [--launch|--launch-step]'
-[[ $# -eq 1 || "$2" == --launch || "$2" == --launch-step ]] || die 'Unknown option'
+[[ $# -ge 1 && $# -le 2 ]] || die 'Usage: bash prepare-renode.sh ORIGINAL_BIN [--launch|--launch-step|--launch-flexcan-init]'
+[[ $# -eq 1 || "$2" == --launch || "$2" == --launch-step || "$2" == --launch-flexcan-init ]] || die 'Unknown option'
 [[ -f "$1" ]] || die 'Original BIN not found'
 command -v git >/dev/null || die 'git required for corpus identity'
 command -v sha256sum >/dev/null || die 'sha256sum required'
@@ -56,6 +56,18 @@ sysbus.cpu PC
 EOF
     printf '%s\n' 'EXPERIMENT: one step from candidate entry, not BAM boot or ECU validation.'
     renode --console --disable-gui "$stage/step.resc"
+  elif [[ "$2" == --launch-flexcan-init ]]; then
+    # Stage only our reviewed model files. Do not execute the loaded firmware.
+    cp -- "$base/Mpc5566FlexCan2Init.cs" "$stage/Mpc5566FlexCan2Init.cs"
+    cp -- "$base/mpc5566-research.repl" "$stage/mpc5566-research.repl"
+    cp -- "$base/mpc5566-flexcan2-init.repl" "$stage/flexcan-init.repl"
+    cat > "$stage/flexcan-init.resc" <<EOF
+mach create "CamaroDiag-E39-flexcan-init-research"
+machine LoadPlatformDescription @$stage/flexcan-init.repl
+sysbus LoadBinary @$stage/image.bin $offset
+EOF
+    printf '%s\n' 'EXPERIMENT: FlexCAN2 configuration subset only, loaded not started.'
+    renode --console --disable-gui "$stage/flexcan-init.resc"
   else
     renode --console --disable-gui "$stage/load.resc"
   fi
