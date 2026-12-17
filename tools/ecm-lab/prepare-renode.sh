@@ -13,14 +13,23 @@ base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # Controlled private path for Renode monitor syntax; no user path interpolation.
 stage=$(mktemp -d /tmp/camarodiag-e39.XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
+source_size=$(wc -c < "$1" | tr -d '[:space:]')
+[[ "$source_size" == 3145728 || "$source_size" == 3145568 ]] || die 'Unexpected source size'
 cp -- "$1" "$stage/image.bin"
 size=$(wc -c < "$stage/image.bin" | tr -d '[:space:]')
-blob=$(git hash-object --no-filters -- "$stage/image.bin")
+blob=$(git -C "$stage" hash-object --no-filters -- "$stage/image.bin")
 case "$blob:$size" in
   5feb09f8214929e82e19ee99d5ee0f7bb7dd084f:3145728) offset=0x0;;
   95cba02ae57bd07b805885b8cacc647f35ac6d2d:3145568|ee1d6a7a536003409b2c3bd52f83d325bf208a6a:3145568) offset=0xA0;;
   *) die 'Not one of the three exact OS12648907 corpus images; rejected';;
 esac
+boot_candidate=unavailable
+if [[ "$offset" == 0x0 ]]; then
+  boot_id=$(od -An -v -tx1 -j 16385 -N 1 "$stage/image.bin" | tr -d '[:space:]')
+  vector=$(od -An -v -tx1 -j 16388 -N 4 "$stage/image.bin" | tr -d '[:space:]')
+  [[ "$boot_id" == 5a && "$vector" == 00004010 ]] || die 'Full-image boot evidence mismatch'
+  boot_candidate=0x4010
+fi
 cp -- "$base/mpc5566-research.repl" "$stage/platform.repl"
 chmod 400 "$stage/image.bin" "$stage/platform.repl"
 cat > "$stage/load.resc" <<EOF
@@ -30,6 +39,7 @@ sysbus LoadBinary @$stage/image.bin $offset
 EOF
 digest=$(sha256sum "$stage/image.bin" | cut -d ' ' -f1)
 printf 'OS cohort=12648907\nblob=%s\nsize=%s\nsha256=%s\nload_offset=%s\nstatus=PREPARED_NOT_BOOTED\n' "$blob" "$size" "$digest" "$offset" > "$stage/manifest.txt"
+printf 'boot_entry_candidate=%s\n' "$boot_candidate" >> "$stage/manifest.txt"
 if [[ $# -eq 2 ]]; then
   command -v renode >/dev/null || die 'Install Renode separately; no emulator run'
   cat "$stage/manifest.txt"
