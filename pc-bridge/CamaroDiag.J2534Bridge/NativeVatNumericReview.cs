@@ -36,6 +36,18 @@ internal static class NativeVatNumericReview
     private const string LfxRule="BCD(Model Year,2012,=)&&BCD(Engine Identifier,3.6L (LFX),=)";
     private const string ZetaRule="BCD(Vehicle Menu,Global Zeta - GMX521,=)&&BCD(Module Data Node,Engine Control Module$E39 - 6cyl,=)";
     private const string T43Choice="Transmission Control Module$TCM - T43-6L",FpcmChoice="Fuel Pump Control Module$FPCM";
+    private sealed record FamilySource(NavigationReference reference,int moduleNodePosition,int choiceArrayPosition,int choiceObjectPosition,int familyStringPosition,string family);
+    private static int FamilyKind(string? text)
+    {
+        if(text==null)return 0;
+        foreach(var (suffix,kind) in new[]{("E39",1),("E39A",2)})
+        {
+            string prefix="Engine Control Module$"+suffix;
+            if(text.StartsWith(prefix,StringComparison.Ordinal)&&(text.Length==prefix.Length||
+                !(char.IsLetterOrDigit(text[prefix.Length])||text[prefix.Length]=='_')))return kind;
+        }
+        return 0;
+    }
     private sealed record SelectionSource(string kind,int objectPosition,int conditionStringPosition,int[] arrayPositions,NavigationReference[] navigationReferences);
     private sealed record NavigationReference(int rootPosition,int statePosition,int targetPosition);
     private sealed record MenuEdge(int target,int array,int row,int? parentType);
@@ -46,7 +58,7 @@ internal static class NativeVatNumericReview
         double[] numericFields,int?[] conversionArrayCounts,
         ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents,NavigationReference[] moduleNavigationReferences,MenuPath[] menuNavigationPaths);
     private sealed record Report(string sourceVatSha256,long sourceVatBytes,int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
-        int unresolvedDefinitions,int typedArrayMismatches,bool navigationIndexed,bool truncated,DirectoryRow[] directoryRows,VehicleChoice[] vehicleChoices,SelectionSource[] selectionSources,Row[] rows)
+        int unresolvedDefinitions,int typedArrayMismatches,bool navigationIndexed,bool truncated,DirectoryRow[] directoryRows,VehicleChoice[] vehicleChoices,SelectionSource[] selectionSources,FamilySource[] familySources,Row[] rows)
     {
         public string schema=>"camarodiag-vat-local-numeric-v1";
         public bool fullVatValidated=>false;
@@ -76,6 +88,7 @@ internal static class NativeVatNumericReview
         stream.Position=begin;
         var strings=new Dictionary<int,string>();
         var directoryStrings=new Dictionary<int,string>();
+        var ecuRootLabels=new HashSet<int>();
         var keys=new HashSet<int>();var english=new HashSet<int>();
         int groups=0;uint seen=0;
         var chars=new char[4096];
@@ -93,7 +106,8 @@ internal static class NativeVatNumericReview
                 string t=new(chars,0,n);
                 if(n<=64&&KeyPattern.IsMatch(t))keys.Add(at);
                 if(DirectoryLabels.Contains(t))directoryStrings.Add(at,t);
-                if(t=="Engine Control Module"||HvacModules.Contains(t)||EcmLabels.Contains(t)||HvacLabels.Contains(t)||t is LfxRule or ZetaRule or T43Choice or FpcmChoice)
+                if(t.Split('/',2)[0]=="Navigation ECU ID")ecuRootLabels.Add(at);
+                if(t=="Engine Control Module"||HvacModules.Contains(t)||EcmLabels.Contains(t)||HvacLabels.Contains(t)||t is LfxRule or ZetaRule or T43Choice or FpcmChoice or "Module Data Node"||FamilyKind(t)!=0)
                     strings.Add(at,t);
             }
         }
@@ -103,6 +117,7 @@ internal static class NativeVatNumericReview
         // Observed directory framing + index only; no selection conditions are evaluated.
         var navigation=new Dictionary<int,List<NavigationReference>>();
         var pendingNavigation=new HashSet<int>();
+        var ecuRoots=new HashSet<int>();
         bool navigationIndexed=h[11]!=0;
         var selectedDirectoryRows=new SortedDictionary<int,(string label,int? child,List<int> entries)>();
         bool directoryTruncated=false;int directoryEntries=0;
@@ -207,7 +222,8 @@ internal static class NativeVatNumericReview
             for(int i=0;i<roots;i++)
             {
                 cancel.ThrowIfCancellationRequested();
-                r.ReadUInt32();Need(english.Contains(U32(graph)));
+                r.ReadUInt32();int rootLabel=U32(graph);Need(english.Contains(rootLabel));
+                if(ecuRootLabels.Contains(rootLabel))ecuRoots.Add(rootStart+i*56);
                 stream.Position+=16;
                 int count=U32(graph),pointer=U32(graph);stream.Position+=24;
                 Need(count is >=1 and <=100_000&&totalStates<=500_000-count&&pointer==next&&(long)next+count*28L<=graph);
@@ -252,6 +268,11 @@ internal static class NativeVatNumericReview
         int fields=0,marker;
         int[] labelTags=[3,5,5,5],definitionTags=[5,6,6,3,6,5,5,5];
         var tags=new int[24];var values=new double[24];
+        var familyChoices=new Dictionary<int,(int kind,int label)>();
+        var moduleNodes=new Dictionary<int,int>();
+        var choiceArrays=new Dictionary<int,List<int>>();
+        var indexedNodeArrays=new Dictionary<int,List<int>>();
+        int familyMembers=0;bool familyTruncated=false;
         var selectionOwners=new Dictionary<int,List<(string kind,int position)>>();
         var selectionSources=new List<SelectionSource>();
         int retainedOwners=0;bool selectionTruncated=false;
@@ -293,6 +314,12 @@ internal static class NativeVatNumericReview
                 Need(definitions.Count<MaxTargets);
                 definitions.Add(new(at,((int)values[0],(int)values[5]),Pointer(values[1]),Pointer(values[2]),Pointer(values[4]),
                     n==9?Pointer(values[8]):null));
+            }
+            if(navigationIndexed&&n==3&&tags[0]==3&&tags[1]==5&&tags[2]==6)
+            {
+                int kind=FamilyKind(Label(values[1]));
+                if(marker==17157&&kind!=0){Need(familyChoices.Count<100_000);familyChoices.Add(at,(kind,(int)values[1]));}
+                if(marker==17160&&Label(values[1])=="Module Data Node"){Need(moduleNodes.Count<100_000);moduleNodes.Add(at,Pointer(values[2]));}
             }
             if(marker==17157&&n==3&&tags[0]==3&&tags[1]==5&&tags[2]==6&&Label(values[1]) is T43Choice or FpcmChoice)
             {
@@ -342,6 +369,13 @@ internal static class NativeVatNumericReview
             if(emptyExtensions[extensionBit]){Need(type==5&&n==0);emptyExtensions[extensionBit]=false;extensionCount--;}
             arrayValues+=n;int? member=null;
             var rulePositions=new HashSet<int>();
+            bool ecuIndexedArray=type==17160&&navigation.TryGetValue(at,out var nodeRefs)&&nodeRefs.Any(v=>ecuRoots.Contains(v.rootPosition));
+            void RetainFamilyMember(Dictionary<int,List<int>> map,int memberPosition)
+            {
+                if(familyMembers>=1_000_000){familyTruncated=true;return;}
+                if(!map.TryGetValue(at,out var list))map.Add(at,list=new());
+                list.Add(memberPosition);familyMembers++;
+            }
             for(int i=0;i<n;i++)
             {
                 double d=Number(limit);
@@ -361,6 +395,8 @@ internal static class NativeVatNumericReview
                     else
                     {
                         if(n==1)member=p;
+                        if(type==17157&&familyChoices.ContainsKey(p))RetainFamilyMember(choiceArrays,p);
+                        if(ecuIndexedArray&&moduleNodes.ContainsKey(p))RetainFamilyMember(indexedNodeArrays,p);
                         if(type==16924&&labels.TryGetValue(p,out var binding)&&targetKeys.Contains(binding.key)&&
                             (navigation.ContainsKey(at)||indexedMenuParents.ContainsKey(at)))
                         {
@@ -490,6 +526,30 @@ internal static class NativeVatNumericReview
                     parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray(),navRows.ToArray(),paths.ToArray()));
             }
         }
+        var familySources=new List<FamilySource>();
+        int familyVisits=0;
+        foreach(var target in indexedNodeArrays.OrderBy(v=>v.Key))
+        {
+            var refs=navigation[target.Key].Where(v=>ecuRoots.Contains(v.rootPosition)).ToArray();
+            foreach(int node in target.Value.Distinct().Order())
+            {
+                cancel.ThrowIfCancellationRequested();
+                if(!choiceArrays.TryGetValue(moduleNodes[node],out var choices))continue;
+                foreach(int choice in choices.Distinct().Order())
+                {
+                    if(++familyVisits>1_000_000){familyTruncated=true;break;}
+                    var data=familyChoices[choice];
+                    foreach(var reference in refs)
+                    {
+                        if(familySources.Count>=4096){familyTruncated=true;break;}
+                        familySources.Add(new(reference,node,moduleNodes[node],choice,data.label,data.kind==1?"E39":"E39A"));
+                    }
+                    if(familySources.Count>=4096)break;
+                }
+                if(familyVisits>1_000_000||familySources.Count>=4096)break;
+            }
+            if(familyVisits>1_000_000||familySources.Count>=4096){familyTruncated=true;break;}
+        }
         int selectionRefs=0;
         for(int i=0;i<selectionSources.Count;i++)
         {
@@ -506,7 +566,7 @@ internal static class NativeVatNumericReview
             }
             selectionSources[i]=source with{navigationReferences=refs.ToArray()};
         }
-        return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,navigationIndexed,truncated||selectionTruncated,selectedDirectoryRows.Select(v=>new DirectoryRow(v.Key,v.Value.label,v.Value.child,v.Value.entries.ToArray())).ToArray(),vehicleChoices.ToArray(),selectionSources.ToArray(),rows.ToArray());
+        return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,navigationIndexed,truncated||selectionTruncated||familyTruncated,selectedDirectoryRows.Select(v=>new DirectoryRow(v.Key,v.Value.label,v.Value.child,v.Value.entries.ToArray())).ToArray(),vehicleChoices.ToArray(),selectionSources.ToArray(),familySources.ToArray(),rows.ToArray());
     }
     // Inspect just the one bounded VAT member. The archive is not unpacked
     // into a directory; the private temporary backing file has no archive name
@@ -549,7 +609,7 @@ internal static class NativeVatNumericReview
     }
     internal static void SelfTest()
     {
-        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false,bool withNavigation=false,bool badNavigation=false,int extension=0,bool indirectNavigation=false,bool selection=false)
+        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false,bool withNavigation=false,bool badNavigation=false,int extension=0,bool indirectNavigation=false,bool selection=false,int family=0)
         {
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream,Encoding.Unicode,true);
@@ -562,12 +622,15 @@ internal static class NativeVatNumericReview
             int vehicle=withNavigation?Text("2012 Chevrolet Camaro (Global)"):0;
             int engineQuestion=withNavigation?Text("Engine Identifier"):0,lfx=withNavigation?Text("3.6L (LFX)"):0,unrelated=withNavigation?Text("6.2L (LS3)"):0;
             int rule=selection?Text(LfxRule):0,zeta=selection?Text(ZetaRule):0,t43=selection?Text(T43Choice):0;
+            int ecuRoot=family!=0?Text("Navigation ECU ID/fixture"):0,nodeLabel=family!=0?Text("Module Data Node"):0;
+            int e39=family!=0?Text(family==1?"Engine Control Module$E39 - 6cyl":"Engine Control Module$E390"):0,
+                e39a=family!=0?Text(family==1?"Engine Control Module$E39A - 6cyl":"Engine Control Module$E39AX"):0;
             int end=(int)stream.Position;
             int rootStart=0;
             if(withNavigation)
             {
                 int recordStart=end+44,property=recordStart+176,child=property+8,index=child+32;
-                rootStart=index+(indirectNavigation?60:36)+(selection?12:0);int target=rootStart+56+28;
+                rootStart=index+(indirectNavigation?60:36)+(selection?12:0)+(family!=0?12:0);int target=rootStart+56+28;
                 int[] directory=new int[11];directory[0]=unchecked((int)0xFFFFFFFFu);directory[5]=index;directory[9]=property;directory[10]=child;
                 foreach(int value in directory)w.Write(value);
                 void DirectoryRecord(int name,int group){w.Write(0);w.Write(name);for(int i=0;i<8;i++)w.Write(0);w.Write(group);}
@@ -583,13 +646,14 @@ internal static class NativeVatNumericReview
                     w.Write(rootStart);w.Write(7);w.Write(target+356+(duplicateModule?60:0)+(extension!=0?12:0));
                 }
                 if(selection){w.Write(rootStart);w.Write(7);w.Write(target+300+(duplicateModule?60:0)+(extension!=0?12:0));}
-                w.Write(0);w.Write(module);for(int i=0;i<4;i++)w.Write(0);
+                if(family!=0){w.Write(rootStart);w.Write(7);w.Write(target+300+(duplicateModule?60:0)+(extension!=0?12:0)+(selection?108:0)+144+80+(extension==0?0:extension==3?24:16)+(selection?24:0)+32);}
+                w.Write(0);w.Write(family!=0?ecuRoot:module);for(int i=0;i<4;i++)w.Write(0);
                 w.Write(1);w.Write(rootStart+56);for(int i=0;i<6;i++)w.Write(0);
                 w.Write(7);for(int i=0;i<6;i++)w.Write(0);
                 Need(stream.Position==target);
             }
             else while(stream.Position%4!=0)w.Write((byte)0);
-            int graph=(int)stream.Position,arrays=graph+300+(duplicateModule?60:0)+(extension!=0?12:0)+(selection?108:0);
+            int graph=(int)stream.Position,arrays=graph+300+(duplicateModule?60:0)+(extension!=0?12:0)+(selection?108:0)+(family!=0?144:0);
             void Field(int tag,double v){w.Write(tag);w.Write(v);}
             void Obj(int type,int id,int count){w.Write(type);w.Write(id);w.Write(count);}
             void Arr(int type,int count){w.Write(6);w.Write(1);w.Write(type);w.Write(count);}
@@ -602,13 +666,16 @@ internal static class NativeVatNumericReview
             if(duplicateModule){Obj(16924,5,4);Field(3,1);Field(5,key);Field(5,secondModule);Field(5,label);}
             int ruleArray=arrays+80+(extension==0?0:extension==3?24:16);
             if(selection){Obj(17157,6,3);Field(3,0);Field(5,t43);Field(6,ruleArray);Obj(17423,7,4);Field(3,0);Field(5,zeta);Field(6,ruleArray);Field(6,arrays+24);}
+            int familyObject=arrays-144,familyArray=ruleArray+(selection?24:0);
+            if(family!=0){Obj(17157,8,3);Field(3,0);Field(5,e39);Field(6,arrays+24);Obj(17157,9,3);Field(3,0);Field(5,e39a);Field(6,arrays+24);Obj(17160,10,3);Field(3,0);Field(5,nodeLabel);Field(6,familyArray);}
             Arr(17283,1);w.Write((double)(wrongNumericType?graph:graph+168+(extension!=0?12:0)));
             Arr(17276,0);Arr(17276,0);Arr(16924,1);w.Write((double)graph);
             if(extension!=0){Arr(extension==2?3:5,extension==3?1:0);if(extension==3)w.Write(0.0);}
             if(selection){Need(stream.Position==ruleArray);Arr(5,1);w.Write((double)rule);}
+            if(family!=0){Need(stream.Position==familyArray);Arr(17157,2);w.Write((double)familyObject);w.Write((double)(familyObject+48));Arr(17160,1);w.Write((double)(familyObject+96));}
             int limit=(int)stream.Position;
             stream.Position=0;uint[] h=new uint[21];
-            h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=(duplicateModule?5u:4u)+(withNavigation?4u:0u)+(selection?3u:0u);
+            h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=(duplicateModule?5u:4u)+(withNavigation?4u:0u)+(selection?3u:0u)+(family!=0?4u:0u);
             h[9]=84;h[10]=(uint)end;h[11]=withNavigation?1u:0u;h[12]=(uint)rootStart;h[13]=(uint)graph;h[15]=(uint)limit;
             foreach(uint v in h)w.Write(v);w.Flush();return stream.ToArray();
         }
@@ -661,6 +728,11 @@ internal static class NativeVatNumericReview
         Need(sources.Length==2&&sources.Single(s=>s.kind=="LFX_T43").navigationReferences.Length==1&&
             sources.Single(s=>s.kind=="ZETA_E39").navigationReferences.Length==0&&
             sources.Single(s=>s.kind=="LFX_T43").arrayPositions.Length==1);
+        using var familyFixture=new MemoryStream(Fixture(withNavigation:true,family:1));
+        var families=InspectInput(familyFixture).familySources;
+        Need(families.Length==2&&families.Select(v=>v.family).SequenceEqual(new[]{"E39","E39A"})&&families[0].reference==families[1].reference&&families[0].choiceObjectPosition!=families[1].choiceObjectPosition);
+        using var decoyFamily=new MemoryStream(Fixture(withNavigation:true,family:2));
+        Need(InspectInput(decoyFamily).familySources.Length==0);
         using var badNav=new MemoryStream(Fixture(withNavigation:true,badNavigation:true));
         bool invalidNav=false;try{InspectInput(badNav);}catch(InvalidDataException){invalidNav=true;}Need(invalidNav);
         using var zipBytes=new MemoryStream();
