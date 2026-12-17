@@ -58,13 +58,19 @@ cd::vat_numeric::Report review(const Bytes& b){
 int main(){
     const auto original=fixture();
     const auto r=review(original);
+    assert(r.source_vat_bytes==static_cast<int>(original.size())&&r.source_vat_sha256.size()==64);
+    assert(r.rows.size()==1&&r.rows[0].key_string_position==84&&
+        r.rows[0].numeric_object_position==r.rows[0].definition_position+108&&
+        r.rows[0].conversion_array_positions[0]==r.rows[0].numeric_array_position+24);
+    assert(review(fixture(true,false)).source_vat_sha256!=r.source_vat_sha256);
     assert(r.rows.size()==1&&r.rows[0].linked_control_parent&&r.rows[0].numeric_fields[1]==8355&&r.rows[0].control_parents.size()==1);
     assert(r.rows[0].conversion_array_counts[0]==0&&r.rows[0].conversion_array_counts[1]==0);
     assert(cd::vat_numeric::encode(r).find("\"permitsTransmission\":false")!=std::string::npos);
     assert(review(fixture(true,false)).rows.empty());
     const auto mismatch=review(fixture(false,true));
     assert(mismatch.rows.empty()&&mismatch.unresolved_definitions==1&&mismatch.typed_array_mismatches==1);
-    auto archive=zip(original);assert(review(archive).rows.size()==1);
+    auto archive=zip(original);const auto zipped=review(archive);
+    assert(zipped.rows.size()==1&&zipped.source_vat_sha256==r.source_vat_sha256&&zipped.source_vat_bytes==r.source_vat_bytes);
     archive[30+std::string_view("BinaryFile/vatbin.bin").size()+4]^=1;
     bool refused=false;try{review(archive);}catch(const std::invalid_argument&){refused=true;}
     assert(refused);

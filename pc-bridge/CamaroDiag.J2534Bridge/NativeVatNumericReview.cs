@@ -1,4 +1,5 @@
 using System.Text;
+using System.Security.Cryptography;
 using System.Collections;
 using System.IO.Compression;
 using System.Text.Json;
@@ -29,10 +30,12 @@ internal static class NativeVatNumericReview
     private sealed record Definition(int position,(int key,int label) key,int numeric,int a,int b,int? extension);
     private sealed record ScalarField(int index,int tag,double value);
     private sealed record ObjectCandidate(int position,ScalarField[] scalarFields);
-    private sealed record Row(int definitionPosition,string module,string label,bool linkedControlParent,
+    private sealed record Row(int definitionPosition,int keyStringPosition,int labelStringPosition,
+        int numericArrayPosition,int numericObjectPosition,int[] conversionArrayPositions,
+        string module,string label,bool linkedControlParent,
         double[] numericFields,int?[] conversionArrayCounts,
         ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents);
-    private sealed record Report(int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
+    private sealed record Report(string sourceVatSha256,long sourceVatBytes,int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
         int unresolvedDefinitions,int typedArrayMismatches,bool truncated,Row[] rows)
     {
         public string schema=>"camarodiag-vat-local-numeric-v1";
@@ -47,6 +50,9 @@ internal static class NativeVatNumericReview
     private static Report Inspect(Stream stream)
     {
         Need(stream.CanSeek && stream.Length>=84 && stream.Length<=MaxFile);
+        stream.Position=0;
+        string sourceHash=Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+        stream.Position=0;
         using var r=new BinaryReader(stream,Encoding.Unicode,true);
         uint[] h=new uint[21];for(int i=0;i<h.Length;i++)h[i]=r.ReadUInt32();
         Need(h[0]==0x4FF&&h[1]==0&&h[4]==2&&h[6]==15&&h[7]==96&&h[2]+20L==stream.Length);
@@ -213,12 +219,13 @@ internal static class NativeVatNumericReview
                 int count=Math.Min(parents.Length,Math.Min(256,4096-emittedParents));
                 if(count<parents.Length)truncated=true;
                 emittedParents+=count;
-                rows.Add(new(d.position,l.module,l.label,parents.Length>0,numeric,conversion,
+                rows.Add(new(d.position,d.key.key,d.key.label,d.numeric,arrays[d.numeric].member!.Value,
+                    [d.a,d.b],l.module,l.label,parents.Length>0,numeric,conversion,
                     [ConversionObject(d.a,conversion[0]),ConversionObject(d.b,conversion[1])],
                     parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray()));
             }
         }
-        return new(groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,truncated,rows.ToArray());
+        return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,truncated,rows.ToArray());
     }
     // Inspect just the one bounded VAT member. The archive is not unpacked
     // into a directory; the private temporary backing file has no archive name
@@ -291,6 +298,10 @@ internal static class NativeVatNumericReview
         var good=Fixture();
         using var input=new MemoryStream(good);
         var report=InspectInput(input);
+        Need(report.sourceVatBytes==good.Length&&report.sourceVatSha256==Convert.ToHexString(SHA256.HashData(good)).ToLowerInvariant());
+        Need(report.rows.Length==1&&report.rows[0].keyStringPosition==84&&
+            report.rows[0].numericObjectPosition==report.rows[0].definitionPosition+108&&
+            report.rows[0].conversionArrayPositions[0]==report.rows[0].numericArrayPosition+24);
         Need(report.rows.Length==1&&report.rows[0].linkedControlParent&&report.rows[0].numericFields[1]==8355
             &&report.rows[0].conversionArrayCounts.SequenceEqual(new int?[]{0,0})&&report.rows[0].controlParents.Length==1&&!report.permitsTransmission);
         using var mismatch=new MemoryStream(Fixture(otherLabel:true));
@@ -302,7 +313,8 @@ internal static class NativeVatNumericReview
         {
             using var entry=archive.CreateEntry("BinaryFile/vatbin.bin").Open();entry.Write(good);
         }
-        zipBytes.Position=0;Need(InspectInput(zipBytes).rows.Length==1);
+        zipBytes.Position=0;var zipped=InspectInput(zipBytes);
+        Need(zipped.rows.Length==1&&zipped.sourceVatSha256==report.sourceVatSha256&&zipped.sourceVatBytes==report.sourceVatBytes);
     }
     internal static int Run(string[] args)
     {

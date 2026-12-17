@@ -117,7 +117,7 @@ test-j1979-cli-parse: $(TARGET) test-j1979-cj1 test-j1979-historical-can-network
 	sh tests/test_j1979_cli_parse.sh ./$(TARGET) ./test-j1979-cj1 ./test-j1979-historical-can-network ./test-j1979-legacy-scan-history ./test-cf1 ./test-j1979-historical-freeze ./test-j1979-can-history ./test-j1979-legacy-mutation-history ./test-j1979-historical-live ./test-j1979-cl1 ./test-j1979-socket-campaign ./test-j1979-legacy-live ./test-j1979-legacy-freeze ./test-j1979-cm1 ./test-j1979-legacy-mutation ./test-programming-journal
 
 test-vat-numeric: build/test_vat_numeric.o build/native_json.o
-	$(CXX) $(LDFLAGS) $^ $(ZIP_LIBS) -o $@
+	$(CXX) $(LDFLAGS) $^ $(ZIP_LIBS) $(LDLIBS) -o $@
 
 test-flexfuel-cross-os: build/test_flexfuel_cross_os.o build/native_evidence_io.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@

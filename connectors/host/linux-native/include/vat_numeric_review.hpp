@@ -24,6 +24,7 @@
 #include <unordered_set>
 #include <vector>
 #include <zlib.h>
+#include <openssl/evp.h>
 
 namespace cd::vat_numeric {
 inline constexpr std::string_view command="--inspect-vat-numeric";
@@ -67,12 +68,16 @@ struct Array{int type,count;std::optional<int> member;};
 struct ScalarField{int index,tag;double value;};
 struct ObjectCandidate{int position;std::vector<ScalarField> scalar_fields;};
 struct Row{
-    int definition_position;std::string module,label;bool linked_control_parent;
+    int definition_position,key_string_position,label_string_position,numeric_array_position,numeric_object_position;
+    std::array<int,2> conversion_array_positions;
+    std::string module,label;bool linked_control_parent;
     std::array<double,7> numeric_fields;std::array<std::optional<int>,2> conversion_array_counts;
     std::array<std::optional<ObjectCandidate>,2> conversion_objects;
     std::vector<ObjectCandidate> control_parents;
 };
 struct Report{
+    std::string source_vat_sha256;
+    int source_vat_bytes{};
     int string_groups{},graph_objects{},graph_arrays{},matched_definitions{},unresolved_definitions{},typed_array_mismatches{};
     bool truncated{};
     std::vector<Row> rows;
@@ -96,8 +101,25 @@ public:
     double number(int limit){const auto n=std::bit_cast<double>(read(8,limit));need(std::isfinite(n));return n;}
 };
 
+inline std::string vat_sha256(std::FILE* file,int size){
+    need(fseeko(file,0,SEEK_SET)==0);
+    std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(),EVP_MD_CTX_free);
+    need(ctx&&EVP_DigestInit_ex(ctx.get(),EVP_sha256(),nullptr)==1);
+    std::array<unsigned char,65536> buffer{};
+    int remaining=size;
+    while(remaining>0){
+        const auto n=static_cast<std::size_t>(std::min<int>(remaining,static_cast<int>(buffer.size())));
+        need(std::fread(buffer.data(),1,n,file)==n&&EVP_DigestUpdate(ctx.get(),buffer.data(),n)==1);
+        remaining-=static_cast<int>(n);
+    }
+    std::array<unsigned char,EVP_MAX_MD_SIZE> digest{};unsigned int length=0;
+    need(EVP_DigestFinal_ex(ctx.get(),digest.data(),&length)==1&&length==32);
+    constexpr std::string_view hex="0123456789abcdef";std::string result;result.reserve(64);
+    for(unsigned int i=0;i<length;++i){result+=hex[digest[i]>>4];result+=hex[digest[i]&15];}
+    need(fseeko(file,0,SEEK_SET)==0);return result;
+}
 inline Report inspect(std::FILE* file,int size){
-    Reader r(file,size);std::array<std::uint32_t,21> h{};
+    Reader r(file,size);const auto source_hash=vat_sha256(file,size);std::array<std::uint32_t,21> h{};
     for(auto& n:h)n=static_cast<std::uint32_t>(r.read(4,84));
     need(h[0]==0x4ff&&h[1]==0&&h[4]==2&&h[6]==15&&h[7]==96&&h[2]+20LL==size);
     for(auto i:{8,9,10,13,15})need(h[i]<=static_cast<unsigned>(max_file));
@@ -193,7 +215,7 @@ inline Report inspect(std::FILE* file,int size){
     std::unordered_map<int,Array> arrays;
     std::map<ModuleKey,std::set<int>> controlled;
     int control_links=0;
-    Report out{};out.string_groups=groups;out.graph_objects=static_cast<int>(objects.size());
+    Report out{};out.source_vat_sha256=source_hash;out.source_vat_bytes=size;out.string_groups=groups;out.graph_objects=static_cast<int>(objects.size());
     out.matched_definitions=static_cast<int>(definitions.size());
     int array_values=0;
     while(true){
@@ -265,7 +287,8 @@ inline Report inspect(std::FILE* file,int size){
             if(out.rows.size()>=2048){out.truncated=true;break;}
             const auto parents=controlled.find(ModuleKey{d.key,m,l});
             const bool linked=parents!=controlled.end()&&!parents->second.empty();
-            Row row{d.position,m,l,linked,*fields,conversions,
+            Row row{d.position,d.key.first,d.key.second,d.numeric,*arrays.at(d.numeric).member,
+                {d.a,d.b},m,l,linked,*fields,conversions,
                 {conversion_object(d.a,conversions[0]),conversion_object(d.b,conversions[1])},{}};
             if(linked)for(int p:parents->second){
                 if(row.control_parents.size()>=256||emitted_parents>=4096){out.truncated=true;break;}
@@ -281,7 +304,8 @@ inline std::string encode(const Report& r){
     std::ostringstream s;s.imbue(std::locale::classic());s<<std::setprecision(17);
     const auto nullable=[](std::optional<int> n){return n?std::to_string(*n):std::string("null");};
     s<<"{\"schema\":\"camarodiag-vat-local-numeric-v1\",\"fullVatValidated\":false,"
-        "\"vehicleApplicabilityVerified\":false,\"permitsTransmission\":false,\"stringGroups\":"<<r.string_groups
+        "\"vehicleApplicabilityVerified\":false,\"permitsTransmission\":false,\"sourceVatSha256\":"<<json::quote(r.source_vat_sha256)
+     <<",\"sourceVatBytes\":"<<r.source_vat_bytes<<",\"stringGroups\":"<<r.string_groups
      <<",\"graphObjects\":"<<r.graph_objects<<",\"graphArrays\":"<<r.graph_arrays<<",\"matchedDefinitions\":"<<r.matched_definitions
      <<",\"unresolvedDefinitions\":"<<r.unresolved_definitions<<",\"typedArrayMismatches\":"<<r.typed_array_mismatches
      <<",\"truncated\":"<<(r.truncated?"true":"false")<<",\"rows\":[";
@@ -299,7 +323,11 @@ inline std::string encode(const Report& r){
     for(const auto& row:r.rows){
         if(!first)s<<',';
         first=false;
-        s<<"{\"definitionPosition\":"<<row.definition_position<<",\"module\":"<<json::quote(row.module)
+        s<<"{\"definitionPosition\":"<<row.definition_position
+         <<",\"keyStringPosition\":"<<row.key_string_position<<",\"labelStringPosition\":"<<row.label_string_position
+         <<",\"numericArrayPosition\":"<<row.numeric_array_position<<",\"numericObjectPosition\":"<<row.numeric_object_position
+         <<",\"conversionArrayPositions\":["<<row.conversion_array_positions[0]<<','<<row.conversion_array_positions[1]<<']'
+         <<",\"module\":"<<json::quote(row.module)
          <<",\"label\":"<<json::quote(row.label)<<",\"linkedControlParent\":"<<(row.linked_control_parent?"true":"false")
          <<",\"numericFields\":[";
         for(std::size_t i=0;i<row.numeric_fields.size();++i){if(i)s<<',';s<<row.numeric_fields[i];}
