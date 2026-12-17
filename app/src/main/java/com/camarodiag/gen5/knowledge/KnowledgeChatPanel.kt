@@ -683,6 +683,14 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                             Text(tr("La réinitialisation de composition est liée à ${reset.controlParameters} objets de contrôle, pas à une lecture de PID ni à une activation de calibration.",
                                 "Composition reset links to ${reset.controlParameters} control objects, not a PID read or calibration activation."))
                     }
+                    g.hvacAudit?.let { audit ->
+                        val controls=audit.topics.filterKeys { it.ordinal <= com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.REAR_DEFOG.ordinal }
+                        val linked=controls.count { (_,c) -> c.controlParents>0 && c.matchingDefinitions>0 }
+                        Text(tr("HVAC : ${linked}/6 familles de commandes avec des définitions et des parents de pilotage candidats. Ces compteurs ne prouvent pas que les mêmes objets sont reliés ni que le véhicule les accepte.",
+                            "HVAC: ${linked}/6 control families with candidate definitions and control parents. Counts do not establish that the same objects are linked or that the vehicle supports them."))
+                        Text(tr("Les voyants, états de boutons et routines d'apprentissage restent distincts des actions physiques. Aucune commande ECU n'est déduite.",
+                            "Indicators, switch states and learning routines remain separate from physical actions. No ECU command is inferred."))
+                    }
                     if(g.lfxT43Links+g.lfxFpcmLinks>0)
                         Text(tr("La règle LFX 2012 est reliée aux sélections T43 (${g.lfxT43Links}) et FPCM (${g.lfxFpcmLinks}) ; elle ne prouve pas une activation FlexFuel dans l’ECM.",
                             "The 2012 LFX rule links to T43 (${g.lfxT43Links}) and FPCM (${g.lfxFpcmLinks}) selections; it is not proof of ECM FlexFuel activation."))
