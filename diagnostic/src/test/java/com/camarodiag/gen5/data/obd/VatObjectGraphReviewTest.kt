@@ -154,6 +154,41 @@ class VatObjectGraphReviewTest {
         assertTrue(read().rows.isEmpty())
     }
 
+    @Test fun exposesOnlyScalarFieldsOfExactlyLinkedParentAndConversionObject() {
+        val labels=mapOf(100 to "100_200",120 to "HVAC Control Module",160 to "Mode Door Position")
+        // Rows 60 + definition 108 + numeric 108 + conversion 108 + parent 36.
+        val arrayStart=start+420
+        val b=ByteBuffer.allocate(420+24+24+16+24).order(ByteOrder.LITTLE_ENDIAN)
+        fun field(tag:Int,value:Double){b.putInt(tag).putDouble(value)}
+        fun obj(type:Int,id:Int,count:Int){b.putInt(type).putInt(id).putInt(count)}
+        fun arr(type:Int,count:Int){b.putInt(6).putInt(1).putInt(type).putInt(count)}
+        obj(16924,1,4);field(3,1.0);field(5,100.0);field(5,120.0);field(5,160.0)
+        obj(17297,2,8);field(5,100.0);field(6,arrayStart.toDouble())
+        field(6,(arrayStart+24).toDouble());field(3,1.0);field(6,(arrayStart+48).toDouble())
+        field(5,160.0);field(5,0.0);field(5,0.0)
+        obj(17283,3,8);repeat(7){field(3,it.toDouble())};field(5,0.0)
+        obj(17276,4,8);field(2,7.0);field(5,0.0);field(4,0.5);field(4,2.0)
+        field(5,0.0);field(5,0.0);field(6,(arrayStart+48).toDouble());field(6,(arrayStart+48).toDouble())
+        obj(16982,5,2);field(3,42.0);field(6,(arrayStart+64).toDouble())
+        arr(17283,1);b.putDouble((start+168).toDouble())
+        arr(17276,1);b.putDouble((start+276).toDouble())
+        arr(17276,0);arr(16924,1);b.putDouble(start.toDouble())
+        assertFalse(b.hasRemaining())
+        b.position(0)
+        val evidence=requireNotNull(VatObjectGraphReview.inspect(start.toLong(),start.toLong()+b.limit(),
+            {start.toLong()+b.position()},{b.int.toLong() and 0xffffffffL},
+            {p->labels[p]?.let(VatObjectGraphReview::classify)},{}).localNumericEvidence)
+        val row=evidence.rows.single()
+        assertEquals(listOf(1,0),row.conversionArrayCounts)
+        assertEquals(VatObjectGraphReview.ObjectCandidate(start+276,listOf(
+            VatObjectGraphReview.ScalarField(0,2,7.0),VatObjectGraphReview.ScalarField(2,4,0.5),
+            VatObjectGraphReview.ScalarField(3,4,2.0))),row.conversionObjects[0])
+        assertNull(row.conversionObjects[1])
+        assertEquals(listOf(VatObjectGraphReview.ObjectCandidate(start+384,
+            listOf(VatObjectGraphReview.ScalarField(0,3,42.0)))),row.controlParents)
+        assertFalse(evidence.permitsTransmission)
+    }
+
     @Test fun distinguishesTypeMismatchFromAnInvalidBoundary() {
         assertEquals(1, inspect(fixture(mismatch=true)).typedArrayMismatches)
         try { inspect(fixture(badArray=true)); fail("Invalid array accepted") }
