@@ -55,6 +55,48 @@ class VatObjectGraphReviewTest {
         assertFalse(r.vehicleApplicabilityVerified)
         assertFalse(r.permitsProgramming)
     }
+    @Test fun hvacDefinitionsJoinExactLabelsAndSeparateDataFromControlParents() {
+        val labels = mapOf(100 to "100_200", 120 to "HVAC Control Module",
+            160 to "Mode Door Position", 180 to "Mode Door Motor Command",
+            200 to "A/C Indicator", 220 to "Engine Control Module", 240 to "200_300")
+        // Four module rows, two definitions, one control parent and one data
+        // parent. A same-topic label with the same key is NOT an exact join.
+        val b = ByteBuffer.allocate(4*60 + 2*108 + 2*24 + 3*16 + 2*32)
+            .order(ByteOrder.LITTLE_ENDIAN)
+        val arrays = start + 4*60 + 2*108 + 2*24
+        fun field(tag:Int, value:Int) { b.putInt(tag).putDouble(value.toDouble()) }
+        fun row(module:Int,label:Int,key:Int=100) {
+            b.putInt(16924).putInt(1).putInt(4)
+            field(3,1);field(5,key);field(5,module);field(5,label)
+        }
+        row(120,160);row(120,180);row(120,200,240);row(220,160)
+        fun definition(label:Int,key:Int) {
+            b.putInt(17297).putInt(2).putInt(8)
+            field(5,key);field(6,arrays);field(6,arrays+16);field(3,1)
+            field(6,arrays+32);field(5,label);field(5,0);field(5,0)
+        }
+        definition(160,100);definition(180,240)
+        b.putInt(16982).putInt(3).putInt(1);field(6,arrays+48)
+        b.putInt(17355).putInt(4).putInt(1);field(6,arrays+80)
+        repeat(3) { b.putInt(6).putInt(1).putInt(5).putInt(0) }
+        b.putInt(6).putInt(2).putInt(16924).putInt(2)
+            .putDouble(start.toDouble()).putDouble((start+120).toDouble())
+        b.putInt(6).putInt(3).putInt(16924).putInt(2)
+            .putDouble((start+60).toDouble()).putDouble((start+180).toDouble())
+        assertFalse(b.hasRemaining())
+        b.flip()
+        val r=VatObjectGraphReview.inspect(start.toLong(),start.toLong()+b.limit(),
+            { start.toLong()+b.position() },{b.int.toLong() and 0xffffffffL},
+            { pointer -> labels[pointer]?.let(VatObjectGraphReview::classify) },{})
+        val hvac=requireNotNull(r.hvacAudit)
+        assertEquals(VatObjectGraphReview.HvacCount(2,2,1,1,1,0),
+            hvac.topics.getValue(VatObjectGraphReview.HvacTopic.AIR_MODE))
+        assertEquals(VatObjectGraphReview.HvacCount(1,1,0,0,1,0),
+            hvac.topics.getValue(VatObjectGraphReview.HvacTopic.INDICATOR))
+        assertFalse(hvac.permitsActuation)
+        assertFalse(hvac.vehicleApplicabilityVerified)
+    }
+
     @Test fun distinguishesTypeMismatchFromAnInvalidBoundary() {
         assertEquals(1, inspect(fixture(mismatch=true)).typedArrayMismatches)
         try { inspect(fixture(badArray=true)); fail("Invalid array accepted") }
