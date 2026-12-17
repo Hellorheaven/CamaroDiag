@@ -21,6 +21,10 @@ object DpsConfigurationDocumentReview {
     private const val MAX_ELEMENTS = 20_000
     private const val MAX_ATTRIBUTES = 32
     private const val MAX_TEXT = 4096
+    private const val MAX_NUMERIC_FIELDS = 1024
+    private val numericNames = setOf("DidNo", "DidLength", "DiagnosticAddress")
+    // Preserve the literal notation. A bare 1234 might be decimal or hex.
+    private val numericLiteral = Regex("(?:0[xX][0-9A-Fa-f]{1,8}|[0-9A-Fa-f]{1,8})")
     private val versions = setOf("01.02.00", "01.02.01", "01.02.02", "09.00.01", "09.00.03")
     private val documentaryNames = setOf("DidList","DidNo","DidLength","ReadSection","WriteSection",
         "DiagnosticAddress","ModelDesignator","RpoList","ReadConfigMessage","WriteConfigMessage",
@@ -31,6 +35,8 @@ object DpsConfigurationDocumentReview {
     )
     enum class Root { CONFIGURATION_MODULE, TEMPLATE_MODULE }
     enum class Family { GM_DID_CONFIGURATION, PSA_MARKED_SCHEMA_FAMILY }
+    data class NumericField(val element: String, val literal: String, val line: Int,
+        val elementOrdinal: Int, val parentOrdinal: Int?)
     data class Report(
         val schemaVersion: String,
         val root: Root,
@@ -40,7 +46,9 @@ object DpsConfigurationDocumentReview {
         val elements: Int,
         val declarations: Map<String, Int>,
         val matchingDocumentaryTextNodes: Int,
-        val matchingDocumentaryAttributes: Int
+        val matchingDocumentaryAttributes: Int,
+        val numericFields: List<NumericField>,
+        val numericFieldsTruncated: Boolean
     ) {
         val schemaValidated get() = false
         val manufacturerAuthenticityVerified get() = false
@@ -49,6 +57,9 @@ object DpsConfigurationDocumentReview {
         val verifiedWriteService get() = false
         val permitsProgramming get() = false
     }
+
+    private data class Frame(val ordinal: Int, val parentOrdinal: Int?, val name: String,
+        val line: Int, val value: StringBuilder = StringBuilder(), var hasChild: Boolean = false)
 
     private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(java.util.Locale.ROOT, it.toInt() and 255) }
@@ -74,6 +85,11 @@ object DpsConfigurationDocumentReview {
             var textMatches = 0
             var attributeMatches = 0
             val declarations = linkedMapOf<String, Int>()
+            val numericFields = mutableListOf<NumericField>()
+            var numericFieldsTruncated = false
+            private var locator: org.xml.sax.Locator? = null
+            private val stack = mutableListOf<Frame>()
+            override fun setDocumentLocator(locator: org.xml.sax.Locator) { this.locator = locator }
             private val text = StringBuilder()
             private fun flushText() {
                 if (text.isNotEmpty() && topicPattern.containsMatchIn(text)) textMatches++
@@ -96,6 +112,10 @@ object DpsConfigurationDocumentReview {
                     if (version !in versions || (root == Root.TEMPLATE_MODULE && version?.startsWith("09.") != true))
                         throw SAXException("Unsupported configuration version")
                 }
+                stack.lastOrNull()?.hasChild = true
+                stack.add(Frame(elements, stack.lastOrNull()?.ordinal,
+                    if (uri.isEmpty() && localName in numericNames) localName else "",
+                    locator?.lineNumber ?: -1))
                 if (uri.isEmpty() && localName in documentaryNames)
                     declarations[localName] = (declarations[localName] ?: 0) + 1
                 for (i in 0 until attributes.length) {
@@ -108,10 +128,25 @@ object DpsConfigurationDocumentReview {
                 guard()
                 if (length > MAX_TEXT - text.length) throw SAXException("Text size limit")
                 text.append(ch, start, length)
+                stack.lastOrNull()?.let { frame ->
+                    if (frame.name.isNotEmpty()) {
+                        if (length > MAX_TEXT - frame.value.length) throw SAXException("Numeric text size limit")
+                        frame.value.append(ch, start, length)
+                    }
+                }
             }
             override fun endElement(uri: String, localName: String, qName: String) {
                 guard()
                 flushText()
+                val frame = stack.removeAt(stack.lastIndex)
+                if (!frame.hasChild && frame.name.isNotEmpty()) {
+                    val literal = frame.value.toString().trim()
+                    if (numericLiteral.matches(literal)) {
+                        if (numericFields.size < MAX_NUMERIC_FIELDS)
+                            numericFields += NumericField(frame.name, literal, frame.line, frame.ordinal, frame.parentOrdinal)
+                        else numericFieldsTruncated = true
+                    }
+                }
                 depth--
             }
             override fun endDocument() { flushText() }
@@ -148,6 +183,7 @@ object DpsConfigurationDocumentReview {
         return Report(version, root,
             if (version.startsWith("01.")) Family.GM_DID_CONFIGURATION else Family.PSA_MARKED_SCHEMA_FAMILY,
             sha256(source), source.size, handler.elements, handler.declarations.toMap(),
-            handler.textMatches, handler.attributeMatches)
+            handler.textMatches, handler.attributeMatches, handler.numericFields.toList(),
+            handler.numericFieldsTruncated)
     }
 }
