@@ -30,6 +30,21 @@ class VatSourceChatEvidenceTest {
         assertFalse(evidence.report.permitsProgramming)
     }
 
+    @Test fun exactVehicleDirectoryPositionsStayOutsideAiEvidence() {
+        val positions = com.camarodiag.gen5.data.obd.VatVehicleDirectoryReview.LocalPositions(
+            listOf(com.camarodiag.gen5.data.obd.VatVehicleDirectoryReview.VehiclePosition(
+                1044, 1400, emptyList())), false)
+        val directory = com.camarodiag.gen5.data.obd.VatVehicleDirectoryReview.Report(
+            1, 1, 1, 1, listOf(com.camarodiag.gen5.data.obd.VatVehicleDirectoryReview.Options(
+                com.camarodiag.gen5.data.obd.VatVehicleDirectoryReview.Market.GLOBAL,
+                0, 0, emptySet(), 0, false, false)), positions)
+        val original = report().copy(directory=directory)
+        val projected = requireNotNull(KnowledgeAssetChatEvidence.vatSource(original).report.directory)
+        assertEquals(directory.camaro2012, projected.camaro2012)
+        assertNull(projected.localPositions)
+        assertEquals(positions, original.directory?.localPositions)
+    }
+
     @Test fun rejectsImpossibleCounts() {
         val original=report()
         val invalid=listOf(original.copy(records=1), original.copy(tableBytes=1),
