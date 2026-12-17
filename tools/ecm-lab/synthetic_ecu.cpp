@@ -71,6 +71,17 @@ static int self_test() {
         if(call({0x2e,0xff,0xff,1})!=Pdu{0x7f,0x2e,0x31}||
             call({0x27,1})!=Pdu{0x7f,0x27,0x11})return 1;
     }
+    for(auto fault:{Fault::normal,Fault::reject,Fault::wrong_ack,Fault::lost_ack,Fault::no_effect}) {
+        Ecu denied(fault,false);
+        const auto call=[&](Pdu q){return denied.exchange(q);};
+        if(call({0x22,0x12,0x36})!=Pdu{0x62,0x12,0x36,0} ||
+           call({0x3b,0xa1,1})!=Pdu{0x7f,0x3b,0x22} ||
+           call({0x2e,0x12,0x34,1})!=Pdu{0x7f,0x2e,0x22} ||
+           call({0xae,0x63,1})!=Pdu{0x7f,0xae,0x22} ||
+           call({0x22,0x12,0x34})!=Pdu{0x62,0x12,0x34,0} ||
+           call({0x22,0x12,0x35})!=Pdu{0x62,0x12,0x35,0} ||
+           call({0xae,0})!=Pdu{0xee,0} || call({0x20})!=Pdu{0x60})return 1;
+    }
     if(parse("22 12 34")!=Pdu{0x22,0x12,0x34}||parse("2 2")||parse("GG")||parse("0"))return 1;
     std::cout<<"SYNTHETIC_ONLY: fixture assertions passed\n";
     return 0;
@@ -116,8 +127,9 @@ static int virtual_bus(Ecu& ecu) {
 int main(int argc,char** argv){
     try{
         if(argc==2&&std::string_view(argv[1])=="--self-test")return self_test();
-        if(argc<2||argc>3)throw std::invalid_argument("Use --stdio|--vcan [normal|reject|wrong-ack|lost-ack|no-effect], or --self-test");
-        Ecu ecu(argc==3?fault_from(argv[2]):Fault::normal);
+        if(argc<2||argc>4)throw std::invalid_argument("Use --stdio|--vcan [normal|reject|wrong-ack|lost-ack|no-effect] [--denied], or --self-test");
+        if(argc==4&&std::string_view(argv[3])!="--denied")throw std::invalid_argument("Unknown admission option");
+        Ecu ecu(argc>=3?fault_from(argv[2]):Fault::normal,argc!=4);
         const std::string_view mode=argv[1];
 #ifdef __linux__
         if(mode=="--vcan")return virtual_bus(ecu);
