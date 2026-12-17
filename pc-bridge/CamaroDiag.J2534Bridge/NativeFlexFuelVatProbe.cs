@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -10,7 +9,9 @@ internal static class NativeFlexFuelVatProbe
     internal const string Command = "--probe-flexfuel-vat";
     internal const uint ReferenceOs = 12648907;
     internal sealed record Observation(string requestHex, string status, string? responseHex);
-    internal sealed record Report(bool completed, string? stopReason, Observation[] observations)
+    internal sealed record IdentitySnapshot(string vin, uint osid, byte did);
+    internal sealed record Report(bool completed, string? stopReason, Observation[] observations,
+        IdentitySnapshot? before, IdentitySnapshot? after)
     {
         public string schema => "camarodiag-flexfuel-vat-physical-read-v1";
         public bool readOnly => true;
@@ -27,16 +28,33 @@ internal static class NativeFlexFuelVatProbe
         if (!Regex.IsMatch(expectedVin, "^[A-HJ-NPR-Z0-9]{17}$", RegexOptions.CultureInvariant))
             throw new ArgumentException("Expected VIN must be exact.");
         var rows = new List<Observation>();
-        Report Stop(string reason) => new(false, reason, rows.ToArray());
-        var before = NativeGmlanBenchProbe.RequireStableIdentity(identity(), identity());
-        if (before.Vin != expectedVin) return Stop("VIN_MISMATCH");
-        if (before.OperatingSystemId != ReferenceOs) return Stop("OTHER_OS");
+        IdentitySnapshot? before = null, after = null;
+        Report Stop(string reason) => new(false, reason, rows.ToArray(),before,after);
+        IdentitySnapshot Snapshot(NativeGmlanIdentification.Identity i) =>
+            new(i.Vin,i.OperatingSystemId,i.OsDid);
+        IdentitySnapshot ReadStable()
+        {
+            var a=identity();
+            if (!a.PhysicalRead || a.Vin!=expectedVin) throw new InvalidDataException("VIN_MISMATCH");
+            var b=identity();
+            if (!b.PhysicalRead || b.Vin!=expectedVin) throw new InvalidDataException("VIN_MISMATCH");
+            return Snapshot(NativeGmlanBenchProbe.RequireStableIdentity(a,b));
+        }
+        try { before=ReadStable(); }
+        catch(InvalidDataException e) { return Stop(e.Message=="VIN_MISMATCH"?"VIN_MISMATCH":"IDENTITY_INVALID"); }
+        catch(TimeoutException) { return Stop("TIMEOUT"); }
+        catch(IOException) { return Stop("IDENTITY_UNAVAILABLE"); }
+        if (before.osid != ReferenceOs) return Stop("OTHER_OS");
         foreach (byte[] request in new byte[][] { [0x22,0x20,0xA3], [0x22,0x4D,0x04] })
         {
             byte[] response;
             try { response = exchange(request); }
-            catch (TimeoutException) { return Stop("TIMEOUT"); }
-            catch (IOException) { return Stop("TRANSPORT_ERROR"); }
+            catch (TimeoutException) {
+                rows.Add(new(Convert.ToHexString(request),"TIMEOUT",null)); return Stop("TIMEOUT");
+            }
+            catch (IOException) {
+                rows.Add(new(Convert.ToHexString(request),"TRANSPORT_ERROR",null)); return Stop("TRANSPORT_ERROR");
+            }
             var status = response.Length == 3 && response[0] == 0x7F && response[1] == 0x22 && response[2] != 0
                 ? (response[2] == 0x78 ? "PENDING" : "NEGATIVE")
                 : response.Length is >=4 and <=67 && response[0] == 0x62 &&
@@ -45,10 +63,12 @@ internal static class NativeFlexFuelVatProbe
                 status == "MALFORMED" ? null : Convert.ToHexString(response)));
             if (status is not ("POSITIVE" or "NEGATIVE")) return Stop(status);
         }
-        var after = NativeGmlanBenchProbe.RequireStableIdentity(identity(),identity());
-        if (before.Vin != after.Vin || before.OperatingSystemId != after.OperatingSystemId ||
-            before.OsDid != after.OsDid) return Stop("IDENTITY_CHANGED");
-        return new(true,null,rows.ToArray());
+        try { after=ReadStable(); }
+        catch(InvalidDataException e) { return Stop(e.Message=="VIN_MISMATCH"?"VIN_MISMATCH":"IDENTITY_INVALID"); }
+        catch(TimeoutException) { return Stop("TIMEOUT"); }
+        catch(IOException) { return Stop("IDENTITY_UNAVAILABLE"); }
+        if (before != after) return Stop("IDENTITY_CHANGED");
+        return new(true,null,rows.ToArray(),before,after);
     }
 
     internal static void SelfTest()
@@ -72,7 +92,7 @@ internal static class NativeFlexFuelVatProbe
                     mode==2 ? [0x7F,0x22,0x78] :
                     mode==3 ? [0x62,0x20,0xA4,90] : [0x62,0x20,0xA3,90];
             });
-            string? expected=mode switch {0=>null,1=>"OTHER_OS",2=>"PENDING",3=>"MALFORMED",_=>"IDENTITY_CHANGED"};
+            string? expected=mode switch {0=>null,1=>"OTHER_OS",2=>"PENDING",3=>"MALFORMED",_=>"VIN_MISMATCH"};
             if (result.completed!=(mode==0) || result.stopReason!=expected ||
                 reads!=(mode==1?0:mode is 2 or 3?1:2) || result.permitsWriting || result.parameterSemanticsVerified)
                 throw new InvalidOperationException("FlexFuel candidate read fixture failed.");
@@ -115,7 +135,7 @@ internal static class NativeFlexFuelVatProbe
             Console.WriteLine(JsonSerializer.Serialize(report));
             return report.completed?0:2;
         }
-        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException or
+        catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or
             InvalidOperationException or TimeoutException or System.Runtime.InteropServices.ExternalException or
             DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
         {
