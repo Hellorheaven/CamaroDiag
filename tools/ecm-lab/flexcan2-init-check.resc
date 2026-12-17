@@ -33,4 +33,8 @@ sysbus.canA ArbitrationSelfTest
 sysbus.canB ArbitrationSelfTest
 sysbus.canC ArbitrationSelfTest
 sysbus.canD ArbitrationSelfTest
-// All thirty-two must return True. No CPU execution.
+sysbus.canA AdvanceBusSelfTest
+sysbus.canB AdvanceBusSelfTest
+sysbus.canC AdvanceBusSelfTest
+sysbus.canD AdvanceBusSelfTest
+// All thirty-six must return True. No CPU execution.
