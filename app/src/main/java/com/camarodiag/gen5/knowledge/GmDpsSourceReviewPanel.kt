@@ -28,6 +28,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.CalibrationFileInspector
+import com.camarodiag.gen5.data.obd.DpsConfigurationDocumentReview
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,7 @@ internal fun GmDpsSourceReviewPanel(
     var pickerPending by remember { mutableStateOf(false) }
     var pickerAccount by remember { mutableStateOf<String?>(null) }
     var selectedEvidence by remember { mutableStateOf<KnowledgeAssetChatEvidence.GmDpsSource?>(null) }
+    var localDocument by remember { mutableStateOf<DpsConfigurationDocumentReview.Report?>(null) }
     var failed by remember { mutableStateOf(false) }
     var inspectionJob by remember { mutableStateOf<Job?>(null) }
     // The local review belongs to this visible, authorized panel. A pending
@@ -67,6 +69,7 @@ internal fun GmDpsSourceReviewPanel(
                 pickerAccount = null
             }
             selectedEvidence = null
+            localDocument = null
             failed = false
             busy = false
             onBusyChange(false)
@@ -86,6 +89,7 @@ internal fun GmDpsSourceReviewPanel(
             inspectionJob?.cancel()
             inspectionJob = null
             selectedEvidence = null
+            localDocument = null
             failed = false
             busy = false
         }
@@ -99,7 +103,7 @@ internal fun GmDpsSourceReviewPanel(
         pickerPending = false
         pickerAccount = null
         if(uri!=null && admitted && !busy && enabled){
-            busy=true;failed=false;selectedEvidence=null
+            busy=true;failed=false;selectedEvidence=null;localDocument=null
             inspectionJob = scope.launch {
                 try{
                     val inspected=withContext(Dispatchers.IO){
@@ -147,7 +151,7 @@ internal fun GmDpsSourceReviewPanel(
                         try {
                             guard()
                             val report=CalibrationFileInspector.inspect(name,bytes)
-                            KnowledgeAssetChatEvidence.gmDpsSource(report)
+                            KnowledgeAssetChatEvidence.gmDpsSource(report) to report.gmDpsDocumentEvidence
                         } finally {
                             bytes.fill(0)
                         }
@@ -155,7 +159,10 @@ internal fun GmDpsSourceReviewPanel(
                     currentCoroutineContext().ensureActive()
                     if (FirebaseAuth.getInstance().currentUser?.uid != accountScope)
                         throw CancellationException("DPS review account changed")
-                    if (enabled) selectedEvidence=inspected
+                    if (enabled) {
+                        selectedEvidence=inspected.first
+                        localDocument=inspected.second
+                    }
                 }catch(cancelled:CancellationException){throw cancelled}
                 catch(_:Exception){if(enabled)failed=true}
                 finally{
@@ -174,7 +181,7 @@ internal fun GmDpsSourceReviewPanel(
             fontWeight=FontWeight.Bold)
         Text(stringResource(R.string.gm_dps_review_notice),fontSize=12.sp)
         OutlinedButton(onClick={
-            selectedEvidence=null;failed=false
+            selectedEvidence=null;localDocument=null;failed=false
             pickerPending=true
             pickerAccount=accountScope
             try {
@@ -190,6 +197,21 @@ internal fun GmDpsSourceReviewPanel(
         }
         if(busy) CircularProgressIndicator()
         if(failed) Text(stringResource(R.string.gm_dps_review_failed),fontSize=12.sp)
+        localDocument?.let { document ->
+            // Deliberately local UI only. The detached chat evidence contains counts, never these literals or fingerprint.
+            Text(stringResource(R.string.gm_dps_document_notice),fontSize=12.sp)
+            Text(stringResource(R.string.gm_dps_document_counts,document.elements,document.numericFields.size),fontSize=12.sp)
+            Text("SHA-256: ${document.sourceSha256}",fontSize=10.sp)
+            var page by remember(document){mutableStateOf(0)}
+            document.numericFields.drop(page*25).take(25).forEach { field ->
+                Text("${field.element}: ${field.literal} · #${field.elementOrdinal} / #${field.parentOrdinal ?: 0} · L${field.line}",fontSize=11.sp)
+            }
+            if(document.numericFields.size>25){
+                OutlinedButton(onClick={page--},enabled=page>0){Text(stringResource(R.string.gm_trace_previous))}
+                OutlinedButton(onClick={page++},enabled=(page+1)*25<document.numericFields.size){Text(stringResource(R.string.gm_trace_next))}
+            }
+            if(document.numericFieldsTruncated)Text(stringResource(R.string.gm_dps_document_truncated),fontSize=12.sp)
+        }
         selectedEvidence?.let{ result ->
             Text(stringResource(R.string.gm_dps_review_kind, result.kind.name),
                 fontSize=12.sp)
