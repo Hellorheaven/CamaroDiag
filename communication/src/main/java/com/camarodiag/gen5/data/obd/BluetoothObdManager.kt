@@ -2525,6 +2525,29 @@ class BluetoothObdManager(context: Context) {
         )
     }
 
+    /** Separate opt-in read qualification: never called by normal identity
+     * discovery. Only the already selected physical ECM route may be used. */
+    suspend fun readSelectedFlexFuelVatCandidates(
+        expectedVin: String, requireCurrent: () -> Unit
+    ): GmlanFlexFuelCandidateRead.Report {
+        val epoch = transportSessionEpoch.capture()
+        fun guard() {
+            transportSessionEpoch.requireQueuedCurrent(epoch)
+            requireCurrent()
+            check(!isDemoMode && !isSimulationActive)
+            check(33 in availableUdsReadProfiles(0x7E0,0x7E8))
+        }
+        guard()
+        return withTimeout(90_000L) {
+            val report = withSelectedUdsReadSession(0x7E0,0x7E8,33,
+                timeoutMs=5_000L,readDids=GmlanFlexFuelCandidateRead.readDids) { client ->
+                GmlanFlexFuelCandidateRead.acquire(client,expectedVin,::guard)
+            }
+            guard()
+            report
+        }
+    }
+
     private suspend fun <T> withElmUdsReadSession(
         epoch: Long,
         requestCanId: Int,
