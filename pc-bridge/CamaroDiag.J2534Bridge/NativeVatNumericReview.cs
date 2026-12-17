@@ -26,13 +26,13 @@ internal static class NativeVatNumericReview
     private static readonly HashSet<string> HvacModules=["HVAC Control Module",
         "Heating, Ventilation and Air Conditioning Control Module","Heating Ventilation and Air Conditioning Control Module",
         "Remote Heater and Air Conditioning Control Module"];
-    private static readonly Regex KeyPattern=new(@"^[0-9]+_[0-9]+(?:_[0-9]+)*$",RegexOptions.CultureInvariant);
+    private static readonly Regex KeyPattern=new(@"\A[0-9]+_[0-9]+(?:_[0-9]+)*\z",RegexOptions.CultureInvariant);
     private sealed record Definition(int position,(int key,int label) key,int numeric,int a,int b,int? extension);
     private sealed record ScalarField(int index,int tag,double value);
     private sealed record ObjectCandidate(int position,ScalarField[] scalarFields);
     private sealed record Row(int definitionPosition,int keyStringPosition,int labelStringPosition,
         int numericArrayPosition,int numericObjectPosition,int[] conversionArrayPositions,
-        string module,string label,bool linkedControlParent,
+        string definitionKey,string module,string label,bool linkedControlParent,
         double[] numericFields,int?[] conversionArrayCounts,
         ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents);
     private sealed record Report(string sourceVatSha256,long sourceVatBytes,int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
@@ -203,6 +203,15 @@ internal static class NativeVatNumericReview
             if(count!=1||!arrays.TryGetValue(address,out var a)||a.member==null)return null;
             return ScalarsAt(a.member.Value,17276);
         }
+        // Re-read only emitted keys from their validated English string offsets.
+        string DefinitionKeyAt(int position)
+        {
+            Need(keys.Contains(position));stream.Position=position;
+            Need(U32(end)==1&&U16(end)<=1);
+            int n=0,c;
+            while((c=U16(end))!=0){Need(c<=127&&n<64);chars[n++]=(char)c;}
+            string value=new(chars,0,n);Need(KeyPattern.IsMatch(value));return value;
+        }
         var modules=labels.Values.Distinct().ToLookup(v=>v.key);
         var rows=new List<Row>();int unresolved=0;bool truncated=false;int emittedParents=0;
         foreach(var d in definitions)
@@ -220,7 +229,7 @@ internal static class NativeVatNumericReview
                 if(count<parents.Length)truncated=true;
                 emittedParents+=count;
                 rows.Add(new(d.position,d.key.key,d.key.label,d.numeric,arrays[d.numeric].member!.Value,
-                    [d.a,d.b],l.module,l.label,parents.Length>0,numeric,conversion,
+                    [d.a,d.b],DefinitionKeyAt(d.key.key),l.module,l.label,parents.Length>0,numeric,conversion,
                     [ConversionObject(d.a,conversion[0]),ConversionObject(d.b,conversion[1])],
                     parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray()));
             }
@@ -299,7 +308,7 @@ internal static class NativeVatNumericReview
         using var input=new MemoryStream(good);
         var report=InspectInput(input);
         Need(report.sourceVatBytes==good.Length&&report.sourceVatSha256==Convert.ToHexString(SHA256.HashData(good)).ToLowerInvariant());
-        Need(report.rows.Length==1&&report.rows[0].keyStringPosition==84&&
+        Need(report.rows.Length==1&&report.rows[0].keyStringPosition==84&&report.rows[0].definitionKey=="100_200"&&
             report.rows[0].numericObjectPosition==report.rows[0].definitionPosition+108&&
             report.rows[0].conversionArrayPositions[0]==report.rows[0].numericArrayPosition+24);
         Need(report.rows.Length==1&&report.rows[0].linkedControlParent&&report.rows[0].numericFields[1]==8355
@@ -314,7 +323,7 @@ internal static class NativeVatNumericReview
             using var entry=archive.CreateEntry("BinaryFile/vatbin.bin").Open();entry.Write(good);
         }
         zipBytes.Position=0;var zipped=InspectInput(zipBytes);
-        Need(zipped.rows.Length==1&&zipped.sourceVatSha256==report.sourceVatSha256&&zipped.sourceVatBytes==report.sourceVatBytes);
+        Need(zipped.rows.Length==1&&zipped.rows[0].definitionKey==report.rows[0].definitionKey&&zipped.sourceVatSha256==report.sourceVatSha256&&zipped.sourceVatBytes==report.sourceVatBytes);
     }
     internal static int Run(string[] args)
     {
