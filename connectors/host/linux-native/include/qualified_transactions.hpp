@@ -148,6 +148,7 @@ inline WriteResult execute(const Parameter& d,Bytes reviewed,Bytes requested,Par
     Secret original{Data(reviewed.begin(),reviewed.end())},target{Data(requested.begin(),requested.end())};
     return session.exclusive([&]()->WriteResult{
         const auto current=[&]{return session.same_connection()&&session.owner_stationary_consented();};
+        const auto identity_matches=[&]{try{return current()&&session.read_identity()==d.expected()&&current();}catch(...){return false;}};
         const auto read=[&]()->std::optional<Data>{
             if(!current())return {};
             try{
@@ -157,18 +158,20 @@ inline WriteResult execute(const Parameter& d,Bytes reviewed,Bytes requested,Par
                 return Data(r.bytes.begin()+3,r.bytes.end());
             }catch(...){return {};}
         };
-        if(!current()||session.read_identity()!=d.expected()||!current())return {};
-        auto observed=read();if(!observed)return {"READ_FAILED"};
+        if(!identity_matches())return {};
+        auto observed=read();if(!observed)return {current()?"READ_FAILED":"REFUSED"};
         Secret actual{std::move(*observed)};
         if(actual.bytes!=original.bytes)return {"ORIGINAL_CHANGED"};
         if(actual.bytes==target.bytes)return {"NO_CHANGE"};
         bool saved=false;
         try{Secret backup{actual.bytes};saved=session.persist_original(d,backup.bytes);}catch(...){}
         if(!saved)return {"BACKUP_FAILED"};
-        if(!current()||session.read_identity()!=d.expected()||!current())return {"REFUSED",false,false,true};
-        auto checked=read();if(!checked)return {"READ_FAILED",false,false,true};
+        if(!identity_matches())return {"REFUSED",false,false,true};
+        auto checked=read();if(!checked)return {current()?"READ_FAILED":"REFUSED",false,false,true};
         Secret check{std::move(*checked)};
-        if(check.bytes!=actual.bytes||!current())return {"ORIGINAL_CHANGED",false,false,true};
+        if(!current())return {"REFUSED",false,false,true};
+        if(check.bytes!=actual.bytes)return {"ORIGINAL_CHANGED",false,false,true};
+        if(!current())return {"REFUSED",false,false,true};
         bool ack=false;Secret request{d.write_request(target.bytes)};
         try{ack=session.exchange(request.bytes,2500)==d.ack();}catch(...){}
         if(!current())return {"READBACK_UNCONFIRMED",true,ack,true};
