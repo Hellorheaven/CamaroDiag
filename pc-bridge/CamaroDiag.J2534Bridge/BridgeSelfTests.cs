@@ -11,6 +11,7 @@ internal static class BridgeSelfTests
     {
         BridgeCommandLineHelpSelfTests.Run();
         GdsCalibrationHistoryPreview.SelfTest();
+        NativeFlexFuelAnchors.SelfTest();
         GmlanEnvelopePreview.SelfTest();
         KnowledgeNativeSelfTests.Run();
         WindowsDebugCatalogSelfTests.Run();
