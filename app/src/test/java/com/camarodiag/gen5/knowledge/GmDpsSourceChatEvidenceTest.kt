@@ -27,6 +27,22 @@ class GmDpsSourceChatEvidenceTest {
             }
         }.toByteArray()
 
+    @Test fun configurationDocumentChatContainsOnlyCountsNotNumericLiteralsOrFingerprint() {
+        val content="""<ConfigurationModule ECU-CONFIG-SCHEMA-VERSION="01.02.02"><DidList><DidNo>0xBEEF</DidNo><DidLength>2</DidLength><Description>FlexFuel</Description></DidList></ConfigurationModule>""".toByteArray()
+        val inspection=CalibrationFileInspector.inspect("synthetic.xml",content)
+        val local=inspection.gmDpsDocumentEvidence!!
+        val evidence=KnowledgeAssetChatEvidence.gmDpsSource(inspection)
+        assertEquals(KnowledgeAssetChatEvidence.GmDpsSource.Kind.CONFIGURATION_DOCUMENT,evidence.kind)
+        assertEquals(2,evidence.configurationNumericFields)
+        assertEquals(1,evidence.configurationTopicMatches)
+        assertFalse(evidence.toString().contains("0xBEEF"))
+        assertFalse(evidence.toString().contains(local.sourceSha256))
+        assertFalse(evidence.toString().contains("synthetic.xml"))
+        assertFalse(evidence.permitsProgramming)
+        assertFalse(evidence.permitsEcuRead)
+        assertFalse(evidence.provesFlexFuelActivation)
+    }
+
     @Test fun physicalOperationsAreNeverAuthorizedByDpsDocumentaryChat() {
         val inspection=CalibrationFileInspector.inspect("renamed-sample.zip",zipBinaryAndTable())
         assertEquals(CalibrationFileFormat.GM_DPS_UTILITY,inspection.format)
