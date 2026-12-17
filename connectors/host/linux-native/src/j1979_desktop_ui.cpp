@@ -158,6 +158,104 @@ void stop_child(QProcess* child,QObject* receiver)noexcept{
 }
 // Local binary analysis uses the same native CLI as headless Linux.
 // Keep file reading off the UI thread; never pass paths through a shell.
+// Offline VAT process: a fixed argument vector, never a shell or vehicle
+// connection. Keep the bounded report private in this view.
+class VatNumericPanel final:public QWidget {
+    static constexpr qsizetype max_output=16*1024*1024;
+    QProcess* process_{};
+    QLineEdit* path_{};
+    QPushButton *choose_{},*inspect_{},*cancel_{};
+    QPlainTextEdit* output_{};
+    QLabel* status_{};
+    QByteArray bytes_;
+    QString executable_;
+    bool running_{},cancelled_{},overflow_{};
+    QString t(const char* fr,const char* en)const{
+        return QString::fromUtf8(QLocale().language()==QLocale::French?fr:en);
+    }
+    void controls(){
+        choose_->setEnabled(!running_);
+        inspect_->setEnabled(!running_&&!path_->text().isEmpty());
+        cancel_->setEnabled(running_&&!cancelled_);
+    }
+    void consume(){
+        const auto chunk=process_->readAllStandardOutput();
+        if(overflow_||chunk.size()>max_output-bytes_.size()){
+            overflow_=true;bytes_.clear();process_->kill();return;
+        }
+        bytes_.append(chunk);
+    }
+    void finish(int code,QProcess::ExitStatus exit){
+        if(!running_)return;
+        consume();running_=false;controls();
+        if(cancelled_||overflow_||code!=0||exit!=QProcess::NormalExit){
+            status_->setText(t("Analyse annulée, incomplète ou fichier non reconnu.","Inspection cancelled, incomplete or unrecognized file."));
+            bytes_.clear();return;
+        }
+        QJsonParseError error{};
+        const auto document=QJsonDocument::fromJson(bytes_,&error);
+        const auto obj=document.object();
+        if(error.error!=QJsonParseError::NoError||
+            obj.value("schema").toString()!="camarodiag-vat-local-numeric-v1"||
+            !obj.value("permitsTransmission").isBool()||obj.value("permitsTransmission").toBool()||
+            !obj.value("vehicleApplicabilityVerified").isBool()||obj.value("vehicleApplicabilityVerified").toBool()||
+            !obj.value("rows").isArray()||obj.value("rows").toArray().size()>2048){
+            status_->setText(t("Rapport local invalide.","Invalid local report."));bytes_.clear();return;
+        }
+        const auto pretty=document.toJson(QJsonDocument::Indented);
+        if(pretty.size()>max_output){
+            status_->setText(t("Rapport trop volumineux pour cet aperçu.","Report exceeds preview limit."));
+            bytes_.clear();return;
+        }
+        output_->setPlainText(QString::fromUtf8(pretty));
+        status_->setText(obj.value("truncated").toBool()
+            ?t("Extraction locale partielle : limite atteinte. Aucune qualification véhicule.","Partial local extraction: limit reached. No vehicle qualification.")
+            :t("Extraction documentaire terminée. Aucun identifiant d’écriture qualifié.","Documentary extraction complete. No qualified write identifier."));
+        bytes_.clear();
+    }
+public:
+    ~VatNumericPanel()override{stop_child(process_,this);}
+    explicit VatNumericPanel(QString executable):executable_(std::move(executable)){
+        setObjectName("vatNumericPanel");
+        auto* layout=new QVBoxLayout(this);
+        auto* notice=new QLabel(t("Ouvrez une archive GM ZIP ou vatbin.bin. Les objets ECM/HVAC et leurs champs numériques sont des candidats documentaires uniquement.",
+            "Open a GM ZIP or vatbin.bin. ECM/HVAC objects and numeric fields are documentary candidates only."));
+        notice->setWordWrap(true);layout->addWidget(notice);
+        path_=new QLineEdit;path_->setReadOnly(true);path_->setObjectName("vatNumericPath");
+        choose_=new QPushButton(t("Ouvrir une archive…","Open archive…"));
+        auto* source=new QHBoxLayout;source->addWidget(path_,1);source->addWidget(choose_);layout->addLayout(source);
+        inspect_=new QPushButton(t("Analyser VAT hors ligne","Inspect VAT offline"));inspect_->setObjectName("vatNumericInspect");
+        cancel_=new QPushButton(t("Annuler","Cancel"));cancel_->setObjectName("vatNumericCancel");
+        auto* buttons=new QHBoxLayout;buttons->addWidget(inspect_);buttons->addWidget(cancel_);layout->addLayout(buttons);
+        status_=new QLabel;status_->setWordWrap(true);layout->addWidget(status_);
+        output_=new QPlainTextEdit;output_->setReadOnly(true);output_->setLineWrapMode(QPlainTextEdit::NoWrap);
+        output_->setObjectName("vatNumericOutput");layout->addWidget(output_,1);
+        process_=new QProcess(this);process_->setProcessChannelMode(QProcess::SeparateChannels);controls();
+        connect(choose_,&QPushButton::clicked,this,[this]{
+            if(running_)return;
+            const auto path=QFileDialog::getOpenFileName(this,t("Choisir une archive GM","Select GM archive"),{},
+                t("GM VAT (*.zip *.bin);;Tous les fichiers (*)","GM VAT (*.zip *.bin);;All files (*)"));
+            if(path.isEmpty())return;
+            path_->setText(path);output_->clear();status_->clear();controls();
+        });
+        connect(inspect_,&QPushButton::clicked,this,[this]{
+            if(running_||path_->text().isEmpty())return;
+            running_=true;cancelled_=overflow_=false;bytes_.clear();output_->clear();controls();
+            status_->setText(t("Analyse locale…","Local inspection…"));
+            process_->start(executable_,{"--inspect-vat-numeric",path_->text()});
+        });
+        connect(cancel_,&QPushButton::clicked,this,[this]{
+            if(!running_)return;cancelled_=true;controls();process_->kill();
+        });
+        connect(process_,&QProcess::readyReadStandardOutput,this,[this]{consume();});
+        connect(process_,&QProcess::readyReadStandardError,this,[this]{(void)process_->readAllStandardError();});
+        connect(process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,
+            [this](int code,QProcess::ExitStatus exit){finish(code,exit);});
+        connect(process_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError error){
+            if(error==QProcess::FailedToStart){running_=false;bytes_.clear();controls();status_->setText(t("Moteur local indisponible.","Local engine unavailable."));}
+        });
+    }
+};
 class FlexFuelCrossOsPanel final:public QWidget {
     QProcess* process_{};
     QLineEdit *first_{},*second_{};
@@ -912,6 +1010,11 @@ public:
         auto* flexCompare=flex->findChild<QPushButton*>("flexFuelCrossOsCompare");
         auto* flexCancel=flex->findChild<QPushButton*>("flexFuelCrossOsCancel");
         if(!flexCompare||!flexCancel||flexCompare->isEnabled()||flexCancel->isEnabled())return false;
+        auto* vat=findChild<QWidget*>("vatNumericPanel");
+        if(!vat)return false;
+        auto* vatInspect=vat->findChild<QPushButton*>("vatNumericInspect");
+        auto* vatCancel=vat->findChild<QPushButton*>("vatNumericCancel");
+        if(!vatInspect||!vatCancel||vatInspect->isEnabled()||vatCancel->isEnabled())return false;
         auto* history=findChild<QWidget*>("gdsHistoryPanel");
         if(!history)return false;
         auto* input=history->findChild<QPlainTextEdit*>("gdsHistoryInput");
@@ -1015,6 +1118,7 @@ public:
         tabs_->addTab(console_,"Exécution locale");tabs_->addTab(report_,"Rapport");
         tabs_->addTab(gds_history_panel(),QLocale().language()==QLocale::French?"Historique ECU / GMLAN":"ECU history / GMLAN");
         tabs_->addTab(new FlexFuelCrossOsPanel(executable_),QLocale().language()==QLocale::French?"FlexFuel inter-OS":"Cross-OS FlexFuel");
+        tabs_->addTab(new VatNumericPanel(executable_),QStringLiteral("VAT / FlexFuel"));
         about_=new ReleaseAbout(executable_);
         about_->on_firmware_busy([this](bool busy){firmware_busy_=busy;show_preview();});
         tabs_->addTab(about_,QLocale().language()==QLocale::French?"À propos":"About");
