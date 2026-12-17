@@ -265,6 +265,17 @@ internal fun VatSourceReviewPanel(
                         if (row.navigationReferences.size > 8)
                             Text(stringResource(R.string.vat_numeric_navigation_limit,
                                 row.navigationReferences.size), fontSize=11.sp)
+                        row.moduleNavigationReferences.take(8).forEach { ref ->
+                            Text(stringResource(R.string.vat_numeric_module_reference,
+                                ref.rootPosition, ref.statePosition, ref.targetPosition), fontSize=11.sp)
+                        }
+                        if (row.moduleNavigationReferences.size > 8)
+                            Text(stringResource(R.string.vat_numeric_navigation_limit,
+                                row.moduleNavigationReferences.size), fontSize=11.sp)
+                        if (row.sharedFamilySourceIndices.isNotEmpty() || row.sharedSelectionSourceIndices.isNotEmpty())
+                            Text(stringResource(R.string.vat_numeric_shared_states,
+                                row.sharedFamilySourceIndices.joinToString(" / ").ifEmpty { "—" },
+                                row.sharedSelectionSourceIndices.joinToString(" / ").ifEmpty { "—" }),fontSize=11.sp)
                         row.menuNavigationPaths.take(8).forEach { path ->
                             Text(stringResource(R.string.vat_numeric_menu_path,
                                 path.reference.rootPosition, path.reference.statePosition,
@@ -300,7 +311,8 @@ internal fun VatSourceReviewPanel(
             }
             Text(stringResource(R.string.vat_graph_selection, g.lfxT43Links, g.lfxFpcmLinks, g.zetaE39Conditions), fontSize = 12.sp)
             g.localSelectionEvidence?.let { local ->
-                local.rows.take(8).forEach { source ->
+                local.rows.take(8).forEachIndexed { index, source ->
+                    Text(stringResource(R.string.vat_source_index,index),fontSize=11.sp)
                     Text(stringResource(R.string.vat_selection_source,source.kind.name,
                         source.objectPosition,source.conditionStringPosition,source.arrayPositions.joinToString(" / ")),fontSize=11.sp)
                     source.navigationReferences.take(8).forEach { ref ->
@@ -310,6 +322,15 @@ internal fun VatSourceReviewPanel(
                 }
                 if (local.truncated || local.rows.size > 8 || local.rows.any { it.navigationReferences.size > 8 })
                     Text(stringResource(R.string.vat_selection_source_limit),fontSize=11.sp)
+            }
+            g.localFamilyEvidence?.let { local ->
+                local.rows.take(8).forEachIndexed { index, source ->
+                    Text(stringResource(R.string.vat_family_source,index,source.family.name,
+                        source.reference.rootPosition,source.reference.statePosition,source.reference.targetPosition,
+                        source.moduleNodePosition,source.choiceArrayPosition,source.choicePosition),fontSize=11.sp)
+                }
+                if (local.truncated || local.rows.size > 8)
+                    Text(stringResource(R.string.vat_family_source_limit),fontSize=11.sp)
             }
         } ?: Text(stringResource(R.string.vat_graph_missing), fontSize = 12.sp)
         r.directory?.let { d ->
