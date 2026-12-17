@@ -2525,6 +2525,146 @@ class BluetoothObdManager(context: Context) {
         )
     }
 
+    /**
+     * Physical binding for a qualified OEM action, not an arbitrary payload
+     * console. No production profile is installed yet. Callbacks receive only
+     * the same endpoint's read client; they must not reacquire this mutex.
+     */
+    suspend fun executeQualifiedGmlanControl(
+        action: com.camarodiag.gen5.control.GmlanDeviceControl.VerifiedAction,
+        admission: com.camarodiag.gen5.control.GmlanDeviceControl.Admission,
+        approval: EcuWriteConsentFlow.Approval,
+        isContextCurrent: () -> Boolean,
+        refreshAdmission: suspend (UdsClient) -> com.camarodiag.gen5.control.GmlanDeviceControl.Admission?,
+        observeEffect: suspend (UdsClient) -> Boolean?
+    ): com.camarodiag.gen5.control.GmlanDeviceControl.Result {
+        val route = action.physicalRoute ?: return com.camarodiag.gen5.control.GmlanDeviceControl.Result(
+            com.camarodiag.gen5.control.GmlanDeviceControl.Outcome.REFUSED,false,false,false,"No qualified physical route")
+        val epoch = transportSessionEpoch.capture()
+        val bridge = j2534BridgeTransport.takeIf { isJ2534BridgeConnected() }
+        val originalKind = activeTransport
+        fun physical(): Boolean = transportSessionEpoch.isCurrent(epoch) && !isDemoMode && !isSimulationActive &&
+            activeTransport == originalKind && if (bridge != null) {
+                isJ2534BridgeConnected() && j2534BridgeTransport === bridge &&
+                    j2534BridgeRequestCanId == route.requestCanId && j2534BridgeResponseCanId == route.responseCanId &&
+                    j2534BridgeProtocolNumber == route.protocolNumber
+            } else {
+                StnUdsSessionAdmission.allowsRead(activeAdapterCapabilities,isObdCommandChannelAvailable) &&
+                    StnUdsSessionAdmission.allowsReadCandidate(activeAdapterCapabilities,isObdCommandChannelAvailable,route.protocolNumber)
+            }
+        fun requirePhysical() {
+            transportSessionEpoch.requireQueuedCurrent(epoch)
+            check(physical()) { "Qualified controller transport changed" }
+        }
+        fun requireConsent() {
+            requirePhysical()
+            EcuWriteConsentFlow.requireCurrentForTransmit(approval,isContextCurrent)
+        }
+        if (!physical() || !isContextCurrent()) return com.camarodiag.gen5.control.GmlanDeviceControl.Result(
+            com.camarodiag.gen5.control.GmlanDeviceControl.Outcome.REFUSED,false,false,false,"No current qualified STN/J2534 route")
+        var readClient: UdsClient? = null
+        var stn: StnUdsPayloadTransport? = null
+        var activationAttempted = false
+        var activationInProgress = false
+        var cancelConfirmed = false
+        var normalConfirmed = false
+        var entered = false
+        val transport = object : com.camarodiag.gen5.control.GmlanDeviceControl.Transport {
+            override fun samePhysicalConnection() = entered && physical()
+            override suspend fun <T> exclusive(block: suspend () -> T): T = commandSessionMutex.withLock {
+                requireConsent()
+                val originalProfile = standardElmProfile
+                entered = true
+                try {
+                    if (bridge == null) stn = StnUdsPayloadTransport(
+                        route.requestCanId,route.responseCanId,route.protocolNumber
+                    ) { command,timeout ->
+                        requirePhysical()
+                        // Recheck the consent after adapter setup, immediately before
+                        // the STPX which actually carries the actuator command.
+                        if (activationInProgress && command.startsWith("STPX ",true)) requireConsent()
+                        sendAtCommandInternal(command,timeout,expectedEpoch=epoch,preserveLines=true)
+                    }
+                    val readTransport = object : UdsPayloadTransport {
+                        override suspend fun exchange(payload: ByteArray,timeoutMs: Long): ByteArray {
+                            requireConsent()
+                            require(isGmlanIdentityRead(payload) || (payload.size==3 &&
+                                payload[0]==0x22.toByte() &&
+                                (((payload[1].toInt() and 255) shl 8) or (payload[2].toInt() and 255)) in route.readbackDids))
+                            val response=bridge?.exchange(payload,timeoutMs) ?: checkNotNull(stn).exchange(payload,timeoutMs)
+                            requireConsent()
+                            return response
+                        }
+                        override suspend fun sendOnly(payload:ByteArray,timeoutMs:Long) =
+                            error("Qualified actuator readback client cannot send unacknowledged services")
+                    }
+                    readClient=UdsClient(readTransport,UdsAccessPolicy.readOnly(route.readbackDids),3000L)
+                    block()
+                } finally {
+                    readClient=null
+                    entered=false
+                    withContext(NonCancellable) {
+                        if (transportSessionEpoch.isCurrent(epoch)) {
+                            if (activationAttempted && !(cancelConfirmed && normalConfirmed)) {
+                                // Uncertain restoration: retire only the original connection.
+                                disconnectIfCurrent(epoch)
+                            } else if (bridge==null && stn!=null) {
+                                val restore=StnUdsAdapterRestoration.restore(originalProfile.protocol) { command ->
+                                    sendAtCommandInternal(command,1500L,expectedEpoch=epoch)
+                                }
+                                var restored=restore.succeeded
+                                if (restored && originalProfile.protocol in 6..9) {
+                                    val observed=runCatching {
+                                        sendAtCommandInternal("ATDPN",1500L,expectedEpoch=epoch)
+                                    }.getOrNull()
+                                    restored=observed!=null &&
+                                        CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol,observed)
+                                }
+                                if (!restored) failUnrestorableSession(epoch)
+                            }
+                        }
+                    }
+                    stn=null
+                }
+            }
+            override suspend fun exchange(request:ByteArray):ByteArray {
+                requirePhysical()
+                check(entered)
+                val activate=action.matchesActivationPdu(request)
+                val cancel=request.contentEquals(byteArrayOf(0xAE.toByte(),0))
+                val normal=request.contentEquals(byteArrayOf(0x20))
+                check((activate && !activationAttempted) || (cancel && activationAttempted && !cancelConfirmed) ||
+                    (normal && activationAttempted && !normalConfirmed)) { "Out-of-scope actuator request" }
+                if (activate) {
+                    requireConsent()
+                    activationAttempted=true
+                    activationInProgress=true
+                }
+                val reply=try {
+                    if (bridge != null) bridge.exchangeOperatorUds(request,3000L,approval) {
+                        requirePhysical()
+                        if (activate) requireConsent()
+                    } else checkNotNull(stn).exchange(request,3000L)
+                } finally { activationInProgress=false }
+                requirePhysical()
+                if (cancel) cancelConfirmed=reply.contentEquals(byteArrayOf(0xEE.toByte(),0))
+                if (normal) normalConfirmed=reply.contentEquals(byteArrayOf(0x60))
+                return reply
+            }
+        }
+        return com.camarodiag.gen5.control.GmlanDeviceControl.executeWithFreshAdmission(
+            action,admission,transport,refreshAdmission={
+                requireConsent()
+                val client=checkNotNull(readClient)
+                val identity=GmlanReadOnlyIdentity.readStable(client,action.expectedVin,::requireConsent)
+                if (identity.osid!=action.expectedControllerOs) null
+                else refreshAdmission(client)?.takeIf { physical() && isContextCurrent() }
+            },observedPhysicalEffect={
+                if (!physical() || !isContextCurrent()) null
+                else observeEffect(checkNotNull(readClient))
+            })
+    }
+
     /** Separate opt-in read qualification: never called by normal identity
      * discovery. Only the already selected physical ECM route may be used. */
     suspend fun readSelectedFlexFuelVatCandidates(
