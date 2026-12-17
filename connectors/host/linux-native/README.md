@@ -1422,3 +1422,11 @@ L'historique GDS2 candidat accepte également un second corps de 92 octets :
 L'onglet Historique ECU / GMLAN propose le même choix en interface graphique.
 Le format et l'ordre des octets restent explicitement sélectionnés ;
 la comparaison ne constitue pas une chronologie ECU vérifiée.
+
+## Lecture locale FlexFuel — candidats VAT, OS 12648907
+
+```sh
+./camarodiag-native probe-gmlan-identity --interface can0 --tx 7E0 --rx 7E8 --vin VIN_REEL_17_CARACTERES --output flexfuel-local.json --confirm-physical-channel --flexfuel-candidates
+```
+
+Le nom d'interface et le VIN sont à remplacer par les valeurs réelles. L'interface SocketCAN doit déjà être configurée sur le réseau physique sélectionné. Confirmation interactive requise, sortie privée créée sans écrasement. Mode exclusif des failure records. Identité stable avant/après, lectures 22 limitées à 20A3/4D04. Aucun balayage, changement de session ou service d'écriture. Le reçu contient des informations privées et ne doit pas être publié. Même méthode que le pont Windows, sans supposer la sémantique ni l'activation FlexFuel. Validation physique groupée en attente.
