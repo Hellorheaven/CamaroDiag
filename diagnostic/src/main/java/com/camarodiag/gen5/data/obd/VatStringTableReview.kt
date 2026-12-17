@@ -310,6 +310,26 @@ object VatStringTableReview {
                 digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }, size)
     }
 
+    /** Same local input formats as Windows/Linux. Detect by actual bytes,
+     * not the extension or the untrusted MIME type of a document provider. */
+    fun inspectInput(input: InputStream, guard: () -> Unit = {}): Report {
+        val stream = java.io.PushbackInputStream(BufferedInputStream(input, 65536), 4)
+        val header = ByteArray(4)
+        var filled = 0
+        while (filled < header.size) {
+            guard()
+            val n = stream.read(header, filled, header.size - filled)
+            require(n > 0) { "Truncated VAT input" }
+            filled += n
+        }
+        stream.unread(header)
+        return when {
+            header.contentEquals(byteArrayOf(0x50, 0x4B, 0x03, 0x04)) -> inspectPackage(stream, guard)
+            header.contentEquals(byteArrayOf(0xFF.toByte(), 0x04, 0x00, 0x00)) -> inspect(stream, guard)
+            else -> throw IllegalArgumentException("Unrecognized VAT input format")
+        }
+    }
+
     /** Bound decompression of ignored members; never extract to disk. */
     fun inspectPackage(input: InputStream, guard: () -> Unit = {}): Report =
         ZipInputStream(BufferedInputStream(input)).use { zip ->
