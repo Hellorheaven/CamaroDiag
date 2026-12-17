@@ -685,9 +685,9 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                     }
                     g.hvacAudit?.let { audit ->
                         val controls=audit.topics.filterKeys { it.ordinal <= com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.REAR_DEFOG.ordinal }
-                        val linked=controls.count { (_,c) -> c.controlParents>0 && c.matchingDefinitions>0 }
-                        Text(tr("HVAC : ${linked}/6 familles de commandes avec des définitions et des parents de pilotage candidats. Ces compteurs ne prouvent pas que les mêmes objets sont reliés ni que le véhicule les accepte.",
-                            "HVAC: ${linked}/6 control families with candidate definitions and control parents. Counts do not establish that the same objects are linked or that the vehicle supports them."))
+                        val linked=controls.count { (_,c) -> c.controlParentsWithDefinition>0 }
+                        Text(tr("HVAC : ${linked}/6 familles de commandes avec un parent de pilotage et une définition liés par la même clé et le même libellé. Cela ne prouve pas que le véhicule les accepte.",
+                            "HVAC: ${linked}/6 control families with a control parent and definition linked by the same key and label. This does not establish vehicle support."))
                         Text(tr("Les voyants, états de boutons et routines d'apprentissage restent distincts des actions physiques. Aucune commande ECU n'est déduite.",
                             "Indicators, switch states and learning routines remain separate from physical actions. No ECU command is inferred."))
                     }
