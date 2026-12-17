@@ -10,14 +10,17 @@ internal static class NativeQualifiedTransactionsTests
         internal int Writes,Reads,Backups;
         private bool entered,changed;
         public bool SameConnection=>entered&&!(mode==5&&Writes>0);
-        public bool OwnerStationaryAndConsented=>mode!=6;
+        public bool OwnerStationaryAndConsented=>mode!=6&&!(mode==7&&Reads>=2);
         public T Exclusive<T>(Func<T> callback)
         {
             if(entered)throw new InvalidOperationException("Nested session");
             entered=true;try{return callback();}finally{entered=false;}
         }
-        public NativeQualifiedTransactions.Identity? ReadIdentity()=>entered
-            ? changed?Identity with {Cvn="changed-cvn"}:Identity:null;
+        public NativeQualifiedTransactions.Identity? ReadIdentity()
+        {
+            if(mode==8)throw new IOException("Synthetic identity failure");
+            return entered?changed?Identity with {Cvn="changed-cvn"}:Identity:null;
+        }
         public byte[] Exchange(byte[] request,int timeoutMs)
         {
             if(!entered||timeoutMs<=0)throw new InvalidOperationException("Out of session");
@@ -84,6 +87,12 @@ internal static class NativeQualifiedTransactionsTests
             var result=NativeQualifiedTransactions.Execute(p,[0],[1],f);
             if(result.Outcome!=outcomes[mode]||f.Writes!=(mode is 0 or 3 or 4 or 5?1:0)||
                 result.FlexFuelActivationVerified)throw new InvalidOperationException("Parameter transaction fixture failed");
+        }
+        foreach(int mode in new[]{7,8}){
+            var f=new ParameterFake(mode);
+            var result=NativeQualifiedTransactions.Execute(p,[0],[1],f);
+            if(result.Outcome!="REFUSED"||f.Writes!=0||f.Backups!=(mode==7?1:0)||
+                f.Reads!=(mode==7?2:0))throw new InvalidOperationException("Lost admission/identity fixture failed");
         }
         var unavailable=new ParameterFake(0);
         if(NativeQualifiedTransactions.ExecuteQualified(201,Identity,[0],[1],unavailable).Outcome!="REFUSED"||
