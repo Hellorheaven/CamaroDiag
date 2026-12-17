@@ -38,6 +38,8 @@ Usage:
   CamaroDiag.J2534Bridge.exe --assess-j1979-gm-dpf WORKSHEET.json (offline JSON assessment to stdout)
   CamaroDiag.J2534Bridge.exe --inspect-gmlan-envelope tx|rx DATA_HEX
   Inspect one assembled application payload offline; response framing is provisional, no pairing or ECU access.
+  CamaroDiag.J2534Bridge.exe --inspect-flexfuel-cross-os FIRST_BIN SECOND_BIN
+  Local cross-OS structural anchors only; no ECU write or verified parameter definition.
   CamaroDiag.J2534Bridge.exe --inspect-gds-calibration-history per-slot|global be|le DATA_HEX
   Offline candidate preview of exactly 92 data bytes; no ECU request or verified layout.
   CamaroDiag.J2534Bridge.exe --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM
