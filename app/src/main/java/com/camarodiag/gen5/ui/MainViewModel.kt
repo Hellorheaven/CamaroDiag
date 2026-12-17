@@ -283,7 +283,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             flexFuelArchiveJob?.cancel()
             _flexFuelArchive.value = FlexFuelArchiveState()
             _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                isGmlanReading = false, gmlanIdentity = null, gmlanIdentityFailed = false,
+                isGmlanReading = false, gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false, gmlanIdentityFailed = false,
                 isReading = false, isJ2534MemoryCapturing = false, fuelIdentityCurrent = null, fuelIdentityBaseline = null,
                 fuelOsIdentityCurrent = null, fuelOsIdentityBaseline = null
             )
@@ -1264,7 +1264,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fuelIdentityBaseline = if (preserveCanConsole) _calibrationWorkspace.value.fuelIdentityBaseline else null,
             fuelOsIdentityCurrent = null,
             fuelOsIdentityBaseline = if (preserveCanConsole) _calibrationWorkspace.value.fuelOsIdentityBaseline else null,
-            gmlanIdentity = null,
+            gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false,
             gmlanIdentityFailed = false,
             ecuVinResponse = "", physicalEcmVinMode09Matched = false,
             ecuIdentityFromSimulation = false,
@@ -3395,6 +3395,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             33 in obdManager.availableUdsReadProfiles(0x7E0,0x7E8)
     }
 
+    fun canReadFlexFuelVatCandidates(): Boolean {
+        val vehicle = _vehicle.value
+        val state = _calibrationWorkspace.value
+        val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        return Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear,vehicle.engine.rpo,vin) &&
+            hasMatchingPhysicalCamaro() && !obdManager.isDemoMode && !obdManager.isSimulationActive &&
+            !state.ecuIdentityFromSimulation && state.physicalEcmVinMode09Matched &&
+            state.ecuVinResponse == vin && state.vinComparison?.matches == true &&
+            !state.gmlanIdentityFailed && state.gmlanIdentity?.let {
+                it.vin == vin && it.operatingSystemId == "12648907" &&
+                    it.responseCanId.removePrefix("0x").removePrefix("0X").equals("7E8",true)
+            } == true && 33 in obdManager.availableUdsReadProfiles(0x7E0,0x7E8)
+    }
+
+    /** Explicitly invoked candidate read only; no background transmission. */
+    fun readFlexFuelVatCandidates() {
+        if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro() ||
+            functionalCampaignBlocked() || _calibrationWorkspace.value.isGmlanReading ||
+            !canReadFlexFuelVatCandidates()) return
+        val account=accountSessionGeneration
+        val connection=connectionAttemptGeneration
+        val vehicle=_vehicle.value
+        val generation=++gmlanIdentityGeneration
+        fun current() = isCurrentAccountGeneration(account) &&
+            connection==connectionAttemptGeneration && generation==gmlanIdentityGeneration &&
+            vehicle==_vehicle.value && hasPremiumLicense()
+        _calibrationWorkspace.update { it.copy(isGmlanReading=true,
+            flexFuelVatRead=null,flexFuelVatReadFailed=false) }
+        gmlanIdentityJob=viewModelScope.launch {
+            try {
+                fun guard() {
+                    if(!current() || !canReadFlexFuelVatCandidates())
+                        throw CancellationException("FlexFuel candidate read context changed")
+                }
+                guard()
+                val report=obdManager.readSelectedFlexFuelVatCandidates(
+                    vehicle.vin.trim().uppercase(java.util.Locale.ROOT),::guard)
+                guard()
+                _calibrationWorkspace.update { it.copy(flexFuelVatRead=report) }
+            } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                if(current()) _calibrationWorkspace.update { it.copy(flexFuelVatReadFailed=true) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if(current()) {
+                    reportConnectionLoss(error)
+                    if(current()) _calibrationWorkspace.update { it.copy(flexFuelVatReadFailed=true) }
+                }
+            } finally {
+                if(current()) _calibrationWorkspace.update { it.copy(isGmlanReading=false) }
+            }
+        }
+    }
+
     /** Keep the legacy GM observation separate from generic OBD Mode 09. */
     fun readGmlanIdentification() {
         if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro()) return
@@ -3413,7 +3467,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _vehicle.value == vehicle &&
                 hasPremiumLicense()
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-            isGmlanReading = true, gmlanIdentity = null, gmlanIdentityFailed = false,
+            isGmlanReading = true, gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false, gmlanIdentityFailed = false,
             fuelOsIdentityCurrent = null
         )
         gmlanIdentityJob = viewModelScope.launch {
@@ -3453,7 +3507,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (current()) {
                     reportConnectionLoss(error)
                     if (current()) _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                        isGmlanReading = false, gmlanIdentity = null, gmlanIdentityFailed = true
+                        isGmlanReading = false, gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false, gmlanIdentityFailed = true
                     )
                 }
             } finally {
@@ -3509,7 +3563,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         // A fresh Mode 09 request must not reuse a previously observed OSID as
         // current evidence. Preserve the explicitly pinned comparison baseline.
-        _calibrationWorkspace.update { it.copy(gmlanIdentity = null,
+        _calibrationWorkspace.update { it.copy(gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false,
             gmlanIdentityFailed = false, fuelOsIdentityCurrent = null) }
         val startedGeneration = accountSessionGeneration
         val requestId = ++calibrationIdentityGeneration
@@ -6337,7 +6391,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Otherwise an export begun during the transition can copy old IDs
         // under the new connection generation.
         _calibrationWorkspace.update { it.copy(fuelIdentityCurrent = null, isReading = false, isJ2534MemoryCapturing = false,
-            gmlanIdentity = null, isGmlanReading = false, gmlanIdentityFailed = false,
+            gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false, isGmlanReading = false, gmlanIdentityFailed = false,
             fuelOsIdentityCurrent = null, ecuVinResponse = "", physicalEcmVinMode09Matched = false, ecuIdentityFromSimulation = false,
             vinComparison = null, vinModelYear = null, ecuNameResponse = "",
             respondingEcuAddresses = emptyList(), calibrationIdResponse = "", cvnResponse = "") }
