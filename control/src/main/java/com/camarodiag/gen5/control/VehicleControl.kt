@@ -18,7 +18,7 @@ enum class VehicleControlId {
     HVAC_HEATED_SEAT_DRIVER, HVAC_HEATED_SEAT_PASSENGER
 }
 enum class VehicleControlGroup { BODY, CLIMATE }
-enum class VehicleControlTarget { BCM, HVAC, SEAT_HEATING }
+enum class VehicleControlTarget { BCM, HVAC, REAR_DEFOG_CIRCUIT, SEAT_HEATING }
 
 enum class ControlAvailability { NOT_IMPLEMENTED, NOT_VERIFIED, AVAILABLE, NOT_EQUIPPED }
 
@@ -93,13 +93,13 @@ class VehicleControlCatalog {
             action(VehicleControlId.HVAC_DEFROST_WINDSHIELD, "Dégivrage avant (pare-brise)",
                 "Front defrost (windshield)", conditionFr = defoggingFr, conditionEn = defoggingEn),
             action(VehicleControlId.HVAC_REAR_DEFOG_ON, "Dégivrage arrière ON", "Rear defog on",
-                VehicleControlTarget.BCM,
-                "Circuit distinct du volet HVAC ; commande relais/BCM à vérifier sur la Camaro.",
-                "Separate from HVAC air-flap control; verify rear-defog relay/BCM route."),
+                VehicleControlTarget.REAR_DEFOG_CIRCUIT,
+                "Bouton HVAC vers circuit de dégivrage arrière ; relais/BCM à identifier avant écriture.",
+                "HVAC switch to rear-defog circuit; identify relay/BCM path before any write."),
             action(VehicleControlId.HVAC_REAR_DEFOG_OFF, "Dégivrage arrière OFF", "Rear defog off",
-                VehicleControlTarget.BCM,
-                "Arrêt du circuit de dégivrage arrière : retour à la gestion OEM à valider.",
-                "Rear-defog circuit off: return to OEM control must be qualified."),
+                VehicleControlTarget.REAR_DEFOG_CIRCUIT,
+                "Arrêt du dégivrage arrière : retrouver le service OEM et vérifier le retour normal.",
+                "Rear-defog off: identify OEM service and verify return to normal."),
             action(VehicleControlId.HVAC_HEATED_SEAT_DRIVER, "Siège conducteur chauffant", "Driver heated seat",
                 VehicleControlTarget.SEAT_HEATING,
                 "Selon équipement ; vérifier l'option et le calculateur dédié.",
