@@ -113,6 +113,16 @@ int main(){
     assert((gm_command.args==std::vector<std::string>{"probe-gmlan-identity","--interface","can0",
         "--tx","7E0","--rx","7E8","--vin",values["vin"],"--output",directory+"/gm-identity.json",
         "--confirm-physical-channel"}));
+    Values flex{{"interface","can0"},{"vin",values["vin"]},{"output",directory+"/flexfuel-vat.json"}};
+    const auto candidate=prepare(find("gm-flexfuel-vat"),flex);
+    assert(candidate.physical&&consent_for(find("gm-flexfuel-vat"))==Consent::read);
+    assert((candidate.args==std::vector<std::string>{"probe-gmlan-identity","--interface","can0",
+        "--vin",values["vin"],"--output",directory+"/flexfuel-vat.json","--tx","7E0","--rx","7E8",
+        "--flexfuel-candidates","--confirm-physical-channel"}));
+    auto wrong_flex=flex;wrong_flex["tx"]="7DF";
+    rejects([&]{(void)prepare(find("gm-flexfuel-vat"),wrong_flex);});
+    wrong_flex=flex;wrong_flex.erase("vin");
+    rejects([&]{(void)prepare(find("gm-flexfuel-vat"),wrong_flex);});
     auto wrong_gm=gm;wrong_gm["tx"]="7DF";
     rejects([&]{(void)prepare(find("gm-identity"),wrong_gm);});
     wrong_gm=gm;wrong_gm.erase("vin");
