@@ -71,7 +71,9 @@ struct ObjectCandidate{int position;std::vector<ScalarField> scalar_fields;};
 inline bool directory_label(std::string_view s){return s=="2012 Chevrolet Camaro (Global)"||s=="2012 Chevrolet Camaro (China)"||s=="3.6L (LFX)"||s=="6.2L (L99)"||s=="6.2L (LS3)"||s=="6.2L (LSA)"||s=="Automatic"||s=="Manual"||s=="Engine Identifier"||s=="Transmission Type";}
 struct VehicleChoice{int vehicle_row_position,root_group_position,carrier_row_position,question_group_position;std::string question;int choice_row_position;std::string choice;};
 struct DirectoryRow{int row_position;std::string label;std::optional<int> child_group_position;std::vector<int> index_positions;};
+inline constexpr std::string_view lfx_rule="BCD(Model Year,2012,=)&&BCD(Engine Identifier,3.6L (LFX),=)",zeta_rule="BCD(Vehicle Menu,Global Zeta - GMX521,=)&&BCD(Module Data Node,Engine Control Module$E39 - 6cyl,=)",t43_choice="Transmission Control Module$TCM - T43-6L",fpcm_choice="Fuel Pump Control Module$FPCM";
 struct NavigationReference{int root_position,state_position,target_position;auto operator<=>(const NavigationReference&)const=default;};
+struct SelectionSource{std::string kind;int object_position,condition_string_position;std::vector<int> array_positions;std::vector<NavigationReference> navigation_references;};
 struct MenuEdge{int target,array,row;std::optional<int> parent_type;auto operator<=>(const MenuEdge&)const=default;};
 struct MenuPath{NavigationReference reference;int array_position,label_row_position;std::optional<int> parent_type;};
 struct Row{
@@ -91,6 +93,7 @@ struct Report{
     bool navigation_indexed{},truncated{};
     std::vector<DirectoryRow> directory_rows;
     std::vector<VehicleChoice> vehicle_choices;
+    std::vector<SelectionSource> selection_sources;
     std::vector<Row> rows;
 };
 class Reader{
@@ -158,7 +161,7 @@ inline Report inspect(std::FILE* file,int size){
         if(lang==1&&ascii){
             if(key_text(text))keys.insert(at);
             if(directory_label(text))directory_strings.emplace(at,text);
-            if(text=="Engine Control Module"||hvac_module(text)||ecm_label(text)||hvac_label(text))
+            if(text=="Engine Control Module"||hvac_module(text)||ecm_label(text)||hvac_label(text)||text==lfx_rule||text==zeta_rule||text==t43_choice||text==fpcm_choice)
                 strings.emplace(at,std::move(text));
         }
     }
@@ -297,6 +300,12 @@ inline Report inspect(std::FILE* file,int size){
     std::array<int,24> tags{};std::array<double,24> values{};
     constexpr std::array<int,4> label_tags{3,5,5,5};
     constexpr std::array<int,8> definition_tags{5,6,6,3,6,5,5,5};
+    std::map<int,std::vector<std::pair<std::string,int>>> selection_owners;
+    std::vector<SelectionSource> selection_sources;int retained_owners=0;bool selection_truncated=false;
+    const auto retain_selection=[&](std::string kind,int pos,int condition,std::vector<int> arrays){
+        if(selection_sources.size()>=4096){selection_truncated=true;return;}
+        selection_sources.push_back({std::move(kind),pos,condition,std::move(arrays),{}});
+    };
     while(true){
         const int at=r.pos();marker=r.word(limit);if(marker==6)break;
         need(marker>=16000&&marker<=50000000&&objects.size()<max_records);
@@ -326,6 +335,12 @@ inline Report inspect(std::FILE* file,int size){
                 pointer(values[1]),pointer(values[2]),pointer(values[4]),
                 n==9?std::optional<int>{pointer(values[8])}:std::nullopt});
         }
+        if(marker==17157&&n==3&&tags[0]==3&&tags[1]==5&&tags[2]==6&&(label(values[1])==t43_choice||label(values[1])==fpcm_choice)){
+            if(retained_owners>=4096)selection_truncated=true;
+            else{selection_owners[pointer(values[2])].emplace_back(label(values[1])==t43_choice?"LFX_T43":"LFX_FPCM",at);++retained_owners;}
+        }
+        if(marker==17423&&n==4&&tags[0]==3&&tags[1]==5&&tags[2]==6&&tags[3]==6&&label(values[1])==zeta_rule)
+            retain_selection("ZETA_E39",at,static_cast<int>(values[1]),{pointer(values[2]),pointer(values[3])});
         if((marker==17355||marker==16982||marker==17319||marker==10601131)&&navigation.contains(at))
             for(int i=0;i<n;++i)if(tags[i]==6){
                 if(indexed_menu_parents[pointer(values[i])].emplace(at,marker).second)need(++menu_parent_edges<=500'000);
@@ -362,9 +377,16 @@ inline Report inspect(std::FILE* file,int size){
             n<=max_targets&&array_values<=50'000'000-n);
         if(empty_extensions[bit(at)]){need(type==5&&n==0);empty_extensions[bit(at)]=false;}
         array_values+=n;std::optional<int> member;
+        std::set<int> rule_positions;
         for(int i=0;i<n;++i){
             const double d=r.number(limit);
-            if(type==5)need(d==0||exact(d,english));
+            if(type==5){
+                need(d==0||exact(d,english));
+                if(selection_owners.contains(at)&&label(d)==lfx_rule){
+                    if(rule_positions.size()<128)rule_positions.insert(static_cast<int>(d));
+                    else if(!rule_positions.contains(static_cast<int>(d)))selection_truncated=true;
+                }
+            }
             else if(type>=16000){
                 const int p=pointer(d),actual=object_type(p);
                 if(actual!=type)++out.typed_array_mismatches;
@@ -403,6 +425,12 @@ inline Report inspect(std::FILE* file,int size){
                 }
             }
         }
+        const auto owners=selection_owners.find(at);
+        if(!rule_positions.empty()&&owners!=selection_owners.end())
+            for(const auto& [kind,pos]:owners->second)for(int rule:rule_positions){
+                if(selection_sources.size()>=4096){selection_truncated=true;break;}
+                retain_selection(kind,pos,rule,{at});
+            }
         if(needed.contains(at))arrays.emplace(at,Array{type,n,member});
         if(r.pos()==limit)break;
         marker=r.word(limit);
@@ -485,6 +513,19 @@ inline Report inspect(std::FILE* file,int size){
             out.rows.push_back(std::move(row));
         }
     }
+    int selection_refs=0;
+    for(auto& source:selection_sources){
+        std::vector<int> targets{source.object_position};
+        for(int p:source.array_positions)if(std::find(targets.begin(),targets.end(),p)==targets.end())targets.push_back(p);
+        for(int target:targets){
+            const auto matches=navigation.find(target);if(matches==navigation.end())continue;
+            for(const auto& ref:matches->second){
+                if(source.navigation_references.size()>=128||selection_refs>=4096){selection_truncated=true;break;}
+                source.navigation_references.push_back(ref);++selection_refs;
+            }
+        }
+    }
+    out.selection_sources=std::move(selection_sources);out.truncated=out.truncated||selection_truncated;
     return out;
 }
 
@@ -514,6 +555,21 @@ inline std::string encode(const Report& r){
          <<",\"carrierRowPosition\":"<<c.carrier_row_position<<",\"questionGroupPosition\":"<<c.question_group_position
          <<",\"question\":"<<json::quote(c.question)<<",\"choiceRowPosition\":"<<c.choice_row_position
          <<",\"choice\":"<<json::quote(c.choice)<<'}';
+    }
+    s<<"],\"selectionSources\":[";
+    for(std::size_t i=0;i<r.selection_sources.size();++i){
+        if(i)s<<',';
+        const auto& source=r.selection_sources[i];
+        s<<"{\"kind\":"<<json::quote(source.kind)<<",\"objectPosition\":"<<source.object_position
+         <<",\"conditionStringPosition\":"<<source.condition_string_position<<",\"arrayPositions\":[";
+        for(std::size_t j=0;j<source.array_positions.size();++j){if(j)s<<',';s<<source.array_positions[j];}
+        s<<"],\"navigationReferences\":[";
+        for(std::size_t j=0;j<source.navigation_references.size();++j){
+            if(j)s<<',';
+            const auto& ref=source.navigation_references[j];
+            s<<"{\"rootPosition\":"<<ref.root_position<<",\"statePosition\":"<<ref.state_position<<",\"targetPosition\":"<<ref.target_position<<'}';
+        }
+        s<<"]}";
     }
     s<<"],\"rows\":[";
     const auto object=[&](const ObjectCandidate& o){

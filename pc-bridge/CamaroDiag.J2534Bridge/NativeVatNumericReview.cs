@@ -33,6 +33,10 @@ internal static class NativeVatNumericReview
     private sealed record VehicleChoice(int vehicleRowPosition,int rootGroupPosition,int carrierRowPosition,int questionGroupPosition,string question,int choiceRowPosition,string choice);
     private sealed record DirectoryRow(int rowPosition,string label,int? childGroupPosition,int[] indexPositions);
     private static readonly HashSet<string> DirectoryLabels=["2012 Chevrolet Camaro (Global)","2012 Chevrolet Camaro (China)","3.6L (LFX)","6.2L (L99)","6.2L (LS3)","6.2L (LSA)","Automatic","Manual","Engine Identifier","Transmission Type"];
+    private const string LfxRule="BCD(Model Year,2012,=)&&BCD(Engine Identifier,3.6L (LFX),=)";
+    private const string ZetaRule="BCD(Vehicle Menu,Global Zeta - GMX521,=)&&BCD(Module Data Node,Engine Control Module$E39 - 6cyl,=)";
+    private const string T43Choice="Transmission Control Module$TCM - T43-6L",FpcmChoice="Fuel Pump Control Module$FPCM";
+    private sealed record SelectionSource(string kind,int objectPosition,int conditionStringPosition,int[] arrayPositions,NavigationReference[] navigationReferences);
     private sealed record NavigationReference(int rootPosition,int statePosition,int targetPosition);
     private sealed record MenuEdge(int target,int array,int row,int? parentType);
     private sealed record MenuPath(NavigationReference reference,int arrayPosition,int labelRowPosition,int? parentType);
@@ -42,7 +46,7 @@ internal static class NativeVatNumericReview
         double[] numericFields,int?[] conversionArrayCounts,
         ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents,NavigationReference[] moduleNavigationReferences,MenuPath[] menuNavigationPaths);
     private sealed record Report(string sourceVatSha256,long sourceVatBytes,int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
-        int unresolvedDefinitions,int typedArrayMismatches,bool navigationIndexed,bool truncated,DirectoryRow[] directoryRows,VehicleChoice[] vehicleChoices,Row[] rows)
+        int unresolvedDefinitions,int typedArrayMismatches,bool navigationIndexed,bool truncated,DirectoryRow[] directoryRows,VehicleChoice[] vehicleChoices,SelectionSource[] selectionSources,Row[] rows)
     {
         public string schema=>"camarodiag-vat-local-numeric-v1";
         public bool fullVatValidated=>false;
@@ -89,7 +93,7 @@ internal static class NativeVatNumericReview
                 string t=new(chars,0,n);
                 if(n<=64&&KeyPattern.IsMatch(t))keys.Add(at);
                 if(DirectoryLabels.Contains(t))directoryStrings.Add(at,t);
-                if(t=="Engine Control Module"||HvacModules.Contains(t)||EcmLabels.Contains(t)||HvacLabels.Contains(t))
+                if(t=="Engine Control Module"||HvacModules.Contains(t)||EcmLabels.Contains(t)||HvacLabels.Contains(t)||t is LfxRule or ZetaRule or T43Choice or FpcmChoice)
                     strings.Add(at,t);
             }
         }
@@ -248,6 +252,14 @@ internal static class NativeVatNumericReview
         int fields=0,marker;
         int[] labelTags=[3,5,5,5],definitionTags=[5,6,6,3,6,5,5,5];
         var tags=new int[24];var values=new double[24];
+        var selectionOwners=new Dictionary<int,List<(string kind,int position)>>();
+        var selectionSources=new List<SelectionSource>();
+        int retainedOwners=0;bool selectionTruncated=false;
+        void RetainSelection(string kind,int position,int condition,int[] arrayPositions)
+        {
+            if(selectionSources.Count>=4096){selectionTruncated=true;return;}
+            selectionSources.Add(new(kind,position,condition,arrayPositions,[]));
+        }
         while(true)
         {
             cancel.ThrowIfCancellationRequested();
@@ -282,6 +294,18 @@ internal static class NativeVatNumericReview
                 definitions.Add(new(at,((int)values[0],(int)values[5]),Pointer(values[1]),Pointer(values[2]),Pointer(values[4]),
                     n==9?Pointer(values[8]):null));
             }
+            if(marker==17157&&n==3&&tags[0]==3&&tags[1]==5&&tags[2]==6&&Label(values[1]) is T43Choice or FpcmChoice)
+            {
+                if(retainedOwners>=4096)selectionTruncated=true;
+                else
+                {
+                    int array=Pointer(values[2]);
+                    if(!selectionOwners.TryGetValue(array,out var owners))selectionOwners.Add(array,owners=new());
+                    owners.Add((Label(values[1])==T43Choice?"LFX_T43":"LFX_FPCM",at));retainedOwners++;
+                }
+            }
+            if(marker==17423&&n==4&&tags[0]==3&&tags[1]==5&&tags[2]==6&&tags[3]==6&&Label(values[1])==ZetaRule)
+                RetainSelection("ZETA_E39",at,(int)values[1],[Pointer(values[2]),Pointer(values[3])]);
             if((marker is 17355 or 16982 or 17319 or 10601131)&&navigation.ContainsKey(at))
                 for(int i=0;i<n;i++)if(tags[i]==6)
                 {
@@ -317,10 +341,19 @@ internal static class NativeVatNumericReview
             int extensionBit=(at-graph)/4;
             if(emptyExtensions[extensionBit]){Need(type==5&&n==0);emptyExtensions[extensionBit]=false;extensionCount--;}
             arrayValues+=n;int? member=null;
+            var rulePositions=new HashSet<int>();
             for(int i=0;i<n;i++)
             {
                 double d=Number(limit);
-                if(type==5)Need(d==0||Exact(d,english));
+                if(type==5)
+                {
+                    Need(d==0||Exact(d,english));
+                    if(selectionOwners.ContainsKey(at)&&Label(d)==LfxRule)
+                    {
+                        if(rulePositions.Count<128)rulePositions.Add((int)d);
+                        else if(!rulePositions.Contains((int)d))selectionTruncated=true;
+                    }
+                }
                 else if(type>=16000)
                 {
                     int p=Pointer(d);Need(objects.TryGetValue(p,out int actual));
@@ -359,6 +392,13 @@ internal static class NativeVatNumericReview
                     }
                 }
             }
+            if(rulePositions.Count>0&&selectionOwners.TryGetValue(at,out var selectionGroup))
+                foreach(var owner in selectionGroup)
+                    foreach(int rule in rulePositions.Order())
+                    {
+                        if(selectionSources.Count>=4096){selectionTruncated=true;break;}
+                        RetainSelection(owner.kind,owner.position,rule,[at]);
+                    }
             if(needed.Contains(at))arrays.Add(at,(type,n,member));
             if(stream.Position==limit)break;
             marker=U32(limit);
@@ -450,7 +490,23 @@ internal static class NativeVatNumericReview
                     parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray(),navRows.ToArray(),paths.ToArray()));
             }
         }
-        return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,navigationIndexed,truncated,selectedDirectoryRows.Select(v=>new DirectoryRow(v.Key,v.Value.label,v.Value.child,v.Value.entries.ToArray())).ToArray(),vehicleChoices.ToArray(),rows.ToArray());
+        int selectionRefs=0;
+        for(int i=0;i<selectionSources.Count;i++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var source=selectionSources[i];var refs=new List<NavigationReference>();
+            foreach(int target in new[]{source.objectPosition}.Concat(source.arrayPositions).Distinct())
+            {
+                if(!navigation.TryGetValue(target,out var matches))continue;
+                foreach(var reference in matches)
+                {
+                    if(refs.Count>=128||selectionRefs>=4096){selectionTruncated=true;break;}
+                    refs.Add(reference);selectionRefs++;
+                }
+            }
+            selectionSources[i]=source with{navigationReferences=refs.ToArray()};
+        }
+        return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,navigationIndexed,truncated||selectionTruncated,selectedDirectoryRows.Select(v=>new DirectoryRow(v.Key,v.Value.label,v.Value.child,v.Value.entries.ToArray())).ToArray(),vehicleChoices.ToArray(),selectionSources.ToArray(),rows.ToArray());
     }
     // Inspect just the one bounded VAT member. The archive is not unpacked
     // into a directory; the private temporary backing file has no archive name
@@ -493,7 +549,7 @@ internal static class NativeVatNumericReview
     }
     internal static void SelfTest()
     {
-        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false,bool withNavigation=false,bool badNavigation=false,int extension=0,bool indirectNavigation=false)
+        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false,bool withNavigation=false,bool badNavigation=false,int extension=0,bool indirectNavigation=false,bool selection=false)
         {
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream,Encoding.Unicode,true);
@@ -505,12 +561,13 @@ internal static class NativeVatNumericReview
             int secondModule=duplicateModule?Text("HVAC Control Module"):module;
             int vehicle=withNavigation?Text("2012 Chevrolet Camaro (Global)"):0;
             int engineQuestion=withNavigation?Text("Engine Identifier"):0,lfx=withNavigation?Text("3.6L (LFX)"):0,unrelated=withNavigation?Text("6.2L (LS3)"):0;
+            int rule=selection?Text(LfxRule):0,zeta=selection?Text(ZetaRule):0,t43=selection?Text(T43Choice):0;
             int end=(int)stream.Position;
             int rootStart=0;
             if(withNavigation)
             {
                 int recordStart=end+44,property=recordStart+176,child=property+8,index=child+32;
-                rootStart=index+(indirectNavigation?60:36);int target=rootStart+56+28;
+                rootStart=index+(indirectNavigation?60:36)+(selection?12:0);int target=rootStart+56+28;
                 int[] directory=new int[11];directory[0]=unchecked((int)0xFFFFFFFFu);directory[5]=index;directory[9]=property;directory[10]=child;
                 foreach(int value in directory)w.Write(value);
                 void DirectoryRecord(int name,int group){w.Write(0);w.Write(name);for(int i=0;i<8;i++)w.Write(0);w.Write(group);}
@@ -525,13 +582,14 @@ internal static class NativeVatNumericReview
                     w.Write(rootStart);w.Write(7);w.Write(target+276+(extension!=0?12:0));
                     w.Write(rootStart);w.Write(7);w.Write(target+356+(duplicateModule?60:0)+(extension!=0?12:0));
                 }
+                if(selection){w.Write(rootStart);w.Write(7);w.Write(target+300+(duplicateModule?60:0)+(extension!=0?12:0));}
                 w.Write(0);w.Write(module);for(int i=0;i<4;i++)w.Write(0);
                 w.Write(1);w.Write(rootStart+56);for(int i=0;i<6;i++)w.Write(0);
                 w.Write(7);for(int i=0;i<6;i++)w.Write(0);
                 Need(stream.Position==target);
             }
             else while(stream.Position%4!=0)w.Write((byte)0);
-            int graph=(int)stream.Position,arrays=graph+300+(duplicateModule?60:0)+(extension!=0?12:0);
+            int graph=(int)stream.Position,arrays=graph+300+(duplicateModule?60:0)+(extension!=0?12:0)+(selection?108:0);
             void Field(int tag,double v){w.Write(tag);w.Write(v);}
             void Obj(int type,int id,int count){w.Write(type);w.Write(id);w.Write(count);}
             void Arr(int type,int count){w.Write(6);w.Write(1);w.Write(type);w.Write(count);}
@@ -542,12 +600,15 @@ internal static class NativeVatNumericReview
             Obj(17283,3,8);foreach(int v in new[]{9,8355,1,0,2,3,4})Field(3,v);Field(5,0);
             Obj(16982,4,1);Field(6,arrays+56);
             if(duplicateModule){Obj(16924,5,4);Field(3,1);Field(5,key);Field(5,secondModule);Field(5,label);}
+            int ruleArray=arrays+80+(extension==0?0:extension==3?24:16);
+            if(selection){Obj(17157,6,3);Field(3,0);Field(5,t43);Field(6,ruleArray);Obj(17423,7,4);Field(3,0);Field(5,zeta);Field(6,ruleArray);Field(6,arrays+24);}
             Arr(17283,1);w.Write((double)(wrongNumericType?graph:graph+168+(extension!=0?12:0)));
             Arr(17276,0);Arr(17276,0);Arr(16924,1);w.Write((double)graph);
             if(extension!=0){Arr(extension==2?3:5,extension==3?1:0);if(extension==3)w.Write(0.0);}
+            if(selection){Need(stream.Position==ruleArray);Arr(5,1);w.Write((double)rule);}
             int limit=(int)stream.Position;
             stream.Position=0;uint[] h=new uint[21];
-            h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=(duplicateModule?5u:4u)+(withNavigation?4u:0u);
+            h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=(duplicateModule?5u:4u)+(withNavigation?4u:0u)+(selection?3u:0u);
             h[9]=84;h[10]=(uint)end;h[11]=withNavigation?1u:0u;h[12]=(uint)rootStart;h[13]=(uint)graph;h[15]=(uint)limit;
             foreach(uint v in h)w.Write(v);w.Flush();return stream.ToArray();
         }
@@ -595,6 +656,11 @@ internal static class NativeVatNumericReview
         var viaParent=indirectRows[0].menuNavigationPaths.Single(p=>p.parentType==16982);
         Need(directArray.reference.targetPosition==directArray.arrayPosition&&viaParent.reference.targetPosition==indirectRows[0].controlParents[0].position&&
             viaParent.arrayPosition==directArray.arrayPosition&&viaParent.labelRowPosition==indirectRows[0].moduleLabelObjectPositions[0]);
+        using var selected=new MemoryStream(Fixture(withNavigation:true,selection:true));
+        var sources=InspectInput(selected).selectionSources;
+        Need(sources.Length==2&&sources.Single(s=>s.kind=="LFX_T43").navigationReferences.Length==1&&
+            sources.Single(s=>s.kind=="ZETA_E39").navigationReferences.Length==0&&
+            sources.Single(s=>s.kind=="LFX_T43").arrayPositions.Length==1);
         using var badNav=new MemoryStream(Fixture(withNavigation:true,badNavigation:true));
         bool invalidNav=false;try{InspectInput(badNav);}catch(InvalidDataException){invalidNav=true;}Need(invalidNav);
         using var zipBytes=new MemoryStream();

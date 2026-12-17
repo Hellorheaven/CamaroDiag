@@ -4,7 +4,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 void put(Bytes& b,std::uint64_t n,unsigned width=4){for(unsigned i=0;i<width;++i)b.push_back(static_cast<unsigned char>(n>>(i*8)));}
 void at(Bytes& b,std::size_t p,std::uint32_t n){for(unsigned i=0;i<4;++i)b[p+i]=static_cast<unsigned char>(n>>(i*8));}
-Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module=false,bool with_navigation=false,bool bad_navigation=false,int extension=0,bool indirect_navigation=false){
+Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module=false,bool with_navigation=false,bool bad_navigation=false,int extension=0,bool indirect_navigation=false,bool selection=false){
     Bytes b(84);
     const auto text=[&](std::string_view s){
         const auto start=b.size();put(b,1);put(b,0,2);
@@ -16,10 +16,11 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
     const auto second_module=duplicate_module?text("HVAC Control Module"):module;
     const auto vehicle=with_navigation?text("2012 Chevrolet Camaro (Global)"):0;
     const auto engine_question=with_navigation?text("Engine Identifier"):0,lfx=with_navigation?text("3.6L (LFX)"):0,unrelated=with_navigation?text("6.2L (LS3)"):0;
+    const auto rule=selection?text(cd::vat_numeric::lfx_rule):0,zeta=selection?text(cd::vat_numeric::zeta_rule):0,t43=selection?text(cd::vat_numeric::t43_choice):0;
     const auto end=b.size();std::size_t root_start=0;
     if(with_navigation){
         const auto record=end+44,property=record+176,child=property+8,index=child+32;
-        root_start=index+(indirect_navigation?60:36);const auto target=root_start+56+28;
+        root_start=index+(indirect_navigation?60:36)+(selection?12:0);const auto target=root_start+56+28;
         for(int i=0;i<11;++i)put(b,i==0?0xffffffffu:i==5?index:i==9?property:i==10?child:0);
         const auto directory_record=[&](std::size_t name,std::size_t group){put(b,0);put(b,name);for(int i=0;i<8;++i)put(b,0);put(b,group);};
         directory_record(vehicle,child);directory_record(0,child+16);directory_record(lfx,0);directory_record(unrelated,0);
@@ -32,12 +33,13 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
             put(b,root_start);put(b,7);put(b,target+276+(extension?12:0));
             put(b,root_start);put(b,7);put(b,target+356+(duplicate_module?60:0)+(extension?12:0));
         }
+        if(selection){put(b,root_start);put(b,7);put(b,target+300+(duplicate_module?60:0)+(extension?12:0));}
         put(b,0);put(b,module);for(int i=0;i<4;++i)put(b,0);
         put(b,1);put(b,root_start+56);for(int i=0;i<6;++i)put(b,0);
         put(b,7);for(int i=0;i<6;++i)put(b,0);
         assert(b.size()==target);
     }else while(b.size()%4)b.push_back(0);
-    const auto graph=b.size(),arrays=graph+300+(duplicate_module?60:0)+(extension?12:0);
+    const auto graph=b.size(),arrays=graph+300+(duplicate_module?60:0)+(extension?12:0)+(selection?108:0);
     const auto obj=[&](int t,int id,int n){put(b,t);put(b,id);put(b,n);};
     const auto number=[&](double v){put(b,std::bit_cast<std::uint64_t>(v),8);};
     const auto field=[&](int tag,double v){put(b,tag);number(v);};
@@ -49,12 +51,15 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
     obj(17283,3,8);for(int v:{9,8355,1,0,2,3,4})field(3,v);field(5,0);
     obj(16982,4,1);field(6,arrays+56);
     if(duplicate_module){obj(16924,5,4);field(3,1);field(5,key);field(5,second_module);field(5,label);}
+    const auto rule_array=arrays+80+(extension==0?0:extension==3?24:16);
+    if(selection){obj(17157,6,3);field(3,0);field(5,t43);field(6,rule_array);obj(17423,7,4);field(3,0);field(5,zeta);field(6,rule_array);field(6,arrays+24);}
     assert(b.size()==arrays);
     arr(17283,1);number(wrong_type?graph:graph+168+(extension?12:0));
     arr(17276,0);arr(17276,0);arr(16924,1);number(graph);
     if(extension){arr(extension==2?3:5,extension==3?1:0);if(extension==3)number(0);}
+    if(selection){assert(b.size()==rule_array);arr(5,1);number(rule);}
     at(b,0,0x4ff);at(b,8,static_cast<std::uint32_t>(b.size()-20));at(b,16,2);
-    at(b,24,15);at(b,28,96);at(b,32,(duplicate_module?5:4)+(with_navigation?4:0));at(b,36,84);at(b,40,static_cast<std::uint32_t>(end));
+    at(b,24,15);at(b,28,96);at(b,32,(duplicate_module?5:4)+(with_navigation?4:0)+(selection?3:0));at(b,36,84);at(b,40,static_cast<std::uint32_t>(end));
     at(b,44,with_navigation?1:0);at(b,48,static_cast<std::uint32_t>(root_start));
     at(b,52,static_cast<std::uint32_t>(graph));at(b,60,static_cast<std::uint32_t>(b.size()));
     return b;
@@ -124,6 +129,11 @@ int main(){
     assert(first.parent_type==16982&&first.reference.target_position==indirect.rows[0].control_parents[0].position);
     assert(!second.parent_type&&second.reference.target_position==second.array_position&&first.array_position==second.array_position);
     assert(first.label_row_position==indirect.rows[0].module_label_object_positions[0]&&second.label_row_position==first.label_row_position);
+    const auto selected=review(fixture(false,false,false,true,false,0,false,true));
+    assert(selected.selection_sources.size()==2);
+    const auto& zeta=selected.selection_sources[0];const auto& lfx=selected.selection_sources[1];
+    assert(zeta.kind=="ZETA_E39"&&zeta.navigation_references.empty()&&lfx.kind=="LFX_T43"&&lfx.navigation_references.size()==1);
+    assert(lfx.array_positions.size()==1&&lfx.navigation_references[0].target_position==lfx.object_position);
     bool invalid_nav=false;try{review(fixture(false,false,false,true,true));}catch(const std::invalid_argument&){invalid_nav=true;}
     assert(invalid_nav);
     auto archive=zip(original);const auto zipped=review(archive);
