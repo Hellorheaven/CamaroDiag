@@ -38,6 +38,26 @@ class VatObjectGraphReviewTest {
             { start.toLong() + b.position() }, { b.int.toLong() and 0xffffffffL },
             { pointer -> strings[pointer]?.let(VatObjectGraphReview::classify) }, {})
     }
+    @Test fun validates2026ExtensionEvenForUnselectedDefinition() {
+        fun source(extensionType:Int, extensionCount:Int, extensionTag:Int):ByteArray {
+            val arrays=start+120
+            val b=ByteBuffer.allocate(120+4*16+8*extensionCount).order(ByteOrder.LITTLE_ENDIAN)
+            fun field(tag:Int,value:Int){b.putInt(tag).putDouble(value.toDouble())}
+            b.putInt(17297).putInt(1).putInt(9)
+            field(5,100);field(6,arrays);field(6,arrays+16);field(3,1)
+            field(6,arrays+32);field(5,280);field(5,0);field(5,0)
+            field(extensionTag,arrays+48)
+            repeat(3){b.putInt(6).putInt(1).putInt(5).putInt(0)}
+            b.putInt(6).putInt(1).putInt(extensionType).putInt(extensionCount)
+            repeat(extensionCount){b.putDouble(0.0)}
+            return b.array()
+        }
+        assertEquals(1,inspect(source(5,0,6)).objects)
+        for (invalid in listOf(source(3,0,6),source(5,1,6),source(5,0,3))) {
+            try { inspect(invalid);fail("Unselected invalid 2026 extension accepted") }
+            catch (_:IllegalArgumentException) { }
+        }
+    }
     @Test fun resolvesTypedGraphAndSelectionWithoutClaimingVehicleSupport() {
         val r = inspect(fixture())
         assertEquals(3, r.objects)
