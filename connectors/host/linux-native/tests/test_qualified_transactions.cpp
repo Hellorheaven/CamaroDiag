@@ -1,4 +1,5 @@
 #include "qualified_transactions.hpp"
+#include "../../../../tools/ecm-lab/synthetic_ecu.hpp"
 #include <cassert>
 namespace {
 using namespace cd::qualified;
@@ -26,6 +27,44 @@ struct ParamFake final:ParameterSession{
     }
     bool persist_original(const Parameter& d,Bytes original)override{
         ++backups;return entered&&mode!=1&&d.editor()==201&&original.size()==1&&original[0]==0;
+    }
+};
+// Exercise the real transaction engine against the same independent stateful
+// lab responder used by the standalone virtual ISO-TP tool. In-memory only.
+struct LabParam final:ParameterSession {
+    cd::lab::Ecu ecu;bool entered{};unsigned writes{},backups{};
+    explicit LabParam(cd::lab::Fault fault):ecu(fault){}
+    WriteResult exclusive(const std::function<WriteResult()>& f)override{
+        assert(!entered);entered=true;auto result=f();entered=false;return result;
+    }
+    bool same_connection()const override{return entered;}
+    bool owner_stationary_consented()const override{return true;}
+    std::optional<Identity> read_identity()override{return entered?std::optional<Identity>{fixture}:std::nullopt;}
+    Data exchange(Bytes q,unsigned timeout)override{
+        assert(entered&&timeout>0);
+        if(!q.empty()&&(q[0]==0x3b||q[0]==0x2e))++writes;
+        return ecu.exchange(q).value_or(Data{});
+    }
+    bool persist_original(const Parameter&,Bytes original)override{
+        ++backups;return entered&&original.size()==1&&original[0]==0;
+    }
+};
+struct LabActuator final:ActuatorSession {
+    cd::lab::Ecu ecu;bool entered{};std::vector<Data> requests;
+    explicit LabActuator(cd::lab::Fault fault):ecu(fault){}
+    ControlResult exclusive(const std::function<ControlResult()>& f)override{
+        assert(!entered);entered=true;auto result=f();entered=false;return result;
+    }
+    bool same_connection()const override{return entered;}
+    bool fresh_admission(const Actuator&)override{
+        return entered&&ecu.exchange(Data{0x22,0x12,0x36})==Data{0x62,0x12,0x36,1};
+    }
+    Data exchange(Bytes q,unsigned timeout)override{
+        assert(entered&&timeout>0);requests.emplace_back(q.begin(),q.end());
+        return ecu.exchange(q).value_or(Data{});
+    }
+    bool observe_effect(const Actuator&,unsigned budget)override{
+        return entered&&budget<=750&&ecu.exchange(Data{0x22,0x12,0x35})==Data{0x62,0x12,0x35,1};
     }
 };
 struct ActFake final:ActuatorSession{
@@ -82,6 +121,25 @@ int main(){
     for(int mode=0;mode<static_cast<int>(controls.size());++mode){
         ActFake f(mode);auto r=execute(a,f);
         assert(r.outcome==controls[mode]&&f.requests.size()==(mode==5?0u:mode==4?1u:3u));
+    }
+    using cd::lab::Fault;
+    const Parameter uds(201,fixture,0x1234,0x1234,Dialect::uds2e,1,{{0},{1}},"synthetic");
+    for(const auto fault:{Fault::normal,Fault::reject,Fault::wrong_ack,Fault::lost_ack,Fault::no_effect}){
+        for(const auto* definition:{&p,&uds}){
+            LabParam lab(fault);
+            const auto result=execute(*definition,original,target,lab);
+            const auto expected=fault==Fault::normal?"REQUESTED_VALUE_OBSERVED":
+                fault==Fault::no_effect?"READBACK_MISMATCH":"WRITE_UNCONFIRMED";
+            assert(result.outcome==expected&&lab.writes==1&&lab.backups==1);
+            assert(!result.flexfuel_activation_verified());
+        }
+        LabActuator lab(fault);
+        const auto result=execute(a,lab);
+        assert(result.restored);
+        assert(lab.ecu.exchange(Data{0x22,0x12,0x35})==Data({0x62,0x12,0x35,0}));
+        if(fault==Fault::normal)assert(result.outcome=="OBSERVED_ACTUATION");
+        if(fault==Fault::no_effect)assert(result.outcome=="ECU_ACK_ONLY");
+        if(fault==Fault::reject)assert(result.outcome=="ECU_REJECTED");
     }
     assert(qualified_parameters().empty()&&qualified_actuators().empty());
 }
