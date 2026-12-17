@@ -915,11 +915,12 @@ public:
         auto* history=findChild<QWidget*>("gdsHistoryPanel");
         if(!history)return false;
         auto* input=history->findChild<QPlainTextEdit*>("gdsHistoryInput");
+        auto* secondInput=history->findChild<QPlainTextEdit*>("gdsHistorySecondInput");
         auto* layout=history->findChild<QComboBox*>("gdsHistoryLayout");
         auto* order=history->findChild<QComboBox*>("gdsHistoryOrder");
         auto* preview=history->findChild<QPushButton*>("gdsHistoryPreview");
         auto* output=history->findChild<QPlainTextEdit*>("gdsHistoryResult");
-        if(!input||!layout||!order||!preview||!output||preview->isEnabled())return false;
+        if(!input||!secondInput||!layout||!order||!preview||!output||preview->isEnabled())return false;
         input->setPlainText(QStringLiteral("035501020304FEDCBA9807")+QString(160,QChar('0'))+QStringLiteral("09"));
         if(preview->isEnabled())return false;
         layout->setCurrentIndex(0);order->setCurrentIndex(0);
@@ -928,6 +929,15 @@ public:
         const auto report=QJsonDocument::fromJson(output->toPlainText().toUtf8()).object();
         if(report.value("layout_verified").toBool(true)||report.value("slots").toArray().size()!=10||
             report.value("slots").toArray().first().toObject().value("cvn_hex").toString()!="FEDCBA98")return false;
+        secondInput->setPlainText(input->toPlainText());
+        if(!preview->isEnabled()||!output->toPlainText().isEmpty())return false;
+        preview->click();
+        const auto comparison=QJsonDocument::fromJson(output->toPlainText().toUtf8()).object();
+        if(comparison.value("schema").toString()!="camarodiag-gds-calibration-history-comparison-v1"||
+            !comparison.value("identical_raw_layout").toBool()||comparison.value("permits_programming").toBool(true))return false;
+        secondInput->setPlainText(QString(1025,QChar('0')));
+        if(preview->isEnabled())return false;
+        secondInput->clear();
         order->setCurrentIndex(1);
         if(!output->toPlainText().isEmpty())return false;
         input->setPlainText(QString(1025,QChar('0')));
@@ -937,7 +947,7 @@ public:
         if(!mode)return false;
         mode->setCurrentIndex(2);
         input->setPlainText(QStringLiteral("5A29")+QString(184,QChar('F')));
-        if(!preview->isEnabled()||layout->isEnabled()||order->isEnabled())return false;
+        if(!preview->isEnabled()||layout->isEnabled()||order->isEnabled()||secondInput->isEnabled())return false;
         preview->click();
         const auto envelope=QJsonDocument::fromJson(output->toPlainText().toUtf8()).object();
         if(envelope.value("kind").toString()!="HISTORY_BUFFER_CANDIDATE"||
