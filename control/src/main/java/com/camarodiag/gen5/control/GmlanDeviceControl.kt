@@ -102,7 +102,7 @@ object GmlanDeviceControl {
     )
 
     enum class Outcome {
-        REFUSED, ECU_REJECTED, ECU_ACK_ONLY, OBSERVED_ACTUATION, CLEANUP_FAILED
+        REFUSED, ECU_REJECTED, ACTUATION_UNCONFIRMED, ECU_ACK_ONLY, OBSERVED_ACTUATION, CLEANUP_FAILED
     }
 
     data class Result(
@@ -176,6 +176,7 @@ object GmlanDeviceControl {
             if (fresh == null || !admitted(action, fresh) || !transport.samePhysicalConnection())
                 return@exclusive Result(Outcome.REFUSED, false, false, false, "Physical admission changed")
             var ack = false
+            var rejected = false
             var observed = false
             var error: String? = null
             var attempted = false
@@ -185,7 +186,9 @@ object GmlanDeviceControl {
                 val response = transport.exchange(action.command())
                 ack = response.contentEquals(byteArrayOf(POSITIVE.toByte(), action.controlPacketId.toByte()))
                 if (!ack) {
-                    error = "ECU did not echo the requested control packet"
+                    rejected = response.size == 3 && response[0].toInt() and 255 == 0x7F &&
+                        response[1].toInt() and 255 == SERVICE && (response[2].toInt() and 255) !in setOf(0,0x78)
+                    error = if (rejected) "ECU rejected the requested control packet" else "Actuation not confirmed by an exact response"
                 } else {
                     // The qualified readback must poll within the hold budget.
                     // This is a coroutine deadline, not a hardware watchdog;
@@ -227,7 +230,7 @@ object GmlanDeviceControl {
             }
             val outcome = when {
                 !restored -> Outcome.CLEANUP_FAILED
-                !ack -> Outcome.ECU_REJECTED
+                !ack -> if (rejected) Outcome.ECU_REJECTED else Outcome.ACTUATION_UNCONFIRMED
                 observed -> Outcome.OBSERVED_ACTUATION
                 else -> Outcome.ECU_ACK_ONLY
             }
