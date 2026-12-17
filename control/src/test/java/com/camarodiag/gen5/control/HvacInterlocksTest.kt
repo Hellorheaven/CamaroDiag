@@ -10,7 +10,7 @@ class HvacInterlocksTest {
         val climate = actions.filter { it.group == VehicleControlGroup.CLIMATE }
         assertEquals(18, climate.size)
         assertEquals(18, climate.map { it.id }.distinct().size)
-        assertEquals(16, climate.count { it.target == VehicleControlTarget.HVAC })
+        assertEquals(14, climate.count { it.target == VehicleControlTarget.HVAC })
         // Rear defog path is not a guessed direct BCM/PID route.
         assertEquals(2, climate.count { it.target == VehicleControlTarget.REAR_DEFOG_CIRCUIT })
         assertEquals(2, climate.count { it.target == VehicleControlTarget.SEAT_HEATING })
