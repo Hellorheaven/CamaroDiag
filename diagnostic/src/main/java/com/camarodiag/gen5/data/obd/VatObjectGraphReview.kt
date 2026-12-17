@@ -47,7 +47,10 @@ object VatObjectGraphReview {
      * does not by itself identify which field is an identifier or a width. */
     data class NumericFieldCandidate(
         val topic: String, val linkedControlParent: Boolean,
-        val numericFields: List<Double>, val conversionArrayCounts: List<Int?>
+        val numericFields: List<Double>, val conversionArrayCounts: List<Int?>,
+        val definitionPosition: Int, val keyStringPosition: Int, val labelStringPosition: Int,
+        val numericArrayPosition: Int, val numericObjectPosition: Int,
+        val conversionArrayPositions: List<Int>
     )
     data class LocalNumericEvidence(val rows: List<NumericFieldCandidate>,
         val unresolvedDefinitions: Int, val truncated: Boolean) {
@@ -187,7 +190,7 @@ object VatObjectGraphReview {
         val hvacKeys = HashMap<Long, Int>()
         val hvacDefinitions = HashMap<Long, Int>()
         val hvacRows = IntArray(HvacTopic.entries.size)
-        data class CandidateDefinition(val key: Long, val labelKind: Int, val numericArray: Int,
+        data class CandidateDefinition(val position: Int, val key: Long, val labelKind: Int, val numericArray: Int,
             val conversionA: Int, val conversionB: Int)
         val candidateDefinitions = ArrayList<CandidateDefinition>()
         val numericObjects = HashMap<Int, List<Double>>()
@@ -348,7 +351,7 @@ object VatObjectGraphReview {
                 if (n == 9) expectedEmptyDefinitionArrays.set(bit(reference(values[8])))
                 if (candidateDefinitions.size < 100_000) {
                     candidateDefinitions.add(CandidateDefinition(
-                        hvacKey(values[0], values[5]),
+                        at.toInt(), hvacKey(values[0], values[5]),
                         kinds[5], reference(values[1]), reference(values[2]), reference(values[4])))
                 } else numericTruncated = true
                 val isHvac = isHvacLabel(kinds[5])
@@ -622,10 +625,15 @@ object VatObjectGraphReview {
                 if (def.labelKind !in 1..6) continue
                 "ECM_" + topicKeys[def.labelKind-1].name
             }
-            val numeric = numericArrays[def.numericArray]?.let { numericObjects[it] }
-            if (numeric == null) { unresolved++; continue }
+            val numericPosition = numericArrays[def.numericArray]
+            val numeric = numericPosition?.let { numericObjects[it] }
+            if (numericPosition == null || numeric == null) { unresolved++; continue }
+            // Source positions are part of row identity: equal scalar values do not
+            // make two different source definitions interchangeable.
             val row = NumericFieldCandidate(topic, def.key in controlKeys, numeric.toList(),
-                listOf(conversionArrays[def.conversionA], conversionArrays[def.conversionB]))
+                listOf(conversionArrays[def.conversionA], conversionArrays[def.conversionB]),
+                def.position, (def.key ushr 32).toInt(), def.key.toInt(),
+                def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB))
             if (localRows.size < 2048) localRows.add(row)
             else if (row !in localRows) numericTruncated = true
         }
