@@ -64,9 +64,13 @@ struct Definition{int position;Key key;int numeric,a,b;std::optional<int> extens
 struct Label{Key key;std::string module,label;};
 using ModuleKey=std::tuple<Key,std::string,std::string>;
 struct Array{int type,count;std::optional<int> member;};
+struct ScalarField{int index,tag;double value;};
+struct ObjectCandidate{int position;std::vector<ScalarField> scalar_fields;};
 struct Row{
     int definition_position;std::string module,label;bool linked_control_parent;
     std::array<double,7> numeric_fields;std::array<std::optional<int>,2> conversion_array_counts;
+    std::array<std::optional<ObjectCandidate>,2> conversion_objects;
+    std::vector<ObjectCandidate> control_parents;
 };
 struct Report{
     int string_groups{},graph_objects{},graph_arrays{},matched_definitions{},unresolved_definitions{},typed_array_mismatches{};
@@ -135,7 +139,8 @@ inline Report inspect(std::FILE* file,int size){
     std::vector<std::pair<int,int>> objects;
     std::map<int,Label> labels;
     std::vector<Definition> definitions;
-    std::unordered_set<int> parent_arrays;
+    std::unordered_map<int,std::vector<int>> parent_arrays;
+    int parent_edges=0;
     // One bit per aligned graph position, not a boxed set of millions of references.
     std::vector<bool> array_refs(static_cast<std::size_t>(limit-graph)/4);
     const auto bit=[&](int p){return static_cast<std::size_t>(p-graph)/4;};
@@ -169,7 +174,10 @@ inline Report inspect(std::FILE* file,int size){
                 pointer(values[1]),pointer(values[2]),pointer(values[4]),
                 n==9?std::optional<int>{pointer(values[8])}:std::nullopt});
         }
-        if(marker==16982)for(int i=0;i<n;++i)if(tags[i]==6)parent_arrays.insert(pointer(values[i]));
+        if(marker==16982)for(int i=0;i<n;++i)if(tags[i]==6){
+            need(++parent_edges<=500'000);
+            parent_arrays[pointer(values[i])].push_back(at);
+        }
     }
     need(!objects.empty());
     const auto object_type=[&](int p){
@@ -183,7 +191,8 @@ inline Report inspect(std::FILE* file,int size){
     std::unordered_set<int> needed;
     for(const auto& d:definitions){needed.insert(d.numeric);needed.insert(d.a);needed.insert(d.b);if(d.extension)needed.insert(*d.extension);}
     std::unordered_map<int,Array> arrays;
-    std::set<ModuleKey> controlled;
+    std::map<ModuleKey,std::set<int>> controlled;
+    int control_links=0;
     Report out{};out.string_groups=groups;out.graph_objects=static_cast<int>(objects.size());
     out.matched_definitions=static_cast<int>(definitions.size());
     int array_values=0;
@@ -203,7 +212,11 @@ inline Report inspect(std::FILE* file,int size){
                     if(n==1)member=p;
                     if(type==16924&&parent_arrays.contains(at)){
                         auto it=labels.find(p);
-                        if(it!=labels.end()){const auto& l=it->second;controlled.emplace(l.key,l.module,l.label);}
+                        if(it!=labels.end()){
+                            const auto& l=it->second;
+                            auto& positions=controlled[ModuleKey{l.key,l.module,l.label}];
+                            for(int p:parent_arrays.at(at))if(positions.insert(p).second)need(++control_links<=500'000);
+                        }
                     }
                 }
             }
@@ -231,13 +244,34 @@ inline Report inspect(std::FILE* file,int size){
         for(int tag:{2,5,4,4,5,5,6,6}){if(r.word(limit)!=tag)return {};r.number(limit);}
         return 1;
     };
+    const auto scalars_at=[&](int position,int expected_type){
+        r.seek(position);need(r.word(limit)==expected_type);r.word(limit);const int n=r.word(limit);need(n<=24);
+        ObjectCandidate result{position,{}};
+        for(int i=0;i<n;++i){const int tag=r.word(limit);const double v=r.number(limit);
+            if(tag<=4)result.scalar_fields.push_back({i,tag,v});}
+        return result;
+    };
+    const auto conversion_object=[&](int address,std::optional<int> count)->std::optional<ObjectCandidate>{
+        const auto i=arrays.find(address);
+        if(count!=1||i==arrays.end()||!i->second.member)return {};
+        return scalars_at(*i->second.member,17276);
+    };
+    int emitted_parents=0;
     for(const auto& d:definitions){
         if(d.extension){auto i=arrays.find(*d.extension);need(i!=arrays.end()&&i->second.type==5&&i->second.count==0);}
         auto fields=numeric(d.numeric);if(!fields){++out.unresolved_definitions;continue;}
         const std::array<std::optional<int>,2> conversions{conversion(d.a),conversion(d.b)};
         for(const auto& [m,l]:modules.at(d.key)){
             if(out.rows.size()>=2048){out.truncated=true;break;}
-            out.rows.push_back({d.position,m,l,controlled.contains(ModuleKey{d.key,m,l}),*fields,conversions});
+            const auto parents=controlled.find(ModuleKey{d.key,m,l});
+            const bool linked=parents!=controlled.end()&&!parents->second.empty();
+            Row row{d.position,m,l,linked,*fields,conversions,
+                {conversion_object(d.a,conversions[0]),conversion_object(d.b,conversions[1])},{}};
+            if(linked)for(int p:parents->second){
+                if(row.control_parents.size()>=256||emitted_parents>=4096){out.truncated=true;break;}
+                row.control_parents.push_back(scalars_at(p,16982));++emitted_parents;
+            }
+            out.rows.push_back(std::move(row));
         }
     }
     return out;
@@ -251,6 +285,16 @@ inline std::string encode(const Report& r){
      <<",\"graphObjects\":"<<r.graph_objects<<",\"graphArrays\":"<<r.graph_arrays<<",\"matchedDefinitions\":"<<r.matched_definitions
      <<",\"unresolvedDefinitions\":"<<r.unresolved_definitions<<",\"typedArrayMismatches\":"<<r.typed_array_mismatches
      <<",\"truncated\":"<<(r.truncated?"true":"false")<<",\"rows\":[";
+    const auto object=[&](const ObjectCandidate& o){
+        s<<"{\"position\":"<<o.position<<",\"scalarFields\":[";
+        bool first_field=true;
+        for(const auto& f:o.scalar_fields){
+            if(!first_field)s<<',';
+            first_field=false;
+            s<<"{\"index\":"<<f.index<<",\"tag\":"<<f.tag<<",\"value\":"<<f.value<<'}';
+        }
+        s<<"]}";
+    };
     bool first=true;
     for(const auto& row:r.rows){
         if(!first)s<<',';
@@ -260,7 +304,14 @@ inline std::string encode(const Report& r){
          <<",\"numericFields\":[";
         for(std::size_t i=0;i<row.numeric_fields.size();++i){if(i)s<<',';s<<row.numeric_fields[i];}
         s<<"],\"conversionArrayCounts\":["<<nullable(row.conversion_array_counts[0])<<','
-         <<nullable(row.conversion_array_counts[1])<<"]}";
+         <<nullable(row.conversion_array_counts[1])<<"],\"conversionObjects\":[";
+        for(std::size_t i=0;i<row.conversion_objects.size();++i){
+            if(i)s<<',';
+            if(row.conversion_objects[i])object(*row.conversion_objects[i]);else s<<"null";
+        }
+        s<<"],\"controlParents\":[";
+        for(std::size_t i=0;i<row.control_parents.size();++i){if(i)s<<',';object(row.control_parents[i]);}
+        s<<"]}";
     }
     s<<"]}";return s.str();
 }
