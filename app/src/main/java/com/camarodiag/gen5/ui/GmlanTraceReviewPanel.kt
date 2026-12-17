@@ -33,6 +33,18 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
     var selectedKind by remember(report) { mutableStateOf<GmlanTraceReview.Kind?>(null) }
     var selectedEndpoint by remember(report) { mutableStateOf<GmlanTraceReview.Endpoint?>(null) }
     var selectedHistory by remember(report) { mutableStateOf<Int?>(null) }
+    var selectedRequest by remember(report) { mutableStateOf<Int?>(null) }
+    var selectedReply by remember(report) { mutableStateOf<Int?>(null) }
+    val messageIndices = remember(report) {
+        java.util.IdentityHashMap<com.camarodiag.gen5.data.obd.UdsTraceMessage,Int>().apply {
+            report.messages.forEachIndexed { index,message -> put(message,index) }
+        }
+    }
+    val comparison = remember(report,selectedRequest,selectedReply) {
+        val tx = selectedRequest
+        val rx = selectedReply
+        if(tx!=null&&rx!=null) GmlanTraceReview.compareSelected(report,tx,rx) else null
+    }
     var page by remember(report, selectedKind, selectedEndpoint) { mutableStateOf(0) }
     var kindMenu by remember { mutableStateOf(false) }
     var endpointMenu by remember { mutableStateOf(false) }
@@ -55,13 +67,21 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
         GmlanTraceReview.Kind.FAILURE_RECORD_REQUEST -> R.string.gm_trace_failure_record_request
         GmlanTraceReview.Kind.FAILURE_INDEX_REPLY_CANDIDATE -> R.string.gm_trace_failure_index_reply
         GmlanTraceReview.Kind.FAILURE_RECORD_REPLY_CANDIDATE -> R.string.gm_trace_failure_record_reply
+        GmlanTraceReview.Kind.PARAMETER_22_REQUEST -> R.string.gm_trace_22
+        GmlanTraceReview.Kind.PARAMETER_62_REPLY -> R.string.gm_trace_62
+        GmlanTraceReview.Kind.PARAMETER_3B_REQUEST -> R.string.gm_trace_3b
+        GmlanTraceReview.Kind.PARAMETER_7B_ACK -> R.string.gm_trace_7b
+        GmlanTraceReview.Kind.PARAMETER_2E_REQUEST -> R.string.gm_trace_2e
+        GmlanTraceReview.Kind.PARAMETER_6E_ACK -> R.string.gm_trace_6e
+        GmlanTraceReview.Kind.NORMAL_20_REQUEST -> R.string.gm_trace_20
+        GmlanTraceReview.Kind.NORMAL_60_ACK -> R.string.gm_trace_60
         GmlanTraceReview.Kind.NEGATIVE_REPLY -> R.string.gm_trace_negative
         GmlanTraceReview.Kind.HISTORY_BUFFER_CANDIDATE -> R.string.gm_trace_history
     }
     GmlanRawEndpointPanel(report, ::endpointLabel)
     OutlinedButton(onClick = {
         expanded = !expanded
-        if (!expanded) selectedHistory = null
+        if (!expanded) { selectedHistory = null; selectedRequest = null; selectedReply = null }
     }, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.gm_trace_title, observations.size))
     }
@@ -114,6 +134,27 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
                 })
             }
         }
+        if (selectedRequest != null || selectedReply != null) {
+            Text(stringResource(R.string.gm_trace_pair_selection,
+                selectedRequest?.let { (it+1).toString() } ?: "—",
+                selectedReply?.let { (it+1).toString() } ?: "—"),color=TextPrimary)
+            comparison?.let { evidence ->
+                val label=when(evidence.status){
+                    GmlanTraceReview.PairStatus.POSITIVE_SHAPE -> R.string.gm_trace_pair_positive
+                    GmlanTraceReview.PairStatus.NEGATIVE -> R.string.gm_trace_pair_negative
+                    GmlanTraceReview.PairStatus.PENDING -> R.string.gm_trace_pair_pending
+                    GmlanTraceReview.PairStatus.MISMATCH -> R.string.gm_trace_pair_mismatch
+                    GmlanTraceReview.PairStatus.UNSUPPORTED -> R.string.gm_trace_pair_unsupported
+                    GmlanTraceReview.PairStatus.CONTEXT_MISSING -> R.string.gm_trace_pair_context
+                }
+                Text(stringResource(label),color=CamaroAmber,fontSize=12.sp)
+                evidence.elapsedMs?.let { Text(String.format(Locale.ROOT,"%.3f ms",it),fontSize=11.sp,color=TextMuted) }
+                Text(stringResource(R.string.gm_trace_pair_warning),color=TextMuted,fontSize=11.sp)
+            }
+            OutlinedButton(onClick={selectedRequest=null;selectedReply=null},modifier=Modifier.fillMaxWidth()){
+                Text(stringResource(R.string.gm_trace_pair_reset))
+            }
+        }
         if (filtered.isEmpty()) Text(stringResource(R.string.gm_trace_empty), color = TextMuted)
         filtered.drop(page * 30).take(30).forEach { (index, item) ->
             val m = item.message
@@ -125,6 +166,24 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
                 Text(String.format(Locale.ROOT, "%.6f s", it), color = TextMuted, fontSize = 11.sp)
             }
             Text(raw, color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+            val messageIndex=messageIndices[m]
+            val requestCandidate=item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_22_REQUEST,
+                GmlanTraceReview.Kind.PARAMETER_3B_REQUEST,GmlanTraceReview.Kind.PARAMETER_2E_REQUEST,
+                GmlanTraceReview.Kind.CONTROL_AE_REQUEST,GmlanTraceReview.Kind.NORMAL_20_REQUEST)
+            val replyCandidate=item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_62_REPLY,
+                GmlanTraceReview.Kind.PARAMETER_7B_ACK,GmlanTraceReview.Kind.PARAMETER_6E_ACK,
+                GmlanTraceReview.Kind.CONTROL_EE_REPLY_CANDIDATE,GmlanTraceReview.Kind.NORMAL_60_ACK,
+                GmlanTraceReview.Kind.NEGATIVE_REPLY)
+            if(messageIndex!=null&&(requestCandidate||replyCandidate)){
+                val chosen=if(requestCandidate)selectedRequest==messageIndex else selectedReply==messageIndex
+                OutlinedButton(onClick={
+                    if(requestCandidate){selectedRequest=if(chosen)null else messageIndex;selectedReply=null}
+                    else selectedReply=if(chosen)null else messageIndex
+                },modifier=Modifier.fillMaxWidth()){
+                    Text((if(chosen)"✓ " else "")+stringResource(
+                        if(requestCandidate)R.string.gm_trace_pair_choose_tx else R.string.gm_trace_pair_choose_rx))
+                }
+            }
             if (item.kind == GmlanTraceReview.Kind.HISTORY_BUFFER_CANDIDATE) {
                 val body = item.historyBody()
                 if (body != null) {
