@@ -1,5 +1,6 @@
 #include "gmlan_identity.hpp"
 #include "j1979_isotp.h"
+#include "j1979_socketcan_bitrate.hpp"
 #include "j1979_can.h"
 #include "native_json.hpp"
 #include <charconv>
@@ -149,6 +150,8 @@ int cli(int argc,char** argv){
         return fail("Invalid explicit GMLAN physical scope");
     if(flexfuel_candidates&&(failure_records||tx!=0x7e0||rx!=0x7e8))
         return fail("FlexFuel candidate mode requires the selected 7E0/7E8 ECM pair and no other read mode");
+    if(flexfuel_candidates&&!j1979::socketcan::matches_configured_bitrate(iface,500000u))
+        return fail("FlexFuel candidate mode requires verified configured 500 kbit/s physical CAN");
     if(!isatty(STDIN_FILENO))return fail("interactive local physical operator approval required");
     std::cerr<<"Stationary vehicle, documented GM ECU and selected channel? Type yes: ";
     std::string answer;if(!std::getline(std::cin,answer)||answer!="yes")return fail("Authorization not granted");
@@ -160,11 +163,13 @@ int cli(int argc,char** argv){
         const auto close_file=[](std::FILE* f){if(f)std::fclose(f);};
         std::unique_ptr<std::FILE,decltype(close_file)> stream(file,close_file);
         cancelled=0;Signals signals;Link link;
-        const bool opened=signals.valid()&&j1979_isotp_open(&link.value,iface,tx,rx,&cancelled);
+        const bool opened=signals.valid()&&(!flexfuel_candidates||j1979::socketcan::matches_configured_bitrate(iface,500000u))&&
+            j1979_isotp_open(&link.value,iface,tx,rx,&cancelled);
         const auto acquire=[&](Bytes q,Data& data){
             std::array<std::uint8_t,4096> response{};
             std::size_t size=response.size();
             int rc=-1;
+            if(flexfuel_candidates&&!j1979::socketcan::matches_configured_bitrate(iface,500000u))return rc;
             if(allowed_identity(q))
                 rc=j1979_isotp_exchange_gmlan_identity(&link.value,q.data(),q.size(),response.data(),&size,2500);
             else if(failure_records&&allowed_failure_query(q))
@@ -174,7 +179,8 @@ int cli(int argc,char** argv){
             if(!rc)data.assign(response.begin(),response.begin()+static_cast<std::ptrdiff_t>(size));
             return rc;
         };
-        const auto current=[&]{return j1979_isotp_current(&link.value);};
+        const auto current=[&]{return j1979_isotp_current(&link.value)&&
+            (!flexfuel_candidates||j1979::socketcan::matches_configured_bitrate(iface,500000u));};
         const auto close_checked=[&](auto& r){
             if(opened&&!j1979_isotp_close_checked(&link.value)){
                 r.completed=false;if(r.stop_reason.empty())r.stop_reason="TRANSPORT_CLOSE_ERROR";
