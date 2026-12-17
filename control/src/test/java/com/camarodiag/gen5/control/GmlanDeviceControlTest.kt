@@ -176,6 +176,35 @@ class GmlanDeviceControlTest {
         assertFalse(cleanup.normalModeRestored)
     }
 
+    @Test fun qualifiedRouteAndActivationPduCannotBeWidened() {
+        val dids=mutableSetOf(0x1234)
+        val route=GmlanDeviceControl.PhysicalRoute(0x241,0x641,33,dids)
+        dids.add(0x1235)
+        assertEquals(setOf(0x1234),route.readbackDids)
+        assertThrows(IllegalArgumentException::class.java) {
+            GmlanDeviceControl.PhysicalRoute(0x7DF,0x7E8,33,setOf(0x1234))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GmlanDeviceControl.PhysicalRoute(0x18DB33F1,0x18DAF110,34,setOf(0x1234))
+        }
+        val action=qualified()
+        assertTrue(action.matchesActivationPdu(byteArrayOf(0xAE.toByte(),0x63,1,2)))
+        assertFalse(action.matchesActivationPdu(byteArrayOf(0xAE.toByte(),0x63,1,3)))
+        assertFalse(action.matchesActivationPdu(byteArrayOf(0xAE.toByte(),0)))
+        assertNull(action.physicalRoute) // synthetic fixture, not a production route
+    }
+
+    @Test fun timedOutEffectStillRestoresNormalMode() = runBlocking {
+        val transport=SimulatedTransport()
+        val result=GmlanDeviceControl.execute(qualified(),admission(),transport) {
+            kotlinx.coroutines.delay(2_000)
+            true
+        }
+        assertEquals(GmlanDeviceControl.Outcome.ECU_ACK_ONLY,result.outcome)
+        assertTrue(result.normalModeRestored)
+        assertEquals(3,transport.frames.size)
+    }
+
     @Test fun remoteStartIsNotGenericDeviceControlAndNoRealCamarosHaveCpidMappings() {
         assertTrue(CamaroBodyControlQualifiedProfiles.qualifiedActions.isEmpty())
         assertThrows(IllegalArgumentException::class.java) {
