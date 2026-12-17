@@ -57,6 +57,22 @@ internal static class NativeQualifiedTransactionsTests
     }
     internal static void SelfTest()
     {
+        // Synthetic response shapes: write ACKs echo only their identifiers,
+        // never the requested data; a different DID/CPID is not success.
+        if(!J2534Device.QualifiedReplyMatches([0x3B,0xA1,1],[0x7B,0xA1])||
+            J2534Device.QualifiedReplyMatches([0x3B,0xA1,1],[0x7B,0xA1,1])||
+            !J2534Device.QualifiedReplyMatches([0x2E,0x12,0x34,1],[0x6E,0x12,0x34])||
+            J2534Device.QualifiedReplyMatches([0x2E,0x12,0x34,1],[0x6E,0x12,0x35])||
+            !J2534Device.QualifiedReplyMatches([0xAE,0x63,1],[0xEE,0x63])||
+            J2534Device.QualifiedReplyMatches([0xAE,0x63,1],[0xEE,0x64])||
+            !J2534Device.QualifiedReplyMatches([0xAE,0],[0xEE,0])||
+            !J2534Device.QualifiedReplyMatches([0x20],[0x60])||
+            J2534Device.QualifiedReplyMatches([0x20],[0x60,0])||
+            !J2534Device.QualifiedReplyMatches([0x22,0x12,0x34],[0x62,0x12,0x34,1])||
+            J2534Device.QualifiedReplyMatches([0x22,0x12,0x34],[0x62,0x12,0x34])||
+            !J2534Device.QualifiedReplyMatches([0xAE,0x63,1],[0x7F,0xAE,0x78])||
+            J2534Device.QualifiedReplyMatches([0xAE,0x63,1],[0x7F,0x22,0x78]))
+            throw new InvalidOperationException("Qualified physical response fixture failed.");
         var p=new NativeQualifiedTransactions.Parameter(201,Identity,0x1234,0xA1,
             NativeQualifiedTransactions.Dialect.Gmlan3B,1,new byte[][]{[0],[1]},"synthetic");
         string[] outcomes=["REQUESTED_VALUE_OBSERVED","BACKUP_FAILED","ORIGINAL_CHANGED","WRITE_UNCONFIRMED",
