@@ -263,6 +263,31 @@ namespace Antmicro.Renode.Peripherals.CAN
             return p.PendingHigh()==0x80000000&&p.PendingLow()==0;
         }
 
+        public bool ExtendedLoopbackSelfTest()
+        {
+            var p=new Mpc5566FlexCan2Init();
+            p.WriteDoubleWord(0,Frz|Halt|1|IndividualMaskEnable);
+            p.WriteDoubleWord(4,Loopback);
+            p.WriteDoubleWord(0x80,0x04000000|Ide);
+            p.WriteDoubleWord(0x84,0x18daf110);
+            p.WriteDoubleWord(0x880,0x1ffffff0);
+            p.WriteDoubleWord(0x90,0x08000000);
+            p.WriteDoubleWord(0x94,0x18daf112);
+            p.WriteDoubleWord(0x98,0xabcd0000);
+            p.WriteDoubleWord(0,Frz|1|IndividualMaskEnable);
+            p.WriteDoubleWord(0x90,0x0c020000|Ide|Srr);
+            if(p.ReadDoubleWord(0x30)!=3||Code(p.ReadDoubleWord(0x80))!=2||
+                p.ReadDoubleWord(0x84)!=0x18daf112||p.ReadDoubleWord(0x88)!=0xabcd0000||
+                p.ReadDoubleWord(0x8c)!=0)return false;
+            p.ReadDoubleWord(8);p.WriteDoubleWord(0x30,3);
+            p.WriteDoubleWord(0x94,0x18daf120);
+            p.WriteDoubleWord(0x90,0x0c020000|Ide|Srr);
+            if(p.ReadDoubleWord(0x30)!=2)return false;
+            try{p.WriteDoubleWord(0x90,0x0c020000|Ide|Srr|Rtr);return false;}
+            catch(NotSupportedException){}
+            return p.ReadDoubleWord(0x30)==2;
+        }
+
         // Monitor-invoked synthetic model assertions, no original firmware.
         // This method uses a fresh instance, not the loaded machine state.
         public bool ConfigurationSelfTest()
