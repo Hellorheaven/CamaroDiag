@@ -582,12 +582,20 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
             Text(tr("Source GM DPS analysée localement : " + kind.name,
                 "Locally reviewed GM DPS source: " + kind.name),
                 fontWeight=FontWeight.Bold)
+            if(kind==KnowledgeAssetChatEvidence.GmDpsSource.Kind.CONFIGURATION_DOCUMENT){
+                Text(tr("Document de configuration candidat, non validé par le schéma.",
+                    "Candidate configuration document, not schema validated."),fontSize=12.sp)
+                Text(tr("Éléments XML : ","XML elements: ")+report.configurationElements+
+                    tr(" · Champs numériques observés : "," · Observed numeric fields: ")+report.configurationNumericFields)
+                Text(tr("Mentions documentaires des thèmes recherchés : ","Documentary topic mentions: ")+report.configurationTopicMatches)
+                if(report.configurationNumericFieldsTruncated)Text(tr("Inventaire numérique tronqué.","Numeric inventory truncated."))
+            }
             if(report.schemaVersion!=null) {
                 Text(tr("Version de grammaire XML : ", "XML grammar revision: ") +
                     report.schemaVersion)
                 if(report.psaEcoreMarked) Text(tr(
-                    "Schéma portant les métadonnées Ecore Psa ; compatibilité Camaro non établie.",
-                    "Ecore Psa-marked schema; Camaro compatibility not established."),
+                    "Famille de schémas portant les métadonnées Ecore Psa ; compatibilité Camaro non établie.",
+                    "Ecore Psa-marked schema family; Camaro compatibility not established."),
                     fontSize=12.sp)
                 if(report.didWriteScopeChoices>0) Text(tr(
                     "Catégories documentaires de portée DID : ",
