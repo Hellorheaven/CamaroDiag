@@ -16,6 +16,8 @@
     <string name="vat_numeric_truncated">Extraction bounded: result incomplete.</string>
     <string name="vat_numeric_row">%1$s — fields: %2$s; conversion arrays: %3$s; %4$s</string>
     <string name="vat_numeric_source">Local VAT SHA-256: %1$s (%2$d bytes)</string>
+    <string name="vat_numeric_menu_path">Documentary menu path: root %1$d; state %2$d; target %3$d; array %4$d; label row %5$d</string>
+    <string name="vat_numeric_menu_path_limit">Showing 8 of %1$d retained menu paths.</string>
     <string name="vat_numeric_navigation_reference">Direct navigation reference: root %1$d; state %2$d; target %3$d (VAT offsets only)</string>
     <string name="vat_numeric_navigation_limit">Showing 8 of %1$d retained direct navigation references.</string>
     <string name="vat_numeric_context">Documentary module: %1$s (offset %2$s); exact label: %3$s</string>
