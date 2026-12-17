@@ -77,6 +77,11 @@ object VatObjectGraphReview {
         val controlParameters: Int, val otherParents: Int)
     data class ParentAudit(val distinctParents: Int,
         val topics: Map<VatStringTableReview.Topic, ParentCount>)
+    enum class SelectionKind { LFX_T43, LFX_FPCM, ZETA_E39 }
+    data class SelectionSource(val kind: SelectionKind, val objectPosition: Int,
+        val conditionStringPosition: Int, val arrayPositions: List<Int>,
+        val navigationReferences: List<VatNavigationReview.SourceReference> = emptyList())
+    data class LocalSelectionEvidence(val rows: List<SelectionSource>, val truncated: Boolean)
     data class Report(
         val objects: Int, val objectFields: Int, val arrays: Int, val arrayValues: Int,
         val zeroStringFields: Int, val stringTaggedArrayReferences: Int,
@@ -85,7 +90,8 @@ object VatObjectGraphReview {
         val lfxT43Links: Int, val lfxFpcmLinks: Int, val zetaE39Conditions: Int,
         val parentAudit: ParentAudit? = null, val definitionAudit: DefinitionAudit? = null,
         val hvacAudit: HvacAudit? = null,
-        val localNumericEvidence: LocalNumericEvidence? = null
+        val localNumericEvidence: LocalNumericEvidence? = null,
+        val localSelectionEvidence: LocalSelectionEvidence? = null
     ) {
         val permitsProgramming get() = false
         val vehicleApplicabilityVerified get() = false
@@ -198,6 +204,15 @@ object VatObjectGraphReview {
         val deferred = ArrayList<Long>()
         data class Selection(var t43: Int = 0, var fpcm: Int = 0)
         val selections = HashMap<Int, Selection>()
+        data class SelectionOwner(val kind: SelectionKind, val position: Int)
+        val selectionOwners = HashMap<Int, MutableList<SelectionOwner>>()
+        val selectionSources = ArrayList<SelectionSource>()
+        var retainedSelectionOwners = 0
+        var selectionTruncated = false
+        fun retainSelection(source: SelectionSource) {
+            if (selectionSources.size < 4096) selectionSources.add(source)
+            else selectionTruncated = true
+        }
         // Only retain edges for the four observed immediate-parent shapes.
         // Entries are grouped by owner in stream order, allowing exact deduplication
         // without retaining the complete OEM graph.
@@ -462,9 +477,18 @@ object VatObjectGraphReview {
                 require(selections.size < 100_000 || selections.containsKey(offset))
                 val selection = selections.getOrPut(offset) { Selection() }
                 if (kinds[1] == T43) selection.t43++ else selection.fpcm++
+                if (retainedSelectionOwners < 4096) {
+                    selectionOwners.getOrPut(offset) { arrayListOf() }.add(SelectionOwner(
+                        if (kinds[1] == T43) SelectionKind.LFX_T43 else SelectionKind.LFX_FPCM, at.toInt()))
+                    retainedSelectionOwners++
+                } else selectionTruncated = true
             }
             if (marker == 17423 && n == 4 && tags[0] == 3 && tags[1] == 5 &&
-                tags[2] == 6 && tags[3] == 6 && kinds[1] == ZETA_E39) zeta++
+                tags[2] == 6 && tags[3] == 6 && kinds[1] == ZETA_E39) {
+                zeta++
+                retainSelection(SelectionSource(SelectionKind.ZETA_E39, at.toInt(), values[1].toInt(),
+                    listOf(reference(values[2]), reference(values[3]))))
+            }
         }
         require(objectCount > 0)
         // All explicitly typed references in the first region must resolve
@@ -512,6 +536,7 @@ object VatObjectGraphReview {
             arrayCount++
             arrayValues += n
             var hasRule = false
+            val ruleStrings = linkedSetOf<Int>()
             var targetMask = 0
             var hvacMask = 0
             var hvacMatchedMask = 0
@@ -536,7 +561,13 @@ object VatObjectGraphReview {
                         if (k == null) {
                             require(value == 0.0)
                             zeroValues++
-                        } else if (k == RULE) hasRule = true
+                        } else if (k == RULE) {
+                            hasRule = true
+                            if (at.toInt() in selectionOwners) {
+                                if (ruleStrings.size < 128) ruleStrings.add(value.toInt())
+                                else if (value.toInt() !in ruleStrings) selectionTruncated = true
+                            }
+                        }
                     }
                     else -> {
                         val offset = reference(value)
@@ -621,6 +652,13 @@ object VatObjectGraphReview {
             if (hasRule) selections[at.toInt()]?.let {
                 t43Links += it.t43
                 fpcmLinks += it.fpcm
+                for (owner in selectionOwners[at.toInt()].orEmpty()) {
+                    guard()
+                    for (rule in ruleStrings) {
+                        if (selectionSources.size >= 4096) { selectionTruncated = true; break }
+                        retainSelection(SelectionSource(owner.kind, owner.position, rule, listOf(at.toInt())))
+                    }
+                }
             }
             if (position() == end) break
             require(end - position() >= 4)
@@ -833,10 +871,23 @@ object VatObjectGraphReview {
             }
         }
         val numericEvidence = LocalNumericEvidence(localRows.toList(), unresolved, numericTruncated)
+        var emittedSelectionRefs = 0
+        val selectionEvidence = selectionSources.map { source ->
+            guard()
+            val refs = ArrayList<VatNavigationReview.SourceReference>()
+            if (navigation != null) for (target in (listOf(source.objectPosition)+source.arrayPositions).distinct()) {
+                val found = navigation.referencesTo(target,minOf(128-refs.size,4096-emittedSelectionRefs))
+                refs.addAll(found.rows)
+                emittedSelectionRefs += found.rows.size
+                if (found.truncated) { selectionTruncated = true; break }
+            }
+            source.copy(navigationReferences=refs)
+        }
         guard()
         return Report(objectCount, objectFields, arrayCount, arrayValues, zeroFields,
             taggedArrays, zeroValues, mismatches, moduleRows,
             topicKeys.mapIndexed { i, topic -> topic to ModuleCount(engines[i], others[i]) }.toMap(),
-            t43Links, fpcmLinks, zeta, parentAudit, definitionAudit, hvacAudit, numericEvidence)
+            t43Links, fpcmLinks, zeta, parentAudit, definitionAudit, hvacAudit, numericEvidence,
+            LocalSelectionEvidence(selectionEvidence,selectionTruncated).takeIf { it.rows.isNotEmpty() || it.truncated })
     }
 }
