@@ -306,6 +306,45 @@ class GmlanTraceReviewTest {
         assertTrue(summary.variabilityByLength.single().byteTransitionCountsByOffset.isEmpty())
     }
 
+    @Test fun comparesSelectedParameterAndControlMessagesWithoutAuthorizingTransmission() {
+        val tx=CanTraceDirection.TX
+        val rx=CanTraceDirection.RX
+        val request=msg(tx,0x241,"1",0x3B,0xA1,1)
+        val pending=msg(rx,0x641,"1",0x7F,0x3B,0x78).copy(timestampSeconds=0.1)
+        val reply=msg(rx,0x641,"1",0x7B,0xA1).copy(timestampSeconds=0.2)
+        val capture=report(request,pending,reply)
+        val exact=GmlanTraceReview.compareSelected(capture,0,2)
+        assertEquals(GmlanTraceReview.PairStatus.POSITIVE_SHAPE,exact.status)
+        assertEquals(0xA1,exact.identifier)
+        assertFalse(exact.permitsTransmission)
+        assertFalse(exact.causalityVerified)
+        assertFalse(exact.vehicleApplicabilityVerified)
+        assertEquals(GmlanTraceReview.PairStatus.PENDING,GmlanTraceReview.compareSelected(capture,0,1).status)
+        for (invalid in listOf(
+            report(request,reply.copy(busChannel="2")),
+            report(request,reply.copy(extendedId=null)),
+            report(request,reply.copy(timestampSeconds=0.0)),
+            report(request,reply.copy(canId=0x241)),
+            report(request,request.copy(timestampSeconds=0.1),reply),
+            report(request,pending.copy(canId=0x241),reply),
+            report(request,reply).copy(incompleteIsoTpMessages=1)
+        )) {
+            assertEquals(GmlanTraceReview.PairStatus.CONTEXT_MISSING,
+                GmlanTraceReview.compareSelected(invalid,0,invalid.messages.lastIndex).status)
+        }
+        assertEquals(GmlanTraceReview.PairStatus.MISMATCH,GmlanTraceReview.compareSelected(
+            report(request,reply.copy(payload=listOf(0x7B,0xA1,1))),0,1).status)
+        assertEquals(GmlanTraceReview.PairStatus.NEGATIVE,GmlanTraceReview.compareSelected(
+            report(request,reply.copy(payload=listOf(0x7F,0x3B,0x31))),0,1).status)
+        assertEquals(listOf(Kind.PARAMETER_3B_REQUEST,Kind.NEGATIVE_REPLY,Kind.PARAMETER_7B_ACK),
+            GmlanTraceReview.inspect(capture).map { it.kind })
+        val reads=report(msg(tx,0x241,"1",0x22,0x12,0x34),
+            reply.copy(payload=listOf(0x62,0x12,0x34,1)))
+        assertEquals(GmlanTraceReview.PairStatus.POSITIVE_SHAPE,GmlanTraceReview.compareSelected(reads,0,1).status)
+        assertEquals(listOf(Kind.PARAMETER_22_REQUEST,Kind.PARAMETER_62_REPLY),
+            GmlanTraceReview.inspect(reads).map { it.kind })
+    }
+
     @Test fun malformedByteValuesNeverBecomeGmEnvelopes() {
         assertTrue(GmlanTraceReview.inspect(report(
             msg(CanTraceDirection.TX, 0x241, "1", 0xAE, 256),
