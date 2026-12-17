@@ -65,10 +65,14 @@ internal sealed interface KnowledgeAssetChatEvidence {
         val parameterSourceChoices: Int = 0,
         val psaEcoreMarked: Boolean = false,
         val moduleLabelMismatch: Boolean = false,
-        val identicalToSuppliedSample: Boolean = false
+        val identicalToSuppliedSample: Boolean = false,
+        val configurationElements: Int = 0,
+        val configurationNumericFields: Int = 0,
+        val configurationNumericFieldsTruncated: Boolean = false,
+        val configurationTopicMatches: Int = 0
     ):KnowledgeAssetChatEvidence {
         enum class Kind { UTILITY_ARCHIVE, UTILITY_BINARY, SPAT_TEMPLATES,
-            SPAT_DTM, CONFIGURATION_XSD }
+            SPAT_DTM, CONFIGURATION_XSD, CONFIGURATION_DOCUMENT }
         override val sourceIds:List<String> get()=emptyList()
         val permitsEcuRead get()=false
         val permitsProgramming get()=false
@@ -89,15 +93,33 @@ internal sealed interface KnowledgeAssetChatEvidence {
         ):GmDpsSource {
             require(!inspection.valid && inspection.format in
                 setOf(com.camarodiag.gen5.data.obd.CalibrationFileFormat.GM_DPS_UTILITY,
-                    com.camarodiag.gen5.data.obd.CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA))
+                    com.camarodiag.gen5.data.obd.CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA,
+                    com.camarodiag.gen5.data.obd.CalibrationFileFormat.EXTERNAL_DEFINITION))
             val schema=inspection.gmDpsSchemaEvidence
             val archive=inspection.gmDpsArchiveEvidence
             val binary=inspection.gmDpsStandaloneBinaryFraming
             val templates=inspection.gmDpsTemplateBundleEvidence
             val dtm=inspection.gmDpsTemplateEvidence
-            val populated=listOf(schema,archive,binary,templates,dtm).count { it!=null }
+            val document=inspection.gmDpsDocumentEvidence
+            val populated=listOf(schema,archive,binary,templates,dtm,document).count { it!=null }
             require(populated==1) { "Ambiguous or unsupported GM DPS source" }
             val result=when {
+                document!=null -> {
+                    require(inspection.format==com.camarodiag.gen5.data.obd.CalibrationFileFormat.EXTERNAL_DEFINITION &&
+                        !inspection.maintenanceUtilityNotCalibration &&
+                        document.schemaVersion in setOf("01.02.00","01.02.01","01.02.02","09.00.01","09.00.03") &&
+                        document.elements in 2..20_000 && document.numericFields.size in 0..1024 &&
+                        document.matchingDocumentaryTextNodes in 0..40_000 &&
+                        document.matchingDocumentaryAttributes in 0..640_000 &&
+                        !document.schemaValidated && !document.permitsProgramming)
+                    GmDpsSource(GmDpsSource.Kind.CONFIGURATION_DOCUMENT,
+                        schemaVersion=document.schemaVersion,
+                        psaEcoreMarked=document.family==com.camarodiag.gen5.data.obd.DpsConfigurationDocumentReview.Family.PSA_MARKED_SCHEMA_FAMILY,
+                        configurationElements=document.elements,
+                        configurationNumericFields=document.numericFields.size,
+                        configurationNumericFieldsTruncated=document.numericFieldsTruncated,
+                        configurationTopicMatches=document.matchingDocumentaryTextNodes+document.matchingDocumentaryAttributes)
+                }
                 schema!=null -> {
                     require(inspection.format==com.camarodiag.gen5.data.obd.CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA &&
                         !inspection.maintenanceUtilityNotCalibration &&
