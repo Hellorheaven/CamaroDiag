@@ -50,7 +50,7 @@ object VatObjectGraphReview {
         val numericFields: List<Double>, val conversionArrayCounts: List<Int?>,
         val definitionPosition: Int, val keyStringPosition: Int, val labelStringPosition: Int,
         val numericArrayPosition: Int, val numericObjectPosition: Int,
-        val conversionArrayPositions: List<Int>
+        val conversionArrayPositions: List<Int>, val definitionKey: String? = null
     )
     data class LocalNumericEvidence(val rows: List<NumericFieldCandidate>,
         val unresolvedDefinitions: Int, val truncated: Boolean) {
@@ -125,6 +125,8 @@ object VatObjectGraphReview {
     private val key = Regex("[0-9]+_[0-9]+(?:_[0-9]+)*")
     val topicKeys get() = VatStringTableReview.Topic.entries.filter { it != VatStringTableReview.Topic.LFX_2012_RULE }
 
+    internal fun isDefinitionKey(text: String): Boolean = text.length <= 64 && key.matches(text)
+
     /** Only retain small classifications of the actual English string groups. */
     internal fun classify(text: String): Int = when (text) {
         "Fuel Composition Sensor" -> 1
@@ -150,7 +152,7 @@ object VatObjectGraphReview {
             hasFamily(text,"E39") -> E39_CHOICE
             hasFamily(text,"E39A") -> E39A_CHOICE
             hvacTopic(text) != null -> HVAC_LABEL_BASE + requireNotNull(hvacTopic(text)).ordinal
-            text.length <= 64 && text.firstOrNull()?.isDigit() == true && key.matches(text) -> LABEL_KEY
+            isDefinitionKey(text) -> LABEL_KEY
             else -> 0
         }
     }
@@ -159,7 +161,8 @@ object VatObjectGraphReview {
     internal fun inspect(
         start: Long, end: Long, position: () -> Long, word: () -> Long,
         stringKind: (Int) -> Int?, guard: () -> Unit,
-        navigation: VatNavigationReview.Index? = null
+        navigation: VatNavigationReview.Index? = null,
+        definitionKeyAt: ((Int) -> String?)? = null
     ): Report {
         require(position() == start && start >= 0 && end > start && end <= 512L * 1024 * 1024)
         require((end - start) % 4L == 0L)
@@ -630,10 +633,13 @@ object VatObjectGraphReview {
             if (numericPosition == null || numeric == null) { unresolved++; continue }
             // Source positions are part of row identity: equal scalar values do not
             // make two different source definitions interchangeable.
+            val keyPosition = (def.key ushr 32).toInt()
+            val exactKey = definitionKeyAt?.invoke(keyPosition)?.takeIf(::isDefinitionKey)
+            if (definitionKeyAt != null && exactKey == null) numericTruncated = true
             val row = NumericFieldCandidate(topic, def.key in controlKeys, numeric.toList(),
                 listOf(conversionArrays[def.conversionA], conversionArrays[def.conversionB]),
-                def.position, (def.key ushr 32).toInt(), def.key.toInt(),
-                def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB))
+                def.position, keyPosition, def.key.toInt(),
+                def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB), exactKey)
             if (localRows.size < 2048) localRows.add(row)
             else if (row !in localRows) numericTruncated = true
         }
