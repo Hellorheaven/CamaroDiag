@@ -54,6 +54,7 @@ internal static class NativeE39QualifiedBenchCli
             Console.WriteLine("Local E39/E39A bench: physical identity, image, supply and readback remain checked.");
             Console.WriteLine($"ECU: {qualified.Family}; VIN: {q.ExpectedVin}; OS: {q.ExpectedOsId}");
             Console.WriteLine("Adapter: " + adapter.DisplayName);
+            Console.WriteLine("Image mode: " + qualified.Policy.Mode);
             Console.WriteLine("Target SHA-256: " + targetHash);
             Console.WriteLine("Journal: " + journalPath);
             Console.WriteLine("No automatic retry, ECU reset or power cycle is performed.");
@@ -78,6 +79,7 @@ internal static class NativeE39QualifiedBenchCli
                 {
                     Schema = 1, Utc = DateTimeOffset.UtcNow, qualified.Family,
                     q.ExpectedVin, q.ExpectedOsId, qualified.ProfileSha256,
+                    ImageMode = qualified.Policy.Mode.ToString(),
                     DriverSha256 = actualDriverSha256, qualified.Channel.RegistryView,
                     OriginalSha256 = originalHash, TargetSha256 = targetHash,
                     KernelSha256 = Hash(kernel)
