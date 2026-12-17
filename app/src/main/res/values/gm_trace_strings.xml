@@ -37,4 +37,23 @@
     <string name="gm_trace_failure_record_request">Observed failure-record read request (0x12 02)</string>
     <string name="gm_trace_failure_index_reply">Candidate failure-record index reply (0x52 01)</string>
     <string name="gm_trace_failure_record_reply">Candidate failure-record reply (0x52 02)</string>
+    <string name="gm_trace_22">Parameter read request 0x22</string>
+    <string name="gm_trace_62">Parameter read response 0x62</string>
+    <string name="gm_trace_3b">Legacy parameter write request 0x3B</string>
+    <string name="gm_trace_7b">Parameter ACK 0x7B</string>
+    <string name="gm_trace_2e">UDS parameter write request 0x2E</string>
+    <string name="gm_trace_6e">Parameter ACK 0x6E</string>
+    <string name="gm_trace_20">Return to normal request 0x20</string>
+    <string name="gm_trace_60">Return to normal ACK 0x60</string>
+    <string name="gm_trace_pair_selection">Selected messages: TX %1$s · RX %2$s</string>
+    <string name="gm_trace_pair_positive">Positive response shape matches.</string>
+    <string name="gm_trace_pair_negative">Correlated negative response shape.</string>
+    <string name="gm_trace_pair_pending">Response pending; no final response established.</string>
+    <string name="gm_trace_pair_mismatch">Response does not match the selected request.</string>
+    <string name="gm_trace_pair_unsupported">Request format not supported for comparison.</string>
+    <string name="gm_trace_pair_context">Capture context incomplete, ambiguous or inconsistent.</string>
+    <string name="gm_trace_pair_warning">Offline shape comparison only; no verified causality, ECU definition or permission to transmit.</string>
+    <string name="gm_trace_pair_reset">Clear selection</string>
+    <string name="gm_trace_pair_choose_tx">Select this request</string>
+    <string name="gm_trace_pair_choose_rx">Select this response</string>
 </resources>
