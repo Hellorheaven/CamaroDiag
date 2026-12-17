@@ -15,6 +15,7 @@
     <string name="vat_numeric_status">Unresolved definitions: %1$d</string>
     <string name="vat_numeric_truncated">Extraction bounded: result incomplete.</string>
     <string name="vat_numeric_row">%1$s — fields: %2$s; conversion arrays: %3$s; %4$s</string>
+    <string name="vat_numeric_positions">VAT offsets (decimal): definition %1$d; key %2$d; label %3$d; numeric array %4$d; object %5$d; conversion arrays %6$s</string>
     <string name="vat_numeric_control">control parent</string>
     <string name="vat_numeric_other">no identified control parent</string>
     <string name="vat_numeric_display_limit">Display limited to the first 100 rows.</string>
