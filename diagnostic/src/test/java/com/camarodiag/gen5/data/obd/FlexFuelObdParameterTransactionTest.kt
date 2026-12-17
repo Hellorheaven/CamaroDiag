@@ -143,6 +143,26 @@ class FlexFuelObdParameterTransactionTest {
         assertEquals(setOf(0x1234),route.identityReadDids)
     }
 
+    @Test fun udsWriteAckMustEchoOnlyTheExactTwoByteIdentifier() = runBlocking {
+        var reply=bytes(0x6E,0x12,0x34)
+        var requests=0
+        val transport=object:UdsPayloadTransport {
+            override suspend fun exchange(payload:ByteArray,timeoutMs:Long):ByteArray {
+                assertArrayEquals(bytes(0x2E,0x12,0x34,1),payload)
+                requests++
+                return reply
+            }
+            override suspend fun sendOnly(payload:ByteArray,timeoutMs:Long)=error("No unconfirmed writes")
+        }
+        val client=UdsClient(transport,policy(legacy=emptyMap(),uds=setOf(0x1234)))
+        client.writeDataByIdentifier(0x1234,bytes(1))
+        reply=bytes(0x6E,0x12,0x34,1)
+        assertTrue(runCatching { client.writeDataByIdentifier(0x1234,bytes(1)) }.isFailure)
+        reply=bytes(0x6E,0x12,0x35)
+        assertTrue(runCatching { client.writeDataByIdentifier(0x1234,bytes(1)) }.isFailure)
+        assertEquals(3,requests)
+    }
+
     @Test fun legacyAndUdsPermissionsAreSeparateAndFrozen() = runBlocking {
         val wire = Wire()
         val onlyUds = UdsClient(wire, policy(legacy = emptyMap(), uds = setOf(0xA1)))
