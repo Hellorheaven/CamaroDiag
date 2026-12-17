@@ -43,4 +43,7 @@
     <string name="vat_navigation_summary">Navigation : %1$d racines, %2$d états, %3$d références de répertoire, %4$d références de graphe.</string>
     <string name="vat_navigation_coverage">Graphe : %1$d références distinctes, %2$d entrées répétées ; %3$d états indexés, %4$d sans entrée d’index. Couverture documentaire uniquement.</string>
     <string name="vat_navigation_families">Identification ECU : %1$d références, E39 %2$d, E39A %3$d, communes %4$d. Calculateur réel non vérifié.</string>
+    <string name="vat_directory_local_vehicle">Entrée véhicule locale %1$d ; groupe racine %2$d (positions VAT)</string>
+    <string name="vat_directory_local_question">Groupe de question %1$d ; lignes porteuses %2$s ; choix %3$s</string>
+    <string name="vat_directory_local_limit">Affichage ou extraction locale limités. Aucune sélection véhicule ni route ECU déduite.</string>
 </resources>
