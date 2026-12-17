@@ -3,6 +3,7 @@
 #include "native_evidence_io.hpp"
 #include "gds_calibration_history_preview.hpp"
 #include "flexfuel_cross_os.hpp"
+#include "vat_numeric_review.hpp"
 #include "gmlan_envelope_preview.hpp"
 #include "knowledge_native.hpp"
 #include "connector_discovery.hpp"
@@ -6415,6 +6416,8 @@ int main(int argc, char **argv) {
     // Reject mixed arguments before any hardware or network dispatch.
     for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::gmlan_envelope::command)
         return cd::gmlan_envelope::cli(argc,argv);
+    for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::vat_numeric::command)
+        return cd::vat_numeric::cli(argc,argv);
     for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::flexfuel_cross_os::command)
         return cd::flexfuel_cross_os::cli(argc,argv);
     for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::gds_history::command)
