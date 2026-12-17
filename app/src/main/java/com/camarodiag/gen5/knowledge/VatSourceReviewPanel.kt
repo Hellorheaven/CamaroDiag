@@ -25,7 +25,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** User-selected local ZIP only; no cloud, corpus publication or ECU access. */
+/** User-selected local ZIP or VATBIN only; no cloud, corpus publication or ECU access. */
 @Composable
 internal fun VatSourceReviewPanel(
     enabled: Boolean, accountScope: String?, onExplain: (KnowledgeAssetChatEvidence) -> Unit,
@@ -90,7 +90,7 @@ internal fun VatSourceReviewPanel(
                                     throw CancellationException("VAT review account changed")
                             }
                             context.contentResolver.openInputStream(uri)?.use {
-                                VatStringTableReview.inspectPackage(it, guard)
+                                VatStringTableReview.inspectInput(it, guard)
                             } ?: error("VAT source unavailable")
                         }
                         guardSession()
