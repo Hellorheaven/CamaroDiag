@@ -62,9 +62,11 @@ class VatVehicleDirectoryReviewTest {
         assertEquals(childStart, vehicle.rootGroupPosition)
         val engine = vehicle.questions[0]
         assertEquals(childStart + 16, engine.groupPosition)
+        assertEquals(listOf(recordStart + 44), engine.carrierRowPositions)
         assertEquals(listOf(VatVehicleDirectoryReview.ChoicePosition("LFX", recordStart + 132)), engine.choices)
         val transmission = vehicle.questions[1]
         assertEquals(childStart + 32, transmission.groupPosition)
+        assertEquals(listOf(recordStart + 88), transmission.carrierRowPositions)
         assertEquals(listOf(
             VatVehicleDirectoryReview.ChoicePosition("Automatic", recordStart + 176),
             VatVehicleDirectoryReview.ChoicePosition("Manual", recordStart + 220)
