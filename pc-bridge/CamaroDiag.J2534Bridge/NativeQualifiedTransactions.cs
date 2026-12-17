@@ -16,6 +16,31 @@ internal static class NativeQualifiedTransactions
             Os==other.Os&&Calibration==other.Calibration;
     }
     internal enum Dialect { Gmlan3B,Uds2E }
+    // Source-reviewed decoders receive ONLY exact, positively correlated DID data
+    // from the selected physical endpoint. No arbitrary request sender.
+    internal sealed class PhysicalRoute
+    {
+        internal int Tx {get;}
+        internal int Rx {get;}
+        internal int Protocol {get;}
+        private readonly HashSet<ushort> readDids;
+        internal Func<Func<ushort,byte[]>,Identity?> DecodeIdentity {get;}
+        internal Func<Func<ushort,byte[]>,bool> ReadAdmission {get;}
+        internal Func<Func<ushort,byte[]>,bool>? ReadEffect {get;}
+        internal PhysicalRoute(int tx,int rx,int protocol,IEnumerable<ushort> dids,
+            Func<Func<ushort,byte[]>,Identity?> decodeIdentity,Func<Func<ushort,byte[]>,bool> readAdmission,
+            Func<Func<ushort,byte[]>,bool>? readEffect=null)
+        {
+            bool ext=protocol is 34 or 36 or 64;
+            int maximum=ext?0x1FFFFFFF:0x7FF;
+            readDids=dids.Take(65).ToHashSet();
+            if(protocol is not (33 or 34 or 35 or 36 or 63 or 64)||tx<=0||rx<=0||tx>maximum||rx>maximum||
+                tx==rx||tx==0x7DF||(tx&0x1FFF0000)==0x18DB0000||readDids.Count is <1 or >64)
+                throw new ArgumentException("Incomplete OEM physical route.");
+            Tx=tx;Rx=rx;Protocol=protocol;DecodeIdentity=decodeIdentity;ReadAdmission=readAdmission;ReadEffect=readEffect;
+        }
+        internal bool AllowsRead(ushort did)=>readDids.Contains(did);
+    }
     internal sealed class Parameter
     {
         internal int Editor {get;}
@@ -27,9 +52,10 @@ internal static class NativeQualifiedTransactions
         internal string Source {get;}
         // A compiled OEM profile must explicitly prove the default-session contract.
         internal bool DefaultSessionNoSecurityVerified {get;}
+        internal PhysicalRoute? Route {get;}
         private readonly byte[][] values;
         internal Parameter(int editor,Identity expected,ushort readDid,ushort writeDid,Dialect service,
-            int width,IEnumerable<byte[]> allowed,string source,bool defaultSessionNoSecurityVerified=false)
+            int width,IEnumerable<byte[]> allowed,string source,bool defaultSessionNoSecurityVerified=false,PhysicalRoute? route=null)
         {
             values=allowed.Take(257).Select(v=>v.ToArray()).ToArray();
             if(editor is not (201 or 20220 or 330 or 3145 or 3146 or 3147 or 3148)||
@@ -39,7 +65,9 @@ internal static class NativeQualifiedTransactions
                 values.Length is <1 or >256||values.Any(v=>v.Length!=width)||string.IsNullOrWhiteSpace(source))
                 throw new ArgumentException("Incomplete OEM parameter contract.");
             Editor=editor;Expected=expected;ReadDid=readDid;WriteDid=writeDid;Service=service;Width=width;Source=source;
-            DefaultSessionNoSecurityVerified=defaultSessionNoSecurityVerified;
+            DefaultSessionNoSecurityVerified=defaultSessionNoSecurityVerified;Route=route;
+            if(route!=null&&(route.Tx!=0x7E0||route.Rx!=0x7E8||route.Protocol!=33))
+                throw new ArgumentException("Targeted E39/E39A write requires physical ECM route 7E0/7E8/33.");
         }
         internal bool Allows(byte[] v)=>v.Length==Width&&values.Any(x=>x.AsSpan().SequenceEqual(v));
         internal byte[] ReadRequest()=>[0x22,(byte)(ReadDid>>8),(byte)ReadDid];
@@ -133,13 +161,15 @@ internal static class NativeQualifiedTransactions
         internal Identity Expected{get;}
         internal byte Cpid{get;}
         internal int HoldMilliseconds{get;}
+        internal PhysicalRoute? Route{get;}
         private readonly byte[] payload;
-        internal Actuator(string name,Identity expected,byte cpid,byte[] data,int holdMilliseconds,string source)
+        internal Actuator(string name,Identity expected,byte cpid,byte[] data,int holdMilliseconds,string source,PhysicalRoute? route=null)
         {
             if(!name.StartsWith("HVAC_",StringComparison.Ordinal)||!expected.Complete||cpid is 0 or 255||
                 data.Length is <1 or >5||holdMilliseconds is <1 or >750||string.IsNullOrWhiteSpace(source))
                 throw new ArgumentException("Incomplete OEM actuator contract.");
-            Name=name;Expected=expected;Cpid=cpid;HoldMilliseconds=holdMilliseconds;payload=data.ToArray();
+            Name=name;Expected=expected;Cpid=cpid;HoldMilliseconds=holdMilliseconds;payload=data.ToArray();Route=route;
+            if(route!=null&&route.ReadEffect==null)throw new ArgumentException("Independent effect decoder required.");
         }
         internal byte[] Request()=>[0xAE,Cpid,..payload];
     }
