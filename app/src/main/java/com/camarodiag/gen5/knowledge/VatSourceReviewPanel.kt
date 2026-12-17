@@ -299,6 +299,18 @@ internal fun VatSourceReviewPanel(
                 }
             }
             Text(stringResource(R.string.vat_graph_selection, g.lfxT43Links, g.lfxFpcmLinks, g.zetaE39Conditions), fontSize = 12.sp)
+            g.localSelectionEvidence?.let { local ->
+                local.rows.take(8).forEach { source ->
+                    Text(stringResource(R.string.vat_selection_source,source.kind.name,
+                        source.objectPosition,source.conditionStringPosition,source.arrayPositions.joinToString(" / ")),fontSize=11.sp)
+                    source.navigationReferences.take(8).forEach { ref ->
+                        Text(stringResource(R.string.vat_numeric_navigation_reference,
+                            ref.rootPosition,ref.statePosition,ref.targetPosition),fontSize=11.sp)
+                    }
+                }
+                if (local.truncated || local.rows.size > 8 || local.rows.any { it.navigationReferences.size > 8 })
+                    Text(stringResource(R.string.vat_selection_source_limit),fontSize=11.sp)
+            }
         } ?: Text(stringResource(R.string.vat_graph_missing), fontSize = 12.sp)
         r.directory?.let { d ->
             Text(stringResource(R.string.vat_directory_summary,d.rows,d.namedRows,d.propertyPairs,d.childGroups),fontSize=12.sp)
