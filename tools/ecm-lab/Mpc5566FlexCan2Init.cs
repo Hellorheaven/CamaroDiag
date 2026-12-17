@@ -373,6 +373,32 @@ namespace Antmicro.Renode.Peripherals.CAN
             return a.StepLaboratoryBus()=="ACK_NO_RX_BUFFER"&&!a.HasPendingTransmission()&&!b.HasPendingTransmission();
         }
 
+        public bool ReceiveQueueSelfTest()
+        {
+            var p=new Mpc5566FlexCan2Init();
+            p.WriteDoubleWord(0,Frz|Halt|2|IndividualMaskEnable);
+            p.WriteDoubleWord(4,Loopback);
+            for(int i=0;i<2;i++){
+                p.WriteDoubleWord(0x80+16*i,0x04000000);
+                p.WriteDoubleWord(0x84+16*i,0x123u<<18);
+                p.WriteDoubleWord(0x880+4*i,IdMask);
+            }
+            p.WriteDoubleWord(0xa0,0x08000000);
+            p.WriteDoubleWord(0xa4,0x123u<<18);
+            p.WriteDoubleWord(0,Frz|2|IndividualMaskEnable);
+            p.WriteDoubleWord(0xa0,0x0c000000);
+            if(p.ReadDoubleWord(0x30)!=5)return false;
+            p.WriteDoubleWord(0xa0,0x0c000000);
+            if(p.ReadDoubleWord(0x30)!=7)return false;
+            p.WriteDoubleWord(0xa0,0x0c000000);
+            // Inspect without bus-visible CS read locks for the assertion.
+            if(Code(p.mailbox[0])!=2||Code(p.mailbox[4])!=6)return false;
+            p.ReadDoubleWord(0x80);p.ReadDoubleWord(8);
+            p.WriteDoubleWord(0xa0,0x0c000000);
+            return Code(p.mailbox[0])==2&&Code(p.mailbox[4])==6&&
+                (p.mailbox[0]&0xffff)==4;
+        }
+
         public bool ExtendedLoopbackSelfTest()
         {
             var p=new Mpc5566FlexCan2Init();
