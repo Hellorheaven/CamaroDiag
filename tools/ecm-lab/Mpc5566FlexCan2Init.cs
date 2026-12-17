@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.Bus;
 
 // Independent implementation of the MPC5566 FlexCAN2 configuration subset.
@@ -6,7 +8,7 @@ using Antmicro.Renode.Peripherals.Bus;
 // Internal loopback and explicit two-node laboratory bus; no host CAN or real clock.
 namespace Antmicro.Renode.Peripherals.CAN
 {
-    public sealed class Mpc5566FlexCan2Init : IDoubleWordPeripheral, IKnownSize
+    public sealed class Mpc5566FlexCan2Init : IDoubleWordPeripheral, IKnownSize, INumberedGPIOOutput
     {
         private const uint Mdis=0x80000000, Frz=0x40000000, Halt=0x10000000,
             NotReady=0x08000000, SoftReset=0x02000000, FreezeAck=0x01000000,
@@ -41,7 +43,20 @@ namespace Antmicro.Renode.Peripherals.CAN
         public uint AttemptsWithoutAck(){return attemptsWithoutAck;}
         public bool HasPendingTransmission(){return pendingTx>=0;}
 
-        public Mpc5566FlexCan2Init(){Reset();}
+        private readonly Dictionary<int,IGPIO> connections=new Dictionary<int,IGPIO>();
+        public IReadOnlyDictionary<int,IGPIO> Connections { get { return connections; } }
+        public Mpc5566FlexCan2Init()
+        {
+            for(int i=0;i<18;i++)connections.Add(i,new GPIO());
+            Reset();
+        }
+        private void UpdateIrqs()
+        {
+            uint low=PendingLow(),high=PendingHigh();
+            for(int i=0;i<16;i++)connections[i].Set((low&(1u<<i))!=0);
+            connections[16].Set((low&0xffff0000u)!=0);
+            connections[17].Set(high!=0);
+        }
         public long Size { get { return 0x4000; } }
         private bool Disabled { get { return (configuration&Mdis)!=0; } }
         private bool Frozen { get { return !Disabled&&(configuration&(Frz|Halt))==(Frz|Halt); } }
@@ -66,6 +81,7 @@ namespace Antmicro.Renode.Peripherals.CAN
             interruptMaskHigh=interruptMaskLow=timer=flagsHigh=flagsLow=0;
             lockedBuffer=-1;pendingTx=-1;attemptsWithoutAck=0;
             Array.Clear(unread,0,unread.Length);
+            UpdateIrqs();
         }
         private static bool MailboxOffset(long offset){return offset>=0x80&&offset<0x480&&(offset&3)==0;}
         private static bool MaskOffset(long offset){return offset>=0x880&&offset<0x980&&(offset&3)==0;}
@@ -111,8 +127,9 @@ namespace Antmicro.Renode.Peripherals.CAN
         {
             if(index<32)flagsLow|=1u<<index;
             else flagsHigh|=1u<<(index-32);
+            UpdateIrqs();
         }
-        // Expose pending mask state to the monitor, not a CPU IRQ line.
+        // Same pending mask state drives GPIOs and monitor observations.
         public uint PendingLow(){return flagsLow&interruptMaskLow;}
         public uint PendingHigh(){return flagsHigh&interruptMaskHigh;}
         private void Unlock()
@@ -265,10 +282,10 @@ namespace Antmicro.Renode.Peripherals.CAN
         public void WriteDoubleWord(long offset,uint value)
         {
             if(offset==0){WriteConfiguration(value);return;}
-            if(offset==0x24){interruptMaskHigh=value;return;}
-            if(offset==0x28){interruptMaskLow=value;return;}
-            if(offset==0x2c){flagsHigh&=~value;return;}
-            if(offset==0x30){flagsLow&=~value;return;}
+            if(offset==0x24){interruptMaskHigh=value;UpdateIrqs();return;}
+            if(offset==0x28){interruptMaskLow=value;UpdateIrqs();return;}
+            if(offset==0x2c){flagsHigh&=~value;UpdateIrqs();return;}
+            if(offset==0x30){flagsLow&=~value;UpdateIrqs();return;}
             if(Running&&MailboxOffset(offset)){
                 int i=(int)((offset-0x80)/4), index=i/4;
                 if(index>(int)(configuration&MaxMb)||index==lockedBuffer)throw Unsupported(offset);
@@ -338,6 +355,28 @@ namespace Antmicro.Renode.Peripherals.CAN
             p.WriteDoubleWord(0,Frz|63|SelfReceptionDisable);
             p.WriteDoubleWord(0x470,0x0c080000);
             return p.PendingHigh()==0x80000000&&p.PendingLow()==0;
+        }
+
+        public bool InterruptSelfTest()
+        {
+            var p=new Mpc5566FlexCan2Init();
+            // Masked events remain recorded, and enabling a mask on a
+            // pending event asserts the same level as a new event.
+            p.SetFlag(0);p.SetFlag(15);p.SetFlag(16);p.SetFlag(31);p.SetFlag(32);p.SetFlag(63);
+            for(int i=0;i<18;i++)if(p.connections[i].IsSet)return false;
+            p.WriteDoubleWord(0x28,0x80018001);p.WriteDoubleWord(0x24,0x80000001);
+            if(!p.connections[0].IsSet||!p.connections[15].IsSet||
+                !p.connections[16].IsSet||!p.connections[17].IsSet)return false;
+            p.WriteDoubleWord(0x30,0x00010001);p.WriteDoubleWord(0x2c,1);
+            if(p.connections[0].IsSet||!p.connections[16].IsSet||!p.connections[17].IsSet)return false;
+            p.WriteDoubleWord(0x28,0x00008000);p.WriteDoubleWord(0x24,0);
+            if(!p.connections[15].IsSet||p.connections[16].IsSet||p.connections[17].IsSet)return false;
+            if(p.ReadDoubleWord(0x30)!=0x80008000||p.ReadDoubleWord(0x2c)!=0x80000000)return false;
+            p.WriteDoubleWord(0x28,0xffffffff);p.WriteDoubleWord(0x24,0xffffffff);
+            if(!p.connections[16].IsSet||!p.connections[17].IsSet)return false;
+            p.WriteDoubleWord(0,SoftReset);
+            for(int i=0;i<18;i++)if(p.connections[i].IsSet)return false;
+            return p.ReadDoubleWord(0x30)==0&&p.ReadDoubleWord(0x2c)==0;
         }
 
         public bool PeerBusSelfTest()
