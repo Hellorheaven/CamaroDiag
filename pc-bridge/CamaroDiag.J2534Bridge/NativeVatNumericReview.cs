@@ -47,7 +47,7 @@ internal static class NativeVatNumericReview
         Need(h[0]==0x4FF&&h[1]==0&&h[4]==2&&h[6]==15&&h[7]==96&&h[2]+20L==stream.Length);
         int begin=checked((int)h[9]),end=checked((int)h[10]),graph=checked((int)h[13]),limit=checked((int)h[15]);
         Need(begin>=84&&begin<end&&end<=graph&&graph<limit&&limit<=stream.Length&&
-            begin%2==0&&end%2==0&&graph%4==0&&limit%4==0&&h[8] is >=1 and <=MaxRecords);
+            begin%2==0&&end%2==0&&(limit-graph)%4==0&&h[8] is >=1 and <=MaxRecords);
         int U32(int boundary){Need(stream.Position+4<=boundary);return checked((int)r.ReadUInt32());}
         int U16(int boundary){Need(stream.Position+2<=boundary);return r.ReadUInt16();}
         double Number(int boundary){Need(stream.Position+8<=boundary);double d=r.ReadDouble();Need(double.IsFinite(d));return d;}
@@ -84,6 +84,7 @@ internal static class NativeVatNumericReview
         var arrayRefs=new HashSet<int>();
         var typedRefs=new List<(int offset,int type)>();
         int fields=0,marker;
+        int[] labelTags=[3,5,5,5],definitionTags=[5,6,6,3,6,5,5,5];
         var tags=new int[24];var values=new double[24];
         while(true)
         {
@@ -97,7 +98,7 @@ internal static class NativeVatNumericReview
                 if(tag==6||(tag==5&&d!=0&&!Exact(d,english)))arrayRefs.Add(Pointer(d));
                 else if(tag>6){Need(tag>=16000&&typedRefs.Count<MaxTargets);typedRefs.Add((Pointer(d),tag));}
             }
-            if(marker==16924&&n==4&&tags.AsSpan(0,4).SequenceEqual(new int[]{3,5,5,5})&&Exact(values[1],keys))
+            if(marker==16924&&n==4&&tags.AsSpan(0,4).SequenceEqual(labelTags)&&Exact(values[1],keys))
             {
                 string? m=Label(values[2]),l=Label(values[3]);
                 if(m!=null&&l!=null&&((m=="Engine Control Module"&&EcmLabels.Contains(l))||
@@ -105,7 +106,7 @@ internal static class NativeVatNumericReview
                 {Need(labels.Count<MaxTargets);labels.Add(at,(((int)values[1],(int)values[3]),m,l));}
             }
             if(marker==17297&&(n==8||(n==9&&tags[8]==6))&&
-                tags.AsSpan(0,8).SequenceEqual(new int[]{5,6,6,3,6,5,5,5})&&Exact(values[0],keys)&&
+                tags.AsSpan(0,8).SequenceEqual(definitionTags)&&Exact(values[0],keys)&&
                 Label(values[5]) is string label&&(EcmLabels.Contains(label)||HvacLabels.Contains(label)))
             {
                 Need(definitions.Count<MaxTargets);
@@ -120,7 +121,7 @@ internal static class NativeVatNumericReview
         definitions.RemoveAll(d=>!targetKeys.Contains(d.key));
         var needed=definitions.SelectMany(d=>new[]{d.numeric,d.a,d.b,d.extension??d.numeric}).ToHashSet();
         var arrays=new Dictionary<int,(int type,int count,int? member)>();
-        var controlled=new HashSet<(int,int)>();
+        var controlled=new HashSet<((int key,int label) key,string module,string label)>();
         int arrayCount=0,arrayValues=0,mismatches=0;
         while(true)
         {
@@ -140,7 +141,7 @@ internal static class NativeVatNumericReview
                     else
                     {
                         if(n==1)member=p;
-                        if(type==16924&&parentArrays.Contains(at)&&labels.TryGetValue(p,out var l))controlled.Add(l.key);
+                        if(type==16924&&parentArrays.Contains(at)&&labels.TryGetValue(p,out var l))controlled.Add(l);
                     }
                 }
             }
@@ -175,7 +176,7 @@ internal static class NativeVatNumericReview
             foreach(var l in modules[d.key])
             {
                 if(rows.Count>=2048){truncated=true;break;}
-                rows.Add(new(d.position,l.module,l.label,controlled.Contains(d.key),numeric,conversion));
+                rows.Add(new(d.position,l.module,l.label,controlled.Contains(l),numeric,conversion));
             }
         }
         return new(groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,truncated,rows.ToArray());
