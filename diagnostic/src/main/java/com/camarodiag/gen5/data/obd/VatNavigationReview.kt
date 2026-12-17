@@ -19,13 +19,17 @@ object VatNavigationReview {
     /** Exact index edge, not an evaluated vehicle selection or ECU address. */
     data class SourceReference(val rootPosition: Int, val statePosition: Int, val targetPosition: Int)
     internal data class SourceReferences(val rows: List<SourceReference>, val truncated: Boolean)
+    /** The (0,0,target) entry has no navigation state. */
+    data class DirectoryReference(val indexPosition: Int, val rowPosition: Int)
+    internal data class DirectoryReferences(val rows: List<DirectoryReference>, val truncated: Boolean)
 
     internal class Index(private val roots: Int, private val states: Int,
         private val directoryReferences: Int, private val objectReferences: Int,
         private val ecuIdReferences: Int, private val distinctGraphReferences: Int,
         private val indexedStates: Int, private val pending: MutableSet<Int>,
         private val ecuTargets: Map<Int, Int>, private val targetStatePairs: LongArray,
-        private val stateRoots: IntArray, private val statePositions: IntArray) {
+        private val stateRoots: IntArray, private val statePositions: IntArray,
+        private val directoryPairs: LongArray = LongArray(0)) {
         private var e39 = 0
         private var e39a = 0
         private var both = 0
@@ -75,6 +79,24 @@ object VatNavigationReview {
             return SourceReferences(rows, false)
         }
 
+        // Only exact (0,0,row) entries, never inferred links to a state.
+        fun directoryReferencesTo(row: Int, limit: Int): DirectoryReferences {
+            require(row >= 0 && limit in 0..128)
+            val key = row.toLong() shl 32
+            var lo = 0
+            var hi = directoryPairs.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (directoryPairs[mid] < key) lo = mid + 1 else hi = mid
+            }
+            val result = ArrayList<DirectoryReference>()
+            while (lo < directoryPairs.size && (directoryPairs[lo] ushr 32).toInt() == row) {
+                if (result.size == limit) return DirectoryReferences(result, true)
+                result.add(DirectoryReference(directoryPairs[lo++].toInt(), row))
+            }
+            return DirectoryReferences(result, false)
+        }
+
         fun finish(): Report {
             require(pending.isEmpty()) { "Unresolved VAT navigation target" }
             return Report(roots,states,directoryReferences,objectReferences,ecuIdReferences,e39,e39a,both,
@@ -94,17 +116,19 @@ object VatNavigationReview {
         val stateIds = LongArray(count)
         val targets = IntArray(count)
         var directoryReferences = 0
+        val directoryPairs = LongArray(count)
         var normal = 0
         val pending = HashSet<Int>()
         val directoryEnd = directoryStart+directoryRows*44L
         repeat(count) {
             guard()
+            val entryPosition = position()
             val root = word()
             val state = word()
             val target = word()
             if (root==0L && state==0L) {
                 require(target in directoryStart until directoryEnd && (target-directoryStart)%44L==0L)
-                directoryReferences++
+                directoryPairs[directoryReferences++] = (target shl 32) or entryPosition
             } else {
                 require(root in rootStart until rootStart+rootCount*56L && (root-rootStart)%56L==0L)
                 require(target in graphStart until graphEnd && (target-graphStart)%4L==0L)
@@ -188,7 +212,10 @@ object VatNavigationReview {
         }
         triples.sort()
         guard()
+        val directoryIndex = directoryPairs.copyOf(directoryReferences)
+        directoryIndex.sort()
+        guard()
         return Index(roots,states,directoryReferences,normal,ecuReferences,distinct,
-            indexed.count{it},pending,ecuTargets,triples,stateRoots,statePositions)
+            indexed.count{it},pending,ecuTargets,triples,stateRoots,statePositions,directoryIndex)
     }
 }
