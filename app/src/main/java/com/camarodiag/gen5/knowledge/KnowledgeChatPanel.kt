@@ -834,6 +834,19 @@ private fun FileEvidenceAnswer(report:KnowledgeAssetChatEvidence,french:Boolean)
                     d.changedBlocks,d.comparedBlocks,d.longestChangedRun,d.maxChangedBytesInBlock),fontSize=12.sp)
                 Text(stringResource(com.camarodiag.gen5.R.string.flexfuel_archive_distribution_notice),fontSize=11.sp)
             }
+            report.crossOsFlexFuel?.let { cross ->
+                Text(tr("FlexFuel inter-OS : correspondances structurelles", "Cross-OS FlexFuel: structural matches"),
+                    fontWeight=FontWeight.Bold)
+                Text("12648907 → ${cross.candidateOs} : ${cross.matchedFields}/7",fontSize=12.sp)
+                cross.windows.forEach { window ->
+                    Text(window.region + " : " + if (window.uniqueAnchor)
+                        "${window.matchedFields} " + tr("champs ; ", "fields; ") +
+                        "${window.equalFieldBytes}/${window.comparedFieldBytes} " + tr("octets égaux", "equal bytes")
+                    else tr("aucun ancrage unique corroboré", "no corroborated unique anchor"),fontSize=12.sp)
+                }
+                Text(tr("Ce résultat ne prouve ni le sens des paramètres ni une écriture OBD.",
+                    "This does not prove parameter semantics or an OBD write."),fontSize=11.sp)
+            }
             AssetInsightsSummary(insight,french)
             ReviewedTableReport(report.tables,french)
             report.tableIdentity?.let{TableIdentityReport(it,french)}
