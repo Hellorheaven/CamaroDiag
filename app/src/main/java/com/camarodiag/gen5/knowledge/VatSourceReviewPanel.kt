@@ -255,6 +255,22 @@ internal fun VatSourceReviewPanel(
                             row.definitionPosition, row.keyStringPosition, row.labelStringPosition,
                             row.numericArrayPosition, row.numericObjectPosition,
                             row.conversionArrayPositions.joinToString(" / ")), fontSize=11.sp)
+                        row.conversionObjects.forEachIndexed { index, candidate ->
+                            candidate?.let {
+                                Text(stringResource(R.string.vat_numeric_conversion_detail, index + 1,
+                                    it.position, it.scalarFields.joinToString(" | ") { field ->
+                                        "${field.index}:${field.tag}=${field.value}"
+                                    }),fontSize=11.sp)
+                            }
+                        }
+                        row.controlParents.take(8).forEach { parent ->
+                            Text(stringResource(R.string.vat_numeric_parent_detail, parent.position,
+                                parent.scalarFields.joinToString(" | ") { field ->
+                                    "${field.index}:${field.tag}=${field.value}"
+                                }.ifEmpty { "—" }),fontSize=11.sp)
+                        }
+                        if (row.controlParents.size > 8)
+                            Text(stringResource(R.string.vat_numeric_parent_display_limit, row.controlParents.size),fontSize=11.sp)
                         if (row.linkedControlParent) {
                             Text(stringResource(R.string.vat_numeric_parent_positions,
                                 row.controlParentPositions.joinToString(" / ").ifEmpty { "—" }), fontSize=11.sp)
