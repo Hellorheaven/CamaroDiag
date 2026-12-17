@@ -51,7 +51,7 @@ struct LabParam final:ParameterSession {
 };
 struct LabActuator final:ActuatorSession {
     cd::lab::Ecu ecu;bool entered{};std::vector<Data> requests;
-    explicit LabActuator(cd::lab::Fault fault):ecu(fault){}
+    explicit LabActuator(cd::lab::Fault fault,bool admitted=true):ecu(fault,admitted){}
     ControlResult exclusive(const std::function<ControlResult()>& f)override{
         assert(!entered);entered=true;auto result=f();entered=false;return result;
     }
@@ -141,6 +141,13 @@ int main(){
         if(fault==Fault::no_effect)assert(result.outcome=="ECU_ACK_ONLY");
         if(fault==Fault::reject)assert(result.outcome=="ECU_REJECTED");
         if(fault==Fault::lost_ack||fault==Fault::wrong_ack)assert(result.outcome=="ACTUATION_UNCONFIRMED");
+    }
+    for(const auto fault:{Fault::normal,Fault::reject,Fault::wrong_ack,Fault::lost_ack,Fault::no_effect}){
+        LabActuator denied(fault,false);
+        const auto result=execute(a,denied);
+        assert(result.outcome=="REFUSED"&&!result.acknowledged&&!result.effect);
+        assert(denied.requests.empty());
+        assert(denied.ecu.exchange(Data{0x22,0x12,0x35})==Data({0x62,0x12,0x35,0}));
     }
     assert(qualified_parameters().empty()&&qualified_actuators().empty());
 }
