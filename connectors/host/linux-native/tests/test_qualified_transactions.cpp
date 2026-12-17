@@ -33,12 +33,13 @@ struct ParamFake final:ParameterSession{
 // lab responder used by the standalone virtual ISO-TP tool. In-memory only.
 struct LabParam final:ParameterSession {
     cd::lab::Ecu ecu;bool entered{};unsigned writes{},backups{};
-    explicit LabParam(cd::lab::Fault fault):ecu(fault){}
+    const bool admitted;
+    explicit LabParam(cd::lab::Fault fault,bool allowed=true):ecu(fault,allowed),admitted(allowed){}
     WriteResult exclusive(const std::function<WriteResult()>& f)override{
         assert(!entered);entered=true;auto result=f();entered=false;return result;
     }
     bool same_connection()const override{return entered;}
-    bool owner_stationary_consented()const override{return true;}
+    bool owner_stationary_consented()const override{return admitted;}
     std::optional<Identity> read_identity()override{return entered?std::optional<Identity>{fixture}:std::nullopt;}
     Data exchange(Bytes q,unsigned timeout)override{
         assert(entered&&timeout>0);
@@ -143,6 +144,13 @@ int main(){
         if(fault==Fault::lost_ack||fault==Fault::wrong_ack)assert(result.outcome=="ACTUATION_UNCONFIRMED");
     }
     for(const auto fault:{Fault::normal,Fault::reject,Fault::wrong_ack,Fault::lost_ack,Fault::no_effect}){
+        for(const auto* definition:{&p,&uds}){
+            LabParam denied_param(fault,false);
+            const auto write=execute(*definition,original,target,denied_param);
+            assert(write.outcome=="REFUSED"&&denied_param.writes==0&&denied_param.backups==0);
+            assert(denied_param.ecu.exchange(Data{0x22,0x12,0x36})==Data({0x62,0x12,0x36,0}));
+            assert(denied_param.ecu.exchange(Data{0x22,0x12,0x34})==Data({0x62,0x12,0x34,0}));
+        }
         LabActuator denied(fault,false);
         const auto result=execute(a,denied);
         assert(result.outcome=="REFUSED"&&!result.acknowledged&&!result.effect);
