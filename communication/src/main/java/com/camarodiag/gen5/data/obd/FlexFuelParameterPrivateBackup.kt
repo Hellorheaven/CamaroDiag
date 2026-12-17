@@ -1,5 +1,7 @@
 package com.camarodiag.gen5.data.obd
 
+import android.system.Os
+import android.system.OsConstants
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -17,8 +19,16 @@ internal object FlexFuelParameterPrivateBackup {
     fun persist(directory: File, definition: FlexFuelObdParameterTransaction.Definition,
         original: ByteArray): Boolean {
         require(original.size==definition.byteCount)
-        if (!directory.isDirectory && !directory.mkdirs()) return false
+        val created = !directory.isDirectory
+        if (created && !directory.mkdirs()) return false
         if (!directory.isDirectory || Files.isSymbolicLink(directory.toPath())) return false
+        fun syncDirectory(dir:File) {
+            val fd=Os.open(dir.absolutePath,OsConstants.O_RDONLY or OsConstants.O_DIRECTORY or OsConstants.O_NOFOLLOW,0)
+            try { Os.fsync(fd) } finally { Os.close(fd) }
+        }
+        // Persist the directory entry itself as well as the new file.
+        // On unsupported storage fail closed instead of authorizing a write.
+        if (created) syncDirectory(checkNotNull(directory.parentFile))
         val hex=original.joinToString("") { "%02X".format(java.util.Locale.ROOT,it.toInt() and 255) }
         val record=JSONObject()
             .put("schema","camarodiag-flexfuel-parameter-original-v1")
@@ -51,6 +61,7 @@ internal object FlexFuelParameterPrivateBackup {
             }
             if (!matches(temporary) || finalFile.exists()) return false
             Files.move(temporary.toPath(),finalFile.toPath(),StandardCopyOption.ATOMIC_MOVE)
+            syncDirectory(directory)
             return matches(finalFile)
         } finally {
             temporary.delete()
