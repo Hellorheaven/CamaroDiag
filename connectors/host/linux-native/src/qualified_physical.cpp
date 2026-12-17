@@ -32,7 +32,7 @@ class PhysicalSession final:public ParameterSession,public ActuatorSession{
     bool entered_{},ever_entered_{},closed_{},attempted_write_{},attempted_activation_{};
     std::optional<Clock::time_point> effect_deadline_;
     bool physical_bitrate()const{
-        return j1979::socketcan::matches_configured_bitrate(interface_,route_.bitrate());
+        return j1979::socketcan::matches_active_bitrate(interface_,route_.bitrate());
     }
     void require_current()const{
         if(!same_connection()||!consent_())throw std::runtime_error("Physical operation context changed");
