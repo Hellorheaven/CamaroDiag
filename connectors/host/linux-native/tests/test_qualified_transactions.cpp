@@ -140,6 +140,7 @@ int main(){
         if(fault==Fault::normal)assert(result.outcome=="OBSERVED_ACTUATION");
         if(fault==Fault::no_effect)assert(result.outcome=="ECU_ACK_ONLY");
         if(fault==Fault::reject)assert(result.outcome=="ECU_REJECTED");
+        if(fault==Fault::lost_ack||fault==Fault::wrong_ack)assert(result.outcome=="ACTUATION_UNCONFIRMED");
     }
     assert(qualified_parameters().empty()&&qualified_actuators().empty());
 }
