@@ -370,6 +370,36 @@ internal fun FlexFuelArchivePanel(viewModel: MainViewModel, token: FlexFuelArchi
                 if (!state.busy && !state.failed && !state.cancelled &&
                     comparison.reference in state.entries && comparison.candidate in state.entries) {
                     comparison.experimentalLayout?.let { ExperimentalE39Comparison(it, french) }
+                    comparison.crossOsFlexFuel?.let { report ->
+                        HorizontalDivider()
+                        Text(if (french) "Correspondances FlexFuel inter-OS" else "Cross-OS FlexFuel matches",
+                            fontWeight = FontWeight.Bold)
+                        Text("12648907 → ${report.candidateOs} : ${report.matchedFieldCount}/7",
+                            fontSize = 12.sp)
+                        Text(if (report.referenceIsFirst) {
+                            if (french) "Le premier fichier est la référence 2012." else "First file is the 2012 reference."
+                        } else {
+                            if (french) "Le second fichier est la référence 2012." else "Second file is the 2012 reference."
+                        }, fontSize = 11.sp)
+                        for (window in report.windows) {
+                            Text("${window.region} · 16/32/64 : ${window.matchCounts.joinToString("/")}",
+                                fontSize = 11.sp)
+                            if (window.candidateWindowOffset == null) {
+                                Text(if (french) "Aucune localisation unique corroborée." else "No corroborated unique location.",
+                                    color = TextMuted, fontSize = 11.sp)
+                            } else {
+                                Text("${window.equalWindowBytes}/${window.windowBytes} " +
+                                    if (french) "octets de fenêtre égaux" else "equal window bytes", fontSize = 11.sp)
+                                for (field in window.fields) {
+                                    Text("${field.key} · 0x${field.candidateFileOffset.toString(16).uppercase(java.util.Locale.ROOT)} · " +
+                                        "${field.equalBytes}/${field.length}", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                        Text(if (french) "Positions de fichier uniquement. Ni définition OBD ni identité sémantique prouvée."
+                            else "File offsets only. No OBD definition or proven semantic identity.",
+                            color = CamaroAmber, fontSize = 11.sp)
+                    }
                     comparison.sameLengthLfx2012?.let { segments ->
                         HorizontalDivider()
                         Text(if (french) "Comparaison par segment LFX 2012 (même taille)"
