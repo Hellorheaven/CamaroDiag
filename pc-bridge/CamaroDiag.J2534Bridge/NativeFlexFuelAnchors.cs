@@ -96,7 +96,7 @@ internal static class NativeFlexFuelAnchors
     }
     private static byte[] Read(FileStream stream)
     {
-        if (stream.Length is not (Size or Size-MissingPrefix)) throw new InvalidDataException("Unsupported image length.");
+        if (stream.Length != Size && stream.Length != Size-MissingPrefix) throw new InvalidDataException("Unsupported image length.");
         byte[] bytes=new byte[(int)stream.Length];
         try { stream.ReadExactly(bytes); if(stream.ReadByte()!=-1) throw new InvalidDataException("Image changed."); return bytes; }
         catch { CryptographicOperations.ZeroMemory(bytes); throw; }
@@ -124,7 +124,7 @@ internal static class NativeFlexFuelAnchors
             }
             finally { CryptographicOperations.ZeroMemory(a); }
         }
-        catch(Exception e) when(e is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException)
+        catch(Exception e) when(e is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or NotSupportedException)
         { Console.Error.WriteLine("Cross-OS comparison failed: unsupported or unreadable local inputs."); return 2; }
     }
 
