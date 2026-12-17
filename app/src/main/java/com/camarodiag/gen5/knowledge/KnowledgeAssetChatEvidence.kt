@@ -235,7 +235,20 @@ internal sealed interface KnowledgeAssetChatEvidence {
                     }
                     a.copy(topics=a.topics.toMap())
                 }
-                g.copy(topics=g.topics.toMap(),parentAudit=parents,definitionAudit=definitions)
+                val hvac=g.hvacAudit?.let { a ->
+                    require(a.topics.keys==com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.entries.toSet())
+                    require(a.topics.values.sumOf { it.moduleRows.toLong() }<=g.moduleRows.toLong())
+                    require(a.topics.values.all { c ->
+                        c.moduleRows in 0..g.moduleRows && c.distinctKeys in 0..c.moduleRows &&
+                        c.matchingDefinitions in 0..g.objects && c.dataParents in 0..g.objects &&
+                        c.controlParents in 0..g.objects && c.otherParents in 0..g.objects &&
+                        c.dataParents.toLong()+c.controlParents+c.otherParents<=g.objects.toLong() &&
+                        (c.moduleRows!=0 || c.matchingDefinitions+c.dataParents+c.controlParents+c.otherParents==0) &&
+                        (c.distinctKeys!=0 || c.matchingDefinitions==0)
+                    })
+                    a.copy(topics=a.topics.toMap())
+                }
+                g.copy(topics=g.topics.toMap(),parentAudit=parents,definitionAudit=definitions,hvacAudit=hvac)
             }
             report.functions?.let { f ->
                 require(f.entries in 1..10_000 && f.libraryReferences in 0..f.entries &&
