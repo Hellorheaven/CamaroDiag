@@ -1,0 +1,170 @@
+using System.Security.Cryptography;
+
+namespace CamaroDiag.J2534Bridge;
+
+/// <summary>Native transaction core. Only reviewed in-code OEM profiles may
+/// enter this engine; no JSON/CLI/raw-console profile loader is provided.
+/// The transport owner must reserve one endpoint for the whole callback.
+/// The current production catalogue intentionally contains no qualified IDs.</summary>
+internal static class NativeQualifiedTransactions
+{
+    internal sealed record Identity(string Vin,string Family,string Hardware,uint Os,string Calibration,string Cvn)
+    {
+        internal bool Complete => Vin.Length==17 && Vin.All(c=>c is >= '0' and <= '9' or >= 'A' and <= 'H' or >= 'J' and <= 'N' or 'P' or >= 'R' and <= 'Z') &&
+            Os!=0&&Os!=uint.MaxValue&&new[]{Family,Hardware,Calibration,Cvn}.All(v=>!string.IsNullOrWhiteSpace(v));
+        internal bool SameEndpoint(Identity other)=>Vin==other.Vin&&Family==other.Family&&Hardware==other.Hardware&&
+            Os==other.Os&&Calibration==other.Calibration;
+    }
+    internal enum Dialect { Gmlan3B,Uds2E }
+    internal sealed class Parameter
+    {
+        internal int Editor {get;}
+        internal Identity Expected {get;}
+        internal ushort ReadDid {get;}
+        internal ushort WriteDid {get;}
+        internal Dialect Service {get;}
+        internal int Width {get;}
+        internal string Source {get;}
+        private readonly byte[][] values;
+        internal Parameter(int editor,Identity expected,ushort readDid,ushort writeDid,Dialect service,
+            int width,IEnumerable<byte[]> allowed,string source)
+        {
+            values=allowed.Take(257).Select(v=>v.ToArray()).ToArray();
+            if(editor is not (201 or 20220 or 330 or 3145 or 3146 or 3147 or 3148)||
+                !expected.Complete||expected.Family is not ("E39" or "E39A")||
+                service is not (Dialect.Gmlan3B or Dialect.Uds2E)||
+                (service==Dialect.Gmlan3B&&writeDid>255)||width is <1 or >64||
+                values.Length is <1 or >256||values.Any(v=>v.Length!=width)||string.IsNullOrWhiteSpace(source))
+                throw new ArgumentException("Incomplete OEM parameter contract.");
+            Editor=editor;Expected=expected;ReadDid=readDid;WriteDid=writeDid;Service=service;Width=width;Source=source;
+        }
+        internal bool Allows(byte[] v)=>v.Length==Width&&values.Any(x=>x.AsSpan().SequenceEqual(v));
+        internal byte[] ReadRequest()=>[0x22,(byte)(ReadDid>>8),(byte)ReadDid];
+        internal byte[] WriteRequest(byte[] target)
+        {
+            if(!Allows(target))throw new UnauthorizedAccessException("Value outside qualified contract.");
+            byte[] header=Service==Dialect.Gmlan3B?[0x3B,(byte)WriteDid]:[0x2E,(byte)(WriteDid>>8),(byte)WriteDid];
+            return [..header,..target];
+        }
+        internal byte[] Ack()=>Service==Dialect.Gmlan3B?[0x7B,(byte)WriteDid]:[0x6E,(byte)(WriteDid>>8),(byte)WriteDid];
+    }
+    internal interface IParameterSession
+    {
+        // Exclusive reservation must cover identity, backup, read/write and readback.
+        T Exclusive<T>(Func<T> callback);
+        bool SameConnection {get;}
+        bool OwnerStationaryAndConsented {get;}
+        Identity? ReadIdentity();
+        byte[] Exchange(byte[] request,int timeoutMs);
+        bool PersistOriginal(Parameter definition,byte[] original);
+    }
+    internal sealed record WriteResult(string Outcome,bool Attempted=false,bool Acknowledged=false,bool Backup=false)
+    {
+        public bool ParameterReadbackVerified=>Outcome=="REQUESTED_VALUE_OBSERVED";
+        public bool FlexFuelActivationVerified=>false;
+    }
+    internal static IReadOnlyList<Parameter> QualifiedParameters {get;}=Array.AsReadOnly(Array.Empty<Parameter>());
+    internal static WriteResult Execute(Parameter definition,byte[] reviewedOriginal,byte[] requested,IParameterSession session)
+    {
+        if(reviewedOriginal.Length!=definition.Width||!definition.Allows(requested)||!session.OwnerStationaryAndConsented)
+            return new("REFUSED");
+        byte[] original=reviewedOriginal.ToArray(),target=requested.ToArray();
+        try{return session.Exclusive(()=>{
+            bool Current()=>session.SameConnection&&session.OwnerStationaryAndConsented;
+            byte[]? Read()
+            {
+                if(!Current())return null;
+                try{
+                    byte[] r=session.Exchange(definition.ReadRequest(),2500);
+                    if(!Current()||r.Length!=definition.Width+3||r[0]!=0x62||
+                        r[1]!=(byte)(definition.ReadDid>>8)||r[2]!=(byte)definition.ReadDid)return null;
+                    return r[3..];
+                }catch(Exception e) when(e is IOException or TimeoutException or InvalidOperationException){return null;}
+            }
+            if(!Current()||session.ReadIdentity()!=definition.Expected||!Current())return new WriteResult("REFUSED");
+            byte[]? actual=Read();
+            if(actual==null)return new WriteResult("READ_FAILED");
+            try{
+                if(!actual.AsSpan().SequenceEqual(original))return new WriteResult("ORIGINAL_CHANGED");
+                if(actual.AsSpan().SequenceEqual(target))return new WriteResult("NO_CHANGE");
+                bool persisted=false;byte[] backup=actual.ToArray();
+                try{persisted=session.PersistOriginal(definition,backup);}
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidOperationException){}
+                finally{CryptographicOperations.ZeroMemory(backup);}
+                if(!persisted)return new WriteResult("BACKUP_FAILED");
+                if(!Current()||session.ReadIdentity()!=definition.Expected||!Current())return new WriteResult("REFUSED",Backup:true);
+                byte[]? check=Read();
+                if(check==null)return new WriteResult("READ_FAILED",Backup:true);
+                try{if(!check.AsSpan().SequenceEqual(actual)||!Current())return new WriteResult("ORIGINAL_CHANGED",Backup:true);}
+                finally{CryptographicOperations.ZeroMemory(check);}
+                if(!Current())return new WriteResult("REFUSED",Backup:true);
+                bool ack=false;byte[] request=definition.WriteRequest(target);
+                try{ack=session.Exchange(request,2500).AsSpan().SequenceEqual(definition.Ack());}
+                catch(Exception e) when(e is IOException or TimeoutException or InvalidOperationException or UnauthorizedAccessException){}
+                finally{CryptographicOperations.ZeroMemory(request);}
+                if(!Current())return new WriteResult("READBACK_UNCONFIRMED",true,ack,true);
+                byte[]? observed=null;
+                try{if(session.ReadIdentity() is Identity i&&definition.Expected.SameEndpoint(i)&&Current())observed=Read();}
+                catch(Exception e) when(e is IOException or TimeoutException or InvalidOperationException or UnauthorizedAccessException){}
+                try{
+                    if(!ack)return new WriteResult("WRITE_UNCONFIRMED",true,false,true);
+                    if(observed==null||!Current())return new WriteResult("READBACK_UNCONFIRMED",true,true,true);
+                    return new WriteResult(observed.AsSpan().SequenceEqual(target)?"REQUESTED_VALUE_OBSERVED":"READBACK_MISMATCH",true,true,true);
+                }finally{if(observed!=null)CryptographicOperations.ZeroMemory(observed);}
+            }finally{CryptographicOperations.ZeroMemory(actual);}
+        });}finally{CryptographicOperations.ZeroMemory(original);CryptographicOperations.ZeroMemory(target);}
+    }
+    // HVAC engine intentionally accepts only an internally constructed OEM action,
+    // with an independent physical state/readback implementation supplied by its caller.
+    internal sealed class Actuator
+    {
+        internal string Name{get;}
+        internal Identity Expected{get;}
+        internal byte Cpid{get;}
+        internal int HoldMilliseconds{get;}
+        private readonly byte[] payload;
+        internal Actuator(string name,Identity expected,byte cpid,byte[] data,int holdMilliseconds,string source)
+        {
+            if(!name.StartsWith("HVAC_",StringComparison.Ordinal)||!expected.Complete||cpid is 0 or 255||
+                data.Length is <1 or >5||holdMilliseconds is <1 or >750||string.IsNullOrWhiteSpace(source))
+                throw new ArgumentException("Incomplete OEM actuator contract.");
+            Name=name;Expected=expected;Cpid=cpid;HoldMilliseconds=holdMilliseconds;payload=data.ToArray();
+        }
+        internal byte[] Request()=>[0xAE,Cpid,..payload];
+    }
+    internal interface IActuatorSession
+    {
+        T Exclusive<T>(Func<T> callback);
+        bool SameConnection{get;}
+        // Must re-acquire independent state, equipment, VIN, exact module and
+        // HVAC air-mode interlocks (including defrost/recirculation).
+        bool FreshAdmission(Actuator action);
+        byte[] Exchange(byte[] request,int timeoutMs);
+        bool ObserveEffect(Actuator action,int budgetMs);
+    }
+    internal sealed record ControlResult(string Outcome,bool Acknowledged=false,bool Effect=false,bool Restored=false);
+    internal static IReadOnlyList<Actuator> QualifiedActuators{get;}=Array.AsReadOnly(Array.Empty<Actuator>());
+    internal static ControlResult Execute(Actuator action,IActuatorSession session)=>session.Exclusive(()=>{
+        if(!session.SameConnection||!session.FreshAdmission(action)||!session.SameConnection)
+            return new ControlResult("REFUSED");
+        bool ack=false,effect=false,cancel=false,normal=false;
+        try{
+            ack=session.Exchange(action.Request(),2500).AsSpan().SequenceEqual(new byte[]{0xEE,action.Cpid});
+            if(ack&&session.SameConnection)effect=session.ObserveEffect(action,action.HoldMilliseconds)&&session.SameConnection;
+        }catch(Exception e) when(e is IOException or TimeoutException or InvalidOperationException or UnauthorizedAccessException){}
+        finally{
+            if(session.SameConnection){
+                try{cancel=session.Exchange([0xAE,0],2500).AsSpan().SequenceEqual(new byte[]{0xEE,0});}
+                catch(Exception e) when(e is IOException or TimeoutException or InvalidOperationException or UnauthorizedAccessException){}
+                if(session.SameConnection)
+                {
+                    try{normal=session.Exchange([0x20],2500).AsSpan().SequenceEqual(new byte[]{0x60});}
+                    catch(Exception e) when(e is IOException or TimeoutException or InvalidOperationException or UnauthorizedAccessException){}
+                }
+            }
+        }
+        bool restored=cancel&&normal&&session.SameConnection;
+        return new ControlResult(!restored?"CLEANUP_FAILED":!ack?"ECU_REJECTED":effect?"OBSERVED_ACTUATION":"ECU_ACK_ONLY",
+            ack,effect,restored);
+    });
+}
