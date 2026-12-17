@@ -1825,7 +1825,7 @@ class BluetoothObdManager(context: Context) {
             // automatic OBD filtering after the capture.
             val monitorCommand = if (isStnAdapter) "STM" else "ATMA"
             val captured = CanCaptureTextBuffer()
-            val monitorErrors = CanMonitorErrorTracker()
+            val monitorErrors = CanMonitorErrorTracker(monitorCommand)
             var monitorMayBeStreaming = false
             var refusedByReply = false
             var dlcConfirmed = false
