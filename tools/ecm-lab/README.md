@@ -145,6 +145,10 @@ Build independently with a C++20 compiler: make -C tools/ecm-lab.
 Portable stdin/stdout: tools/ecm-lab/synthetic-ecu --stdio normal.
 Enter one hex PDU per line, e.g. 0902, 221234, 3BA101, 221234.
 The synthetic fault can be normal, reject, wrong-ack, lost-ack or no-effect.
+Append `--denied` after the fault name to start with admission refused,
+for example `--stdio normal --denied` (or `--vcan normal --denied` in the
+isolated namespace). The admission readback is false and all supported
+mutation requests are refused without changing RAM state.
 The 1234/1235/1236, A1 and 63 identifiers are fictional fixtures, not GM
 identifiers. The state exists only in RAM. The tool does not open firmware,
 persist changes, unlock security or expose a production profile. The Android
@@ -175,7 +179,9 @@ its driver, network, or installer. The process receives only fixed synthetic
 PDUs via stdin/stdout, and checks the lab marker. Run only your own reviewed
 local executable. Every scenario gets a fresh RAM-only state. It exercises
 GMLAN 3B, UDS 2E and HVAC across the five faults, with explicit synthetic
-result labels and independent readback after cleanup. This is not a J2534
+result labels and independent readback after cleanup. It also checks denied
+HVAC admission across all five faults: no control command is sent and the
+synthetic actuator remains inactive. This is not a J2534
 shim test, durable backup or physical validation. No commercial GM ECU
 Simulator license or third-party code is required for our own lab.
 
