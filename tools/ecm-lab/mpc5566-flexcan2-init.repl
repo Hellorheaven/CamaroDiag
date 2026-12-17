@@ -1,4 +1,6 @@
-// Explicitly opt-in, initialization-only FlexCAN2 experiment.
+// Explicitly opt-in FlexCAN2 laboratory subset.
+// MPC5566RM rev2 Table 10-9: individual MB0..15 and grouped MB16..31/32..63.
+// Error/warning/bus-off sources remain unmodeled.
 using "./mpc5566-research.repl"
 
 sysbus:
@@ -6,6 +8,78 @@ sysbus:
         include @Mpc5566FlexCan2Init.cs
 
 canA: CAN.Mpc5566FlexCan2Init @ sysbus 0xFFFC0000
+    0 -> intc@155
+    1 -> intc@156
+    2 -> intc@157
+    3 -> intc@158
+    4 -> intc@159
+    5 -> intc@160
+    6 -> intc@161
+    7 -> intc@162
+    8 -> intc@163
+    9 -> intc@164
+    10 -> intc@165
+    11 -> intc@166
+    12 -> intc@167
+    13 -> intc@168
+    14 -> intc@169
+    15 -> intc@170
+    16 -> intc@171
+    17 -> intc@172
 canB: CAN.Mpc5566FlexCan2Init @ sysbus 0xFFFC4000
+    0 -> intc@283
+    1 -> intc@284
+    2 -> intc@285
+    3 -> intc@286
+    4 -> intc@287
+    5 -> intc@288
+    6 -> intc@289
+    7 -> intc@290
+    8 -> intc@291
+    9 -> intc@292
+    10 -> intc@293
+    11 -> intc@294
+    12 -> intc@295
+    13 -> intc@296
+    14 -> intc@297
+    15 -> intc@298
+    16 -> intc@299
+    17 -> intc@300
 canC: CAN.Mpc5566FlexCan2Init @ sysbus 0xFFFC8000
+    0 -> intc@176
+    1 -> intc@177
+    2 -> intc@178
+    3 -> intc@179
+    4 -> intc@180
+    5 -> intc@181
+    6 -> intc@182
+    7 -> intc@183
+    8 -> intc@184
+    9 -> intc@185
+    10 -> intc@186
+    11 -> intc@187
+    12 -> intc@188
+    13 -> intc@189
+    14 -> intc@190
+    15 -> intc@191
+    16 -> intc@192
+    17 -> intc@193
 canD: CAN.Mpc5566FlexCan2Init @ sysbus 0xFFFCC000
+    0 -> intc@311
+    1 -> intc@312
+    2 -> intc@313
+    3 -> intc@314
+    4 -> intc@315
+    5 -> intc@316
+    6 -> intc@317
+    7 -> intc@318
+    8 -> intc@319
+    9 -> intc@320
+    10 -> intc@321
+    11 -> intc@322
+    12 -> intc@323
+    13 -> intc@324
+    14 -> intc@325
+    15 -> intc@326
+    16 -> intc@327
+    17 -> intc@328
