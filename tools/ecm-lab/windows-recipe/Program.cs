@@ -28,14 +28,13 @@ internal static class Program
             start.ArgumentList.Add("--stdio");start.ArgumentList.Add(fault);
             process=Process.Start(start)??throw new IOException("Synthetic process not started");
             try {
-                // Drain stderr separately. Require the exact lab marker before use.
+                // Read the fixed lab marker before use; no other output is expected.
                 using var deadline=new CancellationTokenSource(2500);
                 if(ReadBoundedLine(process.StandardError,deadline.Token).GetAwaiter().GetResult()
                     !="SYNTHETIC_ONLY; one hex PDU per line, RAM state only")
                     throw new IOException("Synthetic process marker missing");
-                process.ErrorDataReceived+=(_,_)=>{};
-                // Remaining stderr is not used by the bounded native fixture.
-                // Do not mix async event reads with the existing stream reader.
+                // The known native fixture emits no further stderr in stdio mode.
+                // A failed exchange terminates the child; no unbounded output is collected.
             }catch{Dispose();throw;}
         }
         private static async Task<string> ReadBoundedLine(StreamReader reader,CancellationToken cancel)
