@@ -2,6 +2,7 @@
 #include "cf1.h"
 #include "native_evidence_io.hpp"
 #include "gds_calibration_history_preview.hpp"
+#include "flexfuel_cross_os.hpp"
 #include "gmlan_envelope_preview.hpp"
 #include "knowledge_native.hpp"
 #include "connector_discovery.hpp"
@@ -4957,6 +4958,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --compare-j1979-dpf-reports TX RX VIN FIRST.json SECOND.json COMPARISON.json\n"
         "  camarodiag-native --assess-j1979-gm-dpf WORKSHEET.json (offline JSON assessment to stdout)\n"
         "  camarodiag-native --inspect-gmlan-envelope tx|rx DATA_HEX (assembled application payload, offline only)\n"
+        "  camarodiag-native --inspect-flexfuel-cross-os FIRST_BIN SECOND_BIN (offline structural anchors)\n"
         "  camarodiag-native --inspect-gds-calibration-history per-slot|global be|le DATA_HEX (92 data bytes, candidate offline preview)\n"
         "  camarodiag-native --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM (conditional offline review)\n"
         "      Linux, Windows or pinned Android CAN archives; ordered observations only, no verified chronology or activation.\n"
@@ -6413,6 +6415,8 @@ int main(int argc, char **argv) {
     // Reject mixed arguments before any hardware or network dispatch.
     for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::gmlan_envelope::command)
         return cd::gmlan_envelope::cli(argc,argv);
+    for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::flexfuel_cross_os::command)
+        return cd::flexfuel_cross_os::cli(argc,argv);
     for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::gds_history::command)
         return cd::gds_history::cli(argc,argv);
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--knowledge-compare")||!strcmp(argv[i],"--knowledge-key-status")||!strcmp(argv[i],"--knowledge-head")||!strcmp(argv[i],"--knowledge-inspect")||!strcmp(argv[i],"--knowledge-sync")||!strcmp(argv[i],"--knowledge-status")||!strcmp(argv[i],"--knowledge-query"))
