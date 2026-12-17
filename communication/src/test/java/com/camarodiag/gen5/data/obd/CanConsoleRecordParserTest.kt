@@ -452,6 +452,22 @@ class CanConsoleRecordParserTest {
         assertTrue(tracker.hasFailureAtEnd())
     }
 
+    @Test fun refusalWithWrongMonitorEchoFailsCaptureWithoutRevokingCapability() {
+        for ((command, other) in listOf("ATMA" to "STM", "STM" to "ATMA")) {
+            val matched = CanMonitorErrorTracker(command)
+            matched.append("$command\r")
+            matched.append("?")
+            assertTrue(matched.hasFailure())
+            assertTrue(matched.explicitlyRefused)
+
+            val residual = CanMonitorErrorTracker(command)
+            residual.append("$other\r")
+            residual.append("?")
+            assertTrue(residual.hasFailure())
+            assertFalse(residual.explicitlyRefused)
+        }
+    }
+
     @Test fun monitorMixedQuestionMarkTerminatesWithoutRevokingAdapterCapability() {
         val tracker = CanMonitorErrorTracker()
         tracker.append("7E8 3 41 0D 00\r")
