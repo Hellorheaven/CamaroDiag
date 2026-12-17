@@ -31,11 +31,13 @@ internal static class NativeVatNumericReview
     private sealed record ScalarField(int index,int tag,double value);
     private sealed record ObjectCandidate(int position,ScalarField[] scalarFields);
     private sealed record NavigationReference(int rootPosition,int statePosition,int targetPosition);
+    private sealed record MenuEdge(int target,int array,int row,int? parentType);
+    private sealed record MenuPath(NavigationReference reference,int arrayPosition,int labelRowPosition,int? parentType);
     private sealed record Row(int definitionPosition,int keyStringPosition,int labelStringPosition,int moduleStringPosition,
         int numericArrayPosition,int numericObjectPosition,int[] conversionArrayPositions,
         string definitionKey,string module,string label,int[] moduleLabelObjectPositions,bool linkedControlParent,
         double[] numericFields,int?[] conversionArrayCounts,
-        ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents,NavigationReference[] moduleNavigationReferences);
+        ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents,NavigationReference[] moduleNavigationReferences,MenuPath[] menuNavigationPaths);
     private sealed record Report(string sourceVatSha256,long sourceVatBytes,int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
         int unresolvedDefinitions,int typedArrayMismatches,bool navigationIndexed,bool truncated,Row[] rows)
     {
@@ -153,6 +155,8 @@ internal static class NativeVatNumericReview
         var labels=new Dictionary<int,((int key,int label) key,int modulePosition,string module,string label)>();
         var definitions=new List<Definition>();
         var parentArrays=new Dictionary<int,List<int>>();
+        var indexedMenuParents=new Dictionary<int,HashSet<(int owner,int type)>>();
+        int menuParentEdges=0;
         int parentEdges=0;
         var arrayRefs=new BitArray((limit-graph)/4);
         var emptyExtensions=new BitArray(arrayRefs.Length);int extensionCount=0;
@@ -197,6 +201,13 @@ internal static class NativeVatNumericReview
                 definitions.Add(new(at,((int)values[0],(int)values[5]),Pointer(values[1]),Pointer(values[2]),Pointer(values[4]),
                     n==9?Pointer(values[8]):null));
             }
+            if((marker is 17355 or 16982 or 17319 or 10601131)&&navigation.ContainsKey(at))
+                for(int i=0;i<n;i++)if(tags[i]==6)
+                {
+                    int array=Pointer(values[i]);
+                    if(!indexedMenuParents.TryGetValue(array,out var owners))indexedMenuParents.Add(array,owners=new());
+                    if(owners.Add((at,marker)))Need(++menuParentEdges<=500_000);
+                }
             if(marker==16982)for(int i=0;i<n;i++)if(tags[i]==6)
             {
                 Need(++parentEdges<=500_000);int p=Pointer(values[i]);
@@ -212,6 +223,8 @@ internal static class NativeVatNumericReview
         var arrays=new Dictionary<int,(int type,int count,int? member)>();
         var controlled=new Dictionary<((int key,int label) key,int modulePosition,string module,string label),HashSet<int>>();
         int controlLinks=0;
+        var menuEdges=new Dictionary<((int key,int label) key,int modulePosition,string module,string label),HashSet<MenuEdge>>();
+        int retainedMenuEdges=0;bool menuTruncated=false;
         int arrayCount=0,arrayValues=0,mismatches=0;
         while(true)
         {
@@ -234,6 +247,29 @@ internal static class NativeVatNumericReview
                     else
                     {
                         if(n==1)member=p;
+                        if(type==16924&&labels.TryGetValue(p,out var binding)&&targetKeys.Contains(binding.key)&&
+                            (navigation.ContainsKey(at)||indexedMenuParents.ContainsKey(at)))
+                        {
+                            if(!menuEdges.TryGetValue(binding,out var edges))
+                            {
+                                if(retainedMenuEdges>=100_000){menuTruncated=true;goto SkipMenu;}
+                                menuEdges.Add(binding,edges=new());
+                            }
+                            void Retain(MenuEdge edge)
+                            {
+                                if(edges.Contains(edge))return;
+                                if(edges.Count>=128||retainedMenuEdges>=100_000){menuTruncated=true;return;}
+                                edges.Add(edge);retainedMenuEdges++;
+                            }
+                            if(navigation.ContainsKey(at))Retain(new(at,at,p,null));
+                            if(indexedMenuParents.TryGetValue(at,out var owners))
+                                foreach(var owner in owners)
+                                {
+                                    if(edges.Count>=128||retainedMenuEdges>=100_000){menuTruncated=true;break;}
+                                    Retain(new(owner.owner,at,p,owner.type));
+                                }
+                        }
+                        SkipMenu:
                         if(type==16924&&parentArrays.TryGetValue(at,out var parents)&&labels.TryGetValue(p,out var l))
                         {
                             if(!controlled.TryGetValue(l,out var positions))controlled.Add(l,positions=new());
@@ -286,7 +322,7 @@ internal static class NativeVatNumericReview
         }
         // Preserve exact 16924 objects for later navigation joins, not merely their strings.
         var modules=labels.GroupBy(v=>v.Value).ToLookup(g=>g.Key.key);
-        var rows=new List<Row>();int unresolved=0;bool truncated=false;int emittedParents=0,emittedModuleObjects=0,emittedNavigation=0;
+        var rows=new List<Row>();int unresolved=0;bool truncated=menuTruncated;int emittedParents=0,emittedModuleObjects=0,emittedNavigation=0,emittedMenuPaths=0;
         foreach(var d in definitions)
         {
             if(d.extension is int e)Need(arrays.TryGetValue(e,out var ext)&&ext.type==5&&ext.count==0);
@@ -311,6 +347,17 @@ internal static class NativeVatNumericReview
                         navRows.Add(reference);emittedNavigation++;
                     }
                 }
+                var paths=new List<MenuPath>();
+                if(menuEdges.TryGetValue(l,out var menu))
+                    foreach(var edge in menu.OrderBy(e=>e.target).ThenBy(e=>e.array).ThenBy(e=>e.row))
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        foreach(var reference in navigation[edge.target])
+                        {
+                            if(paths.Count>=128||emittedMenuPaths>=4096){truncated=true;break;}
+                            paths.Add(new(reference,edge.array,edge.row,edge.parentType));emittedMenuPaths++;
+                        }
+                    }
                 var parents=controlled.TryGetValue(l,out var positions)?positions.Order().ToArray():Array.Empty<int>();
                 // Bound output independently of archive graph size; preserve a visible truncation flag.
                 int count=Math.Min(parents.Length,Math.Min(256,4096-emittedParents));
@@ -319,7 +366,7 @@ internal static class NativeVatNumericReview
                 rows.Add(new(d.position,d.key.key,d.key.label,l.modulePosition,d.numeric,arrays[d.numeric].member!.Value,
                     [d.a,d.b],DefinitionKeyAt(d.key.key),l.module,l.label,labelPositions,parents.Length>0,numeric,conversion,
                     [ConversionObject(d.a,conversion[0]),ConversionObject(d.b,conversion[1])],
-                    parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray(),navRows.ToArray()));
+                    parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray(),navRows.ToArray(),paths.ToArray()));
             }
         }
         return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,navigationIndexed,truncated,rows.ToArray());
@@ -365,7 +412,7 @@ internal static class NativeVatNumericReview
     }
     internal static void SelfTest()
     {
-        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false,bool withNavigation=false,bool badNavigation=false,int extension=0)
+        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false,bool withNavigation=false,bool badNavigation=false,int extension=0,bool indirectNavigation=false)
         {
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream,Encoding.Unicode,true);
@@ -380,11 +427,16 @@ internal static class NativeVatNumericReview
             if(withNavigation)
             {
                 int recordStart=end+44,property=recordStart+44,child=property+8,index=child+16;
-                rootStart=index+24;int target=rootStart+56+28;
+                rootStart=index+(indirectNavigation?48:24);int target=rootStart+56+28;
                 int[] directory=new int[11];directory[0]=unchecked((int)0xFFFFFFFFu);directory[5]=index;directory[9]=property;directory[10]=child;
                 foreach(int value in directory)w.Write(value);
                 for(int i=0;i<17;i++)w.Write(0); // row, property, child; opaque in this reader
                 for(int i=0;i<2;i++){w.Write(rootStart);w.Write(7);w.Write(target+(badNavigation?4:0));}
+                if(indirectNavigation)
+                {
+                    w.Write(rootStart);w.Write(7);w.Write(target+276+(extension!=0?12:0));
+                    w.Write(rootStart);w.Write(7);w.Write(target+356+(duplicateModule?60:0)+(extension!=0?12:0));
+                }
                 w.Write(0);w.Write(module);for(int i=0;i<4;i++)w.Write(0);
                 w.Write(1);w.Write(rootStart+56);for(int i=0;i<6;i++)w.Write(0);
                 w.Write(7);for(int i=0;i<6;i++)w.Write(0);
@@ -444,6 +496,13 @@ internal static class NativeVatNumericReview
         Need(navReport.navigationIndexed&&navModules.Length==2&&navModules[0].moduleNavigationReferences.Length==1&&
             navModules[0].moduleNavigationReferences[0].targetPosition==navModules[0].moduleLabelObjectPositions[0]&&
             navModules[1].moduleNavigationReferences.Length==0);
+        using var indirect=new MemoryStream(Fixture(duplicateModule:true,withNavigation:true,indirectNavigation:true));
+        var indirectRows=InspectInput(indirect).rows.OrderBy(row=>row.moduleStringPosition).ToArray();
+        Need(indirectRows.Length==2&&indirectRows[0].menuNavigationPaths.Length==2&&indirectRows[1].menuNavigationPaths.Length==0);
+        var directArray=indirectRows[0].menuNavigationPaths.Single(p=>p.parentType==null);
+        var viaParent=indirectRows[0].menuNavigationPaths.Single(p=>p.parentType==16982);
+        Need(directArray.reference.targetPosition==directArray.arrayPosition&&viaParent.reference.targetPosition==indirectRows[0].controlParents[0].position&&
+            viaParent.arrayPosition==directArray.arrayPosition&&viaParent.labelRowPosition==indirectRows[0].moduleLabelObjectPositions[0]);
         using var badNav=new MemoryStream(Fixture(withNavigation:true,badNavigation:true));
         bool invalidNav=false;try{InspectInput(badNav);}catch(InvalidDataException){invalidNav=true;}Need(invalidNav);
         using var zipBytes=new MemoryStream();

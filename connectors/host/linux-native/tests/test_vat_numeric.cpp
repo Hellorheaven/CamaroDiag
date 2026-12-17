@@ -4,7 +4,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 void put(Bytes& b,std::uint64_t n,unsigned width=4){for(unsigned i=0;i<width;++i)b.push_back(static_cast<unsigned char>(n>>(i*8)));}
 void at(Bytes& b,std::size_t p,std::uint32_t n){for(unsigned i=0;i<4;++i)b[p+i]=static_cast<unsigned char>(n>>(i*8));}
-Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module=false,bool with_navigation=false,bool bad_navigation=false,int extension=0){
+Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module=false,bool with_navigation=false,bool bad_navigation=false,int extension=0,bool indirect_navigation=false){
     Bytes b(84);
     const auto text=[&](std::string_view s){
         const auto start=b.size();put(b,1);put(b,0,2);
@@ -17,10 +17,14 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
     const auto end=b.size();std::size_t root_start=0;
     if(with_navigation){
         const auto record=end+44,property=record+44,child=property+8,index=child+16;
-        root_start=index+24;const auto target=root_start+56+28;
+        root_start=index+(indirect_navigation?48:24);const auto target=root_start+56+28;
         for(int i=0;i<11;++i)put(b,i==0?0xffffffffu:i==5?index:i==9?property:i==10?child:0);
         for(int i=0;i<17;++i)put(b,0);
         for(int i=0;i<2;++i){put(b,root_start);put(b,7);put(b,target+(bad_navigation?4:0));}
+        if(indirect_navigation){
+            put(b,root_start);put(b,7);put(b,target+276+(extension?12:0));
+            put(b,root_start);put(b,7);put(b,target+356+(duplicate_module?60:0)+(extension?12:0));
+        }
         put(b,0);put(b,module);for(int i=0;i<4;++i)put(b,0);
         put(b,1);put(b,root_start+56);for(int i=0;i<6;++i)put(b,0);
         put(b,7);for(int i=0;i<6;++i)put(b,0);
@@ -102,6 +106,13 @@ int main(){
     assert(nav.navigation_indexed&&nav.rows.size()==2&&nav.rows[0].module_navigation_references.size()==1&&
         nav.rows[0].module_navigation_references[0].target_position==nav.rows[0].module_label_object_positions[0]&&
         nav.rows[1].module_navigation_references.empty());
+    const auto indirect=review(fixture(false,false,true,true,false,0,true));
+    assert(indirect.rows.size()==2&&indirect.rows[0].menu_navigation_paths.size()==2&&indirect.rows[1].menu_navigation_paths.empty());
+    const auto& first=indirect.rows[0].menu_navigation_paths[0];
+    const auto& second=indirect.rows[0].menu_navigation_paths[1];
+    assert(first.parent_type==16982&&first.reference.target_position==indirect.rows[0].control_parents[0].position);
+    assert(!second.parent_type&&second.reference.target_position==second.array_position&&first.array_position==second.array_position);
+    assert(first.label_row_position==indirect.rows[0].module_label_object_positions[0]&&second.label_row_position==first.label_row_position);
     bool invalid_nav=false;try{review(fixture(false,false,false,true,true));}catch(const std::invalid_argument&){invalid_nav=true;}
     assert(invalid_nav);
     auto archive=zip(original);const auto zipped=review(archive);

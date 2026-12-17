@@ -69,6 +69,8 @@ struct Array{int type,count;std::optional<int> member;};
 struct ScalarField{int index,tag;double value;};
 struct ObjectCandidate{int position;std::vector<ScalarField> scalar_fields;};
 struct NavigationReference{int root_position,state_position,target_position;auto operator<=>(const NavigationReference&)const=default;};
+struct MenuEdge{int target,array,row;std::optional<int> parent_type;auto operator<=>(const MenuEdge&)const=default;};
+struct MenuPath{NavigationReference reference;int array_position,label_row_position;std::optional<int> parent_type;};
 struct Row{
     int definition_position,key_string_position,label_string_position,module_string_position,numeric_array_position,numeric_object_position;
     std::array<int,2> conversion_array_positions;
@@ -77,6 +79,7 @@ struct Row{
     std::array<std::optional<ObjectCandidate>,2> conversion_objects;
     std::vector<ObjectCandidate> control_parents;
     std::vector<NavigationReference> module_navigation_references;
+    std::vector<MenuPath> menu_navigation_paths;
 };
 struct Report{
     std::string source_vat_sha256;
@@ -208,6 +211,8 @@ inline Report inspect(std::FILE* file,int size){
     std::map<int,Label> labels;
     std::vector<Definition> definitions;
     std::unordered_map<int,std::vector<int>> parent_arrays;
+    std::map<int,std::set<std::pair<int,int>>> indexed_menu_parents;
+    int menu_parent_edges=0;
     int parent_edges=0;
     // One bit per aligned graph position, not a boxed set of millions of references.
     std::vector<bool> array_refs(static_cast<std::size_t>(limit-graph)/4);
@@ -247,6 +252,10 @@ inline Report inspect(std::FILE* file,int size){
                 pointer(values[1]),pointer(values[2]),pointer(values[4]),
                 n==9?std::optional<int>{pointer(values[8])}:std::nullopt});
         }
+        if((marker==17355||marker==16982||marker==17319||marker==10601131)&&navigation.contains(at))
+            for(int i=0;i<n;++i)if(tags[i]==6){
+                if(indexed_menu_parents[pointer(values[i])].emplace(at,marker).second)need(++menu_parent_edges<=500'000);
+            }
         if(marker==16982)for(int i=0;i<n;++i)if(tags[i]==6){
             need(++parent_edges<=500'000);
             parent_arrays[pointer(values[i])].push_back(at);
@@ -266,6 +275,8 @@ inline Report inspect(std::FILE* file,int size){
     std::unordered_map<int,Array> arrays;
     std::map<ModuleKey,std::set<int>> controlled;
     int control_links=0;
+    std::map<ModuleKey,std::set<MenuEdge>> menu_edges;
+    int retained_menu_edges=0;
     Report out{};out.navigation_indexed=navigation_indexed;out.source_vat_sha256=source_hash;out.source_vat_bytes=size;out.string_groups=groups;out.graph_objects=static_cast<int>(objects.size());
     out.matched_definitions=static_cast<int>(definitions.size());
     int array_values=0;
@@ -284,6 +295,28 @@ inline Report inspect(std::FILE* file,int size){
                 if(actual!=type)++out.typed_array_mismatches;
                 else{
                     if(n==1)member=p;
+                    if(type==16924&&(navigation.contains(at)||indexed_menu_parents.contains(at))){
+                        const auto found=labels.find(p);
+                        if(found!=labels.end()&&modules.contains(found->second.key)){
+                            const auto& l=found->second;
+                            const ModuleKey key{l.key,l.module_position,l.module,l.label};
+                            if(retained_menu_edges>=100'000)out.truncated=true;
+                            else{
+                                auto& edges=menu_edges[key];
+                                const auto retain=[&](MenuEdge edge){
+                                    if(edges.contains(edge))return;
+                                    if(edges.size()>=128||retained_menu_edges>=100'000){out.truncated=true;return;}
+                                    edges.insert(edge);++retained_menu_edges;
+                                };
+                                if(navigation.contains(at))retain({at,at,p,{}});
+                                const auto owners=indexed_menu_parents.find(at);
+                                if(owners!=indexed_menu_parents.end())for(const auto& [owner,parent_type]:owners->second){
+                                    if(edges.size()>=128||retained_menu_edges>=100'000){out.truncated=true;break;}
+                                    retain({owner,at,p,parent_type});
+                                }
+                            }
+                        }
+                    }
                     if(type==16924&&parent_arrays.contains(at)){
                         auto it=labels.find(p);
                         if(it!=labels.end()){
@@ -339,7 +372,7 @@ inline Report inspect(std::FILE* file,int size){
         while(true){auto c=r.read(2,end);if(!c)break;need(c<=127&&value.size()<64);value+=static_cast<char>(c);}
         need(key_text(value));return value;
     };
-    int emitted_parents=0,emitted_module_objects=0,emitted_navigation=0;
+    int emitted_parents=0,emitted_module_objects=0,emitted_navigation=0,emitted_menu_paths=0;
     for(const auto& d:definitions){
         if(d.extension){auto i=arrays.find(*d.extension);need(i!=arrays.end()&&i->second.type==5&&i->second.count==0);}
         auto fields=numeric(d.numeric);if(!fields){++out.unresolved_definitions;continue;}
@@ -355,12 +388,19 @@ inline Report inspect(std::FILE* file,int size){
             const bool linked=parents!=controlled.end()&&!parents->second.empty();
             Row row{d.position,d.key.first,d.key.second,module_position,d.numeric,*arrays.at(d.numeric).member,
                 {d.a,d.b},definition_key_at(d.key.first),m,l,std::move(label_positions),linked,*fields,conversions,
-                {conversion_object(d.a,conversions[0]),conversion_object(d.b,conversions[1])},{},{}};
+                {conversion_object(d.a,conversions[0]),conversion_object(d.b,conversions[1])},{},{},{}};
             for(int target:row.module_label_object_positions){
                 const auto refs=navigation.find(target);if(refs==navigation.end())continue;
                 for(const auto& ref:refs->second){
                     if(row.module_navigation_references.size()>=128||emitted_navigation>=4096){out.truncated=true;break;}
                     row.module_navigation_references.push_back(ref);++emitted_navigation;
+                }
+            }
+            const auto menu=menu_edges.find(ModuleKey{d.key,module_position,m,l});
+            if(menu!=menu_edges.end())for(const auto& edge:menu->second){
+                for(const auto& ref:navigation.at(edge.target)){
+                    if(row.menu_navigation_paths.size()>=128||emitted_menu_paths>=4096){out.truncated=true;break;}
+                    row.menu_navigation_paths.push_back({ref,edge.array,edge.row,edge.parent_type});++emitted_menu_paths;
                 }
             }
             if(linked)for(int p:parents->second){
@@ -422,6 +462,15 @@ inline std::string encode(const Report& r){
             if(i)s<<',';
             const auto& ref=row.module_navigation_references[i];
             s<<"{\"rootPosition\":"<<ref.root_position<<",\"statePosition\":"<<ref.state_position<<",\"targetPosition\":"<<ref.target_position<<'}';
+        }
+        s<<"],\"menuNavigationPaths\":[";
+        for(std::size_t i=0;i<row.menu_navigation_paths.size();++i){
+            if(i)s<<',';
+            const auto& path=row.menu_navigation_paths[i];
+            const auto& ref=path.reference;
+            s<<"{\"reference\":{\"rootPosition\":"<<ref.root_position<<",\"statePosition\":"<<ref.state_position<<",\"targetPosition\":"<<ref.target_position
+             <<"},\"arrayPosition\":"<<path.array_position<<",\"labelRowPosition\":"<<path.label_row_position
+             <<",\"parentType\":"<<nullable(path.parent_type)<<'}';
         }
         s<<"]}";
     }
