@@ -63,10 +63,16 @@ An opt-in initialization-only model is now provided separately:
 `Mpc5566FlexCan2Init.cs`, `mpc5566-flexcan2-init.repl` and
 `flexcan2-init-check.resc`. It covers the four FlexCAN2 instances, MCR
 freeze/disable and reset configuration, masks and 64 message-buffer storage.
-Undefined words are rejected until initialized. Normal/loopback mode,
-timer progression, IRQ, bus traffic and ACK are not implemented. The
-handshakes are instantaneous model approximations. No claim of successful
-boot. Run the independent model assertions, without a firmware image:
+Undefined words are rejected until initialized. The internal LPB loopback
+subset now moves classic 11/29-bit data frames between initialized
+mailboxes, with acceptance masks, RX full/overrun, read lock/unlock,
+self-reception disable, TX/RX flags and write-one-to-clear behavior.
+The model exposes masked pending flags but does not assert CPU IRQ lines.
+The frame-event counter is not a real timer or bus clock. Handshakes and
+frame completion are instantaneous model approximations. Multiple pending
+TX arbitration, multiple matches in individual-mask queue mode, remote
+frames and external normal/listen-only mode are unsupported. No external
+CAN or fabricated external ACK. No claim of successful boot. Run the independent model assertions, without a firmware image:
 
     cd tools/ecm-lab
     renode --console --disable-gui flexcan2-init-check.resc
@@ -75,7 +81,7 @@ Or load a verified original with the initialization subset (no CPU start):
 
     bash tools/ecm-lab/prepare-renode.sh /private/path/original.bin --launch-flexcan-init
 
-Register source: NXP MPC5566RM rev 2, ch.22, pp.22-6, 22-10..13, 22-17..18,
+Register source: NXP MPC5566RM rev 2, ch.22, pp.22-4, 22-7..9, 22-13, 22-22..28,
 https://www.nxp.com/docs/pcn_attachments/15160_MPC5566RM.pdf .
 Renode C# peripheral and preinit loading: https://renode.readthedocs.io/en/latest/advanced/writing-peripherals.html
 and https://renode.readthedocs.io/en/latest/advanced/platform_description_format.html .
