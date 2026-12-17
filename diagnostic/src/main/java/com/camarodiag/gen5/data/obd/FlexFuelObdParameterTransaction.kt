@@ -143,7 +143,7 @@ object FlexFuelObdParameterTransaction {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    return@exclusive Result(Outcome.READ_FAILED)
+                    return@exclusive Result(if (current()) Outcome.READ_FAILED else Outcome.REFUSED)
                 }
 
                 try {
@@ -175,7 +175,8 @@ object FlexFuelObdParameterTransaction {
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        return@exclusive Result(Outcome.READ_FAILED, originalBackupPersisted = true)
+                        return@exclusive Result(if (current()) Outcome.READ_FAILED else Outcome.REFUSED,
+                            originalBackupPersisted = true)
                     }
                     try {
                         if (!current()) return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
