@@ -35,9 +35,18 @@ internal data class ElmObdSessionProfile(val protocol: Int) {
         /** Only a definitive standalone unknown-command reply disables passive
          * monitor admission. Silence, timeout, STOPPED or bus errors do not. */
         fun monitorCommandExplicitlyRejected(raw: String, command: String): Boolean {
-            val lines = raw.lineSequence().map { it.trim().removeSuffix(">").trim() }
-                .filter { it.isNotEmpty() && !it.equals(command, ignoreCase = true) }.toList()
-            return lines == listOf("?")
+            val expected = command.trim().uppercase(java.util.Locale.ROOT)
+            if (expected !in setOf("ATMA", "STM")) return false
+            // A prompt is only meaningful at the end of this reply.
+            // A second prompt or a trailing/repeated echo can indicate
+            // residual output from a different adapter exchange.
+            val reply = raw.trim().removeSuffix(">").trim()
+            if ('>' in reply) return false
+            val lines = reply.lineSequence().map { it.trim() }
+                .filter { it.isNotEmpty() }.toList()
+            return lines == listOf("?") ||
+                (lines.size == 2 && lines[0].equals(expected, ignoreCase = true) &&
+                    lines[1] == "?")
         }
 
         /** ATDPN returns one protocol number, optionally prefixed by A (auto). */
