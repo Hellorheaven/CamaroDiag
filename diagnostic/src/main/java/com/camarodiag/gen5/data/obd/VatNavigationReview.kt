@@ -41,9 +41,14 @@ object VatNavigationReview {
             if (mask == 3) both += count
         }
         // Exact (target, state ordinal) pairs, sorted for bounded reverse lookup.
-        fun referencesTo(target: Int, limit: Int): SourceReferences {
-            require(target >= 0 && limit in 0..128)
-            require(target !in pending) { "Unresolved VAT navigation target" }
+        // Membership only; callers may use this during parsing to decide
+        // which edges to retain. No reference is exposed before resolution.
+        fun hasIndexedTarget(target: Int): Boolean {
+            if (target < 0) return false
+            val i = firstTarget(target)
+            return i < targetStatePairs.size && (targetStatePairs[i] ushr 32).toInt() == target
+        }
+        private fun firstTarget(target: Int): Int {
             val key = target.toLong() shl 32
             var lo = 0
             var hi = targetStatePairs.size
@@ -51,6 +56,13 @@ object VatNavigationReview {
                 val mid = (lo + hi) ushr 1
                 if (targetStatePairs[mid] < key) lo = mid + 1 else hi = mid
             }
+            return lo
+        }
+
+        fun referencesTo(target: Int, limit: Int): SourceReferences {
+            require(target >= 0 && limit in 0..128)
+            require(target !in pending) { "Unresolved VAT navigation target" }
+            var lo = firstTarget(target)
             val rows = ArrayList<SourceReference>()
             var previous = -1
             while (lo < targetStatePairs.size && (targetStatePairs[lo] ushr 32).toInt() == target) {
