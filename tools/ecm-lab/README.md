@@ -67,7 +67,12 @@ Undefined words are rejected until initialized. The internal LPB loopback
 subset now moves classic 11/29-bit data frames between initialized
 mailboxes, with acceptance masks, RX full/overrun, read lock/unlock,
 self-reception disable, TX/RX flags and write-one-to-clear behavior.
-The model exposes masked pending flags but does not assert CPU IRQ lines.
+The model drives 18 level IRQ outputs per controller from IFLAG & IMASK:
+MB0..15 individual, MB16..31 and MB32..63 grouped. The platform connects
+all 72 outputs to the documented INTC vectors (A 155..172, B 283..300,
+C 176..193, D 311..328). This reuses Renode's existing MPC5567 INTC;
+CPU interrupt delivery and its priority/acknowledge semantics are not yet
+validated for MPC5566. Error/warning/bus-off interrupts remain unmodeled.
 The frame-event counter is not a real timer or bus clock. Handshakes and
 frame completion are instantaneous model approximations. Multiple matching RX mailboxes now follow the documented first-free /
 last-overwritten queue rule in individual-mask mode. An explicit two-node
@@ -82,8 +87,14 @@ filter matches. Simultaneous TX requests are reported as unsupported
 rather than inventing an arbitration winner. Cancellation uses inactive
 TX CODE 8. This is a manually advanced in-process model, not CANHub,
 vCAN, a real bus or automatic delivery while the CPU executes.
-Locked-buffer deferred SMB storage, actual error confinement/retries,
-remote frames, listen-only mode, IRQ routing and real timing remain
+A matching frame selected for a locked mailbox is now deferred in a
+single internal receive slot; later matching frames replace it. The old
+mailbox remains unchanged until TIMER or another CS read unlocks it.
+Unlock publishes the latest frame with its arrival counter and sets the RX
+flag; deactivating the locked mailbox discards the deferred frame.
+This is an atomic-event approximation, not the hardware's two SMBs or BUSY
+cycle-level behavior. Actual error confinement/retries, remote frames,
+listen-only mode, real timing and verified CPU interrupt service remain
 unsupported. No claim of successful boot. Run the independent model assertions, without a firmware image:
 
     cd tools/ecm-lab
@@ -104,7 +115,8 @@ Or load a verified original with the initialization subset (no CPU start):
 
     bash tools/ecm-lab/prepare-renode.sh /private/path/original.bin --launch-flexcan-init
 
-Register source: NXP MPC5566RM rev 2, ch.22, pp.22-4, 22-7..9, 22-13, 22-22..28,
+Register and IRQ source: NXP MPC5566RM rev 2, Table 10-9 (pp.10-22..23,
+10-26..28), ch.22 pp.22-4, 22-7..9, 22-13, 22-22..29,
 https://www.nxp.com/docs/pcn_attachments/15160_MPC5566RM.pdf .
 Renode C# peripheral and preinit loading: https://renode.readthedocs.io/en/latest/advanced/writing-peripherals.html
 and https://renode.readthedocs.io/en/latest/advanced/platform_description_format.html .
