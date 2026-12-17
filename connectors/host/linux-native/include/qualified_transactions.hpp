@@ -31,12 +31,13 @@ struct Identity {
 enum class Dialect{gmlan3b,uds2e};
 class Parameter {
     int editor_;Identity expected_;std::uint16_t read_did_,write_did_;Dialect service_;
-    int width_;std::vector<Data> values_;std::string source_;
+    int width_;std::vector<Data> values_;std::string source_;bool default_session_verified_;
 public:
     Parameter(int editor,Identity expected,std::uint16_t read_did,std::uint16_t write_did,
-        Dialect service,int width,std::vector<Data> allowed,std::string source)
+        Dialect service,int width,std::vector<Data> allowed,std::string source,bool default_session_verified=false)
         :editor_(editor),expected_(std::move(expected)),read_did_(read_did),write_did_(write_did),
-         service_(service),width_(width),values_(std::move(allowed)),source_(std::move(source)){
+         service_(service),width_(width),values_(std::move(allowed)),source_(std::move(source)),
+         default_session_verified_(default_session_verified){
         constexpr std::array editors{201,20220,330,3145,3146,3147,3148};
         if(std::find(editors.begin(),editors.end(),editor_)==editors.end()||
             !expected_.complete()||(expected_.family!="E39"&&expected_.family!="E39A")||
@@ -46,6 +47,7 @@ public:
             throw std::invalid_argument("Incomplete OEM parameter contract");
     }
     int editor()const{return editor_;}
+    bool default_session_verified()const{return default_session_verified_;}
     int width()const{return width_;}
     const Identity& expected()const{return expected_;}
     const std::string& source()const{return source_;}
@@ -125,6 +127,15 @@ inline WriteResult execute(const Parameter& d,Bytes reviewed,Bytes requested,Par
         return {result.bytes==target.bytes?"REQUESTED_VALUE_OBSERVED":"READBACK_MISMATCH",true,true,true};
     });
 }
+inline WriteResult execute_qualified(int editor,const Identity& expected,Bytes reviewed,Bytes requested,ParameterSession& session){
+    const Parameter* selected=nullptr;
+    for(const auto& p:qualified_parameters()){
+        if(p.editor()!=editor||p.expected()!=expected||!p.default_session_verified())continue;
+        if(selected)return {};
+        selected=&p;
+    }
+    return selected?execute(*selected,reviewed,requested,session):WriteResult{};
+}
 class Actuator {
     std::string name_;Identity expected_;std::uint8_t cpid_;Data data_;unsigned hold_;std::string source_;
 public:
@@ -169,5 +180,14 @@ inline ControlResult execute(const Actuator& action,ActuatorSession& session){
         const bool restored=cancel&&normal&&session.same_connection();
         return {!restored?"CLEANUP_FAILED":!ack?"ECU_REJECTED":effect?"OBSERVED_ACTUATION":"ECU_ACK_ONLY",ack,effect,restored};
     });
+}
+inline ControlResult execute_qualified(std::string_view name,const Identity& expected,ActuatorSession& session){
+    const Actuator* selected=nullptr;
+    for(const auto& action:qualified_actuators()){
+        if(action.name()!=name||action.expected()!=expected)continue;
+        if(selected)return {};
+        selected=&action;
+    }
+    return selected?execute(*selected,session):ControlResult{};
 }
 }
