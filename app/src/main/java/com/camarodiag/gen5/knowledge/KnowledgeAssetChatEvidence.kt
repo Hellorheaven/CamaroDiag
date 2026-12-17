@@ -288,7 +288,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
             // The displayed edition is a whitelisted string from the local archive,
             // not aggregate diagnostic evidence; keep it out of the AI packet.
             return VatSource(report.copy(topics=report.topics.toMap(),graph=graph,
-                directory=directory,declaredEdition=null))
+                directory=directory,declaredEdition=null,sourceVatSha256=null,sourceVatBytes=null))
         }
 
         /** One candidate byte is in EngineDiag, the other fourteen in
