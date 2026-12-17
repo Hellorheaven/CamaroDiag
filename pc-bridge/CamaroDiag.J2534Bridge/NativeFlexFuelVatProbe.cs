@@ -8,7 +8,7 @@ internal static class NativeFlexFuelVatProbe
 {
     internal const string Command = "--probe-flexfuel-vat";
     internal const uint ReferenceOs = 12648907;
-    internal sealed record Observation(string requestHex, string status, string? responseHex);
+    internal sealed record Observation(string requestHex, string status, string? responseHex, int transportResult=0);
     internal sealed record IdentitySnapshot(string vin, uint osid, byte did);
     internal sealed record Report(bool completed, string? stopReason, Observation[] observations,
         IdentitySnapshot? before, IdentitySnapshot? after)
@@ -17,6 +17,9 @@ internal static class NativeFlexFuelVatProbe
         public bool readOnly => true;
         public bool parameterSemanticsVerified => false;
         public bool permitsWriting => false;
+        public int txCanId => 0x7E0;
+        public int rxCanId => 0x7E8;
+        public int protocolNumber => 33;
     }
 
     internal static bool Allows(byte[] request) => request.Length == 3 && request[0] == 0x22 &&
@@ -50,10 +53,10 @@ internal static class NativeFlexFuelVatProbe
             byte[] response;
             try { response = exchange(request); }
             catch (TimeoutException) {
-                rows.Add(new(Convert.ToHexString(request),"TIMEOUT",null)); return Stop("TIMEOUT");
+                rows.Add(new(Convert.ToHexString(request),"TIMEOUT",null,1)); return Stop("TIMEOUT");
             }
             catch (IOException) {
-                rows.Add(new(Convert.ToHexString(request),"TRANSPORT_ERROR",null)); return Stop("TRANSPORT_ERROR");
+                rows.Add(new(Convert.ToHexString(request),"TRANSPORT_ERROR",null,-1)); return Stop("TRANSPORT_ERROR");
             }
             var status = response.Length == 3 && response[0] == 0x7F && response[1] == 0x22 && response[2] != 0
                 ? (response[2] == 0x78 ? "PENDING" : "NEGATIVE")
@@ -132,7 +135,9 @@ internal static class NativeFlexFuelVatProbe
             var report=Acquire(vin,device.ReadFreshGmlanIdentityForFlexFuel,
                 request=>device.ObserveFlexFuelVatCandidate(request));
             device.CloseChecked();
-            Console.WriteLine(JsonSerializer.Serialize(report));
+            Console.WriteLine(JsonSerializer.Serialize(report,new JsonSerializerOptions {
+                PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower
+            }));
             return report.completed?0:2;
         }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or
