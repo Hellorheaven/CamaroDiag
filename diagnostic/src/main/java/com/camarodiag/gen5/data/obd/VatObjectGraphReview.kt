@@ -50,7 +50,8 @@ object VatObjectGraphReview {
         val numericFields: List<Double>, val conversionArrayCounts: List<Int?>,
         val definitionPosition: Int, val keyStringPosition: Int, val labelStringPosition: Int,
         val numericArrayPosition: Int, val numericObjectPosition: Int,
-        val conversionArrayPositions: List<Int>, val definitionKey: String? = null
+        val conversionArrayPositions: List<Int>, val definitionKey: String? = null,
+        val controlParentPositions: List<Int> = emptyList()
     )
     data class LocalNumericEvidence(val rows: List<NumericFieldCandidate>,
         val unresolvedDefinitions: Int, val truncated: Boolean) {
@@ -201,6 +202,8 @@ object VatObjectGraphReview {
         val conversionArrays = HashMap<Int, Int>()
         val conversionObjects = HashSet<Int>()
         val controlKeys = HashSet<Long>()
+        val controlPositions = HashMap<Long, MutableSet<Int>>()
+        var retainedControlPositions = 0
         val ecmExactKeys = HashSet<Long>()
         val ecmRowKeys = HashMap<Int, Long>()
         val ecmDefinitionKeys = HashSet<Long>()
@@ -555,7 +558,19 @@ object VatObjectGraphReview {
             mask = mask or (targetArrays[edge.array] ?: 0)
             hvacParentMask = hvacParentMask or (hvacTargetArrays[edge.array] ?: 0)
             hvacMatchedParentMask = hvacMatchedParentMask or (hvacMatchedArrays[edge.array] ?: 0)
-            if (edge.category == 2) hvacKeysByArray[edge.array]?.let { controlKeys.addAll(it) }
+            if (edge.category == 2) hvacKeysByArray[edge.array]?.let { keys ->
+                for (key in keys) {
+                    controlKeys.add(key)
+                    val existing = controlPositions[key]
+                    if (existing?.contains(edge.owner) == true) continue
+                    if ((existing?.size ?: 0) >= 256 || retainedControlPositions >= 500_000) {
+                        numericTruncated = true
+                        continue
+                    }
+                    controlPositions.getOrPut(key) { linkedSetOf() }.add(edge.owner)
+                    retainedControlPositions++
+                }
+            }
         }
         flushParent()
         val parentAudit = ParentAudit(distinctParents, topicKeys.mapIndexed { i, topic ->
@@ -618,6 +633,7 @@ object VatObjectGraphReview {
         })
         val localRows = LinkedHashSet<NumericFieldCandidate>()
         var unresolved = 0
+        var emittedControlPositions = 0
         for (def in candidateDefinitions) {
             guard()
             val topic = if (isHvacLabel(def.labelKind)) {
@@ -636,12 +652,16 @@ object VatObjectGraphReview {
             val keyPosition = (def.key ushr 32).toInt()
             val exactKey = definitionKeyAt?.invoke(keyPosition)?.takeIf(::isDefinitionKey)
             if (definitionKeyAt != null && exactKey == null) numericTruncated = true
+            if (localRows.size >= 2048) { numericTruncated = true; continue }
+            val parents = controlPositions[def.key]?.sorted().orEmpty()
+            val retained = parents.take(4096 - emittedControlPositions)
+            if (retained.size < parents.size) numericTruncated = true
+            emittedControlPositions += retained.size
             val row = NumericFieldCandidate(topic, def.key in controlKeys, numeric.toList(),
                 listOf(conversionArrays[def.conversionA], conversionArrays[def.conversionB]),
                 def.position, keyPosition, def.key.toInt(),
-                def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB), exactKey)
-            if (localRows.size < 2048) localRows.add(row)
-            else if (row !in localRows) numericTruncated = true
+                def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB), exactKey, retained)
+            localRows.add(row)
         }
         val numericEvidence = LocalNumericEvidence(localRows.toList(), unresolved, numericTruncated)
         guard()
