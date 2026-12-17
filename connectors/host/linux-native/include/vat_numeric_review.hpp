@@ -95,6 +95,8 @@ struct Row{
     std::vector<ObjectCandidate> control_parents;
     std::vector<NavigationReference> module_navigation_references;
     std::vector<MenuPath> menu_navigation_paths;
+    std::vector<NavigationReference> definition_navigation_references;
+    std::vector<int> shared_family_source_indices,shared_selection_source_indices;
 };
 struct Report{
     std::string source_vat_sha256;
@@ -506,7 +508,7 @@ inline Report inspect(std::FILE* file,int size){
         while(true){auto c=r.read(2,end);if(!c)break;need(c<=127&&value.size()<64);value+=static_cast<char>(c);}
         need(key_text(value));return value;
     };
-    int emitted_parents=0,emitted_module_objects=0,emitted_navigation=0,emitted_menu_paths=0;
+    int emitted_parents=0,emitted_module_objects=0,emitted_navigation=0,emitted_menu_paths=0,emitted_definition_refs=0;
     for(const auto& d:definitions){
         if(d.extension){auto i=arrays.find(*d.extension);need(i!=arrays.end()&&i->second.type==5&&i->second.count==0);}
         auto fields=numeric(d.numeric);if(!fields){++out.unresolved_definitions;continue;}
@@ -522,7 +524,7 @@ inline Report inspect(std::FILE* file,int size){
             const bool linked=parents!=controlled.end()&&!parents->second.empty();
             Row row{d.position,d.key.first,d.key.second,module_position,d.numeric,*arrays.at(d.numeric).member,
                 {d.a,d.b},definition_key_at(d.key.first),m,l,std::move(label_positions),linked,*fields,conversions,
-                {conversion_object(d.a,conversions[0]),conversion_object(d.b,conversions[1])},{},{},{}};
+                {conversion_object(d.a,conversions[0]),conversion_object(d.b,conversions[1])},{},{},{},{},{},{}};
             for(int target:row.module_label_object_positions){
                 const auto refs=navigation.find(target);if(refs==navigation.end())continue;
                 for(const auto& ref:refs->second){
@@ -540,6 +542,16 @@ inline Report inspect(std::FILE* file,int size){
             if(linked)for(int p:parents->second){
                 if(row.control_parents.size()>=256||emitted_parents>=4096){out.truncated=true;break;}
                 row.control_parents.push_back(scalars_at(p,16982));++emitted_parents;
+            }
+            std::vector<int> definition_targets{d.position,d.numeric,row.numeric_object_position,d.a,d.b};
+            std::set<int> seen_definition_targets;
+            for(int target:definition_targets){
+                if(!seen_definition_targets.insert(target).second)continue;
+                const auto refs=navigation.find(target);if(refs==navigation.end())continue;
+                for(const auto& ref:refs->second){
+                    if(row.definition_navigation_references.size()>=128||emitted_definition_refs>=4096){out.truncated=true;break;}
+                    row.definition_navigation_references.push_back(ref);++emitted_definition_refs;
+                }
             }
             out.rows.push_back(std::move(row));
         }
@@ -577,6 +589,37 @@ inline Report inspect(std::FILE* file,int size){
         }
     }
     out.selection_sources=std::move(selection_sources);out.truncated=out.truncated||selection_truncated||family_truncated;
+    // Co-occurrence in the identical root/state only; shared definitions are not module evidence.
+    using StateKey=std::pair<int,int>;
+    std::map<StateKey,std::vector<int>> family_by_state,selection_by_state;
+    for(std::size_t i=0;i<out.family_sources.size();++i){
+        const auto& ref=out.family_sources[i].reference;
+        family_by_state[{ref.root_position,ref.state_position}].push_back(static_cast<int>(i));
+    }
+    for(std::size_t i=0;i<out.selection_sources.size();++i)
+        for(const auto& ref:out.selection_sources[i].navigation_references)
+            selection_by_state[{ref.root_position,ref.state_position}].push_back(static_cast<int>(i));
+    int emitted_family_joins=0,emitted_selection_joins=0;
+    for(auto& row:out.rows){
+        std::set<StateKey> states_for_row;
+        for(const auto& ref:row.module_navigation_references)states_for_row.emplace(ref.root_position,ref.state_position);
+        for(const auto& path:row.menu_navigation_paths)states_for_row.emplace(path.reference.root_position,path.reference.state_position);
+        std::set<int> family_indices,selection_indices;
+        const auto join=[&](const auto& map,const StateKey& state,auto& retained,int& emitted){
+            const auto found=map.find(state);if(found==map.end())return;
+            for(int index:found->second){
+                if(retained.contains(index))continue;
+                if(retained.size()>=128||emitted>=4096){out.truncated=true;break;}
+                retained.insert(index);++emitted;
+            }
+        };
+        for(const auto& state:states_for_row){
+            join(family_by_state,state,family_indices,emitted_family_joins);
+            join(selection_by_state,state,selection_indices,emitted_selection_joins);
+        }
+        row.shared_family_source_indices.assign(family_indices.begin(),family_indices.end());
+        row.shared_selection_source_indices.assign(selection_indices.begin(),selection_indices.end());
+    }
     return out;
 }
 
@@ -681,6 +724,16 @@ inline std::string encode(const Report& r){
              <<"},\"arrayPosition\":"<<path.array_position<<",\"labelRowPosition\":"<<path.label_row_position
              <<",\"parentType\":"<<nullable(path.parent_type)<<'}';
         }
+        s<<"],\"definitionNavigationReferences\":[";
+        for(std::size_t i=0;i<row.definition_navigation_references.size();++i){
+            if(i)s<<',';
+            const auto& ref=row.definition_navigation_references[i];
+            s<<"{\"rootPosition\":"<<ref.root_position<<",\"statePosition\":"<<ref.state_position<<",\"targetPosition\":"<<ref.target_position<<'}';
+        }
+        s<<"],\"sharedFamilySourceIndices\":[";
+        for(std::size_t i=0;i<row.shared_family_source_indices.size();++i){if(i)s<<',';s<<row.shared_family_source_indices[i];}
+        s<<"],\"sharedSelectionSourceIndices\":[";
+        for(std::size_t i=0;i<row.shared_selection_source_indices.size();++i){if(i)s<<',';s<<row.shared_selection_source_indices[i];}
         s<<"]}";
     }
     s<<"]}";return s.str();

@@ -4,7 +4,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 void put(Bytes& b,std::uint64_t n,unsigned width=4){for(unsigned i=0;i<width;++i)b.push_back(static_cast<unsigned char>(n>>(i*8)));}
 void at(Bytes& b,std::size_t p,std::uint32_t n){for(unsigned i=0;i<4;++i)b[p+i]=static_cast<unsigned char>(n>>(i*8));}
-Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module=false,bool with_navigation=false,bool bad_navigation=false,int extension=0,bool indirect_navigation=false,bool selection=false,int family=0){
+Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module=false,bool with_navigation=false,bool bad_navigation=false,int extension=0,bool indirect_navigation=false,bool selection=false,int family=0,bool separate_family_state=false,bool definition_navigation=false){
     Bytes b(84);
     const auto text=[&](std::string_view s){
         const auto start=b.size();put(b,1);put(b,0,2);
@@ -23,7 +23,7 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
     const auto end=b.size();std::size_t root_start=0;
     if(with_navigation){
         const auto record=end+44,property=record+176,child=property+8,index=child+32;
-        root_start=index+(indirect_navigation?60:36)+(selection?12:0)+(family?12:0);const auto target=root_start+56+28;
+        root_start=index+(indirect_navigation?60:36)+(selection?12:0)+(family?12:0)+(definition_navigation?12:0);const auto target=root_start+56+(separate_family_state?56:28);
         for(int i=0;i<11;++i)put(b,i==0?0xffffffffu:i==5?index:i==9?property:i==10?child:0);
         const auto directory_record=[&](std::size_t name,std::size_t group){put(b,0);put(b,name);for(int i=0;i<8;++i)put(b,0);put(b,group);};
         directory_record(vehicle,child);directory_record(0,child+16);directory_record(lfx,0);directory_record(unrelated,0);
@@ -37,10 +37,12 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
             put(b,root_start);put(b,7);put(b,target+356+(duplicate_module?60:0)+(extension?12:0));
         }
         if(selection){put(b,root_start);put(b,7);put(b,target+300+(duplicate_module?60:0)+(extension?12:0));}
-        if(family){put(b,root_start);put(b,7);put(b,target+300+(duplicate_module?60:0)+(extension?12:0)+(selection?108:0)+144+80+(extension==0?0:extension==3?24:16)+(selection?24:0)+32);}
+        if(definition_navigation){put(b,root_start);put(b,7);put(b,target+60);}
+        if(family){put(b,root_start);put(b,separate_family_state?8:7);put(b,target+300+(duplicate_module?60:0)+(extension?12:0)+(selection?108:0)+144+80+(extension==0?0:extension==3?24:16)+(selection?24:0)+32);}
         put(b,0);put(b,family?ecu_root:module);for(int i=0;i<4;++i)put(b,0);
-        put(b,1);put(b,root_start+56);for(int i=0;i<6;++i)put(b,0);
+        put(b,separate_family_state?2:1);put(b,root_start+56);for(int i=0;i<6;++i)put(b,0);
         put(b,7);for(int i=0;i<6;++i)put(b,0);
+        if(separate_family_state){put(b,8);for(int i=0;i<6;++i)put(b,0);}
         assert(b.size()==target);
     }else while(b.size()%4)b.push_back(0);
     const auto graph=b.size(),arrays=graph+300+(duplicate_module?60:0)+(extension?12:0)+(selection?108:0)+(family?144:0);
@@ -143,6 +145,13 @@ int main(){
     assert(lfx.array_positions.size()==1&&lfx.navigation_references[0].target_position==lfx.object_position);
     const auto families=review(fixture(false,false,false,true,false,0,false,false,1)).family_sources;
     assert(families.size()==2&&families[0].family=="E39"&&families[1].family=="E39A"&&families[0].reference==families[1].reference&&families[0].choice_object_position!=families[1].choice_object_position);
+    const auto joined=review(fixture(false,false,true,true,false,0,false,true,1,false,true));
+    assert(joined.rows.size()==2&&(joined.rows[0].shared_family_source_indices==std::vector<int>{0,1})&&
+        joined.rows[0].shared_selection_source_indices.size()==1&&joined.selection_sources[joined.rows[0].shared_selection_source_indices[0]].kind=="LFX_T43"&&
+        joined.rows[1].shared_family_source_indices.empty()&&joined.rows[1].shared_selection_source_indices.empty()&&
+        joined.rows[0].definition_navigation_references.size()==1&&joined.rows[1].definition_navigation_references.size()==1);
+    const auto separate=review(fixture(false,false,false,true,false,0,false,false,1,true));
+    assert(separate.family_sources.size()==2&&separate.rows[0].shared_family_source_indices.empty());
     assert(review(fixture(false,false,false,true,false,0,false,false,2)).family_sources.empty());
     bool invalid_nav=false;try{review(fixture(false,false,false,true,true));}catch(const std::invalid_argument&){invalid_nav=true;}
     assert(invalid_nav);

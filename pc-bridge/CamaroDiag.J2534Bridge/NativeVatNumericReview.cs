@@ -56,7 +56,7 @@ internal static class NativeVatNumericReview
         int numericArrayPosition,int numericObjectPosition,int[] conversionArrayPositions,
         string definitionKey,string module,string label,int[] moduleLabelObjectPositions,bool linkedControlParent,
         double[] numericFields,int?[] conversionArrayCounts,
-        ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents,NavigationReference[] moduleNavigationReferences,MenuPath[] menuNavigationPaths);
+        ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents,NavigationReference[] moduleNavigationReferences,MenuPath[] menuNavigationPaths,NavigationReference[] definitionNavigationReferences,int[] sharedFamilySourceIndices,int[] sharedSelectionSourceIndices);
     private sealed record Report(string sourceVatSha256,long sourceVatBytes,int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
         int unresolvedDefinitions,int typedArrayMismatches,bool navigationIndexed,bool truncated,DirectoryRow[] directoryRows,VehicleChoice[] vehicleChoices,SelectionSource[] selectionSources,FamilySource[] familySources,Row[] rows)
     {
@@ -479,14 +479,14 @@ internal static class NativeVatNumericReview
         }
         // Preserve exact 16924 objects for later navigation joins, not merely their strings.
         var modules=labels.GroupBy(v=>v.Value).ToLookup(g=>g.Key.key);
-        var rows=new List<Row>();int unresolved=0;bool truncated=menuTruncated||directoryTruncated;int emittedParents=0,emittedModuleObjects=0,emittedNavigation=0,emittedMenuPaths=0;
+        var rows=new List<Row>();int unresolved=0;bool truncated=menuTruncated||directoryTruncated;int emittedParents=0,emittedModuleObjects=0,emittedNavigation=0,emittedMenuPaths=0,emittedDefinitionRefs=0;
         foreach(var d in definitions)
         {
             if(d.extension is int e)Need(arrays.TryGetValue(e,out var ext)&&ext.type==5&&ext.count==0);
             var numeric=Numeric(d.numeric);
             if(numeric==null){unresolved++;continue;}
             var conversion=new int?[]{Conversion(d.a),Conversion(d.b)};
-            foreach(var moduleObjects in modules[d.key])
+            foreach(var moduleObjects in modules[d.key].OrderBy(g=>g.Key.modulePosition))
             {
                 if(rows.Count>=2048){truncated=true;break;}
                 var l=moduleObjects.Key;
@@ -520,10 +520,20 @@ internal static class NativeVatNumericReview
                 int count=Math.Min(parents.Length,Math.Min(256,4096-emittedParents));
                 if(count<parents.Length)truncated=true;
                 emittedParents+=count;
+                var definitionRefs=new List<NavigationReference>();
+                foreach(int target in new[]{d.position,d.numeric,arrays[d.numeric].member!.Value,d.a,d.b}.Distinct())
+                {
+                    if(!navigation.TryGetValue(target,out var matches))continue;
+                    foreach(var reference in matches)
+                    {
+                        if(definitionRefs.Count>=128||emittedDefinitionRefs>=4096){truncated=true;break;}
+                        definitionRefs.Add(reference);emittedDefinitionRefs++;
+                    }
+                }
                 rows.Add(new(d.position,d.key.key,d.key.label,l.modulePosition,d.numeric,arrays[d.numeric].member!.Value,
                     [d.a,d.b],DefinitionKeyAt(d.key.key),l.module,l.label,labelPositions,parents.Length>0,numeric,conversion,
                     [ConversionObject(d.a,conversion[0]),ConversionObject(d.b,conversion[1])],
-                    parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray(),navRows.ToArray(),paths.ToArray()));
+                    parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray(),navRows.ToArray(),paths.ToArray(),definitionRefs.ToArray(),[],[]));
             }
         }
         var familySources=new List<FamilySource>();
@@ -565,6 +575,36 @@ internal static class NativeVatNumericReview
                 }
             }
             selectionSources[i]=source with{navigationReferences=refs.ToArray()};
+        }
+        // Same state means documentary co-occurrence only, not applicability.
+        // Shared definitions are deliberately excluded from this module-level join.
+        var familyByState=familySources.Select((source,index)=>(source.reference,index))
+            .ToLookup(v=>(v.reference.rootPosition,v.reference.statePosition),v=>v.index);
+        var selectionByState=selectionSources.SelectMany((source,index)=>source.navigationReferences.Select(reference=>(reference,index)))
+            .ToLookup(v=>(v.reference.rootPosition,v.reference.statePosition),v=>v.index);
+        int emittedFamilyJoins=0,emittedSelectionJoins=0;
+        for(int i=0;i<rows.Count;i++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var row=rows[i];
+            var statesForRow=row.moduleNavigationReferences.Concat(row.menuNavigationPaths.Select(p=>p.reference))
+                .Select(v=>(v.rootPosition,v.statePosition)).Distinct().OrderBy(v=>v.rootPosition).ThenBy(v=>v.statePosition);
+            var familyIndices=new HashSet<int>();var selectionIndices=new HashSet<int>();
+            void Join(IEnumerable<int> candidates,HashSet<int> retained,ref int emitted)
+            {
+                foreach(int index in candidates)
+                {
+                    if(retained.Contains(index))continue;
+                    if(retained.Count>=128||emitted>=4096){truncated=true;break;}
+                    retained.Add(index);emitted++;
+                }
+            }
+            foreach(var state in statesForRow)
+            {
+                Join(familyByState[state],familyIndices,ref emittedFamilyJoins);
+                Join(selectionByState[state],selectionIndices,ref emittedSelectionJoins);
+            }
+            rows[i]=row with{sharedFamilySourceIndices=familyIndices.Order().ToArray(),sharedSelectionSourceIndices=selectionIndices.Order().ToArray()};
         }
         return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,navigationIndexed,truncated||selectionTruncated||familyTruncated,selectedDirectoryRows.Select(v=>new DirectoryRow(v.Key,v.Value.label,v.Value.child,v.Value.entries.ToArray())).ToArray(),vehicleChoices.ToArray(),selectionSources.ToArray(),familySources.ToArray(),rows.ToArray());
     }
@@ -609,7 +649,7 @@ internal static class NativeVatNumericReview
     }
     internal static void SelfTest()
     {
-        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false,bool withNavigation=false,bool badNavigation=false,int extension=0,bool indirectNavigation=false,bool selection=false,int family=0)
+        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false,bool withNavigation=false,bool badNavigation=false,int extension=0,bool indirectNavigation=false,bool selection=false,int family=0,bool separateFamilyState=false,bool definitionNavigation=false)
         {
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream,Encoding.Unicode,true);
@@ -630,7 +670,7 @@ internal static class NativeVatNumericReview
             if(withNavigation)
             {
                 int recordStart=end+44,property=recordStart+176,child=property+8,index=child+32;
-                rootStart=index+(indirectNavigation?60:36)+(selection?12:0)+(family!=0?12:0);int target=rootStart+56+28;
+                rootStart=index+(indirectNavigation?60:36)+(selection?12:0)+(family!=0?12:0)+(definitionNavigation?12:0);int target=rootStart+56+(separateFamilyState?56:28);
                 int[] directory=new int[11];directory[0]=unchecked((int)0xFFFFFFFFu);directory[5]=index;directory[9]=property;directory[10]=child;
                 foreach(int value in directory)w.Write(value);
                 void DirectoryRecord(int name,int group){w.Write(0);w.Write(name);for(int i=0;i<8;i++)w.Write(0);w.Write(group);}
@@ -646,10 +686,12 @@ internal static class NativeVatNumericReview
                     w.Write(rootStart);w.Write(7);w.Write(target+356+(duplicateModule?60:0)+(extension!=0?12:0));
                 }
                 if(selection){w.Write(rootStart);w.Write(7);w.Write(target+300+(duplicateModule?60:0)+(extension!=0?12:0));}
-                if(family!=0){w.Write(rootStart);w.Write(7);w.Write(target+300+(duplicateModule?60:0)+(extension!=0?12:0)+(selection?108:0)+144+80+(extension==0?0:extension==3?24:16)+(selection?24:0)+32);}
+                if(definitionNavigation){w.Write(rootStart);w.Write(7);w.Write(target+60);}
+                if(family!=0){w.Write(rootStart);w.Write(separateFamilyState?8:7);w.Write(target+300+(duplicateModule?60:0)+(extension!=0?12:0)+(selection?108:0)+144+80+(extension==0?0:extension==3?24:16)+(selection?24:0)+32);}
                 w.Write(0);w.Write(family!=0?ecuRoot:module);for(int i=0;i<4;i++)w.Write(0);
-                w.Write(1);w.Write(rootStart+56);for(int i=0;i<6;i++)w.Write(0);
+                w.Write(separateFamilyState?2:1);w.Write(rootStart+56);for(int i=0;i<6;i++)w.Write(0);
                 w.Write(7);for(int i=0;i<6;i++)w.Write(0);
+                if(separateFamilyState){w.Write(8);for(int i=0;i<6;i++)w.Write(0);}
                 Need(stream.Position==target);
             }
             else while(stream.Position%4!=0)w.Write((byte)0);
@@ -731,6 +773,15 @@ internal static class NativeVatNumericReview
         using var familyFixture=new MemoryStream(Fixture(withNavigation:true,family:1));
         var families=InspectInput(familyFixture).familySources;
         Need(families.Length==2&&families.Select(v=>v.family).SequenceEqual(new[]{"E39","E39A"})&&families[0].reference==families[1].reference&&families[0].choiceObjectPosition!=families[1].choiceObjectPosition);
+        using var joined=new MemoryStream(Fixture(duplicateModule:true,withNavigation:true,selection:true,family:1,definitionNavigation:true));
+        var joinedReport=InspectInput(joined);var joinedRows=joinedReport.rows.OrderBy(row=>row.moduleStringPosition).ToArray();
+        Need(joinedRows.Length==2&&joinedRows[0].sharedFamilySourceIndices.SequenceEqual(new[]{0,1})&&
+            joinedRows[0].sharedSelectionSourceIndices.Length==1&&joinedReport.selectionSources[joinedRows[0].sharedSelectionSourceIndices[0]].kind=="LFX_T43"&&
+            joinedRows[1].sharedFamilySourceIndices.Length==0&&joinedRows[1].sharedSelectionSourceIndices.Length==0&&
+            joinedRows.All(row=>row.definitionNavigationReferences.Length==1));
+        using var separateState=new MemoryStream(Fixture(withNavigation:true,family:1,separateFamilyState:true));
+        var separateReport=InspectInput(separateState);
+        Need(separateReport.familySources.Length==2&&separateReport.rows[0].sharedFamilySourceIndices.Length==0);
         using var decoyFamily=new MemoryStream(Fixture(withNavigation:true,family:2));
         Need(InspectInput(decoyFamily).familySources.Length==0);
         using var badNav=new MemoryStream(Fixture(withNavigation:true,badNavigation:true));
