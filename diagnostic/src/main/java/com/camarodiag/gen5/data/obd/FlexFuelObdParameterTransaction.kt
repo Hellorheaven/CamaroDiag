@@ -126,8 +126,17 @@ object FlexFuelObdParameterTransaction {
                 val client = session.client
                 fun current() = session.samePhysicalConnection() && session.authorizedOwnerAndStationary() &&
                     session.client === client
-                if (!current() || session.readIdentity() != definition.identity || !current())
-                    return@exclusive Result(Outcome.REFUSED)
+                suspend fun identityMatches(): Boolean {
+                    if (!current()) return false
+                    return try {
+                        session.readIdentity() == definition.identity && current()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                if (!identityMatches()) return@exclusive Result(Outcome.REFUSED)
 
                 val original = try {
                     client.readDataByIdentifier(definition.readDid)
@@ -138,7 +147,8 @@ object FlexFuelObdParameterTransaction {
                 }
 
                 try {
-                    if (!current() || original.size != definition.byteCount)
+                    if (!current()) return@exclusive Result(Outcome.REFUSED)
+                    if (original.size != definition.byteCount)
                         return@exclusive Result(Outcome.READ_FAILED)
                     if (!original.contentEquals(expected))
                         return@exclusive Result(Outcome.ORIGINAL_CHANGED)
@@ -156,7 +166,7 @@ object FlexFuelObdParameterTransaction {
                         backup.fill(0)
                     }
                     if (!persisted) return@exclusive Result(Outcome.BACKUP_FAILED)
-                    if (!current() || session.readIdentity() != definition.identity || !current())
+                    if (!identityMatches())
                         return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
 
                     // Re-read after the potentially slow backup/identity operation.
@@ -168,12 +178,14 @@ object FlexFuelObdParameterTransaction {
                         return@exclusive Result(Outcome.READ_FAILED, originalBackupPersisted = true)
                     }
                     try {
-                        if (!current() || !beforeWrite.contentEquals(original))
+                        if (!current()) return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
+                        if (!beforeWrite.contentEquals(original))
                             return@exclusive Result(Outcome.ORIGINAL_CHANGED, originalBackupPersisted = true)
                     } finally {
                         beforeWrite.fill(0)
                     }
 
+                    if (!current()) return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
                     // Exactly one parameter write, no automatic retry or rollback.
                     val acknowledged = try {
                         when (definition.service) {
