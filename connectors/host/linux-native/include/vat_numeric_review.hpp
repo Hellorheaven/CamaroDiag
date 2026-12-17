@@ -62,13 +62,13 @@ inline bool key_text(std::string_view s){
 }
 using Key=std::pair<int,int>;
 struct Definition{int position;Key key;int numeric,a,b;std::optional<int> extension;};
-struct Label{Key key;std::string module,label;};
-using ModuleKey=std::tuple<Key,std::string,std::string>;
+struct Label{Key key;int module_position;std::string module,label;};
+using ModuleKey=std::tuple<Key,int,std::string,std::string>;
 struct Array{int type,count;std::optional<int> member;};
 struct ScalarField{int index,tag;double value;};
 struct ObjectCandidate{int position;std::vector<ScalarField> scalar_fields;};
 struct Row{
-    int definition_position,key_string_position,label_string_position,numeric_array_position,numeric_object_position;
+    int definition_position,key_string_position,label_string_position,module_string_position,numeric_array_position,numeric_object_position;
     std::array<int,2> conversion_array_positions;
     std::string definition_key,module,label;bool linked_control_parent;
     std::array<double,7> numeric_fields;std::array<std::optional<int>,2> conversion_array_counts;
@@ -185,7 +185,7 @@ inline Report inspect(std::FILE* file,int size){
             auto m=label(values[2]),l=label(values[3]);
             if((m=="Engine Control Module"&&ecm_label(l))||(hvac_module(m)&&hvac_label(l))){
                 need(labels.size()<max_targets);
-                labels.emplace(at,Label{{static_cast<int>(values[1]),static_cast<int>(values[3])},std::string(m),std::string(l)});
+                labels.emplace(at,Label{{static_cast<int>(values[1]),static_cast<int>(values[3])},static_cast<int>(values[2]),std::string(m),std::string(l)});
             }
         }
         if(marker==17297&&(n==8||(n==9&&tags[8]==6))&&
@@ -207,8 +207,8 @@ inline Report inspect(std::FILE* file,int size){
         need(it!=objects.end()&&it->first==p);return it->second;
     };
     for(auto [p,t]:typed_refs)need(object_type(p)==t);
-    std::map<Key,std::set<std::pair<std::string,std::string>>> modules;
-    for(const auto& item:labels){const auto& l=item.second;modules[l.key].emplace(l.module,l.label);}
+    std::map<Key,std::set<std::tuple<int,std::string,std::string>>> modules;
+    for(const auto& item:labels){const auto& l=item.second;modules[l.key].emplace(l.module_position,l.module,l.label);}
     std::erase_if(definitions,[&](const Definition& d){return !modules.contains(d.key);});
     std::unordered_set<int> needed;
     for(const auto& d:definitions){needed.insert(d.numeric);needed.insert(d.a);needed.insert(d.b);if(d.extension)needed.insert(*d.extension);}
@@ -236,7 +236,7 @@ inline Report inspect(std::FILE* file,int size){
                         auto it=labels.find(p);
                         if(it!=labels.end()){
                             const auto& l=it->second;
-                            auto& positions=controlled[ModuleKey{l.key,l.module,l.label}];
+                            auto& positions=controlled[ModuleKey{l.key,l.module_position,l.module,l.label}];
                             for(int p:parent_arrays.at(at))if(positions.insert(p).second)need(++control_links<=500'000);
                         }
                     }
@@ -291,11 +291,11 @@ inline Report inspect(std::FILE* file,int size){
         if(d.extension){auto i=arrays.find(*d.extension);need(i!=arrays.end()&&i->second.type==5&&i->second.count==0);}
         auto fields=numeric(d.numeric);if(!fields){++out.unresolved_definitions;continue;}
         const std::array<std::optional<int>,2> conversions{conversion(d.a),conversion(d.b)};
-        for(const auto& [m,l]:modules.at(d.key)){
+        for(const auto& [module_position,m,l]:modules.at(d.key)){
             if(out.rows.size()>=2048){out.truncated=true;break;}
-            const auto parents=controlled.find(ModuleKey{d.key,m,l});
+            const auto parents=controlled.find(ModuleKey{d.key,module_position,m,l});
             const bool linked=parents!=controlled.end()&&!parents->second.empty();
-            Row row{d.position,d.key.first,d.key.second,d.numeric,*arrays.at(d.numeric).member,
+            Row row{d.position,d.key.first,d.key.second,module_position,d.numeric,*arrays.at(d.numeric).member,
                 {d.a,d.b},definition_key_at(d.key.first),m,l,linked,*fields,conversions,
                 {conversion_object(d.a,conversions[0]),conversion_object(d.b,conversions[1])},{}};
             if(linked)for(int p:parents->second){
@@ -336,6 +336,7 @@ inline std::string encode(const Report& r){
          <<",\"numericArrayPosition\":"<<row.numeric_array_position<<",\"numericObjectPosition\":"<<row.numeric_object_position
          <<",\"conversionArrayPositions\":["<<row.conversion_array_positions[0]<<','<<row.conversion_array_positions[1]<<']'
          <<",\"definitionKey\":"<<json::quote(row.definition_key)
+         <<",\"moduleStringPosition\":"<<row.module_string_position
          <<",\"module\":"<<json::quote(row.module)
          <<",\"label\":"<<json::quote(row.label)<<",\"linkedControlParent\":"<<(row.linked_control_parent?"true":"false")
          <<",\"numericFields\":[";
