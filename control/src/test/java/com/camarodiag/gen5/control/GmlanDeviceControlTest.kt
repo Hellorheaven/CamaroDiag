@@ -45,6 +45,7 @@ class GmlanDeviceControlTest {
         var connectedAfterFirstCommand = true
         var connectedAfterCancel = true
         var throwOnActivation = false
+        var activationResponse: ByteArray? = null
         var exclusiveEnter = 0
         override suspend fun <T> exclusive(block: suspend () -> T): T {
             exclusiveEnter++
@@ -57,6 +58,7 @@ class GmlanDeviceControlTest {
             if (frame.first() == 0xAE && frame.getOrNull(1) != 0) {
                 if (!connectedAfterFirstCommand) stillAttached = false
                 if (throwOnActivation) throw IllegalStateException("synthetic transport loss")
+                activationResponse?.let { return it }
                 return if (acknowledgeActuation)
                     byteArrayOf(0xEE.toByte(), request[1])
                 else byteArrayOf(0x7F, 0xAE.toByte(), 0x31)
@@ -106,9 +108,16 @@ class GmlanDeviceControlTest {
 
         val failed = SimulatedTransport().apply { throwOnActivation = true }
         val broken = GmlanDeviceControl.execute(qualified(), admission(), failed) { true }
-        assertEquals(GmlanDeviceControl.Outcome.ECU_REJECTED, broken.outcome)
+        assertEquals(GmlanDeviceControl.Outcome.ACTUATION_UNCONFIRMED, broken.outcome)
         assertFalse(broken.physicallySuccessful)
         assertEquals(3, failed.frames.size)
+        for (response in listOf(byteArrayOf(),byteArrayOf(0xEE.toByte(),0x64),byteArrayOf(0x7F,0xAE.toByte(),0x78))) {
+            val uncertain = SimulatedTransport().apply { activationResponse = response }
+            val observed = GmlanDeviceControl.execute(qualified(),admission(),uncertain) { error("No valid ACK") }
+            assertEquals(GmlanDeviceControl.Outcome.ACTUATION_UNCONFIRMED,observed.outcome)
+            assertTrue(observed.normalModeRestored)
+            assertEquals(3,uncertain.frames.size)
+        }
     }
 
     @Test fun absentOrStaleOwnerOrVehicleConditionsSendNoActuatorPdu() = runBlocking {
