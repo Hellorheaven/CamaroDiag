@@ -92,10 +92,12 @@ public:
 };
 
 inline Report inspect(std::FILE* file,int size){
-    Reader r(file,size);std::array<int,21> h{};
-    for(auto& n:h)n=r.word(84);
+    Reader r(file,size);std::array<std::uint32_t,21> h{};
+    for(auto& n:h)n=static_cast<std::uint32_t>(r.read(4,84));
     need(h[0]==0x4ff&&h[1]==0&&h[4]==2&&h[6]==15&&h[7]==96&&h[2]+20LL==size);
-    const int begin=h[9],end=h[10],graph=h[13],limit=h[15],expected=h[8];
+    for(auto i:{8,9,10,13,15})need(h[i]<=static_cast<unsigned>(max_file));
+    const int begin=static_cast<int>(h[9]),end=static_cast<int>(h[10]),graph=static_cast<int>(h[13]),
+        limit=static_cast<int>(h[15]),expected=static_cast<int>(h[8]);
     need(begin>=84&&begin<end&&end<=graph&&graph<limit&&limit<=size&&begin%2==0&&end%2==0&&
         (limit-graph)%4==0&&expected>=1&&expected<=max_records);
     const auto pointer=[&](double d){need(d>=graph&&d<limit&&d==std::trunc(d)&&
@@ -132,7 +134,10 @@ inline Report inspect(std::FILE* file,int size){
     std::vector<std::pair<int,int>> objects;
     std::map<int,Label> labels;
     std::vector<Definition> definitions;
-    std::unordered_set<int> parent_arrays,array_refs;
+    std::unordered_set<int> parent_arrays;
+    // One bit per aligned graph position, not a boxed set of millions of references.
+    std::vector<bool> array_refs(static_cast<std::size_t>(limit-graph)/4);
+    const auto bit=[&](int p){return static_cast<std::size_t>(p-graph)/4;};
     std::vector<std::pair<int,int>> typed_refs;
     int fields=0,marker=0;
     std::array<int,24> tags{};std::array<double,24> values{};
@@ -145,7 +150,7 @@ inline Report inspect(std::FILE* file,int size){
         need(n<=24&&fields<=50'000'000-n);fields+=n;
         for(int i=0;i<n;++i){
             const int tag=tags[i]=r.word(limit);const double d=values[i]=r.number(limit);
-            if(tag==6||(tag==5&&d!=0&&!exact(d,english)))array_refs.insert(pointer(d));
+            if(tag==6||(tag==5&&d!=0&&!exact(d,english)))array_refs[bit(pointer(d))]=true;
             else if(tag>6){need(tag>=16000&&tag<=50000000&&typed_refs.size()<max_targets);typed_refs.emplace_back(pointer(d),tag);}
         }
         if(marker==16924&&n==4&&std::equal(label_tags.begin(),label_tags.end(),tags.begin())&&exact(values[1],keys)){
@@ -182,7 +187,7 @@ inline Report inspect(std::FILE* file,int size){
     out.matched_definitions=static_cast<int>(definitions.size());
     int array_values=0;
     while(true){
-        const int at=r.pos()-4;need(marker==6&&++out.graph_arrays<=max_records);array_refs.erase(at);
+        const int at=r.pos()-4;need(marker==6&&++out.graph_arrays<=max_records);array_refs[bit(at)]=false;
         r.word(limit);const int type=r.word(limit),n=r.word(limit);
         need((type==1||type==3||type==4||type==5||(type>=16000&&type<=50000000))&&
             n<=max_targets&&array_values<=50'000'000-n);
@@ -206,7 +211,7 @@ inline Report inspect(std::FILE* file,int size){
         if(r.pos()==limit)break;
         marker=r.word(limit);
     }
-    need(array_refs.empty());
+    need(std::none_of(array_refs.begin(),array_refs.end(),[](bool v){return v;}));
     const auto numeric=[&](int address)->std::optional<std::array<double,7>>{
         auto it=arrays.find(address);
         if(it==arrays.end()||it->second.type!=17283||it->second.count!=1||!it->second.member)return {};
