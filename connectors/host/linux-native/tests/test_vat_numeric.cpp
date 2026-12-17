@@ -17,10 +17,10 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
     const auto end=b.size();std::size_t root_start=0;
     if(with_navigation){
         const auto record=end+44,property=record+44,child=property+8,index=child+16;
-        root_start=index+12;const auto target=root_start+56+28;
-        for(int i=0;i<11;++i)put(b,i==5?index:i==9?property:i==10?child:0);
+        root_start=index+24;const auto target=root_start+56+28;
+        for(int i=0;i<11;++i)put(b,i==0?0xffffffffu:i==5?index:i==9?property:i==10?child:0);
         for(int i=0;i<17;++i)put(b,0);
-        put(b,root_start);put(b,7);put(b,target+(bad_navigation?4:0));
+        for(int i=0;i<2;++i){put(b,root_start);put(b,7);put(b,target+(bad_navigation?4:0));}
         put(b,0);put(b,module);for(int i=0;i<4;++i)put(b,0);
         put(b,1);put(b,root_start+56);for(int i=0;i<6;++i)put(b,0);
         put(b,7);for(int i=0;i<6;++i)put(b,0);

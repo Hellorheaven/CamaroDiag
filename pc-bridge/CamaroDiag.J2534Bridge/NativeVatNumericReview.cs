@@ -98,8 +98,8 @@ internal static class NativeVatNumericReview
             int rootStart=checked((int)h[12]), roots=checked((int)h[11]);
             Need(roots is >=1 and <=128&&end+44<=rootStart&&rootStart<graph);
             stream.Position=end;
-            int[] directory=new int[11];for(int i=0;i<11;i++)directory[i]=U32(rootStart);
-            int recordStart=end+44,propertyStart=directory[9],childStart=directory[10],indexStart=directory[5];
+            uint[] directory=new uint[11];for(int i=0;i<11;i++)directory[i]=r.ReadUInt32();
+            int recordStart=end+44,propertyStart=checked((int)directory[9]),childStart=checked((int)directory[10]),indexStart=checked((int)directory[5]);
             Need(recordStart<propertyStart&&propertyStart<childStart&&childStart<indexStart&&indexStart<=rootStart&&
                 (propertyStart-recordStart)%44==0&&(childStart-propertyStart)%8==0&&(indexStart-childStart)%16==0&&
                 (rootStart-indexStart)%12==0);
@@ -140,6 +140,12 @@ internal static class NativeVatNumericReview
                 Need(states.TryGetValue((e.root,e.state),out int pos));
                 if(!navigation.TryGetValue(e.target,out var refs))navigation.Add(e.target,refs=new());
                 refs.Add(new(e.root,pos,e.target));
+            }
+            // Sort and deduplicate once per target, not once per matching definition.
+            foreach(int target in navigation.Keys.ToArray())
+            {
+                cancel.ThrowIfCancellationRequested();
+                navigation[target]=navigation[target].Distinct().OrderBy(v=>v.rootPosition).ThenBy(v=>v.statePosition).ToList();
             }
         }
         stream.Position=graph;
@@ -290,7 +296,7 @@ internal static class NativeVatNumericReview
                 foreach(int target in labelPositions)
                 {
                     if(!navigation.TryGetValue(target,out var refs))continue;
-                    foreach(var reference in refs.Distinct().OrderBy(v=>v.rootPosition).ThenBy(v=>v.statePosition))
+                    foreach(var reference in refs)
                     {
                         if(navRows.Count>=128||emittedNavigation>=4096){truncated=true;break;}
                         navRows.Add(reference);emittedNavigation++;
@@ -365,11 +371,11 @@ internal static class NativeVatNumericReview
             if(withNavigation)
             {
                 int recordStart=end+44,property=recordStart+44,child=property+8,index=child+16;
-                rootStart=index+12;int target=rootStart+56+28;
-                int[] directory=new int[11];directory[5]=index;directory[9]=property;directory[10]=child;
+                rootStart=index+24;int target=rootStart+56+28;
+                int[] directory=new int[11];directory[0]=unchecked((int)0xFFFFFFFFu);directory[5]=index;directory[9]=property;directory[10]=child;
                 foreach(int value in directory)w.Write(value);
                 for(int i=0;i<17;i++)w.Write(0); // row, property, child; opaque in this reader
-                w.Write(rootStart);w.Write(7);w.Write(target+(badNavigation?4:0));
+                for(int i=0;i<2;i++){w.Write(rootStart);w.Write(7);w.Write(target+(badNavigation?4:0));}
                 w.Write(0);w.Write(module);for(int i=0;i<4;i++)w.Write(0);
                 w.Write(1);w.Write(rootStart+56);for(int i=0;i<6;i++)w.Write(0);
                 w.Write(7);for(int i=0;i<6;i++)w.Write(0);

@@ -168,8 +168,9 @@ inline Report inspect(std::FILE* file,int size){
         need(h[11]<=128&&h[12]<=static_cast<unsigned>(graph));
         const int roots=static_cast<int>(h[11]),root_start=static_cast<int>(h[12]);
         need(end+44<=root_start&&root_start<graph&&root_start+roots*56<=graph);
-        r.seek(end);std::array<int,11> directory{};for(auto& v:directory)v=r.word(root_start);
-        const int record_start=end+44,property=directory[9],child=directory[10],index=directory[5];
+        r.seek(end);std::array<std::uint32_t,11> directory{};for(auto& v:directory)v=static_cast<std::uint32_t>(r.read(4,root_start));
+        for(int i:{5,9,10})need(directory[i]<=static_cast<unsigned>(root_start));
+        const int record_start=end+44,property=static_cast<int>(directory[9]),child=static_cast<int>(directory[10]),index=static_cast<int>(directory[5]);
         need(record_start<property&&property<child&&child<index&&index<=root_start&&
             (property-record_start)%44==0&&(child-property)%8==0&&(index-child)%16==0&&(root_start-index)%12==0);
         const int n=(root_start-index)/12;need(n>=1&&n<=500'000);
