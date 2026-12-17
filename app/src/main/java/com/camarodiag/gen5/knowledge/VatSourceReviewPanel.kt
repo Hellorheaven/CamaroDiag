@@ -251,6 +251,9 @@ internal fun VatSourceReviewPanel(
                             stringResource(if (row.linkedControlParent) R.string.vat_numeric_control else R.string.vat_numeric_other)),
                             fontSize=11.sp)
                         Text(stringResource(R.string.vat_numeric_key, row.definitionKey ?: "—"), fontSize=11.sp)
+                        Text(stringResource(R.string.vat_numeric_context,
+                            row.moduleLabel ?: "—", row.moduleStringPosition?.toString() ?: "—",
+                            row.exactLabel ?: "—"), fontSize=11.sp)
                         Text(stringResource(R.string.vat_numeric_positions,
                             row.definitionPosition, row.keyStringPosition, row.labelStringPosition,
                             row.numericArrayPosition, row.numericObjectPosition,
