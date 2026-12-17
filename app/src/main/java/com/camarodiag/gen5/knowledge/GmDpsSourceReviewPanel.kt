@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.CalibrationFileInspector
 import com.camarodiag.gen5.data.obd.DpsConfigurationDocumentReview
+import com.camarodiag.gen5.data.obd.DpsFlexFuelCandidateReview
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -212,6 +213,33 @@ internal fun GmDpsSourceReviewPanel(
                 OutlinedButton(onClick={page++},enabled=(page+1)*25<document.numericFields.size){Text(stringResource(R.string.gm_trace_next))}
             }
             if(document.numericFieldsTruncated)Text(stringResource(R.string.gm_dps_document_truncated),fontSize=12.sp)
+            val comparison=remember(document){DpsFlexFuelCandidateReview.inspect(document)}
+            comparison?.let { review ->
+                Text(stringResource(R.string.gm_dps_candidate_title),fontWeight=FontWeight.Bold)
+                Text(stringResource(R.string.gm_dps_candidate_notice),fontSize=12.sp)
+                Text(stringResource(R.string.gm_dps_candidate_count,review.matches.size),fontSize=12.sp)
+                var matchPage by remember(review){mutableStateOf(0)}
+                review.matches.drop(matchPage*10).take(10).forEach { match ->
+                    val did=match.candidateDid.toString(16).uppercase(java.util.Locale.ROOT).padStart(4,'0')
+                    val notation=when(match.notation){
+                        DpsFlexFuelCandidateReview.Notation.EXPLICIT_HEX -> R.string.gm_dps_candidate_explicit_hex
+                        DpsFlexFuelCandidateReview.Notation.BARE_HEX -> R.string.gm_dps_candidate_bare_hex
+                        DpsFlexFuelCandidateReview.Notation.POSSIBLE_DECIMAL -> R.string.gm_dps_candidate_possible_decimal
+                        DpsFlexFuelCandidateReview.Notation.POSSIBLE_HEX -> R.string.gm_dps_candidate_possible_hex
+                    }
+                    Text("0x$did · "+match.declaration.literal+" · "+stringResource(notation)+
+                        " · #"+match.declaration.elementOrdinal+" / #"+(match.declaration.parentOrdinal ?: 0)+
+                        " · L"+match.declaration.line,fontSize=11.sp)
+                    Text(stringResource(R.string.gm_dps_candidate_lengths,
+                        match.sameParentLengths.joinToString { it.literal }.ifEmpty { "—" }),fontSize=11.sp)
+                    if(match.lengthLiteralsTruncated)Text(stringResource(R.string.gm_dps_candidate_truncated),fontSize=11.sp)
+                }
+                if(review.matches.size>10){
+                    OutlinedButton(onClick={matchPage--},enabled=matchPage>0){Text(stringResource(R.string.gm_trace_previous))}
+                    OutlinedButton(onClick={matchPage++},enabled=(matchPage+1)*10<review.matches.size){Text(stringResource(R.string.gm_trace_next))}
+                }
+                if(review.truncated)Text(stringResource(R.string.gm_dps_candidate_truncated),fontSize=12.sp)
+            }
         }
         selectedEvidence?.let{ result ->
             Text(stringResource(R.string.gm_dps_review_kind, result.kind.name),

@@ -19,4 +19,13 @@
     <string name="gm_dps_document_notice">XML de configuration candidat : littéraux numériques seulement, sans décodage des adresses ni autorisation de commande. Les numéros de parents identifient les conteneurs XML, pas les calculateurs.</string>
     <string name="gm_dps_document_counts">%1$d éléments XML · %2$d littéraux numériques observés</string>
     <string name="gm_dps_document_truncated">Inventaire numérique tronqué (1024 observations).</string>
+    <string name="gm_dps_candidate_title">Comparaison des candidats de lecture VAT</string>
+    <string name="gm_dps_candidate_notice">Rapprochement de littéraux avec les deux candidats de lecture existants uniquement. Les longueurs sont des éléments du même parent XML, pas des tailles de données validées. Aucun paramètre, calculateur ou service de lecture/écriture confirmé.</string>
+    <string name="gm_dps_candidate_count">%1$d correspondance(s) littérale(s) possible(s)</string>
+    <string name="gm_dps_candidate_explicit_hex">hexadécimal explicite</string>
+    <string name="gm_dps_candidate_bare_hex">notation hexadécimale sans préfixe</string>
+    <string name="gm_dps_candidate_possible_decimal">interprétation décimale possible</string>
+    <string name="gm_dps_candidate_possible_hex">interprétation hexadécimale possible</string>
+    <string name="gm_dps_candidate_lengths">Littéraux de longueur dans le même parent XML : %1$s</string>
+    <string name="gm_dps_candidate_truncated">Inventaire incomplet : limite de source ou de comparaison atteinte.</string>
 </resources>

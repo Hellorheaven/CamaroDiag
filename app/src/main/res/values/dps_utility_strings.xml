@@ -19,4 +19,13 @@
     <string name="gm_dps_document_notice">Candidate configuration XML: numeric literals only, not decoded addresses or authorized operations. Parent ordinals identify exact XML containers, not ECU modules.</string>
     <string name="gm_dps_document_counts">%1$d XML elements · %2$d numeric literals observed</string>
     <string name="gm_dps_document_truncated">Numeric inventory truncated (1024 observations).</string>
+    <string name="gm_dps_candidate_title">VAT read candidate comparison</string>
+    <string name="gm_dps_candidate_notice">Literal overlap with the two existing read candidates only. Lengths are observed XML siblings, not verified payload lengths. No parameter identity, ECU compatibility or read/write service is established.</string>
+    <string name="gm_dps_candidate_count">%1$d possible literal match(es)</string>
+    <string name="gm_dps_candidate_explicit_hex">explicit hexadecimal</string>
+    <string name="gm_dps_candidate_bare_hex">unprefixed hexadecimal spelling</string>
+    <string name="gm_dps_candidate_possible_decimal">possible decimal interpretation</string>
+    <string name="gm_dps_candidate_possible_hex">possible hexadecimal interpretation</string>
+    <string name="gm_dps_candidate_lengths">Length literals in the same XML parent: %1$s</string>
+    <string name="gm_dps_candidate_truncated">Incomplete inventory: source or comparison limit reached.</string>
 </resources>
