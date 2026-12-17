@@ -89,6 +89,17 @@ unsupported. No claim of successful boot. Run the independent model assertions, 
     cd tools/ecm-lab
     renode --console --disable-gui flexcan2-init-check.resc
 
+To exercise the two registered Renode instances rather than the isolated
+method fixtures, in a fresh paused machine run:
+
+    cd tools/ecm-lab
+    renode --console --disable-gui flexcan2-peer-demo.resc
+
+The demo arms A while B is frozen, checks pending TX without ACK, then
+enables B and explicitly advances the modeled frame. It displays the two
+flags and RX data, then clears the flags. Expected values are comments,
+not a captured successful execution. No physical adapter or firmware.
+
 Or load a verified original with the initialization subset (no CPU start):
 
     bash tools/ecm-lab/prepare-renode.sh /private/path/original.bin --launch-flexcan-init
