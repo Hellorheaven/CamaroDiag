@@ -15,13 +15,17 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
         label=text("Mode Door Position"),other=text("Mode Door Motor Command");
     const auto second_module=duplicate_module?text("HVAC Control Module"):module;
     const auto vehicle=with_navigation?text("2012 Chevrolet Camaro (Global)"):0;
+    const auto engine_question=with_navigation?text("Engine Identifier"):0,lfx=with_navigation?text("3.6L (LFX)"):0,unrelated=with_navigation?text("6.2L (LS3)"):0;
     const auto end=b.size();std::size_t root_start=0;
     if(with_navigation){
-        const auto record=end+44,property=record+44,child=property+8,index=child+16;
+        const auto record=end+44,property=record+176,child=property+8,index=child+32;
         root_start=index+(indirect_navigation?60:36);const auto target=root_start+56+28;
         for(int i=0;i<11;++i)put(b,i==0?0xffffffffu:i==5?index:i==9?property:i==10?child:0);
-        put(b,0);put(b,vehicle);for(int i=0;i<8;++i)put(b,0);put(b,child);
-        for(int i=0;i<6;++i)put(b,0);
+        const auto directory_record=[&](std::size_t name,std::size_t group){put(b,0);put(b,name);for(int i=0;i<8;++i)put(b,0);put(b,group);};
+        directory_record(vehicle,child);directory_record(0,child+16);directory_record(lfx,0);directory_record(unrelated,0);
+        put(b,0);put(b,0);
+        put(b,0);put(b,0);put(b,1);put(b,record+44);
+        put(b,engine_question);put(b,0);put(b,1);put(b,record+88);
         put(b,0);put(b,0);put(b,record);
         for(int i=0;i<2;++i){put(b,root_start);put(b,7);put(b,target+(bad_navigation?4:0));}
         if(indirect_navigation){
@@ -50,7 +54,7 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
     arr(17276,0);arr(17276,0);arr(16924,1);number(graph);
     if(extension){arr(extension==2?3:5,extension==3?1:0);if(extension==3)number(0);}
     at(b,0,0x4ff);at(b,8,static_cast<std::uint32_t>(b.size()-20));at(b,16,2);
-    at(b,24,15);at(b,28,96);at(b,32,(duplicate_module?5:4)+(with_navigation?1:0));at(b,36,84);at(b,40,static_cast<std::uint32_t>(end));
+    at(b,24,15);at(b,28,96);at(b,32,(duplicate_module?5:4)+(with_navigation?4:0));at(b,36,84);at(b,40,static_cast<std::uint32_t>(end));
     at(b,44,with_navigation?1:0);at(b,48,static_cast<std::uint32_t>(root_start));
     at(b,52,static_cast<std::uint32_t>(graph));at(b,60,static_cast<std::uint32_t>(b.size()));
     return b;
@@ -106,8 +110,10 @@ int main(){
         shared.rows[0].module_string_position!=shared.rows[1].module_string_position&&
         shared.rows[0].linked_control_parent&&!shared.rows[1].linked_control_parent&&shared.rows[1].control_parents.empty());
     const auto nav=review(fixture(false,false,true,true));
-    assert(nav.directory_rows.size()==1&&nav.directory_rows[0].label=="2012 Chevrolet Camaro (Global)"&&
+    assert(nav.directory_rows.size()==3&&nav.directory_rows[0].label=="2012 Chevrolet Camaro (Global)"&&
         nav.directory_rows[0].index_positions.size()==1&&nav.directory_rows[0].child_group_position.has_value());
+    assert(nav.vehicle_choices.size()==1&&nav.vehicle_choices[0].choice=="3.6L (LFX)"&&
+        nav.vehicle_choices[0].vehicle_row_position==nav.directory_rows[0].row_position);
     assert(nav.navigation_indexed&&nav.rows.size()==2&&nav.rows[0].module_navigation_references.size()==1&&
         nav.rows[0].module_navigation_references[0].target_position==nav.rows[0].module_label_object_positions[0]&&
         nav.rows[1].module_navigation_references.empty());

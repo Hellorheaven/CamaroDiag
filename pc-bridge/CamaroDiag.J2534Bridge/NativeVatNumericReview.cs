@@ -30,8 +30,9 @@ internal static class NativeVatNumericReview
     private sealed record Definition(int position,(int key,int label) key,int numeric,int a,int b,int? extension);
     private sealed record ScalarField(int index,int tag,double value);
     private sealed record ObjectCandidate(int position,ScalarField[] scalarFields);
+    private sealed record VehicleChoice(int vehicleRowPosition,int rootGroupPosition,int carrierRowPosition,int questionGroupPosition,string question,int choiceRowPosition,string choice);
     private sealed record DirectoryRow(int rowPosition,string label,int? childGroupPosition,int[] indexPositions);
-    private static readonly HashSet<string> DirectoryLabels=["2012 Chevrolet Camaro (Global)","2012 Chevrolet Camaro (China)","3.6L (LFX)","6.2L (L99)","6.2L (LS3)","6.2L (LSA)","Automatic","Manual"];
+    private static readonly HashSet<string> DirectoryLabels=["2012 Chevrolet Camaro (Global)","2012 Chevrolet Camaro (China)","3.6L (LFX)","6.2L (L99)","6.2L (LS3)","6.2L (LSA)","Automatic","Manual","Engine Identifier","Transmission Type"];
     private sealed record NavigationReference(int rootPosition,int statePosition,int targetPosition);
     private sealed record MenuEdge(int target,int array,int row,int? parentType);
     private sealed record MenuPath(NavigationReference reference,int arrayPosition,int labelRowPosition,int? parentType);
@@ -41,7 +42,7 @@ internal static class NativeVatNumericReview
         double[] numericFields,int?[] conversionArrayCounts,
         ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents,NavigationReference[] moduleNavigationReferences,MenuPath[] menuNavigationPaths);
     private sealed record Report(string sourceVatSha256,long sourceVatBytes,int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
-        int unresolvedDefinitions,int typedArrayMismatches,bool navigationIndexed,bool truncated,DirectoryRow[] directoryRows,Row[] rows)
+        int unresolvedDefinitions,int typedArrayMismatches,bool navigationIndexed,bool truncated,DirectoryRow[] directoryRows,VehicleChoice[] vehicleChoices,Row[] rows)
     {
         public string schema=>"camarodiag-vat-local-numeric-v1";
         public bool fullVatValidated=>false;
@@ -101,6 +102,7 @@ internal static class NativeVatNumericReview
         bool navigationIndexed=h[11]!=0;
         var selectedDirectoryRows=new SortedDictionary<int,(string label,int? child,List<int> entries)>();
         bool directoryTruncated=false;int directoryEntries=0;
+        var vehicleChoices=new List<VehicleChoice>();
         if(navigationIndexed)
         {
             int rootStart=checked((int)h[12]), roots=checked((int)h[11]);
@@ -115,6 +117,7 @@ internal static class NativeVatNumericReview
             Need(n is >=1 and <=500_000&&(long)rootStart+roots*56L<=graph);
             int rowCount=(propertyStart-recordStart)/44;
             Need(rowCount is >=1 and <=500_000);
+            var rowChildren=new int[rowCount];
             stream.Position=recordStart;
             for(int i=0;i<rowCount;i++)
             {
@@ -124,11 +127,57 @@ internal static class NativeVatNumericReview
                 uint child=r.ReadUInt32();
                 Need(name==0||(name<=int.MaxValue&&english.Contains((int)name)));
                 Need(child==0||(child>=(uint)childStart&&child<(uint)indexStart&&(child-(uint)childStart)%16==0));
+                rowChildren[i]=(int)child;
                 if(name<=int.MaxValue&&directoryStrings.TryGetValue((int)name,out var label))
                 {
                     if(selectedDirectoryRows.Count>=4096){directoryTruncated=true;continue;}
                     selectedDirectoryRows.Add(at,(label,child==0?null:(int)child,new()));
                 }
+            }
+            int groupCount=(indexStart-childStart)/16;
+            Need(groupCount is >=1 and <=500_000);
+            var groupsByPosition=new (string? question,int first,int count)[groupCount];
+            stream.Position=childStart;
+            for(int i=0;i<groupCount;i++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                uint name=r.ReadUInt32(),prompt=r.ReadUInt32();int count=U32(indexStart),first=U32(indexStart);
+                Need((name==0||(name<=int.MaxValue&&english.Contains((int)name)))&&
+                    (prompt==0||(prompt<=int.MaxValue&&english.Contains((int)prompt))));
+                Need(count>=1&&count<=rowCount&&first>=recordStart&&first<propertyStart&&
+                    (first-recordStart)%44==0&&(long)first+count*44L<=propertyStart);
+                groupsByPosition[i]=(directoryStrings.GetValueOrDefault((int)name),first,count);
+            }
+            // Only the directly observed vehicle -> carrier -> question -> choice relation.
+            // No Cartesian product or evaluation of opaque selection rules.
+            int visits=0;
+            foreach(var vehicle in selectedDirectoryRows)
+            {
+                if(vehicle.Value.label is not ("2012 Chevrolet Camaro (Global)" or "2012 Chevrolet Camaro (China)")||vehicle.Value.child is not int rootGroup)continue;
+                var root=groupsByPosition[(rootGroup-childStart)/16];
+                int emitted=0;
+                for(int i=0;i<root.count;i++)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    if(++visits>1_000_000){directoryTruncated=true;break;}
+                    int carrier=root.first+i*44;
+                    int questionGroup=rowChildren[(carrier-recordStart)/44];
+                    if(questionGroup==0)continue;
+                    var q=groupsByPosition[(questionGroup-childStart)/16];
+                    if(q.question is not ("Engine Identifier" or "Transmission Type"))continue;
+                    for(int j=0;j<q.count;j++)
+                    {
+                        if(++visits>1_000_000){directoryTruncated=true;break;}
+                        int choice=q.first+j*44;
+                        if(!selectedDirectoryRows.TryGetValue(choice,out var row))continue;
+                        bool valid=q.question=="Engine Identifier"?row.label is "3.6L (LFX)" or "6.2L (L99)" or "6.2L (LS3)" or "6.2L (LSA)":row.label is "Automatic" or "Manual";
+                        if(!valid)continue;
+                        if(emitted>=128||vehicleChoices.Count>=4096){directoryTruncated=true;break;}
+                        vehicleChoices.Add(new(vehicle.Key,rootGroup,carrier,questionGroup,q.question,choice,row.label));emitted++;
+                    }
+                    if(visits>1_000_000||emitted>=128||vehicleChoices.Count>=4096){directoryTruncated=true;break;}
+                }
+                if(visits>1_000_000||vehicleChoices.Count>=4096){directoryTruncated=true;break;}
             }
             stream.Position=indexStart;
             var entries=new List<(int root,uint state,int target)>();
@@ -401,7 +450,7 @@ internal static class NativeVatNumericReview
                     parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray(),navRows.ToArray(),paths.ToArray()));
             }
         }
-        return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,navigationIndexed,truncated,selectedDirectoryRows.Select(v=>new DirectoryRow(v.Key,v.Value.label,v.Value.child,v.Value.entries.ToArray())).ToArray(),rows.ToArray());
+        return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,navigationIndexed,truncated,selectedDirectoryRows.Select(v=>new DirectoryRow(v.Key,v.Value.label,v.Value.child,v.Value.entries.ToArray())).ToArray(),vehicleChoices.ToArray(),rows.ToArray());
     }
     // Inspect just the one bounded VAT member. The archive is not unpacked
     // into a directory; the private temporary backing file has no archive name
@@ -455,16 +504,20 @@ internal static class NativeVatNumericReview
                 label=Text("Mode Door Position"),other=Text("Mode Door Motor Command");
             int secondModule=duplicateModule?Text("HVAC Control Module"):module;
             int vehicle=withNavigation?Text("2012 Chevrolet Camaro (Global)"):0;
+            int engineQuestion=withNavigation?Text("Engine Identifier"):0,lfx=withNavigation?Text("3.6L (LFX)"):0,unrelated=withNavigation?Text("6.2L (LS3)"):0;
             int end=(int)stream.Position;
             int rootStart=0;
             if(withNavigation)
             {
-                int recordStart=end+44,property=recordStart+44,child=property+8,index=child+16;
+                int recordStart=end+44,property=recordStart+176,child=property+8,index=child+32;
                 rootStart=index+(indirectNavigation?60:36);int target=rootStart+56+28;
                 int[] directory=new int[11];directory[0]=unchecked((int)0xFFFFFFFFu);directory[5]=index;directory[9]=property;directory[10]=child;
                 foreach(int value in directory)w.Write(value);
-                w.Write(0);w.Write(vehicle);for(int i=0;i<8;i++)w.Write(0);w.Write(child);
-                for(int i=0;i<6;i++)w.Write(0); // property and child payload not evaluated
+                void DirectoryRecord(int name,int group){w.Write(0);w.Write(name);for(int i=0;i<8;i++)w.Write(0);w.Write(group);}
+                DirectoryRecord(vehicle,child);DirectoryRecord(0,child+16);DirectoryRecord(lfx,0);DirectoryRecord(unrelated,0);
+                w.Write(0);w.Write(0); // opaque properties
+                w.Write(0);w.Write(0);w.Write(1);w.Write(recordStart+44);
+                w.Write(engineQuestion);w.Write(0);w.Write(1);w.Write(recordStart+88);
                 w.Write(0);w.Write(0);w.Write(recordStart);
                 for(int i=0;i<2;i++){w.Write(rootStart);w.Write(7);w.Write(target+(badNavigation?4:0));}
                 if(indirectNavigation)
@@ -494,7 +547,7 @@ internal static class NativeVatNumericReview
             if(extension!=0){Arr(extension==2?3:5,extension==3?1:0);if(extension==3)w.Write(0.0);}
             int limit=(int)stream.Position;
             stream.Position=0;uint[] h=new uint[21];
-            h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=(duplicateModule?5u:4u)+(withNavigation?1u:0u);
+            h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=(duplicateModule?5u:4u)+(withNavigation?4u:0u);
             h[9]=84;h[10]=(uint)end;h[11]=withNavigation?1u:0u;h[12]=(uint)rootStart;h[13]=(uint)graph;h[15]=(uint)limit;
             foreach(uint v in h)w.Write(v);w.Flush();return stream.ToArray();
         }
@@ -528,8 +581,10 @@ internal static class NativeVatNumericReview
             distinct[0].linkedControlParent&&!distinct[1].linkedControlParent&&distinct[1].controlParents.Length==0);
         using var nav=new MemoryStream(Fixture(duplicateModule:true,withNavigation:true));
         var navReport=InspectInput(nav);var navModules=navReport.rows.OrderBy(row=>row.moduleStringPosition).ToArray();
-        Need(navReport.directoryRows.Length==1&&navReport.directoryRows[0].label=="2012 Chevrolet Camaro (Global)"&&
+        Need(navReport.directoryRows.Length==3&&navReport.directoryRows[0].label=="2012 Chevrolet Camaro (Global)"&&
             navReport.directoryRows[0].indexPositions.Length==1&&navReport.directoryRows[0].childGroupPosition!=null);
+        Need(navReport.vehicleChoices.Length==1&&navReport.vehicleChoices[0].choice=="3.6L (LFX)"&&
+            navReport.vehicleChoices[0].vehicleRowPosition==navReport.directoryRows[0].rowPosition);
         Need(navReport.navigationIndexed&&navModules.Length==2&&navModules[0].moduleNavigationReferences.Length==1&&
             navModules[0].moduleNavigationReferences[0].targetPosition==navModules[0].moduleLabelObjectPositions[0]&&
             navModules[1].moduleNavigationReferences.Length==0);

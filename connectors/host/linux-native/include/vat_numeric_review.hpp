@@ -68,7 +68,8 @@ using ModuleKey=std::tuple<Key,int,std::string,std::string>;
 struct Array{int type,count;std::optional<int> member;};
 struct ScalarField{int index,tag;double value;};
 struct ObjectCandidate{int position;std::vector<ScalarField> scalar_fields;};
-inline bool directory_label(std::string_view s){return s=="2012 Chevrolet Camaro (Global)"||s=="2012 Chevrolet Camaro (China)"||s=="3.6L (LFX)"||s=="6.2L (L99)"||s=="6.2L (LS3)"||s=="6.2L (LSA)"||s=="Automatic"||s=="Manual";}
+inline bool directory_label(std::string_view s){return s=="2012 Chevrolet Camaro (Global)"||s=="2012 Chevrolet Camaro (China)"||s=="3.6L (LFX)"||s=="6.2L (L99)"||s=="6.2L (LS3)"||s=="6.2L (LSA)"||s=="Automatic"||s=="Manual"||s=="Engine Identifier"||s=="Transmission Type";}
+struct VehicleChoice{int vehicle_row_position,root_group_position,carrier_row_position,question_group_position;std::string question;int choice_row_position;std::string choice;};
 struct DirectoryRow{int row_position;std::string label;std::optional<int> child_group_position;std::vector<int> index_positions;};
 struct NavigationReference{int root_position,state_position,target_position;auto operator<=>(const NavigationReference&)const=default;};
 struct MenuEdge{int target,array,row;std::optional<int> parent_type;auto operator<=>(const MenuEdge&)const=default;};
@@ -89,6 +90,7 @@ struct Report{
     int string_groups{},graph_objects{},graph_arrays{},matched_definitions{},unresolved_definitions{},typed_array_mismatches{};
     bool navigation_indexed{},truncated{};
     std::vector<DirectoryRow> directory_rows;
+    std::vector<VehicleChoice> vehicle_choices;
     std::vector<Row> rows;
 };
 class Reader{
@@ -173,6 +175,7 @@ inline Report inspect(std::FILE* file,int size){
     const bool navigation_indexed=h[11]!=0;
     std::map<int,DirectoryRow> selected_directory_rows;
     bool directory_truncated=false;int directory_entries=0;
+    std::vector<VehicleChoice> vehicle_choices;
     if(navigation_indexed){
         need(h[11]<=128&&h[12]<=static_cast<unsigned>(graph));
         const int roots=static_cast<int>(h[11]),root_start=static_cast<int>(h[12]);
@@ -184,6 +187,7 @@ inline Report inspect(std::FILE* file,int size){
             (property-record_start)%44==0&&(child-property)%8==0&&(index-child)%16==0&&(root_start-index)%12==0);
         const int n=(root_start-index)/12;need(n>=1&&n<=500'000);
         const int row_count=(property-record_start)/44;need(row_count>=1&&row_count<=500'000);
+        std::vector<int> row_children(static_cast<std::size_t>(row_count));
         r.seek(record_start);
         for(int i=0;i<row_count;++i){
             const int pos=r.pos();r.read(4,property);
@@ -191,11 +195,52 @@ inline Report inspect(std::FILE* file,int size){
             const auto group=r.read(4,property);
             need(name==0||(name<=0x7fffffffu&&english.contains(static_cast<int>(name))));
             need(group==0||(group>=static_cast<unsigned>(child)&&group<static_cast<unsigned>(index)&&(group-child)%16==0));
+            row_children[i]=static_cast<int>(group);
             if(name>0x7fffffffu)continue;
             const auto found=directory_strings.find(static_cast<int>(name));
             if(found==directory_strings.end())continue;
             if(selected_directory_rows.size()>=4096){directory_truncated=true;continue;}
             selected_directory_rows.emplace(pos,DirectoryRow{pos,found->second,group?std::optional<int>{static_cast<int>(group)}:std::nullopt,{}});
+        }
+        struct Group{std::string_view question;int first,count;};
+        const int group_count=(index-child)/16;need(group_count>=1&&group_count<=500'000);
+        std::vector<Group> groups_by_position;groups_by_position.reserve(group_count);
+        r.seek(child);
+        for(int i=0;i<group_count;++i){
+            const auto name=r.read(4,index),prompt=r.read(4,index);
+            const int count=r.word(index),first=r.word(index);
+            need((name==0||(name<=0x7fffffffu&&english.contains(static_cast<int>(name))))&&
+                (prompt==0||(prompt<=0x7fffffffu&&english.contains(static_cast<int>(prompt)))));
+            need(count>=1&&count<=row_count&&first>=record_start&&first<property&&
+                (first-record_start)%44==0&&static_cast<long long>(first)+count*44LL<=property);
+            const auto it=directory_strings.find(static_cast<int>(name));
+            groups_by_position.push_back({it==directory_strings.end()?std::string_view{}:std::string_view(it->second),first,count});
+        }
+        int visits=0;
+        for(const auto& [vehicle_pos,vehicle]:selected_directory_rows){
+            if((vehicle.label!="2012 Chevrolet Camaro (Global)"&&vehicle.label!="2012 Chevrolet Camaro (China)")||!vehicle.child_group_position)continue;
+            const int root_group=*vehicle.child_group_position;
+            const auto& root=groups_by_position[(root_group-child)/16];
+            int emitted=0;
+            for(int i=0;i<root.count;++i){
+                if(++visits>1'000'000){directory_truncated=true;break;}
+                const int carrier=root.first+i*44,question_group=row_children[(carrier-record_start)/44];
+                if(!question_group)continue;
+                const auto& q=groups_by_position[(question_group-child)/16];
+                if(q.question!="Engine Identifier"&&q.question!="Transmission Type")continue;
+                for(int j=0;j<q.count;++j){
+                    if(++visits>1'000'000){directory_truncated=true;break;}
+                    const int choice=q.first+j*44;const auto found=selected_directory_rows.find(choice);
+                    if(found==selected_directory_rows.end())continue;
+                    const auto& l=found->second.label;
+                    const bool valid=q.question=="Engine Identifier"?(l=="3.6L (LFX)"||l=="6.2L (L99)"||l=="6.2L (LS3)"||l=="6.2L (LSA)"):(l=="Automatic"||l=="Manual");
+                    if(!valid)continue;
+                    if(emitted>=128||vehicle_choices.size()>=4096){directory_truncated=true;break;}
+                    vehicle_choices.push_back({vehicle_pos,root_group,carrier,question_group,std::string(q.question),choice,l});++emitted;
+                }
+                if(visits>1'000'000||emitted>=128||vehicle_choices.size()>=4096){directory_truncated=true;break;}
+            }
+            if(visits>1'000'000||vehicle_choices.size()>=4096){directory_truncated=true;break;}
         }
         r.seek(index);
         std::vector<std::tuple<int,std::uint32_t,int>> entries;
@@ -306,7 +351,7 @@ inline Report inspect(std::FILE* file,int size){
     int control_links=0;
     std::map<ModuleKey,std::set<MenuEdge>> menu_edges;
     int retained_menu_edges=0;
-    Report out{};out.navigation_indexed=navigation_indexed;out.truncated=directory_truncated;
+    Report out{};out.navigation_indexed=navigation_indexed;out.truncated=directory_truncated;out.vehicle_choices=std::move(vehicle_choices);
     for(auto& [pos,row]:selected_directory_rows){(void)pos;out.directory_rows.push_back(std::move(row));}out.source_vat_sha256=source_hash;out.source_vat_bytes=size;out.string_groups=groups;out.graph_objects=static_cast<int>(objects.size());
     out.matched_definitions=static_cast<int>(definitions.size());
     int array_values=0;
@@ -460,6 +505,15 @@ inline std::string encode(const Report& r){
          <<",\"childGroupPosition\":"<<nullable(row.child_group_position)<<",\"indexPositions\":[";
         for(std::size_t j=0;j<row.index_positions.size();++j){if(j)s<<',';s<<row.index_positions[j];}
         s<<"]}";
+    }
+    s<<"],\"vehicleChoices\":[";
+    for(std::size_t i=0;i<r.vehicle_choices.size();++i){
+        if(i)s<<',';
+        const auto& c=r.vehicle_choices[i];
+        s<<"{\"vehicleRowPosition\":"<<c.vehicle_row_position<<",\"rootGroupPosition\":"<<c.root_group_position
+         <<",\"carrierRowPosition\":"<<c.carrier_row_position<<",\"questionGroupPosition\":"<<c.question_group_position
+         <<",\"question\":"<<json::quote(c.question)<<",\"choiceRowPosition\":"<<c.choice_row_position
+         <<",\"choice\":"<<json::quote(c.choice)<<'}';
     }
     s<<"],\"rows\":[";
     const auto object=[&](const ObjectCandidate& o){
