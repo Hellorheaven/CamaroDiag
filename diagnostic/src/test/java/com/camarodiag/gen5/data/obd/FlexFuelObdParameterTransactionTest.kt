@@ -28,7 +28,7 @@ class FlexFuelObdParameterTransactionTest {
     )
 
     private fun udsDefinition() = FlexFuelObdParameterTransaction.Definition(
-        201, identity, 0x1234, 0x1234, FlexFuelObdParameterTransaction.WriteService.UDS_TWO_BYTE,
+        201, identity, 0x1234, 0x1234, FlexFuelObdParameterTransaction.WriteService.UDS_TWO_BYTES,
         1, listOf(bytes(0), bytes(1)), "Synthetic fixture only"
     )
 
