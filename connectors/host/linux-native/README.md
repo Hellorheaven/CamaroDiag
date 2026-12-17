@@ -1449,3 +1449,20 @@ Les points d'entrée natifs internes `cd::qualified::run_physical_parameter` et 
 ### Utilisation graphique VAT / FlexFuel
 
 Onglet **VAT / FlexFuel** : choisir une archive GM ZIP ou VATBIN et lancer l'analyse hors ligne (processus enfant natif, annulation et sortie bornée). Dans le catalogue des opérations, choisir **GM / Chevrolet — Lire les candidats FlexFuel VAT**, renseigner l'interface SocketCAN, le VIN attendu et une nouvelle destination JSON. Confirmer localement après le message du moteur. La paire 7E0/7E8 est imposée, le débit réel 500 kbit/s est vérifié. Le rapport documentaire distingue également deux groupes de chaînes de modules portant le même nom grâce à `moduleStringPosition`; un parent de contrôle ne se propage pas à l'autre groupe. Les candidats 20A3 et 4D04 ne sont interrogés que pour l'OS 12648907. Aucun résultat n'autorise une écriture et aucun profil de commande OEM n'est activé. Pas de validation sur véhicule à ce stade.
+
+### Inspection et capture passive CAN / SW-CAN
+
+Dans le catalogue graphique : **CAN — État du contrôleur et débit**, puis **CAN / SW-CAN — Capture passive CSV**. La première opération lit les attributs du noyau, sans ouvrir de canal de diagnostic. Elle distingue CAN physique, interface virtuelle, état actif, mode écoute seule et débit observé. Un débit nominal de 33 333 bit/s est un indice de configuration, pas une identification du transceiver.
+
+Pour la capture, sélectionner le matériel déjà raccordé et configuré en écoute seule par son pilote. Le moteur contrôle le type de lien, l'index, l'état ERROR-ACTIVE, le mode écoute seule (sans loopback) et le débit, avant ouverture puis pendant la capture. Il n'effectue aucune reconfiguration ni émission de trame ou réveil. Durée de 100 à 60 000 ms, maximum 10 000 trames classiques; débits 33 333, 250 000 et 500 000 bit/s. Nouvelle destination CSV privée obligatoire; aucun écrasement.
+
+```sh
+camarodiag-native --inspect-socketcan-link --interface can0
+camarodiag-native --capture-socketcan-passive --interface can0 --baud 33333 --duration-ms 10000 --output NEW.csv
+```
+
+Importer le CSV dans l'analyseur de traces Android. Les horodatages noyau sont ramenés au premier paquet, les formats 11/29 bits et le bus sont conservés, la direction reste UNKNOWN. Les commentaires indiquent le résultat, les pertes de socket observées, les trames locales/remote/error écartées; ils ne constituent pas une preuve d'exhaustivité. Aucun appariement GDS2 automatique ou autorisation ECU. L'arrêt coopératif conserve un fichier local si la publication aboutit; un échec peut laisser un fichier vide ou partiel.
+
+Le chemin actif des transactions ciblées exige désormais un contrôleur réellement actif, ni loopback ni écoute seule, avec état et débit confirmés par rtnetlink. Le SW-CAN ciblé n'est pas encore qualifié : il faut une preuve indépendante de l'adaptateur/transceiver monofilaire, de son mode électrique, de la route ECU et des commandes OEM. Ne pas brancher un simple transceiver CAN différentiel comme s'il était J2411.
+
+Références : [documentation SocketCAN du noyau](https://docs.kernel.org/networking/can.html), [configuration neoVI FIRE 2 (débit SW-CAN 33333)](https://guide.intrepidcs.com/docs/neoVI-FIRE2/Device-Configuration.html), [convertisseur monofilaire PCAN-AU5790](https://www.peak-system.com/products/hardware/couplers-converters/pcan-au5790/). Ces références ne certifient pas un adaptateur effectivement présent. Source et fixtures intégrées; compilation et recette groupées restent à effectuer.
