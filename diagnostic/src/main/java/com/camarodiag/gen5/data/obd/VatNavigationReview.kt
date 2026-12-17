@@ -16,11 +16,16 @@ object VatNavigationReview {
         val permitsProgramming get() = false
     }
 
+    /** Exact index edge, not an evaluated vehicle selection or ECU address. */
+    data class SourceReference(val rootPosition: Int, val statePosition: Int, val targetPosition: Int)
+    internal data class SourceReferences(val rows: List<SourceReference>, val truncated: Boolean)
+
     internal class Index(private val roots: Int, private val states: Int,
         private val directoryReferences: Int, private val objectReferences: Int,
         private val ecuIdReferences: Int, private val distinctGraphReferences: Int,
         private val indexedStates: Int, private val pending: MutableSet<Int>,
-        private val ecuTargets: Map<Int, Int>) {
+        private val ecuTargets: Map<Int, Int>, private val targetStatePairs: LongArray,
+        private val stateRoots: IntArray, private val statePositions: IntArray) {
         private var e39 = 0
         private var e39a = 0
         private var both = 0
@@ -35,6 +40,29 @@ object VatNavigationReview {
             if (mask and 2 != 0) e39a += count
             if (mask == 3) both += count
         }
+        // Exact (target, state ordinal) pairs, sorted for bounded reverse lookup.
+        fun referencesTo(target: Int, limit: Int): SourceReferences {
+            require(target >= 0 && limit in 0..128)
+            require(target !in pending) { "Unresolved VAT navigation target" }
+            val key = target.toLong() shl 32
+            var lo = 0
+            var hi = targetStatePairs.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (targetStatePairs[mid] < key) lo = mid + 1 else hi = mid
+            }
+            val rows = ArrayList<SourceReference>()
+            var previous = -1
+            while (lo < targetStatePairs.size && (targetStatePairs[lo] ushr 32).toInt() == target) {
+                val state = targetStatePairs[lo++].toInt()
+                if (state == previous) continue
+                if (rows.size == limit) return SourceReferences(rows, true)
+                previous = state
+                rows.add(SourceReference(stateRoots[state], statePositions[state], target))
+            }
+            return SourceReferences(rows, false)
+        }
+
         fun finish(): Report {
             require(pending.isEmpty()) { "Unresolved VAT navigation target" }
             return Report(roots,states,directoryReferences,objectReferences,ecuIdReferences,e39,e39a,both,
@@ -102,9 +130,13 @@ object VatNavigationReview {
         // State IDs can repeat in different roots; never deduplicate across roots.
         val ids=Array(roots){HashMap<Long,Int>()}
         var ordinal=0
+        val stateRoots=IntArray(states)
+        val statePositions=IntArray(states)
         repeat(roots) { i ->
             repeat(stateCounts[i]) {
                 guard()
+                stateRoots[ordinal]=(rootStart+i*56L).toInt()
+                statePositions[ordinal]=position().toInt()
                 require(ids[i].put(word(),ordinal++)==null) { "Duplicate state identifier in VAT root" }
                 repeat(6){word()}
             }
@@ -136,7 +168,15 @@ object VatNavigationReview {
             if(i%4096==0)guard()
             if(i==0 || triples[i]!=triples[i-1])distinct++
         }
+        // Reuse the primitive array for reverse lookup; no boxed edge index.
+        for (i in triples.indices) {
+            if (i%4096==0) guard()
+            val pair=triples[i]
+            triples[i]=(pair shl 32) or (pair ushr 32)
+        }
+        triples.sort()
+        guard()
         return Index(roots,states,directoryReferences,normal,ecuReferences,distinct,
-            indexed.count{it},pending,ecuTargets)
+            indexed.count{it},pending,ecuTargets,triples,stateRoots,statePositions)
     }
 }
