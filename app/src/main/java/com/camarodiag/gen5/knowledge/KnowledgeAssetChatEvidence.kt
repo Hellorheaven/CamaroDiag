@@ -242,6 +242,8 @@ internal sealed interface KnowledgeAssetChatEvidence {
                         c.moduleRows in 0..g.moduleRows && c.distinctKeys in 0..c.moduleRows &&
                         c.matchingDefinitions in 0..g.objects && c.dataParents in 0..g.objects &&
                         c.controlParents in 0..g.objects && c.otherParents in 0..g.objects &&
+                        c.controlParentsWithDefinition in 0..c.controlParents &&
+                        (c.matchingDefinitions!=0 || c.controlParentsWithDefinition==0) &&
                         c.dataParents.toLong()+c.controlParents+c.otherParents<=g.objects.toLong() &&
                         (c.moduleRows!=0 || c.matchingDefinitions+c.dataParents+c.controlParents+c.otherParents==0) &&
                         (c.distinctKeys!=0 || c.matchingDefinitions==0)
