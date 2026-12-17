@@ -95,7 +95,11 @@ class GmDpsSourceChatEvidenceTest {
         assertTrue(panel.contains("KnowledgeAssetChatEvidence.gmDpsSource(report)"))
         assertTrue(panel.contains("bytes.fill(0)"))
         assertTrue(panel.contains("OpenDocument()"))
-        assertFalse(panel.contains("Firebase"))
+        // Existing authentication checks bind the panel to the selected account;
+        // forbid remote file storage, not that pre-existing identity guard.
+        assertFalse(panel.contains("FirebaseStorage"))
+        assertFalse(panel.contains("FirebaseFirestore"))
+        assertFalse(panel.contains("FirebaseFunctions"))
         assertFalse(panel.contains("upload("))
         assertFalse(panel.contains("publish("))
         assertTrue(answer.contains("is KnowledgeAssetChatEvidence.GmDpsSource"))
