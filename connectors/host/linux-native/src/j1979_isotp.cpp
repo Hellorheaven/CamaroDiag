@@ -275,7 +275,7 @@ bool QualifiedSocket::close()noexcept{opened_=false;return j1979_isotp_close_che
 Data QualifiedSocket::exchange(Bytes q,unsigned timeout,const std::function<bool()>& before_send){
     if(!current()||q.empty()||timeout==0||timeout>2500||!before_send||!before_send())throw std::runtime_error("Physical scope unavailable");
     const auto& route=parameter_?*parameter_->route():*actuator_->route();
-    bool allowed=false,identity=false;
+    bool allowed=false,identity=false,activating=false;
     if(q.size()==3&&q[0]==0x22){
         const auto did=static_cast<std::uint16_t>((unsigned(q[1])<<8)|q[2]);
         allowed=route.allows_read(did)||(parameter_&&did==parameter_->read_did());
@@ -287,18 +287,23 @@ Data QualifiedSocket::exchange(Bytes q,unsigned timeout,const std::function<bool
     }else if(actuator_){
         const auto activate=actuator_->request();
         if(!activate_attempted_&&std::equal(q.begin(),q.end(),activate.begin(),activate.end())){
-            allowed=true;activate_attempted_=true;
-        }else if(activate_attempted_&&!cancel_attempted_&&q.size()==2&&q[0]==0xae&&q[1]==0){
+            allowed=true;activate_attempted_=true;activating=true;
+        }else if(activation_may_have_transmitted_&&!cancel_attempted_&&q.size()==2&&q[0]==0xae&&q[1]==0){
             allowed=true;cancel_attempted_=true;
-        }else if(activate_attempted_&&cancel_attempted_&&!normal_attempted_&&q.size()==1&&q[0]==0x20){
+        }else if(activation_may_have_transmitted_&&cancel_attempted_&&!normal_attempted_&&q.size()==1&&q[0]==0x20){
             allowed=true;normal_attempted_=true;
         }
     }
     if(!allowed)throw std::runtime_error("Out-of-scope OEM request");
     std::array<std::uint8_t,J1979_CAN_MAX_PAYLOAD> buffer{};
     std::size_t n=buffer.size();
+    const std::function<bool()> final_guard=[&]{
+        if(!before_send())return false;
+        if(activating)activation_may_have_transmitted_=true;
+        return true;
+    };
     const int rc=identity?j1979_isotp_exchange_gmlan_identity(&link_,q.data(),q.size(),buffer.data(),&n,timeout):
-        exchange_scoped(&link_,q.data(),q.size(),buffer.data(),&n,timeout,nullptr,0,0,false,false,false,true,&before_send);
+        exchange_scoped(&link_,q.data(),q.size(),buffer.data(),&n,timeout,nullptr,0,0,false,false,false,true,&final_guard);
     if(rc||!n||!current())throw std::runtime_error("Unconfirmed physical exchange");
     return Data(buffer.begin(),buffer.begin()+n);
 }
