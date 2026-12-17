@@ -27,6 +27,44 @@ struct Fake {
 Result run(Fake& f,std::string_view expected=vin){
     return read_stable(expected,[&](Bytes q,Data& r){return f.exchange(q,r);},[&]{return f.active;});
 }
+void flexfuel_tests(){
+    assert(allowed_flexfuel_candidate(Data{0x22,0x20,0xa3}));
+    assert(allowed_flexfuel_candidate(Data{0x22,0x4d,4}));
+    for(const auto& q:{Data{0x22,0x20,0xa4},Data{0x22,0x20,0xa3,0},Data{0x2e,0x20,0xa3,1},Data{0x3b,0x20,1}})
+        assert(!allowed_flexfuel_candidate(q));
+    for(unsigned mode=0;mode<6;++mode){
+        unsigned calls=0,candidate_calls=0;
+        const auto result=read_flexfuel_candidates(vin,[&](Bytes q,Data& r){
+            ++calls;
+            if(allowed_identity(q)){
+                if(q[1]==0x90){
+                    r=vin_reply();if(mode==4&&calls>6)r.back()='7';
+                }else{
+                    const unsigned os=mode==1?12648908u:12648907u;
+                    r={0x5a,q[1],static_cast<std::uint8_t>(os>>24),static_cast<std::uint8_t>(os>>16),
+                        static_cast<std::uint8_t>(os>>8),static_cast<std::uint8_t>(os)};
+                }
+                return 0;
+            }
+            assert(allowed_flexfuel_candidate(q));++candidate_calls;
+            if(q[1]==0x20){
+                r={0x62,0x20,0xa3,90};
+                if(mode==2)r={0x7f,0x22,0x78};
+                if(mode==3)r={0x62,0x20,0xa4,90};
+                if(mode==5)return 1;
+            }else r={0x7f,0x22,0x31};
+            return 0;
+        },[]{return true;});
+        if(mode==0){
+            assert(result.completed&&candidate_calls==2&&calls==10);
+            assert(result.observations[0].status=="POSITIVE"&&result.observations[1].status=="NEGATIVE");
+        }else{
+            constexpr std::string_view reasons[]{"","OTHER_OS","PENDING","MALFORMED","VIN_MISMATCH","TIMEOUT"};
+            assert(!result.completed&&result.stop_reason==reasons[mode]);
+            assert(candidate_calls==(mode==1?0u:mode==4?2u:1u));
+        }
+    }
+}
 void failure_tests(){
     const RecordId id{0,3,0,0};
     assert(allowed_failure_query(Data{0x12,1}));
@@ -167,6 +205,7 @@ int main(){
     assert(!cd::gds_history::compare(*first,*wrongOrder));
     assert(!cd::gds_history::decode(firstBuffer+"00","per-slot","be"));
     failure_tests();
+    flexfuel_tests();
     assert(allowed_identity(Data{0x1a,0x90}));
     for(const auto& bad:{Data{4},Data{0x1a,0x91},Data{0x1a,0xc1,0},Data{0x27,1}})
         assert(!allowed_identity(bad));
