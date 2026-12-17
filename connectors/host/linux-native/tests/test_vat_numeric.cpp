@@ -4,7 +4,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 void put(Bytes& b,std::uint64_t n,unsigned width=4){for(unsigned i=0;i<width;++i)b.push_back(static_cast<unsigned char>(n>>(i*8)));}
 void at(Bytes& b,std::size_t p,std::uint32_t n){for(unsigned i=0;i<4;++i)b[p+i]=static_cast<unsigned char>(n>>(i*8));}
-Bytes fixture(bool wrong_label=false,bool wrong_type=false){
+Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module=false){
     Bytes b(84);
     const auto text=[&](std::string_view s){
         const auto start=b.size();put(b,1);put(b,0,2);
@@ -13,8 +13,9 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false){
     };
     const auto key=text("100_200"),module=text("HVAC Control Module"),
         label=text("Mode Door Position"),other=text("Mode Door Motor Command");
+    const auto second_module=duplicate_module?text("HVAC Control Module"):module;
     const auto end=b.size();while(b.size()%4)b.push_back(0);
-    const auto graph=b.size(),arrays=graph+300;
+    const auto graph=b.size(),arrays=graph+300+(duplicate_module?60:0);
     const auto obj=[&](int t,int id,int n){put(b,t);put(b,id);put(b,n);};
     const auto number=[&](double v){put(b,std::bit_cast<std::uint64_t>(v),8);};
     const auto field=[&](int tag,double v){put(b,tag);number(v);};
@@ -24,11 +25,12 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false){
     field(3,1);field(6,arrays+40);field(5,wrong_label?other:label);field(5,0);field(5,0);
     obj(17283,3,8);for(int v:{9,8355,1,0,2,3,4})field(3,v);field(5,0);
     obj(16982,4,1);field(6,arrays+56);
+    if(duplicate_module){obj(16924,5,4);field(3,1);field(5,key);field(5,second_module);field(5,label);}
     assert(b.size()==arrays);
     arr(17283,1);number(wrong_type?graph:graph+168);
     arr(17276,0);arr(17276,0);arr(16924,1);number(graph);
     at(b,0,0x4ff);at(b,8,static_cast<std::uint32_t>(b.size()-20));at(b,16,2);
-    at(b,24,15);at(b,28,96);at(b,32,4);at(b,36,84);at(b,40,static_cast<std::uint32_t>(end));
+    at(b,24,15);at(b,28,96);at(b,32,duplicate_module?5:4);at(b,36,84);at(b,40,static_cast<std::uint32_t>(end));
     at(b,52,static_cast<std::uint32_t>(graph));at(b,60,static_cast<std::uint32_t>(b.size()));
     return b;
 }
@@ -69,6 +71,10 @@ int main(){
     assert(review(fixture(true,false)).rows.empty());
     const auto mismatch=review(fixture(false,true));
     assert(mismatch.rows.empty()&&mismatch.unresolved_definitions==1&&mismatch.typed_array_mismatches==1);
+    const auto shared=review(fixture(false,false,true));
+    assert(shared.rows.size()==2&&shared.rows[0].module==shared.rows[1].module&&
+        shared.rows[0].module_string_position!=shared.rows[1].module_string_position&&
+        shared.rows[0].linked_control_parent&&!shared.rows[1].linked_control_parent&&shared.rows[1].control_parents.empty());
     auto archive=zip(original);const auto zipped=review(archive);
     assert(zipped.rows.size()==1&&zipped.rows[0].definition_key==r.rows[0].definition_key&&zipped.source_vat_sha256==r.source_vat_sha256&&zipped.source_vat_bytes==r.source_vat_bytes);
     archive[30+std::string_view("BinaryFile/vatbin.bin").size()+4]^=1;
