@@ -16,4 +16,7 @@
     <string name="cal_gm_dps_known_layout_different_source">The structure is recognized, but the bytes differ from the private sample supplied. This variant is not treated as identical to that source.</string>
     <string name="cal_gm_dps_grammar_did">The 01.02 grammar declares DID Read/Write sections, diagnostic addresses, and RPO/model selection. No actual DID or permission to write an ECU is established.</string>
     <string name="cal_gm_dps_grammar_messages">The 09.00 grammar declares configuration messages, security metadata, and checksum definitions. These are not verified ECU commands or Camaro compatibility data.</string>
+    <string name="gm_dps_document_notice">Candidate configuration XML: numeric literals only, not decoded addresses or authorized operations. Parent ordinals identify exact XML containers, not ECU modules.</string>
+    <string name="gm_dps_document_counts">%1$d XML elements · %2$d numeric literals observed</string>
+    <string name="gm_dps_document_truncated">Numeric inventory truncated (1024 observations).</string>
 </resources>
