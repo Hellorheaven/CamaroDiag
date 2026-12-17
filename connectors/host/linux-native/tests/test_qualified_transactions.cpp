@@ -11,8 +11,9 @@ struct ParamFake final:ParameterSession{
         assert(!entered);entered=true;auto r=f();entered=false;return r;
     }
     bool same_connection()const override{return entered&&!(mode==5&&writes>0);}
-    bool owner_stationary_consented()const override{return mode!=6;}
+    bool owner_stationary_consented()const override{return mode!=6&&!(mode==7&&reads>=2);}
     std::optional<Identity> read_identity()override{
+        if(mode==8)throw std::runtime_error("Synthetic identity failure");
         if(!entered)return {};
         auto i=fixture;if(changed)i.cvn="changed-cvn";return i;
     }
@@ -110,6 +111,10 @@ int main(){
         ParamFake f(mode);auto r=execute(p,original,target,f);
         assert(r.outcome==outcomes[mode]&&f.writes==((mode==0||mode==3||mode==4||mode==5)?1:0));
         assert(!r.flexfuel_activation_verified());
+    }
+    for(int mode:{7,8}){
+        ParamFake f(mode);auto r=execute(p,original,target,f);
+        assert(r.outcome=="REFUSED"&&f.writes==0&&f.backups==(mode==7?1:0)&&f.reads==(mode==7?2:0));
     }
     ParamFake unavailable(0);
     assert(execute_qualified(201,fixture,original,target,unavailable).outcome=="REFUSED");
