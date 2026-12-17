@@ -23,4 +23,7 @@
     <string name="vat_numeric_other">hors parent de contrôle identifié</string>
     <string name="vat_numeric_display_limit">Affichage limité aux 100 premières lignes.</string>
     <string name="vat_numeric_warning">Les sept champs sont affichés dans leur ordre source, sans interprétation en DID, CPID ou commande. Analyse locale uniquement.</string>
+    <string name="vat_numeric_conversion_detail">Conversion %1$d • objet %2$d • index:tag=valeur : %3$s</string>
+    <string name="vat_numeric_parent_detail">Parent de contrôle %1$d • index:tag=valeur : %2$s</string>
+    <string name="vat_numeric_parent_display_limit">8 parents de contrôle affichés sur %1$d conservés.</string>
 </resources>
