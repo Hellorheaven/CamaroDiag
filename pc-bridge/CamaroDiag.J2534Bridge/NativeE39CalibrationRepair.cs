@@ -24,7 +24,7 @@ internal static class NativeE39CalibrationRepair
         string EditedSha256,
         string RepairedSha256);
 
-    internal static Result Repair(byte[] original, byte[] edited)
+    internal static Result Repair(byte[] original, byte[] edited, bool includeOperatingSystem = false)
     {
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(edited);
@@ -48,7 +48,18 @@ internal static class NativeE39CalibrationRepair
             .SequenceEqual(edited.AsSpan(0, NativeE39ImageInspector.ProtectedBootBytes)) is false)
             throw new UnauthorizedAccessException("Editing protected E39 boot flash is forbidden.");
 
-        var calibrations = before.Segments.Where(x => !x.IsOperatingSystem).ToArray();
+        // Only the stored OS SUM/CVN words may change in the master table.
+        // All identity and range declarations must remain byte-identical.
+        const int table = NativeE39ImageInspector.MasterChecksumTable;
+        static bool IsOsChecksum(int index) =>
+            (index >= table && index < table + 2) ||
+            (index >= table + 0x20 && index < table + 0x22);
+        for (int index = table; index < table + 0x10A; index++)
+            if (original[index] != edited[index] &&
+                (!includeOperatingSystem || !IsOsChecksum(index)))
+                throw new UnauthorizedAccessException("Edited E39 master checksum table differs.");
+
+        var calibrations = before.Segments.Where(x => includeOperatingSystem || !x.IsOperatingSystem).ToArray();
         var counts = new int[calibrations.Length];
         var differences = 0;
         for (var index = 0; index < original.Length; index++)
@@ -57,6 +68,8 @@ internal static class NativeE39CalibrationRepair
             differences++;
             var allowedIndex = Array.FindIndex(calibrations,
                 s => index >= s.Start && index <= s.EndInclusive);
+            if (allowedIndex < 0 && includeOperatingSystem && IsOsChecksum(index))
+                allowedIndex = Array.FindIndex(calibrations, s => s.IsOperatingSystem);
             if (allowedIndex < 0)
                 throw new UnauthorizedAccessException(
                     $"Edited E39 image changes operating system, boot or unmapped byte 0x{index:X6}.");
@@ -82,8 +95,10 @@ internal static class NativeE39CalibrationRepair
                 var segment = calibrations[i];
                 var checksum = latest.Checks.Single(c =>
                     c.Name == segment.Name && c.Kind == kind);
-                if (checksum.StoredOffset < segment.Start ||
-                    checksum.StoredOffset + 1 > segment.EndInclusive)
+                if (segment.IsOperatingSystem
+                    ? !IsOsChecksum(checksum.StoredOffset) || !IsOsChecksum(checksum.StoredOffset + 1)
+                    : checksum.StoredOffset < segment.Start ||
+                      checksum.StoredOffset + 1 > segment.EndInclusive)
                     throw new InvalidDataException(
                         "Checksum storage address is outside its calibration segment.");
                 if (checksum.Matches) continue;
@@ -100,7 +115,7 @@ internal static class NativeE39CalibrationRepair
             throw new InvalidDataException(
                 "Repaired E39/E39A image failed independent checksum verification.");
 
-        // Only calibration checksum fields may differ from the caller's edits.
+        // Only selected segments' checksum fields may differ from the caller's edits.
         var permittedChecksumIndices = new HashSet<int>();
         foreach (var change in calibrations.Where((_, i) => counts[i] > 0))
         {
