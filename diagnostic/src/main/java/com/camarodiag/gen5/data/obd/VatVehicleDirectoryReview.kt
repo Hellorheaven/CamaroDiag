@@ -18,11 +18,37 @@ object VatVehicleDirectoryReview {
         val carrierRowPositions: List<Int> = emptyList())
     data class VehiclePosition(val rowPosition: Int, val rootGroupPosition: Int,
         val questions: List<QuestionPosition>)
-    data class LocalPositions(val vehicles: List<VehiclePosition>, val truncated: Boolean)
+    data class LocalPositions(val vehicles: List<VehiclePosition>, val truncated: Boolean,
+        val indexReferences: List<VatNavigationReview.DirectoryReference>? = null,
+        val indexReferencesTruncated: Boolean = false)
     data class Report(
         val rows: Int, val namedRows: Int, val propertyPairs: Int,
         val childGroups: Int, val camaro2012: List<Options>, val localPositions: LocalPositions? = null
     )
+    internal fun withDirectoryReferences(report: Report, index: VatNavigationReview.Index,
+        guard: () -> Unit): Report {
+        val local = report.localPositions ?: return report
+        val rows = linkedSetOf<Int>()
+        for (vehicle in local.vehicles) {
+            guard()
+            rows.add(vehicle.rowPosition)
+            for (question in vehicle.questions) {
+                rows.addAll(question.carrierRowPositions)
+                for (choice in question.choices) rows.add(choice.rowPosition)
+            }
+        }
+        val references = ArrayList<VatNavigationReview.DirectoryReference>()
+        var truncated = local.truncated
+        for (row in rows.sorted()) {
+            guard()
+            val found = index.directoryReferencesTo(row, minOf(128,4096-references.size))
+            references.addAll(found.rows)
+            if (found.truncated) truncated = true
+        }
+        return report.copy(localPositions=local.copy(indexReferences=references,
+            indexReferencesTruncated=truncated))
+    }
+
     private const val GLOBAL = 1
     private const val CHINA = 2
     private const val ENGINE_QUESTION = 3
