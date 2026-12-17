@@ -106,6 +106,20 @@ int main(){
     rejects([&]{(void)prepare(find("can-physical-scan"),physical_bad);});
     physical_bad=physical_scan;physical_bad.erase("historical-output");
     assert(prepare(find("can-physical-scan"),physical_bad).physical);
+    const auto link_info=prepare(find("inspect-can-link"),Values{{"interface","can0"}});
+    assert(!link_info.physical&&consent_for(find("inspect-can-link"))==Consent::none);
+    assert((link_info.args==std::vector<std::string>{"--inspect-socketcan-link","--interface","can0"}));
+    Values passive{{"interface","can0"},{"baud","33333"},{"duration","10000"},{"output",directory+"/swcan.csv"}};
+    const auto capture=prepare(find("capture-can-passive"),passive);
+    assert(!capture.physical&&consent_for(find("capture-can-passive"))==Consent::none);
+    assert((capture.args==std::vector<std::string>{"--capture-socketcan-passive","--interface","can0",
+        "--baud","33333","--duration-ms","10000","--output",directory+"/swcan.csv"}));
+    auto bad_passive=passive;bad_passive["baud"]="33334";
+    rejects([&]{(void)prepare(find("capture-can-passive"),bad_passive);});
+    bad_passive=passive;bad_passive["duration"]="60001";
+    rejects([&]{(void)prepare(find("capture-can-passive"),bad_passive);});
+    bad_passive=passive;bad_passive["tx"]="7E0";
+    rejects([&]{(void)prepare(find("capture-can-passive"),bad_passive);});
     Values gm{{"interface","can0"},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},
         {"output",directory+"/gm-identity.json"}};
     const auto gm_command=prepare(find("gm-identity"),gm);
