@@ -1,6 +1,9 @@
 package com.camarodiag.gen5.data.obd
 
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.io.InputStream
 import java.util.zip.ZipInputStream
 
@@ -20,11 +23,13 @@ object VatStringTableReview {
         val dtc: DtcReport? = null, val graph: VatObjectGraphReview.Report? = null,
         val functions: FunctionCatalog? = null, val directory: VatVehicleDirectoryReview.Report? = null,
         val navigation: VatNavigationReview.Report? = null,
-        val declaredEdition: String? = null) {
+        val declaredEdition: String? = null,
+        val sourceVatSha256: String? = null, val sourceVatBytes: Long? = null) {
         val vehicleApplicabilityVerified get() = false
         val permitsProgramming get() = false
     }
     private const val MAX_FILE = 512 * 1024 * 1024
+    private const val MAX_KEY_BYTES = 16 * 1024 * 1024
     /** Label in the FIRST English string group only: provenance hint, never a
      * cryptographic claim or license to execute any diagnostic definition. */
     private val declaredEditionPattern =
@@ -51,9 +56,10 @@ object VatStringTableReview {
         return if (text.length == 5) 5 to base else 7 to ((base shl 8) or text.substring(5).toInt(16))
     }
 
-    /** Caller owns the stream. Consume the full declared file; retain only counts. */
+    /** Caller owns the stream. Consume the full declared file; keep bounded local evidence. */
     fun inspect(input: InputStream, guard: () -> Unit = {}): Report {
-        val stream = BufferedInputStream(input, 65536)
+        val digest = MessageDigest.getInstance("SHA-256")
+        val stream = BufferedInputStream(DigestInputStream(input, digest), 65536)
         val header = ByteArray(84)
         var filled = 0
         while (filled < header.size) {
@@ -124,6 +130,10 @@ object VatStringTableReview {
         val packedCodes = IntArray(expected.toInt())
         val hasFrench = BooleanArray(expected.toInt())
         val graphKinds = ByteArray(expected.toInt())
+        // Compact ASCII keys: one offset per group, zero means unavailable.
+        // Store only documentary keys, not arbitrary archive strings.
+        val keyOffsets = if (graphStart != 0L) IntArray(expected.toInt()) else IntArray(0)
+        val keyBytes = ByteArrayOutputStream()
         val directoryKinds = ByteArray(expected.toInt())
         val navigationKinds = ByteArray(expected.toInt())
         val seen = mutableSetOf<Int>()
@@ -159,6 +169,12 @@ object VatStringTableReview {
                 if (groups == 1 && declaredEditionPattern.matches(english))
                     declaredEdition = english
                 graphKinds[groups - 1] = VatObjectGraphReview.classify(english).toByte()
+                if (graphStart != 0L && VatObjectGraphReview.isDefinitionKey(english) &&
+                    keyBytes.size() <= MAX_KEY_BYTES - english.length - 1) {
+                    keyOffsets[groups - 1] = keyBytes.size() + 1
+                    keyBytes.write(english.length)
+                    keyBytes.write(english.toByteArray(Charsets.US_ASCII))
+                }
                 directoryKinds[groups - 1] = VatVehicleDirectoryReview.classify(english).toByte()
                 if (english.substringBefore('/') == "Navigation ECU ID") navigationKinds[groups - 1] = 1
                 current = topic(english)
@@ -201,10 +217,15 @@ object VatStringTableReview {
         val graph = if (graphStart != 0L) {
             advance(graphStart)
             readLimit = dtcStart
+            val packedKeys = keyBytes.toByteArray()
             VatObjectGraphReview.inspect(graphStart, dtcStart, { pos }, ::word, { pointer ->
                 val i = offsets.binarySearch(pointer)
                 if (i < 0) null else graphKinds[i].toInt()
-            }, guard, navigation)
+            }, guard, navigation, definitionKeyAt = { pointer ->
+                val i = offsets.binarySearch(pointer)
+                val at = if (i < 0) -1 else keyOffsets[i] - 1
+                if (at < 0) null else String(packedKeys, at + 1, packedKeys[at].toInt() and 255, Charsets.US_ASCII)
+            })
         } else null
         advance(dtcStart)
         readLimit = dtcEnd
@@ -285,7 +306,8 @@ object VatStringTableReview {
             Topic.entries.associateWith { Count(counts[it.ordinal], french[it.ordinal]) },
             DtcReport(dtcLists.toInt(), references.toInt(), rows.toInt(), five, fiveMismatch,
                 seven, sevenMismatch, other, frenchDescriptions), graph, functions, directory,
-                navigation?.finish(), declaredEdition)
+                navigation?.finish(), declaredEdition,
+                digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }, size)
     }
 
     /** Bound decompression of ignored members; never extract to disk. */
