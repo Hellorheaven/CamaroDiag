@@ -42,7 +42,7 @@ internal sealed partial class J2534Device
         private readonly NativeQualifiedTransactions.Actuator? actuator;
         private readonly Func<bool> consent;
         private readonly byte[]? writePdu;
-        private bool entered,everEntered,closed,writeAttempted,activationAttempted,cancelAttempted,normalAttempted;
+        private bool entered,everEntered,closed,writeAttempted,activationAttempted,activationMayHaveTransmitted,cancelAttempted,normalAttempted;
         private long effectDeadline;
         private NativeQualifiedParameterBackup? backup;
         internal QualifiedSession(J2534Adapter adapter,NativeQualifiedTransactions.Parameter profile,
@@ -72,9 +72,13 @@ internal sealed partial class J2534Device
         {
             if(!SameConnection||!consent())throw new UnauthorizedAccessException("Physical operation context changed.");
         }
-        private byte[] ScopedExchange(byte[] q,int timeout,bool cleanup=false,bool requireBackup=false)
+        private byte[] ScopedExchange(byte[] q,int timeout,bool cleanup=false,bool requireBackup=false,bool activating=false)
             =>device.ExchangeCore(q,timeout,nativeBenchReply:false,qualifiedReply:true,
-                qualifiedBeforeSend:()=>SameConnection&&(cleanup||consent())&&(!requireBackup||backup?.Preserved()==true));
+                qualifiedBeforeSend:()=>{
+                    if(!SameConnection||(!cleanup&&!consent())||(requireBackup&&backup?.Preserved()!=true))return false;
+                    if(activating)activationMayHaveTransmitted=true;
+                    return true;
+                });
 
         private byte[] ReadDid(ushort did)
         {
@@ -158,15 +162,15 @@ internal sealed partial class J2534Device
                     if(!route.ReadAdmission(ReadDid))throw new UnauthorizedAccessException("Physical admission not current.");
                     RequireCurrent();activationAttempted=true;
                 }
-                else if(activationAttempted&&!cancelAttempted&&request.AsSpan().SequenceEqual(new byte[]{0xAE,0}))
+                else if(activationMayHaveTransmitted&&!cancelAttempted&&request.AsSpan().SequenceEqual(new byte[]{0xAE,0}))
                     cancelAttempted=true;
-                else if(activationAttempted&&cancelAttempted&&!normalAttempted&&request.AsSpan().SequenceEqual(new byte[]{0x20}))
+                else if(activationMayHaveTransmitted&&cancelAttempted&&!normalAttempted&&request.AsSpan().SequenceEqual(new byte[]{0x20}))
                     normalAttempted=true;
                 else throw new UnauthorizedAccessException("Out-of-scope actuator request.");
                 // Cleanup is intentionally independent of revoked consent, but
                 // still bound to the exact original open device and route.
                 bool cleanup=request.AsSpan().SequenceEqual(new byte[]{0xAE,0})||request.AsSpan().SequenceEqual(new byte[]{0x20});
-                return ScopedExchange(request,timeoutMs,cleanup:cleanup);
+                return ScopedExchange(request,timeoutMs,cleanup:cleanup,activating:!cleanup);
             }
             throw new UnauthorizedAccessException("No selected OEM profile.");
         }
