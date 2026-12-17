@@ -260,3 +260,21 @@
 - Test de régression source mis à jour `V211ReportedScreensRecoverySourceTest.kt` commit `160ec7e37cc03e13784b1726e2791f5edf8d421d`, **non exécuté**. Documentation mise à jour `docs/PILOTAGE_HVAC_CAMARO_2012_LFX_2_1_2.md` commit `6686a097926a1631ecc3a2e65377bf0c44015ef6`.
 - Ticket **GitHub #60** commenté pour garder la liste non exhaustive, la priorité de **pilotage réel**, les 18 actions et l'absence de profil constructeur/commande physique ; commentaire `https://github.com/Hellorheaven/CamaroDiag/issues/60#issuecomment-7795360938`, ticket **non clôturé**.
 - **Aucun test physique ni commande HVAC autorisée** dans cette session : 18 boutons sont rendus mais encore désactivés tant que les profils HVAC/LIN/BCM spécifiques sont absents ; `onExecuteVehicleControl` et la liste qualifiée restent vides tant que le transport OEM n'est pas relié. Ne jamais présenter ces boutons comme opérationnels en 2.1.2 sans qualification.
+
+## 17/12/2026 — consolidation documentaire FlexFuel par OSID (issue #52)
+
+- Sources relues : journal de main du 16/12, présent journal de développement, `E39FlexFuelCandidateInventory.kt` (blob 4404ad5c380774f387f067efe5be26eaae408c3b), `E39FlexFuelBinaryEvidence.kt`, `FLEXFUEL_E39_OBD_WRITE_METHOD_RESEARCH_2026-12-16.md`, rapports Knowledge `lfx-2012-calibration-vs-flexfuel-matrix-v1.json`, `lfx-12648907-flexfuel-alternate-layout-anchor-audit-v1.json`, `lfx-flexfuel-cross-os-anchor-audit-v1.json`, `gds2-e39-os-applicability-gap-2026-12-15-v1.json` et `e39-12648907-obd-calibration-only-write-route-2026-12-16-v1.json`.
+- **Faits documentaires / structuraux** : 4 OSID et 10 BIN du corpus, distincts des 10 BIN expérimentaux historiques. Les 3 BIN 12648907 ont les 15 positions candidates identiques; les 7 autres BIN ont chacun une correspondance unique des flancs Engine (16/32/64 octets), à une position différente de la référence, avec les 26 octets de fenêtre égaux (6 champs/14 octets). Aucun ancrage exact EngineDiag inter-OS. Ces résultats ne prouvent pas la sémantique ou la compatibilité.
+- **Historique expérimental non réextrait** : ECM 201 activation (0x48328/1), 20220 capteur (0x48329/1), 330 diagnostic (0x29B3E/1), 3145 fréquence (0x4831E/2), 3146 seuil (0x4831C/2), 3147 retard (0x48310/4), 3148 transition (0x48314/4), sous OS12648907. ECM 301 = erreur de frappe corrigée; 3132/3133 signalés absents. Fréquence modifiée 100 ou 110 Hz à rattacher au fichier source. Les références éditeur ne sont pas des DID.
+- **Matrice des champs OBD à qualifier** (tous les IDs 201/20220/330/3145/3146/3147/3148) :
+
+| OSID | Millésime corpus | BIN | Correspondance structurale | Identifiants lecture/écriture OEM qualifiés |
+|---|---|---:|---|---|
+| 12648907 | 2012 | 3 | 7 candidats, 15 octets | 0/7 |
+| 12655008 | 2013 | 2 | 6 candidats Engine, diagnostic non localisé | 0/7 |
+| 12644447 | 2014 | 3 | 6 candidats Engine, diagnostic non localisé | 0/7 |
+| 12654753 | 2014/2015 | 2 | 6 candidats Engine, diagnostic non localisé | 0/7 |
+
+- **Manquants pour chacun des quatre OS** : identité matérielle physique E39/E39A, définition OEM par OS des identifiants/services de lecture et d'écriture (si supportés), longueurs et encodages sur le fil, valeurs admises, conditions de session, persistance, relecture et restauration. GDS2 Fuel Composition Sensor/Learn/Reset/Alcohol Content = libellés, pas DID. PID SAE 0152 et corrections 0106–0109 = lecture diagnostique, pas activation. GMLAN 0x3B et UDS 0x2E sont des services génériques différents; aucun DID FlexFuel identifié. La voie calibration-only via OBD est documentée par des tiers, pas une écriture individuelle ni un profil exact qualifié; ne pas la substituer sans accord.
+- **Prochaine étape** : rechercher une définition CTS ou une trace autorisée d'accès ciblé correspondant d'abord à 12648907; corréler les paramètres historiques aux fichiers originaux lorsqu'ils sont accessibles, sans recommencer les comparaisons structurelles déjà validées. Puis qualifier séparément les trois autres OS.
+- Action limitée à la consolidation et à ce journal sur la branche existante; aucun BIN réouvert/modifié, aucune donnée privée brute, aucun test/build, aucun I/O véhicule, aucun Firebase, aucune promotion au corpus signé, aucune release ni fusion.
