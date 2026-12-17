@@ -579,6 +579,47 @@ class OwnerObdSimulatorTest {
         assertEquals(4,summary.unhandledResponses)
     }
 
+    @Test fun liveSyntheticAdmissionChangesAreCapturedAndNeverEnableMutation(){
+        val sim=OwnerObdSimulator(0)
+        try{
+            assertTrue(sim.start(false){true})
+            await{sim.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            val id=sim.state.value.captureId
+            Socket("127.0.0.1",sim.state.value.port).use{socket->
+                socket.soTimeout=2000
+                fun request(command:String):String{
+                    socket.getOutputStream().write((command+"\r").toByteArray())
+                    val out=StringBuilder()
+                    while(!out.endsWith(">")){
+                        val b=socket.getInputStream().read();assertTrue(b>=0);out.append(b.toChar())
+                    }
+                    return out.toString()
+                }
+                request("ATE0");request("ATS0");request("ATSH7E0")
+                assertEquals("62123601\r>",request("221236"))
+                assertFalse(sim.updateParameters(OwnerSimParameters(labAdmission=false)){false})
+                assertTrue(sim.state.value.parameters.labAdmission)
+                assertTrue(sim.updateParameters(OwnerSimParameters(labAdmission=false)){true})
+                assertEquals("62123600\r>",request("221236"))
+                assertEquals("NO DATA\r>",request("3BA101"))
+                assertEquals("NO DATA\r>",request("2E123401"))
+                assertEquals("NO DATA\r>",request("AE6301"))
+                assertEquals("62123400\r>",request("221234"))
+                assertEquals("62123500\r>",request("221235"))
+                assertTrue(sim.updateParameters(OwnerSimParameters()){true})
+                assertEquals("62123601\r>",request("221236"))
+                assertEquals(id,sim.state.value.captureId)
+            }
+            sim.stop()
+            val capture=requireNotNull(sim.exportText{true})
+            val changes=capture.lineSequence().filter{it.contains("\tFIXTURE_CHANGE\t")}
+                .map{it.substringAfterLast('\t').chunked(2).map{b->b.toInt(16).toChar()}.joinToString("")}.toList()
+            assertEquals(2,changes.size)
+            assertTrue(changes[0].endsWith(";LAB_ADMISSION=false"))
+            assertTrue(changes[1].endsWith(";LAB_ADMISSION=true"))
+        }finally{sim.stop(clear=true)}
+    }
+
     @Test fun liveFaultSelectionIsRecordedWithoutRestartingListener(){
         val sim=OwnerObdSimulator(0)
         try{
