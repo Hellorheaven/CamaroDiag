@@ -19,9 +19,10 @@ internal enum class OwnerSimLinkFault { NONE, SILENT, DISCONNECT }
 /** All values and addresses below are fictional laboratory fixtures. */
 internal data class OwnerSimParameters(val rpm:Int=800,val coolant:Int=90,val speed:Int=0,
     val engineDtc:Boolean=false,val transmission:Boolean=false,val fault:OwnerSimFault=OwnerSimFault.NONE,
-    val delayMs:Int=0,val linkFault:OwnerSimLinkFault=OwnerSimLinkFault.NONE){
+    val delayMs:Int=0,val linkFault:OwnerSimLinkFault=OwnerSimLinkFault.NONE,
+    val labAdmission:Boolean=true){
     fun valid()=rpm in 0..8000&&coolant in -40..215&&speed in 0..255&&delayMs in 0..10000
-    fun evidence()="RPM=$rpm;COOLANT_C=$coolant;SPEED_KMH=$speed;ENGINE_DTC=$engineDtc;TCM=$transmission;FAULT=${fault.name};DELAY_MS=$delayMs;LINK_FAULT=${linkFault.name}"
+    fun evidence()="RPM=$rpm;COOLANT_C=$coolant;SPEED_KMH=$speed;ENGINE_DTC=$engineDtc;TCM=$transmission;FAULT=${fault.name};DELAY_MS=$delayMs;LINK_FAULT=${linkFault.name};LAB_ADMISSION=$labAdmission"
 }
 
 /** Independent synthetic ELM bench. No physical adapter or ECU dependencies. */
@@ -336,7 +337,7 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             // Same fictional read-only fixture as the isolated native ECM lab.
             // Physical addressing within the simulated CAN session only; no mutations.
             "221234","221235","221236"->if(header==(if(extended)"18DA10F1" else "7E0"))
-                format(listOf(0x62,0x12,c.takeLast(2).toInt(16),if(c=="221236")1 else 0)) else "NO DATA"
+                format(listOf(0x62,0x12,c.takeLast(2).toInt(16),if(c=="221236"&&p.labAdmission)1 else 0)) else "NO DATA"
             "090A"->format(nameRecord(false))
             "090D","090F"->format(listOf(0x49,c.takeLast(2).toInt(16),1)+identifierBytes(c=="090F"))
             "0910"->format(listOf(0x49,0x10,1,2))
