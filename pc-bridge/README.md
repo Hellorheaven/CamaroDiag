@@ -337,3 +337,12 @@ CamaroDiag.J2534Bridge.exe --probe-flexfuel-vat --adapter-index 0 --request-can-
 ```
 
 Remplacer le VIN et l'indice par les valeurs réelles. Connexion physique et confirmation interactive obligatoires ; la sortie JSON locale contient le VIN, les observations brutes et les deux identités corroborées. Ne pas publier ce reçu. Deux candidats documentaires seulement, 20A3 et 4D04, lus par service 22. Une réponse positive ne qualifie ni la signification du champ ni un identifiant d'écriture. Aucune commande de programmation ni d'actionneur. Validation physique groupée en attente.
+
+## Analyse locale des définitions GDS2/VAT (ECM et HVAC)
+
+```
+CamaroDiag.J2534Bridge.exe --inspect-vat-numeric "deliverable_GM Global v2026.06.06.zip"
+CamaroDiag.J2534Bridge.exe --inspect-vat-numeric vatbin.bin
+```
+
+Cette commande hors ligne ouvre uniquement le membre exact `BinaryFile/vatbin.bin` (maximum 512 Mio) et contrôle sa longueur et son CRC32 si ZIP. Le fichier temporaire privé est supprimé à la fermeture. Le JSON local joint les objets 16924/17297 par clé et libellé exacts, les tableaux 17283/17276, et les parents de contrôle 16982 du même module/libellé. Les positions et scalaires sont des candidats documentaires, **pas** des identifiants DID/CPID qualifiés. Aucun envoi ECU. Extraction ciblée, pas de validation VAT complète ni de CRC des autres membres. Ne pas publier les tuples OEM ou les archives. Sortie bornée (2 048 lignes, 4 096 parents au total), indicateur de troncature explicite. Recette groupée en attente.
