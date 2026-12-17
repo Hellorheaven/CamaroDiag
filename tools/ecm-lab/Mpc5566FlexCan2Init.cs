@@ -3,7 +3,7 @@ using Antmicro.Renode.Peripherals.Bus;
 
 // Independent implementation of the MPC5566 FlexCAN2 configuration subset.
 // NXP MPC5566RM rev 2, ch.22, pp.22-6, 22-10..13, 22-17..18.
-// No CAN frame exchange, IRQ assertion, timer progression or ACK fabrication.
+// Internal loopback subset only. No external CAN, IRQ routing or real clock.
 namespace Antmicro.Renode.Peripherals.CAN
 {
     public sealed class Mpc5566FlexCan2Init : IDoubleWordPeripheral, IKnownSize
@@ -19,7 +19,11 @@ namespace Antmicro.Renode.Peripherals.CAN
         private readonly uint[] individualMask=new uint[64];
         private readonly bool[] individualKnown=new bool[64];
         private uint configuration,control,globalMask,mask14,mask15,interruptMaskHigh,interruptMaskLow;
-        private uint timer;
+        private uint timer,flagsHigh,flagsLow;
+        private int lockedBuffer=-1;
+        private readonly bool[] unread=new bool[64];
+        private const uint Loopback=0x1000, ListenOnly=8, CodeMask=0x0f000000, Ide=0x00200000, Srr=0x00400000, Rtr=0x00100000;
+        private bool RunningLoopback { get { return !Disabled&&!Frozen&&(control&Loopback)!=0; } }
 
         public Mpc5566FlexCan2Init(){Reset();}
         public long Size { get { return 0x4000; } }
@@ -43,13 +47,15 @@ namespace Antmicro.Renode.Peripherals.CAN
         {
             uint disabled=preserveDisabled?configuration&Mdis:0;
             configuration=disabled|Frz|Halt|15;
-            interruptMaskHigh=interruptMaskLow=timer=0;
+            interruptMaskHigh=interruptMaskLow=timer=flagsHigh=flagsLow=0;
+            lockedBuffer=-1;
+            Array.Clear(unread,0,unread.Length);
         }
         private static bool MailboxOffset(long offset){return offset>=0x80&&offset<0x480&&(offset&3)==0;}
         private static bool MaskOffset(long offset){return offset>=0x880&&offset<0x980&&(offset&3)==0;}
         private static Exception Unsupported(long offset)
         {
-            return new NotSupportedException("MPC5566 FlexCAN2 init-only: unsupported access at 0x"+offset.ToString("X"));
+            return new NotSupportedException("MPC5566 FlexCAN2 laboratory subset: unsupported access at 0x"+offset.ToString("X"));
         }
         private void RequireFreeze(long offset)
         {
@@ -57,19 +63,101 @@ namespace Antmicro.Renode.Peripherals.CAN
         }
         private void WriteConfiguration(uint value)
         {
-            // Instantaneous handshake is a model assumption; only config
-            // and disabled/frozen modes are implemented. Refuse normal mode.
+            // Instantaneous handshake is a model approximation. Permit only
+            // explicit internal loopback, never external bus normal mode.
             uint next=value&Writable;
             if((value&SoftReset)!=0){
                 configuration=(configuration&~Mdis)|(next&Mdis);
                 ResetLogic(true);
                 return;
             }
-            if((next&Mdis)==0&&(next&(Frz|Halt))!=(Frz|Halt))
-                throw new NotSupportedException("MPC5566 FlexCAN2 normal/loopback mode not implemented");
+            bool run=(next&Mdis)==0&&(next&(Frz|Halt))!=(Frz|Halt);
+            if(run&&((control&Loopback)==0||(control&ListenOnly)!=0))
+                throw new NotSupportedException("MPC5566 FlexCAN2 external normal/listen-only mode not implemented");
+            if(run&&!RunningLoopback){
+                // Simultaneous pending TX arbitration is not modeled. Require
+                // software to arm TX after leaving freeze for this experiment.
+                for(int i=0;i<=(int)(next&MaxMb);i++){
+                    if(!mailboxKnown[4*i])throw new InvalidOperationException("Initialize active mailbox CS before loopback");
+                    if(Code(mailbox[4*i])!=0&&Code(mailbox[4*i])!=4&&Code(mailbox[4*i])!=8)
+                        throw new NotSupportedException("Unsupported initial mailbox code");
+                }
+            }
             if(!Frozen&&(next&MaxMb)!=(configuration&MaxMb))
                 throw new InvalidOperationException("MAXMB requires freeze mode");
             configuration=next;
+            if(!RunningLoopback)lockedBuffer=-1;
+        }
+        private static uint Code(uint cs){return (cs>>24)&15;}
+        private void SetFlag(int index)
+        {
+            if(index<32)flagsLow|=1u<<index;
+            else flagsHigh|=1u<<(index-32);
+        }
+        // Expose pending mask state to the monitor, not a CPU IRQ line.
+        public uint PendingLow(){return flagsLow&interruptMaskLow;}
+        public uint PendingHigh(){return flagsHigh&interruptMaskHigh;}
+        private void Unlock()
+        {
+            if(lockedBuffer>=0){unread[lockedBuffer]=false;lockedBuffer=-1;}
+        }
+        private uint MatchMask(int index)
+        {
+            if((configuration&IndividualMaskEnable)==0)
+                return index==14?mask14:index==15?mask15:globalMask;
+            if(!individualKnown[index])throw new InvalidOperationException("Initialize RX mask");
+            return individualMask[index];
+        }
+        private void TransmitLoopback(int index,uint cs)
+        {
+            int p=index*4;
+            int length=(int)((cs>>16)&15);
+            bool ext=(cs&Ide)!=0;
+            if(length>8||(cs&Rtr)!=0||(ext&&(cs&Srr)==0))
+                throw new NotSupportedException("Only classic data frames with DLC 0..8");
+            if(!mailboxKnown[p]||Code(mailbox[p])!=8||!mailboxKnown[p+1]||
+                (length>0&&!mailboxKnown[p+2])||(length>4&&!mailboxKnown[p+3]))
+                throw new InvalidOperationException("Incomplete inactive TX mailbox");
+            uint id=mailbox[p+1]&(ext?IdMask:0x1ffc0000u);
+            int receiver=-1;
+            if((configuration&SelfReceptionDisable)==0){
+                for(int i=0;i<=(int)(configuration&MaxMb);i++){
+                    if(i==index||i==lockedBuffer)continue;
+                    int r=i*4;
+                    if(!mailboxKnown[r])throw new InvalidOperationException("Uninitialized active CS");
+                    uint rc=Code(mailbox[r]);
+                    if(rc!=4&&rc!=2&&rc!=6)continue;
+                    if(!mailboxKnown[r+1])throw new InvalidOperationException("Uninitialized RX ID");
+                    if(((mailbox[r]&Ide)!=0)!=ext)continue;
+                    uint mask=MatchMask(i)&(ext?IdMask:0x1ffc0000u);
+                    if(((mailbox[r+1]^id)&mask)!=0)continue;
+                    // In individual-mask mode, reception queue arbitration
+                    // is not implemented. Refuse multiple eligible matches.
+                    if(receiver>=0&&(configuration&IndividualMaskEnable)!=0)
+                        throw new NotSupportedException("Multiple matching RX mailboxes in queue mode");
+                    if(receiver<0)receiver=i;
+                }
+            }
+            // Deterministic frame-event counter, NOT real CAN bit timing.
+            timer=(timer+1)&0xffff;
+            mailbox[p]=(cs&~(CodeMask|0xffffu))|0x08000000|timer;
+            SetFlag(index);
+            if(receiver<0)return;
+            int dst=receiver*4;
+            uint rxCode=unread[receiver]?6u:2u;
+            mailbox[dst]=(cs&(Ide|Srr|0x000f0000u))|(rxCode<<24)|timer;
+            mailbox[dst+1]=id;
+            for(int word=0;word<2;word++){
+                uint value=0;
+                for(int b=0;b<4;b++){
+                    int byteIndex=word*4+b;
+                    if(byteIndex<length)value|=mailbox[p+2+word]&(0xff000000u>>(8*b));
+                }
+                mailbox[dst+2+word]=value;
+            }
+            for(int w=0;w<4;w++)mailboxKnown[dst+w]=true;
+            unread[receiver]=true;
+            SetFlag(receiver);
         }
         public uint ReadDoubleWord(long offset)
         {
@@ -80,13 +168,17 @@ namespace Antmicro.Renode.Peripherals.CAN
             if(offset==0x18)return mask15;
             if(offset==0x24)return interruptMaskHigh;
             if(offset==0x28)return interruptMaskLow;
-            RequireFreeze(offset);
-            if(offset==8)return timer;
-            // No frame activity in freeze mode: no buffer interrupt events.
-            if(offset==0x2c||offset==0x30)return 0;
+            if(offset==0x2c)return flagsHigh;
+            if(offset==0x30)return flagsLow;
+            if(!RunningLoopback)RequireFreeze(offset);
+            if(offset==8){Unlock();return timer;}
             if(MailboxOffset(offset)){
                 int i=(int)((offset-0x80)/4);
                 if(!mailboxKnown[i])throw new InvalidOperationException("Undefined FlexCAN mailbox word");
+                if(RunningLoopback){
+                    if(i/4>(int)(configuration&MaxMb))throw Unsupported(offset);
+                    if(i%4==0){Unlock();uint code=Code(mailbox[i]);if(code==2||code==4||code==6)lockedBuffer=i/4;}
+                }
                 return mailbox[i];
             }
             if(MaskOffset(offset)){
@@ -100,6 +192,21 @@ namespace Antmicro.Renode.Peripherals.CAN
         public void WriteDoubleWord(long offset,uint value)
         {
             if(offset==0){WriteConfiguration(value);return;}
+            if(offset==0x24){interruptMaskHigh=value;return;}
+            if(offset==0x28){interruptMaskLow=value;return;}
+            if(offset==0x2c){flagsHigh&=~value;return;}
+            if(offset==0x30){flagsLow&=~value;return;}
+            if(RunningLoopback&&MailboxOffset(offset)){
+                int i=(int)((offset-0x80)/4), index=i/4;
+                if(index>(int)(configuration&MaxMb)||index==lockedBuffer)throw Unsupported(offset);
+                if(i%4==0){
+                    uint code=Code(value);
+                    if(code==12){TransmitLoopback(index,value);return;}
+                    if(code!=0&&code!=4&&code!=8)throw Unsupported(offset);
+                    unread[index]=false;
+                }else if(!mailboxKnown[index*4]||(Code(mailbox[index*4])!=0&&Code(mailbox[index*4])!=8))throw Unsupported(offset);
+                mailbox[i]=value;mailboxKnown[i]=true;return;
+            }
             RequireFreeze(offset);
             switch(offset){
                 case 4: control=value&0xfffffcff;return;
@@ -107,10 +214,6 @@ namespace Antmicro.Renode.Peripherals.CAN
                 case 0x10:globalMask=value&IdMask;return;
                 case 0x14:mask14=value&IdMask;return;
                 case 0x18:mask15=value&IdMask;return;
-                case 0x24:interruptMaskHigh=value;return;
-                case 0x28:interruptMaskLow=value;return;
-                // W1C flags, no pending events in this configuration-only model.
-                case 0x2c:case 0x30:return;
             }
             if(MailboxOffset(offset)){
                 int i=(int)((offset-0x80)/4);
@@ -122,6 +225,42 @@ namespace Antmicro.Renode.Peripherals.CAN
                 individualMask[i]=value&IdMask;individualKnown[i]=true;return;
             }
             throw Unsupported(offset);
+        }
+
+        // Independent monitor recipe; neither this nor the frame-event timer
+        // represents execution of a production ECU.
+        public bool LoopbackSelfTest()
+        {
+            var p=new Mpc5566FlexCan2Init();
+            p.WriteDoubleWord(0,Frz|Halt|63);
+            for(int i=0;i<64;i++)p.WriteDoubleWord(0x80+i*16,0);
+            p.WriteDoubleWord(4,Loopback);
+            p.WriteDoubleWord(0x84,0x123u<<18);
+            p.WriteDoubleWord(0x80,0x04000000);
+            p.WriteDoubleWord(0x470,0x08000000);
+            p.WriteDoubleWord(0x474,0x123u<<18);
+            p.WriteDoubleWord(0x478,0x11223344);
+            p.WriteDoubleWord(0x47c,0x55667788);
+            p.WriteDoubleWord(0x24,0x80000000);
+            p.WriteDoubleWord(0x28,1);
+            p.WriteDoubleWord(0,Frz|63);
+            p.WriteDoubleWord(0x470,0x0c080000);
+            if(p.PendingHigh()!=0x80000000||p.PendingLow()!=1||
+                Code(p.ReadDoubleWord(0x470))!=8||Code(p.ReadDoubleWord(0x80))!=2||
+                p.ReadDoubleWord(0x88)!=0x11223344||p.ReadDoubleWord(0x8c)!=0x55667788)return false;
+            p.WriteDoubleWord(0x30,1);
+            // Locked RX buffer cannot be overwritten.
+            p.WriteDoubleWord(0x470,0x0c080000);
+            if(p.PendingLow()!=0||p.ReadDoubleWord(8)!=2)return false;
+            p.WriteDoubleWord(0x470,0x0c080000);
+            p.WriteDoubleWord(0x470,0x0c080000);
+            if(Code(p.ReadDoubleWord(0x80))!=6)return false;
+            p.ReadDoubleWord(8);
+            p.WriteDoubleWord(0x2c,0x80000000);p.WriteDoubleWord(0x30,1);
+            if(p.PendingHigh()!=0||p.PendingLow()!=0)return false;
+            p.WriteDoubleWord(0,Frz|63|SelfReceptionDisable);
+            p.WriteDoubleWord(0x470,0x0c080000);
+            return p.PendingHigh()==0x80000000&&p.PendingLow()==0;
         }
 
         // Monitor-invoked synthetic model assertions, no original firmware.
