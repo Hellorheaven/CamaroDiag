@@ -11,6 +11,26 @@ import kotlinx.coroutines.CancellationException
 object FlexFuelObdParameterTransaction {
     enum class WriteService { GMLAN_ONE_BYTE, UDS_TWO_BYTES }
 
+    /**
+     * A future OEM-qualified default-session write contract. This is not a
+     * generic security bypass: profiles that need session transition or
+     * SecurityAccess must use a separately qualified implementation.
+     * The identity decoder is part of the reviewed source profile, not a
+     * value typed into the UI.
+     */
+    class DefaultSessionPhysicalRoute internal constructor(
+        identityReadDids: Set<Int>,
+        private val defaultSessionNoSecurityVerified: Boolean,
+        private val identityReader: suspend (UdsClient) -> UdsEcuIdentity?
+    ) {
+        val identityReadDids: Set<Int> = java.util.Collections.unmodifiableSet(LinkedHashSet(identityReadDids))
+        init {
+            require(defaultSessionNoSecurityVerified)
+            require(this.identityReadDids.size in 1..64 && this.identityReadDids.all { it in 0..0xFFFF })
+        }
+        suspend fun readIdentity(client: UdsClient): UdsEcuIdentity? = identityReader(client)
+    }
+
     class Definition internal constructor(
         val editorNumber: Int,
         val identity: UdsEcuIdentity,
@@ -19,7 +39,8 @@ object FlexFuelObdParameterTransaction {
         val service: WriteService,
         val byteCount: Int,
         permittedValues: List<ByteArray>,
-        val evidenceReference: String
+        val evidenceReference: String,
+        val physicalRoute: DefaultSessionPhysicalRoute? = null
     ) {
         private val values = permittedValues.map { it.copyOf() }
 
@@ -39,6 +60,18 @@ object FlexFuelObdParameterTransaction {
 
         internal fun permits(value: ByteArray): Boolean =
             value.size == byteCount && values.any { it.contentEquals(value) }
+
+        /** Exact requested value and service, not a general write permission. */
+        fun matchesWritePdu(request: ByteArray, requested: ByteArray): Boolean {
+            if (!permits(requested)) return false
+            val header = when(service) {
+                WriteService.GMLAN_ONE_BYTE -> byteArrayOf(0x3B,writeDid.toByte())
+                WriteService.UDS_TWO_BYTES -> byteArrayOf(0x2E,(writeDid ushr 8).toByte(),writeDid.toByte())
+            }
+            return request.size == header.size+requested.size &&
+                header.indices.all { request[it]==header[it] } &&
+                requested.indices.all { request[header.size+it]==requested[it] }
+        }
     }
 
     /**
