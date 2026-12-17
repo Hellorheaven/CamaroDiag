@@ -225,7 +225,8 @@ internal fun VatSourceReviewPanel(
                         com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.OBSERVATION -> R.string.vat_hvac_observation
                     }
                     Text(stringResource(R.string.vat_hvac_row, stringResource(label), c.moduleRows,
-                        c.distinctKeys,c.matchingDefinitions,c.dataParents,c.controlParents,c.otherParents),fontSize=12.sp)
+                        c.distinctKeys,c.matchingDefinitions,c.dataParents,c.controlParents,c.otherParents,
+                        c.controlParentsWithDefinition),fontSize=12.sp)
                 }
                 Text(stringResource(R.string.vat_hvac_warning), fontSize=12.sp)
             }
