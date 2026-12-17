@@ -126,18 +126,22 @@ class VatObjectGraphReviewTest {
         repeat(2){b.putInt(6).putInt(1).putInt(17276).putInt(0)}
         b.putInt(6).putInt(1).putInt(16924).putInt(1).putDouble(start.toDouble())
         assertFalse(b.hasRemaining())
-        fun read():VatObjectGraphReview.LocalNumericEvidence {
+        fun read(resolveKey: Boolean = true):VatObjectGraphReview.LocalNumericEvidence {
             b.position(0)
             return requireNotNull(VatObjectGraphReview.inspect(start.toLong(),start.toLong()+b.limit(),
                 { start.toLong()+b.position() },{b.int.toLong() and 0xffffffffL},
-                { pointer -> labels[pointer]?.let(VatObjectGraphReview::classify) },{}).localNumericEvidence)
+                { pointer -> labels[pointer]?.let(VatObjectGraphReview::classify) },{},
+                definitionKeyAt = { pointer -> if (resolveKey) labels[pointer] else null }).localNumericEvidence)
         }
         val evidence=read()
         assertFalse(evidence.truncated)
         assertFalse(evidence.permitsTransmission)
         assertEquals(0,evidence.unresolvedDefinitions)
         assertEquals(VatObjectGraphReview.NumericFieldCandidate("HVAC_AIR_MODE",true,fields,listOf(0,0),
-            start+60,100,160,arrayStart,start+168,listOf(arrayStart+24,arrayStart+40)),evidence.rows.single())
+            start+60,100,160,arrayStart,start+168,listOf(arrayStart+24,arrayStart+40),"100_200"),evidence.rows.single())
+        val missing = read(resolveKey = false)
+        assertTrue(missing.truncated)
+        assertNull(missing.rows.single().definitionKey)
         // A different label of the same family cannot join the definition.
         b.putDouble(60+12+5*12+4,180.0)
         assertTrue(read().rows.isEmpty())
