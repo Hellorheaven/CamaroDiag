@@ -90,12 +90,14 @@ object FlexFuelObdParameterTransaction {
         try {
             if (!definition.permits(target)) return Result(Outcome.REFUSED)
             return session.exclusive {
-                fun current() = session.samePhysicalConnection() && session.authorizedOwnerAndStationary()
+                val client = session.client
+                fun current() = session.samePhysicalConnection() && session.authorizedOwnerAndStationary() &&
+                    session.client === client
                 if (!current() || session.readIdentity() != definition.identity || !current())
                     return@exclusive Result(Outcome.REFUSED)
 
                 val original = try {
-                    session.client.readDataByIdentifier(definition.readDid)
+                    client.readDataByIdentifier(definition.readDid)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -126,7 +128,7 @@ object FlexFuelObdParameterTransaction {
 
                     // Re-read after the potentially slow backup/identity operation.
                     val beforeWrite = try {
-                        session.client.readDataByIdentifier(definition.readDid)
+                        client.readDataByIdentifier(definition.readDid)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -142,8 +144,8 @@ object FlexFuelObdParameterTransaction {
                     // Exactly one parameter write, no automatic retry or rollback.
                     val acknowledged = try {
                         when (definition.service) {
-                            WriteService.GMLAN_ONE_BYTE -> session.client.writeGmlanDataByIdentifier(definition.writeDid, target)
-                            WriteService.UDS_TWO_BYTES -> session.client.writeDataByIdentifier(definition.writeDid, target)
+                            WriteService.GMLAN_ONE_BYTE -> client.writeGmlanDataByIdentifier(definition.writeDid, target)
+                            WriteService.UDS_TWO_BYTES -> client.writeDataByIdentifier(definition.writeDid, target)
                         }
                         true
                     } catch (cancelled: CancellationException) {
@@ -156,7 +158,7 @@ object FlexFuelObdParameterTransaction {
                     val observed = try {
                         // CVN may legitimately change; physical endpoint/VIN/HW/OS/CAL must still agree.
                         if (sameEndpointIdentity(definition.identity, session.readIdentity()) && current())
-                            session.client.readDataByIdentifier(definition.readDid)
+                            client.readDataByIdentifier(definition.readDid)
                         else null
                     } catch (cancelled: CancellationException) {
                         throw cancelled
