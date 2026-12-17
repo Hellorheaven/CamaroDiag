@@ -57,6 +57,11 @@ int main(){
         assert(r.outcome==outcomes[mode]&&f.writes==((mode==0||mode==3||mode==4||mode==5)?1:0));
         assert(!r.flexfuel_activation_verified());
     }
+    ParamFake unavailable(0);
+    assert(execute_qualified(201,fixture,original,target,unavailable).outcome=="REFUSED");
+    assert(unavailable.reads==0&&unavailable.writes==0&&unavailable.backups==0);
+    ActFake no_actuator(0);
+    assert(execute_qualified("HVAC_FIXTURE",fixture,no_actuator).outcome=="REFUSED"&&no_actuator.requests.empty());
     const Actuator a("HVAC_FIXTURE",fixture,0x63,{1},500,"synthetic");
     constexpr std::array<std::string_view,6> controls{"OBSERVED_ACTUATION","ECU_ACK_ONLY","ECU_REJECTED",
         "CLEANUP_FAILED","CLEANUP_FAILED","REFUSED"};
