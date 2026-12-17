@@ -5,4 +5,12 @@ sysbus.canA ConfigurationSelfTest
 sysbus.canB ConfigurationSelfTest
 sysbus.canC ConfigurationSelfTest
 sysbus.canD ConfigurationSelfTest
-// All four must return True. No CPU execution.
+sysbus.canA LoopbackSelfTest
+sysbus.canB LoopbackSelfTest
+sysbus.canC LoopbackSelfTest
+sysbus.canD LoopbackSelfTest
+sysbus.canA ExtendedLoopbackSelfTest
+sysbus.canB ExtendedLoopbackSelfTest
+sysbus.canC ExtendedLoopbackSelfTest
+sysbus.canD ExtendedLoopbackSelfTest
+// All twelve must return True. No CPU execution.
