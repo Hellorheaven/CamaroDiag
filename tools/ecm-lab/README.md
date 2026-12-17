@@ -83,9 +83,16 @@ The receiver must be active in the peer mode and configured with matching
 bit-timing fields (a conservative equality approximation, not physical
 timing). Without an eligible peer TX stays pending and no completion flag
 is set. An eligible peer acknowledges the idealized frame even if no RX
-filter matches. Simultaneous TX requests are reported as unsupported
-rather than inventing an arbitration winner. Cancellation uses inactive
-TX CODE 8. This is a manually advanced in-process model, not CANHub,
+filter matches. Simultaneous classic data TX now arbitrates on the 11-bit base identifier,
+standard data versus extended SRR at equal base, then the remaining 18 bits.
+The lower arbitration field wins; the loser remains armed for a subsequent
+explicit step, with no TX completion flag. The result is prefixed PEER_WON_
+when the initiating node loses. Equal arbitration fields remain unsupported
+(no invented ACK, collision or completion). This does not model bit-level
+timing, controller-internal mailbox arbitration or error confinement.
+Reference: Bosch CAN 2.0 part B pp.43–45 and
+https://canopen.nl/en/technology/can/message_format/ .
+Cancellation uses inactive TX CODE 8. This is a manually advanced in-process model, not CANHub,
 vCAN, a real bus or automatic delivery while the CPU executes.
 A matching frame selected for a locked mailbox is now deferred in a
 single internal receive slot; later matching frames replace it. The old
@@ -193,7 +200,13 @@ local executable. Every scenario gets a fresh RAM-only state. It exercises
 GMLAN 3B, UDS 2E and HVAC across the five faults, with explicit synthetic
 result labels and independent readback after cleanup. It also checks denied
 HVAC admission across all five faults: no control command is sent and the
-synthetic actuator remains inactive. This is not a J2534
+synthetic actuator remains inactive. Denied admission is also covered for both
+FlexFuel transaction dialects (3B and 2E), with zero write and backup attempts
+and an independent read of the unchanged synthetic parameter. Linux's grouped
+native test exercises the same matrix in memory; Android's owner simulator
+has a live admission switch and keeps the three fixture reads read-only.
+Android transaction fixtures cover denial before entry and revocation during
+backup. These are source assertions, not observed test results. This is not a J2534
 shim test, durable backup or physical validation. No commercial GM ECU
 Simulator license or third-party code is required for our own lab.
 
