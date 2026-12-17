@@ -45,13 +45,17 @@ object VatObjectGraphReview {
     /** Local structural field candidates, never a service ID or an executable profile.
      * Seven positions are kept independently because the original tag sequence
      * does not by itself identify which field is an identifier or a width. */
+    data class ScalarField(val index: Int, val tag: Int, val value: Double)
+    data class ObjectCandidate(val position: Int, val scalarFields: List<ScalarField>)
     data class NumericFieldCandidate(
         val topic: String, val linkedControlParent: Boolean,
         val numericFields: List<Double>, val conversionArrayCounts: List<Int?>,
         val definitionPosition: Int, val keyStringPosition: Int, val labelStringPosition: Int,
         val numericArrayPosition: Int, val numericObjectPosition: Int,
         val conversionArrayPositions: List<Int>, val definitionKey: String? = null,
-        val controlParentPositions: List<Int> = emptyList()
+        val controlParentPositions: List<Int> = emptyList(),
+        val conversionObjects: List<ObjectCandidate?> = emptyList(),
+        val controlParents: List<ObjectCandidate> = emptyList()
     )
     data class LocalNumericEvidence(val rows: List<NumericFieldCandidate>,
         val unresolvedDefinitions: Int, val truncated: Boolean) {
@@ -200,7 +204,15 @@ object VatObjectGraphReview {
         val numericObjects = HashMap<Int, List<Double>>()
         val numericArrays = HashMap<Int, Int>()
         val conversionArrays = HashMap<Int, Int>()
-        val conversionObjects = HashSet<Int>()
+        // Primitive arrays retain just scalar fields, not complete OEM objects.
+        data class PackedScalars(val indicesAndTags: IntArray, val numbers: DoubleArray)
+        fun unpack(position: Int, data: PackedScalars) = ObjectCandidate(position,
+            data.indicesAndTags.indices.map { i ->
+                ScalarField(data.indicesAndTags[i] ushr 8, data.indicesAndTags[i] and 255, data.numbers[i])
+            })
+        val conversionObjects = HashMap<Int, PackedScalars>()
+        val conversionObjectByArray = HashMap<Int, Int>()
+        val controlObjects = HashMap<Int, PackedScalars>()
         val controlKeys = HashSet<Long>()
         val controlPositions = HashMap<Long, MutableSet<Int>>()
         var retainedControlPositions = 0
@@ -371,8 +383,23 @@ object VatObjectGraphReview {
                 if (numericObjects.size < 100_000) numericObjects[at.toInt()] = (0..6).map { values[it] }
                 else numericTruncated = true
             }
+            fun packedScalars(): PackedScalars {
+                val count = (0 until n).count { tags[it] <= 4 }
+                val fields = IntArray(count)
+                val numbers = DoubleArray(count)
+                var j = 0
+                for (i in 0 until n) if (tags[i] <= 4) {
+                    fields[j] = (i shl 8) or tags[i]
+                    numbers[j++] = values[i]
+                }
+                return PackedScalars(fields, numbers)
+            }
             if (marker == 17276 && n == 8 && (0..7).all { tags[it] == conversionTags[it] }) {
-                if (conversionObjects.size < 100_000) conversionObjects.add(at.toInt())
+                if (conversionObjects.size < 100_000) conversionObjects[at.toInt()] = packedScalars()
+                else numericTruncated = true
+            }
+            if (marker == 16982) {
+                if (controlObjects.size < 100_000) controlObjects[at.toInt()] = packedScalars()
                 else numericTruncated = true
             }
             val parentCategory = when (marker) {
@@ -488,8 +515,11 @@ object VatObjectGraphReview {
                         if (types[i] != type) mismatches++
                         if (numericTarget && types[i] == 17283 && numericObjects.containsKey(offset))
                             numericArrays[at.toInt()] = offset
-                        if (conversionTarget && (types[i] != 17276 || offset !in conversionObjects))
-                            conversionShapeValid = false
+                        if (conversionTarget) {
+                            if (types[i] != 17276 || offset !in conversionObjects)
+                                conversionShapeValid = false
+                            else conversionObjectByArray[at.toInt()] = offset
+                        }
                     }
                 }
             }
@@ -634,6 +664,11 @@ object VatObjectGraphReview {
         val localRows = LinkedHashSet<NumericFieldCandidate>()
         var unresolved = 0
         var emittedControlPositions = 0
+        fun conversionAt(array: Int): ObjectCandidate? {
+            if (conversionArrays[array] != 1) return null
+            val position = conversionObjectByArray[array] ?: return null
+            return conversionObjects[position]?.let { unpack(position, it) }
+        }
         for (def in candidateDefinitions) {
             guard()
             val topic = if (isHvacLabel(def.labelKind)) {
@@ -657,10 +692,13 @@ object VatObjectGraphReview {
             val retained = parents.take(4096 - emittedControlPositions)
             if (retained.size < parents.size) numericTruncated = true
             emittedControlPositions += retained.size
+            val parentDetails = retained.mapNotNull { p -> controlObjects[p]?.let { unpack(p, it) } }
+            if (parentDetails.size != retained.size) numericTruncated = true
             val row = NumericFieldCandidate(topic, def.key in controlKeys, numeric.toList(),
                 listOf(conversionArrays[def.conversionA], conversionArrays[def.conversionB]),
                 def.position, keyPosition, def.key.toInt(),
-                def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB), exactKey, retained)
+                def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB), exactKey, retained,
+                listOf(conversionAt(def.conversionA), conversionAt(def.conversionB)), parentDetails)
             localRows.add(row)
         }
         val numericEvidence = LocalNumericEvidence(localRows.toList(), unresolved, numericTruncated)
