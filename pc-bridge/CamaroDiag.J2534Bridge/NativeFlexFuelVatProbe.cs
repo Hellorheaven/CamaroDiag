@@ -102,6 +102,29 @@ internal static class NativeFlexFuelVatProbe
         }
     }
 
+    internal static Report ReadPhysical(J2534Adapter adapter,string expectedVin,CancellationToken cancel=default)
+    {
+        cancel.ThrowIfCancellationRequested();
+        if(!Regex.IsMatch(expectedVin,@"\A[A-HJ-NPR-Z0-9]{17}\z",RegexOptions.CultureInvariant))
+            throw new ArgumentException("Expected VIN must be exact.");
+        using var device=new J2534Device(adapter);
+        device.Open(0x7E0,0x7E8,false,33);
+        Report report;
+        try
+        {
+            report=Acquire(expectedVin,()=>{
+                cancel.ThrowIfCancellationRequested();
+                return device.ReadFreshGmlanIdentityForFlexFuel();
+            },request=>{
+                cancel.ThrowIfCancellationRequested();
+                return device.ObserveFlexFuelVatCandidate(request);
+            });
+        }
+        finally { device.CloseChecked(); }
+        cancel.ThrowIfCancellationRequested();
+        return report;
+    }
+
     internal static int Run(string[] args)
     {
         try
@@ -130,11 +153,7 @@ internal static class NativeFlexFuelVatProbe
             if (options.AdapterIndex>=adapters.Count) throw new ArgumentException("Selected adapter not installed.");
             Console.Error.Write("Stationary vehicle, selected physical ECM channel and read-only candidates? Type yes: ");
             if (Console.ReadLine()!="yes") return 2;
-            using var device=new J2534Device(adapters[options.AdapterIndex]);
-            device.Open(options.RequestCanId,options.ResponseCanId,options.Can29Bit,options.ProtocolNumber);
-            var report=Acquire(vin,device.ReadFreshGmlanIdentityForFlexFuel,
-                request=>device.ObserveFlexFuelVatCandidate(request));
-            device.CloseChecked();
+            var report=ReadPhysical(adapters[options.AdapterIndex],vin);
             Console.WriteLine(JsonSerializer.Serialize(report,new JsonSerializerOptions {
                 PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower
             }));
