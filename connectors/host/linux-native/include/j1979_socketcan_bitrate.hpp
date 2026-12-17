@@ -34,6 +34,7 @@ std::optional<LinkEvidence> inspect_link(std::string_view interface) noexcept;
 // identity, transceiver type or exclusive ownership.
 bool matches_active_bitrate(std::string_view interface,unsigned expected_baud) noexcept;
 int inspect_link_cli(int argc,char** argv);
+int passive_capture_cli(int argc,char** argv);
 
 bool matches_link_message(std::span<const std::byte> message,
     unsigned interface_index, unsigned expected_baud) noexcept;
