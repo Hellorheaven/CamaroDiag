@@ -12,7 +12,7 @@ class NativeGmlanTransportWiringTest {
 
     @Test fun gmIdentityUsesOnlyAnAlreadySelectedReadOnlyPhysicalTransport() {
         val body = source.substringAfter("suspend fun readSelectedGmlanIdentity(")
-            .substringBefore("private suspend fun <T> withElmUdsReadSession(")
+            .substringBefore("suspend fun executeQualifiedGmlanControl(")
         assertTrue(body.contains("check(!isDemoMode && !isSimulationActive)"))
         assertTrue(body.contains("withSelectedUdsReadSession("))
         assertTrue(body.contains("GmlanReadOnlyIdentity.readStable(client, expectedVin, requireCurrent)"))
@@ -24,7 +24,7 @@ class NativeGmlanTransportWiringTest {
 
     @Test fun fourToSixGmIdentityExchangesHaveABoundedWholeSession() {
         val body = source.substringAfter("suspend fun readSelectedGmlanIdentity(")
-            .substringBefore("private suspend fun <T> withElmUdsReadSession(")
+            .substringBefore("suspend fun executeQualifiedGmlanControl(")
         assertTrue(body.contains("withTimeout(45_000L)"))
         assertTrue(body.contains("catch (_: TimeoutCancellationException)"))
         assertTrue(body.contains("GmlanIdentityReadTimeoutException()"))
@@ -33,6 +33,29 @@ class NativeGmlanTransportWiringTest {
             .substringBefore("class ObdStationaryEvidenceRequiredException")
         assertFalse(timeout.contains("CanAdapterRestorationException"))
         assertFalse(timeout.contains("ObdTransportDisconnectedException"))
+    }
+
+    @Test fun qualifiedActuatorAndParameterBindingsHaveSeparateExactScopes() {
+        val actuator=source.substringAfter("suspend fun executeQualifiedGmlanControl(")
+            .substringBefore("suspend fun executeQualifiedFlexFuelParameter(")
+        assertTrue(actuator.contains("action.physicalRoute ?: return"))
+        assertTrue(actuator.contains("commandSessionMutex.withLock"))
+        assertTrue(actuator.contains("action.matchesActivationPdu(request)"))
+        assertTrue(actuator.contains("GmlanReadOnlyIdentity.readStable(client,action.expectedVin"))
+        assertTrue(actuator.contains("executeWithFreshAdmission"))
+        assertTrue(actuator.contains("if (activate) requireConsent()"))
+        assertTrue(actuator.contains("cancelConfirmed && normalConfirmed"))
+        val write=source.substringAfter("suspend fun executeQualifiedFlexFuelParameter(")
+            .substringBefore("suspend fun readSelectedFlexFuelVatCandidates(")
+        assertTrue(write.contains("definition.physicalRoute ?: return refused()"))
+        assertTrue(write.contains("commandSessionMutex.withLock"))
+        assertTrue(write.contains("identity!=definition.identity"))
+        assertTrue(write.contains("definition.matchesWritePdu(payload,targetBytes)"))
+        assertTrue(write.contains("FlexFuelParameterPrivateBackup.persist"))
+        assertTrue(write.contains("noBackupFilesDir"))
+        assertTrue(write.contains("if(writeAttempted && !verifiedReadback) disconnectIfCurrent(epoch)"))
+        assertFalse(write.contains("requestDownload"))
+        assertFalse(write.contains("writeMemory"))
     }
 
     @Test fun selectedUdsSessionStillRestoresElmAndStnAndChecksConnectionEpoch() {
