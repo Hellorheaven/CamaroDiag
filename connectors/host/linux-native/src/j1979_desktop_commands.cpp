@@ -214,6 +214,7 @@ const std::vector<Operation>& operations(){
         op("can-physical-scan","CAN — Scan physique et projections","Un ECU, lecture seule. Export natif et projections historiques facultatives issues de la même acquisition.","scan-can",
             {interface(),tx(),rx(),discover_vin(),optional_vin(),budget(),output(),
              f("historical-output","Nouvelles projections historiques JSON","--historical-output",K::output_file,"",false)},physical),
+        op("inspect-can-link","CAN — État du contrôleur et débit","Inspecte la configuration noyau sans émission CAN ; 33333 bit/s ne certifie pas le transceiver SW-CAN.","--inspect-socketcan-link",{interface()}),
         op("gm-identity","GM / Chevrolet — Identification GMLAN","Lecture VIN et OSID sur une paire physique documentée, deux lectures indépendantes, sans programmation.","probe-gmlan-identity",{interface(),tx(),rx(),vin(),output()},physical),
         op("gm-flexfuel-vat","GM / Chevrolet — Lire les candidats FlexFuel VAT","Lecture seule 20A3 et 4D04, ECM 7E0/7E8, OS 12648907. Identité avant/après, aucune qualification de sémantique ou écriture.","probe-gmlan-identity",{interface(),vin(),output()},physical),
         op("can-live","CAN — Mesures live","Acquisition brute bornée avec relecture d’identité ; projection numérique séparée.","--j1979-live",{interface(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),journal(true),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
