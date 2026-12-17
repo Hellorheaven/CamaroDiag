@@ -37,4 +37,23 @@
     <string name="gm_trace_failure_record_request">Requête de lecture d’enregistrement de défaut (0x12 02)</string>
     <string name="gm_trace_failure_index_reply">Réponse candidate d’inventaire des défauts (0x52 01)</string>
     <string name="gm_trace_failure_record_reply">Réponse candidate d’enregistrement de défaut (0x52 02)</string>
+    <string name="gm_trace_22">Lecture de paramètre 0x22</string>
+    <string name="gm_trace_62">Réponse de lecture 0x62</string>
+    <string name="gm_trace_3b">Écriture de paramètre GMLAN 0x3B</string>
+    <string name="gm_trace_7b">Accusé de réception 0x7B</string>
+    <string name="gm_trace_2e">Écriture de paramètre UDS 0x2E</string>
+    <string name="gm_trace_6e">Accusé de réception 0x6E</string>
+    <string name="gm_trace_20">Retour au mode normal 0x20</string>
+    <string name="gm_trace_60">Accusé de réception 0x60</string>
+    <string name="gm_trace_pair_selection">Messages sélectionnés : TX %1$s · RX %2$s</string>
+    <string name="gm_trace_pair_positive">Format de réponse positive concordant.</string>
+    <string name="gm_trace_pair_negative">Format de réponse négative concordant.</string>
+    <string name="gm_trace_pair_pending">Réponse en attente ; aucune réponse finale établie.</string>
+    <string name="gm_trace_pair_mismatch">Réponse non concordante avec la requête choisie.</string>
+    <string name="gm_trace_pair_unsupported">Format de requête non pris en charge pour cette comparaison.</string>
+    <string name="gm_trace_pair_context">Contexte de capture incomplet, ambigu ou incohérent.</string>
+    <string name="gm_trace_pair_warning">Comparaison de forme hors ligne uniquement : causalité, définition ECU et autorisation de transmission non établies.</string>
+    <string name="gm_trace_pair_reset">Effacer la sélection</string>
+    <string name="gm_trace_pair_choose_tx">Sélectionner cette requête</string>
+    <string name="gm_trace_pair_choose_rx">Sélectionner cette réponse</string>
 </resources>
