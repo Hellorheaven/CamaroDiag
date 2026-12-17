@@ -344,23 +344,23 @@ internal sealed partial class J2534Device : IDisposable
 
     // The future isolated bench caller uses a separate reply dialect.
     // The public network exchange above always remains read-only.
-    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false)
+    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false, bool qualifiedReply = false)
     {
         EnsureOpen();
         var deadline = Stopwatch.GetTimestamp() + (long)(Math.Clamp(timeoutMs, 100, 10000) / 1000.0 * Stopwatch.Frequency);
-        if (observation || NeedsFreshReceiveQueue(nativeBenchReply, _memoryReadScope is not null))
+        if (qualifiedReply || observation || NeedsFreshReceiveQueue(nativeBenchReply, _memoryReadScope is not null))
             ClearNativeReceiveQueue();
         var tx = CreatePayloadMessage(_requestCanId, payload);
         var messages = new[] { tx };
         uint count = 1;
-        var writeTimeout = observation
+        var writeTimeout = observation || qualifiedReply
             ? (int)Math.Clamp((deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency, 0, timeoutMs)
             : Math.Clamp(timeoutMs, 100, 10000);
         if (writeTimeout <= 0) throw new TimeoutException("Mileage observation budget exhausted before send.");
         Check(_write!(_channelId, messages, ref count, (uint)writeTimeout), "PassThruWriteMsgs");
         if (count != 1) throw new IOException("J2534 driver did not queue the UDS request.");
 
-        if (!observation)
+        if (!observation && !qualifiedReply)
             deadline = Stopwatch.GetTimestamp() + (long)(Math.Clamp(timeoutMs, 100, 10000) / 1000.0 * Stopwatch.Frequency);
         var pendingResponses = 0;
         while (Stopwatch.GetTimestamp() < deadline)
@@ -377,7 +377,7 @@ internal sealed partial class J2534Device : IDisposable
             var message = received[0];
             var response = DecodeReceivedPayload(message.ProtocolId, message.RxStatus,
                 message.DataSize, message.ExtraDataIndex, message.Data,
-                _protocolId, _responseCanId, payload, nativeBenchReply, observation);
+                _protocolId, _responseCanId, payload, nativeBenchReply, observation, qualifiedReply);
             if (response is null) continue;
             if (observation) return response;
             if (response.Length >= 3 && response[0] == 0x7F && response[1] == payload[0] && response[2] == 0x78)
@@ -402,7 +402,7 @@ internal sealed partial class J2534Device : IDisposable
     // This validates the standard J2534-1 receive framing, not ECU flash support.
     internal static byte[]? DecodeReceivedPayload(uint protocol, uint rxStatus,
         uint dataSize, uint extraDataIndex, byte[] data,
-        uint expectedProtocol, int responseId, byte[] request, bool nativeBenchReply = false, bool observation = false)
+        uint expectedProtocol, int responseId, byte[] request, bool nativeBenchReply = false, bool observation = false, bool qualifiedReply = false)
     {
         if (request.Length == 0 || protocol != expectedProtocol ||
             (rxStatus & (NonPayloadRxStatus | Iso15765ExtendedAddress)) != 0 ||
@@ -414,6 +414,8 @@ internal sealed partial class J2534Device : IDisposable
         if (extraDataIndex != 0 && extraDataIndex != dataSize)
             return null;
         var response = data.AsSpan(4, checked((int)dataSize) - 4);
+        if (qualifiedReply)
+            return QualifiedReplyMatches(request,response) ? response.ToArray() : null;
         if (observation)
             return !nativeBenchReply && IsMileageObservationRequest(request) ? response.ToArray() : null;
         if (response[0] == 0x7F)
@@ -443,6 +445,23 @@ internal sealed partial class J2534Device : IDisposable
             if (response[i] != expected) return null;
         }
         return response.ToArray();
+    }
+
+    // Dedicated scoped transaction response matcher. Do not compare the
+    // requested data bytes to a write ACK: these are NOT echoed by 3B/2E/AE.
+    // Malformed or unrelated replies can never count as a confirmed operation.
+    internal static bool QualifiedReplyMatches(ReadOnlySpan<byte> q,ReadOnlySpan<byte> r)
+    {
+        if(q.IsEmpty||r.IsEmpty)return false;
+        if(r[0]==0x7F)return r.Length==3&&r[1]==q[0]&&r[2]!=0;
+        return q[0] switch {
+            0x22=>q.Length==3&&r.Length is >=4 and <=67&&r[0]==0x62&&r[1]==q[1]&&r[2]==q[2],
+            0x3B=>q.Length is >=3 and <=66&&r.Length==2&&r[0]==0x7B&&r[1]==q[1],
+            0x2E=>q.Length is >=4 and <=67&&r.Length==3&&r[0]==0x6E&&r[1]==q[1]&&r[2]==q[2],
+            0xAE=>q.Length is >=2 and <=7&&r.Length==2&&r[0]==0xEE&&r[1]==q[1],
+            0x20=>q.Length==1&&r.Length==1&&r[0]==0x60,
+            _=>false
+        };
     }
 
     /// <summary>
