@@ -310,6 +310,15 @@ internal fun VatSourceReviewPanel(
                     o.transmissionChoices),fontSize=12.sp)
             }
             d.localPositions?.let { local ->
+                local.indexReferences?.let { refs ->
+                    Text(stringResource(R.string.vat_directory_index_summary,refs.size),fontSize=11.sp)
+                    refs.take(16).forEach { ref ->
+                        Text(stringResource(R.string.vat_directory_index_entry,
+                            ref.indexPosition,ref.rowPosition),fontSize=11.sp)
+                    }
+                    if (refs.size > 16 || local.indexReferencesTruncated)
+                        Text(stringResource(R.string.vat_directory_local_limit),fontSize=11.sp)
+                }
                 local.vehicles.take(8).forEach { vehicle ->
                     Text(stringResource(R.string.vat_directory_local_vehicle,
                         vehicle.rowPosition, vehicle.rootGroupPosition),fontSize=11.sp)
