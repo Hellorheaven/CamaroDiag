@@ -301,6 +301,24 @@ internal fun VatSourceReviewPanel(
                     o.questionGroups,o.engineChoices,o.engines.sortedBy{it.ordinal}.joinToString(", "),
                     o.transmissionChoices),fontSize=12.sp)
             }
+            d.localPositions?.let { local ->
+                local.vehicles.take(8).forEach { vehicle ->
+                    Text(stringResource(R.string.vat_directory_local_vehicle,
+                        vehicle.rowPosition, vehicle.rootGroupPosition),fontSize=11.sp)
+                    vehicle.questions.take(8).forEach { question ->
+                        Text(stringResource(R.string.vat_directory_local_question,
+                            question.groupPosition,
+                            question.carrierRowPositions.take(8).joinToString(" / ").ifEmpty { "—" },
+                            question.choices.take(8).joinToString(" / ") { "${it.label}: ${it.rowPosition}" }.ifEmpty { "—" }),
+                            fontSize=11.sp)
+                    }
+                }
+                if (local.truncated || local.vehicles.size > 8 || local.vehicles.any { vehicle ->
+                    vehicle.questions.size > 8 || vehicle.questions.any {
+                        it.carrierRowPositions.size > 8 || it.choices.size > 8
+                    }
+                }) Text(stringResource(R.string.vat_directory_local_limit),fontSize=11.sp)
+            }
             if(d.camaro2012.isEmpty())Text(stringResource(R.string.vat_directory_no_camaro),fontSize=12.sp)
         }
         r.navigation?.let { n ->
