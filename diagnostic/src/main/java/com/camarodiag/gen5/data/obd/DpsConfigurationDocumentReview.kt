@@ -1,0 +1,153 @@
+package com.camarodiag.gen5.data.obd
+
+import java.io.ByteArrayInputStream
+import java.security.MessageDigest
+import javax.xml.XMLConstants
+import javax.xml.parsers.SAXParserFactory
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import org.xml.sax.helpers.DefaultHandler
+
+/**
+ * Local documentary inventory of concrete configuration-shaped XML.
+ * Recognition is not schema validation. Never interpret a security method,
+ * write scope, parameter value or message as an executable instruction.
+ * Neither a document name nor a version attribute proves applicability.
+ */
+object DpsConfigurationDocumentReview {
+    private const val MAX_BYTES = 512 * 1024
+    private const val MAX_DEPTH = 64
+    private const val MAX_ELEMENTS = 20_000
+    private const val MAX_ATTRIBUTES = 32
+    private const val MAX_TEXT = 4096
+    private val versions = setOf("01.02.00", "01.02.01", "01.02.02", "09.00.01", "09.00.03")
+    private val documentaryNames = setOf("DidList","DidNo","DidLength","ReadSection","WriteSection",
+        "DiagnosticAddress","ModelDesignator","RpoList","ReadConfigMessage","WriteConfigMessage",
+        "SecurityAccessMethod","UnlockAlgo","SecurityAlgoTableNo","Checksum","TranslationTable",
+        "TxMessage","WaitAfter","NotFound")
+    private val topicPattern = Regex(
+        """(?i)(?<![A-Za-z0-9])(?:flex[\s_-]*fuel|fuel[\s_-]+composition|fuel[\s_-]+alcohol|ethanol|e39a?|lfx|camaro)(?![A-Za-z0-9])"""
+    )
+    enum class Root { CONFIGURATION_MODULE, TEMPLATE_MODULE }
+    enum class Family { GM_DID_CONFIGURATION, PSA_MARKED_SCHEMA_FAMILY }
+    data class Report(
+        val schemaVersion: String,
+        val root: Root,
+        val family: Family,
+        val sourceSha256: String,
+        val sourceBytes: Int,
+        val elements: Int,
+        val declarations: Map<String, Int>,
+        val matchingDocumentaryTextNodes: Int,
+        val matchingDocumentaryAttributes: Int
+    ) {
+        val schemaValidated get() = false
+        val manufacturerAuthenticityVerified get() = false
+        val vehicleApplicabilityVerified get() = false
+        val verifiedReadService get() = false
+        val verifiedWriteService get() = false
+        val permitsProgramming get() = false
+    }
+
+    private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
+        .digest(bytes).joinToString("") { "%02x".format(java.util.Locale.ROOT, it.toInt() and 255) }
+
+    fun inspect(source: ByteArray, guard: () -> Unit = {}): Report? {
+        if (source.size !in 1..MAX_BYTES) return null
+        // Do not hand arbitrary firmware or ZIP payloads to an XML parser.
+        // UTF-8/ASCII and UTF-16 BOMs are recognized without decoding a copy.
+        val first = source.indexOfFirst { (it.toInt() and 255) !in setOf(9,10,13,32) }
+        val xmlPrefix = first >= 0 && (source[first] == '<'.code.toByte() ||
+            (first == 0 && source.size >= 3 && source[0] == 0xEF.toByte() &&
+                source[1] == 0xBB.toByte() && source[2] == 0xBF.toByte()) ||
+            (first == 0 && source.size >= 2 &&
+                ((source[0] == 0xFF.toByte() && source[1] == 0xFE.toByte()) ||
+                    (source[0] == 0xFE.toByte() && source[1] == 0xFF.toByte()))))
+        if (!xmlPrefix) return null
+        guard()
+        val handler = object : DefaultHandler() {
+            var root: Root? = null
+            var version: String? = null
+            var elements = 0
+            var depth = 0
+            var textMatches = 0
+            var attributeMatches = 0
+            val declarations = linkedMapOf<String, Int>()
+            private val text = StringBuilder()
+            private fun flushText() {
+                if (text.isNotEmpty() && topicPattern.containsMatchIn(text)) textMatches++
+                text.setLength(0)
+            }
+            override fun startElement(uri: String, localName: String, qName: String, attributes: Attributes) {
+                guard()
+                flushText()
+                if (++depth > MAX_DEPTH || ++elements > MAX_ELEMENTS || attributes.length > MAX_ATTRIBUTES)
+                    throw SAXException("Configuration shape limit")
+                // Do not confuse an XSD grammar with a concrete document.
+                if (depth == 1) {
+                    if (uri.isNotEmpty()) throw SAXException("Unsupported root namespace")
+                    root = when (localName) {
+                        "ConfigurationModule" -> Root.CONFIGURATION_MODULE
+                        "TemplateModule" -> Root.TEMPLATE_MODULE
+                        else -> throw SAXException("Unsupported document root")
+                    }
+                    version = attributes.getValue("", "ECU-CONFIG-SCHEMA-VERSION")
+                    if (version !in versions || (root == Root.TEMPLATE_MODULE && version?.startsWith("09.") != true))
+                        throw SAXException("Unsupported configuration version")
+                }
+                if (uri.isEmpty() && localName in documentaryNames)
+                    declarations[localName] = (declarations[localName] ?: 0) + 1
+                for (i in 0 until attributes.length) {
+                    val value = attributes.getValue(i)
+                    if (value.length > MAX_TEXT) throw SAXException("Attribute size limit")
+                    if (topicPattern.containsMatchIn(value)) attributeMatches++
+                }
+            }
+            override fun characters(ch: CharArray, start: Int, length: Int) {
+                guard()
+                if (length > MAX_TEXT - text.length) throw SAXException("Text size limit")
+                text.append(ch, start, length)
+            }
+            override fun endElement(uri: String, localName: String, qName: String) {
+                guard()
+                flushText()
+                depth--
+            }
+            override fun endDocument() { flushText() }
+            override fun resolveEntity(publicId: String?, systemId: String?): InputSource =
+                throw SAXException("External entity prohibited")
+            override fun error(e: org.xml.sax.SAXParseException) { throw e }
+            override fun fatalError(e: org.xml.sax.SAXParseException) { throw e }
+        }
+        try {
+            val factory = SAXParserFactory.newInstance()
+            factory.isNamespaceAware = true
+            factory.isValidating = false
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            val reader = factory.newSAXParser().xmlReader
+            reader.contentHandler = handler
+            reader.entityResolver = handler
+            reader.errorHandler = handler
+            reader.parse(InputSource(ByteArrayInputStream(source)))
+        } catch (_: SAXException) {
+            return null
+        } catch (_: javax.xml.parsers.ParserConfigurationException) {
+            return null
+        } catch (_: java.io.IOException) {
+            return null
+        }
+        guard()
+        val version = handler.version ?: return null
+        val root = handler.root ?: return null
+        // A bare versioned root is not meaningful documentary evidence.
+        if (handler.depth != 0 || handler.elements < 2 || handler.declarations.isEmpty()) return null
+        return Report(version, root,
+            if (version.startsWith("01.")) Family.GM_DID_CONFIGURATION else Family.PSA_MARKED_SCHEMA_FAMILY,
+            sha256(source), source.size, handler.elements, handler.declarations.toMap(),
+            handler.textMatches, handler.attributeMatches)
+    }
+}
