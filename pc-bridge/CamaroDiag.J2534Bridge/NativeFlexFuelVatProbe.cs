@@ -51,6 +51,34 @@ internal static class NativeFlexFuelVatProbe
         return new(true,null,rows.ToArray());
     }
 
+    internal static void SelfTest()
+    {
+        const string vin = "1G1FA1RXXR0123456";
+        if (!Allows([0x22,0x20,0xA3]) || !Allows([0x22,0x4D,0x04]) ||
+            Allows([0x2E,0x20,0xA3,1]) || Allows([0x22,0x20,0xA4]))
+            throw new InvalidOperationException("FlexFuel candidate request scope fixture failed.");
+        for (int mode=0;mode<5;mode++)
+        {
+            int identities=0, reads=0;
+            var result=Acquire(vin,() => {
+                ++identities;
+                return new NativeGmlanIdentification.Identity(
+                    mode==4 && identities>2 ? "1G1FA1RXXR0123457" : vin,
+                    mode==1 ? ReferenceOs+1 : ReferenceOs,0xC1,true,"synthetic");
+            }, request => {
+                if (!Allows(request)) throw new InvalidOperationException("Out-of-scope request");
+                ++reads;
+                return reads==2 ? [0x7F,0x22,0x31] :
+                    mode==2 ? [0x7F,0x22,0x78] :
+                    mode==3 ? [0x62,0x20,0xA4,90] : [0x62,0x20,0xA3,90];
+            });
+            string? expected=mode switch {0=>null,1=>"OTHER_OS",2=>"PENDING",3=>"MALFORMED",_=>"IDENTITY_CHANGED"};
+            if (result.completed!=(mode==0) || result.stopReason!=expected ||
+                reads!=(mode==1?0:mode is 2 or 3?1:2) || result.permitsWriting || result.parameterSemanticsVerified)
+                throw new InvalidOperationException("FlexFuel candidate read fixture failed.");
+        }
+    }
+
     internal static int Run(string[] args)
     {
         try
