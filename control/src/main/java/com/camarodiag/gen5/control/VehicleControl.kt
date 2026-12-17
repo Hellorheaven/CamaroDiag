@@ -35,7 +35,8 @@ data class VehicleControlCapability(
 )
 
 class VehicleControlCatalog {
-    fun forVehicle(vehicle: VehicleProfile): List<VehicleControlCapability> {
+    fun forVehicle(vehicle: VehicleProfile,
+                   qualifiedClimateActions: Set<VehicleControlId> = emptySet()): List<VehicleControlCapability> {
         val vehicleContext = "Camaro " + vehicle.modelYear + " • " + vehicle.engine.rpo + " • " + vehicle.market.code
         return listOf(
         VehicleControlCapability(VehicleControlId.WINDOWS, "Vitres", "Windows", explanationFr = "Commande GM à identifier et valider pour le BCM de ce VIN. Aucune trame universelle n'est supposée.", explanationEn = "GM command must be identified and validated for this VIN's BCM. No universal frame is assumed."),
@@ -47,7 +48,13 @@ class VehicleControlCatalog {
         VehicleControlCapability(VehicleControlId.TRUNK, "Coffre", "Trunk", explanationFr = "Commande à valider selon carrosserie, BCM et état du véhicule.", explanationEn = "Command must be validated for body style, BCM and vehicle state."),
         VehicleControlCapability(VehicleControlId.REMOTE_START, "Démarrage à distance", "Remote start", explanationFr = "Non commandable par une trame OBD générique. Utiliser uniquement le système OEM homologué et ses interverrouillages (boîte en P, frein de stationnement, capot fermé, absence de défaut critique). CamaroDiag n'envoie aucune commande de démarrage.", explanationEn = "Not safely commandable with a generic OBD frame. Use only the OEM-approved remote-start system and its interlocks (Park, parking brake, hood closed, no critical faults). CamaroDiag does not send an engine-start command.")
         ).map { it.copy(vehicleContext = vehicleContext) } +
-            climateControls(vehicleContext)
+            climateControls(vehicleContext).map { capability ->
+                // The caller supplies only actions qualified for the live vehicle,
+                // module and session. A static catalog is not an actuator profile.
+                if (vehicle.modelYear == 2012 && capability.id in qualifiedClimateActions)
+                    capability.copy(availability = ControlAvailability.AVAILABLE)
+                else capability
+            }
     }
 
     /**
