@@ -83,11 +83,12 @@ object FlexFuelObdParameterTransaction {
     suspend fun execute(definition: Definition, reviewedOriginal: ByteArray, requested: ByteArray,
         explicitlyConfirmed: Boolean, session: PhysicalSession): Result {
         if (!explicitlyConfirmed || reviewedOriginal.size != definition.byteCount ||
-            !definition.permits(requested) || !session.authorizedOwnerAndStationary())
+            requested.size != definition.byteCount || !session.authorizedOwnerAndStationary())
             return Result(Outcome.REFUSED)
         val expected = reviewedOriginal.copyOf()
         val target = requested.copyOf()
         try {
+            if (!definition.permits(target)) return Result(Outcome.REFUSED)
             return session.exclusive {
                 fun current() = session.samePhysicalConnection() && session.authorizedOwnerAndStationary()
                 if (!current() || session.readIdentity() != definition.identity || !current())
