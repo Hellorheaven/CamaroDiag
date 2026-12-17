@@ -92,7 +92,10 @@ when the initiating node loses. Equal arbitration fields remain unsupported
 timing, controller-internal mailbox arbitration or error confinement.
 Reference: Bosch CAN 2.0 part B pp.43–45 and
 https://canopen.nl/en/technology/can/message_format/ .
-Cancellation uses inactive TX CODE 8. This is a manually advanced in-process model, not CANHub,
+Cancellation uses inactive TX CODE 8. `AdvanceLaboratoryBus(1|2)` advances pending frames from either node, even
+if the invoking node has no TX. It stops on the first no-progress result,
+reports DRAINED, LIMIT or BLOCKED with the count, and never retries a missing
+ACK automatically. This is a manually advanced in-process model, not CANHub,
 vCAN, a real bus or automatic delivery while the CPU executes.
 A matching frame selected for a locked mailbox is now deferred in a
 single internal receive slot; later matching frames replace it. The old
