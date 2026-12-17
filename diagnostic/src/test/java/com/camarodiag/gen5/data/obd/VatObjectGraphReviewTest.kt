@@ -136,7 +136,8 @@ class VatObjectGraphReviewTest {
         assertFalse(evidence.truncated)
         assertFalse(evidence.permitsTransmission)
         assertEquals(0,evidence.unresolvedDefinitions)
-        assertEquals(VatObjectGraphReview.NumericFieldCandidate("HVAC_AIR_MODE",true,fields,listOf(0,0)),evidence.rows.single())
+        assertEquals(VatObjectGraphReview.NumericFieldCandidate("HVAC_AIR_MODE",true,fields,listOf(0,0),
+            start+60,100,160,arrayStart,start+168,listOf(arrayStart+24,arrayStart+40)),evidence.rows.single())
         // A different label of the same family cannot join the definition.
         b.putDouble(60+12+5*12+4,180.0)
         assertTrue(read().rows.isEmpty())
