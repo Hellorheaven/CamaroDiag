@@ -11,4 +11,12 @@
     <string name="vat_hvac_observation">Mesures / état des boutons</string>
     <string name="vat_hvac_row">%1$s : %2$d lignes, %3$d clés, %4$d définitions ; %5$d parents données, %6$d pilotage, %7$d autres ; %8$d parents pilotage liés à une définition exacte.</string>
     <string name="vat_hvac_warning">Une association à un menu de pilotage ne prouve ni CPID, ni route ECU, ni compatibilité véhicule. Un voyant ne prouve pas une action physique.</string>
+    <string name="vat_numeric_toggle">Champs numériques candidats (%1$d)</string>
+    <string name="vat_numeric_status">Définitions non résolues : %1$d</string>
+    <string name="vat_numeric_truncated">Extraction limitée : résultat incomplet.</string>
+    <string name="vat_numeric_row">%1$s — champs : %2$s ; tableaux de conversion : %3$s ; %4$s</string>
+    <string name="vat_numeric_control">parent de contrôle</string>
+    <string name="vat_numeric_other">hors parent de contrôle identifié</string>
+    <string name="vat_numeric_display_limit">Affichage limité aux 100 premières lignes.</string>
+    <string name="vat_numeric_warning">Les sept champs sont affichés dans leur ordre source, sans interprétation en DID, CPID ou commande. Analyse locale uniquement.</string>
 </resources>
