@@ -163,7 +163,8 @@ int main(int argc,char** argv){
         // Bound each input line before allocating; EOF ends the session.
         std::array<char,514> line{};
         while(std::cin.getline(line.data(),line.size())){
-            const auto q=parse(line.data());
+            const auto length=static_cast<std::size_t>(std::cin.gcount()-(std::cin.eof()?0:1));
+            const auto q=parse(std::string_view(line.data(),length));
             if(!q){std::cout<<"INVALID\n";continue;}
             print(ecu.exchange(*q));
         }
