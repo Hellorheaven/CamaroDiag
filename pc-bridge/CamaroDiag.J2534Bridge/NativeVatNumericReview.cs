@@ -27,8 +27,11 @@ internal static class NativeVatNumericReview
         "Remote Heater and Air Conditioning Control Module"];
     private static readonly Regex KeyPattern=new(@"^[0-9]+_[0-9]+(?:_[0-9]+)*$",RegexOptions.CultureInvariant);
     private sealed record Definition(int position,(int key,int label) key,int numeric,int a,int b,int? extension);
+    private sealed record ScalarField(int index,int tag,double value);
+    private sealed record ObjectCandidate(int position,ScalarField[] scalarFields);
     private sealed record Row(int definitionPosition,string module,string label,bool linkedControlParent,
-        double[] numericFields,int?[] conversionArrayCounts);
+        double[] numericFields,int?[] conversionArrayCounts,
+        ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents);
     private sealed record Report(int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
         int unresolvedDefinitions,int typedArrayMismatches,bool truncated,Row[] rows)
     {
@@ -82,7 +85,8 @@ internal static class NativeVatNumericReview
         var objects=new Dictionary<int,int>();
         var labels=new Dictionary<int,((int key,int label) key,string module,string label)>();
         var definitions=new List<Definition>();
-        var parentArrays=new HashSet<int>();
+        var parentArrays=new Dictionary<int,List<int>>();
+        int parentEdges=0;
         var arrayRefs=new BitArray((limit-graph)/4);
         int outstanding=0;
         void MarkArray(int p) {int i=(p-graph)/4;if(!arrayRefs[i]){arrayRefs[i]=true;outstanding++;}}
@@ -118,7 +122,12 @@ internal static class NativeVatNumericReview
                 definitions.Add(new(at,((int)values[0],(int)values[5]),Pointer(values[1]),Pointer(values[2]),Pointer(values[4]),
                     n==9?Pointer(values[8]):null));
             }
-            if(marker==16982)for(int i=0;i<n;i++)if(tags[i]==6)parentArrays.Add(Pointer(values[i]));
+            if(marker==16982)for(int i=0;i<n;i++)if(tags[i]==6)
+            {
+                Need(++parentEdges<=500_000);int p=Pointer(values[i]);
+                if(!parentArrays.TryGetValue(p,out var parents))parentArrays.Add(p,parents=new());
+                parents.Add(at);
+            }
         }
         Need(objects.Count>0);
         foreach(var reference in typedRefs)Need(objects.TryGetValue(reference.offset,out int type)&&type==reference.type);
@@ -126,7 +135,8 @@ internal static class NativeVatNumericReview
         definitions.RemoveAll(d=>!targetKeys.Contains(d.key));
         var needed=definitions.SelectMany(d=>new[]{d.numeric,d.a,d.b,d.extension??d.numeric}).ToHashSet();
         var arrays=new Dictionary<int,(int type,int count,int? member)>();
-        var controlled=new HashSet<((int key,int label) key,string module,string label)>();
+        var controlled=new Dictionary<((int key,int label) key,string module,string label),HashSet<int>>();
+        int controlLinks=0;
         int arrayCount=0,arrayValues=0,mismatches=0;
         while(true)
         {
@@ -146,7 +156,11 @@ internal static class NativeVatNumericReview
                     else
                     {
                         if(n==1)member=p;
-                        if(type==16924&&parentArrays.Contains(at)&&labels.TryGetValue(p,out var l))controlled.Add(l);
+                        if(type==16924&&parentArrays.TryGetValue(at,out var parents)&&labels.TryGetValue(p,out var l))
+                        {
+                            if(!controlled.TryGetValue(l,out var positions))controlled.Add(l,positions=new());
+                            foreach(int parent in parents)if(positions.Add(parent))Need(++controlLinks<=500_000);
+                        }
                     }
                 }
             }
@@ -170,8 +184,21 @@ internal static class NativeVatNumericReview
             foreach(int tag in new[]{2,5,4,4,5,5,6,6}){if(U32(limit)!=tag)return null;Number(limit);}
             return 1;
         }
+        ObjectCandidate ScalarsAt(int position,int expectedType)
+        {
+            stream.Position=position;Need(U32(limit)==expectedType);U32(limit);int n=U32(limit);Need(n<=24);
+            var result=new List<ScalarField>();
+            for(int i=0;i<n;i++){int tag=U32(limit);double value=Number(limit);
+                if(tag<=4)result.Add(new(i,tag,value));}
+            return new(position,result.ToArray());
+        }
+        ObjectCandidate? ConversionObject(int address,int? count)
+        {
+            if(count!=1||!arrays.TryGetValue(address,out var a)||a.member==null)return null;
+            return ScalarsAt(a.member.Value,17276);
+        }
         var modules=labels.Values.Distinct().ToLookup(v=>v.key);
-        var rows=new List<Row>();int unresolved=0;bool truncated=false;
+        var rows=new List<Row>();int unresolved=0;bool truncated=false;int emittedParents=0;
         foreach(var d in definitions)
         {
             if(d.extension is int e)Need(arrays.TryGetValue(e,out var ext)&&ext.type==5&&ext.count==0);
@@ -181,7 +208,14 @@ internal static class NativeVatNumericReview
             foreach(var l in modules[d.key])
             {
                 if(rows.Count>=2048){truncated=true;break;}
-                rows.Add(new(d.position,l.module,l.label,controlled.Contains(l),numeric,conversion));
+                var parents=controlled.TryGetValue(l,out var positions)?positions.Order().ToArray():Array.Empty<int>();
+                // Bound output independently of archive graph size; preserve a visible truncation flag.
+                int count=Math.Min(parents.Length,Math.Min(256,4096-emittedParents));
+                if(count<parents.Length)truncated=true;
+                emittedParents+=count;
+                rows.Add(new(d.position,l.module,l.label,parents.Length>0,numeric,conversion,
+                    [ConversionObject(d.a,conversion[0]),ConversionObject(d.b,conversion[1])],
+                    parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray()));
             }
         }
         return new(groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,truncated,rows.ToArray());
@@ -258,7 +292,7 @@ internal static class NativeVatNumericReview
         using var input=new MemoryStream(good);
         var report=InspectInput(input);
         Need(report.rows.Length==1&&report.rows[0].linkedControlParent&&report.rows[0].numericFields[1]==8355
-            &&report.rows[0].conversionArrayCounts.SequenceEqual(new int?[]{0,0})&&!report.permitsTransmission);
+            &&report.rows[0].conversionArrayCounts.SequenceEqual(new int?[]{0,0})&&report.rows[0].controlParents.Length==1&&!report.permitsTransmission);
         using var mismatch=new MemoryStream(Fixture(otherLabel:true));
         Need(InspectInput(mismatch).rows.Length==0);
         using var wrongType=new MemoryStream(Fixture(wrongNumericType:true));
