@@ -13,6 +13,8 @@ object GmlanTraceReview {
         DYNAMIC_2C_REQUEST, DYNAMIC_6C_REPLY_CANDIDATE,
         FAILURE_INDEX_REQUEST, FAILURE_RECORD_REQUEST,
         FAILURE_INDEX_REPLY_CANDIDATE, FAILURE_RECORD_REPLY_CANDIDATE,
+        PARAMETER_22_REQUEST, PARAMETER_62_REPLY, PARAMETER_3B_REQUEST, PARAMETER_7B_ACK,
+        PARAMETER_2E_REQUEST, PARAMETER_6E_ACK, NORMAL_20_REQUEST, NORMAL_60_ACK,
         NEGATIVE_REPLY, HISTORY_BUFFER_CANDIDATE
     }
 
@@ -178,6 +180,76 @@ object GmlanTraceReview {
         return other
     }
 
+    enum class PairStatus { POSITIVE_SHAPE, NEGATIVE, PENDING, MISMATCH, UNSUPPORTED, CONTEXT_MISSING }
+    data class PairReview(val status: PairStatus, val requestIndex: Int, val responseIndex: Int,
+        val service: Int?, val identifier: Int?, val elapsedMs: Double?,
+        val permitsTransmission: Boolean = false, val vehicleApplicabilityVerified: Boolean = false,
+        val causalityVerified: Boolean = false)
+
+    /** Explicitly selected captured messages, never an inferred address pair.
+     * A shape match is not proof of causality or a qualified OEM definition.
+     * Require known equal bus/width, distinct endpoints and ordered timestamps.
+     * Intervening TX to the same endpoint or RX from the selected responder
+     * is ambiguous, except correlated ResponsePending from that responder.
+     * Original report indices, not filtered observation indices, are used.
+     */
+    fun compareSelected(report: CanTraceAnalysisReport, requestIndex: Int, responseIndex: Int): PairReview {
+        fun result(s: PairStatus, sid: Int? = null, id: Int? = null, ms: Double? = null) =
+            PairReview(s, requestIndex, responseIndex, sid, id, ms)
+        val q = report.messages.getOrNull(requestIndex) ?: return result(PairStatus.CONTEXT_MISSING)
+        val r = report.messages.getOrNull(responseIndex) ?: return result(PairStatus.CONTEXT_MISSING)
+        val qt = q.timestampSeconds
+        val rt = r.timestampSeconds
+        if (requestIndex >= responseIndex || q.direction != CanTraceDirection.TX ||
+            r.direction != CanTraceDirection.RX || q.busChannel.isNullOrBlank() ||
+            q.busChannel != r.busChannel || q.extendedId == null || q.extendedId != r.extendedId ||
+            q.canId == r.canId || qt == null || rt == null || !qt.isFinite() || !rt.isFinite() ||
+            rt <= qt || rt - qt > 10.0 || responseIndex - requestIndex > 10_000)
+            return result(PairStatus.CONTEXT_MISSING)
+        val maxId = if (q.extendedId == true) 0x1FFFFFFF else 0x7FF
+        if (q.canId !in 1..maxId || r.canId !in 1..maxId || q.canId == 0x7DF ||
+            (q.canId and 0x1FFF0000) == 0x18DB0000) return result(PairStatus.CONTEXT_MISSING)
+        val p = q.payload; val reply = r.payload
+        if (p.isEmpty() || reply.isEmpty() || p.any { it !in 0..255 } || reply.any { it !in 0..255 })
+            return result(PairStatus.MISMATCH)
+        val sid = p[0]
+        val id = when (sid) {
+            0x22 -> if (p.size == 3) (p[1] shl 8) or p[2] else null
+            0x2E -> if (p.size in 4..67) (p[1] shl 8) or p[2] else null
+            0x3B -> if (p.size in 3..66) p[1] else null
+            0xAE -> if ((p.size == 2 && p[1] == 0) || (p.size in 3..7 && p[1] != 0)) p[1] else null
+            0x20 -> if (p.size == 1) 0 else null
+            else -> null
+        } ?: return result(PairStatus.UNSUPPORTED)
+        var previous = qt
+        for (index in requestIndex + 1 until responseIndex) {
+            val m = report.messages[index]
+            if (m.busChannel != q.busChannel) continue
+            if (m.canId != q.canId && m.canId != r.canId) continue
+            if (m.extendedId != q.extendedId || m.direction == CanTraceDirection.UNKNOWN)
+                return result(PairStatus.CONTEXT_MISSING)
+            val t = m.timestampSeconds
+            if (t == null || !t.isFinite() || t < previous || t > rt)
+                return result(PairStatus.CONTEXT_MISSING)
+            previous = t
+            if (m.direction == CanTraceDirection.TX ||
+                m.payload != listOf(0x7F, sid, 0x78))
+                return result(PairStatus.CONTEXT_MISSING)
+        }
+        val ms = (rt - qt) * 1000.0
+        if (reply.size == 3 && reply[0] == 0x7F && reply[1] == sid && reply[2] != 0)
+            return result(if (reply[2] == 0x78) PairStatus.PENDING else PairStatus.NEGATIVE, sid, id, ms)
+        val positive = when (sid) {
+            0x22 -> reply.size in 4..67 && reply.take(3) == listOf(0x62,p[1],p[2])
+            0x2E -> reply == listOf(0x6E,p[1],p[2])
+            0x3B -> reply == listOf(0x7B,p[1])
+            0xAE -> reply == listOf(0xEE,p[1])
+            0x20 -> reply == listOf(0x60)
+            else -> false
+        }
+        return result(if (positive) PairStatus.POSITIVE_SHAPE else PairStatus.MISMATCH, sid, id, ms)
+    }
+
     fun inspect(report: CanTraceAnalysisReport): List<Observation> = report.messages.mapNotNull { m ->
         val p = m.payload
         if (p.any { it !in 0..255 }) return@mapNotNull null
@@ -187,6 +259,10 @@ object GmlanTraceReview {
         val kind = when (m.direction) {
             CanTraceDirection.TX -> when (sid) {
                 0x1A -> if (p.size == 2) Kind.READ_1A_REQUEST else null
+                0x22 -> if (p.size == 3) Kind.PARAMETER_22_REQUEST else null
+                0x3B -> if (p.size in 3..66) Kind.PARAMETER_3B_REQUEST else null
+                0x2E -> if (p.size in 4..67) Kind.PARAMETER_2E_REQUEST else null
+                0x20 -> if (p.size == 1) Kind.NORMAL_20_REQUEST else null
                 // GMW3110 failure-record envelopes, matching the existing Linux reader's bounded shapes.
                 0x12 -> when {
                     p.size == 2 && p[1] == 1 -> Kind.FAILURE_INDEX_REQUEST
@@ -207,6 +283,10 @@ object GmlanTraceReview {
                 sid == 0x5A && p.size == 94 && p[1] == 0x29 ->
                     Kind.HISTORY_BUFFER_CANDIDATE
                 sid == 0x5A && p.size >= 2 -> Kind.READ_5A_REPLY
+                sid == 0x62 && p.size in 4..67 -> Kind.PARAMETER_62_REPLY
+                sid == 0x7B && p.size == 2 -> Kind.PARAMETER_7B_ACK
+                sid == 0x6E && p.size == 3 -> Kind.PARAMETER_6E_ACK
+                sid == 0x60 && p.size == 1 -> Kind.NORMAL_60_ACK
                 // +0x40 is only a candidate envelope here; no DTC layout
                 // or request/response correlation has been established.
                 sid == 0x52 && p.size in 3..131 && p[1] == 1 && p[2] in 0..1 &&
@@ -216,7 +296,7 @@ object GmlanTraceReview {
                 sid == 0xEE -> Kind.CONTROL_EE_REPLY_CANDIDATE
                 // A positive response can carry only the echoed subfunction.
                 sid == 0x6C && p.size >= 2 -> Kind.DYNAMIC_6C_REPLY_CANDIDATE
-                sid == 0x7F && p.size == 3 && p[1] in setOf(0x1A, 0xA9, 0xAE, 0x2C, 0x12) &&
+                sid == 0x7F && p.size == 3 && p[1] in setOf(0x1A, 0xA9, 0xAE, 0x2C, 0x12, 0x22, 0x3B, 0x2E, 0x20) &&
                     p[2] in 1..255 -> Kind.NEGATIVE_REPLY
                 else -> null
             }
