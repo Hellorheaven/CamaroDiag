@@ -105,6 +105,49 @@ class VatObjectGraphReviewTest {
             read().topics.getValue(VatObjectGraphReview.HvacTopic.AIR_MODE))
     }
 
+    @Test fun numericFieldsRequireTypedArrayAndExactJoinedDefinition() {
+        val labels=mapOf(100 to "100_200",120 to "HVAC Control Module",160 to "Mode Door Position",
+            180 to "Mode Door Motor Command")
+        // 60-byte label, 108-byte definition, 108-byte numeric object,
+        // 24-byte control parent, followed by four bounded arrays.
+        val arrayStart=start+300
+        val b=ByteBuffer.allocate(300+24+16+16+24).order(ByteOrder.LITTLE_ENDIAN)
+        fun field(tag:Int,value:Double){ b.putInt(tag).putDouble(value) }
+        b.putInt(16924).putInt(1).putInt(4)
+        field(3,1.0);field(5,100.0);field(5,120.0);field(5,160.0)
+        b.putInt(17297).putInt(2).putInt(8)
+        field(5,100.0);field(6,arrayStart.toDouble());field(6,(arrayStart+24).toDouble());field(3,1.0)
+        field(6,(arrayStart+40).toDouble());field(5,160.0);field(5,0.0);field(5,0.0)
+        b.putInt(17283).putInt(3).putInt(8)
+        val fields=listOf(9.0,8355.0,1.0,0.0,2.0,3.0,4.0)
+        fields.forEach { field(3,it) };field(5,0.0)
+        b.putInt(16982).putInt(4).putInt(1);field(6,(arrayStart+56).toDouble())
+        b.putInt(6).putInt(1).putInt(17283).putInt(1).putDouble((start+168).toDouble())
+        repeat(2){b.putInt(6).putInt(1).putInt(17276).putInt(0)}
+        b.putInt(6).putInt(1).putInt(16924).putInt(1).putDouble(start.toDouble())
+        assertFalse(b.hasRemaining())
+        fun read():VatObjectGraphReview.LocalNumericEvidence {
+            b.position(0)
+            return requireNotNull(VatObjectGraphReview.inspect(start.toLong(),start.toLong()+b.limit(),
+                { start.toLong()+b.position() },{b.int.toLong() and 0xffffffffL},
+                { pointer -> labels[pointer]?.let(VatObjectGraphReview::classify) },{}).localNumericEvidence)
+        }
+        val evidence=read()
+        assertFalse(evidence.truncated)
+        assertFalse(evidence.permitsTransmission)
+        assertEquals(0,evidence.unresolvedDefinitions)
+        assertEquals(VatObjectGraphReview.NumericFieldCandidate("HVAC_AIR_MODE",true,fields,listOf(0,0)),evidence.rows.single())
+        // A different label of the same family cannot join the definition.
+        b.putDouble(60+12+5*12+4,180.0)
+        assertTrue(read().rows.isEmpty())
+        b.putDouble(60+12+5*12+4,160.0)
+        // The source array can point at a different typed object; do not
+        // interpret its numeric fields as the original target.
+        b.putDouble(arrayStart-start+16,start.toDouble())
+        assertEquals(1,read().unresolvedDefinitions)
+        assertTrue(read().rows.isEmpty())
+    }
+
     @Test fun distinguishesTypeMismatchFromAnInvalidBoundary() {
         assertEquals(1, inspect(fixture(mismatch=true)).typedArrayMismatches)
         try { inspect(fixture(badArray=true)); fail("Invalid array accepted") }
