@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 077
 die() { printf '%s\n' "$*" >&2; exit 1; }
-[[ $# -ge 1 && $# -le 2 ]] || die 'Usage: bash prepare-renode.sh ORIGINAL_BIN [--launch]'
-[[ $# -eq 1 || "$2" == --launch ]] || die 'Unknown option'
+[[ $# -ge 1 && $# -le 2 ]] || die 'Usage: bash prepare-renode.sh ORIGINAL_BIN [--launch|--launch-step]'
+[[ $# -eq 1 || "$2" == --launch || "$2" == --launch-step ]] || die 'Unknown option'
 [[ -f "$1" ]] || die 'Original BIN not found'
 command -v git >/dev/null || die 'git required for corpus identity'
 command -v sha256sum >/dev/null || die 'sha256sum required'
@@ -43,8 +43,22 @@ printf 'boot_entry_candidate=%s\n' "$boot_candidate" >> "$stage/manifest.txt"
 if [[ $# -eq 2 ]]; then
   command -v renode >/dev/null || die 'Install Renode separately; no emulator run'
   cat "$stage/manifest.txt"
-  printf '%s\n' 'Machine will be loaded, not started. No CAN or GDB listener created.'
-  renode --console --disable-gui "$stage/load.resc"
+  printf '%s\n' 'No CAN or GDB listener created.'
+  if [[ "$2" == --launch-step ]]; then
+    [[ "$boot_candidate" == 0x4010 ]] || die 'Single step requires the full verified image'
+    cp -- "$stage/load.resc" "$stage/step.resc"
+    cat >> "$stage/step.resc" <<'EOF'
+sysbus.cpu PC 0x4010
+sysbus.cpu ExecutionMode SingleStepBlocking
+sysbus.cpu PC
+sysbus.cpu Step
+sysbus.cpu PC
+EOF
+    printf '%s\n' 'EXPERIMENT: one step from candidate entry, not BAM boot or ECU validation.'
+    renode --console --disable-gui "$stage/step.resc"
+  else
+    renode --console --disable-gui "$stage/load.resc"
+  fi
   # EXIT trap removes the private temporary source copy after Renode exits.
 else
   cat "$stage/manifest.txt"
