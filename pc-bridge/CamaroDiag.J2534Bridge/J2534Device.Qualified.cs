@@ -44,6 +44,7 @@ internal sealed partial class J2534Device
         private readonly byte[]? writePdu;
         private bool entered,everEntered,closed,writeAttempted,activationAttempted,cancelAttempted,normalAttempted;
         private long effectDeadline;
+        private NativeQualifiedParameterBackup? backup;
         internal QualifiedSession(J2534Adapter adapter,NativeQualifiedTransactions.Parameter profile,
             byte[] requested,Func<bool> consent)
         {
@@ -71,6 +72,10 @@ internal sealed partial class J2534Device
         {
             if(!SameConnection||!consent())throw new UnauthorizedAccessException("Physical operation context changed.");
         }
+        private byte[] ScopedExchange(byte[] q,int timeout,bool cleanup=false,bool requireBackup=false)
+            =>device.ExchangeCore(q,timeout,nativeBenchReply:false,qualifiedReply:true,
+                qualifiedBeforeSend:()=>SameConnection&&(cleanup||consent())&&(!requireBackup||backup?.Preserved()==true));
+
         private byte[] ReadDid(ushort did)
         {
             RequireCurrent();
@@ -82,7 +87,7 @@ internal sealed partial class J2534Device
                 if(timeout<100)throw new TimeoutException("Actuator observation budget exhausted.");
             }
             byte[] q=[0x22,(byte)(did>>8),(byte)did];
-            var r=device.ExchangeCore(q,timeout,nativeBenchReply:false,qualifiedReply:true);
+            var r=ScopedExchange(q,timeout);
             RequireCurrent();
             if(r.Length<4||r[0]!=0x62||r[1]!=q[1]||r[2]!=q[2])throw new InvalidDataException("No positive DID observation.");
             return r[3..];
@@ -136,14 +141,14 @@ internal sealed partial class J2534Device
                 RequireCurrent();
                 if(request.AsSpan().SequenceEqual(parameter.ReadRequest()))
                 {
-                    var r=device.ExchangeCore(request,timeoutMs,nativeBenchReply:false,qualifiedReply:true);
+                    var r=ScopedExchange(request,timeoutMs);
                     RequireCurrent();return r;
                 }
-                if(writeAttempted||writePdu==null||!request.AsSpan().SequenceEqual(writePdu))
+                if(writeAttempted||writePdu==null||!request.AsSpan().SequenceEqual(writePdu)||backup?.Preserved()!=true)
                     throw new UnauthorizedAccessException("Out-of-scope parameter request.");
                 if(!route.ReadAdmission(ReadDid))throw new UnauthorizedAccessException("Physical admission not current.");
                 RequireCurrent();writeAttempted=true;
-                return device.ExchangeCore(request,timeoutMs,nativeBenchReply:false,qualifiedReply:true);
+                return ScopedExchange(request,timeoutMs,requireBackup:true);
             }
             if(actuator!=null)
             {
@@ -160,7 +165,8 @@ internal sealed partial class J2534Device
                 else throw new UnauthorizedAccessException("Out-of-scope actuator request.");
                 // Cleanup is intentionally independent of revoked consent, but
                 // still bound to the exact original open device and route.
-                return device.ExchangeCore(request,timeoutMs,nativeBenchReply:false,qualifiedReply:true);
+                bool cleanup=request.AsSpan().SequenceEqual(new byte[]{0xAE,0})||request.AsSpan().SequenceEqual(new byte[]{0x20});
+                return ScopedExchange(request,timeoutMs,cleanup:cleanup);
             }
             throw new UnauthorizedAccessException("No selected OEM profile.");
         }
@@ -168,7 +174,9 @@ internal sealed partial class J2534Device
         {
             RequireCurrent();
             if(!ReferenceEquals(definition,parameter)||original.Length!=definition.Width||writeAttempted)return false;
-            return NativeQualifiedParameterBackup.Persist(definition,original);
+            if(backup!=null)return false;
+            backup=NativeQualifiedParameterBackup.Persist(definition,original);
+            return backup?.Preserved()==true;
         }
         internal bool CloseConfirmed()
         {
@@ -179,22 +187,42 @@ internal sealed partial class J2534Device
         public void Dispose()
         {
             if(writePdu!=null)CryptographicOperations.ZeroMemory(writePdu);
+            backup?.Dispose();
             if(!closed)CloseConfirmed();
             device.Dispose();
         }
     }
 }
 
-internal static class NativeQualifiedParameterBackup
+internal sealed class NativeQualifiedParameterBackup:IDisposable
 {
     // Local user-profile storage only, no network/AI/corpus path. CreateNew,
     // exclusive handle, durable Flush(true), exact readback. A failure cannot
     // authorize writing; preserve any partial file as an uncertain receipt.
-    internal static bool Persist(NativeQualifiedTransactions.Parameter d,byte[] original)
+    private readonly FileStream file;
+    private readonly byte[] encoded;
+    private NativeQualifiedParameterBackup(FileStream file,byte[] encoded)
+    {this.file=file;this.encoded=encoded;}
+    internal bool Preserved()
     {
-        if(original.Length!=d.Width)return false;
+        try
+        {
+            if(file.Length!=encoded.Length)return false;
+            file.Position=0;byte[] read=new byte[encoded.Length];
+            try{file.ReadExactly(read);return CryptographicOperations.FixedTimeEquals(read,encoded);}
+            finally{CryptographicOperations.ZeroMemory(read);}
+        }
+        catch(IOException){return false;}
+    }
+    public void Dispose()
+    {
+        try{file.Dispose();}finally{CryptographicOperations.ZeroMemory(encoded);}
+    }
+    internal static NativeQualifiedParameterBackup? Persist(NativeQualifiedTransactions.Parameter d,byte[] original)
+    {
+        if(original.Length!=d.Width)return null;
         string root=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if(string.IsNullOrWhiteSpace(root)||!Path.IsPathFullyQualified(root))return false;
+        if(string.IsNullOrWhiteSpace(root)||!Path.IsPathFullyQualified(root))return null;
         string app=Path.Combine(root,"CamaroDiag"),dir=Path.Combine(app,"FlexFuelOriginals");
         byte[] encoded=JsonSerializer.SerializeToUtf8Bytes(new {
             schema="camarodiag-flexfuel-parameter-original-v1",state="ORIGINAL_SAVED_WRITE_STATUS_UNKNOWN",
@@ -203,24 +231,24 @@ internal static class NativeQualifiedParameterBackup
             readDid=d.ReadDid,writeDid=d.WriteDid,writeService=d.Service.ToString(),evidenceReference=d.Source,
             originalHex=Convert.ToHexString(original),originalSha256=Convert.ToHexString(SHA256.HashData(original))
         });
+        FileStream? stream=null;bool retained=false;
         try
         {
             foreach(string path in new[]{app,dir})
             {
                 Directory.CreateDirectory(path);
-                if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return false;
+                if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return null;
             }
             string destination=Path.Combine(dir,"parameter-"+Guid.NewGuid().ToString("N")+".json");
-            using var file=new FileStream(destination,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,
+            stream=new FileStream(destination,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,
                 4096,FileOptions.WriteThrough);
-            file.Write(encoded);file.Flush(flushToDisk:true);
-            if(file.Length!=encoded.Length)return false;
-            file.Position=0;byte[] read=new byte[encoded.Length];
-            try{file.ReadExactly(read);return CryptographicOperations.FixedTimeEquals(read,encoded);}
-            finally{CryptographicOperations.ZeroMemory(read);}
+            stream.Write(encoded);stream.Flush(flushToDisk:true);
+            var result=new NativeQualifiedParameterBackup(stream,encoded);
+            if(!result.Preserved())return null;
+            retained=true;return result;
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {return false;}
-        finally{CryptographicOperations.ZeroMemory(encoded);}
+        {return null;}
+        finally{if(!retained){try{stream?.Dispose();}finally{CryptographicOperations.ZeroMemory(encoded);}}}
     }
 }
