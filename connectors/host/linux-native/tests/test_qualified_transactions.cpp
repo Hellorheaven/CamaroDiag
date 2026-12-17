@@ -48,6 +48,20 @@ struct ActFake final:ActuatorSession{
 }
 int main(){
     using namespace cd::qualified;
+    // Synthetic response shapes: a write ACK echoes identifiers, not data.
+    assert(matches_reply(Data{0x3b,0xa1,1},Data{0x7b,0xa1}));
+    assert(!matches_reply(Data{0x3b,0xa1,1},Data{0x7b,0xa1,1}));
+    assert(matches_reply(Data{0x2e,0x12,0x34,1},Data{0x6e,0x12,0x34}));
+    assert(!matches_reply(Data{0x2e,0x12,0x34,1},Data{0x6e,0x12,0x35}));
+    assert(matches_reply(Data{0xae,0x63,1},Data{0xee,0x63}));
+    assert(!matches_reply(Data{0xae,0x63,1},Data{0xee,0x64}));
+    assert(matches_reply(Data{0xae,0},Data{0xee,0}));
+    assert(matches_reply(Data{0x20},Data{0x60}));
+    assert(!matches_reply(Data{0x20},Data{0x60,0}));
+    assert(matches_reply(Data{0x22,0x12,0x34},Data{0x62,0x12,0x34,1}));
+    assert(!matches_reply(Data{0x22,0x12,0x34},Data{0x62,0x12,0x34}));
+    assert(matches_reply(Data{0xae,0x63,1},Data{0x7f,0xae,0x78}));
+    assert(!matches_reply(Data{0xae,0x63,1},Data{0x7f,0x22,0x78}));
     const Parameter p(201,fixture,0x1234,0xa1,Dialect::gmlan3b,1,{{0},{1}},"synthetic");
     const Data original{0},target{1};
     constexpr std::array<std::string_view,7> outcomes{"REQUESTED_VALUE_OBSERVED","BACKUP_FAILED","ORIGINAL_CHANGED",
