@@ -50,7 +50,8 @@ class FlexFuelObdParameterTransactionTest {
     }
 
     private inner class Session(val wire: Wire = Wire()) : FlexFuelObdParameterTransaction.PhysicalSession {
-        override val client = UdsClient(wire, policy())
+        override var client = UdsClient(wire, policy())
+        var onBackup: () -> Unit = {}
         var attached = true
         var owner = true
         var persist = true
@@ -72,6 +73,7 @@ class FlexFuelObdParameterTransactionTest {
             bytes: ByteArray): Boolean {
             check(locked)
             if (persist) backup = bytes.copyOf()
+            onBackup()
             return persist
         }
     }
@@ -110,6 +112,18 @@ class FlexFuelObdParameterTransactionTest {
         val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, lost)
         assertEquals(FlexFuelObdParameterTransaction.Outcome.READBACK_UNCONFIRMED, result.outcome)
         assertEquals(3, lost.wire.requests.size)
+    }
+
+    @Test fun replacingTheClientDuringBackupRefusesTheWrite() = runBlocking {
+        val session = Session()
+        val replacement = Wire()
+        session.onBackup = { session.client = UdsClient(replacement, policy()) }
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+        assertTrue(result.originalBackupPersisted)
+        assertFalse(result.writeAttempted)
+        assertEquals(1, session.wire.requests.size)
+        assertTrue(replacement.requests.isEmpty())
     }
 
     @Test fun legacyAndUdsPermissionsAreSeparateAndFrozen() = runBlocking {
